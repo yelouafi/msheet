@@ -2419,6 +2419,128 @@ test("configures and enforces text-length validation with calculated text in a r
   }
 }, 20_000);
 
+test("configures and enforces custom-formula validation in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setSelection(view, 0, 0, 2, 0);
+
+    await view.click('[role="menuitem"][aria-controls="app-menu-data"]');
+    await view.click('[data-menu-category="data"] [data-command-id="data-validation"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[role="dialog"]')?.getAttribute('aria-label') ?? ''`,
+      "Data validation",
+    );
+    await setSelectValueByTestId(view, "data-validation-source-kind", "customFormula");
+    await setTextInputByTestId(view, "data-validation-custom-formula", "=AND(A1>0,A1<10)");
+    await view.click('[data-testid="data-validation-allow-blank"]');
+    await clickButtonByText(view, "Apply");
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+        const sheetId = session.getState().activeSheetId;
+        const rule = engine.getDataValidationRule(sheetId, { row: 2, col: 0 });
+        const raw = localStorage.getItem('msheet-data');
+        const persisted = raw ? JSON.parse(raw) : null;
+        const persistedRule = persisted?.sheets?.[sheetId]?.dataValidationRules?.[0];
+        return JSON.stringify({
+          condition: rule?.condition ?? null,
+          allowBlank: rule?.allowBlank ?? null,
+          persisted: persistedRule?.condition ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        condition: {
+          kind: "customFormula",
+          formula: "=AND(A1>0,A1<10)",
+          formulaAnchor: { row: 0, col: 0 },
+        },
+        allowBlank: false,
+        persisted: {
+          kind: "customFormula",
+          formula: "=AND(A1>0,A1<10)",
+          formulaAnchor: { row: 0, col: 0 },
+        },
+      }),
+    );
+
+    await setSelection(view, 0, 0, 0, 0);
+    await view.click('textarea[aria-label="Formula bar"]');
+    await view.type("5");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+        return engine.getCellData(session.getState().activeSheetId, 0, 0)?.input ?? '';
+      })()`,
+      "5",
+    );
+
+    await setSelection(view, 1, 0, 1, 0);
+    await view.click('textarea[aria-label="Formula bar"]');
+    await view.type("10");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="cell-editor-validation-error"]')?.textContent?.trim() ?? ''`,
+      "Enter a value that satisfies the custom formula.",
+    );
+    await view.evaluate(`(async () => {
+      const display = await import('/src/store/display-language-model.ts');
+      display.setDisplayLanguage('fr');
+    })()`);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="cell-editor-validation-error"]')?.textContent?.trim() ?? ''`,
+      "Saisissez une valeur qui respecte la formule personnalisée.",
+    );
+    await pressKey(view, "Escape");
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+        const sheetId = session.getState().activeSheetId;
+        session.selection.setActiveCell({ row: 2, col: 0 });
+        const paste = session.clipboard.pasteText('-1');
+        session.selection.setActiveCell({ row: 0, col: 0 });
+        const clear = session.toolbar.clearSelection();
+        return JSON.stringify({
+          pasteOk: paste.ok,
+          pasteCode: paste.ok ? '' : paste.error.code,
+          clearOk: clear.ok,
+          clearCode: clear.ok ? '' : clear.error.code,
+          retained: engine.getCellData(sheetId, 0, 0)?.input ?? '',
+        });
+      })()`,
+      JSON.stringify({
+        pasteOk: false,
+        pasteCode: "dataValidation",
+        clearOk: false,
+        clearCode: "dataValidation",
+        retained: "5",
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-custom-formula-validation-failure");
+    throw new Error(
+      `Custom-formula validation WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("picks a data-validation source range from the grid in a real browser", async () => {
   await ensureWebviewTmpDir();
 

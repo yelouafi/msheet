@@ -804,6 +804,12 @@ function rewriteSheetDataValidationFormulas(
 ): void {
   if (!sheet.dataValidationRules) return;
   sheet.dataValidationRules = sheet.dataValidationRules.map((rule) => {
+    if (rule.condition.kind === "customFormula") {
+      const formula = rewriteFormulaForStructuralEdit(rule.condition.formula, options);
+      return formula === rule.condition.formula
+        ? rule
+        : { ...rule, condition: { ...rule.condition, formula } };
+    }
     if (rule.condition.kind !== "number") return rule;
     const operand = rewriteDataValidationOperand(rule.condition.operand, options);
     const operand2 = rule.condition.operand2

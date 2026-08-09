@@ -1313,4 +1313,159 @@ describe("data validation", () => {
     })))).toEqual({ ok: true });
     expect(parseSpy).toHaveBeenCalledTimes(11);
   });
+
+  it("evaluates custom formulas relative to each validated cell against the proposed value", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 1, input: "5" },
+      { kind: "input", sheetId, row: 1, col: 1, input: "10" },
+      { kind: "input", sheetId, row: 2, col: 1, input: "15" },
+    ]);
+    expect(engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 2, col: 0 } }],
+      formula: "=A1<B1",
+      allowBlank: false,
+    })).toBe("dv-1");
+
+    expect(engine.setCellInput(sheetId, 0, 0, "4")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 1, 0, "11")).toMatchObject({
+      ok: false,
+      error: {
+        code: "dataValidation",
+        conditionKind: "customFormula",
+        messageCode: "customFormulaError",
+      },
+    });
+    expect(engine.setCellInput(sheetId, 1, 0, "9")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 2, 0, "14")).toEqual({ ok: true });
+    expect(engine.getDataValidationRule(sheetId, { row: 2, col: 0 })?.condition)
+      .toEqual({
+        kind: "customFormula",
+        formula: "=A1<B1",
+        formulaAnchor: { row: 0, col: 0 },
+      });
+  });
+
+  it("uses Excel-compatible custom-formula truth, error, and allow-blank behavior", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    const formulas = ["=TRUE", "=1", "=FALSE", "=0", "=1/0", '="ok"'] as const;
+    formulas.forEach((formula, row) => {
+      expect(engine.addCustomFormulaDataValidationRule(sheetId, {
+        ranges: [{ start: { row, col: 0 }, end: { row, col: 0 } }],
+        formula,
+        allowBlank: false,
+      })).toBe(`dv-${row + 1}`);
+    });
+
+    expect(engine.setCellInput(sheetId, 0, 0, "x")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 1, 0, "x")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 2, 0, "x")).toMatchObject({ ok: false });
+    expect(engine.setCellInput(sheetId, 3, 0, "x")).toMatchObject({ ok: false });
+    // Excel ignores validation while the custom validation formula is in error.
+    expect(engine.setCellInput(sheetId, 4, 0, "x")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 5, 0, "x")).toEqual({ ok: true });
+
+    expect(engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 6, col: 0 }, end: { row: 6, col: 0 } }],
+      formula: '=A7<>""',
+      allowBlank: true,
+    })).toBe("dv-7");
+    expect(engine.setCellInput(sheetId, 6, 0, "")).toEqual({ ok: true });
+    expect(engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 7, col: 0 }, end: { row: 7, col: 0 } }],
+      formula: '=A8<>""',
+      allowBlank: false,
+    })).toBe("dv-8");
+    expect(engine.setCellInput(sheetId, 7, 0, "")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+    expect(engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 8, col: 0 }, end: { row: 8, col: 0 } }],
+      formula: "=1+",
+    })).toBeNull();
+  });
+
+  it("validates custom formulas atomically against complete batch previews", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    expect(engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 2, col: 0 } }],
+      formula: "=A1<=B1",
+      allowBlank: false,
+    })).toBe("dv-1");
+
+    expect(engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 1, input: "5" },
+      { kind: "input", sheetId, row: 0, col: 0, input: "5" },
+    ])).toEqual({ ok: true });
+    expect(engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 1, input: "4" },
+      { kind: "input", sheetId, row: 0, col: 0, input: "5" },
+    ])).toMatchObject({ ok: false, error: { code: "dataValidation" } });
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("5");
+
+    engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+      formula: "=FALSE",
+      invalidBehavior: "warn",
+    });
+    engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 2, col: 0 }, end: { row: 2, col: 0 } }],
+      formula: "=FALSE",
+      invalidBehavior: "allow",
+    });
+    expect(engine.writeCells([
+      { kind: "input", sheetId, row: 1, col: 0, input: "warn" },
+      { kind: "input", sheetId, row: 2, col: 0, input: "allow" },
+    ])).toMatchObject({
+      ok: true,
+      warnings: [{ messageCode: "customFormulaWarning" }],
+    });
+  });
+
+  it("rewrites custom formulas and anchors through structural edits and native persistence", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    const inputSheetId = engine.addSheet();
+    engine.setCellInput(inputSheetId, 0, 0, "1");
+    expect(engine.defineNamedRange("Limit", {
+      sheetId: inputSheetId,
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 0 },
+    })).toBe(true);
+    expect(engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 1, col: 0 }, end: { row: 2, col: 0 } }],
+      formula: "=AND(A2<B2,Limit=Sheet2!A1)",
+      allowBlank: false,
+    })).toBe("dv-1");
+
+    expect(engine.insertRows(sheetId, 0, 1)).toBe(true);
+    expect(engine.renameNamedRange("Limit", "RenamedLimit")).toBe(true);
+    expect(engine.renameSheet(inputSheetId, "Inputs")).toBe(true);
+    expect(engine.getDataValidationRule(sheetId, { row: 2, col: 0 })?.condition)
+      .toEqual({
+        kind: "customFormula",
+        formula: "=AND(A3<B3,RenamedLimit=Inputs!A1)",
+        formulaAnchor: { row: 2, col: 0 },
+      });
+    expect(engine.deleteRows(sheetId, 2, 1)).toBe(true);
+    expect(engine.getDataValidationRule(sheetId, { row: 2, col: 0 })?.condition)
+      .toEqual({
+        kind: "customFormula",
+        formula: "=AND(A3<B3,RenamedLimit=Inputs!A2)",
+        formulaAnchor: { row: 2, col: 0 },
+      });
+
+    const restored = parseNativeWorkbook(
+      serializeNativeWorkbook(engine.createPersistedState()),
+    ).state;
+    expect(restored.sheets[sheetId]?.dataValidationRules?.[0]?.condition).toEqual({
+      kind: "customFormula",
+      formula: "=AND(A3<B3,RenamedLimit=Inputs!A2)",
+      formulaAnchor: { row: 2, col: 0 },
+    });
+  });
 });

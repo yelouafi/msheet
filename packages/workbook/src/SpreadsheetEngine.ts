@@ -288,6 +288,7 @@ import {
   type DataValidationRuleInput,
 } from "./data-validation";
 import {
+  evaluateDataValidationCustomFormula,
   evaluateDataValidationNumericOperand,
   normalizeDataValidationFormulaOperandInput,
 } from "./data-validation-formula";
@@ -432,6 +433,17 @@ export interface DataValidationNumericRuleInput {
   errorMessage?: DataValidationMessage;
 }
 
+export interface DataValidationCustomFormulaRuleInput {
+  ranges: readonly SelectionRange[];
+  /** Preserved by clipping/move operations; ordinary authoring defaults to the first range. */
+  formulaAnchor?: CellCoord;
+  formula: string;
+  invalidBehavior?: DataValidationInvalidBehavior;
+  allowBlank?: boolean;
+  inputMessage?: DataValidationMessage;
+  errorMessage?: DataValidationMessage;
+}
+
 export type { NamedRangeInput } from "@msheet/core/named-ranges";
 export type { SpreadsheetTableInput } from "@msheet/core/tables";
 
@@ -487,7 +499,7 @@ export interface DataValidationError {
   coord: CellCoord;
   ruleId: string;
   behavior: DataValidationInvalidBehavior;
-  conditionKind?: "list" | "boolean" | "number";
+  conditionKind?: "list" | "boolean" | "number" | "customFormula";
   messageCode?: DataValidationMessageCode;
   sourceError?: DataValidationSourceError;
 }
@@ -504,7 +516,9 @@ export type DataValidationMessageCode =
   | "timeError"
   | "timeWarning"
   | "textLengthError"
-  | "textLengthWarning";
+  | "textLengthWarning"
+  | "customFormulaError"
+  | "customFormulaWarning";
 
 export interface DataValidationWarning {
   code: "dataValidationWarning";
@@ -513,7 +527,7 @@ export interface DataValidationWarning {
   coord: CellCoord;
   ruleId: string;
   behavior: "warn";
-  conditionKind?: "list" | "boolean" | "number";
+  conditionKind?: "list" | "boolean" | "number" | "customFormula";
   messageCode?: DataValidationMessageCode;
   sourceError?: DataValidationSourceError;
 }
@@ -1564,30 +1578,41 @@ export class SpreadsheetEngine {
       target,
     );
     const settings = this.getSettings();
-    let numericCandidate = rule?.condition.kind === "number"
+    const usesFormulaValidation = rule?.condition.kind === "number"
+      || rule?.condition.kind === "customFormula";
+    let validationCandidate = usesFormulaValidation
       ? candidate ?? this.parseCellInput(input)
       : undefined;
     let operandDocument = validationDocument;
     if (
-      rule?.condition.kind === "number"
+      usesFormulaValidation
       && !validationDocument
       && (
-        numericCandidate?.source?.kind === "formula"
-        || this.hasDataValidationFormulaOperand(rule.condition)
+        rule?.condition.kind === "customFormula"
+        || validationCandidate?.source?.kind === "formula"
+        || (
+          rule?.condition.kind === "number"
+          && this.hasDataValidationFormulaOperand(rule.condition)
+        )
       )
     ) {
       operandDocument = this.createDataValidationPreviewDocument(
         sheetId,
         target,
-        numericCandidate!,
+        validationCandidate!,
         validationNow,
       );
-      numericCandidate = operandDocument.sheets[sheetId]?.cells[cellKey(target.row, target.col)]
-        ?? numericCandidate;
+      validationCandidate = operandDocument.sheets[sheetId]?.cells[cellKey(target.row, target.col)]
+        ?? validationCandidate;
     }
     const formulaAnchor = rule?.condition.kind === "number"
       ? rule.condition.formulaAnchor ?? normalizeBounds(rule.ranges[0]!).topLeft
-      : target;
+      : rule?.condition.kind === "customFormula"
+        ? rule.condition.formulaAnchor
+        : target;
+    const customValidationFormula = rule?.condition.kind === "customFormula"
+      ? rule.condition.formula
+      : null;
     return validateDataValidationInput(
       rule,
       input,
@@ -1595,7 +1620,7 @@ export class SpreadsheetEngine {
         ? this.resolveDataValidationSource(rule.condition.source)
         : undefined,
       {
-        candidate: numericCandidate,
+        candidate: validationCandidate,
         ...(rule?.condition.kind === "number" && operandDocument
           ? {
               resolveNumericOperand: (operand: DataValidationOperand) => (
@@ -1614,6 +1639,26 @@ export class SpreadsheetEngine {
                       functionRegistry: this.formulaFunctionRegistry,
                       now: validationNow,
                     })
+              ),
+            }
+          : {}),
+        ...(customValidationFormula && operandDocument
+          ? {
+              resolveCustomFormula: () => evaluateDataValidationCustomFormula(
+                customValidationFormula,
+                {
+                  document: operandDocument,
+                  sheetId,
+                  coord: target,
+                  anchor: formulaAnchor,
+                  numeric: this.numericBackend,
+                  locale: settings.locale,
+                  dateOrderPreference: settings.dateOrderPreference,
+                  decimalSeparator: settings.decimalSeparator,
+                  thousandsSeparator: settings.thousandsSeparator,
+                  functionRegistry: this.formulaFunctionRegistry,
+                  now: validationNow,
+                },
               ),
             }
           : {}),
@@ -1751,6 +1796,45 @@ export class SpreadsheetEngine {
     return rule.id;
   }
 
+  addCustomFormulaDataValidationRule(
+    sheetId: string,
+    input: DataValidationCustomFormulaRuleInput,
+  ): string | null {
+    if (!this.state.sheets[sheetId]) return null;
+    const parsedFormula = this.parseDataValidationFormulaOperand(
+      input.formula,
+      input.formulaAnchor ? "canonical" : "user",
+    );
+    if (!parsedFormula || parsedFormula.kind !== "formula") return null;
+    const rule = normalizeDataValidationRule({
+      ranges: input.ranges,
+      condition: {
+        kind: "customFormula",
+        formula: parsedFormula.formula,
+        ...(input.formulaAnchor ? { formulaAnchor: input.formulaAnchor } : {}),
+      },
+      invalidBehavior: input.invalidBehavior,
+      allowBlank: input.allowBlank,
+      inputMessage: input.inputMessage,
+      errorMessage: input.errorMessage,
+    }, this.nextDataValidationId());
+    if (!rule) return null;
+
+    this.updateDocument((document) => {
+      const sheet = document.sheets[sheetId];
+      if (!sheet) return;
+      const existing = sheet.dataValidationRules ?? [];
+      sheet.dataValidationRules = [
+        ...existing.flatMap((candidate) => {
+          const remaining = subtractDataValidationRuleRanges(candidate, rule.ranges);
+          return remaining ? [remaining] : [];
+        }),
+        rule,
+      ];
+    }, { recalc: false, reapplyFilters: false });
+    return rule.id;
+  }
+
   parseDataValidationNumericOperand(
     input: DataValidationOperand | number | string | undefined,
     mode: DataValidationNumericMode = "decimal",
@@ -1854,7 +1938,10 @@ export class SpreadsheetEngine {
           ? (input.skipRanges ?? []).map(normalizeBounds)
           : [];
         for (const rule of sheet.dataValidationRules ?? []) {
-          if (rule.condition.kind !== "number") continue;
+          if (
+            rule.condition.kind !== "number"
+            && rule.condition.kind !== "customFormula"
+          ) continue;
           if (skipBounds.length > 0 && rule.ranges.some((range) => {
             const bounds = normalizeBounds(range);
             return skipBounds.some((skip) => doBoundsIntersect(bounds, skip));
@@ -1877,13 +1964,27 @@ export class SpreadsheetEngine {
               ? operand
               : { kind: "formula", formula };
           };
+          if (rule.condition.kind === "customFormula") {
+            const formula = rewriteFormulaReferencesForMove(rule.condition.formula, {
+              sourceSheetName: input.sourceSheetName,
+              targetSheetName: input.targetSheetName,
+              referenceHostSheetName: sheet.name,
+              outputHostSheetName: sheet.name,
+              sourceStart: input.sourceStart,
+              sourceEnd: input.sourceEnd,
+              targetStart: input.targetStart,
+            });
+            if (formula === rule.condition.formula) continue;
+            rule.condition = { ...rule.condition, formula };
+            changed = true;
+            continue;
+          }
+
           const operand = rewriteOperand(rule.condition.operand);
           const operand2 = rule.condition.operand2
             ? rewriteOperand(rule.condition.operand2)
             : undefined;
-          if (operand === rule.condition.operand && operand2 === rule.condition.operand2) {
-            continue;
-          }
+          if (operand === rule.condition.operand && operand2 === rule.condition.operand2) continue;
           rule.condition = {
             ...rule.condition,
             operand,
@@ -2065,10 +2166,10 @@ export class SpreadsheetEngine {
     candidates: Map<string, CellData>;
     document?: SpreadsheetDocumentState;
   } | null {
-    const numericTargetKeys = new Set<string>();
-    const numericTargetRules = new Map<
+    const formulaValidationTargetKeys = new Set<string>();
+    const formulaValidationTargetRules = new Map<
       string,
-      Extract<DataValidationRule["condition"], { kind: "number" }>
+      Extract<DataValidationRule["condition"], { kind: "number" | "customFormula" }>
     >();
     for (const write of entries) {
       if (write.kind === "format") continue;
@@ -2077,33 +2178,37 @@ export class SpreadsheetEngine {
         this.state.sheets[write.sheetId]?.dataValidationRules,
         target,
       );
-      if (rule?.condition.kind === "number") {
+      if (
+        rule?.condition.kind === "number"
+        || rule?.condition.kind === "customFormula"
+      ) {
         const key = `${write.sheetId}!${cellKey(write.row, write.col)}`;
-        numericTargetKeys.add(key);
-        numericTargetRules.set(key, rule.condition);
+        formulaValidationTargetKeys.add(key);
+        formulaValidationTargetRules.set(key, rule.condition);
       }
     }
-    if (numericTargetKeys.size === 0) return null;
+    if (formulaValidationTargetKeys.size === 0) return null;
 
     const candidates = new Map<string, CellData>();
     for (const write of entries) {
       if (write.kind === "format") continue;
       const candidateKey = `${write.sheetId}!${cellKey(write.row, write.col)}`;
-      if (!numericTargetKeys.has(candidateKey)) continue;
+      if (!formulaValidationTargetKeys.has(candidateKey)) continue;
       candidates.set(candidateKey, this.createDataValidationWriteCandidate(write));
     }
 
-    const needsFormulaPreview = [...numericTargetKeys]
-      .some((key) => (
-        candidates.get(key)?.source?.kind === "formula"
-        || this.hasDataValidationFormulaOperand(numericTargetRules.get(key)!)
-      ));
+    const needsFormulaPreview = [...formulaValidationTargetKeys].some((key) => {
+      const condition = formulaValidationTargetRules.get(key)!;
+      return condition.kind === "customFormula"
+        || candidates.get(key)?.source?.kind === "formula"
+        || this.hasDataValidationFormulaOperand(condition);
+    });
     if (!needsFormulaPreview) return { candidates };
 
     for (const write of entries) {
       if (write.kind === "format") continue;
       const candidateKey = `${write.sheetId}!${cellKey(write.row, write.col)}`;
-      if (numericTargetKeys.has(candidateKey)) continue;
+      if (formulaValidationTargetKeys.has(candidateKey)) continue;
       candidates.set(candidateKey, this.createDataValidationWriteCandidate(write));
     }
 
@@ -4220,6 +4325,14 @@ export class SpreadsheetEngine {
           }
         }
         for (const rule of worksheet.dataValidationRules ?? []) {
+          if (rule.condition.kind === "customFormula") {
+            rule.condition.formula = renameSheetRefsInFormula(
+              rule.condition.formula,
+              previousName,
+              nextName,
+            );
+            continue;
+          }
           if (rule.condition.kind !== "number") continue;
           rule.condition.operand = rule.condition.operand.kind === "formula"
             ? {
@@ -4350,6 +4463,12 @@ export class SpreadsheetEngine {
                 renamed.name,
               );
             }
+          } else if (rule.condition.kind === "customFormula") {
+            rule.condition.formula = renameNamedRangeRefsInFormula(
+              rule.condition.formula,
+              current.name,
+              renamed.name,
+            );
           }
         }
 
@@ -6346,6 +6465,8 @@ export class SpreadsheetEngine {
       && result.message?.message === undefined;
     const usesDefaultNumericMessage = rule?.condition.kind === "number"
       && result.message?.message === undefined;
+    const usesDefaultCustomFormulaMessage = rule?.condition.kind === "customFormula"
+      && result.message?.message === undefined;
     const defaultNumericFeedback = rule?.condition.kind === "number"
       ? getDefaultNumericDataValidationFeedback(rule.condition.mode, "error")
       : null;
@@ -6357,6 +6478,8 @@ export class SpreadsheetEngine {
           ? "Enter TRUE or FALSE."
           : rule?.condition.kind === "number"
             ? defaultNumericFeedback!.message
+            : rule?.condition.kind === "customFormula"
+              ? "Enter a value that satisfies the custom formula."
             : `Choose one of: ${values}`),
       sheetId,
       coord: { row: coord.row, col: coord.col },
@@ -6366,6 +6489,9 @@ export class SpreadsheetEngine {
       ...(usesDefaultBooleanMessage ? { messageCode: "booleanError" as const } : {}),
       ...(usesDefaultNumericMessage
         ? { messageCode: defaultNumericFeedback!.messageCode }
+        : {}),
+      ...(usesDefaultCustomFormulaMessage
+        ? { messageCode: "customFormulaError" as const }
         : {}),
       ...(result.sourceError ? { sourceError: result.sourceError } : {}),
     };
@@ -6384,6 +6510,8 @@ export class SpreadsheetEngine {
       && result.message?.message === undefined;
     const usesDefaultNumericMessage = rule?.condition.kind === "number"
       && result.message?.message === undefined;
+    const usesDefaultCustomFormulaMessage = rule?.condition.kind === "customFormula"
+      && result.message?.message === undefined;
     const defaultNumericFeedback = rule?.condition.kind === "number"
       ? getDefaultNumericDataValidationFeedback(rule.condition.mode, "warning")
       : null;
@@ -6395,6 +6523,8 @@ export class SpreadsheetEngine {
           ? "This value is not TRUE or FALSE."
           : rule?.condition.kind === "number"
             ? defaultNumericFeedback!.message
+            : rule?.condition.kind === "customFormula"
+              ? "This value does not satisfy the custom formula."
             : `This value is not in the allowed list: ${values}`),
       sheetId,
       coord: { row: coord.row, col: coord.col },
@@ -6404,6 +6534,9 @@ export class SpreadsheetEngine {
       ...(usesDefaultBooleanMessage ? { messageCode: "booleanWarning" as const } : {}),
       ...(usesDefaultNumericMessage
         ? { messageCode: defaultNumericFeedback!.messageCode }
+        : {}),
+      ...(usesDefaultCustomFormulaMessage
+        ? { messageCode: "customFormulaWarning" as const }
         : {}),
       ...(result.sourceError ? { sourceError: result.sourceError } : {}),
     };

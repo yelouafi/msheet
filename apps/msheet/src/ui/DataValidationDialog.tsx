@@ -38,6 +38,7 @@ type SourceKind =
   | "range"
   | "namedRange"
   | "checkbox"
+  | "customFormula"
   | DataValidationNumericMode;
 
 function getDefaultComparisonOperands(kind: DataValidationNumericMode): [string, string] {
@@ -60,11 +61,13 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const returnFocusToGrid = useGridFocusReturn();
   const dialogId = useId();
   const valuesId = useId();
+  const formulaId = useId();
   const behaviorId = useId();
   const errorMessageId = useId();
   const inputMessageId = useId();
   const valuesRef = useRef<HTMLTextAreaElement>(null);
   const operandRef = useRef<HTMLInputElement>(null);
+  const formulaRef = useRef<HTMLInputElement>(null);
   const targetSelectionRef = useRef({
     sheetId: viewModel.activeSheetId,
     ranges: cloneRanges(viewModel.selectionRanges),
@@ -76,11 +79,13 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const rangeBeforePickRef = useRef<{ sheetId: string; text: string } | null>(null);
   const initialSourceKind: SourceKind = viewModel.activeRule?.condition.kind === "boolean"
     ? "checkbox"
-    : viewModel.activeRule?.condition.kind === "number"
-      ? viewModel.activeRule.condition.mode
-      : viewModel.activeRule?.condition.kind === "list"
-        ? viewModel.activeRule.condition.source.kind
-        : "literal";
+    : viewModel.activeRule?.condition.kind === "customFormula"
+      ? "customFormula"
+      : viewModel.activeRule?.condition.kind === "number"
+        ? viewModel.activeRule.condition.mode
+        : viewModel.activeRule?.condition.kind === "list"
+          ? viewModel.activeRule.condition.source.kind
+          : "literal";
   const initialSource = viewModel.activeRule?.condition.kind === "list"
     ? viewModel.activeRule.condition.source
     : { kind: "literal" as const, values: [] };
@@ -108,6 +113,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   ));
   const [operand, setOperand] = useState(() => viewModel.numericOperandText ?? defaultOperand);
   const [operand2, setOperand2] = useState(() => viewModel.numericOperand2Text ?? defaultOperand2);
+  const [customFormula, setCustomFormula] = useState(() => viewModel.customFormulaText ?? "");
   const [invalidBehavior, setInvalidBehavior] = useState(() => viewModel.activeRule?.invalidBehavior ?? "reject");
   const [allowBlank, setAllowBlank] = useState(() => viewModel.activeRule?.allowBlank ?? true);
   const [inputMessage, setInputMessage] = useState(() => viewModel.activeRule?.inputMessage?.message ?? "");
@@ -203,7 +209,11 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   }, [onClose, restoreTargetSelection, returnFocusToGrid]);
 
   useEffect(() => {
-    (isNumericSource ? operandRef.current : valuesRef.current)?.focus();
+    (isNumericSource
+      ? operandRef.current
+      : sourceKind === "customFormula"
+        ? formulaRef.current
+        : valuesRef.current)?.focus();
   }, []);
 
   useEffect(() => {
@@ -245,6 +255,25 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   }, [commitRangePicking, rangePicking]);
 
   const submit = () => {
+    if (sourceKind === "customFormula") {
+      const result = actions.dispatchCommand({
+        kind: "applyCustomFormulaRule",
+        ranges: cloneRanges(targetSelectionRef.current.ranges),
+        formula: customFormula,
+        invalidBehavior,
+        allowBlank,
+        ...(inputMessage.trim() ? { inputMessage: { message: inputMessage.trim() } } : {}),
+        ...(errorMessage.trim() ? { errorMessage: { message: errorMessage.trim() } } : {}),
+      });
+      if (!result.ok) {
+        setError(t("dataValidation.invalidCustomFormula"));
+        formulaRef.current?.focus();
+        return;
+      }
+      closeDialog();
+      return;
+    }
+
     if (isNumericSource) {
       const result = actions.dispatchCommand({
         kind: "applyNumericRule",
@@ -489,6 +518,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
               <option value="date">{t("dataValidation.source.date")}</option>
               <option value="time">{t("dataValidation.source.time")}</option>
               <option value="textLength">{t("dataValidation.source.textLength")}</option>
+              <option value="customFormula">{t("dataValidation.source.customFormula")}</option>
             </select>
           </label>
 
@@ -530,6 +560,28 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
                 <option value="">{t("dataValidation.sourceChooseNamedRange")}</option>
                 {viewModel.namedRangeNames.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
+            </label>
+          ) : null}
+
+          {sourceKind === "customFormula" ? (
+            <label htmlFor={formulaId} className="block">
+              <span className="mb-1 block text-[13px] font-medium text-gray-900">
+                {t("dataValidation.customFormula")}
+              </span>
+              <input
+                id={formulaId}
+                ref={formulaRef}
+                data-testid="data-validation-custom-formula"
+                inputMode="text"
+                className="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
+                value={customFormula}
+                aria-invalid={error ? "true" : undefined}
+                onChange={(event) => {
+                  setCustomFormula(event.target.value);
+                  setError(null);
+                }}
+                placeholder={t("dataValidation.customFormulaPlaceholder")}
+              />
             </label>
           ) : null}
 

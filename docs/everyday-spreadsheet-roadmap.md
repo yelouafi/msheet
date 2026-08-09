@@ -555,6 +555,14 @@ visual cell decoration.
   character and canonical-number semantics. Reject/warn/allow behavior,
   allow-blank, undo/redo, clipboard and Paste Special transfer, native
   persistence, localized EN/FR UI, DOM, and Bun.WebView coverage are in place.
+- [x] Slice 3G (M3.7) adds custom-formula validation with formulas evaluated
+  relative to each validated cell against the complete proposed write batch.
+  FALSE, zero, and blank formula results are invalid; TRUE, non-zero, and text
+  results are valid; and formula errors preserve Excel's behavior of ignoring
+  validation until the formula error is corrected. Allow-blank, reject/warn/
+  allow, editor, formula bar, paste, clear, batch writes, undo/redo, clipboard
+  rebasing, structural edits, native persistence, localized EN/FR UI, DOM, and
+  Bun.WebView coverage are in place.
 
 ### Slice 3A: Literal-list validation vertical slice
 

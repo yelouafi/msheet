@@ -908,6 +908,13 @@ export type DataValidationCondition =
       operand2?: DataValidationOperand;
       /** Coordinate against which relative references in formula operands are interpreted. */
       formulaAnchor?: CellCoord;
+    }
+  | {
+      kind: "customFormula";
+      /** Canonical workbook formula syntax, including the leading equals sign. */
+      formula: string;
+      /** Coordinate against which relative references in the formula are interpreted. */
+      formulaAnchor: CellCoord;
     };
 
 export type DataValidationPresentation = {

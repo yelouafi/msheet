@@ -287,6 +287,7 @@ export type UiMessageKey =
   | "dataValidation.source.date"
   | "dataValidation.source.time"
   | "dataValidation.source.textLength"
+  | "dataValidation.source.customFormula"
   | "dataValidation.checkboxLabel"
   | "dataValidation.checkboxChecked"
   | "dataValidation.checkboxUnchecked"
@@ -304,6 +305,8 @@ export type UiMessageKey =
   | "dataValidation.timeWarning"
   | "dataValidation.textLengthError"
   | "dataValidation.textLengthWarning"
+  | "dataValidation.customFormulaError"
+  | "dataValidation.customFormulaWarning"
   | "dataValidation.comparison"
   | "dataValidation.operator.equal"
   | "dataValidation.operator.notEqual"
@@ -329,6 +332,9 @@ export type UiMessageKey =
   | "dataValidation.textLengthMinimum"
   | "dataValidation.textLengthMaximum"
   | "dataValidation.invalidTextLength"
+  | "dataValidation.customFormula"
+  | "dataValidation.customFormulaPlaceholder"
+  | "dataValidation.invalidCustomFormula"
   | "dataValidation.sourceSheet"
   | "dataValidation.sourceRange"
   | "dataValidation.pickSourceRange"
@@ -1612,6 +1618,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.source.date": "Date",
     "dataValidation.source.time": "Time",
     "dataValidation.source.textLength": "Text length",
+    "dataValidation.source.customFormula": "Custom formula",
     "dataValidation.checkboxLabel": "Checkbox",
     "dataValidation.checkboxChecked": "Checked",
     "dataValidation.checkboxUnchecked": "Unchecked",
@@ -1629,6 +1636,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.timeWarning": "This value is not a time allowed by the validation rule.",
     "dataValidation.textLengthError": "Enter text with a valid length.",
     "dataValidation.textLengthWarning": "This text does not meet the length validation rule.",
+    "dataValidation.customFormulaError": "Enter a value that satisfies the custom formula.",
+    "dataValidation.customFormulaWarning": "This value does not satisfy the custom formula.",
     "dataValidation.comparison": "Comparison",
     "dataValidation.operator.equal": "Equal to",
     "dataValidation.operator.notEqual": "Not equal to",
@@ -1654,6 +1663,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.textLengthMinimum": "Minimum length",
     "dataValidation.textLengthMaximum": "Maximum length",
     "dataValidation.invalidTextLength": "Enter a non-negative integer length, or a formula.",
+    "dataValidation.customFormula": "Formula",
+    "dataValidation.customFormulaPlaceholder": "=A1>0",
+    "dataValidation.invalidCustomFormula": "Enter a valid formula that starts with =.",
     "dataValidation.sourceSheet": "Source sheet",
     "dataValidation.sourceRange": "Source range",
     "dataValidation.pickSourceRange": "Select source range from the sheet",
@@ -2934,6 +2946,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.source.date": "Date",
     "dataValidation.source.time": "Heure",
     "dataValidation.source.textLength": "Longueur du texte",
+    "dataValidation.source.customFormula": "Formule personnalisée",
     "dataValidation.checkboxLabel": "Case à cocher",
     "dataValidation.checkboxChecked": "Cochée",
     "dataValidation.checkboxUnchecked": "Décochée",
@@ -2951,6 +2964,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.timeWarning": "Cette valeur n’est pas une heure autorisée par la règle de validation.",
     "dataValidation.textLengthError": "Saisissez un texte dont la longueur respecte la règle de validation.",
     "dataValidation.textLengthWarning": "Ce texte ne respecte pas la règle de validation de longueur.",
+    "dataValidation.customFormulaError": "Saisissez une valeur qui respecte la formule personnalisée.",
+    "dataValidation.customFormulaWarning": "Cette valeur ne respecte pas la formule personnalisée.",
     "dataValidation.comparison": "Comparaison",
     "dataValidation.operator.equal": "Égal à",
     "dataValidation.operator.notEqual": "Différent de",
@@ -2976,6 +2991,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.textLengthMinimum": "Longueur minimale",
     "dataValidation.textLengthMaximum": "Longueur maximale",
     "dataValidation.invalidTextLength": "Saisissez une longueur entière positive ou nulle, ou une formule.",
+    "dataValidation.customFormula": "Formule",
+    "dataValidation.customFormulaPlaceholder": "=A1>0",
+    "dataValidation.invalidCustomFormula": "Saisissez une formule valide commençant par =.",
     "dataValidation.sourceSheet": "Feuille source",
     "dataValidation.sourceRange": "Plage source",
     "dataValidation.pickSourceRange": "Sélectionner la plage source dans la feuille",

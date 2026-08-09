@@ -39,7 +39,8 @@ export interface DataValidationRuleInput {
         operand: DataValidationOperand | number;
         operand2?: DataValidationOperand | number;
         formulaAnchor?: CellCoord;
-      };
+      }
+    | { kind: "customFormula"; formula: string; formulaAnchor?: CellCoord };
   presentation?: DataValidationPresentation;
   invalidBehavior?: DataValidationRule["invalidBehavior"];
   allowBlank?: boolean;
@@ -58,6 +59,7 @@ export interface DataValidationCheckResult {
 export interface DataValidationInputContext {
   candidate?: CellData;
   resolveNumericOperand?: (operand: DataValidationOperand) => number | null;
+  resolveCustomFormula?: () => boolean;
   locale?: string;
   decimalSeparator?: string;
   thousandsSeparator?: string;
@@ -284,6 +286,12 @@ export function cloneDataValidationRule(rule: DataValidationRule): DataValidatio
             ? { formulaAnchor: { ...rule.condition.formulaAnchor } }
             : {}),
         }
+      : rule.condition.kind === "customFormula"
+        ? {
+            kind: "customFormula",
+            formula: rule.condition.formula,
+            formulaAnchor: { ...rule.condition.formulaAnchor },
+          }
       : (() => {
         const source = rule.condition.source;
         const clonedSource: DataValidationListSource = source.kind === "literal"
@@ -435,6 +443,26 @@ export function normalizeDataValidationRule(
                 : { ...normalizeBounds(ranges[0]!).topLeft },
             }
           : {}),
+      },
+      invalidBehavior: input.invalidBehavior ?? "reject",
+      allowBlank: input.allowBlank ?? true,
+      ...(input.inputMessage ? { inputMessage: cloneMessage(input.inputMessage) } : {}),
+      ...(input.errorMessage ? { errorMessage: cloneMessage(input.errorMessage) } : {}),
+    };
+  }
+
+  if (input.condition.kind === "customFormula") {
+    const formula = input.condition.formula.trim();
+    if (!formula.startsWith("=") || formula.length <= 1) return null;
+    return {
+      id: input.id?.trim() || fallbackId,
+      ranges,
+      condition: {
+        kind: "customFormula",
+        formula,
+        formulaAnchor: input.condition.formulaAnchor && isValidCoord(input.condition.formulaAnchor)
+          ? { ...input.condition.formulaAnchor }
+          : { ...normalizeBounds(ranges[0]!).topLeft },
       },
       invalidBehavior: input.invalidBehavior ?? "reject",
       allowBlank: input.allowBlank ?? true,
@@ -700,6 +728,19 @@ export function validateDataValidationInput(
     };
   }
 
+  if (rule.condition.kind === "customFormula") {
+    const valid = input === "" && rule.allowBlank
+      ? true
+      : context.resolveCustomFormula?.() ?? true;
+    if (valid) return { valid: true, rule: cloneDataValidationRule(rule) };
+    return {
+      valid: false,
+      rule: cloneDataValidationRule(rule),
+      behavior: rule.invalidBehavior,
+      ...(rule.errorMessage ? { message: cloneMessage(rule.errorMessage) } : {}),
+    };
+  }
+
   const source = rule.condition.source;
   const resolved = resolution ?? (
     source.kind === "literal"
@@ -908,7 +949,10 @@ export function transformDataValidationRanges(
     });
     if (ranges.length === 0) return [];
     const cloned = cloneDataValidationRule(rule);
-    if (cloned.condition.kind === "number" && cloned.condition.formulaAnchor) {
+    if (
+      (cloned.condition.kind === "number" || cloned.condition.kind === "customFormula")
+      && cloned.condition.formulaAnchor
+    ) {
       const anchor = cloned.condition.formulaAnchor;
       const nextAnchor = transform({ topLeft: anchor, bottomRight: anchor });
       if (nextAnchor) {
@@ -918,14 +962,22 @@ export function transformDataValidationRanges(
         if (survivingAnchor) {
           const rowOffset = survivingAnchor.source.row - anchor.row;
           const colOffset = survivingAnchor.source.col - anchor.col;
-          cloned.condition.operand = translateOperand(
-            cloned.condition.operand,
-            rowOffset,
-            colOffset,
-          );
-          if (cloned.condition.operand2) {
-            cloned.condition.operand2 = translateOperand(
-              cloned.condition.operand2,
+          if (cloned.condition.kind === "number") {
+            cloned.condition.operand = translateOperand(
+              cloned.condition.operand,
+              rowOffset,
+              colOffset,
+            );
+            if (cloned.condition.operand2) {
+              cloned.condition.operand2 = translateOperand(
+                cloned.condition.operand2,
+                rowOffset,
+                colOffset,
+              );
+            }
+          } else {
+            cloned.condition.formula = translateFormulaReferences(
+              cloned.condition.formula,
               rowOffset,
               colOffset,
             );

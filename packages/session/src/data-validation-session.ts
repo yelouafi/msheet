@@ -15,6 +15,7 @@ import { localizeFormulaInput } from "@msheet/formula-language";
 import type {
   DataValidationError,
   DataValidationBooleanRuleInput,
+  DataValidationCustomFormulaRuleInput,
   DataValidationListRuleInput,
   DataValidationNumericRuleInput,
   DataValidationMessageCode,
@@ -56,6 +57,15 @@ export type SpreadsheetDataValidationCommand =
       operator: DataValidationComparisonOperator;
       operand: number | string;
       operand2?: number | string;
+      invalidBehavior?: DataValidationInvalidBehavior;
+      allowBlank?: boolean;
+      inputMessage?: DataValidationMessage;
+      errorMessage?: DataValidationMessage;
+    }
+  | {
+      kind: "applyCustomFormulaRule";
+      ranges?: SelectionRange[];
+      formula: string;
       invalidBehavior?: DataValidationInvalidBehavior;
       allowBlank?: boolean;
       inputMessage?: DataValidationMessage;
@@ -110,6 +120,7 @@ export interface SpreadsheetDataValidationSelectionReadModel {
   namedRangeNames: string[];
   numericOperandText?: string;
   numericOperand2Text?: string;
+  customFormulaText?: string;
   sourceError?: DataValidationSourceError;
 }
 
@@ -236,6 +247,9 @@ export interface SpreadsheetDataValidationSessionApi {
   applyNumericRule(input: Omit<DataValidationNumericRuleInput, "ranges"> & {
     ranges?: SelectionRange[];
   }): SpreadsheetDataValidationCommandResult;
+  applyCustomFormulaRule(input: Omit<DataValidationCustomFormulaRuleInput, "ranges"> & {
+    ranges?: SelectionRange[];
+  }): SpreadsheetDataValidationCommandResult;
   clearSelectedRules(): SpreadsheetDataValidationCommandResult;
   selectListValue(
     sheetId: string,
@@ -277,6 +291,9 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
     const numericCondition = activeRule?.condition.kind === "number"
       ? activeRule.condition
       : null;
+    const customFormulaCondition = activeRule?.condition.kind === "customFormula"
+      ? activeRule.condition
+      : null;
 
     return {
       activeCell: { ...state.selection.activeCell },
@@ -314,6 +331,15 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
                   ),
                 }
               : {}),
+          }
+        : {}),
+      ...(customFormulaCondition
+        ? {
+            customFormulaText: localizeFormulaInput(customFormulaCondition.formula, {
+              locale: settings.locale,
+              decimalSeparator: settings.decimalSeparator,
+              functionLanguage: settings.functionLanguage,
+            }),
           }
         : {}),
       ...(sourceError ? { sourceError } : {}),
@@ -431,6 +457,23 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
       : { ok: false, code: "invalidRule" };
   }
 
+  applyCustomFormulaRule(
+    input: Omit<DataValidationCustomFormulaRuleInput, "ranges"> & { ranges?: SelectionRange[] },
+  ): SpreadsheetDataValidationCommandResult {
+    const state = this.context.getState();
+    const ranges = input.ranges ?? state.selection.ranges;
+    const result = this.context.withDocumentHistoryResult(
+      () => this.context.engine.addCustomFormulaDataValidationRule(state.activeSheetId, {
+        ...input,
+        ranges,
+      }),
+      (ruleId) => ruleId !== null,
+    );
+    return result
+      ? { ok: true, changed: true, ruleId: result }
+      : { ok: false, code: "invalidRule" };
+  }
+
   clearSelectedRules(): SpreadsheetDataValidationCommandResult {
     const state = this.context.getState();
     const changed = this.context.withDocumentHistoryResult(
@@ -500,6 +543,8 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
         return this.applyCheckboxRule(command);
       case "applyNumericRule":
         return this.applyNumericRule(command);
+      case "applyCustomFormulaRule":
+        return this.applyCustomFormulaRule(command);
       case "clearSelectedRules":
         return this.clearSelectedRules();
       case "selectListValue":

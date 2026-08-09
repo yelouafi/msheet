@@ -645,4 +645,87 @@ describe("data validation session", () => {
         formulaAnchor: { row: 0, col: 3 },
       });
   });
+
+  it("authors, localizes, copies, and histories custom-formula validation", () => {
+    const engine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 10,
+      cols: 8,
+      locale: "fr-FR",
+      functionLanguage: "fr",
+      decimalSeparator: ",",
+    });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.dataValidation.dispatchCommand({
+      kind: "applyCustomFormulaRule",
+      formula: '=ET(A1>0;B1="oui")',
+      allowBlank: false,
+    })).toMatchObject({ ok: true, ruleId: "dv-1" });
+    expect(engine.getDataValidationRule(sheetId, { row: 1, col: 0 })?.condition)
+      .toEqual({
+        kind: "customFormula",
+        formula: '=AND(A1>0,B1="oui")',
+        formulaAnchor: { row: 0, col: 0 },
+      });
+    expect(session.dataValidation.getSelectionViewModel().customFormulaText)
+      .toBe('=ET(A1>0;B1="oui")');
+
+    session.clipboard.copy();
+    session.selection.setActiveCell({ row: 0, col: 3 });
+    expect(session.clipboard.pasteSpecial("validation")).toMatchObject({ ok: true });
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 3 })?.condition)
+      .toEqual({
+        kind: "customFormula",
+        formula: '=AND(D1>0,E1="oui")',
+        formulaAnchor: { row: 0, col: 3 },
+      });
+
+    session.undo();
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 3 })).toBeNull();
+    session.redo();
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 3 })?.condition.kind)
+      .toBe("customFormula");
+  });
+
+  it("enforces custom formulas through editor, paste, and clear writes", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 10, cols: 6 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    expect(engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+      formula: "=A1>0",
+      allowBlank: false,
+    })).toBe("dv-1");
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.editor.startEditing("-1");
+    expect(session.editor.commitEdit()).toBe(false);
+    expect(session.getState()).toMatchObject({
+      editingCell: { row: 0, col: 0 },
+      editValidationMessageCode: "customFormulaError",
+    });
+    session.editor.setEditValue("2");
+    expect(session.editor.commitEdit()).toBe(true);
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("2");
+
+    session.selection.setActiveCell({ row: 1, col: 0 });
+    expect(session.clipboard.pasteText("-2")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", messageCode: "customFormulaError" },
+    });
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    expect(session.toolbar.clearSelection()).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", messageCode: "customFormulaError" },
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("2");
+
+    session.undo();
+    expect(engine.getCellData(sheetId, 0, 0)).toBeUndefined();
+    session.redo();
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("2");
+  });
 });

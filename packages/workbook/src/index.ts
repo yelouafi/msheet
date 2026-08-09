@@ -84,6 +84,7 @@ export type {
   DataValidationError,
   DataValidationListRuleInput,
   DataValidationBooleanRuleInput,
+  DataValidationCustomFormulaRuleInput,
   DataValidationNumericRuleInput,
   DataValidationMessageCode,
   DataValidationWarning,

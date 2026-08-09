@@ -10,7 +10,10 @@ import type {
   CellValue,
   DataValidationFormulaOperand,
 } from "@msheet/core/types";
-import { coerceScalarToNumeric } from "@msheet/formula/coercion";
+import {
+  coerceScalarToNumeric,
+  isTruthyValue,
+} from "@msheet/formula/coercion";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import type { FormulaFunctionRegistry } from "@msheet/formula/function-registry";
 import { resolveNamedRangeFormulaResult } from "@msheet/formula/grid-runtime";
@@ -59,8 +62,36 @@ export function evaluateDataValidationNumericOperand(
   operand: DataValidationFormulaOperand,
   options: DataValidationFormulaEvaluationOptions,
 ): number | null {
+  const result = evaluateDataValidationFormula(operand.formula, options);
+  if (result === null) return null;
+  const scalar = materializeFormulaResult(result);
+  if (isError(scalar)) return null;
+  const numeric = coerceScalarToNumeric(scalar, options.numeric);
+  if (isError(numeric)) return null;
+  const value = numericToApproxNumber(numeric);
+  return Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Evaluates an Excel-style custom validation formula. Runtime and reference
+ * errors intentionally allow the input: Excel ignores validation while the
+ * validation formula is in error. Other results use formula truthiness (FALSE,
+ * zero, and blank reject; TRUE, non-zero numbers, and text allow).
+ */
+export function evaluateDataValidationCustomFormula(
+  formula: string,
+  options: DataValidationFormulaEvaluationOptions,
+): boolean {
+  const result = evaluateDataValidationFormula(formula, options);
+  return result === null || isTruthyValue(result, options.numeric);
+}
+
+function evaluateDataValidationFormula(
+  formula: string,
+  options: DataValidationFormulaEvaluationOptions,
+) {
   const translated = translateFormulaReferences(
-    operand.formula,
+    formula,
     options.coord.row - options.anchor.row,
     options.coord.col - options.anchor.col,
   );
@@ -152,10 +183,5 @@ export function evaluateDataValidationNumericOperand(
     },
   };
 
-  const scalar = materializeFormulaResult(evaluate(ast, ctx));
-  if (isError(scalar)) return null;
-  const numeric = coerceScalarToNumeric(scalar, options.numeric);
-  if (isError(numeric)) return null;
-  const value = numericToApproxNumber(numeric);
-  return Number.isFinite(value) ? value : null;
+  return evaluate(ast, ctx);
 }

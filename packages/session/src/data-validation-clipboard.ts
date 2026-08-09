@@ -53,8 +53,28 @@ function reanchorDataValidationRule(
   colOffset: number,
   moveOptions?: Parameters<typeof rewriteFormulaReferencesForMove>[1],
 ): DataValidationRule {
-  if (rule.condition.kind !== "number" || !rule.condition.formulaAnchor) {
+  if (
+    (rule.condition.kind !== "number" && rule.condition.kind !== "customFormula")
+    || !rule.condition.formulaAnchor
+  ) {
     return cloneDataValidationRule(rule);
+  }
+  if (rule.condition.kind === "customFormula") {
+    const translated = translateFormulaReferences(
+      rule.condition.formula,
+      rowOffset,
+      colOffset,
+    );
+    return {
+      ...cloneDataValidationRule(rule),
+      condition: {
+        ...rule.condition,
+        formula: moveOptions
+          ? rewriteFormulaReferencesForMove(translated, moveOptions)
+          : translated,
+        formulaAnchor: { ...nextAnchor },
+      },
+    };
   }
   return {
     ...cloneDataValidationRule(rule),
@@ -127,7 +147,10 @@ export function getClipboardDataValidationRules(
       }
 
       if (ranges.length === 0) return null;
-      const cloned = rule.condition.kind === "number" && rule.condition.formulaAnchor
+      const cloned = (
+        rule.condition.kind === "number"
+        || rule.condition.kind === "customFormula"
+      ) && rule.condition.formulaAnchor
         ? reanchorDataValidationRule(
             rule,
             {
@@ -157,7 +180,10 @@ export function buildDataValidationPastePlan(
     : [];
   const targetRanges = getAbsoluteClipboardRanges(clipboard, targetAnchor);
   const rules = (clipboard.dataValidationRules ?? []).map((rule) => {
-    const cloned = rule.condition.kind === "number" && rule.condition.formulaAnchor
+    const cloned = (
+      rule.condition.kind === "number"
+      || rule.condition.kind === "customFormula"
+    ) && rule.condition.formulaAnchor
       ? reanchorDataValidationRule(
           rule,
           {
@@ -230,6 +256,13 @@ function addDataValidationRule(
         ...(rule.condition.operand2 !== undefined
           ? { operand2: rule.condition.operand2 }
           : {}),
+      });
+      return;
+    case "customFormula":
+      engine.addCustomFormulaDataValidationRule(sheetId, {
+        ...shared,
+        formula: rule.condition.formula,
+        formulaAnchor: rule.condition.formulaAnchor,
       });
       return;
     default: {

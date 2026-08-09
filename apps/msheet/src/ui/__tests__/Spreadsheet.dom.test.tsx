@@ -1710,6 +1710,96 @@ describe("Spreadsheet DOM interactions", () => {
       .toBe("=B1*2");
   });
 
+  it("configures and enforces custom-formula validation across app write paths", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => setSelection({ row: 0, col: 0 }, { row: 3, col: 0 }));
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    let dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.selectOptions(
+      within(dialog).getByTestId("data-validation-source-kind"),
+      "customFormula",
+    );
+    expect(within(dialog).getByText("Formula")).toBeTruthy();
+    const formula = within(dialog).getByTestId("data-validation-custom-formula") as HTMLInputElement;
+    await user.clear(formula);
+    await user.type(formula, "=AND(A1>0,A1<10)");
+    await user.click(within(dialog).getByTestId("data-validation-allow-blank"));
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    expect(engine.getDataValidationRule(sheetId, { row: 3, col: 0 })?.condition)
+      .toEqual({
+        kind: "customFormula",
+        formula: "=AND(A1>0,A1<10)",
+        formulaAnchor: { row: 0, col: 0 },
+      });
+
+    act(() => {
+      session.editor.startEditing("11");
+      expect(session.editor.commitEdit()).toBe(false);
+    });
+    await waitFor(() => {
+      expect(within(container).getByTestId("cell-editor-validation-error").textContent)
+        .toContain("Enter a value that satisfies the custom formula.");
+    });
+    act(() => {
+      session.editor.setEditValue("5");
+      expect(session.editor.commitEdit()).toBe(true);
+      setActiveCell({ row: 1, col: 0 });
+    });
+
+    const formulaBar = getFormulaBarInput(container);
+    await user.click(formulaBar);
+    await user.type(formulaBar, "0");
+    await user.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().editingCell).toEqual({ row: 1, col: 0 });
+      expect(within(container).getByTestId("cell-editor-validation-error").textContent)
+        .toContain("Enter a value that satisfies the custom formula.");
+    });
+    act(() => session.editor.cancelEdit());
+
+    act(() => setActiveCell({ row: 2, col: 0 }));
+    expect(session.clipboard.pasteText("-1")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", messageCode: "customFormulaError" },
+    });
+    act(() => setActiveCell({ row: 0, col: 0 }));
+    expect(session.toolbar.clearSelection()).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", messageCode: "customFormulaError" },
+    });
+    expect(getCellData(sheetId, 0, 0)?.input).toBe("5");
+
+    act(() => setDisplayLanguage("fr"));
+    await waitFor(() => {
+      expect(within(container).getByRole("menuitem", { name: "Données" })).toBeTruthy();
+    });
+    act(() => {
+      session.selection.setActiveCell({ row: 3, col: 0 });
+      session.editor.startEditing("10");
+      expect(session.editor.commitEdit()).toBe(false);
+    });
+    await waitFor(() => {
+      expect(within(container).getByTestId("cell-editor-validation-error").textContent)
+        .toContain("Saisissez une valeur qui respecte la formule personnalisée.");
+    });
+    act(() => session.editor.cancelEdit());
+
+    await user.click(within(container).getByRole("menuitem", { name: "Données" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Validation des données" }));
+    dialog = within(container).getByRole("dialog", { name: "Validation des données" });
+    expect((within(dialog).getByTestId("data-validation-custom-formula") as HTMLInputElement).value)
+      .toBe("=AND(A1>0,A1<10)");
+    expect(within(dialog).getByRole("option", { name: "Formule personnalisée" })).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Annuler" }));
+    act(() => setDisplayLanguage("en"));
+  });
+
   it("configures text-length validation in English and French and validates calculated text", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
