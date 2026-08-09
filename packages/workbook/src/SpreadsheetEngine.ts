@@ -48,6 +48,7 @@ import {
 import { cellKey, colToLetter } from "@msheet/core/cell-address";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
+import { parseTemporalInput } from "@msheet/core/temporal";
 import type { SpreadsheetDocumentState } from "./document-state";
 import {
   createEmptyFormulaRecalcPlan,
@@ -496,7 +497,11 @@ export type DataValidationMessageCode =
   | "wholeNumberError"
   | "wholeNumberWarning"
   | "decimalError"
-  | "decimalWarning";
+  | "decimalWarning"
+  | "dateError"
+  | "dateWarning"
+  | "timeError"
+  | "timeWarning";
 
 export interface DataValidationWarning {
   code: "dataValidationWarning";
@@ -508,6 +513,59 @@ export interface DataValidationWarning {
   conditionKind?: "list" | "boolean" | "number";
   messageCode?: DataValidationMessageCode;
   sourceError?: DataValidationSourceError;
+}
+
+function getDefaultNumericDataValidationFeedback(
+  mode: DataValidationNumericMode,
+  kind: "error" | "warning",
+): { message: string; messageCode: DataValidationMessageCode } {
+  if (kind === "error") {
+    switch (mode) {
+      case "wholeNumber":
+        return {
+          message: "Enter a whole number that meets the validation rule.",
+          messageCode: "wholeNumberError",
+        };
+      case "decimal":
+        return {
+          message: "Enter a number that meets the validation rule.",
+          messageCode: "decimalError",
+        };
+      case "date":
+        return {
+          message: "Enter a date that meets the validation rule.",
+          messageCode: "dateError",
+        };
+      case "time":
+        return {
+          message: "Enter a time that meets the validation rule.",
+          messageCode: "timeError",
+        };
+    }
+  }
+
+  switch (mode) {
+    case "wholeNumber":
+      return {
+        message: "This value is not a whole number allowed by the validation rule.",
+        messageCode: "wholeNumberWarning",
+      };
+    case "decimal":
+      return {
+        message: "This value is not allowed by the numeric validation rule.",
+        messageCode: "decimalWarning",
+      };
+    case "date":
+      return {
+        message: "This value is not a date allowed by the validation rule.",
+        messageCode: "dateWarning",
+      };
+    case "time":
+      return {
+        message: "This value is not a time allowed by the validation rule.",
+        messageCode: "timeWarning",
+      };
+  }
 }
 
 export type CellWriteResult =
@@ -1641,10 +1699,10 @@ export class SpreadsheetEngine {
     input: DataValidationNumericRuleInput,
   ): string | null {
     if (!this.state.sheets[sheetId]) return null;
-    const operand = this.parseDataValidationNumericOperand(input.operand);
+    const operand = this.parseDataValidationNumericOperand(input.operand, input.mode);
     const needsSecondOperand = input.operator === "between" || input.operator === "notBetween";
     const operand2 = needsSecondOperand
-      ? this.parseDataValidationNumericOperand(input.operand2)
+      ? this.parseDataValidationNumericOperand(input.operand2, input.mode)
       : null;
     if (operand === null || (needsSecondOperand && operand2 === null)) return null;
 
@@ -1682,6 +1740,7 @@ export class SpreadsheetEngine {
 
   parseDataValidationNumericOperand(
     input: DataValidationOperand | number | string | undefined,
+    mode: DataValidationNumericMode = "decimal",
   ): DataValidationOperand | null {
     if (typeof input === "object" && input !== null) {
       if (input.kind === "literal") {
@@ -1699,6 +1758,12 @@ export class SpreadsheetEngine {
     }
     if (typeof input !== "string") return null;
     if (isFormulaInput(input)) return this.parseDataValidationFormulaOperand(input);
+    if (mode === "date" || mode === "time") {
+      const temporal = parseTemporalInput(input, this.locale, this.dateOrderPreference);
+      if (temporal?.kind === mode) {
+        return { kind: "literal", value: temporal.serialNumber };
+      }
+    }
     const parsed = parseNumericInputWithSeparators(input, {
       locale: this.locale,
       decimalSeparator: this.decimalSeparator,
@@ -6253,6 +6318,9 @@ export class SpreadsheetEngine {
       && result.message?.message === undefined;
     const usesDefaultNumericMessage = rule?.condition.kind === "number"
       && result.message?.message === undefined;
+    const defaultNumericFeedback = rule?.condition.kind === "number"
+      ? getDefaultNumericDataValidationFeedback(rule.condition.mode, "error")
+      : null;
     return {
       code: "dataValidation",
       message: result.sourceError?.message
@@ -6260,9 +6328,7 @@ export class SpreadsheetEngine {
         ?? (rule?.condition.kind === "boolean"
           ? "Enter TRUE or FALSE."
           : rule?.condition.kind === "number"
-            ? (rule.condition.mode === "wholeNumber"
-              ? "Enter a whole number that meets the validation rule."
-              : "Enter a number that meets the validation rule.")
+            ? defaultNumericFeedback!.message
             : `Choose one of: ${values}`),
       sheetId,
       coord: { row: coord.row, col: coord.col },
@@ -6271,11 +6337,7 @@ export class SpreadsheetEngine {
       ...(rule?.condition.kind ? { conditionKind: rule.condition.kind } : {}),
       ...(usesDefaultBooleanMessage ? { messageCode: "booleanError" as const } : {}),
       ...(usesDefaultNumericMessage
-        ? {
-            messageCode: rule?.condition.kind === "number" && rule.condition.mode === "wholeNumber"
-              ? "wholeNumberError" as const
-              : "decimalError" as const,
-          }
+        ? { messageCode: defaultNumericFeedback!.messageCode }
         : {}),
       ...(result.sourceError ? { sourceError: result.sourceError } : {}),
     };
@@ -6294,6 +6356,9 @@ export class SpreadsheetEngine {
       && result.message?.message === undefined;
     const usesDefaultNumericMessage = rule?.condition.kind === "number"
       && result.message?.message === undefined;
+    const defaultNumericFeedback = rule?.condition.kind === "number"
+      ? getDefaultNumericDataValidationFeedback(rule.condition.mode, "warning")
+      : null;
     return {
       code: "dataValidationWarning",
       message: result.sourceError?.message
@@ -6301,9 +6366,7 @@ export class SpreadsheetEngine {
         ?? (rule?.condition.kind === "boolean"
           ? "This value is not TRUE or FALSE."
           : rule?.condition.kind === "number"
-            ? (rule.condition.mode === "wholeNumber"
-              ? "This value is not a whole number allowed by the validation rule."
-              : "This value is not allowed by the numeric validation rule.")
+            ? defaultNumericFeedback!.message
             : `This value is not in the allowed list: ${values}`),
       sheetId,
       coord: { row: coord.row, col: coord.col },
@@ -6312,11 +6375,7 @@ export class SpreadsheetEngine {
       ...(rule?.condition.kind ? { conditionKind: rule.condition.kind } : {}),
       ...(usesDefaultBooleanMessage ? { messageCode: "booleanWarning" as const } : {}),
       ...(usesDefaultNumericMessage
-        ? {
-            messageCode: rule?.condition.kind === "number" && rule.condition.mode === "wholeNumber"
-              ? "wholeNumberWarning" as const
-              : "decimalWarning" as const,
-          }
+        ? { messageCode: defaultNumericFeedback!.messageCode }
         : {}),
       ...(result.sourceError ? { sourceError: result.sourceError } : {}),
     };

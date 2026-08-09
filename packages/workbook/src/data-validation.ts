@@ -376,7 +376,7 @@ export function normalizeDataValidationRule(
       : normalizeOperand(input.condition.operand2);
     const isBetween = operator === "between" || operator === "notBetween";
     if (
-      (mode !== "wholeNumber" && mode !== "decimal")
+      (mode !== "wholeNumber" && mode !== "decimal" && mode !== "date" && mode !== "time")
       || !isDataValidationComparisonOperator(operator)
       || !operand
       || (isBetween && !operand2)
@@ -647,11 +647,11 @@ export function validateDataValidationInput(
   }
 
   if (rule.condition.kind === "number") {
-    const numericInput = resolveNumericValidationInput(input, context);
+    const numericInput = resolveNumericValidationInput(input, rule.condition.mode, context);
     const valid = numericInput.kind === "blank"
       ? rule.allowBlank
       : numericInput.kind === "number"
-        && (rule.condition.mode === "decimal" || Number.isInteger(numericInput.value))
+        && (rule.condition.mode !== "wholeNumber" || Number.isInteger(numericInput.value))
         && compareDataValidationNumber(numericInput.value, rule.condition, context);
     if (valid) return { valid: true, rule: cloneDataValidationRule(rule) };
     return {
@@ -708,6 +708,7 @@ type ResolvedNumericValidationInput =
 
 function resolveNumericValidationInput(
   input: string,
+  mode: DataValidationNumericMode,
   context: DataValidationInputContext,
 ): ResolvedNumericValidationInput {
   if (input.trim() === "") return { kind: "blank" };
@@ -720,7 +721,12 @@ function resolveNumericValidationInput(
     )) {
       return { kind: "blank" };
     }
-    if (candidate.source?.kind !== "number" && candidate.source?.kind !== "formula") {
+    const acceptsTemporal = mode === "date" || mode === "time";
+    if (
+      candidate.source?.kind !== "number"
+      && candidate.source?.kind !== "formula"
+      && !(acceptsTemporal && candidate.source?.kind === "temporal")
+    ) {
       return { kind: "invalid" };
     }
     const value = typeof candidate.value === "number"

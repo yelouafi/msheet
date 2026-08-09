@@ -1710,6 +1710,56 @@ describe("Spreadsheet DOM interactions", () => {
       .toBe("=B1*2");
   });
 
+  it("configures and reopens date and time validation operands", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => setSelection({ row: 0, col: 0 }, { row: 0, col: 0 }));
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    let dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "date");
+    expect(within(dialog).getByText("Start date")).toBeTruthy();
+    let operand = within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement;
+    let operand2 = within(dialog).getByTestId("data-validation-numeric-operand-2") as HTMLInputElement;
+    await user.clear(operand);
+    await user.type(operand, "2026-08-01");
+    await user.clear(operand2);
+    await user.type(operand2, "2026-08-31");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition)
+      .toMatchObject({ kind: "number", mode: "date", operator: "between" });
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    expect((within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value)
+      .toBe("8/1/2026");
+    expect((within(dialog).getByTestId("data-validation-numeric-operand-2") as HTMLInputElement).value)
+      .toBe("8/31/2026");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    act(() => setActiveCell({ row: 1, col: 0 }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "time");
+    expect(within(dialog).getByText("Start time")).toBeTruthy();
+    operand = within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement;
+    operand2 = within(dialog).getByTestId("data-validation-numeric-operand-2") as HTMLInputElement;
+    await user.clear(operand);
+    await user.type(operand, "09:00:00");
+    await user.clear(operand2);
+    await user.type(operand2, "17:00:00");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    expect(engine.getDataValidationRule(sheetId, { row: 1, col: 0 })?.condition)
+      .toMatchObject({ kind: "number", mode: "time", operator: "between" });
+  });
+
   it("configures range and named-range validation sources from the dialog", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

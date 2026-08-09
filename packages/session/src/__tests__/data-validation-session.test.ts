@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SpreadsheetEngine } from "@msheet/workbook";
+import { buildDateSerial, buildTimeSerial } from "@msheet/core/temporal";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 
 describe("data validation session", () => {
@@ -392,6 +393,82 @@ describe("data validation session", () => {
     session.redo();
     expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition)
       .toMatchObject({ kind: "number", mode: "decimal" });
+  });
+
+  it("authors locale-aware date and time rules and reopens their literal operands", () => {
+    const engine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 10,
+      cols: 6,
+      locale: "fr-FR",
+      dateOrderPreference: "dmy",
+    });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.dataValidation.dispatchCommand({
+      kind: "applyNumericRule",
+      mode: "date",
+      operator: "between",
+      operand: "01/08/2026",
+      operand2: "31/08/2026",
+      allowBlank: false,
+    })).toMatchObject({ ok: true, ruleId: "dv-1" });
+    expect(session.dataValidation.getSelectionViewModel()).toMatchObject({
+      numericOperandText: "1/8/2026",
+      numericOperand2Text: "31/8/2026",
+      activeRule: {
+        condition: {
+          kind: "number",
+          mode: "date",
+          operand: { kind: "literal", value: buildDateSerial(2026, 8, 1) },
+          operand2: { kind: "literal", value: buildDateSerial(2026, 8, 31) },
+        },
+      },
+    });
+
+    session.editor.startEditing("15/08/2026");
+    expect(session.editor.commitEdit()).toBe(true);
+    session.selection.setActiveCell({ row: 1, col: 0 });
+    session.editor.startEditing("01/09/2026");
+    expect(session.editor.commitEdit()).toBe(false);
+    expect(session.getState()).toMatchObject({
+      editingCell: { row: 1, col: 0 },
+      editValidationMessageCode: "dateError",
+    });
+    session.editor.cancelEdit();
+
+    session.selection.setActiveCell({ row: 2, col: 0 });
+    expect(session.dataValidation.dispatchCommand({
+      kind: "applyNumericRule",
+      mode: "time",
+      operator: "between",
+      operand: "09:00:00",
+      operand2: "17:00:00",
+    })).toMatchObject({ ok: true, ruleId: "dv-2" });
+    expect(session.dataValidation.getSelectionViewModel()).toMatchObject({
+      numericOperandText: "9:00:00",
+      numericOperand2Text: "17:00:00",
+      activeRule: {
+        condition: {
+          kind: "number",
+          mode: "time",
+          operand: { kind: "literal", value: buildTimeSerial(9, 0, 0) },
+          operand2: { kind: "literal", value: buildTimeSerial(17, 0, 0) },
+        },
+      },
+    });
+    expect(session.clipboard.pasteText("12:30:00")).toMatchObject({ ok: true });
+    expect(session.clipboard.pasteText("18:00:00")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", messageCode: "timeError" },
+    });
+
+    session.undo();
+    expect(engine.getCellData(sheetId, 2, 0)).toBeUndefined();
+    session.undo();
+    expect(engine.getDataValidationRule(sheetId, { row: 2, col: 0 })).toBeNull();
   });
 
   it("keeps locale-formatted numeric operands ASCII-safe when reopening and reapplying", () => {

@@ -7,6 +7,7 @@ import { getDataValidationSourceErrorMessage } from "./data-validation-source-er
 import { CheckIcon, RangeSelectIcon } from "./icons";
 import type {
   DataValidationComparisonOperator,
+  DataValidationNumericMode,
   SelectionRange,
 } from "./spreadsheet-ui-session";
 
@@ -32,7 +33,24 @@ function selectionKey(sheetId: string, ranges: readonly SelectionRange[]): strin
   return JSON.stringify({ sheetId, ranges });
 }
 
-type SourceKind = "literal" | "range" | "namedRange" | "checkbox" | "wholeNumber" | "decimal";
+type SourceKind =
+  | "literal"
+  | "range"
+  | "namedRange"
+  | "checkbox"
+  | DataValidationNumericMode;
+
+function getDefaultComparisonOperands(kind: DataValidationNumericMode): [string, string] {
+  switch (kind) {
+    case "date":
+      return ["1900-01-01", "9999-12-31"];
+    case "time":
+      return ["00:00:00", "23:59:59"];
+    case "wholeNumber":
+    case "decimal":
+      return ["0", "100"];
+  }
+}
 
 export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const { t } = useUiStrings();
@@ -90,8 +108,26 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const [errorMessage, setErrorMessage] = useState(() => viewModel.activeRule?.errorMessage?.message ?? "");
   const [error, setError] = useState<string | null>(null);
   const [rangePicking, setRangePicking] = useState(false);
-  const isNumericSource = sourceKind === "wholeNumber" || sourceKind === "decimal";
+  const isNumericSource = sourceKind === "wholeNumber"
+    || sourceKind === "decimal"
+    || sourceKind === "date"
+    || sourceKind === "time";
   const usesSecondOperand = numericOperator === "between" || numericOperator === "notBetween";
+  const comparisonValueLabel = sourceKind === "date"
+    ? t("dataValidation.dateValue")
+    : sourceKind === "time"
+      ? t("dataValidation.timeValue")
+      : t("dataValidation.numberValue");
+  const comparisonMinimumLabel = sourceKind === "date"
+    ? t("dataValidation.dateMinimum")
+    : sourceKind === "time"
+      ? t("dataValidation.timeMinimum")
+      : t("dataValidation.numberMinimum");
+  const comparisonMaximumLabel = sourceKind === "date"
+    ? t("dataValidation.dateMaximum")
+    : sourceKind === "time"
+      ? t("dataValidation.timeMaximum")
+      : t("dataValidation.numberMaximum");
 
   const restoreTargetSelection = useCallback(() => {
     actions.restoreSelection(
@@ -200,7 +236,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
       const result = actions.dispatchCommand({
         kind: "applyNumericRule",
         ranges: cloneRanges(targetSelectionRef.current.ranges),
-        mode: sourceKind === "wholeNumber" ? "wholeNumber" : "decimal",
+        mode: sourceKind as DataValidationNumericMode,
         operator: numericOperator,
         operand,
         ...(usesSecondOperand ? { operand2 } : {}),
@@ -210,7 +246,13 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
         ...(errorMessage.trim() ? { errorMessage: { message: errorMessage.trim() } } : {}),
       });
       if (!result.ok) {
-        setError(t("dataValidation.invalidNumber"));
+        setError(t(
+          sourceKind === "date"
+            ? "dataValidation.invalidDate"
+            : sourceKind === "time"
+              ? "dataValidation.invalidTime"
+              : "dataValidation.invalidNumber",
+        ));
         operandRef.current?.focus();
         return;
       }
@@ -400,7 +442,25 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
               className="h-9 w-full rounded-lg border border-gray-300 bg-white px-2 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
               value={sourceKind}
               onChange={(event) => {
-                setSourceKind(event.target.value as SourceKind);
+                const nextSourceKind = event.target.value as SourceKind;
+                if (
+                  nextSourceKind === "wholeNumber"
+                  || nextSourceKind === "decimal"
+                  || nextSourceKind === "date"
+                  || nextSourceKind === "time"
+                ) {
+                  const switchesWithinOrdinaryNumbers = (
+                    sourceKind === "wholeNumber" || sourceKind === "decimal"
+                  ) && (
+                    nextSourceKind === "wholeNumber" || nextSourceKind === "decimal"
+                  );
+                  if (sourceKind !== nextSourceKind && !switchesWithinOrdinaryNumbers) {
+                    const [nextOperand, nextOperand2] = getDefaultComparisonOperands(nextSourceKind);
+                    setOperand(nextOperand);
+                    setOperand2(nextOperand2);
+                  }
+                }
+                setSourceKind(nextSourceKind);
                 setError(null);
               }}
             >
@@ -410,6 +470,8 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
               <option value="checkbox">{t("dataValidation.source.checkbox")}</option>
               <option value="wholeNumber">{t("dataValidation.source.wholeNumber")}</option>
               <option value="decimal">{t("dataValidation.source.decimal")}</option>
+              <option value="date">{t("dataValidation.source.date")}</option>
+              <option value="time">{t("dataValidation.source.time")}</option>
             </select>
           </label>
 
@@ -479,7 +541,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
               </label>
               <label className={usesSecondOperand ? "block" : "col-span-2 block"}>
                 <span className="mb-1 block text-[13px] font-medium text-gray-900">
-                  {usesSecondOperand ? t("dataValidation.numberMinimum") : t("dataValidation.numberValue")}
+                  {usesSecondOperand ? comparisonMinimumLabel : comparisonValueLabel}
                 </span>
                 <input
                   ref={operandRef}
@@ -496,7 +558,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
               </label>
               {usesSecondOperand ? (
                 <label className="block">
-                  <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.numberMaximum")}</span>
+                  <span className="mb-1 block text-[13px] font-medium text-gray-900">{comparisonMaximumLabel}</span>
                   <input
                     data-testid="data-validation-numeric-operand-2"
                     inputMode="text"

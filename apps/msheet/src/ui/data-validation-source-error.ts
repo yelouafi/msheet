@@ -18,6 +18,10 @@ export function getDataValidationMessage(
   if (messageCode === "wholeNumberWarning") return t("dataValidation.wholeNumberWarning");
   if (messageCode === "decimalError") return t("dataValidation.decimalError");
   if (messageCode === "decimalWarning") return t("dataValidation.decimalWarning");
+  if (messageCode === "dateError") return t("dataValidation.dateError");
+  if (messageCode === "dateWarning") return t("dataValidation.dateWarning");
+  if (messageCode === "timeError") return t("dataValidation.timeError");
+  if (messageCode === "timeWarning") return t("dataValidation.timeWarning");
   return message;
 }
 

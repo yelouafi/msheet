@@ -10,6 +10,7 @@ import type {
   SelectionRange,
 } from "@msheet/core/types";
 import { resolveNumericSeparators } from "@msheet/core/numeric";
+import { formatTemporalInput, type DateOrderPreference } from "@msheet/core/temporal";
 import { localizeFormulaInput } from "@msheet/formula-language";
 import type {
   DataValidationError,
@@ -114,7 +115,9 @@ export interface SpreadsheetDataValidationSelectionReadModel {
 
 function formatNumericValidationOperand(
   operand: DataValidationOperand,
+  mode: DataValidationNumericMode,
   locale: string,
+  dateOrderPreference: DateOrderPreference,
   decimalSeparator: string,
   functionLanguage?: string,
 ): string {
@@ -124,6 +127,9 @@ function formatNumericValidationOperand(
       decimalSeparator,
       functionLanguage,
     });
+  }
+  if (mode === "date" || mode === "time") {
+    return formatTemporalInput(operand.value, mode, locale, dateOrderPreference);
   }
   const resolvedDecimalSeparator = resolveNumericSeparators({
     locale,
@@ -290,7 +296,9 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
         ? {
             numericOperandText: formatNumericValidationOperand(
               numericCondition.operand,
+              numericCondition.mode,
               settings.locale,
+              settings.dateOrderPreference,
               settings.decimalSeparator,
               settings.functionLanguage,
             ),
@@ -298,7 +306,9 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
               ? {
                   numericOperand2Text: formatNumericValidationOperand(
                     numericCondition.operand2,
+                    numericCondition.mode,
                     settings.locale,
+                    settings.dateOrderPreference,
                     settings.decimalSeparator,
                     settings.functionLanguage,
                   ),

@@ -5,6 +5,7 @@ import {
   parseNativeWorkbook,
   serializeNativeWorkbook,
 } from "@msheet/workbook";
+import { buildDateSerial, buildTimeSerial } from "@msheet/core/temporal";
 
 function createEngine(): SpreadsheetEngine {
   return new SpreadsheetEngine({ persistence: null, rows: 20, cols: 8 });
@@ -560,6 +561,113 @@ describe("data validation", () => {
       ok: false,
       error: { messageCode: "wholeNumberError" },
     });
+  });
+
+  it("validates locale-aware dates with literal and formula operands", () => {
+    const engine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 20,
+      cols: 8,
+      locale: "en-GB",
+      dateOrderPreference: "dmy",
+    });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 4, col: 0 } }],
+      mode: "date",
+      operator: "between",
+      operand: "01/08/2026",
+      operand2: "=DATE(2026,8,31)",
+      allowBlank: false,
+    })).toBe("dv-1");
+
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition)
+      .toMatchObject({
+        kind: "number",
+        mode: "date",
+        operand: { kind: "literal", value: buildDateSerial(2026, 8, 1) },
+        operand2: { kind: "formula", formula: "=DATE(2026,8,31)" },
+      });
+    expect(engine.setCellInput(sheetId, 0, 0, "15/08/2026")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 1, 0, "=DATE(2026,8,20)")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 2, 0, "01/09/2026")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", messageCode: "dateError" },
+    });
+    expect(engine.setCellInput(sheetId, 3, 0, "12:00:00")).toMatchObject({
+      ok: false,
+      error: { messageCode: "dateError" },
+    });
+    expect(engine.setCellInput(sheetId, 4, 0, "not a date")).toMatchObject({
+      ok: false,
+      error: { messageCode: "dateError" },
+    });
+
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 5, col: 0 }, end: { row: 5, col: 0 } }],
+      mode: "date",
+      operator: "equal",
+      operand: "12:00:00",
+    })).toBeNull();
+
+    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    expect(restored.sheets[sheetId]?.dataValidationRules?.[0]?.condition).toMatchObject({
+      kind: "number",
+      mode: "date",
+      operand: { kind: "literal", value: buildDateSerial(2026, 8, 1) },
+      operand2: { kind: "formula", formula: "=DATE(2026,8,31)" },
+    });
+  });
+
+  it("validates times and compares formula results at spreadsheet precision", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 3, col: 0 } }],
+      mode: "time",
+      operator: "between",
+      operand: "09:00:00",
+      operand2: "=TIME(17,0,0)",
+      allowBlank: false,
+    })).toBe("dv-1");
+
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition)
+      .toMatchObject({
+        kind: "number",
+        mode: "time",
+        operand: { kind: "literal", value: buildTimeSerial(9, 0, 0) },
+        operand2: { kind: "formula", formula: "=TIME(17,0,0)" },
+      });
+    expect(engine.setCellInput(sheetId, 0, 0, "12:30:00")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 1, 0, "=TIME(12,30,0)")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 2, 0, "18:00:00")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation", messageCode: "timeError" },
+    });
+    expect(engine.setCellInput(sheetId, 3, 0, "08/09/2026")).toMatchObject({
+      ok: false,
+      error: { messageCode: "timeError" },
+    });
+
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 4, col: 0 }, end: { row: 4, col: 0 } }],
+      mode: "time",
+      operator: "equal",
+      operand: "=TIME(12,34,56)",
+      invalidBehavior: "warn",
+    })).toBe("dv-2");
+    expect(engine.setCellInput(sheetId, 4, 0, "=TIME(12,34,56)")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 4, 0, "12:34:55")).toMatchObject({
+      ok: true,
+      warning: { code: "dataValidationWarning", messageCode: "timeWarning" },
+    });
+
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 5, col: 0 }, end: { row: 5, col: 0 } }],
+      mode: "time",
+      operator: "equal",
+      operand: "2026-08-09",
+    })).toBeNull();
   });
 
   it("validates formula-backed cells by calculated scalar result and round-trips numeric rules", () => {

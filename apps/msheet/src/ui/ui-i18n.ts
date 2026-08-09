@@ -284,6 +284,8 @@ export type UiMessageKey =
   | "dataValidation.source.checkbox"
   | "dataValidation.source.wholeNumber"
   | "dataValidation.source.decimal"
+  | "dataValidation.source.date"
+  | "dataValidation.source.time"
   | "dataValidation.checkboxLabel"
   | "dataValidation.checkboxChecked"
   | "dataValidation.checkboxUnchecked"
@@ -295,6 +297,10 @@ export type UiMessageKey =
   | "dataValidation.wholeNumberWarning"
   | "dataValidation.decimalError"
   | "dataValidation.decimalWarning"
+  | "dataValidation.dateError"
+  | "dataValidation.dateWarning"
+  | "dataValidation.timeError"
+  | "dataValidation.timeWarning"
   | "dataValidation.comparison"
   | "dataValidation.operator.equal"
   | "dataValidation.operator.notEqual"
@@ -308,6 +314,14 @@ export type UiMessageKey =
   | "dataValidation.numberMinimum"
   | "dataValidation.numberMaximum"
   | "dataValidation.invalidNumber"
+  | "dataValidation.dateValue"
+  | "dataValidation.dateMinimum"
+  | "dataValidation.dateMaximum"
+  | "dataValidation.invalidDate"
+  | "dataValidation.timeValue"
+  | "dataValidation.timeMinimum"
+  | "dataValidation.timeMaximum"
+  | "dataValidation.invalidTime"
   | "dataValidation.sourceSheet"
   | "dataValidation.sourceRange"
   | "dataValidation.pickSourceRange"
@@ -1588,6 +1602,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.source.checkbox": "Checkbox",
     "dataValidation.source.wholeNumber": "Whole number",
     "dataValidation.source.decimal": "Decimal",
+    "dataValidation.source.date": "Date",
+    "dataValidation.source.time": "Time",
     "dataValidation.checkboxLabel": "Checkbox",
     "dataValidation.checkboxChecked": "Checked",
     "dataValidation.checkboxUnchecked": "Unchecked",
@@ -1599,6 +1615,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.wholeNumberWarning": "This value is not a whole number allowed by the validation rule.",
     "dataValidation.decimalError": "Enter a number that meets the validation rule.",
     "dataValidation.decimalWarning": "This value is not allowed by the numeric validation rule.",
+    "dataValidation.dateError": "Enter a date that meets the validation rule.",
+    "dataValidation.dateWarning": "This value is not a date allowed by the validation rule.",
+    "dataValidation.timeError": "Enter a time that meets the validation rule.",
+    "dataValidation.timeWarning": "This value is not a time allowed by the validation rule.",
     "dataValidation.comparison": "Comparison",
     "dataValidation.operator.equal": "Equal to",
     "dataValidation.operator.notEqual": "Not equal to",
@@ -1612,6 +1632,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.numberMinimum": "Minimum",
     "dataValidation.numberMaximum": "Maximum",
     "dataValidation.invalidNumber": "Enter a valid number using the workbook's number format.",
+    "dataValidation.dateValue": "Date",
+    "dataValidation.dateMinimum": "Start date",
+    "dataValidation.dateMaximum": "End date",
+    "dataValidation.invalidDate": "Enter a valid date using the workbook's date format, or a formula.",
+    "dataValidation.timeValue": "Time",
+    "dataValidation.timeMinimum": "Start time",
+    "dataValidation.timeMaximum": "End time",
+    "dataValidation.invalidTime": "Enter a valid time, or a formula.",
     "dataValidation.sourceSheet": "Source sheet",
     "dataValidation.sourceRange": "Source range",
     "dataValidation.pickSourceRange": "Select source range from the sheet",
@@ -2889,6 +2917,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.source.checkbox": "Case à cocher",
     "dataValidation.source.wholeNumber": "Nombre entier",
     "dataValidation.source.decimal": "Nombre décimal",
+    "dataValidation.source.date": "Date",
+    "dataValidation.source.time": "Heure",
     "dataValidation.checkboxLabel": "Case à cocher",
     "dataValidation.checkboxChecked": "Cochée",
     "dataValidation.checkboxUnchecked": "Décochée",
@@ -2900,6 +2930,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.wholeNumberWarning": "Cette valeur n’est pas un nombre entier autorisé par la règle de validation.",
     "dataValidation.decimalError": "Saisissez un nombre qui respecte la règle de validation.",
     "dataValidation.decimalWarning": "Cette valeur n’est pas autorisée par la règle de validation numérique.",
+    "dataValidation.dateError": "Saisissez une date qui respecte la règle de validation.",
+    "dataValidation.dateWarning": "Cette valeur n’est pas une date autorisée par la règle de validation.",
+    "dataValidation.timeError": "Saisissez une heure qui respecte la règle de validation.",
+    "dataValidation.timeWarning": "Cette valeur n’est pas une heure autorisée par la règle de validation.",
     "dataValidation.comparison": "Comparaison",
     "dataValidation.operator.equal": "Égal à",
     "dataValidation.operator.notEqual": "Différent de",
@@ -2913,6 +2947,14 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.numberMinimum": "Minimum",
     "dataValidation.numberMaximum": "Maximum",
     "dataValidation.invalidNumber": "Saisissez un nombre valide avec le format numérique du classeur.",
+    "dataValidation.dateValue": "Date",
+    "dataValidation.dateMinimum": "Date de début",
+    "dataValidation.dateMaximum": "Date de fin",
+    "dataValidation.invalidDate": "Saisissez une date valide avec le format du classeur, ou une formule.",
+    "dataValidation.timeValue": "Heure",
+    "dataValidation.timeMinimum": "Heure de début",
+    "dataValidation.timeMaximum": "Heure de fin",
+    "dataValidation.invalidTime": "Saisissez une heure valide, ou une formule.",
     "dataValidation.sourceSheet": "Feuille source",
     "dataValidation.sourceRange": "Plage source",
     "dataValidation.pickSourceRange": "Sélectionner la plage source dans la feuille",

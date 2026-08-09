@@ -847,7 +847,7 @@ export interface WorksheetPrintSettings {
 
 export type DataValidationInvalidBehavior = "allow" | "warn" | "reject";
 
-export type DataValidationNumericMode = "wholeNumber" | "decimal";
+export type DataValidationNumericMode = "wholeNumber" | "decimal" | "date" | "time";
 
 export type DataValidationComparisonOperator =
   | "equal"
