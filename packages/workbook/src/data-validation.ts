@@ -6,6 +6,7 @@ import type {
   DataValidationComparisonOperator,
   DataValidationMessage,
   DataValidationCondition,
+  DataValidationOperand,
   DataValidationListSource,
   DataValidationNumericMode,
   DataValidationPresentation,
@@ -30,8 +31,10 @@ export interface DataValidationRuleInput {
         kind: "number";
         mode: DataValidationNumericMode;
         operator: DataValidationComparisonOperator;
-        operand: number;
-        operand2?: number;
+        /** Legacy numbers are accepted while loading pre-operand documents. */
+        operand: DataValidationOperand | number;
+        operand2?: DataValidationOperand | number;
+        formulaAnchor?: CellCoord;
       };
   presentation?: DataValidationPresentation;
   invalidBehavior?: DataValidationRule["invalidBehavior"];
@@ -50,6 +53,7 @@ export interface DataValidationCheckResult {
 
 export interface DataValidationInputContext {
   candidate?: CellData;
+  resolveNumericOperand?: (operand: DataValidationOperand) => number | null;
   locale?: string;
   decimalSeparator?: string;
   thousandsSeparator?: string;
@@ -137,6 +141,35 @@ function cloneRange(range: SelectionRange): SelectionRange {
   };
 }
 
+function isFormulaOperand(operand: DataValidationOperand): boolean {
+  return operand.kind === "formula";
+}
+
+function cloneOperand(operand: DataValidationOperand): DataValidationOperand {
+  return operand.kind === "formula"
+    ? { kind: "formula", formula: operand.formula }
+    : { kind: "literal", value: operand.value };
+}
+
+function normalizeOperand(operand: DataValidationOperand | number): DataValidationOperand | null {
+  if (typeof operand === "number") {
+    return Number.isFinite(operand) ? { kind: "literal", value: operand } : null;
+  }
+  if (!operand || typeof operand !== "object") return null;
+  if (operand.kind === "literal") {
+    return Number.isFinite(operand.value)
+      ? { kind: "literal", value: operand.value }
+      : null;
+  }
+  if (operand.kind === "formula") {
+    const formula = operand.formula.trim();
+    return formula.startsWith("=") && formula.length > 1
+      ? { kind: "formula", formula }
+      : null;
+  }
+  return null;
+}
+
 export function cloneDataValidationRule(rule: DataValidationRule): DataValidationRule {
   const condition: DataValidationCondition = rule.condition.kind === "boolean"
     ? { kind: "boolean" }
@@ -145,9 +178,12 @@ export function cloneDataValidationRule(rule: DataValidationRule): DataValidatio
           kind: "number",
           mode: rule.condition.mode,
           operator: rule.condition.operator,
-          operand: rule.condition.operand,
+          operand: cloneOperand(rule.condition.operand),
           ...(rule.condition.operand2 !== undefined
-            ? { operand2: rule.condition.operand2 }
+            ? { operand2: cloneOperand(rule.condition.operand2) }
+            : {}),
+          ...(rule.condition.formulaAnchor
+            ? { formulaAnchor: { ...rule.condition.formulaAnchor } }
             : {}),
         }
       : (() => {
@@ -267,13 +303,17 @@ export function normalizeDataValidationRule(
   }
 
   if (input.condition.kind === "number") {
-    const { mode, operator, operand, operand2 } = input.condition;
+    const { mode, operator } = input.condition;
+    const operand = normalizeOperand(input.condition.operand);
+    const operand2 = input.condition.operand2 === undefined
+      ? null
+      : normalizeOperand(input.condition.operand2);
     const isBetween = operator === "between" || operator === "notBetween";
     if (
       (mode !== "wholeNumber" && mode !== "decimal")
       || !isDataValidationComparisonOperator(operator)
-      || !Number.isFinite(operand)
-      || (isBetween && !Number.isFinite(operand2))
+      || !operand
+      || (isBetween && !operand2)
     ) {
       return null;
     }
@@ -286,6 +326,13 @@ export function normalizeDataValidationRule(
         operator,
         operand,
         ...(isBetween ? { operand2: operand2! } : {}),
+        ...(isFormulaOperand(operand) || (operand2 && isFormulaOperand(operand2))
+          ? {
+              formulaAnchor: input.condition.formulaAnchor && isValidCoord(input.condition.formulaAnchor)
+                ? { ...input.condition.formulaAnchor }
+                : { ...normalizeBounds(ranges[0]!).topLeft },
+            }
+          : {}),
       },
       invalidBehavior: input.invalidBehavior ?? "reject",
       allowBlank: input.allowBlank ?? true,
@@ -539,7 +586,7 @@ export function validateDataValidationInput(
       ? rule.allowBlank
       : numericInput.kind === "number"
         && (rule.condition.mode === "decimal" || Number.isInteger(numericInput.value))
-        && compareDataValidationNumber(numericInput.value, rule.condition);
+        && compareDataValidationNumber(numericInput.value, rule.condition, context);
     if (valid) return { valid: true, rule: cloneDataValidationRule(rule) };
     return {
       valid: false,
@@ -635,31 +682,49 @@ function resolveNumericValidationInput(
 function compareDataValidationNumber(
   value: number,
   condition: Extract<DataValidationCondition, { kind: "number" }>,
+  context: DataValidationInputContext,
 ): boolean {
+  const operand = resolveNumericOperand(condition.operand, context);
+  const operand2 = condition.operand2
+    ? resolveNumericOperand(condition.operand2, context)
+    : null;
+  if (operand === null || (
+    (condition.operator === "between" || condition.operator === "notBetween")
+    && operand2 === null
+  )) return false;
+
   switch (condition.operator) {
     case "equal":
-      return value === condition.operand;
+      return value === operand;
     case "notEqual":
-      return value !== condition.operand;
+      return value !== operand;
     case "greaterThan":
-      return value > condition.operand;
+      return value > operand;
     case "lessThan":
-      return value < condition.operand;
+      return value < operand;
     case "greaterThanOrEqual":
-      return value >= condition.operand;
+      return value >= operand;
     case "lessThanOrEqual":
-      return value <= condition.operand;
+      return value <= operand;
     case "between": {
-      const lower = Math.min(condition.operand, condition.operand2!);
-      const upper = Math.max(condition.operand, condition.operand2!);
+      const lower = Math.min(operand, operand2!);
+      const upper = Math.max(operand, operand2!);
       return value >= lower && value <= upper;
     }
     case "notBetween": {
-      const lower = Math.min(condition.operand, condition.operand2!);
-      const upper = Math.max(condition.operand, condition.operand2!);
+      const lower = Math.min(operand, operand2!);
+      const upper = Math.max(operand, operand2!);
       return value < lower || value > upper;
     }
   }
+}
+
+function resolveNumericOperand(
+  operand: DataValidationOperand,
+  context: DataValidationInputContext,
+): number | null {
+  if (operand.kind === "literal") return operand.value;
+  return context.resolveNumericOperand?.(operand) ?? null;
 }
 
 export function transformDataValidationSourceRanges(
@@ -702,9 +767,16 @@ export function transformDataValidationRanges(
         ? [{ start: { ...next.topLeft }, end: { ...next.bottomRight } }]
         : [];
     });
-    return ranges.length > 0
-      ? [{ ...cloneDataValidationRule(rule), ranges }]
-      : [];
+    if (ranges.length === 0) return [];
+    const cloned = cloneDataValidationRule(rule);
+    if (cloned.condition.kind === "number" && cloned.condition.formulaAnchor) {
+      const anchor = cloned.condition.formulaAnchor;
+      const nextAnchor = transform({ topLeft: anchor, bottomRight: anchor });
+      cloned.condition.formulaAnchor = nextAnchor
+        ? { ...nextAnchor.topLeft }
+        : { ...normalizeBounds(ranges[0]!).topLeft };
+    }
+    return [{ ...cloned, ranges }];
   });
   return transformed.length > 0 ? transformed : undefined;
 }

@@ -359,8 +359,8 @@ describe("data validation session", () => {
           kind: "number",
           mode: "decimal",
           operator: "between",
-          operand: 1.5,
-          operand2: 2.5,
+          operand: { kind: "literal", value: 1.5 },
+          operand2: { kind: "literal", value: 2.5 },
         },
       },
     });
@@ -424,8 +424,44 @@ describe("data validation session", () => {
     })).toMatchObject({ ok: true });
     expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition).toMatchObject({
       kind: "number",
-      operand: 1.5,
-      operand2: 2.5,
+      operand: { kind: "literal", value: 1.5 },
+      operand2: { kind: "literal", value: 2.5 },
     });
+  });
+
+  it("authors and localizes formula-backed numeric operands", () => {
+    const engine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 10,
+      cols: 6,
+      locale: "fr-FR",
+      functionLanguage: "fr",
+      decimalSeparator: ",",
+    });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    expect(session.dataValidation.dispatchCommand({
+      kind: "applyNumericRule",
+      mode: "decimal",
+      operator: "greaterThanOrEqual",
+      operand: "=SOMME(B1;1)",
+    })).toMatchObject({ ok: true });
+
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition)
+      .toMatchObject({
+        operand: { kind: "formula", formula: "=SUM(B1,1)" },
+        formulaAnchor: { row: 0, col: 0 },
+      });
+    expect(session.dataValidation.getSelectionViewModel().numericOperandText)
+      .toBe("=SOMME(B1;1)");
+
+    session.clipboard.copy();
+    session.selection.setActiveCell({ row: 0, col: 3 });
+    expect(session.clipboard.pasteSpecial("validation")).toMatchObject({ ok: true });
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 3 })?.condition)
+      .toMatchObject({
+        operand: { kind: "formula", formula: "=SUM(E1,1)" },
+        formulaAnchor: { row: 0, col: 3 },
+      });
   });
 });

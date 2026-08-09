@@ -4250,6 +4250,34 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     expect(engine.getCellData(sourceSheetId, 0, 1)).toBeUndefined();
   });
 
+  it("keeps local validation operand refs on the source sheet when cutting across sheets", () => {
+    const sourceSheetId = activeSheetId(session);
+    session.sheets.renameSheet(sourceSheetId, "Input Data");
+    engine.setCellInput(sourceSheetId, 0, 1, "3");
+    engine.addNumericDataValidationRule(sourceSheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      mode: "decimal",
+      operator: "equal",
+      operand: "=B1",
+      allowBlank: false,
+    });
+    expect(engine.setCellInput(sourceSheetId, 0, 0, "3")).toEqual({ ok: true });
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.cut();
+    session.sheets.addSheet();
+    const targetSheetId = activeSheetId(session);
+    session.selection.setActiveCell({ row: 0, col: 2 });
+    expect(session.clipboard.paste()).toMatchObject({ ok: true });
+
+    expect(engine.getDataValidationRule(targetSheetId, { row: 0, col: 2 })?.condition)
+      .toMatchObject({
+        operand: { kind: "formula", formula: "='Input Data'!B1" },
+        formulaAnchor: { row: 0, col: 2 },
+      });
+    expect(engine.setCellInput(targetSheetId, 0, 2, "2")).toMatchObject({ ok: false });
+  });
+
   it("rewrites internal and external refs when cutting a block on the same sheet", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "10");
@@ -4712,6 +4740,69 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
       .toMatchObject({
         kind: "list",
         source: { kind: "literal", values: ["Other"] },
+      });
+  });
+
+  it("reanchors formula validation operands for clipped copy and preserves references on cut", () => {
+    const sheetId = activeSheetId(session);
+    engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 1, input: "3" },
+      { kind: "input", sheetId, row: 1, col: 1, input: "4" },
+    ]);
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+      mode: "decimal",
+      operator: "equal",
+      operand: "=B1",
+      allowBlank: false,
+    });
+    expect(engine.setCellInput(sheetId, 0, 0, "3")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 1, 0, "4")).toEqual({ ok: true });
+
+    session.selection.setActiveCell({ row: 1, col: 0 });
+    session.clipboard.copy();
+    engine.setCellInput(sheetId, 0, 4, "4");
+    session.selection.setActiveCell({ row: 0, col: 3 });
+    expect(session.clipboard.pasteSpecial("validation")).toMatchObject({ ok: true });
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 3 })?.condition)
+      .toMatchObject({
+        operand: { kind: "formula", formula: "=E1" },
+        formulaAnchor: { row: 0, col: 3 },
+      });
+    expect(engine.setCellInput(sheetId, 0, 3, "4")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 0, 3, "3")).toMatchObject({ ok: false });
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.cut();
+    session.selection.setActiveCell({ row: 2, col: 3 });
+    expect(session.clipboard.paste()).toMatchObject({ ok: true });
+    expect(engine.getDataValidationRule(sheetId, { row: 2, col: 3 })?.condition)
+      .toMatchObject({
+        operand: { kind: "formula", formula: "=B1" },
+        formulaAnchor: { row: 2, col: 3 },
+      });
+  });
+
+  it("rewrites validation operand refs that move inside a cut block", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 1, "3");
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      mode: "decimal",
+      operator: "equal",
+      operand: "=B1",
+      allowBlank: false,
+    });
+    expect(engine.setCellInput(sheetId, 0, 0, "3")).toEqual({ ok: true });
+
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    session.clipboard.cut();
+    session.selection.setActiveCell({ row: 0, col: 3 });
+    expect(session.clipboard.paste()).toMatchObject({ ok: true });
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 3 })?.condition)
+      .toMatchObject({
+        operand: { kind: "formula", formula: "=E1" },
+        formulaAnchor: { row: 0, col: 3 },
       });
   });
 

@@ -23,6 +23,7 @@ import type {
   SheetObject,
   ConditionalFormatRule,
   ConditionalFormatTextOperand,
+  DataValidationOperand,
   Worksheet,
   WorksheetFilter,
   WorksheetFilterCriterion,
@@ -786,6 +787,40 @@ function rewriteConditionalFormatFormulaOperand(
     : { kind: "formula", formula };
 }
 
+function rewriteDataValidationOperand(
+  operand: DataValidationOperand,
+  options: StructuralFormulaOptions,
+): DataValidationOperand {
+  if (operand.kind === "literal") return operand;
+  const formula = rewriteFormulaForStructuralEdit(operand.formula, options);
+  return formula === operand.formula
+    ? operand
+    : { kind: "formula", formula };
+}
+
+function rewriteSheetDataValidationFormulas(
+  sheet: Worksheet,
+  options: StructuralFormulaOptions,
+): void {
+  if (!sheet.dataValidationRules) return;
+  sheet.dataValidationRules = sheet.dataValidationRules.map((rule) => {
+    if (rule.condition.kind !== "number") return rule;
+    const operand = rewriteDataValidationOperand(rule.condition.operand, options);
+    const operand2 = rule.condition.operand2
+      ? rewriteDataValidationOperand(rule.condition.operand2, options)
+      : undefined;
+    if (operand === rule.condition.operand && operand2 === rule.condition.operand2) return rule;
+    return {
+      ...rule,
+      condition: {
+        ...rule.condition,
+        operand,
+        ...(operand2 ? { operand2 } : {}),
+      },
+    };
+  });
+}
+
 function rewriteConditionalFormatNumberOperand(
   operand: ConditionalFormatNumberOperand,
   options: StructuralFormulaOptions,
@@ -1246,6 +1281,7 @@ export function applyStructuralEditToWorkbook(
       options.functionRegistry,
     );
     rewriteSheetConditionalFormatFormulas(sheet, structuralFormulaOptions);
+    rewriteSheetDataValidationFormulas(sheet, structuralFormulaOptions);
   }
 
   return {

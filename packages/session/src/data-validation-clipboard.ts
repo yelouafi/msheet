@@ -2,11 +2,16 @@ import { normalizeBounds } from "@msheet/core/bounds";
 import { getSelectionBounds } from "@msheet/core/selection";
 import type {
   CellCoord,
+  DataValidationOperand,
   DataValidationRule,
   SelectionRange,
   SelectionState,
   Worksheet,
 } from "@msheet/core/types";
+import {
+  rewriteFormulaReferencesForMove,
+  translateFormulaReferences,
+} from "@msheet/formula-language";
 import {
   cloneDataValidationRule,
   normalizeDataValidationRules,
@@ -23,6 +28,57 @@ export interface DataValidationPastePlan {
   sourceRanges: SelectionRange[];
   targetRanges: SelectionRange[];
   rules: DataValidationRule[];
+}
+
+function translateDataValidationOperand(
+  operand: DataValidationOperand,
+  rowOffset: number,
+  colOffset: number,
+  moveOptions?: Parameters<typeof rewriteFormulaReferencesForMove>[1],
+): DataValidationOperand {
+  if (operand.kind !== "formula") return { ...operand };
+  const translated = translateFormulaReferences(operand.formula, rowOffset, colOffset);
+  return {
+    kind: "formula",
+    formula: moveOptions
+      ? rewriteFormulaReferencesForMove(translated, moveOptions)
+      : translated,
+  };
+}
+
+function reanchorDataValidationRule(
+  rule: DataValidationRule,
+  nextAnchor: CellCoord,
+  rowOffset: number,
+  colOffset: number,
+  moveOptions?: Parameters<typeof rewriteFormulaReferencesForMove>[1],
+): DataValidationRule {
+  if (rule.condition.kind !== "number" || !rule.condition.formulaAnchor) {
+    return cloneDataValidationRule(rule);
+  }
+  return {
+    ...cloneDataValidationRule(rule),
+    condition: {
+      ...rule.condition,
+      operand: translateDataValidationOperand(
+        rule.condition.operand,
+        rowOffset,
+        colOffset,
+        moveOptions,
+      ),
+      ...(rule.condition.operand2
+        ? {
+            operand2: translateDataValidationOperand(
+              rule.condition.operand2,
+              rowOffset,
+              colOffset,
+              moveOptions,
+            ),
+          }
+        : {}),
+      formulaAnchor: { ...nextAnchor },
+    },
+  };
 }
 
 function getAbsoluteClipboardRanges(
@@ -55,11 +111,13 @@ export function getClipboardDataValidationRules(
   return (normalizeDataValidationRules(sheet.dataValidationRules) ?? [])
     .map((rule) => {
       const ranges: SelectionRange[] = [];
+      let capturedAnchor: CellCoord | null = null;
       for (const ruleRange of rule.ranges) {
         const ruleBounds = normalizeBounds(ruleRange);
         for (const selectedBounds of selectionBounds) {
           const intersection = intersectRectBounds(ruleBounds, selectedBounds);
           if (!intersection) continue;
+          capturedAnchor ??= { ...intersection.topLeft };
           ranges.push(boundsToSelectionRange(
             intersection,
             -clipboardBounds.topLeft.row,
@@ -69,8 +127,19 @@ export function getClipboardDataValidationRules(
       }
 
       if (ranges.length === 0) return null;
+      const cloned = rule.condition.kind === "number" && rule.condition.formulaAnchor
+        ? reanchorDataValidationRule(
+            rule,
+            {
+              row: capturedAnchor!.row - clipboardBounds.topLeft.row,
+              col: capturedAnchor!.col - clipboardBounds.topLeft.col,
+            },
+            capturedAnchor!.row - rule.condition.formulaAnchor.row,
+            capturedAnchor!.col - rule.condition.formulaAnchor.col,
+          )
+        : cloneDataValidationRule(rule);
       return {
-        ...cloneDataValidationRule(rule),
+        ...cloned,
         ranges,
       };
     })
@@ -81,15 +150,44 @@ export function buildDataValidationPastePlan(
   clipboard: SpreadsheetClipboard,
   clipboardMode: "copy" | "cut",
   targetAnchor: CellCoord,
+  cutMoveSheets?: { source: string; target: string },
 ): DataValidationPastePlan {
   const sourceRanges = clipboardMode === "cut"
     ? getAbsoluteClipboardRanges(clipboard, clipboard.bounds.topLeft)
     : [];
   const targetRanges = getAbsoluteClipboardRanges(clipboard, targetAnchor);
-  const rules = (clipboard.dataValidationRules ?? []).map((rule) => ({
-    ...cloneDataValidationRule(rule),
-    ranges: rule.ranges.map((range) => offsetRange(range, targetAnchor.row, targetAnchor.col)),
-  }));
+  const rules = (clipboard.dataValidationRules ?? []).map((rule) => {
+    const cloned = rule.condition.kind === "number" && rule.condition.formulaAnchor
+      ? reanchorDataValidationRule(
+          rule,
+          {
+            row: targetAnchor.row + rule.condition.formulaAnchor.row,
+            col: targetAnchor.col + rule.condition.formulaAnchor.col,
+          },
+          clipboardMode === "copy"
+            ? targetAnchor.row - clipboard.bounds.topLeft.row
+            : 0,
+          clipboardMode === "copy"
+            ? targetAnchor.col - clipboard.bounds.topLeft.col
+            : 0,
+          clipboardMode === "cut" && cutMoveSheets
+            ? {
+                sourceSheetName: cutMoveSheets.source,
+                targetSheetName: cutMoveSheets.target,
+                referenceHostSheetName: cutMoveSheets.source,
+                outputHostSheetName: cutMoveSheets.target,
+                sourceStart: clipboard.bounds.topLeft,
+                sourceEnd: clipboard.bounds.bottomRight,
+                targetStart: targetAnchor,
+              }
+            : undefined,
+        )
+      : cloneDataValidationRule(rule);
+    return {
+      ...cloned,
+      ranges: rule.ranges.map((range) => offsetRange(range, targetAnchor.row, targetAnchor.col)),
+    };
+  });
 
   return { sourceRanges, targetRanges, rules };
 }
@@ -126,6 +224,9 @@ function addDataValidationRule(
         mode: rule.condition.mode,
         operator: rule.condition.operator,
         operand: rule.condition.operand,
+        ...(rule.condition.formulaAnchor
+          ? { formulaAnchor: rule.condition.formulaAnchor }
+          : {}),
         ...(rule.condition.operand2 !== undefined
           ? { operand2: rule.condition.operand2 }
           : {}),
@@ -146,7 +247,18 @@ export function pasteDataValidationRules(
   targetAnchors: CellCoord[],
 ): void {
   const plans = targetAnchors.map((targetAnchor) => (
-    buildDataValidationPastePlan(clipboard, clipboardMode, targetAnchor)
+    buildDataValidationPastePlan(
+      clipboard,
+      clipboardMode,
+      targetAnchor,
+      clipboardMode === "cut"
+        ? (() => {
+            const source = engine.getSheet(clipboard.sourceSheetId)?.name;
+            const target = engine.getSheet(targetSheetId)?.name;
+            return source && target ? { source, target } : undefined;
+          })()
+        : undefined,
+    )
   ));
   const sourceRanges = clipboardMode === "cut"
     ? plans[0]?.sourceRanges ?? []

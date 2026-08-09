@@ -1616,8 +1616,8 @@ describe("Spreadsheet DOM interactions", () => {
       kind: "number",
       mode: "decimal",
       operator: "between",
-      operand: 1.5,
-      operand2: 2.5,
+      operand: { kind: "literal", value: 1.5 },
+      operand2: { kind: "literal", value: 2.5 },
     });
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
@@ -1680,6 +1680,34 @@ describe("Spreadsheet DOM interactions", () => {
         .toContain("Saisissez un nombre qui respecte la règle de validation.");
     });
     act(() => setDisplayLanguage("en"));
+  });
+
+  it("authors formula-backed numeric validation operands from the dialog", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => setSelection({ row: 0, col: 0 }, { row: 1, col: 0 }));
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    const dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "decimal");
+    const operand = within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement;
+    await user.clear(operand);
+    await user.type(operand, "=B1*2");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    expect(engine.getDataValidationRule(sheetId, { row: 1, col: 0 })?.condition)
+      .toMatchObject({
+        operand: { kind: "formula", formula: "=B1*2" },
+        formulaAnchor: { row: 0, col: 0 },
+      });
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    expect((within(container).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value)
+      .toBe("=B1*2");
   });
 
   it("configures range and named-range validation sources from the dialog", async () => {

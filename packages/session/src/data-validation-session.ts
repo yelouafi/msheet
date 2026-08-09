@@ -6,9 +6,11 @@ import type {
   DataValidationInvalidBehavior,
   DataValidationListSource,
   DataValidationNumericMode,
+  DataValidationOperand,
   SelectionRange,
 } from "@msheet/core/types";
 import { resolveNumericSeparators } from "@msheet/core/numeric";
+import { localizeFormulaInput } from "@msheet/formula-language";
 import type {
   DataValidationError,
   DataValidationBooleanRuleInput,
@@ -111,15 +113,23 @@ export interface SpreadsheetDataValidationSelectionReadModel {
 }
 
 function formatNumericValidationOperand(
-  value: number,
+  operand: DataValidationOperand,
   locale: string,
   decimalSeparator: string,
+  functionLanguage?: string,
 ): string {
+  if (operand.kind === "formula") {
+    return localizeFormulaInput(operand.formula, {
+      locale,
+      decimalSeparator,
+      functionLanguage,
+    });
+  }
   const resolvedDecimalSeparator = resolveNumericSeparators({
     locale,
     decimalSeparator,
   }).decimalSeparator;
-  return String(value).replace(".", resolvedDecimalSeparator);
+  return String(operand.value).replace(".", resolvedDecimalSeparator);
 }
 
 export interface SpreadsheetDataValidationFeedbackReadModel {
@@ -282,6 +292,7 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
               numericCondition.operand,
               settings.locale,
               settings.decimalSeparator,
+              settings.functionLanguage,
             ),
             ...(numericCondition.operand2 !== undefined
               ? {
@@ -289,6 +300,7 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
                     numericCondition.operand2,
                     settings.locale,
                     settings.decimalSeparator,
+                    settings.functionLanguage,
                   ),
                 }
               : {}),

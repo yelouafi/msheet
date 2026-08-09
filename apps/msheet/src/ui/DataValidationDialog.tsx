@@ -484,7 +484,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
                 <input
                   ref={operandRef}
                   data-testid="data-validation-numeric-operand"
-                  inputMode="decimal"
+                  inputMode="text"
                   className="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
                   value={operand}
                   aria-invalid={error ? "true" : undefined}
@@ -499,7 +499,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
                   <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.numberMaximum")}</span>
                   <input
                     data-testid="data-validation-numeric-operand-2"
-                    inputMode="decimal"
+                    inputMode="text"
                     className="h-9 w-full rounded-lg border border-gray-300 bg-white px-3 text-[13px] text-gray-900 outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/25"
                     value={operand2}
                     aria-invalid={error ? "true" : undefined}

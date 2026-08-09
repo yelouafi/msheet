@@ -864,6 +864,21 @@ export interface DataValidationMessage {
   message?: string;
 }
 
+export interface DataValidationLiteralOperand {
+  kind: "literal";
+  value: number;
+}
+
+export interface DataValidationFormulaOperand {
+  kind: "formula";
+  /** Canonical workbook formula syntax, including the leading equals sign. */
+  formula: string;
+}
+
+export type DataValidationOperand =
+  | DataValidationLiteralOperand
+  | DataValidationFormulaOperand;
+
 export type DataValidationBrokenRangeSourceCode = "deletedRange";
 
 export type DataValidationListSource =
@@ -889,8 +904,10 @@ export type DataValidationCondition =
       kind: "number";
       mode: DataValidationNumericMode;
       operator: DataValidationComparisonOperator;
-      operand: number;
-      operand2?: number;
+      operand: DataValidationOperand;
+      operand2?: DataValidationOperand;
+      /** Coordinate against which relative references in formula operands are interpreted. */
+      formulaAnchor?: CellCoord;
     };
 
 export type DataValidationPresentation = {
