@@ -2425,6 +2425,42 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getCellData(sheetId, 7, 5)?.input).toBe("Outside");
   });
 
+  it("auto-expands Excel-style tables for adjacent whitespace-only text", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    expect(engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "SalesData" })).not.toBeNull();
+
+    expect(engine.setCellInput(sheetId, 2, 0, "   ")).toEqual({ ok: true });
+    expect(engine.getCellData(sheetId, 2, 0)).toMatchObject({
+      input: "   ",
+      value: "   ",
+      source: { kind: "text" },
+    });
+    expect(engine.getTable("SalesData")).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+    });
+
+    expect(engine.setCellInput(sheetId, 3, 0, "")).toEqual({ ok: true });
+    expect(engine.getCellData(sheetId, 3, 0)).toBeUndefined();
+    expect(engine.getTable("SalesData")).toMatchObject({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+    });
+  });
+
   it("auto-expands tables from one contiguous paste rectangle and reapplies followers", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

@@ -7815,7 +7815,7 @@ export class SpreadsheetEngine {
 
       const sheet = document.sheets[edit.sheetId];
       const cell = sheet?.cells[cellKey(edit.coord.row, edit.coord.col)];
-      if (!sheet || !cell || cell.input.trim() === "") continue;
+      if (!sheet || !cell || cell.input === "") continue;
 
       const candidate = this.findTableAutoExpansionCandidate(
         document.tables,
