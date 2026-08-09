@@ -4278,6 +4278,34 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     expect(engine.setCellInput(targetSheetId, 0, 2, "2")).toMatchObject({ ok: false });
   });
 
+  it("rewrites external validation dependencies when cutting across sheets", () => {
+    const sourceSheetId = activeSheetId(session);
+    session.sheets.renameSheet(sourceSheetId, "Input Data");
+    engine.setCellInput(sourceSheetId, 0, 1, "3");
+    engine.addNumericDataValidationRule(sourceSheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      mode: "decimal",
+      operator: "equal",
+      operand: "=B1",
+      allowBlank: false,
+    });
+    expect(engine.setCellInput(sourceSheetId, 0, 0, "3")).toEqual({ ok: true });
+
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    session.clipboard.cut();
+    session.sheets.addSheet();
+    const targetSheetId = activeSheetId(session);
+    session.selection.setActiveCell({ row: 0, col: 3 });
+    expect(session.clipboard.paste()).toMatchObject({ ok: true });
+
+    expect(engine.getDataValidationRule(sourceSheetId, { row: 0, col: 0 })?.condition)
+      .toMatchObject({
+        operand: { kind: "formula", formula: "=Sheet2!D1" },
+        formulaAnchor: { row: 0, col: 0 },
+      });
+    expect(engine.getCellData(targetSheetId, 0, 3)?.input).toBe("3");
+  });
+
   it("rewrites internal and external refs when cutting a block on the same sheet", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "10");
@@ -4804,6 +4832,36 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
         operand: { kind: "formula", formula: "=E1" },
         formulaAnchor: { row: 0, col: 3 },
       });
+  });
+
+  it("rewrites dependent validation operands outside a cut block", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 1, "3");
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      mode: "decimal",
+      operator: "equal",
+      operand: "=B1",
+      allowBlank: false,
+    });
+    expect(engine.setCellInput(sheetId, 0, 0, "3")).toEqual({ ok: true });
+
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    session.clipboard.cut();
+    session.selection.setActiveCell({ row: 0, col: 3 });
+    expect(session.clipboard.paste()).toMatchObject({ ok: true });
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition)
+      .toMatchObject({
+        operand: { kind: "formula", formula: "=D1" },
+        formulaAnchor: { row: 0, col: 0 },
+      });
+    expect(engine.setCellInput(sheetId, 0, 0, "2")).toMatchObject({ ok: false });
+
+    session.undo();
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition)
+      .toMatchObject({ operand: { kind: "formula", formula: "=B1" } });
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("3");
+    expect(engine.getCellData(sheetId, 0, 3)).toBeUndefined();
   });
 
   it("pastes validation alone while values-only paste preserves destination validation", () => {

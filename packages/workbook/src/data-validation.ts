@@ -15,6 +15,7 @@ import type {
   SelectionRange,
 } from "@msheet/core/types";
 import { formatCellDisplayValue } from "@msheet/formula/display-format";
+import { translateFormulaReferences } from "@msheet/formula-language";
 import {
   isNumericValue,
   numericToApproxNumber,
@@ -149,6 +150,71 @@ function cloneOperand(operand: DataValidationOperand): DataValidationOperand {
   return operand.kind === "formula"
     ? { kind: "formula", formula: operand.formula }
     : { kind: "literal", value: operand.value };
+}
+
+function translateOperand(
+  operand: DataValidationOperand,
+  rowOffset: number,
+  colOffset: number,
+): DataValidationOperand {
+  return operand.kind === "formula"
+    ? {
+        kind: "formula",
+        formula: translateFormulaReferences(operand.formula, rowOffset, colOffset),
+      }
+    : operand;
+}
+
+function findNearestSurvivingAnchor(
+  rule: DataValidationRule,
+  anchor: CellCoord,
+  transform: (bounds: RectBounds) => RectBounds | null,
+): { source: CellCoord; target: RectBounds } | null {
+  const candidates = rule.ranges.flatMap((range) => {
+    const bounds = normalizeBounds(range);
+    return [
+      { row: bounds.topLeft.row, col: anchor.col },
+      { row: bounds.bottomRight.row, col: anchor.col },
+      { row: anchor.row, col: bounds.topLeft.col },
+      { row: anchor.row, col: bounds.bottomRight.col },
+    ];
+  });
+
+  let nearest: { source: CellCoord; target: RectBounds; distance: number } | null = null;
+  for (const candidate of candidates) {
+    const rowDistance = candidate.row - anchor.row;
+    const colDistance = candidate.col - anchor.col;
+    if (rowDistance !== 0 && colDistance !== 0) continue;
+    const distance = Math.abs(rowDistance) + Math.abs(colDistance);
+    if (distance === 0) continue;
+    const rowStep = Math.sign(rowDistance);
+    const colStep = Math.sign(colDistance);
+    const candidateTarget = transform({ topLeft: candidate, bottomRight: candidate });
+    if (!candidateTarget) continue;
+
+    let low = 1;
+    let high = distance;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      const point = {
+        row: anchor.row + rowStep * mid,
+        col: anchor.col + colStep * mid,
+      };
+      if (transform({ topLeft: point, bottomRight: point })) {
+        high = mid;
+      } else {
+        low = mid + 1;
+      }
+    }
+    const source = {
+      row: anchor.row + rowStep * low,
+      col: anchor.col + colStep * low,
+    };
+    const target = transform({ topLeft: source, bottomRight: source });
+    if (!target || (nearest && low >= nearest.distance)) continue;
+    nearest = { source, target, distance: low };
+  }
+  return nearest;
 }
 
 function normalizeOperand(operand: DataValidationOperand | number): DataValidationOperand | null {
@@ -772,9 +838,30 @@ export function transformDataValidationRanges(
     if (cloned.condition.kind === "number" && cloned.condition.formulaAnchor) {
       const anchor = cloned.condition.formulaAnchor;
       const nextAnchor = transform({ topLeft: anchor, bottomRight: anchor });
-      cloned.condition.formulaAnchor = nextAnchor
-        ? { ...nextAnchor.topLeft }
-        : { ...normalizeBounds(ranges[0]!).topLeft };
+      if (nextAnchor) {
+        cloned.condition.formulaAnchor = { ...nextAnchor.topLeft };
+      } else {
+        const survivingAnchor = findNearestSurvivingAnchor(rule, anchor, transform);
+        if (survivingAnchor) {
+          const rowOffset = survivingAnchor.source.row - anchor.row;
+          const colOffset = survivingAnchor.source.col - anchor.col;
+          cloned.condition.operand = translateOperand(
+            cloned.condition.operand,
+            rowOffset,
+            colOffset,
+          );
+          if (cloned.condition.operand2) {
+            cloned.condition.operand2 = translateOperand(
+              cloned.condition.operand2,
+              rowOffset,
+              colOffset,
+            );
+          }
+          cloned.condition.formulaAnchor = { ...survivingAnchor.target.topLeft };
+        } else {
+          cloned.condition.formulaAnchor = { ...normalizeBounds(ranges[0]!).topLeft };
+        }
+      }
     }
     return [{ ...cloned, ranges }];
   });

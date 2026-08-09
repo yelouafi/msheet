@@ -867,6 +867,8 @@ function applyClipboardPaste(
   const cellWrites: CellWrite[] = [];
   const targetSheet = context.engine.getSheet(context.activeSheetId);
   const sourceSheet = context.engine.getSheet(clipboard.sourceSheetId);
+  const targetSheetName = targetSheet?.name;
+  const sourceSheetName = sourceSheet?.name;
   if (mode !== "column-width" && mode !== "validation") {
     if (!targetSheet) return { ok: true };
 
@@ -1075,7 +1077,7 @@ function applyClipboardPaste(
       }
     }
 
-    if (mode === "all" && clipboardMode === "cut" && sourceSheet) {
+    if (mode === "all" && clipboardMode === "cut" && sourceSheet && targetSheet) {
       cellWrites.push(...getCutReferenceRewriteWrites(
         context,
         clipboard.sourceSheetId,
@@ -1112,14 +1114,25 @@ function applyClipboardPaste(
     const rollbackSnapshot = shouldPasteDataValidation
       ? context.engine.createDocumentSnapshot()
       : null;
-    if (shouldPasteDataValidation) {
-      pasteDataValidationRules(
+    const pastedDataValidationRanges = shouldPasteDataValidation
+      ? pasteDataValidationRules(
         context.engine,
         clipboard,
         clipboardMode,
         context.activeSheetId,
         targetAnchors,
-      );
+      )
+      : [];
+    if (mode === "all" && clipboardMode === "cut" && sourceSheetName && targetSheetName) {
+      context.engine.rewriteDataValidationFormulaReferencesForMove({
+        sourceSheetName,
+        targetSheetName,
+        sourceStart: sourceBounds.topLeft,
+        sourceEnd: sourceBounds.bottomRight,
+        targetStart: targetBounds.topLeft,
+        skipSheetId: context.activeSheetId,
+        skipRanges: pastedDataValidationRanges,
+      });
     }
 
     const result = context.engine.writeCells(cellWrites, {

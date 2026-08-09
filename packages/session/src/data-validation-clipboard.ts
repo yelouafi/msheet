@@ -245,7 +245,7 @@ export function pasteDataValidationRules(
   clipboardMode: "copy" | "cut",
   targetSheetId: string,
   targetAnchors: CellCoord[],
-): void {
+): SelectionRange[] {
   const plans = targetAnchors.map((targetAnchor) => (
     buildDataValidationPastePlan(
       clipboard,
@@ -275,4 +275,5 @@ export function pasteDataValidationRules(
   for (const rule of rules) {
     addDataValidationRule(engine, targetSheetId, rule);
   }
+  return targetRanges;
 }

@@ -775,6 +775,34 @@ describe("data validation", () => {
     });
   });
 
+  it("rebases formula operands before deleting their anchor row", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 1, input: "1" },
+      { kind: "input", sheetId, row: 1, col: 1, input: "2" },
+      { kind: "input", sheetId, row: 2, col: 1, input: "3" },
+    ]);
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 2, col: 0 } }],
+      mode: "decimal",
+      operator: "between",
+      operand: "=B1",
+      operand2: "=B1+10",
+      allowBlank: false,
+    });
+
+    expect(engine.deleteRows(sheetId, 0, 1)).toBe(true);
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition)
+      .toMatchObject({
+        operand: { kind: "formula", formula: "=B1" },
+        operand2: { kind: "formula", formula: "=B1+10" },
+        formulaAnchor: { row: 0, col: 0 },
+      });
+    expect(engine.setCellInput(sheetId, 0, 0, "2")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 1, 0, "3")).toEqual({ ok: true });
+  });
+
   it("enforces allow, warn, and reject numeric rules atomically in batch writes", () => {
     const engine = createEngine();
     const sheetId = engine.getState().sheetOrder[0]!;
@@ -828,6 +856,24 @@ describe("data validation", () => {
       { kind: "input", sheetId, row: 0, col: 0, input: "=B1*2" },
     ])).toMatchObject({ ok: false, error: { code: "dataValidation" } });
     expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("2");
+  });
+
+  it("shares one volatile timestamp between candidate previews and operand evaluation", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+      mode: "decimal",
+      operator: "equal",
+      operand: "=NOW()",
+      allowBlank: false,
+    });
+
+    expect(engine.setCellInput(sheetId, 0, 0, "=NOW()"))
+      .toEqual({ ok: true });
+    expect(engine.writeCells([
+      { kind: "input", sheetId, row: 1, col: 0, input: "=NOW()" },
+    ])).toEqual({ ok: true });
   });
 
   it("projects table expansion and calculated columns into formula batch validation", () => {

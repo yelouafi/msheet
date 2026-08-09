@@ -244,7 +244,10 @@ import type {
   WorksheetFilterSort,
   WorksheetFilterTarget,
 } from "@msheet/core/types";
-import { translateFormulaReferences } from "@msheet/formula-language";
+import {
+  rewriteFormulaReferencesForMove,
+  translateFormulaReferences,
+} from "@msheet/formula-language";
 import {
   resolveSpreadsheetGoToTarget,
   type SpreadsheetGoToResult,
@@ -1482,6 +1485,7 @@ export class SpreadsheetEngine {
     input: string,
     candidate?: CellData,
     validationDocument?: SpreadsheetDocumentState,
+    validationNow = new Date(),
   ): DataValidationCheckResult {
     const target = this.resolveSheetCoord(this.state.sheets[sheetId], coord);
     const rule = getDataValidationRuleForCoord(
@@ -1505,6 +1509,7 @@ export class SpreadsheetEngine {
         sheetId,
         target,
         numericCandidate!,
+        validationNow,
       );
       numericCandidate = operandDocument.sheets[sheetId]?.cells[cellKey(target.row, target.col)]
         ?? numericCandidate;
@@ -1512,7 +1517,6 @@ export class SpreadsheetEngine {
     const formulaAnchor = rule?.condition.kind === "number"
       ? rule.condition.formulaAnchor ?? normalizeBounds(rule.ranges[0]!).topLeft
       : target;
-    const validationNow = new Date();
     return validateDataValidationInput(
       rule,
       input,
@@ -1741,6 +1745,64 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  rewriteDataValidationFormulaReferencesForMove(input: {
+    sourceSheetName: string;
+    targetSheetName: string;
+    sourceStart: CellCoord;
+    sourceEnd: CellCoord;
+    targetStart: CellCoord;
+    skipSheetId?: string;
+    skipRanges?: readonly SelectionRange[];
+  }): boolean {
+    let changed = false;
+    this.updateDocument((document) => {
+      for (const [sheetId, sheet] of Object.entries(document.sheets)) {
+        const skipBounds = sheetId === input.skipSheetId
+          ? (input.skipRanges ?? []).map(normalizeBounds)
+          : [];
+        for (const rule of sheet.dataValidationRules ?? []) {
+          if (rule.condition.kind !== "number") continue;
+          if (skipBounds.length > 0 && rule.ranges.some((range) => {
+            const bounds = normalizeBounds(range);
+            return skipBounds.some((skip) => doBoundsIntersect(bounds, skip));
+          })) {
+            continue;
+          }
+
+          const rewriteOperand = (operand: DataValidationOperand): DataValidationOperand => {
+            if (operand.kind === "literal") return operand;
+            const formula = rewriteFormulaReferencesForMove(operand.formula, {
+              sourceSheetName: input.sourceSheetName,
+              targetSheetName: input.targetSheetName,
+              referenceHostSheetName: sheet.name,
+              outputHostSheetName: sheet.name,
+              sourceStart: input.sourceStart,
+              sourceEnd: input.sourceEnd,
+              targetStart: input.targetStart,
+            });
+            return formula === operand.formula
+              ? operand
+              : { kind: "formula", formula };
+          };
+          const operand = rewriteOperand(rule.condition.operand);
+          const operand2 = rule.condition.operand2
+            ? rewriteOperand(rule.condition.operand2)
+            : undefined;
+          if (operand === rule.condition.operand && operand2 === rule.condition.operand2) {
+            continue;
+          }
+          rule.condition = {
+            ...rule.condition,
+            operand,
+            ...(operand2 ? { operand2 } : {}),
+          };
+          changed = true;
+        }
+      }
+    }, { recalc: false, reapplyFilters: false });
+    return changed;
+  }
+
   /**
    * Sets the raw input string for a cell, parsing formulas and clearing empty values.
    */
@@ -1849,6 +1911,7 @@ export class SpreadsheetEngine {
     sheetId: string,
     coord: CellCoord,
     candidate: CellData,
+    validationNow: Date,
   ): SpreadsheetDocumentState {
     const previewSnapshot = cloneDocument(this.state);
     const preview: SpreadsheetDocumentState = {
@@ -1870,6 +1933,7 @@ export class SpreadsheetEngine {
       namedRanges: preview.namedRanges,
       tables: preview.tables,
       functionRegistry: this.formulaFunctionRegistry,
+      now: validationNow,
     });
     return preview;
   }
@@ -1903,6 +1967,7 @@ export class SpreadsheetEngine {
 
   private createDataValidationWriteCandidates(
     entries: readonly CellWrite[],
+    validationNow: Date,
   ): {
     candidates: Map<string, CellData>;
     document?: SpreadsheetDocumentState;
@@ -2002,6 +2067,7 @@ export class SpreadsheetEngine {
       namedRanges: preview.namedRanges,
       tables: preview.tables,
       functionRegistry: this.formulaFunctionRegistry,
+      now: validationNow,
     });
     for (const write of entries) {
       if (write.kind === "format") continue;
@@ -2063,7 +2129,11 @@ export class SpreadsheetEngine {
       (this.state.sheets[write.sheetId]?.dataValidationRules?.length ?? 0) > 0
     ));
     if (hasRelevantDataValidation) {
-      const validationPreview = this.createDataValidationWriteCandidates(entries);
+      const validationNow = new Date();
+      const validationPreview = this.createDataValidationWriteCandidates(
+        entries,
+        validationNow,
+      );
       for (const write of entries) {
         const input = this.getCellWriteValidationInput(write);
         if (input === null) continue;
@@ -2077,6 +2147,7 @@ export class SpreadsheetEngine {
           input,
           validationPreview?.candidates.get(`${write.sheetId}!${cellKey(write.row, write.col)}`),
           validationPreview?.document,
+          validationNow,
         );
         if (!validation.valid && validation.behavior === "reject") {
           return {
