@@ -82,6 +82,10 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const initialSource = viewModel.activeRule?.condition.kind === "list"
     ? viewModel.activeRule.condition.source
     : { kind: "literal" as const, values: [] };
+  const initialComparisonMode = viewModel.activeRule?.condition.kind === "number"
+    ? viewModel.activeRule.condition.mode
+    : "decimal";
+  const [defaultOperand, defaultOperand2] = getDefaultComparisonOperands(initialComparisonMode);
   const [sourceKind, setSourceKind] = useState<SourceKind>(initialSourceKind);
   const [values, setValues] = useState(() => initialSource.kind === "literal"
     ? initialSource.values.join("\n")
@@ -100,8 +104,8 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
       ? viewModel.activeRule.condition.operator
       : "between"
   ));
-  const [operand, setOperand] = useState(() => viewModel.numericOperandText ?? "0");
-  const [operand2, setOperand2] = useState(() => viewModel.numericOperand2Text ?? "100");
+  const [operand, setOperand] = useState(() => viewModel.numericOperandText ?? defaultOperand);
+  const [operand2, setOperand2] = useState(() => viewModel.numericOperand2Text ?? defaultOperand2);
   const [invalidBehavior, setInvalidBehavior] = useState(() => viewModel.activeRule?.invalidBehavior ?? "reject");
   const [allowBlank, setAllowBlank] = useState(() => viewModel.activeRule?.allowBlank ?? true);
   const [inputMessage, setInputMessage] = useState(() => viewModel.activeRule?.inputMessage?.message ?? "");

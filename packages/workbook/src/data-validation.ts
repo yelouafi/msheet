@@ -217,13 +217,39 @@ function findNearestSurvivingAnchor(
   return nearest;
 }
 
-function normalizeOperand(operand: DataValidationOperand | number): DataValidationOperand | null {
+const MAX_DATA_VALIDATION_DATE_SERIAL = 2_958_465;
+const SECONDS_PER_DAY = 86_400;
+
+export function isValidDataValidationLiteralOperandValue(
+  value: number,
+  mode: DataValidationNumericMode,
+): boolean {
+  if (!Number.isFinite(value)) return false;
+  if (mode === "date") {
+    return Number.isInteger(value)
+      && value >= 0
+      && value <= MAX_DATA_VALIDATION_DATE_SERIAL;
+  }
+  if (mode === "time") {
+    if (value < 0 || value >= 1) return false;
+    const seconds = value * SECONDS_PER_DAY;
+    return Math.abs(seconds - Math.round(seconds)) < 1e-7;
+  }
+  return true;
+}
+
+function normalizeOperand(
+  operand: DataValidationOperand | number,
+  mode: DataValidationNumericMode,
+): DataValidationOperand | null {
   if (typeof operand === "number") {
-    return Number.isFinite(operand) ? { kind: "literal", value: operand } : null;
+    return isValidDataValidationLiteralOperandValue(operand, mode)
+      ? { kind: "literal", value: operand }
+      : null;
   }
   if (!operand || typeof operand !== "object") return null;
   if (operand.kind === "literal") {
-    return Number.isFinite(operand.value)
+    return isValidDataValidationLiteralOperandValue(operand.value, mode)
       ? { kind: "literal", value: operand.value }
       : null;
   }
@@ -370,10 +396,10 @@ export function normalizeDataValidationRule(
 
   if (input.condition.kind === "number") {
     const { mode, operator } = input.condition;
-    const operand = normalizeOperand(input.condition.operand);
+    const operand = normalizeOperand(input.condition.operand, mode);
     const operand2 = input.condition.operand2 === undefined
       ? null
-      : normalizeOperand(input.condition.operand2);
+      : normalizeOperand(input.condition.operand2, mode);
     const isBetween = operator === "between" || operator === "notBetween";
     if (
       (mode !== "wholeNumber" && mode !== "decimal" && mode !== "date" && mode !== "time")

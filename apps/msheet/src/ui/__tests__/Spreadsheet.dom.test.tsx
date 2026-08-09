@@ -1760,6 +1760,64 @@ describe("Spreadsheet DOM interactions", () => {
       .toMatchObject({ kind: "number", mode: "time", operator: "between" });
   });
 
+  it("seeds missing second operands from an existing temporal rule's mode", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    act(() => {
+      engine.addNumericDataValidationRule(sheetId, {
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+        mode: "date",
+        operator: "equal",
+        operand: "2026-08-01",
+      });
+      setActiveCell({ row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    let dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.selectOptions(
+      within(dialog).getByTestId("data-validation-numeric-operator"),
+      "between",
+    );
+    expect((within(dialog).getByTestId("data-validation-numeric-operand-2") as HTMLInputElement).value)
+      .toBe("9999-12-31");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition)
+      .toMatchObject({
+        mode: "date",
+        operator: "between",
+        operand2: { kind: "literal", value: 2_958_465 },
+      });
+
+    act(() => {
+      engine.addNumericDataValidationRule(sheetId, {
+        ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+        mode: "time",
+        operator: "lessThan",
+        operand: "17:00:00",
+      });
+      setActiveCell({ row: 1, col: 0 });
+    });
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
+    dialog = within(container).getByRole("dialog", { name: "Data validation" });
+    await user.selectOptions(
+      within(dialog).getByTestId("data-validation-numeric-operator"),
+      "between",
+    );
+    expect((within(dialog).getByTestId("data-validation-numeric-operand-2") as HTMLInputElement).value)
+      .toBe("23:59:59");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    const timeCondition = engine.getDataValidationRule(sheetId, { row: 1, col: 0 })?.condition;
+    expect(timeCondition).toMatchObject({ mode: "time", operator: "between" });
+    expect(timeCondition?.kind === "number" && timeCondition.operand2?.kind === "literal"
+      ? timeCondition.operand2.value
+      : null).toBeCloseTo(86_399 / 86_400);
+  });
+
   it("configures range and named-range validation sources from the dialog", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

@@ -506,6 +506,41 @@ describe("data validation session", () => {
     });
   });
 
+  it("reapplies Arabic-localized date operands without changing their serials", () => {
+    const engine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 10,
+      cols: 6,
+      locale: "ar-EG",
+      dateOrderPreference: "dmy",
+    });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      mode: "date",
+      operator: "between",
+      operand: "01/08/2026",
+      operand2: "31/08/2026",
+    })).toBe("dv-1");
+
+    const readModel = session.dataValidation.getSelectionViewModel();
+    expect(readModel.numericOperandText).toContain("2026");
+    expect(session.dataValidation.dispatchCommand({
+      kind: "applyNumericRule",
+      mode: "date",
+      operator: "between",
+      operand: readModel.numericOperandText!,
+      operand2: readModel.numericOperand2Text!,
+    })).toMatchObject({ ok: true });
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition)
+      .toMatchObject({
+        mode: "date",
+        operand: { kind: "literal", value: buildDateSerial(2026, 8, 1) },
+        operand2: { kind: "literal", value: buildDateSerial(2026, 8, 31) },
+      });
+  });
+
   it("authors and localizes formula-backed numeric operands", () => {
     const engine = new SpreadsheetEngine({
       persistence: null,

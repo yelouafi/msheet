@@ -670,6 +670,60 @@ describe("data validation", () => {
     })).toBeNull();
   });
 
+  it("rejects literal temporal serials that cannot round-trip through the rule editor", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    const range = [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }];
+
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: range,
+      mode: "date",
+      operator: "equal",
+      operand: 0.5,
+    })).toBeNull();
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: range,
+      mode: "date",
+      operator: "equal",
+      operand: { kind: "literal", value: 0.5 },
+    })).toBeNull();
+    expect(normalizeDataValidationRule({
+      ranges: range,
+      condition: {
+        kind: "number",
+        mode: "date",
+        operator: "equal",
+        operand: 0.5,
+      },
+    })).toBeNull();
+
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: range,
+      mode: "time",
+      operator: "equal",
+      operand: 1,
+    })).toBeNull();
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: range,
+      mode: "time",
+      operator: "equal",
+      operand: 0.123456789,
+    })).toBeNull();
+
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: range,
+      mode: "date",
+      operator: "equal",
+      operand: 0,
+    })).toBe("dv-1");
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: range,
+      mode: "time",
+      operator: "equal",
+      operand: 0.5,
+    })).toBe("dv-2");
+  });
+
   it("validates formula-backed cells by calculated scalar result and round-trips numeric rules", () => {
     const engine = createEngine();
     const sheetId = engine.getState().sheetOrder[0]!;

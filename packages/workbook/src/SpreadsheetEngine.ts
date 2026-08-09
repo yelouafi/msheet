@@ -276,6 +276,7 @@ import {
 } from "./print-settings";
 import {
   getDataValidationRuleForCoord,
+  isValidDataValidationLiteralOperandValue,
   normalizeDataValidationRule,
   normalizeDataValidationRules,
   resolveDataValidationSource,
@@ -1744,7 +1745,7 @@ export class SpreadsheetEngine {
   ): DataValidationOperand | null {
     if (typeof input === "object" && input !== null) {
       if (input.kind === "literal") {
-        return Number.isFinite(input.value)
+        return isValidDataValidationLiteralOperandValue(input.value, mode)
           ? { kind: "literal", value: input.value }
           : null;
       }
@@ -1754,13 +1755,18 @@ export class SpreadsheetEngine {
       return null;
     }
     if (typeof input === "number") {
-      return Number.isFinite(input) ? { kind: "literal", value: input } : null;
+      return isValidDataValidationLiteralOperandValue(input, mode)
+        ? { kind: "literal", value: input }
+        : null;
     }
     if (typeof input !== "string") return null;
     if (isFormulaInput(input)) return this.parseDataValidationFormulaOperand(input);
     if (mode === "date" || mode === "time") {
       const temporal = parseTemporalInput(input, this.locale, this.dateOrderPreference);
-      if (temporal?.kind === mode) {
+      if (
+        temporal?.kind === mode
+        && isValidDataValidationLiteralOperandValue(temporal.serialNumber, mode)
+      ) {
         return { kind: "literal", value: temporal.serialNumber };
       }
     }
@@ -1771,7 +1777,9 @@ export class SpreadsheetEngine {
     });
     if (parsed === null) return null;
     const value = numericToApproxNumber(parsed);
-    return Number.isFinite(value) ? { kind: "literal", value } : null;
+    return isValidDataValidationLiteralOperandValue(value, mode)
+      ? { kind: "literal", value }
+      : null;
   }
 
   private parseDataValidationFormulaOperand(

@@ -10,6 +10,7 @@ const TIME_RE = /^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?$/i;
 // Accepts day-MonthName-year or day-MonthName (omitted year) or MonthName-day-year
 const MONTH_NAME_DATE_RE = /^(\d{1,2})[- ]([A-Za-z]{3,9})[- ](\d{2,4})$|^(\d{1,2})[- ]([A-Za-z]{3,9})$|^([A-Za-z]{3,9})[- ](\d{1,2})[- ](\d{2,4})$/;
 const DATE_TIME_SPLIT_RE = /^(.*?)[ T]+(.*)$/;
+const BIDI_CONTROL_RE = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 
 const MONTH_NAME_MAP: Record<string, number> = {
   jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
@@ -315,7 +316,10 @@ export function parseTemporalInput(
   dateOrderPreference: DateOrderPreference = "browser",
   now?: Date,
 ): ParsedTemporalInput | null {
-  const trimmed = text.trim();
+  // Intl date separators can contain invisible directionality controls (for
+  // example ar-EG emits U+200F around "/"). Ignore them so formatted temporal
+  // input is always accepted by this parser again.
+  const trimmed = text.replace(BIDI_CONTROL_RE, "").trim();
   if (!isPotentialTemporalInput(trimmed)) return null;
 
   const localeInfo = resolveTemporalLocale(locale);

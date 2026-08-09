@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { parseTemporalInput } from "../temporal";
+import {
+  buildDateSerial,
+  formatTemporalInput,
+  parseTemporalInput,
+} from "../temporal";
 
 describe("parseTemporalInput", () => {
   it("parses the supported date, time, and date-time shapes", () => {
@@ -17,5 +21,14 @@ describe("parseTemporalInput", () => {
     expect(parseTemporalInput("Article 12", "en-US")).toBeNull();
     expect(parseTemporalInput("Published in bulletin 12.34", "en-US")).toBeNull();
     expect(parseTemporalInput(`2026-08-07 ${"notes ".repeat(20)}`, "en-US")).toBeNull();
+  });
+
+  it("reparses localized dates whose separators contain bidi controls", () => {
+    const serialNumber = buildDateSerial(2026, 8, 1);
+    const formatted = formatTemporalInput(serialNumber, "date", "ar-EG", "dmy");
+    expect(parseTemporalInput(formatted, "ar-EG", "dmy")).toEqual({
+      kind: "date",
+      serialNumber,
+    });
   });
 });
