@@ -1651,6 +1651,30 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 0, 2)?.input).toBe("keep");
   });
 
+  it("preserves whitespace-only replacements and clears exact-empty replacements", () => {
+    const sheetId = activeSheetId(session);
+
+    engine.setCellInput(sheetId, 0, 0, "old");
+    expect(session.find.replaceAll({ query: "old", replacement: "   " })).toEqual({
+      ok: true,
+      replacementCount: 1,
+    });
+    expect(engine.getCellData(sheetId, 0, 0)).toMatchObject({
+      input: "   ",
+      value: "   ",
+      source: { kind: "text" },
+    });
+
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("old");
+
+    expect(session.find.replaceAll({ query: "old", replacement: "" })).toEqual({
+      ok: true,
+      replacementCount: 1,
+    });
+    expect(engine.getCellData(sheetId, 0, 0)).toBeUndefined();
+  });
+
   it("replaces workbook matches across sheets as one undoable edit", () => {
     const firstSheetId = activeSheetId(session);
     const secondSheetId = engine.addSheet();

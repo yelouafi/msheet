@@ -272,7 +272,7 @@ export class FindSessionFacet implements SpreadsheetFindSessionApi {
     const cell = sheet?.cells[cellKey(match.row, match.col)];
     if (!cell) return null;
 
-    if (input.trim() === "") {
+    if (input === "") {
       return {
         kind: "clear-input",
         sheetId: match.sheetId,

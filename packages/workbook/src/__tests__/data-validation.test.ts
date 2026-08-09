@@ -161,6 +161,56 @@ describe("data validation", () => {
     expect(batchWarning.warnings?.[0]?.coord).toEqual({ row: 0, col: 1 });
   });
 
+  it("does not treat whitespace-only text as blank for non-length validation", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+
+    expect(engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      values: ["North"],
+      allowBlank: true,
+    })).toBe("dv-1");
+    expect(engine.setCellInput(sheetId, 0, 0, "   ")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+
+    expect(engine.addBooleanDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+      presentation: { kind: "checkbox" },
+      allowBlank: true,
+    })).toBe("dv-2");
+    expect(engine.setCellInput(sheetId, 1, 0, "   ")).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+
+    const numericRules = [
+      { mode: "wholeNumber" as const, operand: 1 },
+      { mode: "decimal" as const, operand: 1 },
+      { mode: "date" as const, operand: buildDateSerial(2026, 7, 8) },
+      { mode: "time" as const, operand: buildTimeSerial(12, 0, 0) },
+    ];
+    for (const [index, rule] of numericRules.entries()) {
+      const row = index + 2;
+      expect(engine.addNumericDataValidationRule(sheetId, {
+        ranges: [{ start: { row, col: 0 }, end: { row, col: 0 } }],
+        mode: rule.mode,
+        operator: "equal",
+        operand: rule.operand,
+        allowBlank: true,
+      })).toBe(`dv-${index + 3}`);
+      expect(engine.setCellInput(sheetId, row, 0, "   ")).toMatchObject({
+        ok: false,
+        error: { code: "dataValidation" },
+      });
+      expect(engine.getCellData(sheetId, row, 0)).toBeUndefined();
+    }
+
+    expect(engine.setCellInput(sheetId, 0, 0, "")).toEqual({ ok: true });
+    expect(engine.getCellData(sheetId, 0, 0)).toBeUndefined();
+  });
+
   it("subtracts edited validation subranges instead of deleting the surrounding rule", () => {
     const engine = createEngine();
     const sheetId = engine.getState().sheetOrder[0]!;

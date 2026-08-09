@@ -670,7 +670,7 @@ export function validateDataValidationInput(
 
   if (rule.condition.kind === "boolean") {
     const normalizedInput = normalizeValidationInput(input);
-    const valid = normalizedInput === ""
+    const valid = input === ""
       ? rule.allowBlank
       : normalizedInput === "true" || normalizedInput === "false";
     if (valid) return { valid: true, rule: cloneDataValidationRule(rule) };
@@ -717,7 +717,7 @@ export function validateDataValidationInput(
         }
   );
   const normalizedInput = normalizeValidationInput(input);
-  const valid = normalizedInput === ""
+  const valid = input === ""
     ? rule.allowBlank
     : !resolved.error && resolved.values.some((value) => (
         normalizeValidationInput(value) === normalizedInput
@@ -749,11 +749,11 @@ function resolveNumericValidationInput(
   mode: DataValidationNumericMode,
   context: DataValidationInputContext,
 ): ResolvedNumericValidationInput {
-  if (input.trim() === "") return { kind: "blank" };
+  if (input === "") return { kind: "blank" };
 
   const candidate = context.candidate;
   if (candidate) {
-    if (candidate.input.trim() === "" || (
+    if (candidate.input === "" || (
       candidate.source?.kind === "formula"
       && (candidate.value === null || candidate.value === "")
     )) {
