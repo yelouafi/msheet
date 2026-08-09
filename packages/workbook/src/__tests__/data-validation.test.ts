@@ -583,6 +583,24 @@ describe("data validation", () => {
       operator: "equal",
       operand: "-1",
     })).toBeNull();
+
+    const semanticsEngine = createEngine();
+    const semanticsSheetId = semanticsEngine.getState().sheetOrder[0]!;
+    semanticsEngine.addNumericDataValidationRule(semanticsSheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      mode: "textLength",
+      operator: "equal",
+      operand: 1,
+    });
+    expect(semanticsEngine.setCellInput(semanticsSheetId, 0, 0, "😀")).toEqual({ ok: true });
+
+    semanticsEngine.addNumericDataValidationRule(semanticsSheetId, {
+      ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+      mode: "textLength",
+      operator: "equal",
+      operand: 3,
+    });
+    expect(semanticsEngine.setCellInput(semanticsSheetId, 1, 0, "=0.1+0.2")).toEqual({ ok: true });
   });
 
   it("supports allow, warn, reject, native persistence, and formula bounds for text length", () => {

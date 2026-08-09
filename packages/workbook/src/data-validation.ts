@@ -12,6 +12,7 @@ import type {
   DataValidationNumericMode,
   DataValidationPresentation,
   DataValidationRule,
+  CellValue,
   NamedRange,
   SelectionRange,
 } from "@msheet/core/types";
@@ -19,6 +20,7 @@ import { formatCellDisplayValue } from "@msheet/formula/display-format";
 import { translateFormulaReferences } from "@msheet/formula-language";
 import {
   isNumericValue,
+  numericToCanonicalString,
   numericToApproxNumber,
   parseNumericInputWithSeparators,
 } from "@msheet/core/numeric";
@@ -794,23 +796,20 @@ function resolveTextLengthValidationInput(
   if (input.trim() === "") return { kind: "blank" };
 
   const candidate = context.candidate;
-  if (!candidate) return { kind: "number", value: input.length };
+  if (!candidate) return { kind: "number", value: Array.from(input).length };
   if (candidate.input.trim() === "") return { kind: "blank" };
-  if (candidate.value === null || isError(candidate.value)) return { kind: "invalid" };
+  const text = getDataValidationTextValue(candidate.value);
+  return text === null
+    ? { kind: "invalid" }
+    : { kind: "number", value: Array.from(text).length };
+}
 
-  if (typeof candidate.value === "string") {
-    return { kind: "number", value: candidate.value.length };
-  }
-  if (typeof candidate.value === "boolean") {
-    return { kind: "number", value: candidate.value ? 4 : 5 };
-  }
-  if (isNumericValue(candidate.value)) {
-    const value = numericToApproxNumber(candidate.value);
-    return Number.isFinite(value)
-      ? { kind: "number", value: String(value).length }
-      : { kind: "invalid" };
-  }
-  return { kind: "invalid" };
+function getDataValidationTextValue(value: CellValue): string | null {
+  if (value === null || isError(value)) return null;
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  if (isNumericValue(value)) return numericToCanonicalString(value);
+  return null;
 }
 
 function compareDataValidationNumber(

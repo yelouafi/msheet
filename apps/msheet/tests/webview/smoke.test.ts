@@ -2324,6 +2324,101 @@ test("enforces locale-aware numeric validation in editor and formula bar in a re
   }
 }, 20_000);
 
+test("configures and enforces text-length validation with calculated text in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setSelection(view, 0, 0, 0, 0);
+
+    await view.click('[role="menuitem"][aria-controls="app-menu-data"]');
+    await view.click('[data-menu-category="data"] [data-command-id="data-validation"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[role="dialog"]')?.getAttribute('aria-label') ?? ''`,
+      "Data validation",
+    );
+    await setSelectValueByTestId(view, "data-validation-source-kind", "textLength");
+    await setSelectValueByTestId(view, "data-validation-numeric-operator", "between");
+    await setTextInputByTestId(view, "data-validation-numeric-operand", "2");
+    await setTextInputByTestId(view, "data-validation-numeric-operand-2", "4");
+    await clickButtonByText(view, "Apply");
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+        const rule = engine.getDataValidationRule(session.getState().activeSheetId, { row: 0, col: 0 });
+        const raw = localStorage.getItem('msheet-data');
+        const persisted = raw ? JSON.parse(raw) : null;
+        const persistedRule = persisted?.sheets?.[session.getState().activeSheetId]?.dataValidationRules?.[0];
+        return JSON.stringify({ condition: rule?.condition ?? null, persisted: persistedRule?.condition ?? null });
+      })()`,
+      JSON.stringify({
+        condition: {
+          kind: "number",
+          mode: "textLength",
+          operator: "between",
+          operand: { kind: "literal", value: 2 },
+          operand2: { kind: "literal", value: 4 },
+        },
+        persisted: {
+          kind: "number",
+          mode: "textLength",
+          operator: "between",
+          operand: { kind: "literal", value: 2 },
+          operand2: { kind: "literal", value: 4 },
+        },
+      }),
+    );
+
+    await view.click('textarea[aria-label="Formula bar"]');
+    await view.type('="abc"');
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then((module) => module.getSpreadsheetRuntime());
+        const cell = engine.getCellData(session.getState().activeSheetId, 0, 0);
+        return JSON.stringify({ input: cell?.input ?? '', value: cell?.value ?? null });
+      })()`,
+      JSON.stringify({ input: '="abc"', value: "abc" }),
+    );
+
+    await setSelection(view, 0, 0, 0, 0);
+    await view.click('textarea[aria-label="Formula bar"]');
+    await view.type('="a"');
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="cell-editor-validation-error"]')?.textContent?.trim() ?? ''`,
+      "Enter text with a valid length.",
+    );
+    await view.evaluate(`(async () => {
+      const display = await import('/src/store/display-language-model.ts');
+      display.setDisplayLanguage('fr');
+    })()`);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="cell-editor-validation-error"]')?.textContent?.trim() ?? ''`,
+      "Saisissez un texte dont la longueur respecte la règle de validation.",
+    );
+    await pressKey(view, "Escape");
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-text-length-validation-failure");
+    throw new Error(
+      `Text-length validation WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("picks a data-validation source range from the grid in a real browser", async () => {
   await ensureWebviewTmpDir();
 
