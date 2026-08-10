@@ -729,7 +729,8 @@ export function validateDataValidationInput(
   }
 
   if (rule.condition.kind === "customFormula") {
-    const valid = input === "" && rule.allowBlank
+    const finalInput = context.candidate?.input ?? input;
+    const valid = finalInput === "" && rule.allowBlank
       ? true
       : context.resolveCustomFormula?.() ?? true;
     if (valid) return { valid: true, rule: cloneDataValidationRule(rule) };

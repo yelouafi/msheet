@@ -1605,23 +1605,29 @@ export class SpreadsheetEngine {
       validationCandidate = operandDocument.sheets[sheetId]?.cells[cellKey(target.row, target.col)]
         ?? validationCandidate;
     }
-    const formulaAnchor = rule?.condition.kind === "number"
-      ? rule.condition.formulaAnchor ?? normalizeBounds(rule.ranges[0]!).topLeft
-      : rule?.condition.kind === "customFormula"
-        ? rule.condition.formulaAnchor
+    const validationRule = operandDocument
+      ? getDataValidationRuleForCoord(
+          operandDocument.sheets[sheetId]?.dataValidationRules,
+          target,
+        ) ?? rule
+      : rule;
+    const formulaAnchor = validationRule?.condition.kind === "number"
+      ? validationRule.condition.formulaAnchor ?? normalizeBounds(validationRule.ranges[0]!).topLeft
+      : validationRule?.condition.kind === "customFormula"
+        ? validationRule.condition.formulaAnchor
         : target;
-    const customValidationFormula = rule?.condition.kind === "customFormula"
-      ? rule.condition.formula
+    const customValidationFormula = validationRule?.condition.kind === "customFormula"
+      ? validationRule.condition.formula
       : null;
     return validateDataValidationInput(
-      rule,
+      validationRule,
       input,
-      rule?.condition.kind === "list"
-        ? this.resolveDataValidationSource(rule.condition.source)
+      validationRule?.condition.kind === "list"
+        ? this.resolveDataValidationSource(validationRule.condition.source)
         : undefined,
       {
         candidate: validationCandidate,
-        ...(rule?.condition.kind === "number" && operandDocument
+        ...(validationRule?.condition.kind === "number" && operandDocument
           ? {
               resolveNumericOperand: (operand: DataValidationOperand) => (
                 operand.kind === "literal"
@@ -2117,7 +2123,19 @@ export class SpreadsheetEngine {
     const sheet = preview.sheets[sheetId];
     if (!sheet) return preview;
     const key = cellKey(coord.row, coord.col);
-    sheet.cells[key] = candidate;
+    if (candidate.input === "") {
+      delete sheet.cells[key];
+    } else {
+      sheet.cells[key] = candidate;
+    }
+    if (Object.values(preview.tables).some((table) => table.sheetId === sheetId)) {
+      this.syncTableCellWriteMutations(
+        preview,
+        [{ sheetId, coord }],
+        candidate.input === "" ? [] : [{ sheetId, coord }],
+        false,
+      );
+    }
     recalculate(preview.sheets, preview.sheetOrder, this.numericBackend, {
       locale: this.locale,
       functionLanguage: this.functionLanguage,
@@ -4930,6 +4948,14 @@ export class SpreadsheetEngine {
             );
           }
         }
+        this.rewriteDataValidationFormulaConditions(
+          worksheet,
+          (formula) => renameTableRefsInFormula(
+            formula,
+            previousName,
+            nextName,
+          ),
+        );
       }
 
       this.rebuildFormulaPlan(document);
@@ -7758,6 +7784,25 @@ export class SpreadsheetEngine {
     }
 
     for (const worksheet of Object.values(document.sheets)) {
+      this.rewriteDataValidationFormulaConditions(worksheet, (formula, rule) => {
+        const includeImplicit = (
+          worksheet.id === table.sheetId
+          && rule.ranges.some((range) => (
+            doBoundsIntersect(tableBounds, normalizeBounds(range))
+          ))
+        );
+        let nextFormula = formula;
+        for (const rename of renames) {
+          nextFormula = renameTableColumnRefsInFormula(nextFormula, {
+            tableName: table.name,
+            oldColumnName: rename.oldName,
+            newColumnName: rename.newName,
+            includeImplicit,
+          });
+        }
+        return nextFormula;
+      });
+
       for (const [key, cell] of Object.entries(worksheet.cells)) {
         if (!isFormulaInput(cell.input)) continue;
 
@@ -7833,6 +7878,26 @@ export class SpreadsheetEngine {
     }
 
     for (const worksheet of Object.values(document.sheets)) {
+      this.rewriteDataValidationFormulaConditions(worksheet, (formula, rule) => {
+        let nextFormula = formula;
+        for (const invalidation of invalidations) {
+          const table = document.tables[invalidation.tableId];
+          const includeImplicit = (
+            !!table
+            && worksheet.id === table.sheetId
+            && rule.ranges.some((range) => (
+              doBoundsIntersect(getSpreadsheetTableBounds(table), normalizeBounds(range))
+            ))
+          );
+          nextFormula = invalidateTableColumnRefsInFormula(nextFormula, {
+            tableName: invalidation.tableName,
+            columnNames: invalidation.columnNames,
+            includeImplicit,
+          });
+        }
+        return nextFormula;
+      });
+
       for (const [key, cell] of Object.entries(worksheet.cells)) {
         if (!isFormulaInput(cell.input)) continue;
 
@@ -7868,6 +7933,38 @@ export class SpreadsheetEngine {
           this.formulaFunctionRegistry,
         );
       }
+    }
+  }
+
+  private rewriteDataValidationFormulaConditions(
+    worksheet: Worksheet,
+    rewriteFormula: (formula: string, rule: DataValidationRule) => string,
+  ): void {
+    for (const rule of worksheet.dataValidationRules ?? []) {
+      if (rule.condition.kind === "customFormula") {
+        const formula = rewriteFormula(rule.condition.formula, rule);
+        if (formula !== rule.condition.formula) {
+          rule.condition = { ...rule.condition, formula };
+        }
+        continue;
+      }
+      if (rule.condition.kind !== "number") continue;
+
+      const rewriteOperand = (operand: DataValidationOperand): DataValidationOperand => {
+        if (operand.kind === "literal") return operand;
+        const formula = rewriteFormula(operand.formula, rule);
+        return formula === operand.formula ? operand : { kind: "formula", formula };
+      };
+      const operand = rewriteOperand(rule.condition.operand);
+      const operand2 = rule.condition.operand2
+        ? rewriteOperand(rule.condition.operand2)
+        : undefined;
+      if (operand === rule.condition.operand && operand2 === rule.condition.operand2) continue;
+      rule.condition = {
+        ...rule.condition,
+        operand,
+        ...(operand2 ? { operand2 } : {}),
+      };
     }
   }
 

@@ -1426,6 +1426,120 @@ describe("data validation", () => {
     });
   });
 
+  it("validates duplicate batch targets against their final blank state", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    expect(engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      formula: "=FALSE",
+      allowBlank: true,
+    })).toBe("dv-1");
+
+    expect(engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 0, input: "reject me" },
+      { kind: "clear-input", sheetId, row: 0, col: 0 },
+    ])).toEqual({ ok: true });
+    expect(engine.getCellData(sheetId, 0, 0)).toMatchObject({
+      input: "",
+      value: null,
+    });
+  });
+
+  it("previews table auto-expansion before direct custom-formula validation", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "Qty");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 0, "1");
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "Orders" });
+    expect(table).not.toBeNull();
+    expect(engine.setCellInput(sheetId, 1, 1, "=[@Qty]*2")).toEqual({ ok: true });
+    expect(engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 2, col: 0 }, end: { row: 2, col: 0 } }],
+      formula: "=B3=4",
+      allowBlank: false,
+    })).toBe("dv-1");
+
+    expect(engine.setCellInput(sheetId, 2, 0, "2")).toEqual({ ok: true });
+    expect(engine.getTable(table!.id)?.range.end).toEqual({ row: 2, col: 1 });
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("2");
+    expect(engine.getCellData(sheetId, 2, 1)).toMatchObject({
+      input: "=[@Qty]*2",
+      value: { kind: "number", value: 4 },
+    });
+  });
+
+  it("rewrites structured references in validation formulas during table changes", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 0, input: "Item" },
+      { kind: "input", sheetId, row: 0, col: 1, input: "Qty" },
+      { kind: "input", sheetId, row: 1, col: 0, input: "1" },
+      { kind: "input", sheetId, row: 1, col: 1, input: "2" },
+    ]);
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "Orders" });
+    expect(table).not.toBeNull();
+    const ruleId = engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 4 }, end: { row: 0, col: 4 } }],
+      formula: "=SUM(Orders[Item])<0",
+      allowBlank: false,
+    });
+    expect(ruleId).toBe("dv-1");
+    const getCondition = () => engine.getDataValidationRules(sheetId)
+      .find((rule) => rule.id === ruleId)?.condition;
+
+    expect(engine.setCellInput(sheetId, 0, 4, "x")).toMatchObject({ ok: false });
+    expect(engine.renameTable(table!.id, "Purchases")).toBe(true);
+    expect(getCondition()).toMatchObject({
+      kind: "customFormula",
+      formula: "=SUM(Purchases[Item])<0",
+    });
+    expect(engine.setCellInput(sheetId, 0, 4, "x")).toMatchObject({ ok: false });
+
+    expect(engine.setCellInput(sheetId, 0, 0, "Product")).toEqual({ ok: true });
+    expect(getCondition()).toMatchObject({
+      kind: "customFormula",
+      formula: "=SUM(Purchases[Product])<0",
+    });
+    expect(engine.setCellInput(sheetId, 0, 4, "x")).toMatchObject({ ok: false });
+
+    expect(engine.deleteTableColumns(table!.id, 0)).not.toBeNull();
+    expect(getCondition()).toMatchObject({
+      kind: "customFormula",
+      formula: "=SUM(#REF!)<0",
+    });
+  });
+
+  it("uses rewritten validation formulas while previewing table header edits", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "Item");
+    engine.setCellInput(sheetId, 1, 0, "1");
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 0 },
+    }, { name: "Orders" });
+    expect(table).not.toBeNull();
+    engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      formula: "=SUM(Orders[Item])<0",
+      allowBlank: false,
+    });
+
+    expect(engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 0, input: "Product" },
+    ])).toMatchObject({ ok: false, error: { code: "dataValidation" } });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("Item");
+    expect(engine.getTable(table!.id)?.columns[0]?.name).toBe("Item");
+  });
+
   it("rewrites custom formulas and anchors through structural edits and native persistence", () => {
     const engine = createEngine();
     const sheetId = engine.getState().sheetOrder[0]!;
