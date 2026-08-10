@@ -563,6 +563,19 @@ visual cell decoration.
   allow, editor, formula bar, paste, clear, batch writes, undo/redo, clipboard
   rebasing, structural edits, native persistence, localized EN/FR UI, DOM, and
   Bun.WebView coverage are in place.
+- [x] Roadmap correction: date and time comparison validation is already
+  implemented through the shared comparison model, including locale-aware
+  operands, all supported comparison operators, persistence, session commands,
+  localized EN/FR UI, and DOM/Bun.WebView coverage.
+- [x] Slice 3H (M3.8) makes autofill validation-aware. The source rule pattern
+  is tiled through fill-handle extensions in all four directions, including
+  series fills and partial rule coverage. Relative formula operands and custom
+  formulas rebase per tile while absolute range and named-range references stay
+  fixed. Destination validation is replaced before the generated cell batch is
+  checked; rejected fills roll back cells and rules together; and a successful
+  fill is one undo/redo operation. Session, DOM, and Bun.WebView coverage are in
+  place. Go To Special validation targeting remains Slice 3I, followed by XLSX
+  validation import/export in Slice 3J.
 
 ### Slice 3A: Literal-list validation vertical slice
 

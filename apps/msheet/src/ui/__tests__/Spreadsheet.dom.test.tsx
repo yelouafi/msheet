@@ -9750,6 +9750,12 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => {
       setCellInput(0, 1, "7");
       setCellInput(0, 0, "=B1");
+      const { engine, session } = getSpreadsheetRuntime();
+      engine.addCustomFormulaDataValidationRule(session.getState().activeSheetId, {
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+        formula: "=A1=B1",
+        allowBlank: false,
+      });
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
     expect(within(container).queryByTestId("fill-handle")).toBeNull();
@@ -9788,6 +9794,14 @@ describe("Spreadsheet DOM interactions", () => {
     expect(state.selection.activeCell).toEqual({ row: 0, col: 0 });
     expect(state.selection.ranges[0].end).toEqual({ row: 1, col: 0 });
     expect(getCellData(state.activeSheetId, 1, 0)?.input).toBe("=B2");
+    expect(getSpreadsheetRuntime().engine.getDataValidationRule(
+      state.activeSheetId,
+      { row: 1, col: 0 },
+    )?.condition).toEqual({
+      kind: "customFormula",
+      formula: "=A2=B2",
+      formulaAnchor: { row: 1, col: 0 },
+    });
   });
 
   it("shows a ghost guide for column resize and commits once on mouseup", () => {

@@ -2906,6 +2906,16 @@ test("autofills a formula through pointer drag events in a real browser", async 
     await waitForGridLayoutReady(view);
     await setCellInputFromStore(view, 0, 1, "7");
     await setCellInputFromStore(view, 0, 0, "=B1");
+    await view.evaluate(`(async () => {
+      const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then(
+        (module) => module.getSpreadsheetRuntime(),
+      );
+      engine.addCustomFormulaDataValidationRule(session.getState().activeSheetId, {
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+        formula: '=A1=B1',
+        allowBlank: false,
+      });
+    })()`);
     await setSelection(view, 0, 0, 0, 0);
 
     await view.evaluate(`(() => {
@@ -2982,10 +2992,24 @@ test("autofills a formula through pointer drag events in a real browser", async 
     await waitForExpression(
       view,
       `(async () => {
-        const { getActiveSheet, getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
-        return getCellData(getActiveSheet().id, 1, 0)?.input ?? '';
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then(
+          (module) => module.getSpreadsheetRuntime(),
+        );
+        const sheetId = session.getState().activeSheetId;
+        const rule = engine.getDataValidationRule(sheetId, { row: 1, col: 0 });
+        return JSON.stringify({
+          input: engine.getCellData(sheetId, 1, 0)?.input ?? '',
+          condition: rule?.condition ?? null,
+        });
       })()`,
-      "=B2",
+      JSON.stringify({
+        input: "=B2",
+        condition: {
+          kind: "customFormula",
+          formula: "=A2=B2",
+          formulaAnchor: { row: 1, col: 0 },
+        },
+      }),
     );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-autofill-failure");

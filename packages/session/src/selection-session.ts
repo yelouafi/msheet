@@ -36,6 +36,11 @@ import {
 } from "@msheet/formula-language";
 import type { CellWrite } from "@msheet/workbook";
 import type { SessionKernel } from "./session-kernel";
+import {
+  buildTiledDataValidationCopyPlan,
+  captureDataValidationRules,
+  replaceDataValidationRules,
+} from "./data-validation-copy";
 
 export type Direction = "up" | "down" | "left" | "right";
 
@@ -403,10 +408,24 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
       }
     }
 
-    const writeResult = this.context.withCellRangeHistoryResult(
-      state.activeSheetId,
-      { start: plan.extension.topLeft, end: plan.extension.bottomRight },
-      () => this.context.engine.writeCells(cellWrites, { formulaPlan: "rebuild" }),
+    const capturedValidationRules = captureDataValidationRules(sheet, state.selection);
+    const validationPlan = buildTiledDataValidationCopyPlan(
+      capturedValidationRules,
+      plan.source,
+      plan.extension,
+    );
+    const writeResult = this.context.withDocumentHistoryResult(
+      () => {
+        const rollbackSnapshot = this.context.engine.createDocumentSnapshot();
+        replaceDataValidationRules(
+          this.context.engine,
+          state.activeSheetId,
+          validationPlan,
+        );
+        const result = this.context.engine.writeCells(cellWrites, { formulaPlan: "rebuild" });
+        if (!result.ok) this.context.engine.replaceDocument(rollbackSnapshot);
+        return result;
+      },
       (result) => result.ok,
     );
     if (!writeResult.ok) return;

@@ -5209,6 +5209,111 @@ describe("SpreadsheetSession autofill", () => {
     expect(session.getState().selection.ranges[0].end).toEqual({ row: 2, col: 1 });
   });
 
+  it.each([
+    ["up", { row: 2, col: 4 }, { row: 2, col: 4 }, "=AND(E3=$J$1,Gate=$J$1)"],
+    ["down", { row: 6, col: 4 }, { row: 6, col: 4 }, "=AND(E7=$J$1,Gate=$J$1)"],
+    ["left", { row: 4, col: 2 }, { row: 4, col: 2 }, "=AND(C5=$J$1,Gate=$J$1)"],
+    ["right", { row: 4, col: 6 }, { row: 4, col: 6 }, "=AND(G5=$J$1,Gate=$J$1)"],
+  ] as const)(
+    "tiles custom-formula validation %s while preserving absolute and named references",
+    (_direction, target, farthest, expectedFormula) => {
+      const sheetId = activeSheetId(session);
+      engine.setCellInput(sheetId, 0, 9, "1");
+      expect(engine.defineNamedRange("Gate", {
+        sheetId,
+        start: { row: 0, col: 9 },
+        end: { row: 0, col: 9 },
+      })).toBe(true);
+      engine.setCellInput(sheetId, 4, 4, "1");
+      engine.addCustomFormulaDataValidationRule(sheetId, {
+        ranges: [{ start: { row: 4, col: 4 }, end: { row: 4, col: 4 } }],
+        formula: "=AND(E5=$J$1,Gate=$J$1)",
+        allowBlank: false,
+      });
+
+      const extension = normalizeBounds({
+        start: target,
+        end: target.row === 4
+          ? { row: 4, col: target.col < 4 ? 3 : 5 }
+          : { row: target.row < 4 ? 3 : 5, col: 4 },
+      });
+      engine.addListDataValidationRule(sheetId, {
+        ranges: [{ start: extension.topLeft, end: extension.bottomRight }],
+        source: { kind: "literal", values: ["old"] },
+      });
+
+      session.selection.setActiveCell({ row: 4, col: 4 });
+      session.selection.autofillTo(target);
+
+      expect(engine.getCellData(sheetId, farthest.row, farthest.col)?.input).toBe("1");
+      expect(engine.getDataValidationRule(sheetId, farthest)?.condition).toEqual({
+        kind: "customFormula",
+        formula: expectedFormula,
+        formulaAnchor: farthest,
+      });
+    },
+  );
+
+  it("rebases relative formula operands across repeated validation tiles", () => {
+    const sheetId = activeSheetId(session);
+    engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 0, input: "1" },
+      { kind: "input", sheetId, row: 1, col: 0, input: "2" },
+      { kind: "input", sheetId, row: 0, col: 1, input: "0" },
+      { kind: "input", sheetId, row: 1, col: 1, input: "1" },
+      { kind: "input", sheetId, row: 2, col: 1, input: "2" },
+      { kind: "input", sheetId, row: 3, col: 1, input: "3" },
+      { kind: "input", sheetId, row: 0, col: 2, input: "10" },
+    ]);
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+      mode: "decimal",
+      operator: "between",
+      operand: "=B1",
+      operand2: "=$C$1",
+      allowBlank: false,
+    });
+
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.autofillTo({ row: 3, col: 0 });
+
+    expect(engine.getDataValidationRule(sheetId, { row: 2, col: 0 })?.condition)
+      .toEqual({
+        kind: "number",
+        mode: "decimal",
+        operator: "between",
+        operand: { kind: "formula", formula: "=B3" },
+        operand2: { kind: "formula", formula: "=$C$1" },
+        formulaAnchor: { row: 2, col: 0 },
+      });
+    expect(cellValue(engine, session, 2, 0)).toBe(3);
+    expect(cellValue(engine, session, 3, 0)).toBe(4);
+  });
+
+  it("reanchors a clipped upward validation tile inside the worksheet", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 5, "1");
+    for (let row = 1; row <= 3; row += 1) {
+      engine.setCellInput(sheetId, row, 0, "1");
+    }
+    engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 1, col: 0 }, end: { row: 3, col: 0 } }],
+      formula: "=A2=$F$1",
+      allowBlank: false,
+    });
+
+    session.selection.setRange({ row: 1, col: 0 }, { row: 3, col: 0 });
+    session.selection.autofillTo({ row: 0, col: 0 });
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("1");
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition)
+      .toEqual({
+        kind: "customFormula",
+        formula: "=A1=$F$1",
+        formulaAnchor: { row: 0, col: 0 },
+      });
+  });
+
   it("extends arithmetic series when dragging down", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "1");
@@ -5220,6 +5325,83 @@ describe("SpreadsheetSession autofill", () => {
     expect(cellValue(engine, session, 2, 0)).toBe(3);
     expect(cellValue(engine, session, 3, 0)).toBe(4);
     expect(cellValue(engine, session, 4, 0)).toBe(5);
+  });
+
+  it("tiles partial validation coverage through a series and clears uncovered destinations", () => {
+    const sheetId = activeSheetId(session);
+    engine.writeCells([
+      { kind: "input", sheetId, row: 0, col: 0, input: "1" },
+      { kind: "input", sheetId, row: 1, col: 0, input: "2" },
+      { kind: "input", sheetId, row: 0, col: 5, input: "1" },
+      { kind: "input", sheetId, row: 1, col: 5, input: "3" },
+      { kind: "input", sheetId, row: 2, col: 5, input: "5" },
+    ]);
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      source: {
+        kind: "range",
+        sheetId,
+        range: { start: { row: 0, col: 5 }, end: { row: 2, col: 5 } },
+      },
+      allowBlank: false,
+    });
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 2, col: 0 }, end: { row: 5, col: 0 } }],
+      source: { kind: "literal", values: ["old"] },
+    });
+
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.autofillTo({ row: 5, col: 0 });
+
+    expect([2, 3, 4, 5].map((row) => cellValue(engine, session, row, 0)))
+      .toEqual([3, 4, 5, 6]);
+    for (const row of [2, 4]) {
+      expect(engine.getDataValidationRule(sheetId, { row, col: 0 })?.condition)
+        .toMatchObject({
+          kind: "list",
+          source: {
+            kind: "range",
+            sheetId,
+            range: { start: { row: 0, col: 5 }, end: { row: 2, col: 5 } },
+          },
+        });
+    }
+    for (const row of [3, 5]) {
+      expect(engine.getDataValidationRule(sheetId, { row, col: 0 })).toBeNull();
+    }
+  });
+
+  it("rolls back destination cells and validation when a series fill is rejected", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+      mode: "wholeNumber",
+      operator: "lessThan",
+      operand: 3,
+      allowBlank: false,
+    });
+    engine.setCellInput(sheetId, 2, 0, "keep");
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 2, col: 0 }, end: { row: 3, col: 0 } }],
+      source: { kind: "literal", values: ["keep"] },
+      allowBlank: true,
+    });
+    const undoDepth = session.getState().undoStack.length;
+
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.selection.autofillTo({ row: 3, col: 0 });
+
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("keep");
+    expect(engine.getCellData(sheetId, 3, 0)).toBeUndefined();
+    expect(engine.getDataValidationRule(sheetId, { row: 2, col: 0 })?.condition)
+      .toMatchObject({ kind: "list", source: { kind: "literal", values: ["keep"] } });
+    expect(session.getState().selection.ranges[0]).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 0 },
+    });
+    expect(session.getState().undoStack).toHaveLength(undoDepth);
   });
 
   it("extends decimal arithmetic series with normalized inputs", () => {
@@ -5277,16 +5459,30 @@ describe("SpreadsheetSession autofill", () => {
     expect(overrideEngine.getCellData(sheetId, 0, 0)?.input).toBe("1/2/2024");
   });
 
-  it("can undo an autofill operation", () => {
+  it("undoes and redoes autofilled cells and validation as one operation", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 1, 0, "2");
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+      source: { kind: "literal", values: ["1", "2", "3", "4"] },
+      allowBlank: false,
+    });
+    const undoDepth = session.getState().undoStack.length;
 
     session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
     session.selection.autofillTo({ row: 3, col: 0 });
+    expect(session.getState().undoStack).toHaveLength(undoDepth + 1);
     session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
 
     expect(cellValue(engine, session, 2, 0)).toBeNull();
     expect(cellValue(engine, session, 3, 0)).toBeNull();
+    expect(engine.getDataValidationRule(sheetId, { row: 2, col: 0 })).toBeNull();
+
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
+    expect(cellValue(engine, session, 2, 0)).toBe(3);
+    expect(cellValue(engine, session, 3, 0)).toBe(4);
+    expect(engine.getDataValidationRule(sheetId, { row: 3, col: 0 })?.condition)
+      .toMatchObject({ kind: "list" });
   });
 });
