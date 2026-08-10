@@ -1928,6 +1928,52 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  /**
+   * Replaces validation across a destination footprint and installs the
+   * complete normalized rule plan through one document mutation. This is the
+   * bulk counterpart to clear + repeated add calls used by copy/fill flows.
+   */
+  replaceDataValidationRules(
+    sheetId: string,
+    targetRanges: readonly SelectionRange[],
+    rules: readonly DataValidationRule[],
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet || targetRanges.length === 0) return false;
+
+    const normalizedRules = rules.flatMap((rule) => {
+      const normalized = normalizeDataValidationRule(
+        { ...rule, id: "" },
+        this.nextDataValidationId(),
+      );
+      return normalized ? [normalized] : [];
+    });
+    let next = (sheet.dataValidationRules ?? []).flatMap((rule) => {
+      const remaining = subtractDataValidationRuleRanges(rule, targetRanges);
+      return remaining ? [remaining] : [];
+    });
+    for (const rule of normalizedRules) {
+      next = [
+        ...next.flatMap((candidate) => {
+          const remaining = subtractDataValidationRuleRanges(candidate, rule.ranges);
+          return remaining ? [remaining] : [];
+        }),
+        rule,
+      ];
+    }
+
+    const current = sheet.dataValidationRules ?? [];
+    const changed = JSON.stringify(next) !== JSON.stringify(current);
+    if (!changed) return false;
+
+    this.updateDocument((document) => {
+      const target = document.sheets[sheetId];
+      if (!target) return;
+      target.dataValidationRules = next.length > 0 ? next : undefined;
+    }, { recalc: false, reapplyFilters: false });
+    return true;
+  }
+
   rewriteDataValidationFormulaReferencesForMove(input: {
     sourceSheetName: string;
     targetSheetName: string;

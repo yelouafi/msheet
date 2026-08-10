@@ -572,10 +572,12 @@ visual cell decoration.
   series fills and partial rule coverage. Relative formula operands and custom
   formulas rebase per tile while absolute range and named-range references stay
   fixed. Destination validation is replaced before the generated cell batch is
-  checked; rejected fills roll back cells and rules together; and a successful
-  fill is one undo/redo operation. Session, DOM, and Bun.WebView coverage are in
-  place. Go To Special validation targeting remains Slice 3I, followed by XLSX
-  validation import/export in Slice 3J.
+  checked; compatible repeated tiles and their contiguous ranges are coalesced,
+  and the complete replacement plan is installed in one workbook mutation.
+  Rejected fills roll back cells and rules together, and a successful fill is
+  one undo/redo operation. Session, DOM, scale-regression, and Bun.WebView
+  coverage are in place. Go To Special validation targeting remains Slice 3I,
+  followed by XLSX validation import/export in Slice 3J.
 
 ### Slice 3A: Literal-list validation vertical slice
 

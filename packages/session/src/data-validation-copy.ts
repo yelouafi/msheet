@@ -28,6 +28,136 @@ export interface DataValidationCopyPlan {
   rules: DataValidationRule[];
 }
 
+function mergeRangeBoundsHorizontally(bounds: RectBounds[]): RectBounds[] {
+  const sorted = [...bounds].sort((a, b) => (
+    a.topLeft.row - b.topLeft.row
+    || a.bottomRight.row - b.bottomRight.row
+    || a.topLeft.col - b.topLeft.col
+    || a.bottomRight.col - b.bottomRight.col
+  ));
+  const merged: RectBounds[] = [];
+  for (const candidate of sorted) {
+    const previous = merged[merged.length - 1];
+    if (
+      previous
+      && previous.topLeft.row === candidate.topLeft.row
+      && previous.bottomRight.row === candidate.bottomRight.row
+      && candidate.topLeft.col <= previous.bottomRight.col + 1
+    ) {
+      previous.bottomRight.col = Math.max(
+        previous.bottomRight.col,
+        candidate.bottomRight.col,
+      );
+      continue;
+    }
+    merged.push({
+      topLeft: { ...candidate.topLeft },
+      bottomRight: { ...candidate.bottomRight },
+    });
+  }
+  return merged;
+}
+
+function mergeRangeBoundsVertically(bounds: RectBounds[]): RectBounds[] {
+  const sorted = [...bounds].sort((a, b) => (
+    a.topLeft.col - b.topLeft.col
+    || a.bottomRight.col - b.bottomRight.col
+    || a.topLeft.row - b.topLeft.row
+    || a.bottomRight.row - b.bottomRight.row
+  ));
+  const merged: RectBounds[] = [];
+  for (const candidate of sorted) {
+    const previous = merged[merged.length - 1];
+    if (
+      previous
+      && previous.topLeft.col === candidate.topLeft.col
+      && previous.bottomRight.col === candidate.bottomRight.col
+      && candidate.topLeft.row <= previous.bottomRight.row + 1
+    ) {
+      previous.bottomRight.row = Math.max(
+        previous.bottomRight.row,
+        candidate.bottomRight.row,
+      );
+      continue;
+    }
+    merged.push({
+      topLeft: { ...candidate.topLeft },
+      bottomRight: { ...candidate.bottomRight },
+    });
+  }
+  return merged;
+}
+
+function coalesceSelectionRanges(ranges: readonly SelectionRange[]): SelectionRange[] {
+  let bounds = ranges.map(normalizeBounds);
+  while (bounds.length > 1) {
+    const previousLength = bounds.length;
+    bounds = mergeRangeBoundsVertically(mergeRangeBoundsHorizontally(bounds));
+    if (bounds.length === previousLength) break;
+  }
+  return bounds.map((range) => boundsToSelectionRange(range));
+}
+
+function getDataValidationRuleSemantics(rule: DataValidationRule): string {
+  const cloned = cloneDataValidationRule(rule);
+  cloned.id = "";
+  cloned.ranges = [];
+  return JSON.stringify(cloned);
+}
+
+export function coalesceDataValidationRules(
+  rules: readonly DataValidationRule[],
+): DataValidationRule[] {
+  const groupsBySourceRule = new Map<string, DataValidationRule[]>();
+  for (const rule of rules) {
+    const groups = groupsBySourceRule.get(rule.id) ?? [];
+    let matchingGroup: DataValidationRule | undefined;
+    for (const group of groups) {
+      const groupAnchor = (
+        group.condition.kind === "number"
+        || group.condition.kind === "customFormula"
+      )
+        ? group.condition.formulaAnchor
+        : undefined;
+      const candidateAnchor = (
+        rule.condition.kind === "number"
+        || rule.condition.kind === "customFormula"
+      )
+        ? rule.condition.formulaAnchor
+        : undefined;
+      const comparable = groupAnchor && candidateAnchor
+        ? reanchorDataValidationRule(
+            rule,
+            groupAnchor,
+            groupAnchor.row - candidateAnchor.row,
+            groupAnchor.col - candidateAnchor.col,
+          )
+        : cloneDataValidationRule(rule);
+      if (getDataValidationRuleSemantics(comparable) === getDataValidationRuleSemantics(group)) {
+        matchingGroup = group;
+        break;
+      }
+    }
+
+    if (matchingGroup) {
+      matchingGroup.ranges.push(...rule.ranges.map((range) => ({
+        start: { ...range.start },
+        end: { ...range.end },
+      })));
+    } else {
+      groups.push(cloneDataValidationRule(rule));
+      groupsBySourceRule.set(rule.id, groups);
+    }
+  }
+
+  return Array.from(groupsBySourceRule.values()).flatMap((groups) => (
+    groups.map((rule) => ({
+      ...rule,
+      ranges: coalesceSelectionRanges(rule.ranges),
+    }))
+  ));
+}
+
 function translateDataValidationOperand(
   operand: DataValidationOperand,
   rowOffset: number,
@@ -265,62 +395,8 @@ export function buildTiledDataValidationCopyPlan(
 
   return {
     targetRanges: [boundsToSelectionRange(targetBounds)],
-    rules: copiedRules,
+    rules: coalesceDataValidationRules(copiedRules),
   };
-}
-
-export function addDataValidationRule(
-  engine: SpreadsheetEngine,
-  sheetId: string,
-  rule: DataValidationRule,
-): void {
-  const shared = {
-    ranges: rule.ranges,
-    invalidBehavior: rule.invalidBehavior,
-    allowBlank: rule.allowBlank,
-    inputMessage: rule.inputMessage,
-    errorMessage: rule.errorMessage,
-  };
-
-  switch (rule.condition.kind) {
-    case "list":
-      engine.addListDataValidationRule(sheetId, {
-        ...shared,
-        source: rule.condition.source,
-      });
-      return;
-    case "boolean":
-      engine.addBooleanDataValidationRule(sheetId, {
-        ...shared,
-        presentation: rule.presentation,
-      });
-      return;
-    case "number":
-      engine.addNumericDataValidationRule(sheetId, {
-        ...shared,
-        mode: rule.condition.mode,
-        operator: rule.condition.operator,
-        operand: rule.condition.operand,
-        ...(rule.condition.formulaAnchor
-          ? { formulaAnchor: rule.condition.formulaAnchor }
-          : {}),
-        ...(rule.condition.operand2 !== undefined
-          ? { operand2: rule.condition.operand2 }
-          : {}),
-      });
-      return;
-    case "customFormula":
-      engine.addCustomFormulaDataValidationRule(sheetId, {
-        ...shared,
-        formula: rule.condition.formula,
-        formulaAnchor: rule.condition.formulaAnchor,
-      });
-      return;
-    default: {
-      const unsupportedCondition: never = rule.condition;
-      return unsupportedCondition;
-    }
-  }
 }
 
 export function replaceDataValidationRules(
@@ -328,10 +404,5 @@ export function replaceDataValidationRules(
   sheetId: string,
   plan: DataValidationCopyPlan,
 ): void {
-  if (plan.targetRanges.length > 0) {
-    engine.clearDataValidationRules(sheetId, plan.targetRanges);
-  }
-  for (const rule of plan.rules) {
-    addDataValidationRule(engine, sheetId, rule);
-  }
+  engine.replaceDataValidationRules(sheetId, plan.targetRanges, plan.rules);
 }

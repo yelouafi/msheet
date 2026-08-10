@@ -12,9 +12,9 @@ import {
 import type { SpreadsheetClipboard } from "./clipboard";
 import { offsetRange } from "./conditional-format-ranges";
 import {
-  addDataValidationRule,
   buildDataValidationCopyPlan,
   captureDataValidationRules,
+  coalesceDataValidationRules,
   reanchorDataValidationRule,
 } from "./data-validation-copy";
 
@@ -133,11 +133,10 @@ export function pasteDataValidationRules(
   if (sourceRanges.length > 0) {
     engine.clearDataValidationRules(clipboard.sourceSheetId, sourceRanges);
   }
-  if (targetRanges.length > 0) {
-    engine.clearDataValidationRules(targetSheetId, targetRanges);
-  }
-  for (const rule of rules) {
-    addDataValidationRule(engine, targetSheetId, rule);
-  }
+  engine.replaceDataValidationRules(
+    targetSheetId,
+    targetRanges,
+    coalesceDataValidationRules(rules),
+  );
   return targetRanges;
 }

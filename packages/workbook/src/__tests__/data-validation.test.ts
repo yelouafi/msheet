@@ -17,6 +17,59 @@ function getListCondition(rule: ReturnType<SpreadsheetEngine["getDataValidationR
 }
 
 describe("data validation", () => {
+  it("bulk-replaces validation through one update and persistence cycle", () => {
+    const save = vi.fn();
+    const engine = new SpreadsheetEngine({
+      persistence: { load: () => null, save },
+      rows: 20,
+      cols: 8,
+    });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 2, col: 0 } }],
+      source: { kind: "literal", values: ["old"] },
+    });
+    save.mockClear();
+    const notify = vi.fn();
+    const unsubscribe = engine.subscribe(notify);
+
+    expect(engine.replaceDataValidationRules(
+      sheetId,
+      [{ start: { row: 1, col: 0 }, end: { row: 2, col: 0 } }],
+      [
+        {
+          id: "captured-list",
+          ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+          condition: {
+            kind: "list",
+            source: { kind: "literal", values: ["new"] },
+          },
+          invalidBehavior: "reject",
+          allowBlank: true,
+        },
+        {
+          id: "captured-boolean",
+          ranges: [{ start: { row: 2, col: 0 }, end: { row: 2, col: 0 } }],
+          condition: { kind: "boolean" },
+          presentation: { kind: "checkbox" },
+          invalidBehavior: "reject",
+          allowBlank: true,
+        },
+      ],
+    )).toBe(true);
+    unsubscribe();
+
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 0 })?.condition)
+      .toMatchObject({ kind: "list", source: { kind: "literal", values: ["old"] } });
+    expect(engine.getDataValidationRule(sheetId, { row: 1, col: 0 })?.condition)
+      .toMatchObject({ kind: "list", source: { kind: "literal", values: ["new"] } });
+    expect(engine.getDataValidationRule(sheetId, { row: 2, col: 0 })?.condition)
+      .toEqual({ kind: "boolean" });
+    expect(new Set(engine.getDataValidationRules(sheetId).map((rule) => rule.id)).size).toBe(3);
+  });
+
   it("migrates legacy numeric operands into durable literal operands", () => {
     expect(normalizeDataValidationRule({
       ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],

@@ -4976,6 +4976,11 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     session.selection.setRange({ row: 2, col: 2 }, { row: 3, col: 3 });
     expect(session.clipboard.pasteSpecial("validation")).toMatchObject({ ok: true });
 
+    expect(engine.getDataValidationRules(sheetId)).toHaveLength(2);
+    expect(engine.getDataValidationRule(sheetId, { row: 3, col: 3 })?.ranges).toEqual([{
+      start: { row: 2, col: 2 },
+      end: { row: 3, col: 3 },
+    }]);
     for (let row = 2; row <= 3; row += 1) {
       for (let col = 2; col <= 3; col += 1) {
         expect(engine.getDataValidationRule(sheetId, { row, col })?.condition).toMatchObject({
@@ -5210,13 +5215,13 @@ describe("SpreadsheetSession autofill", () => {
   });
 
   it.each([
-    ["up", { row: 2, col: 4 }, { row: 2, col: 4 }, "=AND(E3=$J$1,Gate=$J$1)"],
-    ["down", { row: 6, col: 4 }, { row: 6, col: 4 }, "=AND(E7=$J$1,Gate=$J$1)"],
-    ["left", { row: 4, col: 2 }, { row: 4, col: 2 }, "=AND(C5=$J$1,Gate=$J$1)"],
-    ["right", { row: 4, col: 6 }, { row: 4, col: 6 }, "=AND(G5=$J$1,Gate=$J$1)"],
+    ["up", { row: 2, col: 4 }, { row: 2, col: 4 }, "=AND(E3=$J$1,Gate=$J$1)", { row: 2, col: 4 }],
+    ["down", { row: 6, col: 4 }, { row: 6, col: 4 }, "=AND(E6=$J$1,Gate=$J$1)", { row: 5, col: 4 }],
+    ["left", { row: 4, col: 2 }, { row: 4, col: 2 }, "=AND(C5=$J$1,Gate=$J$1)", { row: 4, col: 2 }],
+    ["right", { row: 4, col: 6 }, { row: 4, col: 6 }, "=AND(F5=$J$1,Gate=$J$1)", { row: 4, col: 5 }],
   ] as const)(
     "tiles custom-formula validation %s while preserving absolute and named references",
-    (_direction, target, farthest, expectedFormula) => {
+    (_direction, target, farthest, expectedFormula, expectedAnchor) => {
       const sheetId = activeSheetId(session);
       engine.setCellInput(sheetId, 0, 9, "1");
       expect(engine.defineNamedRange("Gate", {
@@ -5249,8 +5254,13 @@ describe("SpreadsheetSession autofill", () => {
       expect(engine.getDataValidationRule(sheetId, farthest)?.condition).toEqual({
         kind: "customFormula",
         formula: expectedFormula,
-        formulaAnchor: farthest,
+        formulaAnchor: expectedAnchor,
       });
+      expect(engine.getDataValidationRule(sheetId, farthest)?.ranges).toEqual([
+        { start: extension.topLeft, end: extension.bottomRight },
+      ]);
+      expect(engine.setCellInput(sheetId, farthest.row, farthest.col, "2"))
+        .toMatchObject({ ok: false, error: { code: "dataValidation" } });
     },
   );
 
@@ -5369,6 +5379,39 @@ describe("SpreadsheetSession autofill", () => {
     for (const row of [3, 5]) {
       expect(engine.getDataValidationRule(sheetId, { row, col: 0 })).toBeNull();
     }
+  });
+
+  it("coalesces a 5,000-row validated fill into one destination rule and two mutations", () => {
+    const scaleEngine = new SpreadsheetEngine({
+      persistence: null,
+      rows: 5_000,
+      cols: 2,
+    });
+    const scaleSession = new SpreadsheetSession(scaleEngine);
+    const sheetId = activeSheetId(scaleSession);
+    scaleEngine.setCellInput(sheetId, 0, 0, "1");
+    scaleEngine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      source: { kind: "literal", values: ["1"] },
+      allowBlank: false,
+    });
+    const notify = vi.fn();
+    const unsubscribe = scaleEngine.subscribe(notify);
+    const undoDepth = scaleSession.getState().undoStack.length;
+
+    scaleSession.selection.setActiveCell({ row: 0, col: 0 });
+    scaleSession.selection.autofillTo({ row: 4_999, col: 0 });
+    unsubscribe();
+
+    expect(scaleEngine.getCellData(sheetId, 4_999, 0)?.input).toBe("1");
+    expect(scaleEngine.getDataValidationRules(sheetId)).toHaveLength(2);
+    expect(scaleEngine.getDataValidationRule(sheetId, { row: 4_999, col: 0 })?.ranges)
+      .toEqual([{
+        start: { row: 1, col: 0 },
+        end: { row: 4_999, col: 0 },
+      }]);
+    expect(notify).toHaveBeenCalledTimes(2);
+    expect(scaleSession.getState().undoStack).toHaveLength(undoDepth + 1);
   });
 
   it("rolls back destination cells and validation when a series fill is rejected", () => {
