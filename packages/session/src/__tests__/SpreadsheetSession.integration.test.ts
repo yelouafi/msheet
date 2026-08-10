@@ -5324,6 +5324,76 @@ describe("SpreadsheetSession autofill", () => {
       });
   });
 
+  it("does not coalesce valid upward formula tiles into a lossy #REF boundary group", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 3, 0, "1");
+    engine.setCellInput(sheetId, 5, 0, "1");
+    engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 5, col: 0 }, end: { row: 5, col: 0 } }],
+      formula: "=AND(A6=1,A4=1)",
+      allowBlank: false,
+    });
+
+    session.selection.setActiveCell({ row: 5, col: 0 });
+    session.selection.autofillTo({ row: 0, col: 0 });
+
+    expect(engine.getDataValidationRules(sheetId)).toHaveLength(3);
+    const boundaryRule = engine.getDataValidationRule(sheetId, { row: 1, col: 0 });
+    expect(boundaryRule?.ranges).toEqual([{
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 0 },
+    }]);
+    expect(boundaryRule?.condition.kind === "customFormula"
+      ? boundaryRule.condition.formula
+      : "").toContain("#REF!");
+    expect(engine.getDataValidationRule(sheetId, { row: 4, col: 0 })).toMatchObject({
+      ranges: [{ start: { row: 2, col: 0 }, end: { row: 4, col: 0 } }],
+      condition: {
+        kind: "customFormula",
+        formula: "=AND(A3=1,A1=1)",
+        formulaAnchor: { row: 2, col: 0 },
+      },
+    });
+    expect(engine.setCellInput(sheetId, 4, 0, "2"))
+      .toMatchObject({ ok: false, error: { code: "dataValidation" } });
+    expect(engine.getCellData(sheetId, 4, 0)?.input).toBe("1");
+  });
+
+  it("does not coalesce valid leftward formula tiles into a lossy #REF boundary group", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 3, "1");
+    engine.setCellInput(sheetId, 0, 5, "1");
+    engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 5 }, end: { row: 0, col: 5 } }],
+      formula: "=AND(F1=1,D1=1)",
+      allowBlank: false,
+    });
+
+    session.selection.setActiveCell({ row: 0, col: 5 });
+    session.selection.autofillTo({ row: 0, col: 0 });
+
+    expect(engine.getDataValidationRules(sheetId)).toHaveLength(3);
+    const boundaryRule = engine.getDataValidationRule(sheetId, { row: 0, col: 1 });
+    expect(boundaryRule?.ranges).toEqual([{
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 1 },
+    }]);
+    expect(boundaryRule?.condition.kind === "customFormula"
+      ? boundaryRule.condition.formula
+      : "").toContain("#REF!");
+    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 4 })).toMatchObject({
+      ranges: [{ start: { row: 0, col: 2 }, end: { row: 0, col: 4 } }],
+      condition: {
+        kind: "customFormula",
+        formula: "=AND(C1=1,A1=1)",
+        formulaAnchor: { row: 0, col: 2 },
+      },
+    });
+    expect(engine.setCellInput(sheetId, 0, 4, "2"))
+      .toMatchObject({ ok: false, error: { code: "dataValidation" } });
+    expect(engine.getCellData(sheetId, 0, 4)?.input).toBe("1");
+  });
+
   it("extends arithmetic series when dragging down", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "1");

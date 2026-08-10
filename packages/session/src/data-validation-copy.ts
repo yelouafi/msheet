@@ -98,16 +98,28 @@ function coalesceSelectionRanges(ranges: readonly SelectionRange[]): SelectionRa
   return bounds.map((range) => boundsToSelectionRange(range));
 }
 
-function getDataValidationRuleSemantics(rule: DataValidationRule): string {
-  const cloned = cloneDataValidationRule(rule);
-  cloned.id = "";
-  cloned.ranges = [];
-  return JSON.stringify(cloned);
+function getDataValidationRuleSemantics(
+  rule: DataValidationRule,
+  cache: WeakMap<DataValidationRule, string>,
+): string {
+  const cached = cache.get(rule);
+  if (cached !== undefined) return cached;
+  const serialized = JSON.stringify({
+    condition: rule.condition,
+    presentation: rule.presentation,
+    invalidBehavior: rule.invalidBehavior,
+    allowBlank: rule.allowBlank,
+    inputMessage: rule.inputMessage,
+    errorMessage: rule.errorMessage,
+  });
+  cache.set(rule, serialized);
+  return serialized;
 }
 
 export function coalesceDataValidationRules(
   rules: readonly DataValidationRule[],
 ): DataValidationRule[] {
+  const semanticsCache = new WeakMap<DataValidationRule, string>();
   const groupsBySourceRule = new Map<string, DataValidationRule[]>();
   for (const rule of rules) {
     const groups = groupsBySourceRule.get(rule.id) ?? [];
@@ -125,15 +137,39 @@ export function coalesceDataValidationRules(
       )
         ? rule.condition.formulaAnchor
         : undefined;
-      const comparable = groupAnchor && candidateAnchor
-        ? reanchorDataValidationRule(
-            rule,
-            groupAnchor,
-            groupAnchor.row - candidateAnchor.row,
-            groupAnchor.col - candidateAnchor.col,
-          )
-        : cloneDataValidationRule(rule);
-      if (getDataValidationRuleSemantics(comparable) === getDataValidationRuleSemantics(group)) {
+      if (!groupAnchor || !candidateAnchor) {
+        if (
+          !groupAnchor
+          && !candidateAnchor
+          && getDataValidationRuleSemantics(rule, semanticsCache)
+            === getDataValidationRuleSemantics(group, semanticsCache)
+        ) {
+          matchingGroup = group;
+          break;
+        }
+        continue;
+      }
+      const candidateAtGroupAnchor = reanchorDataValidationRule(
+        rule,
+        groupAnchor,
+        groupAnchor.row - candidateAnchor.row,
+        groupAnchor.col - candidateAnchor.col,
+      );
+      const groupAtCandidateAnchor = reanchorDataValidationRule(
+        group,
+        candidateAnchor,
+        candidateAnchor.row - groupAnchor.row,
+        candidateAnchor.col - groupAnchor.col,
+      );
+      // Formula translation is intentionally checked in both directions.
+      // Moving a valid relative reference toward the worksheet boundary may
+      // collapse it to #REF!, which cannot be translated back losslessly.
+      if (
+        getDataValidationRuleSemantics(candidateAtGroupAnchor, semanticsCache)
+          === getDataValidationRuleSemantics(group, semanticsCache)
+        && getDataValidationRuleSemantics(groupAtCandidateAnchor, semanticsCache)
+          === getDataValidationRuleSemantics(rule, semanticsCache)
+      ) {
         matchingGroup = group;
         break;
       }
