@@ -8770,6 +8770,54 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(document.body).queryByRole("dialog", { name: "Go To" })).toBeNull();
   });
 
+  it("selects coalesced data-validation ranges and localizes the special target", async () => {
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    render(<Spreadsheet />);
+
+    act(() => {
+      engine.addListDataValidationRule(sheetId, {
+        ranges: [
+          { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+          { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+        ],
+        values: ["North", "South"],
+      });
+      engine.addBooleanDataValidationRule(sheetId, {
+        ranges: [{ start: { row: 1, col: 4 }, end: { row: 2, col: 4 } }],
+      });
+      setActiveCell({ row: 0, col: 0 });
+    });
+
+    fireEvent.keyDown(document, { key: "F5" });
+    let dialog = within(document.body).getByRole("dialog", { name: "Go To" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Special..." }));
+    let specialDialog = within(document.body).getByRole("dialog", { name: "Go To Special" });
+    const dataValidationOption = within(specialDialog).getByLabelText("Data validation") as HTMLInputElement;
+    expect(dataValidationOption.disabled).toBe(false);
+    fireEvent.click(dataValidationOption);
+    fireEvent.click(within(specialDialog).getByRole("button", { name: "OK" }));
+
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().selection).toEqual({
+        activeCell: { row: 1, col: 1 },
+        ranges: [
+          { start: { row: 1, col: 1 }, end: { row: 2, col: 2 } },
+          { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+        ],
+      });
+    });
+
+    act(() => setDisplayLanguage("fr"));
+    fireEvent.keyDown(document, { key: "F5" });
+    dialog = within(document.body).getByRole("dialog", { name: "Atteindre" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Spécial..." }));
+    specialDialog = within(document.body).getByRole("dialog", { name: "Atteindre spécial" });
+    expect((within(specialDialog).getByLabelText("Validation des données") as HTMLInputElement).disabled)
+      .toBe(false);
+    act(() => setDisplayLanguage("en"));
+  });
+
   it("supports multiline in-cell edits with Alt+Enter", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

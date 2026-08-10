@@ -1985,6 +1985,54 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
   });
 
+  it("goes to coalesced data-validation ranges within the current search scope", () => {
+    const sheetId = activeSheetId(session);
+
+    expect(engine.addListDataValidationRule(sheetId, {
+      ranges: [
+        { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+        { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+      ],
+      values: ["North", "South"],
+    })).not.toBeNull();
+    expect(engine.addBooleanDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 1, col: 4 }, end: { row: 2, col: 4 } }],
+    })).not.toBeNull();
+    session.selection.setActiveCell({ row: 0, col: 0 });
+
+    expect(session.goTo.goToSpecial("dataValidation")).toMatchObject({
+      ok: true,
+      target: {
+        kind: "special",
+        label: "Data validation",
+        ranges: [
+          { start: { row: 1, col: 1 }, end: { row: 2, col: 2 } },
+          { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+        ],
+      },
+    });
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 1, col: 1 },
+      ranges: [
+        { start: { row: 1, col: 1 }, end: { row: 2, col: 2 } },
+        { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+      ],
+    });
+  });
+
+  it("preserves selection when Go To Special finds no data-validation coverage", () => {
+    session.selection.setRange({ row: 3, col: 2 }, { row: 5, col: 4 });
+
+    expect(session.goTo.goToSpecial("dataValidation")).toEqual({
+      ok: false,
+      code: "noMatchingCells",
+    });
+    expect(session.getState().selection).toEqual({
+      activeCell: { row: 3, col: 2 },
+      ranges: [{ start: { row: 3, col: 2 }, end: { row: 5, col: 4 } }],
+    });
+  });
+
   it("leaves the current selection untouched when special predicates find no matches", () => {
     const sheetId = activeSheetId(session);
 

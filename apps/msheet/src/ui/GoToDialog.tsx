@@ -27,7 +27,6 @@ type DisabledSpecialKind =
   | "currentArray"
   | "conditionalFormats"
   | "rowDifferences"
-  | "dataValidation"
   | "columnDifferences";
 
 type GoToSpecialSelection =
@@ -89,7 +88,7 @@ const SPECIAL_SELECTIONS: GoToSpecialSelection[] = [
   { kind: "currentArray", labelKey: "goTo.currentArray", enabled: false },
   { kind: "conditionalFormats", labelKey: "goTo.conditionalFormats", enabled: false },
   { kind: "rowDifferences", labelKey: "goTo.rowDifferences", enabled: false },
-  { kind: "dataValidation", labelKey: "goTo.dataValidation", enabled: false },
+  { kind: "dataValidation", labelKey: "goTo.dataValidation", enabled: true },
   { kind: "columnDifferences", labelKey: "goTo.columnDifferences", enabled: false },
 ];
 

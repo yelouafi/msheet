@@ -4,7 +4,7 @@ import {
   type RectBounds,
 } from "@msheet/core/bounds";
 import { coordToLabel } from "@msheet/core/cell-address";
-import { getSelectionBounds } from "@msheet/core/selection";
+import { coalesceSelectionRanges, getSelectionBounds } from "@msheet/core/selection";
 import type {
   CellCoord,
   SelectionRange,
@@ -123,6 +123,7 @@ export interface SpreadsheetCallableGoToSessionApi extends SpreadsheetGoToSessio
 const GO_TO_SPECIAL_CELL_LABELS: Record<SpreadsheetSpecialCellKind, string> = {
   blanks: "Blanks",
   constants: "Constants",
+  dataValidation: "Data validation",
   formulas: "Formulas",
   errors: "Errors",
 };
@@ -133,6 +134,7 @@ function isSpecialCellPredicateKind(
   return (
     kind === "blanks"
     || kind === "constants"
+    || kind === "dataValidation"
     || kind === "formulas"
     || kind === "errors"
   );
@@ -426,9 +428,9 @@ export class GoToSessionFacet implements SpreadsheetGoToSessionApi {
     kind: SpreadsheetSpecialCellKind,
     options?: SpreadsheetGoToSpecialOptions,
   ): SelectionRange[] {
-    return this.getGoToSpecialSearchRanges(sheetId).flatMap((range) => (
+    return coalesceSelectionRanges(this.getGoToSpecialSearchRanges(sheetId).flatMap((range) => (
       this.context.engine.findCellsByKind(sheetId, normalizeBounds(range), kind, options)
-    ));
+    )));
   }
 
   private getGoToSpecialVisibleCellRanges(sheetId: string): SelectionRange[] {
@@ -493,6 +495,7 @@ function isSpreadsheetGoToSpecialKind(value: unknown): value is SpreadsheetGoToS
   return value === "blanks"
     || value === "constants"
     || value === "currentRegion"
+    || value === "dataValidation"
     || value === "errors"
     || value === "formulas"
     || value === "lastCell"

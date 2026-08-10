@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SelectionState } from "../types";
 import {
+  coalesceSelectionRanges,
   createSelection,
   getSelectionBounds,
   isCellInRange,
@@ -46,6 +47,19 @@ describe("selection", () => {
       { row: 1, col: 1 },
       { row: 1, col: 2 },
       { row: 3, col: 0 },
+    ]);
+  });
+
+  it("coalesces overlapping and adjacent ranges into compact non-overlapping rectangles", () => {
+    expect(coalesceSelectionRanges([
+      { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } },
+      { start: { row: 0, col: 2 }, end: { row: 1, col: 2 } },
+      { start: { row: 1, col: 1 }, end: { row: 2, col: 2 } },
+      { start: { row: 4, col: 0 }, end: { row: 4, col: 0 } },
+    ])).toEqual([
+      { start: { row: 0, col: 0 }, end: { row: 1, col: 2 } },
+      { start: { row: 2, col: 1 }, end: { row: 2, col: 2 } },
+      { start: { row: 4, col: 0 }, end: { row: 4, col: 0 } },
     ]);
   });
 

@@ -1501,6 +1501,34 @@ describe("SpreadsheetEngine workbook package", () => {
     ]);
   });
 
+  it("finds and coalesces data-validation coverage in a bounded range", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    expect(engine.addListDataValidationRule(sheetId, {
+      ranges: [
+        { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+        { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+      ],
+      values: ["North", "South"],
+    })).not.toBeNull();
+    expect(engine.addBooleanDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 1, col: 4 }, end: { row: 2, col: 4 } }],
+    })).not.toBeNull();
+
+    expect(engine.findCellsByKind(sheetId, {
+      topLeft: { row: 0, col: 2 },
+      bottomRight: { row: 3, col: 4 },
+    }, "dataValidation")).toEqual([
+      { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+      { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+    ]);
+    expect(engine.getUsedRange(sheetId)).toEqual({
+      topLeft: { row: 1, col: 1 },
+      bottomRight: { row: 2, col: 4 },
+    });
+  });
+
   it("finds visible cells within a bounded range", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

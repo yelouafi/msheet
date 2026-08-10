@@ -147,7 +147,6 @@ test("keeps unsupported Go To Special entries disabled in a real browser", async
           'currentArray',
           'conditionalFormats',
           'rowDifferences',
-          'dataValidation',
           'columnDifferences',
         ].every((kind) => {
           const input = document.querySelector(\`#go-to-special-\${kind}\`);
@@ -160,6 +159,7 @@ test("keeps unsupported Go To Special entries disabled in a real browser", async
           'blanks',
           'visibleCellsOnly',
           'currentRegion',
+          'dataValidation',
         ].every((kind) => {
           const input = document.querySelector(\`#go-to-special-\${kind}\`);
           return input instanceof HTMLInputElement && !input.disabled;
@@ -268,6 +268,50 @@ test("selects blanks, constants, and formulas from Go To Special in a real brows
     const screenshotPath = await captureFailure(view, "webview-go-to-special-predicates-failure");
     throw new Error(
       `Bun WebView Go To Special predicate test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("selects coalesced data-validation ranges from Go To Special in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await view.evaluate(`(async () => {
+      const { engine, session } = await import('/src/store/spreadsheet-runtime.ts');
+      const sheetId = session.getState().activeSheetId;
+      engine.addListDataValidationRule(sheetId, {
+        ranges: [
+          { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+          { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+        ],
+        values: ['North', 'South'],
+      });
+      engine.addBooleanDataValidationRule(sheetId, {
+        ranges: [{ start: { row: 1, col: 4 }, end: { row: 2, col: 4 } }],
+      });
+    })()`);
+    await setActiveCellFromStore(view, 0, 0);
+
+    await submitGoToSpecialKind(view, "dataValidation");
+    await waitForSelection(view, {
+      activeCell: { row: 1, col: 1 },
+      ranges: [
+        { start: { row: 1, col: 1 }, end: { row: 2, col: 2 } },
+        { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+      ],
+    });
+    await clearSpreadsheetStorage(view);
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-go-to-data-validation-failure");
+    throw new Error(
+      `Bun WebView Go To Special data-validation test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }, 20_000);

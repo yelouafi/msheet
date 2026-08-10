@@ -3,6 +3,7 @@ import { getOwnerCellForBorderEdge, parseBorderEdgeKey } from "@msheet/core/bord
 import { cellKey, parseKey } from "@msheet/core/cell-address";
 import { isError } from "@msheet/core/errors";
 import { isNumericValue } from "@msheet/core/numeric";
+import { coalesceSelectionRanges } from "@msheet/core/selection";
 import type {
   CellCoord,
   CellData,
@@ -20,6 +21,7 @@ export interface WorkbookGridConfig {
 export type SpreadsheetSpecialCellKind =
   | "blanks"
   | "constants"
+  | "dataValidation"
   | "formulas"
   | "errors";
 
@@ -113,6 +115,8 @@ function cellMatchesKind(
       return cell?.source?.kind === "formula" && cellMatchesValueTypes(cell, options?.valueTypes);
     case "errors":
       return isError(cell?.value);
+    case "dataValidation":
+      return false;
   }
 }
 
@@ -301,6 +305,12 @@ export function getWorksheetUsedRange(
     }
   }
 
+  for (const rule of sheet.dataValidationRules ?? []) {
+    for (const range of rule.ranges) {
+      bounds = addBoundsToUsedBounds(bounds, normalizeBounds(range), config);
+    }
+  }
+
   return bounds;
 }
 
@@ -379,6 +389,27 @@ export function findWorksheetCellsByKind(
   const searchBounds = clampBoundsToGrid(bounds, config);
   if (!sheet || !searchBounds) return [];
 
+  if (kind === "dataValidation") {
+    const matches = (sheet.dataValidationRules ?? []).flatMap((rule) => (
+      rule.ranges.flatMap((range) => {
+        const ruleBounds = clampBoundsToGrid(normalizeBounds(range), config);
+        if (!ruleBounds) return [];
+
+        const top = Math.max(searchBounds.topLeft.row, ruleBounds.topLeft.row);
+        const left = Math.max(searchBounds.topLeft.col, ruleBounds.topLeft.col);
+        const bottom = Math.min(searchBounds.bottomRight.row, ruleBounds.bottomRight.row);
+        const right = Math.min(searchBounds.bottomRight.col, ruleBounds.bottomRight.col);
+        if (top > bottom || left > right) return [];
+
+        return [{
+          start: { row: top, col: left },
+          end: { row: bottom, col: right },
+        }];
+      })
+    ));
+    return coalesceSelectionRanges(matches);
+  }
+
   const ranges: SelectionRange[] = [];
   for (let row = searchBounds.topLeft.row; row <= searchBounds.bottomRight.row; row += 1) {
     let runStartCol: number | null = null;
@@ -401,7 +432,7 @@ export function findWorksheetCellsByKind(
     }
   }
 
-  return ranges;
+  return coalesceSelectionRanges(ranges);
 }
 
 export function findWorksheetVisibleCells(

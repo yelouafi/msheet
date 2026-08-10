@@ -576,8 +576,14 @@ visual cell decoration.
   and the complete replacement plan is installed in one workbook mutation.
   Rejected fills roll back cells and rules together, and a successful fill is
   one undo/redo operation. Session, DOM, scale-regression, and Bun.WebView
-  coverage are in place. Go To Special validation targeting remains Slice 3I,
-  followed by XLSX validation import/export in Slice 3J.
+  coverage are in place.
+- [x] Slice 3I (M3.9) adds Data Validation as a first-class Go To Special
+  target. It finds every cell covered by any validation rule within the current
+  single-cell, bounded-range, or multi-range search scope and returns compact,
+  coalesced multi-range selections. A no-match result leaves the current
+  selection unchanged. The dialog option is enabled with EN/FR localization,
+  and workbook, session, DOM, and Bun.WebView coverage are in place. XLSX
+  validation import/export remains Slice 3J.
 
 ### Slice 3A: Literal-list validation vertical slice
 

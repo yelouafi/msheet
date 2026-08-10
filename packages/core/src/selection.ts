@@ -24,6 +24,98 @@ export function* iterateSelection(selection: SelectionState): Generator<CellCoor
   }
 }
 
+/**
+ * Returns a non-overlapping rectangle decomposition for the union of the input
+ * ranges. Adjacent horizontal intervals and identical intervals on consecutive
+ * row spans are merged so consumers can expose compact multi-range selections.
+ */
+export function coalesceSelectionRanges(
+  ranges: readonly SelectionRange[],
+): SelectionRange[] {
+  if (ranges.length === 0) return [];
+
+  type ColumnInterval = { startCol: number; endCol: number };
+  type RangeEvent = { add: number[]; remove: number[] };
+
+  const normalized = ranges.map(normalizeRange);
+  const events = new Map<number, RangeEvent>();
+  const eventForRow = (row: number): RangeEvent => {
+    const existing = events.get(row);
+    if (existing) return existing;
+    const created = { add: [], remove: [] };
+    events.set(row, created);
+    return created;
+  };
+
+  normalized.forEach((bounds, index) => {
+    eventForRow(bounds.topLeft.row).add.push(index);
+    eventForRow(bounds.bottomRight.row + 1).remove.push(index);
+  });
+
+  const active = new Map<number, ColumnInterval>();
+  const output: SelectionRange[] = [];
+  let openRanges = new Map<string, number>();
+  let previousEventRow: number | null = null;
+
+  const emitRowSpan = (startRow: number, endRow: number): void => {
+    if (startRow > endRow || active.size === 0) {
+      openRanges = new Map();
+      return;
+    }
+
+    const intervals = [...active.values()].sort((left, right) => (
+      left.startCol - right.startCol || left.endCol - right.endCol
+    ));
+    const merged: ColumnInterval[] = [];
+    for (const interval of intervals) {
+      const previous = merged[merged.length - 1];
+      if (previous && interval.startCol <= previous.endCol + 1) {
+        previous.endCol = Math.max(previous.endCol, interval.endCol);
+      } else {
+        merged.push({ ...interval });
+      }
+    }
+
+    const nextOpenRanges = new Map<string, number>();
+    for (const interval of merged) {
+      const key = `${interval.startCol}:${interval.endCol}`;
+      const openIndex = openRanges.get(key);
+      if (openIndex !== undefined && output[openIndex]?.end.row === startRow - 1) {
+        output[openIndex]!.end.row = endRow;
+        nextOpenRanges.set(key, openIndex);
+        continue;
+      }
+
+      const outputIndex = output.length;
+      output.push({
+        start: { row: startRow, col: interval.startCol },
+        end: { row: endRow, col: interval.endCol },
+      });
+      nextOpenRanges.set(key, outputIndex);
+    }
+    openRanges = nextOpenRanges;
+  };
+
+  for (const row of [...events.keys()].sort((left, right) => left - right)) {
+    if (previousEventRow !== null) {
+      emitRowSpan(previousEventRow, row - 1);
+    }
+
+    const event = events.get(row)!;
+    for (const index of event.remove) active.delete(index);
+    for (const index of event.add) {
+      const bounds = normalized[index]!;
+      active.set(index, {
+        startCol: bounds.topLeft.col,
+        endCol: bounds.bottomRight.col,
+      });
+    }
+    previousEventRow = row;
+  }
+
+  return output;
+}
+
 export function getSelectionBounds(selection: SelectionState): RectBounds {
   let minRow = Infinity;
   let minCol = Infinity;
