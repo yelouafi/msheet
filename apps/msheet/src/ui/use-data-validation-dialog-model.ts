@@ -4,6 +4,8 @@ import {
   subscribeSpreadsheetSessionRuntimeInvalidation,
 } from "../store/spreadsheet-session-runtime-binding";
 import type {
+  FormulaReferenceEditInput,
+  FormulaReferenceEditOutput,
   SpreadsheetDataValidationCommand,
   SpreadsheetDataValidationCommandResult,
   SpreadsheetDataValidationSelectionReadModel,
@@ -15,8 +17,17 @@ export interface DataValidationDialogViewModel extends SpreadsheetDataValidation
 
 export interface DataValidationDialogActions {
   dispatchCommand: (command: SpreadsheetDataValidationCommand) => SpreadsheetDataValidationCommandResult;
+  formatFormulaReferenceRanges: (
+    ranges: readonly SelectionRange[],
+    refSheetId: string,
+    editingSheetId: string,
+  ) => string;
+  isFormulaOperandInput: (value: string) => boolean;
   parseRangeText: (sheetId: string, text: string) => SelectionRange | null;
   restoreSelection: (sheetId: string, ranges: readonly SelectionRange[]) => void;
+  startFormulaReferenceEdit: (
+    input: FormulaReferenceEditInput,
+  ) => FormulaReferenceEditOutput;
 }
 
 function getViewModel(): DataValidationDialogViewModel {
@@ -35,6 +46,14 @@ export function useDataValidationDialogModel(): {
     dispatchCommand: (command) => (
       getSpreadsheetSessionRuntimeBinding().session.dataValidation.dispatchCommand(command)
     ),
+    formatFormulaReferenceRanges: (ranges, refSheetId, editingSheetId) => (
+      getSpreadsheetSessionRuntimeBinding().session.conditionalFormats
+        .formatFormulaReferenceRanges([...ranges], refSheetId, ";", editingSheetId)
+    ),
+    isFormulaOperandInput: (value) => (
+      getSpreadsheetSessionRuntimeBinding().session.conditionalFormats
+        .isFormulaOperandInput(value)
+    ),
     parseRangeText: (sheetId, text) => (
       getSpreadsheetSessionRuntimeBinding().session.dataValidation.parseRangeText(sheetId, text)
     ),
@@ -50,6 +69,10 @@ export function useDataValidationDialogModel(): {
         session.selection.addRange(range.start, range.end);
       }
     },
+    startFormulaReferenceEdit: (input) => (
+      getSpreadsheetSessionRuntimeBinding().session.conditionalFormats
+        .startFormulaReferenceEdit(input)
+    ),
   }), []);
   return { actions, viewModel };
 }

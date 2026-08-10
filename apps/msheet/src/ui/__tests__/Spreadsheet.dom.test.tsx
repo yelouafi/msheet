@@ -1691,9 +1691,20 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByRole("menuitem", { name: "Data validation" }));
     const dialog = within(container).getByRole("dialog", { name: "Data validation" });
     await user.selectOptions(within(dialog).getByTestId("data-validation-source-kind"), "decimal");
+    await user.click(within(dialog).getByTestId("data-validation-numeric-operand-pick"));
+    expect(within(dialog).getByTestId("data-validation-numeric-operand").getAttribute("data-picking"))
+      .toBe("true");
+    act(() => setSelection({ row: 0, col: 1 }, { row: 0, col: 1 }));
+    fireEvent.mouseUp(document.body);
+    await waitFor(() => {
+      expect((within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value)
+        .toBe("=B1");
+      expect(within(dialog).getByTestId("data-validation-numeric-operand").getAttribute("data-picking"))
+        .toBe("false");
+      expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell).toEqual({ row: 0, col: 0 });
+    });
     const operand = within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement;
-    await user.clear(operand);
-    await user.type(operand, "=B1*2");
+    await user.type(operand, "*2");
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
 
     const { engine, session } = getSpreadsheetRuntime();
@@ -1723,6 +1734,16 @@ describe("Spreadsheet DOM interactions", () => {
       "customFormula",
     );
     expect(within(dialog).getByText("Formula")).toBeTruthy();
+    expect(within(dialog).getByTestId("data-validation-custom-formula").getAttribute("data-formula-only"))
+      .toBe("true");
+    await user.click(within(dialog).getByTestId("data-validation-custom-formula-pick"));
+    act(() => setSelection({ row: 0, col: 1 }, { row: 0, col: 1 }));
+    fireEvent.mouseUp(document.body);
+    await waitFor(() => {
+      expect((within(dialog).getByTestId("data-validation-custom-formula") as HTMLInputElement).value)
+        .toBe("=B1");
+      expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell).toEqual({ row: 0, col: 0 });
+    });
     const formula = within(dialog).getByTestId("data-validation-custom-formula") as HTMLInputElement;
     await user.clear(formula);
     await user.type(formula, "=AND(A1>0,A1<10)");

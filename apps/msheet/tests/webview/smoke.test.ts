@@ -2441,6 +2441,23 @@ test("configures and enforces custom-formula validation in a real browser", asyn
       "Data validation",
     );
     await setSelectValueByTestId(view, "data-validation-source-kind", "customFormula");
+    await view.click('[data-testid="data-validation-custom-formula-pick"]');
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-testid="data-validation-custom-formula"]')?.getAttribute('data-picking') ?? '')`,
+      "true",
+    );
+    await setSelection(view, 0, 0, 0, 0);
+    await view.evaluate(`document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))`);
+    await waitForExpression(
+      view,
+      `JSON.stringify({
+        formula: document.querySelector('[data-testid="data-validation-custom-formula"]')?.value ?? '',
+        picking: document.querySelector('[data-testid="data-validation-custom-formula"]')?.getAttribute('data-picking') ?? '',
+        target: document.querySelector('[data-testid="active-cell-label"]')?.value ?? '',
+      })`,
+      JSON.stringify({ formula: "=A1", picking: "false", target: "A1:A3" }),
+    );
     await setTextInputByTestId(view, "data-validation-custom-formula", "=AND(A1>0,A1<10)");
     await view.click('[data-testid="data-validation-allow-blank"]');
     await clickButtonByText(view, "Apply");

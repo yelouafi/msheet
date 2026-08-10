@@ -338,8 +338,10 @@ export type UiMessageKey =
   | "dataValidation.sourceSheet"
   | "dataValidation.sourceRange"
   | "dataValidation.pickSourceRange"
+  | "dataValidation.pickFormulaReference"
   | "dataValidation.donePicking"
   | "dataValidation.pickingHint"
+  | "dataValidation.formulaPickingHint"
   | "dataValidation.cancelPicking"
   | "dataValidation.sourceNamedRange"
   | "dataValidation.sourceChooseNamedRange"
@@ -1669,8 +1671,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.sourceSheet": "Source sheet",
     "dataValidation.sourceRange": "Source range",
     "dataValidation.pickSourceRange": "Select source range from the sheet",
+    "dataValidation.pickFormulaReference": "Insert a formula reference from the sheet",
     "dataValidation.donePicking": "Done",
     "dataValidation.pickingHint": "Select cells in the sheet — release to apply, Esc to cancel.",
+    "dataValidation.formulaPickingHint": "Select a cell or range to insert it at the formula cursor — release to apply, Esc to cancel.",
     "dataValidation.cancelPicking": "Cancel",
     "dataValidation.sourceNamedRange": "Named range",
     "dataValidation.sourceChooseNamedRange": "Choose a named range",
@@ -2997,8 +3001,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "dataValidation.sourceSheet": "Feuille source",
     "dataValidation.sourceRange": "Plage source",
     "dataValidation.pickSourceRange": "Sélectionner la plage source dans la feuille",
+    "dataValidation.pickFormulaReference": "Insérer une référence de formule depuis la feuille",
     "dataValidation.donePicking": "Terminé",
     "dataValidation.pickingHint": "Sélectionnez des cellules dans la feuille — relâchez pour appliquer, Échap pour annuler.",
+    "dataValidation.formulaPickingHint": "Sélectionnez une cellule ou une plage pour l’insérer à la position du curseur — relâchez pour appliquer, Échap pour annuler.",
     "dataValidation.cancelPicking": "Annuler",
     "dataValidation.sourceNamedRange": "Plage nommée",
     "dataValidation.sourceChooseNamedRange": "Choisissez une plage nommée",
