@@ -3021,6 +3021,96 @@ test("reorders sheet tabs by command and pointer drag in a real browser", async 
   }
 }, 20_000);
 
+test("duplicates and moves or copies sheets in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setCellInputFromStore(view, 0, 0, "copy me");
+    await view.click('[data-testid="add-sheet-button"]');
+
+    const openSheetMenu = async (name: string) => {
+      await view.evaluate(`(() => {
+        const name = ${JSON.stringify(name)};
+        const target = Array.from(
+          document.querySelectorAll('[data-testid="sheet-tab"]'),
+        ).find((tab) => tab.textContent?.trim() === name);
+        if (!(target instanceof HTMLButtonElement)) {
+          throw new Error('Missing sheet tab ' + name);
+        }
+        const rect = target.getBoundingClientRect();
+        target.dispatchEvent(new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: rect.left + rect.width / 2,
+          clientY: rect.top + rect.height / 2,
+        }));
+      })()`);
+    };
+
+    await openSheetMenu("Sheet1");
+    await clickButtonByText(view, "Duplicate sheet");
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="sheet-tab"]')).map((tab) => tab.textContent?.trim()).join('|')`,
+      "Sheet1|Sheet1 (2)|Sheet2",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then(
+          (module) => module.getSpreadsheetRuntime(),
+        );
+        return engine.getCellData(session.getState().activeSheetId, 0, 0)?.input ?? '';
+      })()`,
+      "copy me",
+    );
+
+    await openSheetMenu("Sheet1");
+    await clickButtonByText(view, "Move or copy…");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="move-copy-sheet-dialog"]'))`,
+      "true",
+    );
+    await setSelectValueByTestId(view, "move-copy-sheet-position", "3");
+    await clickButtonByText(view, "Move");
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="sheet-tab"]')).map((tab) => tab.textContent?.trim()).join('|')`,
+      "Sheet1 (2)|Sheet2|Sheet1",
+    );
+
+    await openSheetMenu("Sheet1");
+    await clickButtonByText(view, "Move or copy…");
+    await setSelectValueByTestId(view, "move-copy-sheet-position", "0");
+    await clickCheckboxByTestId(view, "move-copy-sheet-copy");
+    await clickButtonByText(view, "Copy");
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="sheet-tab"]')).map((tab) => tab.textContent?.trim()).join('|')`,
+      "Sheet1 (3)|Sheet1 (2)|Sheet2|Sheet1",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="sheet-tab"][aria-selected="true"]')?.textContent?.trim() ?? ''`,
+      "Sheet1 (3)",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-sheet-copy-failure");
+    throw new Error(
+      `Sheet copy WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("autofills a formula through pointer drag events in a real browser", async () => {
   await ensureWebviewTmpDir();
 

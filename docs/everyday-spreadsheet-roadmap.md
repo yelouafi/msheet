@@ -1,6 +1,6 @@
 # Everyday Spreadsheet Roadmap
 
-Updated: 2026-08-04
+Updated: 2026-08-11
 
 Status: In Progress
 
@@ -667,9 +667,19 @@ Make multi-sheet workbooks and large worksheets manageable.
   history. The app exposes keyboard-accessible Move Left/Right commands plus
   pointer-drag reordering with a visible insertion marker, localized feedback,
   active-sheet preservation, native round-trip coverage, DOM coverage, and a
-  real-browser Bun.WebView acceptance flow. Sheet duplication, move/copy to a
-  selected workbook position, visibility, and tab colors remain separate
-  slices.
+  real-browser Bun.WebView acceptance flow. Visibility and tab colors remain
+  separate slices.
+- [x] Slice 4B adds atomic workbook-owned sheet duplication and Move or Copy
+  placement. Copies receive fresh sheet, table, validation, conditional-format,
+  PivotTable/source, slicer/chart, and object identities while sheet-local
+  formula, table, range, chart, PivotTable, and slicer references follow the
+  copy. Workbook-scoped named ranges remain shared references. The session
+  exposes serializable duplicate and move/copy commands, a destination-position
+  read model, active-copy selection, and one-step undo/redo. The app adds a
+  localized accessible Move or Copy dialog, direct Duplicate Sheet command,
+  feedback, DOM coverage, native round-trip coverage, and a real-browser
+  Bun.WebView acceptance flow. XLSX verification remains on hold with the
+  parser baseline; sheet visibility and tab colors remain separate slices.
 
 ### Slice 4A: Sheet ordering and command history
 
@@ -683,6 +693,28 @@ Make multi-sheet workbooks and large worksheets manageable.
   completed tab pointer drag to the same semantic move command.
 - Keep pointer capture, drag threshold, insertion feedback, focus, and browser
   event mechanics app-side.
+
+### Slice 4B: Sheet duplication and Move or Copy placement
+
+- Duplicate cells, formatting, borders, merges, dimensions, filters, hidden
+  rows/columns, frozen panes, validation, conditional formats, print settings,
+  tables, charts, PivotTables, slicers, and supported worksheet metadata in one
+  workbook operation.
+- Allocate fresh durable identities and collision-free display names for every
+  copied sheet-owned entity. Rewrite explicit self-sheet and copied-table
+  formulas, range sources, PivotTable sources, object sources, and slicer
+  connections to their copied counterparts.
+- Keep workbook-scoped named ranges shared: a copied formula that uses a named
+  range continues to address that workbook name instead of creating an
+  ambiguous duplicate.
+- Expose insertion positions as a session read model and dispatch the same
+  semantic Move or Copy command from the app dialog. React owns only modal
+  focus, transient checkbox/select state, and localized labels.
+- Activate a successful copy at A1, preserve identity when moving, and record
+  each duplicate/move/copy as one undoable document-history entry.
+- Preserve copied content and tab order through native save/reopen. Keep XLSX
+  assertions deferred until the parser issue blocking the XLSX baseline is
+  resolved.
 
 ### Sheet organization
 

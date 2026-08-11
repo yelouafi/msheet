@@ -254,6 +254,7 @@ export type UiMessageKey =
   | "feedback.pasteFailed"
   | "feedback.saveFailed"
   | "feedback.sheetAdded"
+  | "feedback.sheetCopied"
   | "feedback.sheetDeleted"
   | "feedback.sheetMoved"
   | "feedback.sheetRenamed"
@@ -1209,8 +1210,19 @@ export type UiMessageKey =
   | "sheet.tabs"
   | "sheet.actions"
   | "sheet.rename"
+  | "sheet.duplicate"
+  | "sheet.moveOrCopy"
   | "sheet.moveLeft"
   | "sheet.moveRight"
+  | "sheet.moveCopyTitle"
+  | "sheet.moveCopyDescription"
+  | "sheet.moveCopyPosition"
+  | "sheet.moveCopyBefore"
+  | "sheet.moveCopyEnd"
+  | "sheet.createCopy"
+  | "sheet.moveCopyFailed"
+  | "sheet.move"
+  | "sheet.copy"
   | "sheet.delete"
   | "sheet.deleteTitle"
   | "sheet.deleteDescription"
@@ -1590,6 +1602,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.pasteFailed": "Paste rejected: {{detail}}",
     "feedback.saveFailed": "Changes could not be saved locally",
     "feedback.sheetAdded": "Worksheet added",
+    "feedback.sheetCopied": "Copied {{detail}}",
     "feedback.sheetDeleted": "Deleted {{detail}}",
     "feedback.sheetMoved": "Moved {{detail}}",
     "feedback.sheetRenamed": "Renamed worksheet to {{detail}}",
@@ -2545,8 +2558,19 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.tabs": "Worksheets",
     "sheet.actions": "Sheet actions",
     "sheet.rename": "Rename sheet",
+    "sheet.duplicate": "Duplicate sheet",
+    "sheet.moveOrCopy": "Move or copy…",
     "sheet.moveLeft": "Move sheet left",
     "sheet.moveRight": "Move sheet right",
+    "sheet.moveCopyTitle": "Move or Copy",
+    "sheet.moveCopyDescription": "Choose where to place “{{name}}”.",
+    "sheet.moveCopyPosition": "Position",
+    "sheet.moveCopyBefore": "Before {{name}}",
+    "sheet.moveCopyEnd": "Move to end",
+    "sheet.createCopy": "Create a copy",
+    "sheet.moveCopyFailed": "The worksheet could not be moved or copied to that position.",
+    "sheet.move": "Move",
+    "sheet.copy": "Copy",
     "sheet.delete": "Delete sheet",
     "sheet.deleteTitle": "Delete worksheet?",
     "sheet.deleteDescription": "\"{{name}}\" and its data will be permanently removed.",
@@ -2923,6 +2947,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.pasteFailed": "Collage refusé : {{detail}}",
     "feedback.saveFailed": "Les modifications n’ont pas pu être enregistrées localement",
     "feedback.sheetAdded": "Feuille ajoutée",
+    "feedback.sheetCopied": "{{detail}} copiée",
     "feedback.sheetDeleted": "{{detail}} supprimée",
     "feedback.sheetMoved": "{{detail}} déplacée",
     "feedback.sheetRenamed": "Feuille renommée en {{detail}}",
@@ -3878,8 +3903,19 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.tabs": "Feuilles de calcul",
     "sheet.actions": "Actions de la feuille",
     "sheet.rename": "Renommer la feuille",
+    "sheet.duplicate": "Dupliquer la feuille",
+    "sheet.moveOrCopy": "Déplacer ou copier…",
     "sheet.moveLeft": "Déplacer la feuille vers la gauche",
     "sheet.moveRight": "Déplacer la feuille vers la droite",
+    "sheet.moveCopyTitle": "Déplacer ou copier",
+    "sheet.moveCopyDescription": "Choisissez où placer « {{name}} ».",
+    "sheet.moveCopyPosition": "Position",
+    "sheet.moveCopyBefore": "Avant {{name}}",
+    "sheet.moveCopyEnd": "Déplacer à la fin",
+    "sheet.createCopy": "Créer une copie",
+    "sheet.moveCopyFailed": "La feuille n’a pas pu être déplacée ou copiée à cet emplacement.",
+    "sheet.move": "Déplacer",
+    "sheet.copy": "Copier",
     "sheet.delete": "Supprimer la feuille",
     "sheet.deleteTitle": "Supprimer la feuille ?",
     "sheet.deleteDescription": "« {{name}} » et ses données seront définitivement supprimés.",

@@ -8,6 +8,7 @@ import type {
   CellValue,
   ChartDataSource,
   ChartDataOptions,
+  ChartCellReference,
   ChartRangeReference,
   ChartSheetObjectSpec,
   ChartType,
@@ -64,6 +65,7 @@ import {
   type DocumentSnapshot,
   cloneDocument,
   cloneDocumentCell,
+  cloneWorksheet,
 } from "./document-snapshot";
 import {
   getPreparedCellInput,
@@ -169,6 +171,7 @@ import {
 import {
   clonePivotSource,
   clonePivotSources,
+  clonePivotDefinition,
   cloneSpreadsheetPivotTable,
   createPersistedSpreadsheetPivotTables,
   createPivotGeneratedRegion,
@@ -893,6 +896,224 @@ function renameNamedRangeInConditionalFormatCondition(
     case "rankedValues":
     case "averageValues":
       return renamed;
+  }
+}
+
+function rewriteFormulaOperand<T>(
+  operand: T,
+  rewriteFormula: (formula: string) => string,
+): T {
+  if (typeof operand !== "object" || operand === null) return operand;
+  const candidate = operand as { kind?: unknown; formula?: unknown };
+  if (candidate.kind !== "formula" || typeof candidate.formula !== "string") {
+    return operand;
+  }
+  return {
+    ...candidate,
+    formula: rewriteFormula(candidate.formula),
+  } as T;
+}
+
+function rewriteConditionalFormatConditionFormulas(
+  condition: ConditionalFormatRule["condition"],
+  rewriteFormula: (formula: string) => string,
+): ConditionalFormatRule["condition"] {
+  const rewritten = { ...condition } as ConditionalFormatRule["condition"];
+  switch (rewritten.type) {
+    case "cellValue":
+      rewritten.value = rewriteFormulaOperand(rewritten.value, rewriteFormula);
+      if ("value2" in rewritten) {
+        rewritten.value2 = rewriteFormulaOperand(rewritten.value2, rewriteFormula);
+      }
+      return rewritten;
+    case "text":
+      rewritten.value = rewriteFormulaOperand(rewritten.value, rewriteFormula);
+      return rewritten;
+    case "colorScale":
+      for (const key of ["min", "mid", "max"] as const) {
+        const stop = rewritten[key];
+        if (stop?.type === "formula") {
+          rewritten[key] = {
+            ...stop,
+            value: rewriteFormulaOperand(stop.value, rewriteFormula),
+          };
+        }
+      }
+      return rewritten;
+    case "dataBar":
+      for (const key of ["min", "max"] as const) {
+        const stop = rewritten[key];
+        if (stop?.type === "formula") {
+          rewritten[key] = {
+            ...stop,
+            value: rewriteFormulaOperand(stop.value, rewriteFormula),
+          };
+        }
+      }
+      return rewritten;
+    case "formula":
+      rewritten.formula = rewriteFormula(rewritten.formula);
+      return rewritten;
+    case "date":
+      if ("value" in rewritten) {
+        rewritten.value = rewriteFormulaOperand(rewritten.value, rewriteFormula);
+      }
+      return rewritten;
+    case "blank":
+    case "error":
+    case "duplicateValues":
+    case "rankedValues":
+    case "averageValues":
+      return rewritten;
+  }
+}
+
+function remapChartCellReference(
+  reference: ChartCellReference | undefined,
+  sourceSheetId: string,
+  copiedSheetId: string,
+): ChartCellReference | undefined {
+  return reference
+    ? {
+        ...reference,
+        sheetId: reference.sheetId === sourceSheetId
+          ? copiedSheetId
+          : reference.sheetId,
+        cell: { ...reference.cell },
+      }
+    : undefined;
+}
+
+function remapChartRangeReference(
+  reference: ChartRangeReference | undefined,
+  sourceSheetId: string,
+  copiedSheetId: string,
+): ChartRangeReference | undefined {
+  return reference
+    ? {
+        ...reference,
+        sheetId: reference.sheetId === sourceSheetId
+          ? copiedSheetId
+          : reference.sheetId,
+        range: {
+          start: { ...reference.range.start },
+          end: { ...reference.range.end },
+          ...(reference.range.sheet ? { sheet: reference.range.sheet } : {}),
+        },
+      }
+    : undefined;
+}
+
+function remapCopiedChartSpec(
+  chart: ChartSheetObjectSpec,
+  sourceSheetId: string,
+  copiedSheetId: string,
+  tableIds: ReadonlyMap<string, string>,
+  pivotTableIds: ReadonlyMap<string, string>,
+): ChartSheetObjectSpec {
+  const remapSource = (source: ChartDataSource | undefined): ChartDataSource | undefined => {
+    if (!source) return undefined;
+    if (source.kind === "range") {
+      return {
+        ...source,
+        sheetId: source.sheetId === sourceSheetId ? copiedSheetId : source.sheetId,
+        range: {
+          start: { ...source.range.start },
+          end: { ...source.range.end },
+          ...(source.range.sheet ? { sheet: source.range.sheet } : {}),
+        },
+      };
+    }
+    if (source.kind === "table") {
+      return {
+        ...source,
+        tableId: tableIds.get(source.tableId) ?? source.tableId,
+        ...(source.columnIds ? { columnIds: [...source.columnIds] } : {}),
+      };
+    }
+    if (source.kind === "pivotTableResult") {
+      return {
+        ...source,
+        pivotTableId: pivotTableIds.get(source.pivotTableId) ?? source.pivotTableId,
+      };
+    }
+    return { ...source };
+  };
+
+  const next = normalizeChartSpec(chart);
+  next.source = remapSource(next.source);
+  next.categorySource = remapChartRangeReference(
+    next.categorySource,
+    sourceSheetId,
+    copiedSheetId,
+  );
+  next.series = next.series?.map((series) => ({
+    ...series,
+    bubbleSizeSource: remapChartRangeReference(
+      series.bubbleSizeSource,
+      sourceSheetId,
+      copiedSheetId,
+    ),
+    nameSource: remapChartCellReference(
+      series.nameSource,
+      sourceSheetId,
+      copiedSheetId,
+    ),
+    valuesSource: remapChartRangeReference(
+      series.valuesSource,
+      sourceSheetId,
+      copiedSheetId,
+    ),
+    xValuesSource: remapChartRangeReference(
+      series.xValuesSource,
+      sourceSheetId,
+      copiedSheetId,
+    ),
+  }));
+  if (next.titleOptions) {
+    next.titleOptions = {
+      ...next.titleOptions,
+      source: remapChartCellReference(
+        next.titleOptions.source,
+        sourceSheetId,
+        copiedSheetId,
+      ),
+    };
+  }
+  if (next.axes) {
+    for (const axisKey of [
+      "primaryCategory",
+      "primaryValue",
+      "secondaryCategory",
+      "secondaryValue",
+    ] as const) {
+      const axis = next.axes[axisKey];
+      if (!axis?.title) continue;
+      axis.title = {
+        ...axis.title,
+        source: remapChartCellReference(
+          axis.title.source,
+          sourceSheetId,
+          copiedSheetId,
+        ),
+      };
+    }
+  }
+  return next;
+}
+
+function nextCopyName(
+  sourceName: string,
+  usedNames: ReadonlySet<string>,
+  separator: " (" | "_",
+): string {
+  let index = 2;
+  while (true) {
+    const candidate = separator === " ("
+      ? `${sourceName} (${index})`
+      : `${sourceName}_${index}`;
+    if (!usedNames.has(candidate.toUpperCase())) return candidate;
+    index += 1;
   }
 }
 
@@ -4159,6 +4380,327 @@ export class SpreadsheetEngine {
     });
 
     return id;
+  }
+
+  /**
+   * Copies a worksheet and its sheet-owned durable entities into a workbook
+   * insertion position. Workbook-scoped names remain shared references.
+   */
+  duplicateSheet(sheetId: string, targetIndex?: number): string | null {
+    const sourceSheet = this.state.sheets[sheetId];
+    const sourceIndex = this.state.sheetOrder.indexOf(sheetId);
+    if (!sourceSheet || sourceIndex < 0) return null;
+
+    const insertionIndex = targetIndex ?? sourceIndex + 1;
+    if (
+      !Number.isInteger(insertionIndex)
+      || insertionIndex < 0
+      || insertionIndex > this.state.sheetOrder.length
+    ) {
+      return null;
+    }
+
+    const snapshot = this.createDocumentSnapshot();
+    const copiedSheetId = this.nextSheetId();
+    const usedSheetNames = new Set(
+      Object.values(snapshot.sheets).map((sheet) => sheet.name.toUpperCase()),
+    );
+    const copiedSheetName = nextCopyName(sourceSheet.name, usedSheetNames, " (");
+    const copiedSheet = cloneWorksheet(sourceSheet);
+    copiedSheet.id = copiedSheetId;
+    copiedSheet.name = copiedSheetName;
+
+    const rewriteRangeSheetName = (range: CellRange): void => {
+      if (range.sheet === sourceSheet.name) range.sheet = copiedSheetName;
+    };
+    if (copiedSheet.filters?.range) {
+      rewriteRangeSheetName(copiedSheet.filters.range);
+    }
+    for (const range of copiedSheet.printSettings?.printArea ?? []) {
+      rewriteRangeSheetName(range);
+    }
+
+    const copiedTableIds = new Map<string, string>();
+    const copiedTableNames = new Map<string, string>();
+    const usedTableNames = new Set(
+      [
+        ...Object.values(snapshot.tables).map((table) => table.name.toUpperCase()),
+        ...Object.values(snapshot.namedRanges).map((range) => range.name.toUpperCase()),
+      ],
+    );
+    for (const sourceTable of Object.values(snapshot.tables)) {
+      if (sourceTable.sheetId !== sheetId) continue;
+      const copiedTableId = this.nextTableId();
+      const copiedTableName = nextCopyName(sourceTable.name, usedTableNames, "_");
+      copiedTableIds.set(sourceTable.id, copiedTableId);
+      copiedTableNames.set(sourceTable.name, copiedTableName);
+      usedTableNames.add(copiedTableName.toUpperCase());
+      const copiedTable = cloneSpreadsheetTables({
+        [sourceTable.id]: sourceTable,
+      })[sourceTable.id]!;
+      copiedTable.id = copiedTableId;
+      copiedTable.name = copiedTableName;
+      copiedTable.sheetId = copiedSheetId;
+      rewriteRangeSheetName(copiedTable.range);
+      snapshot.tables[copiedTableId] = copiedTable;
+    }
+
+    const copiedObjectIds = new Map<string, string>();
+    for (const object of Object.values(snapshot.sheetObjects ?? {})) {
+      if (object.sheetId === sheetId) {
+        copiedObjectIds.set(object.id, this.nextSheetObjectId());
+      }
+    }
+
+    let nextPivotNumber = Object.keys(snapshot.pivotTables ?? {}).reduce(
+      (max, id) => {
+        const match = id.match(/^pivot-table-(\d+)$/);
+        return match ? Math.max(max, Number.parseInt(match[1]!, 10)) : max;
+      },
+      0,
+    );
+    const copiedPivotTableIds = new Map<string, string>();
+    for (const pivotTable of Object.values(snapshot.pivotTables ?? {})) {
+      if (pivotTable.sheetId !== sheetId) continue;
+      let copiedPivotTableId: string;
+      do {
+        copiedPivotTableId = `pivot-table-${++nextPivotNumber}`;
+      } while (snapshot.pivotTables?.[copiedPivotTableId]);
+      copiedPivotTableIds.set(pivotTable.id, copiedPivotTableId);
+    }
+
+    const copiedPivotSourceIds = new Map<string, string>();
+    for (const pivotTable of Object.values(snapshot.pivotTables ?? {})) {
+      if (!copiedPivotTableIds.has(pivotTable.id)) continue;
+      const source = snapshot.pivotSources?.[pivotTable.sourceId];
+      if (!source) continue;
+      const followsCopiedSheet = source.kind === "range"
+        ? source.sheetId === sheetId
+        : copiedTableIds.has(source.tableId);
+      if (!followsCopiedSheet || copiedPivotSourceIds.has(source.id)) continue;
+
+      const baseId = `${source.id}-copy-${copiedSheetId}`;
+      let copiedSourceId = baseId;
+      let suffix = 2;
+      while (snapshot.pivotSources?.[copiedSourceId]) {
+        copiedSourceId = `${baseId}-${suffix++}`;
+      }
+      copiedPivotSourceIds.set(source.id, copiedSourceId);
+      const copiedSource = clonePivotSource(source);
+      copiedSource.id = copiedSourceId;
+      if (copiedSource.kind === "range") {
+        copiedSource.sheetId = copiedSheetId;
+        rewriteRangeSheetName(copiedSource.range);
+      } else {
+        copiedSource.tableId = copiedTableIds.get(copiedSource.tableId)
+          ?? copiedSource.tableId;
+      }
+      snapshot.pivotSources![copiedSourceId] = copiedSource;
+    }
+
+    const rewriteCopiedFormula = (formula: string): string => {
+      let nextFormula = renameSheetRefsInFormula(
+        formula,
+        sourceSheet.name,
+        copiedSheetName,
+      );
+      for (const [sourceTableName, copiedTableName] of copiedTableNames) {
+        nextFormula = renameTableRefsInFormula(
+          nextFormula,
+          sourceTableName,
+          copiedTableName,
+        );
+      }
+      return nextFormula;
+    };
+
+    for (const cell of Object.values(copiedSheet.cells)) {
+      const nextInput = rewriteCopiedFormula(cell.input);
+      if (nextInput === cell.input) continue;
+      cell.input = nextInput;
+      parseInput(
+        cell,
+        this.numericBackend,
+        this.locale,
+        this.dateOrderPreference,
+        this.decimalSeparator,
+        this.thousandsSeparator,
+        this.functionLanguage,
+        "canonical",
+        this.formulaFunctionRegistry,
+      );
+    }
+
+    copiedSheet.conditionalFormats = (copiedSheet.conditionalFormats ?? []).map(
+      (rule) => {
+        const nextRule: ConditionalFormatRule = {
+          ...rule,
+          id: this.nextConditionalFormatRuleId(),
+          ranges: rule.ranges.map((range) => {
+            const nextRange = {
+              start: { ...range.start },
+              end: { ...range.end },
+              ...(range.sheet ? { sheet: range.sheet } : {}),
+            };
+            rewriteRangeSheetName(nextRange);
+            return nextRange;
+          }),
+          condition: rewriteConditionalFormatConditionFormulas(
+            rule.condition,
+            rewriteCopiedFormula,
+          ),
+          ...(rule.scope
+            ? {
+                scope: {
+                  ...rule.scope,
+                  pivotTableId: copiedPivotTableIds.get(rule.scope.pivotTableId)
+                    ?? rule.scope.pivotTableId,
+                },
+              }
+            : {}),
+        };
+        return nextRule;
+      },
+    );
+
+    copiedSheet.dataValidationRules = copiedSheet.dataValidationRules?.map((rule) => {
+      const nextRule: DataValidationRule = {
+        ...rule,
+        id: this.nextDataValidationId(),
+        ranges: rule.ranges.map((range) => ({
+          start: { ...range.start },
+          end: { ...range.end },
+        })),
+      };
+      if (nextRule.condition.kind === "list") {
+        const source = nextRule.condition.source;
+        if (source.kind === "range" && source.sheetId === sheetId) {
+          nextRule.condition = {
+            ...nextRule.condition,
+            source: {
+              ...source,
+              sheetId: copiedSheetId,
+              range: {
+                start: { ...source.range.start },
+                end: { ...source.range.end },
+              },
+            },
+          };
+        }
+      } else if (nextRule.condition.kind === "customFormula") {
+        nextRule.condition = {
+          ...nextRule.condition,
+          formula: rewriteCopiedFormula(nextRule.condition.formula),
+        };
+      } else if (nextRule.condition.kind === "number") {
+        const rewriteOperand = (operand: DataValidationOperand): DataValidationOperand => (
+          operand.kind === "formula"
+            ? { kind: "formula", formula: rewriteCopiedFormula(operand.formula) }
+            : { ...operand }
+        );
+        nextRule.condition = {
+          ...nextRule.condition,
+          operand: rewriteOperand(nextRule.condition.operand),
+          ...(nextRule.condition.operand2
+            ? { operand2: rewriteOperand(nextRule.condition.operand2) }
+            : {}),
+        };
+      }
+      return nextRule;
+    });
+
+    for (const copiedTableId of copiedTableIds.values()) {
+      const copiedTable = snapshot.tables[copiedTableId]!;
+      for (const column of copiedTable.columns) {
+        if (column.calculatedFormula) {
+          column.calculatedFormula = rewriteCopiedFormula(column.calculatedFormula);
+        }
+        if (column.total?.customFormula) {
+          column.total.customFormula = rewriteCopiedFormula(column.total.customFormula);
+        }
+      }
+    }
+
+    const usedPivotNames = new Set(
+      Object.values(snapshot.pivotTables ?? {}).map((pivotTable) => (
+        pivotTable.name.toUpperCase()
+      )),
+    );
+    for (const sourcePivotTable of Object.values(snapshot.pivotTables ?? {})) {
+      const copiedPivotTableId = copiedPivotTableIds.get(sourcePivotTable.id);
+      if (!copiedPivotTableId) continue;
+      const copiedPivotTableName = nextCopyName(
+        sourcePivotTable.name,
+        usedPivotNames,
+        "_",
+      );
+      usedPivotNames.add(copiedPivotTableName.toUpperCase());
+      const definition = clonePivotDefinition(sourcePivotTable.definition);
+      const copiedPivotTable: SpreadsheetPivotTable = {
+        ...cloneSpreadsheetPivotTable(sourcePivotTable),
+        id: copiedPivotTableId,
+        name: copiedPivotTableName,
+        sourceId: copiedPivotSourceIds.get(sourcePivotTable.sourceId)
+          ?? sourcePivotTable.sourceId,
+        sheetId: copiedSheetId,
+        definition: clonePivotDefinition({
+          ...definition,
+          filters: definition.filters.map((filter, index) => ({
+            ...filter,
+            id: `${copiedPivotTableId}:filter:${index + 1}`,
+            ...(filter.kind === "slicerItems"
+              ? {
+                  slicerId: copiedObjectIds.get(filter.slicerId)
+                    ?? filter.slicerId,
+                }
+              : {}),
+          })),
+        }),
+        resultRevision: 1,
+      };
+      snapshot.pivotTables![copiedPivotTableId] = copiedPivotTable;
+    }
+
+    const usedObjectNames = new Set(
+      Object.values(snapshot.sheetObjects ?? {}).map((object) => (
+        object.name.toUpperCase()
+      )),
+    );
+    for (const sourceObject of Object.values(snapshot.sheetObjects ?? {})) {
+      const copiedObjectId = copiedObjectIds.get(sourceObject.id);
+      if (!copiedObjectId) continue;
+      const copiedObjectName = nextCopyName(sourceObject.name, usedObjectNames, " (");
+      usedObjectNames.add(copiedObjectName.toUpperCase());
+      const copiedObject = cloneSheetObject(sourceObject);
+      copiedObject.id = copiedObjectId;
+      copiedObject.name = copiedObjectName;
+      copiedObject.sheetId = copiedSheetId;
+      if (copiedObject.kind === "chart" && copiedObject.chart) {
+        copiedObject.chart = remapCopiedChartSpec(
+          copiedObject.chart,
+          sheetId,
+          copiedSheetId,
+          copiedTableIds,
+          copiedPivotTableIds,
+        );
+      }
+      if (copiedObject.kind === "slicer") {
+        copiedObject.slicer = {
+          ...copiedObject.slicer,
+          sourceId: copiedPivotSourceIds.get(copiedObject.slicer.sourceId)
+            ?? copiedObject.slicer.sourceId,
+          pivotTableIds: copiedObject.slicer.pivotTableIds.map((pivotTableId) => (
+            copiedPivotTableIds.get(pivotTableId) ?? pivotTableId
+          )),
+        };
+      }
+      snapshot.sheetObjects![copiedObjectId] = copiedObject;
+    }
+
+    snapshot.sheets[copiedSheetId] = copiedSheet;
+    snapshot.sheetOrder.splice(insertionIndex, 0, copiedSheetId);
+    this.replaceDocument(snapshot);
+    return copiedSheetId;
   }
 
   /**

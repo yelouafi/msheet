@@ -2337,6 +2337,63 @@ describe("Spreadsheet DOM interactions", () => {
       .hasAttribute("disabled")).toBe(true);
   });
 
+  it("duplicates sheets and completes the accessible Move or Copy dialog", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => setCellInput(0, 0, "copied value"));
+    await user.click(within(container).getByTestId("add-sheet-button"));
+
+    let tabs = within(container).getAllByRole("tab");
+    fireEvent.contextMenu(tabs[0], { clientX: 120, clientY: 300 });
+    let menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Duplicate sheet" }));
+
+    tabs = within(container).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      "Sheet1",
+      "Sheet1 (2)",
+      "Sheet2",
+    ]);
+    expect(tabs[1]?.getAttribute("aria-selected")).toBe("true");
+    expect(getCellData(getActiveSheet().id, 0, 0)?.input).toBe("copied value");
+    expect(await within(document.body).findByText("Copied Sheet1")).toBeTruthy();
+
+    act(() => undo());
+    tabs = within(container).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Sheet1", "Sheet2"]);
+
+    fireEvent.contextMenu(tabs[0], { clientX: 120, clientY: 300 });
+    menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Move or copy…" }));
+    let dialog = within(document.body).getByRole("dialog", { name: "Move or Copy" });
+    expect(document.activeElement).toBe(
+      within(dialog).getByTestId("move-copy-sheet-position"),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
+
+    tabs = within(container).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Sheet2", "Sheet1"]);
+
+    fireEvent.contextMenu(tabs[1], { clientX: 160, clientY: 300 });
+    menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Move or copy…" }));
+    dialog = within(document.body).getByRole("dialog", { name: "Move or Copy" });
+    await user.selectOptions(
+      within(dialog).getByTestId("move-copy-sheet-position"),
+      "0",
+    );
+    await user.click(within(dialog).getByTestId("move-copy-sheet-copy"));
+    await user.click(within(dialog).getByRole("button", { name: "Copy" }));
+
+    tabs = within(container).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      "Sheet1 (2)",
+      "Sheet2",
+      "Sheet1",
+    ]);
+    expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
+  });
+
   it("reorders sheet tabs through pointer drag without activating the source sheet", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

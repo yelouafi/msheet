@@ -12,6 +12,7 @@ export type UiFeedbackCode =
   | "pasteFailed"
   | "saveFailed"
   | "sheetAdded"
+  | "sheetCopied"
   | "sheetDeleted"
   | "sheetMoved"
   | "sheetRenamed"

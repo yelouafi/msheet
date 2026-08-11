@@ -5276,6 +5276,118 @@ describe("SpreadsheetEngine cross-sheet references", () => {
     expect(restored.sheetOrder).toEqual([sheet3Id, sheet1Id, sheet2Id]);
   });
 
+  it("duplicates a sheet with fresh durable ids and copy-following references", () => {
+    expect(engine.renameSheet(sheet1Id, "Data")).toBe(true);
+    engine.setCellInput(sheet1Id, 0, 0, "Category");
+    engine.setCellInput(sheet1Id, 0, 1, "Amount");
+    engine.setCellInput(sheet1Id, 1, 0, "North");
+    engine.setCellInput(sheet1Id, 1, 1, "12");
+    const sourceTable = engine.createTableFromRange(sheet1Id, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "Sales" });
+    expect(sourceTable).not.toBeNull();
+
+    engine.setCellInput(sheet1Id, 0, 2, "='Data'!B2+SUM(Sales[Amount])");
+    engine.formatCells(sheet1Id, [{ row: 0, col: 2 }], {
+      bold: true,
+      bgColor: "#d9ead3",
+    });
+    const validationId = engine.addListDataValidationRule(sheet1Id, {
+      ranges: [{ start: { row: 0, col: 3 }, end: { row: 0, col: 3 } }],
+      source: {
+        kind: "range",
+        sheetId: sheet1Id,
+        range: { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } },
+      },
+      invalidBehavior: "reject",
+      allowBlank: true,
+    });
+    const conditionalFormatId = engine.addConditionalFormatRule(sheet1Id, {
+      ranges: [{ start: { row: 0, col: 3 }, end: { row: 0, col: 3 } }],
+      condition: { type: "formula", formula: "='Data'!B2>0" },
+      format: { textColor: "#137333" },
+    });
+    expect(engine.setWorksheetPrintSettings(sheet1Id, {
+      orientation: "landscape",
+      printArea: [{ start: { row: 0, col: 0 }, end: { row: 4, col: 3 } }],
+    })).toBe(true);
+    const sourceChart = engine.createChartSheetObject(sheet1Id, {
+      anchor: { cell: { row: 4, col: 0 } },
+      name: "Sales Chart",
+      chart: {
+        source: {
+          kind: "table",
+          tableId: sourceTable!.id,
+          orientation: "columns",
+        },
+        categorySource: {
+          sheetId: sheet1Id,
+          range: { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } },
+        },
+      },
+    });
+
+    const copiedSheetId = engine.duplicateSheet(sheet1Id, 0);
+    expect(copiedSheetId).not.toBeNull();
+    expect(engine.getState().sheetOrder).toEqual([copiedSheetId, sheet1Id]);
+    expect(engine.getSheet(copiedSheetId!)?.name).toBe("Data (2)");
+    expect(engine.getCellData(copiedSheetId!, 0, 2)).toMatchObject({
+      input: "='Data (2)'!B2+SUM(Sales_2[Amount])",
+      format: { bold: true, bgColor: "#d9ead3" },
+    });
+    expect(cellValue(engine, copiedSheetId!, 0, 2)).toBe(24);
+
+    const copiedTable = Object.values(engine.getTables()).find(
+      (table) => table.sheetId === copiedSheetId,
+    );
+    expect(copiedTable).toMatchObject({ name: "Sales_2", sheetId: copiedSheetId });
+    expect(copiedTable?.id).not.toBe(sourceTable?.id);
+
+    const copiedSheet = engine.getSheet(copiedSheetId!)!;
+    expect(copiedSheet.dataValidationRules?.[0]).toMatchObject({
+      condition: {
+        kind: "list",
+        source: { kind: "range", sheetId: copiedSheetId },
+      },
+    });
+    expect(copiedSheet.dataValidationRules?.[0]?.id).not.toBe(validationId);
+    expect(copiedSheet.conditionalFormats?.[0]).toMatchObject({
+      condition: { type: "formula", formula: "='Data (2)'!B2>0" },
+    });
+    expect(copiedSheet.conditionalFormats?.[0]?.id).not.toBe(conditionalFormatId);
+    expect(engine.getWorksheetPrintSettings(copiedSheetId!)).toMatchObject({
+      orientation: "landscape",
+      printArea: [{ start: { row: 0, col: 0 }, end: { row: 4, col: 3 } }],
+    });
+
+    const copiedChart = Object.values(engine.getSheetObjects()).find(
+      (object) => object.sheetId === copiedSheetId && object.kind === "chart",
+    );
+    expect(copiedChart?.id).not.toBe(sourceChart?.id);
+    expect(copiedChart).toMatchObject({
+      name: "Sales Chart (2)",
+      chart: {
+        source: { kind: "table", tableId: copiedTable?.id },
+        categorySource: { sheetId: copiedSheetId },
+      },
+    });
+
+    const secondCopyId = engine.duplicateSheet(sheet1Id);
+    expect(engine.getSheet(secondCopyId!)?.name).toBe("Data (3)");
+    const beforeInvalidCopy = engine.createDocumentSnapshot();
+    expect(engine.duplicateSheet("missing-sheet")).toBeNull();
+    expect(engine.duplicateSheet(sheet1Id, -1)).toBeNull();
+    expect(engine.createDocumentSnapshot()).toEqual(beforeInvalidCopy);
+
+    const restored = parseNativeWorkbook(
+      serializeNativeWorkbook(engine.createPersistedState()),
+    ).state;
+    expect(restored.sheetOrder).toEqual(engine.getState().sheetOrder);
+    expect(restored.sheets[copiedSheetId!]?.name).toBe("Data (2)");
+    expect(restored.tables?.[copiedTable!.id]?.sheetId).toBe(copiedSheetId);
+  });
+
   it("rejects duplicate sheet names so refs stay unambiguous", () => {
     engine.setCellInput(sheet1Id, 0, 0, "1");
 

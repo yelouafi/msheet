@@ -2632,6 +2632,16 @@ describe("SpreadsheetSession package", () => {
         },
       ],
     });
+    expect(session.sheets.getMoveCopyModel(firstSheetId)).toEqual({
+      canMove: false,
+      defaultTargetIndex: 1,
+      positions: [
+        { beforeSheetId: firstSheetId, beforeSheetName: "Sheet1", targetIndex: 0 },
+        { targetIndex: 1 },
+      ],
+      sheetId: firstSheetId,
+      sheetName: "Sheet1",
+    });
     session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
@@ -2745,6 +2755,84 @@ describe("SpreadsheetSession package", () => {
     const addedSheetId = session.sheets.addSheet();
     session.undo();
     expect(engine.getSheet(addedSheetId)).toBeUndefined();
+  });
+
+  it("duplicates and moves or copies sheets through one-step session commands", () => {
+    const firstSheetId = activeSheetId(session);
+    expect(session.sheets.renameSheet(firstSheetId, "Budget")).toBe(true);
+    engine.setCellInput(firstSheetId, 0, 0, "42");
+    const secondSheetId = session.sheets.addSheet();
+    expect(session.sheets.renameSheet(secondSheetId, "Planning")).toBe(true);
+
+    expect(session.sheets.getMoveCopyModel(firstSheetId)).toEqual({
+      canMove: true,
+      defaultTargetIndex: 2,
+      positions: [
+        { beforeSheetId: firstSheetId, beforeSheetName: "Budget", targetIndex: 0 },
+        { beforeSheetId: secondSheetId, beforeSheetName: "Planning", targetIndex: 1 },
+        { targetIndex: 2 },
+      ],
+      sheetId: firstSheetId,
+      sheetName: "Budget",
+    });
+
+    expect(session.sheets.dispatch({
+      kind: "duplicateSheet",
+      sheetId: firstSheetId,
+      targetIndex: 1,
+    })).toBe(true);
+    const copiedSheetId = activeSheetId(session);
+    expect(engine.getState().sheetOrder).toEqual([
+      firstSheetId,
+      copiedSheetId,
+      secondSheetId,
+    ]);
+    expect(engine.getSheet(copiedSheetId)?.name).toBe("Budget (2)");
+    expect(unwrapCellValue(engine.getCellData(copiedSheetId, 0, 0)?.value ?? null)).toBe(42);
+
+    session.undo();
+    expect(engine.getSheet(copiedSheetId)).toBeUndefined();
+    expect(activeSheetId(session)).toBe(firstSheetId);
+    session.redo();
+    expect(engine.getState().sheetOrder).toEqual([
+      firstSheetId,
+      copiedSheetId,
+      secondSheetId,
+    ]);
+    expect(activeSheetId(session)).toBe(firstSheetId);
+
+    expect(session.sheets.dispatch({
+      kind: "moveOrCopySheet",
+      copy: false,
+      sheetId: secondSheetId,
+      targetIndex: 0,
+    })).toBe(true);
+    expect(engine.getState().sheetOrder).toEqual([
+      secondSheetId,
+      firstSheetId,
+      copiedSheetId,
+    ]);
+
+    expect(session.sheets.dispatch({
+      kind: "moveOrCopySheet",
+      copy: true,
+      sheetId: secondSheetId,
+      targetIndex: 3,
+    })).toBe(true);
+    const planningCopyId = activeSheetId(session);
+    expect(engine.getState().sheetOrder).toEqual([
+      secondSheetId,
+      firstSheetId,
+      copiedSheetId,
+      planningCopyId,
+    ]);
+    expect(engine.getSheet(planningCopyId)?.name).toBe("Planning (2)");
+    expect(session.sheets.dispatch({
+      kind: "moveOrCopySheet",
+      copy: false,
+      sheetId: firstSheetId,
+      targetIndex: 1,
+    })).toBe(false);
   });
 
   it("dispatches Go To command descriptors", () => {

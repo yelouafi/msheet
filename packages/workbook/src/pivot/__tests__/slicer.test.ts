@@ -97,6 +97,53 @@ function createConnectedPivot(
 }
 
 describe("Pivot slicer workbook lifecycle", () => {
+  it("duplicates sheet-owned PivotTables, sources, and slicer connections", () => {
+    const { engine, pivotTableId, sheetId } = createFixture();
+    const slicer = engine.createPivotSlicerSheetObject(sheetId, {
+      anchor: { cell: { row: 8, col: 4 }, width: 220, height: 280 },
+      fieldId: regionFieldId,
+      pivotTableId,
+    });
+    if (!slicer) throw new Error("Expected slicer creation to succeed.");
+    expect(engine.setPivotSlicerSelection(
+      slicer.id,
+      ["string:4:East"],
+    )).not.toBeNull();
+
+    const copiedSheetId = engine.duplicateSheet(sheetId);
+    expect(copiedSheetId).not.toBeNull();
+    const copiedPivot = Object.values(engine.getPivotTables()).find(
+      (pivotTable) => pivotTable.sheetId === copiedSheetId,
+    );
+    const copiedSlicer = engine.getSheetObjects(copiedSheetId!).find(
+      (object) => object.kind === "slicer",
+    );
+
+    expect(copiedPivot?.id).not.toBe(pivotTableId);
+    expect(copiedPivot?.sourceId).not.toBe(sourceId);
+    expect(engine.getPivotSource(copiedPivot!.sourceId)).toMatchObject({
+      kind: "range",
+      sheetId: copiedSheetId,
+    });
+    expect(copiedSlicer?.id).not.toBe(slicer.id);
+    expect(copiedSlicer).toMatchObject({
+      kind: "slicer",
+      slicer: {
+        sourceId: copiedPivot?.sourceId,
+        pivotTableIds: [copiedPivot?.id],
+        selectedMemberKeys: ["string:4:East"],
+      },
+    });
+    expect(copiedPivot?.definition.filters).toEqual([
+      expect.objectContaining({
+        kind: "slicerItems",
+        slicerId: copiedSlicer?.id,
+      }),
+    ]);
+    expect(getGrandTotal(engine, copiedPivot!.id)).toBe(30);
+    expect(getGrandTotal(engine, pivotTableId)).toBe(30);
+  });
+
   it("owns off-axis member selection and preserves it across report edits", () => {
     const { engine, pivotTableId, sheetId } = createFixture();
     const slicer = engine.createPivotSlicerSheetObject(sheetId, {

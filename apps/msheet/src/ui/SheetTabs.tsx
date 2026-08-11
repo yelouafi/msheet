@@ -17,6 +17,8 @@ import {
   MenuSeparator,
 } from "./menu-primitives";
 import { publishUiFeedback } from "../ui-feedback";
+import type { SpreadsheetMoveCopySheetReadModel } from "./spreadsheet-ui-session";
+import { MoveCopySheetDialog } from "./MoveCopySheetDialog";
 
 interface SheetMenuState {
   left: number;
@@ -57,13 +59,15 @@ function resolveSheetTabDropIndex(
 export function SheetTabs() {
   const { actions, viewModel } = useSheetTabsModel();
   const { activeSheetId, sheetTabs } = viewModel;
-  const { dispatchCommand } = actions;
+  const { dispatchCommand, getMoveCopyModel } = actions;
   const { t } = useUiStrings();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [allSheetsOpen, setAllSheetsOpen] = useState(false);
   const [sheetMenu, setSheetMenu] = useState<SheetMenuState | null>(null);
   const [deleteSheetId, setDeleteSheetId] = useState<string | null>(null);
+  const [moveCopyModel, setMoveCopyModel] =
+    useState<SpreadsheetMoveCopySheetReadModel | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
   const [dragPreview, setDragPreview] = useState<SheetTabDragPreview | null>(null);
@@ -278,7 +282,7 @@ export function SheetTabs() {
     setSheetMenu({
       left: Math.max(8, Math.min(left, window.innerWidth - 188)),
       sheetId,
-      top: Math.max(8, Math.min(top - 156, window.innerHeight - 168)),
+      top: Math.max(8, Math.min(top - 224, window.innerHeight - 236)),
     });
   };
   const moveSheet = (sheetId: string, targetIndex: number) => {
@@ -514,6 +518,38 @@ export function SheetTabs() {
           <button
             type="button"
             role="menuitem"
+            className={getMenuItemClass()}
+            onClick={() => {
+              setMoveCopyModel(getMoveCopyModel(sheetMenu.sheetId));
+              setSheetMenu(null);
+            }}
+          >
+            {t("sheet.moveOrCopy")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="duplicate-sheet-menu-item"
+            className={getMenuItemClass()}
+            onClick={() => {
+              const sheet = sheetTabs.find(
+                (candidate) => candidate.id === sheetMenu.sheetId,
+              );
+              if (dispatchCommand({
+                kind: "duplicateSheet",
+                sheetId: sheetMenu.sheetId,
+              })) {
+                publishUiFeedback({ code: "sheetCopied", detail: sheet?.name });
+              }
+              setSheetMenu(null);
+            }}
+          >
+            {t("sheet.duplicate")}
+          </button>
+          <MenuSeparator />
+          <button
+            type="button"
+            role="menuitem"
             disabled={sheetMenuIndex <= 0}
             className={getMenuItemClass({ disabled: sheetMenuIndex <= 0 })}
             onClick={() => moveSheet(sheetMenu.sheetId, sheetMenuIndex - 1)}
@@ -599,6 +635,29 @@ export function SheetTabs() {
             </div>
           </div>
         </div>,
+        document.body,
+      ) : null}
+
+      {moveCopyModel ? createPortal(
+        <MoveCopySheetDialog
+          model={moveCopyModel}
+          onClose={() => setMoveCopyModel(null)}
+          onSubmit={(copy, targetIndex) => {
+            const handled = dispatchCommand({
+              kind: "moveOrCopySheet",
+              copy,
+              sheetId: moveCopyModel.sheetId,
+              targetIndex,
+            });
+            if (handled) {
+              publishUiFeedback({
+                code: copy ? "sheetCopied" : "sheetMoved",
+                detail: moveCopyModel.sheetName,
+              });
+            }
+            return handled;
+          }}
+        />,
         document.body,
       ) : null}
     </>

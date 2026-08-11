@@ -333,6 +333,8 @@ export type {
 } from "./selection-session";
 export type {
   SpreadsheetSheetsSessionApi,
+  SpreadsheetMoveCopySheetReadModel,
+  SpreadsheetSheetPositionReadModel,
   SpreadsheetSheetTabCommand,
   SpreadsheetSheetTabsViewModel,
   SpreadsheetSheetTabViewModel,

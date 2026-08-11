@@ -3,6 +3,7 @@ import {
   useMemo,
 } from "react";
 import type {
+  SpreadsheetMoveCopySheetReadModel,
   SpreadsheetSheetTabCommand,
   SpreadsheetSheetTabsViewModel,
 } from "./spreadsheet-ui-session";
@@ -16,6 +17,7 @@ import {
 
 export interface SheetTabsActions {
   dispatchCommand: (command: SpreadsheetSheetTabCommand) => boolean;
+  getMoveCopyModel: (sheetId: string) => SpreadsheetMoveCopySheetReadModel | null;
 }
 
 export interface SheetTabsModel {
@@ -40,9 +42,14 @@ export function useSheetTabsModel(): SheetTabsModel {
     (command: SpreadsheetSheetTabCommand) => getSession().sheets.dispatch(command),
     [],
   );
+  const getMoveCopyModel = useCallback(
+    (sheetId: string) => getSession().sheets.getMoveCopyModel(sheetId),
+    [],
+  );
   const actions = useMemo<SheetTabsActions>(() => ({
     dispatchCommand,
-  }), [dispatchCommand]);
+    getMoveCopyModel,
+  }), [dispatchCommand, getMoveCopyModel]);
 
   return {
     actions,

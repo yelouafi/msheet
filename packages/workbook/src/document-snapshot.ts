@@ -48,35 +48,40 @@ export interface CellRangeSnapshot {
 }
 
 /** Deep clone the cells of all sheets (for snapshotting) */
+export function cloneWorksheet(sheet: Worksheet): Worksheet {
+  const clone: Worksheet = {
+    ...sheet,
+    borderEdges: cloneBorderEdges(sheet.borderEdges),
+    cells: { ...sheet.cells },
+    merges: { ...sheet.merges },
+    columnWidths: { ...sheet.columnWidths },
+    rowHeights: { ...sheet.rowHeights },
+    hiddenColumns: { ...(sheet.hiddenColumns ?? {}) },
+    hiddenRows: { ...(sheet.hiddenRows ?? {}) },
+    filteredRows: { ...(sheet.filteredRows ?? {}) },
+    frozenRows: sheet.frozenRows ?? 0,
+    frozenColumns: sheet.frozenColumns ?? 0,
+    filters: cloneWorksheetFilter(sheet.filters),
+    conditionalFormats: cloneConditionalFormatRules(sheet.conditionalFormats),
+    dataValidationRules: cloneDataValidationRules(sheet.dataValidationRules),
+    printSettings: cloneWorksheetPrintSettings(sheet.printSettings),
+  };
+  for (const [key, cell] of Object.entries(clone.cells)) {
+    clone.cells[key] = cloneDocumentCell(cell);
+  }
+  for (const [key, region] of Object.entries(clone.merges)) {
+    clone.merges[key] = {
+      start: { ...region.start },
+      end: { ...region.end },
+    };
+  }
+  return clone;
+}
+
 function cloneSheets(sheets: Record<string, Worksheet>): Record<string, Worksheet> {
   const result: Record<string, Worksheet> = {};
   for (const [id, sheet] of Object.entries(sheets)) {
-    result[id] = {
-      ...sheet,
-      borderEdges: cloneBorderEdges(sheet.borderEdges),
-      cells: { ...sheet.cells },
-      merges: { ...sheet.merges },
-      columnWidths: { ...sheet.columnWidths },
-      rowHeights: { ...sheet.rowHeights },
-      hiddenColumns: { ...(sheet.hiddenColumns ?? {}) },
-      hiddenRows: { ...(sheet.hiddenRows ?? {}) },
-      filteredRows: { ...(sheet.filteredRows ?? {}) },
-      frozenRows: sheet.frozenRows ?? 0,
-      frozenColumns: sheet.frozenColumns ?? 0,
-      filters: cloneWorksheetFilter(sheet.filters),
-      conditionalFormats: cloneConditionalFormatRules(sheet.conditionalFormats),
-      dataValidationRules: cloneDataValidationRules(sheet.dataValidationRules),
-      printSettings: cloneWorksheetPrintSettings(sheet.printSettings),
-    };
-    for (const [key, cell] of Object.entries(result[id].cells)) {
-      result[id].cells[key] = cloneDocumentCell(cell);
-    }
-    for (const [key, region] of Object.entries(result[id].merges)) {
-      result[id].merges[key] = {
-        start: { ...region.start },
-        end: { ...region.end },
-      };
-    }
+    result[id] = cloneWorksheet(sheet);
   }
   return result;
 }
