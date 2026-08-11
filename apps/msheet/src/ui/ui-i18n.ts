@@ -255,6 +255,7 @@ export type UiMessageKey =
   | "feedback.saveFailed"
   | "feedback.sheetAdded"
   | "feedback.sheetDeleted"
+  | "feedback.sheetMoved"
   | "feedback.sheetRenamed"
   | "feedback.workbookCreated"
   | "feedback.xlsxExportFailed"
@@ -1208,6 +1209,8 @@ export type UiMessageKey =
   | "sheet.tabs"
   | "sheet.actions"
   | "sheet.rename"
+  | "sheet.moveLeft"
+  | "sheet.moveRight"
   | "sheet.delete"
   | "sheet.deleteTitle"
   | "sheet.deleteDescription"
@@ -1588,6 +1591,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.saveFailed": "Changes could not be saved locally",
     "feedback.sheetAdded": "Worksheet added",
     "feedback.sheetDeleted": "Deleted {{detail}}",
+    "feedback.sheetMoved": "Moved {{detail}}",
     "feedback.sheetRenamed": "Renamed worksheet to {{detail}}",
     "feedback.workbookCreated": "New workbook created",
     "feedback.xlsxExportFailed": "The XLSX copy could not be created",
@@ -2541,6 +2545,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.tabs": "Worksheets",
     "sheet.actions": "Sheet actions",
     "sheet.rename": "Rename sheet",
+    "sheet.moveLeft": "Move sheet left",
+    "sheet.moveRight": "Move sheet right",
     "sheet.delete": "Delete sheet",
     "sheet.deleteTitle": "Delete worksheet?",
     "sheet.deleteDescription": "\"{{name}}\" and its data will be permanently removed.",
@@ -2918,6 +2924,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.saveFailed": "Les modifications n’ont pas pu être enregistrées localement",
     "feedback.sheetAdded": "Feuille ajoutée",
     "feedback.sheetDeleted": "{{detail}} supprimée",
+    "feedback.sheetMoved": "{{detail}} déplacée",
     "feedback.sheetRenamed": "Feuille renommée en {{detail}}",
     "feedback.workbookCreated": "Nouveau classeur créé",
     "feedback.xlsxExportFailed": "Impossible de créer la copie XLSX",
@@ -3871,6 +3878,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.tabs": "Feuilles de calcul",
     "sheet.actions": "Actions de la feuille",
     "sheet.rename": "Renommer la feuille",
+    "sheet.moveLeft": "Déplacer la feuille vers la gauche",
+    "sheet.moveRight": "Déplacer la feuille vers la droite",
     "sheet.delete": "Supprimer la feuille",
     "sheet.deleteTitle": "Supprimer la feuille ?",
     "sheet.deleteDescription": "« {{name}} » et ses données seront définitivement supprimés.",

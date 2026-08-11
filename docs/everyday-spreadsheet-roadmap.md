@@ -62,7 +62,7 @@ are true:
   on one browser's local storage.
 - [ ] XLSX import/export has a documented compatibility baseline and preserves
   the common workbook features that `msheet` supports.
-- [ ] Data validation supports useful dropdown and checkbox workflows.
+- [x] Data validation supports useful dropdown and checkbox workflows.
 - [ ] Sheets can be duplicated, reordered, moved, hidden, and unhidden.
 - [ ] Rows and columns can be grouped and collapsed, and common worksheet view
   settings are available.
@@ -417,7 +417,8 @@ page setup.
 
 ## Milestone 2: Portable Workbook Lifecycle and Interoperability
 
-Status: In Progress
+Status: In Progress; further XLSX adapter work is paused pending resolution of
+the parser issue.
 
 ### Progress
 
@@ -442,6 +443,8 @@ Status: In Progress
   round-trip coverage.
 - [ ] Slice 2B.2b remains for supported chart semantics through a dedicated
   OOXML drawing/chart adapter; the current ExcelJS codec has no chart API.
+- [ ] Further XLSX mapping is paused while the parser issue is resolved. Native
+  workbook and everyday product slices continue independently.
 - [x] Slice 2C PDF delivery is complete through the print pipeline; ODS remains
   explicitly deferred until the XLSX mapping is stable.
 
@@ -583,7 +586,7 @@ visual cell decoration.
   coalesced multi-range selections. A no-match result leaves the current
   selection unchanged. The dialog option is enabled with EN/FR localization,
   and workbook, session, DOM, and Bun.WebView coverage are in place. XLSX
-  validation import/export remains Slice 3J.
+  validation import/export is tracked with the paused XLSX adapter work.
 
 ### Slice 3A: Literal-list validation vertical slice
 
@@ -652,9 +655,34 @@ interface DataValidationRule {
 
 ## Milestone 4: Sheet Organization and Worksheet Views
 
-Status: Proposed
+Status: In Progress
 
 Make multi-sheet workbooks and large worksheets manageable.
+
+### Progress
+
+- [x] Slice 4A adds workbook-owned sheet reordering over the durable
+  `sheetOrder`, a serializable session command, and one-step undo/redo. Existing
+  add, rename, and delete sheet commands now participate in the same session
+  history. The app exposes keyboard-accessible Move Left/Right commands plus
+  pointer-drag reordering with a visible insertion marker, localized feedback,
+  active-sheet preservation, native round-trip coverage, DOM coverage, and a
+  real-browser Bun.WebView acceptance flow. Sheet duplication, move/copy to a
+  selected workbook position, visibility, and tab colors remain separate
+  slices.
+
+### Slice 4A: Sheet ordering and command history
+
+- Move an existing sheet to a validated zero-based workbook position without
+  changing its stable identity, name, content, or formula references.
+- Keep `sheetOrder` as the durable source of tab order and preserve it through
+  native save/reopen without introducing new worksheet metadata.
+- Route add, rename, delete, and move mutations through session document
+  history while keeping sheet activation outside the undo timeline.
+- Expose Move Left and Move Right through the accessible sheet menu and map a
+  completed tab pointer drag to the same semantic move command.
+- Keep pointer capture, drag threshold, insertion feedback, focus, and browser
+  event mechanics app-side.
 
 ### Sheet organization
 

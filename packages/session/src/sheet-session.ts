@@ -22,6 +22,11 @@ export type SpreadsheetSheetTabCommand =
       sheetId: string;
     }
   | {
+      kind: "moveSheet";
+      sheetId: string;
+      targetIndex: number;
+    }
+  | {
       kind: "setActiveSheet";
       sheetId: string;
     };
@@ -66,6 +71,10 @@ export interface SheetSessionContext {
   resetEditingState(sheetId: string): SheetSessionStatePatch;
   setSelectionFocus(coord: CellCoord, sheetId: string): void;
   setState(partial: SheetSessionStatePatch): void;
+  withDocumentHistoryResult<T>(
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ): T;
 }
 
 export interface SpreadsheetSheetsSessionApi {
@@ -73,6 +82,7 @@ export interface SpreadsheetSheetsSessionApi {
   addSheet(): string;
   removeSheet(sheetId: string): boolean;
   renameSheet(sheetId: string, name: string): boolean;
+  moveSheet(sheetId: string, targetIndex: number): boolean;
   setActiveSheet(sheetId: string): boolean;
   execute(command: SpreadsheetSheetTabCommand): boolean;
   dispatch(command: unknown): boolean;
@@ -97,7 +107,9 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
   }
 
   addSheet(): string {
-    const id = this.context.engine.addSheet();
+    const id = this.context.withDocumentHistoryResult(
+      () => this.context.engine.addSheet(),
+    );
     this.context.setSelectionFocus(FIRST_CELL, id);
     this.context.setState({
       activeSheetId: id,
@@ -113,7 +125,9 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
     const fallbackSheetId =
       document.sheetOrder.find((id) => id !== sheetId) ?? state.activeSheetId;
 
-    const removed = this.context.engine.removeSheet(sheetId);
+    const removed = this.context.withDocumentHistoryResult(
+      () => this.context.engine.removeSheet(sheetId),
+    );
     if (!removed) return false;
 
     const nextState = this.context.getState();
@@ -138,7 +152,9 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
 
     const previousName = sheet.name;
     const nextName = name.trim();
-    const changed = this.context.engine.renameSheet(sheetId, name);
+    const changed = this.context.withDocumentHistoryResult(
+      () => this.context.engine.renameSheet(sheetId, name),
+    );
     if (!changed || !nextName) return false;
 
     const state = this.context.getState();
@@ -168,6 +184,12 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
     return true;
   }
 
+  moveSheet(sheetId: string, targetIndex: number): boolean {
+    return this.context.withDocumentHistoryResult(
+      () => this.context.engine.moveSheet(sheetId, targetIndex),
+    );
+  }
+
   setActiveSheet(sheetId: string): boolean {
     if (!this.context.engine.getSheet(sheetId)) return false;
     if (this.context.isFormulaMode()) {
@@ -193,6 +215,8 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
         return this.removeSheet(command.sheetId);
       case "renameSheet":
         return this.renameSheet(command.sheetId, command.name);
+      case "moveSheet":
+        return this.moveSheet(command.sheetId, command.targetIndex);
       case "setActiveSheet":
         return this.setActiveSheet(command.sheetId);
     }
@@ -225,6 +249,13 @@ export function isSpreadsheetSheetTabCommand(
       && typeof command.sheetId === "string"
       && "name" in command
       && typeof command.name === "string";
+  }
+  if (command.kind === "moveSheet") {
+    return "sheetId" in command
+      && typeof command.sheetId === "string"
+      && "targetIndex" in command
+      && typeof command.targetIndex === "number"
+      && Number.isInteger(command.targetIndex);
   }
   return false;
 }

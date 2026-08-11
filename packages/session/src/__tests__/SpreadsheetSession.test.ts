@@ -2664,6 +2664,19 @@ describe("SpreadsheetSession package", () => {
       name: "Input",
     });
 
+    expect(session.sheets.dispatch({ kind: "addSheet" })).toBe(true);
+    const thirdSheetId = activeSheetId(session);
+    expect(session.sheets.dispatch({
+      kind: "moveSheet",
+      sheetId: thirdSheetId,
+      targetIndex: 0,
+    })).toBe(true);
+    expect(session.sheets.getTabsModel().sheetTabs.map((sheet) => sheet.id)).toEqual([
+      thirdSheetId,
+      firstSheetId,
+      secondSheetId,
+    ]);
+
     expect(session.sheets.dispatch({
       kind: "setActiveSheet",
       sheetId: firstSheetId,
@@ -2687,6 +2700,51 @@ describe("SpreadsheetSession package", () => {
       sheetId: firstSheetId,
       name: 42,
     })).toBe(false);
+    expect(session.sheets.dispatch({
+      kind: "moveSheet",
+      sheetId: firstSheetId,
+      targetIndex: 1.5,
+    })).toBe(false);
+  });
+
+  it("records mutating sheet commands in session history", () => {
+    const firstSheetId = activeSheetId(session);
+    const secondSheetId = session.sheets.addSheet();
+    const thirdSheetId = session.sheets.addSheet();
+    const originalOrder = [firstSheetId, secondSheetId, thirdSheetId];
+
+    expect(session.sheets.moveSheet(thirdSheetId, 0)).toBe(true);
+    expect(engine.getState().sheetOrder).toEqual([
+      thirdSheetId,
+      firstSheetId,
+      secondSheetId,
+    ]);
+    session.undo();
+    expect(engine.getState().sheetOrder).toEqual(originalOrder);
+    session.redo();
+    expect(engine.getState().sheetOrder).toEqual([
+      thirdSheetId,
+      firstSheetId,
+      secondSheetId,
+    ]);
+
+    expect(session.sheets.renameSheet(secondSheetId, "Input")).toBe(true);
+    session.undo();
+    expect(engine.getSheet(secondSheetId)?.name).toBe("Sheet2");
+    session.redo();
+    expect(engine.getSheet(secondSheetId)?.name).toBe("Input");
+
+    expect(session.sheets.removeSheet(secondSheetId)).toBe(true);
+    session.undo();
+    expect(engine.getState().sheetOrder).toEqual([
+      thirdSheetId,
+      firstSheetId,
+      secondSheetId,
+    ]);
+
+    const addedSheetId = session.sheets.addSheet();
+    session.undo();
+    expect(engine.getSheet(addedSheetId)).toBeUndefined();
   });
 
   it("dispatches Go To command descriptors", () => {

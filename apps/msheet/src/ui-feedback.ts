@@ -13,6 +13,7 @@ export type UiFeedbackCode =
   | "saveFailed"
   | "sheetAdded"
   | "sheetDeleted"
+  | "sheetMoved"
   | "sheetRenamed"
   | "workbookCreated"
   | "xlsxExportFailed"

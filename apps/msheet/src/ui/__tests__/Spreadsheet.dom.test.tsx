@@ -2306,6 +2306,97 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("reorders sheets through accessible commands and undo", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByTestId("add-sheet-button"));
+    await user.click(within(container).getByTestId("add-sheet-button"));
+    let tabs = within(container).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Sheet1", "Sheet2", "Sheet3"]);
+
+    fireEvent.contextMenu(tabs[1], { clientX: 160, clientY: 300 });
+    let menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Move sheet left" })
+      .hasAttribute("disabled")).toBe(false);
+    expect(within(menu).getByRole("menuitem", { name: "Move sheet right" })
+      .hasAttribute("disabled")).toBe(false);
+    await user.click(within(menu).getByRole("menuitem", { name: "Move sheet left" }));
+
+    tabs = within(container).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Sheet2", "Sheet1", "Sheet3"]);
+    expect(await within(document.body).findByText("Moved Sheet2")).toBeTruthy();
+
+    act(() => undo());
+    tabs = within(container).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Sheet1", "Sheet2", "Sheet3"]);
+
+    fireEvent.contextMenu(tabs[0], { clientX: 120, clientY: 300 });
+    menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Move sheet left" })
+      .hasAttribute("disabled")).toBe(true);
+  });
+
+  it("reorders sheet tabs through pointer drag without activating the source sheet", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByTestId("add-sheet-button"));
+    await user.click(within(container).getByTestId("add-sheet-button"));
+    let tabs = within(container).getAllByRole("tab");
+    await user.click(tabs[2]!);
+    expect(tabs[2]!.getAttribute("aria-selected")).toBe("true");
+
+    tabs.forEach((tab, index) => {
+      vi.spyOn(tab, "getBoundingClientRect").mockReturnValue({
+        bottom: 329,
+        height: 29,
+        left: 100 + index * 100,
+        right: 180 + index * 100,
+        top: 300,
+        width: 80,
+        x: 100 + index * 100,
+        y: 300,
+        toJSON: () => ({}),
+      });
+    });
+
+    fireEvent.pointerDown(tabs[0]!, {
+      button: 0,
+      buttons: 1,
+      clientX: 120,
+      clientY: 315,
+      isPrimary: true,
+      pointerId: 44,
+      pointerType: "mouse",
+    });
+    fireEvent.pointerMove(window, {
+      button: 0,
+      buttons: 1,
+      clientX: 390,
+      clientY: 315,
+      isPrimary: true,
+      pointerId: 44,
+      pointerType: "mouse",
+    });
+    expect(within(container).getByTestId("sheet-tab-drop-indicator")).toBeTruthy();
+    expect(tabs[0]!.getAttribute("data-dragging")).toBe("true");
+    fireEvent.pointerUp(window, {
+      button: 0,
+      buttons: 0,
+      clientX: 390,
+      clientY: 315,
+      isPrimary: true,
+      pointerId: 44,
+      pointerType: "mouse",
+    });
+
+    tabs = within(container).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Sheet2", "Sheet3", "Sheet1"]);
+    expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
+    expect(within(container).queryByTestId("sheet-tab-drop-indicator")).toBeNull();
+  });
+
   it("creates durable named-range and chart consumers from a PivotTable result", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({

@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { createPortal } from "react-dom";
 import { useUiStrings } from "./ui-i18n";
 import { useSheetTabsModel } from "./use-sheet-tabs-model";
@@ -17,6 +24,36 @@ interface SheetMenuState {
   top: number;
 }
 
+interface SheetTabDragIntent {
+  destinationIndex: number;
+  dragging: boolean;
+  pointerId: number;
+  sourceSheetId: string;
+  startX: number;
+  startY: number;
+}
+
+interface SheetTabDragPreview {
+  destinationIndex: number;
+  sourceSheetId: string;
+}
+
+const SHEET_TAB_DRAG_THRESHOLD = 6;
+
+function resolveSheetTabDropIndex(
+  sheetIds: readonly string[],
+  tabElements: ReadonlyMap<string, HTMLButtonElement>,
+  sourceSheetId: string,
+  clientX: number,
+): number {
+  const remainingSheetIds = sheetIds.filter((id) => id !== sourceSheetId);
+  for (let index = 0; index < remainingSheetIds.length; index += 1) {
+    const rect = tabElements.get(remainingSheetIds[index]!)?.getBoundingClientRect();
+    if (rect && clientX < rect.left + rect.width / 2) return index;
+  }
+  return remainingSheetIds.length;
+}
+
 export function SheetTabs() {
   const { actions, viewModel } = useSheetTabsModel();
   const { activeSheetId, sheetTabs } = viewModel;
@@ -29,10 +66,37 @@ export function SheetTabs() {
   const [deleteSheetId, setDeleteSheetId] = useState<string | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [dragPreview, setDragPreview] = useState<SheetTabDragPreview | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const tabListRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
+  const sheetTabsRef = useRef(sheetTabs);
+  const dispatchCommandRef = useRef(dispatchCommand);
+  const dragIntentRef = useRef<SheetTabDragIntent | null>(null);
+  const suppressClickSheetIdRef = useRef<string | null>(null);
+  const previousBodyInteractionRef = useRef<{
+    cursor: string;
+    userSelect: string;
+  } | null>(null);
   const activeDeleteSheet = sheetTabs.find((sheet) => sheet.id === deleteSheetId) ?? null;
+  const sheetMenuIndex = sheetMenu
+    ? sheetTabs.findIndex((sheet) => sheet.id === sheetMenu.sheetId)
+    : -1;
+  const draggedRemainingSheetIds = dragPreview
+    ? sheetTabs
+      .filter((sheet) => sheet.id !== dragPreview.sourceSheetId)
+      .map((sheet) => sheet.id)
+    : [];
+  const dragInsertionBeforeId = dragPreview
+    ? draggedRemainingSheetIds[dragPreview.destinationIndex] ?? null
+    : null;
+  const dragInsertionAfterId = dragPreview
+    && dragPreview.destinationIndex === draggedRemainingSheetIds.length
+    ? draggedRemainingSheetIds[draggedRemainingSheetIds.length - 1] ?? null
+    : null;
+
+  sheetTabsRef.current = sheetTabs;
+  dispatchCommandRef.current = dispatchCommand;
 
   useEffect(() => {
     const tabList = tabListRef.current;
@@ -74,6 +138,124 @@ export function SheetTabs() {
     };
   }, [allSheetsOpen, sheetMenu]);
 
+  useEffect(() => {
+    const restoreBodyInteraction = () => {
+      const previous = previousBodyInteractionRef.current;
+      if (!previous) return;
+      document.body.style.cursor = previous.cursor;
+      document.body.style.userSelect = previous.userSelect;
+      previousBodyInteractionRef.current = null;
+    };
+    const clearDrag = () => {
+      dragIntentRef.current = null;
+      setDragPreview(null);
+      restoreBodyInteraction();
+    };
+    const resolveDestinationIndex = (sourceSheetId: string, clientX: number) => (
+      resolveSheetTabDropIndex(
+        sheetTabsRef.current.map((sheet) => sheet.id),
+        tabRefs.current,
+        sourceSheetId,
+        clientX,
+      )
+    );
+    const handlePointerMove = (event: PointerEvent) => {
+      const current = dragIntentRef.current;
+      if (!current || current.pointerId !== event.pointerId) return;
+
+      if (!current.dragging) {
+        const distance = Math.hypot(
+          event.clientX - current.startX,
+          event.clientY - current.startY,
+        );
+        if (distance < SHEET_TAB_DRAG_THRESHOLD) return;
+        previousBodyInteractionRef.current = {
+          cursor: document.body.style.cursor,
+          userSelect: document.body.style.userSelect,
+        };
+        document.body.style.cursor = "grabbing";
+        document.body.style.userSelect = "none";
+        current.dragging = true;
+      }
+
+      event.preventDefault();
+      current.destinationIndex = resolveDestinationIndex(
+        current.sourceSheetId,
+        event.clientX,
+      );
+      setDragPreview({
+        destinationIndex: current.destinationIndex,
+        sourceSheetId: current.sourceSheetId,
+      });
+    };
+    const handlePointerUp = (event: PointerEvent) => {
+      const current = dragIntentRef.current;
+      if (!current || current.pointerId !== event.pointerId) return;
+      if (!current.dragging) {
+        clearDrag();
+        return;
+      }
+
+      event.preventDefault();
+      const destinationIndex = resolveDestinationIndex(
+        current.sourceSheetId,
+        event.clientX,
+      );
+      const currentTabs = sheetTabsRef.current;
+      const sourceIndex = currentTabs.findIndex(
+        (sheet) => sheet.id === current.sourceSheetId,
+      );
+      const sourceSheet = currentTabs[sourceIndex];
+      suppressClickSheetIdRef.current = current.sourceSheetId;
+      window.setTimeout(() => {
+        if (suppressClickSheetIdRef.current === current.sourceSheetId) {
+          suppressClickSheetIdRef.current = null;
+        }
+      }, 0);
+      clearDrag();
+
+      if (
+        sourceIndex >= 0
+        && destinationIndex !== sourceIndex
+        && dispatchCommandRef.current({
+          kind: "moveSheet",
+          sheetId: current.sourceSheetId,
+          targetIndex: destinationIndex,
+        })
+      ) {
+        publishUiFeedback({ code: "sheetMoved", detail: sourceSheet?.name });
+      }
+    };
+    const handlePointerCancel = (event: PointerEvent) => {
+      const current = dragIntentRef.current;
+      if (!current || current.pointerId !== event.pointerId) return;
+      clearDrag();
+    };
+    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || !dragIntentRef.current) return;
+      event.preventDefault();
+      clearDrag();
+    };
+    const handleBlur = () => {
+      if (dragIntentRef.current) clearDrag();
+    };
+
+    window.addEventListener("pointermove", handlePointerMove, true);
+    window.addEventListener("pointerup", handlePointerUp, true);
+    window.addEventListener("pointercancel", handlePointerCancel, true);
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("blur", handleBlur);
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove, true);
+      window.removeEventListener("pointerup", handlePointerUp, true);
+      window.removeEventListener("pointercancel", handlePointerCancel, true);
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("blur", handleBlur);
+      dragIntentRef.current = null;
+      restoreBodyInteraction();
+    };
+  }, []);
+
   const beginRename = (sheetId: string, name: string) => {
     setEditingId(sheetId);
     setEditName(name);
@@ -96,8 +278,36 @@ export function SheetTabs() {
     setSheetMenu({
       left: Math.max(8, Math.min(left, window.innerWidth - 188)),
       sheetId,
-      top: Math.max(8, Math.min(top - 92, window.innerHeight - 104)),
+      top: Math.max(8, Math.min(top - 156, window.innerHeight - 168)),
     });
+  };
+  const moveSheet = (sheetId: string, targetIndex: number) => {
+    const sheet = sheetTabs.find((candidate) => candidate.id === sheetId);
+    if (dispatchCommand({ kind: "moveSheet", sheetId, targetIndex })) {
+      publishUiFeedback({ code: "sheetMoved", detail: sheet?.name });
+    }
+    setSheetMenu(null);
+  };
+  const startSheetTabDrag = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    sourceSheetId: string,
+  ) => {
+    if (
+      event.button !== 0
+      || !event.isPrimary
+      || sheetTabs.length <= 1
+      || dragIntentRef.current
+    ) {
+      return;
+    }
+    dragIntentRef.current = {
+      destinationIndex: sheetTabs.findIndex((sheet) => sheet.id === sourceSheetId),
+      dragging: false,
+      pointerId: event.pointerId,
+      sourceSheetId,
+      startX: event.clientX,
+      startY: event.clientY,
+    };
   };
   const handleTabKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
@@ -194,49 +404,75 @@ export function SheetTabs() {
           aria-label={t("sheet.tabs")}
           aria-describedby="sheet-tabs-keyboard-hint"
         >
-          {sheetTabs.map(({ id, name }, index) => (
-            <div key={id} className="shrink-0">
-              {editingId === id ? (
-                <input
-                  ref={inputRef}
-                  className="mb-0.5 h-[27px] w-[112px] rounded-t border border-green-600 bg-white px-2 text-[12px] outline-none ring-2 ring-green-600/20"
-                  value={editName}
-                  aria-label={t("sheet.rename")}
-                  onChange={(event) => setEditName(event.target.value)}
-                  onBlur={finishRename}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") finishRename();
-                    if (event.key === "Escape") setEditingId(null);
-                  }}
-                />
-              ) : (
-                <button
-                  ref={(node) => {
-                    if (node) tabRefs.current.set(id, node);
-                    else tabRefs.current.delete(id);
-                  }}
-                  type="button"
-                  role="tab"
-                  aria-selected={id === activeSheetId}
-                  tabIndex={id === activeSheetId ? 0 : -1}
-                  data-sheet-id={id}
-                  data-testid="sheet-tab"
-                  className={`h-[29px] max-w-[180px] truncate rounded-t border border-b-0 px-3 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-green-600/30 ${
-                    id === activeSheetId
-                      ? "border-gray-300 bg-white font-medium text-gray-900"
-                      : "border-transparent bg-gray-50 text-gray-600 hover:bg-gray-200"
-                  }`}
-                  onClick={() => dispatchCommand({ kind: "setActiveSheet", sheetId: id })}
-                  onContextMenu={(event) => handleContextMenu(event, id)}
-                  onDoubleClick={() => beginRename(id, name)}
-                  onKeyDown={(event) => handleTabKeyDown(event, index, id, name)}
-                  title={`${name} · ${t("sheet.keyboardHint")}`}
-                >
-                  {name}
-                </button>
-              )}
-            </div>
-          ))}
+          {sheetTabs.map(({ id, name }, index) => {
+            return (
+              <div key={id} className="relative shrink-0">
+                {dragInsertionBeforeId === id ? (
+                  <span
+                    aria-hidden
+                    data-testid="sheet-tab-drop-indicator"
+                    className="pointer-events-none absolute -left-[3px] bottom-0 z-10 h-[29px] w-0.5 rounded bg-green-700"
+                  />
+                ) : null}
+                {editingId === id ? (
+                  <input
+                    ref={inputRef}
+                    className="mb-0.5 h-[27px] w-[112px] rounded-t border border-green-600 bg-white px-2 text-[12px] outline-none ring-2 ring-green-600/20"
+                    value={editName}
+                    aria-label={t("sheet.rename")}
+                    onChange={(event) => setEditName(event.target.value)}
+                    onBlur={finishRename}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") finishRename();
+                      if (event.key === "Escape") setEditingId(null);
+                    }}
+                  />
+                ) : (
+                  <button
+                    ref={(node) => {
+                      if (node) tabRefs.current.set(id, node);
+                      else tabRefs.current.delete(id);
+                    }}
+                    type="button"
+                    role="tab"
+                    aria-selected={id === activeSheetId}
+                    tabIndex={id === activeSheetId ? 0 : -1}
+                    data-sheet-id={id}
+                    data-testid="sheet-tab"
+                    data-dragging={dragPreview?.sourceSheetId === id ? "true" : undefined}
+                    className={`h-[29px] max-w-[180px] touch-pan-y cursor-grab truncate rounded-t border border-b-0 px-3 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-green-600/30 active:cursor-grabbing ${
+                      id === activeSheetId
+                        ? "border-gray-300 bg-white font-medium text-gray-900"
+                        : "border-transparent bg-gray-50 text-gray-600 hover:bg-gray-200"
+                    } ${dragPreview?.sourceSheetId === id ? "opacity-55" : ""}`}
+                    onClick={(event) => {
+                      if (suppressClickSheetIdRef.current === id) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        suppressClickSheetIdRef.current = null;
+                        return;
+                      }
+                      dispatchCommand({ kind: "setActiveSheet", sheetId: id });
+                    }}
+                    onContextMenu={(event) => handleContextMenu(event, id)}
+                    onDoubleClick={() => beginRename(id, name)}
+                    onKeyDown={(event) => handleTabKeyDown(event, index, id, name)}
+                    onPointerDown={(event) => startSheetTabDrag(event, id)}
+                    title={`${name} · ${t("sheet.keyboardHint")}`}
+                  >
+                    {name}
+                  </button>
+                )}
+                {dragInsertionAfterId === id ? (
+                  <span
+                    aria-hidden
+                    data-testid="sheet-tab-drop-indicator"
+                    className="pointer-events-none absolute -right-[3px] bottom-0 z-10 h-[29px] w-0.5 rounded bg-green-700"
+                  />
+                ) : null}
+              </div>
+            );
+          })}
         </div>
         <span id="sheet-tabs-keyboard-hint" className="sr-only">
           {t("sheet.keyboardHint")}
@@ -275,6 +511,27 @@ export function SheetTabs() {
           onPointerDown={(event) => event.stopPropagation()}
           onKeyDown={handleMenuKeyboardNavigation}
         >
+          <button
+            type="button"
+            role="menuitem"
+            disabled={sheetMenuIndex <= 0}
+            className={getMenuItemClass({ disabled: sheetMenuIndex <= 0 })}
+            onClick={() => moveSheet(sheetMenu.sheetId, sheetMenuIndex - 1)}
+          >
+            {t("sheet.moveLeft")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            disabled={sheetMenuIndex < 0 || sheetMenuIndex >= sheetTabs.length - 1}
+            className={getMenuItemClass({
+              disabled: sheetMenuIndex < 0 || sheetMenuIndex >= sheetTabs.length - 1,
+            })}
+            onClick={() => moveSheet(sheetMenu.sheetId, sheetMenuIndex + 1)}
+          >
+            {t("sheet.moveRight")}
+          </button>
+          <MenuSeparator />
           <button
             type="button"
             role="menuitem"

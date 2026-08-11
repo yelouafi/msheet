@@ -495,6 +495,8 @@ export class SpreadsheetSession {
         this.resetEditingState(sheetId),
       setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
       setState: (partial) => this.set(partial),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
     });
     const statusBar = new StatusBarSessionFacet({
       engine: this.engine,

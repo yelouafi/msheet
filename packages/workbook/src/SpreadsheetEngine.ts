@@ -4162,6 +4162,36 @@ export class SpreadsheetEngine {
   }
 
   /**
+   * Moves an existing sheet to a zero-based position in the workbook tab order.
+   */
+  moveSheet(sheetId: string, targetIndex: number): boolean {
+    if (!this.state.sheets[sheetId]) return false;
+    if (
+      !Number.isInteger(targetIndex)
+      || targetIndex < 0
+      || targetIndex >= this.state.sheetOrder.length
+    ) {
+      return false;
+    }
+
+    const currentIndex = this.state.sheetOrder.indexOf(sheetId);
+    if (currentIndex < 0 || currentIndex === targetIndex) return false;
+
+    this.updateDocument((document) => {
+      const nextOrder = document.sheetOrder.filter((id) => id !== sheetId);
+      nextOrder.splice(targetIndex, 0, sheetId);
+      document.sheetOrder = nextOrder;
+      this.rebuildFormulaPlan(document);
+    }, {
+      recalc: false,
+      reapplyFilters: false,
+      refreshAutomaticPivotSources: false,
+    });
+
+    return true;
+  }
+
+  /**
    * Removes a sheet when at least one sheet remains in the document.
    */
   removeSheet(sheetId: string): boolean {

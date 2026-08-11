@@ -22,6 +22,7 @@ const FEEDBACK_KEYS: Record<UiFeedbackCode, UiMessageKey> = {
   saveFailed: "feedback.saveFailed",
   sheetAdded: "feedback.sheetAdded",
   sheetDeleted: "feedback.sheetDeleted",
+  sheetMoved: "feedback.sheetMoved",
   sheetRenamed: "feedback.sheetRenamed",
   workbookCreated: "feedback.workbookCreated",
   xlsxExportFailed: "feedback.xlsxExportFailed",

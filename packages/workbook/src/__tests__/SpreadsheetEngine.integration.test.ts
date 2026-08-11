@@ -10,6 +10,7 @@ import { buildDateSerial, buildTimeSerial } from "@msheet/core/temporal";
 import { resolveCurrencySymbol } from "../settings";
 import { FORMULA_FUNCTION_PACKS as FULL_PRESET_FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { TEST_DOUBLEUP_FUNCTION_PACK } from "../formula/__tests__/helpers/custom-function-pack";
+import { parseNativeWorkbook, serializeNativeWorkbook } from "../native-workbook";
 
 function createEngine(options: Partial<EngineOptions> = {}) {
   return new SpreadsheetEngine({
@@ -5251,6 +5252,28 @@ describe("SpreadsheetEngine cross-sheet references", () => {
     const cell = engine.getCellData(sheet2Id, 0, 0);
     expect(cell?.input).toBe("='Input Data'!A1");
     expect(unwrapCellValue(cell?.value ?? null)).toBe(100);
+  });
+
+  it("reorders sheets without changing their identity, formulas, or native order", () => {
+    engine.setCellInput(sheet1Id, 0, 0, "100");
+    const sheet2Id = engine.addSheet();
+    const sheet3Id = engine.addSheet();
+    engine.setCellInput(sheet3Id, 0, 0, "=Sheet1!A1");
+
+    expect(engine.moveSheet(sheet3Id, 0)).toBe(true);
+    expect(engine.getState().sheetOrder).toEqual([sheet3Id, sheet1Id, sheet2Id]);
+    expect(engine.getCellData(sheet3Id, 0, 0)?.input).toBe("=Sheet1!A1");
+    expect(cellValue(engine, sheet3Id, 0, 0)).toBe(100);
+
+    expect(engine.moveSheet(sheet3Id, 0)).toBe(false);
+    expect(engine.moveSheet(sheet3Id, -1)).toBe(false);
+    expect(engine.moveSheet(sheet3Id, 3)).toBe(false);
+    expect(engine.moveSheet("missing-sheet", 1)).toBe(false);
+
+    const restored = parseNativeWorkbook(
+      serializeNativeWorkbook(engine.createPersistedState()),
+    ).state;
+    expect(restored.sheetOrder).toEqual([sheet3Id, sheet1Id, sheet2Id]);
   });
 
   it("rejects duplicate sheet names so refs stay unambiguous", () => {

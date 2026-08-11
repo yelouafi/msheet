@@ -2892,6 +2892,135 @@ test("polishes workbook chrome, inspectors, chart hierarchy, and feedback", asyn
   }
 }, 20_000);
 
+test("reorders sheet tabs by command and pointer drag in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.click('[data-testid="add-sheet-button"]');
+    await view.click('[data-testid="add-sheet-button"]');
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="sheet-tab"]')).map((tab) => tab.textContent?.trim()).join('|')`,
+      "Sheet1|Sheet2|Sheet3",
+    );
+
+    await view.evaluate(`(() => {
+      const tabs = Array.from(document.querySelectorAll('[data-testid="sheet-tab"]'));
+      const target = tabs[1];
+      if (!(target instanceof HTMLButtonElement)) throw new Error('Missing second sheet tab');
+      const rect = target.getBoundingClientRect();
+      target.dispatchEvent(new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2,
+      }));
+    })()`);
+    await clickButtonByText(view, "Move sheet left");
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="sheet-tab"]')).map((tab) => tab.textContent?.trim()).join('|')`,
+      "Sheet2|Sheet1|Sheet3",
+    );
+
+    await view.evaluate(`(() => {
+      const tabs = Array.from(document.querySelectorAll('[data-testid="sheet-tab"]'));
+      const source = tabs.find((tab) => tab.textContent?.trim() === 'Sheet1');
+      const first = tabs[0];
+      if (!(source instanceof HTMLButtonElement) || !(first instanceof HTMLButtonElement)) {
+        throw new Error('Missing sheet drag source or target');
+      }
+      const sourceRect = source.getBoundingClientRect();
+      const firstRect = first.getBoundingClientRect();
+      const pointerId = 91;
+      source.dispatchEvent(new PointerEvent('pointerdown', {
+        bubbles: true,
+        cancelable: true,
+        clientX: sourceRect.left + sourceRect.width / 2,
+        clientY: sourceRect.top + sourceRect.height / 2,
+        button: 0,
+        buttons: 1,
+        isPrimary: true,
+        pointerId,
+        pointerType: 'mouse',
+      }));
+      window.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true,
+        cancelable: true,
+        clientX: firstRect.left - 8,
+        clientY: firstRect.top + firstRect.height / 2,
+        button: 0,
+        buttons: 1,
+        isPrimary: true,
+        pointerId,
+        pointerType: 'mouse',
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="sheet-tab-drop-indicator"]'))`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const tabs = Array.from(document.querySelectorAll('[data-testid="sheet-tab"]'));
+      const first = tabs[0];
+      if (!(first instanceof HTMLButtonElement)) throw new Error('Missing first sheet tab');
+      const firstRect = first.getBoundingClientRect();
+      window.dispatchEvent(new PointerEvent('pointerup', {
+        bubbles: true,
+        cancelable: true,
+        clientX: firstRect.left - 8,
+        clientY: firstRect.top + firstRect.height / 2,
+        button: 0,
+        buttons: 0,
+        isPrimary: true,
+        pointerId: 91,
+        pointerType: 'mouse',
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="sheet-tab"]')).map((tab) => tab.textContent?.trim()).join('|')`,
+      "Sheet1|Sheet2|Sheet3",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="sheet-tab"][aria-selected="true"]')?.textContent?.trim() ?? ''`,
+      "Sheet3",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="toast-viewport"]')?.textContent?.includes('Moved Sheet1') ?? false`,
+      "true",
+    );
+
+    await view.evaluate(`(async () => {
+      const { session } = await import('/src/store/spreadsheet-runtime.ts').then(
+        (module) => module.getSpreadsheetRuntime(),
+      );
+      session.undo();
+    })()`);
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="sheet-tab"]')).map((tab) => tab.textContent?.trim()).join('|')`,
+      "Sheet2|Sheet1|Sheet3",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-sheet-reorder-failure");
+    throw new Error(
+      `Sheet reorder WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("autofills a formula through pointer drag events in a real browser", async () => {
   await ensureWebviewTmpDir();
 
