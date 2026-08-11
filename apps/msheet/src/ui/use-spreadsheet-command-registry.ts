@@ -215,6 +215,10 @@ export function useSpreadsheetCommandRegistry({
       ...toolbarActions.viewModel.freeze,
       ...toolbarActions.actions.freeze,
     };
+    const gridlines = {
+      ...toolbarActions.viewModel.gridlines,
+      ...toolbarActions.actions.gridlines,
+    };
     const merge = {
       ...toolbarActions.viewModel.merge,
       ...toolbarActions.actions.merge,
@@ -644,6 +648,18 @@ export function useSpreadsheetCommandRegistry({
         menuGroup: 1,
         run: () => runToolbarCommand(option.command),
       })),
+      {
+        category: "view",
+        categoryLabel: categoryLabels.view,
+        checked: gridlines.checked,
+        descriptor: gridlines.command,
+        enabled: gridlines.enabled,
+        id: getSpreadsheetSemanticCommandId(gridlines.command),
+        keywords: "show hide worksheet grid lines",
+        label: t("toolbar.gridlines"),
+        menuGroup: 2,
+        run: () => runToolbarCommand(gridlines.command),
+      },
       {
         category: "insert",
         categoryLabel: categoryLabels.insert,

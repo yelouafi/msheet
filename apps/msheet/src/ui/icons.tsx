@@ -223,6 +223,10 @@ export function FreezePaneIcon() {
   return <TablerToolbarIcon icon={IconFreezeRowColumn} />;
 }
 
+export function GridlinesIcon() {
+  return <TablerToolbarIcon icon={IconTable} />;
+}
+
 export function DelimitedTextImportIcon() {
   return <TablerToolbarIcon icon={IconFileUpload} />;
 }

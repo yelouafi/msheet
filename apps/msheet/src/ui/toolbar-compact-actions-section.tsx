@@ -9,6 +9,7 @@ import type {
   ToolbarClearModel,
   ToolbarFilterModel,
   ToolbarFreezePaneModel,
+  ToolbarGridlinesModel,
   ToolbarMergeModel,
   ToolbarTableModel,
 } from "./use-toolbar-actions-model";
@@ -58,6 +59,7 @@ export function ToolbarCompactActionsSection({
   const clear: ToolbarClearModel = { ...viewModel.clear, ...actions.clear };
   const filter: ToolbarFilterModel = { ...viewModel.filter, ...actions.filter };
   const freeze: ToolbarFreezePaneModel = { ...viewModel.freeze, ...actions.freeze };
+  const gridlines: ToolbarGridlinesModel = { ...viewModel.gridlines, ...actions.gridlines };
   const merge: ToolbarMergeModel = { ...viewModel.merge, ...actions.merge };
   const table: ToolbarTableModel = { ...viewModel.table, ...actions.table };
   const formattingModel = {
@@ -214,6 +216,17 @@ export function ToolbarCompactActionsSection({
               </div>
             </details>
             <div className="my-1 border-t border-gray-100" />
+            <button
+              type="button"
+              data-command-id={getSpreadsheetSemanticCommandId(gridlines.command)}
+              role="menuitemcheckbox"
+              aria-checked={gridlines.checked}
+              className={menuItemClass}
+              disabled={!gridlines.enabled}
+              onClick={() => run(() => gridlines.dispatchCommand(gridlines.command))}
+            >
+              {t("toolbar.gridlines")}
+            </button>
             <details className="group">
               <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between rounded-md px-3 py-1.5 text-[12px] text-gray-700 hover:bg-gray-100">
                 {t("toolbar.freezePanesOptions")}<span aria-hidden>›</span>

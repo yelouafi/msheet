@@ -130,6 +130,7 @@ export interface GridRendererInput<
   layout: GridLayoutMetrics;
   overlays: GridRendererInputOverlays;
   renderTransaction: GridRenderTransaction;
+  showGridlines: boolean;
   sheetOverlays: GridRendererInputSheetOverlays<
     TFilterTarget,
     TSort,
@@ -179,6 +180,7 @@ export interface CreateGridRendererInput<
   headers: GridRendererInputHeaders;
   layout: GridLayoutMetrics;
   referenceHighlights: GridFrameReferenceHighlightModel;
+  showGridlines?: boolean;
   sheetOverlays?: GridRendererInputSheetOverlays<
     TFilterTarget,
     TSort,
@@ -205,6 +207,7 @@ export function createGridRendererInput<
   headers,
   layout,
   referenceHighlights,
+  showGridlines = true,
   sheetOverlays,
   tables,
   tableResizePreview = null,
@@ -244,6 +247,7 @@ export function createGridRendererInput<
       referenceHighlights,
     },
     renderTransaction: gridWindow.renderTransaction,
+    showGridlines,
     sheetOverlays: sheetOverlays ?? {
       cellEditor: null,
       dataValidationDropdown: null,

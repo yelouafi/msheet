@@ -635,6 +635,7 @@ function createFrameModel({
     layout,
     overlayCommandGroups,
     renderTransaction: transaction,
+    showGridlines: true,
     tableRegions: [],
     visibleWindow,
   };

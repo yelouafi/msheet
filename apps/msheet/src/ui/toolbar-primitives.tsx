@@ -22,6 +22,7 @@ export function ToolButton({
   disabled,
   className,
   commandId,
+  pressed,
 }: {
   children: ReactNode;
   onClick: () => void;
@@ -30,6 +31,7 @@ export function ToolButton({
   disabled?: boolean;
   className?: string;
   commandId?: string;
+  pressed?: boolean;
 }) {
   return (
     <button
@@ -43,6 +45,7 @@ export function ToolButton({
       onClick={onClick}
       title={title}
       aria-label={title}
+      aria-pressed={pressed}
       disabled={disabled}
     >
       {children}

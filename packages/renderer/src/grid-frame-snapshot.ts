@@ -71,6 +71,7 @@ export interface CreateGridFrameSnapshotInput<TReadModel extends { bounds: RectB
   layout: GridLayoutMetrics;
   previewBounds?: RectBounds | null;
   renderTransaction: GridRenderTransaction;
+  showGridlines?: boolean;
   source: GridFrameSnapshotSource<TReadModel>;
   tableResizePreview?: TableResizePreview | null;
   visibleWindow: GridWindow;
@@ -82,6 +83,7 @@ export interface CreateGridFrameSnapshotFromSectionsInput<TReadModel extends { b
   freeze: Pick<FreezePaneMetrics, "frozenRows" | "frozenColumns">;
   layout: GridLayoutMetrics;
   renderTransaction: GridRenderTransaction;
+  showGridlines?: boolean;
   tableResizePreview?: TableResizePreview | null;
   visibleWindow: GridWindow;
 }
@@ -111,6 +113,7 @@ export function createGridFrameSnapshotFromSections<TReadModel extends { bounds:
   layout,
   overlays,
   renderTransaction,
+  showGridlines = true,
   tables,
   tableResizePreview = null,
   visibleWindow,
@@ -120,6 +123,7 @@ export function createGridFrameSnapshotFromSections<TReadModel extends { bounds:
     layout,
     previewBounds: fillPreview?.expanded ?? null,
     renderTransaction,
+    showGridlines,
     source: createGridFrameSnapshotSourceFromSections({
       cells,
       headers,
@@ -136,6 +140,7 @@ export function createGridFrameSnapshot<TReadModel extends { bounds: RectBounds 
   layout,
   previewBounds = null,
   renderTransaction,
+  showGridlines = true,
   source,
   tableResizePreview = null,
   visibleWindow,
@@ -154,6 +159,7 @@ export function createGridFrameSnapshot<TReadModel extends { bounds: RectBounds 
     previewBounds,
     refHighlightModel: source.refHighlightModel,
     renderTransaction,
+    showGridlines,
     tableModel: source.tableModel,
     tableResizePreview,
     visibleWindow,

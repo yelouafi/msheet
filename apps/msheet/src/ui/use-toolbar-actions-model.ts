@@ -12,6 +12,8 @@ import type {
   SpreadsheetToolbarFilterViewModel,
   SpreadsheetToolbarFreezePaneCommand,
   SpreadsheetToolbarFreezePaneViewModel,
+  SpreadsheetToolbarGridlinesCommand,
+  SpreadsheetToolbarGridlinesViewModel,
   SpreadsheetToolbarMergeCommand,
   SpreadsheetToolbarMergeViewModel,
   SpreadsheetToolbarTableCommand,
@@ -56,6 +58,14 @@ export interface ToolbarFreezePaneActions {
 
 export type ToolbarFreezePaneModel = ToolbarFreezePaneViewModel & ToolbarFreezePaneActions;
 
+export type ToolbarGridlinesViewModel = SpreadsheetToolbarGridlinesViewModel;
+
+export interface ToolbarGridlinesActions {
+  dispatchCommand: (command: SpreadsheetToolbarGridlinesCommand) => boolean;
+}
+
+export type ToolbarGridlinesModel = ToolbarGridlinesViewModel & ToolbarGridlinesActions;
+
 export type ToolbarMergeViewModel = SpreadsheetToolbarMergeViewModel;
 
 export interface ToolbarMergeActions {
@@ -89,6 +99,7 @@ export interface ToolbarActionsViewModel {
   clear: ToolbarClearViewModel;
   filter: ToolbarFilterViewModel;
   freeze: ToolbarFreezePaneViewModel;
+  gridlines: ToolbarGridlinesViewModel;
   isEditing: boolean;
   merge: ToolbarMergeViewModel;
   settings: ToolbarSettingsViewModel;
@@ -99,6 +110,7 @@ export interface ToolbarActions {
   clear: ToolbarClearActions;
   filter: ToolbarFilterActions;
   freeze: ToolbarFreezePaneActions;
+  gridlines: ToolbarGridlinesActions;
   merge: ToolbarMergeActions;
   settings: ToolbarSettingsActions;
   table: ToolbarTableActions;
@@ -120,6 +132,7 @@ function createToolbarActionsViewModel(): ToolbarActionsViewModel {
     clear: toolbar.clear,
     filter: toolbar.filter,
     freeze: toolbar.freeze,
+    gridlines: toolbar.gridlines,
     isEditing: toolbar.isEditing,
     merge: toolbar.merge,
     settings: {
@@ -189,6 +202,12 @@ export function useToolbarActionsModel(): ToolbarActionsModel {
     freeze: {
       dispatchCommand: (command) => dispatchWithGridFocus(
         () => getSession().toolbar.dispatchFreezePaneCommand(command),
+        returnFocusToGrid,
+      ),
+    },
+    gridlines: {
+      dispatchCommand: (command) => dispatchWithGridFocus(
+        () => getSession().toolbar.dispatchGridlinesCommand(command),
         returnFocusToGrid,
       ),
     },

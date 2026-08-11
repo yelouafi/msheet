@@ -592,6 +592,8 @@ export function createGridRendererInputFromSession<
 > {
   const cellsSource = createGridRendererCellsSourceFromSession(session);
   const cellReadContext = cellsSource.reader.createReadContext();
+  const { activeSheetId } = session.getState();
+  const activeSheet = session.grid.getDocumentState().sheets[activeSheetId];
 
   return createGridRendererInput({
     ...input,
@@ -608,6 +610,7 @@ export function createGridRendererInputFromSession<
     freeze: input.gridWindow.renderTransaction.freeze,
     headers: createGridRendererHeadersFromSession(session),
     referenceHighlights: createGridRendererReferenceHighlightsFromSession(session),
+    showGridlines: activeSheet?.showGridlines !== false,
     sheetOverlays: createGridRendererSheetOverlaysFromSession<
       TFilterTarget,
       TSort,

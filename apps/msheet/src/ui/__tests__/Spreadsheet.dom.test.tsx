@@ -2141,6 +2141,57 @@ describe("Spreadsheet DOM interactions", () => {
       .toBe("120%");
   });
 
+  it("toggles localized worksheet gridlines from the View menu and toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
+    const toolbarButton = within(container).getByRole("button", { name: "Gridlines" });
+
+    expect(toolbarButton.getAttribute("data-command-id")).toBe("view-gridlines");
+    expect(toolbarButton.getAttribute("aria-pressed")).toBe("true");
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    let gridlines = within(menubar).getByRole("menuitemcheckbox", { name: "Gridlines" });
+    expect(gridlines.getAttribute("aria-checked")).toBe("true");
+    expect(gridlines.getAttribute("data-command-id")).toBe("view-gridlines");
+
+    await user.click(gridlines);
+    await waitFor(() => {
+      expect(getActiveSheet().showGridlines).toBe(false);
+      expect(toolbarButton.getAttribute("aria-pressed")).toBe("false");
+    });
+
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    gridlines = within(menubar).getByRole("menuitemcheckbox", { name: "Gridlines" });
+    expect(gridlines.getAttribute("aria-checked")).toBe("false");
+    await user.keyboard("{Escape}");
+
+    act(() => getSpreadsheetRuntime().session.editor.startEditing());
+    expect((toolbarButton as HTMLButtonElement).disabled).toBe(true);
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    expect((within(menubar).getByRole(
+      "menuitemcheckbox",
+      { name: "Gridlines" },
+    ) as HTMLButtonElement).disabled).toBe(true);
+    await user.keyboard("{Escape}");
+    act(() => getSpreadsheetRuntime().session.editor.cancelEdit());
+
+    act(() => setDisplayLanguage("fr"));
+    await waitFor(() => {
+      expect((within(container).getByRole(
+        "button",
+        { name: "Quadrillage" },
+      ) as HTMLButtonElement).disabled).toBe(false);
+    });
+    const localizedMenubar = within(container).getByRole("menubar", {
+      name: "Menus de l’application",
+    });
+    await user.click(within(localizedMenubar).getByRole("menuitem", { name: "Affichage" }));
+    expect((within(localizedMenubar).getByRole(
+      "menuitemcheckbox",
+      { name: "Quadrillage" },
+    ) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("shares specialized toolbar command identities with the command finder", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

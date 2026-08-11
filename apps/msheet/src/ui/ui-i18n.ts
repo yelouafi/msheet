@@ -785,6 +785,7 @@ export type UiMessageKey =
   | "toolbar.freezeTopRow"
   | "toolbar.freezeFirstColumn"
   | "toolbar.unfreezePanes"
+  | "toolbar.gridlines"
   | "toolbar.textColor"
   | "toolbar.textColorOptions"
   | "toolbar.useTextColor"
@@ -2163,6 +2164,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.freezeTopRow": "Freeze top row",
     "toolbar.freezeFirstColumn": "Freeze first column",
     "toolbar.unfreezePanes": "Unfreeze panes",
+    "toolbar.gridlines": "Gridlines",
     "toolbar.textColor": "Text color",
     "toolbar.textColorOptions": "Text color options",
     "toolbar.useTextColor": "Use text color {{color}}",
@@ -3538,6 +3540,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.freezeTopRow": "Figer la ligne supérieure",
     "toolbar.freezeFirstColumn": "Figer la première colonne",
     "toolbar.unfreezePanes": "Libérer les volets",
+    "toolbar.gridlines": "Quadrillage",
     "toolbar.textColor": "Couleur du texte",
     "toolbar.textColorOptions": "Options de couleur du texte",
     "toolbar.useTextColor": "Utiliser la couleur du texte {{color}}",

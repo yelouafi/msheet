@@ -370,6 +370,7 @@ function normalizeWorkbookSheetMetadata(
 ): void {
   for (const sheet of Object.values(sheets)) {
     sheet.visibility = sheet.visibility === "hidden" ? "hidden" : "visible";
+    sheet.showGridlines = sheet.showGridlines !== false;
     const tabColor = normalizeDocumentColor(sheet.tabColor);
     if (tabColor) sheet.tabColor = tabColor;
     else delete sheet.tabColor;
@@ -4826,6 +4827,35 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       const target = document.sheets[sheetId];
       if (target) target.visibility = visibility;
+    }, {
+      recalc: false,
+      reapplyFilters: false,
+      refreshAutomaticPivotSources: false,
+    });
+    return true;
+  }
+
+  /**
+   * Returns whether interactive gridlines are visible for a worksheet.
+   * Legacy worksheets without explicit metadata show gridlines.
+   */
+  getSheetGridlinesVisibility(sheetId: string): boolean | null {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return null;
+    return sheet.showGridlines !== false;
+  }
+
+  /**
+   * Changes interactive worksheet gridline visibility without affecting print settings.
+   */
+  setSheetGridlinesVisibility(sheetId: string, showGridlines: boolean): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet || typeof showGridlines !== "boolean") return false;
+    if ((sheet.showGridlines !== false) === showGridlines) return false;
+
+    this.updateDocument((document) => {
+      const target = document.sheets[sheetId];
+      if (target) target.showGridlines = showGridlines;
     }, {
       recalc: false,
       reapplyFilters: false,
@@ -9739,6 +9769,7 @@ export class SpreadsheetEngine {
       id,
       name,
       visibility: "visible",
+      showGridlines: true,
       gridRows: this.defaultGridRows,
       gridCols: this.defaultGridCols,
       cells: {},

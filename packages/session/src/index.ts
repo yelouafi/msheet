@@ -373,6 +373,8 @@ export type {
   SpreadsheetToolbarFreezePaneOption,
   SpreadsheetToolbarFreezePaneOptionId,
   SpreadsheetToolbarFreezePaneViewModel,
+  SpreadsheetToolbarGridlinesCommand,
+  SpreadsheetToolbarGridlinesViewModel,
   SpreadsheetToolbarHistoryClipboardCommand,
   SpreadsheetToolbarHistoryClipboardCommandResult,
   SpreadsheetToolbarHorizontalAlign,

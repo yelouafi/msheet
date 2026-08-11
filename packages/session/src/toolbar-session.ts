@@ -192,6 +192,17 @@ export interface SpreadsheetToolbarFreezePaneViewModel {
   options: readonly SpreadsheetToolbarFreezePaneOption[];
 }
 
+export interface SpreadsheetToolbarGridlinesCommand {
+  kind: "setWorksheetGridlines";
+  showGridlines: boolean;
+}
+
+export interface SpreadsheetToolbarGridlinesViewModel {
+  checked: boolean;
+  command: SpreadsheetToolbarGridlinesCommand;
+  enabled: boolean;
+}
+
 export type SpreadsheetToolbarMergeCommand =
   | {
       kind: "mergeSelection";
@@ -277,6 +288,7 @@ export interface SpreadsheetToolbarActionsViewModel {
   clear: SpreadsheetToolbarClearViewModel;
   filter: SpreadsheetToolbarFilterViewModel;
   freeze: SpreadsheetToolbarFreezePaneViewModel;
+  gridlines: SpreadsheetToolbarGridlinesViewModel;
   isEditing: boolean;
   merge: SpreadsheetToolbarMergeViewModel;
   settings: SpreadsheetToolbarSettingsViewModel;
@@ -435,6 +447,7 @@ export type SpreadsheetToolbarCommand =
   | SpreadsheetToolbarFilterCommand
   | SpreadsheetToolbarFormattingCommand
   | SpreadsheetToolbarFreezePaneCommand
+  | SpreadsheetToolbarGridlinesCommand
   | SpreadsheetToolbarHistoryClipboardCommand
   | SpreadsheetToolbarMergeCommand
   | SpreadsheetToolbarSettingsCommand
@@ -542,6 +555,9 @@ export interface SpreadsheetToolbarSessionApi {
   unfreezePanes(): boolean;
   executeFreezePaneCommand(command: SpreadsheetToolbarFreezePaneCommand): boolean;
   dispatchFreezePaneCommand(command: unknown): boolean;
+  setWorksheetGridlines(showGridlines: boolean): boolean;
+  executeGridlinesCommand(command: SpreadsheetToolbarGridlinesCommand): boolean;
+  dispatchGridlinesCommand(command: unknown): boolean;
   executeHistoryClipboardCommand(
     command: SpreadsheetToolbarHistoryClipboardCommand,
   ): SpreadsheetToolbarHistoryClipboardCommandResult;
@@ -565,12 +581,21 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
     const frozenColumns = sheet?.frozenColumns ?? 0;
     const frozenRows = sheet?.frozenRows ?? 0;
     const isEditing = state.editingCell !== null;
+    const showGridlines = sheet?.showGridlines !== false;
     const activeTable = this.context.getActiveTable();
 
     return {
       clear: this.createClearViewModel(isEditing),
       filter: this.createFilterViewModel(isEditing),
       freeze: this.createFreezePaneViewModel(frozenRows, frozenColumns, isEditing),
+      gridlines: {
+        checked: showGridlines,
+        command: {
+          kind: "setWorksheetGridlines",
+          showGridlines: !showGridlines,
+        },
+        enabled: Boolean(sheet) && !isEditing,
+      },
       isEditing,
       merge: this.createMergeViewModel(isEditing),
       settings: {
@@ -678,6 +703,8 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
       case "freezeTopRow":
       case "unfreezePanes":
         return this.executeFreezePaneCommand(command);
+      case "setWorksheetGridlines":
+        return this.executeGridlinesCommand(command);
       case "mergeSelection":
       case "splitSelection":
         return this.executeMergeCommand(command);
@@ -735,6 +762,8 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
       case "freezeTopRow":
       case "unfreezePanes":
         return this.dispatchFreezePaneCommand(command);
+      case "setWorksheetGridlines":
+        return this.dispatchGridlinesCommand(command);
       case "mergeSelection":
       case "splitSelection":
         return this.dispatchMergeCommand(command);
@@ -1648,6 +1677,31 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
     return changed;
   }
 
+  executeGridlinesCommand(command: SpreadsheetToolbarGridlinesCommand): boolean {
+    if (this.context.getState().editingCell) return false;
+    return this.setWorksheetGridlines(command.showGridlines);
+  }
+
+  dispatchGridlinesCommand(command: unknown): boolean {
+    if (!isSpreadsheetToolbarGridlinesCommand(command)) return false;
+
+    const changed = this.executeGridlinesCommand(command);
+    if (changed) {
+      this.context.dismissClipboardOverlay();
+    }
+    return changed;
+  }
+
+  setWorksheetGridlines(showGridlines: boolean): boolean {
+    return this.context.withDocumentHistoryResult(
+      () => this.context.engine.setSheetGridlinesVisibility(
+        this.context.getState().activeSheetId,
+        showGridlines,
+      ),
+      (changed) => changed,
+    );
+  }
+
   setFreezePanes(frozenRows: number, frozenColumns: number): boolean {
     return this.context.withDocumentHistoryResult(
       () => this.context.engine.setFreezePanes(
@@ -2045,6 +2099,19 @@ function isSpreadsheetToolbarFreezePaneCommand(
     || command.kind === "freezePanesAtActiveCell"
     || command.kind === "freezeTopRow"
     || command.kind === "unfreezePanes";
+}
+
+function isSpreadsheetToolbarGridlinesCommand(
+  command: unknown,
+): command is SpreadsheetToolbarGridlinesCommand {
+  return Boolean(
+    command
+    && typeof command === "object"
+    && "kind" in command
+    && command.kind === "setWorksheetGridlines"
+    && "showGridlines" in command
+    && typeof command.showGridlines === "boolean",
+  );
 }
 
 function isDateOrderPreference(value: unknown): value is SpreadsheetToolbarSettings["dateOrderPreference"] {

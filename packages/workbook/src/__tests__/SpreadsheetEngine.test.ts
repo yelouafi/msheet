@@ -1679,6 +1679,28 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it("stores per-sheet gridline visibility and preserves it in snapshots and copies", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    expect(engine.getSheetGridlinesVisibility(sheetId)).toBe(true);
+    expect(engine.setSheetGridlinesVisibility(sheetId, false)).toBe(true);
+    expect(engine.setSheetGridlinesVisibility(sheetId, false)).toBe(false);
+    expect(engine.getSheetGridlinesVisibility(sheetId)).toBe(false);
+
+    const snapshot = engine.createDocumentSnapshot();
+    expect(snapshot.sheets[sheetId]?.showGridlines).toBe(false);
+
+    const copiedSheetId = engine.duplicateSheet(sheetId);
+    expect(copiedSheetId).not.toBeNull();
+    expect(engine.getSheetGridlinesVisibility(copiedSheetId!)).toBe(false);
+
+    expect(engine.setSheetGridlinesVisibility(sheetId, true)).toBe(true);
+    engine.replaceDocument(snapshot);
+    expect(engine.getSheetGridlinesVisibility(sheetId)).toBe(false);
+    expect(engine.getSheetGridlinesVisibility("missing-sheet")).toBeNull();
+  });
+
   it("creates isolated document snapshots and restores them through the engine", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

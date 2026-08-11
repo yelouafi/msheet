@@ -33,6 +33,7 @@ export interface SheetCanvasPaintInput {
   cells: readonly CanvasCell[];
   layout: GridLayoutMetrics;
   pixelRatio?: number;
+  showGridlines?: boolean;
   tables: readonly CanvasTableRegion[];
   viewport: SheetCanvasPaintViewport;
 }
@@ -51,6 +52,7 @@ export function paintSheetCanvas({
   cells,
   layout,
   pixelRatio = 1,
+  showGridlines = true,
   tables,
   viewport,
 }: SheetCanvasPaintInput) {
@@ -70,6 +72,7 @@ export function paintSheetCanvas({
     viewport,
     caches,
     pixelRatio,
+    showGridlines,
   );
 }
 
@@ -81,6 +84,7 @@ export function paintSheetCanvasContext(
   viewport: SheetCanvasPaintViewport,
   caches: SheetCanvasPaintCaches,
   pixelRatio: number = 1,
+  showGridlines: boolean = true,
 ) {
   paintSheetCanvasBackgroundContext(
     ctx,
@@ -88,6 +92,7 @@ export function paintSheetCanvasContext(
     cells,
     viewport,
     pixelRatio,
+    showGridlines,
   );
   paintSheetCanvasForegroundContext(
     ctx,
@@ -109,6 +114,7 @@ export function paintSheetCanvasBackgroundContext(
   cells: readonly CanvasCell[],
   viewport: SheetCanvasPaintViewport,
   pixelRatio: number = 1,
+  showGridlines: boolean = true,
 ) {
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, viewport.width, viewport.height);
@@ -120,8 +126,10 @@ export function paintSheetCanvasBackgroundContext(
     drawCellBackground(ctx, cell, scrollLeft, scrollTop);
   }
 
-  for (const cell of cells) {
-    drawCellGrid(ctx, layout, cell, scrollLeft, scrollTop, pixelRatio);
+  if (showGridlines) {
+    for (const cell of cells) {
+      drawCellGrid(ctx, layout, cell, scrollLeft, scrollTop, pixelRatio);
+    }
   }
 
   for (const cell of cells) {
@@ -136,6 +144,7 @@ export function paintSheetCanvasCellBackgroundsContext(
   cells: readonly CanvasCell[],
   viewport: SheetCanvasPaintViewport,
   pixelRatio: number = 1,
+  showGridlines: boolean = true,
 ) {
   const { scrollLeft, scrollTop } = viewport;
 
@@ -154,8 +163,10 @@ export function paintSheetCanvasCellBackgroundsContext(
     drawCellBackground(ctx, cell, scrollLeft, scrollTop);
   }
 
-  for (const cell of cells) {
-    drawCellGrid(ctx, layout, cell, scrollLeft, scrollTop, pixelRatio);
+  if (showGridlines) {
+    for (const cell of cells) {
+      drawCellGrid(ctx, layout, cell, scrollLeft, scrollTop, pixelRatio);
+    }
   }
 
   for (const cell of cells) {

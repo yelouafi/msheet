@@ -89,6 +89,7 @@ export interface GridFrameModel {
   layout: GridLayoutMetrics;
   overlayCommandGroups: readonly (readonly PlacedOverlayCanvasCommand[])[];
   renderTransaction: GridRenderTransaction;
+  showGridlines: boolean;
   tableRegions: readonly CanvasTableRegion[];
   visibleWindow: GridWindow;
 }
@@ -103,6 +104,7 @@ export interface GridFrameModelInput<TReadModel extends { bounds: RectBounds }> 
   previewBounds?: RectBounds | null;
   refHighlightModel: GridFrameReferenceHighlightModel;
   renderTransaction: GridRenderTransaction;
+  showGridlines?: boolean;
   tableModel: GridFrameTableModel;
   tableResizePreview?: TableResizePreview | null;
   visibleWindow: GridWindow;
@@ -128,6 +130,7 @@ export function createGridFrameModel<TReadModel extends { bounds: RectBounds }>(
   previewBounds = null,
   refHighlightModel,
   renderTransaction,
+  showGridlines = true,
   tableModel,
   tableResizePreview = null,
   visibleWindow,
@@ -199,6 +202,7 @@ export function createGridFrameModel<TReadModel extends { bounds: RectBounds }>(
       tableResizeHandleCommands,
     ],
     renderTransaction,
+    showGridlines,
     tableRegions,
     visibleWindow,
   };

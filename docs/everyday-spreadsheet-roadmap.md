@@ -710,6 +710,16 @@ Make multi-sheet workbooks and large worksheets manageable.
   context-menu, print, DOM, renderer, native round-trip, and Bun.WebView coverage
   pin the foundation. XLSX outline round trips remain deferred with the parser
   baseline.
+- [x] Slice 4F adds durable per-sheet worksheet gridline visibility with a
+  visible-by-default legacy fallback, copy inheritance, native validation and
+  round trips, and a workbook mutation exposed as a serializable session
+  command with one-step undo/redo. Renderer-owned canvas painting suppresses
+  only interactive cell grid strokes while retaining document borders,
+  selections, headers, and independent print-gridline settings. The app adds a
+  localized checked View-menu command and accessible toolbar toggle with
+  editing-aware availability, backed by workbook, session, renderer, DOM, and
+  Bun.WebView coverage. Formula-bar visibility, headings, Show Formulas, and
+  page-layout modes remain separately scoped slices.
 
 ### Slice 4A: Sheet ordering and command history
 
@@ -818,6 +828,23 @@ Make multi-sheet workbooks and large worksheets manageable.
 - Preserve outlines through native save/reopen and reject malformed native
   metadata. Keep XLSX outline import/export deferred until the parser baseline
   is resolved.
+
+### Slice 4F: Worksheet gridline visibility
+
+- Store durable per-sheet `showGridlines` metadata, default legacy worksheets
+  to visible gridlines, preserve it through worksheet duplication, and validate
+  it in native files.
+- Expose a serializable set-gridlines command and checked/enabled toolbar read
+  model through session document history so each change is one undoable step.
+- Thread the active sheet setting into the renderer frame and suppress only the
+  worksheet cell-grid paint pass. Keep document borders, selection overlays,
+  headers, freeze dividers, table borders, and print-gridline settings
+  independent.
+- Add localized View-menu and toolbar controls that dispatch the same semantic
+  command and are unavailable while a cell edit is active.
+- Cover workbook mutation, legacy/native persistence, worksheet duplication,
+  session undo/redo, renderer layering, app DOM behavior, and real-browser
+  canvas pixels with deterministic tests.
 
 ### Sheet organization
 

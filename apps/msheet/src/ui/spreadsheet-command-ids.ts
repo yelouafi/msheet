@@ -41,6 +41,8 @@ export function getSpreadsheetSemanticCommandId(
       return "view-freeze-first-column";
     case "unfreezePanes":
       return "view-unfreeze";
+    case "setWorksheetGridlines":
+      return "view-gridlines";
     case "setHorizontalAlign":
       return `align-${command.align}`;
     case "setVerticalAlign":

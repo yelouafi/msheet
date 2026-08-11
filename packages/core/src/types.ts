@@ -952,6 +952,8 @@ export interface Worksheet {
   name: string;
   /** Worksheet tab visibility. Legacy documents without this field are visible. */
   visibility?: WorksheetVisibility;
+  /** Interactive worksheet gridline visibility. Legacy documents show gridlines. */
+  showGridlines?: boolean;
   /** Normalized worksheet tab color. Legacy documents without this field have no color. */
   tabColor?: string;
   /** Visible grid dimensions for this worksheet. Legacy documents fall back to workbook config. */

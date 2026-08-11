@@ -119,6 +119,15 @@ function validatePersistedState(value: unknown): asserts value is PersistedState
       );
     }
     if (
+      sheetValue.showGridlines !== undefined
+      && typeof sheetValue.showGridlines !== "boolean"
+    ) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `Worksheet ${sheetId} has invalid gridline visibility metadata.`,
+      );
+    }
+    if (
       sheetValue.tabColor !== undefined
       && (
         typeof sheetValue.tabColor !== "string"

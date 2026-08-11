@@ -1255,6 +1255,45 @@ describe("SpreadsheetSession package", () => {
     });
   });
 
+  it("toggles worksheet gridlines through a serializable one-step history command", () => {
+    const sheetId = activeSheetId(session);
+    expect(engine.setWorksheetPrintSettings(sheetId, { printGridlines: true })).toBe(true);
+    let gridlines = session.toolbar.getActionsModel().gridlines;
+
+    expect(gridlines).toEqual({
+      checked: true,
+      command: { kind: "setWorksheetGridlines", showGridlines: false },
+      enabled: true,
+    });
+    expect(JSON.parse(JSON.stringify(gridlines.command))).toEqual(gridlines.command);
+    expect(session.toolbar.dispatchGridlinesCommand(gridlines.command)).toBe(true);
+    expect(engine.getState().sheets[sheetId]?.showGridlines).toBe(false);
+    expect(engine.getWorksheetPrintSettings(sheetId).printGridlines).toBe(true);
+
+    gridlines = session.toolbar.getActionsModel().gridlines;
+    expect(gridlines).toEqual({
+      checked: false,
+      command: { kind: "setWorksheetGridlines", showGridlines: true },
+      enabled: true,
+    });
+
+    session.undo();
+    expect(engine.getState().sheets[sheetId]?.showGridlines).toBe(true);
+    session.redo();
+    expect(engine.getState().sheets[sheetId]?.showGridlines).toBe(false);
+
+    expect(session.toolbar.dispatchGridlinesCommand({
+      kind: "setWorksheetGridlines",
+      showGridlines: "yes",
+    })).toBe(false);
+
+    session.editor.startEditing();
+    gridlines = session.toolbar.getActionsModel().gridlines;
+    expect(gridlines.enabled).toBe(false);
+    expect(session.toolbar.dispatchGridlinesCommand(gridlines.command)).toBe(false);
+    expect(engine.getState().sheets[sheetId]?.showGridlines).toBe(false);
+  });
+
   it("derives and dispatches toolbar clear command descriptors", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "42");

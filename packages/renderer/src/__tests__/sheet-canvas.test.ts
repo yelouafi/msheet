@@ -47,6 +47,53 @@ describe("sheet canvas renderer", () => {
     expect(first.textWidths).not.toBe(second.textWidths);
   });
 
+  it("suppresses worksheet grid strokes without suppressing table borders", () => {
+    const { canvas, ctx } = createCanvasHarness();
+    const cell: CanvasCell = {
+      backgroundColor: null,
+      backgroundPaintLayer: "under-grid",
+      bounds: {
+        topLeft: { col: 0, row: 0 },
+        bottomRight: { col: 0, row: 0 },
+      },
+      displayValue: "",
+      font: "400 12px sans-serif",
+      fontSize: 12,
+      lineHeight: 20,
+      rect: { height: 20, left: 0, top: 0, width: 100 },
+      strikethrough: false,
+      textAlign: "left",
+      textClipRect: { left: 0, width: 100 },
+      textColor: "#111",
+      underline: false,
+      verticalAlign: "middle",
+      wrapStyle: "overflow",
+    };
+
+    paintSheetCanvas({
+      caches: createSheetCanvasPaintCaches(),
+      canvas,
+      cells: [cell],
+      layout,
+      showGridlines: false,
+      tables: [{
+        active: true,
+        bounds: cell.bounds,
+        id: "table-1",
+        name: "Table1",
+        showTotals: false,
+      }],
+      viewport: { height: 40, scrollLeft: 0, scrollTop: 0, width: 200 },
+    });
+
+    expect(ctx.operations.some((operation) =>
+      operation.type === "fillRect" && operation.fillStyle === "#e5e7eb"
+    )).toBe(false);
+    expect(ctx.operations.some((operation) =>
+      operation.type === "fillRect" && operation.fillStyle === TABLE_ACTIVE_BORDER
+    )).toBe(true);
+  });
+
   it("sizes the canvas and paints cells, data bars, text, and table borders", () => {
     const { canvas, ctx } = createCanvasHarness();
     const cells: CanvasCell[] = [

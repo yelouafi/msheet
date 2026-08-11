@@ -1937,6 +1937,92 @@ test("dispatches the shared command registry from application menus and finder",
   }
 }, 20_000);
 
+test("toggles and persists worksheet gridline visibility in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  const hasBodyGridlinePixels = `(() => {
+    const canvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
+    if (!(canvas instanceof HTMLCanvasElement)) return 'missing';
+    const ctx = canvas.getContext('2d');
+    const rect = canvas.getBoundingClientRect();
+    if (!ctx || rect.width <= 0 || rect.height <= 0) return 'missing';
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const left = Math.ceil((${ROW_HEADER_WIDTH} + 2) * scaleX);
+    const top = Math.ceil((${COL_HEADER_HEIGHT} + 2) * scaleY);
+    const width = Math.max(1, canvas.width - left - Math.ceil(20 * scaleX));
+    const height = Math.max(1, canvas.height - top - Math.ceil(20 * scaleY));
+    const data = ctx.getImageData(left, top, width, height).data;
+    let count = 0;
+    for (let index = 0; index < data.length; index += 4) {
+      if (data[index] === 229 && data[index + 1] === 231 && data[index + 2] === 235) {
+        count += 1;
+      }
+    }
+    return String(count > 100);
+  })()`;
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await waitForExpression(view, hasBodyGridlinePixels, "true");
+
+    await view.click('[role="menuitem"][aria-controls="app-menu-view"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-menu-category="view"] [data-command-id="view-gridlines"]')?.getAttribute('aria-checked') ?? ''`,
+      "true",
+    );
+    await view.click('[data-menu-category="view"] [data-command-id="view-gridlines"]');
+
+    await waitForExpression(view, hasBodyGridlinePixels, "false");
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return 'false';
+        const data = JSON.parse(raw);
+        return String(data.sheets?.[data.sheetOrder?.[0]]?.showGridlines === false);
+      })()`,
+      "true",
+    );
+
+    await view.click('[role="menuitem"][aria-controls="app-menu-view"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-menu-category="view"] [data-command-id="view-gridlines"]')?.getAttribute('aria-checked') ?? ''`,
+      "false",
+    );
+    await pressKey(view, "Escape");
+
+    await view.click('[data-testid="toolbar-main"] [data-command-id="view-gridlines"]');
+    await waitForExpression(view, hasBodyGridlinePixels, "true");
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return 'false';
+        const data = JSON.parse(raw);
+        return String(data.sheets?.[data.sheetOrder?.[0]]?.showGridlines === true);
+      })()`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-gridline-visibility-failure");
+    throw new Error(
+      `Worksheet gridline visibility WebView test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 20_000);
+
 test("applies and uses a literal-list data validation rule in a real browser", async () => {
   await ensureWebviewTmpDir();
 

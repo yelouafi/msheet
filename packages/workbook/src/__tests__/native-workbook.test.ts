@@ -238,6 +238,32 @@ describe("native workbook format", () => {
     );
   });
 
+  it("defaults legacy gridline visibility and validates native worksheet metadata", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    const legacyState = engine.createPersistedState();
+    delete legacyState.sheets[sheetId]!.showGridlines;
+
+    const restoredLegacy = new SpreadsheetEngine({
+      persistence: {
+        load: () => parseNativeWorkbook(serializeNativeWorkbook(legacyState)).state,
+        save: () => {},
+      },
+    });
+    expect(restoredLegacy.getSheetGridlinesVisibility(sheetId)).toBe(true);
+    expect(restoredLegacy.createPersistedState().sheets[sheetId]?.showGridlines).toBe(true);
+
+    expect(engine.setSheetGridlinesVisibility(sheetId, false)).toBe(true);
+    const parsed = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState()));
+    expect(parsed.state.sheets[sheetId]?.showGridlines).toBe(false);
+
+    const invalidState = engine.createPersistedState();
+    (invalidState.sheets[sheetId] as { showGridlines?: unknown }).showGridlines = "no";
+    expect(() => serializeNativeWorkbook(invalidState)).toThrowError(
+      /invalid gridline visibility metadata/i,
+    );
+  });
+
   it("accepts legacy missing tab colors and rejects invalid tab color metadata", () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;

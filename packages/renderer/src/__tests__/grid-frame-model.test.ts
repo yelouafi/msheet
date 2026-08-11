@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
+import { createBorderEdgeKey } from "@msheet/core/borders";
 import type { BorderOverlayState } from "../border-overlay";
 import { buildGridLayoutMetrics } from "@msheet/grid-layout";
 import type { RectBounds } from "@msheet/core/bounds";
@@ -161,6 +162,59 @@ describe("grid frame model", () => {
     });
 
     expect(model.overlayCommandGroups[3]).toEqual([]);
+  });
+
+  it("keeps borders and selections when worksheet gridlines are hidden", () => {
+    const layout = createLayout();
+    const renderTransaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      viewport: { height: 160, scrollLeft: 0, scrollTop: 0, width: 260 },
+    });
+    const bodyPane = renderTransaction.cellPanes.find((pane) => pane.id === "body");
+    if (!bodyPane) throw new Error("Expected body pane");
+
+    const model = createGridFrameModel({
+      borderState: {
+        ...emptyBorderState,
+        borderEdges: {
+          [createBorderEdgeKey("horizontal", 1, 0)]: {
+            start: {
+              order: 0,
+              style: { color: "#ff0000", lineStyle: "solid", width: 1 },
+            },
+          },
+        },
+      },
+      cellModel: createCellModel(),
+      clipboardModel: {
+        activeSheetId: "sheet-1",
+        clipboard: null,
+        clipboardMode: null,
+        showClipboardOverlay: false,
+      },
+      fillModel: { editingCell: null, selection, spillAnchor: null },
+      headerSelection: selection,
+      layout,
+      refHighlightModel: {
+        activeSheetName: "Sheet1",
+        editingSheetName: "Sheet1",
+        formulaRefs: [],
+      },
+      renderTransaction,
+      showGridlines: false,
+      tableModel: {
+        activeCell,
+        activeSheetId: "sheet-1",
+        editingCell: null,
+        tables: [],
+      },
+      visibleWindow: bodyPane.window,
+    });
+
+    expect(model.showGridlines).toBe(false);
+    expect(model.overlayCommandGroups[2]?.length).toBeGreaterThan(0);
+    expect(model.overlayCommandGroups[3]?.length).toBeGreaterThan(0);
   });
 
   it("suppresses selection commands while an active reference highlight owns selection feedback", () => {

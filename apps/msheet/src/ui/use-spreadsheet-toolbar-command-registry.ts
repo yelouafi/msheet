@@ -138,6 +138,9 @@ export function useSpreadsheetToolbarCommandRegistry(): SpreadsheetToolbarComman
       freeze: {
         dispatchCommand: (command) => getHandled(dispatchCommand(command)),
       },
+      gridlines: {
+        dispatchCommand: (command) => getHandled(dispatchCommand(command)),
+      },
       merge: {
         dispatchCommand: (command) => getHandled(dispatchCommand(command)),
       },

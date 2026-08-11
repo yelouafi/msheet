@@ -178,6 +178,8 @@ export type {
   SpreadsheetToolbarFilterViewModel,
   SpreadsheetToolbarFreezePaneCommand,
   SpreadsheetToolbarFreezePaneViewModel,
+  SpreadsheetToolbarGridlinesCommand,
+  SpreadsheetToolbarGridlinesViewModel,
   SpreadsheetToolbarHistoryClipboardCommand,
   SpreadsheetToolbarHistoryClipboardCommandResult,
   SpreadsheetToolbarMergeCommand,

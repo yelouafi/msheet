@@ -124,6 +124,7 @@ export interface GridViewportCanvasPaintInput {
   pixelRatio?: number;
   renderTransaction: GridRenderTransaction;
   scrollbarModel?: GridRootScrollbarModel;
+  showGridlines: boolean;
   tableRegions: readonly CanvasTableRegion[];
   visibleWindow: GridWindow;
 }
@@ -192,6 +193,7 @@ interface GridViewportForegroundCacheSnapshot {
   paintCacheKey: unknown;
   pixelRatio: number;
   renderTransaction: GridRenderTransaction;
+  showGridlines: boolean;
   visibleWindow: GridWindow;
 }
 
@@ -202,6 +204,7 @@ interface GridViewportForegroundCanvasPaintInput {
   paintCaches: SheetCanvasPaintCaches;
   pixelRatio: number;
   renderTransaction: GridRenderTransaction;
+  showGridlines: boolean;
 }
 
 const GRID_VIEWPORT_CANVAS_ROOT_CLASS_NAME = "sticky left-0 top-0 z-[1] h-0 w-0";
@@ -329,6 +332,7 @@ export function createGridViewportCanvasSurfaceController({
               previousCellPanes: foregroundCacheSnapshot!.cellPanes,
               previousTransaction: foregroundCacheSnapshot!.renderTransaction,
               renderTransaction: model.frameModel.renderTransaction,
+              showGridlines: model.frameModel.showGridlines,
             });
           } else {
             paintGridViewportForegroundCanvas({
@@ -338,6 +342,7 @@ export function createGridViewportCanvasSurfaceController({
               paintCaches,
               pixelRatio,
               renderTransaction: model.frameModel.renderTransaction,
+              showGridlines: model.frameModel.showGridlines,
             });
           }
           foregroundCacheSnapshot = createGridViewportForegroundCacheSnapshot(
@@ -394,6 +399,7 @@ export function createGridViewportCanvasSurfaceController({
             previousCellPanes: foregroundCacheSnapshot!.cellPanes,
             previousTransaction: foregroundCacheSnapshot!.renderTransaction,
             renderTransaction: model.frameModel.renderTransaction,
+            showGridlines: model.frameModel.showGridlines,
           });
           const previousCanvas = foregroundCanvas;
           foregroundCanvas = foregroundStagingCanvas;
@@ -406,6 +412,7 @@ export function createGridViewportCanvasSurfaceController({
             paintCaches,
             pixelRatio,
             renderTransaction: model.frameModel.renderTransaction,
+            showGridlines: model.frameModel.showGridlines,
           });
         }
         foregroundCacheSnapshot = createGridViewportForegroundCacheSnapshot(
@@ -461,6 +468,7 @@ function createGridViewportForegroundCacheSnapshot(
     paintCacheKey,
     pixelRatio,
     renderTransaction: model.frameModel.renderTransaction,
+    showGridlines: model.frameModel.showGridlines,
     visibleWindow: model.frameModel.visibleWindow,
   };
 }
@@ -526,7 +534,8 @@ function isGridViewportForegroundCacheContentCompatible(
     && Object.is(snapshot.foregroundCacheKey, model.foregroundCacheKey)
     && snapshot.layout === model.frameModel.layout
     && Object.is(snapshot.paintCacheKey, paintCacheKey)
-    && snapshot.pixelRatio === pixelRatio,
+    && snapshot.pixelRatio === pixelRatio
+    && snapshot.showGridlines === model.frameModel.showGridlines
   );
 }
 
@@ -620,6 +629,7 @@ function paintGridViewportForegroundCanvas({
   paintCaches,
   pixelRatio,
   renderTransaction,
+  showGridlines,
 }: GridViewportForegroundCanvasPaintInput): void {
   const ctx = prepareGridCanvasContext({
     canvas,
@@ -642,6 +652,7 @@ function paintGridViewportForegroundCanvas({
           width: pane.viewportRect.width,
         },
         pixelRatio,
+        showGridlines,
       );
       paintSheetCanvasForegroundContext(
         ctx,
@@ -669,6 +680,7 @@ function paintGridViewportForegroundCanvasIncremental({
   previousCellPanes,
   previousTransaction,
   renderTransaction,
+  showGridlines,
 }: GridViewportForegroundCanvasPaintInput & {
   previousCanvas: GridCanvasSurface;
   previousCellPanes: readonly GridViewportCellPanePaintModel[];
@@ -694,6 +706,7 @@ function paintGridViewportForegroundCanvasIncremental({
       paintCaches,
       pixelRatio,
       renderTransaction,
+      showGridlines,
     });
     return;
   }
@@ -774,6 +787,7 @@ function paintGridViewportForegroundCanvasIncremental({
         width: pane.viewportRect.width,
       },
       pixelRatio,
+      showGridlines,
     );
     paintSheetCanvasForegroundContext(
       ctx,
@@ -897,6 +911,7 @@ export function paintGridViewportCanvas({
   pixelRatio = 1,
   renderTransaction,
   scrollbarModel,
+  showGridlines,
   tableRegions,
   visibleWindow,
 }: GridViewportCanvasPaintInput) {
@@ -919,6 +934,7 @@ export function paintGridViewportCanvas({
     pixelRatio,
     renderTransaction,
     scrollbarModel,
+    showGridlines,
     tableRegions,
     visibleWindow,
   });
@@ -935,6 +951,7 @@ export function paintGridViewportCanvasContext({
   pixelRatio = 1,
   renderTransaction,
   scrollbarModel,
+  showGridlines,
   tableRegions,
   visibleWindow,
 }: GridViewportCanvasContextPaintInput) {
@@ -961,6 +978,7 @@ export function paintGridViewportCanvasContext({
             width: pane.viewportRect.width,
           },
           pixelRatio,
+          showGridlines,
         );
       });
     }

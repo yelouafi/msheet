@@ -1,6 +1,7 @@
 import {
   ChartIcon,
   GearIcon,
+  GridlinesIcon,
   PivotTableIcon,
   SearchIcon,
 } from "./icons";
@@ -15,12 +16,14 @@ import {
   ToolButton,
 } from "./toolbar-primitives";
 import { useUiStrings } from "./ui-i18n";
+import { getSpreadsheetSemanticCommandId } from "./spreadsheet-command-ids";
 import type { SpreadsheetCommandRegistryItem } from "./use-spreadsheet-command-registry";
 import type {
   ToolbarActionsModel,
   ToolbarClearModel,
   ToolbarFilterModel,
   ToolbarFreezePaneModel,
+  ToolbarGridlinesModel,
   ToolbarMergeModel,
   ToolbarTableModel,
 } from "./use-toolbar-actions-model";
@@ -66,6 +69,10 @@ export function ToolbarActionsSection({
     ...viewModel.freeze,
     ...actions.freeze,
   };
+  const gridlines: ToolbarGridlinesModel = {
+    ...viewModel.gridlines,
+    ...actions.gridlines,
+  };
   const merge: ToolbarMergeModel = {
     ...viewModel.merge,
     ...actions.merge,
@@ -88,6 +95,16 @@ export function ToolbarActionsSection({
         onCreateTable={onCreateTable}
         table={table}
       />
+      <ToolButton
+        active={gridlines.checked}
+        commandId={getSpreadsheetSemanticCommandId(gridlines.command)}
+        disabled={!gridlines.enabled}
+        pressed={gridlines.checked}
+        title={t("toolbar.gridlines")}
+        onClick={() => gridlines.dispatchCommand(gridlines.command)}
+      >
+        <GridlinesIcon />
+      </ToolButton>
       <FreezePanePicker freeze={freeze} />
       <Separator />
 
