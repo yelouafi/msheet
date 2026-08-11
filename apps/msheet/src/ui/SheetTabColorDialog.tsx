@@ -1,4 +1,8 @@
-import { useRef, useState } from "react";
+import {
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import type { SpreadsheetSheetTabColorReadModel } from "./spreadsheet-ui-session";
 import { COLOR_PRESETS } from "./color-picker-primitives";
 import { useGridFocusReturn } from "./use-grid-focus-return";
@@ -12,6 +16,10 @@ interface SheetTabColorDialogProps {
 }
 
 const DEFAULT_CUSTOM_COLOR = "#107c41";
+const TAB_COLOR_RADIO_OPTIONS: readonly (string | undefined)[] = [
+  undefined,
+  ...COLOR_PRESETS,
+];
 
 export function SheetTabColorDialog({
   model,
@@ -22,6 +30,7 @@ export function SheetTabColorDialog({
   const returnFocusToGrid = useGridFocusReturn();
   const dialogRef = useRef<HTMLFormElement>(null);
   const initialFocusRef = useRef<HTMLElement>(null);
+  const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [selectedColor, setSelectedColor] = useState<string | undefined>(model.color);
   const [customColor, setCustomColor] = useState(model.color ?? DEFAULT_CUSTOM_COLOR);
   const [failed, setFailed] = useState(false);
@@ -37,6 +46,36 @@ export function SheetTabColorDialog({
   const captureInitialFocus = (node: HTMLElement | null, color?: string) => {
     if (node && selectedColor === color) initialFocusRef.current = node;
   };
+  const selectRadioAt = (index: number) => {
+    const option = TAB_COLOR_RADIO_OPTIONS[index];
+    setSelectedColor(option);
+    setFailed(false);
+    radioRefs.current[index]?.focus();
+  };
+  const handleRadioKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextIndex = (index + 1) % TAB_COLOR_RADIO_OPTIONS.length;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextIndex = (
+        index - 1 + TAB_COLOR_RADIO_OPTIONS.length
+      ) % TAB_COLOR_RADIO_OPTIONS.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = TAB_COLOR_RADIO_OPTIONS.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    selectRadioAt(nextIndex);
+  };
+  const selectedPresetIndex = selectedColor
+    ? COLOR_PRESETS.indexOf(selectedColor)
+    : -1;
+  const noColorTabStop = selectedColor === undefined || selectedPresetIndex < 0;
 
   return (
     <div
@@ -73,11 +112,15 @@ export function SheetTabColorDialog({
           className="mt-4"
         >
           <button
-            ref={(node) => captureInitialFocus(node, undefined)}
+            ref={(node) => {
+              radioRefs.current[0] = node;
+              captureInitialFocus(node, undefined);
+            }}
             type="button"
             role="radio"
             aria-checked={selectedColor === undefined}
             aria-label={t("sheet.tabColorNone")}
+            tabIndex={noColorTabStop ? 0 : -1}
             data-testid="sheet-tab-color-none"
             className={`flex h-9 w-full items-center gap-2 rounded-lg border bg-white px-3 text-left text-[12px] font-medium text-gray-700 outline-none focus-visible:ring-2 focus-visible:ring-green-700/40 ${
               selectedColor === undefined
@@ -88,6 +131,7 @@ export function SheetTabColorDialog({
               setSelectedColor(undefined);
               setFailed(false);
             }}
+            onKeyDown={(event) => handleRadioKeyDown(event, 0)}
           >
             <span className="relative h-5 w-5 rounded border border-gray-300 bg-white" aria-hidden>
               <span className="absolute left-1/2 top-1/2 h-px w-5 -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-red-500" />
@@ -95,14 +139,18 @@ export function SheetTabColorDialog({
             {t("sheet.tabColorNone")}
           </button>
           <div className="mt-3 grid grid-cols-9 gap-2">
-            {COLOR_PRESETS.map((color) => (
+            {COLOR_PRESETS.map((color, index) => (
               <button
                 key={color}
-                ref={(node) => captureInitialFocus(node, color)}
+                ref={(node) => {
+                  radioRefs.current[index + 1] = node;
+                  captureInitialFocus(node, color);
+                }}
                 type="button"
                 role="radio"
                 aria-checked={selectedColor === color}
                 aria-label={t("sheet.tabColorSwatch", { color })}
+                tabIndex={selectedColor === color ? 0 : -1}
                 data-color={color}
                 data-testid="sheet-tab-color-swatch"
                 className={`h-8 w-8 rounded-md border outline-none focus-visible:ring-2 focus-visible:ring-green-700/40 ${
@@ -115,6 +163,7 @@ export function SheetTabColorDialog({
                   setSelectedColor(color);
                   setFailed(false);
                 }}
+                onKeyDown={(event) => handleRadioKeyDown(event, index + 1)}
               />
             ))}
           </div>

@@ -2407,10 +2407,36 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => expect(document.activeElement).toBe(noColor));
     expect(noColor.getAttribute("aria-checked")).toBe("true");
     expect(within(dialog).getByTestId("sheet-tab-color-custom")).toBeTruthy();
-    const swatch = within(dialog).getAllByTestId("sheet-tab-color-swatch")[7]!;
-    const color = swatch.getAttribute("data-color")!;
-    await user.click(swatch);
-    expect(swatch.getAttribute("aria-checked")).toBe("true");
+    const radios = within(dialog).getAllByRole("radio");
+    expect(radios.filter((radio) => (radio as HTMLElement).tabIndex === 0))
+      .toEqual([noColor]);
+
+    await user.keyboard("{ArrowRight}");
+    const firstSwatch = within(dialog).getAllByTestId("sheet-tab-color-swatch")[0]!;
+    expect(firstSwatch.getAttribute("data-color")).toBe("#ffffff");
+    expect(document.activeElement).toBe(firstSwatch);
+    expect(firstSwatch.getAttribute("aria-checked")).toBe("true");
+    expect(radios.filter((radio) => (radio as HTMLElement).tabIndex === 0))
+      .toEqual([firstSwatch]);
+
+    await user.keyboard("{End}");
+    const swatches = within(dialog).getAllByTestId("sheet-tab-color-swatch");
+    const lastSwatch = swatches[swatches.length - 1]!;
+    expect(document.activeElement).toBe(lastSwatch);
+    expect(lastSwatch.getAttribute("aria-checked")).toBe("true");
+    await user.keyboard("{Home}");
+    expect(document.activeElement).toBe(noColor);
+    await user.keyboard("{ArrowLeft}");
+    expect(document.activeElement).toBe(lastSwatch);
+    await user.keyboard("{Home}{ArrowRight}");
+    expect(document.activeElement).toBe(firstSwatch);
+
+    await user.tab();
+    expect(document.activeElement).toBe(within(dialog).getByTestId("sheet-tab-color-custom"));
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(firstSwatch);
+
+    const color = "#ffffff";
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
 
     await waitFor(() => {
@@ -2418,16 +2444,25 @@ describe("Spreadsheet DOM interactions", () => {
     });
     tab = within(container).getByRole("tab", { name: /Sheet1/ });
     const indicator = within(tab).getByTestId("sheet-tab-color-indicator");
-    expect((indicator as HTMLElement).style.backgroundColor).not.toBe("");
+    expect(indicator.getAttribute("data-color")).toBe("#ffffff");
+    expect((indicator as HTMLElement).style.boxShadow).toContain("inset");
     expect(await within(document.body).findByText("Changed the tab color for Sheet1"))
       .toBeTruthy();
+
+    await user.click(within(container).getByRole("button", { name: "All sheets" }));
+    const allSheetsMenu = within(document.body).getByRole("menu", { name: "All sheets" });
+    const whiteMarker = within(allSheetsMenu).getByTestId("all-sheets-tab-color-marker");
+    expect(whiteMarker.getAttribute("data-color")).toBe("#ffffff");
+    expect(whiteMarker.className).toContain("border-gray-500");
+    await user.keyboard("{Escape}");
 
     act(() => undo());
     expect(getSpreadsheetRuntime().engine.getSheetTabColor(sheetId)).toBeUndefined();
     expect(within(tab).queryByTestId("sheet-tab-color-indicator")).toBeNull();
     act(() => redo());
     tab = within(container).getByRole("tab", { name: /Sheet1/ });
-    expect(within(tab).getByTestId("sheet-tab-color-indicator")).toBeTruthy();
+    expect(within(tab).getByTestId("sheet-tab-color-indicator").getAttribute("data-color"))
+      .toBe("#ffffff");
 
     fireEvent.contextMenu(tab, { clientX: 120, clientY: 300 });
     menu = within(document.body).getByRole("menu", { name: "Sheet actions" });

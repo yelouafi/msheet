@@ -3274,7 +3274,12 @@ test("sets and preserves worksheet tab colors in a real browser", async () => {
       `String(document.activeElement?.getAttribute('data-testid') === 'sheet-tab-color-none')`,
       "true",
     );
-    await view.click('[data-testid="sheet-tab-color-swatch"][data-color="#34a853"]');
+    await pressKey(view, "ArrowRight");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-color') ?? ''`,
+      "#ffffff",
+    );
     await view.click('[data-testid="sheet-tab-color-submit"]');
     await waitForExpression(
       view,
@@ -3285,11 +3290,16 @@ test("sets and preserves worksheet tab colors in a real browser", async () => {
         const sheetId = engine.getState().sheetOrder[0];
         return engine.createPersistedState().sheets[sheetId]?.tabColor ?? '';
       })()`,
-      "#34a853",
+      "#ffffff",
     );
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[data-testid="sheet-tab-color-indicator"]'))`,
+      `(() => {
+        const indicator = document.querySelector('[data-testid="sheet-tab-color-indicator"]');
+        return String(indicator instanceof HTMLElement
+          && indicator.getAttribute('data-color') === '#ffffff'
+          && getComputedStyle(indicator).boxShadow !== 'none');
+      })()`,
       "true",
     );
 
@@ -3298,6 +3308,22 @@ test("sets and preserves worksheet tab colors in a real browser", async () => {
       view,
       `document.querySelector('[data-testid="sheet-tab"]')?.getAttribute('aria-selected') ?? ''`,
       "false",
+    );
+    await clickButtonByLabel(view, "All sheets");
+    await waitForExpression(
+      view,
+      `(() => {
+        const markers = Array.from(document.querySelectorAll(
+          '[data-testid="all-sheets-tab-color-marker"]',
+        ));
+        if (markers.length !== 2) return 'false';
+        const white = getComputedStyle(markers[0]);
+        const none = getComputedStyle(markers[1]);
+        return String(markers[0]?.getAttribute('data-color') === '#ffffff'
+          && markers[1]?.getAttribute('data-color') === ''
+          && white.borderTopColor !== none.borderTopColor);
+      })()`,
+      "true",
     );
     await openSheetMenu("Sheet1");
     await view.click('[data-testid="duplicate-sheet-menu-item"]');
@@ -3311,7 +3337,7 @@ test("sets and preserves worksheet tab colors in a real browser", async () => {
           .map((sheetId) => engine.getSheetTabColor(sheetId) ?? '')
           .join('|');
       })()`,
-      "#34a853|#34a853|",
+      "#ffffff|#ffffff|",
     );
     await waitForExpression(
       view,

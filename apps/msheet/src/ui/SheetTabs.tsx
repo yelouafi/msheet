@@ -433,7 +433,15 @@ export function SheetTabs() {
                   <span className="w-3 text-green-700" aria-hidden>{sheet.id === activeSheetId ? "✓" : ""}</span>
                   <span
                     aria-hidden
-                    className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/10"
+                    data-testid="all-sheets-tab-color-marker"
+                    data-color={sheet.color ?? ""}
+                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                      sheet.color === "#ffffff"
+                        ? "border border-gray-500 shadow-sm"
+                        : sheet.color
+                          ? "border border-black/20"
+                          : "border border-transparent"
+                    }`}
                     style={{ backgroundColor: sheet.color ?? "transparent" }}
                   />
                   <span className="max-w-[220px] truncate">{sheet.name}</span>
@@ -520,8 +528,14 @@ export function SheetTabs() {
                       <span
                         aria-hidden
                         data-testid="sheet-tab-color-indicator"
+                        data-color={color}
                         className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px]"
-                        style={{ backgroundColor: color }}
+                        style={{
+                          backgroundColor: color,
+                          boxShadow: color === "#ffffff"
+                            ? "inset 0 0 0 1px #6b7280"
+                            : undefined,
+                        }}
                       />
                     ) : null}
                   </button>
