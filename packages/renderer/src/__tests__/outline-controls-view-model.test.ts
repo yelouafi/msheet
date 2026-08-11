@@ -17,6 +17,40 @@ function chromeFor(
 }
 
 describe("outline controls view model", () => {
+  it("omits outline gutters and controls when worksheet headings are hidden", () => {
+    const rowGroups = [{ id: "rows", start: 1, end: 3, collapsed: false }];
+    const columnGroups = [{ id: "columns", start: 1, end: 2, collapsed: false }];
+    const layout = buildGridLayoutMetrics({
+      rows: 10,
+      cols: 8,
+      defaultRowHeight: 20,
+      defaultColumnWidth: 80,
+    });
+    const renderTransaction = buildGridRenderTransaction({
+      chrome: { columnHeaderHeight: 0, rowHeaderWidth: 0 },
+      layout,
+      viewport: {
+        width: 500,
+        height: 300,
+        scrollLeft: 0,
+        scrollTop: 0,
+      },
+    });
+    const model = createGridOutlineControlsViewModel({
+      layout,
+      renderTransaction,
+      source: { rowGroups, columnGroups },
+    });
+
+    expect(model).toEqual({
+      brackets: [],
+      controls: [],
+      id: "outline-controls",
+      kind: "outline-controls",
+      levelControls: [],
+    });
+  });
+
   it("places row and column controls in dedicated renderer-owned tracks", () => {
     const rowGroups = [{ id: "rows", start: 1, end: 3, collapsed: false }];
     const columnGroups = [{ id: "columns", start: 1, end: 2, collapsed: true }];

@@ -16,7 +16,11 @@ import type {
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
 
-export function useGridController(zoom: number = 1, viewportRevision: number = 0) {
+export function useGridController(
+  zoom: number = 1,
+  viewportRevision: number = 0,
+  showHeadings: boolean = true,
+) {
   const runtimeId = useSpreadsheetStore((state) => state.runtimeId);
   const gridRendererRuntime = useMemo(
     () => getGridRendererRuntimeBinding(),
@@ -49,7 +53,8 @@ export function useGridController(zoom: number = 1, viewportRevision: number = 0
         GridContextMenuKind,
         GridContextMenuModel
       >({
-        paintCacheKey: `${fontVersion}:${zoom}`,
+        paintCacheKey: `${fontVersion}:${zoom}:${showHeadings ? "headings" : "no-headings"}`,
+        showHeadings,
         zoom,
       });
     },
@@ -57,6 +62,7 @@ export function useGridController(zoom: number = 1, viewportRevision: number = 0
       fontVersion,
       gridRendererRuntime,
       gridRuntime,
+      showHeadings,
       zoom,
     ],
   );

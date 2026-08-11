@@ -154,6 +154,32 @@ describe("grid header hit testing", () => {
     });
   });
 
+  it("does not hit worksheet headers when their chrome is hidden", () => {
+    const layout = createLayout();
+    const renderTransaction = buildGridRenderTransaction({
+      chrome: {
+        columnHeaderHeight: 0,
+        rowHeaderWidth: 0,
+      },
+      freeze: { frozenColumns: 1, frozenRows: 1 },
+      layout,
+      viewport: {
+        height: 240,
+        scrollLeft: DEFAULT_COL_WIDTH,
+        scrollTop: DEFAULT_ROW_HEIGHT,
+        width: 420,
+      },
+    });
+
+    expect(renderTransaction.columnHeaderPanes).toHaveLength(0);
+    expect(renderTransaction.rowHeaderPanes).toHaveLength(0);
+    expect(hitTestGridHeader({
+      layout,
+      point: { x: 4, y: 4 },
+      renderTransaction,
+    })).toBeNull();
+  });
+
   it("resolves header drag axes independently from the opposite pointer coordinate", () => {
     const layout = createLayout();
     const renderTransaction = createTransaction({

@@ -71,6 +71,7 @@ import { buildDateSerial, buildDateSerialFromDate } from "@msheet/core/temporal"
 import { unwrapCellValue } from "../../test-utils/cell-values";
 import { setDisplayLanguage } from "../../store/display-language-model";
 import { getShowFormulaBar } from "../formula-bar-visibility-model";
+import { getShowHeadings } from "../worksheet-headings-visibility-model";
 import {
   CELL_EDITOR_BORDER_WIDTH,
   CELL_FONT_FAMILY,
@@ -1062,6 +1063,35 @@ function getCellClientPoint(row: number, col: number) {
 function clickCell(container: HTMLElement, row: number, col: number) {
   const surface = getGridCanvas(container);
   const { clientX, clientY } = getCellClientPoint(row, col);
+  fireEvent.pointerDown(surface, {
+    clientX,
+    clientY,
+    button: 0,
+    buttons: 1,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse",
+  });
+  fireEvent.pointerUp(surface, {
+    clientX,
+    clientY,
+    button: 0,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse",
+  });
+}
+
+function clickCellWithChrome(
+  container: HTMLElement,
+  row: number,
+  col: number,
+  rowHeaderWidth: number,
+  columnHeaderHeight: number,
+) {
+  const surface = getGridCanvas(container);
+  const clientX = rowHeaderWidth + (col * DEFAULT_COL_WIDTH) + 10;
+  const clientY = columnHeaderHeight + (row * DEFAULT_ROW_HEIGHT) + 6;
   fireEvent.pointerDown(surface, {
     clientX,
     clientY,
@@ -2261,6 +2291,81 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(localizedMenubar).getByRole(
       "menuitemcheckbox",
       { name: "Barre de formule" },
+    ).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("toggles worksheet headings from View and updates canvas hit testing", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
+    const grid = within(container).getByTestId("grid-root");
+    const runtime = getSpreadsheetRuntime();
+    const sheetId = runtime.session.getState().activeSheetId;
+
+    act(() => {
+      setCellInput(0, 0, "heading-preserved");
+      setActiveCell({ row: 0, col: 0 });
+    });
+    await waitFor(() => expect(getCellData(sheetId, 0, 0)?.input).toBe("heading-preserved"));
+    expect(getCurrentCanvasTextOperations(getColumnHeaderCanvas(container)).length).toBeGreaterThan(0);
+
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    let headingsToggle = within(menubar).getByRole(
+      "menuitemcheckbox",
+      { name: "Headings" },
+    ) as HTMLButtonElement;
+    expect(headingsToggle.getAttribute("aria-checked")).toBe("true");
+
+    const selectionBefore = runtime.session.getState().selection;
+    const undoDepthBefore = runtime.session.getState().undoStack.length;
+    await user.click(headingsToggle);
+    await waitFor(() => expect(getShowHeadings()).toBe(false));
+    await waitFor(() => expect(getCurrentCanvasTextOperations(getColumnHeaderCanvas(container))).toHaveLength(0));
+    await waitFor(() => expect(document.activeElement).toBe(grid));
+    expect(runtime.session.getState().selection).toEqual(selectionBefore);
+    expect(runtime.session.getState().undoStack).toHaveLength(undoDepthBefore);
+    expect(getCellData(sheetId, 0, 0)?.input).toBe("heading-preserved");
+    expect(JSON.parse(localStorage.getItem("msheet-ui-settings") ?? "null"))
+      .toMatchObject({ showHeadings: false });
+    expect(localStorage.getItem("msheet-data")).toBeNull();
+
+    clickCellWithChrome(container, 0, 0, 0, 0);
+    await waitFor(() => expect(runtime.session.getState().selection.ranges).toEqual([{
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 0 },
+    }]));
+
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    headingsToggle = within(menubar).getByRole(
+      "menuitemcheckbox",
+      { name: "Headings" },
+    ) as HTMLButtonElement;
+    expect(headingsToggle.getAttribute("aria-checked")).toBe("false");
+    await user.click(headingsToggle);
+    await waitFor(() => expect(getShowHeadings()).toBe(true));
+    await waitFor(() => expect(getCurrentCanvasTextOperations(getColumnHeaderCanvas(container)).length).toBeGreaterThan(0));
+
+    act(() => runtime.session.editor.startEditing("heading-preserved"));
+    await waitFor(() => expect(runtime.session.getState().editingCell).not.toBeNull());
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    expect((within(menubar).getByRole(
+      "menuitemcheckbox",
+      { name: "Headings" },
+    ) as HTMLButtonElement).disabled).toBe(true);
+    await user.keyboard("{Escape}");
+    act(() => runtime.session.editor.cancelEdit());
+
+    act(() => setDisplayLanguage("fr"));
+    await waitFor(() => expect(within(container).getByRole("menubar", {
+      name: "Menus de l’application",
+    })).toBeTruthy());
+    const localizedMenubar = within(container).getByRole("menubar", {
+      name: "Menus de l’application",
+    });
+    await user.click(within(localizedMenubar).getByRole("menuitem", { name: "Affichage" }));
+    expect(within(localizedMenubar).getByRole(
+      "menuitemcheckbox",
+      { name: "En-têtes" },
     ).getAttribute("aria-checked")).toBe("true");
   });
 

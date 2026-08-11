@@ -139,6 +139,20 @@ export function createGridOutlineControlsViewModel({
   renderTransaction: GridRenderTransaction;
   source?: GridOutlineControlsSource;
 }): GridOutlineControlsViewModel {
+  const chrome = renderTransaction.chrome;
+  if (
+    chrome
+    && chrome.columnHeaderHeight <= 0
+    && chrome.rowHeaderWidth <= 0
+  ) {
+    return {
+      brackets: [],
+      controls: [],
+      id: "outline-controls",
+      kind: "outline-controls",
+      levelControls: [],
+    };
+  }
   const row = createAxisOutlineViewModels(
     "row",
     source?.rowGroups ?? [],

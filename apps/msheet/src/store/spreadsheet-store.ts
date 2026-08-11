@@ -22,17 +22,24 @@ import {
   resetShowFormulaBar,
   subscribeShowFormulaBar,
 } from "../ui/formula-bar-visibility-model";
+import {
+  getShowHeadings,
+  resetShowHeadings,
+  subscribeShowHeadings,
+} from "../ui/worksheet-headings-visibility-model";
 import { reloadWorkbookIdentity } from "../workbook-identity";
 
 let syncStoreState: ((partial: Partial<SpreadsheetStore>) => void) | null = null;
 let detachStoreDisplayLanguageListener = () => {};
 let detachStoreShowFormulaBarListener = () => {};
+let detachStoreShowHeadingsListener = () => {};
 
 function composeStoreState(): SpreadsheetStoreSnapshot {
   return {
     runtimeId: getSpreadsheetRuntime().id,
     displayLanguage: getDisplayLanguage(),
     showFormulaBar: getShowFormulaBar(),
+    showHeadings: getShowHeadings(),
   };
 }
 
@@ -44,6 +51,10 @@ function attachStoreDisplayLanguageListener(set: (partial: Partial<SpreadsheetSt
   detachStoreShowFormulaBarListener();
   detachStoreShowFormulaBarListener = subscribeShowFormulaBar((showFormulaBar) => {
     set({ showFormulaBar });
+  });
+  detachStoreShowHeadingsListener();
+  detachStoreShowHeadingsListener = subscribeShowHeadings((showHeadings) => {
+    set({ showHeadings });
   });
 }
 
@@ -58,6 +69,7 @@ export function resetSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = 
   reloadWorkbookIdentity();
   resetDisplayLanguage(options.displayLanguage);
   resetShowFormulaBar(options.showFormulaBar);
+  resetShowHeadings(options.showHeadings);
   resetSpreadsheetRuntime({
     persistence: options.persistence ?? null,
     rows: options.rows,
@@ -78,6 +90,7 @@ export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntim
   reloadWorkbookIdentity();
   resetDisplayLanguage(options.displayLanguage);
   resetShowFormulaBar(options.showFormulaBar);
+  resetShowHeadings(options.showHeadings);
   await initializeSpreadsheetRuntime({
     persistence: options.persistence,
     rows: options.rows,

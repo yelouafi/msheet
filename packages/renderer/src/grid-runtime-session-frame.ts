@@ -55,6 +55,7 @@ export interface GridRuntimeSessionFrameInput {
   overscan?: LayoutOverscan;
   paintCacheKey?: unknown;
   rows?: number;
+  showHeadings?: boolean;
   zoom?: number;
 }
 
@@ -179,11 +180,20 @@ export function createGridRuntimeSessionRendererInput<
   const activeSheet = binding.session.grid.getDocumentState().sheets[
     sessionState.activeSheetId
   ];
-  const chrome = resolveGridOutlineChrome(
+  const resolvedChrome = resolveGridOutlineChrome(
     baseChrome,
     activeSheet?.rowGroups ?? [],
     activeSheet?.columnGroups ?? [],
   );
+  const chrome = frameInput.showHeadings === false
+    ? {
+      ...resolvedChrome,
+      columnHeaderHeight: 0,
+      columnOutlineGutterHeight: 0,
+      rowHeaderWidth: 0,
+      rowOutlineGutterWidth: 0,
+    }
+    : resolvedChrome;
   const windowState = syncWindowState(
     createGridRendererWindowStateInputFromSession(binding.session, {
       chrome,

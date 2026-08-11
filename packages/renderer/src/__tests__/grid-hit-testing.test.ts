@@ -83,6 +83,40 @@ describe("grid hit testing", () => {
     })).toEqual({ col: 5, row: 6 });
   });
 
+  it("starts cell hit testing at the viewport origin when headings are hidden", () => {
+    const layout = createLayout();
+    const renderTransaction = buildGridRenderTransaction({
+      chrome: { columnHeaderHeight: 0, rowHeaderWidth: 0 },
+      freeze: { frozenColumns: 1, frozenRows: 1 },
+      layout,
+      viewport: {
+        height: 240,
+        scrollLeft: DEFAULT_COL_WIDTH * 2,
+        scrollTop: DEFAULT_ROW_HEIGHT * 3,
+        width: 420,
+      },
+    });
+
+    expect(renderTransaction.sheetSurfaceRect).toMatchObject({ left: 0, top: 0 });
+    expect(getGridCellAtPoint({
+      layout,
+      point: { x: 10, y: 10 },
+      renderTransaction,
+    })).toEqual({ col: 0, row: 0 });
+    expect(getGridCellAtPoint({
+      layout,
+      point: {
+        x: DEFAULT_COL_WIDTH + 10,
+        y: DEFAULT_ROW_HEIGHT + 10,
+      },
+      renderTransaction,
+      viewport: {
+        scrollLeft: DEFAULT_COL_WIDTH * 4,
+        scrollTop: DEFAULT_ROW_HEIGHT * 5,
+      },
+    })).toEqual({ col: 5, row: 6 });
+  });
+
   it("projects overlay placements back into the viewport for hit testing", () => {
     const renderTransaction = buildGridRenderTransaction({
       chrome,

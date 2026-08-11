@@ -170,6 +170,39 @@ describe("grid render transactions", () => {
     });
   });
 
+  it("uses the full viewport for the sheet surface when headings are hidden", () => {
+    const transaction = buildGridRenderTransaction({
+      chrome: { columnHeaderHeight: 0, rowHeaderWidth: 0 },
+      freeze: { frozenColumns: 1, frozenRows: 2 },
+      layout: createLayout(),
+      viewport: {
+        scrollLeft: 4 * DEFAULT_COL_WIDTH,
+        scrollTop: 5 * DEFAULT_ROW_HEIGHT,
+        width: 400,
+        height: 200,
+      },
+    });
+
+    expect(transaction.cornerHeaderRect).toEqual({
+      left: 0,
+      top: 0,
+      width: 0,
+      height: 0,
+    });
+    expect(transaction.sheetSurfaceRect).toEqual({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 200,
+    });
+    expect(transaction.cellPanes.map((pane) => pane.viewportRect)).toContainEqual({
+      left: 0,
+      top: 0,
+      width: DEFAULT_COL_WIDTH,
+      height: 2 * DEFAULT_ROW_HEIGHT,
+    });
+  });
+
   it("resolves overlay geometry through the owning frozen pane", () => {
     const transaction = buildGridRenderTransaction({
       chrome,

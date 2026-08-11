@@ -30,6 +30,8 @@ import {
 } from "../store/spreadsheet-session-runtime-binding";
 import { setShowFormulaBar } from "./formula-bar-visibility-model";
 import { useFormulaBarVisibility } from "./use-formula-bar-visibility";
+import { setShowHeadings } from "./worksheet-headings-visibility-model";
+import { useWorksheetHeadingsVisibility } from "./use-worksheet-headings-visibility";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useFocusedExternalModel } from "./use-focused-external-model";
 
@@ -171,6 +173,7 @@ export function useSpreadsheetCommandRegistry({
 }: UseSpreadsheetCommandRegistryOptions): SpreadsheetCommandRegistry {
   const { t } = useUiStrings();
   const showFormulaBar = useFormulaBarVisibility();
+  const showHeadings = useWorksheetHeadingsVisibility();
   const returnFocusToGrid = useGridFocusReturn();
   const toolbar = useSpreadsheetToolbarCommandRegistry();
   const gridContextMenu = getSpreadsheetSessionRuntimeBinding().session.gridContextMenu.getModel("cell");
@@ -668,6 +671,20 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "view",
         categoryLabel: categoryLabels.view,
+        checked: showHeadings,
+        enabled: !toolbarActions.viewModel.isEditing,
+        id: "view-headings",
+        keywords: "show hide worksheet headings row column headers",
+        label: t("view.headings"),
+        menuGroup: 2,
+        run: () => {
+          setShowHeadings(!showHeadings);
+          returnFocusToGrid();
+        },
+      },
+      {
+        category: "view",
+        categoryLabel: categoryLabels.view,
         checked: gridlines.checked,
         descriptor: gridlines.command,
         enabled: gridlines.enabled,
@@ -885,6 +902,7 @@ export function useSpreadsheetCommandRegistry({
     repeatTitles,
     returnFocusToGrid,
     showFormulaBar,
+    showHeadings,
     t,
     toolbar,
     toolbarActions,

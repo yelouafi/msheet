@@ -1036,38 +1036,40 @@ export function paintGridViewportCanvasContext({
     paintOverlayCanvasContext(ctx, freezeDividerCommands);
   });
 
-  paintColumnHeaders(
-    ctx,
-    layout,
-    renderTransaction.columnHeaderPanes,
-    headerSelection,
-    chrome,
-    visibleWindow,
-    pixelRatio,
-  );
-  paintRowHeaders(
-    ctx,
-    layout,
-    renderTransaction.rowHeaderPanes,
-    headerSelection,
-    chrome,
-    visibleWindow,
-    pixelRatio,
-  );
-  paintInRect(ctx, {
-    height: chrome.columnHeaderHeight + HEADER_THIN_STROKE_WIDTH,
-    left: 0,
-    top: 0,
-    width: chrome.rowHeaderWidth + HEADER_THIN_STROKE_WIDTH,
-  }, () => {
-    paintCornerHeaderCanvasContext(
+  if (chrome.columnHeaderHeight > 0 || chrome.rowHeaderWidth > 0) {
+    paintColumnHeaders(
       ctx,
-      chrome.columnHeaderHeight + HEADER_THIN_STROKE_WIDTH,
-      chrome.rowHeaderWidth + HEADER_THIN_STROKE_WIDTH,
+      layout,
+      renderTransaction.columnHeaderPanes,
+      headerSelection,
       chrome,
+      visibleWindow,
       pixelRatio,
     );
-  });
+    paintRowHeaders(
+      ctx,
+      layout,
+      renderTransaction.rowHeaderPanes,
+      headerSelection,
+      chrome,
+      visibleWindow,
+      pixelRatio,
+    );
+    paintInRect(ctx, {
+      height: chrome.columnHeaderHeight + HEADER_THIN_STROKE_WIDTH,
+      left: 0,
+      top: 0,
+      width: chrome.rowHeaderWidth + HEADER_THIN_STROKE_WIDTH,
+    }, () => {
+      paintCornerHeaderCanvasContext(
+        ctx,
+        chrome.columnHeaderHeight + HEADER_THIN_STROKE_WIDTH,
+        chrome.rowHeaderWidth + HEADER_THIN_STROKE_WIDTH,
+        chrome,
+        pixelRatio,
+      );
+    });
+  }
   if (scrollbarModel) {
     paintGridRootScrollbarCanvasContext({
       ctx,
@@ -1130,38 +1132,40 @@ function paintGridViewportOverlayCanvasModel({
       createFreezePaneDividerCommands(renderTransaction),
     );
   });
-  paintColumnHeaders(
-    ctx,
-    layout,
-    renderTransaction.columnHeaderPanes,
-    EMPTY_HEADER_SELECTION,
-    chrome,
-    visibleWindow,
-    pixelRatio,
-  );
-  paintRowHeaders(
-    ctx,
-    layout,
-    renderTransaction.rowHeaderPanes,
-    EMPTY_HEADER_SELECTION,
-    chrome,
-    visibleWindow,
-    pixelRatio,
-  );
-  paintInRect(ctx, {
-    height: chrome.columnHeaderHeight + HEADER_THIN_STROKE_WIDTH,
-    left: 0,
-    top: 0,
-    width: chrome.rowHeaderWidth + HEADER_THIN_STROKE_WIDTH,
-  }, () => {
-    paintCornerHeaderCanvasContext(
+  if (chrome.columnHeaderHeight > 0 || chrome.rowHeaderWidth > 0) {
+    paintColumnHeaders(
       ctx,
-      chrome.columnHeaderHeight + HEADER_THIN_STROKE_WIDTH,
-      chrome.rowHeaderWidth + HEADER_THIN_STROKE_WIDTH,
+      layout,
+      renderTransaction.columnHeaderPanes,
+      EMPTY_HEADER_SELECTION,
       chrome,
+      visibleWindow,
       pixelRatio,
     );
-  });
+    paintRowHeaders(
+      ctx,
+      layout,
+      renderTransaction.rowHeaderPanes,
+      EMPTY_HEADER_SELECTION,
+      chrome,
+      visibleWindow,
+      pixelRatio,
+    );
+    paintInRect(ctx, {
+      height: chrome.columnHeaderHeight + HEADER_THIN_STROKE_WIDTH,
+      left: 0,
+      top: 0,
+      width: chrome.rowHeaderWidth + HEADER_THIN_STROKE_WIDTH,
+    }, () => {
+      paintCornerHeaderCanvasContext(
+        ctx,
+        chrome.columnHeaderHeight + HEADER_THIN_STROKE_WIDTH,
+        chrome.rowHeaderWidth + HEADER_THIN_STROKE_WIDTH,
+        chrome,
+        pixelRatio,
+      );
+    });
+  }
   if (model.scrollbarModel) {
     paintGridRootScrollbarCanvasContext({
       ctx,
