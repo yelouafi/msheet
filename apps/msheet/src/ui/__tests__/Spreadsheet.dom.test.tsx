@@ -70,6 +70,7 @@ import { cellKey } from "@msheet/core/cell-address";
 import { buildDateSerial, buildDateSerialFromDate } from "@msheet/core/temporal";
 import { unwrapCellValue } from "../../test-utils/cell-values";
 import { setDisplayLanguage } from "../../store/display-language-model";
+import { getShowFormulaBar } from "../formula-bar-visibility-model";
 import {
   CELL_EDITOR_BORDER_WIDTH,
   CELL_FONT_FAMILY,
@@ -2190,6 +2191,77 @@ describe("Spreadsheet DOM interactions", () => {
       "menuitemcheckbox",
       { name: "Quadrillage" },
     ) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("toggles the formula bar from View without changing spreadsheet state", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
+    const grid = within(container).getByTestId("grid-root");
+    const runtime = getSpreadsheetRuntime();
+    const sheetId = runtime.session.getState().activeSheetId;
+
+    act(() => {
+      setCellInput(0, 0, "=1+2");
+      setActiveCell({ row: 0, col: 0 });
+    });
+    await waitFor(() => expect(getFormulaBarInput(container).value).toBe("=1+2"));
+
+    const selectionBefore = runtime.session.getState().selection;
+    const undoDepthBefore = runtime.session.getState().undoStack.length;
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    let formulaBarToggle = within(menubar).getByRole(
+      "menuitemcheckbox",
+      { name: "Formula bar" },
+    ) as HTMLButtonElement;
+    expect(formulaBarToggle.getAttribute("aria-checked")).toBe("true");
+
+    await user.click(formulaBarToggle);
+    await waitFor(() => expect(within(container).queryByTestId("formula-bar")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(grid));
+    expect(getShowFormulaBar()).toBe(false);
+    expect(runtime.session.getState().selection).toEqual(selectionBefore);
+    expect(runtime.session.getState().undoStack).toHaveLength(undoDepthBefore);
+    expect(getCellData(sheetId, 0, 0)?.input).toBe("=1+2");
+    expect(JSON.parse(localStorage.getItem("msheet-ui-settings") ?? "null"))
+      .toMatchObject({ showFormulaBar: false });
+    expect(localStorage.getItem("msheet-data")).toBeNull();
+
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    formulaBarToggle = within(menubar).getByRole(
+      "menuitemcheckbox",
+      { name: "Formula bar" },
+    ) as HTMLButtonElement;
+    expect(formulaBarToggle.getAttribute("aria-checked")).toBe("false");
+    await user.click(formulaBarToggle);
+    await waitFor(() => expect(getFormulaBarInput(container).value).toBe("=1+2"));
+    expect(getShowFormulaBar()).toBe(true);
+    expect(runtime.session.getState().selection).toEqual(selectionBefore);
+
+    act(() => runtime.session.editor.startEditing("=1+2"));
+    await waitFor(() => expect(runtime.session.getState().editingCell).not.toBeNull());
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    expect((within(menubar).getByRole(
+      "menuitemcheckbox",
+      { name: "Formula bar" },
+    ) as HTMLButtonElement).disabled).toBe(true);
+    await user.keyboard("{Escape}");
+    act(() => runtime.session.editor.cancelEdit());
+
+    act(() => setDisplayLanguage("fr"));
+    await waitFor(() => {
+      expect(within(container).getByRole("menubar", {
+        name: "Menus de l’application",
+      })).toBeTruthy();
+    });
+    const localizedMenubar = within(container).getByRole("menubar", {
+      name: "Menus de l’application",
+    });
+    await user.click(within(localizedMenubar).getByRole("menuitem", { name: "Affichage" }));
+    expect(within(localizedMenubar).getByRole(
+      "menuitemcheckbox",
+      { name: "Barre de formule" },
+    ).getAttribute("aria-checked")).toBe("true");
   });
 
   it("shares specialized toolbar command identities with the command finder", async () => {

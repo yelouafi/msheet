@@ -4,15 +4,16 @@ import { useGridController } from "./use-grid-controller";
 import { memo } from "react";
 
 interface GridProps {
+  viewportRevision?: number;
   zoom?: number;
 }
 
-export const Grid = memo(function Grid({ zoom = 1 }: GridProps) {
+export const Grid = memo(function Grid({ viewportRevision = 0, zoom = 1 }: GridProps) {
   const {
     interactionLayerProps,
     rootProps,
     viewportCanvasProps,
-  } = useGridController(zoom);
+  } = useGridController(zoom, viewportRevision);
 
   return (
     <div {...rootProps}>

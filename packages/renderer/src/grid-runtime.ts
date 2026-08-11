@@ -710,6 +710,7 @@ export interface GridRuntime<
   getViewportFallbackSize: () => GridViewportSizeSnapshot;
   isScrollbarOverlayVisible: () => boolean;
   measureViewportSize: () => GridViewportSizeSnapshot | null;
+  refreshViewportSize: () => boolean;
   mount: (
     input?: GridRuntimeMountInput<
       TRootElement,
@@ -969,6 +970,20 @@ export function createGridRuntime<
     | GridRuntimeWindowControllerKey
     | null = null;
   let runtimeWindowControllerRevision = 0;
+  const refreshViewportSize = (): boolean => {
+    const windowController = runtimeWindowController;
+    if (!windowController) return false;
+
+    const previousViewport = runtimeViewportController.getViewportState();
+    runtimeViewportController.applyMeasuredViewportSize(
+      windowController.rootViewportController,
+    );
+    const nextViewport = runtimeViewportController.getViewportState();
+    return previousViewport.width !== nextViewport.width
+      || previousViewport.height !== nextViewport.height
+      || previousViewport.scrollLeft !== nextViewport.scrollLeft
+      || previousViewport.scrollTop !== nextViewport.scrollTop;
+  };
   let rootInteractionController: GridRuntimeRootInteractionController<
     TRootMouseEvent,
     TWindowMouseEvent,
@@ -2114,6 +2129,7 @@ export function createGridRuntime<
     getViewportFallbackSize,
     isScrollbarOverlayVisible,
     measureViewportSize,
+    refreshViewportSize,
     mount: (input = {}) => {
       status = "mounted";
       attachRootElement(input.rootElement ?? null);

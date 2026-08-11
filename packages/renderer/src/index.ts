@@ -203,6 +203,7 @@ export interface GridRuntime<
     listener: GridRuntimeModelListener,
   ) => () => void;
   bindSessionRuntime: (input: GridRuntimeSessionBinding) => void;
+  refreshViewportSize: () => boolean;
   updateSessionFrame: <
     TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
     TSort = unknown,
@@ -254,6 +255,7 @@ export function createGridRuntime<
     getRendererModel: runtime.getRendererModel,
     getSheetOverlayModel: runtime.getSheetOverlayModel,
     mount: (input) => runtime.mount(input as any),
+    refreshViewportSize: runtime.refreshViewportSize,
     subscribeRendererModel: runtime.subscribeRendererModel,
     subscribeSheetOverlayModel: runtime.subscribeSheetOverlayModel,
     bindSessionRuntime: (input) => {

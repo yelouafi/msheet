@@ -28,6 +28,8 @@ import {
   getSpreadsheetSessionRuntimeBinding,
   subscribeSpreadsheetSessionRuntimeInvalidation,
 } from "../store/spreadsheet-session-runtime-binding";
+import { setShowFormulaBar } from "./formula-bar-visibility-model";
+import { useFormulaBarVisibility } from "./use-formula-bar-visibility";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useFocusedExternalModel } from "./use-focused-external-model";
 
@@ -168,6 +170,7 @@ export function useSpreadsheetCommandRegistry({
   zoom,
 }: UseSpreadsheetCommandRegistryOptions): SpreadsheetCommandRegistry {
   const { t } = useUiStrings();
+  const showFormulaBar = useFormulaBarVisibility();
   const returnFocusToGrid = useGridFocusReturn();
   const toolbar = useSpreadsheetToolbarCommandRegistry();
   const gridContextMenu = getSpreadsheetSessionRuntimeBinding().session.gridContextMenu.getModel("cell");
@@ -651,6 +654,20 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "view",
         categoryLabel: categoryLabels.view,
+        checked: showFormulaBar,
+        enabled: !toolbarActions.viewModel.isEditing,
+        id: "view-formula-bar",
+        keywords: "show hide formula bar",
+        label: t("view.formulaBar"),
+        menuGroup: 2,
+        run: () => {
+          setShowFormulaBar(!showFormulaBar);
+          returnFocusToGrid();
+        },
+      },
+      {
+        category: "view",
+        categoryLabel: categoryLabels.view,
         checked: gridlines.checked,
         descriptor: gridlines.command,
         enabled: gridlines.enabled,
@@ -867,6 +884,7 @@ export function useSpreadsheetCommandRegistry({
     printArea,
     repeatTitles,
     returnFocusToGrid,
+    showFormulaBar,
     t,
     toolbar,
     toolbarActions,

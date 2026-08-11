@@ -1,6 +1,4 @@
-import {
-  useMemo,
-} from "react";
+import { useLayoutEffect, useMemo } from "react";
 import { useDocumentFontVersion } from "./use-document-font-version";
 import { useSpreadsheetStore } from "../store/spreadsheet-store";
 import { getGridRendererRuntimeBinding } from "../store/grid-renderer-runtime-binding";
@@ -18,7 +16,7 @@ import type {
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
 
-export function useGridController(zoom: number = 1) {
+export function useGridController(zoom: number = 1, viewportRevision: number = 0) {
   const runtimeId = useSpreadsheetStore((state) => state.runtimeId);
   const gridRendererRuntime = useMemo(
     () => getGridRendererRuntimeBinding(),
@@ -66,6 +64,9 @@ export function useGridController(zoom: number = 1) {
     gridRuntime,
     rendererRuntimeFallbackModel,
   );
+  useLayoutEffect(() => {
+    gridRuntime.refreshViewportSize();
+  }, [gridRuntime, viewportRevision]);
   const sheetOverlayModel = useGridRuntimeSheetOverlayModel(
     gridRuntime,
     rendererRuntimeModel.sheetOverlayModel,

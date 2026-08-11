@@ -1,30 +1,72 @@
 import type { DisplayLanguageSetting } from "../ui/display-language";
 import { normalizeDisplayLanguageSetting } from "../ui/display-language";
 
-const UI_SETTINGS_STORAGE_KEY = "msheet-ui-settings";
+export const UI_SETTINGS_STORAGE_KEY = "msheet-ui-settings";
 
-interface PersistedUiSettings {
+export interface PersistedUiSettings {
   displayLanguage?: DisplayLanguageSetting;
+  showFormulaBar?: boolean;
 }
 
-export function loadPersistedDisplayLanguage(): DisplayLanguageSetting {
+export function loadPersistedUiSettings(): PersistedUiSettings {
   try {
+    if (typeof localStorage === "undefined") return {};
     const raw = localStorage.getItem(UI_SETTINGS_STORAGE_KEY);
-    if (!raw) return "";
+    if (!raw) return {};
     const data = JSON.parse(raw) as PersistedUiSettings;
-    return normalizeDisplayLanguageSetting(data.displayLanguage);
+    if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+    return {
+      ...(typeof data.displayLanguage === "string"
+        ? { displayLanguage: normalizeDisplayLanguageSetting(data.displayLanguage) }
+        : {}),
+      ...(typeof data.showFormulaBar === "boolean"
+        ? { showFormulaBar: data.showFormulaBar }
+        : {}),
+    };
   } catch {
-    return "";
+    return {};
   }
 }
 
-export function savePersistedDisplayLanguage(displayLanguage: DisplayLanguageSetting): void {
+export function savePersistedUiSettings(settings: PersistedUiSettings): void {
   try {
+    if (typeof localStorage === "undefined") return;
+    const normalized: PersistedUiSettings = {
+      ...(typeof settings.displayLanguage === "string"
+        ? { displayLanguage: normalizeDisplayLanguageSetting(settings.displayLanguage) }
+        : {}),
+      ...(typeof settings.showFormulaBar === "boolean"
+        ? { showFormulaBar: settings.showFormulaBar }
+        : {}),
+    };
     localStorage.setItem(
       UI_SETTINGS_STORAGE_KEY,
-      JSON.stringify({ displayLanguage: normalizeDisplayLanguageSetting(displayLanguage) }),
+      JSON.stringify(normalized),
     );
   } catch {
     // localStorage might be full or unavailable
   }
+}
+
+export function updatePersistedUiSettings(patch: PersistedUiSettings): void {
+  savePersistedUiSettings({
+    ...loadPersistedUiSettings(),
+    ...patch,
+  });
+}
+
+export function loadPersistedDisplayLanguage(): DisplayLanguageSetting {
+  return loadPersistedUiSettings().displayLanguage ?? "";
+}
+
+export function savePersistedDisplayLanguage(displayLanguage: DisplayLanguageSetting): void {
+  updatePersistedUiSettings({ displayLanguage: normalizeDisplayLanguageSetting(displayLanguage) });
+}
+
+export function loadPersistedShowFormulaBar(): boolean {
+  return loadPersistedUiSettings().showFormulaBar ?? true;
+}
+
+export function savePersistedShowFormulaBar(showFormulaBar: boolean): void {
+  updatePersistedUiSettings({ showFormulaBar });
 }

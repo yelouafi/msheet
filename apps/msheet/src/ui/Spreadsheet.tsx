@@ -31,6 +31,7 @@ import {
 import { PrintPreview } from "./PrintPreview";
 import { DataValidationDialog } from "./DataValidationDialog";
 import { DataValidationFeedback } from "./DataValidationFeedback";
+import { useFormulaBarVisibility } from "./use-formula-bar-visibility";
 
 type FindDialogMode = "find" | "replace";
 
@@ -40,6 +41,7 @@ function isEditableShortcutTarget(target: EventTarget | null): boolean {
 }
 
 export function Spreadsheet() {
+  const showFormulaBar = useFormulaBarVisibility();
   const [conditionalFormatPanelOpen, setConditionalFormatPanelOpen] = useState(false);
   const [createPivotTableDialogOpen, setCreatePivotTableDialogOpen] = useState(false);
   const [createTableDialogOpen, setCreateTableDialogOpen] = useState(false);
@@ -194,9 +196,9 @@ export function Spreadsheet() {
         delimitedTextImportError={delimitedText.importError}
         registry={commandRegistry}
       />
-      <FormulaBar />
+      {showFormulaBar ? <FormulaBar /> : null}
       <div className="flex min-h-0 flex-1">
-        <Grid zoom={zoom / 100} />
+        <Grid zoom={zoom / 100} viewportRevision={showFormulaBar ? 1 : 0} />
         <InspectorRail
           collapsed={inspectorCollapsed}
           kind={inspectorKind}
