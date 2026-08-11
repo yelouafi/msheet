@@ -587,6 +587,11 @@ describe("grid renderer session", () => {
         }],
         menu: null,
       },
+      outlineControls: {
+        columnGroups: [],
+        dispatchCommand: expect.any(Function),
+        rowGroups: [],
+      },
       pivotTable: null,
       sheetObjects: {
         chartViewModelByObjectId: {},

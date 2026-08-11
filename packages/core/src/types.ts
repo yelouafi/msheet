@@ -934,6 +934,19 @@ export interface DataValidationRule {
 
 export type WorksheetVisibility = "visible" | "hidden";
 
+export type WorksheetOutlineAxis = "row" | "column";
+
+/**
+ * Durable worksheet outline metadata. Groups may be disjoint or strictly
+ * nested, but partially-overlapping groups are invalid.
+ */
+export interface WorksheetOutlineGroup {
+  id: string;
+  start: number;
+  end: number;
+  collapsed: boolean;
+}
+
 export interface Worksheet {
   id: string;
   name: string;
@@ -956,6 +969,10 @@ export interface Worksheet {
   hiddenColumns?: Record<number, boolean>;
   hiddenRows?: Record<number, boolean>;
   filteredRows?: Record<number, boolean>;
+  /** Durable row outline groups. Legacy documents have no groups. */
+  rowGroups?: WorksheetOutlineGroup[];
+  /** Durable column outline groups. Legacy documents have no groups. */
+  columnGroups?: WorksheetOutlineGroup[];
   frozenRows?: number;
   frozenColumns?: number;
   filters?: WorksheetFilter;

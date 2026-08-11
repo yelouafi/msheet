@@ -2135,6 +2135,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       "clipboard",
       "clear",
       "rowVisibility",
+      "rowOutline",
       "rowStructural",
     ]);
     expect(rowContextMenuModel.sections.find((section) => section.kind === "clipboard"))
@@ -2192,6 +2193,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       "clipboard",
       "clear",
       "columnVisibility",
+      "columnOutline",
       "columnStructural",
     ]);
     expect(columnContextMenuModel.sections.find((section) => section.kind === "clipboard"))

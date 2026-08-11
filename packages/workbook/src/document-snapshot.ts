@@ -14,6 +14,7 @@ import { cloneBorderEdges } from "@msheet/core/borders";
 import { cloneNamedRanges } from "@msheet/core/named-ranges";
 import { cloneSpreadsheetTables } from "@msheet/core/tables";
 import { cloneSheetObjects } from "@msheet/core/sheet-objects";
+import { cloneWorksheetOutlineGroups } from "@msheet/core/worksheet-outline";
 import { cloneWorksheetPrintSettings } from "./print-settings";
 import { cloneDataValidationRules } from "./data-validation";
 import {
@@ -59,6 +60,8 @@ export function cloneWorksheet(sheet: Worksheet): Worksheet {
     hiddenColumns: { ...(sheet.hiddenColumns ?? {}) },
     hiddenRows: { ...(sheet.hiddenRows ?? {}) },
     filteredRows: { ...(sheet.filteredRows ?? {}) },
+    rowGroups: cloneWorksheetOutlineGroups(sheet.rowGroups),
+    columnGroups: cloneWorksheetOutlineGroups(sheet.columnGroups),
     frozenRows: sheet.frozenRows ?? 0,
     frozenColumns: sheet.frozenColumns ?? 0,
     filters: cloneWorksheetFilter(sheet.filters),

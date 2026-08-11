@@ -10,14 +10,24 @@ export type SpreadsheetStructuralCommand =
   | { kind: "deleteRows" }
   | { kind: "hideColumns" }
   | { kind: "hideRows" }
+  | { kind: "groupColumns" }
+  | { kind: "groupRows" }
   | { kind: "insertColumnsLeft" }
   | { kind: "insertColumnsRight" }
   | { kind: "insertRowsAbove" }
   | { kind: "insertRowsBelow" }
   | { col: number; kind: "setColumnWidth"; width: number }
   | { kind: "setRowHeight"; row: number; height: number }
+  | {
+      kind: "setOutlineGroupCollapsed";
+      axis: "row" | "column";
+      groupId: string;
+      collapsed: boolean;
+    }
   | { kind: "showHiddenColumns" }
-  | { kind: "showHiddenRows" };
+  | { kind: "showHiddenRows" }
+  | { kind: "ungroupColumns" }
+  | { kind: "ungroupRows" };
 
 export interface StructuralSessionState {
   activeSheetId: string;
@@ -49,6 +59,8 @@ export interface SpreadsheetStructuralSessionApi {
   deleteRows(): boolean;
   dispatch(command: unknown): boolean;
   execute(command: SpreadsheetStructuralCommand): boolean;
+  groupColumns(): boolean;
+  groupRows(): boolean;
   hideColumns(): boolean;
   hideRows(): boolean;
   insertColumnsLeft(): boolean;
@@ -59,6 +71,8 @@ export interface SpreadsheetStructuralSessionApi {
   setRowHeight(row: number, height: number): void;
   showHiddenColumns(): boolean;
   showHiddenRows(): boolean;
+  ungroupColumns(): boolean;
+  ungroupRows(): boolean;
 }
 
 export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
@@ -82,6 +96,10 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
         return this.hideColumns();
       case "hideRows":
         return this.hideRows();
+      case "groupColumns":
+        return this.groupColumns();
+      case "groupRows":
+        return this.groupRows();
       case "insertColumnsLeft":
         return this.insertColumnsLeft();
       case "insertColumnsRight":
@@ -96,10 +114,21 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
       case "setRowHeight":
         this.setRowHeight(command.row, command.height);
         return true;
+      case "setOutlineGroupCollapsed":
+        return structuralActions.setOutlineGroupCollapsed(
+          this.getActionContext(),
+          command.axis,
+          command.groupId,
+          command.collapsed,
+        );
       case "showHiddenColumns":
         return this.showHiddenColumns();
       case "showHiddenRows":
         return this.showHiddenRows();
+      case "ungroupColumns":
+        return this.ungroupColumns();
+      case "ungroupRows":
+        return this.ungroupRows();
     }
   }
 
@@ -115,6 +144,14 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
 
   hideColumns(): boolean {
     return structuralActions.hideColumns(this.getActionContext());
+  }
+
+  groupColumns(): boolean {
+    return structuralActions.groupColumns(this.getActionContext());
+  }
+
+  groupRows(): boolean {
+    return structuralActions.groupRows(this.getActionContext());
   }
 
   hideRows(): boolean {
@@ -153,6 +190,14 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
     return structuralActions.showHiddenRows(this.getActionContext());
   }
 
+  ungroupColumns(): boolean {
+    return structuralActions.ungroupColumns(this.getActionContext());
+  }
+
+  ungroupRows(): boolean {
+    return structuralActions.ungroupRows(this.getActionContext());
+  }
+
   private getActionContext(): structuralActions.StructuralActionContext {
     const state = this.context.getState();
     return {
@@ -182,6 +227,8 @@ export function isSpreadsheetStructuralCommand(
     || command.kind === "deleteRows"
     || command.kind === "hideColumns"
     || command.kind === "hideRows"
+    || command.kind === "groupColumns"
+    || command.kind === "groupRows"
     || command.kind === "insertColumnsLeft"
     || command.kind === "insertColumnsRight"
     || command.kind === "insertRowsAbove"
@@ -200,6 +247,17 @@ export function isSpreadsheetStructuralCommand(
       && "height" in command
       && typeof command.height === "number"
     )
+    || (
+      command.kind === "setOutlineGroupCollapsed"
+      && "axis" in command
+      && (command.axis === "row" || command.axis === "column")
+      && "groupId" in command
+      && typeof command.groupId === "string"
+      && "collapsed" in command
+      && typeof command.collapsed === "boolean"
+    )
     || command.kind === "showHiddenColumns"
-    || command.kind === "showHiddenRows";
+    || command.kind === "showHiddenRows"
+    || command.kind === "ungroupColumns"
+    || command.kind === "ungroupRows";
 }

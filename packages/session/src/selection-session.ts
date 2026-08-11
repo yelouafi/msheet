@@ -861,8 +861,10 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     mode: "effective" | "manual" = "effective",
   ): Record<number, boolean> {
     const sheet = this.context.engine.getSheet(sheetId);
-    if (axis === "row" && mode === "effective") {
-      return this.context.engine.getEffectiveHiddenRows(sheetId);
+    if (mode === "effective") {
+      return axis === "row"
+        ? this.context.engine.getEffectiveHiddenRows(sheetId)
+        : this.context.engine.getEffectiveHiddenColumns(sheetId);
     }
 
     return axis === "row"

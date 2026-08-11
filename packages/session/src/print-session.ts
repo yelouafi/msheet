@@ -6,6 +6,7 @@ import {
 import { cloneBorderEdges } from "@msheet/core/borders";
 import { colToLetter, parseKey } from "@msheet/core/cell-address";
 import { cloneSpreadsheetTables } from "@msheet/core/tables";
+import { getWorksheetOutlineHiddenMap } from "@msheet/core/worksheet-outline";
 import type {
   BorderEdge,
   CellData,
@@ -626,6 +627,14 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
       const sheet = document.sheets[sheetId];
       const settings = this.context.engine.getWorksheetPrintSettings(sheetId);
       if (!sheet || !settings) return [];
+      const hiddenRows = {
+        ...(sheet.hiddenRows ?? {}),
+        ...getWorksheetOutlineHiddenMap(sheet.rowGroups),
+      };
+      const hiddenColumns = {
+        ...(sheet.hiddenColumns ?? {}),
+        ...getWorksheetOutlineHiddenMap(sheet.columnGroups),
+      };
       const regions = getSheetRegions(this.context, sheetId, state.printScope, settings);
       const cells: SpreadsheetPrintCellReadModel[] = [];
       const includedCellKeys = new Set<string>();
@@ -649,13 +658,13 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
         if (merge) {
           if (!mergeHasVisibleAxes(
             merge,
-            sheet.hiddenRows,
+            hiddenRows,
             sheet.filteredRows,
-            sheet.hiddenColumns,
+            hiddenColumns,
           )) continue;
         } else if (
-          sheet.hiddenColumns?.[col]
-          || sheet.hiddenRows?.[row]
+          hiddenColumns[col]
+          || hiddenRows[row]
           || sheet.filteredRows?.[row]
         ) {
           continue;
@@ -699,8 +708,8 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
             settings,
           ))) continue;
           if (
-            sheet.hiddenColumns?.[col]
-            || sheet.hiddenRows?.[row]
+            hiddenColumns[col]
+            || hiddenRows[row]
             || sheet.filteredRows?.[row]
           ) continue;
           const effectiveCell = this.context.getEffectiveCellData(
@@ -750,8 +759,8 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
         regions,
         columnWidths: { ...sheet.columnWidths },
         rowHeights: { ...sheet.rowHeights },
-        hiddenColumns: { ...(sheet.hiddenColumns ?? {}) },
-        hiddenRows: { ...(sheet.hiddenRows ?? {}) },
+        hiddenColumns,
+        hiddenRows,
         filteredRows: { ...(sheet.filteredRows ?? {}) },
         rowLimit: document.config.rows,
         columnLimit: document.config.cols,

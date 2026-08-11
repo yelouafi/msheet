@@ -14,6 +14,11 @@ import type {
   SheetObjectAnchor,
   Worksheet,
 } from "@msheet/core/types";
+import {
+  getWorksheetEffectiveHiddenColumns,
+  getWorksheetEffectiveHiddenRows,
+  getWorksheetOutlineHiddenMap,
+} from "@msheet/core/worksheet-outline";
 import { createChartRenderViewModel } from "@msheet/charts";
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
@@ -237,7 +242,7 @@ export type GridRendererSessionSelection = Pick<
 export type GridRendererSessionStructural = Pick<
   SpreadsheetStructuralSessionApi,
   "setColumnWidth" | "setRowHeight"
->;
+> & Partial<Pick<SpreadsheetStructuralSessionApi, "dispatch">>;
 
 export type GridRendererSessionTables = Pick<
   SpreadsheetTableSessionApi,
@@ -374,7 +379,13 @@ export type GridRendererSessionWithCells<
 export type GridRendererSessionLayoutSheet =
   Pick<
     Worksheet,
-    "columnWidths" | "rowHeights" | "hiddenColumns" | "hiddenRows" | "filteredRows"
+    | "columnWidths"
+    | "rowHeights"
+    | "hiddenColumns"
+    | "hiddenRows"
+    | "filteredRows"
+    | "rowGroups"
+    | "columnGroups"
   >
   | null
   | undefined;
@@ -469,18 +480,13 @@ export function createGridRendererLayoutMetrics(
   sheet: GridRendererSessionLayoutSheet,
   zoom: number = 1,
 ): GridLayoutMetrics {
-  const effectiveHiddenRows = {
-    ...(sheet?.hiddenRows ?? {}),
-    ...(sheet?.filteredRows ?? {}),
-  };
-
   return buildGridLayoutMetrics({
     rows,
     cols,
     columnWidths: scaleGridDimensionRecord(sheet?.columnWidths, zoom),
     rowHeights: scaleGridDimensionRecord(sheet?.rowHeights, zoom),
-    hiddenColumns: sheet?.hiddenColumns,
-    hiddenRows: effectiveHiddenRows,
+    hiddenColumns: getWorksheetEffectiveHiddenColumns(sheet),
+    hiddenRows: getWorksheetEffectiveHiddenRows(sheet),
     defaultColumnWidth: DEFAULT_COL_WIDTH * zoom,
     defaultRowHeight: DEFAULT_ROW_HEIGHT * zoom,
   });
@@ -513,6 +519,8 @@ export function createGridRendererLayoutKeyFromSession(
     filteredRows: activeSheet?.filteredRows ?? {},
     hiddenColumns: activeSheet?.hiddenColumns ?? {},
     hiddenRows: activeSheet?.hiddenRows ?? {},
+    rowGroups: activeSheet?.rowGroups ?? [],
+    columnGroups: activeSheet?.columnGroups ?? [],
     rowHeights: activeSheet?.rowHeights ?? {},
     zoom,
   });
@@ -856,6 +864,15 @@ export function createGridRendererSheetOverlaysFromSession<
         ) as TFilterMenu | null
         : null,
     },
+    outlineControls: {
+      rowGroups: session.grid.getDocumentState().sheets[
+        session.getState().activeSheetId
+      ]?.rowGroups ?? [],
+      columnGroups: session.grid.getDocumentState().sheets[
+        session.getState().activeSheetId
+      ]?.columnGroups ?? [],
+      dispatchCommand: (command) => session.structural.dispatch?.(command) ?? false,
+    },
     pivotTable: session.pivotTables?.getGridOverlayReadModel({
       windows: (renderTransaction.cellPanes ?? []).map((pane) => ({
         topLeft: {
@@ -1174,8 +1191,14 @@ function getGridRendererDocumentSections(
     borderOverlayKeys: {
       borderEdgesKey: JSON.stringify(activeSheet?.borderEdges ?? {}),
       filteredRowsKey: JSON.stringify(activeSheet?.filteredRows ?? {}),
-      hiddenColumnsKey: JSON.stringify(activeSheet?.hiddenColumns ?? {}),
-      hiddenRowsKey: JSON.stringify(activeSheet?.hiddenRows ?? {}),
+      hiddenColumnsKey: JSON.stringify({
+        ...(activeSheet?.hiddenColumns ?? {}),
+        ...getWorksheetOutlineHiddenMap(activeSheet?.columnGroups),
+      }),
+      hiddenRowsKey: JSON.stringify({
+        ...(activeSheet?.hiddenRows ?? {}),
+        ...getWorksheetOutlineHiddenMap(activeSheet?.rowGroups),
+      }),
       mergesKey: JSON.stringify(activeSheet?.merges ?? {}),
     },
     documentRevision,

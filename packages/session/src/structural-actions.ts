@@ -51,8 +51,10 @@ function getHiddenAxisMap(
   mode: HiddenAxisMode = "effective",
 ): Record<number, boolean> {
   const sheet = context.engine.getSheet(context.activeSheetId);
-  if (axis === "row" && mode === "effective") {
-    return context.engine.getEffectiveHiddenRows(context.activeSheetId);
+  if (mode === "effective") {
+    return axis === "row"
+      ? context.engine.getEffectiveHiddenRows(context.activeSheetId)
+      : context.engine.getEffectiveHiddenColumns(context.activeSheetId);
   }
 
   return axis === "row"
@@ -259,6 +261,78 @@ export function showHiddenColumns(context: StructuralActionContext): boolean {
     { row: rows - 1, col: columnBounds.bottomRight.col },
   ));
   return true;
+}
+
+function getOutlineSelection(
+  context: StructuralActionContext,
+  axis: Axis,
+): { start: number; count: number } {
+  const bounds = axis === "row"
+    ? getWholeRowSelectionBounds(context)
+    : getWholeColumnSelectionBounds(context);
+  const start = bounds
+    ? axis === "row" ? bounds.topLeft.row : bounds.topLeft.col
+    : axis === "row"
+      ? context.selection.activeCell.row
+      : context.selection.activeCell.col;
+  const end = bounds
+    ? axis === "row" ? bounds.bottomRight.row : bounds.bottomRight.col
+    : start;
+  return { start, count: end - start + 1 };
+}
+
+export function groupRows(context: StructuralActionContext): boolean {
+  if (context.blocked) return false;
+  const { start, count } = getOutlineSelection(context, "row");
+  return context.withDocumentHistoryResult(
+    () => context.engine.groupRows(context.activeSheetId, start, count),
+    Boolean,
+  );
+}
+
+export function groupColumns(context: StructuralActionContext): boolean {
+  if (context.blocked) return false;
+  const { start, count } = getOutlineSelection(context, "column");
+  return context.withDocumentHistoryResult(
+    () => context.engine.groupColumns(context.activeSheetId, start, count),
+    Boolean,
+  );
+}
+
+export function ungroupRows(context: StructuralActionContext): boolean {
+  if (context.blocked) return false;
+  const { start, count } = getOutlineSelection(context, "row");
+  return context.withDocumentHistoryResult(
+    () => context.engine.ungroupRows(context.activeSheetId, start, count),
+    Boolean,
+  );
+}
+
+export function ungroupColumns(context: StructuralActionContext): boolean {
+  if (context.blocked) return false;
+  const { start, count } = getOutlineSelection(context, "column");
+  return context.withDocumentHistoryResult(
+    () => context.engine.ungroupColumns(context.activeSheetId, start, count),
+    Boolean,
+  );
+}
+
+export function setOutlineGroupCollapsed(
+  context: StructuralActionContext,
+  axis: Axis,
+  groupId: string,
+  collapsed: boolean,
+): boolean {
+  if (context.blocked) return false;
+  return context.withDocumentHistoryResult(
+    () => context.engine.setOutlineGroupCollapsed(
+      context.activeSheetId,
+      axis,
+      groupId,
+      collapsed,
+    ),
+    Boolean,
+  );
 }
 
 export function insertRowsAbove(context: StructuralActionContext): boolean {

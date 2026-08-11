@@ -31,6 +31,7 @@ export {
   type GridContextMenuViewModel,
   type GridFilterHeaderButtonViewModel,
   type GridFilterHeaderMenuAnchorViewModel,
+  type GridOutlineControlsViewModel,
   type GridPivotTableCellViewModel,
   type GridPivotTableFieldHeaderAnchorViewModel,
   type GridPivotTableFilterAnchorViewModel,

@@ -50,6 +50,7 @@ import {
   getStructuredReferenceDependencyKeys,
   resolveStructuredReferenceFormulaResult,
 } from "./formula/structured-references";
+import { isWorksheetOutlineIndexHidden } from "@msheet/core/worksheet-outline";
 
 export interface RecalculationOptions {
   locale?: string;
@@ -960,7 +961,9 @@ function recalculateOnce(
     },
     isRowManuallyHidden(sheetName: string, row: number): boolean {
       const sheetId = sheetNameToId[sheetName] ?? sheetName;
-      return !!sheets[sheetId]?.hiddenRows?.[row];
+      const sheet = sheets[sheetId];
+      return !!sheet?.hiddenRows?.[row]
+        || isWorksheetOutlineIndexHidden(sheet?.rowGroups, row);
     },
     getRangeValues(sheetName: string, startRow: number, startCol: number, endRow: number, endCol: number): CellValue[][] {
       const sheetId = sheetNameToId[sheetName] ?? sheetName;

@@ -262,4 +262,30 @@ describe("native workbook format", () => {
       /invalid tab color metadata/i,
     );
   });
+
+  it("accepts legacy missing outlines and rejects malformed outline metadata", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    const legacyState = engine.createPersistedState();
+    delete legacyState.sheets[sheetId]!.rowGroups;
+    delete legacyState.sheets[sheetId]!.columnGroups;
+    expect(() => serializeNativeWorkbook(legacyState)).not.toThrow();
+
+    const crossing = engine.createPersistedState();
+    crossing.sheets[sheetId]!.rowGroups = [
+      { id: "row-1", start: 1, end: 4, collapsed: false },
+      { id: "row-2", start: 3, end: 6, collapsed: false },
+    ];
+    expect(() => serializeNativeWorkbook(crossing)).toThrowError(
+      /invalid row outline metadata/i,
+    );
+
+    const invalidCollapse = engine.createPersistedState();
+    (invalidCollapse.sheets[sheetId] as unknown as {
+      rowGroups: unknown[];
+    }).rowGroups = [{ id: "row-1", start: 1, end: 3, collapsed: "yes" }];
+    expect(() => serializeNativeWorkbook(invalidCollapse)).toThrowError(
+      /invalid row outline metadata/i,
+    );
+  });
 });

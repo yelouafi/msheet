@@ -40,6 +40,10 @@ import {
   createGridCheckboxOverlayViewModels,
   type GridCheckboxOverlayViewModel,
 } from "./checkbox-overlay-view-model";
+import {
+  createGridOutlineControlsViewModel,
+  type GridOutlineControlsViewModel,
+} from "./outline-controls-view-model";
 
 export interface GridSheetOverlayViewModel<
   TFilterTarget extends GridFilterHeaderTarget,
@@ -54,6 +58,7 @@ export interface GridSheetOverlayViewModel<
     TSort,
     TFilterMenu
   >;
+  outlineControls: GridOutlineControlsViewModel;
   pivotTable: GridPivotTableOverlayViewModel;
   resizePreview: GridResizeOverlayViewModel | null;
   sheetObjects: GridSheetObjectOverlayViewModel;
@@ -88,6 +93,11 @@ export interface CreateGridSheetOverlayViewModelInput<
     TSort,
     TFilterMenu
   >;
+  outlineControls?: GridRendererInputSheetOverlays<
+    TFilterTarget,
+    TSort,
+    TFilterMenu
+  >["outlineControls"];
   sheetObjects?: GridRendererInputSheetOverlays<
     TFilterTarget,
     TSort,
@@ -113,6 +123,7 @@ export function createGridSheetOverlayViewModel<
   checkboxes = [],
   dataValidationDropdown = null,
   filterHeader,
+  outlineControls,
   sheetObjects,
   layout,
   pivotTable,
@@ -147,6 +158,11 @@ export function createGridSheetOverlayViewModel<
       layout,
       menu: filterHeader.menu ?? null,
       renderTransaction,
+    }),
+    outlineControls: createGridOutlineControlsViewModel({
+      layout,
+      renderTransaction,
+      source: outlineControls,
     }),
     pivotTable: createGridPivotTableOverlayViewModel({
       layout,

@@ -458,6 +458,86 @@ export function GridContextMenuColumnVisibilitySection({
   );
 }
 
+export function GridContextMenuRowOutlineSection({
+  onClose,
+  section,
+  dispatchCommand,
+}: {
+  onClose: () => void;
+  section: GridContextMenuSection;
+  dispatchCommand: GridContextMenuCommandDispatcher;
+}) {
+  const { t } = useUiStrings();
+  const groupItem = getCommandItem(section, "groupRows");
+  const ungroupItem = getCommandItem(section, "ungroupRows");
+  return (
+    <>
+      {groupItem ? (
+        <GridContextMenuCommandButton
+          icon={<RangeSelectIcon />}
+          item={groupItem}
+          testId="grid-context-menu-group-rows"
+          onClose={onClose}
+          dispatchCommand={dispatchCommand}
+        >
+          {t("contextMenu.groupRows")}
+        </GridContextMenuCommandButton>
+      ) : null}
+      {ungroupItem ? (
+        <GridContextMenuCommandButton
+          icon={<ShowIcon />}
+          item={ungroupItem}
+          testId="grid-context-menu-ungroup-rows"
+          onClose={onClose}
+          dispatchCommand={dispatchCommand}
+        >
+          {t("contextMenu.ungroupRows")}
+        </GridContextMenuCommandButton>
+      ) : null}
+    </>
+  );
+}
+
+export function GridContextMenuColumnOutlineSection({
+  onClose,
+  section,
+  dispatchCommand,
+}: {
+  onClose: () => void;
+  section: GridContextMenuSection;
+  dispatchCommand: GridContextMenuCommandDispatcher;
+}) {
+  const { t } = useUiStrings();
+  const groupItem = getCommandItem(section, "groupColumns");
+  const ungroupItem = getCommandItem(section, "ungroupColumns");
+  return (
+    <>
+      {groupItem ? (
+        <GridContextMenuCommandButton
+          icon={<RangeSelectIcon />}
+          item={groupItem}
+          testId="grid-context-menu-group-columns"
+          onClose={onClose}
+          dispatchCommand={dispatchCommand}
+        >
+          {t("contextMenu.groupColumns")}
+        </GridContextMenuCommandButton>
+      ) : null}
+      {ungroupItem ? (
+        <GridContextMenuCommandButton
+          icon={<ShowIcon />}
+          item={ungroupItem}
+          testId="grid-context-menu-ungroup-columns"
+          onClose={onClose}
+          dispatchCommand={dispatchCommand}
+        >
+          {t("contextMenu.ungroupColumns")}
+        </GridContextMenuCommandButton>
+      ) : null}
+    </>
+  );
+}
+
 function GridContextMenuTableStructuralSubmenu({
   item,
   onClose,

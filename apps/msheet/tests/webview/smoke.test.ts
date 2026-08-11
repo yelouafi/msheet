@@ -11,6 +11,7 @@ import {
   origin,
   pressKey,
   rightClickCell,
+  rightClickRowHeader,
   ROW_HEADER_WIDTH,
   setCellInputFromStore,
   setSelection,
@@ -3231,6 +3232,91 @@ test("hides and recovers worksheets in a real browser", async () => {
     const screenshotPath = await captureFailure(view, "webview-sheet-visibility-failure");
     throw new Error(
       `Sheet visibility WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
+test("groups and collapses worksheet rows in a real browser", async () => {
+  await ensureWebviewTmpDir();
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(async () => {
+      const { session, engine } = await import('/src/store/spreadsheet-runtime.ts').then(
+        (module) => module.getSpreadsheetRuntime(),
+      );
+      session.selection.setRange(
+        { row: 1, col: 0 },
+        { row: 3, col: engine.getState().config.cols - 1 },
+      );
+    })()`);
+    await rightClickRowHeader(view, 2);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-context-menu-group-rows"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="grid-context-menu-group-rows"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine } = await import('/src/store/spreadsheet-runtime.ts').then(
+          (module) => module.getSpreadsheetRuntime(),
+        );
+        const sheetId = engine.getState().sheetOrder[0];
+        const group = engine.getOutlineGroups(sheetId, 'row')[0];
+        const control = group
+          ? document.querySelector('[data-testid="outline-control-row-' + group.id + '"]')
+          : null;
+        return JSON.stringify({
+          bounds: group ? [group.start, group.end] : null,
+          collapsed: group?.collapsed ?? null,
+          control: control?.getAttribute('aria-label') ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        bounds: [1, 3],
+        collapsed: false,
+        control: "Collapse rows 2–4",
+      }),
+    );
+    await view.click('[data-testid^="outline-control-row-"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine } = await import('/src/store/spreadsheet-runtime.ts').then(
+          (module) => module.getSpreadsheetRuntime(),
+        );
+        const sheetId = engine.getState().sheetOrder[0];
+        const group = engine.getOutlineGroups(sheetId, 'row')[0];
+        const control = group
+          ? document.querySelector('[data-testid="outline-control-row-' + group.id + '"]')
+          : null;
+        return JSON.stringify({
+          collapsed: group?.collapsed ?? null,
+          control: control?.getAttribute('aria-label') ?? null,
+          hidden: [1, 2, 3].every((row) => engine.isRowHidden(sheetId, row)),
+        });
+      })()`,
+      JSON.stringify({
+        collapsed: true,
+        control: "Expand rows 2–4",
+        hidden: true,
+      }),
+    );
+    await captureFailure(view, "webview-outline-group");
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-outline-group-failure");
+    throw new Error(
+      `Worksheet outline WebView test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
     );
   }
 }, 20_000);

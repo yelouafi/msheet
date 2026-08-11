@@ -1,5 +1,7 @@
 import type { PersistedState } from "./SpreadsheetEngine";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
+import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
+import { areWorksheetOutlineGroupsValid } from "@msheet/core/worksheet-outline";
 
 export const NATIVE_WORKBOOK_FORMAT = "msheet";
 export const NATIVE_WORKBOOK_VERSION = 1;
@@ -86,6 +88,18 @@ function validatePersistedState(value: unknown): asserts value is PersistedState
     );
   }
 
+  const documentConfig = isRecord(value.config) ? value.config : {};
+  const defaultRows = typeof documentConfig.rows === "number"
+    && Number.isFinite(documentConfig.rows)
+    && documentConfig.rows >= 1
+    ? Math.floor(documentConfig.rows)
+    : DEFAULT_ROWS;
+  const defaultCols = typeof documentConfig.cols === "number"
+    && Number.isFinite(documentConfig.cols)
+    && documentConfig.cols >= 1
+    ? Math.floor(documentConfig.cols)
+    : DEFAULT_COLS;
+
   for (const [sheetId, sheetValue] of Object.entries(value.sheets)) {
     assertRecord(sheetValue, `Worksheet ${sheetId}`);
     if (sheetValue.id !== sheetId || typeof sheetValue.name !== "string") {
@@ -131,6 +145,54 @@ function validatePersistedState(value: unknown): asserts value is PersistedState
           `Worksheet ${sheetId} ${key} must be a positive number.`,
         );
       }
+    }
+    const rowLimit = typeof sheetValue.gridRows === "number"
+      && Number.isFinite(sheetValue.gridRows)
+      && sheetValue.gridRows >= 1
+      ? Math.floor(sheetValue.gridRows)
+      : defaultRows;
+    const columnLimit = typeof sheetValue.gridCols === "number"
+      && Number.isFinite(sheetValue.gridCols)
+      && sheetValue.gridCols >= 1
+      ? Math.floor(sheetValue.gridCols)
+      : defaultCols;
+    if (
+      sheetValue.rowGroups !== undefined
+      && !areWorksheetOutlineGroupsValid(sheetValue.rowGroups, rowLimit)
+    ) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `Worksheet ${sheetId} has invalid row outline metadata.`,
+      );
+    }
+    if (
+      sheetValue.columnGroups !== undefined
+      && !areWorksheetOutlineGroupsValid(sheetValue.columnGroups, columnLimit)
+    ) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `Worksheet ${sheetId} has invalid column outline metadata.`,
+      );
+    }
+    const rowGroupIds = new Set(
+      Array.isArray(sheetValue.rowGroups)
+        ? sheetValue.rowGroups.flatMap((group) => (
+            isRecord(group) && typeof group.id === "string" ? [group.id] : []
+          ))
+        : [],
+    );
+    if (
+      Array.isArray(sheetValue.columnGroups)
+      && sheetValue.columnGroups.some((group) => (
+        isRecord(group)
+        && typeof group.id === "string"
+        && rowGroupIds.has(group.id)
+      ))
+    ) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `Worksheet ${sheetId} has duplicate outline group ids.`,
+      );
     }
     if (sheetValue.borderEdges !== undefined) {
       assertRecord(sheetValue.borderEdges, `Worksheet ${sheetId} borderEdges`);

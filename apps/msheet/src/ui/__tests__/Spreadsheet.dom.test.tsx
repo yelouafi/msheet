@@ -6436,6 +6436,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(menu).getByRole("menuitem", { name: "Paste" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Paste special" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Hide rows" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Group rows" })).toBeTruthy();
     expect(within(menu).queryByRole("menuitem", { name: "Insert columns left" })).toBeNull();
     expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
 
@@ -6467,6 +6468,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(menu).getByRole("menuitem", { name: "Paste" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Paste special" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Hide columns" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Group columns" })).toBeTruthy();
     expect(within(menu).queryByRole("menuitem", { name: "Insert rows above" })).toBeNull();
     expect(within(menu).getByRole("menuitem", { name: "Clear content" })).toBeTruthy();
 
@@ -6480,6 +6482,44 @@ describe("Spreadsheet DOM interactions", () => {
         start: { row: 0, col: 1 },
         end: { row: 19, col: 1 },
       });
+    });
+  });
+
+  it("groups a row and toggles its renderer-owned outline control", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+
+    rightClickRowHeader(container, 1);
+    const menu = within(document.body).getByRole("menu", { name: "Row actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Group rows" }));
+
+    let groupId = "";
+    await waitFor(() => {
+      const group = getActiveSheet().rowGroups?.[0];
+      expect(group).toMatchObject({ start: 1, end: 1, collapsed: false });
+      groupId = group!.id;
+      expect(
+        within(container)
+          .getByTestId(`outline-control-row-${groupId}`)
+          .getAttribute("aria-label"),
+      ).toBe("Collapse rows 2–2");
+    });
+
+    await user.click(within(container).getByTestId(`outline-control-row-${groupId}`));
+    await waitFor(() => {
+      expect(getActiveSheet().rowGroups?.[0]?.collapsed).toBe(true);
+      expect(
+        within(container)
+          .getByTestId(`outline-control-row-${groupId}`)
+          .getAttribute("aria-label"),
+      ).toBe("Expand rows 2–2");
+    });
+
+    act(() => undo());
+    await waitFor(() => {
+      expect(getActiveSheet().rowGroups?.[0]?.collapsed).toBe(false);
     });
   });
 

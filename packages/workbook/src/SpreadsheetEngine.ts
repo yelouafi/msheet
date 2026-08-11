@@ -37,6 +37,8 @@ import type {
   SpreadsheetTableTotalFunction,
   Worksheet,
   WorksheetColorTarget,
+  WorksheetOutlineAxis,
+  WorksheetOutlineGroup,
   WorksheetPrintSettings,
   WorksheetVisibility,
 } from "@msheet/core/types";
@@ -51,6 +53,16 @@ import { cellKey, colToLetter } from "@msheet/core/cell-address";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import { parseTemporalInput } from "@msheet/core/temporal";
+import {
+  canWorksheetOutlineGroupsCoexist,
+  cloneWorksheetOutlineGroups,
+  getWorksheetEffectiveHiddenColumns,
+  getWorksheetEffectiveHiddenRows,
+  getWorksheetOutlineGroups,
+  isWorksheetOutlineIndexHidden,
+  normalizeWorksheetOutlineGroups,
+  sortWorksheetOutlineGroups,
+} from "@msheet/core/worksheet-outline";
 import type { SpreadsheetDocumentState } from "./document-state";
 import {
   createEmptyFormulaRecalcPlan,
@@ -350,12 +362,24 @@ export interface EngineOptions {
 function normalizeWorkbookSheetMetadata(
   sheets: Record<string, Worksheet>,
   sheetOrder: readonly string[],
+  config: { rows: number; cols: number } = {
+    rows: DEFAULT_ROWS,
+    cols: DEFAULT_COLS,
+  },
 ): void {
   for (const sheet of Object.values(sheets)) {
     sheet.visibility = sheet.visibility === "hidden" ? "hidden" : "visible";
     const tabColor = normalizeDocumentColor(sheet.tabColor);
     if (tabColor) sheet.tabColor = tabColor;
     else delete sheet.tabColor;
+    sheet.rowGroups = normalizeWorksheetOutlineGroups(
+      sheet.rowGroups,
+      normalizeGridDimension(sheet.gridRows, config.rows),
+    );
+    sheet.columnGroups = normalizeWorksheetOutlineGroups(
+      sheet.columnGroups,
+      normalizeGridDimension(sheet.gridCols, config.cols),
+    );
   }
   if (sheetOrder.some((sheetId) => sheets[sheetId]?.visibility !== "hidden")) return;
   const firstSheet = sheets[sheetOrder[0] ?? ""];
@@ -1672,6 +1696,7 @@ export class SpreadsheetEngine {
     normalizeWorkbookSheetMetadata(
       restoredDocument.sheets,
       restoredDocument.sheetOrder,
+      restoredDocument.config,
     );
     this.state = {
       ...this.state,
@@ -6401,6 +6426,85 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  getOutlineGroups(
+    sheetId: string,
+    axis: WorksheetOutlineAxis,
+  ): WorksheetOutlineGroup[] {
+    return cloneWorksheetOutlineGroups(
+      getWorksheetOutlineGroups(this.state.sheets[sheetId], axis),
+    );
+  }
+
+  canGroupRows(sheetId: string, startRow: number, count: number = 1): boolean {
+    return this.canGroupOutline(sheetId, "row", startRow, count);
+  }
+
+  canGroupColumns(sheetId: string, startCol: number, count: number = 1): boolean {
+    return this.canGroupOutline(sheetId, "column", startCol, count);
+  }
+
+  groupRows(sheetId: string, startRow: number, count: number = 1): boolean {
+    return this.groupOutline(sheetId, "row", startRow, count);
+  }
+
+  groupColumns(sheetId: string, startCol: number, count: number = 1): boolean {
+    return this.groupOutline(sheetId, "column", startCol, count);
+  }
+
+  canUngroupRows(sheetId: string, startRow: number, count: number = 1): boolean {
+    return this.canUngroupOutline(sheetId, "row", startRow, count);
+  }
+
+  canUngroupColumns(sheetId: string, startCol: number, count: number = 1): boolean {
+    return this.canUngroupOutline(sheetId, "column", startCol, count);
+  }
+
+  ungroupRows(sheetId: string, startRow: number, count: number = 1): boolean {
+    return this.ungroupOutline(sheetId, "row", startRow, count);
+  }
+
+  ungroupColumns(sheetId: string, startCol: number, count: number = 1): boolean {
+    return this.ungroupOutline(sheetId, "column", startCol, count);
+  }
+
+  setOutlineGroupCollapsed(
+    sheetId: string,
+    axis: WorksheetOutlineAxis,
+    groupId: string,
+    collapsed: boolean,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    const groups = getWorksheetOutlineGroups(sheet, axis);
+    const target = groups.find((group) => group.id === groupId);
+    if (!sheet || !target || target.collapsed === collapsed) return false;
+
+    const nextGroups = groups.map((group) => (
+      group.id === groupId ? { ...group, collapsed } : { ...group }
+    ));
+    if (collapsed) {
+      const candidate = axis === "row"
+        ? { ...sheet, rowGroups: nextGroups }
+        : { ...sheet, columnGroups: nextGroups };
+      const hidden = axis === "row"
+        ? getWorksheetEffectiveHiddenRows(candidate)
+        : getWorksheetEffectiveHiddenColumns(candidate);
+      const limit = this.getOutlineAxisLimit(sheet, axis);
+      let visible = 0;
+      for (let index = 0; index < limit; index += 1) {
+        if (!hidden[index]) visible += 1;
+      }
+      if (visible === 0) return false;
+    }
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+      if (axis === "row") targetSheet.rowGroups = nextGroups;
+      else targetSheet.columnGroups = nextGroups;
+    }, { recalc: axis === "row" });
+    return true;
+  }
+
   hideRows(sheetId: string, startRow: number, count: number = 1): boolean {
     return this.setAxisHidden(sheetId, "row", startRow, count, true);
   }
@@ -6419,7 +6523,7 @@ export class SpreadsheetEngine {
 
   isRowHidden(sheetId: string, row: number): boolean {
     const sheet = this.state.sheets[sheetId];
-    return !!sheet?.hiddenRows?.[row] || !!sheet?.filteredRows?.[row];
+    return !!getWorksheetEffectiveHiddenRows(sheet)[row];
   }
 
   isRowManuallyHidden(sheetId: string, row: number): boolean {
@@ -6431,11 +6535,11 @@ export class SpreadsheetEngine {
   }
 
   getEffectiveHiddenRows(sheetId: string): Record<number, boolean> {
-    const sheet = this.state.sheets[sheetId];
-    return {
-      ...(sheet?.hiddenRows ?? {}),
-      ...(sheet?.filteredRows ?? {}),
-    };
+    return getWorksheetEffectiveHiddenRows(this.state.sheets[sheetId]);
+  }
+
+  getEffectiveHiddenColumns(sheetId: string): Record<number, boolean> {
+    return getWorksheetEffectiveHiddenColumns(this.state.sheets[sheetId]);
   }
 
   setFilteredRows(
@@ -7027,7 +7131,7 @@ export class SpreadsheetEngine {
   }
 
   isColumnHidden(sheetId: string, col: number): boolean {
-    return !!this.state.sheets[sheetId]?.hiddenColumns?.[col];
+    return !!getWorksheetEffectiveHiddenColumns(this.state.sheets[sheetId])[col];
   }
 
   insertRows(sheetId: string, startRow: number, count: number = 1): boolean {
@@ -9598,6 +9702,8 @@ export class SpreadsheetEngine {
       hiddenColumns: {},
       hiddenRows: {},
       filteredRows: {},
+      rowGroups: [],
+      columnGroups: [],
       frozenRows: 0,
       frozenColumns: 0,
       printSettings: cloneWorksheetPrintSettings(DEFAULT_WORKSHEET_PRINT_SETTINGS),
@@ -9644,6 +9750,7 @@ export class SpreadsheetEngine {
       normalizeWorkbookSheetMetadata(
         persisted.sheets as Record<string, Worksheet>,
         persisted.sheetOrder,
+        persistedPrintLimits,
       );
       for (const sheet of Object.values(persisted.sheets)) {
         sheet.borderEdges ??= {};
@@ -9651,6 +9758,8 @@ export class SpreadsheetEngine {
         sheet.hiddenColumns ??= {};
         sheet.hiddenRows ??= {};
         sheet.filteredRows ??= {};
+        sheet.rowGroups ??= [];
+        sheet.columnGroups ??= [];
         sheet.printSettings = normalizeWorksheetPrintSettings(
           sheet.printSettings,
           persistedPrintLimits,
@@ -9996,6 +10105,160 @@ export class SpreadsheetEngine {
     }
   }
 
+  private getOutlineAxisLimit(
+    sheet: Worksheet,
+    axis: WorksheetOutlineAxis,
+  ): number {
+    return axis === "row"
+      ? normalizeGridDimension(sheet.gridRows, this.state.config.rows)
+      : normalizeGridDimension(sheet.gridCols, this.state.config.cols);
+  }
+
+  private getOutlineRange(
+    sheet: Worksheet,
+    axis: WorksheetOutlineAxis,
+    start: number,
+    count: number,
+  ): { start: number; end: number } | null {
+    const limit = this.getOutlineAxisLimit(sheet, axis);
+    const normalizedCount = Math.floor(count);
+    if (
+      !Number.isInteger(start)
+      || start < 0
+      || start >= limit
+      || !Number.isFinite(count)
+      || normalizedCount < 1
+    ) {
+      return null;
+    }
+    const end = Math.min(limit - 1, start + normalizedCount - 1);
+    return start === 0 && end === limit - 1 ? null : { start, end };
+  }
+
+  private canGroupOutline(
+    sheetId: string,
+    axis: WorksheetOutlineAxis,
+    start: number,
+    count: number,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+    const range = this.getOutlineRange(sheet, axis, start, count);
+    if (!range) return false;
+    return getWorksheetOutlineGroups(sheet, axis).every((group) => (
+      canWorksheetOutlineGroupsCoexist(group, range)
+    ));
+  }
+
+  private groupOutline(
+    sheetId: string,
+    axis: WorksheetOutlineAxis,
+    start: number,
+    count: number,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    const range = sheet ? this.getOutlineRange(sheet, axis, start, count) : null;
+    if (!sheet || !range || !this.canGroupOutline(sheetId, axis, start, count)) {
+      return false;
+    }
+    const usedIds = new Set([
+      ...(sheet.rowGroups ?? []).map((group) => group.id),
+      ...(sheet.columnGroups ?? []).map((group) => group.id),
+    ]);
+    let suffix = 1;
+    let id = `outline-${axis}-${suffix}`;
+    while (usedIds.has(id)) {
+      suffix += 1;
+      id = `outline-${axis}-${suffix}`;
+    }
+    const nextGroup: WorksheetOutlineGroup = {
+      id,
+      ...range,
+      collapsed: false,
+    };
+
+    this.updateDocument((document) => {
+      const target = document.sheets[sheetId];
+      if (!target) return;
+      if (axis === "row") {
+        target.rowGroups = sortWorksheetOutlineGroups([
+          ...(target.rowGroups ?? []),
+          nextGroup,
+        ]);
+      } else {
+        target.columnGroups = sortWorksheetOutlineGroups([
+          ...(target.columnGroups ?? []),
+          nextGroup,
+        ]);
+      }
+    }, { recalc: false });
+    return true;
+  }
+
+  private findOutlineGroupForRange(
+    sheet: Worksheet,
+    axis: WorksheetOutlineAxis,
+    start: number,
+    count: number,
+  ): WorksheetOutlineGroup | null {
+    const range = this.getOutlineRange(sheet, axis, start, count);
+    if (!range) return null;
+    const groups = getWorksheetOutlineGroups(sheet, axis);
+    const exact = groups.find((group) => (
+      group.start === range.start && group.end === range.end
+    ));
+    if (exact) return exact;
+    const containing = groups
+      .filter((group) => group.start <= range.start && group.end >= range.end)
+      .sort((left, right) => (
+        (left.end - left.start) - (right.end - right.start)
+      ));
+    if (containing[0]) return containing[0];
+    return groups
+      .filter((group) => group.start >= range.start && group.end <= range.end)
+      .sort((left, right) => (
+        (right.end - right.start) - (left.end - left.start)
+      ))[0] ?? null;
+  }
+
+  private canUngroupOutline(
+    sheetId: string,
+    axis: WorksheetOutlineAxis,
+    start: number,
+    count: number,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    return !!sheet && !!this.findOutlineGroupForRange(sheet, axis, start, count);
+  }
+
+  private ungroupOutline(
+    sheetId: string,
+    axis: WorksheetOutlineAxis,
+    start: number,
+    count: number,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    const group = sheet
+      ? this.findOutlineGroupForRange(sheet, axis, start, count)
+      : null;
+    if (!sheet || !group) return false;
+
+    this.updateDocument((document) => {
+      const target = document.sheets[sheetId];
+      if (!target) return;
+      if (axis === "row") {
+        target.rowGroups = (target.rowGroups ?? []).filter(
+          (candidate) => candidate.id !== group.id,
+        );
+      } else {
+        target.columnGroups = (target.columnGroups ?? []).filter(
+          (candidate) => candidate.id !== group.id,
+        );
+      }
+    }, { recalc: axis === "row" && group.collapsed });
+    return true;
+  }
+
   private setAxisHidden(
     sheetId: string,
     axis: "row" | "column",
@@ -10013,8 +10276,8 @@ export class SpreadsheetEngine {
 
     if (hidden) {
       const effectiveHiddenMap = axis === "row"
-        ? { ...hiddenMap, ...(sheet.filteredRows ?? {}) }
-        : hiddenMap;
+        ? getWorksheetEffectiveHiddenRows(sheet)
+        : getWorksheetEffectiveHiddenColumns(sheet);
       const visibleInRange = this.countVisibleAxisEntries(effectiveHiddenMap, start, end);
       const visibleTotal = this.countVisibleAxisEntries(effectiveHiddenMap, 0, limit);
       if (visibleInRange === 0 || visibleTotal - visibleInRange <= 0) return false;
@@ -10244,11 +10507,21 @@ export class SpreadsheetEngine {
     return {
       getCellData: (row, col) => this.getCellData(sheetId, row, col),
       includeColumn: (col) => (
-        dataOptions?.includeHiddenColumns !== false || !sheet.hiddenColumns?.[col]
+        dataOptions?.includeHiddenColumns !== false
+        || (
+          !sheet.hiddenColumns?.[col]
+          && !isWorksheetOutlineIndexHidden(sheet.columnGroups, col)
+        )
       ),
       includeRow: (row) => (
         (dataOptions?.includeFilteredRows !== false || !sheet.filteredRows?.[row])
-        && (dataOptions?.includeHiddenRows !== false || !sheet.hiddenRows?.[row])
+        && (
+          dataOptions?.includeHiddenRows !== false
+          || (
+            !sheet.hiddenRows?.[row]
+            && !isWorksheetOutlineIndexHidden(sheet.rowGroups, row)
+          )
+        )
       ),
     };
   }

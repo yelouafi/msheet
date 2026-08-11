@@ -701,6 +701,15 @@ Make multi-sheet workbooks and large worksheets manageable.
   markers, feedback, DOM coverage, native round-trip coverage, and a
   real-browser Bun.WebView acceptance flow. XLSX verification remains deferred
   with the parser baseline.
+- [x] Slice 4E adds durable, strictly nested row and column outline groups with
+  legacy native-file compatibility, validation, copy inheritance, and
+  structural-edit transforms. Session-owned Group/Ungroup and expand/collapse
+  commands participate in one-step undo/redo, while collapsed visibility stays
+  independent from manual hide and filter state. Renderer-owned accessible
+  controls are placed in row/column headers across scroll and frozen panes;
+  context-menu, print, DOM, renderer, native round-trip, and Bun.WebView coverage
+  pin the foundation. XLSX outline round trips remain deferred with the parser
+  baseline.
 
 ### Slice 4A: Sheet ordering and command history
 
@@ -778,6 +787,28 @@ Make multi-sheet workbooks and large worksheets manageable.
   in the All Sheets menu without changing sheet activation semantics.
 - Keep XLSX assertions deferred until the parser issue blocking the XLSX
   baseline is resolved.
+
+### Slice 4E: Row and column grouping foundation
+
+- Store durable row and column outline groups as stable identities with
+  inclusive bounds and collapsed state. Allow disjoint or strictly nested
+  groups, reject duplicate or partially overlapping ranges, and normalize
+  legacy workbooks to empty outlines.
+- Keep collapsed outline visibility separate from manual row/column hiding and
+  filter-hidden rows. Effective grid, navigation, formula, chart, region, and
+  print visibility composes these sources without overwriting any of them.
+- Transform group bounds through row/column insertion and deletion, preserve
+  them when duplicating a worksheet, and remove a group cleanly when its last
+  covered axis entry is deleted.
+- Expose selection-derived Group/Ungroup commands plus an explicit serializable
+  expand/collapse command through session structural history. Each successful
+  operation is one undoable document change.
+- Derive expand/collapse placement in renderer header coordinates, including
+  scrolling, frozen panes, hidden anchors, and nesting levels. React renders
+  the accessible buttons mechanically and dispatches their command descriptor.
+- Preserve outlines through native save/reopen and reject malformed native
+  metadata. Keep XLSX outline import/export deferred until the parser baseline
+  is resolved.
 
 ### Sheet organization
 

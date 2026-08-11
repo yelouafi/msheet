@@ -15,3 +15,4 @@ export * from "./tables";
 export * from "./temporal";
 export * from "./types";
 export * from "./worksheet-filters";
+export * from "./worksheet-outline";

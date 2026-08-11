@@ -230,6 +230,7 @@ export function createGridRendererRuntimeModel<
       checkboxes: input.sheetOverlays.checkboxes ?? [],
       dataValidationDropdown: input.sheetOverlays.dataValidationDropdown ?? null,
       filterHeader: input.sheetOverlays.filterHeader,
+      outlineControls: input.sheetOverlays.outlineControls,
       layout: input.layout,
       pivotTable: input.sheetOverlays.pivotTable,
       renderTransaction: input.renderTransaction,

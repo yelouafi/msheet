@@ -1295,6 +1295,8 @@ export type UiMessageKey =
   | "contextMenu.clearFilter"
   | "contextMenu.ungroupPivotItems"
   | "contextMenu.hideRows"
+  | "contextMenu.groupRows"
+  | "contextMenu.ungroupRows"
   | "contextMenu.showHiddenRows"
   | "contextMenu.insertRowsAbove"
   | "contextMenu.insertRowsBelow"
@@ -1302,10 +1304,16 @@ export type UiMessageKey =
   | "contextMenu.table"
   | "contextMenu.tableOptions"
   | "contextMenu.hideColumns"
+  | "contextMenu.groupColumns"
+  | "contextMenu.ungroupColumns"
   | "contextMenu.showHiddenColumns"
   | "contextMenu.insertColumnsLeft"
   | "contextMenu.insertColumnsRight"
   | "contextMenu.deleteColumns"
+  | "outline.collapseRows"
+  | "outline.expandRows"
+  | "outline.collapseColumns"
+  | "outline.expandColumns"
   | "filterMenu.options"
   | "filterMenu.optionsForColumn"
   | "filterMenu.columnButton"
@@ -2663,6 +2671,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.clearFilter": "Clear filter",
     "contextMenu.ungroupPivotItems": "Ungroup",
     "contextMenu.hideRows": "Hide rows",
+    "contextMenu.groupRows": "Group rows",
+    "contextMenu.ungroupRows": "Ungroup rows",
     "contextMenu.showHiddenRows": "Show hidden rows",
     "contextMenu.insertRowsAbove": "Insert rows above",
     "contextMenu.insertRowsBelow": "Insert rows below",
@@ -2670,10 +2680,16 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.table": "Table",
     "contextMenu.tableOptions": "Table options",
     "contextMenu.hideColumns": "Hide columns",
+    "contextMenu.groupColumns": "Group columns",
+    "contextMenu.ungroupColumns": "Ungroup columns",
     "contextMenu.showHiddenColumns": "Show hidden columns",
     "contextMenu.insertColumnsLeft": "Insert columns left",
     "contextMenu.insertColumnsRight": "Insert columns right",
     "contextMenu.deleteColumns": "Delete columns",
+    "outline.collapseRows": "Collapse rows {{start}}–{{end}}",
+    "outline.expandRows": "Expand rows {{start}}–{{end}}",
+    "outline.collapseColumns": "Collapse columns {{start}}–{{end}}",
+    "outline.expandColumns": "Expand columns {{start}}–{{end}}",
     "filterMenu.options": "Filter options",
     "filterMenu.optionsForColumn": "Filter {{label}}",
     "filterMenu.columnButton": "Filter {{label}}",
@@ -4028,6 +4044,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.clearFilter": "Effacer le filtre",
     "contextMenu.ungroupPivotItems": "Dissocier",
     "contextMenu.hideRows": "Masquer les lignes",
+    "contextMenu.groupRows": "Grouper les lignes",
+    "contextMenu.ungroupRows": "Dissocier les lignes",
     "contextMenu.showHiddenRows": "Afficher les lignes masquées",
     "contextMenu.insertRowsAbove": "Insérer des lignes au-dessus",
     "contextMenu.insertRowsBelow": "Insérer des lignes en dessous",
@@ -4035,10 +4053,16 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "contextMenu.table": "Tableau",
     "contextMenu.tableOptions": "Options de tableau",
     "contextMenu.hideColumns": "Masquer les colonnes",
+    "contextMenu.groupColumns": "Grouper les colonnes",
+    "contextMenu.ungroupColumns": "Dissocier les colonnes",
     "contextMenu.showHiddenColumns": "Afficher les colonnes masquées",
     "contextMenu.insertColumnsLeft": "Insérer des colonnes à gauche",
     "contextMenu.insertColumnsRight": "Insérer des colonnes à droite",
     "contextMenu.deleteColumns": "Supprimer les colonnes",
+    "outline.collapseRows": "Réduire les lignes {{start}}–{{end}}",
+    "outline.expandRows": "Développer les lignes {{start}}–{{end}}",
+    "outline.collapseColumns": "Réduire les colonnes {{start}}–{{end}}",
+    "outline.expandColumns": "Développer les colonnes {{start}}–{{end}}",
     "filterMenu.options": "Options de filtre",
     "filterMenu.optionsForColumn": "Filtrer {{label}}",
     "filterMenu.columnButton": "Filtrer {{label}}",

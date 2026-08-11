@@ -28,6 +28,7 @@ import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { SpreadsheetDocumentState } from "./document-state";
 import { evaluate } from "./formula/evaluator";
 import { resolveStructuredReferenceFormulaResult } from "./formula/structured-references";
+import { isWorksheetOutlineIndexHidden } from "@msheet/core/worksheet-outline";
 
 export interface DataValidationFormulaEvaluationOptions {
   document: SpreadsheetDocumentState;
@@ -165,7 +166,9 @@ function evaluateDataValidationFormula(
     },
     isRowManuallyHidden(sheetName, row) {
       const sheetId = sheetNameToId[sheetName] ?? sheetName;
-      return !!document.sheets[sheetId]?.hiddenRows?.[row];
+      const sheet = document.sheets[sheetId];
+      return !!sheet?.hiddenRows?.[row]
+        || isWorksheetOutlineIndexHidden(sheet?.rowGroups, row);
     },
     getRangeValues(sheetName, startRow, startCol, endRow, endCol) {
       const sheetId = sheetNameToId[sheetName] ?? sheetName;

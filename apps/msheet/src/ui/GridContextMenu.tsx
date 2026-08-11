@@ -10,10 +10,12 @@ import type {
 import {
   GridContextMenuClearSection,
   GridContextMenuColumnStructuralSection,
+  GridContextMenuColumnOutlineSection,
   GridContextMenuColumnVisibilitySection,
   GridContextMenuFilterSection,
   GridContextMenuPivotSection,
   GridContextMenuRowStructuralSection,
+  GridContextMenuRowOutlineSection,
   GridContextMenuRowVisibilitySection,
 } from "./grid-context-menu-sections";
 import { GridContextMenuClipboardSection } from "./grid-context-menu-clipboard-section";
@@ -110,6 +112,22 @@ export function GridContextMenu({
       case "columnVisibility":
         return (
           <GridContextMenuColumnVisibilitySection
+            section={section}
+            onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          />
+        );
+      case "rowOutline":
+        return (
+          <GridContextMenuRowOutlineSection
+            section={section}
+            onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          />
+        );
+      case "columnOutline":
+        return (
+          <GridContextMenuColumnOutlineSection
             section={section}
             onClose={onClose}
             dispatchCommand={dispatchCommand}

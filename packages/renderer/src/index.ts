@@ -343,6 +343,12 @@ export {
 } from "./grid-resize-overlay-view-model";
 
 export {
+  createGridOutlineControlsViewModel,
+  type GridOutlineControlViewModel,
+  type GridOutlineControlsViewModel,
+} from "./outline-controls-view-model";
+
+export {
   createGridPivotTableOverlayViewModel,
   type GridPivotTableCellViewModel,
   type GridPivotTableFieldHeaderAnchorViewModel,

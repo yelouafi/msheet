@@ -12,6 +12,7 @@ import type {
   SelectionRange,
   Worksheet,
 } from "@msheet/core/types";
+import { isWorksheetOutlineIndexHidden } from "@msheet/core/worksheet-outline";
 
 export interface WorkbookGridConfig {
   rows: number;
@@ -59,11 +60,14 @@ function cellIsUsed(cell: CellData | undefined): boolean {
 }
 
 function isWorksheetRowVisible(sheet: Worksheet, row: number): boolean {
-  return !sheet.hiddenRows?.[row] && !sheet.filteredRows?.[row];
+  return !sheet.hiddenRows?.[row]
+    && !sheet.filteredRows?.[row]
+    && !isWorksheetOutlineIndexHidden(sheet.rowGroups, row);
 }
 
 function isWorksheetColumnVisible(sheet: Worksheet, col: number): boolean {
-  return !sheet.hiddenColumns?.[col];
+  return !sheet.hiddenColumns?.[col]
+    && !isWorksheetOutlineIndexHidden(sheet.columnGroups, col);
 }
 
 function getCellValueType(cell: CellData | undefined): SpreadsheetSpecialCellValueType | null {

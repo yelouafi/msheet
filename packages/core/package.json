@@ -22,6 +22,7 @@
     "./temporal": "./src/temporal.ts",
     "./types": "./src/types.ts",
     "./worksheet-filters": "./src/worksheet-filters.ts",
+    "./worksheet-outline": "./src/worksheet-outline.ts",
     "./package.json": "./package.json"
   },
   "scripts": {

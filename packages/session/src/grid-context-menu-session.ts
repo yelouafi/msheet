@@ -1,4 +1,5 @@
 import type { SelectionState } from "@msheet/core/types";
+import { normalizeBounds } from "@msheet/core/bounds";
 import type { SpreadsheetClipboard } from "./clipboard";
 import type { SpreadsheetClipboardSessionApi } from "./clipboard-session";
 import type { SpreadsheetFilterSessionApi } from "./filter-session";
@@ -46,7 +47,6 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
   getModel(kind: GridContextMenuKind): GridContextMenuModel {
     const document = this.context.engine.getState();
     const state = this.context.getState();
-    const sheet = document.sheets[state.activeSheetId];
     const pivotGrouping = kind === "cell"
       ? this.context.pivotTables.getManualGroupingReadModel()
       : null;
@@ -56,19 +56,50 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
     const pivotSelection = kind === "cell"
       ? this.context.pivotTables.getSelectionReadModel()
       : null;
+    const selectionBounds = state.selection.ranges[0]
+      ? normalizeBounds(state.selection.ranges[0])
+      : null;
+    const rowStart = selectionBounds?.topLeft.row ?? state.selection.activeCell.row;
+    const rowCount = selectionBounds
+      ? selectionBounds.bottomRight.row - selectionBounds.topLeft.row + 1
+      : 1;
+    const columnStart = selectionBounds?.topLeft.col ?? state.selection.activeCell.col;
+    const columnCount = selectionBounds
+      ? selectionBounds.bottomRight.col - selectionBounds.topLeft.col + 1
+      : 1;
 
     return createGridContextMenuModel({
+      canGroupColumns: kind === "column" && this.context.engine.canGroupColumns(
+        state.activeSheetId,
+        columnStart,
+        columnCount,
+      ),
+      canGroupRows: kind === "row" && this.context.engine.canGroupRows(
+        state.activeSheetId,
+        rowStart,
+        rowCount,
+      ),
       canClearFilter: this.context.filters.canClearRangeFilters(),
       canCreateFilter: this.context.filters.canCreateRangeFilter(),
       canEditTableColumns: this.context.tables.canEditActiveColumns(),
       canEditTableRows: this.context.tables.canEditActiveRows(),
       canFilterByCellValue: this.context.filters.canFilterBySelectedCellValue(),
+      canUngroupColumns: kind === "column" && this.context.engine.canUngroupColumns(
+        state.activeSheetId,
+        columnStart,
+        columnCount,
+      ),
+      canUngroupRows: kind === "row" && this.context.engine.canUngroupRows(
+        state.activeSheetId,
+        rowStart,
+        rowCount,
+      ),
       clipboard: state.clipboard,
       clipboardMode: state.clipboardMode,
       cols: document.config.cols,
       dispatchCommand: (command) => this.execute(command),
-      hiddenColumns: sheet?.hiddenColumns ?? {},
-      hiddenRows: sheet?.hiddenRows ?? {},
+      hiddenColumns: this.context.engine.getEffectiveHiddenColumns(state.activeSheetId),
+      hiddenRows: this.context.engine.getEffectiveHiddenRows(state.activeSheetId),
       kind,
       ...(pivotGrouping?.groupCommand
         ? { pivotGroupCommand: pivotGrouping.groupCommand }
@@ -121,12 +152,16 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
       case "deleteRows":
       case "hideColumns":
       case "hideRows":
+      case "groupColumns":
+      case "groupRows":
       case "insertColumnsLeft":
       case "insertColumnsRight":
       case "insertRowsAbove":
       case "insertRowsBelow":
       case "showHiddenColumns":
       case "showHiddenRows":
+      case "ungroupColumns":
+      case "ungroupRows":
         return this.context.structural.dispatch(command);
       case "groupPivotTableItems":
       case "ungroupPivotTableItems":
@@ -229,6 +264,8 @@ function isGridContextMenuCommand(command: unknown): command is GridContextMenuC
     || command.kind === "filterByCellValue"
     || command.kind === "hideColumns"
     || command.kind === "hideRows"
+    || command.kind === "groupColumns"
+    || command.kind === "groupRows"
     || command.kind === "groupPivotTableItems"
     || command.kind === "insertClipboardCells"
     || command.kind === "insertColumnsLeft"
@@ -245,5 +282,7 @@ function isGridContextMenuCommand(command: unknown): command is GridContextMenuC
     || command.kind === "showHiddenColumns"
     || command.kind === "showHiddenRows"
     || command.kind === "showPivotTableDetails"
-    || command.kind === "ungroupPivotTableItems";
+    || command.kind === "ungroupPivotTableItems"
+    || command.kind === "ungroupColumns"
+    || command.kind === "ungroupRows";
 }

@@ -28,7 +28,12 @@ import type {
   WorksheetFilter,
   WorksheetFilterCriterion,
   WorksheetFilterSort,
+  WorksheetOutlineGroup,
 } from "@msheet/core/types";
+import {
+  cloneWorksheetOutlineGroups,
+  sortWorksheetOutlineGroups,
+} from "@msheet/core/worksheet-outline";
 import { cloneFilterCriterion, cloneWorksheetFilter } from "@msheet/core/worksheet-filters";
 import {
   getFormulaInputParts,
@@ -1040,6 +1045,8 @@ function cloneSheet(sheet: Worksheet): Worksheet {
     hiddenColumns: { ...(sheet.hiddenColumns ?? {}) },
     hiddenRows: { ...(sheet.hiddenRows ?? {}) },
     filteredRows: { ...(sheet.filteredRows ?? {}) },
+    rowGroups: cloneWorksheetOutlineGroups(sheet.rowGroups),
+    columnGroups: cloneWorksheetOutlineGroups(sheet.columnGroups),
     filters: cloneWorksheetFilter(sheet.filters),
     conditionalFormats: cloneConditionalFormatRules(sheet.conditionalFormats),
     dataValidationRules: transformDataValidationRanges(
@@ -1073,6 +1080,32 @@ function transformWorksheetPrintSettings(
     repeatRows: transformPrintTitleRange(normalized.repeatRows, "row", edit),
     repeatColumns: transformPrintTitleRange(normalized.repeatColumns, "column", edit),
   });
+}
+
+function transformWorksheetOutlineGroups(
+  groups: readonly WorksheetOutlineGroup[] | undefined,
+  edit: StructuralEdit,
+): WorksheetOutlineGroup[] {
+  const transformed = (groups ?? []).flatMap((group): WorksheetOutlineGroup[] => {
+    if (edit.kind === "insert") {
+      if (edit.start <= group.start) {
+        const start = group.start + edit.count;
+        const end = Math.min(edit.limit - 1, group.end + edit.count);
+        return start <= end ? [{ ...group, start, end }] : [];
+      }
+      if (edit.start <= group.end) {
+        return [{
+          ...group,
+          end: Math.min(edit.limit - 1, group.end + edit.count),
+        }];
+      }
+      return [{ ...group }];
+    }
+
+    const indices = projectRangeIndices(group.start, group.end, edit);
+    return indices ? [{ ...group, ...indices }] : [];
+  });
+  return sortWorksheetOutlineGroups(transformed);
 }
 
 function transformPrintTitleRange(
@@ -1194,6 +1227,14 @@ export function applyStructuralEditToSheet(
       edit.axis === "row"
         ? transformIndexedMap(sheet.hiddenRows, edit)
         : { ...(sheet.hiddenRows ?? {}) },
+    rowGroups:
+      edit.axis === "row"
+        ? transformWorksheetOutlineGroups(sheet.rowGroups, edit)
+        : cloneWorksheetOutlineGroups(sheet.rowGroups),
+    columnGroups:
+      edit.axis === "column"
+        ? transformWorksheetOutlineGroups(sheet.columnGroups, edit)
+        : cloneWorksheetOutlineGroups(sheet.columnGroups),
     filteredRows,
     filters,
     conditionalFormats: transformConditionalFormatRules(

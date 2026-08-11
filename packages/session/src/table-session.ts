@@ -849,7 +849,7 @@ export class TableSessionFacet implements SpreadsheetTableSessionApi {
     if (axis === "row") {
       return this.context.engine.getEffectiveHiddenRows(sheetId);
     }
-    return this.context.engine.getSheet(sheetId)?.hiddenColumns ?? {};
+    return this.context.engine.getEffectiveHiddenColumns(sheetId);
   }
 
   private selectBounds(sheetId: string, bounds: RectBounds): void {

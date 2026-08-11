@@ -6,6 +6,7 @@ import { FilterHeaderOverlay } from "./FilterHeaderOverlay";
 import { GridContextMenuLayer } from "./GridContextMenuLayer";
 import { GridResizeOverlay } from "./GridResizeOverlay";
 import { PivotTableGridOverlay } from "./PivotTableGridOverlay";
+import { OutlineControlsOverlay } from "./OutlineControlsOverlay";
 import { SheetObjectOverlay } from "./SheetObjectOverlay";
 import { TableTotalRowOverlay } from "./TableTotalRowOverlay";
 import type {
@@ -49,6 +50,7 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
       className={host.className}
       style={host.style}
     >
+      <OutlineControlsOverlay model={sheetOverlayModel.outlineControls} />
       <FilterHeaderOverlay
         model={sheetOverlayModel.filterHeader}
         overlayHostRef={overlayHostRef}

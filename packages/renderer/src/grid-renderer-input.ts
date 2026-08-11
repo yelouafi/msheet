@@ -38,6 +38,7 @@ import type { GridTableTotalRowOverlayCommandModelFactory } from "./table-total-
 import type { GridSheetObjectOverlaySource } from "./sheet-object-overlay-view-model";
 import type { GridDataValidationDropdownOverlaySource } from "./data-validation-dropdown-overlay-view-model";
 import type { GridCheckboxOverlaySource } from "./checkbox-overlay-view-model";
+import type { GridOutlineControlsSource } from "./outline-controls-view-model";
 import type {
   FreezePaneMetrics,
   GridRenderTransaction,
@@ -109,6 +110,7 @@ export interface GridRendererInputSheetOverlays<
     TSort,
     TFilterMenu
   >;
+  outlineControls?: GridOutlineControlsSource;
   pivotTable?: SpreadsheetPivotTableGridOverlayReadModel | null;
   sheetObjects?: GridSheetObjectOverlaySource;
   tableTotalRow: GridRendererInputTableTotalRowOverlay;
