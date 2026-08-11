@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import type { SpreadsheetHiddenSheetReadModel } from "./spreadsheet-ui-session";
 import { useGridFocusReturn } from "./use-grid-focus-return";
+import { useModalFocus } from "./use-modal-focus";
 import { useUiStrings } from "./ui-i18n";
 
 interface UnhideSheetDialogProps {
@@ -16,25 +17,17 @@ export function UnhideSheetDialog({
 }: UnhideSheetDialogProps) {
   const { t } = useUiStrings();
   const returnFocusToGrid = useGridFocusReturn();
+  const dialogRef = useRef<HTMLFormElement>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
   const [sheetId, setSheetId] = useState(hiddenSheets[0]?.id ?? "");
   const [failed, setFailed] = useState(false);
 
-  const closeDialog = useCallback(() => {
-    onClose();
-    returnFocusToGrid();
-  }, [onClose, returnFocusToGrid]);
-
-  useEffect(() => {
-    selectRef.current?.focus();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      closeDialog();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [closeDialog]);
+  const { closeAndRestoreFocus: closeDialog } = useModalFocus({
+    containerRef: dialogRef,
+    initialFocusRef: selectRef,
+    onClose,
+    onReturnFocus: returnFocusToGrid,
+  });
 
   return (
     <div
@@ -44,6 +37,7 @@ export function UnhideSheetDialog({
       }}
     >
       <form
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={t("sheet.unhideTitle")}

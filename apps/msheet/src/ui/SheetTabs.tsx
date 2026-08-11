@@ -16,10 +16,15 @@ import {
   MenuShortcut,
   MenuSeparator,
 } from "./menu-primitives";
+import {
+  focusMenuElement,
+  getFocusableMenuElements,
+} from "./menu-keyboard";
 import { publishUiFeedback } from "../ui-feedback";
 import type { SpreadsheetMoveCopySheetReadModel } from "./spreadsheet-ui-session";
 import { MoveCopySheetDialog } from "./MoveCopySheetDialog";
 import { UnhideSheetDialog } from "./UnhideSheetDialog";
+import { DeleteSheetDialog } from "./DeleteSheetDialog";
 
 interface SheetMenuState {
   left: number;
@@ -75,6 +80,7 @@ export function SheetTabs() {
   const [canScrollRight, setCanScrollRight] = useState(false);
   const [dragPreview, setDragPreview] = useState<SheetTabDragPreview | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const sheetMenuRef = useRef<HTMLDivElement>(null);
   const tabListRef = useRef<HTMLDivElement>(null);
   const tabRefs = useRef(new Map<string, HTMLButtonElement>());
   const sheetTabsRef = useRef(sheetTabs);
@@ -129,13 +135,33 @@ export function SheetTabs() {
   }, [activeSheetId]);
 
   useEffect(() => {
+    if (!sheetMenu) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const menu = sheetMenuRef.current;
+      if (menu) focusMenuElement(getFocusableMenuElements(menu)[0]);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [sheetMenu]);
+
+  useEffect(() => {
     if (!allSheetsOpen && !sheetMenu) return undefined;
     const dismiss = () => {
       setAllSheetsOpen(false);
       setSheetMenu(null);
     };
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") dismiss();
+      if (event.key !== "Escape") return;
+      const sheetId = sheetMenu?.sheetId;
+      dismiss();
+      if (sheetId) {
+        requestAnimationFrame(() => {
+          const target = tabRefs.current.get(sheetId)
+            ?? document.querySelector<HTMLButtonElement>(
+              '[data-testid="sheet-tab"][aria-selected="true"]',
+            );
+          target?.focus();
+        });
+      }
     };
     document.addEventListener("pointerdown", dismiss);
     document.addEventListener("keydown", handleKeyDown);
@@ -288,12 +314,23 @@ export function SheetTabs() {
       top: Math.max(8, Math.min(top - 292, window.innerHeight - 304)),
     });
   };
+  const restoreSheetTabFocus = (preferredSheetId?: string) => {
+    window.setTimeout(() => {
+      const target = preferredSheetId
+        ? tabRefs.current.get(preferredSheetId)
+        : undefined;
+      (target ?? document.querySelector<HTMLButtonElement>(
+        '[data-testid="sheet-tab"][aria-selected="true"]',
+      ))?.focus();
+    }, 0);
+  };
   const moveSheet = (sheetId: string, targetIndex: number) => {
     const sheet = sheetTabs.find((candidate) => candidate.id === sheetId);
     if (dispatchCommand({ kind: "moveSheet", sheetId, targetIndex })) {
       publishUiFeedback({ code: "sheetMoved", detail: sheet?.name });
     }
     setSheetMenu(null);
+    restoreSheetTabFocus(sheetId);
   };
   const startSheetTabDrag = (
     event: ReactPointerEvent<HTMLButtonElement>,
@@ -510,6 +547,7 @@ export function SheetTabs() {
 
       {sheetMenu ? createPortal(
         <div
+          ref={sheetMenuRef}
           role="menu"
           aria-label={t("sheet.actions")}
           data-testid="sheet-tab-menu"
@@ -545,6 +583,7 @@ export function SheetTabs() {
                 publishUiFeedback({ code: "sheetCopied", detail: sheet?.name });
               }
               setSheetMenu(null);
+              restoreSheetTabFocus();
             }}
           >
             {t("sheet.duplicate")}
@@ -598,6 +637,7 @@ export function SheetTabs() {
                 publishUiFeedback({ code: "sheetHidden", detail: sheet?.name });
               }
               setSheetMenu(null);
+              restoreSheetTabFocus();
             }}
           >
             {t("sheet.hide")}
@@ -636,40 +676,15 @@ export function SheetTabs() {
       ) : null}
 
       {activeDeleteSheet ? createPortal(
-        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/25 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t("sheet.deleteTitle")}
-            className="w-full max-w-[380px] rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
-          >
-            <h2 className="text-[18px] font-semibold text-gray-900">{t("sheet.deleteTitle")}</h2>
-            <p className="mt-2 text-[13px] leading-5 text-gray-600">
-              {t("sheet.deleteDescription", { name: activeDeleteSheet.name })}
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-                onClick={() => setDeleteSheetId(null)}
-              >
-                {t("sheet.cancel")}
-              </button>
-              <button
-                type="button"
-                className="rounded-lg bg-red-600 px-4 py-2 text-[13px] font-medium text-white hover:bg-red-700"
-                onClick={() => {
-                  if (dispatchCommand({ kind: "removeSheet", sheetId: activeDeleteSheet.id })) {
-                    publishUiFeedback({ code: "sheetDeleted", detail: activeDeleteSheet.name });
-                  }
-                  setDeleteSheetId(null);
-                }}
-              >
-                {t("sheet.delete")}
-              </button>
-            </div>
-          </div>
-        </div>,
+        <DeleteSheetDialog
+          name={activeDeleteSheet.name}
+          onClose={() => setDeleteSheetId(null)}
+          onConfirm={() => {
+            if (dispatchCommand({ kind: "removeSheet", sheetId: activeDeleteSheet.id })) {
+              publishUiFeedback({ code: "sheetDeleted", detail: activeDeleteSheet.name });
+            }
+          }}
+        />,
         document.body,
       ) : null}
 

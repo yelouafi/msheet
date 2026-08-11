@@ -37,7 +37,14 @@ export function handleMenuKeyboardNavigation(event: KeyboardEvent<HTMLElement>):
   const items = getFocusableMenuElements(event.currentTarget);
   if (items.length === 0) return;
   const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+  if (
+    (event.key === "Enter" || event.key === " ")
+    && active instanceof HTMLButtonElement
+    && event.currentTarget.contains(active)
+  ) {
+    event.preventDefault();
+    active.click();
+  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
     focusRelativeMenuElement(items, active, event.key === "ArrowDown" ? 1 : -1);
   } else if (event.key === "Home" || event.key === "End") {

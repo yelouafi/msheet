@@ -5427,6 +5427,27 @@ describe("SpreadsheetEngine cross-sheet references", () => {
     expect(engine.getState().sheets[sheet1Id].name).toBe("Sheet1");
   });
 
+  it("allocates a unique default sheet name after deletion", () => {
+    const sheet2Id = engine.addSheet();
+    const sheet3Id = engine.addSheet();
+    engine.setCellInput(sheet3Id, 0, 0, "4");
+    engine.setCellInput(sheet1Id, 0, 0, "=Sheet3!A1");
+
+    expect(engine.removeSheet(sheet2Id)).toBe(true);
+    const addedSheetId = engine.addSheet();
+    expect(engine.getSheet(addedSheetId)?.name).toBe("Sheet4");
+    engine.setCellInput(addedSheetId, 0, 0, "30");
+
+    expect(cellValue(engine, sheet1Id, 0, 0)).toBe(4);
+    expect(engine.moveSheet(addedSheetId, 1)).toBe(true);
+    expect(engine.getState().sheetOrder).toEqual([
+      sheet1Id,
+      addedSheetId,
+      sheet3Id,
+    ]);
+    expect(cellValue(engine, sheet1Id, 0, 0)).toBe(4);
+  });
+
   it("recalculates refs when a referenced sheet is removed", () => {
     engine.setCellInput(sheet1Id, 0, 0, "123");
 

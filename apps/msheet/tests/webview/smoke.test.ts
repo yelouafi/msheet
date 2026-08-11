@@ -3130,7 +3130,7 @@ test("hides and recovers worksheets in a real browser", async () => {
       "Sheet1|Sheet2",
     );
 
-    const openSheetMenu = async (name: string) => {
+    const openSheetMenuWithKeyboard = async (name: string) => {
       await view.evaluate(`(() => {
         const name = ${JSON.stringify(name)};
         const target = Array.from(
@@ -3139,18 +3139,31 @@ test("hides and recovers worksheets in a real browser", async () => {
         if (!(target instanceof HTMLButtonElement)) {
           throw new Error('Missing sheet tab ' + name);
         }
-        const rect = target.getBoundingClientRect();
-        target.dispatchEvent(new MouseEvent('contextmenu', {
+        target.focus();
+        target.dispatchEvent(new KeyboardEvent('keydown', {
           bubbles: true,
           cancelable: true,
-          clientX: rect.left + rect.width / 2,
-          clientY: rect.top + rect.height / 2,
+          code: 'F10',
+          key: 'F10',
+          shiftKey: true,
         }));
       })()`);
+      await waitForExpression(
+        view,
+        `document.activeElement?.textContent?.trim() ?? ''`,
+        "Move or copy…",
+      );
     };
 
-    await openSheetMenu("Sheet2");
-    await clickButtonByText(view, "Hide sheet");
+    await openSheetMenuWithKeyboard("Sheet2");
+    await pressKey(view, "End");
+    await pressKey(view, "ArrowUp");
+    await waitForExpression(
+      view,
+      `document.activeElement?.textContent?.trim() ?? ''`,
+      "Hide sheet",
+    );
+    await pressKey(view, "Enter");
     await waitForExpression(
       view,
       `Array.from(document.querySelectorAll('[data-testid="sheet-tab"]')).map((tab) => tab.textContent?.trim()).join('|')`,
@@ -3173,7 +3186,7 @@ test("hides and recovers worksheets in a real browser", async () => {
       "hidden",
     );
 
-    await openSheetMenu("Sheet1");
+    await openSheetMenuWithKeyboard("Sheet1");
     await waitForExpression(
       view,
       `(() => {
@@ -3184,7 +3197,20 @@ test("hides and recovers worksheets in a real browser", async () => {
       })()`,
       "true",
     );
-    await clickButtonByText(view, "Unhide sheet…");
+    await pressKey(view, "End");
+    await waitForExpression(
+      view,
+      `document.activeElement?.textContent?.trim() ?? ''`,
+      "Unhide sheet…",
+    );
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `String(document.activeElement?.getAttribute('data-testid') === 'unhide-sheet-select')`,
+      "true",
+    );
+    await view.evaluate(`document.querySelector('[data-testid="unhide-sheet-submit"]')?.focus()`);
+    await pressKey(view, "Tab");
     await waitForExpression(
       view,
       `String(document.activeElement?.getAttribute('data-testid') === 'unhide-sheet-select')`,

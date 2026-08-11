@@ -2283,6 +2283,34 @@ describe("Spreadsheet DOM interactions", () => {
       .toContain("text-red-700");
   });
 
+  it("opens and operates the sheet menu from the keyboard", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    await user.click(within(container).getByTestId("add-sheet-button"));
+
+    const tabs = within(container).getAllByRole("tab");
+    tabs[1]!.focus();
+    fireEvent.keyDown(tabs[1]!, { key: "F10", shiftKey: true });
+    const menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
+    const firstItem = within(menu).getByRole("menuitem", { name: "Move or copy…" });
+    await waitFor(() => expect(document.activeElement).toBe(firstItem));
+
+    await user.keyboard("{End}");
+    const deleteItem = within(menu).getByRole("menuitem", { name: "Delete sheet" });
+    expect(document.activeElement).toBe(deleteItem);
+    await user.keyboard("{ArrowUp}");
+    expect(document.activeElement).toBe(
+      within(menu).getByRole("menuitem", { name: "Hide sheet" }),
+    );
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(within(container).getAllByRole("tab")).toHaveLength(1);
+      expect(within(container).getByRole("tab", { name: /Sheet1/ }))
+        .toBe(document.activeElement);
+    });
+  });
+
   it("uses an accessible sheet menu and confirms destructive deletion", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -2300,7 +2328,16 @@ describe("Spreadsheet DOM interactions", () => {
     expect(dialog.textContent).toContain("Sheet2");
     expect(within(container).getAllByRole("tab")).toHaveLength(2);
 
-    await user.click(within(dialog).getByRole("button", { name: "Delete sheet" }));
+    const cancelButton = within(dialog).getByRole("button", { name: "Cancel" });
+    const deleteButton = within(dialog).getByRole("button", { name: "Delete sheet" });
+    await waitFor(() => expect(document.activeElement).toBe(cancelButton));
+    deleteButton.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(cancelButton);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(deleteButton);
+
+    await user.click(deleteButton);
     await waitFor(() => {
       expect(within(container).getAllByRole("tab")).toHaveLength(1);
     });
@@ -2337,6 +2374,12 @@ describe("Spreadsheet DOM interactions", () => {
     expect(document.activeElement).toBe(select);
     expect((select as HTMLSelectElement).value).toBe(getSpreadsheetRuntime()
       .engine.getState().sheetOrder[1]);
+    const unhideButton = within(dialog).getByRole("button", { name: "Unhide" });
+    unhideButton.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(select);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(unhideButton);
     await user.click(within(dialog).getByRole("button", { name: "Unhide" }));
 
     await waitFor(() => {
@@ -2407,9 +2450,14 @@ describe("Spreadsheet DOM interactions", () => {
     menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
     await user.click(within(menu).getByRole("menuitem", { name: "Move or copy…" }));
     let dialog = within(document.body).getByRole("dialog", { name: "Move or Copy" });
-    expect(document.activeElement).toBe(
-      within(dialog).getByTestId("move-copy-sheet-position"),
-    );
+    const positionSelect = within(dialog).getByTestId("move-copy-sheet-position");
+    expect(document.activeElement).toBe(positionSelect);
+    const moveButton = within(dialog).getByRole("button", { name: "Move" });
+    moveButton.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(positionSelect);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(moveButton);
     await user.click(within(dialog).getByRole("button", { name: "Move" }));
 
     tabs = within(container).getAllByRole("tab");

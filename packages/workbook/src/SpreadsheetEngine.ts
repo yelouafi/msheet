@@ -1130,6 +1130,18 @@ function nextCopyName(
   }
 }
 
+function nextDefaultSheetName(
+  sheets: Readonly<Record<string, Worksheet>>,
+  startIndex: number,
+): string {
+  const usedNames = new Set(
+    Object.values(sheets).map((sheet) => sheet.name.toUpperCase()),
+  );
+  let index = Math.max(1, startIndex);
+  while (usedNames.has(`SHEET${index}`)) index += 1;
+  return `Sheet${index}`;
+}
+
 function intersectBounds(a: RectBounds, b: RectBounds): RectBounds | null {
   const top = Math.max(a.topLeft.row, b.topLeft.row);
   const left = Math.max(a.topLeft.col, b.topLeft.col);
@@ -4388,7 +4400,10 @@ export class SpreadsheetEngine {
    */
   addSheet(): string {
     const id = this.nextSheetId();
-    const name = `Sheet${this.state.sheetOrder.length + 1}`;
+    const name = nextDefaultSheetName(
+      this.state.sheets,
+      this.state.sheetOrder.length + 1,
+    );
     const sheet = this.createSheet(id, name);
 
     this.updateDocument((document) => {
