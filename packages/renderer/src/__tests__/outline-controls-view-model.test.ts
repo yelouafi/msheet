@@ -234,4 +234,97 @@ describe("outline controls view model", () => {
       "frozen-row",
     ]);
   });
+
+  it("retains controls when collapsed outlines consume the complete frozen prefix", () => {
+    const rowGroups = [
+      { id: "frozen-rows", start: 0, end: 2, collapsed: true },
+    ];
+    const columnGroups = [
+      { id: "frozen-columns", start: 0, end: 1, collapsed: true },
+    ];
+    const layout = buildGridLayoutMetrics({
+      rows: 12,
+      cols: 10,
+      defaultRowHeight: 20,
+      defaultColumnWidth: 80,
+      hiddenRows: { 0: true, 1: true, 2: true },
+      hiddenColumns: { 0: true, 1: true },
+    });
+    const renderTransaction = buildGridRenderTransaction({
+      chrome: chromeFor(rowGroups, columnGroups),
+      freeze: { frozenRows: 3, frozenColumns: 2 },
+      layout,
+      viewport: { width: 600, height: 320, scrollLeft: 0, scrollTop: 0 },
+    });
+    const model = createGridOutlineControlsViewModel({
+      layout,
+      renderTransaction,
+      source: { rowGroups, columnGroups },
+    });
+
+    expect(renderTransaction.freeze).toMatchObject({ width: 0, height: 0 });
+    expect(model.controls.map((control) => control.groupId)).toEqual([
+      "frozen-rows",
+      "frozen-columns",
+    ]);
+    expect(model.controls.every((control) => control.collapsed)).toBe(true);
+  });
+
+  it("clips brackets into the viewport independently of end controls", () => {
+    const rowGroups = [
+      { id: "long-row-group", start: 1, end: 40, collapsed: false },
+    ];
+    const layout = buildGridLayoutMetrics({
+      rows: 60,
+      cols: 5,
+      defaultRowHeight: 20,
+      defaultColumnWidth: 80,
+    });
+    const renderTransaction = buildGridRenderTransaction({
+      chrome: chromeFor(rowGroups),
+      layout,
+      viewport: { width: 500, height: 340, scrollLeft: 0, scrollTop: 300 },
+    });
+    const model = createGridOutlineControlsViewModel({
+      layout,
+      renderTransaction,
+      source: { rowGroups },
+    });
+
+    expect(model.controls).toEqual([]);
+    expect(model.brackets).toMatchObject([{
+      groupId: "long-row-group",
+      segments: [{ width: 1 }],
+    }]);
+  });
+
+  it("splits crossing brackets across frozen and scrolling panes without a false cap", () => {
+    const rowGroups = [
+      { id: "crossing-row-group", start: 1, end: 6, collapsed: false },
+    ];
+    const layout = buildGridLayoutMetrics({
+      rows: 20,
+      cols: 5,
+      defaultRowHeight: 20,
+      defaultColumnWidth: 80,
+    });
+    const renderTransaction = buildGridRenderTransaction({
+      chrome: chromeFor(rowGroups),
+      freeze: { frozenRows: 3, frozenColumns: 0 },
+      layout,
+      viewport: { width: 500, height: 360, scrollLeft: 0, scrollTop: 0 },
+    });
+    const model = createGridOutlineControlsViewModel({
+      layout,
+      renderTransaction,
+      source: { rowGroups },
+    });
+    const segments = model.brackets[0]!.segments;
+
+    expect(model.controls.map((control) => control.groupId)).toEqual([
+      "crossing-row-group",
+    ]);
+    expect(segments.filter((segment) => segment.width === 1)).toHaveLength(2);
+    expect(segments.filter((segment) => segment.height === 1)).toHaveLength(1);
+  });
 });

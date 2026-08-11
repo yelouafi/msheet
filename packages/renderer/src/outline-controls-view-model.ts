@@ -84,6 +84,13 @@ interface OutlineControlCandidate {
   group: WorksheetOutlineGroup;
   level: number;
   pane: AxisHeaderRenderPane;
+}
+
+interface OutlineGroupGeometry {
+  axis: WorksheetOutlineAxis;
+  end: number;
+  group: WorksheetOutlineGroup;
+  level: number;
   start: number;
 }
 
@@ -177,37 +184,35 @@ function createAxisOutlineViewModels(
   const frozenCount = axis === "row"
     ? renderTransaction.freeze.frozenRows
     : renderTransaction.freeze.frozenColumns;
-  const candidates = groups.flatMap((group): OutlineControlCandidate[] => {
+  const geometries = groups.flatMap((group): OutlineGroupGeometry[] => {
     if (isHiddenByCollapsedAncestor(group, groups)) return [];
-    const boundary = boundaries[Math.min(group.end + 1, boundaries.length - 1)];
+    const end = boundaries[Math.min(group.end + 1, boundaries.length - 1)];
     const start = boundaries[Math.min(group.start, boundaries.length - 1)];
-    if (boundary === undefined || start === undefined) return [];
-    const level = getWorksheetOutlineGroupLevel(group, groups);
-    const frozen = frozenCount > 0 && group.end < frozenCount;
-    const pane = panes.find((candidate) => candidate.frozen === frozen);
-    if (!pane) return [];
-    const paneStart = getPaneAxisStart(axis, pane);
-    const paneEnd = paneStart + getPaneAxisSize(axis, pane);
-    const center = paneStart + boundary - pane.sheetOffset;
-    if (
-      center < paneStart - OUTLINE_CONTROL_SIZE
-      || center > paneEnd + OUTLINE_CONTROL_SIZE
-    ) {
-      return [];
-    }
+    if (end === undefined || start === undefined) return [];
     return [{
       axis,
-      center,
+      end,
       group,
-      level,
-      pane,
-      start: paneStart + start - pane.sheetOffset,
+      level: getWorksheetOutlineGroupLevel(group, groups),
+      start,
     }];
   });
-  const placed = placeOutlineControlCandidates(candidates, renderTransaction);
+  const candidates = geometries.flatMap((geometry): OutlineControlCandidate[] => {
+    const placement = resolveOutlineControlPlacement(
+      geometry,
+      panes,
+      frozenCount,
+    );
+    return placement ? [{ ...geometry, ...placement }] : [];
+  });
 
   return {
-    ...placed,
+    brackets: createAxisOutlineBrackets(
+      geometries,
+      panes,
+      renderTransaction,
+    ),
+    controls: placeOutlineControlCandidates(candidates, renderTransaction),
     levelControls: createOutlineLevelControls(
       axis,
       groups,
@@ -230,7 +235,7 @@ function isHiddenByCollapsedAncestor(
 function placeOutlineControlCandidates(
   candidates: readonly OutlineControlCandidate[],
   renderTransaction: GridRenderTransaction,
-): Pick<AxisOutlineViewModels, "brackets" | "controls"> {
+): GridOutlineControlViewModel[] {
   const placements = new Map<string, number>();
   const tracks = new Map<string, OutlineControlCandidate[]>();
   for (const candidate of candidates) {
@@ -273,9 +278,7 @@ function placeOutlineControlCandidates(
     }
   }
 
-  const controls: GridOutlineControlViewModel[] = [];
-  const brackets: GridOutlineBracketViewModel[] = [];
-  for (const candidate of candidates) {
+  return candidates.map((candidate) => {
     const axisStart = placements.get(getCandidateKey(candidate))
       ?? candidate.center - (OUTLINE_CONTROL_SIZE / 2);
     const trackStart = OUTLINE_CONTROL_GAP
@@ -294,7 +297,7 @@ function placeOutlineControlCandidates(
           height: OUTLINE_CONTROL_SIZE,
         };
     const { group } = candidate;
-    controls.push({
+    return {
       axis: candidate.axis,
       collapsed: group.collapsed,
       command: {
@@ -310,64 +313,119 @@ function placeOutlineControlCandidates(
       level: candidate.level,
       rect: toSheetSurfaceRect(absoluteRect, renderTransaction),
       start: group.start,
-    });
-    brackets.push({
-      axis: candidate.axis,
-      groupId: group.id,
-      id: `outline-bracket:${candidate.axis}:${group.id}`,
-      kind: "outline-bracket",
-      level: candidate.level,
-      segments: createOutlineBracketSegments(
-        candidate,
-        axisStart + (OUTLINE_CONTROL_SIZE / 2),
-        trackStart + (OUTLINE_CONTROL_SIZE / 2),
-        renderTransaction,
-      ),
-    });
-  }
-  return { brackets, controls };
+    };
+  });
 }
 
-function createOutlineBracketSegments(
-  candidate: OutlineControlCandidate,
-  controlCenter: number,
+function resolveOutlineControlPlacement(
+  geometry: OutlineGroupGeometry,
+  panes: readonly AxisHeaderRenderPane[],
+  frozenCount: number,
+): Pick<OutlineControlCandidate, "center" | "pane"> | null {
+  const preferredFrozen = frozenCount > 0 && geometry.group.end < frozenCount;
+  const preferredPane = panes.find((pane) => pane.frozen === preferredFrozen);
+  if (preferredPane) {
+    const center = getPaneScreenCoordinate(
+      geometry.axis,
+      preferredPane,
+      geometry.end,
+    );
+    return isOutlineControlCenterVisible(geometry.axis, preferredPane, center)
+      ? { center, pane: preferredPane }
+      : null;
+  }
+
+  if (!preferredFrozen) return null;
+  for (const pane of panes) {
+    const center = getPaneScreenCoordinate(geometry.axis, pane, geometry.end);
+    if (isOutlineControlCenterVisible(geometry.axis, pane, center)) {
+      return { center, pane };
+    }
+  }
+  return null;
+}
+
+function isOutlineControlCenterVisible(
+  axis: WorksheetOutlineAxis,
+  pane: AxisHeaderRenderPane,
+  center: number,
+): boolean {
+  const paneStart = getPaneAxisStart(axis, pane);
+  const paneEnd = paneStart + getPaneAxisSize(axis, pane);
+  return center >= paneStart - OUTLINE_CONTROL_SIZE
+    && center <= paneEnd + OUTLINE_CONTROL_SIZE;
+}
+
+function createAxisOutlineBrackets(
+  geometries: readonly OutlineGroupGeometry[],
+  panes: readonly AxisHeaderRenderPane[],
+  renderTransaction: GridRenderTransaction,
+): GridOutlineBracketViewModel[] {
+  return geometries.flatMap((geometry): GridOutlineBracketViewModel[] => {
+    const trackCenter = OUTLINE_CONTROL_GAP
+      + ((geometry.level - 1) * GRID_OUTLINE_TRACK_SIZE)
+      + (OUTLINE_CONTROL_SIZE / 2);
+    const segments = panes.flatMap((pane) => createOutlineBracketPaneSegments(
+      geometry,
+      pane,
+      trackCenter,
+      renderTransaction,
+    ));
+    return segments.length > 0
+      ? [{
+          axis: geometry.axis,
+          groupId: geometry.group.id,
+          id: `outline-bracket:${geometry.axis}:${geometry.group.id}`,
+          kind: "outline-bracket",
+          level: geometry.level,
+          segments,
+        }]
+      : [];
+  });
+}
+
+function createOutlineBracketPaneSegments(
+  geometry: OutlineGroupGeometry,
+  pane: AxisHeaderRenderPane,
   trackCenter: number,
   renderTransaction: GridRenderTransaction,
 ): LayoutRect[] {
-  const paneStart = getPaneAxisStart(candidate.axis, candidate.pane);
-  const paneEnd = paneStart + getPaneAxisSize(candidate.axis, candidate.pane);
-  const groupStart = Math.max(paneStart, Math.min(paneEnd, candidate.start));
-  const lineStart = Math.min(groupStart, controlCenter);
-  const lineEnd = Math.max(groupStart, controlCenter);
-  const absoluteSegments = candidate.axis === "row"
-    ? [
-        {
-          left: trackCenter - (OUTLINE_BRACKET_WIDTH / 2),
-          top: lineStart,
-          width: OUTLINE_BRACKET_WIDTH,
-          height: Math.max(OUTLINE_BRACKET_WIDTH, lineEnd - lineStart),
-        },
-        {
+  const paneStart = getPaneAxisStart(geometry.axis, pane);
+  const paneEnd = paneStart + getPaneAxisSize(geometry.axis, pane);
+  const rawStart = getPaneScreenCoordinate(geometry.axis, pane, geometry.start);
+  const rawEnd = getPaneScreenCoordinate(geometry.axis, pane, geometry.end);
+  if (rawEnd <= paneStart || rawStart >= paneEnd) return [];
+
+  const visibleStart = Math.max(paneStart, rawStart);
+  const visibleEnd = Math.min(paneEnd, rawEnd);
+  const absoluteSegments: LayoutRect[] = geometry.axis === "row"
+    ? [{
+        left: trackCenter - (OUTLINE_BRACKET_WIDTH / 2),
+        top: visibleStart,
+        width: OUTLINE_BRACKET_WIDTH,
+        height: Math.max(OUTLINE_BRACKET_WIDTH, visibleEnd - visibleStart),
+      }]
+    : [{
+        left: visibleStart,
+        top: trackCenter - (OUTLINE_BRACKET_WIDTH / 2),
+        width: Math.max(OUTLINE_BRACKET_WIDTH, visibleEnd - visibleStart),
+        height: OUTLINE_BRACKET_WIDTH,
+      }];
+  if (rawStart >= paneStart && rawStart <= paneEnd) {
+    absoluteSegments.push(geometry.axis === "row"
+      ? {
           left: trackCenter,
-          top: groupStart - (OUTLINE_BRACKET_WIDTH / 2),
+          top: rawStart - (OUTLINE_BRACKET_WIDTH / 2),
           width: OUTLINE_BRACKET_CAP_SIZE,
           height: OUTLINE_BRACKET_WIDTH,
-        },
-      ]
-    : [
-        {
-          left: lineStart,
-          top: trackCenter - (OUTLINE_BRACKET_WIDTH / 2),
-          width: Math.max(OUTLINE_BRACKET_WIDTH, lineEnd - lineStart),
-          height: OUTLINE_BRACKET_WIDTH,
-        },
-        {
-          left: groupStart - (OUTLINE_BRACKET_WIDTH / 2),
+        }
+      : {
+          left: rawStart - (OUTLINE_BRACKET_WIDTH / 2),
           top: trackCenter,
           width: OUTLINE_BRACKET_WIDTH,
           height: OUTLINE_BRACKET_CAP_SIZE,
-        },
-      ];
+        });
+  }
   return absoluteSegments.map((rect) => toSheetSurfaceRect(rect, renderTransaction));
 }
 
@@ -442,6 +500,14 @@ function getPaneAxisStart(
   pane: AxisHeaderRenderPane,
 ): number {
   return axis === "row" ? pane.viewportRect.top : pane.viewportRect.left;
+}
+
+function getPaneScreenCoordinate(
+  axis: WorksheetOutlineAxis,
+  pane: AxisHeaderRenderPane,
+  sheetCoordinate: number,
+): number {
+  return getPaneAxisStart(axis, pane) + sheetCoordinate - pane.sheetOffset;
 }
 
 function getPaneAxisSize(

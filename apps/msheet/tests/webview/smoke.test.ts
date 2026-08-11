@@ -3370,6 +3370,111 @@ test("groups and collapses worksheet rows in a real browser", async () => {
   }
 }, 20_000);
 
+test("keeps collapsed frozen-prefix outline controls accessible in a real browser", async () => {
+  await ensureWebviewTmpDir();
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(async () => {
+      const { session, engine } = await import('/src/store/spreadsheet-runtime.ts').then(
+        (module) => module.getSpreadsheetRuntime(),
+      );
+      const { rows, cols } = engine.getState().config;
+      if (!session.toolbar.setFreezePanes(3, 2)) {
+        throw new Error('Expected frozen panes to change');
+      }
+      session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: cols - 1 });
+      if (!session.structural.dispatch({ kind: 'groupRows' })) {
+        throw new Error('Expected frozen row group');
+      }
+      session.selection.setRange({ row: 0, col: 0 }, { row: rows - 1, col: 1 });
+      if (!session.structural.dispatch({ kind: 'groupColumns' })) {
+        throw new Error('Expected frozen column group');
+      }
+      const sheetId = engine.getState().sheetOrder[0];
+      const rowGroup = engine.getOutlineGroups(sheetId, 'row')[0];
+      const columnGroup = engine.getOutlineGroups(sheetId, 'column')[0];
+      if (!rowGroup || !columnGroup
+        || !session.structural.dispatch({
+          kind: 'setOutlineGroupCollapsed',
+          axis: 'row',
+          groupId: rowGroup.id,
+          collapsed: true,
+        })
+        || !session.structural.dispatch({
+          kind: 'setOutlineGroupCollapsed',
+          axis: 'column',
+          groupId: columnGroup.id,
+          collapsed: true,
+        })) {
+        throw new Error('Expected frozen outline groups to collapse');
+      }
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine } = await import('/src/store/spreadsheet-runtime.ts').then(
+          (module) => module.getSpreadsheetRuntime(),
+        );
+        const sheetId = engine.getState().sheetOrder[0];
+        const rowGroup = engine.getOutlineGroups(sheetId, 'row')[0];
+        const columnGroup = engine.getOutlineGroups(sheetId, 'column')[0];
+        const rowControl = rowGroup
+          ? document.querySelector('[data-testid="outline-control-row-' + rowGroup.id + '"]')
+          : null;
+        const columnControl = columnGroup
+          ? document.querySelector('[data-testid="outline-control-column-' + columnGroup.id + '"]')
+          : null;
+        return JSON.stringify({
+          columnCollapsed: columnGroup?.collapsed ?? null,
+          columnControl: columnControl?.getAttribute('aria-label') ?? null,
+          rowCollapsed: rowGroup?.collapsed ?? null,
+          rowControl: rowControl?.getAttribute('aria-label') ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        columnCollapsed: true,
+        columnControl: "Expand columns 1–2",
+        rowCollapsed: true,
+        rowControl: "Expand rows 1–3",
+      }),
+    );
+    await captureFailure(view, "webview-frozen-prefix-outline");
+    await view.click('[data-testid^="outline-control-row-"]');
+    await view.click('[data-testid^="outline-control-column-"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine } = await import('/src/store/spreadsheet-runtime.ts').then(
+          (module) => module.getSpreadsheetRuntime(),
+        );
+        const sheetId = engine.getState().sheetOrder[0];
+        return String(
+          engine.getOutlineGroups(sheetId, 'row')[0]?.collapsed === false
+          && engine.getOutlineGroups(sheetId, 'column')[0]?.collapsed === false
+        );
+      })()`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-frozen-prefix-outline-failure",
+    );
+    throw new Error(
+      `Frozen-prefix outline WebView test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 20_000);
+
 test("sets and preserves worksheet tab colors in a real browser", async () => {
   await ensureWebviewTmpDir();
 
