@@ -204,4 +204,37 @@ describe("native workbook format", () => {
       /sheets and sheetOrder must contain the same sheet ids/i,
     );
   });
+
+  it("accepts legacy visible sheets and rejects invalid visibility documents", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const firstSheetId = engine.getState().sheetOrder[0]!;
+    const secondSheetId = engine.addSheet();
+    const legacyState = engine.createPersistedState();
+    delete legacyState.sheets[firstSheetId]!.visibility;
+    delete legacyState.sheets[secondSheetId]!.visibility;
+
+    expect(() => serializeNativeWorkbook(legacyState)).not.toThrow();
+    const restoredLegacy = new SpreadsheetEngine({
+      persistence: {
+        load: () => legacyState,
+        save: () => {},
+      },
+    });
+    expect(restoredLegacy.getSheetVisibility(firstSheetId)).toBe("visible");
+    expect(restoredLegacy.createPersistedState().sheets[firstSheetId]?.visibility)
+      .toBe("visible");
+
+    const invalidVisibility = engine.createPersistedState();
+    (invalidVisibility.sheets[firstSheetId] as { visibility?: string }).visibility = "very-hidden";
+    expect(() => serializeNativeWorkbook(invalidVisibility)).toThrowError(
+      /invalid visibility metadata/i,
+    );
+
+    const allHidden = engine.createPersistedState();
+    allHidden.sheets[firstSheetId]!.visibility = "hidden";
+    allHidden.sheets[secondSheetId]!.visibility = "hidden";
+    expect(() => serializeNativeWorkbook(allHidden)).toThrowError(
+      /at least one visible worksheet/i,
+    );
+  });
 });

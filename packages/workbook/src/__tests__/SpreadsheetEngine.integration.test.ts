@@ -5276,6 +5276,30 @@ describe("SpreadsheetEngine cross-sheet references", () => {
     expect(restored.sheetOrder).toEqual([sheet3Id, sheet1Id, sheet2Id]);
   });
 
+  it("persists hidden sheets without removing them from workbook semantics", () => {
+    engine.setCellInput(sheet1Id, 0, 0, "100");
+    const sheet2Id = engine.addSheet();
+    engine.setCellInput(sheet2Id, 0, 0, "=Sheet1!A1");
+
+    expect(engine.getSheetVisibility(sheet1Id)).toBe("visible");
+    expect(engine.setSheetVisibility(sheet1Id, "hidden")).toBe(true);
+    expect(engine.getSheetVisibility(sheet1Id)).toBe("hidden");
+    expect(engine.getState().sheetOrder).toEqual([sheet1Id, sheet2Id]);
+    expect(cellValue(engine, sheet2Id, 0, 0)).toBe(100);
+    expect(engine.setSheetVisibility(sheet2Id, "hidden")).toBe(false);
+    expect(engine.removeSheet(sheet2Id)).toBe(false);
+
+    const restored = parseNativeWorkbook(
+      serializeNativeWorkbook(engine.createPersistedState()),
+    ).state;
+    expect(restored.sheets[sheet1Id]?.visibility).toBe("hidden");
+    expect(restored.sheets[sheet2Id]?.visibility).toBe("visible");
+
+    expect(engine.setSheetVisibility(sheet1Id, "visible")).toBe(true);
+    expect(engine.setSheetVisibility(sheet1Id, "visible")).toBe(false);
+    expect(engine.setSheetVisibility("missing-sheet", "hidden")).toBe(false);
+  });
+
   it("duplicates a sheet with fresh durable ids and copy-following references", () => {
     expect(engine.renameSheet(sheet1Id, "Data")).toBe(true);
     engine.setCellInput(sheet1Id, 0, 0, "Category");

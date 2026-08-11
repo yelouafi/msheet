@@ -3111,6 +3111,104 @@ test("duplicates and moves or copies sheets in a real browser", async () => {
   }
 }, 20_000);
 
+test("hides and recovers worksheets in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.click('[data-testid="add-sheet-button"]');
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="sheet-tab"]')).map((tab) => tab.textContent?.trim()).join('|')`,
+      "Sheet1|Sheet2",
+    );
+
+    const openSheetMenu = async (name: string) => {
+      await view.evaluate(`(() => {
+        const name = ${JSON.stringify(name)};
+        const target = Array.from(
+          document.querySelectorAll('[data-testid="sheet-tab"]'),
+        ).find((tab) => tab.textContent?.trim() === name);
+        if (!(target instanceof HTMLButtonElement)) {
+          throw new Error('Missing sheet tab ' + name);
+        }
+        const rect = target.getBoundingClientRect();
+        target.dispatchEvent(new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: rect.left + rect.width / 2,
+          clientY: rect.top + rect.height / 2,
+        }));
+      })()`);
+    };
+
+    await openSheetMenu("Sheet2");
+    await clickButtonByText(view, "Hide sheet");
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="sheet-tab"]')).map((tab) => tab.textContent?.trim()).join('|')`,
+      "Sheet1",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="sheet-tab"][aria-selected="true"]')?.textContent?.trim() ?? ''`,
+      "Sheet1",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine } = await import('/src/store/spreadsheet-runtime.ts').then(
+          (module) => module.getSpreadsheetRuntime(),
+        );
+        const hiddenSheetId = engine.getState().sheetOrder[1];
+        return engine.createPersistedState().sheets[hiddenSheetId]?.visibility ?? '';
+      })()`,
+      "hidden",
+    );
+
+    await openSheetMenu("Sheet1");
+    await waitForExpression(
+      view,
+      `(() => {
+        const hide = document.querySelector('[data-testid="hide-sheet-menu-item"]');
+        const unhide = document.querySelector('[data-testid="unhide-sheet-menu-item"]');
+        return String(hide instanceof HTMLButtonElement && hide.disabled
+          && unhide instanceof HTMLButtonElement && !unhide.disabled);
+      })()`,
+      "true",
+    );
+    await clickButtonByText(view, "Unhide sheet…");
+    await waitForExpression(
+      view,
+      `String(document.activeElement?.getAttribute('data-testid') === 'unhide-sheet-select')`,
+      "true",
+    );
+    await clickButtonByText(view, "Unhide");
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="sheet-tab"]')).map((tab) => tab.textContent?.trim()).join('|')`,
+      "Sheet1|Sheet2",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="toast-viewport"]')?.textContent?.includes('Unhidden Sheet2') ?? false`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-sheet-visibility-failure");
+    throw new Error(
+      `Sheet visibility WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("autofills a formula through pointer drag events in a real browser", async () => {
   await ensureWebviewTmpDir();
 

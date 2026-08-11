@@ -680,6 +680,18 @@ Make multi-sheet workbooks and large worksheets manageable.
   feedback, DOM coverage, native round-trip coverage, and a real-browser
   Bun.WebView acceptance flow. XLSX verification remains on hold with the
   parser baseline; sheet visibility and tab colors remain separate slices.
+- [x] Slice 4C adds durable visible/hidden worksheet metadata with legacy
+  native-file compatibility and a workbook invariant that always preserves at
+  least one visible sheet. Hidden sheets remain in `sheetOrder`, continue to
+  participate in formulas and workbook ownership, and are excluded from tabs,
+  workbook printing, Go To activation, and new PivotTable destinations. The
+  session exposes serializable hide/unhide commands, a hidden-sheet read model,
+  visible-tab-aware move semantics, active-sheet fallback, and one-step
+  undo/redo. The app adds localized Hide Sheet and Unhide Sheet commands plus
+  an accessible focused recovery dialog, feedback, DOM coverage, native
+  round-trip coverage, and a real-browser Bun.WebView acceptance flow. XLSX
+  verification remains deferred with the parser baseline; tab colors remain a
+  separate slice.
 
 ### Slice 4A: Sheet ordering and command history
 
@@ -715,6 +727,28 @@ Make multi-sheet workbooks and large worksheets manageable.
 - Preserve copied content and tab order through native save/reopen. Keep XLSX
   assertions deferred until the parser issue blocking the XLSX baseline is
   resolved.
+
+### Slice 4C: Sheet visibility and recovery
+
+- Persist visible/hidden worksheet metadata without removing hidden sheets
+  from durable workbook order, formula resolution, named ranges, tables,
+  PivotTables, charts, or other sheet-owned content.
+- Reject hiding or deleting the last visible worksheet, normalize legacy
+  native workbooks as visible, and reject native documents with invalid
+  visibility metadata or no recovery path.
+- Expose only visible sheets as tabs and activation targets. When the active
+  sheet is hidden, move focus and selection to the nearest remaining visible
+  tab while keeping sheet activation outside document history.
+- Keep tab moves based on visible positions while translating them back to the
+  full durable order, so hidden sheet ownership and placement are not lost.
+- Exclude hidden sheets from entire-workbook print output and new PivotTable
+  destinations while leaving them valid formula and data sources.
+- Expose Hide Sheet and Unhide Sheet through the accessible sheet menu. React
+  owns only dialog focus, dismissal, the transient selected hidden sheet, and
+  localized presentation.
+- Preserve visibility through native save/reopen and one-step session
+  undo/redo. Keep XLSX assertions deferred until the parser issue blocking the
+  XLSX baseline is resolved.
 
 ### Sheet organization
 

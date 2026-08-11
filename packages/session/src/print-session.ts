@@ -609,7 +609,9 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
     const state = this.context.getState();
     const document = this.context.engine.getState();
     const sheetIds = state.printScope === "workbook"
-      ? document.sheetOrder
+      ? document.sheetOrder.filter(
+        (sheetId) => document.sheets[sheetId]?.visibility !== "hidden",
+      )
       : [state.activeSheetId];
     const display = this.context.engine.getSettings();
     const resolveDisplay = createCellDisplayResolver(
@@ -770,7 +772,12 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
       scopeOptions: [
         { id: "selection", enabled: state.selection.ranges.length > 0 },
         { id: "active-sheet", enabled: true },
-        { id: "workbook", enabled: document.sheetOrder.length > 0 },
+        {
+          id: "workbook",
+          enabled: document.sheetOrder.some(
+            (sheetId) => document.sheets[sheetId]?.visibility !== "hidden",
+          ),
+        },
       ],
       activeSheetPrintArea: this.getPrintAreaReadModel(),
       activeSheetPageBreaks: this.getPageBreakReadModel(),

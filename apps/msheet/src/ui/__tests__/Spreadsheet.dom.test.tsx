@@ -2306,6 +2306,47 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("hides worksheets and restores them through the accessible Unhide dialog", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByTestId("add-sheet-button"));
+    let tabs = within(container).getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Sheet1", "Sheet2"]);
+
+    fireEvent.contextMenu(tabs[1], { clientX: 160, clientY: 300 });
+    let menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Hide sheet" }));
+
+    await waitFor(() => {
+      expect(within(container).getAllByRole("tab")).toHaveLength(1);
+    });
+    tabs = within(container).getAllByRole("tab");
+    expect(tabs[0]?.textContent).toBe("Sheet1");
+    expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
+    expect(await within(document.body).findByText("Hidden Sheet2")).toBeTruthy();
+
+    fireEvent.contextMenu(tabs[0], { clientX: 120, clientY: 300 });
+    menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
+    expect(within(menu).getByRole("menuitem", { name: "Hide sheet" })
+      .hasAttribute("disabled")).toBe(true);
+    await user.click(within(menu).getByRole("menuitem", { name: "Unhide sheet…" }));
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Unhide worksheet" });
+    const select = within(dialog).getByTestId("unhide-sheet-select");
+    expect(document.activeElement).toBe(select);
+    expect((select as HTMLSelectElement).value).toBe(getSpreadsheetRuntime()
+      .engine.getState().sheetOrder[1]);
+    await user.click(within(dialog).getByRole("button", { name: "Unhide" }));
+
+    await waitFor(() => {
+      expect(within(container).getAllByRole("tab")).toHaveLength(2);
+    });
+    expect(within(container).getAllByRole("tab").map((tab) => tab.textContent))
+      .toEqual(["Sheet1", "Sheet2"]);
+    expect(await within(document.body).findByText("Unhidden Sheet2")).toBeTruthy();
+  });
+
   it("reorders sheets through accessible commands and undo", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

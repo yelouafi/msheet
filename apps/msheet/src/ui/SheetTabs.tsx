@@ -19,6 +19,7 @@ import {
 import { publishUiFeedback } from "../ui-feedback";
 import type { SpreadsheetMoveCopySheetReadModel } from "./spreadsheet-ui-session";
 import { MoveCopySheetDialog } from "./MoveCopySheetDialog";
+import { UnhideSheetDialog } from "./UnhideSheetDialog";
 
 interface SheetMenuState {
   left: number;
@@ -57,8 +58,9 @@ function resolveSheetTabDropIndex(
 }
 
 export function SheetTabs() {
-  const { actions, viewModel } = useSheetTabsModel();
+  const { actions, viewModel, visibilityModel } = useSheetTabsModel();
   const { activeSheetId, sheetTabs } = viewModel;
+  const { canHideSheet, hiddenSheets } = visibilityModel;
   const { dispatchCommand, getMoveCopyModel } = actions;
   const { t } = useUiStrings();
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -68,6 +70,7 @@ export function SheetTabs() {
   const [deleteSheetId, setDeleteSheetId] = useState<string | null>(null);
   const [moveCopyModel, setMoveCopyModel] =
     useState<SpreadsheetMoveCopySheetReadModel | null>(null);
+  const [unhideOpen, setUnhideOpen] = useState(false);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
   const [dragPreview, setDragPreview] = useState<SheetTabDragPreview | null>(null);
@@ -282,7 +285,7 @@ export function SheetTabs() {
     setSheetMenu({
       left: Math.max(8, Math.min(left, window.innerWidth - 188)),
       sheetId,
-      top: Math.max(8, Math.min(top - 224, window.innerHeight - 236)),
+      top: Math.max(8, Math.min(top - 292, window.innerHeight - 304)),
     });
   };
   const moveSheet = (sheetId: string, targetIndex: number) => {
@@ -584,6 +587,38 @@ export function SheetTabs() {
           <button
             type="button"
             role="menuitem"
+            data-testid="hide-sheet-menu-item"
+            disabled={!canHideSheet}
+            className={getMenuItemClass({ disabled: !canHideSheet })}
+            onClick={() => {
+              const sheet = sheetTabs.find(
+                (candidate) => candidate.id === sheetMenu.sheetId,
+              );
+              if (dispatchCommand({ kind: "hideSheet", sheetId: sheetMenu.sheetId })) {
+                publishUiFeedback({ code: "sheetHidden", detail: sheet?.name });
+              }
+              setSheetMenu(null);
+            }}
+          >
+            {t("sheet.hide")}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="unhide-sheet-menu-item"
+            disabled={hiddenSheets.length === 0}
+            className={getMenuItemClass({ disabled: hiddenSheets.length === 0 })}
+            onClick={() => {
+              setUnhideOpen(true);
+              setSheetMenu(null);
+            }}
+          >
+            {t("sheet.unhideMenu")}
+          </button>
+          <MenuSeparator />
+          <button
+            type="button"
+            role="menuitem"
             disabled={sheetTabs.length <= 1}
             className={getMenuItemClass({
               destructive: true,
@@ -654,6 +689,22 @@ export function SheetTabs() {
                 code: copy ? "sheetCopied" : "sheetMoved",
                 detail: moveCopyModel.sheetName,
               });
+            }
+            return handled;
+          }}
+        />,
+        document.body,
+      ) : null}
+
+      {unhideOpen && hiddenSheets.length > 0 ? createPortal(
+        <UnhideSheetDialog
+          hiddenSheets={hiddenSheets}
+          onClose={() => setUnhideOpen(false)}
+          onSubmit={(sheetId) => {
+            const sheet = hiddenSheets.find((candidate) => candidate.id === sheetId);
+            const handled = dispatchCommand({ kind: "unhideSheet", sheetId });
+            if (handled) {
+              publishUiFeedback({ code: "sheetUnhidden", detail: sheet?.name });
             }
             return handled;
           }}

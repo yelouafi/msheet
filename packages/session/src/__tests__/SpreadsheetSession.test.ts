@@ -2835,6 +2835,102 @@ describe("SpreadsheetSession package", () => {
     })).toBe(false);
   });
 
+  it("hides and unhides sheets through semantic commands with a visible recovery path", () => {
+    const firstSheetId = activeSheetId(session);
+    expect(session.sheets.renameSheet(firstSheetId, "Inputs")).toBe(true);
+    engine.setCellInput(firstSheetId, 0, 0, "42");
+    const secondSheetId = session.sheets.addSheet();
+    expect(session.sheets.renameSheet(secondSheetId, "Report")).toBe(true);
+    engine.setCellInput(secondSheetId, 0, 0, "=Inputs!A1");
+    const thirdSheetId = session.sheets.addSheet();
+    expect(session.sheets.renameSheet(thirdSheetId, "Notes")).toBe(true);
+
+    expect(session.sheets.dispatch({ kind: "hideSheet", sheetId: thirdSheetId })).toBe(true);
+    expect(activeSheetId(session)).toBe(secondSheetId);
+    expect(session.sheets.getTabsModel().sheetTabs.map((sheet) => sheet.id)).toEqual([
+      firstSheetId,
+      secondSheetId,
+    ]);
+    expect(session.sheets.getVisibilityModel()).toEqual({
+      canHideSheet: true,
+      hiddenSheets: [{ id: thirdSheetId, name: "Notes" }],
+    });
+    session.printing.setScope("workbook");
+    expect(session.printing.getReadModel().sheets.map((sheet) => sheet.sheetId)).toEqual([
+      firstSheetId,
+      secondSheetId,
+    ]);
+    expect(session.pivotTables.getInsertReadModel().destinationSheets.map((sheet) => sheet.id))
+      .toEqual([firstSheetId, secondSheetId]);
+    expect(session.sheets.setActiveSheet(thirdSheetId)).toBe(false);
+    expect(session.goTo.goTo("Notes!A1")).toEqual({ ok: false, code: "unknownSheet" });
+    expect(unwrapCellValue(engine.getCellData(secondSheetId, 0, 0)?.value ?? null)).toBe(42);
+
+    expect(session.sheets.dispatch({ kind: "hideSheet", sheetId: firstSheetId })).toBe(true);
+    expect(session.sheets.getVisibilityModel()).toEqual({
+      canHideSheet: false,
+      hiddenSheets: [
+        { id: firstSheetId, name: "Inputs" },
+        { id: thirdSheetId, name: "Notes" },
+      ],
+    });
+    expect(session.sheets.hideSheet(secondSheetId)).toBe(false);
+    expect(engine.removeSheet(secondSheetId)).toBe(false);
+
+    expect(session.sheets.dispatch({ kind: "unhideSheet", sheetId: firstSheetId })).toBe(true);
+    expect(session.sheets.getTabsModel().sheetTabs.map((sheet) => sheet.id)).toEqual([
+      firstSheetId,
+      secondSheetId,
+    ]);
+    expect(session.sheets.getVisibilityModel().hiddenSheets).toEqual([
+      { id: thirdSheetId, name: "Notes" },
+    ]);
+    expect(session.sheets.unhideSheet(firstSheetId)).toBe(false);
+
+    session.undo();
+    expect(engine.getSheetVisibility(firstSheetId)).toBe("hidden");
+    session.redo();
+    expect(engine.getSheetVisibility(firstSheetId)).toBe("visible");
+  });
+
+  it("moves visible tabs without disturbing hidden sheet ownership", () => {
+    const firstSheetId = activeSheetId(session);
+    const secondSheetId = session.sheets.addSheet();
+    const thirdSheetId = session.sheets.addSheet();
+    expect(session.sheets.hideSheet(firstSheetId)).toBe(true);
+
+    expect(session.sheets.getMoveCopyModel(thirdSheetId)).toEqual({
+      canMove: true,
+      defaultTargetIndex: 0,
+      positions: [
+        { beforeSheetId: secondSheetId, beforeSheetName: "Sheet2", targetIndex: 1 },
+        { beforeSheetId: thirdSheetId, beforeSheetName: "Sheet3", targetIndex: 2 },
+        { targetIndex: 3 },
+      ],
+      sheetId: thirdSheetId,
+      sheetName: "Sheet3",
+    });
+    expect(session.sheets.moveSheet(thirdSheetId, 0)).toBe(true);
+    expect(engine.getState().sheetOrder).toEqual([
+      firstSheetId,
+      thirdSheetId,
+      secondSheetId,
+    ]);
+    expect(session.sheets.getTabsModel().sheetTabs.map((sheet) => sheet.id)).toEqual([
+      thirdSheetId,
+      secondSheetId,
+    ]);
+
+    expect(session.sheets.unhideSheet(firstSheetId)).toBe(true);
+    expect(session.sheets.hideSheet(thirdSheetId)).toBe(true);
+    expect(session.sheets.moveOrCopySheet(firstSheetId, 2, false)).toBe(false);
+    expect(engine.getState().sheetOrder).toEqual([
+      firstSheetId,
+      thirdSheetId,
+      secondSheetId,
+    ]);
+  });
+
   it("dispatches Go To command descriptors", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 4, 2, "target");

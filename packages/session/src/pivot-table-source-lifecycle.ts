@@ -225,7 +225,9 @@ export function createPivotTableDestinationSheetReadModels(
 ): SpreadsheetPivotTableDestinationSheetReadModel[] {
   return document.sheetOrder.flatMap((sheetId) => {
     const sheet = document.sheets[sheetId];
-    return sheet ? [{ id: sheet.id, name: sheet.name }] : [];
+    return sheet && sheet.visibility !== "hidden"
+      ? [{ id: sheet.id, name: sheet.name }]
+      : [];
   });
 }
 

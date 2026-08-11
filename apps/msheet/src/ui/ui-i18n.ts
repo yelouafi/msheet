@@ -256,8 +256,10 @@ export type UiMessageKey =
   | "feedback.sheetAdded"
   | "feedback.sheetCopied"
   | "feedback.sheetDeleted"
+  | "feedback.sheetHidden"
   | "feedback.sheetMoved"
   | "feedback.sheetRenamed"
+  | "feedback.sheetUnhidden"
   | "feedback.workbookCreated"
   | "feedback.xlsxExportFailed"
   | "feedback.xlsxOpened"
@@ -1211,6 +1213,13 @@ export type UiMessageKey =
   | "sheet.actions"
   | "sheet.rename"
   | "sheet.duplicate"
+  | "sheet.hide"
+  | "sheet.unhide"
+  | "sheet.unhideMenu"
+  | "sheet.unhideTitle"
+  | "sheet.unhideDescription"
+  | "sheet.unhideSelection"
+  | "sheet.unhideFailed"
   | "sheet.moveOrCopy"
   | "sheet.moveLeft"
   | "sheet.moveRight"
@@ -1604,8 +1613,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.sheetAdded": "Worksheet added",
     "feedback.sheetCopied": "Copied {{detail}}",
     "feedback.sheetDeleted": "Deleted {{detail}}",
+    "feedback.sheetHidden": "Hidden {{detail}}",
     "feedback.sheetMoved": "Moved {{detail}}",
     "feedback.sheetRenamed": "Renamed worksheet to {{detail}}",
+    "feedback.sheetUnhidden": "Unhidden {{detail}}",
     "feedback.workbookCreated": "New workbook created",
     "feedback.xlsxExportFailed": "The XLSX copy could not be created",
     "feedback.xlsxOpened": "Opened {{detail}}",
@@ -2559,6 +2570,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.actions": "Sheet actions",
     "sheet.rename": "Rename sheet",
     "sheet.duplicate": "Duplicate sheet",
+    "sheet.hide": "Hide sheet",
+    "sheet.unhide": "Unhide",
+    "sheet.unhideMenu": "Unhide sheet…",
+    "sheet.unhideTitle": "Unhide worksheet",
+    "sheet.unhideDescription": "Choose a hidden worksheet to show again.",
+    "sheet.unhideSelection": "Hidden worksheet",
+    "sheet.unhideFailed": "The worksheet could not be unhidden.",
     "sheet.moveOrCopy": "Move or copy…",
     "sheet.moveLeft": "Move sheet left",
     "sheet.moveRight": "Move sheet right",
@@ -2949,8 +2967,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.sheetAdded": "Feuille ajoutée",
     "feedback.sheetCopied": "{{detail}} copiée",
     "feedback.sheetDeleted": "{{detail}} supprimée",
+    "feedback.sheetHidden": "{{detail}} masquée",
     "feedback.sheetMoved": "{{detail}} déplacée",
     "feedback.sheetRenamed": "Feuille renommée en {{detail}}",
+    "feedback.sheetUnhidden": "{{detail}} réaffichée",
     "feedback.workbookCreated": "Nouveau classeur créé",
     "feedback.xlsxExportFailed": "Impossible de créer la copie XLSX",
     "feedback.xlsxOpened": "{{detail}} ouvert",
@@ -3904,6 +3924,13 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.actions": "Actions de la feuille",
     "sheet.rename": "Renommer la feuille",
     "sheet.duplicate": "Dupliquer la feuille",
+    "sheet.hide": "Masquer la feuille",
+    "sheet.unhide": "Réafficher",
+    "sheet.unhideMenu": "Réafficher une feuille…",
+    "sheet.unhideTitle": "Réafficher une feuille",
+    "sheet.unhideDescription": "Choisissez une feuille masquée à afficher de nouveau.",
+    "sheet.unhideSelection": "Feuille masquée",
+    "sheet.unhideFailed": "La feuille n’a pas pu être réaffichée.",
     "sheet.moveOrCopy": "Déplacer ou copier…",
     "sheet.moveLeft": "Déplacer la feuille vers la gauche",
     "sheet.moveRight": "Déplacer la feuille vers la droite",

@@ -93,6 +93,16 @@ function validatePersistedState(value: unknown): asserts value is PersistedState
         `Worksheet ${sheetId} has invalid identity metadata.`,
       );
     }
+    if (
+      sheetValue.visibility !== undefined
+      && sheetValue.visibility !== "visible"
+      && sheetValue.visibility !== "hidden"
+    ) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `Worksheet ${sheetId} has invalid visibility metadata.`,
+      );
+    }
     assertRecord(sheetValue.cells, `Worksheet ${sheetId} cells`);
     assertRecord(sheetValue.columnWidths, `Worksheet ${sheetId} columnWidths`);
     assertRecord(sheetValue.rowHeights, `Worksheet ${sheetId} rowHeights`);
@@ -115,6 +125,15 @@ function validatePersistedState(value: unknown): asserts value is PersistedState
     if (sheetValue.merges !== undefined) {
       assertRecord(sheetValue.merges, `Worksheet ${sheetId} merges`);
     }
+  }
+
+  if (sheetOrder.every((sheetId) => (
+    (value.sheets as Record<string, Record<string, unknown>>)[sheetId]?.visibility === "hidden"
+  ))) {
+    throw new NativeWorkbookFormatError(
+      "invalid-document",
+      "Workbook must contain at least one visible worksheet.",
+    );
   }
 
   for (const key of [

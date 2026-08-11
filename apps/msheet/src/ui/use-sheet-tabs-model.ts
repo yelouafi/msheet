@@ -6,6 +6,7 @@ import type {
   SpreadsheetMoveCopySheetReadModel,
   SpreadsheetSheetTabCommand,
   SpreadsheetSheetTabsViewModel,
+  SpreadsheetSheetVisibilityReadModel,
 } from "./spreadsheet-ui-session";
 import {
   getSpreadsheetSessionRuntimeBinding,
@@ -22,6 +23,7 @@ export interface SheetTabsActions {
 
 export interface SheetTabsModel {
   actions: SheetTabsActions;
+  visibilityModel: SpreadsheetSheetVisibilityReadModel;
   viewModel: SpreadsheetSheetTabsViewModel;
 }
 
@@ -33,10 +35,18 @@ function getSheetTabsViewModel(): SpreadsheetSheetTabsViewModel {
   return getSession().sheets.getTabsModel();
 }
 
+function getSheetVisibilityReadModel(): SpreadsheetSheetVisibilityReadModel {
+  return getSession().sheets.getVisibilityModel();
+}
+
 export function useSheetTabsModel(): SheetTabsModel {
   const viewModel = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getSheetTabsViewModel,
+  );
+  const visibilityModel = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getSheetVisibilityReadModel,
   );
   const dispatchCommand = useCallback(
     (command: SpreadsheetSheetTabCommand) => getSession().sheets.dispatch(command),
@@ -53,6 +63,7 @@ export function useSheetTabsModel(): SheetTabsModel {
 
   return {
     actions,
+    visibilityModel,
     viewModel,
   };
 }

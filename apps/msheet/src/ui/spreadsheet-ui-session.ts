@@ -350,6 +350,8 @@ export type {
   SpreadsheetReferenceHighlightSource,
   SpreadsheetSettings,
   SpreadsheetSheetObjectCommand,
+  SpreadsheetHiddenSheetReadModel,
+  SpreadsheetSheetVisibilityReadModel,
   SpreadsheetMoveCopySheetReadModel,
   SpreadsheetSheetPositionReadModel,
   SpreadsheetSheetTabCommand,

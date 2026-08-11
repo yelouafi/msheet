@@ -239,7 +239,10 @@ export class SpreadsheetSession {
       ?? synchronousTextPasteCommitScheduler;
     this.textPastePreparationExecutor = options.textPastePreparationExecutor
       ?? synchronousTextPastePreparationExecutor;
-    const initialSheetId = this.engine.getState().sheetOrder[0];
+    const initialDocument = this.engine.getState();
+    const initialSheetId = initialDocument.sheetOrder.find(
+      (sheetId) => initialDocument.sheets[sheetId]?.visibility !== "hidden",
+    ) ?? initialDocument.sheetOrder[0];
     this.state = {
       activeSheetId: initialSheetId,
       selection: createSelection({ row: 0, col: 0 }),
@@ -778,14 +781,21 @@ export class SpreadsheetSession {
 
   private syncWithEngine(): void {
     const document = this.engine.getState();
+    const firstVisibleSheetId = document.sheetOrder.find(
+      (sheetId) => document.sheets[sheetId]?.visibility !== "hidden",
+    ) ?? document.sheetOrder[0];
+    const activeSheet = document.sheets[this.state.activeSheetId];
     const nextActiveSheetId =
-      document.sheets[this.state.activeSheetId]
+      activeSheet && activeSheet.visibility !== "hidden"
         ? this.state.activeSheetId
-        : document.sheetOrder[0];
+        : firstVisibleSheetId;
 
     const editingSheetMissing =
-      this.state.editingSheetId !== null &&
-      !document.sheets[this.state.editingSheetId];
+      this.state.editingSheetId !== null
+      && (
+        !document.sheets[this.state.editingSheetId]
+        || document.sheets[this.state.editingSheetId]?.visibility === "hidden"
+      );
     const selectedObject = this.state.selectedSheetObjectId
       ? document.sheetObjects[this.state.selectedSheetObjectId]
       : null;

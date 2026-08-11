@@ -17,6 +17,14 @@ export type SpreadsheetSheetTabCommand =
       sheetId: string;
     }
   | {
+      kind: "hideSheet";
+      sheetId: string;
+    }
+  | {
+      kind: "unhideSheet";
+      sheetId: string;
+    }
+  | {
       kind: "renameSheet";
       name: string;
       sheetId: string;
@@ -50,6 +58,16 @@ export interface SpreadsheetSheetTabViewModel {
 export interface SpreadsheetSheetTabsViewModel {
   activeSheetId: string;
   sheetTabs: SpreadsheetSheetTabViewModel[];
+}
+
+export interface SpreadsheetHiddenSheetReadModel {
+  id: string;
+  name: string;
+}
+
+export interface SpreadsheetSheetVisibilityReadModel {
+  canHideSheet: boolean;
+  hiddenSheets: SpreadsheetHiddenSheetReadModel[];
 }
 
 export interface SpreadsheetSheetPositionReadModel {
@@ -104,14 +122,17 @@ export interface SheetSessionContext {
 
 export interface SpreadsheetSheetsSessionApi {
   getTabsModel(): SpreadsheetSheetTabsViewModel;
+  getVisibilityModel(): SpreadsheetSheetVisibilityReadModel;
   getMoveCopyModel(sheetId: string): SpreadsheetMoveCopySheetReadModel | null;
   addSheet(): string;
   duplicateSheet(sheetId: string, targetIndex?: number): string | null;
+  hideSheet(sheetId: string): boolean;
   removeSheet(sheetId: string): boolean;
   renameSheet(sheetId: string, name: string): boolean;
   moveSheet(sheetId: string, targetIndex: number): boolean;
   moveOrCopySheet(sheetId: string, targetIndex: number, copy: boolean): boolean;
   setActiveSheet(sheetId: string): boolean;
+  unhideSheet(sheetId: string): boolean;
   execute(command: SpreadsheetSheetTabCommand): boolean;
   dispatch(command: unknown): boolean;
 }
@@ -124,13 +145,31 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
   getTabsModel(): SpreadsheetSheetTabsViewModel {
     const { activeSheetId } = this.context.getState();
     const { sheetOrder, sheets } = this.context.getDocumentState();
+    const visibleSheetIds = sheetOrder.filter(
+      (id) => sheets[id]?.visibility !== "hidden",
+    );
 
     return {
       activeSheetId,
-      sheetTabs: sheetOrder.map((id) => ({
+      sheetTabs: visibleSheetIds.map((id) => ({
         id,
         name: sheets[id]?.name ?? id,
       })),
+    };
+  }
+
+  getVisibilityModel(): SpreadsheetSheetVisibilityReadModel {
+    const { sheetOrder, sheets } = this.context.getDocumentState();
+    const visibleSheetCount = sheetOrder.filter(
+      (id) => sheets[id]?.visibility !== "hidden",
+    ).length;
+    return {
+      canHideSheet: visibleSheetCount > 1,
+      hiddenSheets: sheetOrder.flatMap((id) => (
+        sheets[id]?.visibility === "hidden"
+          ? [{ id, name: sheets[id]?.name ?? id }]
+          : []
+      )),
     };
   }
 
@@ -138,20 +177,24 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
     const document = this.context.getDocumentState();
     const sourceIndex = document.sheetOrder.indexOf(sheetId);
     const sheet = document.sheets[sheetId];
-    if (!sheet || sourceIndex < 0) return null;
+    if (!sheet || sourceIndex < 0 || sheet.visibility === "hidden") return null;
+    const visibleSheetIds = document.sheetOrder.filter(
+      (id) => document.sheets[id]?.visibility !== "hidden",
+    );
+    const visibleSourceIndex = visibleSheetIds.indexOf(sheetId);
 
     return {
-      canMove: document.sheetOrder.length > 1,
-      defaultTargetIndex: document.sheetOrder.length === 1
-        ? 1
-        : sourceIndex === document.sheetOrder.length - 1
+      canMove: visibleSheetIds.length > 1,
+      defaultTargetIndex: visibleSheetIds.length === 1
+        ? document.sheetOrder.length
+        : visibleSourceIndex === visibleSheetIds.length - 1
           ? 0
           : document.sheetOrder.length,
       positions: [
-        ...document.sheetOrder.map((id, targetIndex) => ({
+        ...visibleSheetIds.map((id) => ({
           beforeSheetId: id,
           beforeSheetName: document.sheets[id]?.name ?? id,
-          targetIndex,
+          targetIndex: document.sheetOrder.indexOf(id),
         })),
         { targetIndex: document.sheetOrder.length },
       ],
@@ -174,6 +217,7 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
   }
 
   duplicateSheet(sheetId: string, targetIndex?: number): string | null {
+    if (this.context.engine.getSheetVisibility(sheetId) !== "visible") return null;
     const id = this.context.withDocumentHistoryResult(
       () => this.context.engine.duplicateSheet(sheetId, targetIndex),
       (result) => result !== null,
@@ -193,7 +237,9 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
     const document = this.context.getDocumentState();
     const state = this.context.getState();
     const fallbackSheetId =
-      document.sheetOrder.find((id) => id !== sheetId) ?? state.activeSheetId;
+      document.sheetOrder.find((id) => (
+        id !== sheetId && document.sheets[id]?.visibility !== "hidden"
+      )) ?? state.activeSheetId;
 
     const removed = this.context.withDocumentHistoryResult(
       () => this.context.engine.removeSheet(sheetId),
@@ -214,6 +260,45 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
       });
     }
     return true;
+  }
+
+  hideSheet(sheetId: string): boolean {
+    const document = this.context.getDocumentState();
+    const state = this.context.getState();
+    const visibleSheetIds = document.sheetOrder.filter(
+      (id) => document.sheets[id]?.visibility !== "hidden",
+    );
+    const sourceIndex = visibleSheetIds.indexOf(sheetId);
+    if (sourceIndex < 0 || visibleSheetIds.length <= 1) return false;
+    const fallbackSheetId = visibleSheetIds[sourceIndex + 1]
+      ?? visibleSheetIds[sourceIndex - 1];
+    if (!fallbackSheetId) return false;
+
+    const hidden = this.context.withDocumentHistoryResult(
+      () => this.context.engine.setSheetVisibility(sheetId, "hidden"),
+    );
+    if (!hidden) return false;
+
+    if (state.activeSheetId === sheetId || state.editingSheetId === sheetId) {
+      this.context.setSelectionFocus(FIRST_CELL, fallbackSheetId);
+      this.context.setState({
+        activeSheetId: fallbackSheetId,
+        selection: this.context.buildSelectionState(
+          FIRST_CELL,
+          FIRST_CELL,
+          fallbackSheetId,
+        ),
+        ...this.context.resetEditingState(fallbackSheetId),
+      });
+    }
+    return true;
+  }
+
+  unhideSheet(sheetId: string): boolean {
+    if (this.context.engine.getSheetVisibility(sheetId) !== "hidden") return false;
+    return this.context.withDocumentHistoryResult(
+      () => this.context.engine.setSheetVisibility(sheetId, "visible"),
+    );
   }
 
   renameSheet(sheetId: string, name: string): boolean {
@@ -255,8 +340,28 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
   }
 
   moveSheet(sheetId: string, targetIndex: number): boolean {
+    const document = this.context.getDocumentState();
+    const visibleSheetIds = document.sheetOrder.filter(
+      (id) => document.sheets[id]?.visibility !== "hidden",
+    );
+    const sourceIndex = visibleSheetIds.indexOf(sheetId);
+    if (
+      sourceIndex < 0
+      || sourceIndex === targetIndex
+      || !Number.isInteger(targetIndex)
+      || targetIndex < 0
+      || targetIndex >= visibleSheetIds.length
+    ) {
+      return false;
+    }
+    const remainingVisibleSheetIds = visibleSheetIds.filter((id) => id !== sheetId);
+    const remainingSheetOrder = document.sheetOrder.filter((id) => id !== sheetId);
+    const beforeSheetId = remainingVisibleSheetIds[targetIndex];
+    const documentTargetIndex = beforeSheetId
+      ? remainingSheetOrder.indexOf(beforeSheetId)
+      : remainingSheetOrder.length;
     return this.context.withDocumentHistoryResult(
-      () => this.context.engine.moveSheet(sheetId, targetIndex),
+      () => this.context.engine.moveSheet(sheetId, documentTargetIndex),
     );
   }
 
@@ -269,6 +374,7 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
     const sourceIndex = document.sheetOrder.indexOf(sheetId);
     if (
       sourceIndex < 0
+      || document.sheets[sheetId]?.visibility === "hidden"
       || !Number.isInteger(targetIndex)
       || targetIndex < 0
       || targetIndex > document.sheetOrder.length
@@ -280,11 +386,24 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
     const destinationIndex = targetIndex > sourceIndex
       ? targetIndex - 1
       : targetIndex;
-    return this.moveSheet(sheetId, destinationIndex);
+    const nextSheetOrder = document.sheetOrder.filter((id) => id !== sheetId);
+    nextSheetOrder.splice(destinationIndex, 0, sheetId);
+    const currentVisibleOrder = document.sheetOrder.filter(
+      (id) => document.sheets[id]?.visibility !== "hidden",
+    );
+    const nextVisibleOrder = nextSheetOrder.filter(
+      (id) => document.sheets[id]?.visibility !== "hidden",
+    );
+    if (nextVisibleOrder.every((id, index) => id === currentVisibleOrder[index])) {
+      return false;
+    }
+    return this.context.withDocumentHistoryResult(
+      () => this.context.engine.moveSheet(sheetId, destinationIndex),
+    );
   }
 
   setActiveSheet(sheetId: string): boolean {
-    if (!this.context.engine.getSheet(sheetId)) return false;
+    if (this.context.engine.getSheetVisibility(sheetId) !== "visible") return false;
     if (this.context.isFormulaMode()) {
       this.context.setState({ activeSheetId: sheetId });
       return true;
@@ -306,6 +425,10 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
         return true;
       case "removeSheet":
         return this.removeSheet(command.sheetId);
+      case "hideSheet":
+        return this.hideSheet(command.sheetId);
+      case "unhideSheet":
+        return this.unhideSheet(command.sheetId);
       case "renameSheet":
         return this.renameSheet(command.sheetId, command.name);
       case "moveSheet":
@@ -342,7 +465,12 @@ export function isSpreadsheetSheetTabCommand(
   }
 
   if (command.kind === "addSheet") return true;
-  if (command.kind === "removeSheet" || command.kind === "setActiveSheet") {
+  if (
+    command.kind === "removeSheet"
+    || command.kind === "hideSheet"
+    || command.kind === "unhideSheet"
+    || command.kind === "setActiveSheet"
+  ) {
     return "sheetId" in command && typeof command.sheetId === "string";
   }
   if (command.kind === "renameSheet") {

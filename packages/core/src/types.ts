@@ -932,9 +932,13 @@ export interface DataValidationRule {
   errorMessage?: DataValidationMessage;
 }
 
+export type WorksheetVisibility = "visible" | "hidden";
+
 export interface Worksheet {
   id: string;
   name: string;
+  /** Worksheet tab visibility. Legacy documents without this field are visible. */
+  visibility?: WorksheetVisibility;
   /** Visible grid dimensions for this worksheet. Legacy documents fall back to workbook config. */
   gridRows?: number;
   gridCols?: number;

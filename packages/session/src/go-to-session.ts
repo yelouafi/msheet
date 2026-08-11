@@ -351,6 +351,9 @@ export class GoToSessionFacet implements SpreadsheetGoToSessionApi {
   }
 
   private applyGoToTarget(target: SpreadsheetGoToTarget): SpreadsheetGoToResult {
+    if (this.context.engine.getSheetVisibility(target.sheetId) !== "visible") {
+      return { ok: false, code: "unknownSheet" };
+    }
     const selection = target.kind === "special"
       ? this.buildSelectionStateFromRanges(target.ranges, target.sheetId)
       : this.context.buildSelectionState(target.range.start, target.range.end, target.sheetId);

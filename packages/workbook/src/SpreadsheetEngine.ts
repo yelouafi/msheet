@@ -38,6 +38,7 @@ import type {
   Worksheet,
   WorksheetColorTarget,
   WorksheetPrintSettings,
+  WorksheetVisibility,
 } from "@msheet/core/types";
 import {
   areBoundsEqual,
@@ -343,6 +344,18 @@ export interface EngineOptions {
   includeBuiltinFormulaFunctionPacks?: boolean;
   formulaFunctionPacks?: readonly FormulaFunctionPack[];
   pivotComputationExecutor?: PivotComputationExecutor;
+}
+
+function normalizeWorkbookSheetVisibility(
+  sheets: Record<string, Worksheet>,
+  sheetOrder: readonly string[],
+): void {
+  for (const sheet of Object.values(sheets)) {
+    sheet.visibility = sheet.visibility === "hidden" ? "hidden" : "visible";
+  }
+  if (sheetOrder.some((sheetId) => sheets[sheetId]?.visibility !== "hidden")) return;
+  const firstSheet = sheets[sheetOrder[0] ?? ""];
+  if (firstSheet) firstSheet.visibility = "visible";
 }
 
 function normalizeGridDimension(value: number | undefined, fallback: number): number {
@@ -1639,9 +1652,14 @@ export class SpreadsheetEngine {
    * Replaces the current document with a history snapshot and recalculates formulas.
    */
   replaceDocument(snapshot: DocumentSnapshot): void {
+    const restoredDocument = cloneDocument(snapshot);
+    normalizeWorkbookSheetVisibility(
+      restoredDocument.sheets,
+      restoredDocument.sheetOrder,
+    );
     this.state = {
       ...this.state,
-      ...cloneDocument(snapshot),
+      ...restoredDocument,
     };
     this.syncNextBorderWriteOrder();
     this.syncConditionalFormatCounter();
@@ -4409,6 +4427,7 @@ export class SpreadsheetEngine {
     const copiedSheet = cloneWorksheet(sourceSheet);
     copiedSheet.id = copiedSheetId;
     copiedSheet.name = copiedSheetName;
+    copiedSheet.visibility = "visible";
 
     const rewriteRangeSheetName = (range: CellRange): void => {
       if (range.sheet === sourceSheet.name) range.sheet = copiedSheetName;
@@ -4734,11 +4753,57 @@ export class SpreadsheetEngine {
   }
 
   /**
+   * Returns a worksheet's durable tab visibility. Legacy worksheets are visible.
+   */
+  getSheetVisibility(sheetId: string): WorksheetVisibility | null {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return null;
+    return sheet.visibility === "hidden" ? "hidden" : "visible";
+  }
+
+  /**
+   * Changes worksheet tab visibility while preserving at least one visible sheet.
+   */
+  setSheetVisibility(sheetId: string, visibility: WorksheetVisibility): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet || (visibility !== "visible" && visibility !== "hidden")) return false;
+    const currentVisibility = sheet.visibility === "hidden" ? "hidden" : "visible";
+    if (currentVisibility === visibility) return false;
+    if (
+      visibility === "hidden"
+      && this.state.sheetOrder.filter(
+        (id) => this.state.sheets[id]?.visibility !== "hidden",
+      ).length <= 1
+    ) {
+      return false;
+    }
+
+    this.updateDocument((document) => {
+      const target = document.sheets[sheetId];
+      if (target) target.visibility = visibility;
+    }, {
+      recalc: false,
+      reapplyFilters: false,
+      refreshAutomaticPivotSources: false,
+    });
+    return true;
+  }
+
+  /**
    * Removes a sheet when at least one sheet remains in the document.
    */
   removeSheet(sheetId: string): boolean {
     if (this.state.sheetOrder.length <= 1) return false;
-    if (!this.state.sheets[sheetId]) return false;
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+    if (
+      sheet.visibility !== "hidden"
+      && this.state.sheetOrder.filter(
+        (id) => this.state.sheets[id]?.visibility !== "hidden",
+      ).length <= 1
+    ) {
+      return false;
+    }
 
     const removedTableIds = new Set(
       Object.values(this.state.tables)
@@ -9470,6 +9535,7 @@ export class SpreadsheetEngine {
     return {
       id,
       name,
+      visibility: "visible",
       gridRows: this.defaultGridRows,
       gridCols: this.defaultGridCols,
       cells: {},
@@ -9523,6 +9589,10 @@ export class SpreadsheetEngine {
         rows: normalizeGridDimension(persisted.config?.rows, DEFAULT_ROWS),
         cols: normalizeGridDimension(persisted.config?.cols, DEFAULT_COLS),
       };
+      normalizeWorkbookSheetVisibility(
+        persisted.sheets as Record<string, Worksheet>,
+        persisted.sheetOrder,
+      );
       for (const sheet of Object.values(persisted.sheets)) {
         sheet.borderEdges ??= {};
         sheet.merges ??= {};
