@@ -3290,7 +3290,7 @@ test("groups and collapses worksheet rows in a real browser", async () => {
     await waitForExpression(
       view,
       `(async () => {
-        const { engine } = await import('/src/store/spreadsheet-runtime.ts').then(
+        const { engine, session } = await import('/src/store/spreadsheet-runtime.ts').then(
           (module) => module.getSpreadsheetRuntime(),
         );
         const sheetId = engine.getState().sheetOrder[0];
@@ -3302,15 +3302,64 @@ test("groups and collapses worksheet rows in a real browser", async () => {
           collapsed: group?.collapsed ?? null,
           control: control?.getAttribute('aria-label') ?? null,
           hidden: [1, 2, 3].every((row) => engine.isRowHidden(sheetId, row)),
+          selection: session.getState().selection.ranges[0],
         });
       })()`,
       JSON.stringify({
         collapsed: true,
         control: "Expand rows 2–4",
         hidden: true,
+        selection: {
+          start: { row: 4, col: 0 },
+          end: { row: 4, col: 25 },
+        },
       }),
     );
-    await captureFailure(view, "webview-outline-group");
+    await view.evaluate(`(async () => {
+      const { session, engine } = await import('/src/store/spreadsheet-runtime.ts').then(
+        (module) => module.getSpreadsheetRuntime(),
+      );
+      const rows = engine.getState().config.rows;
+      session.selection.setRange({ row: 0, col: 1 }, { row: rows - 1, col: 4 });
+      if (!session.structural.dispatch({ kind: 'groupColumns' })) {
+        throw new Error('Expected outer column group');
+      }
+      session.selection.setRange({ row: 0, col: 2 }, { row: rows - 1, col: 3 });
+      if (!session.structural.dispatch({ kind: 'groupColumns' })) {
+        throw new Error('Expected nested column group');
+      }
+    })()`);
+    await waitForExpression(
+      view,
+      `(() => {
+        const controls = Array.from(
+          document.querySelectorAll('[data-testid^="outline-control-column-"]'),
+        );
+        const levels = Array.from(
+          document.querySelectorAll('[data-testid^="outline-level-column-"]'),
+        );
+        const tops = controls.map((control) => Math.round(control.getBoundingClientRect().top));
+        return JSON.stringify({
+          brackets: document.querySelectorAll(
+            '[data-testid^="outline-bracket-column-"]',
+          ).length,
+          labels: controls.map((control) => control.getAttribute('aria-label')),
+          levels: levels.map((control) => control.textContent?.trim()),
+          selectedLevel: levels.find(
+            (control) => control.getAttribute('aria-pressed') === 'true',
+          )?.textContent?.trim() ?? null,
+          separateTracks: tops.length === 2 && Math.abs(tops[0] - tops[1]) >= 18,
+        });
+      })()`,
+      JSON.stringify({
+        brackets: 2,
+        labels: ["Collapse columns 2–5", "Collapse columns 3–4"],
+        levels: ["1", "2", "3"],
+        selectedLevel: "3",
+        separateTracks: true,
+      }),
+    );
+    await captureFailure(view, "webview-excel-outline");
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-outline-group-failure");
     throw new Error(

@@ -19,8 +19,22 @@ const HEADER_FONT_SIZE = 12;
 const DEFAULT_COLUMN_HEADER_HEIGHT = 24;
 
 function getHeaderFont(chrome: RenderSurfaceChrome): string {
-  const scale = chrome.columnHeaderHeight / DEFAULT_COLUMN_HEADER_HEIGHT;
+  const scale = getColumnHeaderLabelHeight(chrome) / DEFAULT_COLUMN_HEADER_HEIGHT;
   return `500 ${HEADER_FONT_SIZE * scale}px ${HEADER_FONT_FAMILY}`;
+}
+
+function getColumnHeaderLabelHeight(chrome: RenderSurfaceChrome): number {
+  return Math.max(
+    0,
+    chrome.columnHeaderHeight - (chrome.columnOutlineGutterHeight ?? 0),
+  );
+}
+
+function getRowHeaderLabelWidth(chrome: RenderSurfaceChrome): number {
+  return Math.max(
+    0,
+    chrome.rowHeaderWidth - (chrome.rowOutlineGutterWidth ?? 0),
+  );
 }
 
 export const HEADER_THIN_STROKE_WIDTH = 1;
@@ -232,6 +246,8 @@ export function paintColumnHeaderCanvasContext({
   ctx: GridCanvasContext2D;
 }) {
   const selectedColumns = getSelectedIndexSpans(selection, "col");
+  const outlineGutterHeight = chrome.columnOutlineGutterHeight ?? 0;
+  const labelHeight = getColumnHeaderLabelHeight(chrome);
 
   ctx.fillStyle = HEADER_BG_COLOR;
   ctx.fillRect(0, 0, surfaceWidth, chrome.columnHeaderHeight);
@@ -244,17 +260,26 @@ export function paintColumnHeaderCanvasContext({
     const right = (layout.columnBoundaries[col + 1] ?? left) - viewport.scrollLeft;
 
     if (right <= left || right < 0 || left > surfaceWidth) continue;
-    ctx.fillRect(left, 0, right - left, chrome.columnHeaderHeight);
+    ctx.fillRect(left, outlineGutterHeight, right - left, labelHeight);
   }
 
   ctx.fillStyle = HEADER_STROKE_COLOR;
+  if (outlineGutterHeight > 0) {
+    drawHorizontalStroke(ctx, 0, outlineGutterHeight, canvasWidth, pixelRatio);
+  }
   drawHorizontalStroke(ctx, 0, chrome.columnHeaderHeight, canvasWidth, pixelRatio);
 
   for (let col = visibleWindow.colStart; col <= visibleWindow.colEnd; col += 1) {
     const boundary = (layout.columnBoundaries[col + 1] ?? 0) - viewport.scrollLeft;
     const left = (layout.columnBoundaries[col] ?? 0) - viewport.scrollLeft;
     if (boundary <= left) continue;
-    drawVerticalStroke(ctx, boundary, 0, canvasHeight, pixelRatio);
+    drawVerticalStroke(
+      ctx,
+      boundary,
+      outlineGutterHeight,
+      canvasHeight - outlineGutterHeight,
+      pixelRatio,
+    );
   }
 
   ctx.fillStyle = HEADER_TEXT_COLOR;
@@ -270,7 +295,11 @@ export function paintColumnHeaderCanvasContext({
     ctx.fillStyle = isIndexSelected(col, selectedColumns)
       ? HEADER_SELECTED_TEXT_COLOR
       : HEADER_TEXT_COLOR;
-    ctx.fillText(colToLetter(col), left + ((right - left) / 2), chrome.columnHeaderHeight / 2);
+    ctx.fillText(
+      colToLetter(col),
+      left + ((right - left) / 2),
+      outlineGutterHeight + (labelHeight / 2),
+    );
   }
 }
 
@@ -323,6 +352,8 @@ export function paintRowHeaderCanvasContext({
   ctx: GridCanvasContext2D;
 }) {
   const selectedRows = getSelectedIndexSpans(selection, "row");
+  const outlineGutterWidth = chrome.rowOutlineGutterWidth ?? 0;
+  const labelWidth = getRowHeaderLabelWidth(chrome);
 
   ctx.fillStyle = HEADER_BG_COLOR;
   ctx.fillRect(0, 0, chrome.rowHeaderWidth, surfaceHeight);
@@ -335,17 +366,26 @@ export function paintRowHeaderCanvasContext({
     const bottom = (layout.rowBoundaries[row + 1] ?? top) - viewport.scrollTop;
 
     if (bottom <= top || bottom < 0 || top > surfaceHeight) continue;
-    ctx.fillRect(0, top, chrome.rowHeaderWidth, bottom - top);
+    ctx.fillRect(outlineGutterWidth, top, labelWidth, bottom - top);
   }
 
   ctx.fillStyle = HEADER_STROKE_COLOR;
+  if (outlineGutterWidth > 0) {
+    drawVerticalStroke(ctx, outlineGutterWidth, 0, canvasHeight, pixelRatio);
+  }
   drawVerticalStroke(ctx, chrome.rowHeaderWidth, 0, canvasHeight, pixelRatio);
 
   for (let row = visibleWindow.rowStart; row <= visibleWindow.rowEnd; row += 1) {
     const boundary = (layout.rowBoundaries[row + 1] ?? 0) - viewport.scrollTop;
     const top = (layout.rowBoundaries[row] ?? 0) - viewport.scrollTop;
     if (boundary <= top) continue;
-    drawHorizontalStroke(ctx, 0, boundary, canvasWidth, pixelRatio);
+    drawHorizontalStroke(
+      ctx,
+      outlineGutterWidth,
+      boundary,
+      canvasWidth - outlineGutterWidth,
+      pixelRatio,
+    );
   }
 
   ctx.fillStyle = HEADER_TEXT_COLOR;
@@ -361,6 +401,10 @@ export function paintRowHeaderCanvasContext({
     ctx.fillStyle = isIndexSelected(row, selectedRows)
       ? HEADER_SELECTED_TEXT_COLOR
       : HEADER_TEXT_COLOR;
-    ctx.fillText(`${row + 1}`, chrome.rowHeaderWidth / 2, top + ((bottom - top) / 2));
+    ctx.fillText(
+      `${row + 1}`,
+      outlineGutterWidth + (labelWidth / 2),
+      top + ((bottom - top) / 2),
+    );
   }
 }

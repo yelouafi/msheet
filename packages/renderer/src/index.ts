@@ -344,8 +344,14 @@ export {
 
 export {
   createGridOutlineControlsViewModel,
+  GRID_OUTLINE_TRACK_SIZE,
+  type GridOutlineBracketViewModel,
+  type GridOutlineCommand,
   type GridOutlineControlViewModel,
   type GridOutlineControlsViewModel,
+  type GridOutlineGroupCollapseCommand,
+  type GridOutlineLevelControlViewModel,
+  type GridOutlineSetLevelCommand,
 } from "./outline-controls-view-model";
 
 export {

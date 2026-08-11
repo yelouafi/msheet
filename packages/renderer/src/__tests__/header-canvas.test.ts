@@ -142,6 +142,54 @@ describe("header canvas renderer", () => {
       y: 30,
     });
   });
+
+  it("reserves outline gutters and keeps header labels in the label bands", () => {
+    const columnHarness = createCanvasHarness();
+    const outlineChrome = {
+      columnHeaderHeight: 60,
+      columnOutlineGutterHeight: 36,
+      rowHeaderWidth: 86,
+      rowOutlineGutterWidth: 36,
+    };
+    paintColumnHeaderCanvas({
+      canvas: columnHarness.canvas,
+      canvasHeight: 61,
+      canvasWidth: 301,
+      chrome: outlineChrome,
+      layout,
+      selection: { ranges: [] },
+      surfaceWidth: 300,
+      viewport: { scrollLeft: 0 },
+      visibleWindow: { colEnd: 2, colStart: 0, rowEnd: 2, rowStart: 0 },
+    });
+    expect(columnHarness.ctx.operations).toContainEqual({
+      type: "fillText",
+      fillStyle: "#4b5563",
+      text: "A",
+      x: 50,
+      y: 48,
+    });
+
+    const rowHarness = createCanvasHarness();
+    paintRowHeaderCanvas({
+      canvas: rowHarness.canvas,
+      canvasHeight: 61,
+      canvasWidth: 87,
+      chrome: outlineChrome,
+      layout,
+      selection: { ranges: [] },
+      surfaceHeight: 60,
+      viewport: { scrollTop: 0 },
+      visibleWindow: { colEnd: 2, colStart: 0, rowEnd: 2, rowStart: 0 },
+    });
+    expect(rowHarness.ctx.operations).toContainEqual({
+      type: "fillText",
+      fillStyle: "#4b5563",
+      text: "1",
+      x: 61,
+      y: 10,
+    });
+  });
 });
 
 function createCanvasHarness(): { canvas: GridCanvasSurface; ctx: FakeCanvasContext } {

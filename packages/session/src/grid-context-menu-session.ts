@@ -47,6 +47,7 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
   getModel(kind: GridContextMenuKind): GridContextMenuModel {
     const document = this.context.engine.getState();
     const state = this.context.getState();
+    const activeSheet = document.sheets[state.activeSheetId];
     const pivotGrouping = kind === "cell"
       ? this.context.pivotTables.getManualGroupingReadModel()
       : null;
@@ -100,6 +101,8 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
       dispatchCommand: (command) => this.execute(command),
       hiddenColumns: this.context.engine.getEffectiveHiddenColumns(state.activeSheetId),
       hiddenRows: this.context.engine.getEffectiveHiddenRows(state.activeSheetId),
+      manuallyHiddenColumns: activeSheet?.hiddenColumns ?? {},
+      manuallyHiddenRows: activeSheet?.hiddenRows ?? {},
       kind,
       ...(pivotGrouping?.groupCommand
         ? { pivotGroupCommand: pivotGrouping.groupCommand }

@@ -227,6 +227,8 @@ export interface GridContextMenuModelInput {
   dispatchCommand?: (command: GridContextMenuCommand) => boolean;
   hiddenColumns: Record<number, boolean>;
   hiddenRows: Record<number, boolean>;
+  manuallyHiddenColumns?: Record<number, boolean>;
+  manuallyHiddenRows?: Record<number, boolean>;
   kind: GridContextMenuKind;
   pivotGroupCommand?: Extract<
     GridContextMenuCommand,
@@ -705,6 +707,8 @@ export function createGridContextMenuModel({
   dispatchCommand = () => false,
   hiddenColumns,
   hiddenRows,
+  manuallyHiddenColumns = hiddenColumns,
+  manuallyHiddenRows = hiddenRows,
   kind,
   pivotGroupCommand,
   pivotShowDetailsCommand,
@@ -733,7 +737,7 @@ export function createGridContextMenuModel({
     : false;
   const canShowHiddenColumns = columnSelectionBounds
     ? hasAdjacentHiddenAxisEntries(
-        hiddenColumns,
+        manuallyHiddenColumns,
         columnSelectionBounds.topLeft.col,
         columnSelectionBounds.bottomRight.col,
         cols,
@@ -741,7 +745,7 @@ export function createGridContextMenuModel({
     : false;
   const canShowHiddenRows = rowSelectionBounds
     ? hasAdjacentHiddenAxisEntries(
-        hiddenRows,
+        manuallyHiddenRows,
         rowSelectionBounds.topLeft.row,
         rowSelectionBounds.bottomRight.row,
         rows,

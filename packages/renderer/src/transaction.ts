@@ -19,6 +19,8 @@ export interface RenderViewport {
 export interface RenderSurfaceChrome {
   rowHeaderWidth: number;
   columnHeaderHeight: number;
+  rowOutlineGutterWidth?: number;
+  columnOutlineGutterHeight?: number;
 }
 
 export const DEFAULT_GRID_RENDER_SURFACE_CHROME: RenderSurfaceChrome = {
@@ -62,6 +64,7 @@ export interface AxisHeaderRenderPane {
 
 export interface GridRenderTransaction {
   cellPanes: CellRenderPane[];
+  chrome?: RenderSurfaceChrome;
   columnHeaderPanes: AxisHeaderRenderPane[];
   cornerHeaderRect: LayoutRect;
   freeze: FreezePaneMetrics;
@@ -203,6 +206,7 @@ export function buildGridRenderTransaction({
 
   return {
     cellPanes,
+    chrome: { ...chrome },
     columnHeaderPanes: getColumnHeaderPanes({
       bodyWidth,
       chrome,

@@ -20,6 +20,7 @@ import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 import type { GridWindowModel } from "./grid-window-model";
 import type { RenderSurfaceChrome } from "./transaction";
 import { DEFAULT_GRID_RENDER_SURFACE_CHROME } from "./transaction";
+import { resolveGridOutlineChrome } from "./outline-controls-view-model";
 
 export interface GridRuntimeGridSize {
   cols: number;
@@ -170,10 +171,19 @@ export function createGridRuntimeSessionRendererInput<
   TContextMenuModel
 > {
   const zoom = normalizeGridZoom(frameInput.zoom);
-  const chrome = frameInput.chrome ?? {
+  const baseChrome = frameInput.chrome ?? {
     columnHeaderHeight: DEFAULT_GRID_RENDER_SURFACE_CHROME.columnHeaderHeight * zoom,
     rowHeaderWidth: DEFAULT_GRID_RENDER_SURFACE_CHROME.rowHeaderWidth * zoom,
   };
+  const sessionState = binding.session.getState();
+  const activeSheet = binding.session.grid.getDocumentState().sheets[
+    sessionState.activeSheetId
+  ];
+  const chrome = resolveGridOutlineChrome(
+    baseChrome,
+    activeSheet?.rowGroups ?? [],
+    activeSheet?.columnGroups ?? [],
+  );
   const windowState = syncWindowState(
     createGridRendererWindowStateInputFromSession(binding.session, {
       chrome,

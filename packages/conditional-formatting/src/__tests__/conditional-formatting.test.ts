@@ -172,6 +172,29 @@ describe("conditional formatting evaluator", () => {
     expect(effectiveFormat(sheet, 1, 0)?.bgColor).toBe("#e6f4ea");
   });
 
+  it("treats outline-collapsed rows as hidden in conditional formulas", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 1);
+    setCell(sheet, 1, 0, 2);
+    setCell(sheet, 2, 0, 0);
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [{ start: { row: 2, col: 0 }, end: { row: 2, col: 0 } }],
+        condition: { type: "formula", formula: "=SUBTOTAL(109,A1:A2)=2" },
+        format: { bgColor: "#e6f4ea" },
+      }),
+    ];
+
+    expect(effectiveFormat(sheet, 2, 0)?.bgColor).toBeUndefined();
+    sheet.rowGroups = [{
+      id: "row-group:1",
+      start: 0,
+      end: 0,
+      collapsed: true,
+    }];
+    expect(effectiveFormat(sheet, 2, 0)?.bgColor).toBe("#e6f4ea");
+  });
+
   it("resolves formula operands through named ranges on other sheets", () => {
     const sheet = createSheet();
     const otherSheet = createSheet({ id: "sheet-2", name: "Sheet2" });

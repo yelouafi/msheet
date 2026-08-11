@@ -1388,9 +1388,9 @@ function getPaneLocalRect(
 }
 
 function getTransactionChrome(
-  renderTransaction: Pick<GridRenderTransaction, "cornerHeaderRect">,
+  renderTransaction: Pick<GridRenderTransaction, "chrome" | "cornerHeaderRect">,
 ): RenderSurfaceChrome {
-  return {
+  return renderTransaction.chrome ?? {
     columnHeaderHeight: renderTransaction.cornerHeaderRect.height,
     rowHeaderWidth: renderTransaction.cornerHeaderRect.width,
   };

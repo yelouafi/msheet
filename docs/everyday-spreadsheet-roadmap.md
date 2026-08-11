@@ -804,8 +804,17 @@ Make multi-sheet workbooks and large worksheets manageable.
   expand/collapse command through session structural history. Each successful
   operation is one undoable document change.
 - Derive expand/collapse placement in renderer header coordinates, including
-  scrolling, frozen panes, hidden anchors, and nesting levels. React renders
-  the accessible buttons mechanically and dispatches their command descriptor.
+  scrolling, frozen panes, adjacent collapsed edge groups, and nesting levels.
+  Dedicated depth-aware outline gutters render Excel-style span brackets,
+  numbered depth selectors, and end-mounted expand/collapse controls while
+  keeping header labels clear. React renders these models mechanically and
+  dispatches their command descriptors through an app-side session bridge.
+- Apply a numbered outline depth as one session command: level 1 collapses all
+  groups, intermediate levels expose their matching detail depth, and the last
+  level expands all groups. The complete depth change is one undoable mutation.
+- Reconcile a fully collapsed row or column selection onto one visible axis
+  entry. Undo expands the group without moving that now-visible selection, and
+  redo preserves it while collapsing the group again.
 - Preserve outlines through native save/reopen and reject malformed native
   metadata. Keep XLSX outline import/export deferred until the parser baseline
   is resolved.

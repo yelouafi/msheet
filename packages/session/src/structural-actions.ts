@@ -240,6 +240,7 @@ export function showHiddenColumns(context: StructuralActionContext): boolean {
     "column",
     columnBounds.topLeft.col,
     columnBounds.bottomRight.col,
+    "manual",
   );
   if (segments.length === 0) return false;
 
@@ -324,7 +325,7 @@ export function setOutlineGroupCollapsed(
   collapsed: boolean,
 ): boolean {
   if (context.blocked) return false;
-  return context.withDocumentHistoryResult(
+  const changed = context.withDocumentHistoryResult(
     () => context.engine.setOutlineGroupCollapsed(
       context.activeSheetId,
       axis,
@@ -333,6 +334,60 @@ export function setOutlineGroupCollapsed(
     ),
     Boolean,
   );
+  if (!changed || !collapsed) return changed;
+  reconcileSelectionAfterOutlineCollapse(context, axis);
+  return true;
+}
+
+export function setOutlineLevel(
+  context: StructuralActionContext,
+  axis: Axis,
+  level: number,
+): boolean {
+  if (context.blocked) return false;
+  const changed = context.withDocumentHistoryResult(
+    () => context.engine.setOutlineLevel(context.activeSheetId, axis, level),
+    Boolean,
+  );
+  if (!changed) return false;
+  reconcileSelectionAfterOutlineCollapse(context, axis);
+  return true;
+}
+
+function reconcileSelectionAfterOutlineCollapse(
+  context: StructuralActionContext,
+  axis: Axis,
+): void {
+
+  const selectedIndex = axis === "row"
+    ? context.selection.activeCell.row
+    : context.selection.activeCell.col;
+  if (!getHiddenAxisMap(context, axis)[selectedIndex]) return;
+
+  const visibleIndex = findNearestVisibleAxisIndex(context, axis, selectedIndex);
+  const { rows, cols } = context.engine.getState().config;
+  if (axis === "row" && getWholeRowSelectionBounds(context)) {
+    context.setSelectionFocus({ row: visibleIndex, col: 0 });
+    context.setSelection(context.buildSelectionState(
+      { row: visibleIndex, col: 0 },
+      { row: visibleIndex, col: cols - 1 },
+    ));
+    return;
+  }
+  if (axis === "column" && getWholeColumnSelectionBounds(context)) {
+    context.setSelectionFocus({ row: 0, col: visibleIndex });
+    context.setSelection(context.buildSelectionState(
+      { row: 0, col: visibleIndex },
+      { row: rows - 1, col: visibleIndex },
+    ));
+    return;
+  }
+
+  const nextActiveCell = axis === "row"
+    ? { row: visibleIndex, col: context.selection.activeCell.col }
+    : { row: context.selection.activeCell.row, col: visibleIndex };
+  context.setSelectionFocus(nextActiveCell);
+  context.setSelection(context.buildSelectionState(nextActiveCell, nextActiveCell));
 }
 
 export function insertRowsAbove(context: StructuralActionContext): boolean {

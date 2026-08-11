@@ -1314,6 +1314,8 @@ export type UiMessageKey =
   | "outline.expandRows"
   | "outline.collapseColumns"
   | "outline.expandColumns"
+  | "outline.showRowLevel"
+  | "outline.showColumnLevel"
   | "filterMenu.options"
   | "filterMenu.optionsForColumn"
   | "filterMenu.columnButton"
@@ -2690,6 +2692,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "outline.expandRows": "Expand rows {{start}}–{{end}}",
     "outline.collapseColumns": "Collapse columns {{start}}–{{end}}",
     "outline.expandColumns": "Expand columns {{start}}–{{end}}",
+    "outline.showRowLevel": "Show row outline level {{level}}",
+    "outline.showColumnLevel": "Show column outline level {{level}}",
     "filterMenu.options": "Filter options",
     "filterMenu.optionsForColumn": "Filter {{label}}",
     "filterMenu.columnButton": "Filter {{label}}",
@@ -4063,6 +4067,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "outline.expandRows": "Développer les lignes {{start}}–{{end}}",
     "outline.collapseColumns": "Réduire les colonnes {{start}}–{{end}}",
     "outline.expandColumns": "Développer les colonnes {{start}}–{{end}}",
+    "outline.showRowLevel": "Afficher le niveau de plan des lignes {{level}}",
+    "outline.showColumnLevel": "Afficher le niveau de plan des colonnes {{level}}",
     "filterMenu.options": "Options de filtre",
     "filterMenu.optionsForColumn": "Filtrer {{label}}",
     "filterMenu.columnButton": "Filtrer {{label}}",

@@ -6,6 +6,7 @@ import {
   numericToApproxNumber,
 } from "@msheet/core/numeric";
 import { normalizeNamedRangeKey } from "@msheet/core/named-ranges";
+import { isWorksheetOutlineIndexHidden } from "@msheet/core/worksheet-outline";
 import type {
   CellCoord,
   CellData,
@@ -203,7 +204,9 @@ function buildConditionalFormulaEvalContext(
     },
     isRowManuallyHidden(sheetName: string, row: number) {
       const sheetId = sheetNameToId[sheetName] ?? sheetName;
-      return !!sheets[sheetId]?.hiddenRows?.[row];
+      const targetSheet = sheets[sheetId];
+      return !!targetSheet?.hiddenRows?.[row]
+        || isWorksheetOutlineIndexHidden(targetSheet?.rowGroups, row);
     },
     getRangeValues(sheetName: string, startRow: number, startCol: number, endRow: number, endCol: number) {
       const sheetId = sheetNameToId[sheetName] ?? sheetName;

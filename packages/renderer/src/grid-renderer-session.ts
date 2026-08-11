@@ -242,7 +242,7 @@ export type GridRendererSessionSelection = Pick<
 export type GridRendererSessionStructural = Pick<
   SpreadsheetStructuralSessionApi,
   "setColumnWidth" | "setRowHeight"
-> & Partial<Pick<SpreadsheetStructuralSessionApi, "dispatch">>;
+>;
 
 export type GridRendererSessionTables = Pick<
   SpreadsheetTableSessionApi,
@@ -871,7 +871,6 @@ export function createGridRendererSheetOverlaysFromSession<
       columnGroups: session.grid.getDocumentState().sheets[
         session.getState().activeSheetId
       ]?.columnGroups ?? [],
-      dispatchCommand: (command) => session.structural.dispatch?.(command) ?? false,
     },
     pivotTable: session.pivotTables?.getGridOverlayReadModel({
       windows: (renderTransaction.cellPanes ?? []).map((pane) => ({

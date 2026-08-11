@@ -6510,6 +6510,14 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(container).getByTestId(`outline-control-row-${groupId}`));
     await waitFor(() => {
       expect(getActiveSheet().rowGroups?.[0]?.collapsed).toBe(true);
+      expect(getSpreadsheetSessionRuntimeBinding().session.getState().selection)
+        .toMatchObject({
+          activeCell: { row: 2, col: 0 },
+          ranges: [{
+            start: { row: 2, col: 0 },
+            end: { row: 2, col: 9 },
+          }],
+        });
       expect(
         within(container)
           .getByTestId(`outline-control-row-${groupId}`)
@@ -6520,6 +6528,103 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => undo());
     await waitFor(() => {
       expect(getActiveSheet().rowGroups?.[0]?.collapsed).toBe(false);
+    });
+  });
+
+  it("keeps adjacent collapsed groups independently expandable", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    let firstGroupId = "";
+    let secondGroupId = "";
+
+    act(() => {
+      const session = getSpreadsheetSessionRuntimeBinding().session;
+      session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 9 });
+      expect(session.structural.dispatch({ kind: "groupRows" })).toBe(true);
+      session.selection.setRange({ row: 3, col: 0 }, { row: 5, col: 9 });
+      expect(session.structural.dispatch({ kind: "groupRows" })).toBe(true);
+      const groups = getActiveSheet().rowGroups ?? [];
+      firstGroupId = groups[0]!.id;
+      secondGroupId = groups[1]!.id;
+      expect(session.structural.dispatch({
+        kind: "setOutlineGroupCollapsed",
+        axis: "row",
+        groupId: firstGroupId,
+        collapsed: true,
+      })).toBe(true);
+      expect(session.structural.dispatch({
+        kind: "setOutlineGroupCollapsed",
+        axis: "row",
+        groupId: secondGroupId,
+        collapsed: true,
+      })).toBe(true);
+    });
+
+    await waitFor(() => {
+      expect(within(container).getByTestId(`outline-control-row-${firstGroupId}`))
+        .toBeTruthy();
+      expect(within(container).getByTestId(`outline-control-row-${secondGroupId}`))
+        .toBeTruthy();
+    });
+    await user.click(within(container).getByTestId(`outline-control-row-${firstGroupId}`));
+    await waitFor(() => {
+      const groups = getActiveSheet().rowGroups ?? [];
+      expect(groups.find((group) => group.id === firstGroupId)?.collapsed).toBe(false);
+      expect(groups.find((group) => group.id === secondGroupId)?.collapsed).toBe(true);
+    });
+  });
+
+  it("renders Excel-style outline brackets and applies numbered depth controls", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      const session = getSpreadsheetSessionRuntimeBinding().session;
+      session.selection.setRange({ row: 1, col: 0 }, { row: 6, col: 9 });
+      expect(session.structural.dispatch({ kind: "groupRows" })).toBe(true);
+      session.selection.setRange({ row: 2, col: 0 }, { row: 3, col: 9 });
+      expect(session.structural.dispatch({ kind: "groupRows" })).toBe(true);
+    });
+
+    await waitFor(() => {
+      expect(within(container).getAllByTestId(/^outline-bracket-row-/)).toHaveLength(2);
+      expect(within(container).getByRole("button", {
+        name: "Show row outline level 1",
+      })).toBeTruthy();
+      expect(within(container).getByRole("button", {
+        name: "Show row outline level 2",
+      })).toBeTruthy();
+      expect(within(container).getByRole("button", {
+        name: "Show row outline level 3",
+        pressed: true,
+      })).toBeTruthy();
+    });
+
+    await user.click(within(container).getByRole("button", {
+      name: "Show row outline level 2",
+    }));
+    await waitFor(() => {
+      expect(getActiveSheet().rowGroups).toMatchObject([
+        { start: 1, end: 6, collapsed: false },
+        { start: 2, end: 3, collapsed: true },
+      ]);
+      expect(within(container).getByRole("button", {
+        name: "Show row outline level 2",
+        pressed: true,
+      })).toBeTruthy();
+    });
+
+    act(() => undo());
+    await waitFor(() => {
+      expect(getActiveSheet().rowGroups?.every((group) => !group.collapsed)).toBe(true);
+      expect(within(container).getByRole("button", {
+        name: "Show row outline level 3",
+        pressed: true,
+      })).toBeTruthy();
     });
   });
 

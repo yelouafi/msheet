@@ -58,6 +58,7 @@ import {
   cloneWorksheetOutlineGroups,
   getWorksheetEffectiveHiddenColumns,
   getWorksheetEffectiveHiddenRows,
+  getWorksheetOutlineGroupLevel,
   getWorksheetOutlineGroups,
   isWorksheetOutlineIndexHidden,
   normalizeWorksheetOutlineGroups,
@@ -6495,6 +6496,52 @@ export class SpreadsheetEngine {
       }
       if (visible === 0) return false;
     }
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      if (!targetSheet) return;
+      if (axis === "row") targetSheet.rowGroups = nextGroups;
+      else targetSheet.columnGroups = nextGroups;
+    }, { recalc: axis === "row" });
+    return true;
+  }
+
+  setOutlineLevel(
+    sheetId: string,
+    axis: WorksheetOutlineAxis,
+    level: number,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    const groups = getWorksheetOutlineGroups(sheet, axis);
+    if (!sheet || groups.length === 0 || !Number.isInteger(level)) return false;
+    const depth = groups.reduce((maximum, group) => Math.max(
+      maximum,
+      getWorksheetOutlineGroupLevel(group, groups),
+    ), 0);
+    if (level < 1 || level > depth + 1) return false;
+
+    const nextGroups = groups.map((group) => ({
+      ...group,
+      collapsed: getWorksheetOutlineGroupLevel(group, groups) >= level,
+    }));
+    if (nextGroups.every((group, index) => (
+      group.collapsed === groups[index]?.collapsed
+    ))) {
+      return false;
+    }
+
+    const candidate = axis === "row"
+      ? { ...sheet, rowGroups: nextGroups }
+      : { ...sheet, columnGroups: nextGroups };
+    const hidden = axis === "row"
+      ? getWorksheetEffectiveHiddenRows(candidate)
+      : getWorksheetEffectiveHiddenColumns(candidate);
+    const limit = this.getOutlineAxisLimit(sheet, axis);
+    let visible = 0;
+    for (let index = 0; index < limit; index += 1) {
+      if (!hidden[index]) visible += 1;
+    }
+    if (visible === 0) return false;
 
     this.updateDocument((document) => {
       const targetSheet = document.sheets[sheetId];

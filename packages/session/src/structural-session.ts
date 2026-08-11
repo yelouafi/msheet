@@ -24,6 +24,11 @@ export type SpreadsheetStructuralCommand =
       groupId: string;
       collapsed: boolean;
     }
+  | {
+      kind: "setOutlineLevel";
+      axis: "row" | "column";
+      level: number;
+    }
   | { kind: "showHiddenColumns" }
   | { kind: "showHiddenRows" }
   | { kind: "ungroupColumns" }
@@ -120,6 +125,12 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
           command.axis,
           command.groupId,
           command.collapsed,
+        );
+      case "setOutlineLevel":
+        return structuralActions.setOutlineLevel(
+          this.getActionContext(),
+          command.axis,
+          command.level,
         );
       case "showHiddenColumns":
         return this.showHiddenColumns();
@@ -255,6 +266,15 @@ export function isSpreadsheetStructuralCommand(
       && typeof command.groupId === "string"
       && "collapsed" in command
       && typeof command.collapsed === "boolean"
+    )
+    || (
+      command.kind === "setOutlineLevel"
+      && "axis" in command
+      && (command.axis === "row" || command.axis === "column")
+      && "level" in command
+      && typeof command.level === "number"
+      && Number.isInteger(command.level)
+      && command.level > 0
     )
     || command.kind === "showHiddenColumns"
     || command.kind === "showHiddenRows"

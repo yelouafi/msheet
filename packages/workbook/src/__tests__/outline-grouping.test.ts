@@ -82,6 +82,26 @@ describe("worksheet outline grouping", () => {
     );
   });
 
+  it("applies Excel-style outline depth levels in one mutation", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    expect(engine.groupRows(sheetId, 1, 6)).toBe(true);
+    expect(engine.groupRows(sheetId, 2, 2)).toBe(true);
+
+    expect(engine.setOutlineLevel(sheetId, "row", 2)).toBe(true);
+    expect(engine.getOutlineGroups(sheetId, "row")).toMatchObject([
+      { start: 1, end: 6, collapsed: false },
+      { start: 2, end: 3, collapsed: true },
+    ]);
+    expect(engine.setOutlineLevel(sheetId, "row", 1)).toBe(true);
+    expect(engine.getOutlineGroups(sheetId, "row").every((group) => group.collapsed))
+      .toBe(true);
+    expect(engine.setOutlineLevel(sheetId, "row", 3)).toBe(true);
+    expect(engine.getOutlineGroups(sheetId, "row").every((group) => !group.collapsed))
+      .toBe(true);
+    expect(engine.setOutlineLevel(sheetId, "row", 4)).toBe(false);
+  });
+
   it("round-trips outline metadata through the native workbook envelope", () => {
     const engine = createEngine();
     const sheetId = engine.getState().sheetOrder[0]!;
