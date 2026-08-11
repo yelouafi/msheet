@@ -237,4 +237,29 @@ describe("native workbook format", () => {
       /at least one visible worksheet/i,
     );
   });
+
+  it("accepts legacy missing tab colors and rejects invalid tab color metadata", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    const legacyState = engine.createPersistedState();
+    delete legacyState.sheets[sheetId]!.tabColor;
+    expect(() => serializeNativeWorkbook(legacyState)).not.toThrow();
+
+    const shorthandState = engine.createPersistedState();
+    shorthandState.sheets[sheetId]!.tabColor = "#AbC";
+    const restored = new SpreadsheetEngine({
+      persistence: {
+        load: () => parseNativeWorkbook(serializeNativeWorkbook(shorthandState)).state,
+        save: () => {},
+      },
+    });
+    expect(restored.getSheetTabColor(sheetId)).toBe("#aabbcc");
+    expect(restored.createPersistedState().sheets[sheetId]?.tabColor).toBe("#aabbcc");
+
+    const invalidState = engine.createPersistedState();
+    invalidState.sheets[sheetId]!.tabColor = "cornflowerblue";
+    expect(() => serializeNativeWorkbook(invalidState)).toThrowError(
+      /invalid tab color metadata/i,
+    );
+  });
 });

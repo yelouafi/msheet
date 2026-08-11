@@ -21,10 +21,14 @@ import {
   getFocusableMenuElements,
 } from "./menu-keyboard";
 import { publishUiFeedback } from "../ui-feedback";
-import type { SpreadsheetMoveCopySheetReadModel } from "./spreadsheet-ui-session";
+import type {
+  SpreadsheetMoveCopySheetReadModel,
+  SpreadsheetSheetTabColorReadModel,
+} from "./spreadsheet-ui-session";
 import { MoveCopySheetDialog } from "./MoveCopySheetDialog";
 import { UnhideSheetDialog } from "./UnhideSheetDialog";
 import { DeleteSheetDialog } from "./DeleteSheetDialog";
+import { SheetTabColorDialog } from "./SheetTabColorDialog";
 
 interface SheetMenuState {
   left: number;
@@ -66,7 +70,7 @@ export function SheetTabs() {
   const { actions, viewModel, visibilityModel } = useSheetTabsModel();
   const { activeSheetId, sheetTabs } = viewModel;
   const { canHideSheet, hiddenSheets } = visibilityModel;
-  const { dispatchCommand, getMoveCopyModel } = actions;
+  const { dispatchCommand, getMoveCopyModel, getTabColorModel } = actions;
   const { t } = useUiStrings();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
@@ -75,6 +79,8 @@ export function SheetTabs() {
   const [deleteSheetId, setDeleteSheetId] = useState<string | null>(null);
   const [moveCopyModel, setMoveCopyModel] =
     useState<SpreadsheetMoveCopySheetReadModel | null>(null);
+  const [tabColorModel, setTabColorModel] =
+    useState<SpreadsheetSheetTabColorReadModel | null>(null);
   const [unhideOpen, setUnhideOpen] = useState(false);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -311,7 +317,7 @@ export function SheetTabs() {
     setSheetMenu({
       left: Math.max(8, Math.min(left, window.innerWidth - 188)),
       sheetId,
-      top: Math.max(8, Math.min(top - 292, window.innerHeight - 304)),
+      top: Math.max(8, Math.min(top - 332, window.innerHeight - 344)),
     });
   };
   const restoreSheetTabFocus = (preferredSheetId?: string) => {
@@ -425,6 +431,11 @@ export function SheetTabs() {
                   }}
                 >
                   <span className="w-3 text-green-700" aria-hidden>{sheet.id === activeSheetId ? "✓" : ""}</span>
+                  <span
+                    aria-hidden
+                    className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/10"
+                    style={{ backgroundColor: sheet.color ?? "transparent" }}
+                  />
                   <span className="max-w-[220px] truncate">{sheet.name}</span>
                 </button>
               ))}
@@ -448,7 +459,7 @@ export function SheetTabs() {
           aria-label={t("sheet.tabs")}
           aria-describedby="sheet-tabs-keyboard-hint"
         >
-          {sheetTabs.map(({ id, name }, index) => {
+          {sheetTabs.map(({ color, id, name }, index) => {
             return (
               <div key={id} className="relative shrink-0">
                 {dragInsertionBeforeId === id ? (
@@ -484,7 +495,7 @@ export function SheetTabs() {
                     data-sheet-id={id}
                     data-testid="sheet-tab"
                     data-dragging={dragPreview?.sourceSheetId === id ? "true" : undefined}
-                    className={`h-[29px] max-w-[180px] touch-pan-y cursor-grab truncate rounded-t border border-b-0 px-3 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-green-600/30 active:cursor-grabbing ${
+                    className={`relative h-[29px] max-w-[180px] touch-pan-y cursor-grab truncate rounded-t border border-b-0 px-3 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-green-600/30 active:cursor-grabbing ${
                       id === activeSheetId
                         ? "border-gray-300 bg-white font-medium text-gray-900"
                         : "border-transparent bg-gray-50 text-gray-600 hover:bg-gray-200"
@@ -505,6 +516,14 @@ export function SheetTabs() {
                     title={`${name} · ${t("sheet.keyboardHint")}`}
                   >
                     {name}
+                    {color ? (
+                      <span
+                        aria-hidden
+                        data-testid="sheet-tab-color-indicator"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-[3px]"
+                        style={{ backgroundColor: color }}
+                      />
+                    ) : null}
                   </button>
                 )}
                 {dragInsertionAfterId === id ? (
@@ -622,6 +641,18 @@ export function SheetTabs() {
             <span>{t("sheet.rename")}</span>
             <MenuShortcut>F2</MenuShortcut>
           </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="sheet-tab-color-menu-item"
+            className={getMenuItemClass()}
+            onClick={() => {
+              setTabColorModel(getTabColorModel(sheetMenu.sheetId));
+              setSheetMenu(null);
+            }}
+          >
+            {t("sheet.tabColor")}
+          </button>
           <MenuSeparator />
           <button
             type="button"
@@ -703,6 +734,28 @@ export function SheetTabs() {
               publishUiFeedback({
                 code: copy ? "sheetCopied" : "sheetMoved",
                 detail: moveCopyModel.sheetName,
+              });
+            }
+            return handled;
+          }}
+        />,
+        document.body,
+      ) : null}
+
+      {tabColorModel ? createPortal(
+        <SheetTabColorDialog
+          model={tabColorModel}
+          onClose={() => setTabColorModel(null)}
+          onSubmit={(color) => {
+            const handled = dispatchCommand({
+              kind: "setSheetTabColor",
+              color,
+              sheetId: tabColorModel.sheetId,
+            });
+            if (handled) {
+              publishUiFeedback({
+                code: color ? "sheetTabColorSet" : "sheetTabColorCleared",
+                detail: tabColorModel.sheetName,
               });
             }
             return handled;

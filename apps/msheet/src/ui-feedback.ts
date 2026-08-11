@@ -17,6 +17,8 @@ export type UiFeedbackCode =
   | "sheetHidden"
   | "sheetMoved"
   | "sheetRenamed"
+  | "sheetTabColorCleared"
+  | "sheetTabColorSet"
   | "sheetUnhidden"
   | "workbookCreated"
   | "xlsxExportFailed"

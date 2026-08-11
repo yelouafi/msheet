@@ -2390,6 +2390,57 @@ describe("Spreadsheet DOM interactions", () => {
     expect(await within(document.body).findByText("Unhidden Sheet2")).toBeTruthy();
   });
 
+  it("sets and clears durable sheet tab colors through an accessible palette", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const sheetId = getActiveSheet().id;
+    let tab = within(container).getByRole("tab", { name: /Sheet1/ });
+
+    fireEvent.contextMenu(tab, { clientX: 120, clientY: 300 });
+    let menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Tab color…" }));
+
+    let dialog = within(document.body).getByRole("dialog", {
+      name: "Worksheet tab color",
+    });
+    const noColor = within(dialog).getByRole("radio", { name: "No tab color" });
+    await waitFor(() => expect(document.activeElement).toBe(noColor));
+    expect(noColor.getAttribute("aria-checked")).toBe("true");
+    expect(within(dialog).getByTestId("sheet-tab-color-custom")).toBeTruthy();
+    const swatch = within(dialog).getAllByTestId("sheet-tab-color-swatch")[7]!;
+    const color = swatch.getAttribute("data-color")!;
+    await user.click(swatch);
+    expect(swatch.getAttribute("aria-checked")).toBe("true");
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => {
+      expect(getSpreadsheetRuntime().engine.getSheetTabColor(sheetId)).toBe(color);
+    });
+    tab = within(container).getByRole("tab", { name: /Sheet1/ });
+    const indicator = within(tab).getByTestId("sheet-tab-color-indicator");
+    expect((indicator as HTMLElement).style.backgroundColor).not.toBe("");
+    expect(await within(document.body).findByText("Changed the tab color for Sheet1"))
+      .toBeTruthy();
+
+    act(() => undo());
+    expect(getSpreadsheetRuntime().engine.getSheetTabColor(sheetId)).toBeUndefined();
+    expect(within(tab).queryByTestId("sheet-tab-color-indicator")).toBeNull();
+    act(() => redo());
+    tab = within(container).getByRole("tab", { name: /Sheet1/ });
+    expect(within(tab).getByTestId("sheet-tab-color-indicator")).toBeTruthy();
+
+    fireEvent.contextMenu(tab, { clientX: 120, clientY: 300 });
+    menu = within(document.body).getByRole("menu", { name: "Sheet actions" });
+    await user.click(within(menu).getByRole("menuitem", { name: "Tab color…" }));
+    dialog = within(document.body).getByRole("dialog", { name: "Worksheet tab color" });
+    await user.click(within(dialog).getByRole("radio", { name: "No tab color" }));
+    await user.click(within(dialog).getByRole("button", { name: "Apply" }));
+    expect(getSpreadsheetRuntime().engine.getSheetTabColor(sheetId)).toBeUndefined();
+    expect(within(container).queryByTestId("sheet-tab-color-indicator")).toBeNull();
+    expect(await within(document.body).findByText("Cleared the tab color for Sheet1"))
+      .toBeTruthy();
+  });
+
   it("reorders sheets through accessible commands and undo", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

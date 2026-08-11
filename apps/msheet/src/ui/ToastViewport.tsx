@@ -26,6 +26,8 @@ const FEEDBACK_KEYS: Record<UiFeedbackCode, UiMessageKey> = {
   sheetHidden: "feedback.sheetHidden",
   sheetMoved: "feedback.sheetMoved",
   sheetRenamed: "feedback.sheetRenamed",
+  sheetTabColorCleared: "feedback.sheetTabColorCleared",
+  sheetTabColorSet: "feedback.sheetTabColorSet",
   sheetUnhidden: "feedback.sheetUnhidden",
   workbookCreated: "feedback.workbookCreated",
   xlsxExportFailed: "feedback.xlsxExportFailed",

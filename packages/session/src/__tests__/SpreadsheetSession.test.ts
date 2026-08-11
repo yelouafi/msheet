@@ -2757,6 +2757,54 @@ describe("SpreadsheetSession package", () => {
     expect(engine.getSheet(addedSheetId)).toBeUndefined();
   });
 
+  it("exposes durable tab colors through semantic commands and one-step history", () => {
+    const sheetId = activeSheetId(session);
+    expect(session.sheets.getTabColorModel(sheetId)).toEqual({
+      color: undefined,
+      sheetId,
+      sheetName: "Sheet1",
+    });
+
+    session.clipboard.copy();
+    expect(session.getState().clipboardOverlayVisible).toBe(true);
+    expect(session.sheets.dispatch({
+      kind: "setSheetTabColor",
+      color: "#AbC",
+      sheetId,
+    })).toBe(true);
+    expect(session.getState().clipboardOverlayVisible).toBe(false);
+    expect(session.sheets.getTabColorModel(sheetId)).toEqual({
+      color: "#aabbcc",
+      sheetId,
+      sheetName: "Sheet1",
+    });
+    expect(session.sheets.getTabsModel().sheetTabs[0]).toEqual({
+      color: "#aabbcc",
+      id: sheetId,
+      name: "Sheet1",
+    });
+
+    session.undo();
+    expect(engine.getSheetTabColor(sheetId)).toBeUndefined();
+    session.redo();
+    expect(engine.getSheetTabColor(sheetId)).toBe("#aabbcc");
+
+    expect(session.sheets.dispatch({ kind: "setSheetTabColor", sheetId })).toBe(true);
+    expect(session.sheets.getTabsModel().sheetTabs[0]).toEqual({
+      id: sheetId,
+      name: "Sheet1",
+    });
+    session.undo();
+    expect(engine.getSheetTabColor(sheetId)).toBe("#aabbcc");
+
+    expect(session.sheets.dispatch({
+      kind: "setSheetTabColor",
+      color: 42,
+      sheetId,
+    })).toBe(false);
+    expect(session.sheets.getTabColorModel("missing-sheet")).toBeNull();
+  });
+
   it("duplicates and moves or copies sheets through one-step session commands", () => {
     const firstSheetId = activeSheetId(session);
     expect(session.sheets.renameSheet(firstSheetId, "Budget")).toBe(true);

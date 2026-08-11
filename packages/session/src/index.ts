@@ -337,6 +337,7 @@ export type {
   SpreadsheetSheetVisibilityReadModel,
   SpreadsheetMoveCopySheetReadModel,
   SpreadsheetSheetPositionReadModel,
+  SpreadsheetSheetTabColorReadModel,
   SpreadsheetSheetTabCommand,
   SpreadsheetSheetTabsViewModel,
   SpreadsheetSheetTabViewModel,

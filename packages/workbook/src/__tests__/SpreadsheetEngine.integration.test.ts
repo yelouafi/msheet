@@ -5300,6 +5300,34 @@ describe("SpreadsheetEngine cross-sheet references", () => {
     expect(engine.setSheetVisibility("missing-sheet", "hidden")).toBe(false);
   });
 
+  it("normalizes, persists, copies, and clears worksheet tab colors", () => {
+    expect(engine.getSheetTabColor(sheet1Id)).toBeUndefined();
+    expect(engine.setSheetTabColor(sheet1Id, " #AbC ")).toBe(true);
+    expect(engine.getSheetTabColor(sheet1Id)).toBe("#aabbcc");
+    expect(engine.getSheet(sheet1Id)?.tabColor).toBe("#aabbcc");
+    expect(engine.setSheetTabColor(sheet1Id, "#AABBCC")).toBe(false);
+
+    const beforeInvalidColor = engine.createDocumentSnapshot();
+    expect(engine.setSheetTabColor(sheet1Id, "blue")).toBe(false);
+    expect(engine.setSheetTabColor("missing-sheet", "#123456")).toBe(false);
+    expect(engine.createDocumentSnapshot()).toEqual(beforeInvalidColor);
+
+    const copiedSheetId = engine.duplicateSheet(sheet1Id);
+    expect(copiedSheetId).not.toBeNull();
+    expect(engine.getSheetTabColor(copiedSheetId!)).toBe("#aabbcc");
+
+    const restored = parseNativeWorkbook(
+      serializeNativeWorkbook(engine.createPersistedState()),
+    ).state;
+    expect(restored.sheets[sheet1Id]?.tabColor).toBe("#aabbcc");
+    expect(restored.sheets[copiedSheetId!]?.tabColor).toBe("#aabbcc");
+
+    expect(engine.setSheetTabColor(sheet1Id)).toBe(true);
+    expect(engine.getSheetTabColor(sheet1Id)).toBeUndefined();
+    expect(engine.setSheetTabColor(sheet1Id)).toBe(false);
+    expect(engine.getSheetTabColor("missing-sheet")).toBeNull();
+  });
+
   it("duplicates a sheet with fresh durable ids and copy-following references", () => {
     expect(engine.renameSheet(sheet1Id, "Data")).toBe(true);
     engine.setCellInput(sheet1Id, 0, 0, "Category");

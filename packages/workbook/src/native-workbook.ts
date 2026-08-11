@@ -1,4 +1,5 @@
 import type { PersistedState } from "./SpreadsheetEngine";
+import { normalizeDocumentColor } from "@msheet/core/document-colors";
 
 export const NATIVE_WORKBOOK_FORMAT = "msheet";
 export const NATIVE_WORKBOOK_VERSION = 1;
@@ -101,6 +102,18 @@ function validatePersistedState(value: unknown): asserts value is PersistedState
       throw new NativeWorkbookFormatError(
         "invalid-document",
         `Worksheet ${sheetId} has invalid visibility metadata.`,
+      );
+    }
+    if (
+      sheetValue.tabColor !== undefined
+      && (
+        typeof sheetValue.tabColor !== "string"
+        || normalizeDocumentColor(sheetValue.tabColor) === undefined
+      )
+    ) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `Worksheet ${sheetId} has invalid tab color metadata.`,
       );
     }
     assertRecord(sheetValue.cells, `Worksheet ${sheetId} cells`);

@@ -96,6 +96,7 @@ import {
   type ConditionalFormatRuleInput,
 } from "@msheet/conditional-formatting";
 import {
+  normalizeDocumentColor,
   normalizeDocumentCustomColors,
   rememberDocumentCustomColor,
 } from "@msheet/core/document-colors";
@@ -346,12 +347,15 @@ export interface EngineOptions {
   pivotComputationExecutor?: PivotComputationExecutor;
 }
 
-function normalizeWorkbookSheetVisibility(
+function normalizeWorkbookSheetMetadata(
   sheets: Record<string, Worksheet>,
   sheetOrder: readonly string[],
 ): void {
   for (const sheet of Object.values(sheets)) {
     sheet.visibility = sheet.visibility === "hidden" ? "hidden" : "visible";
+    const tabColor = normalizeDocumentColor(sheet.tabColor);
+    if (tabColor) sheet.tabColor = tabColor;
+    else delete sheet.tabColor;
   }
   if (sheetOrder.some((sheetId) => sheets[sheetId]?.visibility !== "hidden")) return;
   const firstSheet = sheets[sheetOrder[0] ?? ""];
@@ -1665,7 +1669,7 @@ export class SpreadsheetEngine {
    */
   replaceDocument(snapshot: DocumentSnapshot): void {
     const restoredDocument = cloneDocument(snapshot);
-    normalizeWorkbookSheetVisibility(
+    normalizeWorkbookSheetMetadata(
       restoredDocument.sheets,
       restoredDocument.sheetOrder,
     );
@@ -4796,6 +4800,39 @@ export class SpreadsheetEngine {
     this.updateDocument((document) => {
       const target = document.sheets[sheetId];
       if (target) target.visibility = visibility;
+    }, {
+      recalc: false,
+      reapplyFilters: false,
+      refreshAutomaticPivotSources: false,
+    });
+    return true;
+  }
+
+  /**
+   * Returns a worksheet's normalized durable tab color, if one is set.
+   */
+  getSheetTabColor(sheetId: string): string | null | undefined {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return null;
+    return normalizeDocumentColor(sheet.tabColor);
+  }
+
+  /**
+   * Sets or clears a worksheet tab color without affecting calculation state.
+   */
+  setSheetTabColor(sheetId: string, color?: string): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+    const nextColor = color === undefined ? undefined : normalizeDocumentColor(color);
+    if (color !== undefined && !nextColor) return false;
+    const currentColor = normalizeDocumentColor(sheet.tabColor);
+    if (currentColor === nextColor) return false;
+
+    this.updateDocument((document) => {
+      const target = document.sheets[sheetId];
+      if (!target) return;
+      if (nextColor) target.tabColor = nextColor;
+      else delete target.tabColor;
     }, {
       recalc: false,
       reapplyFilters: false,
@@ -9604,7 +9641,7 @@ export class SpreadsheetEngine {
         rows: normalizeGridDimension(persisted.config?.rows, DEFAULT_ROWS),
         cols: normalizeGridDimension(persisted.config?.cols, DEFAULT_COLS),
       };
-      normalizeWorkbookSheetVisibility(
+      normalizeWorkbookSheetMetadata(
         persisted.sheets as Record<string, Worksheet>,
         persisted.sheetOrder,
       );

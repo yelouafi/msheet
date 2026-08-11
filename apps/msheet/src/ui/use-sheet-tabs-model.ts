@@ -4,6 +4,7 @@ import {
 } from "react";
 import type {
   SpreadsheetMoveCopySheetReadModel,
+  SpreadsheetSheetTabColorReadModel,
   SpreadsheetSheetTabCommand,
   SpreadsheetSheetTabsViewModel,
   SpreadsheetSheetVisibilityReadModel,
@@ -19,6 +20,7 @@ import {
 export interface SheetTabsActions {
   dispatchCommand: (command: SpreadsheetSheetTabCommand) => boolean;
   getMoveCopyModel: (sheetId: string) => SpreadsheetMoveCopySheetReadModel | null;
+  getTabColorModel: (sheetId: string) => SpreadsheetSheetTabColorReadModel | null;
 }
 
 export interface SheetTabsModel {
@@ -56,10 +58,15 @@ export function useSheetTabsModel(): SheetTabsModel {
     (sheetId: string) => getSession().sheets.getMoveCopyModel(sheetId),
     [],
   );
+  const getTabColorModel = useCallback(
+    (sheetId: string) => getSession().sheets.getTabColorModel(sheetId),
+    [],
+  );
   const actions = useMemo<SheetTabsActions>(() => ({
     dispatchCommand,
     getMoveCopyModel,
-  }), [dispatchCommand, getMoveCopyModel]);
+    getTabColorModel,
+  }), [dispatchCommand, getMoveCopyModel, getTabColorModel]);
 
   return {
     actions,

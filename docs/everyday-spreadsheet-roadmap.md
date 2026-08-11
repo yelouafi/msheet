@@ -667,8 +667,8 @@ Make multi-sheet workbooks and large worksheets manageable.
   history. The app exposes keyboard-accessible Move Left/Right commands plus
   pointer-drag reordering with a visible insertion marker, localized feedback,
   active-sheet preservation, native round-trip coverage, DOM coverage, and a
-  real-browser Bun.WebView acceptance flow. Visibility and tab colors remain
-  separate slices.
+  real-browser Bun.WebView acceptance flow. Visibility and tab colors are
+  separately scoped slices.
 - [x] Slice 4B adds atomic workbook-owned sheet duplication and Move or Copy
   placement. Copies receive fresh sheet, table, validation, conditional-format,
   PivotTable/source, slicer/chart, and object identities while sheet-local
@@ -679,7 +679,7 @@ Make multi-sheet workbooks and large worksheets manageable.
   localized accessible Move or Copy dialog, direct Duplicate Sheet command,
   feedback, DOM coverage, native round-trip coverage, and a real-browser
   Bun.WebView acceptance flow. XLSX verification remains on hold with the
-  parser baseline; sheet visibility and tab colors remain separate slices.
+  parser baseline; sheet visibility and tab colors were scoped to later slices.
 - [x] Slice 4C adds durable visible/hidden worksheet metadata with legacy
   native-file compatibility and a workbook invariant that always preserves at
   least one visible sheet. Hidden sheets remain in `sheetOrder`, continue to
@@ -690,8 +690,17 @@ Make multi-sheet workbooks and large worksheets manageable.
   undo/redo. The app adds localized Hide Sheet and Unhide Sheet commands plus
   an accessible focused recovery dialog, feedback, DOM coverage, native
   round-trip coverage, and a real-browser Bun.WebView acceptance flow. XLSX
-  verification remains deferred with the parser baseline; tab colors remain a
-  separate slice.
+  verification remains deferred with the parser baseline.
+- [x] Slice 4D adds optional normalized worksheet tab-color metadata with
+  legacy native-file compatibility, workbook-owned set/clear semantics, copy
+  inheritance, and no calculation/filter/PivotTable refresh work. The session
+  exposes a serializable tab-color command, a sheet-specific read model,
+  colored visible-tab models, and one-step undo/redo. The app adds a localized,
+  keyboard-accessible palette dialog with preset, custom, and no-color choices,
+  durable tab indicators for active and inactive sheets, All Sheets color
+  markers, feedback, DOM coverage, native round-trip coverage, and a
+  real-browser Bun.WebView acceptance flow. XLSX verification remains deferred
+  with the parser baseline.
 
 ### Slice 4A: Sheet ordering and command history
 
@@ -749,6 +758,26 @@ Make multi-sheet workbooks and large worksheets manageable.
 - Preserve visibility through native save/reopen and one-step session
   undo/redo. Keep XLSX assertions deferred until the parser issue blocking the
   XLSX baseline is resolved.
+
+### Slice 4D: Worksheet tab colors
+
+- Store an optional normalized hex tab color on each worksheet. Legacy native
+  workbooks without the field retain the no-color default, while malformed
+  native metadata is rejected before opening.
+- Set or clear the color through a workbook-owned mutation that does not
+  recalculate formulas, reapply filters, or refresh automatic PivotTable
+  sources.
+- Preserve a source worksheet's tab color when duplicating it and preserve all
+  tab colors through native save/reopen.
+- Expose a sheet-specific read model plus a serializable session command, and
+  record each successful change as one undoable document-history entry.
+- Expose presets, a browser-native custom-color input, and an explicit no-color
+  choice through a localized modal. React owns transient palette state,
+  dismissal, focus trapping, and focus return.
+- Render the durable color consistently on active and inactive visible tabs and
+  in the All Sheets menu without changing sheet activation semantics.
+- Keep XLSX assertions deferred until the parser issue blocking the XLSX
+  baseline is resolved.
 
 ### Sheet organization
 

@@ -30,6 +30,11 @@ export type SpreadsheetSheetTabCommand =
       sheetId: string;
     }
   | {
+      kind: "setSheetTabColor";
+      color?: string;
+      sheetId: string;
+    }
+  | {
       kind: "moveSheet";
       sheetId: string;
       targetIndex: number;
@@ -51,6 +56,7 @@ export type SpreadsheetSheetTabCommand =
     };
 
 export interface SpreadsheetSheetTabViewModel {
+  color?: string;
   id: string;
   name: string;
 }
@@ -68,6 +74,12 @@ export interface SpreadsheetHiddenSheetReadModel {
 export interface SpreadsheetSheetVisibilityReadModel {
   canHideSheet: boolean;
   hiddenSheets: SpreadsheetHiddenSheetReadModel[];
+}
+
+export interface SpreadsheetSheetTabColorReadModel {
+  color?: string;
+  sheetId: string;
+  sheetName: string;
 }
 
 export interface SpreadsheetSheetPositionReadModel {
@@ -122,6 +134,7 @@ export interface SheetSessionContext {
 
 export interface SpreadsheetSheetsSessionApi {
   getTabsModel(): SpreadsheetSheetTabsViewModel;
+  getTabColorModel(sheetId: string): SpreadsheetSheetTabColorReadModel | null;
   getVisibilityModel(): SpreadsheetSheetVisibilityReadModel;
   getMoveCopyModel(sheetId: string): SpreadsheetMoveCopySheetReadModel | null;
   addSheet(): string;
@@ -129,6 +142,7 @@ export interface SpreadsheetSheetsSessionApi {
   hideSheet(sheetId: string): boolean;
   removeSheet(sheetId: string): boolean;
   renameSheet(sheetId: string, name: string): boolean;
+  setSheetTabColor(sheetId: string, color?: string): boolean;
   moveSheet(sheetId: string, targetIndex: number): boolean;
   moveOrCopySheet(sheetId: string, targetIndex: number, copy: boolean): boolean;
   setActiveSheet(sheetId: string): boolean;
@@ -152,9 +166,20 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
     return {
       activeSheetId,
       sheetTabs: visibleSheetIds.map((id) => ({
+        ...(sheets[id]?.tabColor ? { color: sheets[id].tabColor } : {}),
         id,
         name: sheets[id]?.name ?? id,
       })),
+    };
+  }
+
+  getTabColorModel(sheetId: string): SpreadsheetSheetTabColorReadModel | null {
+    const sheet = this.context.getDocumentState().sheets[sheetId];
+    if (!sheet) return null;
+    return {
+      color: sheet.tabColor,
+      sheetId,
+      sheetName: sheet.name,
     };
   }
 
@@ -339,6 +364,12 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
     return true;
   }
 
+  setSheetTabColor(sheetId: string, color?: string): boolean {
+    return this.context.withDocumentHistoryResult(
+      () => this.context.engine.setSheetTabColor(sheetId, color),
+    );
+  }
+
   moveSheet(sheetId: string, targetIndex: number): boolean {
     const document = this.context.getDocumentState();
     const visibleSheetIds = document.sheetOrder.filter(
@@ -431,6 +462,8 @@ export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
         return this.unhideSheet(command.sheetId);
       case "renameSheet":
         return this.renameSheet(command.sheetId, command.name);
+      case "setSheetTabColor":
+        return this.setSheetTabColor(command.sheetId, command.color);
       case "moveSheet":
         return this.moveSheet(command.sheetId, command.targetIndex);
       case "duplicateSheet":
@@ -478,6 +511,15 @@ export function isSpreadsheetSheetTabCommand(
       && typeof command.sheetId === "string"
       && "name" in command
       && typeof command.name === "string";
+  }
+  if (command.kind === "setSheetTabColor") {
+    return "sheetId" in command
+      && typeof command.sheetId === "string"
+      && (
+        !("color" in command)
+        || command.color === undefined
+        || typeof command.color === "string"
+      );
   }
   if (command.kind === "moveSheet") {
     return "sheetId" in command

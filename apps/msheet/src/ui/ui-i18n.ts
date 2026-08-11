@@ -259,6 +259,8 @@ export type UiMessageKey =
   | "feedback.sheetHidden"
   | "feedback.sheetMoved"
   | "feedback.sheetRenamed"
+  | "feedback.sheetTabColorCleared"
+  | "feedback.sheetTabColorSet"
   | "feedback.sheetUnhidden"
   | "feedback.workbookCreated"
   | "feedback.xlsxExportFailed"
@@ -1213,6 +1215,15 @@ export type UiMessageKey =
   | "sheet.actions"
   | "sheet.rename"
   | "sheet.duplicate"
+  | "sheet.tabColor"
+  | "sheet.tabColorTitle"
+  | "sheet.tabColorDescription"
+  | "sheet.tabColorPalette"
+  | "sheet.tabColorNone"
+  | "sheet.tabColorCustom"
+  | "sheet.tabColorSwatch"
+  | "sheet.tabColorApply"
+  | "sheet.tabColorFailed"
   | "sheet.hide"
   | "sheet.unhide"
   | "sheet.unhideMenu"
@@ -1616,6 +1627,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.sheetHidden": "Hidden {{detail}}",
     "feedback.sheetMoved": "Moved {{detail}}",
     "feedback.sheetRenamed": "Renamed worksheet to {{detail}}",
+    "feedback.sheetTabColorCleared": "Cleared the tab color for {{detail}}",
+    "feedback.sheetTabColorSet": "Changed the tab color for {{detail}}",
     "feedback.sheetUnhidden": "Unhidden {{detail}}",
     "feedback.workbookCreated": "New workbook created",
     "feedback.xlsxExportFailed": "The XLSX copy could not be created",
@@ -2570,6 +2583,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.actions": "Sheet actions",
     "sheet.rename": "Rename sheet",
     "sheet.duplicate": "Duplicate sheet",
+    "sheet.tabColor": "Tab color…",
+    "sheet.tabColorTitle": "Worksheet tab color",
+    "sheet.tabColorDescription": "Choose a tab color for “{{name}}”.",
+    "sheet.tabColorPalette": "Tab color palette",
+    "sheet.tabColorNone": "No tab color",
+    "sheet.tabColorCustom": "Custom color",
+    "sheet.tabColorSwatch": "Tab color {{color}}",
+    "sheet.tabColorApply": "Apply",
+    "sheet.tabColorFailed": "The worksheet tab color could not be changed.",
     "sheet.hide": "Hide sheet",
     "sheet.unhide": "Unhide",
     "sheet.unhideMenu": "Unhide sheet…",
@@ -2970,6 +2992,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.sheetHidden": "{{detail}} masquée",
     "feedback.sheetMoved": "{{detail}} déplacée",
     "feedback.sheetRenamed": "Feuille renommée en {{detail}}",
+    "feedback.sheetTabColorCleared": "Couleur d’onglet effacée pour {{detail}}",
+    "feedback.sheetTabColorSet": "Couleur d’onglet modifiée pour {{detail}}",
     "feedback.sheetUnhidden": "{{detail}} réaffichée",
     "feedback.workbookCreated": "Nouveau classeur créé",
     "feedback.xlsxExportFailed": "Impossible de créer la copie XLSX",
@@ -3924,6 +3948,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "sheet.actions": "Actions de la feuille",
     "sheet.rename": "Renommer la feuille",
     "sheet.duplicate": "Dupliquer la feuille",
+    "sheet.tabColor": "Couleur d’onglet…",
+    "sheet.tabColorTitle": "Couleur de l’onglet",
+    "sheet.tabColorDescription": "Choisissez une couleur d’onglet pour « {{name}} ».",
+    "sheet.tabColorPalette": "Palette de couleurs d’onglet",
+    "sheet.tabColorNone": "Aucune couleur d’onglet",
+    "sheet.tabColorCustom": "Couleur personnalisée",
+    "sheet.tabColorSwatch": "Couleur d’onglet {{color}}",
+    "sheet.tabColorApply": "Appliquer",
+    "sheet.tabColorFailed": "La couleur de l’onglet n’a pas pu être modifiée.",
     "sheet.hide": "Masquer la feuille",
     "sheet.unhide": "Réafficher",
     "sheet.unhideMenu": "Réafficher une feuille…",

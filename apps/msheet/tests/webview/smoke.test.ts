@@ -3235,6 +3235,97 @@ test("hides and recovers worksheets in a real browser", async () => {
   }
 }, 20_000);
 
+test("sets and preserves worksheet tab colors in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    const openSheetMenu = async (name: string) => {
+      await view.evaluate(`(() => {
+        const name = ${JSON.stringify(name)};
+        const target = Array.from(
+          document.querySelectorAll('[data-testid="sheet-tab"]'),
+        ).find((tab) => tab.textContent?.trim() === name);
+        if (!(target instanceof HTMLButtonElement)) {
+          throw new Error('Missing sheet tab ' + name);
+        }
+        const rect = target.getBoundingClientRect();
+        target.dispatchEvent(new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: rect.left + rect.width / 2,
+          clientY: rect.top + rect.height / 2,
+        }));
+      })()`);
+    };
+
+    await openSheetMenu("Sheet1");
+    await view.click('[data-testid="sheet-tab-color-menu-item"]');
+    await waitForExpression(
+      view,
+      `String(document.activeElement?.getAttribute('data-testid') === 'sheet-tab-color-none')`,
+      "true",
+    );
+    await view.click('[data-testid="sheet-tab-color-swatch"][data-color="#34a853"]');
+    await view.click('[data-testid="sheet-tab-color-submit"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine } = await import('/src/store/spreadsheet-runtime.ts').then(
+          (module) => module.getSpreadsheetRuntime(),
+        );
+        const sheetId = engine.getState().sheetOrder[0];
+        return engine.createPersistedState().sheets[sheetId]?.tabColor ?? '';
+      })()`,
+      "#34a853",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="sheet-tab-color-indicator"]'))`,
+      "true",
+    );
+
+    await view.click('[data-testid="add-sheet-button"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="sheet-tab"]')?.getAttribute('aria-selected') ?? ''`,
+      "false",
+    );
+    await openSheetMenu("Sheet1");
+    await view.click('[data-testid="duplicate-sheet-menu-item"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { engine } = await import('/src/store/spreadsheet-runtime.ts').then(
+          (module) => module.getSpreadsheetRuntime(),
+        );
+        return engine.getState().sheetOrder
+          .map((sheetId) => engine.getSheetTabColor(sheetId) ?? '')
+          .join('|');
+      })()`,
+      "#34a853|#34a853|",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="sheet-tab-color-indicator"]').length)`,
+      "2",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-sheet-tab-color-failure");
+    throw new Error(
+      `Sheet tab color WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);
+
 test("autofills a formula through pointer drag events in a real browser", async () => {
   await ensureWebviewTmpDir();
 
