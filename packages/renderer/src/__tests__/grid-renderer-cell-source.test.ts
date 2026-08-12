@@ -146,7 +146,7 @@ describe("grid renderer cell source", () => {
       defaultColumnWidth: 100,
       defaultRowHeight: 24,
     });
-    const formulaCell = createCell("=1+2", 3);
+    const formulaCell = createCell("=1+2", { kind: "number", value: 3 });
     const readModel = createReadModel(formulaCell);
     const readContext = {};
     const cells: GridRendererSessionCellsSource<
