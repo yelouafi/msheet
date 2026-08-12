@@ -91,6 +91,7 @@ import {
 } from "./transaction";
 import {
   createGridPageLayoutViewModel,
+  type GridPageLayoutViewModel,
   type GridPageViewMode,
 } from "./page-layout-view-model";
 
@@ -117,6 +118,16 @@ const gridRendererDocumentSectionsCache = new WeakMap<
     borderOverlayKeys: BorderOverlayKeys;
     documentRevision: number;
     tables: GridRendererInputTables["tables"];
+  }
+>();
+
+const gridRendererPageLayoutCache = new WeakMap<
+  GridRendererSession,
+  {
+    activeSheetId: string;
+    documentRevision: number;
+    layout: GridLayoutMetrics;
+    models: Partial<Record<Exclude<GridPageViewMode, "normal">, GridPageLayoutViewModel>>;
   }
 >();
 
@@ -620,13 +631,11 @@ export function createGridRendererInputFromSession<
     fill: createGridRendererFillFromSession(session),
     freeze: input.gridWindow.renderTransaction.freeze,
     headers: createGridRendererHeadersFromSession(session),
-    pageLayout: createGridPageLayoutViewModel({
-      layout: input.layout,
-      mode: pageViewMode,
-      sheet: pageViewMode === "normal"
-        ? null
-        : session.printing?.getPageLayoutReadModel(),
-    }),
+    pageLayout: createGridRendererPageLayoutFromSession(
+      session,
+      input.layout,
+      pageViewMode,
+    ),
     referenceHighlights: createGridRendererReferenceHighlightsFromSession(session),
     showGridlines: activeSheet?.showGridlines !== false,
     sheetOverlays: createGridRendererSheetOverlaysFromSession<
@@ -643,6 +652,50 @@ export function createGridRendererInputFromSession<
     ),
     tables: createGridRendererTablesFromSession(session),
   });
+}
+
+function createGridRendererPageLayoutFromSession(
+  session: GridRendererSession,
+  layout: GridLayoutMetrics,
+  mode: GridPageViewMode,
+): GridPageLayoutViewModel {
+  if (mode === "normal") {
+    return createGridPageLayoutViewModel({ layout, mode, sheet: null });
+  }
+
+  const { activeSheetId } = session.getState();
+  const documentRevision = session.grid.getDocumentRevision();
+  let cached = gridRendererPageLayoutCache.get(session);
+  if (
+    !cached
+    || cached.activeSheetId !== activeSheetId
+    || cached.documentRevision !== documentRevision
+    || cached.layout !== layout
+  ) {
+    cached = {
+      activeSheetId,
+      documentRevision,
+      layout,
+      models: {},
+    };
+    gridRendererPageLayoutCache.set(session, cached);
+  }
+
+  const cachedModel = cached.models[mode];
+  if (cachedModel) return cachedModel;
+
+  const siblingModel = cached.models[mode === "page-layout"
+    ? "page-break-preview"
+    : "page-layout"];
+  const model = siblingModel
+    ? { ...siblingModel, mode }
+    : createGridPageLayoutViewModel({
+        layout,
+        mode,
+        sheet: session.printing?.getPageLayoutReadModel(),
+      });
+  cached.models[mode] = model;
+  return model;
 }
 
 export function createGridRendererCellsSourceFromSession<

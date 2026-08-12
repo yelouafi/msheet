@@ -29,11 +29,13 @@ export interface GridPageBreakViewModel {
   index: number;
   kind: GridPageBreakKind;
   position: number;
+  printAreaIndex: number;
 }
 
 export interface GridPageLayoutPageViewModel {
   key: string;
   pageNumber: number;
+  printAreaIndex: number;
   rect: LayoutRect;
   marginRect: LayoutRect;
   sourceBounds: RectBounds;
@@ -41,11 +43,23 @@ export interface GridPageLayoutPageViewModel {
   manualRowBreakBefore: boolean;
 }
 
+export interface GridPageLayoutPrintAreaViewModel {
+  index: number;
+  rect: LayoutRect;
+  pageStartIndex: number;
+  pageCount: number;
+  rowPageCount: number;
+  columnPageCount: number;
+  columnBreaks: readonly GridPageBreakViewModel[];
+  rowBreaks: readonly GridPageBreakViewModel[];
+}
+
 export interface GridPageLayoutViewModel {
   kind: "grid-page-layout";
   mode: GridPageViewMode;
   pageCount: number;
   pages: readonly GridPageLayoutPageViewModel[];
+  printAreas: readonly GridPageLayoutPrintAreaViewModel[];
   printAreaRects: readonly LayoutRect[];
   printBounds: LayoutRect | null;
   breaks: readonly GridPageBreakViewModel[];
@@ -62,6 +76,7 @@ export const NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL: GridPageLayoutViewModel = Objec
   mode: "normal",
   pageCount: 0,
   pages: Object.freeze([]),
+  printAreas: Object.freeze([]),
   printAreaRects: Object.freeze([]),
   printBounds: null,
   breaks: Object.freeze([]),
@@ -175,10 +190,13 @@ export function createGridPageLayoutViewModel({
     if (hidden) hiddenRows[Number(row)] = true;
   }
   const pages: GridPageLayoutPageViewModel[] = [];
-  const breaksByKey = new Map<string, GridPageBreakViewModel>();
+  const breaks: GridPageBreakViewModel[] = [];
   const printAreaRects = sheet.regions.map((region) => getRegionRect(layout, region));
+  const printAreas: GridPageLayoutPrintAreaViewModel[] = [];
 
   sheet.regions.forEach((region, regionIndex) => {
+    const pageStartIndex = pages.length;
+    const areaBreaksByKey = new Map<string, GridPageBreakViewModel>();
     const repeatColumns = settings.repeatColumns
       ? getAxisItems(
           settings.repeatColumns.start,
@@ -252,6 +270,7 @@ export function createGridPageLayoutViewModel({
         pages.push({
           key: `${sheet.sheetId}:${regionIndex}:${rowPageIndex}:${columnPageIndex}`,
           pageNumber,
+          printAreaIndex: regionIndex,
           rect: geometry.rect,
           marginRect: insetPageRect(geometry.rect, paper, margins),
           sourceBounds: geometry.sourceBounds,
@@ -261,34 +280,51 @@ export function createGridPageLayoutViewModel({
 
         if (columnPageIndex > 0 || columnPage.manualBreakBefore) {
           const index = geometry.sourceBounds.topLeft.col;
-          const key = `column:${index}`;
+          const key = `${regionIndex}:column:${index}`;
           const kind = columnPage.manualBreakBefore ? "manual" : "automatic";
-          const previous = breaksByKey.get(key);
+          const previous = areaBreaksByKey.get(key);
           if (!previous || kind === "manual") {
-            breaksByKey.set(key, {
+            areaBreaksByKey.set(key, {
               axis: "column",
               index,
               kind,
               position: getAxisBoundary(layout.columnBoundaries, index),
+              printAreaIndex: regionIndex,
             });
           }
         }
         if (rowPageIndex > 0 || rowPage.manualBreakBefore) {
           const index = geometry.sourceBounds.topLeft.row;
-          const key = `row:${index}`;
+          const key = `${regionIndex}:row:${index}`;
           const kind = rowPage.manualBreakBefore ? "manual" : "automatic";
-          const previous = breaksByKey.get(key);
+          const previous = areaBreaksByKey.get(key);
           if (!previous || kind === "manual") {
-            breaksByKey.set(key, {
+            areaBreaksByKey.set(key, {
               axis: "row",
               index,
               kind,
               position: getAxisBoundary(layout.rowBoundaries, index),
+              printAreaIndex: regionIndex,
             });
           }
         }
       }
     }
+
+    const areaBreaks = [...areaBreaksByKey.values()].sort((left, right) => (
+      left.axis.localeCompare(right.axis) || left.position - right.position
+    ));
+    breaks.push(...areaBreaks);
+    printAreas.push({
+      index: regionIndex,
+      rect: printAreaRects[regionIndex]!,
+      pageStartIndex,
+      pageCount: rowPages.length * columnPages.length,
+      rowPageCount: rowPages.length,
+      columnPageCount: columnPages.length,
+      columnBreaks: areaBreaks.filter((pageBreak) => pageBreak.axis === "column"),
+      rowBreaks: areaBreaks.filter((pageBreak) => pageBreak.axis === "row"),
+    });
   });
 
   return {
@@ -296,10 +332,13 @@ export function createGridPageLayoutViewModel({
     mode,
     pageCount: pages.length,
     pages,
+    printAreas,
     printAreaRects,
     printBounds: unionRects(printAreaRects),
-    breaks: [...breaksByKey.values()].sort((left, right) => (
-      left.axis.localeCompare(right.axis) || left.position - right.position
+    breaks: breaks.sort((left, right) => (
+      left.printAreaIndex - right.printAreaIndex
+      || left.axis.localeCompare(right.axis)
+      || left.position - right.position
     )),
   };
 }

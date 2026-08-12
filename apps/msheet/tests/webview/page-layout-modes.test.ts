@@ -42,8 +42,15 @@ test("switches and persists page-layout modes without disturbing editing", async
       const runtime = await import('/src/store/spreadsheet-runtime.ts');
       const { engine, session } = runtime.getSpreadsheetRuntime();
       engine.setWorksheetPrintSettings(session.getState().activeSheetId, {
-        manualColumnBreaks: [3],
-        manualRowBreaks: [10],
+        printArea: [{
+          start: { row: 0, col: 0 },
+          end: { row: 11, col: 3 },
+        }, {
+          start: { row: 20, col: 0 },
+          end: { row: 40, col: 3 },
+        }],
+        manualColumnBreaks: [2],
+        manualRowBreaks: [5, 25],
       });
     })()`);
     await waitForGridLayoutReady(view);

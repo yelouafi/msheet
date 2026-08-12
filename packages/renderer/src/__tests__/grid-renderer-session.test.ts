@@ -5,6 +5,7 @@ import type {
   FormulaRef,
   FormulaSignatureHelpResult,
 } from "@msheet/formula-language";
+import type { SpreadsheetPageLayoutReadModel } from "@msheet/session";
 import {
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
@@ -452,6 +453,74 @@ describe("grid renderer session", () => {
 
     expect(input.freeze).toEqual(renderTransaction.freeze);
     expect(input.cells.cellSource.reader.createReadContext()).toBe(undefined);
+  });
+
+  it("caches page pagination across selection-only renderer frames", () => {
+    const layout = buildGridLayoutMetrics({
+      cols: 10,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+      rows: 100,
+    });
+    const renderTransaction = buildGridRenderTransaction({
+      chrome: {
+        columnHeaderHeight: 24,
+        rowHeaderWidth: 50,
+      },
+      layout,
+      viewport: {
+        height: 300,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 500,
+      },
+    });
+    const session = createSession();
+    let state = session.getState();
+    let documentRevision = 1;
+    let printReadCount = 0;
+    session.getState = () => state;
+    session.grid.getDocumentRevision = () => documentRevision;
+    session.printing = {
+      getPageLayoutReadModel: () => {
+        printReadCount += 1;
+        return createPageLayoutReadModel();
+      },
+    };
+    const options = {
+      gridWindow: {
+        renderTransaction,
+        visibleWindow: renderTransaction.cellPanes[0]!.window,
+      },
+      layout,
+      pageViewMode: "page-layout" as const,
+    };
+
+    const first = createGridRendererInputFromSession(session, options);
+    state = {
+      ...state,
+      selection: {
+        activeCell: { row: 8, col: 3 },
+        ranges: [{
+          start: { row: 8, col: 3 },
+          end: { row: 8, col: 3 },
+        }],
+      },
+    };
+    const selectionFrame = createGridRendererInputFromSession(session, options);
+    const previewFrame = createGridRendererInputFromSession(session, {
+      ...options,
+      pageViewMode: "page-break-preview",
+    });
+
+    expect(selectionFrame.pageLayout).toBe(first.pageLayout);
+    expect(previewFrame.pageLayout.pages).toBe(first.pageLayout.pages);
+    expect(printReadCount).toBe(1);
+
+    documentRevision += 1;
+    const documentFrame = createGridRendererInputFromSession(session, options);
+    expect(documentFrame.pageLayout).not.toBe(first.pageLayout);
+    expect(printReadCount).toBe(2);
   });
 
   it("derives freeze metrics and window input from the active sheet", () => {
@@ -1361,6 +1430,31 @@ function createReferenceHighlight(label: string) {
     label,
     color: "#2563eb",
     cells: [{ row: 0, col: 0 }],
+  };
+}
+
+function createPageLayoutReadModel(): SpreadsheetPageLayoutReadModel {
+  return {
+    sheetId: "sheet-1",
+    settings: {
+      orientation: "portrait",
+      paperSize: { kind: "preset", id: "a4" },
+      margins: { kind: "preset", id: "normal" },
+      scaling: { kind: "actual" },
+      printGridlines: false,
+      printHeadings: false,
+    },
+    regions: [{
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 99, col: 9 },
+    }],
+    columnWidths: {},
+    rowHeights: {},
+    hiddenColumns: {},
+    hiddenRows: {},
+    filteredRows: {},
+    rowLimit: 100,
+    columnLimit: 10,
   };
 }
 

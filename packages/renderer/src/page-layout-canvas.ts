@@ -1,6 +1,9 @@
 import type { LayoutRect } from "@msheet/grid-layout";
 import type { GridCanvasContext2D } from "./canvas";
 import type {
+  GridPageBreakViewModel,
+  GridPageLayoutPageViewModel,
+  GridPageLayoutPrintAreaViewModel,
   GridPageLayoutViewModel,
   GridPageViewMode,
 } from "./page-layout-view-model";
@@ -15,6 +18,105 @@ export interface PaintGridPageLayoutCanvasContextInput {
 const PAGE_BOUNDARY_COLOR = "#64748b";
 const PAGE_BREAK_COLOR = "#2563eb";
 const PAGE_MARGIN_COLOR = "#94a3b8";
+
+function rectsIntersect(left: LayoutRect, right: LayoutRect): boolean {
+  return left.left <= right.left + right.width
+    && left.left + left.width >= right.left
+    && left.top <= right.top + right.height
+    && left.top + left.height >= right.top;
+}
+
+function getPageAt(
+  model: GridPageLayoutViewModel,
+  printArea: GridPageLayoutPrintAreaViewModel,
+  rowPageIndex: number,
+  columnPageIndex: number,
+): GridPageLayoutPageViewModel | undefined {
+  return model.pages[
+    printArea.pageStartIndex
+    + rowPageIndex * printArea.columnPageCount
+    + columnPageIndex
+  ];
+}
+
+function findFirstVisiblePageRow(
+  model: GridPageLayoutViewModel,
+  printArea: GridPageLayoutPrintAreaViewModel,
+  viewportTop: number,
+): number {
+  let low = 0;
+  let high = printArea.rowPageCount;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const page = getPageAt(model, printArea, middle, 0);
+    if (page && page.rect.top + page.rect.height < viewportTop) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function findFirstVisiblePageColumn(
+  model: GridPageLayoutViewModel,
+  printArea: GridPageLayoutPrintAreaViewModel,
+  rowPageIndex: number,
+  viewportLeft: number,
+): number {
+  let low = 0;
+  let high = printArea.columnPageCount;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const page = getPageAt(model, printArea, rowPageIndex, middle);
+    if (page && page.rect.left + page.rect.width < viewportLeft) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function forEachVisiblePage(
+  model: GridPageLayoutViewModel,
+  printArea: GridPageLayoutPrintAreaViewModel,
+  viewport: LayoutRect,
+  visit: (page: GridPageLayoutPageViewModel) => void,
+): void {
+  const viewportBottom = viewport.top + viewport.height;
+  const viewportRight = viewport.left + viewport.width;
+  for (
+    let rowPageIndex = findFirstVisiblePageRow(model, printArea, viewport.top);
+    rowPageIndex < printArea.rowPageCount;
+    rowPageIndex += 1
+  ) {
+    const firstPage = getPageAt(model, printArea, rowPageIndex, 0);
+    if (!firstPage || firstPage.rect.top > viewportBottom) break;
+    for (
+      let columnPageIndex = findFirstVisiblePageColumn(
+        model,
+        printArea,
+        rowPageIndex,
+        viewport.left,
+      );
+      columnPageIndex < printArea.columnPageCount;
+      columnPageIndex += 1
+    ) {
+      const page = getPageAt(model, printArea, rowPageIndex, columnPageIndex);
+      if (!page || page.rect.left > viewportRight) break;
+      visit(page);
+    }
+  }
+}
+
+function findFirstVisibleBreak(
+  breaks: readonly GridPageBreakViewModel[],
+  start: number,
+): number {
+  let low = 0;
+  let high = breaks.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (breaks[middle]!.position < start) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
 
 function drawLine(
   ctx: GridCanvasContext2D,
@@ -112,49 +214,69 @@ function paintPanePageLayout(
     pane.sheetViewport.height,
   );
 
-  for (const page of model.pages) {
-    ctx.fillStyle = mode === "page-layout"
-      ? "rgba(255, 255, 255, 0.54)"
-      : "rgba(255, 255, 255, 0.44)";
-    ctx.fillRect(page.rect.left, page.rect.top, page.rect.width, page.rect.height);
-    if (mode === "page-layout") {
-      drawRect(ctx, page.rect, PAGE_BOUNDARY_COLOR, 1);
-      drawRect(ctx, page.marginRect, PAGE_MARGIN_COLOR, 1, true);
-    } else {
-      paintPageNumber(ctx, page.rect, page.pageNumber);
-    }
-  }
+  for (const printArea of model.printAreas) {
+    if (!rectsIntersect(printArea.rect, pane.sheetViewport)) continue;
 
-  const bounds = model.printBounds;
-  if (bounds) {
-    if (mode === "page-break-preview") {
-      drawRect(ctx, bounds, PAGE_BREAK_COLOR, 2);
-    }
-    for (const pageBreak of model.breaks) {
-      const manual = pageBreak.kind === "manual";
-      if (pageBreak.axis === "column") {
-        drawLine(
-          ctx,
-          pageBreak.position,
-          bounds.top,
-          pageBreak.position,
-          bounds.top + bounds.height,
-          PAGE_BREAK_COLOR,
-          manual ? 3 : 2,
-          !manual,
-        );
+    forEachVisiblePage(model, printArea, pane.sheetViewport, (page) => {
+      ctx.fillStyle = mode === "page-layout"
+        ? "rgba(255, 255, 255, 0.54)"
+        : "rgba(255, 255, 255, 0.44)";
+      ctx.fillRect(page.rect.left, page.rect.top, page.rect.width, page.rect.height);
+      if (mode === "page-layout") {
+        drawRect(ctx, page.rect, PAGE_BOUNDARY_COLOR, 1);
+        drawRect(ctx, page.marginRect, PAGE_MARGIN_COLOR, 1, true);
       } else {
-        drawLine(
-          ctx,
-          bounds.left,
-          pageBreak.position,
-          bounds.left + bounds.width,
-          pageBreak.position,
-          PAGE_BREAK_COLOR,
-          manual ? 3 : 2,
-          !manual,
-        );
+        paintPageNumber(ctx, page.rect, page.pageNumber);
       }
+    });
+
+    if (mode === "page-break-preview") {
+      drawRect(ctx, printArea.rect, PAGE_BREAK_COLOR, 2);
+    }
+
+    const viewportRight = pane.sheetViewport.left + pane.sheetViewport.width;
+    for (
+      let index = findFirstVisibleBreak(
+        printArea.columnBreaks,
+        pane.sheetViewport.left,
+      );
+      index < printArea.columnBreaks.length;
+      index += 1
+    ) {
+      const pageBreak = printArea.columnBreaks[index]!;
+      if (pageBreak.position > viewportRight) break;
+      const manual = pageBreak.kind === "manual";
+      drawLine(
+        ctx,
+        pageBreak.position,
+        printArea.rect.top,
+        pageBreak.position,
+        printArea.rect.top + printArea.rect.height,
+        PAGE_BREAK_COLOR,
+        manual ? 3 : 2,
+        !manual,
+      );
+    }
+
+    const viewportBottom = pane.sheetViewport.top + pane.sheetViewport.height;
+    for (
+      let index = findFirstVisibleBreak(printArea.rowBreaks, pane.sheetViewport.top);
+      index < printArea.rowBreaks.length;
+      index += 1
+    ) {
+      const pageBreak = printArea.rowBreaks[index]!;
+      if (pageBreak.position > viewportBottom) break;
+      const manual = pageBreak.kind === "manual";
+      drawLine(
+        ctx,
+        printArea.rect.left,
+        pageBreak.position,
+        printArea.rect.left + printArea.rect.width,
+        pageBreak.position,
+        PAGE_BREAK_COLOR,
+        manual ? 3 : 2,
+        !manual,
+      );
     }
   }
 

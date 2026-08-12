@@ -48,6 +48,7 @@ export {
   type GridPageBreakKind,
   type GridPageBreakViewModel,
   type GridPageLayoutPageViewModel,
+  type GridPageLayoutPrintAreaViewModel,
   type GridPageLayoutViewModel,
   type GridPageViewMode,
 } from "./page-layout-view-model";

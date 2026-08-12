@@ -1203,8 +1203,7 @@ function areGridViewportStaticOverlaysEqual(
     (_commands, index) => index !== SELECTION_OVERLAY_COMMAND_GROUP_INDEX,
   );
   return JSON.stringify(previousGroups) === JSON.stringify(groups)
-    && JSON.stringify(previousModel.frameModel.pageLayout)
-      === JSON.stringify(model.frameModel.pageLayout)
+    && previousModel.frameModel.pageLayout === model.frameModel.pageLayout
     && areCanvasTableRegionsEqual(
       previousModel.frameModel.tableRegions,
       model.frameModel.tableRegions,

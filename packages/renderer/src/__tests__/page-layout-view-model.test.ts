@@ -80,6 +80,7 @@ describe("grid page-layout view model", () => {
       index: 1,
       kind: "manual",
       position: 300,
+      printAreaIndex: 0,
     });
     expect(model.breaks.some((pageBreak) => pageBreak.kind === "automatic")).toBe(true);
 
@@ -91,6 +92,51 @@ describe("grid page-layout view model", () => {
       expect(page.marginRect.top + page.marginRect.height)
         .toBeLessThan(page.rect.top + page.rect.height);
     }
+  });
+
+  it("keeps page breaks associated with disjoint print areas", () => {
+    const sheet = createSheet({
+      settings: {
+        ...createSheet().settings,
+        manualColumnBreaks: [1, 7],
+      },
+      regions: [{
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 29, col: 3 },
+      }, {
+        topLeft: { row: 0, col: 6 },
+        bottomRight: { row: 29, col: 9 },
+      }],
+      columnLimit: 12,
+      columnWidths: Object.fromEntries(
+        Array.from({ length: 10 }, (_, column) => [column, 300]),
+      ),
+    });
+    const model = createGridPageLayoutViewModel({
+      layout: createLayout(sheet),
+      mode: "page-break-preview",
+      sheet,
+    });
+
+    expect(model.printAreaRects).toHaveLength(2);
+    expect(model.breaks).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        axis: "column",
+        index: 1,
+        kind: "manual",
+        printAreaIndex: 0,
+      }),
+      expect.objectContaining({
+        axis: "column",
+        index: 7,
+        kind: "manual",
+        printAreaIndex: 1,
+      }),
+    ]));
+    expect(model.pages.filter((page) => page.printAreaIndex === 0).length)
+      .toBeGreaterThan(0);
+    expect(model.pages.filter((page) => page.printAreaIndex === 1).length)
+      .toBeGreaterThan(0);
   });
 
   it("uses the print scaling model when fitting the region to one page", () => {

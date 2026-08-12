@@ -725,9 +725,11 @@ Make multi-sheet workbooks and large worksheets manageable.
   geometry consumes the active sheet's print-pagination read model to place
   paper boundaries, margin guides, automatic and manual break indicators,
   shaded non-print regions, and page labels without changing workbook state,
-  selection, undo history, or cell geometry. Mode changes restore grid or
-  in-cell editing focus and are covered by session, renderer, DOM, preference,
-  and Bun.WebView tests.
+  selection, undo history, or cell geometry. Disjoint print areas retain
+  separate boundaries and region-scoped breaks; revision-cached pagination and
+  a spatial page-grid index keep selection-only frames and large-sheet viewport
+  paints bounded. Mode changes restore grid or in-cell editing focus and are
+  covered by session, renderer, DOM, preference, and Bun.WebView tests.
 
 ### Slice 4A: Sheet ordering and command history
 
