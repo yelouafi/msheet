@@ -104,6 +104,17 @@ describe("page-layout canvas", () => {
 
     expect(ctx.text).toEqual(["Page 50000", "Page 50001", "Page 50002"]);
     expect(getPageAccessCount()).toBeLessThan(60);
+    expect(ctx.lines.length).toBeLessThan(100);
+    const visibleAutomaticBreakLines = ctx.lines.filter((line) => (
+      line.color === PAGE_BREAK_COLOR
+      && line.x1 === 50
+      && line.x2 === 50
+    ));
+    expect(visibleAutomaticBreakLines.length).toBeGreaterThan(0);
+    expect(visibleAutomaticBreakLines.every((line) => (
+      line.y1 >= 5_000_000
+      && line.y2 <= 5_000_120
+    ))).toBe(true);
   });
 });
 
@@ -226,6 +237,13 @@ function createVirtualLargePageModel(pageCount: number): {
     },
   });
   const rect = { left: 0, top: 0, width: 100, height: pageCount * 100 };
+  const automaticColumnBreak = {
+    axis: "column" as const,
+    index: 1,
+    kind: "automatic" as const,
+    position: 50,
+    printAreaIndex: 0,
+  };
   return {
     getPageAccessCount: () => pageAccessCount,
     model: {
@@ -240,12 +258,12 @@ function createVirtualLargePageModel(pageCount: number): {
         pageCount,
         rowPageCount: pageCount,
         columnPageCount: 1,
-        columnBreaks: [],
+        columnBreaks: [automaticColumnBreak],
         rowBreaks: [],
       }],
       printAreaRects: [rect],
       printBounds: rect,
-      breaks: [],
+      breaks: [automaticColumnBreak],
     },
   };
 }

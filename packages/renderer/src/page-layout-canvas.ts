@@ -118,6 +118,56 @@ function findFirstVisibleBreak(
   return low;
 }
 
+interface ClippedLine {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  skippedLength: number;
+}
+
+function clipAxisAlignedLineToRect(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  clipRect: LayoutRect,
+): ClippedLine | null {
+  const clipRight = clipRect.left + clipRect.width;
+  const clipBottom = clipRect.top + clipRect.height;
+  if (x1 === x2) {
+    if (x1 < clipRect.left || x1 > clipRight) return null;
+    const top = Math.max(Math.min(y1, y2), clipRect.top);
+    const bottom = Math.min(Math.max(y1, y2), clipBottom);
+    if (top > bottom) return null;
+    const forward = y2 >= y1;
+    const clippedY1 = forward ? top : bottom;
+    return {
+      x1,
+      y1: clippedY1,
+      x2,
+      y2: forward ? bottom : top,
+      skippedLength: Math.abs(clippedY1 - y1),
+    };
+  }
+  if (y1 === y2) {
+    if (y1 < clipRect.top || y1 > clipBottom) return null;
+    const left = Math.max(Math.min(x1, x2), clipRect.left);
+    const right = Math.min(Math.max(x1, x2), clipRight);
+    if (left > right) return null;
+    const forward = x2 >= x1;
+    const clippedX1 = forward ? left : right;
+    return {
+      x1: clippedX1,
+      y1,
+      x2: forward ? right : left,
+      y2,
+      skippedLength: Math.abs(clippedX1 - x1),
+    };
+  }
+  return { x1, y1, x2, y2, skippedLength: 0 };
+}
+
 function drawLine(
   ctx: GridCanvasContext2D,
   x1: number,
@@ -127,7 +177,13 @@ function drawLine(
   color: string,
   width: number,
   dashed = false,
+  clipRect?: LayoutRect,
 ): void {
+  const clipped = clipRect
+    ? clipAxisAlignedLineToRect(x1, y1, x2, y2, clipRect)
+    : { x1, y1, x2, y2, skippedLength: 0 };
+  if (!clipped) return;
+  ({ x1, y1, x2, y2 } = clipped);
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
   if (!dashed) {
@@ -144,12 +200,16 @@ function drawLine(
   if (length <= 0) return;
   const dashLength = 6;
   const gapLength = 4;
+  const dashPeriod = dashLength + gapLength;
+  const phase = clipped.skippedLength % dashPeriod;
   const ux = dx / length;
   const uy = dy / length;
-  for (let offset = 0; offset < length; offset += dashLength + gapLength) {
+  for (let offset = -phase; offset < length; offset += dashPeriod) {
+    const start = Math.max(0, offset);
     const end = Math.min(length, offset + dashLength);
+    if (end <= start) continue;
     ctx.beginPath();
-    ctx.moveTo(x1 + ux * offset, y1 + uy * offset);
+    ctx.moveTo(x1 + ux * start, y1 + uy * start);
     ctx.lineTo(x1 + ux * end, y1 + uy * end);
     ctx.stroke();
   }
@@ -161,13 +221,14 @@ function drawRect(
   color: string,
   width: number,
   dashed = false,
+  clipRect?: LayoutRect,
 ): void {
   const right = rect.left + rect.width;
   const bottom = rect.top + rect.height;
-  drawLine(ctx, rect.left, rect.top, right, rect.top, color, width, dashed);
-  drawLine(ctx, right, rect.top, right, bottom, color, width, dashed);
-  drawLine(ctx, right, bottom, rect.left, bottom, color, width, dashed);
-  drawLine(ctx, rect.left, bottom, rect.left, rect.top, color, width, dashed);
+  drawLine(ctx, rect.left, rect.top, right, rect.top, color, width, dashed, clipRect);
+  drawLine(ctx, right, rect.top, right, bottom, color, width, dashed, clipRect);
+  drawLine(ctx, right, bottom, rect.left, bottom, color, width, dashed, clipRect);
+  drawLine(ctx, rect.left, bottom, rect.left, rect.top, color, width, dashed, clipRect);
 }
 
 function paintPageNumber(
@@ -223,15 +284,15 @@ function paintPanePageLayout(
         : "rgba(255, 255, 255, 0.44)";
       ctx.fillRect(page.rect.left, page.rect.top, page.rect.width, page.rect.height);
       if (mode === "page-layout") {
-        drawRect(ctx, page.rect, PAGE_BOUNDARY_COLOR, 1);
-        drawRect(ctx, page.marginRect, PAGE_MARGIN_COLOR, 1, true);
+        drawRect(ctx, page.rect, PAGE_BOUNDARY_COLOR, 1, false, pane.sheetViewport);
+        drawRect(ctx, page.marginRect, PAGE_MARGIN_COLOR, 1, true, pane.sheetViewport);
       } else {
         paintPageNumber(ctx, page.rect, page.pageNumber);
       }
     });
 
     if (mode === "page-break-preview") {
-      drawRect(ctx, printArea.rect, PAGE_BREAK_COLOR, 2);
+      drawRect(ctx, printArea.rect, PAGE_BREAK_COLOR, 2, false, pane.sheetViewport);
     }
 
     const viewportRight = pane.sheetViewport.left + pane.sheetViewport.width;
@@ -255,6 +316,7 @@ function paintPanePageLayout(
         PAGE_BREAK_COLOR,
         manual ? 3 : 2,
         !manual,
+        pane.sheetViewport,
       );
     }
 
@@ -276,6 +338,7 @@ function paintPanePageLayout(
         PAGE_BREAK_COLOR,
         manual ? 3 : 2,
         !manual,
+        pane.sheetViewport,
       );
     }
   }
