@@ -20,6 +20,7 @@ export function useGridController(
   zoom: number = 1,
   viewportRevision: number = 0,
   showHeadings: boolean = true,
+  showFormulas: boolean = false,
 ) {
   const runtimeId = useSpreadsheetStore((state) => state.runtimeId);
   const gridRendererRuntime = useMemo(
@@ -53,7 +54,8 @@ export function useGridController(
         GridContextMenuKind,
         GridContextMenuModel
       >({
-        paintCacheKey: `${fontVersion}:${zoom}:${showHeadings ? "headings" : "no-headings"}`,
+        paintCacheKey: `${fontVersion}:${zoom}:${showHeadings ? "headings" : "no-headings"}:${showFormulas ? "formulas" : "values"}`,
+        showFormulas,
         showHeadings,
         zoom,
       });
@@ -62,6 +64,7 @@ export function useGridController(
       fontVersion,
       gridRendererRuntime,
       gridRuntime,
+      showFormulas,
       showHeadings,
       zoom,
     ],

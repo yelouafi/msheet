@@ -174,6 +174,7 @@ interface GridRuntimeSessionBinding<
 
 interface GridRuntimeSessionFrameInput {
   paintCacheKey?: unknown;
+  showFormulas?: boolean;
   showHeadings?: boolean;
   zoom?: number;
 }

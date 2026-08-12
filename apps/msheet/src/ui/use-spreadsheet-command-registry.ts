@@ -32,6 +32,8 @@ import { setShowFormulaBar } from "./formula-bar-visibility-model";
 import { useFormulaBarVisibility } from "./use-formula-bar-visibility";
 import { setShowHeadings } from "./worksheet-headings-visibility-model";
 import { useWorksheetHeadingsVisibility } from "./use-worksheet-headings-visibility";
+import { setShowFormulas } from "./show-formulas-model";
+import { useShowFormulas } from "./use-show-formulas";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useFocusedExternalModel } from "./use-focused-external-model";
 
@@ -173,6 +175,7 @@ export function useSpreadsheetCommandRegistry({
 }: UseSpreadsheetCommandRegistryOptions): SpreadsheetCommandRegistry {
   const { t } = useUiStrings();
   const showFormulaBar = useFormulaBarVisibility();
+  const showFormulas = useShowFormulas();
   const showHeadings = useWorksheetHeadingsVisibility();
   const returnFocusToGrid = useGridFocusReturn();
   const toolbar = useSpreadsheetToolbarCommandRegistry();
@@ -671,6 +674,20 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "view",
         categoryLabel: categoryLabels.view,
+        checked: showFormulas,
+        enabled: !toolbarActions.viewModel.isEditing,
+        id: "view-formulas",
+        keywords: "show hide formulas",
+        label: t("view.formulas"),
+        menuGroup: 2,
+        run: () => {
+          setShowFormulas(!showFormulas);
+          returnFocusToGrid();
+        },
+      },
+      {
+        category: "view",
+        categoryLabel: categoryLabels.view,
         checked: showHeadings,
         enabled: !toolbarActions.viewModel.isEditing,
         id: "view-headings",
@@ -902,6 +919,7 @@ export function useSpreadsheetCommandRegistry({
     repeatTitles,
     returnFocusToGrid,
     showFormulaBar,
+    showFormulas,
     showHeadings,
     t,
     toolbar,

@@ -6,6 +6,7 @@ export const UI_SETTINGS_STORAGE_KEY = "msheet-ui-settings";
 export interface PersistedUiSettings {
   displayLanguage?: DisplayLanguageSetting;
   showFormulaBar?: boolean;
+  showFormulas?: boolean;
   showHeadings?: boolean;
 }
 
@@ -22,6 +23,9 @@ export function loadPersistedUiSettings(): PersistedUiSettings {
         : {}),
       ...(typeof data.showFormulaBar === "boolean"
         ? { showFormulaBar: data.showFormulaBar }
+        : {}),
+      ...(typeof data.showFormulas === "boolean"
+        ? { showFormulas: data.showFormulas }
         : {}),
       ...(typeof data.showHeadings === "boolean"
         ? { showHeadings: data.showHeadings }
@@ -41,6 +45,9 @@ export function savePersistedUiSettings(settings: PersistedUiSettings): void {
         : {}),
       ...(typeof settings.showFormulaBar === "boolean"
         ? { showFormulaBar: settings.showFormulaBar }
+        : {}),
+      ...(typeof settings.showFormulas === "boolean"
+        ? { showFormulas: settings.showFormulas }
         : {}),
       ...(typeof settings.showHeadings === "boolean"
         ? { showHeadings: settings.showHeadings }
@@ -76,6 +83,14 @@ export function loadPersistedShowFormulaBar(): boolean {
 
 export function savePersistedShowFormulaBar(showFormulaBar: boolean): void {
   updatePersistedUiSettings({ showFormulaBar });
+}
+
+export function loadPersistedShowFormulas(): boolean {
+  return loadPersistedUiSettings().showFormulas ?? false;
+}
+
+export function savePersistedShowFormulas(showFormulas: boolean): void {
+  updatePersistedUiSettings({ showFormulas });
 }
 
 export function loadPersistedShowHeadings(): boolean {

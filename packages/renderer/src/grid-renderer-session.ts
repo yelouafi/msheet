@@ -441,6 +441,7 @@ export type CreateGridRendererInputFromSessionOptions<
   | "tables"
   | "tableResizePreview"
 > & {
+  showFormulas?: boolean;
   zoom?: number;
 };
 
@@ -603,6 +604,7 @@ export function createGridRendererInputFromSession<
         input.layout,
         cellsSource,
         input.zoom,
+        input.showFormulas,
       ),
     },
     clipboard: createGridRendererClipboardFromSession(session),

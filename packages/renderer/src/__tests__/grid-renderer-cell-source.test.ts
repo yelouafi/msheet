@@ -138,6 +138,39 @@ describe("grid renderer cell source", () => {
     expect(frameModel.cellPanes[0]?.cells[0]?.textAlign).toBe("left");
     expect(frameModel.cellPanes[0]?.cells[0]?.textColor).toBe("#ff0000");
   });
+
+  it("uses raw formula inputs when Show Formulas is enabled", () => {
+    const layout = buildGridLayoutMetrics({
+      cols: 2,
+      rows: 2,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+    });
+    const formulaCell = createCell("=1+2", 3);
+    const readModel = createReadModel(formulaCell);
+    const readContext = {};
+    const cells: GridRendererSessionCellsSource<
+      CanvasCellSourceReadModel,
+      typeof readContext
+    > = {
+      reader: {
+        createReadContext: () => readContext,
+        getCellReadModel: () => readModel,
+        getCellReadModels: () => [readModel],
+      },
+      renderKey: "formula-cells-v1",
+      resolveCellDisplay: () => ({ text: "3" }),
+      resolveCellTextAlign: () => "right",
+      resolveCellTextColor: () => "",
+    };
+
+    const valuesSource = createGridRendererCellSource(layout, cells);
+    const formulasSource = createGridRendererCellSource(layout, cells, 1, true);
+
+    expect(valuesSource.resolveDisplayText(readModel)).toBe("3");
+    expect(formulasSource.resolveDisplayText(readModel)).toBe("=1+2");
+    expect(formulasSource.renderKey).not.toBe(valuesSource.renderKey);
+  });
 });
 
 function createOverlays(): GridRendererInputOverlays {
@@ -168,9 +201,9 @@ function createOverlays(): GridRendererInputOverlays {
   };
 }
 
-function createCell(value: string): CellData {
+function createCell(input: string, value: CellData["value"] = input): CellData {
   return {
-    input: value,
+    input,
     value,
     format: {
       textColor: "#ff0000",

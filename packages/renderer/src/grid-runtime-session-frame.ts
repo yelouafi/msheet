@@ -55,6 +55,7 @@ export interface GridRuntimeSessionFrameInput {
   overscan?: LayoutOverscan;
   paintCacheKey?: unknown;
   rows?: number;
+  showFormulas?: boolean;
   showHeadings?: boolean;
   zoom?: number;
 }
@@ -216,6 +217,7 @@ export function createGridRuntimeSessionRendererInput<
     >(binding.session, {
       gridWindow: windowState.model,
       layout,
+      showFormulas: frameInput.showFormulas,
       zoom,
     }),
     paintCacheKey: frameInput.paintCacheKey,

@@ -33,6 +33,7 @@ import { DataValidationDialog } from "./DataValidationDialog";
 import { DataValidationFeedback } from "./DataValidationFeedback";
 import { useFormulaBarVisibility } from "./use-formula-bar-visibility";
 import { useWorksheetHeadingsVisibility } from "./use-worksheet-headings-visibility";
+import { useShowFormulas } from "./use-show-formulas";
 
 type FindDialogMode = "find" | "replace";
 
@@ -43,6 +44,7 @@ function isEditableShortcutTarget(target: EventTarget | null): boolean {
 
 export function Spreadsheet() {
   const showFormulaBar = useFormulaBarVisibility();
+  const showFormulas = useShowFormulas();
   const showHeadings = useWorksheetHeadingsVisibility();
   const [conditionalFormatPanelOpen, setConditionalFormatPanelOpen] = useState(false);
   const [createPivotTableDialogOpen, setCreatePivotTableDialogOpen] = useState(false);
@@ -202,6 +204,7 @@ export function Spreadsheet() {
       <div className="flex min-h-0 flex-1">
         <Grid
           showHeadings={showHeadings}
+          showFormulas={showFormulas}
           zoom={zoom / 100}
           viewportRevision={showFormulaBar ? 1 : 0}
         />

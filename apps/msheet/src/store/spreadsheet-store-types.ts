@@ -6,6 +6,7 @@ export interface SpreadsheetStore {
   runtimeId: number;
   displayLanguage: DisplayLanguageSetting;
   showFormulaBar: boolean;
+  showFormulas: boolean;
   showHeadings: boolean;
 }
 
@@ -14,5 +15,6 @@ export type SpreadsheetStoreSnapshot = SpreadsheetStore;
 export type SpreadsheetStoreRuntimeOptions = Partial<SpreadsheetRuntimeOptions> & {
   displayLanguage?: DisplayLanguageSetting;
   showFormulaBar?: boolean;
+  showFormulas?: boolean;
   showHeadings?: boolean;
 };

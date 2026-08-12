@@ -27,18 +27,25 @@ import {
   resetShowHeadings,
   subscribeShowHeadings,
 } from "../ui/worksheet-headings-visibility-model";
+import {
+  getShowFormulas,
+  resetShowFormulas,
+  subscribeShowFormulas,
+} from "../ui/show-formulas-model";
 import { reloadWorkbookIdentity } from "../workbook-identity";
 
 let syncStoreState: ((partial: Partial<SpreadsheetStore>) => void) | null = null;
 let detachStoreDisplayLanguageListener = () => {};
 let detachStoreShowFormulaBarListener = () => {};
 let detachStoreShowHeadingsListener = () => {};
+let detachStoreShowFormulasListener = () => {};
 
 function composeStoreState(): SpreadsheetStoreSnapshot {
   return {
     runtimeId: getSpreadsheetRuntime().id,
     displayLanguage: getDisplayLanguage(),
     showFormulaBar: getShowFormulaBar(),
+    showFormulas: getShowFormulas(),
     showHeadings: getShowHeadings(),
   };
 }
@@ -56,6 +63,10 @@ function attachStoreDisplayLanguageListener(set: (partial: Partial<SpreadsheetSt
   detachStoreShowHeadingsListener = subscribeShowHeadings((showHeadings) => {
     set({ showHeadings });
   });
+  detachStoreShowFormulasListener();
+  detachStoreShowFormulasListener = subscribeShowFormulas((showFormulas) => {
+    set({ showFormulas });
+  });
 }
 
 function syncStoreFromRuntime(): void {
@@ -70,6 +81,7 @@ export function resetSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = 
   resetDisplayLanguage(options.displayLanguage);
   resetShowFormulaBar(options.showFormulaBar);
   resetShowHeadings(options.showHeadings);
+  resetShowFormulas(options.showFormulas);
   resetSpreadsheetRuntime({
     persistence: options.persistence ?? null,
     rows: options.rows,
@@ -91,6 +103,7 @@ export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntim
   resetDisplayLanguage(options.displayLanguage);
   resetShowFormulaBar(options.showFormulaBar);
   resetShowHeadings(options.showHeadings);
+  resetShowFormulas(options.showFormulas);
   await initializeSpreadsheetRuntime({
     persistence: options.persistence,
     rows: options.rows,

@@ -31,15 +31,18 @@ export function createGridRendererCellSource<
   layout: GridLayoutMetrics,
   cells: GridRendererSessionCellsSource<TReadModel, TReadContext>,
   scale: number = 1,
+  showFormulas: boolean = false,
 ): GridRendererCellSource<TReadModel, TReadContext> {
   const resolveModelDisplay = (model: TReadModel) =>
     model.isEditing || (model.checkbox && model.checkbox.state !== "invalid")
       ? EMPTY_GRID_RENDERER_CELL_DISPLAY
+      : showFormulas && isFormulaInputForDisplay(model.cell?.input ?? "")
+        ? { text: model.cell?.input ?? "" }
       : cells.resolveCellDisplay(model.cell);
 
   return {
     cacheScope: cells,
-    renderKey: cells.renderKey,
+    renderKey: `${cells.renderKey}:show-formulas:${showFormulas ? "on" : "off"}`,
     reader: cells.reader,
     scale,
     resolveDisplayText: (model) => resolveModelDisplay(model).text,
@@ -67,6 +70,11 @@ export function createGridRendererCellSource<
     resolveTextColorOverride: (model) =>
       cells.resolveCellTextColor(model.cell, resolveModelDisplay(model)) || null,
   };
+}
+
+function isFormulaInputForDisplay(input: string): boolean {
+  const prefix = input.trimStart()[0];
+  return prefix === "=" || prefix === "+";
 }
 
 function getGridRendererCellBackgroundColor(

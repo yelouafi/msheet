@@ -125,6 +125,7 @@ export type UiMessageKey =
   | "menu.format"
   | "menu.data"
   | "view.formulaBar"
+  | "view.formulas"
   | "view.headings"
   | "file.newWorkbook"
   | "file.openWorkbook"
@@ -1506,6 +1507,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "menu.format": "Format",
     "menu.data": "Data",
     "view.formulaBar": "Formula bar",
+    "view.formulas": "Show formulas",
     "view.headings": "Headings",
     "file.newWorkbook": "New workbook",
     "file.openWorkbook": "Open workbook",
@@ -2884,6 +2886,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "menu.format": "Format",
     "menu.data": "Données",
     "view.formulaBar": "Barre de formule",
+    "view.formulas": "Afficher les formules",
     "view.headings": "En-têtes",
     "file.newWorkbook": "Nouveau classeur",
     "file.openWorkbook": "Ouvrir un classeur",

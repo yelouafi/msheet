@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   loadPersistedDisplayLanguage,
   loadPersistedShowFormulaBar,
+  loadPersistedShowFormulas,
   loadPersistedShowHeadings,
   loadPersistedUiSettings,
   savePersistedDisplayLanguage,
   savePersistedShowFormulaBar,
+  savePersistedShowFormulas,
   savePersistedShowHeadings,
 } from "../display-language-persistence";
 import {
@@ -17,6 +19,10 @@ import {
   getShowHeadings,
   resetShowHeadings,
 } from "../../ui/worksheet-headings-visibility-model";
+import {
+  getShowFormulas,
+  resetShowFormulas,
+} from "../../ui/show-formulas-model";
 
 describe("formula bar UI preference", () => {
   beforeEach(() => {
@@ -27,6 +33,7 @@ describe("formula bar UI preference", () => {
       clear: vi.fn(),
     });
     resetShowFormulaBar();
+    resetShowFormulas();
     resetShowHeadings();
   });
 
@@ -60,24 +67,29 @@ describe("formula bar UI preference", () => {
 
     savePersistedDisplayLanguage("fr");
     savePersistedShowFormulaBar(false);
+    savePersistedShowFormulas(true);
 
     expect(JSON.parse(values.get("msheet-ui-settings") ?? "null")).toEqual({
       displayLanguage: "fr",
       showFormulaBar: false,
+      showFormulas: true,
     });
     expect(loadPersistedDisplayLanguage()).toBe("fr");
     expect(loadPersistedShowFormulaBar()).toBe(false);
+    expect(loadPersistedShowFormulas()).toBe(true);
 
     savePersistedDisplayLanguage("en");
     expect(JSON.parse(values.get("msheet-ui-settings") ?? "null")).toEqual({
       displayLanguage: "en",
       showFormulaBar: false,
+      showFormulas: true,
     });
 
     setShowFormulaBar(true);
     expect(JSON.parse(values.get("msheet-ui-settings") ?? "null")).toEqual({
       displayLanguage: "en",
       showFormulaBar: true,
+      showFormulas: true,
     });
   });
 
@@ -108,5 +120,22 @@ describe("formula bar UI preference", () => {
     });
     expect(resetShowHeadings()).toBe(false);
     expect(getShowHeadings()).toBe(false);
+  });
+
+  it("defaults Show Formulas off and normalizes persisted values", () => {
+    expect(loadPersistedShowFormulas()).toBe(false);
+    expect(getShowFormulas()).toBe(false);
+
+    vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({
+      showFormulas: "true",
+    }));
+    expect(loadPersistedShowFormulas()).toBe(false);
+    expect(loadPersistedUiSettings()).toEqual({});
+
+    vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({
+      showFormulas: true,
+    }));
+    expect(resetShowFormulas()).toBe(true);
+    expect(getShowFormulas()).toBe(true);
   });
 });

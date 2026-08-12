@@ -71,6 +71,7 @@ import { buildDateSerial, buildDateSerialFromDate } from "@msheet/core/temporal"
 import { unwrapCellValue } from "../../test-utils/cell-values";
 import { setDisplayLanguage } from "../../store/display-language-model";
 import { getShowFormulaBar } from "../formula-bar-visibility-model";
+import { getShowFormulas } from "../show-formulas-model";
 import { getShowHeadings } from "../worksheet-headings-visibility-model";
 import {
   CELL_EDITOR_BORDER_WIDTH,
@@ -2367,6 +2368,80 @@ describe("Spreadsheet DOM interactions", () => {
       "menuitemcheckbox",
       { name: "En-têtes" },
     ).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("toggles Show Formulas without changing stored values or selection", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
+    const grid = within(container).getByTestId("grid-root");
+    const runtime = getSpreadsheetRuntime();
+    const sheetId = runtime.session.getState().activeSheetId;
+    const surface = createCanvasOperationView(getGridCanvas(container), "surface");
+
+    act(() => {
+      setCellInput(0, 0, "=1+2");
+      setActiveCell({ row: 0, col: 0 });
+    });
+    await waitFor(() => {
+      expect(getCellData(sheetId, 0, 0)?.input).toBe("=1+2");
+      expect(unwrapCellValue(getCellData(sheetId, 0, 0)?.value ?? null)).toBe(3);
+      expect(findLastCanvasTextOperation(surface, "3")).toBeTruthy();
+    });
+
+    const selectionBefore = runtime.session.getState().selection;
+    const undoDepthBefore = runtime.session.getState().undoStack.length;
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    let formulasToggle = within(menubar).getByRole(
+      "menuitemcheckbox",
+      { name: "Show formulas" },
+    ) as HTMLButtonElement;
+    expect(formulasToggle.getAttribute("aria-checked")).toBe("false");
+
+    await user.click(formulasToggle);
+    await waitFor(() => expect(getShowFormulas()).toBe(true));
+    await waitFor(() => expect(findLastCanvasTextOperation(surface, "=1+2")).toBeTruthy());
+    await waitFor(() => expect(document.activeElement).toBe(grid));
+    expect(runtime.session.getState().selection).toEqual(selectionBefore);
+    expect(runtime.session.getState().undoStack).toHaveLength(undoDepthBefore);
+    expect(getCellData(sheetId, 0, 0)?.input).toBe("=1+2");
+    expect(unwrapCellValue(getCellData(sheetId, 0, 0)?.value ?? null)).toBe(3);
+    expect(JSON.parse(localStorage.getItem("msheet-ui-settings") ?? "null"))
+      .toMatchObject({ showFormulas: true });
+    expect(localStorage.getItem("msheet-data")).toBeNull();
+
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    formulasToggle = within(menubar).getByRole(
+      "menuitemcheckbox",
+      { name: "Show formulas" },
+    ) as HTMLButtonElement;
+    expect(formulasToggle.getAttribute("aria-checked")).toBe("true");
+    await user.click(formulasToggle);
+    await waitFor(() => expect(getShowFormulas()).toBe(false));
+    await waitFor(() => expect(findLastCanvasTextOperation(surface, "3")).toBeTruthy());
+
+    act(() => runtime.session.editor.startEditing("=1+2"));
+    await waitFor(() => expect(runtime.session.getState().editingCell).not.toBeNull());
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    expect((within(menubar).getByRole(
+      "menuitemcheckbox",
+      { name: "Show formulas" },
+    ) as HTMLButtonElement).disabled).toBe(true);
+    await user.keyboard("{Escape}");
+    act(() => runtime.session.editor.cancelEdit());
+
+    act(() => setDisplayLanguage("fr"));
+    await waitFor(() => expect(within(container).getByRole("menubar", {
+      name: "Menus de l’application",
+    })).toBeTruthy());
+    const localizedMenubar = within(container).getByRole("menubar", {
+      name: "Menus de l’application",
+    });
+    await user.click(within(localizedMenubar).getByRole("menuitem", { name: "Affichage" }));
+    expect(within(localizedMenubar).getByRole(
+      "menuitemcheckbox",
+      { name: "Afficher les formules" },
+    ).getAttribute("aria-checked")).toBe("false");
   });
 
   it("shares specialized toolbar command identities with the command finder", async () => {
