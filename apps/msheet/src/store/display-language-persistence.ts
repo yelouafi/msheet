@@ -3,11 +3,20 @@ import { normalizeDisplayLanguageSetting } from "../ui/display-language";
 
 export const UI_SETTINGS_STORAGE_KEY = "msheet-ui-settings";
 
+export type WorksheetViewMode = "normal" | "page-layout" | "page-break-preview";
+
 export interface PersistedUiSettings {
   displayLanguage?: DisplayLanguageSetting;
   showFormulaBar?: boolean;
   showFormulas?: boolean;
   showHeadings?: boolean;
+  worksheetViewMode?: WorksheetViewMode;
+}
+
+function normalizeWorksheetViewMode(value: unknown): WorksheetViewMode | undefined {
+  return value === "normal" || value === "page-layout" || value === "page-break-preview"
+    ? value
+    : undefined;
 }
 
 export function loadPersistedUiSettings(): PersistedUiSettings {
@@ -17,6 +26,7 @@ export function loadPersistedUiSettings(): PersistedUiSettings {
     if (!raw) return {};
     const data = JSON.parse(raw) as PersistedUiSettings;
     if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+    const worksheetViewMode = normalizeWorksheetViewMode(data.worksheetViewMode);
     return {
       ...(typeof data.displayLanguage === "string"
         ? { displayLanguage: normalizeDisplayLanguageSetting(data.displayLanguage) }
@@ -30,6 +40,9 @@ export function loadPersistedUiSettings(): PersistedUiSettings {
       ...(typeof data.showHeadings === "boolean"
         ? { showHeadings: data.showHeadings }
         : {}),
+      ...(worksheetViewMode
+        ? { worksheetViewMode }
+        : {}),
     };
   } catch {
     return {};
@@ -39,6 +52,7 @@ export function loadPersistedUiSettings(): PersistedUiSettings {
 export function savePersistedUiSettings(settings: PersistedUiSettings): void {
   try {
     if (typeof localStorage === "undefined") return;
+    const worksheetViewMode = normalizeWorksheetViewMode(settings.worksheetViewMode);
     const normalized: PersistedUiSettings = {
       ...(typeof settings.displayLanguage === "string"
         ? { displayLanguage: normalizeDisplayLanguageSetting(settings.displayLanguage) }
@@ -51,6 +65,9 @@ export function savePersistedUiSettings(settings: PersistedUiSettings): void {
         : {}),
       ...(typeof settings.showHeadings === "boolean"
         ? { showHeadings: settings.showHeadings }
+        : {}),
+      ...(worksheetViewMode
+        ? { worksheetViewMode }
         : {}),
     };
     localStorage.setItem(
@@ -99,4 +116,12 @@ export function loadPersistedShowHeadings(): boolean {
 
 export function savePersistedShowHeadings(showHeadings: boolean): void {
   updatePersistedUiSettings({ showHeadings });
+}
+
+export function loadPersistedWorksheetViewMode(): WorksheetViewMode {
+  return loadPersistedUiSettings().worksheetViewMode ?? "normal";
+}
+
+export function savePersistedWorksheetViewMode(worksheetViewMode: WorksheetViewMode): void {
+  updatePersistedUiSettings({ worksheetViewMode });
 }

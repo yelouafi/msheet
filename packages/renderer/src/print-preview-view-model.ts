@@ -27,11 +27,11 @@ import { getCanvasPivotTableCellStyle } from "./sheet-canvas-pivot-table-style";
 import { getCanvasTableCellStyle } from "./sheet-canvas-table-style";
 import type { CanvasTableCellStyle } from "./sheet-canvas-types";
 
-const MM_PER_CSS_PIXEL = 25.4 / 96;
-const ROW_HEADING_WIDTH_PX = 42;
-const COLUMN_HEADING_HEIGHT_PX = 24;
+export const MM_PER_CSS_PIXEL = 25.4 / 96;
+export const ROW_HEADING_WIDTH_PX = 42;
+export const COLUMN_HEADING_HEIGHT_PX = 24;
 const HEADER_FOOTER_BAND_HEIGHT_MM = 6;
-const HEADER_FOOTER_MIN_MARGIN_MM = 14;
+export const HEADER_FOOTER_MIN_MARGIN_MM = 14;
 
 const PAPER_SIZES_MM = {
   letter: { width: 215.9, height: 279.4 },
@@ -48,12 +48,12 @@ const MARGIN_PRESETS_MM = {
   wide: { top: 19.05, right: 25.4, bottom: 19.05, left: 25.4 },
 } as const;
 
-interface PrintAxisItem {
+export interface PrintAxisItem {
   index: number;
   size: number;
 }
 
-interface PrintAxisPartition {
+export interface PrintAxisPartition {
   items: PrintAxisItem[];
   manualBreakBefore: boolean;
 }
@@ -223,7 +223,7 @@ export interface SpreadsheetPrintPreviewViewModel {
   warnings: SpreadsheetPrintPreviewWarningViewModel[];
 }
 
-function resolvePaper(settings: WorksheetPrintSettings): { width: number; height: number } {
+export function resolvePaper(settings: WorksheetPrintSettings): { width: number; height: number } {
   const paper = settings.paperSize.kind === "preset"
     ? PAPER_SIZES_MM[settings.paperSize.id]
     : { width: settings.paperSize.widthMm, height: settings.paperSize.heightMm };
@@ -234,7 +234,7 @@ function resolvePaper(settings: WorksheetPrintSettings): { width: number; height
     : { width: shortSide, height: longSide };
 }
 
-function resolveMargins(settings: WorksheetPrintSettings, paper: { width: number; height: number }) {
+export function resolveMargins(settings: WorksheetPrintSettings, paper: { width: number; height: number }) {
   const requested = settings.margins.kind === "preset"
     ? MARGIN_PRESETS_MM[settings.margins.id]
     : {
@@ -259,7 +259,7 @@ function resolveMargins(settings: WorksheetPrintSettings, paper: { width: number
   };
 }
 
-function hasHeaderFooterFields(sections: WorksheetHeaderFooterSections | undefined): boolean {
+export function hasHeaderFooterFields(sections: WorksheetHeaderFooterSections | undefined): boolean {
   return Boolean(sections?.left || sections?.center || sections?.right);
 }
 
@@ -325,7 +325,7 @@ function resolveHeaderFooterFieldText(
   }
 }
 
-function getAxisItems(
+export function getAxisItems(
   start: number,
   end: number,
   sizes: Record<number, number>,
@@ -343,11 +343,11 @@ function getAxisItems(
     : [{ index: start, size: fallback }];
 }
 
-function sumAxis(items: readonly PrintAxisItem[]): number {
+export function sumAxis(items: readonly PrintAxisItem[]): number {
   return items.reduce((sum, item) => sum + item.size, 0);
 }
 
-function getLeadingRepeatIndex(
+export function getLeadingRepeatIndex(
   repeatedItems: readonly PrintAxisItem[],
   contentItems: readonly PrintAxisItem[],
 ): number | undefined {
@@ -360,7 +360,7 @@ function getLeadingRepeatIndex(
   return leadingIndex;
 }
 
-function resolveScale(
+export function resolveScale(
   settings: WorksheetPrintSettings,
   availableWidthPx: number,
   availableHeightPx: number,
@@ -389,7 +389,7 @@ function resolveScale(
   return Math.min(4, Math.max(0.1, scale));
 }
 
-function partitionAxis(
+export function partitionAxis(
   items: readonly PrintAxisItem[],
   capacity: number,
   manualBreaks: readonly number[],

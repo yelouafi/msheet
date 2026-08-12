@@ -50,6 +50,10 @@ import type {
   GridRenderTransaction,
 } from "./transaction";
 import type { GridViewportCellPanePaintModel } from "./grid-viewport-canvas";
+import {
+  NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL,
+  type GridPageLayoutViewModel,
+} from "./page-layout-view-model";
 
 export interface GridFrameClipboardModel {
   activeSheetId: string;
@@ -88,6 +92,7 @@ export interface GridFrameModel {
   headerSelection: HeaderSelectionState;
   layout: GridLayoutMetrics;
   overlayCommandGroups: readonly (readonly PlacedOverlayCanvasCommand[])[];
+  pageLayout: GridPageLayoutViewModel;
   renderTransaction: GridRenderTransaction;
   showGridlines: boolean;
   tableRegions: readonly CanvasTableRegion[];
@@ -101,6 +106,7 @@ export interface GridFrameModelInput<TReadModel extends { bounds: RectBounds }> 
   fillModel: GridFrameFillModel;
   headerSelection: HeaderSelectionState;
   layout: GridLayoutMetrics;
+  pageLayout?: GridPageLayoutViewModel;
   previewBounds?: RectBounds | null;
   refHighlightModel: GridFrameReferenceHighlightModel;
   renderTransaction: GridRenderTransaction;
@@ -127,6 +133,7 @@ export function createGridFrameModel<TReadModel extends { bounds: RectBounds }>(
   fillModel,
   headerSelection,
   layout,
+  pageLayout = NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL,
   previewBounds = null,
   refHighlightModel,
   renderTransaction,
@@ -201,6 +208,7 @@ export function createGridFrameModel<TReadModel extends { bounds: RectBounds }>(
       tableResizeCommands,
       tableResizeHandleCommands,
     ],
+    pageLayout,
     renderTransaction,
     showGridlines,
     tableRegions,

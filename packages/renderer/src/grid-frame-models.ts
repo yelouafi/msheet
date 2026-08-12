@@ -41,6 +41,7 @@ export function createGridFrameModelsFromRendererInput<
       fillPreview: input.fillPreview,
       freeze: input.freeze,
       layout: input.layout,
+      pageLayout: input.pageLayout,
       renderTransaction: input.renderTransaction,
       showGridlines: input.showGridlines,
       tableResizePreview: input.tableResizePreview,

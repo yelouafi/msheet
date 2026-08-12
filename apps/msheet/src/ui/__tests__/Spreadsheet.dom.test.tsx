@@ -73,6 +73,7 @@ import { setDisplayLanguage } from "../../store/display-language-model";
 import { getShowFormulaBar } from "../formula-bar-visibility-model";
 import { getShowFormulas } from "../show-formulas-model";
 import { getShowHeadings } from "../worksheet-headings-visibility-model";
+import { getWorksheetViewMode } from "../worksheet-view-mode-model";
 import {
   CELL_EDITOR_BORDER_WIDTH,
   CELL_FONT_FAMILY,
@@ -2222,6 +2223,74 @@ describe("Spreadsheet DOM interactions", () => {
       "menuitemcheckbox",
       { name: "Quadrillage" },
     ) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("selects localized page-layout modes without changing workbook or edit state", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
+    const runtime = getSpreadsheetRuntime();
+    const sheetId = runtime.session.getState().activeSheetId;
+
+    act(() => {
+      setCellInput(0, 0, "page-view-preserved");
+      setCellInput(19, 9, "extent");
+      setActiveCell({ row: 0, col: 0 });
+      runtime.engine.setWorksheetPrintSettings(sheetId, {
+        manualColumnBreaks: [3],
+        manualRowBreaks: [5],
+      });
+    });
+    const selectionBefore = runtime.session.getState().selection;
+    const undoDepthBefore = runtime.session.getState().undoStack.length;
+
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    expect(within(menubar).getAllByRole("menuitemradio")).toHaveLength(3);
+    expect(within(menubar).getByRole("menuitemradio", { name: "Normal" })
+      .getAttribute("aria-checked")).toBe("true");
+    await user.click(within(menubar).getByRole("menuitemradio", { name: "Page Layout" }));
+
+    const pageView = within(container).getByTestId("grid-page-view");
+    await waitFor(() => expect(pageView.getAttribute("data-page-view-mode")).toBe("page-layout"));
+    expect(Number(pageView.getAttribute("data-page-count"))).toBeGreaterThan(1);
+    expect(getWorksheetViewMode()).toBe("page-layout");
+    expect(JSON.parse(localStorage.getItem("msheet-ui-settings") ?? "null"))
+      .toMatchObject({ worksheetViewMode: "page-layout" });
+    expect(runtime.session.getState().selection).toEqual(selectionBefore);
+    expect(runtime.session.getState().undoStack).toHaveLength(undoDepthBefore);
+    expect(getCellData(sheetId, 0, 0)?.input).toBe("page-view-preserved");
+
+    act(() => startEditing("page-view-preserved"));
+    const editor = await within(container).findByRole("textbox", { name: "Cell editor" });
+    editor.focus();
+    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
+    await user.click(within(menubar).getByRole(
+      "menuitemradio",
+      { name: "Page Break Preview" },
+    ));
+    await waitFor(() => expect(pageView.getAttribute("data-page-view-mode"))
+      .toBe("page-break-preview"));
+    await waitFor(() => expect(document.activeElement).toBe(editor));
+    expect(runtime.session.getState().editingCell).toEqual({ row: 0, col: 0 });
+    expect(runtime.session.getState().editValue).toBe("page-view-preserved");
+    expect(getCurrentCanvasTextOperations(getGridCanvas(container)).some(
+      (operation) => operation.text.startsWith("Page "),
+    )).toBe(true);
+
+    act(() => runtime.session.editor.cancelEdit());
+    act(() => setDisplayLanguage("fr"));
+    const localizedMenubar = within(container).getByRole("menubar", {
+      name: "Menus de l’application",
+    });
+    await user.click(within(localizedMenubar).getByRole("menuitem", { name: "Affichage" }));
+    expect(within(localizedMenubar).getByRole(
+      "menuitemradio",
+      { name: "Mise en page" },
+    ).getAttribute("aria-checked")).toBe("false");
+    expect(within(localizedMenubar).getByRole(
+      "menuitemradio",
+      { name: "Aperçu des sauts de page" },
+    ).getAttribute("aria-checked")).toBe("true");
   });
 
   it("toggles the formula bar from View without changing spreadsheet state", async () => {

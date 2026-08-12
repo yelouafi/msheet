@@ -719,7 +719,15 @@ Make multi-sheet workbooks and large worksheets manageable.
   localized checked View-menu command and accessible toolbar toggle with
   editing-aware availability, backed by workbook, session, renderer, DOM, and
   Bun.WebView coverage. Formula-bar visibility, headings, Show Formulas, and
-  page-layout modes remain separately scoped slices.
+  page-layout modes were left as separately scoped follow-up slices.
+- [x] Slice 4G adds app-persisted Normal, Page Layout, and Page Break Preview
+  modes with localized, accessible View-menu radio commands. Renderer-owned
+  geometry consumes the active sheet's print-pagination read model to place
+  paper boundaries, margin guides, automatic and manual break indicators,
+  shaded non-print regions, and page labels without changing workbook state,
+  selection, undo history, or cell geometry. Mode changes restore grid or
+  in-cell editing focus and are covered by session, renderer, DOM, preference,
+  and Bun.WebView tests.
 
 ### Slice 4A: Sheet ordering and command history
 

@@ -83,6 +83,7 @@ import type { GridFrameFillPreview } from "./grid-frame-snapshot";
 import type { GridSheetOverlayViewModel } from "./grid-sheet-overlay-view-model";
 import type { TableResizePreview } from "./table-resize-overlay";
 import type { GridCanvasSurface } from "./canvas";
+import type { GridPageViewMode } from "./page-layout-view-model";
 import {
   createGridViewportCanvasSurfaceController,
   type GridViewportCanvasModel,
@@ -496,6 +497,7 @@ export interface GridRuntimeSessionFrameInput {
   layout?: GridLayoutMetrics;
   overscan?: LayoutOverscan;
   paintCacheKey?: unknown;
+  pageViewMode?: GridPageViewMode;
   rows?: number;
   zoom?: number;
 }

@@ -26,6 +26,7 @@ import type {
 } from "../canvas";
 import type { PlacedOverlayCanvasCommand } from "../overlay-commands";
 import { createSheetCanvasPaintCaches } from "../sheet-canvas";
+import { NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL } from "../page-layout-view-model";
 
 type CanvasOperation =
   | { type: "clearRect"; height: number; width: number; x: number; y: number }
@@ -634,6 +635,7 @@ function createFrameModel({
     headerSelection: { ranges: [] },
     layout,
     overlayCommandGroups,
+    pageLayout: NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL,
     renderTransaction: transaction,
     showGridlines: true,
     tableRegions: [],

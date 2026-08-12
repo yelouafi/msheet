@@ -164,14 +164,27 @@ export function AppMenuBar({
                 {categoryCommands.map((command, index) => {
                   const previous = categoryCommands[index - 1];
                   const separated = previous && previous.menuGroup !== command.menuGroup;
-                  const role = command.checked === undefined ? "menuitem" : "menuitemcheckbox";
+                  const role = command.radioGroup
+                    ? "menuitemradio"
+                    : command.checked === undefined
+                      ? "menuitem"
+                      : "menuitemcheckbox";
                   return (
                     <div key={command.id}>
                       {separated ? <MenuSeparator /> : null}
                       <button
                         type="button"
                         role={role}
-                        aria-checked={role === "menuitemcheckbox" ? command.checked : undefined}
+                        aria-checked={role === "menuitemcheckbox" || role === "menuitemradio"
+                          ? command.checked
+                          : undefined}
+                        aria-setsize={role === "menuitemradio"
+                          ? categoryCommands.filter((item) => item.radioGroup === command.radioGroup).length
+                          : undefined}
+                        aria-posinset={role === "menuitemradio"
+                          ? categoryCommands.filter((item) => item.radioGroup === command.radioGroup)
+                              .findIndex((item) => item.id === command.id) + 1
+                          : undefined}
                         className={getMenuItemClass({ disabled: !command.enabled })}
                         data-command-id={command.id}
                         disabled={!command.enabled}
@@ -180,7 +193,7 @@ export function AppMenuBar({
                           command.run();
                         }}
                       >
-                        {role === "menuitemcheckbox" ? (
+                        {role === "menuitemcheckbox" || role === "menuitemradio" ? (
                           <span className="w-3 text-green-700" aria-hidden>{command.checked ? "✓" : ""}</span>
                         ) : null}
                         <span className="min-w-0 flex-1 whitespace-nowrap">{command.label}</span>

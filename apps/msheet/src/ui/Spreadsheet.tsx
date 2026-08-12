@@ -34,6 +34,7 @@ import { DataValidationFeedback } from "./DataValidationFeedback";
 import { useFormulaBarVisibility } from "./use-formula-bar-visibility";
 import { useWorksheetHeadingsVisibility } from "./use-worksheet-headings-visibility";
 import { useShowFormulas } from "./use-show-formulas";
+import { useWorksheetViewMode } from "./use-worksheet-view-mode";
 
 type FindDialogMode = "find" | "replace";
 
@@ -46,6 +47,7 @@ export function Spreadsheet() {
   const showFormulaBar = useFormulaBarVisibility();
   const showFormulas = useShowFormulas();
   const showHeadings = useWorksheetHeadingsVisibility();
+  const worksheetViewMode = useWorksheetViewMode();
   const [conditionalFormatPanelOpen, setConditionalFormatPanelOpen] = useState(false);
   const [createPivotTableDialogOpen, setCreatePivotTableDialogOpen] = useState(false);
   const [createTableDialogOpen, setCreateTableDialogOpen] = useState(false);
@@ -205,6 +207,7 @@ export function Spreadsheet() {
         <Grid
           showHeadings={showHeadings}
           showFormulas={showFormulas}
+          pageViewMode={worksheetViewMode}
           zoom={zoom / 100}
           viewportRevision={showFormulaBar ? 1 : 0}
         />

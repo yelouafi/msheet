@@ -53,6 +53,7 @@ export type {
   SpreadsheetPrintHeaderFooterLocation,
   SpreadsheetPrintHeaderFooterReadModel,
   SpreadsheetPrintMergeReadModel,
+  SpreadsheetPageLayoutReadModel,
   SpreadsheetPrintRepeatTitleAxisReadModel,
   SpreadsheetPrintRepeatTitlesReadModel,
   SpreadsheetPrintCommand,

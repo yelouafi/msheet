@@ -38,6 +38,7 @@ import type {
   SpreadsheetGridReadDisplaySettings,
   SpreadsheetGridReadSessionApi,
   SpreadsheetPivotTableSessionApi,
+  SpreadsheetPrintSessionApi,
   SpreadsheetSelectionSessionApi,
   SpreadsheetSheetObjectSessionApi,
   SpreadsheetStructuralSessionApi,
@@ -88,6 +89,10 @@ import {
   type FreezePaneMetrics,
   type RenderSurfaceChrome,
 } from "./transaction";
+import {
+  createGridPageLayoutViewModel,
+  type GridPageViewMode,
+} from "./page-layout-view-model";
 
 export const DEFAULT_GRID_RENDER_WINDOW_OVERSCAN: LayoutOverscan = {
   x: 240,
@@ -324,6 +329,7 @@ export interface GridRendererSession {
   filters: GridRendererSessionFilters;
   grid: GridRendererSessionGridReadApi;
   pivotTables?: GridRendererSessionPivotTables;
+  printing?: Pick<SpreadsheetPrintSessionApi, "getPageLayoutReadModel">;
   selection: GridRendererSessionSelection;
   sheetObjects?: Pick<
     SpreadsheetSheetObjectSessionApi,
@@ -436,11 +442,13 @@ export type CreateGridRendererInputFromSessionOptions<
   | "fillPreview"
   | "freeze"
   | "headers"
+  | "pageLayout"
   | "referenceHighlights"
   | "sheetOverlays"
   | "tables"
   | "tableResizePreview"
 > & {
+  pageViewMode?: GridPageViewMode;
   showFormulas?: boolean;
   zoom?: number;
 };
@@ -595,6 +603,7 @@ export function createGridRendererInputFromSession<
   const cellReadContext = cellsSource.reader.createReadContext();
   const { activeSheetId } = session.getState();
   const activeSheet = session.grid.getDocumentState().sheets[activeSheetId];
+  const pageViewMode = input.pageViewMode ?? "normal";
 
   return createGridRendererInput({
     ...input,
@@ -611,6 +620,13 @@ export function createGridRendererInputFromSession<
     fill: createGridRendererFillFromSession(session),
     freeze: input.gridWindow.renderTransaction.freeze,
     headers: createGridRendererHeadersFromSession(session),
+    pageLayout: createGridPageLayoutViewModel({
+      layout: input.layout,
+      mode: pageViewMode,
+      sheet: pageViewMode === "normal"
+        ? null
+        : session.printing?.getPageLayoutReadModel(),
+    }),
     referenceHighlights: createGridRendererReferenceHighlightsFromSession(session),
     showGridlines: activeSheet?.showGridlines !== false,
     sheetOverlays: createGridRendererSheetOverlaysFromSession<

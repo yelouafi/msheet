@@ -15,12 +15,14 @@ import type {
   WorksheetFilterSort,
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
+import type { GridPageViewMode } from "./spreadsheet-ui-renderer";
 
 export function useGridController(
   zoom: number = 1,
   viewportRevision: number = 0,
   showHeadings: boolean = true,
   showFormulas: boolean = false,
+  pageViewMode: GridPageViewMode = "normal",
 ) {
   const runtimeId = useSpreadsheetStore((state) => state.runtimeId);
   const gridRendererRuntime = useMemo(
@@ -54,7 +56,8 @@ export function useGridController(
         GridContextMenuKind,
         GridContextMenuModel
       >({
-        paintCacheKey: `${fontVersion}:${zoom}:${showHeadings ? "headings" : "no-headings"}:${showFormulas ? "formulas" : "values"}`,
+        paintCacheKey: `${fontVersion}:${zoom}:${showHeadings ? "headings" : "no-headings"}:${showFormulas ? "formulas" : "values"}:${pageViewMode}`,
+        pageViewMode,
         showFormulas,
         showHeadings,
         zoom,
@@ -64,6 +67,7 @@ export function useGridController(
       fontVersion,
       gridRendererRuntime,
       gridRuntime,
+      pageViewMode,
       showFormulas,
       showHeadings,
       zoom,

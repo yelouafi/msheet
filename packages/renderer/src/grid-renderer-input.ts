@@ -43,6 +43,10 @@ import type {
   FreezePaneMetrics,
   GridRenderTransaction,
 } from "./transaction";
+import {
+  NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL,
+  type GridPageLayoutViewModel,
+} from "./page-layout-view-model";
 
 export interface GridRendererCellSource<
   TReadModel extends CanvasCellSourceReadModel,
@@ -129,6 +133,7 @@ export interface GridRendererInput<
   headers: GridRendererInputHeaders;
   layout: GridLayoutMetrics;
   overlays: GridRendererInputOverlays;
+  pageLayout: GridPageLayoutViewModel;
   renderTransaction: GridRenderTransaction;
   showGridlines: boolean;
   sheetOverlays: GridRendererInputSheetOverlays<
@@ -179,6 +184,7 @@ export interface CreateGridRendererInput<
   >;
   headers: GridRendererInputHeaders;
   layout: GridLayoutMetrics;
+  pageLayout?: GridPageLayoutViewModel;
   referenceHighlights: GridFrameReferenceHighlightModel;
   showGridlines?: boolean;
   sheetOverlays?: GridRendererInputSheetOverlays<
@@ -206,6 +212,7 @@ export function createGridRendererInput<
   gridWindow,
   headers,
   layout,
+  pageLayout = NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL,
   referenceHighlights,
   showGridlines = true,
   sheetOverlays,
@@ -246,6 +253,7 @@ export function createGridRendererInput<
       fill,
       referenceHighlights,
     },
+    pageLayout,
     renderTransaction: gridWindow.renderTransaction,
     showGridlines,
     sheetOverlays: sheetOverlays ?? {

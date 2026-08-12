@@ -43,6 +43,8 @@ import type {
   GridRenderTransaction,
   RenderSurfaceChrome,
 } from "./transaction";
+import { paintGridPageLayoutCanvasContext } from "./page-layout-canvas";
+import type { GridPageLayoutViewModel } from "./page-layout-view-model";
 
 export interface GridViewportCellPanePaintModel {
   cells: readonly CanvasCell[];
@@ -120,6 +122,7 @@ export interface GridViewportCanvasPaintInput {
   headerSelection: HeaderSelectionState;
   layout: GridLayoutMetrics;
   overlayCommandGroups: readonly (readonly PlacedOverlayCanvasCommand[])[];
+  pageLayout: GridPageLayoutViewModel;
   paintCaches: SheetCanvasPaintCaches;
   pixelRatio?: number;
   renderTransaction: GridRenderTransaction;
@@ -907,6 +910,7 @@ export function paintGridViewportCanvas({
   headerSelection,
   layout,
   overlayCommandGroups,
+  pageLayout,
   paintCaches,
   pixelRatio = 1,
   renderTransaction,
@@ -930,6 +934,7 @@ export function paintGridViewportCanvas({
     headerSelection,
     layout,
     overlayCommandGroups,
+    pageLayout,
     paintCaches,
     pixelRatio,
     renderTransaction,
@@ -947,6 +952,7 @@ export function paintGridViewportCanvasContext({
   headerSelection,
   layout,
   overlayCommandGroups,
+  pageLayout,
   paintCaches,
   pixelRatio = 1,
   renderTransaction,
@@ -1009,6 +1015,12 @@ export function paintGridViewportCanvasContext({
       });
     }
   }
+
+  paintGridPageLayoutCanvasContext({
+    ctx,
+    model: pageLayout,
+    renderTransaction,
+  });
 
   paintGridViewportSelectionBackgrounds(ctx, cellPanes);
 
@@ -1091,6 +1103,7 @@ function paintGridViewportOverlayCanvasModel({
     cellPanes,
     layout,
     overlayCommandGroups,
+    pageLayout,
     renderTransaction,
     tableRegions,
     visibleWindow,
@@ -1107,6 +1120,11 @@ function paintGridViewportOverlayCanvasModel({
   const overlayPanes = renderTransaction.cellPanes.map((pane) =>
     getOverlayPane(pane, renderTransaction)
   );
+  paintGridPageLayoutCanvasContext({
+    ctx,
+    model: pageLayout,
+    renderTransaction,
+  });
   for (const { pane } of cellPanes) {
     paintInRect(ctx, pane.viewportRect, () => {
       paintSheetCanvasTableBordersContext(
@@ -1185,6 +1203,8 @@ function areGridViewportStaticOverlaysEqual(
     (_commands, index) => index !== SELECTION_OVERLAY_COMMAND_GROUP_INDEX,
   );
   return JSON.stringify(previousGroups) === JSON.stringify(groups)
+    && JSON.stringify(previousModel.frameModel.pageLayout)
+      === JSON.stringify(model.frameModel.pageLayout)
     && areCanvasTableRegionsEqual(
       previousModel.frameModel.tableRegions,
       model.frameModel.tableRegions,

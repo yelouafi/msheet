@@ -11,11 +11,15 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
   model,
 }: GridViewportCanvasProps) {
   const { host } = model;
+  const pageLayout = model.frameModel.pageLayout;
 
   return (
     <div
       className={host.root.className}
       aria-hidden={host.root.ariaHidden}
+      data-page-count={pageLayout.pageCount}
+      data-page-view-mode={pageLayout.mode}
+      data-testid="grid-page-view"
       style={host.root.style}
     >
       <canvas

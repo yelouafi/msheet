@@ -26,6 +26,10 @@ describe("print session", () => {
         cells: [{ row: 3, col: 2, text: "25", textAlign: "right" }],
       }],
     });
+    expect(session.printing.getPageLayoutReadModel()).toMatchObject({
+      sheetId,
+      regions: [{ topLeft: { row: 0, col: 0 }, bottomRight: { row: 3, col: 2 } }],
+    });
 
     session.printing.setScope("active-sheet");
     expect(session.printing.getReadModel().sheets[0]?.regions).toEqual([{
@@ -40,6 +44,7 @@ describe("print session", () => {
       sheetId,
       secondSheetId,
     ]);
+    expect(session.printing.getPageLayoutReadModel()?.sheetId).toBe(secondSheetId);
   });
 
   it("updates durable settings through one undoable session command", () => {

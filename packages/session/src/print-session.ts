@@ -80,6 +80,20 @@ export interface SpreadsheetPrintSheetReadModel {
   cells: SpreadsheetPrintCellReadModel[];
 }
 
+export type SpreadsheetPageLayoutReadModel = Pick<
+  SpreadsheetPrintSheetReadModel,
+  | "sheetId"
+  | "settings"
+  | "regions"
+  | "columnWidths"
+  | "rowHeights"
+  | "hiddenColumns"
+  | "hiddenRows"
+  | "filteredRows"
+  | "rowLimit"
+  | "columnLimit"
+>;
+
 export interface SpreadsheetPrintReadModel {
   locale: string;
   scope: SpreadsheetPrintScope;
@@ -236,6 +250,7 @@ export type SpreadsheetPrintCommand =
 
 export interface SpreadsheetPrintSessionApi {
   getReadModel(): SpreadsheetPrintReadModel;
+  getPageLayoutReadModel(): SpreadsheetPageLayoutReadModel | null;
   getPrintAreaReadModel(): SpreadsheetPrintAreaReadModel;
   getPageBreakReadModel(): SpreadsheetPrintPageBreakReadModel;
   getRepeatTitlesReadModel(): SpreadsheetPrintRepeatTitlesReadModel;
@@ -607,9 +622,39 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
   }
 
   getReadModel(): SpreadsheetPrintReadModel {
+    return this.createReadModel(this.context.getState().printScope);
+  }
+
+  getPageLayoutReadModel(): SpreadsheetPageLayoutReadModel | null {
     const state = this.context.getState();
     const document = this.context.engine.getState();
-    const sheetIds = state.printScope === "workbook"
+    const sheet = document.sheets[state.activeSheetId];
+    const settings = this.context.engine.getWorksheetPrintSettings(state.activeSheetId);
+    if (!sheet || !settings) return null;
+    return {
+      sheetId: state.activeSheetId,
+      settings,
+      regions: getSheetRegions(this.context, state.activeSheetId, "active-sheet", settings),
+      columnWidths: { ...sheet.columnWidths },
+      rowHeights: { ...sheet.rowHeights },
+      hiddenColumns: {
+        ...(sheet.hiddenColumns ?? {}),
+        ...getWorksheetOutlineHiddenMap(sheet.columnGroups),
+      },
+      hiddenRows: {
+        ...(sheet.hiddenRows ?? {}),
+        ...getWorksheetOutlineHiddenMap(sheet.rowGroups),
+      },
+      filteredRows: { ...(sheet.filteredRows ?? {}) },
+      rowLimit: document.config.rows,
+      columnLimit: document.config.cols,
+    };
+  }
+
+  private createReadModel(printScope: SpreadsheetPrintScope): SpreadsheetPrintReadModel {
+    const state = this.context.getState();
+    const document = this.context.engine.getState();
+    const sheetIds = printScope === "workbook"
       ? document.sheetOrder.filter(
         (sheetId) => document.sheets[sheetId]?.visibility !== "hidden",
       )
@@ -635,7 +680,7 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
         ...(sheet.hiddenColumns ?? {}),
         ...getWorksheetOutlineHiddenMap(sheet.columnGroups),
       };
-      const regions = getSheetRegions(this.context, sheetId, state.printScope, settings);
+      const regions = getSheetRegions(this.context, sheetId, printScope, settings);
       const cells: SpreadsheetPrintCellReadModel[] = [];
       const includedCellKeys = new Set<string>();
       const cellReadContext = this.context.createCellReadContext();
@@ -777,7 +822,7 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
 
     return {
       locale: display.locale,
-      scope: state.printScope,
+      scope: printScope,
       scopeOptions: [
         { id: "selection", enabled: state.selection.ranges.length > 0 },
         { id: "active-sheet", enabled: true },

@@ -21,6 +21,7 @@ import type { GridWindowModel } from "./grid-window-model";
 import type { RenderSurfaceChrome } from "./transaction";
 import { DEFAULT_GRID_RENDER_SURFACE_CHROME } from "./transaction";
 import { resolveGridOutlineChrome } from "./outline-controls-view-model";
+import type { GridPageViewMode } from "./page-layout-view-model";
 
 export interface GridRuntimeGridSize {
   cols: number;
@@ -54,6 +55,7 @@ export interface GridRuntimeSessionFrameInput {
   layout?: GridLayoutMetrics;
   overscan?: LayoutOverscan;
   paintCacheKey?: unknown;
+  pageViewMode?: GridPageViewMode;
   rows?: number;
   showFormulas?: boolean;
   showHeadings?: boolean;
@@ -217,6 +219,7 @@ export function createGridRuntimeSessionRendererInput<
     >(binding.session, {
       gridWindow: windowState.model,
       layout,
+      pageViewMode: frameInput.pageViewMode,
       showFormulas: frameInput.showFormulas,
       zoom,
     }),

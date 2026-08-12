@@ -23,6 +23,10 @@ import type {
   FreezePaneMetrics,
   GridRenderTransaction,
 } from "./transaction";
+import {
+  NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL,
+  type GridPageLayoutViewModel,
+} from "./page-layout-view-model";
 
 export interface GridFrameSnapshotSource<TReadModel extends { bounds: RectBounds }> {
   borderOverlayKeys: BorderOverlayKeys;
@@ -69,6 +73,7 @@ export type GridFrameSnapshot = GridFrameModel;
 export interface CreateGridFrameSnapshotInput<TReadModel extends { bounds: RectBounds }> {
   freeze: Pick<FreezePaneMetrics, "frozenRows" | "frozenColumns">;
   layout: GridLayoutMetrics;
+  pageLayout?: GridPageLayoutViewModel;
   previewBounds?: RectBounds | null;
   renderTransaction: GridRenderTransaction;
   showGridlines?: boolean;
@@ -82,6 +87,7 @@ export interface CreateGridFrameSnapshotFromSectionsInput<TReadModel extends { b
   fillPreview?: GridFrameFillPreview | null;
   freeze: Pick<FreezePaneMetrics, "frozenRows" | "frozenColumns">;
   layout: GridLayoutMetrics;
+  pageLayout?: GridPageLayoutViewModel;
   renderTransaction: GridRenderTransaction;
   showGridlines?: boolean;
   tableResizePreview?: TableResizePreview | null;
@@ -112,6 +118,7 @@ export function createGridFrameSnapshotFromSections<TReadModel extends { bounds:
   headers,
   layout,
   overlays,
+  pageLayout = NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL,
   renderTransaction,
   showGridlines = true,
   tables,
@@ -121,6 +128,7 @@ export function createGridFrameSnapshotFromSections<TReadModel extends { bounds:
   return createGridFrameSnapshot({
     freeze,
     layout,
+    pageLayout,
     previewBounds: fillPreview?.expanded ?? null,
     renderTransaction,
     showGridlines,
@@ -138,6 +146,7 @@ export function createGridFrameSnapshotFromSections<TReadModel extends { bounds:
 export function createGridFrameSnapshot<TReadModel extends { bounds: RectBounds }>({
   freeze,
   layout,
+  pageLayout = NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL,
   previewBounds = null,
   renderTransaction,
   showGridlines = true,
@@ -154,6 +163,7 @@ export function createGridFrameSnapshot<TReadModel extends { bounds: RectBounds 
     },
     headerSelection: source.headerSelection,
     layout,
+    pageLayout,
     clipboardModel: source.clipboardModel,
     fillModel: source.fillModel,
     previewBounds,

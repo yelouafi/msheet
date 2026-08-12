@@ -5,10 +5,12 @@ import {
   loadPersistedShowFormulas,
   loadPersistedShowHeadings,
   loadPersistedUiSettings,
+  loadPersistedWorksheetViewMode,
   savePersistedDisplayLanguage,
   savePersistedShowFormulaBar,
   savePersistedShowFormulas,
   savePersistedShowHeadings,
+  savePersistedWorksheetViewMode,
 } from "../display-language-persistence";
 import {
   getShowFormulaBar,
@@ -23,6 +25,11 @@ import {
   getShowFormulas,
   resetShowFormulas,
 } from "../../ui/show-formulas-model";
+import {
+  getWorksheetViewMode,
+  resetWorksheetViewMode,
+  setWorksheetViewMode,
+} from "../../ui/worksheet-view-mode-model";
 
 describe("formula bar UI preference", () => {
   beforeEach(() => {
@@ -35,6 +42,7 @@ describe("formula bar UI preference", () => {
     resetShowFormulaBar();
     resetShowFormulas();
     resetShowHeadings();
+    resetWorksheetViewMode();
   });
 
   afterEach(() => {
@@ -137,5 +145,34 @@ describe("formula bar UI preference", () => {
     }));
     expect(resetShowFormulas()).toBe(true);
     expect(getShowFormulas()).toBe(true);
+  });
+
+  it("defaults to Normal view and persists only supported page-layout modes", () => {
+    expect(loadPersistedWorksheetViewMode()).toBe("normal");
+    expect(getWorksheetViewMode()).toBe("normal");
+
+    vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify({
+      worksheetViewMode: "draft",
+    }));
+    expect(loadPersistedWorksheetViewMode()).toBe("normal");
+    expect(loadPersistedUiSettings()).toEqual({});
+
+    const values = new Map<string, string>();
+    vi.mocked(localStorage.getItem).mockImplementation((key: string) => values.get(key) ?? null);
+    vi.mocked(localStorage.setItem).mockImplementation((key: string, value: string) => {
+      values.set(key, value);
+    });
+
+    savePersistedDisplayLanguage("fr");
+    savePersistedWorksheetViewMode("page-break-preview");
+    expect(resetWorksheetViewMode()).toBe("page-break-preview");
+    expect(getWorksheetViewMode()).toBe("page-break-preview");
+    expect(JSON.parse(values.get("msheet-ui-settings") ?? "null")).toEqual({
+      displayLanguage: "fr",
+      worksheetViewMode: "page-break-preview",
+    });
+
+    setWorksheetViewMode("page-layout");
+    expect(loadPersistedWorksheetViewMode()).toBe("page-layout");
   });
 });

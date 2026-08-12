@@ -34,6 +34,11 @@ import { setShowHeadings } from "./worksheet-headings-visibility-model";
 import { useWorksheetHeadingsVisibility } from "./use-worksheet-headings-visibility";
 import { setShowFormulas } from "./show-formulas-model";
 import { useShowFormulas } from "./use-show-formulas";
+import {
+  setWorksheetViewMode,
+  type WorksheetViewMode,
+} from "./worksheet-view-mode-model";
+import { useWorksheetViewMode } from "./use-worksheet-view-mode";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useFocusedExternalModel } from "./use-focused-external-model";
 
@@ -65,6 +70,7 @@ export interface SpreadsheetCommandRegistryItem {
   label: string;
   menuGroup: number;
   menuVisible?: boolean;
+  radioGroup?: string;
   run: () => void;
   shortcut?: string;
 }
@@ -134,6 +140,22 @@ function getSpreadsheetHeaderFooterReadModel(): SpreadsheetPrintHeaderFooterRead
   return getSpreadsheetSessionRuntimeBinding().session.printing.getHeaderFooterReadModel();
 }
 
+function restoreWorksheetViewFocus(returnFocusToGrid: () => void): void {
+  const { interaction, session } = getSpreadsheetSessionRuntimeBinding();
+  const state = session.getState();
+  if (!state.editingCell) {
+    returnFocusToGrid();
+    return;
+  }
+
+  interaction.focusEditor(state.editorSelectionStart, state.editorSelectionEnd);
+  queueMicrotask(() => requestAnimationFrame(() => {
+    const editor = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Cell editor"]');
+    editor?.focus();
+    editor?.setSelectionRange(state.editorSelectionStart, state.editorSelectionEnd);
+  }));
+}
+
 export function matchesSpreadsheetCommandShortcut(
   command: SpreadsheetCommandRegistryItem,
   event: KeyboardEvent,
@@ -177,6 +199,7 @@ export function useSpreadsheetCommandRegistry({
   const showFormulaBar = useFormulaBarVisibility();
   const showFormulas = useShowFormulas();
   const showHeadings = useWorksheetHeadingsVisibility();
+  const worksheetViewMode = useWorksheetViewMode();
   const returnFocusToGrid = useGridFocusReturn();
   const toolbar = useSpreadsheetToolbarCommandRegistry();
   const gridContextMenu = getSpreadsheetSessionRuntimeBinding().session.gridContextMenu.getModel("cell");
@@ -241,6 +264,19 @@ export function useSpreadsheetCommandRegistry({
       tools: t("commandFinder.category.tools"),
       view: t("menu.view"),
     };
+    const viewModes: Array<{
+      id: string;
+      label: UiMessageKey;
+      mode: WorksheetViewMode;
+    }> = [
+      { id: "view-normal", label: "view.normal", mode: "normal" },
+      { id: "view-page-layout", label: "view.pageLayout", mode: "page-layout" },
+      {
+        id: "view-page-break-preview",
+        label: "view.pageBreakPreview",
+        mode: "page-break-preview",
+      },
+    ];
     const gridStructuralCommands = {
       deleteColumns: findGridContextMenuCommand(gridContextMenu, "deleteColumns"),
       deleteRows: findGridContextMenuCommand(gridContextMenu, "deleteRows"),
@@ -657,6 +693,21 @@ export function useSpreadsheetCommandRegistry({
         menuGroup: 1,
         run: () => runToolbarCommand(option.command),
       })),
+      ...viewModes.map((option) => ({
+        category: "view" as const,
+        categoryLabel: categoryLabels.view,
+        checked: worksheetViewMode === option.mode,
+        enabled: true,
+        id: option.id,
+        keywords: "worksheet page view print layout preview",
+        label: t(option.label),
+        menuGroup: 2,
+        radioGroup: "worksheet-view-mode",
+        run: () => {
+          setWorksheetViewMode(option.mode);
+          restoreWorksheetViewFocus(returnFocusToGrid);
+        },
+      })),
       {
         category: "view",
         categoryLabel: categoryLabels.view,
@@ -665,7 +716,7 @@ export function useSpreadsheetCommandRegistry({
         id: "view-formula-bar",
         keywords: "show hide formula bar",
         label: t("view.formulaBar"),
-        menuGroup: 2,
+        menuGroup: 3,
         run: () => {
           setShowFormulaBar(!showFormulaBar);
           returnFocusToGrid();
@@ -679,7 +730,7 @@ export function useSpreadsheetCommandRegistry({
         id: "view-formulas",
         keywords: "show hide formulas",
         label: t("view.formulas"),
-        menuGroup: 2,
+        menuGroup: 3,
         run: () => {
           setShowFormulas(!showFormulas);
           returnFocusToGrid();
@@ -693,7 +744,7 @@ export function useSpreadsheetCommandRegistry({
         id: "view-headings",
         keywords: "show hide worksheet headings row column headers",
         label: t("view.headings"),
-        menuGroup: 2,
+        menuGroup: 3,
         run: () => {
           setShowHeadings(!showHeadings);
           returnFocusToGrid();
@@ -708,7 +759,7 @@ export function useSpreadsheetCommandRegistry({
         id: getSpreadsheetSemanticCommandId(gridlines.command),
         keywords: "show hide worksheet grid lines",
         label: t("toolbar.gridlines"),
-        menuGroup: 2,
+        menuGroup: 3,
         run: () => runToolbarCommand(gridlines.command),
       },
       {
@@ -924,6 +975,7 @@ export function useSpreadsheetCommandRegistry({
     t,
     toolbar,
     toolbarActions,
+    worksheetViewMode,
     zoom,
   ]);
 

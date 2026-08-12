@@ -127,6 +127,9 @@ export type UiMessageKey =
   | "view.formulaBar"
   | "view.formulas"
   | "view.headings"
+  | "view.normal"
+  | "view.pageLayout"
+  | "view.pageBreakPreview"
   | "file.newWorkbook"
   | "file.openWorkbook"
   | "file.saveCopy"
@@ -1509,6 +1512,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "view.formulaBar": "Formula bar",
     "view.formulas": "Show formulas",
     "view.headings": "Headings",
+    "view.normal": "Normal",
+    "view.pageLayout": "Page Layout",
+    "view.pageBreakPreview": "Page Break Preview",
     "file.newWorkbook": "New workbook",
     "file.openWorkbook": "Open workbook",
     "file.saveCopy": "Save a Copy",
@@ -2888,6 +2894,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "view.formulaBar": "Barre de formule",
     "view.formulas": "Afficher les formules",
     "view.headings": "En-têtes",
+    "view.normal": "Normal",
+    "view.pageLayout": "Mise en page",
+    "view.pageBreakPreview": "Aperçu des sauts de page",
     "file.newWorkbook": "Nouveau classeur",
     "file.openWorkbook": "Ouvrir un classeur",
     "file.saveCopy": "Enregistrer une copie",

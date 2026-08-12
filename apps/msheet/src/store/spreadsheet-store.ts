@@ -33,12 +33,18 @@ import {
   subscribeShowFormulas,
 } from "../ui/show-formulas-model";
 import { reloadWorkbookIdentity } from "../workbook-identity";
+import {
+  getWorksheetViewMode,
+  resetWorksheetViewMode,
+  subscribeWorksheetViewMode,
+} from "../ui/worksheet-view-mode-model";
 
 let syncStoreState: ((partial: Partial<SpreadsheetStore>) => void) | null = null;
 let detachStoreDisplayLanguageListener = () => {};
 let detachStoreShowFormulaBarListener = () => {};
 let detachStoreShowHeadingsListener = () => {};
 let detachStoreShowFormulasListener = () => {};
+let detachStoreWorksheetViewModeListener = () => {};
 
 function composeStoreState(): SpreadsheetStoreSnapshot {
   return {
@@ -47,6 +53,7 @@ function composeStoreState(): SpreadsheetStoreSnapshot {
     showFormulaBar: getShowFormulaBar(),
     showFormulas: getShowFormulas(),
     showHeadings: getShowHeadings(),
+    worksheetViewMode: getWorksheetViewMode(),
   };
 }
 
@@ -67,6 +74,10 @@ function attachStoreDisplayLanguageListener(set: (partial: Partial<SpreadsheetSt
   detachStoreShowFormulasListener = subscribeShowFormulas((showFormulas) => {
     set({ showFormulas });
   });
+  detachStoreWorksheetViewModeListener();
+  detachStoreWorksheetViewModeListener = subscribeWorksheetViewMode((worksheetViewMode) => {
+    set({ worksheetViewMode });
+  });
 }
 
 function syncStoreFromRuntime(): void {
@@ -82,6 +93,7 @@ export function resetSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = 
   resetShowFormulaBar(options.showFormulaBar);
   resetShowHeadings(options.showHeadings);
   resetShowFormulas(options.showFormulas);
+  resetWorksheetViewMode(options.worksheetViewMode);
   resetSpreadsheetRuntime({
     persistence: options.persistence ?? null,
     rows: options.rows,
@@ -104,6 +116,7 @@ export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntim
   resetShowFormulaBar(options.showFormulaBar);
   resetShowHeadings(options.showHeadings);
   resetShowFormulas(options.showFormulas);
+  resetWorksheetViewMode(options.worksheetViewMode);
   await initializeSpreadsheetRuntime({
     persistence: options.persistence,
     rows: options.rows,

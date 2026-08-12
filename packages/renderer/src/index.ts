@@ -21,6 +21,7 @@ import type { GridContextMenuViewModel } from "./grid-context-menu-view-model";
 import type { GridRootHostModel } from "./grid-root-host";
 import type { GridSheetOverlayViewModel } from "./grid-sheet-overlay-view-model";
 import type { GridViewportCanvasModel } from "./grid-viewport-canvas";
+import type { GridPageViewMode } from "./page-layout-view-model";
 
 export {
   createSpreadsheetPrintPreviewViewModel,
@@ -39,6 +40,17 @@ export type {
   SpreadsheetPrintPreviewWarningKind,
   SpreadsheetPrintPreviewWarningViewModel,
 } from "./print-preview-view-model";
+
+export {
+  createGridPageLayoutViewModel,
+  NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL,
+  type CreateGridPageLayoutViewModelInput,
+  type GridPageBreakKind,
+  type GridPageBreakViewModel,
+  type GridPageLayoutPageViewModel,
+  type GridPageLayoutViewModel,
+  type GridPageViewMode,
+} from "./page-layout-view-model";
 
 export interface GridRuntimeRendererModel<
   TFilterTarget extends GridFilterHeaderTarget = GridFilterHeaderTarget,
@@ -174,6 +186,7 @@ interface GridRuntimeSessionBinding<
 
 interface GridRuntimeSessionFrameInput {
   paintCacheKey?: unknown;
+  pageViewMode?: GridPageViewMode;
   showFormulas?: boolean;
   showHeadings?: boolean;
   zoom?: number;
