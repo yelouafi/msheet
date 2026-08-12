@@ -126,6 +126,10 @@ import {
   type SpreadsheetDataValidationSessionApi,
   type SpreadsheetDataValidationFeedbackReadModel,
 } from "./data-validation-session";
+import {
+  FormulaSuggestionSessionFacet,
+  type SpreadsheetFormulaSuggestionSessionApi,
+} from "./formula-suggestion-session";
 
 export interface SessionState {
   activeSheetId: string;
@@ -171,6 +175,7 @@ interface SessionFacets {
   editor: SpreadsheetEditorSessionApi;
   filters: SpreadsheetFilterSessionApi;
   find: SpreadsheetFindSessionApi;
+  formulaSuggestions: SpreadsheetFormulaSuggestionSessionApi;
   goTo: SpreadsheetGoToSessionApi;
   grid: SpreadsheetGridReadSessionApi;
   gridContextMenu: SpreadsheetGridContextMenuSessionApi;
@@ -211,6 +216,7 @@ export class SpreadsheetSession {
   readonly editor: SpreadsheetEditorSessionApi;
   readonly filters: SpreadsheetFilterSessionApi;
   readonly find: SpreadsheetFindSessionApi;
+  readonly formulaSuggestions: SpreadsheetFormulaSuggestionSessionApi;
   readonly goTo: SpreadsheetGoToSessionApi;
   readonly grid: SpreadsheetGridReadSessionApi;
   readonly gridContextMenu: SpreadsheetGridContextMenuSessionApi;
@@ -284,6 +290,7 @@ export class SpreadsheetSession {
     this.editor = facets.editor;
     this.filters = facets.filters;
     this.find = facets.find;
+    this.formulaSuggestions = facets.formulaSuggestions;
     this.goTo = facets.goTo;
     this.grid = facets.grid;
     this.gridContextMenu = facets.gridContextMenu;
@@ -386,6 +393,12 @@ export class SpreadsheetSession {
           action,
           shouldRecord,
         ),
+    });
+    const formulaSuggestions = new FormulaSuggestionSessionFacet({
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      engine: this.engine,
+      getState: () => this.state,
+      startEditing: (initialValue) => editor.startEditing(initialValue),
     });
     const filters = new FilterSessionFacet({
       engine: this.engine,
@@ -617,6 +630,7 @@ export class SpreadsheetSession {
       editor,
       filters,
       find,
+      formulaSuggestions,
       goTo,
       grid,
       gridContextMenu,

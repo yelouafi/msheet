@@ -1,6 +1,6 @@
 # Everyday Spreadsheet Roadmap
 
-Updated: 2026-08-11
+Updated: 2026-08-13
 
 Status: In Progress
 
@@ -927,7 +927,16 @@ Make multi-sheet workbooks and large worksheets manageable.
 
 ## Milestone 5: Everyday Editing and Data Cleanup
 
-Status: Proposed
+Status: In Progress
+
+### Progress
+
+- [x] Slice 5A adds session-owned Sum, Average, Count, Min, and Max formula
+  suggestions with safe adjacent row/column inference. Suggested formulas open
+  as localized editor previews and share keyboard, toolbar, menu, and command
+  finder descriptors without writing the workbook before commit.
+- [ ] Fill Down, Fill Up, Fill Left, Fill Right, and Fill Series remain a
+  separate follow-up slice.
 
 Fill the remaining high-frequency editing gaps after the document model,
 printing, validation, and organization foundations exist.
@@ -941,6 +950,34 @@ printing, validation, and organization foundations exist.
 - Add numeric, date, weekday, month, and text-number series options.
 - Add a post-fill options affordance only after the underlying commands are
   stable.
+
+### Slice 5A: AutoSum and formula suggestions
+
+- Expose Sum, Average, Count, Min, and Max as serializable session commands and
+  a session read model consumed by the toolbar, Insert menu, command finder,
+  and keyboard intent layer.
+- For a single active target cell, inspect only immediately adjacent numeric
+  runs above and to the left. Stop at the first blank, text, boolean, or error;
+  use the longer run and prefer the column on ties. Never include the target
+  cell in its own suggestion.
+- Start the proposed formula through the existing editor session so the cell
+  editor and formula bar show one synchronized, editable preview. Do not write
+  provisional formulas into workbook or persistence state.
+- Keep the current selection and editing target stable while previewing. Escape
+  cancels without history; Enter or the formula-bar accept control commits one
+  ordinary cell edit with existing validation, undo, and redo semantics.
+- Localize the preview using workbook `locale` and `functionLanguage`, while
+  normalizing committed and persisted formula input back to canonical function
+  names.
+- Use `Alt+=` for the primary Sum suggestion. Keep all five functions available
+  from a toolbar split button, the Insert menu, and the command finder through
+  the same descriptors.
+- Cover inference boundaries, editable and cancelable previews, localization,
+  interaction focus, DOM entry points, persistence round trips, undo/redo, and
+  a real-browser Bun.WebView flow.
+
+Fill commands and Fill Series intentionally follow as a separate slice after
+the formula-suggestion command and preview semantics are stable.
 
 ### Cell structure and clipboard
 

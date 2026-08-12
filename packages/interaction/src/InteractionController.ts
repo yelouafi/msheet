@@ -1,6 +1,7 @@
 import type { CellCoord } from "@msheet/core/types";
 import type {
   Direction,
+  SpreadsheetFormulaSuggestionFunction,
   SpreadsheetPivotTableGridFilterMenuTarget,
   SpreadsheetSession,
 } from "@msheet/session";
@@ -177,6 +178,10 @@ export class SpreadsheetInteractionController {
     const state = this.session.getState();
     if (state.editingCell) return false;
 
+    if (alt && !meta && !ctrl && key === "=") {
+      return this.startFormulaSuggestion("sum");
+    }
+
     if ((meta || ctrl) && key === "z") {
       this.session.toolbar.executeHistoryClipboardCommand({
         kind: shift ? "redo" : "undo",
@@ -244,6 +249,18 @@ export class SpreadsheetInteractionController {
         }
         return false;
     }
+  }
+
+  /** Starts an editable, session-owned formula suggestion from any app entry point. */
+  startFormulaSuggestion(functionKind: SpreadsheetFormulaSuggestionFunction): boolean {
+    const handled = this.session.formulaSuggestions.execute({
+      kind: "startFormulaSuggestion",
+      function: functionKind,
+    });
+    if (handled) {
+      this.set({ keyboardTarget: "editor", pointerMode: "idle" });
+    }
+    return handled;
   }
 
   /**

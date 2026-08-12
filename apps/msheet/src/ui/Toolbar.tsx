@@ -13,6 +13,7 @@ import {
   type SpreadsheetCommandRegistry,
 } from "./use-spreadsheet-command-registry";
 import { useToolbarFormattingModel } from "./use-toolbar-formatting-model";
+import { FormulaSuggestionPicker } from "./toolbar-formula-suggestion-picker";
 
 interface ToolbarProps {
   conditionalFormatPanelOpen: boolean;
@@ -94,6 +95,7 @@ export function Toolbar({
           </div>
         ) : null}
         <div className="flex items-center" role="group" aria-label={t("toolbar.group.dataInsert")}>
+          <FormulaSuggestionPicker commands={commands} />
           {compact ? (
             <ToolbarCompactActionsSection
               model={actions}

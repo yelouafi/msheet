@@ -1268,7 +1268,7 @@ describe("SpreadsheetSession package", () => {
     expect(JSON.parse(JSON.stringify(gridlines.command))).toEqual(gridlines.command);
     expect(session.toolbar.dispatchGridlinesCommand(gridlines.command)).toBe(true);
     expect(engine.getState().sheets[sheetId]?.showGridlines).toBe(false);
-    expect(engine.getWorksheetPrintSettings(sheetId).printGridlines).toBe(true);
+    expect(engine.getWorksheetPrintSettings(sheetId)!.printGridlines).toBe(true);
 
     gridlines = session.toolbar.getActionsModel().gridlines;
     expect(gridlines).toEqual({

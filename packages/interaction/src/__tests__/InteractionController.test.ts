@@ -79,6 +79,31 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     });
   });
 
+  it("starts an editable AutoSum preview from Alt+= and keeps it out of the workbook until commit", () => {
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 1, 0, "20");
+    session.selection.setActiveCell({ row: 2, col: 0 });
+    const selection = session.getState().selection;
+
+    expect(controller.handleGridKey({ key: "=", alt: true })).toBe(true);
+    expect(session.getState()).toMatchObject({
+      editingCell: { row: 2, col: 0 },
+      editValue: "=SUM(A1:A2)",
+      selection,
+    });
+    expect(engine.getCellData(sheetId, 2, 0)).toBeUndefined();
+    expect(controller.getState()).toEqual({
+      keyboardTarget: "editor",
+      pointerMode: "idle",
+    });
+
+    session.editor.setEditValue("=COUNT(A1:A2)");
+    expect(controller.handleEditorKey({ key: "Enter" }, "formulaBar")).toBe(true);
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("=COUNT(A1:A2)");
+    expect(controller.getState().keyboardTarget).toBe("grid");
+  });
+
   it("routes formatting shortcuts through the session while in grid mode", () => {
     const sheetId = session.getState().activeSheetId;
     engine.setCellInput(sheetId, 0, 0, "text");

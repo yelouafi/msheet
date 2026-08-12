@@ -691,6 +691,152 @@ test("keeps the shift-arrow selection focus in view", async () => {
   }
 }, 20_000);
 
+test("previews, edits, commits, persists, and localizes AutoSum suggestions", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1280,
+    height: 760,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setCellInputFromStore(view, 0, 0, "10");
+    await setCellInputFromStore(view, 1, 0, "20");
+    await view.evaluate(`(async () => {
+      const commands = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      commands.setActiveCell({ row: 2, col: 0 });
+    })()`);
+
+    await view.click('[data-command-id="formula-suggestion-sum"]');
+    await waitForFormulaBarValue(view, "=SUM(A1:A2)");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Cell editor",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const { session } = binding.getSpreadsheetSessionRuntimeBinding();
+        const sheetId = session.getState().activeSheetId;
+        return String(binding.getSpreadsheetSessionRuntimeBinding().session
+          && !session.formulaSuggestions.getSuggestion('sum').enabled
+          && !((await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime()
+            .engine.createPersistedState().sheets[sheetId]?.cells?.['2,0']));
+      })()`,
+      "true",
+    );
+
+    await view.click('textarea[aria-label="Formula bar"]');
+    await view.evaluate(`(() => {
+      const input = document.querySelector('textarea[aria-label="Formula bar"]');
+      if (!(input instanceof HTMLTextAreaElement)) throw new Error('Missing formula bar');
+      const value = '=AVERAGE(A1:A2)';
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+      descriptor?.set?.call(input, value);
+      input.setSelectionRange(value.length, value.length);
+      input.dispatchEvent(new InputEvent('input', {
+        bubbles: true,
+        cancelable: true,
+        inputType: 'insertText',
+        data: value,
+      }));
+    })()`);
+    await waitForFormulaBarValue(view, "=AVERAGE(A1:A2)");
+    await pressKey(view, "Enter");
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+        const sheetId = runtime.session.getState().activeSheetId;
+        const cell = runtime.engine.getCellData(sheetId, 2, 0);
+        return JSON.stringify({
+          input: cell?.input ?? '',
+          value: cell?.value?.value ?? cell?.value ?? null,
+        });
+      })()`,
+      '{"input":"=AVERAGE(A1:A2)","value":15}',
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+        const data = JSON.parse(raw);
+        const sheetId = data.sheetOrder?.[0];
+        return data.sheets?.[sheetId]?.cells?.['2,0']?.input ?? '';
+      })()`,
+      "=AVERAGE(A1:A2)",
+    );
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) throw new Error('Missing grid root');
+      grid.focus();
+      grid.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'z', ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+        const sheetId = runtime.session.getState().activeSheetId;
+        return String(!runtime.engine.getCellData(sheetId, 2, 0));
+      })()`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) throw new Error('Missing grid root');
+      grid.focus();
+      grid.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'z', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+        const sheetId = runtime.session.getState().activeSheetId;
+        return runtime.engine.getCellData(sheetId, 2, 0)?.input ?? '';
+      })()`,
+      "=AVERAGE(A1:A2)",
+    );
+
+    await view.evaluate(`(async () => {
+      const commands = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      commands.setSettings({ locale: 'fr-FR', functionLanguage: 'fr' });
+      commands.setActiveCell({ row: 3, col: 0 });
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) throw new Error('Missing grid root');
+      grid.focus();
+      grid.dispatchEvent(new KeyboardEvent('keydown', {
+        key: '=', altKey: true, bubbles: true, cancelable: true,
+      }));
+    })()`);
+    await waitForFormulaBarValue(view, "=SOMME(A1:A3)");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('aria-label') ?? ''`,
+      "Cell editor",
+    );
+    await pressKey(view, "Escape");
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-autosum-suggestion-failure");
+    throw new Error(
+      `AutoSum suggestion WebView test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 20_000);
+
 test("publishes held-arrow navigation throughout the key-repeat run", async () => {
   await ensureWebviewTmpDir();
 

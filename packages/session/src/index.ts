@@ -125,6 +125,15 @@ export type {
   FormulaReferenceEditState,
   FormulaSignatureHelpResult,
 } from "@msheet/formula-language";
+export {
+  inferFormulaSuggestionRange,
+  type SpreadsheetFormulaSuggestionCommand,
+  type SpreadsheetFormulaSuggestionDirection,
+  type SpreadsheetFormulaSuggestionFunction,
+  type SpreadsheetFormulaSuggestionReadModel,
+  type SpreadsheetFormulaSuggestionsReadModel,
+  type SpreadsheetFormulaSuggestionSessionApi,
+} from "./formula-suggestion-session";
 export type { MergeSelectionMode } from "@msheet/core/merges";
 export type {
   SpreadsheetClipboardCommand,

@@ -693,6 +693,12 @@ export type UiMessageKey =
   | "toolbar.find"
   | "toolbar.insertChart"
   | "toolbar.insertPivotTable"
+  | "formulaSuggestions.autoSum"
+  | "formulaSuggestions.average"
+  | "formulaSuggestions.count"
+  | "formulaSuggestions.min"
+  | "formulaSuggestions.max"
+  | "formulaSuggestions.options"
   | "toolbar.moreTools"
   | "toolbar.main"
   | "toolbar.group.historyClipboard"
@@ -2081,6 +2087,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.find": "Find",
     "toolbar.insertChart": "Insert chart",
     "toolbar.insertPivotTable": "Insert PivotTable",
+    "formulaSuggestions.autoSum": "AutoSum",
+    "formulaSuggestions.average": "Average",
+    "formulaSuggestions.count": "Count",
+    "formulaSuggestions.min": "Min",
+    "formulaSuggestions.max": "Max",
+    "formulaSuggestions.options": "AutoSum options",
     "toolbar.moreTools": "More tools",
     "toolbar.main": "Spreadsheet toolbar",
     "toolbar.group.historyClipboard": "History and clipboard",
@@ -3466,6 +3478,12 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.find": "Rechercher",
     "toolbar.insertChart": "Insérer un graphique",
     "toolbar.insertPivotTable": "Insérer un tableau croisé dynamique",
+    "formulaSuggestions.autoSum": "Somme automatique",
+    "formulaSuggestions.average": "Moyenne",
+    "formulaSuggestions.count": "Nombre",
+    "formulaSuggestions.min": "Min",
+    "formulaSuggestions.max": "Max",
+    "formulaSuggestions.options": "Options de somme automatique",
     "toolbar.moreTools": "Plus d’outils",
     "toolbar.main": "Barre d’outils de la feuille de calcul",
     "toolbar.group.historyClipboard": "Historique et presse-papiers",

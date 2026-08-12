@@ -17,6 +17,8 @@ import type {
   SpreadsheetPrintHeaderFooterReadModel,
   SpreadsheetPrintPageBreakReadModel,
   SpreadsheetPrintRepeatTitlesReadModel,
+  SpreadsheetFormulaSuggestionCommand,
+  SpreadsheetFormulaSuggestionsReadModel,
   SpreadsheetToolbarCommand,
 } from "./spreadsheet-ui-session";
 import type {
@@ -143,6 +145,10 @@ function getSpreadsheetHeaderFooterReadModel(): SpreadsheetPrintHeaderFooterRead
   return getSpreadsheetSessionRuntimeBinding().session.printing.getHeaderFooterReadModel();
 }
 
+function getSpreadsheetFormulaSuggestionsReadModel(): SpreadsheetFormulaSuggestionsReadModel {
+  return getSpreadsheetSessionRuntimeBinding().session.formulaSuggestions.getReadModel();
+}
+
 export function restoreWorksheetViewFocus(returnFocusToGrid: () => void): void {
   const { interaction, session } = getSpreadsheetSessionRuntimeBinding();
   const state = session.getState();
@@ -223,6 +229,10 @@ export function useSpreadsheetCommandRegistry({
   const headerFooter = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getSpreadsheetHeaderFooterReadModel,
+  );
+  const formulaSuggestions = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getSpreadsheetFormulaSuggestionsReadModel,
   );
   const historyClipboard = toolbar.historyClipboard;
   const formatting = toolbar.formatting;
@@ -309,6 +319,21 @@ export function useSpreadsheetCommandRegistry({
         returnFocusToGrid();
       }
     };
+    const runFormulaSuggestionCommand = (descriptor: SpreadsheetFormulaSuggestionCommand) => {
+      getSpreadsheetSessionRuntimeBinding().interaction.startFormulaSuggestion(
+        descriptor.function,
+      );
+    };
+    const formulaSuggestionLabelKeys = {
+      sum: "formulaSuggestions.autoSum",
+      average: "formulaSuggestions.average",
+      count: "formulaSuggestions.count",
+      min: "formulaSuggestions.min",
+      max: "formulaSuggestions.max",
+    } as const satisfies Record<
+      SpreadsheetFormulaSuggestionCommand["function"],
+      UiMessageKey
+    >;
     const styleCommand = (
       id: "bold" | "italic" | "strikethrough" | "underline",
       label: string,
@@ -819,6 +844,21 @@ export function useSpreadsheetCommandRegistry({
         run: onCreateTable,
         shortcut: "Ctrl+T",
       },
+      ...formulaSuggestions.options.map((option) => ({
+        category: "insert" as const,
+        categoryLabel: categoryLabels.insert,
+        descriptor: option.command,
+        enabled: option.enabled,
+        globalShortcuts: option.function === "sum"
+          ? [{ alt: true, key: "=" }]
+          : undefined,
+        id: getSpreadsheetSemanticCommandId(option.command),
+        keywords: `formula function ${option.function} total calculation`,
+        label: t(formulaSuggestionLabelKeys[option.function]),
+        menuGroup: 0,
+        run: () => runFormulaSuggestionCommand(option.command),
+        shortcut: option.function === "sum" ? "Alt+=" : undefined,
+      })),
       {
         category: "insert",
         categoryLabel: categoryLabels.insert,
@@ -995,6 +1035,7 @@ export function useSpreadsheetCommandRegistry({
     conditionalFormatPanelOpen,
     delimitedText,
     formatting,
+    formulaSuggestions,
     gridContextMenu,
     headerFooter,
     historyClipboard,

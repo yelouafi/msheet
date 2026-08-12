@@ -1488,6 +1488,76 @@ describe("Spreadsheet DOM interactions", () => {
     ).toBe("insert-rows-above");
   });
 
+  it("shares editable formula suggestions across menu and toolbar entry points", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+
+    act(() => {
+      setCellInput(0, 0, "10");
+      setCellInput(1, 0, "20");
+      setActiveCell({ row: 2, col: 0 });
+    });
+    const sheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
+
+    await user.click(within(container).getByRole("menuitem", { name: "Insert" }));
+    const insertMenu = within(container).getByRole("menu", { name: "Insert" });
+    const countCommand = within(insertMenu).getByRole("menuitem", { name: "Count" });
+    expect(countCommand.getAttribute("data-command-id")).toBe("formula-suggestion-count");
+    expect(within(insertMenu).getByRole("menuitem", { name: /AutoSum/ }).textContent)
+      .toContain("Alt+=");
+    await user.click(countCommand);
+
+    let editor = await within(grid).findByRole("textbox", { name: "Cell editor" }) as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(editor.value).toBe("=COUNT(A1:A2)");
+      expect(getFormulaBarInput(container).value).toBe("=COUNT(A1:A2)");
+      expect(document.activeElement).toBe(editor);
+    });
+    expect(getCellData(sheetId, 2, 0)).toBeUndefined();
+    fireEvent.keyDown(editor, { key: "Escape" });
+    await waitFor(() => expect(within(grid).queryByRole("textbox", { name: "Cell editor" })).toBeNull());
+    expect(getSpreadsheetRuntime().session.getState().selection.activeCell)
+      .toEqual({ row: 2, col: 0 });
+
+    const autoSum = within(container).getByRole("button", { name: "AutoSum (Alt+=)" });
+    expect(autoSum.getAttribute("data-command-id")).toBe("formula-suggestion-sum");
+    await user.click(within(container).getByRole("button", { name: "AutoSum options" }));
+    const suggestionMenu = within(container).getByTestId("toolbar-formula-suggestion-menu");
+    await user.click(within(suggestionMenu).getByRole("menuitem", { name: "Average" }));
+
+    editor = await within(grid).findByRole("textbox", { name: "Cell editor" }) as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(editor.value).toBe("=AVERAGE(A1:A2)");
+      expect(document.activeElement).toBe(editor);
+    });
+
+    const formulaBar = getFormulaBarInput(container);
+    await user.click(formulaBar);
+    fireEvent.change(formulaBar, {
+      target: {
+        value: "=MAX(A1:A2)",
+        selectionStart: 11,
+        selectionEnd: 11,
+      },
+    });
+    await waitFor(() => expect(editor.value).toBe("=MAX(A1:A2)"));
+    fireEvent.keyDown(formulaBar, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(within(grid).queryByRole("textbox", { name: "Cell editor" })).toBeNull();
+      expect(getCellData(sheetId, 2, 0)).toMatchObject({
+        input: "=MAX(A1:A2)",
+        value: { kind: "number", value: 20 },
+      });
+    });
+
+    act(() => undo());
+    expect(getCellData(sheetId, 2, 0)).toBeUndefined();
+    act(() => redo());
+    expect(getCellData(sheetId, 2, 0)?.input).toBe("=MAX(A1:A2)");
+  });
+
   it("opens and applies a literal-list data validation rule from the Data menu", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
