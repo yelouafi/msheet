@@ -5,6 +5,7 @@ import type {
 import {
   getCellLayoutRect,
   type GridLayoutMetrics,
+  type LayoutRect,
   type LayoutOverscan,
 } from "@msheet/grid-layout";
 import {
@@ -191,6 +192,7 @@ import type { GridFilterHeaderTarget } from "./filter-header-overlay-view-model"
 import type { CanvasCellSourceReadModel } from "./sheet-canvas-cell-model";
 import type {
   FreezePaneMetrics,
+  GridRenderTransaction,
   GridRenderTransactionOptions,
   RenderSurfaceChrome,
   SheetPoint,
@@ -204,6 +206,7 @@ import {
 } from "./split-pane-view-model";
 
 const DEFAULT_SCROLLBAR_OVERLAY_VISIBLE_MS = 900;
+const DEFAULT_GRID_RUNTIME_SHEET_ID = "__grid_runtime_default_sheet__";
 const EMPTY_SELECTION: SelectionState = {
   activeCell: {
     col: 0,
@@ -471,6 +474,7 @@ type GridRuntimeBoundSession = GridRuntimeSessionBinding<
 >;
 
 export interface GridRuntimeWindowStateInput {
+  activeSheetId?: string;
   chrome: RenderSurfaceChrome;
   cols: number;
   freeze?: Pick<
@@ -482,6 +486,7 @@ export interface GridRuntimeWindowStateInput {
   overscan?: LayoutOverscan;
   rows: number;
   splitPane?: GridRenderTransactionOptions["splitPane"];
+  splitPaneSheetId?: string;
 }
 
 export interface GridRuntimeSessionBinding<
@@ -511,6 +516,7 @@ export interface GridRuntimeSessionFrameInput {
   pageViewMode?: GridPageViewMode;
   rows?: number;
   splitPane?: Partial<GridSplitPanePreference> | null;
+  splitPaneSheetId?: string;
   zoom?: number;
 }
 
@@ -520,12 +526,19 @@ export interface GridRuntimeWindowState {
 }
 
 interface GridRuntimeWindowControllerKey {
+  activeSheetId: string;
   chrome: RenderSurfaceChrome;
   freeze?: Pick<
     FreezePaneMetrics,
     "frozenColumns" | "frozenRows" | "height" | "width"
   >;
   layout: GridLayoutMetrics;
+}
+
+interface GridRuntimeSplitPaneSheetState {
+  model: NonNullable<GridRenderTransactionOptions["splitPane"]>;
+  preferenceKey: string;
+  scrolls: GridSplitPaneScrollPositions;
 }
 
 interface GridRuntimeSessionScrollTargetIntoViewSnapshot {
@@ -984,15 +997,9 @@ export function createGridRuntime<
     | GridRuntimeWindowControllerKey
     | null = null;
   let runtimeWindowControllerRevision = 0;
-  const runtimeSplitPaneScrolls: GridSplitPaneScrollPositions = {};
-  const runtimeSplitPaneState: NonNullable<
-    GridRenderTransactionOptions["splitPane"]
-  > = {
-    activePaneId: "single",
-    preference: null,
-    scrolls: runtimeSplitPaneScrolls,
-  };
-  let runtimeSplitPanePreferenceKey = "none";
+  const runtimeSplitPaneStates = new Map<string, GridRuntimeSplitPaneSheetState>();
+  let runtimeSplitPaneSheetId: string | null = null;
+  let runtimeSplitPaneSheetState = createRuntimeSplitPaneSheetState();
   const refreshViewportSize = (): boolean => {
     const windowController = runtimeWindowController;
     if (!windowController) return false;
@@ -1776,6 +1783,25 @@ export function createGridRuntime<
       return false;
     }
 
+    const nextScrollTargetIntoView = {
+      activeSheetId: sessionState.activeSheetId,
+      col: scrollTargetCell.col,
+      layout,
+      row: scrollTargetCell.row,
+    };
+    if (isGridRuntimeTargetVisibleInAnyPane(
+      targetRect,
+      rendererModel.frameModel.renderTransaction,
+    )) {
+      if (shouldFollowSelectionFocus) {
+        lastSessionSelectionFocusIntoView = nextScrollTargetIntoView;
+      } else {
+        lastSessionActiveCellIntoView = nextScrollTargetIntoView;
+      }
+      scrollSelectionFocusIntoViewOnNextRefresh = false;
+      return false;
+    }
+
     const sync = () =>
       syncActiveCellIntoView({
         activeCell: scrollTargetCell,
@@ -1785,12 +1811,6 @@ export function createGridRuntime<
     const applied = notifyViewportChange
       ? sync()
       : runWithRuntimeViewportChangeListenerSuppressed(sync);
-    const nextScrollTargetIntoView = {
-      activeSheetId: sessionState.activeSheetId,
-      col: scrollTargetCell.col,
-      layout,
-      row: scrollTargetCell.row,
-    };
     if (shouldFollowSelectionFocus) {
       lastSessionSelectionFocusIntoView = nextScrollTargetIntoView;
     } else {
@@ -1814,11 +1834,19 @@ export function createGridRuntime<
   ): GridRuntimeWindowState => {
     assertNotDisposed(status);
 
-    syncRuntimeSplitPanePreference(input.splitPane?.preference ?? null);
+    const activeSheetId = input.activeSheetId ?? DEFAULT_GRID_RUNTIME_SHEET_ID;
+    const splitPanePreference = input.splitPaneSheetId === undefined
+      || input.splitPaneSheetId === activeSheetId
+      ? input.splitPane?.preference ?? null
+      : undefined;
+    syncRuntimeSplitPaneSheetState(
+      activeSheetId,
+      splitPanePreference,
+    );
     syncRuntimeActiveSplitPaneScrollFromViewport();
     const resolvedInput: GridRuntimeWindowStateInput = {
       ...input,
-      splitPane: runtimeSplitPaneState,
+      splitPane: runtimeSplitPaneSheetState.model,
     };
 
     runtimeViewportController.setViewportChangeListener(
@@ -2316,6 +2344,7 @@ export function createGridRuntime<
         runtimeSessionLayoutCache = layoutResult.cache;
         const syncedScrollTargetBeforeModel = Boolean(
           rendererModel
+          && runtimeSplitPaneSheetId === binding.session.getState().activeSheetId
           && rendererModel.frameModel.layout === layoutResult.layout
           && syncRuntimeSessionScrollTargetIntoView({
             notifyViewportChange: false,
@@ -3090,6 +3119,7 @@ export function createGridRuntime<
     }
 
     runtimeWindowControllerKey = {
+      activeSheetId: input.activeSheetId ?? DEFAULT_GRID_RUNTIME_SHEET_ID,
       chrome: input.chrome,
       freeze: input.freeze,
       layout: input.layout,
@@ -3099,12 +3129,46 @@ export function createGridRuntime<
       freeze: input.freeze,
       getViewportState: getRuntimeViewportState,
       layout: input.layout,
-      splitPane: runtimeSplitPaneState,
+      splitPane: runtimeSplitPaneSheetState.model,
       updateViewportState: updateRuntimeViewportState,
     });
     runtimeWindowControllerRevision += 1;
 
     return runtimeWindowController;
+  }
+
+  function syncRuntimeSplitPaneSheetState(
+    sheetId: string,
+    preference: Partial<GridSplitPanePreference> | null | undefined,
+  ): void {
+    if (runtimeSplitPaneSheetId === sheetId) {
+      if (preference !== undefined) {
+        syncRuntimeSplitPanePreference(preference);
+      }
+      return;
+    }
+
+    if (runtimeSplitPaneSheetId !== null) {
+      syncRuntimeActiveSplitPaneScrollFromViewport();
+    }
+    const existingState = runtimeSplitPaneStates.get(sheetId);
+    if (!existingState && runtimeSplitPaneSheetId !== null) {
+      runWithRuntimeViewportChangeListenerSuppressed(() => {
+        updateRuntimeViewportState((current) => ({
+          ...current,
+          scrollLeft: 0,
+          scrollTop: 0,
+        }));
+      });
+    }
+    runtimeSplitPaneSheetId = sheetId;
+    runtimeSplitPaneSheetState = existingState
+      ?? createRuntimeSplitPaneSheetState();
+    runtimeSplitPaneStates.set(sheetId, runtimeSplitPaneSheetState);
+    if (preference !== undefined) {
+      syncRuntimeSplitPanePreference(preference);
+    }
+    restoreRuntimeActiveSplitPaneScrollToViewport();
   }
 
   function syncRuntimeSplitPanePreference(
@@ -3115,13 +3179,14 @@ export function createGridRuntime<
       verticalRatio: normalizeRuntimeSplitRatio(preference?.verticalRatio),
     };
     const key = `${normalized.horizontalRatio !== null}:${normalized.verticalRatio !== null}`;
-    runtimeSplitPaneState.preference = normalized;
-    if (key === runtimeSplitPanePreferenceKey) return;
+    const { model, scrolls } = runtimeSplitPaneSheetState;
+    model.preference = normalized;
+    if (key === runtimeSplitPaneSheetState.preferenceKey) return;
 
-    runtimeSplitPanePreferenceKey = key;
+    runtimeSplitPaneSheetState.preferenceKey = key;
     const current = getRuntimeViewportState();
-    for (const paneId of Object.keys(runtimeSplitPaneScrolls) as GridSplitPaneId[]) {
-      delete runtimeSplitPaneScrolls[paneId];
+    for (const paneId of Object.keys(scrolls) as GridSplitPaneId[]) {
+      delete scrolls[paneId];
     }
 
     const hasHorizontal = normalized.horizontalRatio !== null;
@@ -3141,7 +3206,7 @@ export function createGridRuntime<
     const bottomOffset = surfaceHeight * (normalized.horizontalRatio ?? 0);
 
     for (const paneId of paneIds) {
-      runtimeSplitPaneScrolls[paneId] = {
+      scrolls[paneId] = {
         scrollLeft: current.scrollLeft + (paneId.includes("right") || paneId === "right"
           ? rightOffset
           : 0),
@@ -3150,11 +3215,12 @@ export function createGridRuntime<
           : 0),
       };
     }
-    runtimeSplitPaneState.activePaneId = paneIds[0] ?? "single";
+    model.activePaneId = paneIds[0] ?? "single";
   }
 
   function syncRuntimeActiveSplitPaneScrollFromViewport(): void {
-    const activePaneId = runtimeSplitPaneState.activePaneId ?? "single";
+    const { model, scrolls } = runtimeSplitPaneSheetState;
+    const activePaneId = model.activePaneId ?? "single";
     const viewport = getRuntimeViewportState();
     const splitPane = rendererModel?.frameModel.renderTransaction.splitPane;
     const peers = splitPane?.enabled
@@ -3162,25 +3228,39 @@ export function createGridRuntime<
       : { horizontal: [activePaneId], vertical: [activePaneId] };
 
     for (const paneId of peers.horizontal) {
-      const current = runtimeSplitPaneScrolls[paneId] ?? {
+      const current = scrolls[paneId] ?? {
         scrollLeft: 0,
         scrollTop: 0,
       };
-      runtimeSplitPaneScrolls[paneId] = {
+      scrolls[paneId] = {
         ...current,
         scrollLeft: viewport.scrollLeft,
       };
     }
     for (const paneId of peers.vertical) {
-      const current = runtimeSplitPaneScrolls[paneId] ?? {
+      const current = scrolls[paneId] ?? {
         scrollLeft: 0,
         scrollTop: 0,
       };
-      runtimeSplitPaneScrolls[paneId] = {
+      scrolls[paneId] = {
         ...current,
         scrollTop: viewport.scrollTop,
       };
     }
+  }
+
+  function restoreRuntimeActiveSplitPaneScrollToViewport(): void {
+    const { model, scrolls } = runtimeSplitPaneSheetState;
+    const activePaneId = model.activePaneId ?? "single";
+    const scroll = scrolls[activePaneId];
+    if (!scroll) return;
+    runWithRuntimeViewportChangeListenerSuppressed(() => {
+      updateRuntimeViewportState((current) => ({
+        ...current,
+        scrollLeft: scroll.scrollLeft,
+        scrollTop: scroll.scrollTop,
+      }));
+    });
   }
 
   function activateRuntimeSplitPaneAtClientPoint(
@@ -3193,11 +3273,12 @@ export function createGridRuntime<
     if (!host) return false;
     const point = getGridClientPoint(host as GridClientPointHost, clientX, clientY);
     const pane = getGridSplitPaneAtPoint(splitPane, point);
-    if (!pane || pane.id === runtimeSplitPaneState.activePaneId) return false;
+    const { model, scrolls } = runtimeSplitPaneSheetState;
+    if (!pane || pane.id === model.activePaneId) return false;
 
     syncRuntimeActiveSplitPaneScrollFromViewport();
-    runtimeSplitPaneState.activePaneId = pane.id;
-    const scroll = runtimeSplitPaneScrolls[pane.id] ?? pane.scroll;
+    model.activePaneId = pane.id;
+    const scroll = scrolls[pane.id] ?? pane.scroll;
     runWithRuntimeViewportChangeListenerSuppressed(() => {
       updateRuntimeViewportState((current) => ({
         ...current,
@@ -3696,7 +3777,8 @@ function isSameRuntimeWindowControllerKey(
   key: GridRuntimeWindowControllerKey,
   input: GridRuntimeWindowStateInput,
 ): boolean {
-  return key.chrome === input.chrome
+  return key.activeSheetId === (input.activeSheetId ?? DEFAULT_GRID_RUNTIME_SHEET_ID)
+    && key.chrome === input.chrome
     && key.layout === input.layout
     && isSameRuntimeWindowFreeze(key.freeze, input.freeze);
 }
@@ -3718,6 +3800,32 @@ function isSameRuntimeWindowFreeze(
     && (a?.frozenRows ?? 0) === (b?.frozenRows ?? 0)
     && (a?.height ?? 0) === (b?.height ?? 0)
     && (a?.width ?? 0) === (b?.width ?? 0);
+}
+
+function createRuntimeSplitPaneSheetState(): GridRuntimeSplitPaneSheetState {
+  const scrolls: GridSplitPaneScrollPositions = {};
+  return {
+    model: {
+      activePaneId: "single",
+      preference: null,
+      scrolls,
+    },
+    preferenceKey: "none",
+    scrolls,
+  };
+}
+
+function isGridRuntimeTargetVisibleInAnyPane(
+  target: LayoutRect,
+  transaction: GridRenderTransaction,
+): boolean {
+  return transaction.cellPanes.some((pane) => {
+    const viewport = pane.sheetViewport;
+    return target.left < viewport.left + viewport.width
+      && target.left + target.width > viewport.left
+      && target.top < viewport.top + viewport.height
+      && target.top + target.height > viewport.top;
+  });
 }
 
 function normalizeRuntimeSplitRatio(value: number | null | undefined): number | null {

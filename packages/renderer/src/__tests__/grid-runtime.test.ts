@@ -246,6 +246,98 @@ describe("grid runtime", () => {
     unsubscribe();
   });
 
+  it("restores split-pane active lane and scroll positions per worksheet", () => {
+    const runtime = createGridRuntime<
+      TestRootElement,
+      TestCanvasSurface,
+      { kind: "overlay" }
+    >({
+      getViewportFallbackSize: () => ({
+        height: 300,
+        width: 500,
+      }),
+    });
+    const rootElement = createTestRootElement({
+      height: 300,
+      width: 500,
+    });
+    const layout = buildGridLayoutMetrics({
+      cols: 30,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+      rows: 100,
+    });
+    let activeSheetId = "sheet-1";
+    const session = createTestRendererSession({
+      getActiveSheetId: () => activeSheetId,
+      gridSize: { cols: 30, rows: 100 },
+      sheets: {
+        "sheet-1": createTestSheet("sheet-1", "Sheet1"),
+        "sheet-2": createTestSheet("sheet-2", "Sheet2"),
+      },
+    });
+
+    runtime.mount({
+      canvasElement: createTestCanvasSurface(),
+      rootElement,
+    });
+    bindTestRendererSession(runtime, session);
+    const sheetOneFrameInput = {
+      chrome,
+      cols: 30,
+      layout,
+      rows: 100,
+      splitPane: {
+        horizontalRatio: null,
+        verticalRatio: 0.5,
+      },
+      splitPaneSheetId: "sheet-1",
+    };
+    runtime.updateSessionFrame(sheetOneFrameInput);
+
+    rootElement.dispatch("wheel", {
+      clientX: 420,
+      clientY: 100,
+      deltaMode: 0,
+      deltaX: 1_000,
+      deltaY: 0,
+      preventDefault: vi.fn(),
+      shiftKey: false,
+    });
+    const sheetOneModel = runtime.getRendererModel()!.gridWindow.renderTransaction.splitPane!;
+    const sheetOneRightScroll = sheetOneModel.panes.find((pane) => pane.id === "right")!
+      .scroll.scrollLeft;
+    expect(sheetOneModel.activePaneId).toBe("right");
+    expect(sheetOneRightScroll).toBeGreaterThan(900);
+
+    activeSheetId = "sheet-2";
+    runtime.updateSessionFrame(sheetOneFrameInput);
+    const sheetTwoFrameInput = {
+      ...sheetOneFrameInput,
+      splitPane: {
+        horizontalRatio: null,
+        verticalRatio: null,
+      },
+      splitPaneSheetId: "sheet-2",
+    };
+    const sheetTwoModel = runtime.updateSessionFrame(sheetTwoFrameInput)
+      .gridWindow.renderTransaction.splitPane!;
+    expect(sheetTwoModel.enabled).toBe(false);
+
+    activeSheetId = "sheet-1";
+    runtime.updateSessionFrame(sheetTwoFrameInput);
+    const restored = runtime.updateSessionFrame(sheetOneFrameInput)
+      .gridWindow.renderTransaction.splitPane!;
+    expect(restored.activePaneId).toBe("right");
+    expect({
+      paneScroll: restored.panes.find((pane) => pane.id === "right")?.scroll.scrollLeft,
+      viewportScroll: runtime.getRendererModel()?.gridWindow.renderTransaction.viewport.scrollLeft,
+    }).toEqual({
+      paneScroll: sheetOneRightScroll,
+      viewportScroll: sheetOneRightScroll,
+    });
+  });
+
   it("refreshes session-derived renderer models from session invalidation", async () => {
     const runtime = createGridRuntime<
       TestRootElement,
@@ -3411,6 +3503,7 @@ function createTestRendererSession({
   extendRowHeaderSelection = () => true,
   getAutofillPlan = () => null,
   getFocusCell = () => selectionState.activeCell,
+  getActiveSheetId = () => "sheet-1",
   getClipboardMimeType = () => "application/x-msheet-test",
   getClipboardPayload = () => null,
   gridSize = { cols: 4, rows: 4 },
@@ -3474,6 +3567,7 @@ function createTestRendererSession({
     CanvasCellSourceReadModel,
     null
   >["selection"]["getFocusCell"];
+  getActiveSheetId?: () => string;
   getClipboardMimeType?: GridRendererSessionWithCells<
     CanvasCellSourceReadModel,
     null
@@ -3619,7 +3713,7 @@ function createTestRendererSession({
       getStoredCellData: (row, col) => cells[`${row}:${col}`],
     },
     getState: () => ({
-      activeSheetId: "sheet-1",
+      activeSheetId: getActiveSheetId(),
       clipboard: null,
       clipboardMode: null,
       clipboardOverlayVisible: false,

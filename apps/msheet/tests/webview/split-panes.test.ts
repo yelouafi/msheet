@@ -171,6 +171,55 @@ test("renders, scrolls, drags, and persists combined split panes", async () => {
     })()`))) as Record<string, { scrollLeft: number; scrollTop: number }>;
     expect(scrollsAfterDrag["bottom-right"]?.scrollTop).toBeGreaterThan(0);
 
+    await view.evaluate(`(() => {
+      const canvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
+      if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing grid canvas');
+      const rect = canvas.getBoundingClientRect();
+      canvas.dispatchEvent(new WheelEvent('wheel', {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.right - 30,
+        clientY: rect.bottom - 30,
+        deltaY: 1,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="grid-split-pane-overlay"]')?.getAttribute('data-active-split-pane') ?? ''`,
+      "bottom-right",
+    );
+    const sheetOneScrolls = JSON.parse(String(await view.evaluate(`(() => {
+      return document.querySelector('[data-testid="grid-split-pane-overlay"]')
+        ?.getAttribute('data-pane-scrolls') ?? '{}';
+    })()`))) as Record<string, { scrollLeft: number; scrollTop: number }>;
+    const sheetOneRightScrollTop = sheetOneScrolls["bottom-right"]?.scrollTop ?? 0;
+
+    await view.click('[data-testid="add-sheet-button"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="grid-page-view"]')?.getAttribute('data-split-pane-count') ?? ''`,
+      "1",
+    );
+    await view.evaluate(`(() => {
+      const firstTab = document.querySelectorAll('[data-testid="sheet-tab"]')[0];
+      if (!(firstTab instanceof HTMLElement)) throw new Error('Missing first sheet tab');
+      firstTab.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="grid-split-pane-overlay"]')?.getAttribute('data-active-split-pane') ?? ''`,
+      "bottom-right",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = document.querySelector('[data-testid="grid-split-pane-overlay"]')
+          ?.getAttribute('data-pane-scrolls') ?? '{}';
+        return String(JSON.parse(raw)['bottom-right']?.scrollTop ?? 0);
+      })()`,
+      String(sheetOneRightScrollTop),
+    );
+
     await view.navigate(origin);
     await waitForExpression(view, "document.title", "msheet");
     await waitForExpression(
@@ -179,6 +228,24 @@ test("renders, scrolls, drags, and persists combined split panes", async () => {
       "4",
     );
     await waitForActiveCellLabel(view, "A1");
+
+    await view.click('[data-testid="app-menu-bar"] button[aria-controls="app-menu-file"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-menu-category="file"]'))`,
+      "true",
+    );
+    await view.click('[data-command-id="file-new-workbook"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="grid-page-view"]')?.getAttribute('data-split-pane-count') ?? ''`,
+      "1",
+    );
+    await waitForExpression(
+      view,
+      `localStorage.getItem('msheet-split-pane-preferences') ?? ''`,
+      "{}",
+    );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-split-panes-failure");
     throw new Error(

@@ -101,12 +101,19 @@ export function getGridHeaderColumnAtPoint({
   renderTransaction,
   viewport,
 }: GridHeaderAxisPointInput): number | null {
-  const { x } = getSheetPointFromSurfacePoint(
-    renderTransaction,
-    point.x - renderTransaction.cornerHeaderRect.width,
-    0,
-    { viewport },
-  );
+  const pane = findHeaderPane(renderTransaction.columnHeaderPanes, {
+    x: point.x,
+    y: renderTransaction.cornerHeaderRect.top,
+  });
+  const x = pane
+    ? getCurrentAxisSheetOffset(pane, renderTransaction, viewport)
+      + point.x - pane.viewportRect.left
+    : getSheetPointFromSurfacePoint(
+        renderTransaction,
+        point.x - renderTransaction.cornerHeaderRect.width,
+        0,
+        { viewport },
+      ).x;
 
   return getCellAtSheetPoint(layout, x, 0, clampToGrid)?.col ?? null;
 }
@@ -118,12 +125,19 @@ export function getGridHeaderRowAtPoint({
   renderTransaction,
   viewport,
 }: GridHeaderAxisPointInput): number | null {
-  const { y } = getSheetPointFromSurfacePoint(
-    renderTransaction,
-    0,
-    point.y - renderTransaction.cornerHeaderRect.height,
-    { viewport },
-  );
+  const pane = findHeaderPane(renderTransaction.rowHeaderPanes, {
+    x: renderTransaction.cornerHeaderRect.left,
+    y: point.y,
+  });
+  const y = pane
+    ? getCurrentAxisSheetOffset(pane, renderTransaction, viewport)
+      + point.y - pane.viewportRect.top
+    : getSheetPointFromSurfacePoint(
+        renderTransaction,
+        0,
+        point.y - renderTransaction.cornerHeaderRect.height,
+        { viewport },
+      ).y;
 
   return getCellAtSheetPoint(layout, 0, y, clampToGrid)?.row ?? null;
 }
@@ -150,6 +164,7 @@ function getCurrentAxisSheetOffset(
   viewport: Pick<RenderViewport, "scrollLeft" | "scrollTop"> | undefined,
 ): number {
   if (pane.frozen) return 0;
+  if (renderTransaction.splitPane?.enabled) return pane.sheetOffset;
 
   return pane.axis === "column"
     ? (viewport?.scrollLeft ?? renderTransaction.viewport.scrollLeft) + renderTransaction.freeze.width

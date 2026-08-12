@@ -219,6 +219,7 @@ export function Spreadsheet() {
           showFormulas={showFormulas}
           pageViewMode={worksheetViewMode}
           splitPane={splitPane.preference}
+          splitPaneSheetId={splitPane.sheetId}
           onSplitPaneRatioChange={changeSplitPaneRatio}
           zoom={zoom / 100}
           viewportRevision={showFormulaBar ? 1 : 0}

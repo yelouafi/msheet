@@ -416,9 +416,11 @@ export interface CreateGridRendererWindowStateInputFromSessionOptions {
   overscan?: LayoutOverscan;
   rows?: number;
   splitPane?: GridRenderTransactionOptions["splitPane"];
+  splitPaneSheetId?: string;
 }
 
 export interface GridRendererWindowStateInput {
+  activeSheetId: string;
   chrome: RenderSurfaceChrome;
   cols: number;
   freeze: FreezePaneMetrics;
@@ -427,6 +429,7 @@ export interface GridRendererWindowStateInput {
   overscan?: LayoutOverscan;
   rows: number;
   splitPane?: GridRenderTransactionOptions["splitPane"];
+  splitPaneSheetId?: string;
 }
 
 export type GridRendererWindowState = GridRuntimeWindowState;
@@ -569,12 +572,15 @@ export function createGridRendererWindowStateInputFromSession(
     overscan = DEFAULT_GRID_RENDER_WINDOW_OVERSCAN,
     rows,
     splitPane,
+    splitPaneSheetId,
   }: CreateGridRendererWindowStateInputFromSessionOptions,
 ): GridRendererWindowStateInput {
   const gridSize = getGridRendererGridSizeFromSession(session);
   const resolvedLayout = layout ?? createGridRendererLayoutFromSession(session);
+  const { activeSheetId } = session.getState();
 
   return {
+    activeSheetId,
     chrome,
     cols: cols ?? gridSize.cols,
     freeze: createGridRendererFreezeFromSession(session, resolvedLayout),
@@ -583,6 +589,7 @@ export function createGridRendererWindowStateInputFromSession(
     overscan,
     rows: rows ?? gridSize.rows,
     splitPane,
+    splitPaneSheetId,
   };
 }
 

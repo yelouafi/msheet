@@ -192,6 +192,7 @@ interface GridRuntimeSessionFrameInput {
   showFormulas?: boolean;
   showHeadings?: boolean;
   splitPane?: Partial<GridSplitPanePreference> | null;
+  splitPaneSheetId?: string;
   zoom?: number;
 }
 

@@ -154,6 +154,103 @@ describe("grid header hit testing", () => {
     });
   });
 
+  it("uses the matched split header lane offset for hits, drags, and resize gutters", () => {
+    const layout = createLayout();
+    const renderTransaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      splitPane: {
+        activePaneId: "left",
+        preference: { verticalRatio: 0.5 },
+        scrolls: {
+          left: { scrollLeft: 0, scrollTop: 0 },
+          right: { scrollLeft: DEFAULT_COL_WIDTH * 5, scrollTop: 0 },
+        },
+      },
+      viewport: {
+        height: 240,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 420,
+      },
+    });
+    const rightHeader = renderTransaction.columnHeaderPanes[1]!;
+    const point = {
+      x: rightHeader.viewportRect.left + 20,
+      y: 12,
+    };
+
+    expect(hitTestGridHeader({
+      layout,
+      point,
+      renderTransaction,
+      viewport: { scrollLeft: 0, scrollTop: 0 },
+    })).toEqual({
+      col: 5,
+      kind: "column",
+      resizeCol: null,
+      resizeWidth: 0,
+    });
+    expect(getGridHeaderColumnAtPoint({
+      layout,
+      point,
+      renderTransaction,
+      viewport: { scrollLeft: 0, scrollTop: 0 },
+    })).toBe(5);
+
+    expect(hitTestGridHeader({
+      layout,
+      point: {
+        x: rightHeader.viewportRect.left + DEFAULT_COL_WIDTH - 2,
+        y: 12,
+      },
+      renderTransaction,
+    })).toMatchObject({
+      col: 5,
+      resizeCol: 5,
+      resizeWidth: DEFAULT_COL_WIDTH,
+    });
+  });
+
+  it("uses the matched split row-header lane offset", () => {
+    const layout = createLayout();
+    const renderTransaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      splitPane: {
+        activePaneId: "top",
+        preference: { horizontalRatio: 0.5 },
+        scrolls: {
+          top: { scrollLeft: 0, scrollTop: 0 },
+          bottom: { scrollLeft: 0, scrollTop: DEFAULT_ROW_HEIGHT * 8 },
+        },
+      },
+      viewport: {
+        height: 240,
+        scrollLeft: 0,
+        scrollTop: 0,
+        width: 420,
+      },
+    });
+    const bottomHeader = renderTransaction.rowHeaderPanes[1]!;
+    const point = {
+      x: 12,
+      y: bottomHeader.viewportRect.top + 8,
+    };
+
+    expect(hitTestGridHeader({ layout, point, renderTransaction })).toEqual({
+      kind: "row",
+      resizeHeight: 0,
+      resizeRow: null,
+      row: 8,
+    });
+    expect(getGridHeaderRowAtPoint({
+      layout,
+      point,
+      renderTransaction,
+    })).toBe(8);
+  });
+
   it("does not hit worksheet headers when their chrome is hidden", () => {
     const layout = createLayout();
     const renderTransaction = buildGridRenderTransaction({

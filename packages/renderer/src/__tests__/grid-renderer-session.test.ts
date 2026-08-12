@@ -555,7 +555,9 @@ describe("grid renderer session", () => {
       cols: 5,
       layout,
       rows: 5,
+      splitPaneSheetId: "sheet-1",
     })).toMatchObject({
+      activeSheetId: "sheet-1",
       chrome,
       cols: 5,
       freeze: {
@@ -566,6 +568,7 @@ describe("grid renderer session", () => {
       },
       layout,
       rows: 5,
+      splitPaneSheetId: "sheet-1",
     });
   });
 

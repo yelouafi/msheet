@@ -61,6 +61,7 @@ export interface GridRuntimeSessionFrameInput {
   showFormulas?: boolean;
   showHeadings?: boolean;
   splitPane?: Partial<GridSplitPanePreference> | null;
+  splitPaneSheetId?: string;
   zoom?: number;
 }
 
@@ -210,6 +211,7 @@ export function createGridRuntimeSessionRendererInput<
       splitPane: frameInput.splitPane
         ? { preference: frameInput.splitPane }
         : null,
+      splitPaneSheetId: frameInput.splitPaneSheetId,
     }),
   );
 

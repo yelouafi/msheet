@@ -38,7 +38,10 @@ import {
   resetWorksheetViewMode,
   subscribeWorksheetViewMode,
 } from "../ui/worksheet-view-mode-model";
-import { resetSplitPanePreferences } from "../ui/split-pane-preferences-model";
+import {
+  clearSplitPanePreferences,
+  resetSplitPanePreferences,
+} from "../ui/split-pane-preferences-model";
 
 let syncStoreState: ((partial: Partial<SpreadsheetStore>) => void) | null = null;
 let detachStoreDisplayLanguageListener = () => {};
@@ -136,11 +139,13 @@ export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntim
 }
 
 export function replaceSpreadsheetStoreDocument(state: PersistedState): void {
+  clearSplitPanePreferences();
   replaceSpreadsheetRuntimeDocument(state);
   syncStoreFromRuntime();
 }
 
 export function createNewSpreadsheetStoreDocument(): void {
+  clearSplitPanePreferences();
   createNewSpreadsheetRuntimeDocument();
   syncStoreFromRuntime();
 }

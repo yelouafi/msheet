@@ -68,6 +68,12 @@ export function resetSplitPanePreferences(
   listeners.forEach((listener) => listener());
 }
 
+export function clearSplitPanePreferences(): void {
+  preferencesBySheetId = {};
+  saveSplitPanePreferences(preferencesBySheetId);
+  listeners.forEach((listener) => listener());
+}
+
 export function subscribeSplitPanePreferences(
   listener: SplitPanePreferenceListener,
 ): () => void {

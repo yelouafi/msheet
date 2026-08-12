@@ -27,6 +27,7 @@ export function useGridController(
   showFormulas: boolean = false,
   pageViewMode: GridPageViewMode = "normal",
   splitPane?: GridSplitPanePreference,
+  splitPaneSheetId?: string,
 ) {
   const runtimeId = useSpreadsheetStore((state) => state.runtimeId);
   const gridRendererRuntime = useMemo(
@@ -65,6 +66,7 @@ export function useGridController(
         showFormulas,
         showHeadings,
         splitPane,
+        splitPaneSheetId,
         zoom,
       });
     },
@@ -76,6 +78,7 @@ export function useGridController(
       showFormulas,
       showHeadings,
       splitPane,
+      splitPaneSheetId,
       zoom,
     ],
   );

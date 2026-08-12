@@ -6700,6 +6700,27 @@ describe("Spreadsheet DOM interactions", () => {
       .toBe("B5");
   });
 
+  it("clears split view preferences when creating a new workbook", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByRole("menuitem", { name: "View" }));
+    await user.click(within(container).getByRole("menuitemcheckbox", {
+      name: "Split vertically",
+    }));
+    expect(within(container).getByTestId("grid-vertical-split-bar")).toBeTruthy();
+
+    await user.click(within(container).getByRole("menuitem", { name: "File" }));
+    await user.click(within(container).getByRole("menuitem", { name: /^New workbook/ }));
+
+    await waitFor(() => {
+      expect(within(container).queryByTestId("grid-split-pane-overlay")).toBeNull();
+    });
+    expect(JSON.parse(
+      localStorage.getItem("msheet-split-pane-preferences") ?? "null",
+    )).toEqual({});
+  });
+
   it("keeps split panes and frozen panes mutually exclusive", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

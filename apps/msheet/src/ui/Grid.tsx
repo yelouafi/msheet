@@ -12,6 +12,7 @@ import { GridSplitPaneOverlay } from "./GridSplitPaneOverlay";
 interface GridProps {
   pageViewMode?: GridPageViewMode;
   splitPane?: GridSplitPanePreference;
+  splitPaneSheetId?: string;
   onSplitPaneRatioChange?: (axis: GridSplitPaneAxis, ratio: number | null) => void;
   showFormulas?: boolean;
   showHeadings?: boolean;
@@ -22,6 +23,7 @@ interface GridProps {
 export const Grid = memo(function Grid({
   pageViewMode = "normal",
   splitPane,
+  splitPaneSheetId,
   onSplitPaneRatioChange = () => {},
   showFormulas = false,
   showHeadings = true,
@@ -39,6 +41,7 @@ export const Grid = memo(function Grid({
     showFormulas,
     pageViewMode,
     splitPane,
+    splitPaneSheetId,
   );
 
   return (
