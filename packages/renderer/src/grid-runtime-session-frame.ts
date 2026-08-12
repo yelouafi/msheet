@@ -22,6 +22,7 @@ import type { RenderSurfaceChrome } from "./transaction";
 import { DEFAULT_GRID_RENDER_SURFACE_CHROME } from "./transaction";
 import { resolveGridOutlineChrome } from "./outline-controls-view-model";
 import type { GridPageViewMode } from "./page-layout-view-model";
+import type { GridSplitPanePreference } from "./split-pane-view-model";
 
 export interface GridRuntimeGridSize {
   cols: number;
@@ -59,6 +60,7 @@ export interface GridRuntimeSessionFrameInput {
   rows?: number;
   showFormulas?: boolean;
   showHeadings?: boolean;
+  splitPane?: Partial<GridSplitPanePreference> | null;
   zoom?: number;
 }
 
@@ -205,6 +207,9 @@ export function createGridRuntimeSessionRendererInput<
       onViewportChange,
       overscan: frameInput.overscan,
       rows: gridSize.rows,
+      splitPane: frameInput.splitPane
+        ? { preference: frameInput.splitPane }
+        : null,
     }),
   );
 

@@ -35,6 +35,7 @@ import { useFormulaBarVisibility } from "./use-formula-bar-visibility";
 import { useWorksheetHeadingsVisibility } from "./use-worksheet-headings-visibility";
 import { useShowFormulas } from "./use-show-formulas";
 import { useWorksheetViewMode } from "./use-worksheet-view-mode";
+import { useSplitPanePreferences } from "./use-split-pane-preferences";
 
 type FindDialogMode = "find" | "replace";
 
@@ -48,6 +49,7 @@ export function Spreadsheet() {
   const showFormulas = useShowFormulas();
   const showHeadings = useWorksheetHeadingsVisibility();
   const worksheetViewMode = useWorksheetViewMode();
+  const splitPane = useSplitPanePreferences();
   const [conditionalFormatPanelOpen, setConditionalFormatPanelOpen] = useState(false);
   const [createPivotTableDialogOpen, setCreatePivotTableDialogOpen] = useState(false);
   const [createTableDialogOpen, setCreateTableDialogOpen] = useState(false);
@@ -102,6 +104,12 @@ export function Spreadsheet() {
   const changeZoom = useCallback((nextZoom: number) => {
     setZoom(clampSpreadsheetZoom(nextZoom));
   }, []);
+  const changeSplitPaneRatio = useCallback((
+    axis: "horizontal" | "vertical",
+    ratio: number | null,
+  ) => {
+    splitPane.applyAxisRatio(axis, ratio);
+  }, [splitPane.applyAxisRatio]);
   const commandRegistry = useSpreadsheetCommandRegistry({
     conditionalFormatPanelOpen,
     delimitedText,
@@ -118,6 +126,8 @@ export function Spreadsheet() {
     onReplace: openReplace,
     onToggleConditionalFormatPanel: toggleConditionalFormatPanel,
     onZoomChange: changeZoom,
+    onSplitPaneChange: splitPane.applyPreference,
+    splitPane: splitPane.preference,
     zoom,
   });
   const { commands } = commandRegistry;
@@ -208,6 +218,8 @@ export function Spreadsheet() {
           showHeadings={showHeadings}
           showFormulas={showFormulas}
           pageViewMode={worksheetViewMode}
+          splitPane={splitPane.preference}
+          onSplitPaneRatioChange={changeSplitPaneRatio}
           zoom={zoom / 100}
           viewportRevision={showFormulaBar ? 1 : 0}
         />

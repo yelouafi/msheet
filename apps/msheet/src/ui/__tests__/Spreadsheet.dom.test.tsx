@@ -6616,6 +6616,130 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).queryByTestId("freeze-pane-divider-canvas")).toBeNull();
   });
 
+  it("creates horizontal, vertical, and combined split panes from the View menu", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => setActiveCell({ row: 3, col: 2 }));
+
+    await user.click(within(container).getByRole("menuitem", { name: "View" }));
+    await user.click(within(container).getByRole("menuitemcheckbox", {
+      name: "Split horizontally",
+    }));
+    expect(within(container).getByTestId("grid-horizontal-split-bar")).toBeTruthy();
+    expect(within(container).queryByTestId("grid-vertical-split-bar")).toBeNull();
+
+    await user.click(within(container).getByRole("menuitem", { name: "View" }));
+    await user.click(within(container).getByRole("menuitemcheckbox", {
+      name: "Split vertically",
+    }));
+
+    expect(within(container).getByTestId("grid-horizontal-split-bar")).toBeTruthy();
+    expect(within(container).getByTestId("grid-vertical-split-bar")).toBeTruthy();
+    expect(within(container).getByTestId("grid-horizontal-split-bar").style.left)
+      .toBe("0px");
+    expect(within(container).getByTestId("grid-vertical-split-bar").style.top)
+      .toBe("0px");
+    expect(within(container).getByTestId("grid-page-view").getAttribute(
+      "data-split-pane-count",
+    )).toBe("4");
+    expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value)
+      .toBe("C4");
+    const snapshot = getSpreadsheetStoreDebugSnapshot();
+    const persistedSplits = JSON.parse(
+      localStorage.getItem("msheet-split-pane-preferences") ?? "{}",
+    );
+    expect(persistedSplits[snapshot.activeSheetId]).toEqual({
+      horizontalRatio: 0.5,
+      verticalRatio: 0.5,
+    });
+    expect(snapshot.undoStack).toHaveLength(0);
+    expect("splitPane" in snapshot.sheets[snapshot.activeSheetId]!).toBe(false);
+
+    await user.click(within(container).getByRole("menuitem", { name: "View" }));
+    await user.click(within(container).getByRole("menuitem", { name: "Remove split" }));
+    expect(within(container).queryByTestId("grid-split-pane-overlay")).toBeNull();
+  });
+
+  it("moves a renderer-positioned split bar without changing the selection", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => setActiveCell({ row: 4, col: 1 }));
+
+    await user.click(within(container).getByRole("menuitem", { name: "View" }));
+    await user.click(within(container).getByRole("menuitemcheckbox", {
+      name: "Split vertically",
+    }));
+    const bar = within(container).getByTestId("grid-vertical-split-bar");
+    const originalLeft = bar.style.left;
+
+    fireEvent.pointerDown(bar, {
+      button: 0,
+      clientX: 250,
+      clientY: 100,
+      isPrimary: true,
+      pointerId: 19,
+    });
+    fireEvent.pointerMove(bar, {
+      clientX: 360,
+      clientY: 100,
+      isPrimary: true,
+      pointerId: 19,
+    });
+    fireEvent.pointerUp(bar, {
+      clientX: 360,
+      clientY: 100,
+      isPrimary: true,
+      pointerId: 19,
+    });
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("grid-vertical-split-bar").style.left)
+        .not.toBe(originalLeft);
+    });
+    expect((within(container).getByTestId("active-cell-label") as HTMLInputElement).value)
+      .toBe("B5");
+  });
+
+  it("keeps split panes and frozen panes mutually exclusive", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByRole("menuitem", { name: "View" }));
+    await user.click(within(container).getByRole("menuitemcheckbox", {
+      name: "Split vertically",
+    }));
+    expect(within(container).getByTestId("grid-vertical-split-bar")).toBeTruthy();
+
+    await user.click(within(container).getByRole("button", { name: "Freeze panes" }));
+    await user.click(within(container).getByRole("menuitemradio", { name: "Freeze top row" }));
+
+    await waitFor(() => {
+      expect(within(container).queryByTestId("grid-split-pane-overlay")).toBeNull();
+    });
+    expect(getActiveSheet()).toMatchObject({
+      frozenRows: 1,
+      frozenColumns: 0,
+    });
+  });
+
+  it("restores cell-editor focus after enabling a split", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+    (grid as HTMLDivElement).focus();
+    await user.keyboard("=");
+    const editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
+
+    await user.click(within(container).getByRole("menuitem", { name: "View" }));
+    await user.click(within(container).getByRole("menuitemcheckbox", {
+      name: "Split horizontally",
+    }));
+
+    await waitFor(() => expect(document.activeElement).toBe(editor));
+    expect(editor.value).toBe("=");
+    expect(within(container).getByTestId("grid-horizontal-split-bar")).toBeTruthy();
+  });
+
   it("keeps the in-cell editor focused after clicking a formula reference", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

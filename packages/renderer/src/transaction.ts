@@ -8,6 +8,14 @@ import {
   type LayoutRect,
   type LayoutViewport,
 } from "@msheet/grid-layout";
+import {
+  createGridSplitPaneViewModel,
+  getGridSplitPaneAtPoint,
+  type GridSplitPaneId,
+  type GridSplitPanePreference,
+  type GridSplitPaneScrollPositions,
+  type GridSplitPaneViewModel,
+} from "./split-pane-view-model";
 
 export interface RenderViewport {
   scrollLeft: number;
@@ -38,13 +46,19 @@ export interface FreezePaneMetrics extends FreezePaneState {
   width: number;
 }
 
-export type CellRenderPaneId = "corner" | "frozen-rows" | "frozen-columns" | "body";
+export type CellRenderPaneId =
+  | "corner"
+  | "frozen-rows"
+  | "frozen-columns"
+  | "body"
+  | `split:${GridSplitPaneId}`;
 
 export interface CellRenderPane {
   id: CellRenderPaneId;
   frozenColumns: boolean;
   frozenRows: boolean;
   sheetViewport: LayoutViewport;
+  splitPaneId?: GridSplitPaneId;
   viewportRect: LayoutRect;
   window: GridWindow;
 }
@@ -70,6 +84,7 @@ export interface GridRenderTransaction {
   freeze: FreezePaneMetrics;
   rowHeaderPanes: AxisHeaderRenderPane[];
   sheetSurfaceRect: LayoutRect;
+  splitPane?: GridSplitPaneViewModel;
   viewport: RenderViewport;
 }
 
@@ -102,6 +117,11 @@ export interface GridRenderTransactionOptions {
   freeze?: Partial<FreezePaneState> | null;
   layout: GridLayoutMetrics;
   overscan?: LayoutOverscan;
+  splitPane?: {
+    activePaneId?: GridSplitPaneId | null;
+    preference?: Partial<GridSplitPanePreference> | null;
+    scrolls?: GridSplitPaneScrollPositions;
+  } | null;
   viewport: RenderViewport;
 }
 
@@ -112,13 +132,69 @@ export function buildGridRenderTransaction({
   freeze: freezeState,
   layout,
   overscan = DEFAULT_OVERSCAN,
+  splitPane: splitPaneState,
   viewport,
 }: GridRenderTransactionOptions): GridRenderTransaction {
   const freeze = getFreezePaneMetrics(layout, freezeState);
   const sheetSurfaceRect = getSheetSurfaceRect(viewport, chrome);
+  const splitPane = createGridSplitPaneViewModel({
+    activePaneId: splitPaneState?.activePaneId,
+    preference: freeze.width > 0 || freeze.height > 0
+      ? null
+      : splitPaneState?.preference,
+    scrolls: splitPaneState?.scrolls,
+    sheetSurfaceRect,
+  });
   const bodyWidth = Math.max(0, sheetSurfaceRect.width - freeze.width);
   const bodyHeight = Math.max(0, sheetSurfaceRect.height - freeze.height);
   const cellPanes: CellRenderPane[] = [];
+
+  if (splitPane.enabled) {
+    for (const pane of splitPane.panes) {
+      pushPane(cellPanes, {
+        id: `split:${pane.id}`,
+        frozenColumns: false,
+        frozenRows: false,
+        layout,
+        overscan,
+        sheetViewport: {
+          left: clampPaneScroll(pane.scroll.scrollLeft, layout.width, pane.rect.width),
+          top: clampPaneScroll(pane.scroll.scrollTop, layout.height, pane.rect.height),
+          width: pane.rect.width,
+          height: pane.rect.height,
+        },
+        splitPaneId: pane.id,
+        viewportRect: pane.rect,
+      });
+    }
+
+    return {
+      cellPanes,
+      chrome: { ...chrome },
+      columnHeaderPanes: getSplitColumnHeaderPanes({
+        chrome,
+        layout,
+        overscan,
+        splitPane,
+      }),
+      cornerHeaderRect: {
+        left: 0,
+        top: 0,
+        width: chrome.rowHeaderWidth,
+        height: chrome.columnHeaderHeight,
+      },
+      freeze,
+      rowHeaderPanes: getSplitRowHeaderPanes({
+        chrome,
+        layout,
+        overscan,
+        splitPane,
+      }),
+      sheetSurfaceRect,
+      splitPane,
+      viewport: { ...viewport },
+    };
+  }
 
   pushPane(cellPanes, {
     id: "body",
@@ -132,6 +208,7 @@ export function buildGridRenderTransaction({
       width: bodyWidth,
       height: bodyHeight,
     },
+    splitPaneId: "single",
     viewportRect: {
       left: chrome.rowHeaderWidth + freeze.width,
       top: chrome.columnHeaderHeight + freeze.height,
@@ -153,6 +230,7 @@ export function buildGridRenderTransaction({
       width: bodyWidth,
       height: freeze.height,
     },
+    splitPaneId: "single",
     viewportRect: {
       left: chrome.rowHeaderWidth + freeze.width,
       top: chrome.columnHeaderHeight,
@@ -174,6 +252,7 @@ export function buildGridRenderTransaction({
       width: freeze.width,
       height: bodyHeight,
     },
+    splitPaneId: "single",
     viewportRect: {
       left: chrome.rowHeaderWidth,
       top: chrome.columnHeaderHeight + freeze.height,
@@ -196,6 +275,7 @@ export function buildGridRenderTransaction({
       width: freeze.width,
       height: freeze.height,
     },
+    splitPaneId: "single",
     viewportRect: {
       left: chrome.rowHeaderWidth,
       top: chrome.columnHeaderHeight,
@@ -231,6 +311,7 @@ export function buildGridRenderTransaction({
       viewport,
     }),
     sheetSurfaceRect,
+    splitPane,
     viewport: { ...viewport },
   };
 }
@@ -266,6 +347,7 @@ export function getSheetOverlayRenderGeometry(
 
   const adjustedRect = getSheetPaneAdjustedRect(transaction, pane, rect);
   const clipBounds = getSheetPaneClipBounds(transaction, pane);
+  const multiViewport = transaction.splitPane?.enabled === true;
 
   return {
     clipBounds,
@@ -275,7 +357,9 @@ export function getSheetOverlayRenderGeometry(
     stickyTopOffset: pane.frozenRows ? transaction.viewport.scrollTop : undefined,
     stickyX: pane.frozenColumns,
     stickyY: pane.frozenRows,
-    visibleRect: clipLayoutRect(adjustedRect, clipBounds),
+    visibleRect: multiViewport
+      ? adjustedRect
+      : clipLayoutRect(adjustedRect, clipBounds),
   };
 }
 
@@ -285,6 +369,26 @@ export function getSheetPointFromSurfacePoint(
   surfaceY: number,
   options: SheetPointMappingOptions = {},
 ): SheetPoint {
+  const splitPane = transaction.splitPane;
+  if (splitPane?.enabled) {
+    const gridPoint = {
+      x: surfaceX + transaction.sheetSurfaceRect.left,
+      y: surfaceY + transaction.sheetSurfaceRect.top,
+    };
+    const splitViewport = getGridSplitPaneAtPoint(splitPane, gridPoint);
+    const pane = splitViewport
+      ? transaction.cellPanes.find((candidate) => candidate.splitPaneId === splitViewport.id)
+      : transaction.cellPanes.find(
+          (candidate) => candidate.splitPaneId === splitPane.activePaneId,
+        );
+    if (pane) {
+      return {
+        x: pane.sheetViewport.left + gridPoint.x - pane.viewportRect.left,
+        y: pane.sheetViewport.top + gridPoint.y - pane.viewportRect.top,
+      };
+    }
+  }
+
   const viewport = options.viewport ?? transaction.viewport;
 
   return {
@@ -301,6 +405,13 @@ export function getSheetOverlayPane(
   transaction: GridRenderTransaction,
   rect: LayoutRect,
 ): CellRenderPane | null {
+  const splitPane = transaction.splitPane;
+  if (splitPane?.enabled) {
+    return transaction.cellPanes.find(
+      (pane) => pane.splitPaneId === splitPane.activePaneId,
+    ) ?? transaction.cellPanes[0] ?? null;
+  }
+
   const frozenColumns = isRectInFrozenAxis(rect.left, rect.width, transaction.freeze.width);
   const frozenRows = isRectInFrozenAxis(rect.top, rect.height, transaction.freeze.height);
 
@@ -362,6 +473,7 @@ interface PaneOptions {
   overscan: LayoutOverscan;
   rowWindow?: AxisWindow | null;
   sheetViewport: LayoutViewport;
+  splitPaneId: GridSplitPaneId;
   viewportRect: LayoutRect;
 }
 
@@ -377,6 +489,7 @@ function pushPane(panes: CellRenderPane[], options: PaneOptions): void {
     frozenColumns: options.frozenColumns,
     frozenRows: options.frozenRows,
     sheetViewport: options.sheetViewport,
+    splitPaneId: options.splitPaneId,
     viewportRect: options.viewportRect,
     window,
   });
@@ -509,6 +622,74 @@ function getRowHeaderPanes({
   return panes;
 }
 
+function getSplitColumnHeaderPanes({
+  chrome,
+  layout,
+  overscan,
+  splitPane,
+}: {
+  chrome: RenderSurfaceChrome;
+  layout: GridLayoutMetrics;
+  overscan: LayoutOverscan;
+  splitPane: GridSplitPaneViewModel;
+}): AxisHeaderRenderPane[] {
+  const panes: AxisHeaderRenderPane[] = [];
+  const seenLeft = new Set<number>();
+  for (const pane of splitPane.panes) {
+    if (seenLeft.has(pane.rect.left)) continue;
+    seenLeft.add(pane.rect.left);
+    pushAxisPane(panes, {
+      axis: "column",
+      boundaries: layout.columnBoundaries,
+      frozen: false,
+      overscan: overscan.x,
+      sheetOffset: clampPaneScroll(pane.scroll.scrollLeft, layout.width, pane.rect.width),
+      size: pane.rect.width,
+      viewportRect: {
+        height: chrome.columnHeaderHeight,
+        left: pane.rect.left,
+        top: 0,
+        width: pane.rect.width,
+      },
+    });
+  }
+  return panes;
+}
+
+function getSplitRowHeaderPanes({
+  chrome,
+  layout,
+  overscan,
+  splitPane,
+}: {
+  chrome: RenderSurfaceChrome;
+  layout: GridLayoutMetrics;
+  overscan: LayoutOverscan;
+  splitPane: GridSplitPaneViewModel;
+}): AxisHeaderRenderPane[] {
+  const panes: AxisHeaderRenderPane[] = [];
+  const seenTop = new Set<number>();
+  for (const pane of splitPane.panes) {
+    if (seenTop.has(pane.rect.top)) continue;
+    seenTop.add(pane.rect.top);
+    pushAxisPane(panes, {
+      axis: "row",
+      boundaries: layout.rowBoundaries,
+      frozen: false,
+      overscan: overscan.y,
+      sheetOffset: clampPaneScroll(pane.scroll.scrollTop, layout.height, pane.rect.height),
+      size: pane.rect.height,
+      viewportRect: {
+        height: pane.rect.height,
+        left: 0,
+        top: pane.rect.top,
+        width: chrome.rowHeaderWidth,
+      },
+    });
+  }
+  return panes;
+}
+
 interface AxisPaneOptions {
   axis: "column" | "row";
   boundaries: number[];
@@ -563,6 +744,11 @@ function frozenAxisWindow(count: number): AxisWindow | null {
 function normalizeFreezePaneCount(count: number, boundaryCount: number): number {
   if (!Number.isFinite(count)) return 0;
   return Math.max(0, Math.min(Math.floor(count), Math.max(0, boundaryCount - 1)));
+}
+
+function clampPaneScroll(value: number, contentSize: number, viewportSize: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(value, Math.max(0, contentSize - viewportSize)));
 }
 
 function isRectInFrozenAxis(start: number, size: number, frozenSize: number): boolean {

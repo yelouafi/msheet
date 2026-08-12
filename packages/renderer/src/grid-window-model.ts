@@ -73,6 +73,7 @@ export function createGridWindowModel({
   layout,
   overscan,
   rows,
+  splitPane,
   viewport,
 }: GridWindowModelInput): GridWindowModel {
   const resolvedViewport = resolveGridWindowViewport({
@@ -84,6 +85,7 @@ export function createGridWindowModel({
     freeze,
     layout,
     overscan,
+    splitPane,
     viewport: resolvedViewport,
   });
   const scrollbarModel = createGridRootScrollbarModel({
@@ -110,7 +112,10 @@ export function createGridWindowModel({
 export function getPrimaryGridVisibleWindow(
   transaction: GridRenderTransaction,
 ): GridWindow | null {
-  return transaction.cellPanes.find((pane) => pane.id === "body")?.window ?? null;
+  return transaction.cellPanes.find((pane) => (
+    pane.id === "body"
+    || pane.splitPaneId === transaction.splitPane?.activePaneId
+  ))?.window ?? transaction.cellPanes[0]?.window ?? null;
 }
 
 export function createGridFallbackWindow({

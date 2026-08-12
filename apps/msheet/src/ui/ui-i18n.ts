@@ -130,6 +130,9 @@ export type UiMessageKey =
   | "view.normal"
   | "view.pageLayout"
   | "view.pageBreakPreview"
+  | "view.splitHorizontally"
+  | "view.splitVertically"
+  | "view.removeSplit"
   | "file.newWorkbook"
   | "file.openWorkbook"
   | "file.saveCopy"
@@ -1515,6 +1518,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "view.normal": "Normal",
     "view.pageLayout": "Page Layout",
     "view.pageBreakPreview": "Page Break Preview",
+    "view.splitHorizontally": "Split horizontally",
+    "view.splitVertically": "Split vertically",
+    "view.removeSplit": "Remove split",
     "file.newWorkbook": "New workbook",
     "file.openWorkbook": "Open workbook",
     "file.saveCopy": "Save a Copy",
@@ -2897,6 +2903,9 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "view.normal": "Normal",
     "view.pageLayout": "Mise en page",
     "view.pageBreakPreview": "Aperçu des sauts de page",
+    "view.splitHorizontally": "Fractionner horizontalement",
+    "view.splitVertically": "Fractionner verticalement",
+    "view.removeSplit": "Supprimer le fractionnement",
     "file.newWorkbook": "Nouveau classeur",
     "file.openWorkbook": "Ouvrir un classeur",
     "file.saveCopy": "Enregistrer une copie",

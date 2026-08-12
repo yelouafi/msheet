@@ -41,6 +41,7 @@ import {
 import { useWorksheetViewMode } from "./use-worksheet-view-mode";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useFocusedExternalModel } from "./use-focused-external-model";
+import type { GridSplitPanePreference } from "./spreadsheet-ui-renderer";
 
 export type SpreadsheetCommandCategory =
   | "data"
@@ -89,7 +90,9 @@ interface UseSpreadsheetCommandRegistryOptions {
   onPrint: () => void;
   onOpenSettings: () => void;
   onReplace: () => void;
+  onSplitPaneChange: (preference: GridSplitPanePreference) => void;
   onToggleConditionalFormatPanel: () => void;
+  splitPane: GridSplitPanePreference;
   onZoomChange: (zoom: number) => void;
   zoom: number;
 }
@@ -140,7 +143,7 @@ function getSpreadsheetHeaderFooterReadModel(): SpreadsheetPrintHeaderFooterRead
   return getSpreadsheetSessionRuntimeBinding().session.printing.getHeaderFooterReadModel();
 }
 
-function restoreWorksheetViewFocus(returnFocusToGrid: () => void): void {
+export function restoreWorksheetViewFocus(returnFocusToGrid: () => void): void {
   const { interaction, session } = getSpreadsheetSessionRuntimeBinding();
   const state = session.getState();
   if (!state.editingCell) {
@@ -191,7 +194,9 @@ export function useSpreadsheetCommandRegistry({
   onPrint,
   onOpenSettings,
   onReplace,
+  onSplitPaneChange,
   onToggleConditionalFormatPanel,
+  splitPane,
   onZoomChange,
   zoom,
 }: UseSpreadsheetCommandRegistryOptions): SpreadsheetCommandRegistry {
@@ -693,6 +698,47 @@ export function useSpreadsheetCommandRegistry({
         menuGroup: 1,
         run: () => runToolbarCommand(option.command),
       })),
+      {
+        category: "view",
+        categoryLabel: categoryLabels.view,
+        checked: splitPane.horizontalRatio !== null,
+        enabled: !toolbarActions.viewModel.isEditing || !freeze.hasFrozenPanes,
+        id: "split-horizontally",
+        keywords: "split pane horizontal top bottom",
+        label: t("view.splitHorizontally"),
+        menuGroup: 1,
+        run: () => onSplitPaneChange({
+          ...splitPane,
+          horizontalRatio: splitPane.horizontalRatio === null ? 0.5 : null,
+        }),
+      },
+      {
+        category: "view",
+        categoryLabel: categoryLabels.view,
+        checked: splitPane.verticalRatio !== null,
+        enabled: !toolbarActions.viewModel.isEditing || !freeze.hasFrozenPanes,
+        id: "split-vertically",
+        keywords: "split pane vertical left right",
+        label: t("view.splitVertically"),
+        menuGroup: 1,
+        run: () => onSplitPaneChange({
+          ...splitPane,
+          verticalRatio: splitPane.verticalRatio === null ? 0.5 : null,
+        }),
+      },
+      {
+        category: "view",
+        categoryLabel: categoryLabels.view,
+        enabled: splitPane.horizontalRatio !== null || splitPane.verticalRatio !== null,
+        id: "remove-split-panes",
+        keywords: "remove unsplit panes",
+        label: t("view.removeSplit"),
+        menuGroup: 1,
+        run: () => onSplitPaneChange({
+          horizontalRatio: null,
+          verticalRatio: null,
+        }),
+      },
       ...viewModes.map((option) => ({
         category: "view" as const,
         categoryLabel: categoryLabels.view,
@@ -963,6 +1009,7 @@ export function useSpreadsheetCommandRegistry({
     onPrint,
     onOpenSettings,
     onReplace,
+    onSplitPaneChange,
     onToggleConditionalFormatPanel,
     onZoomChange,
     pageBreaks,
@@ -972,6 +1019,7 @@ export function useSpreadsheetCommandRegistry({
     showFormulaBar,
     showFormulas,
     showHeadings,
+    splitPane,
     t,
     toolbar,
     toolbarActions,

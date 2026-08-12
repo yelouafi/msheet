@@ -94,4 +94,50 @@ describe("grid window runtime controller", () => {
       viewport,
     }).renderTransaction.viewport).toEqual(viewport);
   });
+
+  it("uses the active split pane for scroll limits while keeping full-root scrollbars", () => {
+    const layout = buildGridLayoutMetrics({
+      cols: 10,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+      rows: 20,
+    });
+    let viewport: GridViewportState = {
+      height: 300,
+      scrollLeft: 0,
+      scrollTop: 0,
+      width: 500,
+    };
+    const splitPane = {
+      activePaneId: "bottom-right" as const,
+      preference: {
+        horizontalRatio: 0.5,
+        verticalRatio: 0.5,
+      },
+      scrolls: {},
+    };
+    const controller = createGridWindowRuntimeController({
+      chrome,
+      getViewportState: () => viewport,
+      layout,
+      splitPane,
+      updateViewportState: (update) => {
+        viewport = update(viewport);
+      },
+    });
+    const model = controller.createWindowModel({
+      cols: 10,
+      rows: 20,
+      viewport,
+    });
+
+    expect(controller.getRootScrollModel()).toMatchObject({
+      maxScrollLeft: 778,
+      maxScrollTop: 345,
+      viewportHeight: 300,
+      viewportWidth: 500,
+    });
+    expect(model.scrollbarModel.horizontal?.track.width).toBe(488);
+    expect(model.scrollbarModel.vertical?.track.height).toBe(288);
+  });
 });

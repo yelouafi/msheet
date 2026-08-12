@@ -22,6 +22,7 @@ import type { GridRootHostModel } from "./grid-root-host";
 import type { GridSheetOverlayViewModel } from "./grid-sheet-overlay-view-model";
 import type { GridViewportCanvasModel } from "./grid-viewport-canvas";
 import type { GridPageViewMode } from "./page-layout-view-model";
+import type { GridSplitPanePreference } from "./split-pane-view-model";
 
 export {
   createSpreadsheetPrintPreviewViewModel,
@@ -190,6 +191,7 @@ interface GridRuntimeSessionFrameInput {
   pageViewMode?: GridPageViewMode;
   showFormulas?: boolean;
   showHeadings?: boolean;
+  splitPane?: Partial<GridSplitPanePreference> | null;
   zoom?: number;
 }
 
@@ -321,6 +323,21 @@ export {
 export {
   type GridViewportCanvasModel,
 } from "./grid-viewport-canvas";
+
+export {
+  createGridSplitPaneViewModel,
+  getGridSplitPaneAtPoint,
+  hitTestGridSplitPaneBar,
+  resolveGridSplitPaneDragRatio,
+  type GridSplitPaneAxis,
+  type GridSplitPaneBarViewModel,
+  type GridSplitPaneId,
+  type GridSplitPanePreference,
+  type GridSplitPaneScrollPosition,
+  type GridSplitPaneScrollPositions,
+  type GridSplitPaneViewModel,
+  type GridSplitPaneViewportViewModel,
+} from "./split-pane-view-model";
 
 export {
   type GridCellEditorOverlayViewModel,

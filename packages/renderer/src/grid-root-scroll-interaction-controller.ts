@@ -42,6 +42,8 @@ export interface GridRootScrollInteractionControllerInput {
 export type GridRootScrollbarActiveProvider = () => boolean;
 
 export interface GridRootWheelInteractionEvent {
+  clientX?: number;
+  clientY?: number;
   deltaMode: number;
   deltaX: number;
   deltaY: number;

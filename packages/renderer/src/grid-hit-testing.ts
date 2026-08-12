@@ -71,9 +71,13 @@ export function getGridOverlayViewportRect(
 ): LayoutRect | null {
   const stickyX = target.stickyX === true;
   const stickyY = target.stickyY === true;
-  const pane = renderTransaction.cellPanes.find((candidate) =>
-    candidate.frozenColumns === stickyX && candidate.frozenRows === stickyY
-  );
+  const pane = renderTransaction.splitPane?.enabled
+    ? renderTransaction.cellPanes.find((candidate) => (
+        candidate.splitPaneId === renderTransaction.splitPane?.activePaneId
+      ))
+    : renderTransaction.cellPanes.find((candidate) =>
+        candidate.frozenColumns === stickyX && candidate.frozenRows === stickyY
+      );
   if (!pane) return null;
 
   return {
@@ -94,6 +98,17 @@ export function hitTestGridOverlay({
   renderTransaction,
   target,
 }: GridOverlayHitTestInput): boolean {
+  if (renderTransaction.splitPane?.enabled) {
+    return renderTransaction.cellPanes.some((pane) => {
+      const rect = {
+        ...target.rect,
+        left: pane.viewportRect.left + target.rect.left - pane.sheetViewport.left,
+        top: pane.viewportRect.top + target.rect.top - pane.sheetViewport.top,
+      };
+      return isPointInsideLayoutRect(point, rect)
+        && isPointInsideLayoutRect(point, pane.viewportRect);
+    });
+  }
   const viewportRect = getGridOverlayViewportRect(renderTransaction, target);
   return !!viewportRect && isPointInsideLayoutRect(point, viewportRect);
 }

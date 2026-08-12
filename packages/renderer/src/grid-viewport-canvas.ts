@@ -509,8 +509,7 @@ function areGridViewportCellBackgroundsEqual(
   if (previousPanes.length !== nextPanes.length) return false;
   return nextPanes.every((nextPane) => {
     const previousPane = previousPanes.find((candidate) =>
-      candidate.pane.frozenColumns === nextPane.pane.frozenColumns
-      && candidate.pane.frozenRows === nextPane.pane.frozenRows
+      candidate.pane.id === nextPane.pane.id
     );
     if (!previousPane || previousPane.cells.length !== nextPane.cells.length) {
       return false;
@@ -620,8 +619,7 @@ function findMatchingCellRenderPane(
   target: CellRenderPane,
 ): CellRenderPane | undefined {
   return transaction.cellPanes.find((pane) =>
-    pane.frozenColumns === target.frozenColumns
-    && pane.frozenRows === target.frozenRows
+    pane.id === target.id
   );
 }
 
@@ -718,8 +716,7 @@ function paintGridViewportForegroundCanvasIncremental({
     const previousPane = findMatchingCellRenderPane(previousTransaction, pane);
     if (!previousPane) continue;
     const previousPaneModel = previousCellPanes.find((candidate) =>
-      candidate.pane.frozenColumns === pane.frozenColumns
-      && candidate.pane.frozenRows === pane.frozenRows
+      candidate.pane.id === pane.id
     );
     const deltaX = previousPane.sheetViewport.left - pane.sheetViewport.left;
     const deltaY = previousPane.sheetViewport.top - pane.sheetViewport.top;
@@ -1370,6 +1367,7 @@ function paintInRect(
   if (rect.width <= 0 || rect.height <= 0) return;
 
   ctx.save();
+  ctx.beginPath();
   ctx.rect(rect.left, rect.top, rect.width, rect.height);
   ctx.clip();
   ctx.translate(rect.left, rect.top);

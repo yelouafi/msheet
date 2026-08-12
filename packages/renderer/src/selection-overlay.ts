@@ -178,6 +178,7 @@ export function createSelectionOverlayHitModel({
 export function shouldClipSelectionOverlay(
   renderTransaction: GridRenderTransaction,
 ): boolean {
+  if (renderTransaction.splitPane?.enabled) return false;
   return renderTransaction.viewport.scrollLeft > 0
     || renderTransaction.viewport.scrollTop > 0
     || renderTransaction.freeze.width > 0

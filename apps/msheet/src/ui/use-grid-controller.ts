@@ -15,7 +15,10 @@ import type {
   WorksheetFilterSort,
   WorksheetFilterTarget,
 } from "./spreadsheet-ui-session";
-import type { GridPageViewMode } from "./spreadsheet-ui-renderer";
+import type {
+  GridPageViewMode,
+  GridSplitPanePreference,
+} from "./spreadsheet-ui-renderer";
 
 export function useGridController(
   zoom: number = 1,
@@ -23,6 +26,7 @@ export function useGridController(
   showHeadings: boolean = true,
   showFormulas: boolean = false,
   pageViewMode: GridPageViewMode = "normal",
+  splitPane?: GridSplitPanePreference,
 ) {
   const runtimeId = useSpreadsheetStore((state) => state.runtimeId);
   const gridRendererRuntime = useMemo(
@@ -60,6 +64,7 @@ export function useGridController(
         pageViewMode,
         showFormulas,
         showHeadings,
+        splitPane,
         zoom,
       });
     },
@@ -70,6 +75,7 @@ export function useGridController(
       pageViewMode,
       showFormulas,
       showHeadings,
+      splitPane,
       zoom,
     ],
   );

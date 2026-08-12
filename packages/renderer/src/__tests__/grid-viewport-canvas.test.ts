@@ -29,6 +29,7 @@ import { createSheetCanvasPaintCaches } from "../sheet-canvas";
 import { NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL } from "../page-layout-view-model";
 
 type CanvasOperation =
+  | { type: "beginPath" }
   | { type: "clearRect"; height: number; width: number; x: number; y: number }
   | { type: "clip" }
   | { type: "drawImage"; height: number | undefined; width: number | undefined; x: number; y: number }
@@ -478,6 +479,57 @@ describe("grid viewport canvas renderer", () => {
     )).toBe(true);
   });
 
+  it("starts an independent clipping path for every split pane", () => {
+    const { ctx } = createCanvasHarness();
+    const layout = createLayout();
+    const transaction = buildGridRenderTransaction({
+      chrome,
+      layout,
+      splitPane: {
+        activePaneId: "bottom-right",
+        preference: {
+          horizontalRatio: 0.5,
+          verticalRatio: 0.5,
+        },
+        scrolls: {
+          "top-left": { scrollLeft: 0, scrollTop: 0 },
+          "top-right": { scrollLeft: 100, scrollTop: 0 },
+          "bottom-left": { scrollLeft: 0, scrollTop: 100 },
+          "bottom-right": { scrollLeft: 100, scrollTop: 100 },
+        },
+      },
+      viewport: {
+        height: 260,
+        scrollLeft: 100,
+        scrollTop: 100,
+        width: 460,
+      },
+    });
+
+    paintGridViewportFrameContext({
+      ctx,
+      frameModel: createFrameModel({
+        layout,
+        overlayCommandGroups: [],
+        transaction,
+      }),
+      paintCaches: createSheetCanvasPaintCaches(),
+    });
+
+    for (const pane of transaction.cellPanes) {
+      const clipRectIndex = ctx.operations.findIndex((operation, index) =>
+        operation.type === "rect"
+        && operation.x === pane.viewportRect.left
+        && operation.y === pane.viewportRect.top
+        && operation.width === pane.viewportRect.width
+        && operation.height === pane.viewportRect.height
+        && ctx.operations[index - 1]?.type === "beginPath"
+        && ctx.operations[index + 1]?.type === "clip"
+      );
+      expect(clipRectIndex).toBeGreaterThan(-1);
+    }
+  });
+
   it("owns canvas sizing and paints body, overlays, headers, and corner in transaction order", () => {
     const { canvas, ctx } = createCanvasHarness();
     const layout = createLayout();
@@ -664,7 +716,9 @@ class FakeCanvasContext implements GridCanvasContext2D {
   textAlign: GridCanvasTextAlign = "left";
   textBaseline: GridCanvasTextBaseline = "alphabetic";
 
-  beginPath(): void {}
+  beginPath(): void {
+    this.operations.push({ type: "beginPath" });
+  }
 
   clearRect(x: number, y: number, width: number, height: number): void {
     this.operations.push({ type: "clearRect", height, width, x, y });

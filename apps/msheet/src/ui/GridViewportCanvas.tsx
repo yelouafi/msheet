@@ -19,6 +19,8 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
       aria-hidden={host.root.ariaHidden}
       data-page-count={pageLayout.pageCount}
       data-page-view-mode={pageLayout.mode}
+      data-split-pane-count={model.frameModel.renderTransaction.splitPane?.panes.length ?? 1}
+      data-active-split-pane={model.frameModel.renderTransaction.splitPane?.activePaneId ?? "single"}
       data-testid="grid-page-view"
       style={host.root.style}
     >

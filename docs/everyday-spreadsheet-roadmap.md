@@ -856,6 +856,34 @@ Make multi-sheet workbooks and large worksheets manageable.
   session undo/redo, renderer layering, app DOM behavior, and real-browser
   canvas pixels with deterministic tests.
 
+### Slice 4H: Split Panes
+
+- Treat split-pane enablement and divider ratios as per-user, per-sheet app
+  view preferences. Persist them in browser UI storage keyed by worksheet ID,
+  but exclude them from workbook/native/XLSX persistence and document history.
+  Pane scroll offsets and the active pane remain renderer-runtime state.
+- Support horizontal, vertical, and combined splits. The renderer derives pane
+  rectangles, divider geometry, clipping, visible windows, header lanes,
+  independent row/column scroll lanes, active-pane hit testing, and pane-aware
+  canvas and DOM overlay placement.
+- Expose localized View-menu commands to toggle either split axis or remove all
+  splits. React renders renderer-owned divider models mechanically; a headless
+  interaction controller normalizes divider pointer drags, including dragging
+  an axis to the edge to remove it.
+- Keep one session-owned selection across all panes, paint it in every visible
+  pane, and place the cell editor in the active pane. View commands and divider
+  drags preserve the current selection, edit value, editor selection, and DOM
+  focus.
+- Keep durable frozen panes and app-owned split panes mutually exclusive.
+  Enabling a split unfreezes the worksheet as one explicit document command;
+  applying any freeze clears the active sheet's split preference. The renderer
+  also suppresses split geometry whenever frozen rows or columns are present so
+  transient ordering cannot create an incoherent frame.
+- Cover split geometry, clipping, active-pane overlays, hit testing, independent
+  scroll lanes, drag intents, View-menu behavior, focus preservation, local UI
+  persistence, frozen-pane coherence, and real-browser interaction with focused
+  renderer, interaction, DOM, and Bun.WebView tests.
+
 ### Sheet organization
 
 - Duplicate a sheet with its cells, formatting, tables, rules, objects, print
@@ -883,7 +911,8 @@ Make multi-sheet workbooks and large worksheets manageable.
 - Show or hide the formula bar and headings as app/view preferences where they
   are not document semantics.
 - Add Show Formulas.
-- Add split panes after frozen panes and scroll synchronization are stable.
+- Keep split-pane preferences independent from workbook persistence and
+  document undo/redo.
 - Add Normal, Page Layout, and Page Break Preview modes through the print
   pagination model.
 

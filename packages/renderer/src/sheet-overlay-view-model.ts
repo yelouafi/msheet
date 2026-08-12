@@ -8,9 +8,13 @@ export function getSheetOverlayHostLocalRect(
 ): LayoutRect | null {
   const stickyX = target.stickyX === true;
   const stickyY = target.stickyY === true;
-  const pane = renderTransaction.cellPanes.find((candidate) =>
-    candidate.frozenColumns === stickyX && candidate.frozenRows === stickyY
-  );
+  const pane = renderTransaction.splitPane?.enabled
+    ? renderTransaction.cellPanes.find((candidate) => (
+        candidate.splitPaneId === renderTransaction.splitPane?.activePaneId
+      ))
+    : renderTransaction.cellPanes.find((candidate) =>
+        candidate.frozenColumns === stickyX && candidate.frozenRows === stickyY
+      );
   if (!pane) return null;
 
   const paneHostLeft = Math.max(

@@ -3,9 +3,16 @@ import { GridViewportCanvas } from "./GridViewportCanvas";
 import { useGridController } from "./use-grid-controller";
 import { memo } from "react";
 import type { GridPageViewMode } from "./spreadsheet-ui-renderer";
+import type {
+  GridSplitPaneAxis,
+  GridSplitPanePreference,
+} from "./spreadsheet-ui-renderer";
+import { GridSplitPaneOverlay } from "./GridSplitPaneOverlay";
 
 interface GridProps {
   pageViewMode?: GridPageViewMode;
+  splitPane?: GridSplitPanePreference;
+  onSplitPaneRatioChange?: (axis: GridSplitPaneAxis, ratio: number | null) => void;
   showFormulas?: boolean;
   showHeadings?: boolean;
   viewportRevision?: number;
@@ -14,6 +21,8 @@ interface GridProps {
 
 export const Grid = memo(function Grid({
   pageViewMode = "normal",
+  splitPane,
+  onSplitPaneRatioChange = () => {},
   showFormulas = false,
   showHeadings = true,
   viewportRevision = 0,
@@ -29,12 +38,17 @@ export const Grid = memo(function Grid({
     showHeadings,
     showFormulas,
     pageViewMode,
+    splitPane,
   );
 
   return (
     <div {...rootProps}>
       <GridViewportCanvas {...viewportCanvasProps} />
       <GridInteractionLayer {...interactionLayerProps} />
+      <GridSplitPaneOverlay
+        model={viewportCanvasProps.model.frameModel.renderTransaction.splitPane}
+        onRatioChange={onSplitPaneRatioChange}
+      />
     </div>
   );
 });

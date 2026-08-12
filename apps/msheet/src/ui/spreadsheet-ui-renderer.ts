@@ -6,6 +6,10 @@ export {
   type GridRuntimeGlobalEventTargetName,
   type GridRuntimeRendererModel,
   type GridRuntimeSheetOverlayModel,
+  resolveGridSplitPaneDragRatio,
+  type GridSplitPaneAxis,
+  type GridSplitPanePreference,
+  type GridSplitPaneViewModel,
 } from "@msheet/renderer";
 
 export {

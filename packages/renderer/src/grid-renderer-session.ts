@@ -87,6 +87,7 @@ import {
   DEFAULT_GRID_RENDER_SURFACE_CHROME,
   getFreezePaneMetrics,
   type FreezePaneMetrics,
+  type GridRenderTransactionOptions,
   type RenderSurfaceChrome,
 } from "./transaction";
 import {
@@ -414,6 +415,7 @@ export interface CreateGridRendererWindowStateInputFromSessionOptions {
   onViewportChange?: () => void;
   overscan?: LayoutOverscan;
   rows?: number;
+  splitPane?: GridRenderTransactionOptions["splitPane"];
 }
 
 export interface GridRendererWindowStateInput {
@@ -424,6 +426,7 @@ export interface GridRendererWindowStateInput {
   onViewportChange?: () => void;
   overscan?: LayoutOverscan;
   rows: number;
+  splitPane?: GridRenderTransactionOptions["splitPane"];
 }
 
 export type GridRendererWindowState = GridRuntimeWindowState;
@@ -565,6 +568,7 @@ export function createGridRendererWindowStateInputFromSession(
     onViewportChange,
     overscan = DEFAULT_GRID_RENDER_WINDOW_OVERSCAN,
     rows,
+    splitPane,
   }: CreateGridRendererWindowStateInputFromSessionOptions,
 ): GridRendererWindowStateInput {
   const gridSize = getGridRendererGridSizeFromSession(session);
@@ -578,6 +582,7 @@ export function createGridRendererWindowStateInputFromSession(
     onViewportChange,
     overscan,
     rows: rows ?? gridSize.rows,
+    splitPane,
   };
 }
 

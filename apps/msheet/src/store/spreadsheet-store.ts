@@ -38,6 +38,7 @@ import {
   resetWorksheetViewMode,
   subscribeWorksheetViewMode,
 } from "../ui/worksheet-view-mode-model";
+import { resetSplitPanePreferences } from "../ui/split-pane-preferences-model";
 
 let syncStoreState: ((partial: Partial<SpreadsheetStore>) => void) | null = null;
 let detachStoreDisplayLanguageListener = () => {};
@@ -94,6 +95,7 @@ export function resetSpreadsheetStore(options: SpreadsheetStoreRuntimeOptions = 
   resetShowHeadings(options.showHeadings);
   resetShowFormulas(options.showFormulas);
   resetWorksheetViewMode(options.worksheetViewMode);
+  resetSplitPanePreferences();
   resetSpreadsheetRuntime({
     persistence: options.persistence ?? null,
     rows: options.rows,
@@ -117,6 +119,7 @@ export async function initializeSpreadsheetStore(options: SpreadsheetStoreRuntim
   resetShowHeadings(options.showHeadings);
   resetShowFormulas(options.showFormulas);
   resetWorksheetViewMode(options.worksheetViewMode);
+  resetSplitPanePreferences();
   await initializeSpreadsheetRuntime({
     persistence: options.persistence,
     rows: options.rows,
