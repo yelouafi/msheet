@@ -1550,6 +1550,7 @@ describe("grid runtime", () => {
     });
     const keyPreventDefault = vi.fn();
     rootElement.dispatch("keydown", {
+      code: "KeyB",
       ctrlKey: true,
       key: "b",
       kind: "keyboard",
@@ -1558,6 +1559,7 @@ describe("grid runtime", () => {
     } satisfies TestKeyboardEvent);
     expect(handleGridKey).toHaveBeenCalledWith({
       alt: false,
+      code: "KeyB",
       ctrl: true,
       key: "b",
       meta: false,
@@ -2879,6 +2881,7 @@ type TestCanvasEventType =
 type TestKeyboardEvent = {
   altKey?: boolean;
   blocked?: boolean;
+  code?: string;
   ctrlKey?: boolean;
   key?: string;
   kind: "keyboard";

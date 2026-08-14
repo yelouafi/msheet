@@ -56,6 +56,7 @@ export type SpreadsheetCommandCategory =
 
 export interface SpreadsheetCommandShortcut {
   alt?: boolean;
+  code?: string;
   key: string;
   primary?: boolean;
   shift?: boolean;
@@ -170,7 +171,10 @@ export function matchesSpreadsheetCommandShortcut(
   event: KeyboardEvent,
 ): boolean {
   return command.globalShortcuts?.some((shortcut) => (
-    event.key.toLowerCase() === shortcut.key.toLowerCase()
+    (
+      event.key.toLowerCase() === shortcut.key.toLowerCase()
+      || (shortcut.code !== undefined && event.code === shortcut.code)
+    )
     && matchesModifier(event.altKey, shortcut.alt)
     && matchesModifier(event.shiftKey, shortcut.shift)
     && (shortcut.primary
@@ -850,7 +854,7 @@ export function useSpreadsheetCommandRegistry({
         descriptor: option.command,
         enabled: option.enabled,
         globalShortcuts: option.function === "sum"
-          ? [{ alt: true, key: "=" }]
+          ? [{ alt: true, code: "Equal", key: "=" }]
           : undefined,
         id: getSpreadsheetSemanticCommandId(option.command),
         keywords: `formula function ${option.function} total calculation`,

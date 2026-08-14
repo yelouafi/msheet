@@ -171,6 +171,7 @@ export type GridRendererSessionGridSize =
 
 export interface GridRendererSessionKeyInput {
   alt?: boolean;
+  code?: string;
   ctrl?: boolean;
   key: string;
   meta?: boolean;

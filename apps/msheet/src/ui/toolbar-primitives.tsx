@@ -10,8 +10,9 @@ export function useDismissibleMenu<T extends HTMLElement>(
   open: boolean,
   rootRef: RefObject<T | null>,
   setOpen: Dispatch<SetStateAction<boolean>>,
+  restoreFocusRef?: RefObject<HTMLElement | null>,
 ) {
-  useDismissibleLayer({ open, rootRef, setOpen });
+  useDismissibleLayer({ open, rootRef, setOpen, restoreFocusRef });
 }
 
 export function ToolButton({

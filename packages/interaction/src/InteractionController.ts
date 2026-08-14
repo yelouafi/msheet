@@ -11,6 +11,7 @@ export type PointerMode = "idle" | "selecting" | "formulaRef" | "fill";
 export type EditorSurface = "cell" | "formulaBar";
 
 export interface KeyInput {
+  code?: string;
   key: string;
   shift?: boolean;
   meta?: boolean;
@@ -174,11 +175,18 @@ export class SpreadsheetInteractionController {
   }
 
   private handleGridKeyAction(input: KeyInput): boolean {
-    const { key, shift = false, meta = false, ctrl = false, alt = false } = input;
+    const {
+      code,
+      key,
+      shift = false,
+      meta = false,
+      ctrl = false,
+      alt = false,
+    } = input;
     const state = this.session.getState();
     if (state.editingCell) return false;
 
-    if (alt && !meta && !ctrl && key === "=") {
+    if (alt && !meta && !ctrl && (key === "=" || code === "Equal")) {
       return this.startFormulaSuggestion("sum");
     }
 

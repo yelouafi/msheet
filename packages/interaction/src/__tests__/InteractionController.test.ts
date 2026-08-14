@@ -86,7 +86,7 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     session.selection.setActiveCell({ row: 2, col: 0 });
     const selection = session.getState().selection;
 
-    expect(controller.handleGridKey({ key: "=", alt: true })).toBe(true);
+    expect(controller.handleGridKey({ key: "≠", code: "Equal", alt: true })).toBe(true);
     expect(session.getState()).toMatchObject({
       editingCell: { row: 2, col: 0 },
       editValue: "=SUM(A1:A2)",

@@ -1,6 +1,8 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDownIcon } from "./icons";
 import { ToolButton, useDismissibleMenu } from "./toolbar-primitives";
+import { handleMenuKeyboardNavigation } from "./menu-primitives";
+import { focusMenuElement, getFocusableMenuElements } from "./menu-keyboard";
 import type { SpreadsheetCommandRegistryItem } from "./use-spreadsheet-command-registry";
 import { useUiStrings } from "./ui-i18n";
 
@@ -12,6 +14,9 @@ const FORMULA_SUGGESTION_COMMAND_IDS = [
   "formula-suggestion-max",
 ] as const;
 
+const VIEWPORT_PADDING = 8;
+const MENU_GAP = 4;
+
 export function FormulaSuggestionPicker({
   commands,
 }: {
@@ -19,9 +24,62 @@ export function FormulaSuggestionPicker({
 }) {
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
+  const [menuPosition, setMenuPosition] = useState<{ left: number; top: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const focusOnOpenRef = useRef<"first" | "last">("first");
   const menuId = useId();
-  useDismissibleMenu(open, rootRef, setOpen);
+  useDismissibleMenu(open, rootRef, setOpen, triggerRef);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setMenuPosition(null);
+      return undefined;
+    }
+
+    const positionMenu = () => {
+      const trigger = triggerRef.current;
+      const menu = menuRef.current;
+      if (!trigger || !menu) return;
+
+      const triggerRect = trigger.getBoundingClientRect();
+      const menuWidth = menu.offsetWidth;
+      const menuHeight = menu.offsetHeight;
+      const maxLeft = Math.max(VIEWPORT_PADDING, window.innerWidth - menuWidth - VIEWPORT_PADDING);
+      const left = Math.min(
+        Math.max(VIEWPORT_PADDING, triggerRect.right - menuWidth),
+        maxLeft,
+      );
+      const preferredTop = triggerRect.bottom + MENU_GAP;
+      const top = preferredTop + menuHeight <= window.innerHeight - VIEWPORT_PADDING
+        ? preferredTop
+        : Math.max(VIEWPORT_PADDING, triggerRect.top - menuHeight - MENU_GAP);
+      setMenuPosition((current) => (
+        current?.left === left && current.top === top ? current : { left, top }
+      ));
+    };
+
+    positionMenu();
+    window.addEventListener("resize", positionMenu);
+    window.addEventListener("scroll", positionMenu, true);
+    return () => {
+      window.removeEventListener("resize", positionMenu);
+      window.removeEventListener("scroll", positionMenu, true);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const items = menuRef.current ? getFocusableMenuElements(menuRef.current) : [];
+      focusMenuElement(
+        focusOnOpenRef.current === "last" ? items[items.length - 1] : items[0],
+      );
+      focusOnOpenRef.current = "first";
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
 
   const options = FORMULA_SUGGESTION_COMMAND_IDS.flatMap((id) => {
     const command = commands.find((candidate) => candidate.id === id);
@@ -48,6 +106,7 @@ export function FormulaSuggestionPicker({
         <span aria-hidden className="select-none text-[17px] leading-none">∑</span>
       </ToolButton>
       <button
+        ref={triggerRef}
         type="button"
         aria-controls={menuId}
         aria-expanded={open}
@@ -56,17 +115,37 @@ export function FormulaSuggestionPicker({
         className="flex h-[26px] w-4 items-center justify-center rounded-r border-l border-gray-300 text-gray-600 hover:bg-gray-200 disabled:cursor-not-allowed disabled:text-gray-400"
         disabled={!primary.enabled}
         title={t("formulaSuggestions.options")}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          focusOnOpenRef.current = "first";
+          setOpen((value) => !value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+          event.preventDefault();
+          focusOnOpenRef.current = event.key === "ArrowUp" ? "last" : "first";
+          setOpen(true);
+        }}
       >
         <ChevronDownIcon />
       </button>
       {open ? (
         <div
+          ref={menuRef}
           id={menuId}
           role="menu"
           aria-label={t("formulaSuggestions.options")}
-          className="absolute left-0 top-[30px] z-50 min-w-[176px] overflow-hidden rounded-md border border-gray-300 bg-white py-1 text-[12px] text-gray-800 shadow-[0_10px_24px_rgba(15,23,42,0.18)]"
+          className="fixed z-50 min-w-[176px] max-w-[calc(100vw-16px)] overflow-hidden rounded-md border border-gray-300 bg-white py-1 text-[12px] text-gray-800 shadow-[0_10px_24px_rgba(15,23,42,0.18)]"
           data-testid="toolbar-formula-suggestion-menu"
+          style={{
+            left: menuPosition?.left ?? VIEWPORT_PADDING,
+            top: menuPosition?.top ?? VIEWPORT_PADDING,
+            visibility: menuPosition ? "visible" : "hidden",
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") return;
+            event.stopPropagation();
+            handleMenuKeyboardNavigation(event);
+          }}
         >
           {options.map((option) => (
             <button
@@ -74,6 +153,7 @@ export function FormulaSuggestionPicker({
               type="button"
               data-command-id={option.id}
               role="menuitem"
+              aria-label={option.label}
               disabled={!option.enabled}
               className={`flex h-8 w-full items-center justify-between gap-4 px-3 text-left ${
                 option.enabled

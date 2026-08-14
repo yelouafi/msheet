@@ -710,6 +710,38 @@ test("previews, edits, commits, persists, and localizes AutoSum suggestions", as
       commands.setActiveCell({ row: 2, col: 0 });
     })()`);
 
+    await view.click('button[aria-label="AutoSum options"]');
+    await waitForExpression(
+      view,
+      `(() => {
+        const menu = document.querySelector('[data-testid="toolbar-formula-suggestion-menu"]');
+        if (!(menu instanceof HTMLElement)) return '';
+        const rect = menu.getBoundingClientRect();
+        const active = document.activeElement;
+        return JSON.stringify({
+          active: active instanceof HTMLElement ? active.textContent?.trim() ?? '' : '',
+          fitsLeft: rect.left >= 8,
+          fitsRight: rect.right <= window.innerWidth - 8,
+        });
+      })()`,
+      '{"active":"AutoSumAlt+=","fitsLeft":true,"fitsRight":true}',
+    );
+    await pressKey(view, "End");
+    await waitForExpression(
+      view,
+      `document.activeElement?.textContent?.trim() ?? ''`,
+      "Max",
+    );
+    await pressKey(view, "Escape");
+    await waitForExpression(
+      view,
+      `JSON.stringify({
+        menuClosed: !document.querySelector('[data-testid="toolbar-formula-suggestion-menu"]'),
+        triggerFocused: document.activeElement?.getAttribute('aria-label') === 'AutoSum options',
+      })`,
+      '{"menuClosed":true,"triggerFocused":true}',
+    );
+
     await view.click('[data-command-id="formula-suggestion-sum"]');
     await waitForFormulaBarValue(view, "=SUM(A1:A2)");
     await waitForExpression(
@@ -817,7 +849,7 @@ test("previews, edits, commits, persists, and localizes AutoSum suggestions", as
       if (!(grid instanceof HTMLElement)) throw new Error('Missing grid root');
       grid.focus();
       grid.dispatchEvent(new KeyboardEvent('keydown', {
-        key: '=', altKey: true, bubbles: true, cancelable: true,
+        key: '≠', code: 'Equal', altKey: true, bubbles: true, cancelable: true,
       }));
     })()`);
     await waitForFormulaBarValue(view, "=SOMME(A1:A3)");

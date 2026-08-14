@@ -1500,6 +1500,12 @@ describe("Spreadsheet DOM interactions", () => {
     });
     const sheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
 
+    fireEvent.keyDown(document, { key: "≠", code: "Equal", altKey: true });
+    let editor = await within(grid).findByRole("textbox", { name: "Cell editor" }) as HTMLTextAreaElement;
+    expect(editor.value).toBe("=SUM(A1:A2)");
+    fireEvent.keyDown(editor, { key: "Escape" });
+    await waitFor(() => expect(within(grid).queryByRole("textbox", { name: "Cell editor" })).toBeNull());
+
     await user.click(within(container).getByRole("menuitem", { name: "Insert" }));
     const insertMenu = within(container).getByRole("menu", { name: "Insert" });
     const countCommand = within(insertMenu).getByRole("menuitem", { name: "Count" });
@@ -1508,7 +1514,7 @@ describe("Spreadsheet DOM interactions", () => {
       .toContain("Alt+=");
     await user.click(countCommand);
 
-    let editor = await within(grid).findByRole("textbox", { name: "Cell editor" }) as HTMLTextAreaElement;
+    editor = await within(grid).findByRole("textbox", { name: "Cell editor" }) as HTMLTextAreaElement;
     await waitFor(() => {
       expect(editor.value).toBe("=COUNT(A1:A2)");
       expect(getFormulaBarInput(container).value).toBe("=COUNT(A1:A2)");
@@ -1522,9 +1528,35 @@ describe("Spreadsheet DOM interactions", () => {
 
     const autoSum = within(container).getByRole("button", { name: "AutoSum (Alt+=)" });
     expect(autoSum.getAttribute("data-command-id")).toBe("formula-suggestion-sum");
-    await user.click(within(container).getByRole("button", { name: "AutoSum options" }));
-    const suggestionMenu = within(container).getByTestId("toolbar-formula-suggestion-menu");
-    await user.click(within(suggestionMenu).getByRole("menuitem", { name: "Average" }));
+    const optionsTrigger = within(container).getByRole("button", { name: "AutoSum options" });
+    await user.click(optionsTrigger);
+    let suggestionMenu = within(container).getByTestId("toolbar-formula-suggestion-menu");
+    await waitFor(() => {
+      expect(within(suggestionMenu).getByRole("menuitem", { name: "AutoSum" }))
+        .toBe(document.activeElement);
+    });
+    fireEvent.keyDown(document.activeElement!, { key: "End" });
+    expect(within(suggestionMenu).getByRole("menuitem", { name: "Max" }))
+      .toBe(document.activeElement);
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    expect(within(suggestionMenu).getByRole("menuitem", { name: "AutoSum" }))
+      .toBe(document.activeElement);
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => {
+      expect(within(container).queryByTestId("toolbar-formula-suggestion-menu")).toBeNull();
+      expect(optionsTrigger).toBe(document.activeElement);
+    });
+
+    fireEvent.keyDown(optionsTrigger, { key: "ArrowDown" });
+    suggestionMenu = await within(container).findByTestId("toolbar-formula-suggestion-menu");
+    await waitFor(() => {
+      expect(within(suggestionMenu).getByRole("menuitem", { name: "AutoSum" }))
+        .toBe(document.activeElement);
+    });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(within(suggestionMenu).getByRole("menuitem", { name: "Average" }))
+      .toBe(document.activeElement);
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
 
     editor = await within(grid).findByRole("textbox", { name: "Cell editor" }) as HTMLTextAreaElement;
     await waitFor(() => {

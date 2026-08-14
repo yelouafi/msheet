@@ -561,6 +561,7 @@ type GridRuntimeKeyboardClipboardEventType =
   | "paste";
 interface GridRuntimeKeyboardEventInput {
   altKey?: boolean;
+  code?: string;
   ctrlKey?: boolean;
   key?: string;
   metaKey?: boolean;
@@ -3002,6 +3003,7 @@ export function createGridRuntime<
 
     return {
       alt: keyboardEvent.altKey ?? false,
+      ...(typeof keyboardEvent.code === "string" ? { code: keyboardEvent.code } : {}),
       ctrl: keyboardEvent.ctrlKey ?? false,
       key: keyboardEvent.key,
       meta: keyboardEvent.metaKey ?? false,
