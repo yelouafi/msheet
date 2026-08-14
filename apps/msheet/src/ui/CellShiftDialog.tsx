@@ -64,30 +64,29 @@ export function CellShiftDialog({ mode, onClose }: CellShiftDialogProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-[390px] rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
+        className="w-full max-w-[320px] rounded-xl border border-gray-200 bg-white p-4 shadow-[0_18px_48px_rgba(15,23,42,0.22)]"
         onSubmit={(event) => {
           event.preventDefault();
           submit();
         }}
       >
-        <h2 id={titleId} className="text-[18px] font-semibold text-gray-900">
+        <h2 id={titleId} className="text-[16px] font-semibold text-gray-900">
           {t(mode === "insert" ? "cellShift.insertTitle" : "cellShift.deleteTitle")}
         </h2>
-        <p className="mt-1 text-[13px] text-gray-600">
-          {t(mode === "insert" ? "cellShift.insertDescription" : "cellShift.deleteDescription")}
-        </p>
 
-        <fieldset className="mt-4 space-y-2">
-          <legend className="mb-2 text-[13px] font-medium text-gray-800">
+        <fieldset className="mt-3 overflow-hidden rounded-lg border border-gray-200">
+          <legend className="sr-only">
             {t("cellShift.chooseShift")}
           </legend>
           {viewModel.options.map((option, index) => (
             <label
               key={option.shift}
-              className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 text-[13px] ${
+              className={`flex h-10 items-center gap-2.5 px-3 text-[13px] ${
+                index > 0 ? "border-t border-gray-200 " : ""
+              }${
                 option.enabled
-                  ? "cursor-pointer border-gray-200 text-gray-800 hover:bg-gray-50"
-                  : "cursor-not-allowed border-gray-100 text-gray-400"
+                  ? "cursor-pointer text-gray-800 hover:bg-gray-50"
+                  : "cursor-not-allowed bg-gray-50 text-gray-400"
               }`}
             >
               <input
@@ -104,15 +103,10 @@ export function CellShiftDialog({ mode, onClose }: CellShiftDialogProps) {
           ))}
         </fieldset>
 
-        <div className="mt-3 rounded-lg bg-gray-50 px-3 py-2 text-[12px] text-gray-600">
-          <span className="font-medium text-gray-700">{t("cellShift.selection")}:</span>{" "}
-          <span data-testid={`cell-shift-${mode}-selection`}>{viewModel.rangeLabel}</span>
-        </div>
-
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-4 flex justify-end gap-2">
           <button
             type="button"
-            className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
+            className="rounded-lg bg-gray-100 px-3 py-1.5 text-[13px] text-gray-800 hover:bg-gray-200"
             onClick={closeDialog}
           >
             {t("cellShift.cancel")}
@@ -120,7 +114,7 @@ export function CellShiftDialog({ mode, onClose }: CellShiftDialogProps) {
           <button
             type="submit"
             disabled={!viewModel.enabled}
-            className="rounded-lg bg-green-700 px-5 py-2 text-[13px] font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-gray-300"
+            className="rounded-lg bg-green-700 px-4 py-1.5 text-[13px] font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-gray-300"
           >
             {t(mode === "insert" ? "cellShift.insert" : "cellShift.delete")}
           </button>

@@ -724,8 +724,6 @@ export type UiMessageKey =
   | "cellShift.deleteCells"
   | "cellShift.insertTitle"
   | "cellShift.deleteTitle"
-  | "cellShift.insertDescription"
-  | "cellShift.deleteDescription"
   | "cellShift.chooseShift"
   | "cellShift.shiftDown"
   | "cellShift.shiftRight"
@@ -735,7 +733,6 @@ export type UiMessageKey =
   | "cellShift.insertRight"
   | "cellShift.deleteUp"
   | "cellShift.deleteLeft"
-  | "cellShift.selection"
   | "cellShift.cancel"
   | "cellShift.insert"
   | "cellShift.delete"
@@ -2158,8 +2155,6 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "cellShift.deleteCells": "Delete cells…",
     "cellShift.insertTitle": "Insert cells",
     "cellShift.deleteTitle": "Delete cells",
-    "cellShift.insertDescription": "Insert blank cells and move the existing cells out of the way.",
-    "cellShift.deleteDescription": "Remove the selected cells and move neighboring cells into the space.",
     "cellShift.chooseShift": "Move existing cells",
     "cellShift.shiftDown": "Shift cells down",
     "cellShift.shiftRight": "Shift cells right",
@@ -2169,7 +2164,6 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "cellShift.insertRight": "Insert cells, shift right",
     "cellShift.deleteUp": "Delete cells, shift up",
     "cellShift.deleteLeft": "Delete cells, shift left",
-    "cellShift.selection": "Selection",
     "cellShift.cancel": "Cancel",
     "cellShift.insert": "Insert",
     "cellShift.delete": "Delete",
@@ -3589,8 +3583,6 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "cellShift.deleteCells": "Supprimer des cellules…",
     "cellShift.insertTitle": "Insérer des cellules",
     "cellShift.deleteTitle": "Supprimer des cellules",
-    "cellShift.insertDescription": "Insérez des cellules vides et déplacez les cellules existantes.",
-    "cellShift.deleteDescription": "Supprimez les cellules sélectionnées et déplacez les cellules voisines dans l’espace libéré.",
     "cellShift.chooseShift": "Déplacer les cellules existantes",
     "cellShift.shiftDown": "Décaler les cellules vers le bas",
     "cellShift.shiftRight": "Décaler les cellules vers la droite",
@@ -3600,7 +3592,6 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "cellShift.insertRight": "Insérer des cellules, décaler vers la droite",
     "cellShift.deleteUp": "Supprimer des cellules, décaler vers le haut",
     "cellShift.deleteLeft": "Supprimer des cellules, décaler vers la gauche",
-    "cellShift.selection": "Sélection",
     "cellShift.cancel": "Annuler",
     "cellShift.insert": "Insérer",
     "cellShift.delete": "Supprimer",

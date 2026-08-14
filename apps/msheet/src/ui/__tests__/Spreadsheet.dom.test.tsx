@@ -1684,7 +1684,8 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(insertCells);
 
     let dialog = within(document.body).getByRole("dialog", { name: "Insert cells" });
-    expect(within(dialog).getByTestId("cell-shift-insert-selection").textContent).toBe("A1");
+    expect(within(dialog).queryByText(/Selection:/)).toBeNull();
+    expect(within(dialog).queryByText(/Insert blank cells/)).toBeNull();
     await user.click(within(dialog).getByRole("radio", { name: "Shift cells down" }));
     await user.click(within(dialog).getByRole("button", { name: "Insert" }));
 
