@@ -29,7 +29,7 @@ function getWholeRowSelectionBounds(context: StructuralActionContext): RectBound
   if (context.selection.ranges.length !== 1) return null;
 
   const bounds = normalizeBounds(context.selection.ranges[0]);
-  const { cols } = context.engine.getState().config;
+  const { cols } = context.engine.getSheetGridSize(context.activeSheetId);
   return bounds.topLeft.col === 0 && bounds.bottomRight.col === cols - 1
     ? bounds
     : null;
@@ -39,7 +39,7 @@ function getWholeColumnSelectionBounds(context: StructuralActionContext): RectBo
   if (context.selection.ranges.length !== 1) return null;
 
   const bounds = normalizeBounds(context.selection.ranges[0]);
-  const { rows } = context.engine.getState().config;
+  const { rows } = context.engine.getSheetGridSize(context.activeSheetId);
   return bounds.topLeft.row === 0 && bounds.bottomRight.row === rows - 1
     ? bounds
     : null;
@@ -72,7 +72,7 @@ function findNearestVisibleAxisIndex(
   axis: Axis,
   index: number,
 ): number {
-  const { rows, cols } = context.engine.getState().config;
+  const { rows, cols } = context.engine.getSheetGridSize(context.activeSheetId);
   const limit = axis === "row" ? rows : cols;
   const hiddenMap = getHiddenAxisMap(context, axis);
   const clamped = Math.max(0, Math.min(index, limit - 1));
@@ -103,7 +103,7 @@ function getAdjacentHiddenSegments(
   end: number,
   mode: HiddenAxisMode = "effective",
 ): HiddenAxisSegment[] {
-  const { rows, cols } = context.engine.getState().config;
+  const { rows, cols } = context.engine.getSheetGridSize(context.activeSheetId);
   const limit = axis === "row" ? rows : cols;
   const hiddenMap = getHiddenAxisMap(context, axis, mode);
   const segments: HiddenAxisSegment[] = [];
@@ -136,7 +136,7 @@ function getAdjacentHiddenSegments(
 export function hideRows(context: StructuralActionContext): boolean {
   if (context.blocked) return false;
 
-  const { cols } = context.engine.getState().config;
+  const { cols } = context.engine.getSheetGridSize(context.activeSheetId);
   const rowBounds = getWholeRowSelectionBounds(context);
   const startRow = rowBounds?.topLeft.row ?? context.selection.activeCell.row;
   const rowCount = rowBounds ? rowBounds.bottomRight.row - rowBounds.topLeft.row + 1 : 1;
@@ -168,7 +168,7 @@ export function hideRows(context: StructuralActionContext): boolean {
 export function showHiddenRows(context: StructuralActionContext): boolean {
   if (context.blocked) return false;
 
-  const { cols } = context.engine.getState().config;
+  const { cols } = context.engine.getSheetGridSize(context.activeSheetId);
   const rowBounds = getWholeRowSelectionBounds(context);
   if (!rowBounds) return false;
 
@@ -204,7 +204,7 @@ export function showHiddenRows(context: StructuralActionContext): boolean {
 export function hideColumns(context: StructuralActionContext): boolean {
   if (context.blocked) return false;
 
-  const { rows } = context.engine.getState().config;
+  const { rows } = context.engine.getSheetGridSize(context.activeSheetId);
   const columnBounds = getWholeColumnSelectionBounds(context);
   const startCol = columnBounds?.topLeft.col ?? context.selection.activeCell.col;
   const columnCount = columnBounds ? columnBounds.bottomRight.col - columnBounds.topLeft.col + 1 : 1;
@@ -236,7 +236,7 @@ export function hideColumns(context: StructuralActionContext): boolean {
 export function showHiddenColumns(context: StructuralActionContext): boolean {
   if (context.blocked) return false;
 
-  const { rows } = context.engine.getState().config;
+  const { rows } = context.engine.getSheetGridSize(context.activeSheetId);
   const columnBounds = getWholeColumnSelectionBounds(context);
   if (!columnBounds) return false;
 
@@ -370,7 +370,7 @@ function reconcileSelectionAfterOutlineCollapse(
   if (!getHiddenAxisMap(context, axis)[selectedIndex]) return;
 
   const visibleIndex = findNearestVisibleAxisIndex(context, axis, selectedIndex);
-  const { rows, cols } = context.engine.getState().config;
+  const { rows, cols } = context.engine.getSheetGridSize(context.activeSheetId);
   if (axis === "row" && getWholeRowSelectionBounds(context)) {
     context.setSelectionFocus({ row: visibleIndex, col: 0 });
     context.setSelection(context.buildSelectionState(
@@ -398,7 +398,7 @@ function reconcileSelectionAfterOutlineCollapse(
 export function insertRowsAbove(context: StructuralActionContext): boolean {
   if (context.blocked) return false;
 
-  const { cols } = context.engine.getState().config;
+  const { rows, cols } = context.engine.getSheetGridSize(context.activeSheetId);
   const selectionBounds = getSingleSelectionBounds(context);
   const rowBounds = getWholeRowSelectionBounds(context);
   const startRow = selectionBounds?.topLeft.row ?? context.selection.activeCell.row;
@@ -414,21 +414,18 @@ export function insertRowsAbove(context: StructuralActionContext): boolean {
     context.setSelectionFocus({ row: startRow, col: 0 });
     context.setSelection(context.buildSelectionState(
       { row: startRow, col: 0 },
-      { row: Math.min(startRow + rowCount - 1, context.engine.getState().config.rows - 1), col: cols - 1 },
+      { row: Math.min(startRow + rowCount - 1, rows - 1), col: cols - 1 },
     ));
     return true;
   }
 
-  const nextActiveCell = { row: startRow, col: context.selection.activeCell.col };
-  context.setSelectionFocus(nextActiveCell);
-  context.setSelection(context.buildSelectionState(nextActiveCell, nextActiveCell));
   return true;
 }
 
 export function insertRowsBelow(context: StructuralActionContext): boolean {
   if (context.blocked) return false;
 
-  const { rows, cols } = context.engine.getState().config;
+  const { rows, cols } = context.engine.getSheetGridSize(context.activeSheetId);
   const selectionBounds = getSingleSelectionBounds(context);
   const rowBounds = getWholeRowSelectionBounds(context);
   const anchorRow = selectionBounds?.bottomRight.row ?? context.selection.activeCell.row;
@@ -459,7 +456,7 @@ export function insertRowsBelow(context: StructuralActionContext): boolean {
 export function deleteRows(context: StructuralActionContext): boolean {
   if (context.blocked) return false;
 
-  const { rows, cols } = context.engine.getState().config;
+  const { rows, cols } = context.engine.getSheetGridSize(context.activeSheetId);
   const selectionBounds = getSingleSelectionBounds(context);
   const rowBounds = getWholeRowSelectionBounds(context);
   const startRow = selectionBounds?.topLeft.row ?? context.selection.activeCell.row;
@@ -483,19 +480,13 @@ export function deleteRows(context: StructuralActionContext): boolean {
     return true;
   }
 
-  const nextActiveCell = {
-    row: Math.min(startRow, rows - 1),
-    col: context.selection.activeCell.col,
-  };
-  context.setSelectionFocus(nextActiveCell);
-  context.setSelection(context.buildSelectionState(nextActiveCell, nextActiveCell));
   return true;
 }
 
 export function insertColumnsLeft(context: StructuralActionContext): boolean {
   if (context.blocked) return false;
 
-  const { rows } = context.engine.getState().config;
+  const { rows, cols } = context.engine.getSheetGridSize(context.activeSheetId);
   const selectionBounds = getSingleSelectionBounds(context);
   const columnBounds = getWholeColumnSelectionBounds(context);
   const startCol = selectionBounds?.topLeft.col ?? context.selection.activeCell.col;
@@ -511,21 +502,18 @@ export function insertColumnsLeft(context: StructuralActionContext): boolean {
     context.setSelectionFocus({ row: 0, col: startCol });
     context.setSelection(context.buildSelectionState(
       { row: 0, col: startCol },
-      { row: rows - 1, col: Math.min(startCol + columnCount - 1, context.engine.getState().config.cols - 1) },
+      { row: rows - 1, col: Math.min(startCol + columnCount - 1, cols - 1) },
     ));
     return true;
   }
 
-  const nextActiveCell = { row: context.selection.activeCell.row, col: startCol };
-  context.setSelectionFocus(nextActiveCell);
-  context.setSelection(context.buildSelectionState(nextActiveCell, nextActiveCell));
   return true;
 }
 
 export function insertColumnsRight(context: StructuralActionContext): boolean {
   if (context.blocked) return false;
 
-  const { rows, cols } = context.engine.getState().config;
+  const { rows, cols } = context.engine.getSheetGridSize(context.activeSheetId);
   const selectionBounds = getSingleSelectionBounds(context);
   const columnBounds = getWholeColumnSelectionBounds(context);
   const anchorCol = selectionBounds?.bottomRight.col ?? context.selection.activeCell.col;
@@ -556,7 +544,7 @@ export function insertColumnsRight(context: StructuralActionContext): boolean {
 export function deleteColumns(context: StructuralActionContext): boolean {
   if (context.blocked) return false;
 
-  const { rows, cols } = context.engine.getState().config;
+  const { rows, cols } = context.engine.getSheetGridSize(context.activeSheetId);
   const selectionBounds = getSingleSelectionBounds(context);
   const columnBounds = getWholeColumnSelectionBounds(context);
   const startCol = selectionBounds?.topLeft.col ?? context.selection.activeCell.col;
@@ -580,11 +568,5 @@ export function deleteColumns(context: StructuralActionContext): boolean {
     return true;
   }
 
-  const nextActiveCell = {
-    row: context.selection.activeCell.row,
-    col: Math.min(startCol, cols - 1),
-  };
-  context.setSelectionFocus(nextActiveCell);
-  context.setSelection(context.buildSelectionState(nextActiveCell, nextActiveCell));
   return true;
 }

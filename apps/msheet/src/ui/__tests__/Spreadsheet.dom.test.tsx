@@ -1727,6 +1727,50 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("keeps Insert/Delete Cells entry points enabled when a table blocks only directional shifts", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    const runtime = getSpreadsheetRuntime();
+    const sheetId = runtime.session.getState().activeSheetId;
+
+    act(() => {
+      setCellInput(0, 0, "Name");
+      setCellInput(0, 1, "Value");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "2");
+      expect(runtime.engine.createTableFromRange(sheetId, {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 2, col: 1 },
+      })).not.toBeNull();
+      setActiveCell({ row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "Edit" }));
+    const editMenu = within(container).getByRole("menu", { name: "Edit" });
+    const insertCells = within(editMenu).getByRole("menuitem", { name: "Insert cells…" });
+    const deleteCells = within(editMenu).getByRole("menuitem", { name: "Delete cells…" });
+    expect((insertCells as HTMLButtonElement).disabled).toBe(false);
+    expect((deleteCells as HTMLButtonElement).disabled).toBe(false);
+
+    await user.click(insertCells);
+    let dialog = within(document.body).getByRole("dialog", { name: "Insert cells" });
+    expect((within(dialog).getByRole("radio", { name: "Entire row" }) as HTMLInputElement).checked)
+      .toBe(true);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "delete cells");
+    const finderDeleteCells = within(finder).getByRole("option", { name: /^Delete cells…/ });
+    expect((finderDeleteCells as HTMLButtonElement).disabled).toBe(false);
+    await user.click(finderDeleteCells);
+    dialog = within(document.body).getByRole("dialog", { name: "Delete cells" });
+    expect((within(dialog).getByRole("radio", { name: "Entire row" }) as HTMLInputElement).checked)
+      .toBe(true);
+  });
+
   it("opens and applies a literal-list data validation rule from the Data menu", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

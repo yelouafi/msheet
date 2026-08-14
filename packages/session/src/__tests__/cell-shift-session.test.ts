@@ -58,10 +58,12 @@ describe("SpreadsheetSession cell shifts", () => {
       engine.setCellInput(sheetId, 1, 0, "first row");
       engine.setCellInput(sheetId, 2, 0, "second row");
       session.selection.setRange({ row: 1, col: 2 }, { row: 2, col: 4 });
+      const selection = session.getState().selection;
       const option = session.structural.getInsertCellsDialogReadModel().options
         .find((candidate) => candidate.id === "entireRow")!;
 
       expect(session.structural.dispatch(option.command)).toBe(true);
+      expect(session.getState().selection).toEqual(selection);
       expect(engine.getCellData(sheetId, 1, 0)).toBeUndefined();
       expect(engine.getCellData(sheetId, 2, 0)).toBeUndefined();
       expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("first row");
@@ -76,10 +78,12 @@ describe("SpreadsheetSession cell shifts", () => {
       engine.setCellInput(sheetId, 0, 1, "first column");
       engine.setCellInput(sheetId, 0, 2, "second column");
       session.selection.setRange({ row: 3, col: 1 }, { row: 5, col: 2 });
+      const selection = session.getState().selection;
       const option = session.structural.getInsertCellsDialogReadModel().options
         .find((candidate) => candidate.id === "entireColumn")!;
 
       expect(session.structural.dispatch(option.command)).toBe(true);
+      expect(session.getState().selection).toEqual(selection);
       expect(engine.getCellData(sheetId, 0, 1)).toBeUndefined();
       expect(engine.getCellData(sheetId, 0, 2)).toBeUndefined();
       expect(engine.getCellData(sheetId, 0, 3)?.input).toBe("first column");
@@ -93,10 +97,12 @@ describe("SpreadsheetSession cell shifts", () => {
       const { engine, session, sheetId } = setup();
       engine.setCellInput(sheetId, 3, 0, "after rows");
       session.selection.setRange({ row: 1, col: 2 }, { row: 2, col: 4 });
+      const selection = session.getState().selection;
       const option = session.structural.getDeleteCellsDialogReadModel().options
         .find((candidate) => candidate.id === "entireRow")!;
 
       expect(session.structural.dispatch(option.command)).toBe(true);
+      expect(session.getState().selection).toEqual(selection);
       expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("after rows");
       expect(session.getState().undoStack).toHaveLength(1);
       session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
@@ -107,10 +113,12 @@ describe("SpreadsheetSession cell shifts", () => {
       const { engine, session, sheetId } = setup();
       engine.setCellInput(sheetId, 0, 3, "after columns");
       session.selection.setRange({ row: 3, col: 1 }, { row: 5, col: 2 });
+      const selection = session.getState().selection;
       const option = session.structural.getDeleteCellsDialogReadModel().options
         .find((candidate) => candidate.id === "entireColumn")!;
 
       expect(session.structural.dispatch(option.command)).toBe(true);
+      expect(session.getState().selection).toEqual(selection);
       expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("after columns");
       expect(session.getState().undoStack).toHaveLength(1);
     }

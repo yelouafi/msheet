@@ -7757,7 +7757,7 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return null;
     const bounds = normalizeBounds(range);
-    const { rows, cols } = this.state.config;
+    const { rows, cols } = this.getSheetGridSize(sheetId);
     if (
       !Number.isInteger(bounds.topLeft.row)
       || !Number.isInteger(bounds.topLeft.col)
@@ -7869,6 +7869,7 @@ export class SpreadsheetEngine {
 
   private applyCellShiftStructuralEdit(edit: StructuralEdit): boolean {
     if (!this.canApplyCellShiftStructuralEdit(edit)) return false;
+    const grid = this.getSheetGridSize(edit.targetSheetId);
 
     const nextTables = edit.axis === "row"
       ? this.transformTablesForRowStructuralEdit(this.state.tables, edit)
@@ -7904,8 +7905,8 @@ export class SpreadsheetEngine {
         document.namedRanges,
         edit,
         {
-          rows: document.config.rows,
-          cols: document.config.cols,
+          rows: grid.rows,
+          cols: grid.cols,
           locale: this.locale,
           numeric: this.numericBackend,
           dateOrderPreference: this.dateOrderPreference,
@@ -7957,7 +7958,8 @@ export class SpreadsheetEngine {
     tableOverride?: RowStructuralTableOverride,
   ): boolean {
     const sheet = this.state.sheets[sheetId];
-    const rowCount = this.state.config.rows;
+    const grid = this.getSheetGridSize(sheetId);
+    const rowCount = grid.rows;
     if (!sheet || startRow < 0 || startRow >= rowCount) return false;
 
     const edit: StructuralEdit = {
@@ -7998,8 +8000,8 @@ export class SpreadsheetEngine {
         document.namedRanges,
         edit,
         {
-          rows: document.config.rows,
-          cols: document.config.cols,
+          rows: grid.rows,
+          cols: grid.cols,
           locale: this.locale,
           numeric: this.numericBackend,
           dateOrderPreference: this.dateOrderPreference,
@@ -8043,7 +8045,8 @@ export class SpreadsheetEngine {
     tableOverride?: ColumnStructuralTableOverride,
   ): boolean {
     const sheet = this.state.sheets[sheetId];
-    const colCount = this.state.config.cols;
+    const grid = this.getSheetGridSize(sheetId);
+    const colCount = grid.cols;
     if (!sheet || startCol < 0 || startCol >= colCount) return false;
 
     const edit: StructuralEdit = {
@@ -8089,8 +8092,8 @@ export class SpreadsheetEngine {
         document.namedRanges,
         edit,
         {
-          rows: document.config.rows,
-          cols: document.config.cols,
+          rows: grid.rows,
+          cols: grid.cols,
           locale: this.locale,
           numeric: this.numericBackend,
           dateOrderPreference: this.dateOrderPreference,

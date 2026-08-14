@@ -991,6 +991,7 @@ test("inserts and deletes cells through dialogs and the context menu with persis
         const sheetId = runtime.session.getState().activeSheetId;
         const raw = localStorage.getItem('msheet-data');
         const persisted = raw ? JSON.parse(raw) : null;
+        const selection = runtime.session.getState().selection.ranges[0];
         return JSON.stringify({
           firstBlank: !runtime.engine.getCellData(sheetId, 0, 0),
           secondBlank: !runtime.engine.getCellData(sheetId, 1, 0),
@@ -998,9 +999,17 @@ test("inserts and deletes cells through dialogs and the context menu with persis
           movedFormula: runtime.engine.getCellData(sheetId, 2, 2)?.input ?? '',
           movedSecond: runtime.engine.getCellData(sheetId, 3, 0)?.input ?? '',
           persistedFirst: persisted?.sheets?.[sheetId]?.cells?.['2,0']?.input ?? '',
+          selection: selection
+            ? [
+              selection.start.row,
+              selection.start.col,
+              selection.end.row,
+              selection.end.col,
+            ].join(',')
+            : '',
         });
       })()`,
-      '{"firstBlank":true,"secondBlank":true,"movedFirst":"10","movedFormula":"=A3","movedSecond":"20","persistedFirst":"10"}',
+      '{"firstBlank":true,"secondBlank":true,"movedFirst":"10","movedFormula":"=A3","movedSecond":"20","persistedFirst":"10","selection":"0,0,1,0"}',
     );
 
     await view.evaluate(`(() => {

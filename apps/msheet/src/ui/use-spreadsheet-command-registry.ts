@@ -165,6 +165,16 @@ function getSpreadsheetCellShiftReadModel(): SpreadsheetCellShiftReadModel {
   return getSpreadsheetSessionRuntimeBinding().session.structural.getCellShiftReadModel();
 }
 
+function getInsertCellsDialogEnabled(): boolean {
+  return getSpreadsheetSessionRuntimeBinding()
+    .session.structural.getInsertCellsDialogReadModel().enabled;
+}
+
+function getDeleteCellsDialogEnabled(): boolean {
+  return getSpreadsheetSessionRuntimeBinding()
+    .session.structural.getDeleteCellsDialogReadModel().enabled;
+}
+
 export function restoreWorksheetViewFocus(returnFocusToGrid: () => void): void {
   const { interaction, session } = getSpreadsheetSessionRuntimeBinding();
   const state = session.getState();
@@ -263,6 +273,14 @@ export function useSpreadsheetCommandRegistry({
   const cellShifts = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getSpreadsheetCellShiftReadModel,
+  );
+  const insertCellsDialogEnabled = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getInsertCellsDialogEnabled,
+  );
+  const deleteCellsDialogEnabled = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getDeleteCellsDialogEnabled,
   );
   const historyClipboard = toolbar.historyClipboard;
   const formatting = toolbar.formatting;
@@ -764,7 +782,7 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "edit",
         categoryLabel: categoryLabels.edit,
-        enabled: cellShifts.insertEnabled,
+        enabled: insertCellsDialogEnabled,
         id: "insert-cells",
         keywords: "blank cells shift down right",
         label: t("cellShift.insertCells"),
@@ -774,7 +792,7 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "edit",
         categoryLabel: categoryLabels.edit,
-        enabled: cellShifts.deleteEnabled,
+        enabled: deleteCellsDialogEnabled,
         id: "delete-cells",
         keywords: "remove cells shift up left",
         label: t("cellShift.deleteCells"),
@@ -1150,6 +1168,7 @@ export function useSpreadsheetCommandRegistry({
   }, [
     conditionalFormatPanelOpen,
     cellShifts,
+    deleteCellsDialogEnabled,
     delimitedText,
     formatting,
     fill,
@@ -1157,6 +1176,7 @@ export function useSpreadsheetCommandRegistry({
     gridContextMenu,
     headerFooter,
     historyClipboard,
+    insertCellsDialogEnabled,
     nativeWorkbook,
     onCreateTable,
     onOpenDataValidation,

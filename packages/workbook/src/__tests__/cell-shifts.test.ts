@@ -4,6 +4,7 @@ import { getSpreadsheetTableBounds } from "@msheet/core/tables";
 import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
 import type { CellValue } from "@msheet/core/types";
 import {
+  createPivotRangeSource,
   SpreadsheetEngine,
   type PersistedState,
   type PersistenceAdapter,
@@ -25,6 +26,50 @@ function value(engine: SpreadsheetEngine, sheetId: string, row: number, col: num
 }
 
 describe("insert and delete cells", () => {
+  it("bounds cell and whole-axis shifts to each worksheet's visible grid", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 2, cols: 2 });
+    const expandedSheetId = activeSheetId(engine);
+    const rowSheetId = engine.addSheet();
+    const columnSheetId = engine.addSheet();
+    expect(engine.ensureSheetGridSize(expandedSheetId, 5, 5)).toBe(true);
+    expect(engine.getState().config).toEqual({ rows: 5, cols: 5 });
+    expect(engine.getSheetGridSize(rowSheetId)).toEqual({ rows: 2, cols: 2 });
+
+    engine.setCellInput(rowSheetId, 1, 0, "row edge");
+    expect(engine.canInsertCells(rowSheetId, {
+      start: { row: 2, col: 0 },
+      end: { row: 2, col: 0 },
+    }, "down")).toBe(false);
+    expect(engine.insertCells(rowSheetId, {
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 0 },
+    }, "down")).toBe(true);
+    expect(engine.getCellData(rowSheetId, 2, 0)).toBeUndefined();
+    expect(engine.getSheet(rowSheetId)?.cells["2,0"]).toBeUndefined();
+    engine.setCellInput(rowSheetId, 1, 0, "whole-row edge");
+    expect(engine.insertRows(rowSheetId, 0)).toBe(true);
+    expect(engine.getSheet(rowSheetId)?.cells["2,0"]).toBeUndefined();
+    expect(engine.insertRows(rowSheetId, 2)).toBe(false);
+    expect(engine.deleteRows(rowSheetId, 2)).toBe(false);
+
+    engine.setCellInput(columnSheetId, 0, 1, "column edge");
+    expect(engine.canInsertCells(columnSheetId, {
+      start: { row: 0, col: 2 },
+      end: { row: 0, col: 2 },
+    }, "right")).toBe(false);
+    expect(engine.insertCells(columnSheetId, {
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 0 },
+    }, "right")).toBe(true);
+    expect(engine.getCellData(columnSheetId, 0, 2)).toBeUndefined();
+    expect(engine.getSheet(columnSheetId)?.cells["0,2"]).toBeUndefined();
+    engine.setCellInput(columnSheetId, 0, 1, "whole-column edge");
+    expect(engine.insertColumns(columnSheetId, 0)).toBe(true);
+    expect(engine.getSheet(columnSheetId)?.cells["0,2"]).toBeUndefined();
+    expect(engine.insertColumns(columnSheetId, 2)).toBe(false);
+    expect(engine.deleteColumns(columnSheetId, 2)).toBe(false);
+  });
+
   it("inserts blank cells down and rewrites same-sheet and cross-sheet references", () => {
     const engine = createEngine();
     const sheetId = activeSheetId(engine);
@@ -219,6 +264,130 @@ describe("insert and delete cells", () => {
     expect(getSpreadsheetTableBounds(restored.getTable(table!.id)!)).toEqual({
       topLeft: { row: 4, col: 0 },
       bottomRight: { row: 6, col: 1 },
+    });
+  });
+
+  it("rewrites chart, filter, and formula-bearing rule references", () => {
+    const engine = createEngine();
+    const sheetId = activeSheetId(engine);
+    const chartSheetId = engine.addSheet();
+    engine.setCellInput(sheetId, 0, 0, "Status");
+    engine.setCellInput(sheetId, 1, 0, "Keep");
+    engine.setCellInput(sheetId, 2, 0, "Drop");
+    engine.setCellInput(sheetId, 0, 1, "Amount");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 1, "20");
+    expect(engine.applyRangeFilter(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 1 },
+    }, { 0: { type: "equals", value: "Keep" } })).toBe(true);
+
+    const chart = engine.createChartSheetObject(chartSheetId, {
+      anchor: { cell: { row: 0, col: 0 } },
+      chart: {
+        source: {
+          kind: "range",
+          orientation: "columns",
+          sheetId,
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+        },
+      },
+    });
+    expect(chart).not.toBeNull();
+    expect(engine.addConditionalFormatRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 3 }, end: { row: 0, col: 3 } }],
+      condition: {
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=A2" },
+      },
+      format: { bold: true },
+    })).toBeTruthy();
+    expect(engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 4 }, end: { row: 0, col: 4 } }],
+      mode: "wholeNumber",
+      operator: "greaterThan",
+      operand: "=A2",
+      allowBlank: true,
+    })).toBeTruthy();
+
+    expect(engine.insertCells(sheetId, {
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 1 },
+    }, "down")).toBe(true);
+
+    expect(engine.getSheet(sheetId)?.filters?.range).toEqual({
+      start: { row: 1, col: 0 },
+      end: { row: 3, col: 1 },
+    });
+    expect(engine.getSheetObject(chart!.id)?.chart?.source).toMatchObject({
+      range: { start: { row: 1, col: 0 }, end: { row: 3, col: 1 } },
+    });
+    expect(engine.getSheet(sheetId)?.conditionalFormats?.[0]?.condition).toEqual({
+      type: "cellValue",
+      operator: "greaterThan",
+      value: { kind: "formula", formula: "=A3" },
+    });
+    expect(engine.getSheet(sheetId)?.dataValidationRules?.[0]?.condition).toMatchObject({
+      kind: "number",
+      operand: { kind: "formula", formula: "=A3" },
+    });
+  });
+
+  it("transforms PivotTable sources and generated regions without allowing partial tears", () => {
+    const engine = createEngine();
+    const sourceSheetId = activeSheetId(engine);
+    const reportSheetId = engine.addSheet();
+    [
+      ["Region", "Sales"],
+      ["East", "10"],
+      ["West", "20"],
+    ].forEach((inputs, row) => {
+      inputs.forEach((input, col) => engine.setCellInput(sourceSheetId, row, col, input));
+    });
+    const sourceId = "cell-shift-pivot-source";
+    expect(engine.addPivotSource(createPivotRangeSource({
+      id: sourceId,
+      range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+      sheetId: sourceSheetId,
+    }))).not.toBeNull();
+    const created = engine.createPivotTable({
+      anchor: { row: 2, col: 0 },
+      definition: {
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          caption: "Sum of Sales",
+          id: "sales-sum",
+          sourceFieldId: `${sourceId}:field:2`,
+          summarizeBy: "sum",
+        }],
+        rowFieldIds: [`${sourceId}:field:1`],
+      },
+      sheetId: reportSheetId,
+      sourceId,
+    });
+    expect(created.ok).toBe(true);
+
+    expect(engine.canInsertCells(sourceSheetId, {
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 0 },
+    }, "down")).toBe(false);
+    expect(engine.insertCells(sourceSheetId, {
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 1 },
+    }, "down")).toBe(true);
+    expect(engine.getPivotSource(sourceId)).toMatchObject({
+      range: { start: { row: 1, col: 0 }, end: { row: 3, col: 1 } },
+    });
+
+    expect(engine.insertCells(reportSheetId, {
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 9 },
+    }, "down")).toBe(true);
+    expect(engine.getPivotTable(created.ok ? created.pivotTable.id : "")?.anchor).toEqual({
+      row: 3,
+      col: 0,
     });
   });
 
