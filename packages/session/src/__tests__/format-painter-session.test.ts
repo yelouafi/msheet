@@ -166,6 +166,123 @@ describe("SpreadsheetSession Format Painter", () => {
     ).toBe(true);
   });
 
+  it("rebases formula-bearing conditional formats when the captured range is clipped", () => {
+    const { engine, session, sheetId } = createHarness();
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 0, 1, "2");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    expect(session.conditionalFormats.addRule(
+      { type: "formula", formula: "=A1>0" },
+      { bold: true },
+    )).toBe(true);
+    expect(session.conditionalFormats.addRule(
+      {
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=A1+1" },
+      },
+      { italic: true },
+    )).toBe(true);
+    expect(session.conditionalFormats.addRule(
+      {
+        type: "colorScale",
+        minColor: "#f8696b",
+        min: { type: "formula", value: { kind: "formula", formula: "=A1" } },
+        maxColor: "#63be7b",
+        max: { type: "formula", value: { kind: "formula", formula: "=B1" } },
+      },
+      {},
+    )).toBe(true);
+
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    expect(session.formatPainter.capture()).toBe(true);
+
+    const capturedRules = session.getState().formatPainter?.conditionalFormats ?? [];
+    expect(capturedRules.find((rule) => rule.condition.type === "formula")?.condition)
+      .toEqual({ type: "formula", formula: "=B1>0" });
+    expect(capturedRules.find((rule) => rule.condition.type === "cellValue")?.condition)
+      .toEqual({
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=B1+1" },
+      });
+    expect(capturedRules.find((rule) => rule.condition.type === "colorScale")?.condition)
+      .toEqual({
+        type: "colorScale",
+        minColor: "#f8696b",
+        min: { type: "formula", value: { kind: "formula", formula: "=B1" } },
+        maxColor: "#63be7b",
+        max: { type: "formula", value: { kind: "formula", formula: "=C1" } },
+      });
+
+    session.selection.setActiveCell({ row: 3, col: 3 });
+    expect(session.formatPainter.paint()).toEqual({ ok: true });
+
+    const paintedRules = (engine.getSheet(sheetId)?.conditionalFormats ?? [])
+      .filter((rule) => rule.ranges.some((range) => range.start.row === 3));
+    expect(paintedRules.find((rule) => rule.condition.type === "formula")?.condition)
+      .toEqual({ type: "formula", formula: "=D4>0" });
+    expect(paintedRules.find((rule) => rule.condition.type === "cellValue")?.condition)
+      .toEqual({
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=D4+1" },
+      });
+    expect(paintedRules.find((rule) => rule.condition.type === "colorScale")?.condition)
+      .toEqual({
+        type: "colorScale",
+        minColor: "#f8696b",
+        min: { type: "formula", value: { kind: "formula", formula: "=D4" } },
+        maxColor: "#63be7b",
+        max: { type: "formula", value: { kind: "formula", formula: "=E4" } },
+      });
+  });
+
+  it("paints formatting across merged destinations instead of consuming the painter", () => {
+    const { engine, session, sheetId } = createHarness();
+    engine.setCellInput(sheetId, 0, 0, "Source");
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.toolbar.formatSelectedCells({
+      bold: true,
+      displayFormat: "#,##0.00",
+    });
+    session.toolbar.applyBorderPreset("outer");
+    expect(session.formatPainter.capture()).toBe(true);
+
+    expect(engine.mergeRange(sheetId, {
+      topLeft: { row: 3, col: 3 },
+      bottomRight: { row: 3, col: 4 },
+    }).ok).toBe(true);
+    session.selection.setRange({ row: 3, col: 3 }, { row: 3, col: 4 });
+
+    const undoCount = session.getState().undoStack.length;
+    expect(session.formatPainter.paint()).toEqual({ ok: true });
+    expect(session.formatPainter.getReadModel().active).toBe(false);
+    expect(session.getState().undoStack).toHaveLength(undoCount + 1);
+    expect(engine.getCellData(sheetId, 3, 3)?.format).toMatchObject({
+      bold: true,
+      displayFormat: "#,##0.00",
+    });
+    expect(engine.getCellData(sheetId, 3, 4)?.format).toMatchObject({
+      bold: true,
+      displayFormat: "#,##0.00",
+    });
+    expect(getCellBorderStyle(
+      engine.getSheet(sheetId)?.borderEdges,
+      3,
+      3,
+      "top",
+    )).toMatchObject({ color: "#111827", width: 1 });
+
+    session.undo();
+    expect(engine.getCellData(sheetId, 3, 3)?.format).toBeUndefined();
+    expect(engine.getCellData(sheetId, 3, 4)?.format).toBeUndefined();
+    expect(engine.hasMergeInRange(sheetId, {
+      topLeft: { row: 3, col: 3 },
+      bottomRight: { row: 3, col: 4 },
+    })).toBe(true);
+  });
+
   it("persists painted cell, border, number, and conditional formatting", () => {
     let persisted: PersistedState | null = null;
     const persistence: PersistenceAdapter = {

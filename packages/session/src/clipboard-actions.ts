@@ -998,6 +998,7 @@ function applyClipboardPaste(
   if (
     mode !== "column-width"
     && mode !== "validation"
+    && mode !== "formats"
     && context.engine.hasMergeInRange(context.activeSheetId, targetBounds)
   ) {
     return { ok: true };

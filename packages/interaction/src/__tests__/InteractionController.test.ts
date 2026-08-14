@@ -421,6 +421,32 @@ describe("SpreadsheetInteractionController pointer policy", () => {
     expect(session.formatPainter.getReadModel().active).toBe(false);
   });
 
+  it("keeps the painter armed when a destination rejects the write", () => {
+    const { pivotTableId } = createPivotFilterTarget(engine, session);
+    const pivotTable = engine.getPivotTable(pivotTableId);
+    const region = engine.getPivotTableResultState(pivotTableId)?.region?.range;
+    if (!pivotTable || !region) throw new Error("Expected a generated PivotTable region");
+    expect(session.sheets.setActiveSheet(pivotTable.sheetId)).toBe(true);
+
+    const source = {
+      row: region.end.row + 2,
+      col: region.end.col + 2,
+    };
+    engine.setCellInput(pivotTable.sheetId, source.row, source.col, "Source");
+    session.selection.setActiveCell(source);
+    session.toolbar.formatSelectedCells({ bold: true });
+    expect(controller.startFormatPainting()).toBe(true);
+
+    controller.pointerDownOnCell(region.start);
+    controller.pointerUp();
+
+    expect(controller.getState().pointerMode).toBe("formatPainter");
+    expect(session.formatPainter.getReadModel().active).toBe(true);
+    expect(controller.handleGridKey({ key: "Escape" })).toBe(true);
+    expect(controller.getState().pointerMode).toBe("idle");
+    expect(session.formatPainter.getReadModel().active).toBe(false);
+  });
+
   it("extends an existing selection on shift-click", () => {
     controller.pointerDownOnCell({ row: 1, col: 1 });
     controller.pointerUp();

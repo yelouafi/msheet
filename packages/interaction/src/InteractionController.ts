@@ -487,8 +487,8 @@ export class SpreadsheetInteractionController {
    */
   pointerUp(): void {
     if (this.state.pointerMode === "formatPainter") {
-      this.session.formatPainter.paint();
-      this.set({ pointerMode: "idle" });
+      const result = this.session.formatPainter.paint();
+      this.set({ pointerMode: result.ok ? "idle" : "formatPainter" });
       return;
     }
 

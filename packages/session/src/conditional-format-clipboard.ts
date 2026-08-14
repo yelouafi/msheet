@@ -158,11 +158,13 @@ export function getClipboardConditionalFormatRules(
   )
     .map((rule) => {
       const ranges: SelectionRange[] = [];
+      let clippedAnchor: CellCoord | null = null;
       for (const ruleRange of rule.ranges) {
         const ruleBounds = normalizeBounds(ruleRange);
         for (const selectedBounds of selectionBounds) {
           const intersection = intersectRectBounds(ruleBounds, selectedBounds);
           if (!intersection) continue;
+          clippedAnchor ??= { ...intersection.topLeft };
           ranges.push(boundsToSelectionRange(
             intersection,
             -clipboardBounds.topLeft.row,
@@ -171,10 +173,20 @@ export function getClipboardConditionalFormatRules(
         }
       }
 
-      if (ranges.length === 0) return null;
+      if (ranges.length === 0 || !clippedAnchor) return null;
+      const originalAnchor = normalizeBounds(rule.ranges[0] ?? {
+        start: clippedAnchor,
+        end: clippedAnchor,
+      }).topLeft;
+      const clonedRule = cloneConditionalFormatRule(rule);
       return {
-        ...cloneConditionalFormatRule(rule),
+        ...clonedRule,
         ranges,
+        condition: translateConditionalFormatCondition(
+          clonedRule.condition,
+          clippedAnchor.row - originalAnchor.row,
+          clippedAnchor.col - originalAnchor.col,
+        ),
       };
     })
     .filter((rule): rule is ConditionalFormatRule => rule !== null)
