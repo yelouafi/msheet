@@ -99,6 +99,9 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
       ),
       clipboard: state.clipboard,
       clipboardMode: state.clipboardMode,
+      cellShifts: kind === "cell"
+        ? this.context.structural.getCellShiftReadModel()
+        : undefined,
       cols: document.config.cols,
       dispatchCommand: (command) => this.execute(command),
       fillDirections: this.context.fill.getReadModel().directions,
@@ -156,12 +159,14 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
         return true;
       case "deleteColumns":
       case "deleteRows":
+      case "deleteCells":
       case "hideColumns":
       case "hideRows":
       case "groupColumns":
       case "groupRows":
       case "insertColumnsLeft":
       case "insertColumnsRight":
+      case "insertCells":
       case "insertRowsAbove":
       case "insertRowsBelow":
       case "showHiddenColumns":
@@ -266,6 +271,7 @@ function isGridContextMenuCommand(command: unknown): command is GridContextMenuC
     || command.kind === "createFilter"
     || command.kind === "cut"
     || command.kind === "deleteColumns"
+    || command.kind === "deleteCells"
     || command.kind === "deleteRows"
     || command.kind === "deleteTableColumns"
     || command.kind === "deleteTableRows"
@@ -277,6 +283,7 @@ function isGridContextMenuCommand(command: unknown): command is GridContextMenuC
     || command.kind === "groupRows"
     || command.kind === "groupPivotTableItems"
     || command.kind === "insertClipboardCells"
+    || command.kind === "insertCells"
     || command.kind === "insertColumnsLeft"
     || command.kind === "insertColumnsRight"
     || command.kind === "insertRowsAbove"

@@ -939,6 +939,11 @@ Status: In Progress
   and typed Fill Series commands with session-owned availability and dialog
   read models, semantic history, shortcuts, menus, command finder, context
   menus, persistence, and real-browser coverage.
+- [x] Slice 5C adds workbook-owned blank-cell insertion with shift down/right
+  and cell deletion with shift up/left, including formula and named-range
+  transforms, durable object preservation, one-step history, session dialog
+  read models, shared menu/finder/context descriptors, persistence, and
+  real-browser coverage.
 
 Fill the remaining high-frequency editing gaps after the document model,
 printing, validation, and organization foundations exist.
@@ -1006,6 +1011,29 @@ the formula-suggestion command and preview semantics are stable.
   Bun.WebView flow.
 - Keep drag-fill handles and post-fill options outside this slice until the
   command semantics are stable.
+
+### Slice 5C: Insert and Delete Cells
+
+- Insert blank cells by shifting the selected lane down or right, and delete
+  cells by shifting the selected lane up or left. Keep cells outside that lane
+  fixed and bound all movement to the configured worksheet grid.
+- Rewrite direct and range formula references across sheets, including mixed
+  absolute references, and transform named ranges plus validation and
+  conditional-format formula operands with the same structural semantics.
+- Move cell-owned formatting and border contributions with cells. Transform
+  validation and conditional-format ranges, merges, tables, filters, chart
+  references, and persistence-owned document state; reject an edit that would
+  tear a rectangular table, merge, filter, or PivotTable source across only
+  part of the shifted lane.
+- Keep availability and insert/delete dialog read models in session. Preserve
+  the selection, dismiss only transient clipboard overlays, and record the
+  complete document mutation as one undo/redo operation.
+- Share directional mutation descriptors across the cell context menu and the
+  command finder, with Edit-menu commands opening app-owned dialogs that
+  dispatch those same descriptors.
+- Cover all four directions, formula and named-range transforms, durable cell
+  artifacts, tables and merges, persistence, session history and availability,
+  DOM entry points, and a persisted Bun.WebView flow.
 
 ### Cell structure and clipboard
 

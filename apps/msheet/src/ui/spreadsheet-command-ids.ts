@@ -4,6 +4,7 @@ import type {
   SpreadsheetFormulaSuggestionCommand,
   SpreadsheetFillCommand,
   SpreadsheetToolbarCommand,
+  SpreadsheetStructuralCommand,
 } from "./spreadsheet-ui-session";
 
 export type SpreadsheetSemanticCommand =
@@ -11,6 +12,7 @@ export type SpreadsheetSemanticCommand =
   | SpreadsheetFillCommand
   | SpreadsheetFormulaSuggestionCommand
   | SpreadsheetPrintCommand
+  | SpreadsheetStructuralCommand
   | SpreadsheetToolbarCommand;
 
 function toKebabCase(value: string): string {
@@ -59,6 +61,10 @@ export function getSpreadsheetSemanticCommandId(
       return `fill-${command.direction}`;
     case "fillSeries":
       return "fill-series";
+    case "insertCells":
+      return `insert-cells-shift-${command.shift}`;
+    case "deleteCells":
+      return `delete-cells-shift-${command.shift}`;
     case "toggleTextStyle":
       return `format-${command.style}`;
     case "applyBorderPreset":

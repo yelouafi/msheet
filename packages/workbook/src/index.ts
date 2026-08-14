@@ -80,6 +80,8 @@ export type {
   PivotSlicerMutationTask,
   CellWrite,
   CellWriteResult,
+  WorkbookCellDeleteShift,
+  WorkbookCellInsertShift,
   WorkbookFillResult,
   ColumnWidthWrite,
   DataValidationError,

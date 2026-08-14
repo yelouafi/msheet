@@ -1663,6 +1663,65 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("shares insert and delete cell commands across Edit, command finder, dialogs, and context menu", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    const sheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
+
+    act(() => {
+      setCellInput(0, 0, "10");
+      setCellInput(1, 0, "20");
+      setCellInput(0, 2, "=A1");
+      setActiveCell({ row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "Edit" }));
+    let editMenu = within(container).getByRole("menu", { name: "Edit" });
+    const insertCells = within(editMenu).getByRole("menuitem", { name: "Insert cells…" });
+    expect(insertCells.getAttribute("data-command-id")).toBe("insert-cells");
+    await user.click(insertCells);
+
+    let dialog = within(document.body).getByRole("dialog", { name: "Insert cells" });
+    expect(within(dialog).getByTestId("cell-shift-insert-selection").textContent).toBe("A1");
+    await user.click(within(dialog).getByRole("radio", { name: "Shift cells down" }));
+    await user.click(within(dialog).getByRole("button", { name: "Insert" }));
+
+    await waitFor(() => {
+      expect(getCellData(sheetId, 0, 0)).toBeUndefined();
+      expect(unwrapCellValue(getCellData(sheetId, 1, 0)?.value ?? null)).toBe(10);
+      expect(getCellData(sheetId, 0, 2)?.input).toBe("=A2");
+    });
+
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "delete cells");
+    const deleteCells = within(finder).getByRole("option", { name: /^Delete cells…/ });
+    expect(deleteCells.getAttribute("data-command-id")).toBe("delete-cells");
+    await user.click(deleteCells);
+
+    dialog = within(document.body).getByRole("dialog", { name: "Delete cells" });
+    await user.click(within(dialog).getByRole("radio", { name: "Shift cells up" }));
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => {
+      expect(unwrapCellValue(getCellData(sheetId, 0, 0)?.value ?? null)).toBe(10);
+      expect(getCellData(sheetId, 0, 2)?.input).toBe("=A1");
+    });
+
+    rightClickCell(container, 0, 0);
+    const menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    const shiftDown = within(menu).getByRole("menuitem", {
+      name: "Insert cells, shift down",
+    });
+    expect(shiftDown.getAttribute("data-command-id")).toBe("insert-cells-shift-down");
+    await user.click(shiftDown);
+    await waitFor(() => {
+      expect(getCellData(sheetId, 0, 0)).toBeUndefined();
+      expect(unwrapCellValue(getCellData(sheetId, 1, 0)?.value ?? null)).toBe(10);
+    });
+  });
+
   it("opens and applies a literal-list data validation rule from the Data menu", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

@@ -21,6 +21,8 @@ import type {
   SpreadsheetFormulaSuggestionsReadModel,
   SpreadsheetFillReadModel,
   SpreadsheetFillSelectionCommand,
+  SpreadsheetCellShiftReadModel,
+  SpreadsheetStructuralCommand,
   SpreadsheetToolbarCommand,
 } from "./spreadsheet-ui-session";
 import type {
@@ -87,11 +89,13 @@ interface UseSpreadsheetCommandRegistryOptions {
   nativeWorkbook: NativeWorkbookFileCommands;
   onCreateTable: () => void;
   onOpenDataValidation: () => void;
+  onOpenDeleteCells: () => void;
   onFind: () => void;
   onGoTo: () => void;
   onInsertChart: () => void;
   onInsertPivotTable: () => void;
   onOpenFillSeries: () => void;
+  onOpenInsertCells: () => void;
   onOpenCommandFinder: () => void;
   onPrint: () => void;
   onOpenSettings: () => void;
@@ -157,6 +161,10 @@ function getSpreadsheetFillReadModel(): SpreadsheetFillReadModel {
   return getSpreadsheetSessionRuntimeBinding().session.fill.getReadModel();
 }
 
+function getSpreadsheetCellShiftReadModel(): SpreadsheetCellShiftReadModel {
+  return getSpreadsheetSessionRuntimeBinding().session.structural.getCellShiftReadModel();
+}
+
 export function restoreWorksheetViewFocus(returnFocusToGrid: () => void): void {
   const { interaction, session } = getSpreadsheetSessionRuntimeBinding();
   const state = session.getState();
@@ -203,11 +211,13 @@ export function useSpreadsheetCommandRegistry({
   nativeWorkbook,
   onCreateTable,
   onOpenDataValidation,
+  onOpenDeleteCells,
   onFind,
   onGoTo,
   onInsertChart,
   onInsertPivotTable,
   onOpenFillSeries,
+  onOpenInsertCells,
   onOpenCommandFinder,
   onPrint,
   onOpenSettings,
@@ -249,6 +259,10 @@ export function useSpreadsheetCommandRegistry({
   const fill = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getSpreadsheetFillReadModel,
+  );
+  const cellShifts = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getSpreadsheetCellShiftReadModel,
   );
   const historyClipboard = toolbar.historyClipboard;
   const formatting = toolbar.formatting;
@@ -342,6 +356,14 @@ export function useSpreadsheetCommandRegistry({
     };
     const runFillCommand = (descriptor: SpreadsheetFillSelectionCommand) => {
       if (getSpreadsheetSessionRuntimeBinding().session.fill.execute(descriptor)) {
+        returnFocusToGrid();
+      }
+    };
+    const runCellShiftCommand = (descriptor: Extract<
+      SpreadsheetStructuralCommand,
+      { kind: "deleteCells" | "insertCells" }
+    >) => {
+      if (getSpreadsheetSessionRuntimeBinding().session.structural.execute(descriptor)) {
         returnFocusToGrid();
       }
     };
@@ -740,6 +762,47 @@ export function useSpreadsheetCommandRegistry({
         run: onOpenFillSeries,
       },
       {
+        category: "edit",
+        categoryLabel: categoryLabels.edit,
+        enabled: cellShifts.insertEnabled,
+        id: "insert-cells",
+        keywords: "blank cells shift down right",
+        label: t("cellShift.insertCells"),
+        menuGroup: 4,
+        run: onOpenInsertCells,
+      },
+      {
+        category: "edit",
+        categoryLabel: categoryLabels.edit,
+        enabled: cellShifts.deleteEnabled,
+        id: "delete-cells",
+        keywords: "remove cells shift up left",
+        label: t("cellShift.deleteCells"),
+        menuGroup: 4,
+        run: onOpenDeleteCells,
+      },
+      ...[
+        ...cellShifts.insertOptions,
+        ...cellShifts.deleteOptions,
+      ].map((option) => ({
+        category: "edit" as const,
+        categoryLabel: categoryLabels.edit,
+        descriptor: option.command,
+        enabled: option.enabled,
+        id: getSpreadsheetSemanticCommandId(option.command),
+        keywords: "cells structure move blank",
+        label: option.command.kind === "insertCells"
+          ? option.shift === "down"
+            ? t("cellShift.insertDown")
+            : t("cellShift.insertRight")
+          : option.shift === "up"
+            ? t("cellShift.deleteUp")
+            : t("cellShift.deleteLeft"),
+        menuGroup: 4,
+        menuVisible: false,
+        run: () => runCellShiftCommand(option.command),
+      })),
+      {
         category: "view",
         categoryLabel: categoryLabels.view,
         enabled: zoom < 200,
@@ -1086,6 +1149,7 @@ export function useSpreadsheetCommandRegistry({
     ];
   }, [
     conditionalFormatPanelOpen,
+    cellShifts,
     delimitedText,
     formatting,
     fill,
@@ -1096,11 +1160,13 @@ export function useSpreadsheetCommandRegistry({
     nativeWorkbook,
     onCreateTable,
     onOpenDataValidation,
+    onOpenDeleteCells,
     onFind,
     onGoTo,
     onInsertChart,
     onInsertPivotTable,
     onOpenFillSeries,
+    onOpenInsertCells,
     onOpenCommandFinder,
     onPrint,
     onOpenSettings,

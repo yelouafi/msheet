@@ -298,6 +298,9 @@ export type {
   SpreadsheetSheetObjectSessionApi,
 } from "./sheet-object-session";
 export type {
+  SpreadsheetCellShiftDialogReadModel,
+  SpreadsheetCellShiftOptionReadModel,
+  SpreadsheetCellShiftReadModel,
   SpreadsheetStructuralCommand,
   SpreadsheetStructuralSessionApi,
 } from "./structural-session";

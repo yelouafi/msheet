@@ -1,11 +1,19 @@
 import type {
   CellCoord,
+  SelectionRange,
   SelectionState,
 } from "@msheet/core/types";
+import { normalizeBounds } from "@msheet/core/bounds";
+import { coordToLabel } from "@msheet/core/cell-address";
+import type {
+  WorkbookCellDeleteShift,
+  WorkbookCellInsertShift,
+} from "@msheet/workbook";
 import * as structuralActions from "./structural-actions";
 import type { SessionKernel } from "./session-kernel";
 
 export type SpreadsheetStructuralCommand =
+  | { kind: "deleteCells"; shift: WorkbookCellDeleteShift }
   | { kind: "deleteColumns" }
   | { kind: "deleteRows" }
   | { kind: "hideColumns" }
@@ -14,6 +22,7 @@ export type SpreadsheetStructuralCommand =
   | { kind: "groupRows" }
   | { kind: "insertColumnsLeft" }
   | { kind: "insertColumnsRight" }
+  | { kind: "insertCells"; shift: WorkbookCellInsertShift }
   | { kind: "insertRowsAbove" }
   | { kind: "insertRowsBelow" }
   | { col: number; kind: "setColumnWidth"; width: number }
@@ -33,6 +42,36 @@ export type SpreadsheetStructuralCommand =
   | { kind: "showHiddenRows" }
   | { kind: "ungroupColumns" }
   | { kind: "ungroupRows" };
+
+export interface SpreadsheetCellShiftOptionReadModel<TCommand extends SpreadsheetStructuralCommand> {
+  command: TCommand;
+  enabled: boolean;
+  shift: TCommand extends { shift: infer TShift } ? TShift : never;
+}
+
+export interface SpreadsheetCellShiftReadModel {
+  deleteEnabled: boolean;
+  deleteOptions: readonly SpreadsheetCellShiftOptionReadModel<
+    Extract<SpreadsheetStructuralCommand, { kind: "deleteCells" }>
+  >[];
+  insertEnabled: boolean;
+  insertOptions: readonly SpreadsheetCellShiftOptionReadModel<
+    Extract<SpreadsheetStructuralCommand, { kind: "insertCells" }>
+  >[];
+}
+
+export interface SpreadsheetCellShiftDialogReadModel<
+  TMode extends "delete" | "insert" = "delete" | "insert",
+> {
+  defaultShift: TMode extends "insert" ? WorkbookCellInsertShift : WorkbookCellDeleteShift;
+  enabled: boolean;
+  mode: TMode;
+  options: TMode extends "insert"
+    ? SpreadsheetCellShiftReadModel["insertOptions"]
+    : SpreadsheetCellShiftReadModel["deleteOptions"];
+  range: SelectionRange;
+  rangeLabel: string;
+}
 
 export interface StructuralSessionState {
   activeSheetId: string;
@@ -60,14 +99,19 @@ export interface StructuralSessionContext
 }
 
 export interface SpreadsheetStructuralSessionApi {
+  deleteCells(shift: WorkbookCellDeleteShift): boolean;
   deleteColumns(): boolean;
   deleteRows(): boolean;
   dispatch(command: unknown): boolean;
   execute(command: SpreadsheetStructuralCommand): boolean;
+  getCellShiftReadModel(): SpreadsheetCellShiftReadModel;
+  getDeleteCellsDialogReadModel(): SpreadsheetCellShiftDialogReadModel<"delete">;
+  getInsertCellsDialogReadModel(): SpreadsheetCellShiftDialogReadModel<"insert">;
   groupColumns(): boolean;
   groupRows(): boolean;
   hideColumns(): boolean;
   hideRows(): boolean;
+  insertCells(shift: WorkbookCellInsertShift): boolean;
   insertColumnsLeft(): boolean;
   insertColumnsRight(): boolean;
   insertRowsAbove(): boolean;
@@ -83,6 +127,10 @@ export interface SpreadsheetStructuralSessionApi {
 export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
   constructor(private readonly context: StructuralSessionContext) {}
 
+  deleteCells(shift: WorkbookCellDeleteShift): boolean {
+    return this.executeCellShift({ kind: "deleteCells", shift });
+  }
+
   deleteColumns(): boolean {
     return structuralActions.deleteColumns(this.getActionContext());
   }
@@ -93,6 +141,8 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
 
   execute(command: SpreadsheetStructuralCommand): boolean {
     switch (command.kind) {
+      case "deleteCells":
+        return this.deleteCells(command.shift);
       case "deleteColumns":
         return this.deleteColumns();
       case "deleteRows":
@@ -109,6 +159,8 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
         return this.insertColumnsLeft();
       case "insertColumnsRight":
         return this.insertColumnsRight();
+      case "insertCells":
+        return this.insertCells(command.shift);
       case "insertRowsAbove":
         return this.insertRowsAbove();
       case "insertRowsBelow":
@@ -157,6 +209,64 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
     return structuralActions.hideColumns(this.getActionContext());
   }
 
+  getCellShiftReadModel(): SpreadsheetCellShiftReadModel {
+    const state = this.context.getState();
+    const range = getSelectedRange(state.selection);
+    const baseEnabled = !state.editingCell
+      && !this.context.isFormulaMode()
+      && state.selection.ranges.length === 1;
+    const insertOptions = (["down", "right"] as const).map((shift) => ({
+      command: { kind: "insertCells" as const, shift },
+      enabled: baseEnabled && this.context.engine.canInsertCells(
+        state.activeSheetId,
+        range,
+        shift,
+      ),
+      shift,
+    }));
+    const deleteOptions = (["up", "left"] as const).map((shift) => ({
+      command: { kind: "deleteCells" as const, shift },
+      enabled: baseEnabled && this.context.engine.canDeleteCells(
+        state.activeSheetId,
+        range,
+        shift,
+      ),
+      shift,
+    }));
+    return {
+      deleteEnabled: deleteOptions.some((option) => option.enabled),
+      deleteOptions,
+      insertEnabled: insertOptions.some((option) => option.enabled),
+      insertOptions,
+    };
+  }
+
+  getDeleteCellsDialogReadModel(): SpreadsheetCellShiftDialogReadModel<"delete"> {
+    const range = getSelectedRange(this.context.getState().selection);
+    const readModel = this.getCellShiftReadModel();
+    return {
+      defaultShift: getDefaultDeleteShift(range),
+      enabled: readModel.deleteEnabled,
+      mode: "delete",
+      options: readModel.deleteOptions,
+      range,
+      rangeLabel: formatRangeLabel(range),
+    };
+  }
+
+  getInsertCellsDialogReadModel(): SpreadsheetCellShiftDialogReadModel<"insert"> {
+    const range = getSelectedRange(this.context.getState().selection);
+    const readModel = this.getCellShiftReadModel();
+    return {
+      defaultShift: getDefaultInsertShift(range),
+      enabled: readModel.insertEnabled,
+      mode: "insert",
+      options: readModel.insertOptions,
+      range,
+      rangeLabel: formatRangeLabel(range),
+    };
+  }
+
   groupColumns(): boolean {
     return structuralActions.groupColumns(this.getActionContext());
   }
@@ -171,6 +281,10 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
 
   insertColumnsLeft(): boolean {
     return structuralActions.insertColumnsLeft(this.getActionContext());
+  }
+
+  insertCells(shift: WorkbookCellInsertShift): boolean {
+    return this.executeCellShift({ kind: "insertCells", shift });
   }
 
   insertColumnsRight(): boolean {
@@ -225,6 +339,54 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
         this.context.buildSelectionState(anchor, extent),
     };
   }
+
+  private executeCellShift(
+    command: Extract<SpreadsheetStructuralCommand, { kind: "deleteCells" | "insertCells" }>,
+  ): boolean {
+    const state = this.context.getState();
+    if (
+      state.editingCell
+      || this.context.isFormulaMode()
+      || state.selection.ranges.length !== 1
+    ) {
+      return false;
+    }
+    const range = state.selection.ranges[0]!;
+    const changed = this.context.withDocumentHistoryResult(
+      () => command.kind === "insertCells"
+        ? this.context.engine.insertCells(state.activeSheetId, range, command.shift)
+        : this.context.engine.deleteCells(state.activeSheetId, range, command.shift),
+      Boolean,
+    );
+    if (changed) this.context.dismissClipboardOverlay();
+    return changed;
+  }
+}
+
+function getSelectedRange(selection: SelectionState): SelectionRange {
+  return selection.ranges[0] ?? {
+    start: { row: 0, col: 0 },
+    end: { row: 0, col: 0 },
+  };
+}
+
+function formatRangeLabel(range: SelectionRange): string {
+  const bounds = normalizeBounds(range);
+  const start = coordToLabel(bounds.topLeft);
+  const end = coordToLabel(bounds.bottomRight);
+  return start === end ? start : `${start}:${end}`;
+}
+
+function getDefaultInsertShift(range: SelectionRange): WorkbookCellInsertShift {
+  const bounds = normalizeBounds(range);
+  return bounds.bottomRight.col - bounds.topLeft.col
+    > bounds.bottomRight.row - bounds.topLeft.row
+    ? "down"
+    : "right";
+}
+
+function getDefaultDeleteShift(range: SelectionRange): WorkbookCellDeleteShift {
+  return getDefaultInsertShift(range) === "down" ? "up" : "left";
 }
 
 export function isSpreadsheetStructuralCommand(
@@ -235,6 +397,11 @@ export function isSpreadsheetStructuralCommand(
   }
 
   return command.kind === "deleteColumns"
+    || (
+      command.kind === "deleteCells"
+      && "shift" in command
+      && (command.shift === "up" || command.shift === "left")
+    )
     || command.kind === "deleteRows"
     || command.kind === "hideColumns"
     || command.kind === "hideRows"
@@ -242,6 +409,11 @@ export function isSpreadsheetStructuralCommand(
     || command.kind === "groupRows"
     || command.kind === "insertColumnsLeft"
     || command.kind === "insertColumnsRight"
+    || (
+      command.kind === "insertCells"
+      && "shift" in command
+      && (command.shift === "down" || command.shift === "right")
+    )
     || command.kind === "insertRowsAbove"
     || command.kind === "insertRowsBelow"
     || (

@@ -37,6 +37,7 @@ import { useShowFormulas } from "./use-show-formulas";
 import { useWorksheetViewMode } from "./use-worksheet-view-mode";
 import { useSplitPanePreferences } from "./use-split-pane-preferences";
 import { FillSeriesDialog } from "./FillSeriesDialog";
+import { CellShiftDialog } from "./CellShiftDialog";
 
 type FindDialogMode = "find" | "replace";
 
@@ -55,8 +56,10 @@ export function Spreadsheet() {
   const [createPivotTableDialogOpen, setCreatePivotTableDialogOpen] = useState(false);
   const [createTableDialogOpen, setCreateTableDialogOpen] = useState(false);
   const [dataValidationDialogOpen, setDataValidationDialogOpen] = useState(false);
+  const [deleteCellsDialogOpen, setDeleteCellsDialogOpen] = useState(false);
   const [findDialogOpen, setFindDialogOpen] = useState(false);
   const [fillSeriesDialogOpen, setFillSeriesDialogOpen] = useState(false);
+  const [insertCellsDialogOpen, setInsertCellsDialogOpen] = useState(false);
   const [findDialogMode, setFindDialogMode] = useState<FindDialogMode>("find");
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
   const [commandFinderOpen, setCommandFinderOpen] = useState(false);
@@ -90,11 +93,13 @@ export function Spreadsheet() {
 
   const openCreateTable = useCallback(() => setCreateTableDialogOpen(true), []);
   const openDataValidation = useCallback(() => setDataValidationDialogOpen(true), []);
+  const openDeleteCells = useCallback(() => setDeleteCellsDialogOpen(true), []);
   const openFind = useCallback(() => {
     setFindDialogMode("find");
     setFindDialogOpen(true);
   }, []);
   const openFillSeries = useCallback(() => setFillSeriesDialogOpen(true), []);
+  const openInsertCells = useCallback(() => setInsertCellsDialogOpen(true), []);
   const openReplace = useCallback(() => {
     setFindDialogMode("replace");
     setFindDialogOpen(true);
@@ -119,11 +124,13 @@ export function Spreadsheet() {
     nativeWorkbook,
     onCreateTable: openCreateTable,
     onOpenDataValidation: openDataValidation,
+    onOpenDeleteCells: openDeleteCells,
     onFind: openFind,
     onGoTo: openGoTo,
     onInsertChart: sheetObjectActions.insertChart,
     onInsertPivotTable: openPivotTable,
     onOpenFillSeries: openFillSeries,
+    onOpenInsertCells: openInsertCells,
     onOpenCommandFinder: openCommandFinder,
     onPrint: openPrintPreview,
     onOpenSettings: openSettings,
@@ -152,7 +159,9 @@ export function Spreadsheet() {
         && !printPreviewOpen
         && !settingsOpen
         && !dataValidationDialogOpen
+        && !deleteCellsDialogOpen
         && !fillSeriesDialogOpen
+        && !insertCellsDialogOpen
       ) {
         event.preventDefault();
         command.run();
@@ -165,10 +174,12 @@ export function Spreadsheet() {
         || createPivotTableDialogOpen
         || findDialogOpen
         || fillSeriesDialogOpen
+        || insertCellsDialogOpen
         || goToDialogOpen
         || printPreviewOpen
         || settingsOpen
         || dataValidationDialogOpen
+        || deleteCellsDialogOpen
         || isEditableShortcutTarget(event.target)
       ) {
         return;
@@ -187,8 +198,10 @@ export function Spreadsheet() {
     createPivotTableDialogOpen,
     createTableDialogOpen,
     dataValidationDialogOpen,
+    deleteCellsDialogOpen,
     findDialogOpen,
     fillSeriesDialogOpen,
+    insertCellsDialogOpen,
     goToDialogOpen,
     printPreviewOpen,
     settingsOpen,
@@ -272,6 +285,12 @@ export function Spreadsheet() {
       ) : null}
       {fillSeriesDialogOpen ? (
         <FillSeriesDialog onClose={() => setFillSeriesDialogOpen(false)} />
+      ) : null}
+      {insertCellsDialogOpen ? (
+        <CellShiftDialog mode="insert" onClose={() => setInsertCellsDialogOpen(false)} />
+      ) : null}
+      {deleteCellsDialogOpen ? (
+        <CellShiftDialog mode="delete" onClose={() => setDeleteCellsDialogOpen(false)} />
       ) : null}
       {createTableDialogOpen ? (
         <CreateTableDialog onClose={() => setCreateTableDialogOpen(false)} />

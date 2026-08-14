@@ -8,6 +8,10 @@ import type {
   SpreadsheetFillSelectionCommand,
 } from "./fill-session";
 import type {
+  SpreadsheetCellShiftReadModel,
+  SpreadsheetStructuralCommand,
+} from "./structural-session";
+import type {
   SpreadsheetClipboard,
   SpreadsheetClipboardInsertShift,
   SpreadsheetPasteSpecialMode,
@@ -17,6 +21,7 @@ export type GridContextMenuKind = "cell" | "row" | "column";
 
 export type GridContextMenuCommand =
   | SpreadsheetFillSelectionCommand
+  | Extract<SpreadsheetStructuralCommand, { kind: "deleteCells" | "insertCells" }>
   | { kind: "clearAll" }
   | { kind: "clearContent" }
   | { kind: "clearFilter" }
@@ -84,6 +89,8 @@ interface GridContextMenuCommandModel {
   createFilter: GridContextMenuCommand;
   createPasteSpecialCommand: (mode: SpreadsheetPasteSpecialMode) => GridContextMenuCommand;
   cut: GridContextMenuCommand;
+  deleteCellsLeft: GridContextMenuCommand;
+  deleteCellsUp: GridContextMenuCommand;
   deleteColumns: GridContextMenuCommand;
   deleteRows: GridContextMenuCommand;
   deleteTableColumns: GridContextMenuCommand;
@@ -94,6 +101,8 @@ interface GridContextMenuCommandModel {
   groupColumns: GridContextMenuCommand;
   groupRows: GridContextMenuCommand;
   insertClipboardCells: GridContextMenuCommand;
+  insertCellsDown: GridContextMenuCommand;
+  insertCellsRight: GridContextMenuCommand;
   insertColumnsLeft: GridContextMenuCommand;
   insertColumnsRight: GridContextMenuCommand;
   insertRowsAbove: GridContextMenuCommand;
@@ -118,6 +127,8 @@ export type GridContextMenuCommandItemKind =
   | "copy"
   | "createFilter"
   | "cut"
+  | "deleteCellsLeft"
+  | "deleteCellsUp"
   | "deleteColumns"
   | "deleteRows"
   | "deleteTableColumns"
@@ -133,6 +144,8 @@ export type GridContextMenuCommandItemKind =
   | "groupRows"
   | "groupPivotTableItems"
   | "insertClipboardCells"
+  | "insertCellsDown"
+  | "insertCellsRight"
   | "insertColumnsLeft"
   | "insertColumnsRight"
   | "insertRowsAbove"
@@ -190,6 +203,7 @@ export type GridContextMenuItem =
 
 export type GridContextMenuSectionKind =
   | "clipboard"
+  | "cellStructural"
   | "clear"
   | "filter"
   | "fill"
@@ -233,6 +247,7 @@ export interface GridContextMenuModelInput {
   canUngroupRows?: boolean;
   clipboard: SpreadsheetClipboard | null;
   clipboardMode: "copy" | "cut" | null;
+  cellShifts?: SpreadsheetCellShiftReadModel;
   cols: number;
   dispatchCommand?: (command: GridContextMenuCommand) => boolean;
   fillDirections?: readonly SpreadsheetFillDirectionReadModel[];
@@ -341,6 +356,8 @@ function createGridContextMenuCommandModel(
     createFilter: { kind: "createFilter" },
     createPasteSpecialCommand: (mode) => ({ kind: "pasteSpecial", mode }),
     cut: { kind: "cut" },
+    deleteCellsLeft: { kind: "deleteCells", shift: "left" },
+    deleteCellsUp: { kind: "deleteCells", shift: "up" },
     deleteColumns: { kind: "deleteColumns" },
     deleteRows: { kind: "deleteRows" },
     deleteTableColumns: { kind: "deleteTableColumns" },
@@ -354,6 +371,8 @@ function createGridContextMenuCommandModel(
       kind: "insertClipboardCells",
       shift: getInsertClipboardCellsShift(kind),
     },
+    insertCellsDown: { kind: "insertCells", shift: "down" },
+    insertCellsRight: { kind: "insertCells", shift: "right" },
     insertColumnsLeft: { kind: "insertColumnsLeft" },
     insertColumnsRight: { kind: "insertColumnsRight" },
     insertRowsAbove: { kind: "insertRowsAbove" },
@@ -483,6 +502,7 @@ interface GridContextMenuSectionsInput {
   canStructuralEdit: boolean;
   canUngroupColumns: boolean;
   canUngroupRows: boolean;
+  cellShifts?: SpreadsheetCellShiftReadModel;
   commands: GridContextMenuCommandModel;
   fillDirections: readonly SpreadsheetFillDirectionReadModel[];
   kind: GridContextMenuKind;
@@ -522,6 +542,7 @@ function createGridContextMenuSections({
   canStructuralEdit,
   canUngroupColumns,
   canUngroupRows,
+  cellShifts,
   commands,
   fillDirections,
   kind,
@@ -570,6 +591,38 @@ function createGridContextMenuSections({
         option.command,
         option.enabled,
       )),
+    });
+  }
+
+  if (kind === "cell" && cellShifts) {
+    const optionEnabled = (kind: "deleteCells" | "insertCells", shift: string) => (
+      (kind === "insertCells" ? cellShifts.insertOptions : cellShifts.deleteOptions)
+        .find((option) => option.shift === shift)?.enabled ?? false
+    );
+    sections.push({
+      kind: "cellStructural",
+      items: [
+        createCommandItem(
+          "insertCellsDown",
+          commands.insertCellsDown,
+          optionEnabled("insertCells", "down"),
+        ),
+        createCommandItem(
+          "insertCellsRight",
+          commands.insertCellsRight,
+          optionEnabled("insertCells", "right"),
+        ),
+        createCommandItem(
+          "deleteCellsUp",
+          commands.deleteCellsUp,
+          optionEnabled("deleteCells", "up"),
+        ),
+        createCommandItem(
+          "deleteCellsLeft",
+          commands.deleteCellsLeft,
+          optionEnabled("deleteCells", "left"),
+        ),
+      ],
     });
   }
 
@@ -731,6 +784,7 @@ export function createGridContextMenuModel({
   canFilterByCellValue,
   canUngroupColumns = false,
   canUngroupRows = false,
+  cellShifts,
   clipboard,
   clipboardMode,
   cols,
@@ -817,6 +871,7 @@ export function createGridContextMenuModel({
       canStructuralEdit,
       canUngroupColumns,
       canUngroupRows,
+      cellShifts,
       commands,
       fillDirections,
       kind,

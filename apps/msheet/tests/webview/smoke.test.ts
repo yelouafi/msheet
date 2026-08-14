@@ -869,6 +869,96 @@ test("previews, edits, commits, persists, and localizes AutoSum suggestions", as
   }
 }, 20_000);
 
+test("inserts and deletes cells through dialogs and the context menu with persisted history", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1280,
+    height: 760,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setCellInputFromStore(view, 0, 0, "10");
+    await setCellInputFromStore(view, 1, 0, "20");
+    await setCellInputFromStore(view, 0, 2, "=A1");
+    await setSelection(view, 0, 0, 0, 0);
+
+    await clickButtonByText(view, "Edit");
+    await view.click('[data-command-id="insert-cells"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[role="dialog"] h2')?.textContent?.trim() ?? ''`,
+      "Insert cells",
+    );
+    await view.click('input[type="radio"][value="down"]');
+    await view.click('[role="dialog"] button[type="submit"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+        const sheetId = runtime.session.getState().activeSheetId;
+        const formula = runtime.engine.getCellData(sheetId, 0, 2)?.input ?? '';
+        const moved = runtime.engine.getCellData(sheetId, 1, 0)?.input ?? '';
+        const blank = !runtime.engine.getCellData(sheetId, 0, 0);
+        const raw = localStorage.getItem('msheet-data');
+        const persisted = raw ? JSON.parse(raw) : null;
+        const persistedMoved = persisted?.sheets?.[sheetId]?.cells?.['1,0']?.input ?? '';
+        return JSON.stringify({ blank, formula, moved, persistedMoved });
+      })()`,
+      '{"blank":true,"formula":"=A2","moved":"10","persistedMoved":"10"}',
+    );
+
+    await rightClickCell(view, 0, 0);
+    await view.click('[data-testid="grid-context-menu-delete-cells-up"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+        const sheetId = runtime.session.getState().activeSheetId;
+        const first = runtime.engine.getCellData(sheetId, 0, 0)?.input ?? '';
+        const second = runtime.engine.getCellData(sheetId, 1, 0)?.input ?? '';
+        const formula = runtime.engine.getCellData(sheetId, 0, 2)?.input ?? '';
+        const raw = localStorage.getItem('msheet-data');
+        const persisted = raw ? JSON.parse(raw) : null;
+        const persistedFirst = persisted?.sheets?.[sheetId]?.cells?.['0,0']?.input ?? '';
+        return JSON.stringify({ first, formula, persistedFirst, second });
+      })()`,
+      '{"first":"10","formula":"=A1","persistedFirst":"10","second":"20"}',
+    );
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) throw new Error('Missing grid root');
+      grid.focus();
+      grid.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'z', ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+        const sheetId = runtime.session.getState().activeSheetId;
+        return JSON.stringify({
+          blank: !runtime.engine.getCellData(sheetId, 0, 0),
+          moved: runtime.engine.getCellData(sheetId, 1, 0)?.input ?? '',
+        });
+      })()`,
+      '{"blank":true,"moved":"10"}',
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-cell-shift-failure");
+    throw new Error(
+      `Cell shift WebView test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 20_000);
+
 test("publishes held-arrow navigation throughout the key-repeat run", async () => {
   await ensureWebviewTmpDir();
 

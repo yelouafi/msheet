@@ -662,6 +662,9 @@ export type WorkbookFillResult = CellWriteResult & {
   changedCount: number;
 };
 
+export type WorkbookCellInsertShift = "down" | "right";
+export type WorkbookCellDeleteShift = "up" | "left";
+
 export interface PreparedCellInputBatchTask {
   /** Builds at most `maxCells` detached cells and reports whether staging is complete. */
   prepareNext(maxCells: number): boolean;
@@ -7374,6 +7377,42 @@ export class SpreadsheetEngine {
     return this.applyColumnStructuralEdit(sheetId, startCol, normalizedCount, "delete");
   }
 
+  canInsertCells(
+    sheetId: string,
+    range: SelectionRange,
+    shift: WorkbookCellInsertShift,
+  ): boolean {
+    const edit = this.createCellShiftStructuralEdit(sheetId, range, "insert", shift);
+    return edit !== null && this.canApplyCellShiftStructuralEdit(edit);
+  }
+
+  insertCells(
+    sheetId: string,
+    range: SelectionRange,
+    shift: WorkbookCellInsertShift,
+  ): boolean {
+    const edit = this.createCellShiftStructuralEdit(sheetId, range, "insert", shift);
+    return edit !== null && this.applyCellShiftStructuralEdit(edit);
+  }
+
+  canDeleteCells(
+    sheetId: string,
+    range: SelectionRange,
+    shift: WorkbookCellDeleteShift,
+  ): boolean {
+    const edit = this.createCellShiftStructuralEdit(sheetId, range, "delete", shift);
+    return edit !== null && this.canApplyCellShiftStructuralEdit(edit);
+  }
+
+  deleteCells(
+    sheetId: string,
+    range: SelectionRange,
+    shift: WorkbookCellDeleteShift,
+  ): boolean {
+    const edit = this.createCellShiftStructuralEdit(sheetId, range, "delete", shift);
+    return edit !== null && this.applyCellShiftStructuralEdit(edit);
+  }
+
   /**
    * Returns a worksheet by id.
    */
@@ -7709,9 +7748,205 @@ export class SpreadsheetEngine {
     return Math.max(1, Math.floor(count));
   }
 
+  private createCellShiftStructuralEdit(
+    sheetId: string,
+    range: SelectionRange,
+    kind: RowStructuralEditKind,
+    shift: WorkbookCellInsertShift | WorkbookCellDeleteShift,
+  ): StructuralEdit | null {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return null;
+    const bounds = normalizeBounds(range);
+    const { rows, cols } = this.state.config;
+    if (
+      !Number.isInteger(bounds.topLeft.row)
+      || !Number.isInteger(bounds.topLeft.col)
+      || !Number.isInteger(bounds.bottomRight.row)
+      || !Number.isInteger(bounds.bottomRight.col)
+      || bounds.topLeft.row < 0
+      || bounds.topLeft.col < 0
+      || bounds.bottomRight.row >= rows
+      || bounds.bottomRight.col >= cols
+    ) {
+      return null;
+    }
+
+    const axis = shift === "down" || shift === "up" ? "row" : "column";
+    return axis === "row"
+      ? {
+          axis,
+          kind,
+          start: bounds.topLeft.row,
+          count: bounds.bottomRight.row - bounds.topLeft.row + 1,
+          limit: rows,
+          targetSheetId: sheetId,
+          targetSheetName: sheet.name,
+          orthogonalStart: bounds.topLeft.col,
+          orthogonalEnd: bounds.bottomRight.col,
+        }
+      : {
+          axis,
+          kind,
+          start: bounds.topLeft.col,
+          count: bounds.bottomRight.col - bounds.topLeft.col + 1,
+          limit: cols,
+          targetSheetId: sheetId,
+          targetSheetName: sheet.name,
+          orthogonalStart: bounds.topLeft.row,
+          orthogonalEnd: bounds.bottomRight.row,
+        };
+  }
+
+  private getStructuralLaneRelation(
+    bounds: RectBounds,
+    edit: StructuralEdit,
+  ): "outside" | "contained" | "partial" {
+    if (edit.orthogonalStart === undefined || edit.orthogonalEnd === undefined) {
+      return "contained";
+    }
+    const start = edit.axis === "row" ? bounds.topLeft.col : bounds.topLeft.row;
+    const end = edit.axis === "row" ? bounds.bottomRight.col : bounds.bottomRight.row;
+    if (end < edit.orthogonalStart || start > edit.orthogonalEnd) return "outside";
+    return start >= edit.orthogonalStart && end <= edit.orthogonalEnd
+      ? "contained"
+      : "partial";
+  }
+
+  private isBoundsAffectedByStructuralEdit(
+    bounds: RectBounds,
+    edit: StructuralEdit,
+  ): boolean {
+    if (this.getStructuralLaneRelation(bounds, edit) === "outside") return false;
+    const end = edit.axis === "row" ? bounds.bottomRight.row : bounds.bottomRight.col;
+    return end >= edit.start;
+  }
+
+  private canApplyCellShiftStructuralEdit(edit: StructuralEdit): boolean {
+    const sheet = this.state.sheets[edit.targetSheetId];
+    if (!sheet) return false;
+
+    const structuredBounds = [
+      ...Object.values(sheet.merges).map((merge) => normalizeBounds(merge)),
+      ...Object.values(this.state.tables)
+        .filter((table) => table.sheetId === edit.targetSheetId)
+        .map((table) => getSpreadsheetTableBounds(table)),
+      ...Object.values(this.state.pivotSources)
+        .filter((source): source is PivotRangeSource => (
+          source.kind === "range" && source.sheetId === edit.targetSheetId
+        ))
+        .map((source) => normalizeBounds(source.range)),
+      ...(sheet.filters ? [normalizeBounds(sheet.filters.range)] : []),
+    ];
+    if (structuredBounds.some((bounds) => (
+      this.isBoundsAffectedByStructuralEdit(bounds, edit)
+      && this.getStructuralLaneRelation(bounds, edit) === "partial"
+    ))) {
+      return false;
+    }
+
+    if (!this.canApplyPivotStructuralEdit(edit)) return false;
+    const nextTables = edit.axis === "row"
+      ? this.transformTablesForRowStructuralEdit(this.state.tables, edit)
+      : this.transformTablesForColumnStructuralEdit(
+          this.state.tables,
+          this.state.sheets,
+          edit,
+        );
+    if (this.tablesOverlap(nextTables)) return false;
+    const nextPivotSources = this.transformPivotSourcesForStructuralEdit(
+      this.state.pivotSources,
+      this.state.tables,
+      nextTables,
+      edit,
+    );
+    return !this.invalidatesPivotSourceBindings(nextPivotSources, nextTables);
+  }
+
   private normalizeFreezePaneCount(count: number, limit: number): number {
     if (!Number.isFinite(count)) return 0;
     return Math.max(0, Math.min(Math.floor(count), Math.max(0, limit - 1)));
+  }
+
+  private applyCellShiftStructuralEdit(edit: StructuralEdit): boolean {
+    if (!this.canApplyCellShiftStructuralEdit(edit)) return false;
+
+    const nextTables = edit.axis === "row"
+      ? this.transformTablesForRowStructuralEdit(this.state.tables, edit)
+      : this.transformTablesForColumnStructuralEdit(
+          this.state.tables,
+          this.state.sheets,
+          edit,
+        );
+    const nextPivotSources = this.transformPivotSourcesForStructuralEdit(
+      this.state.pivotSources,
+      this.state.tables,
+      nextTables,
+      edit,
+    );
+    const nextPivotTables = this.transformPivotTablesForStructuralEdit(
+      this.state.pivotTables,
+      edit,
+    );
+    const nextPivotResultStates = this.transformPivotResultStatesForStructuralEdit(
+      nextPivotTables,
+      edit,
+    );
+    const deletedColumnInvalidations = edit.axis === "column"
+      ? this.getDeletedTableColumnInvalidationsForColumnStructuralEdit(
+          this.state.tables,
+          edit,
+        )
+      : [];
+
+    this.updateDocument((document) => {
+      const transformed = applyStructuralEditToWorkbook(
+        document.sheets,
+        document.namedRanges,
+        edit,
+        {
+          rows: document.config.rows,
+          cols: document.config.cols,
+          locale: this.locale,
+          numeric: this.numericBackend,
+          dateOrderPreference: this.dateOrderPreference,
+          decimalSeparator: this.decimalSeparator,
+          thousandsSeparator: this.thousandsSeparator,
+          functionLanguage: this.functionLanguage,
+          functionRegistry: this.formulaFunctionRegistry,
+          sheetObjects: document.sheetObjects,
+        },
+      );
+      document.sheets = transformed.sheets;
+      document.namedRanges = transformed.namedRanges;
+      document.sheetObjects = transformed.sheetObjects;
+      document.tables = edit.axis === "row"
+        ? this.transformTablesForRowStructuralEdit(document.tables, edit)
+        : this.transformTablesForColumnStructuralEdit(
+            document.tables,
+            document.sheets,
+            edit,
+          );
+      document.pivotSources = nextPivotSources;
+      document.pivotTables = nextPivotTables;
+      this.pivotOrchestrator.replaceRuntimeResultStates(nextPivotResultStates);
+      if (deletedColumnInvalidations.length > 0) {
+        this.rewriteDeletedTableColumnReferences(document, deletedColumnInvalidations);
+      }
+      for (const table of Object.values(document.tables)) {
+        if (table.sheetId !== edit.targetSheetId) continue;
+        if (edit.axis === "column") {
+          this.ensureTableHeaderCells(document, table);
+        }
+        this.refreshTableCalculatedColumnFormulasFromBody(document, table);
+        this.applyTableCalculatedColumnCells(document, table);
+        if (table.showTotals) {
+          this.applyTableTotalRowCells(document, table);
+        }
+      }
+      this.rebuildFormulaPlan(document);
+    }, { formulaPlan: "preserve", invalidateAllPivotSources: true });
+
+    return true;
   }
 
   private applyRowStructuralEdit(
@@ -7901,6 +8136,15 @@ export class SpreadsheetEngine {
       const resultState = this.pivotOrchestrator
         .getRuntimeResultStateSnapshot(pivotTable.id);
       const region = resultState?.region;
+      const bounds = normalizeBounds(region?.range ?? {
+        start: pivotTable.anchor,
+        end: pivotTable.anchor,
+      });
+      const relation = this.getStructuralLaneRelation(bounds, edit);
+      if (relation === "outside" || !this.isBoundsAffectedByStructuralEdit(bounds, edit)) {
+        continue;
+      }
+      if (relation === "partial") return false;
       const start = edit.axis === "row"
         ? (region?.range.start.row ?? pivotTable.anchor.row)
         : (region?.range.start.col ?? pivotTable.anchor.col);
@@ -7940,6 +8184,16 @@ export class SpreadsheetEngine {
     for (const pivotTable of Object.values(pivotTables)) {
       const nextPivotTable = cloneSpreadsheetPivotTable(pivotTable);
       if (pivotTable.sheetId === edit.targetSheetId) {
+        const currentResult = this.pivotOrchestrator
+          .getRuntimeResultStateSnapshot(pivotTable.id);
+        const bounds = normalizeBounds(currentResult?.region?.range ?? {
+          start: pivotTable.anchor,
+          end: pivotTable.anchor,
+        });
+        if (!this.isBoundsAffectedByStructuralEdit(bounds, edit)) {
+          nextPivotTables[nextPivotTable.id] = nextPivotTable;
+          continue;
+        }
         const currentIndex = edit.axis === "row"
           ? pivotTable.anchor.row
           : pivotTable.anchor.col;
@@ -8010,6 +8264,11 @@ export class SpreadsheetEngine {
       }
 
       if (source.sheetId !== edit.targetSheetId) {
+        nextSources[source.id] = clonePivotSource(source);
+        continue;
+      }
+
+      if (!this.isBoundsAffectedByStructuralEdit(normalizeBounds(source.range), edit)) {
         nextSources[source.id] = clonePivotSource(source);
         continue;
       }
@@ -8132,6 +8391,13 @@ export class SpreadsheetEngine {
       }
 
       const currentBounds = getSpreadsheetTableBounds(table);
+      if (
+        tableOverride?.tableId !== table.id
+        && !this.isBoundsAffectedByStructuralEdit(currentBounds, edit)
+      ) {
+        nextTables[table.id] = this.cloneTable(table);
+        continue;
+      }
       const overrideBounds = tableOverride?.tableId === table.id
         ? tableOverride.bounds
         : null;
@@ -8292,6 +8558,13 @@ export class SpreadsheetEngine {
       }
 
       const currentBounds = getSpreadsheetTableBounds(table);
+      if (
+        tableOverride?.tableId !== table.id
+        && !this.isBoundsAffectedByStructuralEdit(currentBounds, edit)
+      ) {
+        nextTables[table.id] = this.cloneTable(table);
+        continue;
+      }
       const overrideBounds = tableOverride?.tableId === table.id
         ? tableOverride.bounds
         : null;
@@ -8525,6 +8798,7 @@ export class SpreadsheetEngine {
       if (table.sheetId !== edit.targetSheetId) continue;
 
       const bounds = getSpreadsheetTableBounds(table);
+      if (!this.isBoundsAffectedByStructuralEdit(bounds, edit)) continue;
       const startCol = Math.max(bounds.topLeft.col, deleteStart);
       const endCol = Math.min(bounds.bottomRight.col, deleteEnd);
       if (startCol > endCol) continue;

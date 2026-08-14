@@ -76,6 +76,13 @@ export interface StructuralEdit {
   limit: number;
   targetSheetId: string;
   targetSheetName: string;
+  /**
+   * Limits a structural edit to a lane on the opposite axis. Omitted for
+   * whole-row and whole-column edits. A row edit uses column indexes here;
+   * a column edit uses row indexes.
+   */
+  orthogonalStart?: number;
+  orthogonalEnd?: number;
 }
 
 interface ParsedCellRefToken extends CellRef {}
@@ -88,8 +95,62 @@ interface StructuralFormulaOptions {
   start: number;
   count: number;
   limit: number;
+  orthogonalStart?: number;
+  orthogonalEnd?: number;
   locale?: string;
   decimalSeparator?: string;
+}
+
+function hasOrthogonalSpan(
+  edit: StructuralEdit,
+): edit is StructuralEdit & { orthogonalStart: number; orthogonalEnd: number } {
+  return edit.orthogonalStart !== undefined && edit.orthogonalEnd !== undefined;
+}
+
+function getCoordOrthogonalValue(coord: CellCoord, axis: StructuralEditAxis): number {
+  return axis === "row" ? coord.col : coord.row;
+}
+
+function isCoordInStructuralLane(coord: CellCoord, edit: StructuralEdit): boolean {
+  if (!hasOrthogonalSpan(edit)) return true;
+  const value = getCoordOrthogonalValue(coord, edit.axis);
+  return value >= edit.orthogonalStart && value <= edit.orthogonalEnd;
+}
+
+function getBoundsOrthogonalRange(
+  bounds: RectBounds,
+  axis: StructuralEditAxis,
+): { start: number; end: number } {
+  return axis === "row"
+    ? { start: bounds.topLeft.col, end: bounds.bottomRight.col }
+    : { start: bounds.topLeft.row, end: bounds.bottomRight.row };
+}
+
+function getStructuralLaneRelation(
+  bounds: RectBounds,
+  edit: StructuralEdit,
+): "outside" | "contained" | "partial" {
+  if (!hasOrthogonalSpan(edit)) return "contained";
+  const orthogonal = getBoundsOrthogonalRange(bounds, edit.axis);
+  if (
+    orthogonal.end < edit.orthogonalStart
+    || orthogonal.start > edit.orthogonalEnd
+  ) {
+    return "outside";
+  }
+  return orthogonal.start >= edit.orthogonalStart
+    && orthogonal.end <= edit.orthogonalEnd
+    ? "contained"
+    : "partial";
+}
+
+function isBoundsAffectedByStructuralEdit(
+  bounds: RectBounds,
+  edit: StructuralEdit,
+): boolean {
+  if (getStructuralLaneRelation(bounds, edit) === "outside") return false;
+  const axisEnd = getCoordAxisValue(bounds.bottomRight, edit.axis);
+  return axisEnd >= edit.start;
 }
 
 function cloneSpill(spill: CellData["spill"]): CellData["spill"] {
@@ -143,6 +204,7 @@ function transformCellIndex(index: number, edit: StructuralEdit): number | null 
 }
 
 function transformCoord(coord: CellCoord, edit: StructuralEdit): CellCoord | null {
+  if (!isCoordInStructuralLane(coord, edit)) return { ...coord };
   const nextIndex = transformCellIndex(getCoordAxisValue(coord, edit.axis), edit);
   if (nextIndex === null) return null;
   return setCoordAxisValue(coord, edit.axis, nextIndex);
@@ -178,19 +240,39 @@ function projectRangeIndices(
 }
 
 function transformBounds(bounds: RectBounds, edit: StructuralEdit): RectBounds | null {
+  const relation = getStructuralLaneRelation(bounds, edit);
+  if (relation === "outside") {
+    return {
+      topLeft: { ...bounds.topLeft },
+      bottomRight: { ...bounds.bottomRight },
+    };
+  }
   const startIndex = getCoordAxisValue(bounds.topLeft, edit.axis);
   const endIndex = getCoordAxisValue(bounds.bottomRight, edit.axis);
   const nextIndices = projectRangeIndices(startIndex, endIndex, edit);
-  if (!nextIndices) return null;
+  if (!nextIndices) {
+    if (relation === "contained") return null;
+    return {
+      topLeft: { ...bounds.topLeft },
+      bottomRight: { ...bounds.bottomRight },
+    };
+  }
+
+  const projected = relation === "partial"
+    ? {
+        start: Math.min(startIndex, endIndex, nextIndices.start, nextIndices.end),
+        end: Math.max(startIndex, endIndex, nextIndices.start, nextIndices.end),
+      }
+    : nextIndices;
 
   return edit.axis === "row"
     ? {
-        topLeft: { row: nextIndices.start, col: bounds.topLeft.col },
-        bottomRight: { row: nextIndices.end, col: bounds.bottomRight.col },
+        topLeft: { row: projected.start, col: bounds.topLeft.col },
+        bottomRight: { row: projected.end, col: bounds.bottomRight.col },
       }
     : {
-        topLeft: { row: bounds.topLeft.row, col: nextIndices.start },
-        bottomRight: { row: bounds.bottomRight.row, col: nextIndices.end },
+        topLeft: { row: bounds.topLeft.row, col: projected.start },
+        bottomRight: { row: bounds.bottomRight.row, col: projected.end },
       };
 }
 
@@ -225,6 +307,8 @@ function formatCellRefToken(ref: ParsedCellRefToken): string {
 }
 
 function transformRef(ref: ParsedCellRefToken, edit: StructuralEdit): ParsedCellRefToken | null {
+  const coord = { row: ref.row, col: ref.col };
+  if (!isCoordInStructuralLane(coord, edit)) return { ...ref };
   const next = transformCellIndex(edit.axis === "row" ? ref.row : ref.col, edit);
   if (next === null) return null;
 
@@ -238,22 +322,27 @@ function transformRangeRefs(
   endRef: ParsedCellRefToken,
   edit: StructuralEdit,
 ): { start: ParsedCellRefToken; end: ParsedCellRefToken } | null {
-  const nextIndices = projectRangeIndices(
-    edit.axis === "row" ? startRef.row : startRef.col,
-    edit.axis === "row" ? endRef.row : endRef.col,
-    edit,
-  );
-  if (!nextIndices) return null;
+  const bounds = normalizeBounds({
+    topLeft: { row: startRef.row, col: startRef.col },
+    bottomRight: { row: endRef.row, col: endRef.col },
+  });
+  const transformed = transformBounds(bounds, edit);
+  if (!transformed) return null;
 
-  return edit.axis === "row"
-    ? {
-        start: { ...startRef, row: nextIndices.start },
-        end: { ...endRef, row: nextIndices.end },
-      }
-    : {
-        start: { ...startRef, col: nextIndices.start },
-        end: { ...endRef, col: nextIndices.end },
-      };
+  const rowForward = startRef.row <= endRef.row;
+  const colForward = startRef.col <= endRef.col;
+  return {
+    start: {
+      ...startRef,
+      row: rowForward ? transformed.topLeft.row : transformed.bottomRight.row,
+      col: colForward ? transformed.topLeft.col : transformed.bottomRight.col,
+    },
+    end: {
+      ...endRef,
+      row: rowForward ? transformed.bottomRight.row : transformed.topLeft.row,
+      col: colForward ? transformed.bottomRight.col : transformed.topLeft.col,
+    },
+  };
 }
 
 function rewriteFormulaForStructuralEdit(
@@ -278,6 +367,12 @@ function rewriteFormulaForStructuralEdit(
     limit: options.limit,
     targetSheetId: "",
     targetSheetName: options.targetSheetName,
+    ...(options.orthogonalStart !== undefined
+      ? { orthogonalStart: options.orthogonalStart }
+      : {}),
+    ...(options.orthogonalEnd !== undefined
+      ? { orthogonalEnd: options.orthogonalEnd }
+      : {}),
   };
   const body = formula.expression;
   const prefix = input.slice(0, formula.prefixIndex + 1);
@@ -1068,6 +1163,13 @@ function transformWorksheetPrintSettings(
       ? [{ start: { ...bounds.topLeft }, end: { ...bounds.bottomRight } }]
       : [];
   });
+  if (hasOrthogonalSpan(edit)) {
+    return normalizeWorksheetPrintSettings({
+      ...normalized,
+      printArea: printArea && printArea.length > 0 ? printArea : undefined,
+    });
+  }
+
   return normalizeWorksheetPrintSettings({
     ...normalized,
     printArea: printArea && printArea.length > 0 ? printArea : undefined,
@@ -1152,7 +1254,12 @@ function transformWorksheetFilter(
 ): WorksheetFilter | undefined {
   if (!filter) return undefined;
 
-  const nextBounds = transformBounds(normalizeBounds(filter.range), edit);
+  const currentBounds = normalizeBounds(filter.range);
+  if (!isBoundsAffectedByStructuralEdit(currentBounds, edit)) {
+    return cloneWorksheetFilter(filter);
+  }
+
+  const nextBounds = transformBounds(currentBounds, edit);
   if (!nextBounds) return undefined;
 
   const nextCriteria: Record<number, WorksheetFilterCriterion> = {};
@@ -1199,10 +1306,14 @@ export function applyStructuralEditToSheet(
   cols: number,
   functionRegistry?: FormulaFunctionRegistry,
 ): Worksheet {
+  const isCellShift = hasOrthogonalSpan(edit);
   const filters = transformWorksheetFilter(sheet.filters, edit);
   const filteredRows = sheet.filters && !filters
     ? {}
-    : edit.axis === "row"
+    : edit.axis === "row" && (!isCellShift || (
+        sheet.filters
+        && isBoundsAffectedByStructuralEdit(normalizeBounds(sheet.filters.range), edit)
+      ))
       ? transformIndexedMap(sheet.filteredRows, edit)
       : { ...(sheet.filteredRows ?? {}) };
 
@@ -1212,27 +1323,27 @@ export function applyStructuralEditToSheet(
     borderEdges: transformBorderEdges(sheet, edit, rows, cols),
     merges: transformSheetMerges(sheet, edit),
     columnWidths:
-      edit.axis === "column"
+      edit.axis === "column" && !isCellShift
         ? transformIndexedMap(sheet.columnWidths, edit)
         : { ...sheet.columnWidths },
     rowHeights:
-      edit.axis === "row"
+      edit.axis === "row" && !isCellShift
         ? transformIndexedMap(sheet.rowHeights, edit)
         : { ...sheet.rowHeights },
     hiddenColumns:
-      edit.axis === "column"
+      edit.axis === "column" && !isCellShift
         ? transformIndexedMap(sheet.hiddenColumns, edit)
         : { ...(sheet.hiddenColumns ?? {}) },
     hiddenRows:
-      edit.axis === "row"
+      edit.axis === "row" && !isCellShift
         ? transformIndexedMap(sheet.hiddenRows, edit)
         : { ...(sheet.hiddenRows ?? {}) },
     rowGroups:
-      edit.axis === "row"
+      edit.axis === "row" && !isCellShift
         ? transformWorksheetOutlineGroups(sheet.rowGroups, edit)
         : cloneWorksheetOutlineGroups(sheet.rowGroups),
     columnGroups:
-      edit.axis === "column"
+      edit.axis === "column" && !isCellShift
         ? transformWorksheetOutlineGroups(sheet.columnGroups, edit)
         : cloneWorksheetOutlineGroups(sheet.columnGroups),
     filteredRows,
@@ -1313,6 +1424,12 @@ export function applyStructuralEditToWorkbook(
       start: edit.start,
       count: edit.count,
       limit: edit.limit,
+      ...(edit.orthogonalStart !== undefined
+        ? { orthogonalStart: edit.orthogonalStart }
+        : {}),
+      ...(edit.orthogonalEnd !== undefined
+        ? { orthogonalEnd: edit.orthogonalEnd }
+        : {}),
       locale: options.locale,
       decimalSeparator: options.decimalSeparator,
     };

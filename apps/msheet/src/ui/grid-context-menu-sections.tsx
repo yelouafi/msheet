@@ -247,6 +247,44 @@ export function GridContextMenuFillSection({
   );
 }
 
+export function GridContextMenuCellStructuralSection({
+  onClose,
+  section,
+  dispatchCommand,
+}: {
+  onClose: () => void;
+  section: GridContextMenuSection;
+  dispatchCommand: GridContextMenuCommandDispatcher;
+}) {
+  const { t } = useUiStrings();
+  const items = [
+    ["insertCellsDown", "cellShift.insertDown"],
+    ["insertCellsRight", "cellShift.insertRight"],
+    ["deleteCellsUp", "cellShift.deleteUp"],
+    ["deleteCellsLeft", "cellShift.deleteLeft"],
+  ] as const;
+
+  return (
+    <>
+      {items.map(([kind, label]) => {
+        const item = getCommandItem(section, kind);
+        return item ? (
+          <GridContextMenuCommandButton
+            key={kind}
+            icon={<RangeSelectIcon />}
+            item={item}
+            testId={`grid-context-menu-${kind.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`}
+            onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          >
+            {t(label)}
+          </GridContextMenuCommandButton>
+        ) : null;
+      })}
+    </>
+  );
+}
+
 export function GridContextMenuPivotSection({
   onClose,
   section,

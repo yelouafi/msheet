@@ -720,6 +720,25 @@ export type UiMessageKey =
   | "fill.invalidStep"
   | "fill.cancel"
   | "fill.apply"
+  | "cellShift.insertCells"
+  | "cellShift.deleteCells"
+  | "cellShift.insertTitle"
+  | "cellShift.deleteTitle"
+  | "cellShift.insertDescription"
+  | "cellShift.deleteDescription"
+  | "cellShift.chooseShift"
+  | "cellShift.shiftDown"
+  | "cellShift.shiftRight"
+  | "cellShift.shiftUp"
+  | "cellShift.shiftLeft"
+  | "cellShift.insertDown"
+  | "cellShift.insertRight"
+  | "cellShift.deleteUp"
+  | "cellShift.deleteLeft"
+  | "cellShift.selection"
+  | "cellShift.cancel"
+  | "cellShift.insert"
+  | "cellShift.delete"
   | "toolbar.moreTools"
   | "toolbar.main"
   | "toolbar.group.historyClipboard"
@@ -2135,6 +2154,25 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "fill.invalidStep": "Enter a non-zero step value. Date steps must be supported whole numbers.",
     "fill.cancel": "Cancel",
     "fill.apply": "Fill",
+    "cellShift.insertCells": "Insert cells…",
+    "cellShift.deleteCells": "Delete cells…",
+    "cellShift.insertTitle": "Insert cells",
+    "cellShift.deleteTitle": "Delete cells",
+    "cellShift.insertDescription": "Insert blank cells and move the existing cells out of the way.",
+    "cellShift.deleteDescription": "Remove the selected cells and move neighboring cells into the space.",
+    "cellShift.chooseShift": "Move existing cells",
+    "cellShift.shiftDown": "Shift cells down",
+    "cellShift.shiftRight": "Shift cells right",
+    "cellShift.shiftUp": "Shift cells up",
+    "cellShift.shiftLeft": "Shift cells left",
+    "cellShift.insertDown": "Insert cells, shift down",
+    "cellShift.insertRight": "Insert cells, shift right",
+    "cellShift.deleteUp": "Delete cells, shift up",
+    "cellShift.deleteLeft": "Delete cells, shift left",
+    "cellShift.selection": "Selection",
+    "cellShift.cancel": "Cancel",
+    "cellShift.insert": "Insert",
+    "cellShift.delete": "Delete",
     "toolbar.moreTools": "More tools",
     "toolbar.main": "Spreadsheet toolbar",
     "toolbar.group.historyClipboard": "History and clipboard",
@@ -3547,6 +3585,25 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "fill.invalidStep": "Saisissez un pas différent de zéro. Les pas de date doivent être des nombres entiers pris en charge.",
     "fill.cancel": "Annuler",
     "fill.apply": "Remplir",
+    "cellShift.insertCells": "Insérer des cellules…",
+    "cellShift.deleteCells": "Supprimer des cellules…",
+    "cellShift.insertTitle": "Insérer des cellules",
+    "cellShift.deleteTitle": "Supprimer des cellules",
+    "cellShift.insertDescription": "Insérez des cellules vides et déplacez les cellules existantes.",
+    "cellShift.deleteDescription": "Supprimez les cellules sélectionnées et déplacez les cellules voisines dans l’espace libéré.",
+    "cellShift.chooseShift": "Déplacer les cellules existantes",
+    "cellShift.shiftDown": "Décaler les cellules vers le bas",
+    "cellShift.shiftRight": "Décaler les cellules vers la droite",
+    "cellShift.shiftUp": "Décaler les cellules vers le haut",
+    "cellShift.shiftLeft": "Décaler les cellules vers la gauche",
+    "cellShift.insertDown": "Insérer des cellules, décaler vers le bas",
+    "cellShift.insertRight": "Insérer des cellules, décaler vers la droite",
+    "cellShift.deleteUp": "Supprimer des cellules, décaler vers le haut",
+    "cellShift.deleteLeft": "Supprimer des cellules, décaler vers la gauche",
+    "cellShift.selection": "Sélection",
+    "cellShift.cancel": "Annuler",
+    "cellShift.insert": "Insérer",
+    "cellShift.delete": "Supprimer",
     "toolbar.moreTools": "Plus d’outils",
     "toolbar.main": "Barre d’outils de la feuille de calcul",
     "toolbar.group.historyClipboard": "Historique et presse-papiers",

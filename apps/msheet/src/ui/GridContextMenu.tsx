@@ -9,6 +9,7 @@ import type {
 } from "./grid-context-menu-types";
 import {
   GridContextMenuClearSection,
+  GridContextMenuCellStructuralSection,
   GridContextMenuColumnStructuralSection,
   GridContextMenuColumnOutlineSection,
   GridContextMenuColumnVisibilitySection,
@@ -81,6 +82,14 @@ export function GridContextMenu({
       case "clear":
         return (
           <GridContextMenuClearSection
+            section={section}
+            onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          />
+        );
+      case "cellStructural":
+        return (
+          <GridContextMenuCellStructuralSection
             section={section}
             onClose={onClose}
             dispatchCommand={dispatchCommand}
