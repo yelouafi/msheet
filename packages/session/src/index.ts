@@ -143,6 +143,11 @@ export type {
   SpreadsheetFillSeriesDialogReadModel,
   SpreadsheetFillSessionApi,
 } from "./fill-session";
+export type {
+  SpreadsheetFormatPainterCommand,
+  SpreadsheetFormatPainterReadModel,
+  SpreadsheetFormatPainterSessionApi,
+} from "./format-painter-session";
 export type { MergeSelectionMode } from "@msheet/core/merges";
 export type {
   SpreadsheetClipboardCommand,

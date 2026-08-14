@@ -1,6 +1,7 @@
 import {
   CopyIcon,
   CutIcon,
+  FormatPainterIcon,
   RedoIcon,
   UndoIcon,
 } from "./icons";
@@ -29,6 +30,8 @@ export function ToolbarHistoryClipboardSection({
 }: ToolbarHistoryClipboardSectionProps) {
   const { t } = useUiStrings();
   const {
+    canFormatPaint,
+    formatPainterActive,
     hasClipboard,
     isEditing,
   } = viewModel;
@@ -62,6 +65,16 @@ export function ToolbarHistoryClipboardSection({
           </ToolButton>
         </>
       ) : null}
+      <ToolButton
+        title={t("toolbar.formatPainter")}
+        commandId="format-painter"
+        onClick={() => run("format-painter")}
+        active={formatPainterActive}
+        pressed={formatPainterActive}
+        disabled={!canFormatPaint}
+      >
+        <FormatPainterIcon />
+      </ToolButton>
       <PasteSpecialPicker
         disabled={isEditing}
         canPasteSpecial={hasClipboard}

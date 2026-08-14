@@ -672,6 +672,7 @@ export type UiMessageKey =
   | "toolbar.redo"
   | "toolbar.copy"
   | "toolbar.cut"
+  | "toolbar.formatPainter"
   | "toolbar.paste"
   | "toolbar.pasteUnavailableWhileEditing"
   | "toolbar.pasteSpecial"
@@ -2119,6 +2120,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.redo": "Redo",
     "toolbar.copy": "Copy",
     "toolbar.cut": "Cut",
+    "toolbar.formatPainter": "Format Painter",
     "toolbar.paste": "Paste",
     "toolbar.pasteUnavailableWhileEditing": "Paste is unavailable while editing",
     "toolbar.pasteSpecial": "Paste special",
@@ -3563,6 +3565,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.redo": "Rétablir",
     "toolbar.copy": "Copier",
     "toolbar.cut": "Couper",
+    "toolbar.formatPainter": "Reproduire la mise en forme",
     "toolbar.paste": "Coller",
     "toolbar.pasteUnavailableWhileEditing": "Le collage est indisponible pendant l'édition",
     "toolbar.pasteSpecial": "Collage spécial",

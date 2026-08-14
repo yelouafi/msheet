@@ -8,6 +8,7 @@ import {
   IconArrowForwardUp,
   IconArrowUp,
   IconArrowsMove,
+  IconBrush,
   IconChartBar,
   IconCalendarEvent,
   IconChevronDown,
@@ -125,6 +126,10 @@ export function CopyIcon() {
 
 export function CutIcon() {
   return <TablerToolbarIcon icon={IconCut} />;
+}
+
+export function FormatPainterIcon() {
+  return <TablerToolbarIcon icon={IconBrush} />;
 }
 
 export function PasteIcon() {

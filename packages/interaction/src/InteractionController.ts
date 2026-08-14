@@ -8,7 +8,12 @@ import type {
 } from "@msheet/session";
 
 export type KeyboardTarget = "grid" | "editor";
-export type PointerMode = "idle" | "selecting" | "formulaRef" | "fill";
+export type PointerMode =
+  | "idle"
+  | "selecting"
+  | "formulaRef"
+  | "fill"
+  | "formatPainter";
 export type EditorSurface = "cell" | "formulaBar";
 
 export interface KeyInput {
@@ -114,9 +119,17 @@ export class SpreadsheetInteractionController {
     ) {
       this.session.pivotTables.clearActiveGridFilterMenuTarget();
     }
+    if (sessionState.editingCell && this.state.pointerMode === "formatPainter") {
+      this.session.formatPainter.cancel();
+      this.set({ pointerMode: "idle" });
+      return;
+    }
     if (!sessionState.editingCell) {
+      const formatPainterActive = this.session.formatPainter.getReadModel().active;
       const nextPointerMode =
-        this.state.pointerMode === "selecting" || this.state.pointerMode === "fill"
+        this.state.pointerMode === "selecting"
+          || this.state.pointerMode === "fill"
+          || (this.state.pointerMode === "formatPainter" && formatPainterActive)
           ? this.state.pointerMode
           : "idle";
       this.set({
@@ -137,6 +150,7 @@ export class SpreadsheetInteractionController {
    * Switches keyboard focus to the editor and optionally updates its selection.
    */
   focusEditor(start?: number, end?: number): void {
+    this.cancelFormatPainting();
     if (start !== undefined || end !== undefined) {
       this.session.editor.focusEditor(start, end);
     }
@@ -186,6 +200,11 @@ export class SpreadsheetInteractionController {
     } = input;
     const state = this.session.getState();
     if (state.editingCell) return false;
+
+    if (key === "Escape" && this.state.pointerMode === "formatPainter") {
+      this.cancelFormatPainting();
+      return true;
+    }
 
     if (alt && !meta && !ctrl && (key === "=" || code === "Equal")) {
       return this.startFormulaSuggestion("sum");
@@ -270,6 +289,7 @@ export class SpreadsheetInteractionController {
 
   /** Starts an editable, session-owned formula suggestion from any app entry point. */
   startFormulaSuggestion(functionKind: SpreadsheetFormulaSuggestionFunction): boolean {
+    this.cancelFormatPainting();
     const handled = this.session.formulaSuggestions.execute({
       kind: "startFormulaSuggestion",
       function: functionKind,
@@ -282,7 +302,25 @@ export class SpreadsheetInteractionController {
 
   /** Executes a session-owned source-edge fill from keyboard or app chrome. */
   fillSelection(direction: SpreadsheetFillSelectionCommand["direction"]): boolean {
+    this.cancelFormatPainting();
     return this.session.fill.execute({ kind: "fillSelection", direction });
+  }
+
+  /** Captures the current selection's formatting and arms one-shot painting. */
+  startFormatPainting(): boolean {
+    if (!this.session.formatPainter.capture()) return false;
+    this.set({ keyboardTarget: "grid", pointerMode: "formatPainter" });
+    return true;
+  }
+
+  /** Cancels an armed Format Painter interaction. */
+  cancelFormatPainting(): boolean {
+    const cancelled = this.session.formatPainter.cancel();
+    if (this.state.pointerMode === "formatPainter") {
+      this.set({ keyboardTarget: "grid", pointerMode: "idle" });
+      return true;
+    }
+    return cancelled;
   }
 
   /**
@@ -363,6 +401,15 @@ export class SpreadsheetInteractionController {
   ): boolean {
     const sessionState = this.session.getState();
 
+    if (this.state.pointerMode === "formatPainter") {
+      this.session.selection.setActiveCell(coord);
+      this.set({
+        keyboardTarget: "grid",
+        pointerMode: "formatPainter",
+      });
+      return true;
+    }
+
     if (this.session.editor.isFormulaMode()) {
       this.session.editor.insertFormulaRef(coord);
       this.set({
@@ -427,6 +474,11 @@ export class SpreadsheetInteractionController {
 
     if (this.state.pointerMode === "selecting") {
       this.session.selection.extend(coord);
+      return;
+    }
+
+    if (this.state.pointerMode === "formatPainter") {
+      this.session.selection.extend(coord);
     }
   }
 
@@ -434,6 +486,12 @@ export class SpreadsheetInteractionController {
    * Finishes the current pointer interaction.
    */
   pointerUp(): void {
+    if (this.state.pointerMode === "formatPainter") {
+      this.session.formatPainter.paint();
+      this.set({ pointerMode: "idle" });
+      return;
+    }
+
     if (this.state.pointerMode === "formulaRef") {
       this.session.editor.finishFormulaRef();
     }

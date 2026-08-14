@@ -242,6 +242,7 @@ export function Spreadsheet() {
       {showFormulaBar ? <FormulaBar /> : null}
       <div className="flex min-h-0 flex-1">
         <Grid
+          formatPainterActive={commandRegistry.toolbar.historyClipboard.formatPainterActive}
           showHeadings={showHeadings}
           showFormulas={showFormulas}
           pageViewMode={worksheetViewMode}

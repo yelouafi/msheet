@@ -370,6 +370,7 @@ export function useSpreadsheetCommandRegistry({
       redo: { kind: "redo" },
       undo: { kind: "undo" },
     } as const;
+    const formatPainterCommand = { kind: "captureFormatPainter" } as const;
     const runToolbarCommand = (descriptor: SpreadsheetToolbarCommand) => {
       toolbar.dispatchCommand(descriptor);
     };
@@ -739,6 +740,22 @@ export function useSpreadsheetCommandRegistry({
           run: () => runToolbarCommand(descriptor),
         };
       }),
+      {
+        category: "format",
+        categoryLabel: categoryLabels.format,
+        checked: historyClipboard.formatPainterActive,
+        descriptor: formatPainterCommand,
+        enabled: historyClipboard.canFormatPaint,
+        id: getSpreadsheetSemanticCommandId(formatPainterCommand),
+        keywords: "copy formatting paint styles number format borders conditional formatting",
+        label: t("toolbar.formatPainter"),
+        menuGroup: 0,
+        menuVisible: false,
+        run: () => {
+          const { interaction } = getSpreadsheetSessionRuntimeBinding();
+          if (interaction.startFormatPainting()) returnFocusToGrid();
+        },
+      },
       {
         category: "edit",
         categoryLabel: categoryLabels.edit,

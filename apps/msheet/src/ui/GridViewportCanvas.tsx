@@ -3,11 +3,13 @@ import type { GridViewportCanvasModel } from "./spreadsheet-ui-renderer";
 
 interface GridViewportCanvasProps {
   attachCanvasElement: (canvas: HTMLCanvasElement | null) => void;
+  formatPainterActive?: boolean;
   model: GridViewportCanvasModel;
 }
 
 export const GridViewportCanvas = memo(function GridViewportCanvas({
   attachCanvasElement,
+  formatPainterActive = false,
   model,
 }: GridViewportCanvasProps) {
   const { host } = model;
@@ -26,9 +28,13 @@ export const GridViewportCanvas = memo(function GridViewportCanvas({
     >
       <canvas
         ref={attachCanvasElement}
+        data-format-painter-active={formatPainterActive ? "true" : undefined}
         data-testid={host.canvas.testId}
         className={host.canvas.className}
-        style={host.canvas.style}
+        style={{
+          ...host.canvas.style,
+          ...(formatPainterActive ? { cursor: "copy" } : {}),
+        }}
       />
     </div>
   );

@@ -12208,6 +12208,73 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("paints formatting through the toolbar drag mode and cancels from the command finder", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const { engine, session, interaction } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+
+    act(() => {
+      setCellInput(0, 0, "Source A");
+      setCellInput(0, 1, "Source B");
+      session.selection.setActiveCell({ row: 0, col: 0 });
+      session.toolbar.formatSelectedCells({ bold: true, displayFormat: "#,##0.00" });
+      session.selection.setActiveCell({ row: 0, col: 1 });
+      session.toolbar.formatSelectedCells({ bgColor: "#ffee88", italic: true });
+      session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+      setCellInput(3, 3, "Keep A");
+      setCellInput(3, 4, "=D4&\" Keep B\"");
+    });
+
+    const formatPainter = within(container).getByTitle("Format Painter");
+    expect(formatPainter.getAttribute("data-command-id")).toBe("format-painter");
+    await user.click(formatPainter);
+
+    await waitFor(() => {
+      expect(formatPainter.getAttribute("aria-pressed")).toBe("true");
+      expect(getGrid(container).getAttribute("data-format-painter-active")).toBe("true");
+      expect(getGridCanvas(container).style.cursor).toBe("copy");
+      expect(interaction.getState().pointerMode).toBe("formatPainter");
+    });
+
+    dragCells(container, 3, 3, 4, 6);
+
+    await waitFor(() => {
+      expect(engine.getCellData(sheetId, 3, 3)).toMatchObject({
+        input: "Keep A",
+        format: { bold: true, displayFormat: "#,##0.00" },
+      });
+      expect(engine.getCellData(sheetId, 3, 4)).toMatchObject({
+        input: "=D4&\" Keep B\"",
+        format: { bgColor: "#ffee88", italic: true },
+      });
+      expect(engine.getCellData(sheetId, 4, 5)?.format?.bold).toBe(true);
+      expect(engine.getCellData(sheetId, 4, 6)?.format?.bgColor).toBe("#ffee88");
+      expect(formatPainter.getAttribute("aria-pressed")).toBe("false");
+      expect(getGrid(container).hasAttribute("data-format-painter-active")).toBe(false);
+      expect(interaction.getState().pointerMode).toBe("idle");
+    });
+
+    act(() => session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 }));
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(
+      within(finder).getByTestId("command-finder-input"),
+      "format painter",
+    );
+    const finderCommand = within(finder).getByRole("option", { name: /^Format Painter/ });
+    expect(finderCommand.getAttribute("data-command-id")).toBe("format-painter");
+    await user.click(finderCommand);
+    expect(interaction.getState().pointerMode).toBe("formatPainter");
+
+    fireEvent.keyDown(getGrid(container), { key: "Escape" });
+    await waitFor(() => {
+      expect(interaction.getState().pointerMode).toBe("idle");
+      expect(session.formatPainter.getReadModel().active).toBe(false);
+      expect(getGrid(container).hasAttribute("data-format-painter-active")).toBe(false);
+    });
+  });
+
   it("writes blank toolbar copy and cut results to the browser clipboard", async () => {
     const user = userEvent.setup();
     const { clipboard, restore } = installMockBrowserClipboard();

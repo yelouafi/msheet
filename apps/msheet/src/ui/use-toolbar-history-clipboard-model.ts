@@ -16,6 +16,8 @@ import {
 } from "./use-focused-external-model";
 
 export interface ToolbarHistoryClipboardViewModel {
+  canFormatPaint: boolean;
+  formatPainterActive: boolean;
   hasClipboard: boolean;
   isEditing: boolean;
 }
@@ -43,10 +45,14 @@ function getSession() {
 }
 
 function createToolbarHistoryClipboardViewModel(): ToolbarHistoryClipboardViewModel {
-  const session = getSession();
+  const { interaction, session } = getSpreadsheetSessionRuntimeBinding();
   const state = session.getState();
+  const formatPainter = session.formatPainter.getReadModel();
 
   return {
+    canFormatPaint: formatPainter.enabled,
+    formatPainterActive: formatPainter.active
+      && interaction.getState().pointerMode === "formatPainter",
     hasClipboard: session.clipboard.getOverlayModel().hasClipboard,
     isEditing: state.editingCell !== null,
   };

@@ -3,6 +3,7 @@ import type {
   SpreadsheetPrintCommand,
   SpreadsheetFormulaSuggestionCommand,
   SpreadsheetFillCommand,
+  SpreadsheetFormatPainterCommand,
   SpreadsheetToolbarCommand,
   SpreadsheetStructuralCommand,
 } from "./spreadsheet-ui-session";
@@ -10,6 +11,7 @@ import type {
 export type SpreadsheetSemanticCommand =
   | GridContextMenuCommand
   | SpreadsheetFillCommand
+  | SpreadsheetFormatPainterCommand
   | SpreadsheetFormulaSuggestionCommand
   | SpreadsheetPrintCommand
   | SpreadsheetStructuralCommand
@@ -63,6 +65,8 @@ export function getSpreadsheetSemanticCommandId(
       return `formula-suggestion-${command.function}`;
     case "fillSelection":
       return `fill-${command.direction}`;
+    case "captureFormatPainter":
+      return "format-painter";
     case "fillSeries":
       return "fill-series";
     case "insertCells":

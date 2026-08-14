@@ -134,6 +134,10 @@ import {
   FillSessionFacet,
   type SpreadsheetFillSessionApi,
 } from "./fill-session";
+import {
+  FormatPainterSessionFacet,
+  type SpreadsheetFormatPainterSessionApi,
+} from "./format-painter-session";
 
 export interface SessionState {
   activeSheetId: string;
@@ -157,6 +161,7 @@ export interface SessionState {
   clipboard: SpreadsheetClipboard | null;
   clipboardMode: "copy" | "cut" | null;
   clipboardOverlayVisible: boolean;
+  formatPainter: SpreadsheetClipboard | null;
   nextBorderColor: string;
   nextBorderWidth: number;
   nextBorderLineStyle: BorderLineStyle;
@@ -180,6 +185,7 @@ interface SessionFacets {
   filters: SpreadsheetFilterSessionApi;
   fill: SpreadsheetFillSessionApi;
   find: SpreadsheetFindSessionApi;
+  formatPainter: SpreadsheetFormatPainterSessionApi;
   formulaSuggestions: SpreadsheetFormulaSuggestionSessionApi;
   goTo: SpreadsheetGoToSessionApi;
   grid: SpreadsheetGridReadSessionApi;
@@ -222,6 +228,7 @@ export class SpreadsheetSession {
   readonly filters: SpreadsheetFilterSessionApi;
   readonly fill: SpreadsheetFillSessionApi;
   readonly find: SpreadsheetFindSessionApi;
+  readonly formatPainter: SpreadsheetFormatPainterSessionApi;
   readonly formulaSuggestions: SpreadsheetFormulaSuggestionSessionApi;
   readonly goTo: SpreadsheetGoToSessionApi;
   readonly grid: SpreadsheetGridReadSessionApi;
@@ -277,6 +284,7 @@ export class SpreadsheetSession {
       clipboard: null,
       clipboardMode: null,
       clipboardOverlayVisible: false,
+      formatPainter: null,
       nextBorderColor: DEFAULT_BORDER_COLOR,
       nextBorderWidth: DEFAULT_BORDER_WIDTH,
       nextBorderLineStyle: DEFAULT_BORDER_LINE_STYLE,
@@ -297,6 +305,7 @@ export class SpreadsheetSession {
     this.filters = facets.filters;
     this.fill = facets.fill;
     this.find = facets.find;
+    this.formatPainter = facets.formatPainter;
     this.formulaSuggestions = facets.formulaSuggestions;
     this.goTo = facets.goTo;
     this.grid = facets.grid;
@@ -425,6 +434,20 @@ export class SpreadsheetSession {
       }),
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
+    });
+    const formatPainter = new FormatPainterSessionFacet({
+      buildSelectionState: (anchor, extent) =>
+        selection.internal.buildState(anchor, extent),
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      engine: this.engine,
+      getState: () => this.state,
+      setSelectionFocus: (coord) => selection.internal.setFocus(coord),
+      setState: (partial) => this.set(partial),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
+      withCellRangeHistoryResult: (sheetId, range, action, shouldRecord) =>
+        this.withCellRangeHistoryResult(sheetId, range, action, shouldRecord),
     });
     const filters = new FilterSessionFacet({
       engine: this.engine,
@@ -658,6 +681,7 @@ export class SpreadsheetSession {
       filters,
       fill,
       find,
+      formatPainter,
       formulaSuggestions,
       goTo,
       grid,
@@ -1079,6 +1103,7 @@ function shallowEqualSessionState(a: SessionState, b: SessionState): boolean {
     a.clipboard === b.clipboard &&
     a.clipboardMode === b.clipboardMode &&
     a.clipboardOverlayVisible === b.clipboardOverlayVisible &&
+    a.formatPainter === b.formatPainter &&
     a.nextBorderColor === b.nextBorderColor &&
     a.nextBorderWidth === b.nextBorderWidth &&
     a.nextBorderLineStyle === b.nextBorderLineStyle &&

@@ -927,6 +927,7 @@ function applyClipboardPaste(
   payload: SpreadsheetClipboardPayload,
   replaceClipboardState: boolean,
   pasteSpecialInput: "all" | SpreadsheetPasteSpecialOptions = "all",
+  updateClipboardState: boolean = true,
 ): CellWriteResult {
   const { clipboard } = payload;
   const pasteOptions = pasteSpecialInput === "all"
@@ -1371,7 +1372,7 @@ function applyClipboardPaste(
   context.setState({
     selection: context.buildSelectionState(targetBounds.topLeft, targetBounds.bottomRight),
     clipboardOverlayVisible: false,
-    ...(shouldKeepClipboard
+    ...(updateClipboardState && shouldKeepClipboard
       ? {
           clipboard: shouldClearClipboard ? null : cloneClipboard(clipboard),
           clipboardMode: shouldClearClipboard ? null : "copy" as const,
@@ -1514,10 +1515,12 @@ export function insertClipboardCells(
   return true;
 }
 
-export function copy(context: ClipboardActionContext): void {
+function captureSelectionClipboard(
+  context: ClipboardActionContext,
+): SpreadsheetClipboard | null {
   const { selection, activeSheetId } = context;
   const sheet = context.engine.getSheet(activeSheetId);
-  if (!sheet) return;
+  if (!sheet) return null;
 
   const bounds = getSelectionBounds(selection);
   const cells: SpreadsheetClipboard["cells"] = {};
@@ -1597,17 +1600,50 @@ export function copy(context: ClipboardActionContext): void {
     }
   }
 
+  return {
+    cells,
+    borderEdges,
+    conditionalFormats,
+    dataValidationRules,
+    columnWidths,
+    ranges,
+    bounds,
+    sourceSheetId: activeSheetId,
+  };
+}
+
+export function captureSelectionFormatting(
+  context: ClipboardActionContext,
+): SpreadsheetClipboard | null {
+  const clipboard = captureSelectionClipboard(context);
+  if (!clipboard) return null;
+
+  const cells: SpreadsheetClipboard["cells"] = {};
+  for (const [key, cell] of Object.entries(clipboard.cells)) {
+    cells[key] = cell
+      ? {
+          input: "",
+          format: cloneCellFormat(cell.format),
+        }
+      : null;
+  }
+
+  return {
+    cells,
+    borderEdges: clipboard.borderEdges,
+    conditionalFormats: clipboard.conditionalFormats,
+    ranges: clipboard.ranges,
+    bounds: clipboard.bounds,
+    sourceSheetId: clipboard.sourceSheetId,
+  };
+}
+
+export function copy(context: ClipboardActionContext): void {
+  const clipboard = captureSelectionClipboard(context);
+  if (!clipboard) return;
+
   context.setState({
-    clipboard: {
-      cells,
-      borderEdges,
-      conditionalFormats,
-      dataValidationRules,
-      columnWidths,
-      ranges,
-      bounds,
-      sourceSheetId: activeSheetId,
-    },
+    clipboard,
     clipboardMode: "copy",
     clipboardOverlayVisible: true,
   });
@@ -1803,5 +1839,26 @@ export function pasteSpecial(
     payload,
     false,
     normalizeSpreadsheetPasteSpecialOptions(input),
+  );
+}
+
+export function paintClipboardFormats(
+  context: ClipboardActionContext,
+  formatting: SpreadsheetClipboard,
+): CellWriteResult {
+  return applyClipboardPaste(
+    context,
+    {
+      clipboard: cloneClipboard(formatting),
+      clipboardMode: "copy",
+    },
+    false,
+    {
+      mode: "formats",
+      operation: "none",
+      skipBlanks: false,
+      transpose: false,
+    },
+    false,
   );
 }

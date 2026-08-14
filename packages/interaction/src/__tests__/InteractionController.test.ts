@@ -378,6 +378,49 @@ describe("SpreadsheetInteractionController pointer policy", () => {
     expect(controller.getState().pointerMode).toBe("idle");
   });
 
+  it("paints a dragged destination once and cancels an armed painter with Escape", () => {
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 0, 0, "Source A");
+    engine.setCellInput(sheetId, 0, 1, "Source B");
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.toolbar.formatSelectedCells({ bold: true });
+    session.selection.setActiveCell({ row: 0, col: 1 });
+    session.toolbar.formatSelectedCells({ bgColor: "#ffee88" });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+
+    expect(controller.startFormatPainting()).toBe(true);
+    expect(controller.getState()).toEqual({
+      keyboardTarget: "grid",
+      pointerMode: "formatPainter",
+    });
+    expect(session.formatPainter.getReadModel().active).toBe(true);
+
+    engine.setCellInput(sheetId, 3, 3, "Keep A");
+    engine.setCellInput(sheetId, 3, 4, "Keep B");
+    controller.pointerDownOnCell({ row: 3, col: 3 });
+    controller.pointerMoveToCell({ row: 4, col: 6 });
+    controller.pointerUp();
+
+    expect(controller.getState().pointerMode).toBe("idle");
+    expect(session.formatPainter.getReadModel().active).toBe(false);
+    expect(engine.getCellData(sheetId, 3, 3)).toMatchObject({
+      input: "Keep A",
+      format: { bold: true },
+    });
+    expect(engine.getCellData(sheetId, 3, 4)).toMatchObject({
+      input: "Keep B",
+      format: { bgColor: "#ffee88" },
+    });
+    expect(engine.getCellData(sheetId, 4, 5)?.format?.bold).toBe(true);
+    expect(engine.getCellData(sheetId, 4, 6)?.format?.bgColor).toBe("#ffee88");
+
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    expect(controller.startFormatPainting()).toBe(true);
+    expect(controller.handleGridKey({ key: "Escape" })).toBe(true);
+    expect(controller.getState().pointerMode).toBe("idle");
+    expect(session.formatPainter.getReadModel().active).toBe(false);
+  });
+
   it("extends an existing selection on shift-click", () => {
     controller.pointerDownOnCell({ row: 1, col: 1 });
     controller.pointerUp();

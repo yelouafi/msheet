@@ -2767,6 +2767,159 @@ test("transposes, skips blanks, calculates, persists, and restores Paste Special
   }
 }, 20_000);
 
+test("paints formatting once through a pointer and persists it in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1280,
+    height: 760,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(async () => {
+      const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+      const { engine, session } = runtime;
+      const sheetId = session.getState().activeSheetId;
+      engine.setCellInput(sheetId, 0, 0, 'Source A');
+      engine.setCellInput(sheetId, 0, 1, 'Source B');
+      session.selection.setActiveCell({ row: 0, col: 0 });
+      session.toolbar.formatSelectedCells({ bold: true, displayFormat: '#,##0.00' });
+      session.selection.setActiveCell({ row: 0, col: 1 });
+      session.toolbar.formatSelectedCells({ bgColor: '#ffee88', italic: true });
+      session.toolbar.applyBorderPreset('top');
+      session.conditionalFormats.addRule(
+        { type: 'formula', formula: '=A1>0' },
+        { textColor: '#aa0000' },
+      );
+      session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+      for (let row = 3; row <= 4; row += 1) {
+        for (let col = 3; col <= 6; col += 1) {
+          engine.setCellInput(sheetId, row, col, 'Keep ' + row + ',' + col);
+        }
+      }
+      engine.setCellInput(sheetId, 3, 4, '=D4&" kept"');
+    })()`);
+
+    await clickButtonByLabel(view, "Format Painter");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+        const canvas = document.querySelector('[data-testid="grid-viewport-canvas"]');
+        return JSON.stringify({
+          active: runtime.session.formatPainter.getReadModel().active,
+          cursor: canvas instanceof HTMLCanvasElement ? canvas.style.cursor : '',
+          pointerMode: runtime.interaction.getState().pointerMode,
+          domMode: canvas?.getAttribute('data-format-painter-active') ?? '',
+        });
+      })()`,
+      JSON.stringify({
+        active: true,
+        cursor: "copy",
+        pointerMode: "formatPainter",
+        domMode: "true",
+      }),
+    );
+
+    await clickCell(view, 3, 3);
+
+    const resultExpression = `(async () => {
+      const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+      const { engine, session, interaction } = runtime;
+      const sheetId = session.getState().activeSheetId;
+      const raw = localStorage.getItem('msheet-data');
+      const persisted = raw ? JSON.parse(raw) : null;
+      const targetRules = (engine.getSheet(sheetId)?.conditionalFormats ?? [])
+        .filter((rule) => rule.ranges.some((range) => range.start.row >= 3));
+      return JSON.stringify({
+        active: session.formatPainter.getReadModel().active,
+        firstFormat: (() => {
+          const format = engine.getCellData(sheetId, 3, 3)?.format;
+          return [format?.bold ?? null, format?.displayFormat ?? null];
+        })(),
+        firstInput: engine.getCellData(sheetId, 3, 3)?.input ?? '',
+        formulaFormat: (() => {
+          const format = engine.getCellData(sheetId, 3, 4)?.format;
+          return [format?.bgColor ?? null, format?.italic ?? null];
+        })(),
+        formulaInput: engine.getCellData(sheetId, 3, 4)?.input ?? '',
+        persistedFormat: (() => {
+          const format = persisted?.sheets?.[sheetId]?.cells?.['3,3']?.format;
+          return [format?.bold ?? null, format?.displayFormat ?? null];
+        })(),
+        pointerMode: interaction.getState().pointerMode,
+        ruleFormulas: targetRules
+          .map((rule) => rule.condition.type === 'formula' ? rule.condition.formula : '')
+          .filter(Boolean)
+          .sort(),
+      });
+    })()`;
+    const paintedResult = JSON.stringify({
+      active: false,
+      firstFormat: [true, "#,##0.00"],
+      firstInput: "Keep 3,3",
+      formulaFormat: ["#ffee88", true],
+      formulaInput: '=D4&" kept"',
+      persistedFormat: [true, "#,##0.00"],
+      pointerMode: "idle",
+      ruleFormulas: ["=D4>0"],
+    });
+    await waitForExpression(view, resultExpression, paintedResult);
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) throw new Error('Missing grid root');
+      grid.focus();
+      grid.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'z', ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+        const { engine, session } = runtime;
+        const sheetId = session.getState().activeSheetId;
+        return JSON.stringify({
+          format: engine.getCellData(sheetId, 3, 3)?.format ?? null,
+          input: engine.getCellData(sheetId, 3, 3)?.input ?? '',
+          targetRules: (engine.getSheet(sheetId)?.conditionalFormats ?? [])
+            .filter((rule) => rule.ranges.some((range) => range.start.row >= 3)).length,
+        });
+      })()`,
+      JSON.stringify({ format: null, input: "Keep 3,3", targetRules: 0 }),
+    );
+
+    await view.evaluate(`(async () => {
+      const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+      runtime.session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
+    })()`);
+    await clickButtonByLabel(view, "Format Painter");
+    await pressKey(view, "Escape");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+        return JSON.stringify({
+          active: runtime.session.formatPainter.getReadModel().active,
+          pointerMode: runtime.interaction.getState().pointerMode,
+        });
+      })()`,
+      JSON.stringify({ active: false, pointerMode: "idle" }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-format-painter-failure");
+    throw new Error(
+      `Format Painter WebView test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 20_000);
+
 test("applies and toggles a checkbox data validation rule in a real browser", async () => {
   await ensureWebviewTmpDir();
 
