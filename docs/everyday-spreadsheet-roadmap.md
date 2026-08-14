@@ -944,6 +944,12 @@ Status: In Progress
   dialog choices, including formula and named-range transforms, durable object
   preservation, one-step history, session dialog read models, shared
   menu/finder/context descriptors, persistence, and real-browser coverage.
+- [x] Slice 5D expands Paste Special with transpose, skip blanks,
+  values/formulas/formatting/validation-only modes, and add/subtract/multiply/
+  divide operations. Formula references translate per transposed destination,
+  availability and dialog state are session-owned, the mutation is one
+  undo/redo step, and Edit menu, context menu, command finder, persistence,
+  DOM, and real-browser paths share the same semantics.
 
 Fill the remaining high-frequency editing gaps after the document model,
 printing, validation, and organization foundations exist.
@@ -1038,12 +1044,34 @@ the formula-suggestion command and preview semantics are stable.
   artifacts, tables and merges, persistence, session history and availability,
   DOM entry points, and a persisted Bun.WebView flow.
 
+### Slice 5D: Paste Special
+
+- Paste copied cells with optional transpose and skip-blanks transforms across
+  values, formulas, formatting, and validation-only modes. Keep column-width
+  paste available as the existing axis-specific compatibility option.
+- Apply add, subtract, multiply, and divide to durable numeric cell values for
+  values/formulas paste. Use spreadsheet error semantics for nonnumeric input
+  and division by zero, and keep destination formatting intact.
+- Translate relative and mixed formula references from each original source
+  coordinate to its transformed destination. Transpose cell-owned borders,
+  formatting, conditional-format coverage, and validation coverage with the
+  same source-to-target mapping.
+- Keep availability, normalized options, range labels, and the serializable
+  paste command in a session-owned dialog read model. Keep modal visibility,
+  browser focus, and option drafts app-side.
+- Record cell writes and durable validation/formatting artifacts as one
+  semantic document-history operation, with ordinary workbook recalculation
+  and persistence behavior.
+- Share the dialog through the Edit menu, command finder, and context-menu
+  Paste Special submenu while preserving the existing quick paste modes.
+- Cover workbook arithmetic, session transforms and history, formula-reference
+  translation, DOM entry points, persistence, and a Bun.WebView flow.
+- Defer notes/comments paste until Milestone 6 establishes durable cell notes.
+
 ### Cell structure and clipboard
 
 - Insert blank cells with shift down or right.
 - Delete cells with shift up or left.
-- Expand Paste Special with transpose, skip blanks, comments/notes,
-  validation, and arithmetic operations where supported.
 - Add format painter as a session command plus app pointer mode.
 - Keep clipboard payload semantics independent of the browser clipboard's
   plain-text fallback.
@@ -1056,6 +1084,11 @@ the formula-suggestion command and preview semantics are stable.
 - Add Trim Whitespace if it can preserve formula/value distinctions.
 - Add a named-range manager with create, edit, delete, scope, and reference
   inspection.
+
+After Slice 5D, implement the remaining Milestone 5 work in this order: Format
+Painter, Text to Columns, generalized Remove Duplicates, Trim Whitespace, then
+the named-range manager. Notes/comments paste remains in Milestone 6 with the
+durable cell-note model.
 
 ### Exit criteria
 

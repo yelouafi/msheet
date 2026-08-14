@@ -38,7 +38,11 @@ export function getSpreadsheetSemanticCommandId(
     case "splitSelection":
       return "split-cells";
     case "pasteSpecial":
-      return `paste-special-${command.mode}`;
+      return "options" in command
+        ? `paste-special-${command.options.mode}-${command.options.operation}-${
+            command.options.skipBlanks ? "skip-blanks" : "include-blanks"
+          }-${command.options.transpose ? "transpose" : "normal"}`
+        : `paste-special-${command.mode}`;
     case "freezePanesAtActiveCell":
       return "view-freeze-panes";
     case "freezeTopRow":

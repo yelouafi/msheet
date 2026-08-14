@@ -28,9 +28,12 @@ import type {
 } from "@msheet/core/types";
 import type { MergeSelectionMode } from "@msheet/core/merges";
 import type { CellWriteResult, SpreadsheetSettings } from "@msheet/workbook";
-import type {
-  SpreadsheetClipboard,
-  SpreadsheetPasteSpecialMode,
+import {
+  isSpreadsheetPasteSpecialMode,
+  isSpreadsheetPasteSpecialOptions,
+  type SpreadsheetClipboard,
+  type SpreadsheetPasteSpecialMode,
+  type SpreadsheetPasteSpecialOptions,
 } from "./clipboard";
 import type { SpreadsheetToolbarFilterCommand } from "./filter-session";
 import type { SessionKernel } from "./session-kernel";
@@ -86,6 +89,10 @@ export type SpreadsheetToolbarHistoryClipboardCommand =
   | {
       kind: "pasteSpecial";
       mode: SpreadsheetPasteSpecialMode;
+    }
+  | {
+      kind: "pasteSpecial";
+      options: SpreadsheetPasteSpecialOptions;
     }
   | {
       kind: "redo";
@@ -506,7 +513,9 @@ export interface ToolbarSessionContext
   executeTableCommand(command: SpreadsheetToolbarTableCommand): boolean;
   getActiveTable(): SpreadsheetTable | null;
   paste(): CellWriteResult;
-  pasteSpecial(mode: SpreadsheetPasteSpecialMode): CellWriteResult;
+  pasteSpecial(
+    input: SpreadsheetPasteSpecialMode | SpreadsheetPasteSpecialOptions,
+  ): CellWriteResult;
   pasteText(text: string): CellWriteResult;
   redo(): void;
   setDataValidationFeedback(feedback: SpreadsheetDataValidationFeedbackReadModel | null): void;
@@ -1769,7 +1778,9 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
           return { handled: false };
         }
         {
-          const writeResult = this.context.pasteSpecial(command.mode);
+          const writeResult = this.context.pasteSpecial(
+            "options" in command ? command.options : command.mode,
+          );
           return createPasteCommandResult(writeResult);
         }
       case "redo":
@@ -1964,6 +1975,9 @@ function isSpreadsheetToolbarHistoryClipboardCommand(
   if (command.kind === "pasteSpecial" && "mode" in command) {
     return isSpreadsheetPasteSpecialMode(command.mode);
   }
+  if (command.kind === "pasteSpecial" && "options" in command) {
+    return isSpreadsheetPasteSpecialOptions(command.options);
+  }
 
   return false;
 }
@@ -2013,14 +2027,6 @@ function isSpreadsheetToolbarBorderCommand(
   }
 
   return false;
-}
-
-function isSpreadsheetPasteSpecialMode(value: unknown): value is SpreadsheetPasteSpecialMode {
-  return value === "values"
-    || value === "formats"
-    || value === "formula"
-    || value === "validation"
-    || value === "column-width";
 }
 
 function isSpreadsheetToolbarFormattingCommand(

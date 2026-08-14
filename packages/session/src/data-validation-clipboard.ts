@@ -12,6 +12,10 @@ import {
 import type { SpreadsheetClipboard } from "./clipboard";
 import { offsetRange } from "./conditional-format-ranges";
 import {
+  transformClipboardRelativeRanges,
+  type ClipboardRangeTransformOptions,
+} from "./conditional-format-clipboard";
+import {
   buildDataValidationCopyPlan,
   captureDataValidationRules,
   coalesceDataValidationRules,
@@ -27,7 +31,20 @@ export interface DataValidationPastePlan {
 function getAbsoluteClipboardRanges(
   clipboard: SpreadsheetClipboard,
   anchor: CellCoord,
+  options: ClipboardRangeTransformOptions = {},
 ): SelectionRange[] {
+  if (options.skipBlanks || options.transpose) {
+    const ranges = clipboard.ranges?.length
+      ? clipboard.ranges
+      : [{
+          start: { row: 0, col: 0 },
+          end: {
+            row: clipboard.bounds.bottomRight.row - clipboard.bounds.topLeft.row,
+            col: clipboard.bounds.bottomRight.col - clipboard.bounds.topLeft.col,
+          },
+        }];
+    return transformClipboardRelativeRanges(clipboard, ranges, anchor, options);
+  }
   if (clipboard.ranges?.length) {
     return clipboard.ranges.map((range) => offsetRange(range, anchor.row, anchor.col));
   }
@@ -55,12 +72,54 @@ export function buildDataValidationPastePlan(
   clipboardMode: "copy" | "cut",
   targetAnchor: CellCoord,
   cutMoveSheets?: { source: string; target: string },
+  options: ClipboardRangeTransformOptions = {},
 ): DataValidationPastePlan {
   const sourceRanges = clipboardMode === "cut"
     ? getAbsoluteClipboardRanges(clipboard, clipboard.bounds.topLeft)
     : [];
-  const targetRanges = getAbsoluteClipboardRanges(clipboard, targetAnchor);
+  const targetRanges = getAbsoluteClipboardRanges(clipboard, targetAnchor, options);
   if (clipboardMode === "copy") {
+    if (options.skipBlanks || options.transpose) {
+      const rules = (clipboard.dataValidationRules ?? []).flatMap((rule) => {
+        const ranges = transformClipboardRelativeRanges(
+          clipboard,
+          rule.ranges,
+          targetAnchor,
+          options,
+        );
+        if (ranges.length === 0) return [];
+        const relativeFormulaAnchor = (
+          rule.condition.kind === "number"
+          || rule.condition.kind === "customFormula"
+        )
+          ? rule.condition.formulaAnchor
+          : undefined;
+        const cloned = relativeFormulaAnchor
+          ? (() => {
+              const nextAnchor = {
+                row: targetAnchor.row + (options.transpose
+                  ? relativeFormulaAnchor.col
+                  : relativeFormulaAnchor.row),
+                col: targetAnchor.col + (options.transpose
+                  ? relativeFormulaAnchor.row
+                  : relativeFormulaAnchor.col),
+              };
+              const capturedAnchor = {
+                row: clipboard.bounds.topLeft.row + relativeFormulaAnchor.row,
+                col: clipboard.bounds.topLeft.col + relativeFormulaAnchor.col,
+              };
+              return reanchorDataValidationRule(
+                rule,
+                nextAnchor,
+                nextAnchor.row - capturedAnchor.row,
+                nextAnchor.col - capturedAnchor.col,
+              );
+            })()
+          : cloneDataValidationRule(rule);
+        return [{ ...cloned, ranges }];
+      });
+      return { sourceRanges, targetRanges, rules };
+    }
     const plan = buildDataValidationCopyPlan(
       clipboard.dataValidationRules ?? [],
       clipboard.bounds,
@@ -109,6 +168,7 @@ export function pasteDataValidationRules(
   clipboardMode: "copy" | "cut",
   targetSheetId: string,
   targetAnchors: CellCoord[],
+  options: ClipboardRangeTransformOptions = {},
 ): SelectionRange[] {
   const plans = targetAnchors.map((targetAnchor) => (
     buildDataValidationPastePlan(
@@ -122,6 +182,7 @@ export function pasteDataValidationRules(
             return source && target ? { source, target } : undefined;
           })()
         : undefined,
+      options,
     )
   ));
   const sourceRanges = clipboardMode === "cut"

@@ -1,5 +1,6 @@
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import {
+  createBorderEdgeKey,
   getOwnerCellForBorderEdge,
   isBorderEdgeKeyInBounds,
   normalizeBorderEdge,
@@ -32,22 +33,26 @@ import {
   rewriteFormulaReferencesForMove,
   translateFormulaReferences,
 } from "@msheet/formula-language";
-import type {
-  CellWrite,
-  CellWriteResult,
-  PreparedCellInputBatchTask,
-  SpreadsheetEngine,
+import {
+  applyWorkbookCellArithmeticOperation,
+  type CellWrite,
+  type CellWriteResult,
+  type PreparedCellInputBatchTask,
+  type SpreadsheetEngine,
 } from "@msheet/workbook";
 import {
   cellValueToClipboardText,
   cloneClipboard,
   cloneClipboardPayload,
+  isSpreadsheetClipboardCellBlank,
+  normalizeSpreadsheetPasteSpecialOptions,
   stringifyTSV,
   type SpreadsheetClipboard,
   type SpreadsheetClipboardCell,
   type SpreadsheetClipboardInsertShift,
   type SpreadsheetClipboardPayload,
   type SpreadsheetPasteSpecialMode,
+  type SpreadsheetPasteSpecialOptions,
 } from "./clipboard";
 import {
   buildConditionalFormatPastePlan,
@@ -102,6 +107,7 @@ function createMaterializedClipboardCell(
   const valueText = cellValueToClipboardText(cell.value);
   const source = getMaterializedCellSource(cell);
   return {
+    calculatedValue: cell.value,
     input: valueText,
     format: cloneCellFormat(cell.format),
     materializedValue: {
@@ -259,6 +265,7 @@ function buildFormulaClipboardValueDisplay(
 function getBorderClearPatchesForBounds(
   sheet: Worksheet | undefined,
   bounds: RectBounds,
+  includedCells?: ReadonlySet<string>,
 ): Array<{ key: string; owner: BorderEdgeOwner; style: null }> {
   if (!sheet) return [];
 
@@ -274,6 +281,7 @@ function getBorderClearPatchesForBounds(
       if (!contribution) continue;
       const ownerCell = getOwnerCellForBorderEdge(edge, owner);
       if (!ownerCell || !isCoordWithinBounds(ownerCell, bounds)) continue;
+      if (includedCells && !includedCells.has(cellKey(ownerCell.row, ownerCell.col))) continue;
       patches.push({ key, owner, style: null });
     }
   }
@@ -282,19 +290,39 @@ function getBorderClearPatchesForBounds(
 }
 
 function getClipboardBorderPatches(
-  borderEdges: NonNullable<SpreadsheetClipboard["borderEdges"]> | undefined,
+  clipboard: SpreadsheetClipboard,
   rowOffset: number,
   colOffset: number,
+  options: Pick<SpreadsheetPasteSpecialOptions, "skipBlanks" | "transpose"> = {
+    skipBlanks: false,
+    transpose: false,
+  },
 ): Array<{ key: string; owner: BorderEdgeOwner; style: BorderStyle }> {
+  const borderEdges = clipboard.borderEdges;
   if (!borderEdges) return [];
 
   const patches: Array<{ key: string; owner: BorderEdgeOwner; style: BorderStyle }> = [];
   for (const [key, edgeState] of Object.entries(borderEdges)) {
-    const translated = translateBorderEdgeKey(key, rowOffset, colOffset);
+    const edge = parseBorderEdgeKey(key);
+    if (!edge) continue;
+    const translated = options.transpose
+      ? createBorderEdgeKey(
+          edge.axis === "horizontal" ? "vertical" : "horizontal",
+          edge.line + (edge.axis === "horizontal" ? colOffset : rowOffset),
+          edge.offset + (edge.axis === "horizontal" ? rowOffset : colOffset),
+        )
+      : translateBorderEdgeKey(key, rowOffset, colOffset);
     if (!translated) continue;
     const normalized = normalizeBorderEdge(edgeState);
 
     if (normalized.start) {
+      const ownerCell = getOwnerCellForBorderEdge(edge, "start");
+      if (
+        options.skipBlanks
+        && (!ownerCell || isSpreadsheetClipboardCellBlank(
+          clipboard.cells[cellKey(ownerCell.row, ownerCell.col)],
+        ))
+      ) continue;
       patches.push({
         key: translated,
         owner: "start",
@@ -303,6 +331,13 @@ function getClipboardBorderPatches(
     }
 
     if (normalized.end) {
+      const ownerCell = getOwnerCellForBorderEdge(edge, "end");
+      if (
+        options.skipBlanks
+        && (!ownerCell || isSpreadsheetClipboardCellBlank(
+          clipboard.cells[cellKey(ownerCell.row, ownerCell.col)],
+        ))
+      ) continue;
       patches.push({
         key: translated,
         owner: "end",
@@ -319,9 +354,13 @@ function pasteConditionalFormatRules(
   clipboard: SpreadsheetClipboard,
   clipboardMode: "copy" | "cut",
   targetAnchors: CellCoord[],
+  options: Pick<SpreadsheetPasteSpecialOptions, "skipBlanks" | "transpose"> = {
+    skipBlanks: false,
+    transpose: false,
+  },
 ): void {
   const plans = targetAnchors.map((targetAnchor) => (
-    buildConditionalFormatPastePlan(clipboard, clipboardMode, targetAnchor)
+    buildConditionalFormatPastePlan(clipboard, clipboardMode, targetAnchor, options)
   ));
   const sourceRanges = clipboardMode === "cut"
     ? plans[0]?.sourceRanges ?? []
@@ -797,28 +836,79 @@ function addBoundsToSkippedCells(
   }
 }
 
+function getPasteSourceCoord(
+  targetRelativeRow: number,
+  targetRelativeCol: number,
+  sourceRows: number,
+  sourceCols: number,
+  transpose: boolean,
+): CellCoord {
+  return transpose
+    ? {
+        row: targetRelativeCol % sourceRows,
+        col: targetRelativeRow % sourceCols,
+      }
+    : {
+        row: targetRelativeRow % sourceRows,
+        col: targetRelativeCol % sourceCols,
+      };
+}
+
+function getPasteAffectedTargetCells(
+  clipboard: SpreadsheetClipboard,
+  targetBounds: RectBounds,
+  sourceRows: number,
+  sourceCols: number,
+  options: Pick<SpreadsheetPasteSpecialOptions, "skipBlanks" | "transpose">,
+): Set<string> {
+  const cells = new Set<string>();
+  for (let row = 0; row < getBoundsRowCount(targetBounds); row += 1) {
+    for (let col = 0; col < getBoundsColCount(targetBounds); col += 1) {
+      const source = getPasteSourceCoord(
+        row,
+        col,
+        sourceRows,
+        sourceCols,
+        options.transpose,
+      );
+      if (
+        options.skipBlanks
+        && isSpreadsheetClipboardCellBlank(clipboard.cells[cellKey(source.row, source.col)])
+      ) continue;
+      cells.add(cellKey(targetBounds.topLeft.row + row, targetBounds.topLeft.col + col));
+    }
+  }
+  return cells;
+}
+
 function applyClipboardPaste(
   context: ClipboardActionContext,
   payload: SpreadsheetClipboardPayload,
   replaceClipboardState: boolean,
-  mode: "all" | SpreadsheetPasteSpecialMode = "all",
+  pasteSpecialInput: "all" | SpreadsheetPasteSpecialOptions = "all",
 ): CellWriteResult {
   const { clipboard } = payload;
+  const pasteOptions = pasteSpecialInput === "all"
+    ? null
+    : normalizeSpreadsheetPasteSpecialOptions(pasteSpecialInput);
+  const mode: "all" | SpreadsheetPasteSpecialMode = pasteOptions?.mode ?? "all";
   const clipboardMode = mode === "all" ? payload.clipboardMode : "copy";
   const { activeCell } = context.selection;
   const { topLeft, bottomRight } = clipboard.bounds;
   const sourceRows = bottomRight.row - topLeft.row + 1;
   const sourceCols = bottomRight.col - topLeft.col + 1;
+  const pastedRows = pasteOptions?.transpose ? sourceCols : sourceRows;
+  const pastedCols = pasteOptions?.transpose ? sourceRows : sourceCols;
   const selectedTargetBounds = getSelectedPasteTargetBounds(
     context,
     clipboardMode,
     mode,
-    sourceRows,
-    sourceCols,
+    pastedRows,
+    pastedCols,
   );
   const targetAnchor = selectedTargetBounds?.topLeft ?? activeCell;
-  const targetRows = selectedTargetBounds ? getBoundsRowCount(selectedTargetBounds) : sourceRows;
-  const targetCols = selectedTargetBounds ? getBoundsColCount(selectedTargetBounds) : sourceCols;
+  const targetRows = selectedTargetBounds ? getBoundsRowCount(selectedTargetBounds) : pastedRows;
+  const targetCols = selectedTargetBounds ? getBoundsColCount(selectedTargetBounds) : pastedCols;
   const targetBounds = selectedTargetBounds ?? normalizeBounds({
     start: targetAnchor,
     end: {
@@ -826,7 +916,7 @@ function applyClipboardPaste(
       col: targetAnchor.col + targetCols - 1,
     },
   });
-  const targetAnchors = getPasteTileAnchors(targetBounds, sourceRows, sourceCols);
+  const targetAnchors = getPasteTileAnchors(targetBounds, pastedRows, pastedCols);
   const sourceBounds = normalizeBounds({
     start: topLeft,
     end: bottomRight,
@@ -843,15 +933,25 @@ function applyClipboardPaste(
       ? getBorderClearPatchesForBounds(
           context.engine.getSheet(context.activeSheetId),
           targetBounds,
+          pasteOptions?.skipBlanks
+            ? getPasteAffectedTargetCells(
+                clipboard,
+                targetBounds,
+                sourceRows,
+                sourceCols,
+                pasteOptions,
+              )
+            : undefined,
         )
       : [];
   const pastedBorderPatches =
     mode === "all" || mode === "formats"
       ? targetAnchors.flatMap((anchor) => (
           getClipboardBorderPatches(
-            clipboard.borderEdges,
+            clipboard,
             anchor.row,
             anchor.col,
+            pasteOptions ?? undefined,
           )
         ))
       : [];
@@ -931,8 +1031,15 @@ function applyClipboardPaste(
 
     for (let r = 0; r < targetRows; r++) {
       for (let c = 0; c < targetCols; c++) {
-        const sourceRow = r % sourceRows;
-        const sourceCol = c % sourceCols;
+        const source = getPasteSourceCoord(
+          r,
+          c,
+          sourceRows,
+          sourceCols,
+          pasteOptions?.transpose ?? false,
+        );
+        const sourceRow = source.row;
+        const sourceCol = source.col;
         const srcKey = cellKey(sourceRow, sourceCol);
         if (!(srcKey in clipboard.cells)) continue;
 
@@ -942,6 +1049,10 @@ function applyClipboardPaste(
         const colOffset = col - (topLeft.col + sourceCol);
         const srcCell = clipboard.cells[srcKey];
 
+        if (pasteOptions?.skipBlanks && isSpreadsheetClipboardCellBlank(srcCell)) {
+          continue;
+        }
+
         if (mode === "formats") {
           cellWrites.push({
             kind: "format",
@@ -949,6 +1060,41 @@ function applyClipboardPaste(
             row,
             col,
             format: srcCell?.format,
+          });
+          continue;
+        }
+
+        if (
+          (mode === "values" || mode === "formula")
+          && pasteOptions
+          && pasteOptions.operation !== "none"
+        ) {
+          const destinationCell = context.engine.getCellData(
+            context.activeSheetId,
+            row,
+            col,
+          );
+          const value = applyWorkbookCellArithmeticOperation(
+            destinationCell?.value,
+            srcCell?.materializedValue?.value ?? srcCell?.calculatedValue,
+            pasteOptions.operation,
+            context.engine.getNumericBackend(),
+          );
+          const input = cellValueToClipboardText(value);
+          const source = getMaterializedCellSource({
+            input,
+            value,
+            format: destinationCell?.format,
+          });
+          cellWrites.push({
+            kind: "literal-value",
+            sheetId: context.activeSheetId,
+            row,
+            col,
+            input,
+            value,
+            ...(source ? { source } : {}),
+            format: destinationCell?.format,
           });
           continue;
         }
@@ -1121,6 +1267,7 @@ function applyClipboardPaste(
         clipboardMode,
         context.activeSheetId,
         targetAnchors,
+        pasteOptions ?? undefined,
       )
       : [];
     if (mode === "all" && clipboardMode === "cut" && sourceSheetName && targetSheetName) {
@@ -1167,7 +1314,13 @@ function applyClipboardPaste(
     }
 
     if (mode === "all" || mode === "formats") {
-      pasteConditionalFormatRules(context, clipboard, clipboardMode, targetAnchors);
+      pasteConditionalFormatRules(
+        context,
+        clipboard,
+        clipboardMode,
+        targetAnchors,
+        pasteOptions ?? undefined,
+      );
     }
     return result;
   }, (result) => result.ok);
@@ -1264,7 +1417,7 @@ export function insertClipboardCells(
     : [];
   const targetBorderClearPatches = getBorderClearPatchesForBounds(targetSheet, plan.targetBounds);
   const pastedBorderPatches = getClipboardBorderPatches(
-    clipboard.borderEdges,
+    clipboard,
     plan.targetBounds.topLeft.row,
     plan.targetBounds.topLeft.col,
   );
@@ -1358,6 +1511,7 @@ export function copy(context: ClipboardActionContext): void {
       ? createMaterializedClipboardCell(materializedCell)
       : storedCell
       ? {
+          calculatedValue: storedCell.value,
           input: storedCell.input,
           format: cloneCellFormat(storedCell.format),
           valueText: cellValueToClipboardText(storedCell.value),
@@ -1602,9 +1756,14 @@ export function paste(context: ClipboardActionContext): CellWriteResult {
 
 export function pasteSpecial(
   context: ClipboardActionContext,
-  mode: SpreadsheetPasteSpecialMode,
+  input: SpreadsheetPasteSpecialMode | SpreadsheetPasteSpecialOptions,
 ): CellWriteResult {
   const payload = getClipboardPayload(context);
   if (!payload) return { ok: true };
-  return applyClipboardPaste(context, payload, false, mode);
+  return applyClipboardPaste(
+    context,
+    payload,
+    false,
+    normalizeSpreadsheetPasteSpecialOptions(input),
+  );
 }

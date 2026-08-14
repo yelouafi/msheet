@@ -100,6 +100,12 @@ export type {
   WorkbookFillOptions,
   WorkbookFillSeriesType,
 } from "./fill";
+export {
+  applyWorkbookCellArithmeticOperation,
+} from "./cell-arithmetic";
+export type {
+  WorkbookCellArithmeticOperation,
+} from "./cell-arithmetic";
 export type {
   SpreadsheetGoToErrorCode,
   SpreadsheetGoToNamedRangeTarget,

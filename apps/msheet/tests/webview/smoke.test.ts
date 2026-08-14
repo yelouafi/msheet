@@ -2651,6 +2651,122 @@ test("pastes data validation without replacing cell content in a real browser", 
   }
 }, 20_000);
 
+test("transposes, skips blanks, calculates, persists, and restores Paste Special in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1280,
+    height: 760,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(async () => {
+      const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+      const { engine, session } = runtime;
+      const sheetId = session.getState().activeSheetId;
+      engine.setCellInput(sheetId, 0, 0, '2');
+      session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+      session.clipboard.copy();
+      engine.setCellInput(sheetId, 3, 3, '10');
+      engine.setCellInput(sheetId, 3, 4, 'Keep');
+      session.selection.setActiveCell({ row: 3, col: 3 });
+    })()`);
+
+    await clickButtonByText(view, "Edit");
+    await view.click('[data-command-id="paste-special"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[role="dialog"] h2')?.textContent?.trim() ?? ''`,
+      "Paste special",
+    );
+    await view.click('[data-testid="paste-special-operation-add"]');
+    await view.click('[data-testid="paste-special-skip-blanks"]');
+    await view.click('[data-testid="paste-special-transpose"]');
+    await waitForExpression(
+      view,
+      `document.querySelector('[role="dialog"]')?.textContent?.includes('Copy A1:A2 to D4:E4') ?? false`,
+      "true",
+    );
+    await view.click('[data-testid="paste-special-apply"]');
+
+    const resultExpression = `(async () => {
+      const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+      const { engine, session } = runtime;
+      const sheetId = session.getState().activeSheetId;
+      const raw = localStorage.getItem('msheet-data');
+      const persisted = raw ? JSON.parse(raw) : null;
+      return JSON.stringify({
+        first: engine.getCellData(sheetId, 3, 3)?.input ?? '',
+        second: engine.getCellData(sheetId, 3, 4)?.input ?? '',
+        persistedFirst: persisted?.sheets?.[sheetId]?.cells?.['3,3']?.input ?? '',
+        selection: (() => {
+          const range = session.getState().selection.ranges[0];
+          return range
+            ? [range.start.row, range.start.col, range.end.row, range.end.col].join(',')
+            : '';
+        })(),
+      });
+    })()`;
+    await waitForExpression(
+      view,
+      resultExpression,
+      JSON.stringify({
+        first: "12",
+        second: "Keep",
+        persistedFirst: "12",
+        selection: "3,3,3,4",
+      }),
+    );
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) throw new Error('Missing grid root');
+      grid.focus();
+      grid.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'z', ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+        const { engine, session } = runtime;
+        const sheetId = session.getState().activeSheetId;
+        return JSON.stringify({
+          first: engine.getCellData(sheetId, 3, 3)?.input ?? '',
+          second: engine.getCellData(sheetId, 3, 4)?.input ?? '',
+        });
+      })()`,
+      JSON.stringify({ first: "10", second: "Keep" }),
+    );
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) throw new Error('Missing grid root');
+      grid.focus();
+      grid.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'z', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(view, resultExpression, JSON.stringify({
+      first: "12",
+      second: "Keep",
+      persistedFirst: "12",
+      selection: "3,3,3,4",
+    }));
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-paste-special-failure");
+    throw new Error(
+      `Paste Special WebView test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 20_000);
+
 test("applies and toggles a checkbox data validation rule in a real browser", async () => {
   await ensureWebviewTmpDir();
 

@@ -7,11 +7,13 @@ import { useGridContextMenuCommandRegistry } from "./use-grid-context-menu-comma
 interface GridContextMenuLayerProps {
   contextMenu: GridContextMenuRuntimePayload | null;
   onClose: () => void;
+  onOpenPasteSpecial: () => void;
 }
 
 export function GridContextMenuLayer({
   contextMenu,
   onClose,
+  onOpenPasteSpecial,
 }: GridContextMenuLayerProps) {
   const commandRegistry = useGridContextMenuCommandRegistry(
     contextMenu?.model ?? null,
@@ -30,6 +32,7 @@ export function GridContextMenuLayer({
       kind={state.kind}
       anchorPoint={anchorPoint}
       onClose={onClose}
+      onOpenPasteSpecial={onOpenPasteSpecial}
       {...model}
       {...commandRegistry}
     />

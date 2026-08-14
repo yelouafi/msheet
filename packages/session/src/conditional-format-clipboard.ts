@@ -22,10 +22,10 @@ import {
   normalizeConditionalFormatRules,
 } from "@msheet/conditional-formatting";
 import type { SpreadsheetClipboard } from "./clipboard";
+import { isSpreadsheetClipboardCellBlank } from "./clipboard";
 import {
   boundsToSelectionRange,
   intersectRectBounds,
-  offsetRange,
 } from "./conditional-format-ranges";
 import { isConditionalFormatFormulaOperand } from "./conditional-format-validation";
 
@@ -54,23 +54,93 @@ export function getRelativeClipboardRanges(selection: SelectionState): Selection
   });
 }
 
-function getAbsoluteClipboardRanges(
-  clipboard: SpreadsheetClipboard,
-  anchor: CellCoord,
-): SelectionRange[] {
-  if (clipboard.ranges?.length) {
-    return clipboard.ranges.map((range) => offsetRange(range, anchor.row, anchor.col));
-  }
+export interface ClipboardRangeTransformOptions {
+  skipBlanks?: boolean;
+  transpose?: boolean;
+}
 
+function transformRelativeCoord(
+  coord: CellCoord,
+  targetAnchor: CellCoord,
+  transpose: boolean,
+): CellCoord {
+  return {
+    row: targetAnchor.row + (transpose ? coord.col : coord.row),
+    col: targetAnchor.col + (transpose ? coord.row : coord.col),
+  };
+}
+
+export function transformClipboardRelativeRanges(
+  clipboard: SpreadsheetClipboard,
+  ranges: readonly SelectionRange[],
+  targetAnchor: CellCoord,
+  options: ClipboardRangeTransformOptions = {},
+): SelectionRange[] {
+  const transformed: SelectionRange[] = [];
+  for (const range of ranges) {
+    const bounds = normalizeBounds(range);
+    if (options.skipBlanks) {
+      for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+        for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+          if (isSpreadsheetClipboardCellBlank(clipboard.cells[`${row},${col}`])) continue;
+          const target = transformRelativeCoord(
+            { row, col },
+            targetAnchor,
+            options.transpose ?? false,
+          );
+          transformed.push({ start: target, end: { ...target } });
+        }
+      }
+      continue;
+    }
+
+    const start = transformRelativeCoord(
+      bounds.topLeft,
+      targetAnchor,
+      options.transpose ?? false,
+    );
+    const end = transformRelativeCoord(
+      bounds.bottomRight,
+      targetAnchor,
+      options.transpose ?? false,
+    );
+    transformed.push({
+      start: {
+        row: Math.min(start.row, end.row),
+        col: Math.min(start.col, end.col),
+      },
+      end: {
+        row: Math.max(start.row, end.row),
+        col: Math.max(start.col, end.col),
+      },
+    });
+  }
+  return transformed;
+}
+
+function getRelativeClipboardCoverageRanges(
+  clipboard: SpreadsheetClipboard,
+): SelectionRange[] {
+  if (clipboard.ranges?.length) return clipboard.ranges;
   const rows = clipboard.bounds.bottomRight.row - clipboard.bounds.topLeft.row;
   const cols = clipboard.bounds.bottomRight.col - clipboard.bounds.topLeft.col;
   return [{
-    start: { ...anchor },
-    end: {
-      row: anchor.row + rows,
-      col: anchor.col + cols,
-    },
+    start: { row: 0, col: 0 },
+    end: { row: rows, col: cols },
   }];
+}
+
+function getAbsoluteClipboardRanges(
+  clipboard: SpreadsheetClipboard,
+  anchor: CellCoord,
+  options: ClipboardRangeTransformOptions = {},
+): SelectionRange[] {
+  return transformClipboardRelativeRanges(
+    clipboard,
+    getRelativeClipboardCoverageRanges(clipboard),
+    anchor,
+    options,
+  );
 }
 
 export function getClipboardConditionalFormatRules(
@@ -248,26 +318,43 @@ export function buildConditionalFormatPastePlan(
   clipboard: SpreadsheetClipboard,
   clipboardMode: "copy" | "cut",
   targetAnchor: CellCoord,
+  options: ClipboardRangeTransformOptions = {},
 ): ConditionalFormatPastePlan {
   const sourceRanges = clipboardMode === "cut"
     ? getAbsoluteClipboardRanges(clipboard, clipboard.bounds.topLeft)
     : [];
-  const targetRanges = getAbsoluteClipboardRanges(clipboard, targetAnchor);
-  const formulaRowOffset = clipboardMode === "copy"
-    ? targetAnchor.row - clipboard.bounds.topLeft.row
-    : 0;
-  const formulaColOffset = clipboardMode === "copy"
-    ? targetAnchor.col - clipboard.bounds.topLeft.col
-    : 0;
+  const targetRanges = getAbsoluteClipboardRanges(clipboard, targetAnchor, options);
 
-  const rules = (clipboard.conditionalFormats ?? []).slice().reverse().map((rule) => ({
-    ranges: rule.ranges.map((range) => offsetRange(range, targetAnchor.row, targetAnchor.col)),
-    ...(rule.stopIfTrue ? { stopIfTrue: true as const } : {}),
-    condition: clipboardMode === "copy"
-      ? translateConditionalFormatCondition(rule.condition, formulaRowOffset, formulaColOffset)
-      : cloneConditionalFormatRule(rule).condition,
-    format: cloneCellFormat(rule.format) ?? {},
-  }));
+  const rules = (clipboard.conditionalFormats ?? []).slice().reverse().flatMap((rule) => {
+    const ranges = transformClipboardRelativeRanges(
+      clipboard,
+      rule.ranges,
+      targetAnchor,
+      options,
+    );
+    if (ranges.length === 0) return [];
+    const sourceRelativeAnchor = normalizeBounds(rule.ranges[0] ?? {
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 0 },
+    }).topLeft;
+    const targetFormulaAnchor = transformRelativeCoord(
+      sourceRelativeAnchor,
+      targetAnchor,
+      options.transpose ?? false,
+    );
+    const formulaRowOffset = targetFormulaAnchor.row
+      - (clipboard.bounds.topLeft.row + sourceRelativeAnchor.row);
+    const formulaColOffset = targetFormulaAnchor.col
+      - (clipboard.bounds.topLeft.col + sourceRelativeAnchor.col);
+    return [{
+      ranges,
+      ...(rule.stopIfTrue ? { stopIfTrue: true as const } : {}),
+      condition: clipboardMode === "copy"
+        ? translateConditionalFormatCondition(rule.condition, formulaRowOffset, formulaColOffset)
+        : cloneConditionalFormatRule(rule).condition,
+      format: cloneCellFormat(rule.format) ?? {},
+    }];
+  });
 
   return {
     sourceRanges,

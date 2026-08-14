@@ -10,6 +10,7 @@ import type {
 import { GridSplitPaneOverlay } from "./GridSplitPaneOverlay";
 
 interface GridProps {
+  onOpenPasteSpecial?: () => void;
   pageViewMode?: GridPageViewMode;
   splitPane?: GridSplitPanePreference;
   splitPaneSheetId?: string;
@@ -21,6 +22,7 @@ interface GridProps {
 }
 
 export const Grid = memo(function Grid({
+  onOpenPasteSpecial = () => {},
   pageViewMode = "normal",
   splitPane,
   splitPaneSheetId,
@@ -47,7 +49,10 @@ export const Grid = memo(function Grid({
   return (
     <div {...rootProps}>
       <GridViewportCanvas {...viewportCanvasProps} />
-      <GridInteractionLayer {...interactionLayerProps} />
+      <GridInteractionLayer
+        {...interactionLayerProps}
+        onOpenPasteSpecial={onOpenPasteSpecial}
+      />
       <GridSplitPaneOverlay
         model={viewportCanvasProps.model.frameModel.renderTransaction.splitPane}
         onRatioChange={onSplitPaneRatioChange}

@@ -43,6 +43,7 @@ interface GridContextMenuProps extends GridContextMenuCommandRegistry {
   clipboardMode: "copy" | "cut" | null;
   sections: readonly GridContextMenuSection[];
   onClose: () => void;
+  onOpenPasteSpecial: () => void;
 }
 
 export function GridContextMenu({
@@ -51,6 +52,7 @@ export function GridContextMenu({
   clipboardMode,
   sections,
   onClose,
+  onOpenPasteSpecial,
   dispatchCommand,
 }: GridContextMenuProps) {
   const { t } = useUiStrings();
@@ -76,6 +78,7 @@ export function GridContextMenu({
             section={section}
             clipboardMode={clipboardMode}
             onClose={onClose}
+            onOpenPasteSpecial={onOpenPasteSpecial}
             dispatchCommand={dispatchCommand}
           />
         );

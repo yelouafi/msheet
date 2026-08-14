@@ -23,9 +23,31 @@ export type SpreadsheetPasteSpecialMode =
   | "validation"
   | "column-width";
 
+export type SpreadsheetPasteSpecialOperation =
+  | "none"
+  | "add"
+  | "subtract"
+  | "multiply"
+  | "divide";
+
+export interface SpreadsheetPasteSpecialOptions {
+  mode: SpreadsheetPasteSpecialMode;
+  operation: SpreadsheetPasteSpecialOperation;
+  skipBlanks: boolean;
+  transpose: boolean;
+}
+
+export const DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS: SpreadsheetPasteSpecialOptions = {
+  mode: "values",
+  operation: "none",
+  skipBlanks: false,
+  transpose: false,
+};
+
 export type SpreadsheetClipboardInsertShift = "down" | "right";
 
 export interface SpreadsheetClipboardCell {
+  calculatedValue?: CellValue;
   input: string;
   format?: CellFormat;
   materializedValue?: SpreadsheetClipboardMaterializedValue;
@@ -58,6 +80,9 @@ export function cloneClipboardCell(
 ): SpreadsheetClipboardCell | null {
   if (!cell) return null;
   return {
+    calculatedValue: cell.calculatedValue === undefined
+      ? undefined
+      : cloneClipboardCellValue(cell.calculatedValue),
     input: cell.input,
     format: cloneCellFormat(cell.format),
     ...(cell.materializedValue
@@ -72,6 +97,68 @@ export function cloneClipboardCell(
       : {}),
     valueText: cell.valueText,
   };
+}
+
+export function isSpreadsheetPasteSpecialMode(
+  value: unknown,
+): value is SpreadsheetPasteSpecialMode {
+  return value === "values"
+    || value === "formats"
+    || value === "formula"
+    || value === "validation"
+    || value === "column-width";
+}
+
+export function isSpreadsheetPasteSpecialOperation(
+  value: unknown,
+): value is SpreadsheetPasteSpecialOperation {
+  return value === "none"
+    || value === "add"
+    || value === "subtract"
+    || value === "multiply"
+    || value === "divide";
+}
+
+export function isSpreadsheetPasteSpecialOptions(
+  value: unknown,
+): value is SpreadsheetPasteSpecialOptions {
+  return Boolean(
+    value
+    && typeof value === "object"
+    && "mode" in value
+    && isSpreadsheetPasteSpecialMode(value.mode)
+    && "operation" in value
+    && isSpreadsheetPasteSpecialOperation(value.operation)
+    && "skipBlanks" in value
+    && typeof value.skipBlanks === "boolean"
+    && "transpose" in value
+    && typeof value.transpose === "boolean",
+  );
+}
+
+export function normalizeSpreadsheetPasteSpecialOptions(
+  input: SpreadsheetPasteSpecialMode | SpreadsheetPasteSpecialOptions,
+): SpreadsheetPasteSpecialOptions {
+  const options = typeof input === "string"
+    ? { ...DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS, mode: input }
+    : { ...input };
+  if (options.mode === "formats" || options.mode === "validation" || options.mode === "column-width") {
+    options.operation = "none";
+  }
+  if (options.mode === "column-width") {
+    options.skipBlanks = false;
+    options.transpose = false;
+  }
+  return options;
+}
+
+export function isSpreadsheetClipboardCellBlank(
+  cell: SpreadsheetClipboardCell | null | undefined,
+): boolean {
+  if (!cell) return true;
+  if (cell.input !== "") return false;
+  const value = cell.materializedValue?.value ?? cell.calculatedValue;
+  return value === null || value === undefined;
 }
 
 function cloneClipboardCellValue(value: CellValue): CellValue {

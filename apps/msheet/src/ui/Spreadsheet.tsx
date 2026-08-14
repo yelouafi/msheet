@@ -38,6 +38,7 @@ import { useWorksheetViewMode } from "./use-worksheet-view-mode";
 import { useSplitPanePreferences } from "./use-split-pane-preferences";
 import { FillSeriesDialog } from "./FillSeriesDialog";
 import { CellShiftDialog } from "./CellShiftDialog";
+import { PasteSpecialDialog } from "./PasteSpecialDialog";
 
 type FindDialogMode = "find" | "replace";
 
@@ -60,6 +61,7 @@ export function Spreadsheet() {
   const [findDialogOpen, setFindDialogOpen] = useState(false);
   const [fillSeriesDialogOpen, setFillSeriesDialogOpen] = useState(false);
   const [insertCellsDialogOpen, setInsertCellsDialogOpen] = useState(false);
+  const [pasteSpecialDialogOpen, setPasteSpecialDialogOpen] = useState(false);
   const [findDialogMode, setFindDialogMode] = useState<FindDialogMode>("find");
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
   const [commandFinderOpen, setCommandFinderOpen] = useState(false);
@@ -100,6 +102,7 @@ export function Spreadsheet() {
   }, []);
   const openFillSeries = useCallback(() => setFillSeriesDialogOpen(true), []);
   const openInsertCells = useCallback(() => setInsertCellsDialogOpen(true), []);
+  const openPasteSpecial = useCallback(() => setPasteSpecialDialogOpen(true), []);
   const openReplace = useCallback(() => {
     setFindDialogMode("replace");
     setFindDialogOpen(true);
@@ -131,6 +134,7 @@ export function Spreadsheet() {
     onInsertPivotTable: openPivotTable,
     onOpenFillSeries: openFillSeries,
     onOpenInsertCells: openInsertCells,
+    onOpenPasteSpecial: openPasteSpecial,
     onOpenCommandFinder: openCommandFinder,
     onPrint: openPrintPreview,
     onOpenSettings: openSettings,
@@ -162,6 +166,7 @@ export function Spreadsheet() {
         && !deleteCellsDialogOpen
         && !fillSeriesDialogOpen
         && !insertCellsDialogOpen
+        && !pasteSpecialDialogOpen
       ) {
         event.preventDefault();
         command.run();
@@ -175,6 +180,7 @@ export function Spreadsheet() {
         || findDialogOpen
         || fillSeriesDialogOpen
         || insertCellsDialogOpen
+        || pasteSpecialDialogOpen
         || goToDialogOpen
         || printPreviewOpen
         || settingsOpen
@@ -202,6 +208,7 @@ export function Spreadsheet() {
     findDialogOpen,
     fillSeriesDialogOpen,
     insertCellsDialogOpen,
+    pasteSpecialDialogOpen,
     goToDialogOpen,
     printPreviewOpen,
     settingsOpen,
@@ -241,6 +248,7 @@ export function Spreadsheet() {
           splitPane={splitPane.preference}
           splitPaneSheetId={splitPane.sheetId}
           onSplitPaneRatioChange={changeSplitPaneRatio}
+          onOpenPasteSpecial={openPasteSpecial}
           zoom={zoom / 100}
           viewportRevision={showFormulaBar ? 1 : 0}
         />
@@ -291,6 +299,9 @@ export function Spreadsheet() {
       ) : null}
       {deleteCellsDialogOpen ? (
         <CellShiftDialog mode="delete" onClose={() => setDeleteCellsDialogOpen(false)} />
+      ) : null}
+      {pasteSpecialDialogOpen ? (
+        <PasteSpecialDialog onClose={() => setPasteSpecialDialogOpen(false)} />
       ) : null}
       {createTableDialogOpen ? (
         <CreateTableDialog onClose={() => setCreateTableDialogOpen(false)} />

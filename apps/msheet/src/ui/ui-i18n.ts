@@ -683,6 +683,20 @@ export type UiMessageKey =
   | "toolbar.pasteSpecial.formulas"
   | "toolbar.pasteSpecial.validation"
   | "toolbar.pasteSpecial.columnWidths"
+  | "pasteSpecial.title"
+  | "pasteSpecial.rangeSummary"
+  | "pasteSpecial.pasteType"
+  | "pasteSpecial.operation"
+  | "pasteSpecial.operation.none"
+  | "pasteSpecial.operation.add"
+  | "pasteSpecial.operation.subtract"
+  | "pasteSpecial.operation.multiply"
+  | "pasteSpecial.operation.divide"
+  | "pasteSpecial.skipBlanks"
+  | "pasteSpecial.transpose"
+  | "pasteSpecial.moreOptions"
+  | "pasteSpecial.cancel"
+  | "pasteSpecial.apply"
   | "toolbar.delimitedText"
   | "toolbar.delimitedTextOptions"
   | "toolbar.importDelimitedText"
@@ -2116,6 +2130,20 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.pasteSpecial.formulas": "Formulas",
     "toolbar.pasteSpecial.validation": "Validation",
     "toolbar.pasteSpecial.columnWidths": "Column widths",
+    "pasteSpecial.title": "Paste special",
+    "pasteSpecial.rangeSummary": "Copy {{source}} to {{target}}",
+    "pasteSpecial.pasteType": "Paste",
+    "pasteSpecial.operation": "Operation",
+    "pasteSpecial.operation.none": "None",
+    "pasteSpecial.operation.add": "Add",
+    "pasteSpecial.operation.subtract": "Subtract",
+    "pasteSpecial.operation.multiply": "Multiply",
+    "pasteSpecial.operation.divide": "Divide",
+    "pasteSpecial.skipBlanks": "Skip blanks",
+    "pasteSpecial.transpose": "Transpose",
+    "pasteSpecial.moreOptions": "More paste options…",
+    "pasteSpecial.cancel": "Cancel",
+    "pasteSpecial.apply": "Paste",
     "toolbar.delimitedText": "CSV/TSV import/export",
     "toolbar.delimitedTextOptions": "CSV/TSV options",
     "toolbar.importDelimitedText": "Import CSV/TSV",
@@ -3546,6 +3574,20 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.pasteSpecial.formulas": "Formules",
     "toolbar.pasteSpecial.validation": "Validation",
     "toolbar.pasteSpecial.columnWidths": "Largeurs de colonnes",
+    "pasteSpecial.title": "Collage spécial",
+    "pasteSpecial.rangeSummary": "Copier {{source}} vers {{target}}",
+    "pasteSpecial.pasteType": "Coller",
+    "pasteSpecial.operation": "Opération",
+    "pasteSpecial.operation.none": "Aucune",
+    "pasteSpecial.operation.add": "Ajouter",
+    "pasteSpecial.operation.subtract": "Soustraire",
+    "pasteSpecial.operation.multiply": "Multiplier",
+    "pasteSpecial.operation.divide": "Diviser",
+    "pasteSpecial.skipBlanks": "Ignorer les cellules vides",
+    "pasteSpecial.transpose": "Transposer",
+    "pasteSpecial.moreOptions": "Plus d’options de collage…",
+    "pasteSpecial.cancel": "Annuler",
+    "pasteSpecial.apply": "Coller",
     "toolbar.delimitedText": "Import/export CSV/TSV",
     "toolbar.delimitedTextOptions": "Options CSV/TSV",
     "toolbar.importDelimitedText": "Importer CSV/TSV",

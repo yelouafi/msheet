@@ -33,6 +33,7 @@ interface GridInteractionLayerProps {
   host: GridInteractionLayerHostModel;
   sheetOverlayModel: GridInteractionLayerSheetOverlayModel;
   onCloseContextMenu: () => void;
+  onOpenPasteSpecial: () => void;
 }
 
 export const GridInteractionLayer = memo(function GridInteractionLayer({
@@ -40,6 +41,7 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
   host,
   sheetOverlayModel,
   onCloseContextMenu,
+  onOpenPasteSpecial,
 }: GridInteractionLayerProps) {
   const overlayHostRef = useRef<HTMLDivElement | null>(null);
 
@@ -73,6 +75,7 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
       <GridContextMenuLayer
         contextMenu={contextMenu}
         onClose={onCloseContextMenu}
+        onOpenPasteSpecial={onOpenPasteSpecial}
       />
     </div>
   );

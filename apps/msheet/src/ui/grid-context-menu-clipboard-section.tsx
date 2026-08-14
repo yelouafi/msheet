@@ -79,11 +79,13 @@ export function GridContextMenuClipboardSection({
   clipboardMode,
   section,
   onClose,
+  onOpenPasteSpecial,
   dispatchCommand,
 }: {
   clipboardMode: "copy" | "cut" | null;
   section: GridContextMenuSection;
   onClose: () => void;
+  onOpenPasteSpecial: () => void;
   dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
@@ -244,6 +246,19 @@ export function GridContextMenuClipboardSection({
               top: `${submenuPosition.top}px`,
             }}
           >
+            <GridContextMenuButton
+              disabled={!canPasteSpecial}
+              icon={<PasteSpecialIcon />}
+              testId="grid-context-menu-paste-special-more-options"
+              onClick={() => {
+                if (!canPasteSpecial) return;
+                onClose();
+                onOpenPasteSpecial();
+              }}
+            >
+              {t("pasteSpecial.moreOptions")}
+            </GridContextMenuButton>
+            <GridContextMenuSeparator />
             {pasteSpecialItem.items.map((item) => (
               <GridContextMenuButton
                 key={item.mode}

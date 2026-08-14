@@ -3,8 +3,15 @@ import type {
   SpreadsheetClipboardInsertShift,
   SpreadsheetClipboardPayload,
   SpreadsheetPasteSpecialMode,
+  SpreadsheetPasteSpecialOperation,
+  SpreadsheetPasteSpecialOptions,
 } from "./clipboard";
-import { SPREADSHEET_CLIPBOARD_MIME } from "./clipboard";
+import {
+  DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS,
+  normalizeSpreadsheetPasteSpecialOptions,
+  SPREADSHEET_CLIPBOARD_MIME,
+} from "./clipboard";
+import { coordToLabel } from "@msheet/core/cell-address";
 import type {
   CellCoord,
   SelectionRange,
@@ -30,6 +37,12 @@ import type {
   TextPasteCommitScheduler,
   TextPastePreparationExecutor,
 } from "./text-paste";
+
+function formatCellRangeLabel(start: CellCoord, end: CellCoord): string {
+  const startLabel = coordToLabel(start);
+  const endLabel = coordToLabel(end);
+  return startLabel === endLabel ? startLabel : `${startLabel}:${endLabel}`;
+}
 
 export interface SpreadsheetClipboardOverlayModel {
   hasClipboard: boolean;
@@ -63,16 +76,44 @@ export type SpreadsheetClipboardCommand =
       mode: SpreadsheetPasteSpecialMode;
     }
   | {
+      kind: "pasteSpecial";
+      options: SpreadsheetPasteSpecialOptions;
+    }
+  | {
       kind: "pasteText";
       text: string;
     };
 
 export interface ClipboardSessionState {
   activeSheetId: string;
+  editingCell: CellCoord | null;
   selection: SelectionState;
   clipboard: SpreadsheetClipboard | null;
   clipboardMode: "copy" | "cut" | null;
   clipboardOverlayVisible: boolean;
+}
+
+export interface SpreadsheetPasteSpecialTypeOptionReadModel {
+  enabled: boolean;
+  mode: SpreadsheetPasteSpecialMode;
+}
+
+export interface SpreadsheetPasteSpecialOperationOptionReadModel {
+  enabled: boolean;
+  operation: SpreadsheetPasteSpecialOperation;
+}
+
+export interface SpreadsheetPasteSpecialDialogReadModel {
+  command: Extract<SpreadsheetClipboardCommand, { kind: "pasteSpecial"; options: unknown }>;
+  enabled: boolean;
+  operationEnabled: boolean;
+  operationOptions: readonly SpreadsheetPasteSpecialOperationOptionReadModel[];
+  options: SpreadsheetPasteSpecialOptions;
+  pasteTypeOptions: readonly SpreadsheetPasteSpecialTypeOptionReadModel[];
+  skipBlanksEnabled: boolean;
+  sourceRangeLabel: string;
+  targetRangeLabel: string;
+  transposeEnabled: boolean;
 }
 
 export interface ClipboardSessionStatePatch {
@@ -107,6 +148,9 @@ export interface ClipboardSessionContext
 export interface SpreadsheetClipboardSessionApi {
   getMimeType(): string;
   getOverlayModel(): SpreadsheetClipboardOverlayModel;
+  getPasteSpecialDialogReadModel(
+    draft?: Partial<SpreadsheetPasteSpecialOptions>,
+  ): SpreadsheetPasteSpecialDialogReadModel;
   copy(): void;
   cut(): void;
   copySelectionAsTSV(): string;
@@ -117,7 +161,9 @@ export interface SpreadsheetClipboardSessionApi {
   pastePayload(payload: SpreadsheetClipboardPayload): CellWriteResult;
   paste(): CellWriteResult;
   insertCells(shift?: SpreadsheetClipboardInsertShift): boolean;
-  pasteSpecial(mode: SpreadsheetPasteSpecialMode): CellWriteResult;
+  pasteSpecial(
+    input: SpreadsheetPasteSpecialMode | SpreadsheetPasteSpecialOptions,
+  ): CellWriteResult;
   execute(command: SpreadsheetClipboardCommand): boolean;
 }
 
@@ -135,6 +181,72 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
       hasClipboard: state.clipboard !== null && state.clipboardMode !== null,
       mode: state.clipboardMode,
       visible: state.clipboardOverlayVisible,
+    };
+  }
+
+  getPasteSpecialDialogReadModel(
+    draft: Partial<SpreadsheetPasteSpecialOptions> = {},
+  ): SpreadsheetPasteSpecialDialogReadModel {
+    const state = this.context.getState();
+    const clipboard = state.clipboard;
+    const options = normalizeSpreadsheetPasteSpecialOptions({
+      ...DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS,
+      ...draft,
+    });
+    const enabled = clipboard !== null
+      && state.clipboardMode !== null
+      && state.editingCell === null;
+    const operationEnabled = enabled
+      && (options.mode === "values" || options.mode === "formula");
+    const pasteTypeOptions = ([
+      "values",
+      "formula",
+      "formats",
+      "validation",
+      "column-width",
+    ] as const).map((mode) => ({
+      enabled: enabled && (
+        mode !== "column-width"
+        || Object.keys(clipboard?.columnWidths ?? {}).length > 0
+      ),
+      mode,
+    }));
+    const operationOptions = ([
+      "none",
+      "add",
+      "subtract",
+      "multiply",
+      "divide",
+    ] as const).map((operation) => ({
+      enabled: operation === "none" ? enabled : operationEnabled,
+      operation,
+    }));
+    const sourceRows = clipboard
+      ? clipboard.bounds.bottomRight.row - clipboard.bounds.topLeft.row + 1
+      : 1;
+    const sourceCols = clipboard
+      ? clipboard.bounds.bottomRight.col - clipboard.bounds.topLeft.col + 1
+      : 1;
+    const targetRows = options.transpose ? sourceCols : sourceRows;
+    const targetCols = options.transpose ? sourceRows : sourceCols;
+    const targetStart = state.selection.activeCell;
+    const targetEnd = {
+      row: targetStart.row + targetRows - 1,
+      col: targetStart.col + targetCols - 1,
+    };
+    return {
+      command: { kind: "pasteSpecial", options },
+      enabled,
+      operationEnabled,
+      operationOptions,
+      options,
+      pasteTypeOptions,
+      skipBlanksEnabled: enabled && options.mode !== "column-width",
+      sourceRangeLabel: clipboard
+        ? formatCellRangeLabel(clipboard.bounds.topLeft, clipboard.bounds.bottomRight)
+        : "",
+      targetRangeLabel: formatCellRangeLabel(targetStart, targetEnd),
+      transposeEnabled: enabled && options.mode !== "column-width",
     };
   }
 
@@ -205,8 +317,10 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
     return inserted;
   }
 
-  pasteSpecial(mode: SpreadsheetPasteSpecialMode): CellWriteResult {
-    const result = pasteClipboardSpecial(this.getActionContext(), mode);
+  pasteSpecial(
+    input: SpreadsheetPasteSpecialMode | SpreadsheetPasteSpecialOptions,
+  ): CellWriteResult {
+    const result = pasteClipboardSpecial(this.getActionContext(), input);
     this.setDataValidationFeedback(result);
     this.dismissOverlay();
     return result;
@@ -233,8 +347,8 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
         this.pastePayload(command.payload);
         return true;
       case "pasteSpecial":
-        if (!this.getOverlayModel().hasClipboard) return false;
-        this.pasteSpecial(command.mode);
+        if (!this.getPasteSpecialDialogReadModel().enabled) return false;
+        this.pasteSpecial("options" in command ? command.options : command.mode);
         return true;
       case "pasteText":
         this.pasteText(command.text);

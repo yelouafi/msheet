@@ -1727,6 +1727,63 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("shares the full paste special dialog across Edit, command finder, and context menu", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    const sheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
+
+    act(() => {
+      setCellInput(0, 0, "2");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      copyClipboard();
+      setCellInput(3, 3, "10");
+      setCellInput(3, 4, "Keep");
+      setActiveCell({ row: 3, col: 3 });
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "Edit" }));
+    const editMenu = within(container).getByRole("menu", { name: "Edit" });
+    const editPasteSpecial = within(editMenu).getByRole("menuitem", { name: "Paste special" });
+    expect(editPasteSpecial.getAttribute("data-command-id")).toBe("paste-special");
+    await user.click(editPasteSpecial);
+
+    let dialog = within(document.body).getByRole("dialog", { name: "Paste special" });
+    expect(within(dialog).getByText("Copy A1:A2 to D4:D5")).toBeTruthy();
+    await user.click(within(dialog).getByRole("radio", { name: "Add" }));
+    await user.click(within(dialog).getByRole("checkbox", { name: "Skip blanks" }));
+    await user.click(within(dialog).getByRole("checkbox", { name: "Transpose" }));
+    expect(within(dialog).getByText("Copy A1:A2 to D4:E4")).toBeTruthy();
+    await user.click(within(dialog).getByRole("button", { name: "Paste" }));
+
+    await waitFor(() => {
+      expect(unwrapCellValue(getCellData(sheetId, 3, 3)?.value ?? null)).toBe(12);
+      expect(getCellData(sheetId, 3, 4)?.input).toBe("Keep");
+    });
+    act(() => undo());
+    expect(unwrapCellValue(getCellData(sheetId, 3, 3)?.value ?? null)).toBe(10);
+    expect(getCellData(sheetId, 3, 4)?.input).toBe("Keep");
+    act(() => redo());
+    expect(unwrapCellValue(getCellData(sheetId, 3, 3)?.value ?? null)).toBe(12);
+
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "transpose");
+    const finderPasteSpecial = within(finder).getByRole("option", { name: /^Paste special/ });
+    expect(finderPasteSpecial.getAttribute("data-command-id")).toBe("paste-special");
+    await user.click(finderPasteSpecial);
+    dialog = within(document.body).getByRole("dialog", { name: "Paste special" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    rightClickCell(container, 5, 5);
+    const contextMenu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    await user.hover(within(contextMenu).getByRole("menuitem", { name: "Paste special" }));
+    const submenu = await within(document.body).findByTestId("grid-context-menu-paste-special");
+    fireEvent.click(within(submenu).getByTestId("grid-context-menu-paste-special-more-options"));
+    expect(within(document.body).getByRole("dialog", { name: "Paste special" })).toBeTruthy();
+  });
+
   it("keeps Insert/Delete Cells entry points enabled when a table blocks only directional shifts", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });

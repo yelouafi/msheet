@@ -96,6 +96,7 @@ interface UseSpreadsheetCommandRegistryOptions {
   onInsertPivotTable: () => void;
   onOpenFillSeries: () => void;
   onOpenInsertCells: () => void;
+  onOpenPasteSpecial: () => void;
   onOpenCommandFinder: () => void;
   onPrint: () => void;
   onOpenSettings: () => void;
@@ -175,6 +176,11 @@ function getDeleteCellsDialogEnabled(): boolean {
     .session.structural.getDeleteCellsDialogReadModel().enabled;
 }
 
+function getPasteSpecialDialogEnabled(): boolean {
+  return getSpreadsheetSessionRuntimeBinding()
+    .session.clipboard.getPasteSpecialDialogReadModel().enabled;
+}
+
 export function restoreWorksheetViewFocus(returnFocusToGrid: () => void): void {
   const { interaction, session } = getSpreadsheetSessionRuntimeBinding();
   const state = session.getState();
@@ -228,6 +234,7 @@ export function useSpreadsheetCommandRegistry({
   onInsertPivotTable,
   onOpenFillSeries,
   onOpenInsertCells,
+  onOpenPasteSpecial,
   onOpenCommandFinder,
   onPrint,
   onOpenSettings,
@@ -281,6 +288,10 @@ export function useSpreadsheetCommandRegistry({
   const deleteCellsDialogEnabled = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getDeleteCellsDialogEnabled,
+  );
+  const pasteSpecialDialogEnabled = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getPasteSpecialDialogEnabled,
   );
   const historyClipboard = toolbar.historyClipboard;
   const formatting = toolbar.formatting;
@@ -694,6 +705,16 @@ export function useSpreadsheetCommandRegistry({
         menuGroup: 1,
         run: () => runToolbarCommand(historyCommands.paste),
         shortcut: "Ctrl+V",
+      },
+      {
+        category: "edit",
+        categoryLabel: categoryLabels.edit,
+        enabled: pasteSpecialDialogEnabled,
+        id: "paste-special",
+        keywords: "values formulas formatting validation transpose skip blanks add subtract multiply divide",
+        label: t("pasteSpecial.title"),
+        menuGroup: 1,
+        run: onOpenPasteSpecial,
       },
       ...(["values", "formats", "formula", "validation", "column-width"] as const).map((mode) => {
         const descriptor = { kind: "pasteSpecial" as const, mode };
@@ -1187,6 +1208,7 @@ export function useSpreadsheetCommandRegistry({
     onInsertPivotTable,
     onOpenFillSeries,
     onOpenInsertCells,
+    onOpenPasteSpecial,
     onOpenCommandFinder,
     onPrint,
     onOpenSettings,
@@ -1195,6 +1217,7 @@ export function useSpreadsheetCommandRegistry({
     onToggleConditionalFormatPanel,
     onZoomChange,
     pageBreaks,
+    pasteSpecialDialogEnabled,
     printArea,
     repeatTitles,
     returnFocusToGrid,
