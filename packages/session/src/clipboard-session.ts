@@ -29,6 +29,7 @@ import {
   pastePreparedTextAsync,
   pasteSpecial as pasteClipboardSpecial,
   pasteText as pasteClipboardText,
+  resolveClipboardPasteTargetBounds,
   type ClipboardActionContext,
   type SpreadsheetTextPasteResult,
 } from "./clipboard-actions";
@@ -229,11 +230,17 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
       : 1;
     const targetRows = options.transpose ? sourceCols : sourceRows;
     const targetCols = options.transpose ? sourceRows : sourceCols;
-    const targetStart = state.selection.activeCell;
-    const targetEnd = {
-      row: targetStart.row + targetRows - 1,
-      col: targetStart.col + targetCols - 1,
-    };
+    const { rows: worksheetRows, cols: worksheetCols } = this.context.engine.getState().config;
+    const targetBounds = resolveClipboardPasteTargetBounds({
+      activeCell: state.selection.activeCell,
+      selection: state.selection,
+      clipboardMode: clipboard ? "copy" : null,
+      mode: options.mode,
+      pastedRows: targetRows,
+      pastedCols: targetCols,
+      worksheetRows,
+      worksheetCols,
+    });
     return {
       command: { kind: "pasteSpecial", options },
       enabled,
@@ -245,7 +252,7 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
       sourceRangeLabel: clipboard
         ? formatCellRangeLabel(clipboard.bounds.topLeft, clipboard.bounds.bottomRight)
         : "",
-      targetRangeLabel: formatCellRangeLabel(targetStart, targetEnd),
+      targetRangeLabel: formatCellRangeLabel(targetBounds.topLeft, targetBounds.bottomRight),
       transposeEnabled: enabled && options.mode !== "column-width",
     };
   }

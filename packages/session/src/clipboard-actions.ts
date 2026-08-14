@@ -394,20 +394,23 @@ function getBoundsColCount(bounds: RectBounds): number {
 }
 
 function getSelectedPasteTargetBounds(
-  context: ClipboardActionContext,
-  clipboardMode: "copy" | "cut",
+  selection: SelectionState,
+  clipboardMode: "copy" | "cut" | null,
   mode: "all" | SpreadsheetPasteSpecialMode,
   sourceRows: number,
   sourceCols: number,
+  worksheetRows: number,
+  worksheetCols: number,
 ): RectBounds | null {
-  if (mode === "column-width" || clipboardMode !== "copy" || context.selection.ranges.length !== 1) {
+  if (mode === "column-width" || clipboardMode !== "copy" || selection.ranges.length !== 1) {
     return null;
   }
 
-  const bounds = normalizeBounds(context.selection.ranges[0]);
-  const { rows, cols } = context.engine.getState().config;
-  const isWholeRowSelection = bounds.topLeft.col === 0 && bounds.bottomRight.col === cols - 1;
-  const isWholeColumnSelection = bounds.topLeft.row === 0 && bounds.bottomRight.row === rows - 1;
+  const bounds = normalizeBounds(selection.ranges[0]);
+  const isWholeRowSelection = bounds.topLeft.col === 0
+    && bounds.bottomRight.col === worksheetCols - 1;
+  const isWholeColumnSelection = bounds.topLeft.row === 0
+    && bounds.bottomRight.row === worksheetRows - 1;
   if (isWholeRowSelection || isWholeColumnSelection) return null;
 
   const targetRows = getBoundsRowCount(bounds);
@@ -416,6 +419,44 @@ function getSelectedPasteTargetBounds(
   if (targetRows % sourceRows !== 0 || targetCols % sourceCols !== 0) return null;
 
   return bounds;
+}
+
+export interface ClipboardPasteTargetBoundsInput {
+  activeCell: CellCoord;
+  selection: SelectionState;
+  clipboardMode: "copy" | "cut" | null;
+  mode: "all" | SpreadsheetPasteSpecialMode;
+  pastedRows: number;
+  pastedCols: number;
+  worksheetRows: number;
+  worksheetCols: number;
+}
+
+export function resolveClipboardPasteTargetBounds({
+  activeCell,
+  selection,
+  clipboardMode,
+  mode,
+  pastedRows,
+  pastedCols,
+  worksheetRows,
+  worksheetCols,
+}: ClipboardPasteTargetBoundsInput): RectBounds {
+  return getSelectedPasteTargetBounds(
+    selection,
+    clipboardMode,
+    mode,
+    pastedRows,
+    pastedCols,
+    worksheetRows,
+    worksheetCols,
+  ) ?? normalizeBounds({
+    start: activeCell,
+    end: {
+      row: activeCell.row + pastedRows - 1,
+      col: activeCell.col + pastedCols - 1,
+    },
+  });
 }
 
 function getPasteTileAnchors(
@@ -899,23 +940,20 @@ function applyClipboardPaste(
   const sourceCols = bottomRight.col - topLeft.col + 1;
   const pastedRows = pasteOptions?.transpose ? sourceCols : sourceRows;
   const pastedCols = pasteOptions?.transpose ? sourceRows : sourceCols;
-  const selectedTargetBounds = getSelectedPasteTargetBounds(
-    context,
+  const { rows: worksheetRows, cols: worksheetCols } = context.engine.getState().config;
+  const targetBounds = resolveClipboardPasteTargetBounds({
+    activeCell,
+    selection: context.selection,
     clipboardMode,
     mode,
     pastedRows,
     pastedCols,
-  );
-  const targetAnchor = selectedTargetBounds?.topLeft ?? activeCell;
-  const targetRows = selectedTargetBounds ? getBoundsRowCount(selectedTargetBounds) : pastedRows;
-  const targetCols = selectedTargetBounds ? getBoundsColCount(selectedTargetBounds) : pastedCols;
-  const targetBounds = selectedTargetBounds ?? normalizeBounds({
-    start: targetAnchor,
-    end: {
-      row: targetAnchor.row + targetRows - 1,
-      col: targetAnchor.col + targetCols - 1,
-    },
+    worksheetRows,
+    worksheetCols,
   });
+  const targetAnchor = targetBounds.topLeft;
+  const targetRows = getBoundsRowCount(targetBounds);
+  const targetCols = getBoundsColCount(targetBounds);
   const targetAnchors = getPasteTileAnchors(targetBounds, pastedRows, pastedCols);
   const sourceBounds = normalizeBounds({
     start: topLeft,

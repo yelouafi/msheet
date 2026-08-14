@@ -61,6 +61,21 @@ describe("SpreadsheetSession paste special", () => {
     expect(editingReadModel.pasteTypeOptions.every((option) => !option.enabled)).toBe(true);
   });
 
+  it("reports the entire compatible tiled target selection", () => {
+    const { engine, session, sheetId } = createHarness();
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "2");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    session.clipboard.copy();
+
+    session.selection.setRange({ row: 3, col: 3 }, { row: 6, col: 4 });
+
+    expect(session.clipboard.getPasteSpecialDialogReadModel()).toMatchObject({
+      sourceRangeLabel: "A1:A2",
+      targetRangeLabel: "D4:E7",
+    });
+  });
+
   it("transposes formulas, skips blanks, and records one undo/redo operation", () => {
     const { engine, session, sheetId } = createHarness();
     engine.setCellInput(sheetId, 0, 0, "1");
@@ -179,6 +194,32 @@ describe("SpreadsheetSession paste special", () => {
       kind: "list",
       source: { kind: "literal", values: ["B"] },
     });
+  });
+
+  it("reanchors conditional-format formulas after skip-blanks removes the original anchor", () => {
+    const { engine, session, sheetId } = createHarness();
+    engine.setCellInput(sheetId, 1, 0, "1");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+    expect(session.conditionalFormats.addRule(
+      { type: "formula", formula: "=A1>0" },
+      { bgColor: "#ffee88" },
+    )).toBe(true);
+    session.clipboard.copy();
+
+    session.selection.setActiveCell({ row: 3, col: 2 });
+    expect(session.clipboard.pasteSpecial({
+      mode: "formats",
+      operation: "none",
+      skipBlanks: true,
+      transpose: false,
+    })).toEqual({ ok: true });
+
+    expect(engine.getState().sheets[sheetId].conditionalFormats).toContainEqual(
+      expect.objectContaining({
+        ranges: [{ start: { row: 4, col: 2 }, end: { row: 4, col: 2 } }],
+        condition: { type: "formula", formula: "=C5>0" },
+      }),
+    );
   });
 
   it("persists the result of a transposed special paste", () => {

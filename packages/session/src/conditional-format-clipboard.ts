@@ -337,11 +337,7 @@ export function buildConditionalFormatPastePlan(
       start: { row: 0, col: 0 },
       end: { row: 0, col: 0 },
     }).topLeft;
-    const targetFormulaAnchor = transformRelativeCoord(
-      sourceRelativeAnchor,
-      targetAnchor,
-      options.transpose ?? false,
-    );
+    const targetFormulaAnchor = normalizeBounds(ranges[0]).topLeft;
     const formulaRowOffset = targetFormulaAnchor.row
       - (clipboard.bounds.topLeft.row + sourceRelativeAnchor.row);
     const formulaColOffset = targetFormulaAnchor.col
