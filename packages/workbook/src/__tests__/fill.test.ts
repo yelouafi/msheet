@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
 import { buildDateSerial } from "@msheet/core/temporal";
 import { SpreadsheetEngine } from "../SpreadsheetEngine";
 import { parseNativeWorkbook, serializeNativeWorkbook } from "../native-workbook";
@@ -111,6 +112,116 @@ describe("SpreadsheetEngine fill commands", () => {
     }, { kind: "series", direction: "down", seriesType: "text-number", step: 2 });
     expect([0, 1, 2].map((row) => value(engine, sheetId, row, 4)))
       .toEqual(["Item 007A", "Item 009A", "Item 011A"]);
+  });
+
+  it("uses bounded weekday arithmetic and rejects unsafe or out-of-range results", () => {
+    const engine = createEngine();
+    const sheetId = firstSheetId(engine);
+    engine.setCellInput(sheetId, 0, 0, "2026-08-14");
+    expect(engine.fillRange(sheetId, {
+      start: { row: 0, col: 0 }, end: { row: 1, col: 0 },
+    }, { kind: "series", direction: "down", seriesType: "weekday", step: 6 }))
+      .toMatchObject({ ok: true, changed: true });
+    expect(value(engine, sheetId, 1, 0)).toBe(buildDateSerial(2026, 8, 24));
+
+    engine.setCellInput(sheetId, 0, 1, "2026-08-14");
+    expect(engine.fillRange(sheetId, {
+      start: { row: 0, col: 1 }, end: { row: 1, col: 1 },
+    }, {
+      kind: "series",
+      direction: "down",
+      seriesType: "weekday",
+      step: Number.MAX_SAFE_INTEGER,
+    })).toEqual({ ok: true, changed: false, changedCount: 0 });
+    expect(engine.getCellData(sheetId, 1, 1)).toBeUndefined();
+
+    engine.setCellInput(sheetId, 0, 2, "2026-08-14");
+    expect(engine.fillRange(sheetId, {
+      start: { row: 0, col: 2 }, end: { row: 1, col: 2 },
+    }, {
+      kind: "series",
+      direction: "down",
+      seriesType: "weekday",
+      step: 1_000_000,
+    })).toMatchObject({ ok: true, changed: true });
+    expect(value(engine, sheetId, 1, 2))
+      .toBe(buildDateSerial(2026, 8, 14) + 1_400_000);
+
+    expect(engine.fillRange(sheetId, {
+      start: { row: 0, col: 1 }, end: { row: 1, col: 1 },
+    }, {
+      kind: "series",
+      direction: "down",
+      seriesType: "weekday",
+      step: 1e16,
+    })).toEqual({ ok: true, changed: false, changedCount: 0 });
+  });
+
+  it("rejects fills intersecting merged ranges without writing hidden cells", () => {
+    const engine = createEngine();
+    const sheetId = firstSheetId(engine);
+    engine.setCellInput(sheetId, 0, 0, "Seed");
+    expect(engine.mergeRange(sheetId, {
+      topLeft: { row: 1, col: 0 },
+      bottomRight: { row: 2, col: 0 },
+    })).toMatchObject({ ok: true, changed: true });
+
+    expect(engine.fillRange(sheetId, {
+      start: { row: 0, col: 0 }, end: { row: 2, col: 0 },
+    }, { kind: "copy", direction: "down" }))
+      .toEqual({ ok: true, changed: false, changedCount: 0 });
+    expect(engine.getState().sheets[sheetId]?.cells["1,0"]).toBeUndefined();
+    expect(engine.getState().sheets[sheetId]?.cells["2,0"]).toBeUndefined();
+
+    expect(engine.splitRange(sheetId, {
+      topLeft: { row: 1, col: 0 },
+      bottomRight: { row: 2, col: 0 },
+    })).toBe(true);
+    expect(value(engine, sheetId, 1, 0)).toBeNull();
+    expect(value(engine, sheetId, 2, 0)).toBeNull();
+  });
+
+  it("copies and clears cell-owned borders in the same persisted mutation", () => {
+    const engine = createEngine();
+    const sheetId = firstSheetId(engine);
+    engine.patchBorderEdges(sheetId, [{
+      key: createBorderEdgeKey("horizontal", 0, 0),
+      owner: "end",
+      style: { color: "#ef4444", width: 3, lineStyle: "solid" },
+    }, {
+      key: createBorderEdgeKey("vertical", 1, 1),
+      owner: "start",
+      style: { color: "#2563eb", width: 1, lineStyle: "dashed" },
+    }]);
+    let notifications = 0;
+    const unsubscribe = engine.subscribe(() => { notifications += 1; });
+
+    expect(engine.fillRange(sheetId, {
+      start: { row: 0, col: 0 }, end: { row: 1, col: 0 },
+    }, { kind: "copy", direction: "down" })).toMatchObject({ ok: true, changed: true });
+    unsubscribe();
+    const sheet = engine.getState().sheets[sheetId]!;
+    expect(getCellBorderStyle(sheet.borderEdges, 1, 0, "top"))
+      .toMatchObject({ color: "#ef4444", width: 3, lineStyle: "solid" });
+    expect(getCellBorderStyle(sheet.borderEdges, 1, 0, "right")).toBeUndefined();
+    expect(engine.getCellData(sheetId, 1, 0)).toBeUndefined();
+    expect(notifications).toBe(1);
+
+    const restored = new SpreadsheetEngine({
+      persistence: {
+        load: () => parseNativeWorkbook(
+          serializeNativeWorkbook(engine.createPersistedState()),
+        ).state,
+        save: () => {},
+      },
+    });
+    const restoredSheetId = firstSheetId(restored);
+    expect(getCellBorderStyle(
+      restored.getState().sheets[restoredSheetId]!.borderEdges,
+      1,
+      0,
+      "top",
+    )).toMatchObject({ color: "#ef4444", width: 3, lineStyle: "solid" });
   });
 
   it("copies source formatting and validation through persistence", () => {

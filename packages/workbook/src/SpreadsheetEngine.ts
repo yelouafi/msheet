@@ -1256,6 +1256,10 @@ export interface BorderEdgePatch {
   order?: number;
 }
 
+interface SheetBorderEdgePatch extends BorderEdgePatch {
+  sheetId: string;
+}
+
 export interface CreateChartSheetObjectOptions {
   anchor: SheetObjectAnchorInput;
   chart?: ChartSheetObjectSpec;
@@ -2681,6 +2685,9 @@ export class SpreadsheetEngine {
   ): WorkbookFillResult {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return { ok: true, changed: false, changedCount: 0 };
+    if (this.hasMergeInRange(sheetId, normalizeBounds(range))) {
+      return { ok: true, changed: false, changedCount: 0 };
+    }
     const fillPlan = createWorkbookFillPlan({
       dateOrderPreference: this.dateOrderPreference,
       locale: this.locale,
@@ -2690,6 +2697,12 @@ export class SpreadsheetEngine {
       sheet,
       sheetId,
     });
+    const protectedRegionRejection = this.rejectProtectedPivotCellWrites(
+      fillPlan.targetCoords.map((coord) => ({ sheetId, ...coord })),
+    );
+    if (protectedRegionRejection) {
+      return { ...protectedRegionRejection, changed: false, changedCount: 0 };
+    }
     const { writes } = fillPlan;
     const validationPlan = createWorkbookFillValidationPlan(
       sheet,
@@ -2722,7 +2735,7 @@ export class SpreadsheetEngine {
     });
     const validationChanged = JSON.stringify(validationSemantics(nextValidationRules))
       !== JSON.stringify(validationSemantics(previousValidationRules ?? []));
-    if (writes.length === 0 && !validationChanged) {
+    if (writes.length === 0 && fillPlan.borderPatches.length === 0 && !validationChanged) {
       return { ok: true, changed: false, changedCount: 0 };
     }
 
@@ -2732,8 +2745,12 @@ export class SpreadsheetEngine {
         : undefined;
     }
 
-    const result = writes.length > 0
-      ? this.writeCells(writes)
+    const result = writes.length > 0 || fillPlan.borderPatches.length > 0
+      ? this.writeCellsWithBorderEdges(
+          writes,
+          { recalc: writes.length > 0 },
+          fillPlan.borderPatches.map((patch) => ({ ...patch, sheetId })),
+        )
       : (() => {
           this.updateDocument(() => {}, { recalc: false, reapplyFilters: false });
           return { ok: true } as const;
@@ -2744,7 +2761,9 @@ export class SpreadsheetEngine {
     return {
       ...result,
       changed: result.ok,
-      changedCount: result.ok ? writes.length + (validationChanged ? 1 : 0) : 0,
+      changedCount: result.ok
+        ? writes.length + fillPlan.borderPatches.length + (validationChanged ? 1 : 0)
+        : 0,
     };
   }
 
@@ -2755,9 +2774,20 @@ export class SpreadsheetEngine {
     writes: Iterable<CellWrite>,
     options: WriteCellsOptions = {},
   ): CellWriteResult {
+    return this.writeCellsWithBorderEdges(writes, options, []);
+  }
+
+  private writeCellsWithBorderEdges(
+    writes: Iterable<CellWrite>,
+    options: WriteCellsOptions,
+    borderEdgePatches: readonly SheetBorderEdgePatch[],
+  ): CellWriteResult {
     const entries = [...writes];
-    if (entries.length === 0) return { ok: true };
-    const rejection = this.rejectProtectedPivotCellWrites(entries);
+    if (entries.length === 0 && borderEdgePatches.length === 0) return { ok: true };
+    const rejection = this.rejectProtectedPivotCellWrites([
+      ...entries,
+      ...this.getBorderEdgePatchTargets(borderEdgePatches),
+    ]);
     if (rejection) return rejection;
     const warnings: DataValidationWarning[] = [];
     const hasRelevantDataValidation = entries.some((write) => (
@@ -2976,6 +3006,7 @@ export class SpreadsheetEngine {
           !rebuildFormulaPlan,
         );
       }
+      this.applyBorderEdgePatches(document, borderEdgePatches);
     }, mutationOptions);
     return warnings.length > 0 ? { ok: true, warnings } : { ok: true };
   }
@@ -3655,8 +3686,22 @@ export class SpreadsheetEngine {
     sheetId: string,
     patches: Iterable<BorderEdgePatch>,
   ): CellWriteResult {
-    const entries = [...patches];
-    const targets = entries.flatMap((patch) => {
+    const entries = [...patches].map((patch) => ({ ...patch, sheetId }));
+    const rejection = this.rejectProtectedPivotCellWrites(
+      this.getBorderEdgePatchTargets(entries),
+    );
+    if (rejection) return rejection;
+
+    this.updateDocument((document) => {
+      this.applyBorderEdgePatches(document, entries);
+    }, { recalc: false });
+    return { ok: true };
+  }
+
+  private getBorderEdgePatchTargets(
+    entries: readonly SheetBorderEdgePatch[],
+  ): Array<{ sheetId: string; row: number; col: number }> {
+    return entries.flatMap((patch) => {
       const edge = parseBorderEdgeKey(patch.key);
       if (!edge) return [];
       const owners: BorderEdgeOwner[] = patch.owner
@@ -3665,49 +3710,48 @@ export class SpreadsheetEngine {
       return owners.flatMap((owner) => {
         const coord = getOwnerCellForBorderEdge(edge, owner);
         return coord
-          ? [{ sheetId, row: coord.row, col: coord.col }]
+          ? [{ sheetId: patch.sheetId, row: coord.row, col: coord.col }]
           : [];
       });
     });
-    const rejection = this.rejectProtectedPivotCellWrites(targets);
-    if (rejection) return rejection;
+  }
 
-    this.updateDocument((document) => {
-      const sheet = document.sheets[sheetId];
-      if (!sheet) return;
+  private applyBorderEdgePatches(
+    document: SpreadsheetDocumentState,
+    entries: readonly SheetBorderEdgePatch[],
+  ): void {
+    const mergedPatches = new Map<string, SheetBorderEdgePatch>();
+    for (const patch of entries) {
+      mergedPatches.set(`${patch.sheetId}:${patch.key}:${patch.owner ?? "both"}`, {
+        ...patch,
+        style: patch.style ? createBorderStyle(patch.style) : null,
+      });
+    }
 
-      const mergedPatches = new Map<string, BorderEdgePatch>();
-      for (const patch of entries) {
-        mergedPatches.set(`${patch.key}:${patch.owner ?? "both"}`, {
-          ...patch,
-          style: patch.style ? createBorderStyle(patch.style) : null,
-        });
+    for (const patch of mergedPatches.values()) {
+      const sheet = document.sheets[patch.sheetId];
+      if (!sheet) continue;
+      const owners: BorderEdgeOwner[] = patch.owner ? [patch.owner] : ["start", "end"];
+      let nextEdge = normalizeBorderEdge(sheet.borderEdges[patch.key]);
+
+      for (const owner of owners) {
+        const order = patch.style
+          ? (patch.order ?? this.nextBorderWriteOrder++)
+          : 0;
+        nextEdge = withBorderEdgeContribution(
+          nextEdge,
+          owner,
+          patch.style,
+          order,
+        ) ?? {};
       }
 
-      for (const patch of mergedPatches.values()) {
-        const owners: BorderEdgeOwner[] = patch.owner ? [patch.owner] : ["start", "end"];
-        let nextEdge = normalizeBorderEdge(sheet.borderEdges[patch.key]);
-
-        for (const owner of owners) {
-          const order = patch.style
-            ? (patch.order ?? this.nextBorderWriteOrder++)
-            : 0;
-          nextEdge = withBorderEdgeContribution(
-            nextEdge,
-            owner,
-            patch.style,
-            order,
-          ) ?? {};
-        }
-
-        if (nextEdge.start || nextEdge.end) {
-          sheet.borderEdges[patch.key] = nextEdge;
-        } else {
-          delete sheet.borderEdges[patch.key];
-        }
+      if (nextEdge.start || nextEdge.end) {
+        sheet.borderEdges[patch.key] = nextEdge;
+      } else {
+        delete sheet.borderEdges[patch.key];
       }
-    }, { recalc: false });
-    return { ok: true };
+    }
   }
 
   getSheetObject(objectId: string): SheetObject | undefined {

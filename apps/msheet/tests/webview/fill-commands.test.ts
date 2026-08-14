@@ -58,6 +58,24 @@ test("fills through real-browser shortcuts, menu dialog, and context menu", asyn
   try {
     await navigateEnglishSpreadsheet(view);
     await waitForGridLayoutReady(view);
+    await waitForExpression(
+      view,
+      `(() => {
+        const grid = document.querySelector('[data-testid="grid-root"]');
+        if (!(grid instanceof HTMLElement)) return 'false';
+        grid.focus();
+        const event = new KeyboardEvent('keydown', {
+          key: 'r',
+          code: 'KeyR',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        });
+        grid.dispatchEvent(event);
+        return String(event.defaultPrevented);
+      })()`,
+      "true",
+    );
 
     await setCellInputFromStore(view, 0, 0, "2");
     await setSelection(view, 0, 0, 2, 0);

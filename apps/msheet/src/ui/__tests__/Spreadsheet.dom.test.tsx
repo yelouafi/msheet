@@ -1596,6 +1596,9 @@ describe("Spreadsheet DOM interactions", () => {
     const grid = getGrid(container);
     const sheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
 
+    expect(fireEvent.keyDown(grid, { key: "d", ctrlKey: true })).toBe(false);
+    expect(fireEvent.keyDown(grid, { key: "r", ctrlKey: true })).toBe(false);
+
     act(() => {
       setCellInput(0, 0, "5");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });

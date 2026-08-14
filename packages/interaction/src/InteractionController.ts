@@ -198,10 +198,12 @@ export class SpreadsheetInteractionController {
       return true;
     }
     if ((meta || ctrl) && !shift && key.toLowerCase() === "d") {
-      return this.fillSelection("down");
+      this.fillSelection("down");
+      return true;
     }
     if ((meta || ctrl) && !shift && key.toLowerCase() === "r") {
-      return this.fillSelection("right");
+      this.fillSelection("right");
+      return true;
     }
     if ((meta || ctrl) && key === "b") {
       this.session.toolbar.toggleFormat("bold");

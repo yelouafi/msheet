@@ -66,7 +66,7 @@ export function FillSeriesDialog({ onClose }: FillSeriesDialogProps) {
     || seriesType === "month";
   const submit = () => {
     const step = Number(stepDraft);
-    if (!Number.isFinite(step) || step === 0 || (temporalSeries && !Number.isInteger(step))) {
+    if (!Number.isFinite(step) || step === 0 || (temporalSeries && !Number.isSafeInteger(step))) {
       setStepInvalid(true);
       requestAnimationFrame(() => stepRef.current?.select());
       return;

@@ -985,11 +985,13 @@ the formula-suggestion command and preview semantics are stable.
 
 - Expose workbook-owned fill mutations for Down, Up, Left, and Right. Use the
   selection edge opposite the fill direction as the source lane, copy source
-  formatting and validation, and translate mixed relative and absolute formula
-  references independently for every destination cell.
+  formatting (including cell-owned borders) and validation, reject merged-range
+  intersections, and translate mixed relative and absolute formula references
+  independently for every destination cell.
 - Add numeric, date, weekday, month, and text-number series. Apply direction,
   non-zero step, and optional stop-value controls; skip weekends for weekday
-  series, clamp month-end dates, and preserve padded numeric suffixes.
+  series with bounded arithmetic, clamp month-end dates, validate generated
+  serials, and preserve padded numeric suffixes.
 - Keep command availability and the Fill Series dialog read model in session.
   Preserve the current selection, dismiss only transient clipboard overlays,
   and record the entire fill as one semantic document-history operation so

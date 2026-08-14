@@ -126,6 +126,11 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     expect(controller.handleGridKey({ key: "r", ctrl: true })).toBe(true);
     expect(engine.getCellData(sheetId, 4, 2)?.input).toBe("Right");
     expect(session.getState().undoStack).toHaveLength(2);
+
+    session.selection.setActiveCell({ row: 8, col: 0 });
+    expect(controller.handleGridKey({ key: "d", ctrl: true })).toBe(true);
+    expect(controller.handleGridKey({ key: "r", ctrl: true })).toBe(true);
+    expect(session.getState().undoStack).toHaveLength(2);
   });
 
   it("preserves clipboard overlays for navigation keys and dismisses them for edits", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
 import { SpreadsheetEngine } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { unwrapCellValue } from "./helpers/cell-values";
@@ -75,13 +76,53 @@ describe("SpreadsheetSession fill commands", () => {
   });
 
   it("disables fills for a one-cell or actively edited selection", () => {
-    const { session } = setup();
+    const { engine, session, sheetId } = setup();
     expect(session.fill.getReadModel().fillSeriesEnabled).toBe(false);
     expect(session.fill.execute({ kind: "fillSelection", direction: "down" })).toBe(false);
 
     session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 0 });
     session.editor.startEditing("draft");
     expect(session.fill.getReadModel().directions[0]?.enabled).toBe(false);
+    session.editor.cancelEdit();
+
+    expect(engine.mergeRange(sheetId, {
+      topLeft: { row: 1, col: 0 },
+      bottomRight: { row: 2, col: 0 },
+    })).toMatchObject({ ok: true, changed: true });
+    expect(session.fill.getReadModel().directions.every((option) => !option.enabled)).toBe(true);
+    expect(session.fill.getReadModel().fillSeriesEnabled).toBe(false);
+    expect(session.fill.execute({ kind: "fillSelection", direction: "down" })).toBe(false);
+  });
+
+  it("copies border-only formatting with one undo and redo operation", () => {
+    const { engine, session, sheetId } = setup();
+    engine.patchBorderEdges(sheetId, [{
+      key: createBorderEdgeKey("horizontal", 0, 0),
+      owner: "end",
+      style: { color: "#ef4444", width: 3, lineStyle: "solid" },
+    }, {
+      key: createBorderEdgeKey("vertical", 1, 1),
+      owner: "start",
+      style: { color: "#2563eb", width: 1, lineStyle: "dashed" },
+    }]);
+    session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
+
+    expect(session.fill.execute({ kind: "fillSelection", direction: "down" })).toBe(true);
+    expect(session.getState().undoStack).toHaveLength(1);
+    expect(getCellBorderStyle(engine.getState().sheets[sheetId]!.borderEdges, 1, 0, "top"))
+      .toMatchObject({ color: "#ef4444", width: 3 });
+    expect(getCellBorderStyle(engine.getState().sheets[sheetId]!.borderEdges, 1, 0, "right"))
+      .toBeUndefined();
+
+    session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
+    expect(getCellBorderStyle(engine.getState().sheets[sheetId]!.borderEdges, 1, 0, "top"))
+      .toBeUndefined();
+    expect(getCellBorderStyle(engine.getState().sheets[sheetId]!.borderEdges, 1, 0, "right"))
+      .toMatchObject({ color: "#2563eb", width: 1 });
+
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
+    expect(getCellBorderStyle(engine.getState().sheets[sheetId]!.borderEdges, 1, 0, "top"))
+      .toMatchObject({ color: "#ef4444", width: 3 });
   });
 
   it("keeps table metadata coherent and undoes the table fill as one snapshot", () => {
@@ -122,6 +163,15 @@ describe("SpreadsheetSession fill commands", () => {
       allowBlank: false,
       invalidBehavior: "reject",
     });
+    engine.patchBorderEdges(sheetId, [{
+      key: createBorderEdgeKey("vertical", 0, 0),
+      owner: "end",
+      style: { color: "#ef4444", width: 3, lineStyle: "solid" },
+    }, {
+      key: createBorderEdgeKey("vertical", 0, 1),
+      owner: "end",
+      style: { color: "#2563eb", width: 1, lineStyle: "dashed" },
+    }]);
     session.selection.setRange({ row: 0, col: 0 }, { row: 1, col: 0 });
 
     expect(session.fill.execute({ kind: "fillSelection", direction: "down" })).toBe(false);
@@ -129,6 +179,8 @@ describe("SpreadsheetSession fill commands", () => {
     expect(value(engine, sheetId, 1, 0)).toBeNull();
     expect(engine.getDataValidationRule(sheetId, { row: 1, col: 0 })?.condition)
       .toMatchObject({ kind: "list", source: { kind: "literal", values: ["East"] } });
+    expect(getCellBorderStyle(engine.getState().sheets[sheetId]!.borderEdges, 1, 0, "left"))
+      .toMatchObject({ color: "#2563eb", width: 1, lineStyle: "dashed" });
   });
 
   it("copies validation and restores prior destination rules with fill undo/redo", () => {

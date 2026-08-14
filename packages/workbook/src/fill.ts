@@ -1,4 +1,11 @@
 import { normalizeBounds } from "@msheet/core/bounds";
+import {
+  createBorderEdgeKey,
+  getBorderContributionForOwner,
+  getBorderEdgeOwnerForSide,
+  getCellBorderEdgeRef,
+  type BorderSide,
+} from "@msheet/core/borders";
 import { cellKey } from "@msheet/core/cell-address";
 import { cloneCellFormat } from "@msheet/core/cell-format";
 import type { NumericBackend } from "@msheet/core/numeric";
@@ -9,6 +16,7 @@ import {
   type DateOrderPreference,
 } from "@msheet/core/temporal";
 import type {
+  BorderStyle,
   CellCoord,
   CellData,
   CellFormat,
@@ -18,7 +26,7 @@ import type {
   Worksheet,
 } from "@msheet/core/types";
 import { translateFormulaReferences } from "@msheet/formula-language";
-import type { CellWrite } from "./SpreadsheetEngine";
+import type { BorderEdgePatch, CellWrite } from "./SpreadsheetEngine";
 import { cloneDataValidationRule } from "./data-validation";
 
 export type WorkbookFillDirection = "down" | "up" | "left" | "right";
@@ -59,9 +67,12 @@ export interface WorkbookFillValidationPlan {
 }
 
 export interface WorkbookFillPlan {
+  borderPatches: BorderEdgePatch[];
   targetCoords: CellCoord[];
   writes: CellWrite[];
 }
+
+const BORDER_SIDES = ["top", "right", "bottom", "left"] as const satisfies readonly BorderSide[];
 
 function isFormulaInput(input: string): boolean {
   return input.trimStart().startsWith("=");
@@ -323,33 +334,91 @@ function numericCellValue(cell: CellData | undefined, numericBackend: NumericBac
   return numericBackend.toApproxNumber(cell.value);
 }
 
-function formatIsoDate(serial: number): string {
+function getValidSerialDateParts(serial: number): {
+  year: number;
+  month: number;
+  day: number;
+} | null {
+  if (!Number.isSafeInteger(serial)) return null;
   const { year, month, day } = getSerialDateParts(serial);
+  if (
+    !Number.isInteger(year)
+    || !Number.isInteger(month)
+    || !Number.isInteger(day)
+    || year < 100
+    || year > 9_999
+    || month < 1
+    || month > 12
+    || day < 1
+    || day > 31
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+function formatIsoDate(serial: number): string | null {
+  const parts = getValidSerialDateParts(serial);
+  if (!parts) return null;
+  const { year, month, day } = parts;
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-function addWeekdays(serial: number, count: number): number {
-  if (count === 0) return serial;
-  const wholeCount = Math.trunc(count);
-  const sign = Math.sign(wholeCount);
-  let remaining = Math.abs(wholeCount);
-  let result = serial;
-  while (remaining > 0) {
-    result += sign;
-    const { year, month, day } = getSerialDateParts(result);
-    const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-    if (weekday !== 0 && weekday !== 6) remaining -= 1;
-  }
-  return result;
+function getSerialWeekday(serial: number): number | null {
+  const parts = getValidSerialDateParts(serial);
+  if (!parts) return null;
+  return new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay();
 }
 
-function addMonths(serial: number, count: number): number {
-  const { year, month, day } = getSerialDateParts(serial);
+function addWeekdays(serial: number, count: number): number | null {
+  if (!Number.isSafeInteger(count) || getValidSerialDateParts(serial) === null) return null;
+  if (count === 0) return serial;
+  const sign = Math.sign(count);
+  let remaining = Math.abs(count);
+  let result = serial;
+
+  // Move a weekend source onto the first counted business day. This loop is
+  // bounded to two iterations; all complete work weeks are then skipped in
+  // one arithmetic operation.
+  let weekday = getSerialWeekday(result);
+  while (remaining > 0 && (weekday === 0 || weekday === 6)) {
+    result += sign;
+    weekday = getSerialWeekday(result);
+    if (weekday === null) return null;
+    if (weekday !== 0 && weekday !== 6) remaining -= 1;
+  }
+
+  const completeWeeks = Math.floor(remaining / 5);
+  const weekOffset = completeWeeks * 7 * sign;
+  if (!Number.isSafeInteger(weekOffset) || !Number.isSafeInteger(result + weekOffset)) {
+    return null;
+  }
+  result += weekOffset;
+  remaining %= 5;
+
+  // At most four business days remain, plus a weekend crossing.
+  while (remaining > 0) {
+    result += sign;
+    weekday = getSerialWeekday(result);
+    if (weekday === null) return null;
+    if (weekday !== 0 && weekday !== 6) remaining -= 1;
+  }
+  return getValidSerialDateParts(result) ? result : null;
+}
+
+function addMonths(serial: number, count: number): number | null {
+  if (!Number.isSafeInteger(count)) return null;
+  const parts = getValidSerialDateParts(serial);
+  if (!parts) return null;
+  const { year, month, day } = parts;
   const monthIndex = (year * 12) + (month - 1) + Math.trunc(count);
+  if (!Number.isSafeInteger(monthIndex)) return null;
   const nextYear = Math.floor(monthIndex / 12);
   const nextMonthIndex = ((monthIndex % 12) + 12) % 12;
+  if (nextYear < 100 || nextYear > 9_999) return null;
   const lastDay = new Date(Date.UTC(nextYear, nextMonthIndex + 1, 0)).getUTCDate();
-  return buildDateSerial(nextYear, nextMonthIndex + 1, Math.min(day, lastDay));
+  const result = buildDateSerial(nextYear, nextMonthIndex + 1, Math.min(day, lastDay));
+  return getValidSerialDateParts(result) ? result : null;
 }
 
 function parseTextNumberPattern(input: string): {
@@ -397,6 +466,7 @@ function createSeriesInput(
       const start = numericCellValue(source, numericBackend);
       if (start === null) return null;
       const value = start + offset;
+      if (!Number.isFinite(value)) return null;
       const stop = typeof options.stopValue === "number"
         ? options.stopValue
         : Number(options.stopValue ?? Number.NaN);
@@ -411,11 +481,13 @@ function createSeriesInput(
       }
       const start = numericCellValue(source, numericBackend);
       if (start === null) return null;
+      if (!Number.isSafeInteger(offset)) return null;
       const value = options.seriesType === "month"
         ? addMonths(start, offset)
         : options.seriesType === "weekday"
           ? addWeekdays(start, offset)
           : start + offset;
+      if (value === null || getValidSerialDateParts(value) === null) return null;
       const stop = resolveTemporalStopValue(
         options.stopValue,
         locale,
@@ -428,6 +500,7 @@ function createSeriesInput(
       const pattern = source ? parseTextNumberPattern(source.input) : null;
       if (!pattern) return null;
       const value = pattern.value + offset;
+      if (!Number.isFinite(value)) return null;
       const stop = typeof options.stopValue === "number"
         ? options.stopValue
         : Number(options.stopValue ?? Number.NaN);
@@ -436,6 +509,41 @@ function createSeriesInput(
       return `${pattern.prefix}${value < 0 ? "-" : ""}${absolute}${pattern.suffix}`;
     }
   }
+}
+
+function borderStylesEqual(
+  a: BorderStyle | undefined,
+  b: BorderStyle | undefined,
+): boolean {
+  return a?.color === b?.color
+    && a?.width === b?.width
+    && a?.lineStyle === b?.lineStyle;
+}
+
+function createCopiedBorderPatches(
+  sheet: Worksheet,
+  source: CellCoord,
+  target: CellCoord,
+): BorderEdgePatch[] {
+  const patches: BorderEdgePatch[] = [];
+  for (const side of BORDER_SIDES) {
+    const owner = getBorderEdgeOwnerForSide(side);
+    const sourceRef = getCellBorderEdgeRef(source.row, source.col, side);
+    const sourceStyle = getBorderContributionForOwner(
+      sheet.borderEdges[createBorderEdgeKey(sourceRef.axis, sourceRef.line, sourceRef.offset)],
+      owner,
+    )?.style;
+    const targetRef = getCellBorderEdgeRef(target.row, target.col, side);
+    const targetKey = createBorderEdgeKey(targetRef.axis, targetRef.line, targetRef.offset);
+    const targetStyle = getBorderContributionForOwner(sheet.borderEdges[targetKey], owner)?.style;
+    if (borderStylesEqual(sourceStyle, targetStyle)) continue;
+    patches.push({
+      key: targetKey,
+      owner,
+      style: sourceStyle ? { ...sourceStyle } : null,
+    });
+  }
+  return patches;
 }
 
 function createSeriesCellWrite(
@@ -469,22 +577,23 @@ export function createWorkbookFillPlan({
   sheetId,
 }: WorkbookFillPlanOptions): WorkbookFillPlan {
   if (!Number.isFinite(options.kind === "series" ? options.step : 1)) {
-    return { targetCoords: [], writes: [] };
+    return { borderPatches: [], targetCoords: [], writes: [] };
   }
   if (options.kind === "series" && options.step === 0) {
-    return { targetCoords: [], writes: [] };
+    return { borderPatches: [], targetCoords: [], writes: [] };
   }
   if (
     options.kind === "series"
     && (options.seriesType === "date"
       || options.seriesType === "weekday"
       || options.seriesType === "month")
-    && !Number.isInteger(options.step)
+    && !Number.isSafeInteger(options.step)
   ) {
-    return { targetCoords: [], writes: [] };
+    return { borderPatches: [], targetCoords: [], writes: [] };
   }
 
   const bounds = normalizeBounds(range);
+  const borderPatches: BorderEdgePatch[] = [];
   const writes: CellWrite[] = [];
   const targetCoords: CellCoord[] = [];
   for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
@@ -517,12 +626,9 @@ export function createWorkbookFillPlan({
           input,
         );
       }
+      borderPatches.push(...createCopiedBorderPatches(sheet, sourceCoord, target));
       if (write) writes.push(write);
     }
   }
-  return { targetCoords, writes };
-}
-
-export function createWorkbookFillWrites(options: WorkbookFillPlanOptions): CellWrite[] {
-  return createWorkbookFillPlan(options).writes;
+  return { borderPatches, targetCoords, writes };
 }

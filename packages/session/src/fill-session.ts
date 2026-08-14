@@ -166,6 +166,7 @@ export class FillSessionFacet implements SpreadsheetFillSessionApi {
       state.editingCell
       || state.selection.ranges.length !== 1
       || !rangeSupportsDirection(range, command.direction)
+      || this.context.engine.hasMergeInRange(state.activeSheetId, normalizeBounds(range))
       || (command.kind === "fillSeries"
         && (
           !Number.isFinite(command.step)
@@ -173,7 +174,7 @@ export class FillSessionFacet implements SpreadsheetFillSessionApi {
           || ((command.seriesType === "date"
             || command.seriesType === "weekday"
             || command.seriesType === "month")
-            && !Number.isInteger(command.step))
+            && !Number.isSafeInteger(command.step))
         ))
     ) {
       return false;
@@ -207,7 +208,9 @@ export class FillSessionFacet implements SpreadsheetFillSessionApi {
   getReadModel(): SpreadsheetFillReadModel {
     const state = this.context.getState();
     const range = getSelectedRange(state);
-    const baseEnabled = !state.editingCell && state.selection.ranges.length === 1;
+    const baseEnabled = !state.editingCell
+      && state.selection.ranges.length === 1
+      && !this.context.engine.hasMergeInRange(state.activeSheetId, normalizeBounds(range));
     const directions = FILL_DIRECTIONS.map((direction) => ({
       command: { kind: "fillSelection" as const, direction },
       direction,
