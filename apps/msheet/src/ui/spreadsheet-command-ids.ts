@@ -6,6 +6,7 @@ import type {
   SpreadsheetFormatPainterCommand,
   SpreadsheetToolbarCommand,
   SpreadsheetStructuralCommand,
+  SpreadsheetTextToColumnsCommand,
 } from "./spreadsheet-ui-session";
 
 export type SpreadsheetSemanticCommand =
@@ -15,6 +16,7 @@ export type SpreadsheetSemanticCommand =
   | SpreadsheetFormulaSuggestionCommand
   | SpreadsheetPrintCommand
   | SpreadsheetStructuralCommand
+  | SpreadsheetTextToColumnsCommand
   | SpreadsheetToolbarCommand;
 
 function toKebabCase(value: string): string {
@@ -73,6 +75,8 @@ export function getSpreadsheetSemanticCommandId(
       return `insert-cells-shift-${command.shift}`;
     case "deleteCells":
       return `delete-cells-shift-${command.shift}`;
+    case "textToColumns":
+      return "text-to-columns";
     case "toggleTextStyle":
       return `format-${command.style}`;
     case "applyBorderPreset":

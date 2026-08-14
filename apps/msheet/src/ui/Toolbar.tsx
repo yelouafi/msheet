@@ -33,6 +33,7 @@ export function Toolbar({
   const formatting = useToolbarFormattingModel();
   const [compact, setCompact] = useState(false);
   const runCommand = (id: string) => getSpreadsheetCommand(commands, id)?.run();
+  const textToColumnsCommand = getSpreadsheetCommand(commands, "text-to-columns");
 
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return undefined;
@@ -106,6 +107,8 @@ export function Toolbar({
               onInsertChart={() => runCommand("insert-chart")}
               onInsertPivotTable={() => runCommand("insert-pivot-table")}
               onOpenSettings={() => runCommand("settings")}
+              onTextToColumns={() => runCommand("text-to-columns")}
+              textToColumnsEnabled={textToColumnsCommand?.enabled ?? false}
               onToggleConditionalFormatPanel={() => runCommand("conditional-formatting")}
             />
           ) : (
@@ -118,6 +121,8 @@ export function Toolbar({
               onInsertChart={() => runCommand("insert-chart")}
               onInsertPivotTable={() => runCommand("insert-pivot-table")}
               onOpenSettings={() => runCommand("settings")}
+              onTextToColumns={() => runCommand("text-to-columns")}
+              textToColumnsEnabled={textToColumnsCommand?.enabled ?? false}
             />
           )}
         </div>

@@ -39,6 +39,7 @@ import { useSplitPanePreferences } from "./use-split-pane-preferences";
 import { FillSeriesDialog } from "./FillSeriesDialog";
 import { CellShiftDialog } from "./CellShiftDialog";
 import { PasteSpecialDialog } from "./PasteSpecialDialog";
+import { TextToColumnsDialog } from "./TextToColumnsDialog";
 
 type FindDialogMode = "find" | "replace";
 
@@ -62,6 +63,7 @@ export function Spreadsheet() {
   const [fillSeriesDialogOpen, setFillSeriesDialogOpen] = useState(false);
   const [insertCellsDialogOpen, setInsertCellsDialogOpen] = useState(false);
   const [pasteSpecialDialogOpen, setPasteSpecialDialogOpen] = useState(false);
+  const [textToColumnsDialogOpen, setTextToColumnsDialogOpen] = useState(false);
   const [findDialogMode, setFindDialogMode] = useState<FindDialogMode>("find");
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
   const [commandFinderOpen, setCommandFinderOpen] = useState(false);
@@ -103,6 +105,7 @@ export function Spreadsheet() {
   const openFillSeries = useCallback(() => setFillSeriesDialogOpen(true), []);
   const openInsertCells = useCallback(() => setInsertCellsDialogOpen(true), []);
   const openPasteSpecial = useCallback(() => setPasteSpecialDialogOpen(true), []);
+  const openTextToColumns = useCallback(() => setTextToColumnsDialogOpen(true), []);
   const openReplace = useCallback(() => {
     setFindDialogMode("replace");
     setFindDialogOpen(true);
@@ -135,6 +138,7 @@ export function Spreadsheet() {
     onOpenFillSeries: openFillSeries,
     onOpenInsertCells: openInsertCells,
     onOpenPasteSpecial: openPasteSpecial,
+    onOpenTextToColumns: openTextToColumns,
     onOpenCommandFinder: openCommandFinder,
     onPrint: openPrintPreview,
     onOpenSettings: openSettings,
@@ -167,6 +171,7 @@ export function Spreadsheet() {
         && !fillSeriesDialogOpen
         && !insertCellsDialogOpen
         && !pasteSpecialDialogOpen
+        && !textToColumnsDialogOpen
       ) {
         event.preventDefault();
         command.run();
@@ -181,6 +186,7 @@ export function Spreadsheet() {
         || fillSeriesDialogOpen
         || insertCellsDialogOpen
         || pasteSpecialDialogOpen
+        || textToColumnsDialogOpen
         || goToDialogOpen
         || printPreviewOpen
         || settingsOpen
@@ -209,6 +215,7 @@ export function Spreadsheet() {
     fillSeriesDialogOpen,
     insertCellsDialogOpen,
     pasteSpecialDialogOpen,
+    textToColumnsDialogOpen,
     goToDialogOpen,
     printPreviewOpen,
     settingsOpen,
@@ -303,6 +310,9 @@ export function Spreadsheet() {
       ) : null}
       {pasteSpecialDialogOpen ? (
         <PasteSpecialDialog onClose={() => setPasteSpecialDialogOpen(false)} />
+      ) : null}
+      {textToColumnsDialogOpen ? (
+        <TextToColumnsDialog onClose={() => setTextToColumnsDialogOpen(false)} />
       ) : null}
       {createTableDialogOpen ? (
         <CreateTableDialog onClose={() => setCreateTableDialogOpen(false)} />

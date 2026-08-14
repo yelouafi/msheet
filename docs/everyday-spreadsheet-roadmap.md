@@ -950,6 +950,15 @@ Status: In Progress
   availability and dialog state are session-owned, the mutation is one
   undo/redo step, and Edit menu, context menu, command finder, persistence,
   DOM, and real-browser paths share the same semantics.
+- [x] Slice 5E adds a session-owned Format Painter pointer mode that captures
+  formatting, borders, and conditional formats without copying values. The
+  toolbar and command finder share one semantic command, destination painting
+  is undoable, and Escape reliably cancels the transient mode.
+- [x] Slice 5F adds session-owned Text to Columns parsing, preview, destination,
+  and overwrite validation. Comma, tab, semicolon, space, and custom delimiters
+  support double-, single-, or unquoted fields; the Data menu, toolbar, and
+  command finder share the dialog; and one atomic write is undoable, persisted,
+  localized, and covered in a real browser.
 
 Fill the remaining high-frequency editing gaps after the document model,
 printing, validation, and organization foundations exist.
@@ -1072,23 +1081,57 @@ the formula-suggestion command and preview semantics are stable.
 
 - Insert blank cells with shift down or right.
 - Delete cells with shift up or left.
-- Add format painter as a session command plus app pointer mode.
 - Keep clipboard payload semantics independent of the browser clipboard's
   plain-text fallback.
 
+### Slice 5E: Format Painter
+
+- Capture formatting, cell-owned borders, and conditional formatting from a
+  single selected range without capturing cell inputs or values.
+- Use a transient interaction pointer mode for choosing the destination. Tile
+  the captured pattern over a rectangular destination, preserve destination
+  values and formulas, apply across merged destinations, and consume the
+  painter after one successful application.
+- Keep the captured payload and availability in session, pointer meaning in
+  interaction, canvas cursor feedback in renderer, and DOM focus restoration
+  in the app.
+- Share the semantic capture command through the toolbar and command finder;
+  support Escape cancellation and record the full paint as one undo/redo step.
+- Cover formatting and border tiling, conditional-format transforms, merged
+  destinations, pointer lifecycle, DOM entry points, and a real-browser flow.
+
+### Slice 5F: Text to Columns
+
+- Split one continuous source column with comma, tab, semicolon, space, or a
+  single custom delimiter. Honor doubled double or single quote escapes, allow
+  quote handling to be disabled, preserve empty fields, and reject unterminated
+  quoted fields without mutating the workbook.
+- Keep source semantics, the bounded preview, destination sheet/cell parsing,
+  output range, and overwrite conflict detection in a session read model.
+  Keep modal visibility, option drafts, localized labels, and DOM focus app-side.
+- Default the destination to the source range, permit an existing visible
+  worksheet and starting cell, expand the destination sheet as needed, and
+  require explicit confirmation before replacing occupied cells outside the
+  source range.
+- Preserve destination formatting, apply ordinary input parsing and data
+  validation, recalculate formulas and dependent objects once, select the
+  resulting range, and record the complete mutation as one undo/redo operation.
+- Bound the source to 10,000 rows and the output to 100,000 cells. Reject merged
+  source or destination ranges and worksheet-overflowing output before commit.
+- Share the dialog through the Data menu, toolbar, and command finder. Cover
+  quote/delimiter edge cases, cross-sheet destinations, overwrite validation,
+  undo/redo, DOM entry points, persistence, and a Bun.WebView flow.
+
 ### Data cleanup
 
-- Add Text to Columns with delimiter, quote, preview, destination, and
-  overwrite validation.
 - Generalize Remove Duplicates beyond tables.
 - Add Trim Whitespace if it can preserve formula/value distinctions.
 - Add a named-range manager with create, edit, delete, scope, and reference
   inspection.
 
-After Slice 5D, implement the remaining Milestone 5 work in this order: Format
-Painter, Text to Columns, generalized Remove Duplicates, Trim Whitespace, then
-the named-range manager. Notes/comments paste remains in Milestone 6 with the
-durable cell-note model.
+After Slice 5F, implement the remaining Milestone 5 work in this order:
+generalized Remove Duplicates, Trim Whitespace, then the named-range manager.
+Notes/comments paste remains in Milestone 6 with the durable cell-note model.
 
 ### Exit criteria
 

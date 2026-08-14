@@ -36,6 +36,8 @@ interface ToolbarCompactActionsSectionProps {
   onInsertChart: () => void;
   onInsertPivotTable: () => void;
   onOpenSettings: () => void;
+  onTextToColumns: () => void;
+  textToColumnsEnabled: boolean;
   onToggleConditionalFormatPanel: () => void;
 }
 
@@ -48,6 +50,8 @@ export function ToolbarCompactActionsSection({
   onInsertChart,
   onInsertPivotTable,
   onOpenSettings,
+  onTextToColumns,
+  textToColumnsEnabled,
   onToggleConditionalFormatPanel,
 }: ToolbarCompactActionsSectionProps) {
   const { t } = useUiStrings();
@@ -146,6 +150,16 @@ export function ToolbarCompactActionsSection({
               onClick={() => run(() => filter.dispatchCommand(filter.primary.command))}
             >
               {filter.primary.active ? t("contextMenu.clearFilter") : t("contextMenu.createFilter")}
+            </button>
+            <button
+              type="button"
+              data-command-id="text-to-columns"
+              role="menuitem"
+              className={menuItemClass}
+              disabled={!textToColumnsEnabled}
+              onClick={() => run(onTextToColumns)}
+            >
+              {t("textToColumns.title")}
             </button>
             <div className="my-1 border-t border-gray-100" />
             <button

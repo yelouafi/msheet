@@ -160,6 +160,10 @@ export function PasteColumnWidthsIcon() {
   return <TablerToolbarIcon icon={IconColumns} />;
 }
 
+export function TextToColumnsIcon() {
+  return <TablerToolbarIcon icon={IconColumns} />;
+}
+
 export function ClearContentIcon() {
   return <TablerToolbarIcon icon={IconEraser} />;
 }

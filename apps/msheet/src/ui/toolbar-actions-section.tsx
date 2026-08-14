@@ -4,6 +4,7 @@ import {
   GridlinesIcon,
   PivotTableIcon,
   SearchIcon,
+  TextToColumnsIcon,
 } from "./icons";
 import { ClearPicker } from "./toolbar-clear-picker";
 import { DelimitedTextToolbarControls } from "./toolbar-delimited-text-controls";
@@ -37,6 +38,8 @@ interface ToolbarActionsSectionProps {
   onInsertChart: () => void;
   onInsertPivotTable: () => void;
   onOpenSettings: () => void;
+  onTextToColumns: () => void;
+  textToColumnsEnabled: boolean;
 }
 
 export function ToolbarActionsSection({
@@ -48,6 +51,8 @@ export function ToolbarActionsSection({
   onInsertChart,
   onInsertPivotTable,
   onOpenSettings,
+  onTextToColumns,
+  textToColumnsEnabled,
 }: ToolbarActionsSectionProps) {
   const { t } = useUiStrings();
   const {
@@ -90,6 +95,14 @@ export function ToolbarActionsSection({
       <FilterToolbarButton
         filter={filter}
       />
+      <ToolButton
+        commandId="text-to-columns"
+        disabled={!textToColumnsEnabled}
+        title={t("textToColumns.title")}
+        onClick={onTextToColumns}
+      >
+        <TextToColumnsIcon />
+      </ToolButton>
       <ToolbarTablePicker
         disabled={isEditing}
         onCreateTable={onCreateTable}

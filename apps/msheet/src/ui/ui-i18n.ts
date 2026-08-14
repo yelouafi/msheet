@@ -698,6 +698,46 @@ export type UiMessageKey =
   | "pasteSpecial.moreOptions"
   | "pasteSpecial.cancel"
   | "pasteSpecial.apply"
+  | "textToColumns.title"
+  | "textToColumns.description"
+  | "textToColumns.splitOptions"
+  | "textToColumns.delimiter"
+  | "textToColumns.delimiter.comma"
+  | "textToColumns.delimiter.tab"
+  | "textToColumns.delimiter.semicolon"
+  | "textToColumns.delimiter.space"
+  | "textToColumns.delimiter.custom"
+  | "textToColumns.customDelimiter"
+  | "textToColumns.quote"
+  | "textToColumns.quote.double"
+  | "textToColumns.quote.single"
+  | "textToColumns.quote.none"
+  | "textToColumns.destination"
+  | "textToColumns.worksheet"
+  | "textToColumns.startingCell"
+  | "textToColumns.outputRange"
+  | "textToColumns.outputUnavailable"
+  | "textToColumns.preview"
+  | "textToColumns.previewSummary"
+  | "textToColumns.previewColumn"
+  | "textToColumns.previewUnavailable"
+  | "textToColumns.previewTruncated"
+  | "textToColumns.overwriteConfirmation"
+  | "textToColumns.cancel"
+  | "textToColumns.apply"
+  | "textToColumns.error.editing"
+  | "textToColumns.error.invalidSelection"
+  | "textToColumns.error.multipleColumns"
+  | "textToColumns.error.sourceTooLarge"
+  | "textToColumns.error.emptySource"
+  | "textToColumns.error.invalidDelimiter"
+  | "textToColumns.error.delimiterMatchesQuote"
+  | "textToColumns.error.unterminatedQuote"
+  | "textToColumns.error.invalidDestination"
+  | "textToColumns.error.destinationTooLarge"
+  | "textToColumns.error.mergedCells"
+  | "textToColumns.error.overwriteRequired"
+  | "textToColumns.error.writeRejected"
   | "toolbar.delimitedText"
   | "toolbar.delimitedTextOptions"
   | "toolbar.importDelimitedText"
@@ -2146,6 +2186,46 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pasteSpecial.moreOptions": "More paste options…",
     "pasteSpecial.cancel": "Cancel",
     "pasteSpecial.apply": "Paste",
+    "textToColumns.title": "Text to Columns",
+    "textToColumns.description": "Split the text in {{range}} into separate columns.",
+    "textToColumns.splitOptions": "Split options",
+    "textToColumns.delimiter": "Delimiter",
+    "textToColumns.delimiter.comma": "Comma",
+    "textToColumns.delimiter.tab": "Tab",
+    "textToColumns.delimiter.semicolon": "Semicolon",
+    "textToColumns.delimiter.space": "Space",
+    "textToColumns.delimiter.custom": "Custom",
+    "textToColumns.customDelimiter": "Custom delimiter",
+    "textToColumns.quote": "Text qualifier",
+    "textToColumns.quote.double": "Double quote (\")",
+    "textToColumns.quote.single": "Single quote (')",
+    "textToColumns.quote.none": "None",
+    "textToColumns.destination": "Destination",
+    "textToColumns.worksheet": "Worksheet",
+    "textToColumns.startingCell": "Starting cell",
+    "textToColumns.outputRange": "Output range",
+    "textToColumns.outputUnavailable": "Unavailable",
+    "textToColumns.preview": "Data preview",
+    "textToColumns.previewSummary": "{{rows}} rows · {{columns}} columns",
+    "textToColumns.previewColumn": "Column {{column}}",
+    "textToColumns.previewUnavailable": "Choose valid split options to preview the result.",
+    "textToColumns.previewTruncated": "Showing the first {{rows}} rows and {{columns}} columns.",
+    "textToColumns.overwriteConfirmation": "Occupied destination cells: {{count}} (starting at {{cell}}). Replace their contents.",
+    "textToColumns.cancel": "Cancel",
+    "textToColumns.apply": "Split",
+    "textToColumns.error.editing": "Finish editing the current cell first.",
+    "textToColumns.error.invalidSelection": "Select one continuous column of source cells.",
+    "textToColumns.error.multipleColumns": "Text to Columns requires a selection in one column.",
+    "textToColumns.error.sourceTooLarge": "Select no more than 10,000 source rows.",
+    "textToColumns.error.emptySource": "The selected source cells are empty.",
+    "textToColumns.error.invalidDelimiter": "Enter exactly one delimiter character.",
+    "textToColumns.error.delimiterMatchesQuote": "The delimiter and text qualifier must be different.",
+    "textToColumns.error.unterminatedQuote": "The quoted field in {{cell}} is not closed.",
+    "textToColumns.error.invalidDestination": "Choose a worksheet and enter a valid starting cell, like A1.",
+    "textToColumns.error.destinationTooLarge": "The split result is too large for the worksheet.",
+    "textToColumns.error.mergedCells": "Text to Columns cannot use source or destination cells that are merged.",
+    "textToColumns.error.overwriteRequired": "Confirm that existing destination data can be replaced.",
+    "textToColumns.error.writeRejected": "The destination rejected the split values.",
     "toolbar.delimitedText": "CSV/TSV import/export",
     "toolbar.delimitedTextOptions": "CSV/TSV options",
     "toolbar.importDelimitedText": "Import CSV/TSV",
@@ -3591,6 +3671,46 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "pasteSpecial.moreOptions": "Plus d’options de collage…",
     "pasteSpecial.cancel": "Annuler",
     "pasteSpecial.apply": "Coller",
+    "textToColumns.title": "Convertir le texte en colonnes",
+    "textToColumns.description": "Répartissez le texte de {{range}} dans des colonnes distinctes.",
+    "textToColumns.splitOptions": "Options de séparation",
+    "textToColumns.delimiter": "Délimiteur",
+    "textToColumns.delimiter.comma": "Virgule",
+    "textToColumns.delimiter.tab": "Tabulation",
+    "textToColumns.delimiter.semicolon": "Point-virgule",
+    "textToColumns.delimiter.space": "Espace",
+    "textToColumns.delimiter.custom": "Personnalisé",
+    "textToColumns.customDelimiter": "Délimiteur personnalisé",
+    "textToColumns.quote": "Identificateur de texte",
+    "textToColumns.quote.double": "Guillemet double (\")",
+    "textToColumns.quote.single": "Apostrophe (')",
+    "textToColumns.quote.none": "Aucun",
+    "textToColumns.destination": "Destination",
+    "textToColumns.worksheet": "Feuille de calcul",
+    "textToColumns.startingCell": "Cellule de départ",
+    "textToColumns.outputRange": "Plage de sortie",
+    "textToColumns.outputUnavailable": "Indisponible",
+    "textToColumns.preview": "Aperçu des données",
+    "textToColumns.previewSummary": "{{rows}} lignes · {{columns}} colonnes",
+    "textToColumns.previewColumn": "Colonne {{column}}",
+    "textToColumns.previewUnavailable": "Choisissez des options de séparation valides pour afficher l’aperçu.",
+    "textToColumns.previewTruncated": "Affichage des {{rows}} premières lignes et des {{columns}} premières colonnes.",
+    "textToColumns.overwriteConfirmation": "Cellules de destination occupées : {{count}} (à partir de {{cell}}). Remplacer leur contenu.",
+    "textToColumns.cancel": "Annuler",
+    "textToColumns.apply": "Convertir",
+    "textToColumns.error.editing": "Terminez d’abord la modification de la cellule active.",
+    "textToColumns.error.invalidSelection": "Sélectionnez une seule colonne continue de cellules sources.",
+    "textToColumns.error.multipleColumns": "La conversion du texte en colonnes nécessite une sélection dans une seule colonne.",
+    "textToColumns.error.sourceTooLarge": "Sélectionnez au maximum 10 000 lignes sources.",
+    "textToColumns.error.emptySource": "Les cellules sources sélectionnées sont vides.",
+    "textToColumns.error.invalidDelimiter": "Saisissez exactement un caractère de délimitation.",
+    "textToColumns.error.delimiterMatchesQuote": "Le délimiteur et l’identificateur de texte doivent être différents.",
+    "textToColumns.error.unterminatedQuote": "Le champ entre guillemets de {{cell}} n’est pas fermé.",
+    "textToColumns.error.invalidDestination": "Choisissez une feuille et saisissez une cellule de départ valide, par exemple A1.",
+    "textToColumns.error.destinationTooLarge": "Le résultat est trop volumineux pour la feuille de calcul.",
+    "textToColumns.error.mergedCells": "La conversion ne peut pas utiliser des cellules sources ou de destination fusionnées.",
+    "textToColumns.error.overwriteRequired": "Confirmez le remplacement des données existantes à la destination.",
+    "textToColumns.error.writeRejected": "La destination a refusé les valeurs converties.",
     "toolbar.delimitedText": "Import/export CSV/TSV",
     "toolbar.delimitedTextOptions": "Options CSV/TSV",
     "toolbar.importDelimitedText": "Importer CSV/TSV",

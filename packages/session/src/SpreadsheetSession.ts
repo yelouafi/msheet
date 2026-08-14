@@ -138,6 +138,10 @@ import {
   FormatPainterSessionFacet,
   type SpreadsheetFormatPainterSessionApi,
 } from "./format-painter-session";
+import {
+  TextToColumnsSessionFacet,
+  type SpreadsheetTextToColumnsSessionApi,
+} from "./text-to-columns-session";
 
 export interface SessionState {
   activeSheetId: string;
@@ -200,6 +204,7 @@ interface SessionFacets {
   statusBar: SpreadsheetStatusBarSessionApi;
   structural: SpreadsheetStructuralSessionApi;
   tables: SpreadsheetTableSessionApi;
+  textToColumns: SpreadsheetTextToColumnsSessionApi;
   toolbar: SpreadsheetToolbarSessionApi;
   xlsxWorkbook: SpreadsheetXlsxWorkbookSessionApi;
 }
@@ -244,6 +249,7 @@ export class SpreadsheetSession {
   readonly statusBar: SpreadsheetStatusBarSessionApi;
   readonly structural: SpreadsheetStructuralSessionApi;
   readonly tables: SpreadsheetTableSessionApi;
+  readonly textToColumns: SpreadsheetTextToColumnsSessionApi;
   readonly toolbar: SpreadsheetToolbarSessionApi;
   readonly xlsxWorkbook: SpreadsheetXlsxWorkbookSessionApi;
 
@@ -321,6 +327,7 @@ export class SpreadsheetSession {
     this.statusBar = facets.statusBar;
     this.structural = facets.structural;
     this.tables = facets.tables;
+    this.textToColumns = facets.textToColumns;
     this.toolbar = facets.toolbar;
     this.xlsxWorkbook = facets.xlsxWorkbook;
 
@@ -594,6 +601,31 @@ export class SpreadsheetSession {
       setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
       setState: (partial) => this.set(partial),
     });
+    const textToColumns = new TextToColumnsSessionFacet({
+      buildSelectionState: (anchor, extent, sheetId) =>
+        selection.internal.buildState(anchor, extent, sheetId),
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      engine: this.engine,
+      getDocumentState: () => this.engine.getState(),
+      getState: () => this.state,
+      resetEditingState: (sheetId) => this.resetEditingState(sheetId),
+      setDataValidationFeedback: (warning) => this.set({
+        dataValidationFeedback: warning
+          ? {
+              kind: "warning",
+              message: warning.message,
+              sheetId: warning.sheetId,
+              coord: { ...warning.coord },
+              ...(warning.messageCode ? { messageCode: warning.messageCode } : {}),
+              ...(warning.sourceError ? { sourceError: warning.sourceError } : {}),
+            }
+          : null,
+      }),
+      setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
+      setState: (partial) => this.set(partial),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
+    });
     const structural = new StructuralSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent) => selection.internal.buildState(anchor, extent),
@@ -696,6 +728,7 @@ export class SpreadsheetSession {
       statusBar,
       structural,
       tables,
+      textToColumns,
       toolbar,
       xlsxWorkbook,
     };

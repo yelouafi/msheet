@@ -1919,6 +1919,85 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).queryByRole("dialog", { name: "Data validation" })).toBeNull();
   });
 
+  it("previews and applies Text to Columns with destination and overwrite validation", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const { session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+
+    act(() => {
+      setCellInput(0, 0, 'Tea,"Rabat, Morocco",12');
+      setCellInput(1, 0, "Coffee,Casablanca,8");
+      setCellInput(2, 4, "keep");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    const toolbarCommand = within(container).getByTitle("Text to Columns");
+    expect(toolbarCommand.getAttribute("data-command-id")).toBe("text-to-columns");
+    expect((toolbarCommand as HTMLButtonElement).disabled).toBe(false);
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    const dataMenu = within(container).getByRole("menu", { name: "Data" });
+    const menuCommand = within(dataMenu).getByRole("menuitem", { name: "Text to Columns" });
+    expect(menuCommand.getAttribute("data-command-id")).toBe("text-to-columns");
+    await user.click(menuCommand);
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Text to Columns" });
+    expect(within(dialog).getByTestId("text-to-columns-preview").textContent)
+      .toContain("Rabat, Morocco");
+    expect(within(dialog).getByTestId("text-to-columns-output-range").textContent)
+      .toContain("Sheet1!A1:C2");
+
+    const anchor = within(dialog).getByTestId(
+      "text-to-columns-destination-anchor",
+    ) as HTMLInputElement;
+    await user.clear(anchor);
+    await user.type(anchor, "D3");
+    await waitFor(() => {
+      expect(within(dialog).getByTestId("text-to-columns-output-range").textContent)
+        .toContain("Sheet1!D3:F4");
+    });
+
+    const apply = within(dialog).getByTestId("text-to-columns-apply") as HTMLButtonElement;
+    const overwrite = await within(dialog).findByRole("checkbox");
+    expect(apply.disabled).toBe(true);
+    expect(overwrite.closest("label")?.textContent).toContain("Occupied destination cells: 1");
+    await user.click(overwrite);
+    expect(apply.disabled).toBe(false);
+    await user.click(apply);
+
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("dialog", { name: "Text to Columns" })).toBeNull();
+      expect(getCellData(sheetId, 0, 0)?.input).toBe('Tea,"Rabat, Morocco",12');
+      expect(getCellData(sheetId, 2, 3)?.input).toBe("Tea");
+      expect(getCellData(sheetId, 2, 4)?.input).toBe("Rabat, Morocco");
+      expect(getCellData(sheetId, 2, 5)?.input).toBe("12");
+      expect(session.getState().selection.ranges[0]).toEqual({
+        start: { row: 2, col: 3 },
+        end: { row: 3, col: 5 },
+      });
+    });
+
+    act(() => undo());
+    expect(getCellData(sheetId, 2, 3)).toBeUndefined();
+    expect(getCellData(sheetId, 2, 4)?.input).toBe("keep");
+    act(() => redo());
+    expect(getCellData(sheetId, 2, 4)?.input).toBe("Rabat, Morocco");
+
+    act(() => setSelection({ row: 0, col: 0 }, { row: 1, col: 0 }));
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "text to columns");
+    const finderCommand = within(finder).getByRole("option", { name: /^Text to Columns/ });
+    expect(finderCommand.getAttribute("data-command-id")).toBe("text-to-columns");
+    await user.click(finderCommand);
+    expect(within(document.body).getByRole("dialog", { name: "Text to Columns" })).toBeTruthy();
+    await user.click(within(document.body).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => {
+      expect(within(document.body).getByTestId("grid-root")).toBe(document.activeElement);
+    });
+  });
+
   it("configures a checkbox validation rule and toggles it with click, Space, and undo", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

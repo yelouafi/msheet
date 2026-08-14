@@ -23,6 +23,7 @@ import type {
   SpreadsheetFillSelectionCommand,
   SpreadsheetCellShiftReadModel,
   SpreadsheetStructuralCommand,
+  SpreadsheetTextToColumnsReadModel,
   SpreadsheetToolbarCommand,
 } from "./spreadsheet-ui-session";
 import type {
@@ -97,6 +98,7 @@ interface UseSpreadsheetCommandRegistryOptions {
   onOpenFillSeries: () => void;
   onOpenInsertCells: () => void;
   onOpenPasteSpecial: () => void;
+  onOpenTextToColumns: () => void;
   onOpenCommandFinder: () => void;
   onPrint: () => void;
   onOpenSettings: () => void;
@@ -181,6 +183,10 @@ function getPasteSpecialDialogEnabled(): boolean {
     .session.clipboard.getPasteSpecialDialogReadModel().enabled;
 }
 
+function getTextToColumnsReadModel(): SpreadsheetTextToColumnsReadModel {
+  return getSpreadsheetSessionRuntimeBinding().session.textToColumns.getReadModel();
+}
+
 export function restoreWorksheetViewFocus(returnFocusToGrid: () => void): void {
   const { interaction, session } = getSpreadsheetSessionRuntimeBinding();
   const state = session.getState();
@@ -235,6 +241,7 @@ export function useSpreadsheetCommandRegistry({
   onOpenFillSeries,
   onOpenInsertCells,
   onOpenPasteSpecial,
+  onOpenTextToColumns,
   onOpenCommandFinder,
   onPrint,
   onOpenSettings,
@@ -292,6 +299,10 @@ export function useSpreadsheetCommandRegistry({
   const pasteSpecialDialogEnabled = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getPasteSpecialDialogEnabled,
+  );
+  const textToColumns = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getTextToColumnsReadModel,
   );
   const historyClipboard = toolbar.historyClipboard;
   const formatting = toolbar.formatting;
@@ -1173,10 +1184,20 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "data",
         categoryLabel: categoryLabels.data,
+        enabled: textToColumns.enabled,
+        id: "text-to-columns",
+        keywords: "split delimiter quote columns cleanup destination",
+        label: t("textToColumns.title"),
+        menuGroup: 1,
+        run: onOpenTextToColumns,
+      },
+      {
+        category: "data",
+        categoryLabel: categoryLabels.data,
         enabled: !toolbarActions.viewModel.isEditing,
         id: "data-validation",
         label: t("dataValidation.title"),
-        menuGroup: 1,
+        menuGroup: 2,
         run: onOpenDataValidation,
       },
       {
@@ -1226,6 +1247,7 @@ export function useSpreadsheetCommandRegistry({
     onOpenFillSeries,
     onOpenInsertCells,
     onOpenPasteSpecial,
+    onOpenTextToColumns,
     onOpenCommandFinder,
     onPrint,
     onOpenSettings,
@@ -1245,6 +1267,7 @@ export function useSpreadsheetCommandRegistry({
     t,
     toolbar,
     toolbarActions,
+    textToColumns,
     worksheetViewMode,
     zoom,
   ]);

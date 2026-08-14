@@ -165,6 +165,25 @@ export type {
   SpreadsheetDelimitedTextImportResult,
   SpreadsheetDelimitedTextSessionApi,
 } from "./delimited-text-session";
+export {
+  parseTextToColumnsRow,
+  SpreadsheetTextToColumnsParseError,
+} from "./text-to-columns-session";
+export type {
+  SpreadsheetTextToColumnsCommand,
+  SpreadsheetTextToColumnsDestinationInput,
+  SpreadsheetTextToColumnsDestinationSheetReadModel,
+  SpreadsheetTextToColumnsDialogInput,
+  SpreadsheetTextToColumnsDialogReadModel,
+  SpreadsheetTextToColumnsErrorCode,
+  SpreadsheetTextToColumnsParseErrorCode,
+  SpreadsheetTextToColumnsParseOptions,
+  SpreadsheetTextToColumnsPreviewReadModel,
+  SpreadsheetTextToColumnsQuote,
+  SpreadsheetTextToColumnsReadModel,
+  SpreadsheetTextToColumnsResult,
+  SpreadsheetTextToColumnsSessionApi,
+} from "./text-to-columns-session";
 export type {
   FormulaReferenceEditInput,
   FormulaReferenceEditOutput,
