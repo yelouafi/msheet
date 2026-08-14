@@ -2,11 +2,13 @@ import type {
   GridContextMenuCommand,
   SpreadsheetPrintCommand,
   SpreadsheetFormulaSuggestionCommand,
+  SpreadsheetFillCommand,
   SpreadsheetToolbarCommand,
 } from "./spreadsheet-ui-session";
 
 export type SpreadsheetSemanticCommand =
   | GridContextMenuCommand
+  | SpreadsheetFillCommand
   | SpreadsheetFormulaSuggestionCommand
   | SpreadsheetPrintCommand
   | SpreadsheetToolbarCommand;
@@ -53,6 +55,10 @@ export function getSpreadsheetSemanticCommandId(
       return `wrap-${command.wrapStyle}`;
     case "startFormulaSuggestion":
       return `formula-suggestion-${command.function}`;
+    case "fillSelection":
+      return `fill-${command.direction}`;
+    case "fillSeries":
+      return "fill-series";
     case "toggleTextStyle":
       return `format-${command.style}`;
     case "applyBorderPreset":

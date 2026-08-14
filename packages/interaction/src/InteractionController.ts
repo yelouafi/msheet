@@ -1,6 +1,7 @@
 import type { CellCoord } from "@msheet/core/types";
 import type {
   Direction,
+  SpreadsheetFillSelectionCommand,
   SpreadsheetFormulaSuggestionFunction,
   SpreadsheetPivotTableGridFilterMenuTarget,
   SpreadsheetSession,
@@ -196,6 +197,12 @@ export class SpreadsheetInteractionController {
       });
       return true;
     }
+    if ((meta || ctrl) && !shift && key.toLowerCase() === "d") {
+      return this.fillSelection("down");
+    }
+    if ((meta || ctrl) && !shift && key.toLowerCase() === "r") {
+      return this.fillSelection("right");
+    }
     if ((meta || ctrl) && key === "b") {
       this.session.toolbar.toggleFormat("bold");
       return true;
@@ -269,6 +276,11 @@ export class SpreadsheetInteractionController {
       this.set({ keyboardTarget: "editor", pointerMode: "idle" });
     }
     return handled;
+  }
+
+  /** Executes a session-owned source-edge fill from keyboard or app chrome. */
+  fillSelection(direction: SpreadsheetFillSelectionCommand["direction"]): boolean {
+    return this.session.fill.execute({ kind: "fillSelection", direction });
   }
 
   /**

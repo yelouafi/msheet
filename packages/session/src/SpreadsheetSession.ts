@@ -130,6 +130,10 @@ import {
   FormulaSuggestionSessionFacet,
   type SpreadsheetFormulaSuggestionSessionApi,
 } from "./formula-suggestion-session";
+import {
+  FillSessionFacet,
+  type SpreadsheetFillSessionApi,
+} from "./fill-session";
 
 export interface SessionState {
   activeSheetId: string;
@@ -174,6 +178,7 @@ interface SessionFacets {
   delimitedText: SpreadsheetDelimitedTextSessionApi;
   editor: SpreadsheetEditorSessionApi;
   filters: SpreadsheetFilterSessionApi;
+  fill: SpreadsheetFillSessionApi;
   find: SpreadsheetFindSessionApi;
   formulaSuggestions: SpreadsheetFormulaSuggestionSessionApi;
   goTo: SpreadsheetGoToSessionApi;
@@ -215,6 +220,7 @@ export class SpreadsheetSession {
   readonly delimitedText: SpreadsheetDelimitedTextSessionApi;
   readonly editor: SpreadsheetEditorSessionApi;
   readonly filters: SpreadsheetFilterSessionApi;
+  readonly fill: SpreadsheetFillSessionApi;
   readonly find: SpreadsheetFindSessionApi;
   readonly formulaSuggestions: SpreadsheetFormulaSuggestionSessionApi;
   readonly goTo: SpreadsheetGoToSessionApi;
@@ -289,6 +295,7 @@ export class SpreadsheetSession {
     this.delimitedText = facets.delimitedText;
     this.editor = facets.editor;
     this.filters = facets.filters;
+    this.fill = facets.fill;
     this.find = facets.find;
     this.formulaSuggestions = facets.formulaSuggestions;
     this.goTo = facets.goTo;
@@ -329,8 +336,6 @@ export class SpreadsheetSession {
     const dataValidation = new DataValidationSessionFacet({
       engine: this.engine,
       getState: () => this.state,
-      withDocumentHistoryResult: (action, shouldRecord) =>
-        this.withDocumentHistoryResult(action, shouldRecord),
       setDataValidationFeedback: (warning) => this.set({
         dataValidationFeedback: warning
           ? {
@@ -343,6 +348,8 @@ export class SpreadsheetSession {
             }
           : null,
       }),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
     });
     let selection: SelectionSessionFacet;
     let tables: TableSessionFacet;
@@ -399,6 +406,25 @@ export class SpreadsheetSession {
       engine: this.engine,
       getState: () => this.state,
       startEditing: (initialValue) => editor.startEditing(initialValue),
+    });
+    const fill = new FillSessionFacet({
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      engine: this.engine,
+      getState: () => this.state,
+      setDataValidationFeedback: (warning) => this.set({
+        dataValidationFeedback: warning
+          ? {
+              kind: "warning",
+              message: warning.message,
+              sheetId: warning.sheetId,
+              coord: { ...warning.coord },
+              ...(warning.messageCode ? { messageCode: warning.messageCode } : {}),
+              ...(warning.sourceError ? { sourceError: warning.sourceError } : {}),
+            }
+          : null,
+      }),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
     });
     const filters = new FilterSessionFacet({
       engine: this.engine,
@@ -616,6 +642,7 @@ export class SpreadsheetSession {
       clipboard,
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       filters,
+      fill,
       getState: () => this.state,
       pivotTables,
       structural,
@@ -629,6 +656,7 @@ export class SpreadsheetSession {
       delimitedText,
       editor,
       filters,
+      fill,
       find,
       formulaSuggestions,
       goTo,

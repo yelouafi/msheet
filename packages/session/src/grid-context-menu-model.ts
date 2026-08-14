@@ -4,6 +4,10 @@ import type {
   SelectionState,
 } from "@msheet/core/types";
 import type {
+  SpreadsheetFillDirectionReadModel,
+  SpreadsheetFillSelectionCommand,
+} from "./fill-session";
+import type {
   SpreadsheetClipboard,
   SpreadsheetClipboardInsertShift,
   SpreadsheetPasteSpecialMode,
@@ -12,6 +16,7 @@ import type {
 export type GridContextMenuKind = "cell" | "row" | "column";
 
 export type GridContextMenuCommand =
+  | SpreadsheetFillSelectionCommand
   | { kind: "clearAll" }
   | { kind: "clearContent" }
   | { kind: "clearFilter" }
@@ -118,6 +123,10 @@ export type GridContextMenuCommandItemKind =
   | "deleteTableColumns"
   | "deleteTableRows"
   | "filterByCellValue"
+  | "fillDown"
+  | "fillUp"
+  | "fillLeft"
+  | "fillRight"
   | "hideColumns"
   | "hideRows"
   | "groupColumns"
@@ -183,6 +192,7 @@ export type GridContextMenuSectionKind =
   | "clipboard"
   | "clear"
   | "filter"
+  | "fill"
   | "pivot"
   | "rowVisibility"
   | "columnVisibility"
@@ -225,6 +235,7 @@ export interface GridContextMenuModelInput {
   clipboardMode: "copy" | "cut" | null;
   cols: number;
   dispatchCommand?: (command: GridContextMenuCommand) => boolean;
+  fillDirections?: readonly SpreadsheetFillDirectionReadModel[];
   hiddenColumns: Record<number, boolean>;
   hiddenRows: Record<number, boolean>;
   manuallyHiddenColumns?: Record<number, boolean>;
@@ -473,6 +484,7 @@ interface GridContextMenuSectionsInput {
   canUngroupColumns: boolean;
   canUngroupRows: boolean;
   commands: GridContextMenuCommandModel;
+  fillDirections: readonly SpreadsheetFillDirectionReadModel[];
   kind: GridContextMenuKind;
   pivotGroupCommand?: Extract<
     GridContextMenuCommand,
@@ -511,6 +523,7 @@ function createGridContextMenuSections({
   canUngroupColumns,
   canUngroupRows,
   commands,
+  fillDirections,
   kind,
   pivotGroupCommand,
   pivotShowDetailsCommand,
@@ -542,6 +555,23 @@ function createGridContextMenuSections({
       ],
     },
   ];
+
+  if (kind === "cell" && fillDirections.length > 0) {
+    sections.push({
+      kind: "fill",
+      items: fillDirections.map((option) => createCommandItem(
+        option.direction === "down"
+          ? "fillDown"
+          : option.direction === "up"
+            ? "fillUp"
+            : option.direction === "left"
+              ? "fillLeft"
+              : "fillRight",
+        option.command,
+        option.enabled,
+      )),
+    });
+  }
 
   if (
     pivotShowDetailsCommand
@@ -705,6 +735,7 @@ export function createGridContextMenuModel({
   clipboardMode,
   cols,
   dispatchCommand = () => false,
+  fillDirections = [],
   hiddenColumns,
   hiddenRows,
   manuallyHiddenColumns = hiddenColumns,
@@ -787,6 +818,7 @@ export function createGridContextMenuModel({
       canUngroupColumns,
       canUngroupRows,
       commands,
+      fillDirections,
       kind,
       pivotGroupCommand,
       pivotShowDetailsCommand,

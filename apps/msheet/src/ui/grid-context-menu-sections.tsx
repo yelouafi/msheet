@@ -210,6 +210,43 @@ export function GridContextMenuFilterSection({
   );
 }
 
+export function GridContextMenuFillSection({
+  onClose,
+  section,
+  dispatchCommand,
+}: {
+  onClose: () => void;
+  section: GridContextMenuSection;
+  dispatchCommand: GridContextMenuCommandDispatcher;
+}) {
+  const { t } = useUiStrings();
+  const items = [
+    ["fillDown", "fill.down"],
+    ["fillUp", "fill.up"],
+    ["fillLeft", "fill.left"],
+    ["fillRight", "fill.right"],
+  ] as const;
+  return (
+    <>
+      {items.map(([kind, label]) => {
+        const item = getCommandItem(section, kind);
+        return item ? (
+          <GridContextMenuCommandButton
+            key={kind}
+            icon={<RangeSelectIcon />}
+            item={item}
+            testId={`grid-context-menu-${kind.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`}
+            onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          >
+            {t(label)}
+          </GridContextMenuCommandButton>
+        ) : null;
+      })}
+    </>
+  );
+}
+
 export function GridContextMenuPivotSection({
   onClose,
   section,

@@ -288,6 +288,11 @@ import {
   type SpreadsheetSpecialCellKind,
 } from "./regions";
 import {
+  createWorkbookFillPlan,
+  createWorkbookFillValidationPlan,
+  type WorkbookFillOptions,
+} from "./fill";
+import {
   cloneWorksheetPrintSettings,
   DEFAULT_WORKSHEET_PRINT_SETTINGS,
   normalizeWorksheetPrintSettings,
@@ -651,6 +656,11 @@ export type CellWriteResult =
       ok: false;
       error: PivotProtectedCellError | DataValidationError;
     };
+
+export type WorkbookFillResult = CellWriteResult & {
+  changed: boolean;
+  changedCount: number;
+};
 
 export interface PreparedCellInputBatchTask {
   /** Builds at most `maxCells` detached cells and reports whether staging is complete. */
@@ -2655,6 +2665,87 @@ export class SpreadsheetEngine {
       case "delete":
         return { input: "", value: null };
     }
+  }
+
+  /**
+   * Fills a selected range from its direction-specific source edge. Copy fills
+   * translate relative formula references for every destination; series fills
+   * derive typed values from each source-edge lane. The batch is recalculated,
+   * table-synchronized, validated, notified, and persisted as one workbook
+   * mutation.
+   */
+  fillRange(
+    sheetId: string,
+    range: SelectionRange,
+    options: WorkbookFillOptions,
+  ): WorkbookFillResult {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return { ok: true, changed: false, changedCount: 0 };
+    const fillPlan = createWorkbookFillPlan({
+      dateOrderPreference: this.dateOrderPreference,
+      locale: this.locale,
+      numericBackend: this.numericBackend,
+      options,
+      range,
+      sheet,
+      sheetId,
+    });
+    const { writes } = fillPlan;
+    const validationPlan = createWorkbookFillValidationPlan(
+      sheet,
+      range,
+      options.direction,
+      fillPlan.targetCoords,
+    );
+    const previousValidationRules = sheet.dataValidationRules;
+    let nextValidationRules = (previousValidationRules ?? []).flatMap((rule) => {
+      const remaining = subtractDataValidationRuleRanges(rule, validationPlan.targetRanges);
+      return remaining ? [remaining] : [];
+    });
+    for (const rule of validationPlan.rules) {
+      const normalized = normalizeDataValidationRule(
+        { ...rule, id: "" },
+        this.nextDataValidationId(),
+      );
+      if (!normalized) continue;
+      nextValidationRules = [
+        ...nextValidationRules.flatMap((candidate) => {
+          const remaining = subtractDataValidationRuleRanges(candidate, normalized.ranges);
+          return remaining ? [remaining] : [];
+        }),
+        normalized,
+      ];
+    }
+    const validationSemantics = (rules: readonly DataValidationRule[]) => rules.map((rule) => {
+      const { id: _id, ...semantics } = rule;
+      return semantics;
+    });
+    const validationChanged = JSON.stringify(validationSemantics(nextValidationRules))
+      !== JSON.stringify(validationSemantics(previousValidationRules ?? []));
+    if (writes.length === 0 && !validationChanged) {
+      return { ok: true, changed: false, changedCount: 0 };
+    }
+
+    if (validationChanged) {
+      sheet.dataValidationRules = nextValidationRules.length > 0
+        ? nextValidationRules
+        : undefined;
+    }
+
+    const result = writes.length > 0
+      ? this.writeCells(writes)
+      : (() => {
+          this.updateDocument(() => {}, { recalc: false, reapplyFilters: false });
+          return { ok: true } as const;
+        })();
+    if (!result.ok && validationChanged) {
+      sheet.dataValidationRules = previousValidationRules;
+    }
+    return {
+      ...result,
+      changed: result.ok,
+      changedCount: result.ok ? writes.length + (validationChanged ? 1 : 0) : 0,
+    };
   }
 
   /**

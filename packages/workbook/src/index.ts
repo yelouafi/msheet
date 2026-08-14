@@ -80,6 +80,7 @@ export type {
   PivotSlicerMutationTask,
   CellWrite,
   CellWriteResult,
+  WorkbookFillResult,
   ColumnWidthWrite,
   DataValidationError,
   DataValidationListRuleInput,
@@ -92,6 +93,11 @@ export type {
   PreparedCellInputBatchTask,
   WriteCellsOptions,
 } from "./SpreadsheetEngine";
+export type {
+  WorkbookFillDirection,
+  WorkbookFillOptions,
+  WorkbookFillSeriesType,
+} from "./fill";
 export type {
   SpreadsheetGoToErrorCode,
   SpreadsheetGoToNamedRangeTarget,

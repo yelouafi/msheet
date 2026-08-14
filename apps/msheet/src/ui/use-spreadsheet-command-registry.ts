@@ -19,6 +19,8 @@ import type {
   SpreadsheetPrintRepeatTitlesReadModel,
   SpreadsheetFormulaSuggestionCommand,
   SpreadsheetFormulaSuggestionsReadModel,
+  SpreadsheetFillReadModel,
+  SpreadsheetFillSelectionCommand,
   SpreadsheetToolbarCommand,
 } from "./spreadsheet-ui-session";
 import type {
@@ -89,6 +91,7 @@ interface UseSpreadsheetCommandRegistryOptions {
   onGoTo: () => void;
   onInsertChart: () => void;
   onInsertPivotTable: () => void;
+  onOpenFillSeries: () => void;
   onOpenCommandFinder: () => void;
   onPrint: () => void;
   onOpenSettings: () => void;
@@ -150,6 +153,10 @@ function getSpreadsheetFormulaSuggestionsReadModel(): SpreadsheetFormulaSuggesti
   return getSpreadsheetSessionRuntimeBinding().session.formulaSuggestions.getReadModel();
 }
 
+function getSpreadsheetFillReadModel(): SpreadsheetFillReadModel {
+  return getSpreadsheetSessionRuntimeBinding().session.fill.getReadModel();
+}
+
 export function restoreWorksheetViewFocus(returnFocusToGrid: () => void): void {
   const { interaction, session } = getSpreadsheetSessionRuntimeBinding();
   const state = session.getState();
@@ -200,6 +207,7 @@ export function useSpreadsheetCommandRegistry({
   onGoTo,
   onInsertChart,
   onInsertPivotTable,
+  onOpenFillSeries,
   onOpenCommandFinder,
   onPrint,
   onOpenSettings,
@@ -237,6 +245,10 @@ export function useSpreadsheetCommandRegistry({
   const formulaSuggestions = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getSpreadsheetFormulaSuggestionsReadModel,
+  );
+  const fill = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getSpreadsheetFillReadModel,
   );
   const historyClipboard = toolbar.historyClipboard;
   const formatting = toolbar.formatting;
@@ -328,6 +340,17 @@ export function useSpreadsheetCommandRegistry({
         descriptor.function,
       );
     };
+    const runFillCommand = (descriptor: SpreadsheetFillSelectionCommand) => {
+      if (getSpreadsheetSessionRuntimeBinding().session.fill.execute(descriptor)) {
+        returnFocusToGrid();
+      }
+    };
+    const fillLabelKeys = {
+      down: "fill.down",
+      up: "fill.up",
+      left: "fill.left",
+      right: "fill.right",
+    } as const satisfies Record<SpreadsheetFillSelectionCommand["direction"], UiMessageKey>;
     const formulaSuggestionLabelKeys = {
       sum: "formulaSuggestions.autoSum",
       average: "formulaSuggestions.average",
@@ -690,6 +713,32 @@ export function useSpreadsheetCommandRegistry({
         run: onGoTo,
         shortcut: "Ctrl+G",
       },
+      ...fill.directions.map((option) => ({
+        category: "edit" as const,
+        categoryLabel: categoryLabels.edit,
+        descriptor: option.command,
+        enabled: option.enabled,
+        id: getSpreadsheetSemanticCommandId(option.command),
+        keywords: `copy source edge autofill ${option.direction}`,
+        label: t(fillLabelKeys[option.direction]),
+        menuGroup: 3,
+        run: () => runFillCommand(option.command),
+        shortcut: option.direction === "down"
+          ? "Ctrl+D"
+          : option.direction === "right"
+            ? "Ctrl+R"
+            : undefined,
+      })),
+      {
+        category: "edit",
+        categoryLabel: categoryLabels.edit,
+        enabled: fill.fillSeriesEnabled,
+        id: "fill-series",
+        keywords: "series numbers dates weekdays months text pattern step stop",
+        label: t("fill.series"),
+        menuGroup: 3,
+        run: onOpenFillSeries,
+      },
       {
         category: "view",
         categoryLabel: categoryLabels.view,
@@ -1039,6 +1088,7 @@ export function useSpreadsheetCommandRegistry({
     conditionalFormatPanelOpen,
     delimitedText,
     formatting,
+    fill,
     formulaSuggestions,
     gridContextMenu,
     headerFooter,
@@ -1050,6 +1100,7 @@ export function useSpreadsheetCommandRegistry({
     onGoTo,
     onInsertChart,
     onInsertPivotTable,
+    onOpenFillSeries,
     onOpenCommandFinder,
     onPrint,
     onOpenSettings,

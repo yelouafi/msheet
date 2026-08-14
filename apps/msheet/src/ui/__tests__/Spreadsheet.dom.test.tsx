@@ -1590,6 +1590,76 @@ describe("Spreadsheet DOM interactions", () => {
     expect(getCellData(sheetId, 2, 0)?.input).toBe("=MAX(A1:A2)");
   });
 
+  it("shares fill commands across shortcuts, menus, command finder, dialog, and context menu", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const grid = getGrid(container);
+    const sheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
+
+    act(() => {
+      setCellInput(0, 0, "5");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+    });
+    fireEvent.keyDown(grid, { key: "d", ctrlKey: true });
+    await waitFor(() => expect(unwrapCellValue(getCellData(sheetId, 2, 0)?.value ?? null)).toBe(5));
+
+    act(() => {
+      setCellInput(0, 1, "7");
+      setSelection({ row: 0, col: 1 }, { row: 0, col: 3 });
+    });
+    fireEvent.keyDown(grid, { key: "r", ctrlKey: true });
+    await waitFor(() => expect(unwrapCellValue(getCellData(sheetId, 0, 3)?.value ?? null)).toBe(7));
+
+    await user.click(within(container).getByRole("menuitem", { name: "Edit" }));
+    let editMenu = within(container).getByRole("menu", { name: "Edit" });
+    const fillDown = within(editMenu).getByRole("menuitem", { name: /Fill down/ });
+    expect(fillDown.getAttribute("data-command-id")).toBe("fill-down");
+    expect(fillDown.textContent).toContain("Ctrl+D");
+    expect(within(editMenu).getByRole("menuitem", { name: /Fill right/ }).textContent)
+      .toContain("Ctrl+R");
+    await user.keyboard("{Escape}");
+
+    act(() => {
+      setCellInput(0, 1, "1");
+      setCellInput(0, 2, "");
+      setCellInput(0, 3, "");
+      setSelection({ row: 0, col: 1 }, { row: 0, col: 3 });
+    });
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "fill series");
+    const fillSeriesOption = within(finder).getByRole("option", { name: /Fill series/ });
+    expect(fillSeriesOption.getAttribute("data-command-id")).toBe("fill-series");
+    await user.click(fillSeriesOption);
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Fill series" });
+    expect(within(dialog).getByTestId("fill-series-selection").textContent).toBe("B1:D1");
+    expect((within(dialog).getByTestId("fill-series-direction") as HTMLSelectElement).value)
+      .toBe("right");
+    const stepInput = within(dialog).getByTestId("fill-series-step");
+    const stopInput = within(dialog).getByTestId("fill-series-stop");
+    await user.clear(stepInput);
+    await user.type(stepInput, "2");
+    await user.type(stopInput, "4");
+    await user.click(within(dialog).getByRole("button", { name: "Fill" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "Fill series" })).toBeNull());
+    expect(unwrapCellValue(getCellData(sheetId, 0, 2)?.value ?? null)).toBe(3);
+    expect(getCellData(sheetId, 0, 3)).toBeUndefined();
+
+    act(() => {
+      setCellInput(4, 0, "Context");
+      setSelection({ row: 4, col: 0 }, { row: 6, col: 0 });
+    });
+    rightClickCell(container, 5, 0);
+    const contextMenu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    const contextFillDown = within(contextMenu).getByRole("menuitem", { name: "Fill down" });
+    expect(contextFillDown.getAttribute("data-command-id")).toBe("fill-down");
+    await user.click(contextFillDown);
+    await waitFor(() => {
+      expect(unwrapCellValue(getCellData(sheetId, 6, 0)?.value ?? null)).toBe("Context");
+    });
+  });
+
   it("opens and applies a literal-list data validation rule from the Data menu", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

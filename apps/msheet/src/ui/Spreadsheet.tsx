@@ -36,6 +36,7 @@ import { useWorksheetHeadingsVisibility } from "./use-worksheet-headings-visibil
 import { useShowFormulas } from "./use-show-formulas";
 import { useWorksheetViewMode } from "./use-worksheet-view-mode";
 import { useSplitPanePreferences } from "./use-split-pane-preferences";
+import { FillSeriesDialog } from "./FillSeriesDialog";
 
 type FindDialogMode = "find" | "replace";
 
@@ -55,6 +56,7 @@ export function Spreadsheet() {
   const [createTableDialogOpen, setCreateTableDialogOpen] = useState(false);
   const [dataValidationDialogOpen, setDataValidationDialogOpen] = useState(false);
   const [findDialogOpen, setFindDialogOpen] = useState(false);
+  const [fillSeriesDialogOpen, setFillSeriesDialogOpen] = useState(false);
   const [findDialogMode, setFindDialogMode] = useState<FindDialogMode>("find");
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
   const [commandFinderOpen, setCommandFinderOpen] = useState(false);
@@ -92,6 +94,7 @@ export function Spreadsheet() {
     setFindDialogMode("find");
     setFindDialogOpen(true);
   }, []);
+  const openFillSeries = useCallback(() => setFillSeriesDialogOpen(true), []);
   const openReplace = useCallback(() => {
     setFindDialogMode("replace");
     setFindDialogOpen(true);
@@ -120,6 +123,7 @@ export function Spreadsheet() {
     onGoTo: openGoTo,
     onInsertChart: sheetObjectActions.insertChart,
     onInsertPivotTable: openPivotTable,
+    onOpenFillSeries: openFillSeries,
     onOpenCommandFinder: openCommandFinder,
     onPrint: openPrintPreview,
     onOpenSettings: openSettings,
@@ -148,6 +152,7 @@ export function Spreadsheet() {
         && !printPreviewOpen
         && !settingsOpen
         && !dataValidationDialogOpen
+        && !fillSeriesDialogOpen
       ) {
         event.preventDefault();
         command.run();
@@ -159,6 +164,7 @@ export function Spreadsheet() {
         || createTableDialogOpen
         || createPivotTableDialogOpen
         || findDialogOpen
+        || fillSeriesDialogOpen
         || goToDialogOpen
         || printPreviewOpen
         || settingsOpen
@@ -182,6 +188,7 @@ export function Spreadsheet() {
     createTableDialogOpen,
     dataValidationDialogOpen,
     findDialogOpen,
+    fillSeriesDialogOpen,
     goToDialogOpen,
     printPreviewOpen,
     settingsOpen,
@@ -262,6 +269,9 @@ export function Spreadsheet() {
       ) : null}
       {findDialogOpen ? (
         <FindDialog initialMode={findDialogMode} onClose={() => setFindDialogOpen(false)} />
+      ) : null}
+      {fillSeriesDialogOpen ? (
+        <FillSeriesDialog onClose={() => setFillSeriesDialogOpen(false)} />
       ) : null}
       {createTableDialogOpen ? (
         <CreateTableDialog onClose={() => setCreateTableDialogOpen(false)} />

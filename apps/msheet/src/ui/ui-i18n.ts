@@ -699,6 +699,27 @@ export type UiMessageKey =
   | "formulaSuggestions.min"
   | "formulaSuggestions.max"
   | "formulaSuggestions.options"
+  | "fill.down"
+  | "fill.up"
+  | "fill.left"
+  | "fill.right"
+  | "fill.series"
+  | "fill.seriesDialogLabel"
+  | "fill.seriesDescription"
+  | "fill.selection"
+  | "fill.direction"
+  | "fill.seriesType"
+  | "fill.seriesType.number"
+  | "fill.seriesType.date"
+  | "fill.seriesType.weekday"
+  | "fill.seriesType.month"
+  | "fill.seriesType.textNumber"
+  | "fill.step"
+  | "fill.stopValue"
+  | "fill.stopValueOptional"
+  | "fill.invalidStep"
+  | "fill.cancel"
+  | "fill.apply"
   | "toolbar.moreTools"
   | "toolbar.main"
   | "toolbar.group.historyClipboard"
@@ -2093,6 +2114,27 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "formulaSuggestions.min": "Min",
     "formulaSuggestions.max": "Max",
     "formulaSuggestions.options": "AutoSum options",
+    "fill.down": "Fill down",
+    "fill.up": "Fill up",
+    "fill.left": "Fill left",
+    "fill.right": "Fill right",
+    "fill.series": "Fill series…",
+    "fill.seriesDialogLabel": "Fill series",
+    "fill.seriesDescription": "Create a sequence across the selected cells.",
+    "fill.selection": "Selection",
+    "fill.direction": "Direction",
+    "fill.seriesType": "Series type",
+    "fill.seriesType.number": "Number",
+    "fill.seriesType.date": "Date",
+    "fill.seriesType.weekday": "Weekday",
+    "fill.seriesType.month": "Month",
+    "fill.seriesType.textNumber": "Text and number",
+    "fill.step": "Step value",
+    "fill.stopValue": "Stop value",
+    "fill.stopValueOptional": "Optional",
+    "fill.invalidStep": "Enter a non-zero step value. Date steps must be whole numbers.",
+    "fill.cancel": "Cancel",
+    "fill.apply": "Fill",
     "toolbar.moreTools": "More tools",
     "toolbar.main": "Spreadsheet toolbar",
     "toolbar.group.historyClipboard": "History and clipboard",
@@ -3484,6 +3526,27 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "formulaSuggestions.min": "Min",
     "formulaSuggestions.max": "Max",
     "formulaSuggestions.options": "Options de somme automatique",
+    "fill.down": "Recopier vers le bas",
+    "fill.up": "Recopier vers le haut",
+    "fill.left": "Recopier vers la gauche",
+    "fill.right": "Recopier vers la droite",
+    "fill.series": "Série…",
+    "fill.seriesDialogLabel": "Série de remplissage",
+    "fill.seriesDescription": "Créez une séquence dans les cellules sélectionnées.",
+    "fill.selection": "Sélection",
+    "fill.direction": "Direction",
+    "fill.seriesType": "Type de série",
+    "fill.seriesType.number": "Nombre",
+    "fill.seriesType.date": "Date",
+    "fill.seriesType.weekday": "Jour ouvré",
+    "fill.seriesType.month": "Mois",
+    "fill.seriesType.textNumber": "Texte et nombre",
+    "fill.step": "Valeur du pas",
+    "fill.stopValue": "Valeur limite",
+    "fill.stopValueOptional": "Facultatif",
+    "fill.invalidStep": "Saisissez un pas différent de zéro. Les pas de date doivent être des nombres entiers.",
+    "fill.cancel": "Annuler",
+    "fill.apply": "Remplir",
     "toolbar.moreTools": "Plus d’outils",
     "toolbar.main": "Barre d’outils de la feuille de calcul",
     "toolbar.group.historyClipboard": "Historique et presse-papiers",

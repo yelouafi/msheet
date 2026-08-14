@@ -14,6 +14,7 @@ import type { SessionKernel } from "./session-kernel";
 import type { SpreadsheetStructuralSessionApi } from "./structural-session";
 import type { SpreadsheetTableSessionApi } from "./table-session";
 import type { SpreadsheetToolbarSessionApi } from "./toolbar-session";
+import type { SpreadsheetFillSessionApi } from "./fill-session";
 
 export interface GridContextMenuSessionState {
   activeSheetId: string;
@@ -29,6 +30,7 @@ export interface GridContextMenuSessionContext
   > {
   clipboard: SpreadsheetClipboardSessionApi;
   filters: SpreadsheetFilterSessionApi;
+  fill: SpreadsheetFillSessionApi;
   pivotTables: SpreadsheetPivotTableSessionApi;
   structural: SpreadsheetStructuralSessionApi;
   tables: SpreadsheetTableSessionApi;
@@ -99,6 +101,7 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
       clipboardMode: state.clipboardMode,
       cols: document.config.cols,
       dispatchCommand: (command) => this.execute(command),
+      fillDirections: this.context.fill.getReadModel().directions,
       hiddenColumns: this.context.engine.getEffectiveHiddenColumns(state.activeSheetId),
       hiddenRows: this.context.engine.getEffectiveHiddenRows(state.activeSheetId),
       manuallyHiddenColumns: activeSheet?.hiddenColumns ?? {},
@@ -195,6 +198,8 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
         return this.executeClipboardDismissingCommand(() =>
           this.context.filters.filterBySelectedCellValue()
         );
+      case "fillSelection":
+        return this.context.fill.execute(command);
       case "insertClipboardCells":
         return this.context.clipboard.insertCells(command.shift);
       case "insertTableColumnsLeft":
@@ -265,6 +270,7 @@ function isGridContextMenuCommand(command: unknown): command is GridContextMenuC
     || command.kind === "deleteTableColumns"
     || command.kind === "deleteTableRows"
     || command.kind === "filterByCellValue"
+    || command.kind === "fillSelection"
     || command.kind === "hideColumns"
     || command.kind === "hideRows"
     || command.kind === "groupColumns"

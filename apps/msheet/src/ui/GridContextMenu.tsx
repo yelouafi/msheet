@@ -13,6 +13,7 @@ import {
   GridContextMenuColumnOutlineSection,
   GridContextMenuColumnVisibilitySection,
   GridContextMenuFilterSection,
+  GridContextMenuFillSection,
   GridContextMenuPivotSection,
   GridContextMenuRowStructuralSection,
   GridContextMenuRowOutlineSection,
@@ -88,6 +89,14 @@ export function GridContextMenu({
       case "filter":
         return (
           <GridContextMenuFilterSection
+            section={section}
+            onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          />
+        );
+      case "fill":
+        return (
+          <GridContextMenuFillSection
             section={section}
             onClose={onClose}
             dispatchCommand={dispatchCommand}

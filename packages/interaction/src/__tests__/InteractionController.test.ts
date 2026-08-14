@@ -114,6 +114,20 @@ describe("SpreadsheetInteractionController keyboard routing", () => {
     expect(controller.getState().keyboardTarget).toBe("grid");
   });
 
+  it("routes Ctrl+D and Ctrl+R to source-edge fill commands", () => {
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 0, 0, "Down");
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 0 });
+    expect(controller.handleGridKey({ key: "d", ctrl: true })).toBe(true);
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Down");
+
+    engine.setCellInput(sheetId, 4, 0, "Right");
+    session.selection.setRange({ row: 4, col: 0 }, { row: 4, col: 2 });
+    expect(controller.handleGridKey({ key: "r", ctrl: true })).toBe(true);
+    expect(engine.getCellData(sheetId, 4, 2)?.input).toBe("Right");
+    expect(session.getState().undoStack).toHaveLength(2);
+  });
+
   it("preserves clipboard overlays for navigation keys and dismisses them for edits", () => {
     session.clipboard.copy();
     expect(session.getState().clipboardOverlayVisible).toBe(true);

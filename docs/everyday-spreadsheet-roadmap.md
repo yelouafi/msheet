@@ -935,8 +935,10 @@ Status: In Progress
   suggestions with safe adjacent row/column inference. Suggested formulas open
   as localized editor previews and share keyboard, toolbar, menu, and command
   finder descriptors without writing the workbook before commit.
-- [ ] Fill Down, Fill Up, Fill Left, Fill Right, and Fill Series remain a
-  separate follow-up slice.
+- [x] Slice 5B adds workbook-owned Fill Down, Fill Up, Fill Left, Fill Right,
+  and typed Fill Series commands with session-owned availability and dialog
+  read models, semantic history, shortcuts, menus, command finder, context
+  menus, persistence, and real-browser coverage.
 
 Fill the remaining high-frequency editing gaps after the document model,
 printing, validation, and organization foundations exist.
@@ -978,6 +980,30 @@ printing, validation, and organization foundations exist.
 
 Fill commands and Fill Series intentionally follow as a separate slice after
 the formula-suggestion command and preview semantics are stable.
+
+### Slice 5B: Fill Commands and Fill Series
+
+- Expose workbook-owned fill mutations for Down, Up, Left, and Right. Use the
+  selection edge opposite the fill direction as the source lane, copy source
+  formatting and validation, and translate mixed relative and absolute formula
+  references independently for every destination cell.
+- Add numeric, date, weekday, month, and text-number series. Apply direction,
+  non-zero step, and optional stop-value controls; skip weekends for weekday
+  series, clamp month-end dates, and preserve padded numeric suffixes.
+- Keep command availability and the Fill Series dialog read model in session.
+  Preserve the current selection, dismiss only transient clipboard overlays,
+  and record the entire fill as one semantic document-history operation so
+  cell data, table metadata, formatting, and validation undo and redo together.
+- Route `Ctrl+D` and `Ctrl+R` through the headless interaction controller.
+  Share semantic descriptors across the Edit menu, command finder, and cell
+  context menu; keep browser focus restoration and dialog drafts app-side.
+- Preserve the existing workbook batch-write path for validation enforcement,
+  formula recalculation, table synchronization, persistence, and PivotTable
+  write protection. Cover workbook planning and persistence, session history
+  and table behavior, interaction shortcuts, DOM entry points, and a persisted
+  Bun.WebView flow.
+- Keep drag-fill handles and post-fill options outside this slice until the
+  command semantics are stable.
 
 ### Cell structure and clipboard
 

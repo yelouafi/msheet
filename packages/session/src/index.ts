@@ -134,6 +134,15 @@ export {
   type SpreadsheetFormulaSuggestionsReadModel,
   type SpreadsheetFormulaSuggestionSessionApi,
 } from "./formula-suggestion-session";
+export type {
+  SpreadsheetFillCommand,
+  SpreadsheetFillDirectionReadModel,
+  SpreadsheetFillReadModel,
+  SpreadsheetFillSelectionCommand,
+  SpreadsheetFillSeriesCommand,
+  SpreadsheetFillSeriesDialogReadModel,
+  SpreadsheetFillSessionApi,
+} from "./fill-session";
 export type { MergeSelectionMode } from "@msheet/core/merges";
 export type {
   SpreadsheetClipboardCommand,
