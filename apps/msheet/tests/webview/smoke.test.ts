@@ -1043,6 +1043,116 @@ test("inserts and deletes cells through dialogs and the context menu with persis
   }
 }, 20_000);
 
+test("disables insert and delete cell entry points inside a generated PivotTable", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1280,
+    height: 760,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    const source = [
+      ["Region", "Units", "Sales"],
+      ["East", "2", "20"],
+      ["West", "3", "30"],
+    ];
+    for (let row = 0; row < source.length; row += 1) {
+      for (let col = 0; col < source[row]!.length; col += 1) {
+        await setCellInputFromStore(view, row, col, source[row]![col]!);
+      }
+    }
+    await setSelection(view, 0, 0, 2, 2);
+    await view.evaluate(`(async () => {
+      const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+      const created = runtime.session.pivotTables.createFromSelection(undefined, {
+        initialFieldPlacement: 'automatic',
+      });
+      if (!created.ok) throw new Error('Expected PivotTable creation to succeed');
+      runtime.session.sheets.setActiveSheet(created.pivotTable.sheetId);
+      const region = runtime.engine.getPivotTableResultState(created.pivotTable.id)?.region;
+      if (!region) throw new Error('Expected a generated PivotTable region');
+      runtime.session.selection.setActiveCell({
+        row: region.range.start.row + 1,
+        col: region.range.start.col + 1,
+      });
+    })()`);
+    await waitForGridLayoutReady(view);
+
+    await clickButtonByText(view, "Edit");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="menu"][aria-label="Edit"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+        const insertDialog = runtime.session.structural.getInsertCellsDialogReadModel();
+        const deleteDialog = runtime.session.structural.getDeleteCellsDialogReadModel();
+        const insertCommand = document.querySelector('[data-command-id="insert-cells"]');
+        const deleteCommand = document.querySelector('[data-command-id="delete-cells"]');
+        return JSON.stringify({
+          deleteDialogEnabled: deleteDialog.enabled,
+          deleteOptionsEnabled: deleteDialog.options.some((option) => option.enabled),
+          editDeleteDisabled: deleteCommand instanceof HTMLButtonElement
+            ? deleteCommand.disabled
+            : null,
+          editInsertDisabled: insertCommand instanceof HTMLButtonElement
+            ? insertCommand.disabled
+            : null,
+          insertDialogEnabled: insertDialog.enabled,
+          insertOptionsEnabled: insertDialog.options.some((option) => option.enabled),
+        });
+      })()`,
+      '{"deleteDialogEnabled":false,"deleteOptionsEnabled":false,"editDeleteDisabled":true,"editInsertDisabled":true,"insertDialogEnabled":false,"insertOptionsEnabled":false}',
+    );
+
+    await pressKey(view, "Escape");
+    await clickButtonByLabel(view, "Search commands (Alt+/)");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "command-finder-input",
+    );
+    await view.type("insert cells");
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[role="option"][data-command-id="insert-cells"]') instanceof HTMLButtonElement
+        && document.querySelector('[role="option"][data-command-id="insert-cells"]').disabled)`,
+      "true",
+    );
+    await pressKey(view, "Escape");
+    await clickButtonByLabel(view, "Search commands (Alt+/)");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "command-finder-input",
+    );
+    await view.type("delete cells");
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[role="option"][data-command-id="delete-cells"]') instanceof HTMLButtonElement
+        && document.querySelector('[role="option"][data-command-id="delete-cells"]').disabled)`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-pivot-cell-shift-availability-failure",
+    );
+    throw new Error(
+      `PivotTable cell-shift availability WebView test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 20_000);
+
 test("publishes held-arrow navigation throughout the key-repeat run", async () => {
   await ensureWebviewTmpDir();
 

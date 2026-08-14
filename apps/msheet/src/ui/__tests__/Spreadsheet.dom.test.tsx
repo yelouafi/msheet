@@ -1771,6 +1771,65 @@ describe("Spreadsheet DOM interactions", () => {
       .toBe(true);
   });
 
+  it("disables Insert/Delete Cells entry points when a PivotTable protects every option", async () => {
+    const user = userEvent.setup();
+    resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    const runtime = getSpreadsheetRuntime();
+
+    act(() => {
+      [
+        ["Region", "Units", "Sales"],
+        ["East", "2", "20"],
+        ["West", "3", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          setCellInput(rowIndex, colIndex, value);
+        });
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+      const created = createAutomaticPivot();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      const region = runtime.engine.getPivotTableResultState(created.pivotTable.id)?.region;
+      if (!region) throw new Error("Expected a generated PivotTable region");
+      setActiveCell({
+        row: region.range.start.row + 1,
+        col: region.range.start.col + 1,
+      });
+    });
+
+    const insertDialog = runtime.session.structural.getInsertCellsDialogReadModel();
+    const deleteDialog = runtime.session.structural.getDeleteCellsDialogReadModel();
+    expect(insertDialog.enabled).toBe(false);
+    expect(deleteDialog.enabled).toBe(false);
+    expect(insertDialog.options.every((option) => !option.enabled)).toBe(true);
+    expect(deleteDialog.options.every((option) => !option.enabled)).toBe(true);
+
+    await user.click(within(container).getByRole("menuitem", { name: "Edit" }));
+    const editMenu = within(container).getByRole("menu", { name: "Edit" });
+    expect((within(editMenu).getByRole("menuitem", {
+      name: "Insert cells…",
+    }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(editMenu).getByRole("menuitem", {
+      name: "Delete cells…",
+    }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    const finderInput = within(finder).getByTestId("command-finder-input");
+    await user.type(finderInput, "insert cells");
+    expect((within(finder).getByRole("option", {
+      name: /^Insert cells…/,
+    }) as HTMLButtonElement).disabled).toBe(true);
+    await user.clear(finderInput);
+    await user.type(finderInput, "delete cells");
+    expect((within(finder).getByRole("option", {
+      name: /^Delete cells…/,
+    }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("opens and applies a literal-list data validation rule from the Data menu", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

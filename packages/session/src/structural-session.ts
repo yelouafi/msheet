@@ -264,17 +264,37 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
   }
 
   getDeleteCellsDialogReadModel(): SpreadsheetCellShiftDialogReadModel<"delete"> {
-    const range = getSelectedRange(this.context.getState().selection);
+    const state = this.context.getState();
+    const range = getSelectedRange(state.selection);
+    const bounds = normalizeBounds(range);
     const readModel = this.getCellShiftReadModel();
     const baseEnabled = this.canRunSelectionStructuralCommand();
+    const rowCount = bounds.bottomRight.row - bounds.topLeft.row + 1;
+    const columnCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
     const shiftsByDirection = new Map(
       readModel.deleteOptions.map((option) => [option.shift, option] as const),
     );
     const options: SpreadsheetCellShiftDialogReadModel<"delete">["options"] = [
       { ...shiftsByDirection.get("left")!, id: "left" },
       { ...shiftsByDirection.get("up")!, id: "up" },
-      { command: { kind: "deleteRows" }, enabled: baseEnabled, id: "entireRow" },
-      { command: { kind: "deleteColumns" }, enabled: baseEnabled, id: "entireColumn" },
+      {
+        command: { kind: "deleteRows" },
+        enabled: baseEnabled && this.context.engine.canDeleteRows(
+          state.activeSheetId,
+          bounds.topLeft.row,
+          rowCount,
+        ),
+        id: "entireRow",
+      },
+      {
+        command: { kind: "deleteColumns" },
+        enabled: baseEnabled && this.context.engine.canDeleteColumns(
+          state.activeSheetId,
+          bounds.topLeft.col,
+          columnCount,
+        ),
+        id: "entireColumn",
+      },
     ];
     const preferredOptionId = getDefaultDeleteShift(range);
     return {
@@ -288,17 +308,37 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
   }
 
   getInsertCellsDialogReadModel(): SpreadsheetCellShiftDialogReadModel<"insert"> {
-    const range = getSelectedRange(this.context.getState().selection);
+    const state = this.context.getState();
+    const range = getSelectedRange(state.selection);
+    const bounds = normalizeBounds(range);
     const readModel = this.getCellShiftReadModel();
     const baseEnabled = this.canRunSelectionStructuralCommand();
+    const rowCount = bounds.bottomRight.row - bounds.topLeft.row + 1;
+    const columnCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
     const shiftsByDirection = new Map(
       readModel.insertOptions.map((option) => [option.shift, option] as const),
     );
     const options: SpreadsheetCellShiftDialogReadModel<"insert">["options"] = [
       { ...shiftsByDirection.get("right")!, id: "right" },
       { ...shiftsByDirection.get("down")!, id: "down" },
-      { command: { kind: "insertRowsAbove" }, enabled: baseEnabled, id: "entireRow" },
-      { command: { kind: "insertColumnsLeft" }, enabled: baseEnabled, id: "entireColumn" },
+      {
+        command: { kind: "insertRowsAbove" },
+        enabled: baseEnabled && this.context.engine.canInsertRows(
+          state.activeSheetId,
+          bounds.topLeft.row,
+          rowCount,
+        ),
+        id: "entireRow",
+      },
+      {
+        command: { kind: "insertColumnsLeft" },
+        enabled: baseEnabled && this.context.engine.canInsertColumns(
+          state.activeSheetId,
+          bounds.topLeft.col,
+          columnCount,
+        ),
+        id: "entireColumn",
+      },
     ];
     const preferredOptionId = getDefaultInsertShift(range);
     return {

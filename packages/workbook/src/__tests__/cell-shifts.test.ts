@@ -368,6 +368,21 @@ describe("insert and delete cells", () => {
       sourceId,
     });
     expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const pivotRegion = engine.getPivotTableResultState(created.pivotTable.id)?.region?.range;
+    expect(pivotRegion).toBeDefined();
+    expect(pivotRegion!.end.row).toBeGreaterThan(pivotRegion!.start.row);
+    expect(pivotRegion!.end.col).toBeGreaterThan(pivotRegion!.start.col);
+    const protectedRow = pivotRegion!.start.row + 1;
+    const protectedCol = pivotRegion!.start.col + 1;
+    expect(engine.canInsertRows(reportSheetId, protectedRow)).toBe(false);
+    expect(engine.canDeleteRows(reportSheetId, protectedRow)).toBe(false);
+    expect(engine.canInsertColumns(reportSheetId, protectedCol)).toBe(false);
+    expect(engine.canDeleteColumns(reportSheetId, protectedCol)).toBe(false);
+    expect(engine.insertRows(reportSheetId, protectedRow)).toBe(false);
+    expect(engine.deleteRows(reportSheetId, protectedRow)).toBe(false);
+    expect(engine.insertColumns(reportSheetId, protectedCol)).toBe(false);
+    expect(engine.deleteColumns(reportSheetId, protectedCol)).toBe(false);
 
     expect(engine.canInsertCells(sourceSheetId, {
       start: { row: 0, col: 0 },
@@ -385,7 +400,7 @@ describe("insert and delete cells", () => {
       start: { row: 0, col: 0 },
       end: { row: 0, col: 9 },
     }, "down")).toBe(true);
-    expect(engine.getPivotTable(created.ok ? created.pivotTable.id : "")?.anchor).toEqual({
+    expect(engine.getPivotTable(created.pivotTable.id)?.anchor).toEqual({
       row: 3,
       col: 0,
     });

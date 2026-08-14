@@ -7349,31 +7349,55 @@ export class SpreadsheetEngine {
     return !!getWorksheetEffectiveHiddenColumns(this.state.sheets[sheetId])[col];
   }
 
-  insertRows(sheetId: string, startRow: number, count: number = 1): boolean {
-    const sheet = this.state.sheets[sheetId];
+  canInsertRows(sheetId: string, startRow: number, count: number = 1): boolean {
     const normalizedCount = this.normalizeStructuralCount(count);
-    if (!sheet || normalizedCount === null) return false;
+    if (normalizedCount === null) return false;
+    const edit = this.createRowStructuralEdit(sheetId, startRow, normalizedCount, "insert");
+    return edit !== null && this.canApplyRowStructuralEdit(edit);
+  }
+
+  insertRows(sheetId: string, startRow: number, count: number = 1): boolean {
+    const normalizedCount = this.normalizeStructuralCount(count);
+    if (normalizedCount === null) return false;
     return this.applyRowStructuralEdit(sheetId, startRow, normalizedCount, "insert");
   }
 
-  deleteRows(sheetId: string, startRow: number, count: number = 1): boolean {
-    const sheet = this.state.sheets[sheetId];
+  canDeleteRows(sheetId: string, startRow: number, count: number = 1): boolean {
     const normalizedCount = this.normalizeStructuralCount(count);
-    if (!sheet || normalizedCount === null) return false;
+    if (normalizedCount === null) return false;
+    const edit = this.createRowStructuralEdit(sheetId, startRow, normalizedCount, "delete");
+    return edit !== null && this.canApplyRowStructuralEdit(edit);
+  }
+
+  deleteRows(sheetId: string, startRow: number, count: number = 1): boolean {
+    const normalizedCount = this.normalizeStructuralCount(count);
+    if (normalizedCount === null) return false;
     return this.applyRowStructuralEdit(sheetId, startRow, normalizedCount, "delete");
   }
 
-  insertColumns(sheetId: string, startCol: number, count: number = 1): boolean {
-    const sheet = this.state.sheets[sheetId];
+  canInsertColumns(sheetId: string, startCol: number, count: number = 1): boolean {
     const normalizedCount = this.normalizeStructuralCount(count);
-    if (!sheet || normalizedCount === null) return false;
+    if (normalizedCount === null) return false;
+    const edit = this.createColumnStructuralEdit(sheetId, startCol, normalizedCount, "insert");
+    return edit !== null && this.canApplyColumnStructuralEdit(edit);
+  }
+
+  insertColumns(sheetId: string, startCol: number, count: number = 1): boolean {
+    const normalizedCount = this.normalizeStructuralCount(count);
+    if (normalizedCount === null) return false;
     return this.applyColumnStructuralEdit(sheetId, startCol, normalizedCount, "insert");
   }
 
-  deleteColumns(sheetId: string, startCol: number, count: number = 1): boolean {
-    const sheet = this.state.sheets[sheetId];
+  canDeleteColumns(sheetId: string, startCol: number, count: number = 1): boolean {
     const normalizedCount = this.normalizeStructuralCount(count);
-    if (!sheet || normalizedCount === null) return false;
+    if (normalizedCount === null) return false;
+    const edit = this.createColumnStructuralEdit(sheetId, startCol, normalizedCount, "delete");
+    return edit !== null && this.canApplyColumnStructuralEdit(edit);
+  }
+
+  deleteColumns(sheetId: string, startCol: number, count: number = 1): boolean {
+    const normalizedCount = this.normalizeStructuralCount(count);
+    if (normalizedCount === null) return false;
     return this.applyColumnStructuralEdit(sheetId, startCol, normalizedCount, "delete");
   }
 
@@ -7957,34 +7981,20 @@ export class SpreadsheetEngine {
     kind: RowStructuralEditKind,
     tableOverride?: RowStructuralTableOverride,
   ): boolean {
-    const sheet = this.state.sheets[sheetId];
+    const edit = this.createRowStructuralEdit(sheetId, startRow, count, kind);
+    if (!edit || !this.canApplyRowStructuralEdit(edit, tableOverride)) return false;
     const grid = this.getSheetGridSize(sheetId);
-    const rowCount = grid.rows;
-    if (!sheet || startRow < 0 || startRow >= rowCount) return false;
-
-    const edit: StructuralEdit = {
-      axis: "row",
-      kind,
-      start: startRow,
-      count,
-      limit: rowCount,
-      targetSheetId: sheetId,
-      targetSheetName: sheet.name,
-    };
-    if (!this.canApplyPivotStructuralEdit(edit)) return false;
     const nextTables = this.transformTablesForRowStructuralEdit(
       this.state.tables,
       edit,
       tableOverride,
     );
-    if (this.tablesOverlap(nextTables)) return false;
     const nextPivotSources = this.transformPivotSourcesForStructuralEdit(
       this.state.pivotSources,
       this.state.tables,
       nextTables,
       edit,
     );
-    if (this.invalidatesPivotSourceBindings(nextPivotSources, nextTables)) return false;
     const nextPivotTables = this.transformPivotTablesForStructuralEdit(
       this.state.pivotTables,
       edit,
@@ -8044,35 +8054,21 @@ export class SpreadsheetEngine {
     kind: RowStructuralEditKind,
     tableOverride?: ColumnStructuralTableOverride,
   ): boolean {
-    const sheet = this.state.sheets[sheetId];
+    const edit = this.createColumnStructuralEdit(sheetId, startCol, count, kind);
+    if (!edit || !this.canApplyColumnStructuralEdit(edit, tableOverride)) return false;
     const grid = this.getSheetGridSize(sheetId);
-    const colCount = grid.cols;
-    if (!sheet || startCol < 0 || startCol >= colCount) return false;
-
-    const edit: StructuralEdit = {
-      axis: "column",
-      kind,
-      start: startCol,
-      count,
-      limit: colCount,
-      targetSheetId: sheetId,
-      targetSheetName: sheet.name,
-    };
-    if (!this.canApplyPivotStructuralEdit(edit)) return false;
     const nextTables = this.transformTablesForColumnStructuralEdit(
       this.state.tables,
       this.state.sheets,
       edit,
       tableOverride,
     );
-    if (this.tablesOverlap(nextTables)) return false;
     const nextPivotSources = this.transformPivotSourcesForStructuralEdit(
       this.state.pivotSources,
       this.state.tables,
       nextTables,
       edit,
     );
-    if (this.invalidatesPivotSourceBindings(nextPivotSources, nextTables)) return false;
     const nextPivotTables = this.transformPivotTablesForStructuralEdit(
       this.state.pivotTables,
       edit,
@@ -8130,6 +8126,89 @@ export class SpreadsheetEngine {
     }, { formulaPlan: "preserve", invalidateAllPivotSources: true });
 
     return true;
+  }
+
+  private createRowStructuralEdit(
+    sheetId: string,
+    startRow: number,
+    count: number,
+    kind: RowStructuralEditKind,
+  ): StructuralEdit | null {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return null;
+    const { rows } = this.getSheetGridSize(sheetId);
+    if (startRow < 0 || startRow >= rows) return null;
+    return {
+      axis: "row",
+      kind,
+      start: startRow,
+      count,
+      limit: rows,
+      targetSheetId: sheetId,
+      targetSheetName: sheet.name,
+    };
+  }
+
+  private createColumnStructuralEdit(
+    sheetId: string,
+    startCol: number,
+    count: number,
+    kind: RowStructuralEditKind,
+  ): StructuralEdit | null {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return null;
+    const { cols } = this.getSheetGridSize(sheetId);
+    if (startCol < 0 || startCol >= cols) return null;
+    return {
+      axis: "column",
+      kind,
+      start: startCol,
+      count,
+      limit: cols,
+      targetSheetId: sheetId,
+      targetSheetName: sheet.name,
+    };
+  }
+
+  private canApplyRowStructuralEdit(
+    edit: StructuralEdit,
+    tableOverride?: RowStructuralTableOverride,
+  ): boolean {
+    if (!this.canApplyPivotStructuralEdit(edit)) return false;
+    const nextTables = this.transformTablesForRowStructuralEdit(
+      this.state.tables,
+      edit,
+      tableOverride,
+    );
+    if (this.tablesOverlap(nextTables)) return false;
+    const nextPivotSources = this.transformPivotSourcesForStructuralEdit(
+      this.state.pivotSources,
+      this.state.tables,
+      nextTables,
+      edit,
+    );
+    return !this.invalidatesPivotSourceBindings(nextPivotSources, nextTables);
+  }
+
+  private canApplyColumnStructuralEdit(
+    edit: StructuralEdit,
+    tableOverride?: ColumnStructuralTableOverride,
+  ): boolean {
+    if (!this.canApplyPivotStructuralEdit(edit)) return false;
+    const nextTables = this.transformTablesForColumnStructuralEdit(
+      this.state.tables,
+      this.state.sheets,
+      edit,
+      tableOverride,
+    );
+    if (this.tablesOverlap(nextTables)) return false;
+    const nextPivotSources = this.transformPivotSourcesForStructuralEdit(
+      this.state.pivotSources,
+      this.state.tables,
+      nextTables,
+      edit,
+    );
+    return !this.invalidatesPivotSourceBindings(nextPivotSources, nextTables);
   }
 
   private canApplyPivotStructuralEdit(edit: StructuralEdit): boolean {

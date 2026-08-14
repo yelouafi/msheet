@@ -184,4 +184,38 @@ describe("SpreadsheetSession cell shifts", () => {
     });
     expect(session.structural.dispatch({ kind: "insertCells", shift: "down" })).toBe(false);
   });
+
+  it("disables every dialog option inside a generated PivotTable region", () => {
+    const { engine, session, sheetId } = setup();
+    [
+      ["Region", "Units", "Sales"],
+      ["East", "2", "20"],
+      ["West", "3", "30"],
+    ].forEach((inputs, row) => {
+      inputs.forEach((input, col) => engine.setCellInput(sheetId, row, col, input));
+    });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.createFromSelection(undefined, {
+      initialFieldPlacement: "automatic",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    session.sheets.setActiveSheet(created.pivotTable.sheetId);
+    const region = engine.getPivotTableResultState(created.pivotTable.id)?.region?.range;
+    expect(region).toBeDefined();
+    session.selection.setActiveCell({
+      row: region!.start.row + 1,
+      col: region!.start.col + 1,
+    });
+
+    const insertDialog = session.structural.getInsertCellsDialogReadModel();
+    const deleteDialog = session.structural.getDeleteCellsDialogReadModel();
+    expect(insertDialog.enabled).toBe(false);
+    expect(deleteDialog.enabled).toBe(false);
+    expect(insertDialog.options.every((option) => !option.enabled)).toBe(true);
+    expect(deleteDialog.options.every((option) => !option.enabled)).toBe(true);
+    for (const option of [...insertDialog.options, ...deleteDialog.options]) {
+      expect(session.structural.dispatch(option.command)).toBe(false);
+    }
+  });
 });
