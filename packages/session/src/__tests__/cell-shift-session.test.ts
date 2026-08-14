@@ -27,17 +27,93 @@ describe("SpreadsheetSession cell shifts", () => {
       ],
     });
     expect(session.structural.getInsertCellsDialogReadModel()).toMatchObject({
-      defaultShift: "down",
+      defaultOptionId: "down",
       enabled: true,
       mode: "insert",
+      options: [
+        { command: { kind: "insertCells", shift: "right" }, enabled: true, id: "right" },
+        { command: { kind: "insertCells", shift: "down" }, enabled: true, id: "down" },
+        { command: { kind: "insertRowsAbove" }, enabled: true, id: "entireRow" },
+        { command: { kind: "insertColumnsLeft" }, enabled: true, id: "entireColumn" },
+      ],
       rangeLabel: "A2:C2",
     });
     expect(session.structural.getDeleteCellsDialogReadModel()).toMatchObject({
-      defaultShift: "up",
+      defaultOptionId: "up",
       enabled: true,
       mode: "delete",
+      options: [
+        { command: { kind: "deleteCells", shift: "left" }, enabled: true, id: "left" },
+        { command: { kind: "deleteCells", shift: "up" }, enabled: true, id: "up" },
+        { command: { kind: "deleteRows" }, enabled: true, id: "entireRow" },
+        { command: { kind: "deleteColumns" }, enabled: true, id: "entireColumn" },
+      ],
       rangeLabel: "A2:C2",
     });
+  });
+
+  it("uses the selected height or width for entire-row and entire-column insertion", () => {
+    {
+      const { engine, session, sheetId } = setup();
+      engine.setCellInput(sheetId, 1, 0, "first row");
+      engine.setCellInput(sheetId, 2, 0, "second row");
+      session.selection.setRange({ row: 1, col: 2 }, { row: 2, col: 4 });
+      const option = session.structural.getInsertCellsDialogReadModel().options
+        .find((candidate) => candidate.id === "entireRow")!;
+
+      expect(session.structural.dispatch(option.command)).toBe(true);
+      expect(engine.getCellData(sheetId, 1, 0)).toBeUndefined();
+      expect(engine.getCellData(sheetId, 2, 0)).toBeUndefined();
+      expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("first row");
+      expect(engine.getCellData(sheetId, 4, 0)?.input).toBe("second row");
+      expect(session.getState().undoStack).toHaveLength(1);
+      session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
+      expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("first row");
+    }
+
+    {
+      const { engine, session, sheetId } = setup();
+      engine.setCellInput(sheetId, 0, 1, "first column");
+      engine.setCellInput(sheetId, 0, 2, "second column");
+      session.selection.setRange({ row: 3, col: 1 }, { row: 5, col: 2 });
+      const option = session.structural.getInsertCellsDialogReadModel().options
+        .find((candidate) => candidate.id === "entireColumn")!;
+
+      expect(session.structural.dispatch(option.command)).toBe(true);
+      expect(engine.getCellData(sheetId, 0, 1)).toBeUndefined();
+      expect(engine.getCellData(sheetId, 0, 2)).toBeUndefined();
+      expect(engine.getCellData(sheetId, 0, 3)?.input).toBe("first column");
+      expect(engine.getCellData(sheetId, 0, 4)?.input).toBe("second column");
+      expect(session.getState().undoStack).toHaveLength(1);
+    }
+  });
+
+  it("uses the selected height or width for entire-row and entire-column deletion", () => {
+    {
+      const { engine, session, sheetId } = setup();
+      engine.setCellInput(sheetId, 3, 0, "after rows");
+      session.selection.setRange({ row: 1, col: 2 }, { row: 2, col: 4 });
+      const option = session.structural.getDeleteCellsDialogReadModel().options
+        .find((candidate) => candidate.id === "entireRow")!;
+
+      expect(session.structural.dispatch(option.command)).toBe(true);
+      expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("after rows");
+      expect(session.getState().undoStack).toHaveLength(1);
+      session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
+      expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("after rows");
+    }
+
+    {
+      const { engine, session, sheetId } = setup();
+      engine.setCellInput(sheetId, 0, 3, "after columns");
+      session.selection.setRange({ row: 3, col: 1 }, { row: 5, col: 2 });
+      const option = session.structural.getDeleteCellsDialogReadModel().options
+        .find((candidate) => candidate.id === "entireColumn")!;
+
+      expect(session.structural.dispatch(option.command)).toBe(true);
+      expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("after columns");
+      expect(session.getState().undoStack).toHaveLength(1);
+    }
   });
 
   it("records each cell shift as one semantic undo/redo operation", () => {
@@ -94,6 +170,10 @@ describe("SpreadsheetSession cell shifts", () => {
     const readModel = session.structural.getCellShiftReadModel();
     expect(readModel.insertEnabled).toBe(false);
     expect(readModel.deleteEnabled).toBe(false);
+    expect(session.structural.getInsertCellsDialogReadModel()).toMatchObject({
+      defaultOptionId: "entireRow",
+      enabled: true,
+    });
     expect(session.structural.dispatch({ kind: "insertCells", shift: "down" })).toBe(false);
   });
 });

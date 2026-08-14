@@ -729,6 +729,8 @@ export type UiMessageKey =
   | "cellShift.shiftRight"
   | "cellShift.shiftUp"
   | "cellShift.shiftLeft"
+  | "cellShift.entireRow"
+  | "cellShift.entireColumn"
   | "cellShift.insertDown"
   | "cellShift.insertRight"
   | "cellShift.deleteUp"
@@ -2160,6 +2162,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "cellShift.shiftRight": "Shift cells right",
     "cellShift.shiftUp": "Shift cells up",
     "cellShift.shiftLeft": "Shift cells left",
+    "cellShift.entireRow": "Entire row",
+    "cellShift.entireColumn": "Entire column",
     "cellShift.insertDown": "Insert cells, shift down",
     "cellShift.insertRight": "Insert cells, shift right",
     "cellShift.deleteUp": "Delete cells, shift up",
@@ -3588,6 +3592,8 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "cellShift.shiftRight": "Décaler les cellules vers la droite",
     "cellShift.shiftUp": "Décaler les cellules vers le haut",
     "cellShift.shiftLeft": "Décaler les cellules vers la gauche",
+    "cellShift.entireRow": "Ligne entière",
+    "cellShift.entireColumn": "Colonne entière",
     "cellShift.insertDown": "Insérer des cellules, décaler vers le bas",
     "cellShift.insertRight": "Insérer des cellules, décaler vers la droite",
     "cellShift.deleteUp": "Supprimer des cellules, décaler vers le haut",

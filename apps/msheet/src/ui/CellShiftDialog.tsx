@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import type { SpreadsheetStructuralCommand } from "./spreadsheet-ui-session";
+import type { SpreadsheetCellShiftDialogOptionId } from "./spreadsheet-ui-session";
 import { useCellShiftDialogModel } from "./use-cell-shift-dialog-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
@@ -9,21 +9,23 @@ interface CellShiftDialogProps {
   onClose: () => void;
 }
 
-const SHIFT_LABELS = {
+const OPTION_LABELS = {
   down: "cellShift.shiftDown",
   right: "cellShift.shiftRight",
   up: "cellShift.shiftUp",
   left: "cellShift.shiftLeft",
-} as const satisfies Record<"down" | "left" | "right" | "up", UiMessageKey>;
+  entireRow: "cellShift.entireRow",
+  entireColumn: "cellShift.entireColumn",
+} as const satisfies Record<SpreadsheetCellShiftDialogOptionId, UiMessageKey>;
 
 export function CellShiftDialog({ mode, onClose }: CellShiftDialogProps) {
   const { t } = useUiStrings();
   const { actions, viewModel } = useCellShiftDialogModel(mode);
   const returnFocusToGrid = useGridFocusReturn();
   const titleId = useId();
-  const firstOptionRef = useRef<HTMLInputElement>(null);
-  const [shift, setShift] = useState<"down" | "left" | "right" | "up">(
-    viewModel.defaultShift,
+  const defaultOptionRef = useRef<HTMLInputElement>(null);
+  const [optionId, setOptionId] = useState<SpreadsheetCellShiftDialogOptionId>(
+    viewModel.defaultOptionId,
   );
 
   const closeDialog = useCallback(() => {
@@ -32,7 +34,7 @@ export function CellShiftDialog({ mode, onClose }: CellShiftDialogProps) {
   }, [onClose, returnFocusToGrid]);
 
   useEffect(() => {
-    firstOptionRef.current?.focus();
+    defaultOptionRef.current?.focus();
   }, []);
 
   useEffect(() => {
@@ -46,11 +48,8 @@ export function CellShiftDialog({ mode, onClose }: CellShiftDialogProps) {
   }, [closeDialog]);
 
   const submit = () => {
-    const command = {
-      kind: mode === "insert" ? "insertCells" : "deleteCells",
-      shift,
-    } as Extract<SpreadsheetStructuralCommand, { kind: "deleteCells" | "insertCells" }>;
-    if (actions.dispatchCommand(command)) closeDialog();
+    const option = viewModel.options.find((candidate) => candidate.id === optionId);
+    if (option?.enabled && actions.dispatchCommand(option.command)) closeDialog();
   };
 
   return (
@@ -80,7 +79,7 @@ export function CellShiftDialog({ mode, onClose }: CellShiftDialogProps) {
           </legend>
           {viewModel.options.map((option, index) => (
             <label
-              key={option.shift}
+              key={option.id}
               className={`flex h-10 items-center gap-2.5 px-3 text-[13px] ${
                 index > 0 ? "border-t border-gray-200 " : ""
               }${
@@ -90,15 +89,15 @@ export function CellShiftDialog({ mode, onClose }: CellShiftDialogProps) {
               }`}
             >
               <input
-                ref={index === 0 ? firstOptionRef : undefined}
+                ref={option.id === viewModel.defaultOptionId ? defaultOptionRef : undefined}
                 type="radio"
                 name={`cell-shift-${mode}`}
-                value={option.shift}
-                checked={shift === option.shift}
+                value={option.id}
+                checked={optionId === option.id}
                 disabled={!option.enabled}
-                onChange={() => setShift(option.shift)}
+                onChange={() => setOptionId(option.id)}
               />
-              {t(SHIFT_LABELS[option.shift])}
+              {t(OPTION_LABELS[option.id])}
             </label>
           ))}
         </fieldset>

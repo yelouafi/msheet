@@ -1,7 +1,8 @@
 import { useCallback } from "react";
 import type {
   SpreadsheetCellShiftDialogReadModel,
-  SpreadsheetStructuralCommand,
+  SpreadsheetDeleteCellsDialogCommand,
+  SpreadsheetInsertCellsDialogCommand,
 } from "./spreadsheet-ui-session";
 import {
   getSpreadsheetSessionRuntimeBinding,
@@ -23,10 +24,9 @@ export function useCellShiftDialogModel(mode: CellShiftDialogMode) {
     subscribeSpreadsheetSessionRuntimeInvalidation,
     () => getReadModel(mode),
   );
-  const dispatchCommand = useCallback((command: Extract<
-    SpreadsheetStructuralCommand,
-    { kind: "deleteCells" | "insertCells" }
-  >) => getSpreadsheetSessionRuntimeBinding().session.structural.execute(command), []);
+  const dispatchCommand = useCallback((
+    command: SpreadsheetDeleteCellsDialogCommand | SpreadsheetInsertCellsDialogCommand,
+  ) => getSpreadsheetSessionRuntimeBinding().session.structural.dispatch(command), []);
 
   return {
     actions: { dispatchCommand },

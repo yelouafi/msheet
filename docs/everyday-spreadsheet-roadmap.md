@@ -939,11 +939,11 @@ Status: In Progress
   and typed Fill Series commands with session-owned availability and dialog
   read models, semantic history, shortcuts, menus, command finder, context
   menus, persistence, and real-browser coverage.
-- [x] Slice 5C adds workbook-owned blank-cell insertion with shift down/right
-  and cell deletion with shift up/left, including formula and named-range
-  transforms, durable object preservation, one-step history, session dialog
-  read models, shared menu/finder/context descriptors, persistence, and
-  real-browser coverage.
+- [x] Slice 5C adds workbook-owned blank-cell insertion with shift down/right,
+  cell deletion with shift up/left, and Excel-style entire-row/entire-column
+  dialog choices, including formula and named-range transforms, durable object
+  preservation, one-step history, session dialog read models, shared
+  menu/finder/context descriptors, persistence, and real-browser coverage.
 
 Fill the remaining high-frequency editing gaps after the document model,
 printing, validation, and organization foundations exist.
@@ -1017,6 +1017,9 @@ the formula-suggestion command and preview semantics are stable.
 - Insert blank cells by shifting the selected lane down or right, and delete
   cells by shifting the selected lane up or left. Keep cells outside that lane
   fixed and bound all movement to the configured worksheet grid.
+- Include Entire row and Entire column in both dialogs. Insert the selected
+  height above or selected width to the left; delete the selected height or
+  width through the existing whole-axis structural commands.
 - Rewrite direct and range formula references across sheets, including mixed
   absolute references, and transform named ranges plus validation and
   conditional-format formula operands with the same structural semantics.

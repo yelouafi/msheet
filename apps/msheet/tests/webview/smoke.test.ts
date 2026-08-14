@@ -893,6 +893,13 @@ test("inserts and deletes cells through dialogs and the context menu with persis
       `document.querySelector('[role="dialog"] h2')?.textContent?.trim() ?? ''`,
       "Insert cells",
     );
+    await waitForExpression(
+      view,
+      `JSON.stringify(Array.from(document.querySelectorAll(
+        '[role="dialog"] input[type="radio"]',
+      )).map((input) => input.closest('label')?.textContent?.trim() ?? ''))`,
+      '["Shift cells right","Shift cells down","Entire row","Entire column"]',
+    );
     await view.click('input[type="radio"][value="down"]');
     await view.click('[role="dialog"] button[type="submit"]');
     await waitForExpression(
@@ -948,6 +955,74 @@ test("inserts and deletes cells through dialogs and the context menu with persis
         });
       })()`,
       '{"blank":true,"moved":"10"}',
+    );
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) throw new Error('Missing grid root');
+      grid.focus();
+      grid.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'z', ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+        const sheetId = runtime.session.getState().activeSheetId;
+        return JSON.stringify({
+          first: runtime.engine.getCellData(sheetId, 0, 0)?.input ?? '',
+          formula: runtime.engine.getCellData(sheetId, 0, 2)?.input ?? '',
+          second: runtime.engine.getCellData(sheetId, 1, 0)?.input ?? '',
+        });
+      })()`,
+      '{"first":"10","formula":"=A1","second":"20"}',
+    );
+
+    await setSelection(view, 0, 0, 1, 0);
+    await clickButtonByText(view, "Edit");
+    await view.click('[data-command-id="insert-cells"]');
+    await view.click('input[type="radio"][value="entireRow"]');
+    await view.click('[role="dialog"] button[type="submit"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+        const sheetId = runtime.session.getState().activeSheetId;
+        const raw = localStorage.getItem('msheet-data');
+        const persisted = raw ? JSON.parse(raw) : null;
+        return JSON.stringify({
+          firstBlank: !runtime.engine.getCellData(sheetId, 0, 0),
+          secondBlank: !runtime.engine.getCellData(sheetId, 1, 0),
+          movedFirst: runtime.engine.getCellData(sheetId, 2, 0)?.input ?? '',
+          movedFormula: runtime.engine.getCellData(sheetId, 2, 2)?.input ?? '',
+          movedSecond: runtime.engine.getCellData(sheetId, 3, 0)?.input ?? '',
+          persistedFirst: persisted?.sheets?.[sheetId]?.cells?.['2,0']?.input ?? '',
+        });
+      })()`,
+      '{"firstBlank":true,"secondBlank":true,"movedFirst":"10","movedFormula":"=A3","movedSecond":"20","persistedFirst":"10"}',
+    );
+
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (!(grid instanceof HTMLElement)) throw new Error('Missing grid root');
+      grid.focus();
+      grid.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'z', ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+    })()`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
+        const sheetId = runtime.session.getState().activeSheetId;
+        return JSON.stringify({
+          first: runtime.engine.getCellData(sheetId, 0, 0)?.input ?? '',
+          formula: runtime.engine.getCellData(sheetId, 0, 2)?.input ?? '',
+          second: runtime.engine.getCellData(sheetId, 1, 0)?.input ?? '',
+        });
+      })()`,
+      '{"first":"10","formula":"=A1","second":"20"}',
     );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-cell-shift-failure");

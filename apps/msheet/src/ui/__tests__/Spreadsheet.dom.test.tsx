@@ -1686,6 +1686,8 @@ describe("Spreadsheet DOM interactions", () => {
     let dialog = within(document.body).getByRole("dialog", { name: "Insert cells" });
     expect(within(dialog).queryByText(/Selection:/)).toBeNull();
     expect(within(dialog).queryByText(/Insert blank cells/)).toBeNull();
+    expect(within(dialog).getByRole("radio", { name: "Entire row" })).toBeTruthy();
+    expect(within(dialog).getByRole("radio", { name: "Entire column" })).toBeTruthy();
     await user.click(within(dialog).getByRole("radio", { name: "Shift cells down" }));
     await user.click(within(dialog).getByRole("button", { name: "Insert" }));
 
@@ -1703,6 +1705,8 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(deleteCells);
 
     dialog = within(document.body).getByRole("dialog", { name: "Delete cells" });
+    expect(within(dialog).getByRole("radio", { name: "Entire row" })).toBeTruthy();
+    expect(within(dialog).getByRole("radio", { name: "Entire column" })).toBeTruthy();
     await user.click(within(dialog).getByRole("radio", { name: "Shift cells up" }));
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => {
