@@ -1,6 +1,6 @@
 import { cellKey } from "@msheet/core/cell-address";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
-import { normalizeNamedRangeKey } from "@msheet/core/named-ranges";
+import { resolveNamedRange } from "@msheet/core/named-ranges";
 import {
   numericToApproxNumber,
   type NumericBackend,
@@ -131,7 +131,7 @@ function evaluateDataValidationFormula(
     functionRegistry: options.functionRegistry,
     resolveDefinedName(name) {
       return resolveNamedRangeFormulaResult(
-        document.namedRanges[normalizeNamedRangeKey(name)],
+        resolveNamedRange(document.namedRanges, name, options.sheetId),
         document.sheets,
         (sheetName, startRow, startCol, endRow, endCol) => (
           ctx.getRangeValues(sheetName, startRow, startCol, endRow, endCol)

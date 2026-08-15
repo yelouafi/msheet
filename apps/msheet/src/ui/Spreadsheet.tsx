@@ -41,6 +41,7 @@ import { CellShiftDialog } from "./CellShiftDialog";
 import { PasteSpecialDialog } from "./PasteSpecialDialog";
 import { TextToColumnsDialog } from "./TextToColumnsDialog";
 import { RemoveDuplicatesDialog } from "./RemoveDuplicatesDialog";
+import { NamedRangeManagerDialog } from "./NamedRangeManagerDialog";
 
 type FindDialogMode = "find" | "replace";
 
@@ -63,6 +64,7 @@ export function Spreadsheet() {
   const [findDialogOpen, setFindDialogOpen] = useState(false);
   const [fillSeriesDialogOpen, setFillSeriesDialogOpen] = useState(false);
   const [insertCellsDialogOpen, setInsertCellsDialogOpen] = useState(false);
+  const [namedRangeManagerOpen, setNamedRangeManagerOpen] = useState(false);
   const [pasteSpecialDialogOpen, setPasteSpecialDialogOpen] = useState(false);
   const [removeDuplicatesDialogOpen, setRemoveDuplicatesDialogOpen] = useState(false);
   const [textToColumnsDialogOpen, setTextToColumnsDialogOpen] = useState(false);
@@ -106,6 +108,7 @@ export function Spreadsheet() {
   }, []);
   const openFillSeries = useCallback(() => setFillSeriesDialogOpen(true), []);
   const openInsertCells = useCallback(() => setInsertCellsDialogOpen(true), []);
+  const openNamedRangeManager = useCallback(() => setNamedRangeManagerOpen(true), []);
   const openPasteSpecial = useCallback(() => setPasteSpecialDialogOpen(true), []);
   const openRemoveDuplicates = useCallback(() => setRemoveDuplicatesDialogOpen(true), []);
   const openTextToColumns = useCallback(() => setTextToColumnsDialogOpen(true), []);
@@ -140,6 +143,7 @@ export function Spreadsheet() {
     onInsertPivotTable: openPivotTable,
     onOpenFillSeries: openFillSeries,
     onOpenInsertCells: openInsertCells,
+    onOpenNamedRangeManager: openNamedRangeManager,
     onOpenPasteSpecial: openPasteSpecial,
     onOpenRemoveDuplicates: openRemoveDuplicates,
     onOpenTextToColumns: openTextToColumns,
@@ -174,6 +178,7 @@ export function Spreadsheet() {
         && !deleteCellsDialogOpen
         && !fillSeriesDialogOpen
         && !insertCellsDialogOpen
+        && !namedRangeManagerOpen
         && !pasteSpecialDialogOpen
         && !removeDuplicatesDialogOpen
         && !textToColumnsDialogOpen
@@ -190,6 +195,7 @@ export function Spreadsheet() {
         || findDialogOpen
         || fillSeriesDialogOpen
         || insertCellsDialogOpen
+        || namedRangeManagerOpen
         || pasteSpecialDialogOpen
         || removeDuplicatesDialogOpen
         || textToColumnsDialogOpen
@@ -220,6 +226,7 @@ export function Spreadsheet() {
     findDialogOpen,
     fillSeriesDialogOpen,
     insertCellsDialogOpen,
+    namedRangeManagerOpen,
     pasteSpecialDialogOpen,
     removeDuplicatesDialogOpen,
     textToColumnsDialogOpen,
@@ -303,6 +310,9 @@ export function Spreadsheet() {
       ) : null}
       {goToDialogOpen ? (
         <GoToDialog onClose={() => setGoToDialogOpen(false)} />
+      ) : null}
+      {namedRangeManagerOpen ? (
+        <NamedRangeManagerDialog onClose={() => setNamedRangeManagerOpen(false)} />
       ) : null}
       {findDialogOpen ? (
         <FindDialog initialMode={findDialogMode} onClose={() => setFindDialogOpen(false)} />

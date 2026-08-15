@@ -658,7 +658,7 @@ export class ChartEditorCommandSession {
         return this.context.engine.getTable(source.tableId)?.sheetId
           ?? fallbackSheetId;
       case "namedRange":
-        return this.context.engine.getNamedRange(source.name)?.sheetId
+        return this.context.engine.getNamedRange(source.name, fallbackSheetId)?.sheetId
           ?? fallbackSheetId;
       case "pivotTableResult":
         return this.context.engine.getPivotTable(source.pivotTableId)?.sheetId

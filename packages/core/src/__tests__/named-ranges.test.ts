@@ -4,10 +4,13 @@ import {
   cloneNamedRanges,
   createNamedRange,
   findNamedRangeForBounds,
+  getNamedRangeStorageKey,
+  getVisibleNamedRanges,
   getNamedRangeDependencyKeys,
   isValidNamedRangeName,
   normalizeNamedRangeBounds,
   normalizeNamedRangeKey,
+  resolveNamedRange,
 } from "../named-ranges";
 
 describe("named ranges", () => {
@@ -23,8 +26,33 @@ describe("named ranges", () => {
     expect(isValidNamedRangeName("$B$2")).toBe(false);
     expect(isValidNamedRangeName("TRUE")).toBe(false);
     expect(isValidNamedRangeName("FALSE")).toBe(false);
+    expect(isValidNamedRangeName("R1C1")).toBe(false);
+    expect(isValidNamedRangeName("R[-1]C[2]")).toBe(false);
+    expect(isValidNamedRangeName("R")).toBe(false);
     expect(isValidNamedRangeName("1Revenue")).toBe(false);
     expect(isValidNamedRangeName("")).toBe(false);
+  });
+
+  it("stores worksheet names separately and resolves local names before workbook names", () => {
+    const workbook = createNamedRange("Rate", {
+      sheetId: "sheet1",
+      start: { row: 0, col: 0 },
+      scope: { kind: "workbook" },
+    });
+    const local = createNamedRange("Rate", {
+      sheetId: "sheet2",
+      start: { row: 1, col: 1 },
+      scope: { kind: "worksheet", sheetId: "sheet2" },
+    });
+    const ranges = {
+      [getNamedRangeStorageKey(workbook.name, workbook.scope)]: workbook,
+      [getNamedRangeStorageKey(local.name, local.scope)]: local,
+    };
+
+    expect(resolveNamedRange(ranges, "rate", "sheet2")).toEqual(local);
+    expect(resolveNamedRange(ranges, "rate", "sheet1")).toEqual(workbook);
+    expect(getVisibleNamedRanges(ranges, "sheet2")).toEqual([local]);
+    expect(getNamedRangeStorageKey("Rate", local.scope)).toBe("worksheet:sheet2:RATE");
   });
 
   it("normalizes bounds and creates trimmed named ranges", () => {

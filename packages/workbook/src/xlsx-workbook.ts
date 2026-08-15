@@ -30,6 +30,7 @@ import {
 } from "@msheet/core/cell-address";
 import { isError } from "@msheet/core/errors";
 import {
+  getNamedRangeScope,
   isValidNamedRangeName,
   normalizeNamedRangeKey,
 } from "@msheet/core/named-ranges";
@@ -1817,10 +1818,10 @@ function exportNamedRanges(
 ): void {
   for (const namedRange of Object.values(state.namedRanges ?? {})) {
     const sheet = state.sheets[namedRange.sheetId];
-    if (!sheet || namedRange.source) {
+    if (!sheet || namedRange.source || getNamedRangeScope(namedRange).kind === "worksheet") {
       warnings.add(
         "named-ranges",
-        "Generated or unresolved named ranges are not exported.",
+        "Generated, unresolved, or worksheet-scoped named ranges are not exported.",
       );
       continue;
     }

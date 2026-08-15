@@ -25,6 +25,7 @@ import type {
 import { isNumericValue, type NumericBackend } from "@msheet/core/numeric";
 import { getSerialDateParts } from "@msheet/core/temporal";
 import { normalizeChartSpec } from "@msheet/core/charts";
+import { getVisibleNamedRanges } from "@msheet/core/named-ranges";
 import {
   DEFAULT_CHART_SERIES_COLORS,
   SUPPORTED_CHART_RENDER_TYPES,
@@ -1193,7 +1194,10 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         }];
       })
       .sort((left, right) => left.name.localeCompare(right.name));
-    const namedRangeSourceOptions = Object.values(this.context.engine.getNamedRanges())
+    const namedRangeSourceOptions = getVisibleNamedRanges(
+      this.context.engine.getNamedRanges(),
+      object.sheetId,
+    )
       .flatMap((namedRange): SpreadsheetChartEditorNamedRangeSourceOption[] => {
         const sheet = this.context.engine.getSheet(namedRange.sheetId);
         if (!sheet) return [];
@@ -1387,7 +1391,8 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       case "table":
         return this.context.engine.getTable(source.tableId)?.sheetId ?? fallbackSheetId;
       case "namedRange":
-        return this.context.engine.getNamedRange(source.name)?.sheetId ?? fallbackSheetId;
+        return this.context.engine.getNamedRange(source.name, fallbackSheetId)?.sheetId
+          ?? fallbackSheetId;
       case "pivotTableResult":
         return this.context.engine.getPivotTable(source.pivotTableId)?.sheetId
           ?? fallbackSheetId;

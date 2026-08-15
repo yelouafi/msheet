@@ -228,6 +228,12 @@ describe("SpreadsheetEngine workbook package", () => {
       start: { row: 2, col: 1 },
       end: { row: 3, col: 2 },
     })).toBe(true);
+    const otherSheetId = engine.addSheet();
+    expect(engine.defineNamedRange("Sales", {
+      sheetId: otherSheetId,
+      start: { row: 5, col: 4 },
+      scope: { kind: "worksheet", sheetId: otherSheetId },
+    })).toBe(true);
 
     expect(engine.resolveGoToTarget("sales", sheetId)).toEqual({
       ok: true,
@@ -240,6 +246,17 @@ describe("SpreadsheetEngine workbook package", () => {
           end: { row: 3, col: 2 },
         },
         label: "Sales",
+      },
+    });
+    expect(engine.resolveGoToTarget("sales", otherSheetId)).toMatchObject({
+      ok: true,
+      target: {
+        kind: "namedRange",
+        sheetId: otherSheetId,
+        range: {
+          start: { row: 5, col: 4 },
+          end: { row: 5, col: 4 },
+        },
       },
     });
     expect(engine.resolveGoToTarget("", sheetId)).toEqual({ ok: false, code: "empty" });
@@ -1259,8 +1276,8 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.removeSheet(sourceSheetId)).toBe(true);
     expect(engine.getSheetObject(tableChart!.id)?.chart?.source).toBeUndefined();
     expect(engine.getSheetObject(namedChart!.id)?.chart?.source).toBeUndefined();
-    // Named ranges remain as invalid references so formulas continue to report #REF!.
-    expect(engine.getNamedRange("ChartData")?.sheetId).toBe(sourceSheetId);
+    // Names whose target sheet was deleted are removed with their chart binding.
+    expect(engine.getNamedRange("ChartData")).toBeUndefined();
   });
 
   it("finds cells by formula text or displayed value with Excel options", () => {

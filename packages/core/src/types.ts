@@ -26,9 +26,15 @@ export interface NamedRange {
   sheetId: string;
   start: CellCoord;
   end: CellCoord;
+  /** Omitted by legacy documents; an omitted scope is workbook-wide. */
+  scope?: NamedRangeScope;
   /** Stable semantic owner when this range materializes a generated report. */
   source?: PivotTableResultReference;
 }
+
+export type NamedRangeScope =
+  | { kind: "workbook" }
+  | { kind: "worksheet"; sheetId: string };
 
 export interface PivotTableResultReference {
   kind: "pivotTableResult";

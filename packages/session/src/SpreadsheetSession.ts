@@ -60,6 +60,10 @@ import {
   type SpreadsheetGoToSessionApi,
 } from "./go-to-session";
 import {
+  NamedRangeSessionFacet,
+  type SpreadsheetNamedRangeSessionApi,
+} from "./named-range-session";
+import {
   FindSessionFacet,
   type SpreadsheetFindSessionApi,
 } from "./find-session";
@@ -200,6 +204,7 @@ interface SessionFacets {
   formatPainter: SpreadsheetFormatPainterSessionApi;
   formulaSuggestions: SpreadsheetFormulaSuggestionSessionApi;
   goTo: SpreadsheetGoToSessionApi;
+  namedRanges: SpreadsheetNamedRangeSessionApi;
   grid: SpreadsheetGridReadSessionApi;
   gridContextMenu: SpreadsheetGridContextMenuSessionApi;
   nativeWorkbook: SpreadsheetNativeWorkbookSessionApi;
@@ -246,6 +251,7 @@ export class SpreadsheetSession {
   readonly formatPainter: SpreadsheetFormatPainterSessionApi;
   readonly formulaSuggestions: SpreadsheetFormulaSuggestionSessionApi;
   readonly goTo: SpreadsheetGoToSessionApi;
+  readonly namedRanges: SpreadsheetNamedRangeSessionApi;
   readonly grid: SpreadsheetGridReadSessionApi;
   readonly gridContextMenu: SpreadsheetGridContextMenuSessionApi;
   readonly nativeWorkbook: SpreadsheetNativeWorkbookSessionApi;
@@ -326,6 +332,7 @@ export class SpreadsheetSession {
     this.formatPainter = facets.formatPainter;
     this.formulaSuggestions = facets.formulaSuggestions;
     this.goTo = facets.goTo;
+    this.namedRanges = facets.namedRanges;
     this.grid = facets.grid;
     this.gridContextMenu = facets.gridContextMenu;
     this.nativeWorkbook = facets.nativeWorkbook;
@@ -569,6 +576,18 @@ export class SpreadsheetSession {
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
     });
+    const namedRanges = new NamedRangeSessionFacet({
+      engine: this.engine,
+      buildSelectionState: (anchor, extent, sheetId) =>
+        selection.internal.buildState(anchor, extent, sheetId),
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      getState: () => this.state,
+      setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
+      setState: (partial) => this.set(partial),
+      withDocumentHistory: (action) => this.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
+    });
     const sheets = new SheetSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent, sheetId) =>
@@ -764,6 +783,7 @@ export class SpreadsheetSession {
       formatPainter,
       formulaSuggestions,
       goTo,
+      namedRanges,
       grid,
       gridContextMenu,
       nativeWorkbook,

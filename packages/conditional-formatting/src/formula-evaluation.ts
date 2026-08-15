@@ -5,7 +5,7 @@ import {
   numberBackend,
   numericToApproxNumber,
 } from "@msheet/core/numeric";
-import { normalizeNamedRangeKey } from "@msheet/core/named-ranges";
+import { resolveNamedRange } from "@msheet/core/named-ranges";
 import { isWorksheetOutlineIndexHidden } from "@msheet/core/worksheet-outline";
 import type {
   CellCoord,
@@ -178,7 +178,7 @@ function buildConditionalFormulaEvalContext(
     functionRegistry: options.functionRegistry,
     resolveDefinedName(name: string) {
       return resolveNamedRangeFormulaResult(
-        namedRanges[normalizeNamedRangeKey(name)],
+        resolveNamedRange(namedRanges, name, sheet.id),
         sheets,
         (sheetName, startRow, startCol, endRow, endCol) =>
           ctx.getRangeValues(sheetName, startRow, startCol, endRow, endCol),

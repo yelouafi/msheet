@@ -5570,7 +5570,7 @@ describe("SpreadsheetEngine named ranges", () => {
     expect(cellValue(engine, sheet1Id, 0, 0)).toBe(42);
   });
 
-  it("returns ref errors for named ranges whose source sheet was removed", () => {
+  it("removes named ranges whose target or worksheet scope is deleted", () => {
     const sourceSheetId = engine.addSheet();
     engine.setCellInput(sourceSheetId, 0, 0, "25");
     engine.defineNamedRange("Budget", {
@@ -5583,11 +5583,8 @@ describe("SpreadsheetEngine named ranges", () => {
     expect(engine.removeSheet(sourceSheetId)).toBe(true);
     const value = engine.getCellData(sheet1Id, 0, 0)?.value;
     expect(value).toBeInstanceOf(SpreadsheetError);
-    expect((value as SpreadsheetError).type).toBe(ErrorType.REF);
-    expect(engine.getNamedRange("Budget")).toMatchObject({
-      name: "Budget",
-      sheetId: sourceSheetId,
-    });
+    expect((value as SpreadsheetError).type).toBe(ErrorType.NAME);
+    expect(engine.getNamedRange("Budget")).toBeUndefined();
   });
 
   it("persists workbook-scoped named ranges with the document", () => {
@@ -5650,6 +5647,62 @@ describe("SpreadsheetEngine named ranges", () => {
       start: { row: 0, col: 0 },
     })).toBe(false);
     expect(engine.getNamedRanges()).toEqual({});
+  });
+
+  it("resolves worksheet names before workbook names and isolates local renames", () => {
+    const sheet2Id = engine.addSheet();
+    engine.setCellInput(sheet1Id, 0, 0, "3");
+    engine.setCellInput(sheet2Id, 0, 0, "9");
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "workbook" },
+    })).toBe(true);
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet2Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "worksheet", sheetId: sheet2Id },
+    })).toBe(true);
+
+    engine.setCellInput(sheet1Id, 0, 1, "=Rate");
+    engine.setCellInput(sheet2Id, 0, 1, "=Rate");
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(3);
+    expect(cellValue(engine, sheet2Id, 0, 1)).toBe(9);
+
+    expect(engine.renameNamedRange(
+      "Rate",
+      "LocalRate",
+      { kind: "worksheet", sheetId: sheet2Id },
+    )).toBe(true);
+    expect(engine.getCellData(sheet1Id, 0, 1)?.input).toBe("=Rate");
+    expect(engine.getCellData(sheet2Id, 0, 1)?.input).toBe("=LocalRate");
+  });
+
+  it("persists worksheet scope and restores its formula resolution", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => persistedState,
+      save: (state: PersistedState) => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const persistedEngine = new SpreadsheetEngine({ persistence, rows: 20, cols: 10 });
+    const localSheetId = firstSheetId(persistedEngine);
+    persistedEngine.setCellInput(localSheetId, 0, 0, "12");
+    persistedEngine.defineNamedRange("LocalInput", {
+      sheetId: localSheetId,
+      start: { row: 0, col: 0 },
+      scope: { kind: "worksheet", sheetId: localSheetId },
+    });
+    persistedEngine.setCellInput(localSheetId, 0, 1, "=LocalInput*2");
+
+    const restored = new SpreadsheetEngine({ persistence, rows: 20, cols: 10 });
+    const restoredSheetId = firstSheetId(restored);
+    expect(restored.getNamedRange("LocalInput", restoredSheetId)?.scope).toEqual({
+      kind: "worksheet",
+      sheetId: restoredSheetId,
+    });
+    expect(cellValue(restored, restoredSheetId, 0, 1)).toBe(24);
   });
 });
 

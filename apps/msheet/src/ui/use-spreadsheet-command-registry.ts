@@ -99,6 +99,7 @@ interface UseSpreadsheetCommandRegistryOptions {
   onInsertPivotTable: () => void;
   onOpenFillSeries: () => void;
   onOpenInsertCells: () => void;
+  onOpenNamedRangeManager: () => void;
   onOpenPasteSpecial: () => void;
   onOpenRemoveDuplicates: () => void;
   onOpenTextToColumns: () => void;
@@ -251,6 +252,7 @@ export function useSpreadsheetCommandRegistry({
   onInsertPivotTable,
   onOpenFillSeries,
   onOpenInsertCells,
+  onOpenNamedRangeManager,
   onOpenPasteSpecial,
   onOpenRemoveDuplicates,
   onOpenTextToColumns,
@@ -1245,6 +1247,16 @@ export function useSpreadsheetCommandRegistry({
         category: "data",
         categoryLabel: categoryLabels.data,
         enabled: !toolbarActions.viewModel.isEditing,
+        id: "named-range-manager",
+        keywords: "defined names name manager scope workbook worksheet reference",
+        label: t("namedRanges.title"),
+        menuGroup: 2,
+        run: onOpenNamedRangeManager,
+      },
+      {
+        category: "data",
+        categoryLabel: categoryLabels.data,
+        enabled: !toolbarActions.viewModel.isEditing,
         id: "data-validation",
         label: t("dataValidation.title"),
         menuGroup: 2,
@@ -1287,6 +1299,7 @@ export function useSpreadsheetCommandRegistry({
     historyClipboard,
     insertCellsDialogEnabled,
     nativeWorkbook,
+    onOpenNamedRangeManager,
     onCreateTable,
     onOpenDataValidation,
     onOpenDeleteCells,

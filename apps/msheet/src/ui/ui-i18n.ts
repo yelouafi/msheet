@@ -68,6 +68,34 @@ export type UiMessageKey =
   | "goTo.noCurrentRegion"
   | "goTo.noUsedCell"
   | "goTo.noMatchingCells"
+  | "namedRanges.dialogLabel"
+  | "namedRanges.title"
+  | "namedRanges.description"
+  | "namedRanges.close"
+  | "namedRanges.definedNames"
+  | "namedRanges.new"
+  | "namedRanges.empty"
+  | "namedRanges.createTitle"
+  | "namedRanges.editTitle"
+  | "namedRanges.name"
+  | "namedRanges.scope"
+  | "namedRanges.scope.workbook"
+  | "namedRanges.scope.worksheet"
+  | "namedRanges.reference"
+  | "namedRanges.generatedHint"
+  | "namedRanges.delete"
+  | "namedRanges.goTo"
+  | "namedRanges.cancel"
+  | "namedRanges.save"
+  | "namedRanges.error.duplicateName"
+  | "namedRanges.error.emptyName"
+  | "namedRanges.error.emptyReference"
+  | "namedRanges.error.generatedRange"
+  | "namedRanges.error.invalidName"
+  | "namedRanges.error.invalidReference"
+  | "namedRanges.error.notFound"
+  | "namedRanges.error.tableNameConflict"
+  | "namedRanges.error.unknownSheet"
   | "find.dialogLabel"
   | "find.replaceDialogLabel"
   | "find.title"
@@ -1567,6 +1595,34 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "goTo.noCurrentRegion": "No current region around the active cell.",
     "goTo.noUsedCell": "This sheet has no used cells.",
     "goTo.noMatchingCells": "No matching cells found.",
+    "namedRanges.dialogLabel": "Named Range Manager",
+    "namedRanges.title": "Named Range Manager",
+    "namedRanges.description": "Create reusable workbook and worksheet references.",
+    "namedRanges.close": "Close named range manager",
+    "namedRanges.definedNames": "Defined names",
+    "namedRanges.new": "New name",
+    "namedRanges.empty": "No named ranges yet.",
+    "namedRanges.createTitle": "Create named range",
+    "namedRanges.editTitle": "Edit named range",
+    "namedRanges.name": "Name",
+    "namedRanges.scope": "Scope",
+    "namedRanges.scope.workbook": "Workbook",
+    "namedRanges.scope.worksheet": "Worksheet",
+    "namedRanges.reference": "Refers to",
+    "namedRanges.generatedHint": "This name is managed by a generated report and cannot be edited here.",
+    "namedRanges.delete": "Delete",
+    "namedRanges.goTo": "Go to range",
+    "namedRanges.cancel": "Close",
+    "namedRanges.save": "Save",
+    "namedRanges.error.duplicateName": "A name already exists in this scope.",
+    "namedRanges.error.emptyName": "Enter a name.",
+    "namedRanges.error.emptyReference": "Enter a cell or range reference.",
+    "namedRanges.error.generatedRange": "Generated names cannot be changed here.",
+    "namedRanges.error.invalidName": "Use a name that starts with a letter or underscore and is not a cell reference.",
+    "namedRanges.error.invalidReference": "Enter a valid cell or range reference.",
+    "namedRanges.error.notFound": "That named range no longer exists.",
+    "namedRanges.error.tableNameConflict": "That name is already used by a table.",
+    "namedRanges.error.unknownSheet": "The referenced worksheet does not exist.",
     "find.dialogLabel": "Find",
     "find.replaceDialogLabel": "Replace",
     "find.title": "Find",
@@ -3063,6 +3119,34 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "goTo.noCurrentRegion": "Aucune zone active autour de la cellule active.",
     "goTo.noUsedCell": "Cette feuille ne contient aucune cellule utilisée.",
     "goTo.noMatchingCells": "Aucune cellule correspondante trouvée.",
+    "namedRanges.dialogLabel": "Gestionnaire de plages nommées",
+    "namedRanges.title": "Gestionnaire de plages nommées",
+    "namedRanges.description": "Créez des références réutilisables pour le classeur et les feuilles.",
+    "namedRanges.close": "Fermer le gestionnaire de plages nommées",
+    "namedRanges.definedNames": "Noms définis",
+    "namedRanges.new": "Nouveau nom",
+    "namedRanges.empty": "Aucune plage nommée.",
+    "namedRanges.createTitle": "Créer une plage nommée",
+    "namedRanges.editTitle": "Modifier la plage nommée",
+    "namedRanges.name": "Nom",
+    "namedRanges.scope": "Portée",
+    "namedRanges.scope.workbook": "Classeur",
+    "namedRanges.scope.worksheet": "Feuille",
+    "namedRanges.reference": "Fait référence à",
+    "namedRanges.generatedHint": "Ce nom est géré par un rapport généré et ne peut pas être modifié ici.",
+    "namedRanges.delete": "Supprimer",
+    "namedRanges.goTo": "Atteindre la plage",
+    "namedRanges.cancel": "Fermer",
+    "namedRanges.save": "Enregistrer",
+    "namedRanges.error.duplicateName": "Un nom existe déjà dans cette portée.",
+    "namedRanges.error.emptyName": "Saisissez un nom.",
+    "namedRanges.error.emptyReference": "Saisissez une référence de cellule ou de plage.",
+    "namedRanges.error.generatedRange": "Les noms générés ne peuvent pas être modifiés ici.",
+    "namedRanges.error.invalidName": "Utilisez un nom commençant par une lettre ou un trait de soulignement, différent d’une référence de cellule.",
+    "namedRanges.error.invalidReference": "Saisissez une référence de cellule ou de plage valide.",
+    "namedRanges.error.notFound": "Cette plage nommée n’existe plus.",
+    "namedRanges.error.tableNameConflict": "Ce nom est déjà utilisé par un tableau.",
+    "namedRanges.error.unknownSheet": "La feuille référencée n’existe pas.",
     "find.dialogLabel": "Rechercher",
     "find.replaceDialogLabel": "Remplacer",
     "find.title": "Rechercher",

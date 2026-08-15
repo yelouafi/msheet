@@ -75,6 +75,96 @@ function effectiveCell(
   );
 }
 
+describe("SpreadsheetSession named-range manager", () => {
+  it("creates, edits, navigates, deletes, and restores scoped names through commands", () => {
+    const { engine, session } = createHarness();
+    const sheet1Id = activeSheetId(session);
+    const sheet2Id = engine.addSheet();
+    engine.renameSheet(sheet2Id, "Inputs");
+    engine.setCellInput(sheet1Id, 0, 0, "5");
+    engine.setCellInput(sheet2Id, 1, 1, "11");
+
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    const workbookResult = session.namedRanges.dispatch({
+      kind: "createNamedRange",
+      name: "Rate",
+      reference: session.namedRanges.getReadModel().selectionReference,
+      scope: { kind: "workbook" },
+    });
+    expect(workbookResult).toMatchObject({ ok: true });
+
+    const localResult = session.namedRanges.dispatch({
+      kind: "createNamedRange",
+      name: "Rate",
+      reference: "='Inputs'!$B$2",
+      scope: { kind: "worksheet", sheetId: sheet2Id },
+    });
+    expect(localResult).toMatchObject({ ok: true });
+    engine.setCellInput(sheet1Id, 0, 1, "=Rate");
+    engine.setCellInput(sheet2Id, 0, 1, "=Rate");
+    expect(cellValue(engine, session, 0, 1)).toBe(5);
+    expect(engine.getCellData(sheet2Id, 0, 1)?.value).toMatchObject({ value: 11 });
+
+    const localItem = session.namedRanges.getReadModel().items.find(
+      (item) => item.scope.kind === "worksheet",
+    );
+    expect(localItem).toMatchObject({
+      name: "Rate",
+      reference: "='Inputs'!$B$2",
+      scopeSheetName: "Inputs",
+    });
+    expect(session.namedRanges.dispatch({
+      kind: "updateNamedRange",
+      id: localItem!.id,
+      name: "InputRate",
+      reference: "='Inputs'!$B$2:$B$3",
+      scope: { kind: "worksheet", sheetId: sheet2Id },
+    })).toMatchObject({ ok: true });
+    expect(engine.getCellData(sheet2Id, 0, 1)?.input).toBe("=InputRate");
+
+    const renamed = session.namedRanges.getReadModel().items.find(
+      (item) => item.name === "InputRate",
+    )!;
+    expect(session.namedRanges.dispatch({
+      kind: "navigateToNamedRange",
+      id: renamed.id,
+    })).toEqual({ ok: true, id: renamed.id });
+    expect(session.getState()).toMatchObject({
+      activeSheetId: sheet2Id,
+      selection: {
+        activeCell: { row: 1, col: 1 },
+        ranges: [{ start: { row: 1, col: 1 }, end: { row: 2, col: 1 } }],
+      },
+    });
+
+    expect(session.namedRanges.dispatch({
+      kind: "deleteNamedRange",
+      id: renamed.id,
+    })).toEqual({ ok: true });
+    expect(engine.getNamedRange("InputRate", sheet2Id)).toBeUndefined();
+    session.undo();
+    expect(engine.getNamedRange("InputRate", sheet2Id)).toBeDefined();
+    session.redo();
+    expect(engine.getNamedRange("InputRate", sheet2Id)).toBeUndefined();
+  });
+
+  it("validates names, scope collisions, and references", () => {
+    const { session } = createHarness();
+    const create = (name: string, reference = "='Sheet1'!$A$1") => (
+      session.namedRanges.dispatch({
+        kind: "createNamedRange",
+        name,
+        reference,
+        scope: { kind: "workbook" },
+      })
+    );
+    expect(create("A1")).toEqual({ ok: false, code: "invalidName" });
+    expect(create("Valid", "Missing!A1")).toEqual({ ok: false, code: "unknownSheet" });
+    expect(create("Valid")).toMatchObject({ ok: true });
+    expect(create("valid")).toEqual({ ok: false, code: "duplicateName" });
+  });
+});
+
 describe("SpreadsheetSession status bar", () => {
   it("summarizes non-empty and numeric cells in the selection", () => {
     const { engine, session } = createHarness();

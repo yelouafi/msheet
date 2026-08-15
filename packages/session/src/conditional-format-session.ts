@@ -363,6 +363,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
       document: this.context.engine.getState(),
       locale: this.context.engine.getLocale(),
       decimalSeparator: settings.decimalSeparator,
+      worksheetId: this.context.getState().activeSheetId,
     });
   }
 

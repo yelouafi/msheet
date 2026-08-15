@@ -23,6 +23,7 @@ import type {
   DataValidationRule,
   DataValidationInvalidBehavior,
   NamedRange,
+  NamedRangeScope,
   PivotSlicerSheetObjectSpec,
   PivotTimelineLevel,
   ResolvedChartData,
@@ -138,8 +139,11 @@ import {
 } from "@msheet/core/borders";
 import {
   createNamedRange,
+  getNamedRangeScope,
+  getNamedRangeStorageKey,
   isValidNamedRangeName,
   normalizeNamedRangeKey,
+  resolveNamedRange,
   type NamedRangeInput,
 } from "@msheet/core/named-ranges";
 import {
@@ -1941,7 +1945,7 @@ export class SpreadsheetEngine {
       validationRule,
       input,
       validationRule?.condition.kind === "list"
-        ? this.resolveDataValidationSource(validationRule.condition.source)
+        ? this.resolveDataValidationSource(validationRule.condition.source, sheetId)
         : undefined,
       {
         candidate: validationCandidate,
@@ -1995,6 +1999,7 @@ export class SpreadsheetEngine {
 
   resolveDataValidationSource(
     source: DataValidationListSource,
+    worksheetId?: string | null,
   ): DataValidationSourceResolution {
     const settings = this.getSettings();
     return resolveDataValidationSource(source, {
@@ -2002,7 +2007,7 @@ export class SpreadsheetEngine {
       getCellData: (sourceSheetId, row, col) => (
         this.getCellData(sourceSheetId, row, col)
       ),
-      getNamedRange: (name) => this.getNamedRange(name),
+      getNamedRange: (name) => this.getNamedRange(name, worksheetId),
       locale: settings.locale,
       dateOrderPreference: settings.dateOrderPreference,
       decimalSeparator: settings.decimalSeparator,
@@ -4455,7 +4460,7 @@ export class SpreadsheetEngine {
         data = this.resolveTableChartData(source, chart.dataOptions);
         break;
       case "namedRange":
-        data = this.resolveNamedRangeChartData(source, chart.dataOptions);
+        data = this.resolveNamedRangeChartData(source, chart.dataOptions, object.sheetId);
         break;
       case "pivotTableResult":
         data = chart.pivotChart
@@ -5124,12 +5129,14 @@ export class SpreadsheetEngine {
     }
 
     this.updateDocument((document) => {
-      const removedNamedRangeNames = new Set(
-        Object.values(document.namedRanges)
-          .filter((namedRange) => namedRange.sheetId === sheetId)
-          .map((namedRange) => normalizeNamedRangeKey(namedRange.name)),
-      );
       delete document.sheets[sheetId];
+      document.namedRanges = Object.fromEntries(
+        Object.entries(document.namedRanges).filter(([, namedRange]) => {
+          const scope = getNamedRangeScope(namedRange);
+          return namedRange.sheetId !== sheetId
+            && !(scope.kind === "worksheet" && scope.sheetId === sheetId);
+        }),
+      );
       document.sheetOrder = document.sheetOrder.filter((id) => id !== sheetId);
       document.tables = Object.fromEntries(
         Object.entries(document.tables).filter(([, table]) => table.sheetId !== sheetId),
@@ -5196,7 +5203,11 @@ export class SpreadsheetEngine {
                 : source?.kind === "table"
                   ? removedTableIds.has(source.tableId)
                   : source?.kind === "namedRange"
-                    ? removedNamedRangeNames.has(normalizeNamedRangeKey(source.name))
+                    ? !resolveNamedRange(
+                        document.namedRanges,
+                        source.name,
+                        nextObject.sheetId,
+                      )
                     : source?.kind === "pivotTableResult"
                       ? removedPivotTableIds.has(source.pivotTableId)
                     : false;
@@ -5332,6 +5343,14 @@ export class SpreadsheetEngine {
   defineNamedRange(name: string, input: NamedRangeInput): boolean {
     if (!isValidNamedRangeName(name)) return false;
 
+    const scope = input.scope?.kind === "worksheet"
+      ? { kind: "worksheet" as const, sheetId: input.scope.sheetId }
+      : { kind: "workbook" as const };
+    if (scope.kind === "worksheet" && !this.state.sheets[scope.sheetId]) return false;
+    if (Object.values(this.state.tables).some(
+      (table) => normalizeNamedRangeKey(table.name) === normalizeNamedRangeKey(name),
+    )) return false;
+
     const pivotResultState = input.source
       ? this.pivotOrchestrator.getResultState(input.source.pivotTableId)
       : undefined;
@@ -5346,16 +5365,19 @@ export class SpreadsheetEngine {
     const sheet = this.state.sheets[target.sheetId];
     if (!sheet) return false;
 
-    const key = normalizeNamedRangeKey(name);
+    const key = getNamedRangeStorageKey(name, scope);
     const start = this.resolveSheetCoord(sheet, target.start);
     const end = this.resolveSheetCoord(sheet, target.end ?? target.start);
     const normalized = createNamedRange(name, {
       sheetId: target.sheetId,
       start,
       end,
+      ...(input.scope ? { scope } : {}),
       ...(input.source ? { source: input.source } : {}),
     });
     const previous = this.state.namedRanges[key];
+    const previousScope = previous ? getNamedRangeScope(previous) : undefined;
+    const normalizedScope = getNamedRangeScope(normalized);
     if (
       previous
       && previous.name === normalized.name
@@ -5364,6 +5386,12 @@ export class SpreadsheetEngine {
       && previous.start.col === normalized.start.col
       && previous.end.row === normalized.end.row
       && previous.end.col === normalized.end.col
+      && previousScope?.kind === normalizedScope.kind
+      && (
+        normalizedScope.kind === "workbook"
+        || previousScope?.kind === "worksheet"
+        && previousScope.sheetId === normalizedScope.sheetId
+      )
       && previous.source?.kind === normalized.source?.kind
       && previous.source?.pivotTableId === normalized.source?.pivotTableId
     ) {
@@ -5377,8 +5405,8 @@ export class SpreadsheetEngine {
     return true;
   }
 
-  removeNamedRange(name: string): boolean {
-    const key = normalizeNamedRangeKey(name);
+  removeNamedRange(name: string, scope: NamedRangeScope = { kind: "workbook" }): boolean {
+    const key = getNamedRangeStorageKey(name, scope);
     if (!this.state.namedRanges[key]) return false;
 
     this.updateDocument((document) => {
@@ -5388,12 +5416,19 @@ export class SpreadsheetEngine {
     return true;
   }
 
-  renameNamedRange(name: string, nextName: string): boolean {
-    const currentKey = normalizeNamedRangeKey(name);
-    const nextKey = normalizeNamedRangeKey(nextName);
+  renameNamedRange(
+    name: string,
+    nextName: string,
+    scope: NamedRangeScope = { kind: "workbook" },
+  ): boolean {
+    const currentKey = getNamedRangeStorageKey(name, scope);
+    const nextKey = getNamedRangeStorageKey(nextName, scope);
     const current = this.state.namedRanges[currentKey];
     if (!current || !isValidNamedRangeName(nextName)) return false;
     if (currentKey !== nextKey && this.state.namedRanges[nextKey]) return false;
+    if (Object.values(this.state.tables).some(
+      (table) => normalizeNamedRangeKey(table.name) === normalizeNamedRangeKey(nextName),
+    )) return false;
     if (current.name === nextName.trim()) return false;
 
     this.updateDocument((document) => {
@@ -5407,12 +5442,21 @@ export class SpreadsheetEngine {
       delete document.namedRanges[currentKey];
       document.namedRanges[nextKey] = renamed;
       for (const sheet of Object.values(document.sheets)) {
+        const currentScope = getNamedRangeScope(current);
+        const localShadow = document.namedRanges[getNamedRangeStorageKey(current.name, {
+          kind: "worksheet",
+          sheetId: sheet.id,
+        })];
+        const shouldRename = currentScope.kind === "worksheet"
+          ? currentScope.sheetId === sheet.id
+          : !localShadow;
+        if (!shouldRename) continue;
         for (const rule of sheet.dataValidationRules ?? []) {
           if (rule.condition.kind === "list") {
             const source = rule.condition.source;
             if (
               source.kind === "namedRange"
-              && normalizeNamedRangeKey(source.name) === currentKey
+              && normalizeNamedRangeKey(source.name) === normalizeNamedRangeKey(current.name)
             ) {
               source.name = renamed.name;
             }
@@ -5473,6 +5517,15 @@ export class SpreadsheetEngine {
       }
 
       for (const table of Object.values(document.tables)) {
+        const currentScope = getNamedRangeScope(current);
+        if (
+          currentScope.kind === "worksheet"
+            ? currentScope.sheetId !== table.sheetId
+            : Boolean(document.namedRanges[getNamedRangeStorageKey(current.name, {
+                kind: "worksheet",
+                sheetId: table.sheetId,
+              })])
+        ) continue;
         for (const column of table.columns) {
           if (column.calculatedFormula) {
             column.calculatedFormula = renameNamedRangeRefsInFormula(
@@ -5495,11 +5548,20 @@ export class SpreadsheetEngine {
       }
 
       for (const object of Object.values(document.sheetObjects)) {
+        const currentScope = getNamedRangeScope(current);
+        if (
+          currentScope.kind === "worksheet"
+            ? currentScope.sheetId !== object.sheetId
+            : Boolean(document.namedRanges[getNamedRangeStorageKey(current.name, {
+                kind: "worksheet",
+                sheetId: object.sheetId,
+              })])
+        ) continue;
         if (object.kind !== "chart" || !object.chart?.source) continue;
         const source = object.chart.source;
         if (
           source.kind === "namedRange"
-          && normalizeNamedRangeKey(source.name) === currentKey
+          && normalizeNamedRangeKey(source.name) === normalizeNamedRangeKey(current.name)
         ) {
           object.chart = {
             ...object.chart,
@@ -7773,7 +7835,7 @@ export class SpreadsheetEngine {
   ): DataValidationError {
     const rule = result.rule;
     const values = rule?.condition.kind === "list"
-      ? (result.sourceError ? "" : this.resolveDataValidationSource(rule.condition.source).values.join(", "))
+      ? (result.sourceError ? "" : this.resolveDataValidationSource(rule.condition.source, sheetId).values.join(", "))
       : "";
     const usesDefaultBooleanMessage = rule?.condition.kind === "boolean"
       && result.message?.message === undefined;
@@ -7818,7 +7880,7 @@ export class SpreadsheetEngine {
   ): DataValidationWarning {
     const rule = result.rule;
     const values = rule?.condition.kind === "list"
-      ? (result.sourceError ? "" : this.resolveDataValidationSource(rule.condition.source).values.join(", "))
+      ? (result.sourceError ? "" : this.resolveDataValidationSource(rule.condition.source, sheetId).values.join(", "))
       : "";
     const usesDefaultBooleanMessage = rule?.condition.kind === "boolean"
       && result.message?.message === undefined;
@@ -7885,13 +7947,35 @@ export class SpreadsheetEngine {
     return null;
   }
 
-  getNamedRange(name: string): NamedRange | undefined {
-    const namedRange = this.state.namedRanges[normalizeNamedRangeKey(name)];
+  getNamedRange(name: string, worksheetId?: string | null): NamedRange | undefined {
+    const namedRange = resolveNamedRange(this.state.namedRanges, name, worksheetId);
     return namedRange
       ? {
           ...namedRange,
           start: { ...namedRange.start },
           end: { ...namedRange.end },
+          ...(namedRange.scope?.kind === "worksheet"
+            ? { scope: { kind: "worksheet" as const, sheetId: namedRange.scope.sheetId } }
+            : namedRange.scope?.kind === "workbook"
+              ? { scope: { kind: "workbook" as const } }
+              : {}),
+          ...(namedRange.source ? { source: { ...namedRange.source } } : {}),
+        }
+      : undefined;
+  }
+
+  getNamedRangeByStorageKey(storageKey: string): NamedRange | undefined {
+    const namedRange = this.state.namedRanges[storageKey];
+    return namedRange
+      ? {
+          ...namedRange,
+          start: { ...namedRange.start },
+          end: { ...namedRange.end },
+          ...(namedRange.scope?.kind === "worksheet"
+            ? { scope: { kind: "worksheet" as const, sheetId: namedRange.scope.sheetId } }
+            : namedRange.scope?.kind === "workbook"
+              ? { scope: { kind: "workbook" as const } }
+              : {}),
           ...(namedRange.source ? { source: { ...namedRange.source } } : {}),
         }
       : undefined;
@@ -7904,6 +7988,11 @@ export class SpreadsheetEngine {
         ...namedRange,
         start: { ...namedRange.start },
         end: { ...namedRange.end },
+        ...(namedRange.scope?.kind === "worksheet"
+          ? { scope: { kind: "worksheet" as const, sheetId: namedRange.scope.sheetId } }
+          : namedRange.scope?.kind === "workbook"
+            ? { scope: { kind: "workbook" as const } }
+            : {}),
         ...(namedRange.source ? { source: { ...namedRange.source } } : {}),
       };
     }
@@ -10437,7 +10526,9 @@ export class SpreadsheetEngine {
     if (!isValidSpreadsheetTableName(name)) return false;
 
     const key = normalizeSpreadsheetTableNameKey(name);
-    if (this.state.namedRanges[key]) return false;
+    if (Object.values(this.state.namedRanges).some(
+      (namedRange) => normalizeNamedRangeKey(namedRange.name) === key,
+    )) return false;
 
     return !Object.values(this.state.tables).some((table) =>
       table.id !== excludeTableId
@@ -10673,6 +10764,26 @@ export class SpreadsheetEngine {
         }
       }
       const restoredSheets = persisted.sheets as Record<string, Worksheet>;
+      const restoredNamedRanges: Record<string, NamedRange> = {};
+      for (const namedRange of Object.values(persisted.namedRanges ?? {})) {
+        const scope = getNamedRangeScope(namedRange);
+        if (
+          !isValidNamedRangeName(namedRange.name)
+          || !restoredSheets[namedRange.sheetId]
+          || (scope.kind === "worksheet" && !restoredSheets[scope.sheetId])
+        ) continue;
+        restoredNamedRanges[getNamedRangeStorageKey(namedRange.name, scope)] = {
+          ...namedRange,
+          start: { ...namedRange.start },
+          end: { ...namedRange.end },
+          ...(namedRange.scope?.kind === "worksheet"
+            ? { scope: { kind: "worksheet", sheetId: namedRange.scope.sheetId } }
+            : namedRange.scope?.kind === "workbook"
+              ? { scope: { kind: "workbook" } }
+              : {}),
+          ...(namedRange.source ? { source: { ...namedRange.source } } : {}),
+        };
+      }
       const restoredTables = cloneSpreadsheetTables(persisted.tables);
       const restoredPivotSources = clonePivotSources(persisted.pivotSources);
       const restoredPivotTables = restorePersistedSpreadsheetPivotTables(
@@ -10682,7 +10793,7 @@ export class SpreadsheetEngine {
       this.rebuildFormulaPlan({
         sheets: restoredSheets,
         sheetOrder: persisted.sheetOrder,
-        namedRanges: persisted.namedRanges ?? {},
+        namedRanges: restoredNamedRanges,
         tables: restoredTables,
       });
       this.formulaRecalcPlan = recalculate(
@@ -10694,7 +10805,7 @@ export class SpreadsheetEngine {
           dateOrderPreference: this.dateOrderPreference,
           decimalSeparator: this.decimalSeparator,
           thousandsSeparator: this.thousandsSeparator,
-          namedRanges: persisted.namedRanges ?? {},
+          namedRanges: restoredNamedRanges,
           tables: restoredTables,
           formulaPlan: this.formulaRecalcPlan,
           functionRegistry: this.formulaFunctionRegistry,
@@ -10708,7 +10819,7 @@ export class SpreadsheetEngine {
       return {
         sheets: persisted.sheets as Record<string, Worksheet>,
         sheetOrder: persisted.sheetOrder,
-        namedRanges: persisted.namedRanges ?? {},
+        namedRanges: restoredNamedRanges,
         tables: restoredTables,
         pivotSources: restoredPivotSources,
         pivotTables: restoredPivotTables,
@@ -11421,8 +11532,9 @@ export class SpreadsheetEngine {
   private resolveNamedRangeChartData(
     source: Extract<ChartDataSource, { kind: "namedRange" }>,
     dataOptions: ChartDataOptions | undefined,
+    worksheetId?: string,
   ): ResolvedChartData | null {
-    const namedRange = this.state.namedRanges[normalizeNamedRangeKey(source.name)];
+    const namedRange = resolveNamedRange(this.state.namedRanges, source.name, worksheetId);
     if (!namedRange) return null;
     const options = this.createChartDataResolverOptions(namedRange.sheetId, dataOptions);
     return options ? resolveNamedRangeChartData(source, namedRange, options) : null;

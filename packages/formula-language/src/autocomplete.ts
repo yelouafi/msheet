@@ -8,6 +8,7 @@ import {
   normalizeSpreadsheetTableNameKey,
 } from "@msheet/core/tables";
 import type { CellCoord, NamedRange, SpreadsheetTable } from "@msheet/core/types";
+import { getVisibleNamedRanges } from "@msheet/core/named-ranges";
 import { resolveFormulaDialect } from "@msheet/formula/dialect";
 import { resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import {
@@ -188,8 +189,9 @@ function buildFunctionCandidates(
 function buildNamedRangeCandidates(
   namedRanges: Record<string, NamedRange>,
   sheetNames: Record<string, string> = {},
+  currentSheetId?: string | null,
 ): SuggestionCandidate[] {
-  return Object.values(namedRanges).map((namedRange) => ({
+  return getVisibleNamedRanges(namedRanges, currentSheetId).map((namedRange) => ({
     key: `name:${normalizeSearchKey(namedRange.name)}`,
     kind: "name",
     label: namedRange.name,
@@ -569,7 +571,11 @@ export function getFormulaAutocomplete(
       options.decimalSeparator,
       options.functionRegistry,
     ),
-    ...buildNamedRangeCandidates(options.namedRanges ?? {}, options.sheetNames),
+    ...buildNamedRangeCandidates(
+      options.namedRanges ?? {},
+      options.sheetNames,
+      options.currentSheetId,
+    ),
     ...buildTableNameCandidates(options.tables ?? {}, options.sheetNames),
   ];
 

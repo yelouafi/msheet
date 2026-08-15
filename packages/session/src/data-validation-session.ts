@@ -9,6 +9,7 @@ import type {
   DataValidationOperand,
   SelectionRange,
 } from "@msheet/core/types";
+import { getVisibleNamedRanges } from "@msheet/core/named-ranges";
 import { resolveNumericSeparators } from "@msheet/core/numeric";
 import { formatTemporalInput, type DateOrderPreference } from "@msheet/core/temporal";
 import { localizeFormulaInput } from "@msheet/formula-language";
@@ -284,7 +285,10 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
       state.selection.activeCell,
     );
     const sourceError = activeRule?.condition.kind === "list"
-      ? this.context.engine.resolveDataValidationSource(activeRule.condition.source).error
+      ? this.context.engine.resolveDataValidationSource(
+          activeRule.condition.source,
+          state.activeSheetId,
+        ).error
       : undefined;
     const document = this.context.engine.getState();
     const settings = this.context.engine.getSettings();
@@ -306,7 +310,7 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
         const sheet = document.sheets[id];
         return sheet ? [{ id, name: sheet.name }] : [];
       }),
-      namedRangeNames: Object.values(document.namedRanges)
+      namedRangeNames: getVisibleNamedRanges(document.namedRanges, state.activeSheetId)
         .map((namedRange) => namedRange.name)
         .sort((left, right) => left.localeCompare(right)),
       ...(numericCondition
@@ -366,7 +370,10 @@ export class DataValidationSessionFacet implements SpreadsheetDataValidationSess
       settings.thousandsSeparator,
       settings.functionLanguage,
     );
-    const resolution = this.context.engine.resolveDataValidationSource(rule.condition.source);
+    const resolution = this.context.engine.resolveDataValidationSource(
+      rule.condition.source,
+      sheetId,
+    );
     return {
       activeCell: { ...coord },
       currentValue,

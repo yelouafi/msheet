@@ -377,6 +377,15 @@ export type {
   SpreadsheetNameBoxCommitResult,
 } from "./go-to-session";
 export type {
+  SpreadsheetNamedRangeCommand,
+  SpreadsheetNamedRangeCommandResult,
+  SpreadsheetNamedRangeErrorCode,
+  SpreadsheetNamedRangeItemReadModel,
+  SpreadsheetNamedRangeManagerReadModel,
+  SpreadsheetNamedRangeSessionApi,
+  SpreadsheetNamedRangeSheetReadModel,
+} from "./named-range-session";
+export type {
   SpreadsheetChartSourceHighlightRange,
   SpreadsheetReferenceHighlightCommand,
   SpreadsheetReferenceHighlight,
@@ -661,6 +670,7 @@ export type {
   ChartType,
   MergeRegion,
   NamedRange,
+  NamedRangeScope,
   PivotTimelineLevel,
   ResolvedChartData,
   ResolvedChartDataMapping,

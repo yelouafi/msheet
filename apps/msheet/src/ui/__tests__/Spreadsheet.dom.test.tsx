@@ -1489,6 +1489,73 @@ describe("Spreadsheet DOM interactions", () => {
     ).toBe("insert-rows-above");
   });
 
+  it("shares the named-range manager across Data, command finder, dialog commands, and history", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const sheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
+    act(() => setSelection({ row: 1, col: 1 }, { row: 2, col: 2 }));
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    const dataMenu = within(container).getByRole("menu", { name: "Data" });
+    const managerCommand = within(dataMenu).getByRole("menuitem", {
+      name: "Named Range Manager",
+    });
+    expect(managerCommand.getAttribute("data-command-id")).toBe("named-range-manager");
+    await user.click(managerCommand);
+
+    let dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
+    const nameInput = within(dialog).getByTestId("named-range-name") as HTMLInputElement;
+    const referenceInput = within(dialog).getByTestId("named-range-reference") as HTMLInputElement;
+    expect(referenceInput.value).toBe("='Sheet1'!$B$2:$C$3");
+    await user.type(nameInput, "LocalBlock");
+    await user.selectOptions(
+      within(dialog).getByTestId("named-range-scope"),
+      `worksheet:${sheetId}`,
+    );
+    await user.click(within(dialog).getByTestId("named-range-save"));
+
+    await waitFor(() => {
+      expect(getSpreadsheetRuntime().session.namedRanges.getReadModel().items[0]).toMatchObject({
+        name: "LocalBlock",
+        reference: "='Sheet1'!$B$2:$C$3",
+        scope: { kind: "worksheet", sheetId },
+      });
+      expect(within(dialog).getByText("LocalBlock")).toBeTruthy();
+    });
+
+    await user.clear(referenceInput);
+    await user.type(referenceInput, "='Sheet1'!$D$4");
+    await user.click(within(dialog).getByTestId("named-range-save"));
+    await waitFor(() => {
+      expect(getSpreadsheetRuntime().session.namedRanges.getReadModel().items[0]?.reference)
+        .toBe("='Sheet1'!$D$4");
+    });
+
+    await user.click(within(dialog).getByTestId("named-range-navigate"));
+    await waitFor(() => {
+      expect(getSpreadsheetRuntime().session.getState().selection.activeCell)
+        .toEqual({ row: 3, col: 3 });
+      expect(within(document.body).queryByRole("dialog", { name: "Named Range Manager" }))
+        .toBeNull();
+    });
+
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "named range manager");
+    const finderCommand = within(finder).getByRole("option", { name: /Named Range Manager/ });
+    expect(finderCommand.getAttribute("data-command-id")).toBe("named-range-manager");
+    await user.click(finderCommand);
+    dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(getSpreadsheetRuntime().session.namedRanges.getReadModel().items).toEqual([]);
+
+    act(() => undo());
+    expect(getSpreadsheetRuntime().session.namedRanges.getReadModel().items[0]?.name)
+      .toBe("LocalBlock");
+    act(() => redo());
+    expect(getSpreadsheetRuntime().session.namedRanges.getReadModel().items).toEqual([]);
+  });
+
   it("shares editable formula suggestions across menu and toolbar entry points", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

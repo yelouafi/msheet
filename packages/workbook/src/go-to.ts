@@ -1,6 +1,6 @@
 import { labelToCoord, coordToLabel, colToLetter, letterToCol } from "@msheet/core/cell-address";
 import { normalizeBounds } from "@msheet/core/bounds";
-import { normalizeNamedRangeKey } from "@msheet/core/named-ranges";
+import { resolveNamedRange as resolveNamedRangeForSheet } from "@msheet/core/named-ranges";
 import type {
   CellCoord,
   NamedRange,
@@ -262,8 +262,9 @@ function looksLikeReference(reference: string): boolean {
 function resolveNamedRange(
   name: string,
   namedRanges: Record<string, NamedRange>,
+  activeSheetId: string,
 ): SpreadsheetGoToNamedRangeTarget | null {
-  const namedRange = namedRanges[normalizeNamedRangeKey(name)];
+  const namedRange = resolveNamedRangeForSheet(namedRanges, name, activeSheetId);
   if (!namedRange) return null;
 
   return {
@@ -290,7 +291,11 @@ export function resolveSpreadsheetGoToTarget(
   if (!qualified) return { ok: false, code: "invalidReference" };
 
   if (!qualified.sheetName) {
-    const namedRangeTarget = resolveNamedRange(qualified.reference, document.namedRanges);
+    const namedRangeTarget = resolveNamedRange(
+      qualified.reference,
+      document.namedRanges,
+      activeSheetId,
+    );
     if (namedRangeTarget) {
       if (!document.sheets[namedRangeTarget.sheetId]) {
         return { ok: false, code: "invalidReference" };

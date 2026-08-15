@@ -309,6 +309,8 @@ export function buildFormulaReferenceLabel(
     context.namedRanges ?? {},
     refSheetId,
     coord,
+    coord,
+    context.editingSheetId,
   );
   if (namedRange) return namedRange.name;
 
@@ -335,6 +337,7 @@ export function buildFormulaRangeReferenceLabel(
     refSheetId,
     anchor,
     end,
+    context.editingSheetId,
   );
   if (namedRange) return namedRange.name;
 

@@ -2129,6 +2129,103 @@ test("downloads, edits, and safely reopens portable native workbooks", async () 
   }
 }, 25_000);
 
+test("manages and navigates a worksheet-scoped named range in a real browser", async () => {
+  await ensureWebviewTmpDir();
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await setSelection(view, 1, 1, 2, 2);
+    await view.evaluate(`(() => {
+      const data = Array.from(document.querySelectorAll('[role="menubar"] [role="menuitem"]'))
+        .find((entry) => entry.textContent?.trim() === 'Data');
+      if (!(data instanceof HTMLButtonElement)) throw new Error('Missing Data menu');
+      data.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-command-id="named-range-manager"]'))`,
+      "true",
+    );
+    await view.click('[data-command-id="named-range-manager"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="named-range-manager-layer"]'))`,
+      "true",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="named-range-reference"]')?.value ?? ''`,
+      "='Sheet1'!$B$2:$C$3",
+    );
+
+    const sheetId = String(await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      return runtime.getSpreadsheetRuntime().session.getState().activeSheetId;
+    })()`));
+    await setTextInputByTestId(view, "named-range-name", "BrowserBlock");
+    await setSelectValueByTestId(view, "named-range-scope", `worksheet:${sheetId}`);
+    await clickByTestId(view, "named-range-save");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const item = runtime.getSpreadsheetRuntime().session.namedRanges
+          .getReadModel().items.find((entry) => entry.name === 'BrowserBlock');
+        return JSON.stringify(item ? {
+          reference: item.reference,
+          scope: item.scope,
+        } : null);
+      })()`,
+      JSON.stringify({
+        reference: "='Sheet1'!$B$2:$C$3",
+        scope: { kind: "worksheet", sheetId },
+      }),
+    );
+
+    await setTextInputByTestId(view, "named-range-reference", "='Sheet1'!$D$4:$E$5");
+    await clickByTestId(view, "named-range-save");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        return runtime.getSpreadsheetRuntime().session.namedRanges
+          .getReadModel().items[0]?.reference ?? '';
+      })()`,
+      "='Sheet1'!$D$4:$E$5",
+    );
+    await clickByTestId(view, "named-range-navigate");
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const state = runtime.getSpreadsheetRuntime().session.getState();
+        return JSON.stringify({
+          activeCell: state.selection.activeCell,
+          dialogOpen: !!document.querySelector('[data-testid="named-range-manager-layer"]'),
+          range: state.selection.ranges[0],
+        });
+      })()`,
+      JSON.stringify({
+        activeCell: { row: 3, col: 3 },
+        dialogOpen: false,
+        range: { start: { row: 3, col: 3 }, end: { row: 4, col: 4 } },
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-named-range-manager-failure");
+    throw new Error(
+      `Bun WebView named-range manager test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 20_000);
+
 test("downloads and safely reopens the XLSX workbook-semantics baseline", async () => {
   await ensureWebviewTmpDir();
 

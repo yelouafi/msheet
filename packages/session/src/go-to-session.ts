@@ -4,6 +4,7 @@ import {
   type RectBounds,
 } from "@msheet/core/bounds";
 import { coordToLabel } from "@msheet/core/cell-address";
+import { getVisibleNamedRanges } from "@msheet/core/named-ranges";
 import { coalesceSelectionRanges, getSelectionBounds } from "@msheet/core/selection";
 import type {
   CellCoord,
@@ -178,10 +179,11 @@ export class GoToSessionFacet implements SpreadsheetGoToSessionApi {
   }
 
   getDialogModel(): SpreadsheetGoToDialogViewModel {
+    const state = this.context.getState();
     const { namedRanges } = this.context.engine.getState();
 
     return {
-      namedRangeNames: Object.values(namedRanges)
+      namedRangeNames: getVisibleNamedRanges(namedRanges, state.activeSheetId)
         .map((namedRange) => namedRange.name)
         .sort((left, right) => left.localeCompare(right)),
       recentTargets: this.getRecentTargets(),

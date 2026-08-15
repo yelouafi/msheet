@@ -41,7 +41,7 @@ import {
 } from "./spill";
 import {
   getNamedRangeDependencyKeys,
-  normalizeNamedRangeKey,
+  resolveNamedRange,
 } from "@msheet/core/named-ranges";
 import {
   resolveNamedRangeFormulaResult,
@@ -266,7 +266,10 @@ function buildQualifiedDependencies(
 
   for (const dep of extractDependencies(ast, currentSheetName, {
     resolveDefinedName(name) {
-      return getNamedRangeDependencyKeys(namedRanges[normalizeNamedRangeKey(name)], sheets);
+      return getNamedRangeDependencyKeys(
+        resolveNamedRange(namedRanges, name, currentSheetId),
+        sheets,
+      );
     },
     resolveStructuredReference(reference) {
       return getStructuredReferenceDependencyKeys(reference, {
@@ -924,8 +927,9 @@ function recalculateOnce(
     functionRegistry: options.functionRegistry,
     resolvePivotData: options.resolvePivotData,
     resolveDefinedName(name: string) {
+      const currentSheetId = sheetNameToId[ctx.currentSheet] ?? ctx.currentSheet;
       return resolveNamedRangeFormulaResult(
-        namedRanges[normalizeNamedRangeKey(name)],
+        resolveNamedRange(namedRanges, name, currentSheetId),
         sheets,
         (sheetName, startRow, startCol, endRow, endCol) =>
           ctx.getRangeValues(sheetName, startRow, startCol, endRow, endCol),

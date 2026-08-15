@@ -2,17 +2,21 @@ import { sheetCellKey } from "./cell-address";
 import type {
   CellCoord,
   NamedRange,
+  NamedRangeScope,
   PivotTableResultReference,
   Worksheet,
 } from "./types";
 
 const IDENTIFIER_RE = /^[\p{L}_][\p{L}\p{N}_.]*$/u;
 const A1_CELL_REF_RE = /^\$?[A-Z]+\$?\d+$/i;
+const R1C1_CELL_REF_RE = /^R(?:\[?-?\d+\]?|\d+)C(?:\[?-?\d+\]?|\d+)$/i;
+const MAX_NAMED_RANGE_NAME_LENGTH = 255;
 
 export interface NamedRangeInput {
   sheetId: string;
   start: CellCoord;
   end?: CellCoord;
+  scope?: NamedRangeScope;
   source?: PivotTableResultReference;
 }
 
@@ -20,12 +24,68 @@ export function normalizeNamedRangeKey(name: string): string {
   return name.trim().toUpperCase();
 }
 
+export function getNamedRangeScope(namedRange: Pick<NamedRange, "scope">): NamedRangeScope {
+  return namedRange.scope?.kind === "worksheet"
+    ? { kind: "worksheet", sheetId: namedRange.scope.sheetId }
+    : { kind: "workbook" };
+}
+
+export function getNamedRangeStorageKey(
+  name: string,
+  scope: NamedRangeScope = { kind: "workbook" },
+): string {
+  const normalizedName = normalizeNamedRangeKey(name);
+  return scope.kind === "worksheet"
+    ? `worksheet:${scope.sheetId}:${normalizedName}`
+    : normalizedName;
+}
+
+export function resolveNamedRange(
+  namedRanges: Record<string, NamedRange>,
+  name: string,
+  worksheetId?: string | null,
+): NamedRange | undefined {
+  if (worksheetId) {
+    const local = namedRanges[getNamedRangeStorageKey(name, {
+      kind: "worksheet",
+      sheetId: worksheetId,
+    })];
+    if (local) return local;
+  }
+  return namedRanges[getNamedRangeStorageKey(name)];
+}
+
+export function getVisibleNamedRanges(
+  namedRanges: Record<string, NamedRange>,
+  worksheetId?: string | null,
+): NamedRange[] {
+  const visible = new Map<string, NamedRange>();
+  for (const namedRange of Object.values(namedRanges)) {
+    if (getNamedRangeScope(namedRange).kind === "workbook") {
+      visible.set(normalizeNamedRangeKey(namedRange.name), namedRange);
+    }
+  }
+  if (worksheetId) {
+    for (const namedRange of Object.values(namedRanges)) {
+      const scope = getNamedRangeScope(namedRange);
+      if (scope.kind === "worksheet" && scope.sheetId === worksheetId) {
+        visible.set(normalizeNamedRangeKey(namedRange.name), namedRange);
+      }
+    }
+  }
+  return [...visible.values()];
+}
+
 export function isValidNamedRangeName(name: string): boolean {
   const trimmed = name.trim();
   return (
     trimmed.length > 0
+    && trimmed.length <= MAX_NAMED_RANGE_NAME_LENGTH
     && IDENTIFIER_RE.test(trimmed)
     && !A1_CELL_REF_RE.test(trimmed)
+    && !R1C1_CELL_REF_RE.test(trimmed)
+    && trimmed.toUpperCase() !== "R"
+    && trimmed.toUpperCase() !== "C"
     && trimmed.toUpperCase() !== "TRUE"
     && trimmed.toUpperCase() !== "FALSE"
   );
@@ -57,6 +117,11 @@ export function createNamedRange(
     sheetId: input.sheetId,
     start: bounds.start,
     end: bounds.end,
+    ...(input.scope?.kind === "worksheet"
+      ? { scope: { kind: "worksheet" as const, sheetId: input.scope.sheetId } }
+      : input.scope?.kind === "workbook"
+        ? { scope: { kind: "workbook" as const } }
+        : {}),
     ...(input.source
       ? {
           source: {
@@ -77,6 +142,11 @@ export function cloneNamedRanges(
       ...namedRange,
       start: { ...namedRange.start },
       end: { ...namedRange.end },
+      ...(namedRange.scope?.kind === "worksheet"
+        ? { scope: { kind: "worksheet" as const, sheetId: namedRange.scope.sheetId } }
+        : namedRange.scope?.kind === "workbook"
+          ? { scope: { kind: "workbook" as const } }
+          : {}),
       ...(namedRange.source ? { source: { ...namedRange.source } } : {}),
     };
   }
@@ -88,15 +158,24 @@ export function findNamedRangeForBounds(
   sheetId: string,
   start: CellCoord,
   end: CellCoord = start,
+  worksheetId?: string | null,
 ): NamedRange | undefined {
   const bounds = normalizeNamedRangeBounds(start, end);
-  return Object.values(namedRanges).find((namedRange) =>
+  const matches = Object.values(namedRanges).filter((namedRange) =>
     namedRange.sheetId === sheetId
     && namedRange.start.row === bounds.start.row
     && namedRange.start.col === bounds.start.col
     && namedRange.end.row === bounds.end.row
     && namedRange.end.col === bounds.end.col,
   );
+  if (worksheetId) {
+    const local = matches.find((namedRange) => {
+      const scope = getNamedRangeScope(namedRange);
+      return scope.kind === "worksheet" && scope.sheetId === worksheetId;
+    });
+    if (local) return local;
+  }
+  return matches.find((namedRange) => getNamedRangeScope(namedRange).kind === "workbook");
 }
 
 export function getNamedRangeDependencyKeys(
