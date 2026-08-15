@@ -6,6 +6,7 @@ import {
   PivotTableIcon,
   SearchIcon,
   TextToColumnsIcon,
+  TrimWhitespaceIcon,
 } from "./icons";
 import { ClearPicker } from "./toolbar-clear-picker";
 import { DelimitedTextToolbarControls } from "./toolbar-delimited-text-controls";
@@ -41,6 +42,8 @@ interface ToolbarActionsSectionProps {
   onOpenSettings: () => void;
   onRemoveDuplicates: () => void;
   removeDuplicatesEnabled: boolean;
+  onTrimWhitespace: () => void;
+  trimWhitespaceEnabled: boolean;
   onTextToColumns: () => void;
   textToColumnsEnabled: boolean;
 }
@@ -56,6 +59,8 @@ export function ToolbarActionsSection({
   onOpenSettings,
   onRemoveDuplicates,
   removeDuplicatesEnabled,
+  onTrimWhitespace,
+  trimWhitespaceEnabled,
   onTextToColumns,
   textToColumnsEnabled,
 }: ToolbarActionsSectionProps) {
@@ -107,6 +112,14 @@ export function ToolbarActionsSection({
         onClick={onRemoveDuplicates}
       >
         <DeleteIcon />
+      </ToolButton>
+      <ToolButton
+        commandId="trim-whitespace"
+        disabled={!trimWhitespaceEnabled}
+        title={t("trimWhitespace.title")}
+        onClick={onTrimWhitespace}
+      >
+        <TrimWhitespaceIcon />
       </ToolButton>
       <ToolButton
         commandId="text-to-columns"

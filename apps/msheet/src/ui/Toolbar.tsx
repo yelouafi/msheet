@@ -35,6 +35,7 @@ export function Toolbar({
   const runCommand = (id: string) => getSpreadsheetCommand(commands, id)?.run();
   const textToColumnsCommand = getSpreadsheetCommand(commands, "text-to-columns");
   const removeDuplicatesCommand = getSpreadsheetCommand(commands, "remove-duplicates");
+  const trimWhitespaceCommand = getSpreadsheetCommand(commands, "trim-whitespace");
 
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return undefined;
@@ -110,6 +111,8 @@ export function Toolbar({
               onOpenSettings={() => runCommand("settings")}
               onRemoveDuplicates={() => runCommand("remove-duplicates")}
               removeDuplicatesEnabled={removeDuplicatesCommand?.enabled ?? false}
+              onTrimWhitespace={() => runCommand("trim-whitespace")}
+              trimWhitespaceEnabled={trimWhitespaceCommand?.enabled ?? false}
               onTextToColumns={() => runCommand("text-to-columns")}
               textToColumnsEnabled={textToColumnsCommand?.enabled ?? false}
               onToggleConditionalFormatPanel={() => runCommand("conditional-formatting")}
@@ -126,6 +129,8 @@ export function Toolbar({
               onOpenSettings={() => runCommand("settings")}
               onRemoveDuplicates={() => runCommand("remove-duplicates")}
               removeDuplicatesEnabled={removeDuplicatesCommand?.enabled ?? false}
+              onTrimWhitespace={() => runCommand("trim-whitespace")}
+              trimWhitespaceEnabled={trimWhitespaceCommand?.enabled ?? false}
               onTextToColumns={() => runCommand("text-to-columns")}
               textToColumnsEnabled={textToColumnsCommand?.enabled ?? false}
             />

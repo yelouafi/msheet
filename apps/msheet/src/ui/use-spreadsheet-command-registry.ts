@@ -25,6 +25,7 @@ import type {
   SpreadsheetStructuralCommand,
   SpreadsheetRemoveDuplicatesReadModel,
   SpreadsheetTextToColumnsReadModel,
+  SpreadsheetTrimWhitespaceReadModel,
   SpreadsheetToolbarCommand,
 } from "./spreadsheet-ui-session";
 import type {
@@ -193,6 +194,10 @@ function getRemoveDuplicatesReadModel(): SpreadsheetRemoveDuplicatesReadModel {
   return getSpreadsheetSessionRuntimeBinding().session.removeDuplicates.getReadModel();
 }
 
+function getTrimWhitespaceReadModel(): SpreadsheetTrimWhitespaceReadModel {
+  return getSpreadsheetSessionRuntimeBinding().session.trimWhitespace.getReadModel();
+}
+
 export function restoreWorksheetViewFocus(returnFocusToGrid: () => void): void {
   const { interaction, session } = getSpreadsheetSessionRuntimeBinding();
   const state = session.getState();
@@ -314,6 +319,10 @@ export function useSpreadsheetCommandRegistry({
   const removeDuplicates = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getRemoveDuplicatesReadModel,
+  );
+  const trimWhitespace = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getTrimWhitespaceReadModel,
   );
   const historyClipboard = toolbar.historyClipboard;
   const formatting = toolbar.formatting;
@@ -1205,6 +1214,26 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "data",
         categoryLabel: categoryLabels.data,
+        descriptor: trimWhitespace.command ?? undefined,
+        enabled: trimWhitespace.enabled,
+        id: trimWhitespace.command
+          ? getSpreadsheetSemanticCommandId(trimWhitespace.command)
+          : "trim-whitespace",
+        keywords: "clean normalize leading trailing extra spaces whitespace",
+        label: t("trimWhitespace.title"),
+        menuGroup: 1,
+        run: () => {
+          if (trimWhitespace.command) {
+            getSpreadsheetSessionRuntimeBinding().session.trimWhitespace.execute(
+              trimWhitespace.command,
+            );
+          }
+          returnFocusToGrid();
+        },
+      },
+      {
+        category: "data",
+        categoryLabel: categoryLabels.data,
         enabled: textToColumns.enabled,
         id: "text-to-columns",
         keywords: "split delimiter quote columns cleanup destination",
@@ -1291,6 +1320,7 @@ export function useSpreadsheetCommandRegistry({
     toolbar,
     toolbarActions,
     textToColumns,
+    trimWhitespace,
     worksheetViewMode,
     zoom,
   ]);

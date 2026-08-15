@@ -1,6 +1,6 @@
 # Everyday Spreadsheet Roadmap
 
-Updated: 2026-08-13
+Updated: 2026-08-15
 
 Status: In Progress
 
@@ -964,6 +964,11 @@ Status: In Progress
   semantics, the workbook compacts only the selected rectangle with translated
   formulas, and toolbar, Data menu, command finder, context menu, localized DOM,
   and real-browser entry points share the same command.
+- [x] Slice 5H adds selection-scoped Trim Whitespace for durable literal text.
+  It normalizes ordinary ASCII spaces without reparsing text as formulas,
+  numbers, booleans, or dates, skips formulas and typed values, and shares one
+  undoable session command across the Data menu, toolbar, command finder, and
+  cell context menu.
 
 Fill the remaining high-frequency editing gaps after the document model,
 printing, validation, and organization foundations exist.
@@ -1161,12 +1166,48 @@ the formula-suggestion command and preview semantics are stable.
   bounds, no-op history, undo/redo, shared DOM command identities, and a
   Bun.WebView flow.
 
-- Add Trim Whitespace if it can preserve formula/value distinctions.
+### Slice 5H: Trim Whitespace
+
+- Capture the active sheet and the exact selected range union in a serializable
+  session command. Coalesce overlapping ranges so each cell is visited once,
+  include hidden and filtered cells, and reject empty, out-of-grid, generated
+  PivotTable, or greater-than-100,000-cell sources before mutation.
+- Change durable literal-text cells only. Skip formulas, including formulas
+  whose calculated result is text; also skip numbers, dates/times, booleans,
+  errors, blanks, and spill projections. A whitespace-only literal becomes a
+  blank cell rather than an empty-string formula result.
+- Define whitespace narrowly and predictably: remove leading and trailing
+  ordinary ASCII spaces (`U+0020`) and collapse each internal run of two or more
+  ordinary spaces to one. Preserve tabs, line breaks, non-breaking spaces, and
+  every other Unicode character so multiline and intentionally non-breaking
+  content is not silently rewritten.
+- Preserve the literal-text value kind even when normalized text looks like a
+  formula, number, boolean, or date. Preserve cell formatting, validation,
+  table membership and header synchronization, conditional-format coverage,
+  and cells outside the captured selection; recalculate dependents and
+  invalidate dependent PivotTable sources through the ordinary workbook batch
+  path.
+- Validate and commit the complete cleanup atomically. A successful change is
+  one document-history operation; a zero-change result is successful without a
+  history entry; a validation or protected-output rejection leaves every cell
+  unchanged. Keep the selection stable and dismiss only transient clipboard
+  overlays.
+- Share the captured command descriptor and localized label through the Data
+  menu, main/compact toolbar, command finder, and cell context menu. Disable it
+  while editing or when the captured selection is invalid, restore grid focus
+  after app entry points, and expose changed/scanned cell counts in the session
+  result for host feedback and tests.
+- Cover ASCII-space boundaries, preserved Unicode whitespace, formula and typed
+  value isolation, formula-like and numeric-looking literal text, multi-range
+  deduplication, selection bounds, validation rejection, table behavior,
+  dependent recalculation, no-op history, undo/redo, shared DOM command
+  identities, localization, persistence, and a Bun.WebView flow.
+
 - Add a named-range manager with create, edit, delete, scope, and reference
   inspection.
 
-After Slice 5G, implement the remaining Milestone 5 work in this order:
-Trim Whitespace, then the named-range manager.
+After Slice 5H, implement the named-range manager as the remaining Milestone 5
+slice.
 Notes/comments paste remains in Milestone 6 with the durable cell-note model.
 
 ### Exit criteria

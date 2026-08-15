@@ -99,6 +99,7 @@ export function GridContextMenu({
             section={section}
             onClose={onClose}
             onOpenRemoveDuplicates={onOpenRemoveDuplicates}
+            dispatchCommand={dispatchCommand}
           />
         );
       case "cellStructural":

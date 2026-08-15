@@ -164,6 +164,10 @@ export function TextToColumnsIcon() {
   return <TablerToolbarIcon icon={IconColumns} />;
 }
 
+export function TrimWhitespaceIcon() {
+  return <TablerToolbarIcon icon={IconEraser} />;
+}
+
 export function ClearContentIcon() {
   return <TablerToolbarIcon icon={IconEraser} />;
 }

@@ -20,6 +20,7 @@ import {
   RowInsertBelowIcon,
   RangeSelectIcon,
   ShowIcon,
+  TrimWhitespaceIcon,
 } from "./icons";
 import {
   GridContextMenuButton,
@@ -47,8 +48,16 @@ function runContextMenuCommand(
   dispatchCommand: GridContextMenuCommandDispatcher,
   command: GridContextMenuCommand,
   onClose: () => void,
+  restoreGridFocus = false,
 ) {
-  if (dispatchCommand(command)) onClose();
+  if (!dispatchCommand(command)) return;
+  onClose();
+  if (restoreGridFocus) {
+    queueMicrotask(() => requestAnimationFrame(() => {
+      const grid = document.querySelector('[data-testid="grid-root"]');
+      if (grid instanceof HTMLElement) grid.focus();
+    }));
+  }
 }
 
 function getCommandItem(
@@ -88,6 +97,7 @@ function GridContextMenuCommandButton({
   icon,
   item,
   onClose,
+  restoreGridFocus = false,
   dispatchCommand,
   testId,
 }: {
@@ -95,6 +105,7 @@ function GridContextMenuCommandButton({
   icon: ReactNode;
   item: GridContextMenuCommandItem;
   onClose: () => void;
+  restoreGridFocus?: boolean;
   dispatchCommand: GridContextMenuCommandDispatcher;
   testId: string;
 }) {
@@ -106,7 +117,7 @@ function GridContextMenuCommandButton({
       testId={testId}
       onClick={() => {
         if (!item.enabled) return;
-        runContextMenuCommand(dispatchCommand, item.command, onClose);
+        runContextMenuCommand(dispatchCommand, item.command, onClose, restoreGridFocus);
       }}
     >
       {children}
@@ -171,29 +182,48 @@ export function GridContextMenuDataCleanupSection({
   onClose,
   onOpenRemoveDuplicates,
   section,
+  dispatchCommand,
 }: {
   onClose: () => void;
   onOpenRemoveDuplicates: () => void;
   section: GridContextMenuSection;
+  dispatchCommand: GridContextMenuCommandDispatcher;
 }) {
   const { t } = useUiStrings();
-  const item = getRemoveDuplicatesItem(section);
-  if (!item) return null;
+  const removeDuplicatesItem = getRemoveDuplicatesItem(section);
+  const trimWhitespaceItem = getCommandItem(section, "trimWhitespace");
+  if (!removeDuplicatesItem && !trimWhitespaceItem) return null;
 
   return (
-    <GridContextMenuButton
-      commandId="remove-duplicates"
-      disabled={!item.enabled}
-      icon={<DeleteIcon />}
-      testId="grid-context-menu-remove-duplicates"
-      onClick={() => {
-        if (!item.enabled) return;
-        onClose();
-        onOpenRemoveDuplicates();
-      }}
-    >
-      {t("toolbar.removeDuplicates")}
-    </GridContextMenuButton>
+    <>
+      {removeDuplicatesItem ? (
+        <GridContextMenuButton
+          commandId="remove-duplicates"
+          disabled={!removeDuplicatesItem.enabled}
+          icon={<DeleteIcon />}
+          testId="grid-context-menu-remove-duplicates"
+          onClick={() => {
+            if (!removeDuplicatesItem.enabled) return;
+            onClose();
+            onOpenRemoveDuplicates();
+          }}
+        >
+          {t("toolbar.removeDuplicates")}
+        </GridContextMenuButton>
+      ) : null}
+      {trimWhitespaceItem ? (
+        <GridContextMenuCommandButton
+          icon={<TrimWhitespaceIcon />}
+          item={trimWhitespaceItem}
+          testId="grid-context-menu-trim-whitespace"
+          onClose={onClose}
+          restoreGridFocus
+          dispatchCommand={dispatchCommand}
+        >
+          {t("trimWhitespace.title")}
+        </GridContextMenuCommandButton>
+      ) : null}
+    </>
   );
 }
 

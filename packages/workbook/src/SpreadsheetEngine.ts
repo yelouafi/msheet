@@ -50,6 +50,7 @@ import {
   type RectBounds,
 } from "@msheet/core/bounds";
 import { cellKey, colToLetter } from "@msheet/core/cell-address";
+import { coalesceSelectionRanges } from "@msheet/core/selection";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "@msheet/core/spreadsheet-defaults";
 import { parseTemporalInput } from "@msheet/core/temporal";
@@ -521,6 +522,11 @@ export interface SpreadsheetRangeRemoveDuplicatesResult {
   uniqueRowCount: number;
 }
 
+export type SpreadsheetTrimWhitespaceResult = CellWriteResult & {
+  changedCellCount: number;
+  scannedCellCount: number;
+};
+
 export interface SpreadsheetTableSortKey {
   columnIndex: number;
   order: "asc" | "desc";
@@ -698,6 +704,7 @@ interface DocumentMutationOptions extends WriteCellsOptions {
 
 const MIN_BULK_CELL_WRITE_COUNT = 64;
 const MAX_BATCH_PARSE_CACHE_SIZE = 16_384;
+const MAX_TRIM_WHITESPACE_CELLS = 100_000;
 
 interface RowStructuralTableOverride {
   tableId: string;
@@ -6013,6 +6020,57 @@ export class SpreadsheetEngine {
     return deleted ? this.getTable(table.id) ?? null : null;
   }
 
+  canTrimWhitespaceInRanges(
+    sheetId: string,
+    ranges: readonly SelectionRange[],
+  ): boolean {
+    return this.normalizeTrimWhitespaceRanges(sheetId, ranges) !== null;
+  }
+
+  trimWhitespaceInRanges(
+    sheetId: string,
+    ranges: readonly SelectionRange[],
+  ): SpreadsheetTrimWhitespaceResult | null {
+    const normalizedRanges = this.normalizeTrimWhitespaceRanges(sheetId, ranges);
+    const sheet = this.state.sheets[sheetId];
+    if (!normalizedRanges || !sheet) return null;
+
+    const writes: CellWrite[] = [];
+    let scannedCellCount = 0;
+    for (const range of normalizedRanges) {
+      const bounds = normalizeBounds(range);
+      for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+        for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+          scannedCellCount += 1;
+          const cell = sheet.cells[cellKey(row, col)];
+          if (!this.isDurableLiteralTextCell(cell)) continue;
+
+          const normalizedText = this.trimOrdinarySpaces(cell.value);
+          if (normalizedText === cell.value) continue;
+          writes.push(normalizedText === ""
+            ? { kind: "clear-input", sheetId, row, col }
+            : {
+                kind: "literal-value",
+                sheetId,
+                row,
+                col,
+                input: normalizedText,
+                value: normalizedText,
+                source: { kind: "text" },
+                ...(cell.format ? { format: cell.format } : {}),
+              });
+        }
+      }
+    }
+
+    const result = this.writeCells(writes);
+    return {
+      ...result,
+      changedCellCount: result.ok ? writes.length : 0,
+      scannedCellCount,
+    };
+  }
+
   canRemoveDuplicatesFromRange(
     sheetId: string,
     range: SelectionRange,
@@ -9099,6 +9157,57 @@ export class SpreadsheetEngine {
     return [...new Set(columnIndexes)]
       .filter((index) => Number.isInteger(index) && index >= 0 && index < columnCount)
       .sort((left, right) => left - right);
+  }
+
+  private normalizeTrimWhitespaceRanges(
+    sheetId: string,
+    ranges: readonly SelectionRange[],
+  ): SelectionRange[] | null {
+    if (!this.state.sheets[sheetId] || ranges.length === 0) return null;
+    for (const range of ranges) {
+      if (
+        !Number.isInteger(range.start.row)
+        || !Number.isInteger(range.start.col)
+        || !Number.isInteger(range.end.row)
+        || !Number.isInteger(range.end.col)
+      ) {
+        return null;
+      }
+    }
+
+    const grid = this.getSheetGridSize(sheetId);
+    const normalized = coalesceSelectionRanges(ranges);
+    let cellCount = 0;
+    for (const range of normalized) {
+      const bounds = normalizeBounds(range);
+      if (
+        bounds.topLeft.row < 0
+        || bounds.topLeft.col < 0
+        || bounds.bottomRight.row >= grid.rows
+        || bounds.bottomRight.col >= grid.cols
+        || this.hasPivotGeneratedRegionIntersection(sheetId, bounds)
+      ) {
+        return null;
+      }
+      cellCount += (bounds.bottomRight.row - bounds.topLeft.row + 1)
+        * (bounds.bottomRight.col - bounds.topLeft.col + 1);
+      if (cellCount > MAX_TRIM_WHITESPACE_CELLS) return null;
+    }
+    return normalized.map((range) => ({
+      start: { ...range.start },
+      end: { ...range.end },
+    }));
+  }
+
+  private isDurableLiteralTextCell(cell: CellData | undefined): cell is CellData & {
+    value: string;
+  } {
+    if (!cell || typeof cell.value !== "string" || cell.input === "") return false;
+    return cell.source?.kind === "text" || cell.source === undefined;
+  }
+
+  private trimOrdinarySpaces(text: string): string {
+    return text.replace(/ +/g, " ").replace(/^ | $/g, "");
   }
 
   private getRangeRemoveDuplicatesRowPlan(

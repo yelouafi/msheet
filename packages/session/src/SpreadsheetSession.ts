@@ -146,6 +146,10 @@ import {
   RemoveDuplicatesSessionFacet,
   type SpreadsheetRemoveDuplicatesSessionApi,
 } from "./remove-duplicates-session";
+import {
+  TrimWhitespaceSessionFacet,
+  type SpreadsheetTrimWhitespaceSessionApi,
+} from "./trim-whitespace-session";
 
 export interface SessionState {
   activeSheetId: string;
@@ -210,6 +214,7 @@ interface SessionFacets {
   structural: SpreadsheetStructuralSessionApi;
   tables: SpreadsheetTableSessionApi;
   textToColumns: SpreadsheetTextToColumnsSessionApi;
+  trimWhitespace: SpreadsheetTrimWhitespaceSessionApi;
   toolbar: SpreadsheetToolbarSessionApi;
   xlsxWorkbook: SpreadsheetXlsxWorkbookSessionApi;
 }
@@ -256,6 +261,7 @@ export class SpreadsheetSession {
   readonly structural: SpreadsheetStructuralSessionApi;
   readonly tables: SpreadsheetTableSessionApi;
   readonly textToColumns: SpreadsheetTextToColumnsSessionApi;
+  readonly trimWhitespace: SpreadsheetTrimWhitespaceSessionApi;
   readonly toolbar: SpreadsheetToolbarSessionApi;
   readonly xlsxWorkbook: SpreadsheetXlsxWorkbookSessionApi;
 
@@ -335,6 +341,7 @@ export class SpreadsheetSession {
     this.structural = facets.structural;
     this.tables = facets.tables;
     this.textToColumns = facets.textToColumns;
+    this.trimWhitespace = facets.trimWhitespace;
     this.toolbar = facets.toolbar;
     this.xlsxWorkbook = facets.xlsxWorkbook;
 
@@ -646,6 +653,25 @@ export class SpreadsheetSession {
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
     });
+    const trimWhitespace = new TrimWhitespaceSessionFacet({
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      engine: this.engine,
+      getState: () => this.state,
+      setDataValidationFeedback: (warning) => this.set({
+        dataValidationFeedback: warning
+          ? {
+              kind: "warning",
+              message: warning.message,
+              sheetId: warning.sheetId,
+              coord: { ...warning.coord },
+              ...(warning.messageCode ? { messageCode: warning.messageCode } : {}),
+              ...(warning.sourceError ? { sourceError: warning.sourceError } : {}),
+            }
+          : null,
+      }),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
+    });
     const structural = new StructuralSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent) => selection.internal.buildState(anchor, extent),
@@ -721,6 +747,7 @@ export class SpreadsheetSession {
       getState: () => this.state,
       pivotTables,
       removeDuplicates,
+      trimWhitespace,
       structural,
       tables,
       toolbar,
@@ -751,6 +778,7 @@ export class SpreadsheetSession {
       structural,
       tables,
       textToColumns,
+      trimWhitespace,
       toolbar,
       xlsxWorkbook,
     };

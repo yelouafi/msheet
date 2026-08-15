@@ -16,11 +16,13 @@ import type {
   SpreadsheetClipboardInsertShift,
   SpreadsheetPasteSpecialMode,
 } from "./clipboard";
+import type { SpreadsheetTrimWhitespaceCommand } from "./trim-whitespace-session";
 
 export type GridContextMenuKind = "cell" | "row" | "column";
 
 export type GridContextMenuCommand =
   | SpreadsheetFillSelectionCommand
+  | SpreadsheetTrimWhitespaceCommand
   | Extract<SpreadsheetStructuralCommand, { kind: "deleteCells" | "insertCells" }>
   | { kind: "clearAll" }
   | { kind: "clearContent" }
@@ -159,6 +161,7 @@ export type GridContextMenuCommandItemKind =
   | "selectPivotTableReport"
   | "selectPivotTableValues"
   | "showPivotTableDetails"
+  | "trimWhitespace"
   | "ungroupPivotTableItems"
   | "showHiddenColumns"
   | "showHiddenRows"
@@ -249,6 +252,7 @@ export interface GridContextMenuModelInput {
   canEditTableColumns: boolean;
   canCreateFilter: boolean;
   canRemoveDuplicates?: boolean;
+  canTrimWhitespace?: boolean;
   canEditTableRows: boolean;
   canFilterByCellValue: boolean;
   canUngroupColumns?: boolean;
@@ -282,6 +286,7 @@ export interface GridContextMenuModelInput {
   >;
   rows: number;
   selection: SelectionState;
+  trimWhitespaceCommand?: SpreadsheetTrimWhitespaceCommand;
 }
 
 function getWholeRowSelectionBounds(
@@ -506,6 +511,7 @@ interface GridContextMenuSectionsInput {
   canInsertClipboardCells: boolean;
   canPasteSpecial: boolean;
   canRemoveDuplicates: boolean;
+  canTrimWhitespace: boolean;
   canShowHiddenColumns: boolean;
   canShowHiddenRows: boolean;
   canStructuralEdit: boolean;
@@ -531,6 +537,7 @@ interface GridContextMenuSectionsInput {
     GridContextMenuCommand,
     { kind: "ungroupPivotTableItems" }
   >;
+  trimWhitespaceCommand?: SpreadsheetTrimWhitespaceCommand;
   visibility: GridContextMenuSectionVisibility;
 }
 
@@ -547,6 +554,7 @@ function createGridContextMenuSections({
   canInsertClipboardCells,
   canPasteSpecial,
   canRemoveDuplicates,
+  canTrimWhitespace,
   canShowHiddenColumns,
   canShowHiddenRows,
   canStructuralEdit,
@@ -560,6 +568,7 @@ function createGridContextMenuSections({
   pivotShowDetailsCommand,
   pivotSelectionCommands,
   pivotUngroupCommand,
+  trimWhitespaceCommand,
   visibility,
 }: GridContextMenuSectionsInput): readonly GridContextMenuSection[] {
   const sections: GridContextMenuSection[] = [
@@ -607,7 +616,16 @@ function createGridContextMenuSections({
   if (kind === "cell") {
     sections.push({
       kind: "dataCleanup",
-      items: [{ kind: "removeDuplicates", enabled: canRemoveDuplicates }],
+      items: [
+        { kind: "removeDuplicates", enabled: canRemoveDuplicates },
+        ...(trimWhitespaceCommand
+          ? [createCommandItem(
+              "trimWhitespace",
+              trimWhitespaceCommand,
+              canTrimWhitespace,
+            )]
+          : []),
+      ],
     });
   }
 
@@ -798,6 +816,7 @@ export function createGridContextMenuModel({
   canEditTableColumns,
   canCreateFilter,
   canRemoveDuplicates = false,
+  canTrimWhitespace = false,
   canEditTableRows,
   canFilterByCellValue,
   canUngroupColumns = false,
@@ -819,6 +838,7 @@ export function createGridContextMenuModel({
   pivotUngroupCommand,
   rows,
   selection,
+  trimWhitespaceCommand,
 }: GridContextMenuModelInput): GridContextMenuModel {
   const rowSelectionBounds = getWholeRowSelectionBounds(selection, cols);
   const columnSelectionBounds = getWholeColumnSelectionBounds(selection, rows);
@@ -885,6 +905,7 @@ export function createGridContextMenuModel({
       canInsertClipboardCells,
       canPasteSpecial,
       canRemoveDuplicates,
+      canTrimWhitespace,
       canShowHiddenColumns,
       canShowHiddenRows,
       canStructuralEdit,
@@ -898,6 +919,7 @@ export function createGridContextMenuModel({
       pivotShowDetailsCommand,
       pivotSelectionCommands,
       pivotUngroupCommand,
+      trimWhitespaceCommand,
       visibility,
     }),
   };

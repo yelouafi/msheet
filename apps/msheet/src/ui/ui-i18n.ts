@@ -948,6 +948,7 @@ export type UiMessageKey =
   | "removeDuplicates.error.noDataRows"
   | "removeDuplicates.error.noColumns"
   | "removeDuplicates.error.structuredRange"
+  | "trimWhitespace.title"
   | "toolbar.tableStyleOptions"
   | "toolbar.tableHeaderRow"
   | "toolbar.tableTotalRow"
@@ -2446,6 +2447,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "removeDuplicates.error.noDataRows": "Include at least one data row or turn off the header option.",
     "removeDuplicates.error.noColumns": "Select at least one comparison column.",
     "removeDuplicates.error.structuredRange": "This range intersects a table, merged cells, a spilled formula, or PivotTable output and cannot be changed.",
+    "trimWhitespace.title": "Trim whitespace",
     "toolbar.tableStyleOptions": "Style options",
     "toolbar.tableHeaderRow": "Header row",
     "toolbar.tableTotalRow": "Total row",
@@ -3941,6 +3943,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "removeDuplicates.error.noDataRows": "Incluez au moins une ligne de données ou désactivez l’option d’en-tête.",
     "removeDuplicates.error.noColumns": "Sélectionnez au moins une colonne de comparaison.",
     "removeDuplicates.error.structuredRange": "Cette plage chevauche un tableau, des cellules fusionnées, une formule déversée ou le résultat d’un tableau croisé dynamique et ne peut pas être modifiée.",
+    "trimWhitespace.title": "Supprimer les espaces superflus",
     "toolbar.tableStyleOptions": "Options de style",
     "toolbar.tableHeaderRow": "Ligne d'en-tête",
     "toolbar.tableTotalRow": "Ligne des totaux",

@@ -196,6 +196,13 @@ export type {
   SpreadsheetRemoveDuplicatesSource,
 } from "./remove-duplicates-session";
 export type {
+  SpreadsheetTrimWhitespaceCommand,
+  SpreadsheetTrimWhitespaceErrorCode,
+  SpreadsheetTrimWhitespaceReadModel,
+  SpreadsheetTrimWhitespaceResult,
+  SpreadsheetTrimWhitespaceSessionApi,
+} from "./trim-whitespace-session";
+export type {
   FormulaReferenceEditInput,
   FormulaReferenceEditOutput,
   SpreadsheetConditionalFormatPanelFormatSettings,

@@ -72,6 +72,7 @@ export type {
   NamedRangeInput,
   SpreadsheetRangeRemoveDuplicatesOptions,
   SpreadsheetRangeRemoveDuplicatesResult,
+  SpreadsheetTrimWhitespaceResult,
   SpreadsheetTableInput,
   SpreadsheetTableRemoveDuplicatesResult,
   SpreadsheetTableSortKey,

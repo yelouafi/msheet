@@ -9298,6 +9298,80 @@ describe("Spreadsheet DOM interactions", () => {
       .toBeNull();
   });
 
+  it("trims whitespace through one shared cleanup command without changing formulas", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "  Tea   house  ");
+      setCellInput(0, 1, '=\"  formula   text  \"');
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 1 });
+    });
+
+    const toolbarCommand = within(container).getByRole("button", {
+      name: "Trim whitespace",
+    });
+    expect(toolbarCommand.getAttribute("data-command-id")).toBe("trim-whitespace");
+
+    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
+    await user.click(within(menubar).getByRole("menuitem", { name: "Data" }));
+    const dataCommand = within(menubar).getByRole("menuitem", { name: "Trim whitespace" });
+    expect(dataCommand.getAttribute("data-command-id")).toBe("trim-whitespace");
+    await user.keyboard("{Escape}");
+
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "trim whitespace");
+    expect(within(finder).getByRole("option", { name: /Trim whitespace/ })
+      .getAttribute("data-command-id")).toBe("trim-whitespace");
+    await user.keyboard("{Escape}");
+
+    rightClickCell(container, 0, 0);
+    const contextMenu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    const contextCommand = within(contextMenu).getByRole("menuitem", {
+      name: "Trim whitespace",
+    });
+    expect(contextCommand.getAttribute("data-command-id")).toBe("trim-whitespace");
+    await user.click(contextCommand);
+
+    await waitFor(() => {
+      const state = getSpreadsheetStoreDebugSnapshot();
+      expect(getCellData(state.activeSheetId, 0, 0)?.input).toBe("Tea house");
+      expect(getCellData(state.activeSheetId, 0, 1)).toMatchObject({
+        input: '=\"  formula   text  \"',
+        source: { kind: "formula" },
+        value: "  formula   text  ",
+      });
+      expect(within(document.body).queryByRole("menu", { name: "Cell actions" })).toBeNull();
+      expect(within(document.body).getByTestId("grid-root")).toBe(document.activeElement);
+    });
+
+    act(() => undo());
+    expect(getCellData(getSpreadsheetStoreDebugSnapshot().activeSheetId, 0, 0)?.input)
+      .toBe("  Tea   house  ");
+    act(() => redo());
+    expect(getCellData(getSpreadsheetStoreDebugSnapshot().activeSheetId, 0, 0)?.input)
+      .toBe("Tea house");
+  });
+
+  it("localizes the Trim Whitespace command label without changing spreadsheet locale", async () => {
+    resetSpreadsheetStore({
+      persistence: null,
+      rows: 20,
+      cols: 10,
+      displayLanguage: "fr",
+      locale: "en-US",
+    });
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByRole("menuitem", { name: "Données" }));
+    expect(within(container).getByRole("menuitem", {
+      name: "Supprimer les espaces superflus",
+    }).getAttribute("data-command-id")).toBe("trim-whitespace");
+    expect(getSpreadsheetStoreDebugSnapshot().locale).toBe("en-US");
+  });
+
   it("sorts the active table from the toolbar dialog", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

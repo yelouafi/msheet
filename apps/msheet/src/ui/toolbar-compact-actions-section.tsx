@@ -38,6 +38,8 @@ interface ToolbarCompactActionsSectionProps {
   onOpenSettings: () => void;
   onRemoveDuplicates: () => void;
   removeDuplicatesEnabled: boolean;
+  onTrimWhitespace: () => void;
+  trimWhitespaceEnabled: boolean;
   onTextToColumns: () => void;
   textToColumnsEnabled: boolean;
   onToggleConditionalFormatPanel: () => void;
@@ -54,6 +56,8 @@ export function ToolbarCompactActionsSection({
   onOpenSettings,
   onRemoveDuplicates,
   removeDuplicatesEnabled,
+  onTrimWhitespace,
+  trimWhitespaceEnabled,
   onTextToColumns,
   textToColumnsEnabled,
   onToggleConditionalFormatPanel,
@@ -164,6 +168,16 @@ export function ToolbarCompactActionsSection({
               onClick={() => run(onRemoveDuplicates)}
             >
               {t("toolbar.removeDuplicates")}
+            </button>
+            <button
+              type="button"
+              data-command-id="trim-whitespace"
+              role="menuitem"
+              className={menuItemClass}
+              disabled={!trimWhitespaceEnabled}
+              onClick={() => run(onTrimWhitespace)}
+            >
+              {t("trimWhitespace.title")}
             </button>
             <button
               type="button"
