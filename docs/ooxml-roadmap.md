@@ -1,0 +1,369 @@
+# OOXML I/O Roadmap
+
+Updated: 2026-08-04
+
+Status: Discovery complete; package work not started
+
+## North Star
+
+`msheet` should own a small, headless, loss-aware OOXML package layer that
+turns workbook meaning into portable `.xlsx` files without making ExcelJS or
+another spreadsheet object model the source of truth.
+
+The layer should make the common path dependable:
+
+```text
+PersistedState
+  -> workbook-owned XLSX semantic adapter
+  -> @msheet/ooxml parts, relationships, and XML
+  -> safe .xlsx package
+
+.xlsx package
+  -> @msheet/ooxml package reader
+  -> workbook-owned XLSX semantic adapter
+  -> PersistedState + structured compatibility warnings
+```
+
+This is not a plan to recreate every Excel feature. It is a plan to own the
+transport and the supported semantic surface that `msheet` can test, explain,
+and evolve.
+
+## Product outcome
+
+The finished system should provide:
+
+- A first-party OOXML package layer with deterministic, testable behavior.
+- Explicit preservation, approximation, flattening, and unsupported outcomes.
+- Safe handling of malformed archives, oversized expansions, hostile XML, and
+  invalid relationship targets.
+- A path for preserving unknown OOXML parts without placing them in the
+  durable workbook model.
+- Full control over the XLSX features that `msheet` owns: cells, formulas,
+  styles, merges, tables, filters, names, conditional formats, print setup,
+  data validation, hyperlinks, comments, drawings, charts, and PivotTables.
+- A compatibility matrix backed by real fixtures instead of library claims.
+
+The native `.msheet` format remains the lossless application format. XLSX is a
+portable interchange format with explicit compatibility boundaries.
+
+## Package boundary
+
+Create a new headless package:
+
+```text
+@msheet/ooxml
+  XML tokenization, escaping, and writing
+  ZIP/package abstraction
+  OOXML parts and relationship graph
+  [Content_Types].xml registry
+  opaque-part preservation
+  archive/XML safety limits
+
+@msheet/workbook
+  XLSX semantic import/export adapter
+  PersistedState mapping
+  workbook warnings and compatibility policy
+```
+
+`@msheet/ooxml` must not depend on `@msheet/workbook`, `@msheet/session`,
+React, the DOM, browser APIs, or Zustand. It should not know what a cell,
+table, chart, or formula means.
+
+The workbook package remains the owner of persistence semantics. The new
+package owns the reusable transport and OOXML mechanics below that adapter.
+
+### Initial API shape
+
+Keep the public surface deliberately small. Names may change during the
+spike, but the boundary should look approximately like this:
+
+```ts
+interface OoxmlPackage {
+  parts: Map<string, Uint8Array>;
+  relationships: RelationshipGraph;
+  contentTypes: ContentTypeRegistry;
+}
+
+interface OoxmlLimits {
+  maxCompressedBytes?: number;
+  maxUncompressedBytes?: number;
+  maxEntries?: number;
+  maxXmlBytes?: number;
+}
+
+readOoxml(
+  input: ArrayBuffer | Uint8Array,
+  limits?: OoxmlLimits,
+): Promise<OoxmlPackage>;
+
+writeOoxml(pkg: OoxmlPackage): Promise<Uint8Array>;
+```
+
+The ZIP implementation should sit behind an internal archive interface. The
+first implementation may use JSZip so that OOXML work can start immediately;
+removing that dependency is a later decision, not a prerequisite for proving
+the package boundary.
+
+## Existing leverage in the monorepo
+
+The repository already owns most of the semantic work needed by an XLSX
+adapter:
+
+- Cell/range addresses: `packages/core/src/cell-address.ts`.
+- Numbers and spreadsheet date/time conversion:
+  `packages/core/src/numeric.ts` and `packages/core/src/temporal.ts`.
+- Cell formats, borders, merges, named ranges, tables, and worksheet filters:
+  the corresponding modules under `packages/core/src/`.
+- Chart types, source descriptors, normalization, and style models:
+  `packages/core/src/charts.ts` and `packages/charts/`.
+- Conditional-format rule types, normalization, and evaluation:
+  `packages/conditional-formatting/`.
+- Print settings and header/footer models:
+  `packages/workbook/src/print-settings.ts`.
+- Range/table/named-range/PivotTable chart data resolution:
+  `packages/workbook/src/chart-data-resolver.ts` and
+  `packages/workbook/src/pivot/`.
+- Structured compatibility warnings and archive preflight patterns:
+  `packages/workbook/src/xlsx-workbook.ts`.
+
+The current adapter's domain mapping should be extracted and rewritten against
+neutral OOXML records rather than copied with ExcelJS types attached.
+
+## What is not already present
+
+The monorepo does not currently contain reusable infrastructure for:
+
+- XML tokenization with namespace handling and safe entity behavior.
+- XML escaping, deterministic serialization, and unknown-node policy.
+- ZIP central-directory parsing, deflate/inflate, CRC checks, ZIP64, or data
+  descriptors.
+- OOXML relationship resolution and content-type registration.
+- Generic part copying and relationship rebasing.
+
+These are the high-risk parts of the project. They are not hidden inside the
+existing workbook utilities and should be treated as first-class milestones.
+
+## Guiding decisions
+
+1. The workbook model remains the source of truth. OOXML records are an import
+   and export representation, never durable application state.
+2. Keep semantic mapping above `@msheet/ooxml`; keep XML/ZIP mechanics below it.
+3. Preserve unknown parts in an import envelope or round-trip package, not in
+   `PersistedState`.
+4. Use structured compatibility warnings for semantic loss. Fail closed for
+   malformed or unsafe packages.
+5. Do not use regular expressions as the general XML parser. Regex may remain
+   in narrowly bounded diagnostics or fixture assertions only.
+6. Produce deterministic output where OOXML permits it: stable part ordering,
+   relationship identifiers, and generated metadata.
+7. Keep the current ExcelJS codec available as a compatibility oracle until
+   the first-party codec passes the same fixtures.
+8. Do not make “remove every third-party dependency” a milestone by itself.
+   The ZIP backend can remain replaceable and independently evaluated.
+
+## Milestones
+
+### Milestone 0: Contract and fixture inventory
+
+Deliverables:
+
+- Scaffold `packages/ooxml` with package metadata, TypeScript build, exports,
+  and package-boundary coverage.
+- Define the `OoxmlPackage`, archive, relationship, content-type, warning, and
+  safety-limit contracts.
+- Split the XLSX compatibility matrix into preserved, approximated,
+  flattened, unsupported, and opaque-preserved outcomes.
+- Inventory representative fixtures from Excel, LibreOffice, Google Sheets,
+  and msheet-generated files.
+- Record licensing and attribution requirements for any code studied or
+  adapted from ExcelJS, Hucre, ZIP libraries, or XML libraries.
+
+Exit criteria:
+
+- The low-level package has no workbook dependency.
+- The fixture matrix names the expected semantic outcome for every feature in
+  the current 2B baseline.
+- The replacement seam can run the existing ExcelJS codec unchanged.
+
+### Milestone 1: OOXML package transport
+
+Deliverables:
+
+- Implement an archive reader/writer interface.
+- Add ZIP preflight for compressed size, expanded size, entry count, duplicate
+  names, path traversal, and unsupported/encrypted entries.
+- Implement an in-memory part store with stable part names.
+- Implement relationship parsing, target resolution, and relationship ID
+  generation.
+- Implement `[Content_Types].xml` registration and validation.
+- Preserve untouched parts byte-for-byte when the round-trip path allows it.
+
+Initial implementation note:
+
+- JSZip may back the archive interface during this milestone. The OOXML
+  package must not expose JSZip types, so a later archive implementation can
+  replace it without changing workbook code.
+
+Exit criteria:
+
+- A valid workbook can be opened, enumerated, copied, and written without
+  changing unrelated parts.
+- Malformed and oversized archives fail before workbook replacement.
+- Package tests cover relationship and content-type graph changes.
+
+### Milestone 2: Secure XML foundation
+
+Deliverables:
+
+- Add a streaming or pull-style XML tokenizer with namespace/QName support.
+- Add safe text/attribute escaping and deterministic XML writing.
+- Reject or ignore DTDs, external entities, invalid encodings, and excessive
+  nesting according to explicit limits.
+- Define unknown-element behavior: preserve raw subtrees where safe, otherwise
+  retain the containing part as opaque.
+- Add fixture tests for Excel namespaces, extension lists, rich text, and
+  escaped formulas/strings.
+
+Exit criteria:
+
+- XML parsing is usable in Node, Bun, and the browser without DOM assumptions.
+- The parser never expands external entities or unbounded recursive content.
+- Round-tripping an untouched XML part does not silently remove extension
+  namespaces or unknown attributes.
+
+### Milestone 3: Core XLSX read/write
+
+Implement the semantic surface already covered by Slice 2B.1:
+
+- workbook and worksheet names/order/visibility;
+- cells, shared strings, inline strings, booleans, numbers, dates, errors;
+- formulas, array/shared/dynamic formula metadata, and cached values;
+- styles, number formats, fills, fonts, alignment, borders, and merges;
+- row/column dimensions, hidden axes, and frozen panes;
+- workbook calculation settings and date system.
+
+Exit criteria:
+
+- Import/export matches the current compatibility matrix.
+- ExcelJS remains a differential oracle for values and supported semantics.
+- Real Excel and LibreOffice reopen the generated fixtures without repair
+  dialogs.
+- Browser and Bun WebView tests cover lazy loading and file round trips.
+
+### Milestone 4: Everyday workbook semantics
+
+Add the features currently mapped by Slice 2B.2a:
+
+- workbook and worksheet named ranges;
+- tables, table styles, totals, and filter regions;
+- worksheet/table filter criteria with explicit unsupported outcomes;
+- conditional formats, including supported relative-date rules;
+- data validation and hyperlinks;
+- practical print setup, print areas, titles, breaks, and headers/footers;
+- notes/comments, sheet protection, and custom colors where the model allows.
+
+Each feature must reuse the existing core/session/workbook models rather than
+introducing OOXML-shaped state into the runtime.
+
+Exit criteria:
+
+- `docs/xlsx-compatibility.md` is updated for every newly supported field.
+- Every supported feature has package-level fixtures and workbook tests.
+- Unsupported subsets produce structured warnings or remain opaque.
+
+### Milestone 5: Drawings, charts, and PivotTables
+
+Implement OOXML drawings and relationships first, then add semantic objects:
+
+- image and sheet-object anchors;
+- ordinary chart read/write for the seven current base types;
+- chart titles, legends, axes, data labels, series references, fills, lines,
+  markers, and anchors;
+- combo charts and secondary axes using the existing chart model;
+- PivotTable parts and PivotChart relationships where the workbook model
+  supports them;
+- chart and PivotTable cache parts with explicit recalculation behavior.
+
+Do not flatten charts into cell data. Do not treat a chart's cached values as
+the durable chart source.
+
+Exit criteria:
+
+- Existing chart and PivotTable roadmap fixtures survive import/export.
+- Ordinary, combo, secondary-axis, and PivotChart cases have separate tests.
+- Unsupported chart families remain opaque on round-trip instead of being
+  silently converted to a different chart.
+
+### Milestone 6: Opaque preservation and codec cutover
+
+Deliverables:
+
+- Preserve macros, themes, external links, slicers, timelines, custom XML,
+  and unsupported drawing parts when the user edits supported workbook data.
+- Define when an opaque part must be invalidated because a known relationship
+  or source range changed.
+- Add a dual-codec test harness comparing ExcelJS and first-party output.
+- Switch workbook persistence to the first-party codec for the passing feature
+  set.
+- Keep ExcelJS behind a development-only or fallback adapter until release
+  confidence is established.
+
+Cutover gate:
+
+- No unexplained semantic regression across the complete fixture matrix.
+- No Excel or LibreOffice repair dialogs in the release fixture set.
+- Import/export time and memory stay within the documented workbook budgets.
+- Browser bundle impact is measured, not assumed.
+
+### Milestone 7: Optional first-party ZIP backend
+
+Only pursue this milestone if the remaining JSZip dependency materially harms
+bundle size, platform support, or security review.
+
+Possible deliverables:
+
+- First-party ZIP reader/writer behind the existing archive interface.
+- Streaming deflate/inflate or a carefully scoped stored-entry fallback.
+- ZIP64 and data-descriptor coverage.
+- Differential archive tests against JSZip, Info-ZIP, Excel, and LibreOffice.
+
+This milestone is optional. A first-party OOXML layer with a small, replaceable
+ZIP backend is already a successful architecture.
+
+## Compatibility gates
+
+Every milestone must maintain these gates:
+
+- **Semantic:** values, formulas, formats, names, tables, filters, print setup,
+  charts, and PivotTables retain the documented meaning.
+- **Safety:** size limits, entry limits, XML limits, relationship validation,
+  and malformed-file behavior are tested.
+- **Interop:** generated files reopen in Excel and LibreOffice; imported files
+  from both tools have expected outcomes.
+- **Round-trip:** unsupported content is warned about or preserved opaquely;
+  it is never silently deleted when the round-trip path promises preservation.
+- **Performance:** large sheets do not require an avoidable whole-workbook DOM
+  or unbounded intermediate strings.
+- **Architecture:** no DOM, React, browser APIs, or Zustand below `apps/msheet`;
+  no OOXML-shaped runtime state in the workbook model.
+- **Validation:** package tests, workbook tests, `npm run check`, relevant
+  builds, and Bun.WebView coverage pass for boundary-touching changes.
+
+## Explicit non-goals
+
+This roadmap does not promise:
+
+- a full Excel clone;
+- formula evaluation inside the OOXML package layer;
+- support for legacy `.xls` or `.xlsb` formats;
+- macro execution or external data refresh;
+- byte-identical output after semantic edits;
+- authoring every Excel chart family or every extension on day one;
+- moving browser file effects into a headless package.
+
+## Related documents
+
+- [Everyday Spreadsheet Roadmap](./everyday-spreadsheet-roadmap.md)
+- [XLSX Compatibility Baseline](./xlsx-compatibility.md)
+- [Charts Roadmap](./charts-roadmap.md)
+- [PivotTables Roadmap](./pivot-tables-roadmap.md)

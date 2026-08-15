@@ -1,0 +1,25 @@
+{
+  "name": "@msheet/renderer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src/__tests__"
+  },
+  "dependencies": {
+    "@msheet/charts": "1.0.0",
+    "@msheet/core": "1.0.0",
+    "@msheet/grid-layout": "1.0.0",
+    "@msheet/interaction": "1.0.0",
+    "@msheet/session": "1.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.3"
+  }
+}

@@ -1,0 +1,348 @@
+import type { RectBounds } from "@msheet/core/bounds";
+import type {
+  CellData,
+  SpreadsheetTable,
+} from "@msheet/core/types";
+import type {
+  SpreadsheetPivotTableCellStyleReadModel,
+  SpreadsheetCheckboxReadModel,
+} from "@msheet/session";
+import {
+  getBoundsLayoutRect,
+  gridWindowToBounds,
+  type GridLayoutMetrics,
+  type GridWindow,
+  type LayoutRect,
+} from "@msheet/grid-layout";
+import type {
+  CanvasCell,
+  CanvasCellTextClipRect,
+  CanvasCellVerticalAlign,
+  CanvasCellWrapStyle,
+} from "./sheet-canvas-types";
+import {
+  getCanvasCellFont,
+  getCanvasCellIndentLevel,
+  getCanvasCellLineHeight,
+  getCanvasCellTextDecorations,
+  getCanvasCellTextSize,
+  getCanvasCellVerticalAlign,
+  getCanvasCellWrapStyle,
+} from "./sheet-canvas-cell-style";
+import { getCanvasTableCellStyle } from "./sheet-canvas-table-style";
+import { getCanvasPivotTableCellStyle } from "./sheet-canvas-pivot-table-style";
+
+export interface CanvasCellModelSource {
+  bounds: RectBounds;
+  checkbox?: SpreadsheetCheckboxReadModel;
+  dataBar?: CanvasCell["dataBar"];
+  displayText: string;
+  explicitBackgroundColor: string | null;
+  font: string;
+  fontSize: number;
+  forcedBoldFont: string;
+  hiddenFont: string;
+  indentLevel?: number;
+  isActive: boolean;
+  isEditing: boolean;
+  isSelected: boolean;
+  lineHeight: number;
+  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
+  rect: CanvasCell["rect"];
+  strikethrough: boolean;
+  textAlign: CanvasCell["textAlign"];
+  textClipRect: CanvasCellTextClipRect;
+  textColorOverride: string | null;
+  underline: boolean;
+  verticalAlign: CanvasCellVerticalAlign;
+  wrapStyle: CanvasCellWrapStyle;
+}
+
+export interface BuildCanvasCellModelsInput {
+  includeBounds?: (bounds: RectBounds) => boolean;
+  sources: readonly CanvasCellModelSource[];
+  tables?: readonly SpreadsheetTable[];
+}
+
+export interface CanvasCellSourceProvider<TReadModel extends { bounds: RectBounds }> {
+  cacheScope?: object;
+  createSource: (model: TReadModel, rect: LayoutRect) => CanvasCellModelSource | null;
+  getReadModels: (bounds: RectBounds) => readonly TReadModel[];
+  renderKey?: unknown;
+}
+
+export interface BuildCanvasCellModelsForWindowInput<TReadModel extends { bounds: RectBounds }>
+  extends CanvasCellSourceProvider<TReadModel> {
+  includeBounds?: (bounds: RectBounds) => boolean;
+  layout: GridLayoutMetrics;
+  tables?: readonly SpreadsheetTable[];
+  window: GridWindow;
+}
+
+export interface CreateCanvasCellModelSourceInput {
+  bounds: RectBounds;
+  checkbox?: SpreadsheetCheckboxReadModel;
+  cell: CellData | undefined;
+  displayText: string;
+  isActive: boolean;
+  isEditing: boolean;
+  isSelected: boolean;
+  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
+  rect: CanvasCell["rect"];
+  scale?: number;
+  textAlign: CanvasCell["textAlign"];
+  textClipRect: CanvasCellTextClipRect;
+  textColorOverride: string | null;
+}
+
+export interface CanvasCellSourceReadModel {
+  bounds: RectBounds;
+  checkbox?: SpreadsheetCheckboxReadModel;
+  cell: CellData | undefined;
+  isActive: boolean;
+  isEditing: boolean;
+  isSelected: boolean;
+  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
+}
+
+export interface CanvasCellSourceReader<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+> {
+  createReadContext: () => TReadContext;
+  getCellReadModel: (
+    row: number,
+    col: number,
+    options: { context: TReadContext },
+  ) => TReadModel;
+  getCellReadModels: (
+    bounds: RectBounds,
+    options: { context: TReadContext },
+  ) => readonly TReadModel[];
+}
+
+export interface CanvasCellSourceProviderTextClipInput<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+> {
+  context: TReadContext;
+  model: TReadModel;
+  rect: LayoutRect;
+  resolveCellReadModel: (row: number, col: number) => TReadModel;
+}
+
+export interface CreateCanvasCellSourceProviderInput<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+> {
+  cacheScope?: object;
+  layout: GridLayoutMetrics;
+  reader: CanvasCellSourceReader<TReadModel, TReadContext>;
+  renderKey?: unknown;
+  scale?: number;
+  resolveDisplayText: (model: TReadModel) => string;
+  resolveTextAlign: (model: TReadModel) => CanvasCell["textAlign"];
+  resolveTextClipRect: (
+    input: CanvasCellSourceProviderTextClipInput<TReadModel, TReadContext>,
+  ) => CanvasCellTextClipRect;
+  resolveTextColorOverride: (model: TReadModel) => string | null;
+}
+
+export function createCanvasCellModelSource({
+  bounds,
+  checkbox,
+  cell,
+  displayText,
+  isActive,
+  isEditing,
+  isSelected,
+  pivotTableStyle,
+  rect,
+  scale = 1,
+  textAlign,
+  textClipRect,
+  textColorOverride,
+}: CreateCanvasCellModelSourceInput): CanvasCellModelSource {
+  const textDecorations = getCanvasCellTextDecorations(cell);
+
+  return {
+    bounds,
+    ...(checkbox ? { checkbox } : {}),
+    dataBar: cell?.format?.dataBar,
+    displayText,
+    explicitBackgroundColor: cell?.format?.bgColor ?? null,
+    font: getCanvasCellFont(cell, false, scale),
+    fontSize: getCanvasCellTextSize(cell) * scale,
+    forcedBoldFont: getCanvasCellFont(cell, true, scale),
+    hiddenFont: getCanvasCellFont(undefined, false, scale),
+    indentLevel: getCanvasCellIndentLevel(cell),
+    isActive,
+    isEditing,
+    isSelected,
+    lineHeight: getCanvasCellLineHeight(cell) * scale,
+    ...(pivotTableStyle ? { pivotTableStyle } : {}),
+    rect,
+    strikethrough: textDecorations.strikethrough,
+    textAlign,
+    textClipRect,
+    textColorOverride,
+    underline: textDecorations.underline,
+    verticalAlign: getCanvasCellVerticalAlign(cell),
+    wrapStyle: getCanvasCellWrapStyle(cell),
+  };
+}
+
+export function createCanvasCellSourceProvider<
+  TReadModel extends CanvasCellSourceReadModel,
+  TReadContext,
+>({
+  cacheScope,
+  reader,
+  renderKey,
+  scale = 1,
+  resolveDisplayText,
+  resolveTextAlign,
+  resolveTextClipRect,
+  resolveTextColorOverride,
+}: CreateCanvasCellSourceProviderInput<TReadModel, TReadContext>): CanvasCellSourceProvider<TReadModel> {
+  const context = reader.createReadContext();
+  const resolveCellReadModel = (row: number, col: number) =>
+    reader.getCellReadModel(row, col, { context });
+
+  return {
+    ...(cacheScope ? { cacheScope } : {}),
+    createSource: (model, rect) => {
+      const displayText = resolveDisplayText(model);
+      return createCanvasCellModelSource({
+        bounds: model.bounds,
+        cell: model.cell,
+        displayText,
+        isActive: model.isActive,
+        isEditing: model.isEditing,
+        isSelected: model.isSelected,
+        pivotTableStyle: model.pivotTableStyle,
+        checkbox: model.checkbox,
+        rect,
+        scale,
+        textAlign: resolveTextAlign(model),
+        textClipRect: displayText === ""
+          ? { left: rect.left, width: rect.width }
+          : resolveTextClipRect({
+            context,
+            model,
+            rect,
+            resolveCellReadModel,
+          }),
+        textColorOverride: resolveTextColorOverride(model),
+      });
+    },
+    getReadModels: (bounds) => reader.getCellReadModels(bounds, { context }),
+    ...(renderKey !== undefined ? { renderKey } : {}),
+  };
+}
+
+export function buildCanvasCellModelsForWindow<TReadModel extends { bounds: RectBounds }>({
+  createSource,
+  getReadModels,
+  includeBounds = () => true,
+  layout,
+  tables = [],
+  window,
+}: BuildCanvasCellModelsForWindowInput<TReadModel>): CanvasCell[] {
+  const visibleBounds = gridWindowToBounds(window);
+  const sources: CanvasCellModelSource[] = [];
+
+  for (const model of getReadModels(visibleBounds)) {
+    const { bounds } = model;
+    if (!includeBounds(bounds)) continue;
+    const rect = getBoundsLayoutRect(layout, bounds);
+    if (!rect || rect.width <= 0 || rect.height <= 0) continue;
+
+    const source = createSource(model, rect);
+    if (source) sources.push(source);
+  }
+
+  return buildCanvasCellModels({
+    sources,
+    tables,
+  });
+}
+
+export function buildCanvasCellModels({
+  includeBounds = () => true,
+  sources,
+  tables = [],
+}: BuildCanvasCellModelsInput): CanvasCell[] {
+  const cells: CanvasCell[] = [];
+
+  for (const source of sources) {
+    if (!includeBounds(source.bounds)) continue;
+    cells.push(createCanvasCellModel(source, tables));
+  }
+
+  return cells;
+}
+
+export function createCanvasCellModel(
+  source: CanvasCellModelSource,
+  tables: readonly SpreadsheetTable[] = [],
+): CanvasCell {
+  const tableStyle = getCanvasTableCellStyle(tables, source.bounds.topLeft);
+  const pivotTableStyle = getCanvasPivotTableCellStyle(source.pivotTableStyle);
+  const structuredStyle = pivotTableStyle ?? tableStyle;
+  const hiddenByTable = !!structuredStyle?.hidden;
+  const explicitBackgroundColor = hiddenByTable ? null : source.explicitBackgroundColor;
+  const selectionBackgroundBlocked = Boolean(
+    (structuredStyle && !hiddenByTable) || explicitBackgroundColor,
+  );
+  const selectionBackgroundColor = selectionBackgroundBlocked
+    ? null
+    : getCanvasSelectionBackground(source.isActive, source.isSelected);
+  const backgroundColor =
+    explicitBackgroundColor
+    ?? (hiddenByTable ? null : structuredStyle?.backgroundColor)
+    ?? null;
+
+  return {
+    backgroundColor,
+    backgroundPaintLayer: explicitBackgroundColor
+      ? "over-grid"
+      : "under-grid",
+    bounds: source.bounds,
+    ...(source.checkbox ? { checkbox: source.checkbox } : {}),
+    ...(source.dataBar && !hiddenByTable ? { dataBar: source.dataBar } : {}),
+    displayValue: hiddenByTable || source.isEditing || source.dataBar?.showValue === false
+      ? ""
+      : source.displayText,
+    font: hiddenByTable
+      ? source.hiddenFont
+      : structuredStyle?.bold
+        ? source.forcedBoldFont
+        : source.font,
+    fontSize: source.fontSize,
+    ...((source.indentLevel ?? 0) > 0
+      ? { indentLevel: source.indentLevel }
+      : {}),
+    lineHeight: source.lineHeight,
+    rect: source.rect,
+    ...(selectionBackgroundColor && !source.isActive
+      ? { selectionBackgroundColor }
+      : {}),
+    ...(selectionBackgroundBlocked ? { selectionBackgroundBlocked: true } : {}),
+    strikethrough: source.strikethrough,
+    textAlign: source.textAlign,
+    textClipRect: source.textClipRect,
+    textColor: hiddenByTable
+      ? "#000"
+      : source.textColorOverride ?? structuredStyle?.textColor ?? "#000",
+    underline: source.underline,
+    verticalAlign: source.verticalAlign,
+    wrapStyle: source.wrapStyle,
+  };
+}
+
+function getCanvasSelectionBackground(isActive: boolean, isSelected: boolean): string | null {
+  if (isActive) return "#fff";
+  if (isSelected) return "#e8f0fe";
+  return null;
+}

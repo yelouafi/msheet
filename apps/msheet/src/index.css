@@ -1,0 +1,92 @@
+@import url("https://fonts.googleapis.com/css2?family=Amatic+SC:wght@400;700&family=Caveat:wght@400;700&family=Comfortaa:wght@400;700&family=EB+Garamond:wght@400;700&family=Lexend:wght@400;700&family=Lora:wght@400;700&family=Merriweather:wght@400;700&family=Montserrat:wght@400;700&family=Nunito:wght@400;700&family=Open+Sans:wght@400;700&family=Oswald:wght@400;700&family=Pacifico&family=Playfair+Display:wght@400;700&family=Roboto:wght@400;700&family=Roboto+Mono:wght@400;700&family=Roboto+Serif:wght@400;700&family=Spectral:wght@400;700&display=swap");
+@import "tailwindcss";
+
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@keyframes msheet-clipboard-ants {
+  from {
+    background-position: 0 0, 100% 0, 0 100%, 0 0;
+  }
+  to {
+    background-position: 14px 0, 100% 14px, -14px 100%, 0 -14px;
+  }
+}
+
+.msheet-clipboard-ants {
+  animation: msheet-clipboard-ants 0.9s linear infinite;
+}
+
+@keyframes msheet-ref-ants-x {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 10px 0;
+  }
+}
+
+@keyframes msheet-ref-ants-y {
+  from {
+    background-position: 0 0;
+  }
+  to {
+    background-position: 0 10px;
+  }
+}
+
+@media print {
+  @page {
+    margin: 0;
+  }
+
+  html,
+  body,
+  #root {
+    height: auto;
+    overflow: visible;
+    background: white;
+  }
+
+  .msheet-print-preview {
+    position: static !important;
+    display: block !important;
+    background: white !important;
+  }
+
+  .msheet-app-shell > :not(.msheet-print-preview) {
+    display: none !important;
+  }
+
+  .msheet-app-shell {
+    display: block !important;
+    height: auto !important;
+  }
+
+  .msheet-print-controls {
+    display: none !important;
+  }
+
+  .msheet-print-pages {
+    display: block !important;
+  }
+
+  .msheet-print-page {
+    break-after: page;
+    box-shadow: none !important;
+  }
+
+  .msheet-print-page:last-child {
+    break-after: auto;
+  }
+}

@@ -6,17 +6,17 @@ Generated: 2026-04-19
 
 - This matrix turns every non-`Aligned` implemented-function audit row into a concrete harness action.
 - Expected behavior is still Excel (or the explicitly documented alternate baseline), never current engine behavior.
-- `xfail(n)` means the row already has `n` Excel-expected repro(s) in [`known-failures.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/known-failures.test.ts:1).
+- `xfail(n)` means the row has Excel-expected repros tracked as quarantined failures. As gaps are fixed, those repros move into the normal owning-pack suite.
 - `add strict case` means the gap is documented, but the batch harness still needs a dedicated deterministic Excel-contract test for it.
-- `debt test added` means a dedicated Excel-contract case now exists in [`parity-debt.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/formula/__tests__/parity-debt.test.ts:1) and currently fails against the engine.
+- `debt test added` means a dedicated Excel-contract repro was added during audit work. As gaps are fixed or reclassified, those cases may move into the normal owning-pack suite.
 - `needs oracle` means we should verify exact Excel truth first, then add the strict case.
 - `needs metadata` means full parity depends on worksheet/view metadata that the current headless harness cannot express yet.
 
 ## Summary
 
-- Non-aligned rows: **138**
-- Status totals: **121 Mostly aligned**, **8 Partially aligned**, **5 Diverges**, **4 Needs deeper verification**
-- Harness action totals: **111 add strict case**, **12 debt test added**, **9 quarantined xfail rows** covering **11 tests**, **4 need oracle**, **2 need metadata**
+- Non-aligned rows: **134**
+- Status totals: **120 Mostly aligned**, **5 Partially aligned**, **5 Diverges**, **4 Needs deeper verification**
+- Harness action totals: **111 add strict case**, **11 debt test added**, **6 quarantined xfail rows** covering **8 tests**, **4 need oracle**, **2 need metadata**
 
 ## Matrix
 
@@ -79,7 +79,6 @@ Generated: 2026-04-19
 | batch-3 | `SWITCH` | Mostly aligned | add strict case | Array mode eagerly evaluates all result/default branches; equality/coercion rules are inherited from the generic comparator and need deeper Excel verification. | [batch-3-information-logical.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-3-information-logical.md:1) |
 | batch-3 | `NOT` | Needs deeper verification | needs oracle | Non-boolean coercion is truthiness-based, not clearly doc-backed; Microsoft page is silent on dynamic-array behavior. | [batch-3-information-logical.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-3-information-logical.md:1) |
 | batch-3 | `ISFORMULA` | Mostly aligned | add strict case | Depends on raw cell-input metadata (`getCellInput`) or the audit harness fallback of literal `"=..."` cell contents; broader workbook/formula-text metadata surfaces remain lightly tested. | [batch-3-information-logical.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-3-information-logical.md:1) |
-| batch-4 | `ARABIC` | Partially aligned | debt test added | Validation is very loose: many non-canonical/invalid Roman strings will likely parse instead of `#VALUE!`. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `CHAR` | Mostly aligned | add strict case | Impl uses JS code units within `1..255`, which maps to Latin-1; for `128..159` Windows-1252 chars MS returns specific glyphs; current engine returns Unicode equivalents which differ for that subrange. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `CODE` | Diverges | add strict case | Excel docs describe machine charset code; impl returns JS UTF-16 code unit, so non-ASCII / `>255` can differ. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `CONCATENATE` | Mostly aligned | add strict case | Zero-arg now correctly returns `#VALUE!`. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
@@ -96,10 +95,8 @@ Generated: 2026-04-19
 | batch-4 | `TEXTJOIN` | Mostly aligned | add strict case | Argument-count limits and a few deeper string-length edge cases are lightly tested; broader array-shape semantics remain indirect via flattening helpers. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `TEXTBEFORE` | Mostly aligned | add strict case | Broader delimiter-array scenarios and exhaustive case-insensitive edge cases remain lightly tested. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `TEXTAFTER` | Mostly aligned | add strict case | Broader delimiter-array scenarios and exhaustive case-insensitive edge cases remain lightly tested. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
-| batch-4 | `TEXTSPLIT` | Mostly aligned | xfail(1) | `match_mode` is still not implemented, and the current audit only exercises a narrow slice of the full delimiter/options surface. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `UNICHAR` | Mostly aligned | add strict case | Error-code behavior around invalid surrogate code points is implemented but still only lightly tested. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
 | batch-4 | `UNICODE` | Mostly aligned | add strict case | Lone-surrogate and malformed-sequence handling is implemented but still only lightly tested in the audit suite. | [batch-4-text.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-4-text.md:1) |
-| batch-5 | `CHOOSE` | Partially aligned | xfail(1) | MS documents `index_num` as an array (broadcasts across multiple indices); impl still only accepts a scalar `index_num`, so the array-selector form is unsupported. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-5 | `ROW` | Mostly aligned | add strict case | Single-cell case still scalarizes to top-left row as before; multi-cell spill now works. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-5 | `COLUMN` | Mostly aligned | add strict case | Single-cell case still scalarizes to leftmost column as before; multi-cell spill now works. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-5 | `INDEX` | Mostly aligned | add strict case | No array-form over array constants; no fourth `area_num`. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
@@ -123,7 +120,6 @@ Generated: 2026-04-19
 | batch-5 | `SORTBY` | Mostly aligned | add strict case | Same mixed-type/error/blank ordering uncertainty as `SORT`; limited tests for column-oriented criteria. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-5 | `UNIQUE` | Mostly aligned | add strict case | Equality is custom-serialized and lowercases text; case/error/blank identity vs Excel needs broader verification. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-5 | `OFFSET` | Mostly aligned | add strict case | Wider cross-sheet/reference-shape coverage is still light in the audit, but the core Microsoft example path is implemented and bounds-checks to `#REF!`. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
-| batch-5 | `INDIRECT` | Partially aligned | xfail(1) | The optional `FALSE` R1C1 mode is still unsupported, and broader quoted-sheet/external-reference cases remain lightly tested. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-5 | `RANDARRAY` | Mostly aligned | add strict case | Large-array/error-contract coverage is still light, and randomness distribution is not audited beyond shape/basic bounds. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-5 | `EXPAND` | Mostly aligned | add strict case | Oversized-array / extreme-dimension Excel guards remain lightly tested, but the documented pad behavior is implemented. | [batch-5-lookup-arrays.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-5-lookup-arrays.md:1) |
 | batch-6 | `MATCH` | Mostly aligned | add strict case | Approximate compare logic does not model Excel's documented mixed-type sort order (`numbers -> text -> FALSE -> TRUE`). | [batch-6-lookup-match.md](/Users/yelouafi/cod/demos/msheet/docs/formula-function-conformity-audit/batch-6-lookup-match.md:1) |

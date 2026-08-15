@@ -1,0 +1,92 @@
+import {
+  type Dispatch,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+} from "react";
+import { useDismissibleLayer } from "./use-dismissible-layer";
+
+export function useDismissibleMenu<T extends HTMLElement>(
+  open: boolean,
+  rootRef: RefObject<T | null>,
+  setOpen: Dispatch<SetStateAction<boolean>>,
+  restoreFocusRef?: RefObject<HTMLElement | null>,
+) {
+  useDismissibleLayer({ open, rootRef, setOpen, restoreFocusRef });
+}
+
+export function ToolButton({
+  children,
+  onClick,
+  title,
+  active,
+  disabled,
+  className,
+  commandId,
+  pressed,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  title: string;
+  active?: boolean;
+  disabled?: boolean;
+  className?: string;
+  commandId?: string;
+  pressed?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      data-command-id={commandId}
+      className={`flex h-[26px] min-w-[28px] items-center justify-center rounded px-2 py-1 text-[13px] ${
+        disabled
+          ? "text-gray-400 cursor-not-allowed"
+          : "hover:bg-gray-200 active:bg-gray-300"
+      } ${active ? "bg-gray-200" : ""} ${className ?? ""}`}
+      onClick={onClick}
+      title={title}
+      aria-label={title}
+      aria-pressed={pressed}
+      disabled={disabled}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function FormatShortcutButton({
+  children,
+  title,
+  active,
+  onClick,
+  disabled,
+}: {
+  children: ReactNode;
+  title: string;
+  active?: boolean;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      onClick={onClick}
+      disabled={disabled}
+      className={`flex h-[28px] min-w-[30px] items-center justify-center rounded-md px-2 text-[18px] text-gray-700 transition-colors ${
+        disabled
+          ? "cursor-not-allowed text-gray-300"
+          : active
+            ? "bg-gray-200"
+            : "hover:bg-gray-200 active:bg-gray-300"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Separator() {
+  return <div className="w-px h-[20px] bg-gray-300 mx-1" />;
+}

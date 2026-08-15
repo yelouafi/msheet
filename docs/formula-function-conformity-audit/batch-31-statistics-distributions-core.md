@@ -25,7 +25,7 @@
 ## Batch summary
 
 - Batch result: **28/28 tests pass**.
-- All 19 functions implemented in `src/engine/formula/function-groups/statistics-distributions-core.ts`.
+- All 19 functions implemented in `packages/formula-pack-statistics/src/statistics-distributions-core.ts`.
 - `BINOM.DIST` / `BINOMDIST`: log-space PMF (Lanczos gammaln) + forward CDF summation; aliases via `aliases` field. Trials capped at 1e6 to avoid pathological loops.
 - `BINOM.DIST.RANGE`: reuses the PMF helper; optional `number_s2` argument uses `scalar` kind so an omitted value is distinguishable from a literal zero.
 - `BINOM.INV` / `CRITBINOM`: forward cumulative search for the smallest k with P(X ≤ k) ≥ alpha; boundary alpha → #NUM! per Excel.

@@ -1,0 +1,1216 @@
+import { colToLetter } from "@msheet/core/cell-address";
+import {
+  createChartRenderViewModel,
+  type ChartRenderViewModel,
+} from "@msheet/charts";
+import { normalizeBounds } from "@msheet/core/bounds";
+import { parseBorderEdgeKey } from "@msheet/core/borders";
+import {
+  DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
+} from "@msheet/core/spreadsheet-defaults";
+import type {
+  BorderLineStyle,
+  CellFormat,
+  CellWrapStyle,
+  WorksheetHeaderFooterField,
+  WorksheetHeaderFooterSections,
+  WorksheetPrintSettings,
+} from "@msheet/core/types";
+import type {
+  SpreadsheetPrintCellReadModel,
+  SpreadsheetPrintReadModel,
+  SpreadsheetPrintSheetReadModel,
+} from "@msheet/session";
+import { getVisibleBorderEdgesForGrid } from "./border-overlay";
+import { getCanvasPivotTableCellStyle } from "./sheet-canvas-pivot-table-style";
+import { getCanvasTableCellStyle } from "./sheet-canvas-table-style";
+import type { CanvasTableCellStyle } from "./sheet-canvas-types";
+
+export const MM_PER_CSS_PIXEL = 25.4 / 96;
+export const ROW_HEADING_WIDTH_PX = 42;
+export const COLUMN_HEADING_HEIGHT_PX = 24;
+const HEADER_FOOTER_BAND_HEIGHT_MM = 6;
+export const HEADER_FOOTER_MIN_MARGIN_MM = 14;
+
+const PAPER_SIZES_MM = {
+  letter: { width: 215.9, height: 279.4 },
+  legal: { width: 215.9, height: 355.6 },
+  tabloid: { width: 279.4, height: 431.8 },
+  a3: { width: 297, height: 420 },
+  a4: { width: 210, height: 297 },
+  a5: { width: 148, height: 210 },
+} as const;
+
+const MARGIN_PRESETS_MM = {
+  normal: { top: 19.05, right: 17.78, bottom: 19.05, left: 17.78 },
+  narrow: { top: 12.7, right: 12.7, bottom: 12.7, left: 12.7 },
+  wide: { top: 19.05, right: 25.4, bottom: 19.05, left: 25.4 },
+} as const;
+
+export interface PrintAxisItem {
+  index: number;
+  size: number;
+}
+
+export interface PrintAxisPartition {
+  items: PrintAxisItem[];
+  manualBreakBefore: boolean;
+}
+
+export interface SpreadsheetPrintPreviewContext {
+  workbookName?: string;
+  now?: Date;
+  locale?: string;
+  timeZone?: string;
+}
+
+export interface SpreadsheetPrintPreviewHeaderFooterItemViewModel {
+  key: string;
+  location: "header" | "footer";
+  alignment: "left" | "center" | "right";
+  text: string;
+  leftMm: number;
+  topMm: number;
+  widthMm: number;
+  heightMm: number;
+}
+
+export interface SpreadsheetPrintPreviewCellViewModel {
+  key: string;
+  row: number;
+  col: number;
+  text: string;
+  leftMm: number;
+  topMm: number;
+  widthMm: number;
+  heightMm: number;
+  backgroundColor: string;
+  textColor: string;
+  fontFamily?: string;
+  fontSizePt: number;
+  fontWeight: "normal" | "bold";
+  fontStyle: "normal" | "italic";
+  textDecoration: string;
+  textAlign: "left" | "center" | "right";
+  verticalAlign: "top" | "middle" | "bottom";
+  wrapStyle: CellWrapStyle;
+  textClipLeftMm: number;
+  textClipWidthMm: number;
+  isMerged: boolean;
+  mergeClipped: boolean;
+  dataBar?: SpreadsheetPrintPreviewDataBarViewModel;
+  structuredStyleKind?: "table" | "pivot-table";
+}
+
+export interface SpreadsheetPrintPreviewDataBarViewModel {
+  direction: "positive" | "negative";
+  color: string;
+  offsetLeftMm: number;
+  offsetTopMm: number;
+  widthMm: number;
+  heightMm: number;
+  axis?: {
+    color: string;
+    offsetLeftMm: number;
+    widthMm: number;
+  };
+}
+
+export interface SpreadsheetPrintPreviewBorderViewModel {
+  key: string;
+  axis: "horizontal" | "vertical";
+  color: string;
+  lineStyle: BorderLineStyle;
+  thicknessPx: number;
+  leftMm: number;
+  topMm: number;
+  widthMm: number;
+  heightMm: number;
+}
+
+export type SpreadsheetPrintPreviewWarningKind =
+  | "clipped-sheet-object"
+  | "unsupported-sheet-object";
+
+export type SpreadsheetPrintPreviewUnsupportedObjectKind = "slicer" | "timeline";
+
+export interface SpreadsheetPrintPreviewWarningViewModel {
+  key: string;
+  kind: SpreadsheetPrintPreviewWarningKind;
+  objectId: string;
+  objectName: string;
+  objectKind: "chart" | SpreadsheetPrintPreviewUnsupportedObjectKind;
+  sheetId: string;
+  sheetName: string;
+}
+
+export interface SpreadsheetPrintPreviewSheetObjectViewModel {
+  id: string;
+  name: string;
+  kind: "chart" | "unsupported";
+  chartViewModel?: ChartRenderViewModel;
+  unsupportedKind?: SpreadsheetPrintPreviewUnsupportedObjectKind;
+  leftMm: number;
+  topMm: number;
+  widthMm: number;
+  heightMm: number;
+  sourceOffsetLeftMm: number;
+  sourceOffsetTopMm: number;
+  sourceWidthMm: number;
+  sourceHeightMm: number;
+  clipped: boolean;
+  zIndex: number;
+}
+
+export interface SpreadsheetPrintPreviewColumnViewModel {
+  index: number;
+  label: string;
+  leftMm: number;
+  widthMm: number;
+}
+
+export interface SpreadsheetPrintPreviewRowViewModel {
+  index: number;
+  label: string;
+  topMm: number;
+  heightMm: number;
+}
+
+export interface SpreadsheetPrintPreviewPageViewModel {
+  key: string;
+  pageNumber: number;
+  pageCount: number;
+  sheetId: string;
+  sheetName: string;
+  paperWidthMm: number;
+  paperHeightMm: number;
+  contentLeftMm: number;
+  contentTopMm: number;
+  contentWidthMm: number;
+  contentHeightMm: number;
+  scale: number;
+  printGridlines: boolean;
+  printHeadings: boolean;
+  manualRowBreakBefore: boolean;
+  manualColumnBreakBefore: boolean;
+  headerFooterItems: SpreadsheetPrintPreviewHeaderFooterItemViewModel[];
+  borders: SpreadsheetPrintPreviewBorderViewModel[];
+  columns: SpreadsheetPrintPreviewColumnViewModel[];
+  rows: SpreadsheetPrintPreviewRowViewModel[];
+  cells: SpreadsheetPrintPreviewCellViewModel[];
+  sheetObjects: SpreadsheetPrintPreviewSheetObjectViewModel[];
+  warnings: SpreadsheetPrintPreviewWarningViewModel[];
+}
+
+interface PrintHeaderFooterItemDraft extends Omit<
+  SpreadsheetPrintPreviewHeaderFooterItemViewModel,
+  "key" | "text"
+> {
+  field: WorksheetHeaderFooterField;
+}
+
+interface PrintPreviewPageDraft extends Omit<
+  SpreadsheetPrintPreviewPageViewModel,
+  "pageNumber" | "pageCount" | "headerFooterItems"
+> {
+  headerFooterFields: PrintHeaderFooterItemDraft[];
+}
+
+export interface SpreadsheetPrintPreviewViewModel {
+  pageCount: number;
+  pages: SpreadsheetPrintPreviewPageViewModel[];
+  warnings: SpreadsheetPrintPreviewWarningViewModel[];
+}
+
+export function resolvePaper(settings: WorksheetPrintSettings): { width: number; height: number } {
+  const paper = settings.paperSize.kind === "preset"
+    ? PAPER_SIZES_MM[settings.paperSize.id]
+    : { width: settings.paperSize.widthMm, height: settings.paperSize.heightMm };
+  const shortSide = Math.min(paper.width, paper.height);
+  const longSide = Math.max(paper.width, paper.height);
+  return settings.orientation === "landscape"
+    ? { width: longSide, height: shortSide }
+    : { width: shortSide, height: longSide };
+}
+
+export function resolveMargins(settings: WorksheetPrintSettings, paper: { width: number; height: number }) {
+  const requested = settings.margins.kind === "preset"
+    ? MARGIN_PRESETS_MM[settings.margins.id]
+    : {
+        top: settings.margins.topMm,
+        right: settings.margins.rightMm,
+        bottom: settings.margins.bottomMm,
+        left: settings.margins.leftMm,
+      };
+  const horizontalScale = Math.min(
+    1,
+    Math.max(0, paper.width - 10) / Math.max(1, requested.left + requested.right),
+  );
+  const verticalScale = Math.min(
+    1,
+    Math.max(0, paper.height - 10) / Math.max(1, requested.top + requested.bottom),
+  );
+  return {
+    top: requested.top * verticalScale,
+    right: requested.right * horizontalScale,
+    bottom: requested.bottom * verticalScale,
+    left: requested.left * horizontalScale,
+  };
+}
+
+export function hasHeaderFooterFields(sections: WorksheetHeaderFooterSections | undefined): boolean {
+  return Boolean(sections?.left || sections?.center || sections?.right);
+}
+
+function createHeaderFooterFieldDrafts(
+  settings: WorksheetPrintSettings,
+  paper: { width: number; height: number },
+  margins: { top: number; right: number; bottom: number; left: number },
+): PrintHeaderFooterItemDraft[] {
+  const fields: PrintHeaderFooterItemDraft[] = [];
+  const contentWidth = Math.max(1, paper.width - margins.left - margins.right);
+  const slotWidth = contentWidth / 3;
+  const locations = ["header", "footer"] as const;
+  const alignments = ["left", "center", "right"] as const;
+  for (const location of locations) {
+    const sections = settings.headerFooter?.[location];
+    for (const [index, alignment] of alignments.entries()) {
+      const field = sections?.[alignment];
+      if (!field) continue;
+      fields.push({
+        location,
+        alignment,
+        field,
+        leftMm: margins.left + slotWidth * index,
+        topMm: location === "header"
+          ? Math.max(2, (margins.top - HEADER_FOOTER_BAND_HEIGHT_MM) / 2)
+          : paper.height - margins.bottom
+            + Math.max(0, (margins.bottom - HEADER_FOOTER_BAND_HEIGHT_MM) / 2),
+        widthMm: slotWidth,
+        heightMm: HEADER_FOOTER_BAND_HEIGHT_MM,
+      });
+    }
+  }
+  return fields;
+}
+
+function resolveHeaderFooterFieldText(
+  field: WorksheetHeaderFooterField,
+  page: { pageNumber: number; pageCount: number; sheetName: string },
+  context: Required<Pick<SpreadsheetPrintPreviewContext, "workbookName" | "now" | "locale">>
+    & Pick<SpreadsheetPrintPreviewContext, "timeZone">,
+): string {
+  switch (field.kind) {
+    case "text":
+      return field.text;
+    case "page-number":
+      return String(page.pageNumber);
+    case "page-count":
+      return String(page.pageCount);
+    case "workbook-name":
+      return context.workbookName;
+    case "sheet-name":
+      return page.sheetName;
+    case "date":
+      return new Intl.DateTimeFormat(context.locale, {
+        dateStyle: "short",
+        ...(context.timeZone ? { timeZone: context.timeZone } : {}),
+      }).format(context.now);
+    case "time":
+      return new Intl.DateTimeFormat(context.locale, {
+        timeStyle: "short",
+        ...(context.timeZone ? { timeZone: context.timeZone } : {}),
+      }).format(context.now);
+  }
+}
+
+export function getAxisItems(
+  start: number,
+  end: number,
+  sizes: Record<number, number>,
+  hidden: Record<number, boolean>,
+  fallback: number,
+  fallbackWhenEmpty = true,
+): PrintAxisItem[] {
+  const items: PrintAxisItem[] = [];
+  for (let index = start; index <= end; index += 1) {
+    if (hidden[index]) continue;
+    items.push({ index, size: sizes[index] ?? fallback });
+  }
+  return items.length > 0 || !fallbackWhenEmpty
+    ? items
+    : [{ index: start, size: fallback }];
+}
+
+export function sumAxis(items: readonly PrintAxisItem[]): number {
+  return items.reduce((sum, item) => sum + item.size, 0);
+}
+
+export function getLeadingRepeatIndex(
+  repeatedItems: readonly PrintAxisItem[],
+  contentItems: readonly PrintAxisItem[],
+): number | undefined {
+  const firstContent = contentItems[0];
+  if (!firstContent) return undefined;
+  let leadingIndex: number | undefined;
+  for (const item of repeatedItems) {
+    if (item.index < firstContent.index) leadingIndex = item.index;
+  }
+  return leadingIndex;
+}
+
+export function resolveScale(
+  settings: WorksheetPrintSettings,
+  availableWidthPx: number,
+  availableHeightPx: number,
+  contentWidthPx: number,
+  contentHeightPx: number,
+): number {
+  const widthScale = availableWidthPx / Math.max(1, contentWidthPx);
+  const heightScale = availableHeightPx / Math.max(1, contentHeightPx);
+  let scale = 1;
+  switch (settings.scaling.kind) {
+    case "percentage":
+      scale = settings.scaling.percentage / 100;
+      break;
+    case "fit-width":
+      scale = widthScale;
+      break;
+    case "fit-height":
+      scale = heightScale;
+      break;
+    case "fit-page":
+      scale = Math.min(widthScale, heightScale);
+      break;
+    case "actual":
+      break;
+  }
+  return Math.min(4, Math.max(0.1, scale));
+}
+
+export function partitionAxis(
+  items: readonly PrintAxisItem[],
+  capacity: number,
+  manualBreaks: readonly number[],
+  leadingIndex?: number,
+): PrintAxisPartition[] {
+  if (items.length === 0) return [{ items: [], manualBreakBefore: false }];
+  const partitions: PrintAxisPartition[] = [];
+  let current: PrintAxisItem[] = [];
+  let manualBreakBefore = false;
+  let used = 0;
+  let previousIndex = leadingIndex;
+  for (const item of items) {
+    const previous = previousIndex;
+    const hasManualBreak = previous !== undefined && manualBreaks.some((index) => (
+      index > previous && index <= item.index
+    ));
+    if (current.length === 0 && partitions.length === 0 && hasManualBreak) {
+      partitions.push({ items: [], manualBreakBefore: false });
+      manualBreakBefore = true;
+    }
+    if (current.length > 0 && (hasManualBreak || used + item.size > capacity)) {
+      partitions.push({ items: current, manualBreakBefore });
+      current = [];
+      manualBreakBefore = hasManualBreak;
+      used = 0;
+    }
+    current.push(item);
+    used += item.size;
+    previousIndex = item.index;
+  }
+  if (current.length > 0) partitions.push({ items: current, manualBreakBefore });
+  return partitions;
+}
+
+function createCellViewModel(
+  cell: SpreadsheetPrintCellReadModel,
+  leftMm: number,
+  topMm: number,
+  widthMm: number,
+  heightMm: number,
+  scale: number,
+  options: {
+    key?: string;
+    text?: string;
+    isMerged?: boolean;
+    mergeClipped?: boolean;
+    structuredStyle?: {
+      kind: "table" | "pivot-table";
+      style: CanvasTableCellStyle;
+    };
+  } = {},
+): SpreadsheetPrintPreviewCellViewModel {
+  const format: CellFormat = cell.format ?? {};
+  const isMerged = options.isMerged === true;
+  const structuredStyle = options.structuredStyle?.style;
+  const hidden = structuredStyle?.hidden === true;
+  const dataBar = hidden
+    ? undefined
+    : createDataBarViewModel(format, widthMm, heightMm, scale);
+  return {
+    key: options.key ?? `${cell.row},${cell.col}`,
+    row: cell.row,
+    col: cell.col,
+    text: hidden || format.dataBar?.showValue === false
+      ? ""
+      : options.text ?? cell.text,
+    leftMm,
+    topMm,
+    widthMm,
+    heightMm,
+    backgroundColor: hidden
+      ? "transparent"
+      : format.bgColor
+        ?? structuredStyle?.backgroundColor
+        ?? (isMerged ? "#ffffff" : "transparent"),
+    textColor: hidden
+      ? "#111827"
+      : format.textColor ?? structuredStyle?.textColor ?? "#111827",
+    ...(format.fontFamily ? { fontFamily: format.fontFamily } : {}),
+    fontSizePt: (format.fontSize ?? 13) * 0.75 * scale,
+    fontWeight: format.bold || structuredStyle?.bold ? "bold" : "normal",
+    fontStyle: format.italic ? "italic" : "normal",
+    textDecoration: [
+      format.underline ? "underline" : "",
+      format.strikethrough ? "line-through" : "",
+    ].filter(Boolean).join(" ") || "none",
+    textAlign: format.align ?? cell.textAlign,
+    verticalAlign: format.verticalAlign ?? "middle",
+    wrapStyle: format.wrapStyle ?? (isMerged ? "clip" : "overflow"),
+    textClipLeftMm: leftMm,
+    textClipWidthMm: widthMm,
+    isMerged,
+    mergeClipped: options.mergeClipped === true,
+    ...(dataBar ? { dataBar } : {}),
+    ...(options.structuredStyle
+      ? { structuredStyleKind: options.structuredStyle.kind }
+      : {}),
+  };
+}
+
+function createDataBarViewModel(
+  format: CellFormat,
+  widthMm: number,
+  heightMm: number,
+  scale: number,
+): SpreadsheetPrintPreviewDataBarViewModel | undefined {
+  const dataBar = format.dataBar;
+  if (!dataBar) return undefined;
+
+  const horizontalInsetMm = 2 * scale * MM_PER_CSS_PIXEL;
+  const verticalInsetMm = 3 * scale * MM_PER_CSS_PIXEL;
+  const availableWidthMm = Math.max(0, widthMm - (horizontalInsetMm * 2));
+  const availableHeightMm = Math.max(0, heightMm - (verticalInsetMm * 2));
+  if (availableWidthMm <= 0 || availableHeightMm <= 0) return undefined;
+
+  const axisOffsetLeftMm = horizontalInsetMm + (availableWidthMm * dataBar.axisRatio);
+  const sideWidthMm = dataBar.direction === "negative"
+    ? availableWidthMm * dataBar.axisRatio
+    : availableWidthMm * (1 - dataBar.axisRatio);
+  const barWidthMm = dataBar.ratio > 0
+    ? Math.max(scale * MM_PER_CSS_PIXEL, sideWidthMm * dataBar.ratio)
+    : 0;
+  const offsetLeftMm = dataBar.direction === "negative"
+    ? axisOffsetLeftMm - barWidthMm
+    : axisOffsetLeftMm;
+
+  return {
+    direction: dataBar.direction,
+    color: dataBar.color,
+    offsetLeftMm,
+    offsetTopMm: verticalInsetMm,
+    widthMm: barWidthMm,
+    heightMm: availableHeightMm,
+    ...(dataBar.axisRatio > 0 && dataBar.axisRatio < 1
+      ? {
+          axis: {
+            color: dataBar.axisColor,
+            offsetLeftMm: axisOffsetLeftMm,
+            widthMm: scale * MM_PER_CSS_PIXEL,
+          },
+        }
+      : {}),
+  };
+}
+
+function getStructuredCellStyle(
+  sheet: SpreadsheetPrintSheetReadModel,
+  cell: SpreadsheetPrintCellReadModel,
+): {
+  kind: "table" | "pivot-table";
+  style: CanvasTableCellStyle;
+} | undefined {
+  const pivotStyle = getCanvasPivotTableCellStyle(cell.pivotTableStyle);
+  if (pivotStyle) return { kind: "pivot-table", style: pivotStyle };
+  const tableStyle = getCanvasTableCellStyle(sheet.tables, {
+    row: cell.row,
+    col: cell.col,
+  });
+  return tableStyle ? { kind: "table", style: tableStyle } : undefined;
+}
+
+function countVisibleAxisItems(
+  start: number,
+  end: number,
+  hidden: Record<number, boolean>,
+): number {
+  let count = 0;
+  for (let index = start; index <= end; index += 1) {
+    if (!hidden[index]) count += 1;
+  }
+  return count;
+}
+
+function createMergedCellViewModels(
+  sheet: SpreadsheetPrintSheetReadModel,
+  pageRows: readonly PrintAxisItem[],
+  pageColumns: readonly PrintAxisItem[],
+  rowPositions: ReadonlyMap<number, { top: number; height: number }>,
+  columnPositions: ReadonlyMap<number, { left: number; width: number }>,
+  hiddenRows: Record<number, boolean>,
+  scale: number,
+): SpreadsheetPrintPreviewCellViewModel[] {
+  const cellsByKey = new Map(sheet.cells.map((cell) => [`${cell.row},${cell.col}`, cell]));
+  return Object.entries(sheet.merges).flatMap(([key, merge]) => {
+    const bounds = normalizeBounds(merge);
+    const fragmentRows = pageRows.filter((row) => (
+      row.index >= bounds.topLeft.row && row.index <= bounds.bottomRight.row
+    ));
+    const fragmentColumns = pageColumns.filter((column) => (
+      column.index >= bounds.topLeft.col && column.index <= bounds.bottomRight.col
+    ));
+    if (fragmentRows.length === 0 || fragmentColumns.length === 0) return [];
+
+    const rowRects = fragmentRows.flatMap((row) => {
+      const rect = rowPositions.get(row.index);
+      return rect ? [rect] : [];
+    });
+    const columnRects = fragmentColumns.flatMap((column) => {
+      const rect = columnPositions.get(column.index);
+      return rect ? [rect] : [];
+    });
+    if (rowRects.length === 0 || columnRects.length === 0) return [];
+    const left = Math.min(...columnRects.map((rect) => rect.left));
+    const right = Math.max(...columnRects.map((rect) => rect.left + rect.width));
+    const top = Math.min(...rowRects.map((rect) => rect.top));
+    const bottom = Math.max(...rowRects.map((rect) => rect.top + rect.height));
+    const anchor = cellsByKey.get(`${bounds.topLeft.row},${bounds.topLeft.col}`) ?? {
+      row: bounds.topLeft.row,
+      col: bounds.topLeft.col,
+      text: "",
+      textAlign: "left" as const,
+    };
+    const anchorVisible = rowPositions.has(bounds.topLeft.row)
+      && columnPositions.has(bounds.topLeft.col);
+    const totalVisibleRows = countVisibleAxisItems(
+      bounds.topLeft.row,
+      bounds.bottomRight.row,
+      hiddenRows,
+    );
+    const totalVisibleColumns = countVisibleAxisItems(
+      bounds.topLeft.col,
+      bounds.bottomRight.col,
+      sheet.hiddenColumns,
+    );
+    return [createCellViewModel(
+      anchor,
+      left,
+      top,
+      right - left,
+      bottom - top,
+      scale,
+      {
+        key: `${key}:merge`,
+        text: anchorVisible ? anchor.text : "",
+        isMerged: true,
+        mergeClipped: fragmentRows.length < totalVisibleRows
+          || fragmentColumns.length < totalVisibleColumns,
+        structuredStyle: getStructuredCellStyle(sheet, anchor),
+      },
+    )];
+  });
+}
+
+function getHorizontalBorderTop(
+  line: number,
+  rows: ReadonlyMap<number, { top: number; height: number }>,
+): number | undefined {
+  const next = rows.get(line);
+  if (next) return next.top;
+  const previous = rows.get(line - 1);
+  return previous ? previous.top + previous.height : undefined;
+}
+
+function getVerticalBorderLeft(
+  line: number,
+  columns: ReadonlyMap<number, { left: number; width: number }>,
+): number | undefined {
+  const next = columns.get(line);
+  if (next) return next.left;
+  const previous = columns.get(line - 1);
+  return previous ? previous.left + previous.width : undefined;
+}
+
+function createBorderViewModels(
+  sheet: SpreadsheetPrintSheetReadModel,
+  rowPositions: ReadonlyMap<number, { top: number; height: number }>,
+  columnPositions: ReadonlyMap<number, { left: number; width: number }>,
+  hiddenRows: Record<number, boolean>,
+  scale: number,
+): SpreadsheetPrintPreviewBorderViewModel[] {
+  const visibleEdges = getVisibleBorderEdgesForGrid({
+    borderEdges: sheet.borderEdges,
+    hiddenColumns: sheet.hiddenColumns,
+    hiddenRows,
+    merges: sheet.merges,
+  }, sheet.rowLimit, sheet.columnLimit);
+  return Object.entries(visibleEdges).flatMap(([
+    key,
+    edgeState,
+  ]): SpreadsheetPrintPreviewBorderViewModel[] => {
+    const edge = parseBorderEdgeKey(key);
+    if (!edge) return [];
+    const thicknessPx = Math.max(
+      edgeState.style.lineStyle === "double" ? 3 : 1,
+      edgeState.style.width * scale,
+    );
+    if (edge.axis === "horizontal") {
+      const column = columnPositions.get(edge.offset);
+      const top = getHorizontalBorderTop(edge.line, rowPositions);
+      return column && top !== undefined
+        ? [{
+            key,
+            axis: edge.axis,
+            color: edgeState.style.color,
+            lineStyle: edgeState.style.lineStyle,
+            thicknessPx,
+            leftMm: column.left,
+            topMm: top,
+            widthMm: column.width,
+            heightMm: 0,
+          }]
+        : [];
+    }
+    const row = rowPositions.get(edge.offset);
+    const left = getVerticalBorderLeft(edge.line, columnPositions);
+    return row && left !== undefined
+      ? [{
+          key,
+          axis: edge.axis,
+          color: edgeState.style.color,
+          lineStyle: edgeState.style.lineStyle,
+          thicknessPx,
+          leftMm: left,
+          topMm: row.top,
+          widthMm: 0,
+          heightMm: row.height,
+        }]
+      : [];
+  });
+}
+
+function isCoordInMerge(
+  sheet: SpreadsheetPrintSheetReadModel,
+  row: number,
+  col: number,
+): boolean {
+  return Object.values(sheet.merges).some((merge) => {
+    const bounds = normalizeBounds(merge);
+    return row >= bounds.topLeft.row
+      && row <= bounds.bottomRight.row
+      && col >= bounds.topLeft.col
+      && col <= bounds.bottomRight.col;
+  });
+}
+
+function createPageCellViewModels(
+  sheet: SpreadsheetPrintSheetReadModel,
+  pageRows: readonly PrintAxisItem[],
+  pageColumns: readonly PrintAxisItem[],
+  rowPositions: ReadonlyMap<number, { top: number; height: number }>,
+  columnPositions: ReadonlyMap<number, { left: number; width: number }>,
+  hiddenRows: Record<number, boolean>,
+  scale: number,
+): SpreadsheetPrintPreviewCellViewModel[] {
+  const cells: SpreadsheetPrintPreviewCellViewModel[] = [];
+  const representedCoords = new Set<string>();
+
+  for (const cell of sheet.cells) {
+    if (isCoordInMerge(sheet, cell.row, cell.col)) continue;
+    const column = columnPositions.get(cell.col);
+    const row = rowPositions.get(cell.row);
+    if (!column || !row) continue;
+    cells.push(createCellViewModel(
+      cell,
+      column.left,
+      row.top,
+      column.width,
+      row.height,
+      scale,
+      { structuredStyle: getStructuredCellStyle(sheet, cell) },
+    ));
+    representedCoords.add(`${cell.row},${cell.col}`);
+  }
+
+  for (const row of pageRows) {
+    const rowRect = rowPositions.get(row.index);
+    if (!rowRect) continue;
+    for (const column of pageColumns) {
+      const key = `${row.index},${column.index}`;
+      if (representedCoords.has(key) || isCoordInMerge(sheet, row.index, column.index)) {
+        continue;
+      }
+      const tableStyle = getCanvasTableCellStyle(sheet.tables, {
+        row: row.index,
+        col: column.index,
+      });
+      if (!tableStyle || (tableStyle.backgroundColor === null && !tableStyle.hidden)) {
+        continue;
+      }
+      const columnRect = columnPositions.get(column.index);
+      if (!columnRect) continue;
+      cells.push(createCellViewModel(
+        {
+          row: row.index,
+          col: column.index,
+          text: "",
+          textAlign: "left",
+        },
+        columnRect.left,
+        rowRect.top,
+        columnRect.width,
+        rowRect.height,
+        scale,
+        { structuredStyle: { kind: "table", style: tableStyle } },
+      ));
+      representedCoords.add(key);
+    }
+  }
+
+  cells.push(...createMergedCellViewModels(
+    sheet,
+    pageRows,
+    pageColumns,
+    rowPositions,
+    columnPositions,
+    hiddenRows,
+    scale,
+  ));
+  return cells;
+}
+
+function resolvePrintCellTextClipGeometry(
+  sheet: SpreadsheetPrintSheetReadModel,
+  cells: readonly SpreadsheetPrintPreviewCellViewModel[],
+  pageColumns: readonly PrintAxisItem[],
+  columnPositions: ReadonlyMap<number, { left: number; width: number }>,
+): SpreadsheetPrintPreviewCellViewModel[] {
+  const cellsByCoord = new Map(
+    cells.filter((cell) => !cell.isMerged).map((cell) => [
+      `${cell.row},${cell.col}`,
+      cell,
+    ]),
+  );
+  const pageColumnPosition = new Map(
+    pageColumns.map((column, index) => [column.index, index]),
+  );
+  const isBlocked = (row: number, col: number): boolean => {
+    if (isCoordInMerge(sheet, row, col)) return true;
+    const neighbor = cellsByCoord.get(`${row},${col}`);
+    if (!neighbor) return false;
+    return neighbor.backgroundColor !== "transparent"
+      || neighbor.text !== ""
+      || neighbor.dataBar !== undefined;
+  };
+
+  return cells.map((cell) => {
+    if (cell.wrapStyle !== "overflow" || cell.isMerged || cell.text === "") {
+      return cell;
+    }
+    const currentPosition = pageColumnPosition.get(cell.col);
+    if (currentPosition === undefined) return cell;
+    let left = cell.leftMm;
+    let right = cell.leftMm + cell.widthMm;
+
+    if (cell.textAlign !== "right") {
+      for (let index = currentPosition + 1; index < pageColumns.length; index += 1) {
+        const column = pageColumns[index]!;
+        if (isBlocked(cell.row, column.index)) break;
+        const rect = columnPositions.get(column.index);
+        if (rect) right = rect.left + rect.width;
+      }
+    }
+    if (cell.textAlign !== "left") {
+      for (let index = currentPosition - 1; index >= 0; index -= 1) {
+        const column = pageColumns[index]!;
+        if (isBlocked(cell.row, column.index)) break;
+        const rect = columnPositions.get(column.index);
+        if (rect) left = rect.left;
+      }
+    }
+
+    return {
+      ...cell,
+      textClipLeftMm: left,
+      textClipWidthMm: Math.max(cell.widthMm, right - left),
+    };
+  });
+}
+
+function partitionOwnsIndex(
+  partition: PrintAxisPartition,
+  partitionIndex: number,
+  repeatItems: readonly PrintAxisItem[],
+  index: number,
+): boolean {
+  return partition.items.some((item) => item.index === index)
+    || (partitionIndex === 0 && repeatItems.some((item) => item.index === index));
+}
+
+function createPageSheetObjectViewModels(
+  sheet: SpreadsheetPrintSheetReadModel,
+  rowPage: PrintAxisPartition,
+  rowPageIndex: number,
+  columnPage: PrintAxisPartition,
+  columnPageIndex: number,
+  repeatRows: readonly PrintAxisItem[],
+  repeatColumns: readonly PrintAxisItem[],
+  rowPositions: ReadonlyMap<number, { top: number; height: number }>,
+  columnPositions: ReadonlyMap<number, { left: number; width: number }>,
+  scale: number,
+  contentRect: { left: number; top: number; width: number; height: number },
+): {
+  objects: SpreadsheetPrintPreviewSheetObjectViewModel[];
+  warnings: SpreadsheetPrintPreviewWarningViewModel[];
+} {
+  const objects: SpreadsheetPrintPreviewSheetObjectViewModel[] = [];
+  const warnings: SpreadsheetPrintPreviewWarningViewModel[] = [];
+  const contentRight = contentRect.left + contentRect.width;
+  const contentBottom = contentRect.top + contentRect.height;
+
+  for (const item of sheet.sheetObjects) {
+    const object = item.object;
+    if (!partitionOwnsIndex(
+      rowPage,
+      rowPageIndex,
+      repeatRows,
+      object.anchor.cell.row,
+    ) || !partitionOwnsIndex(
+      columnPage,
+      columnPageIndex,
+      repeatColumns,
+      object.anchor.cell.col,
+    )) continue;
+
+    const row = rowPositions.get(object.anchor.cell.row);
+    const column = columnPositions.get(object.anchor.cell.col);
+    if (!row || !column) continue;
+    const sourceLeftMm = column.left + (object.anchor.offsetX * scale * MM_PER_CSS_PIXEL);
+    const sourceTopMm = row.top + (object.anchor.offsetY * scale * MM_PER_CSS_PIXEL);
+    const sourceWidthMm = object.anchor.width * scale * MM_PER_CSS_PIXEL;
+    const sourceHeightMm = object.anchor.height * scale * MM_PER_CSS_PIXEL;
+    const leftMm = Math.max(contentRect.left, sourceLeftMm);
+    const topMm = Math.max(contentRect.top, sourceTopMm);
+    const rightMm = Math.min(contentRight, sourceLeftMm + sourceWidthMm);
+    const bottomMm = Math.min(contentBottom, sourceTopMm + sourceHeightMm);
+    if (rightMm <= leftMm || bottomMm <= topMm) continue;
+
+    const clipped = leftMm > sourceLeftMm
+      || topMm > sourceTopMm
+      || rightMm < sourceLeftMm + sourceWidthMm
+      || bottomMm < sourceTopMm + sourceHeightMm;
+    const unsupportedKind = object.kind === "slicer"
+      ? object.slicer.presentation === "timeline" ? "timeline" : "slicer"
+      : undefined;
+    const objectKind = unsupportedKind ?? "chart";
+    objects.push({
+      id: object.id,
+      name: object.name,
+      kind: object.kind === "chart" ? "chart" : "unsupported",
+      ...(object.kind === "chart"
+        ? {
+            chartViewModel: createChartRenderViewModel({
+              chart: object.chart,
+              data: item.chartData ?? null,
+              fallbackTitle: object.name,
+            }),
+          }
+        : { unsupportedKind }),
+      leftMm,
+      topMm,
+      widthMm: rightMm - leftMm,
+      heightMm: bottomMm - topMm,
+      sourceOffsetLeftMm: leftMm - sourceLeftMm,
+      sourceOffsetTopMm: topMm - sourceTopMm,
+      sourceWidthMm,
+      sourceHeightMm,
+      clipped,
+      zIndex: object.zIndex,
+    });
+    if (unsupportedKind) {
+      warnings.push({
+        key: `${sheet.sheetId}:${object.id}:unsupported`,
+        kind: "unsupported-sheet-object",
+        objectId: object.id,
+        objectName: object.name,
+        objectKind: unsupportedKind,
+        sheetId: sheet.sheetId,
+        sheetName: sheet.sheetName,
+      });
+    }
+    if (clipped) {
+      warnings.push({
+        key: `${sheet.sheetId}:${object.id}:clipped`,
+        kind: "clipped-sheet-object",
+        objectId: object.id,
+        objectName: object.name,
+        objectKind,
+        sheetId: sheet.sheetId,
+        sheetName: sheet.sheetName,
+      });
+    }
+  }
+
+  return { objects, warnings };
+}
+
+function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
+  const paper = resolvePaper(sheet.settings);
+  const requestedMargins = resolveMargins(sheet.settings, paper);
+  const margins = {
+    ...requestedMargins,
+    top: hasHeaderFooterFields(sheet.settings.headerFooter?.header)
+      ? Math.max(HEADER_FOOTER_MIN_MARGIN_MM, requestedMargins.top)
+      : requestedMargins.top,
+    bottom: hasHeaderFooterFields(sheet.settings.headerFooter?.footer)
+      ? Math.max(HEADER_FOOTER_MIN_MARGIN_MM, requestedMargins.bottom)
+      : requestedMargins.bottom,
+  };
+  const availableWidthMm = Math.max(10, paper.width - margins.left - margins.right);
+  const availableHeightMm = Math.max(10, paper.height - margins.top - margins.bottom);
+  const availableWidthPx = availableWidthMm / MM_PER_CSS_PIXEL;
+  const availableHeightPx = availableHeightMm / MM_PER_CSS_PIXEL;
+  const pages: PrintPreviewPageDraft[] = [];
+  const headerFooterFields = createHeaderFooterFieldDrafts(
+    sheet.settings,
+    paper,
+    margins,
+  );
+
+  sheet.regions.forEach((region, regionIndex) => {
+    const repeatColumns = sheet.settings.repeatColumns
+      ? getAxisItems(
+          sheet.settings.repeatColumns.start,
+          sheet.settings.repeatColumns.end,
+          sheet.columnWidths,
+          sheet.hiddenColumns,
+          DEFAULT_COL_WIDTH,
+          false,
+        )
+      : [];
+    const repeatColumnIndices = new Set(repeatColumns.map((column) => column.index));
+    const columns = getAxisItems(
+      region.topLeft.col,
+      region.bottomRight.col,
+      sheet.columnWidths,
+      sheet.hiddenColumns,
+      DEFAULT_COL_WIDTH,
+    ).filter((column) => !repeatColumnIndices.has(column.index));
+    const hiddenRows = { ...sheet.hiddenRows };
+    for (const [row, hidden] of Object.entries(sheet.filteredRows)) {
+      if (hidden) hiddenRows[Number(row)] = true;
+    }
+    const repeatRows = sheet.settings.repeatRows
+      ? getAxisItems(
+          sheet.settings.repeatRows.start,
+          sheet.settings.repeatRows.end,
+          sheet.rowHeights,
+          hiddenRows,
+          DEFAULT_ROW_HEIGHT,
+          false,
+        )
+      : [];
+    const repeatRowIndices = new Set(repeatRows.map((row) => row.index));
+    const rows = getAxisItems(
+      region.topLeft.row,
+      region.bottomRight.row,
+      sheet.rowHeights,
+      hiddenRows,
+      DEFAULT_ROW_HEIGHT,
+    ).filter((row) => !repeatRowIndices.has(row.index));
+    const headingWidth = sheet.settings.printHeadings ? ROW_HEADING_WIDTH_PX : 0;
+    const headingHeight = sheet.settings.printHeadings ? COLUMN_HEADING_HEIGHT_PX : 0;
+    const scale = resolveScale(
+      sheet.settings,
+      availableWidthPx,
+      availableHeightPx,
+      sumAxis(repeatColumns) + sumAxis(columns) + headingWidth,
+      sumAxis(repeatRows) + sumAxis(rows) + headingHeight,
+    );
+    const columnCapacity = Math.max(
+      DEFAULT_COL_WIDTH,
+      availableWidthPx / scale - headingWidth - sumAxis(repeatColumns),
+    );
+    const rowCapacity = Math.max(
+      DEFAULT_ROW_HEIGHT,
+      availableHeightPx / scale - headingHeight - sumAxis(repeatRows),
+    );
+    const columnPages = partitionAxis(
+      columns,
+      columnCapacity,
+      sheet.settings.manualColumnBreaks ?? [],
+      getLeadingRepeatIndex(repeatColumns, columns),
+    );
+    const rowPages = partitionAxis(
+      rows,
+      rowCapacity,
+      sheet.settings.manualRowBreaks ?? [],
+      getLeadingRepeatIndex(repeatRows, rows),
+    );
+
+    for (const [rowPageIndex, rowPage] of rowPages.entries()) {
+      for (const [columnPageIndex, columnPage] of columnPages.entries()) {
+        const pageRows = [...repeatRows, ...rowPage.items];
+        const pageColumns = [...repeatColumns, ...columnPage.items];
+        const headingWidthMm = headingWidth * scale * MM_PER_CSS_PIXEL;
+        const headingHeightMm = headingHeight * scale * MM_PER_CSS_PIXEL;
+        const columnPositions = new Map<number, { left: number; width: number }>();
+        const rowPositions = new Map<number, { top: number; height: number }>();
+        let left = margins.left + headingWidthMm;
+        const columnViewModels = pageColumns.map((column) => {
+          const width = column.size * scale * MM_PER_CSS_PIXEL;
+          const model = {
+            index: column.index,
+            label: colToLetter(column.index),
+            leftMm: left,
+            widthMm: width,
+          };
+          columnPositions.set(column.index, { left, width });
+          left += width;
+          return model;
+        });
+        let top = margins.top + headingHeightMm;
+        const rowViewModels = pageRows.map((row) => {
+          const height = row.size * scale * MM_PER_CSS_PIXEL;
+          const model = {
+            index: row.index,
+            label: String(row.index + 1),
+            topMm: top,
+            heightMm: height,
+          };
+          rowPositions.set(row.index, { top, height });
+          top += height;
+          return model;
+        });
+        const cells = resolvePrintCellTextClipGeometry(
+          sheet,
+          createPageCellViewModels(
+            sheet,
+            pageRows,
+            pageColumns,
+            rowPositions,
+            columnPositions,
+            hiddenRows,
+            scale,
+          ),
+          pageColumns,
+          columnPositions,
+        );
+        const borders = createBorderViewModels(
+          sheet,
+          rowPositions,
+          columnPositions,
+          hiddenRows,
+          scale,
+        );
+        const sheetObjects = createPageSheetObjectViewModels(
+          sheet,
+          rowPage,
+          rowPageIndex,
+          columnPage,
+          columnPageIndex,
+          repeatRows,
+          repeatColumns,
+          rowPositions,
+          columnPositions,
+          scale,
+          {
+            left: margins.left,
+            top: margins.top,
+            width: availableWidthMm,
+            height: availableHeightMm,
+          },
+        );
+
+        pages.push({
+          key: `${sheet.sheetId}:${regionIndex}:${rowPageIndex}:${columnPageIndex}`,
+          sheetId: sheet.sheetId,
+          sheetName: sheet.sheetName,
+          paperWidthMm: paper.width,
+          paperHeightMm: paper.height,
+          contentLeftMm: margins.left,
+          contentTopMm: margins.top,
+          contentWidthMm: availableWidthMm,
+          contentHeightMm: availableHeightMm,
+          scale,
+          printGridlines: sheet.settings.printGridlines,
+          printHeadings: sheet.settings.printHeadings,
+          manualRowBreakBefore: rowPage.manualBreakBefore,
+          manualColumnBreakBefore: columnPage.manualBreakBefore,
+          headerFooterFields,
+          borders,
+          columns: columnViewModels,
+          rows: rowViewModels,
+          cells,
+          sheetObjects: sheetObjects.objects,
+          warnings: sheetObjects.warnings,
+        });
+      }
+    }
+  });
+  return pages;
+}
+
+export function createSpreadsheetPrintPreviewViewModel(
+  readModel: SpreadsheetPrintReadModel,
+  context: SpreadsheetPrintPreviewContext = {},
+): SpreadsheetPrintPreviewViewModel {
+  const pages = readModel.sheets.flatMap(createSheetPages);
+  const resolvedContext = {
+    workbookName: context.workbookName ?? "",
+    now: context.now ?? new Date(),
+    locale: context.locale ?? "en-US",
+    ...(context.timeZone ? { timeZone: context.timeZone } : {}),
+  };
+  const finalizedPages = pages.map((draft, index) => {
+      const { headerFooterFields, ...page } = draft;
+      const pageNumber = index + 1;
+      const pageCount = pages.length;
+      return {
+        ...page,
+        pageNumber,
+        pageCount,
+        headerFooterItems: headerFooterFields.map((item) => ({
+          key: `${item.location}:${item.alignment}`,
+          location: item.location,
+          alignment: item.alignment,
+          text: resolveHeaderFooterFieldText(
+            item.field,
+            { pageNumber, pageCount, sheetName: page.sheetName },
+            resolvedContext,
+          ),
+          leftMm: item.leftMm,
+          topMm: item.topMm,
+          widthMm: item.widthMm,
+          heightMm: item.heightMm,
+        })),
+      };
+    });
+  return {
+    pageCount: finalizedPages.length,
+    pages: finalizedPages,
+    warnings: finalizedPages.flatMap((page) => page.warnings),
+  };
+}

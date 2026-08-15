@@ -1,43 +1,32 @@
 {
-  "name": "msheet",
+  "name": "msheet-monorepo",
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "build:report": "tsc -b && vite build --mode analyze",
-    "preview": "vite preview",
-    "test": "vitest run --exclude src/engine/formula/__tests__/parity/parity-debt.test.ts",
-    "test:formula": "vitest run src/engine/formula/__tests__ --exclude src/engine/formula/__tests__/parity/parity-debt.test.ts",
-    "test:formula:conformity": "vitest run src/engine/formula/__tests__/conformity-audit",
-    "test:formula:known-failures": "vitest run src/engine/formula/__tests__/parity/known-failures.test.ts",
-    "test:formula:parity-debt": "vitest run src/engine/formula/__tests__/parity/parity-debt.test.ts",
-    "bench:display-format": "vitest bench src/engine/__benchmarks__/display-format.bench.ts",
-    "bench:formula": "vitest bench src/engine/__benchmarks__/formula-recalc.bench.ts",
-    "bench:formula:large": "vitest bench src/engine/__benchmarks__/formula-recalc-large.bench.ts",
-    "bench:formula:hotspots": "vitest bench src/engine/__benchmarks__/function-hotspots.bench.ts",
-    "bench:formula:sweeps": "vitest bench src/engine/__benchmarks__/function-hotspots-sweep.bench.ts",
-    "test:webview": "bun test tests/webview/smoke.test.ts"
-  },
-  "dependencies": {
-    "@tabler/icons-react": "^3.41.1",
-    "react": "^19.2.4",
-    "react-dom": "^19.2.4",
-    "zustand": "^5.0.12"
-  },
-  "devDependencies": {
-    "@tailwindcss/vite": "^4.2.2",
-    "@testing-library/react": "^16.3.2",
-    "@testing-library/user-event": "^14.6.1",
-    "@types/react": "^19.2.14",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^6.0.1",
-    "jsdom": "^29.0.2",
-    "rollup-plugin-visualizer": "^7.0.1",
-    "tailwindcss": "^4.2.2",
-    "typescript": "^6.0.2",
-    "vite": "^8.0.7",
-    "vitest": "^4.1.3"
+    "dev": "npm --workspace @msheet/app run dev",
+    "build": "npm --workspace @msheet/core run build && npm --workspace @msheet/charts run build && npm --workspace @msheet/grid-layout run build && npm --workspace @msheet/renderer run build && npm --workspace @msheet/formula run build && npm --workspace @msheet/formula-language run build && npm --workspace @msheet/formula-pack-aggregates run build && npm --workspace @msheet/formula-pack-math run build && npm --workspace @msheet/formula-pack-statistics run build && npm --workspace @msheet/formula-pack-engineering run build && npm --workspace @msheet/formula-pack-matrix-algebra run build && npm --workspace @msheet/formula-pack-reference run build && npm --workspace @msheet/formula-pack-lookup run build && npm --workspace @msheet/formula-pack-array run build && npm --workspace @msheet/formula-pack-array-reducers run build && npm --workspace @msheet/formula-pack-logical run build && npm --workspace @msheet/formula-pack-information run build && npm --workspace @msheet/formula-pack-conversion run build && npm --workspace @msheet/formula-pack-database run build && npm --workspace @msheet/formula-pack-date run build && npm --workspace @msheet/formula-pack-financial run build && npm --workspace @msheet/formula-pack-formatting run build && npm --workspace @msheet/formula-pack-text run build && npm --workspace @msheet/conditional-formatting run build && npm --workspace @msheet/workbook run build && npm --workspace @msheet/session run build && npm --workspace @msheet/interaction run build && npm --workspace @msheet/formula-packs-full-preset run build && npm --workspace @msheet/app run build",
+    "build:report": "npm --workspace @msheet/core run build && npm --workspace @msheet/charts run build && npm --workspace @msheet/grid-layout run build && npm --workspace @msheet/renderer run build && npm --workspace @msheet/formula run build && npm --workspace @msheet/formula-language run build && npm --workspace @msheet/formula-pack-aggregates run build && npm --workspace @msheet/formula-pack-math run build && npm --workspace @msheet/formula-pack-statistics run build && npm --workspace @msheet/formula-pack-engineering run build && npm --workspace @msheet/formula-pack-matrix-algebra run build && npm --workspace @msheet/formula-pack-reference run build && npm --workspace @msheet/formula-pack-lookup run build && npm --workspace @msheet/formula-pack-array run build && npm --workspace @msheet/formula-pack-array-reducers run build && npm --workspace @msheet/formula-pack-logical run build && npm --workspace @msheet/formula-pack-information run build && npm --workspace @msheet/formula-pack-conversion run build && npm --workspace @msheet/formula-pack-database run build && npm --workspace @msheet/formula-pack-date run build && npm --workspace @msheet/formula-pack-financial run build && npm --workspace @msheet/formula-pack-formatting run build && npm --workspace @msheet/formula-pack-text run build && npm --workspace @msheet/conditional-formatting run build && npm --workspace @msheet/workbook run build && npm --workspace @msheet/session run build && npm --workspace @msheet/interaction run build && npm --workspace @msheet/formula-packs-full-preset run build && npm --workspace @msheet/app run build:report",
+    "preview": "npm --workspace @msheet/app run preview",
+    "check": "npm run check:boundaries && npm run check:omitted-arguments",
+    "check:omitted-arguments": "node scripts/audit-omitted-arguments.mjs",
+    "check:boundaries": "node scripts/check-package-boundaries.mjs",
+    "test": "npm run build && npm run check && npm --workspace @msheet/core run test && npm --workspace @msheet/charts run test && npm --workspace @msheet/grid-layout run test && npm --workspace @msheet/renderer run test && npm --workspace @msheet/conditional-formatting run test && npm --workspace @msheet/formula run test && npm --workspace @msheet/formula-language run test && npm --workspace @msheet/workbook run test && npm --workspace @msheet/session run test && npm --workspace @msheet/interaction run test && npm --workspace @msheet/formula-pack-aggregates run test && npm --workspace @msheet/formula-pack-array run test && npm --workspace @msheet/formula-pack-array-reducers run test && npm --workspace @msheet/formula-pack-conversion run test && npm --workspace @msheet/formula-pack-database run test && npm --workspace @msheet/formula-pack-date run test && npm --workspace @msheet/formula-pack-engineering run test && npm --workspace @msheet/formula-pack-financial run test && npm --workspace @msheet/formula-pack-formatting run test && npm --workspace @msheet/formula-pack-information run test && npm --workspace @msheet/formula-pack-logical run test && npm --workspace @msheet/formula-pack-lookup run test && npm --workspace @msheet/formula-pack-math run test && npm --workspace @msheet/formula-pack-matrix-algebra run test && npm --workspace @msheet/formula-pack-reference run test && npm --workspace @msheet/formula-pack-statistics run test && npm --workspace @msheet/formula-pack-text run test && npm --workspace @msheet/formula-packs-full-preset run test && npm --workspace @msheet/app run test",
+    "test:formula": "npm --workspace @msheet/formula-pack-aggregates run test && npm --workspace @msheet/formula-pack-array run test && npm --workspace @msheet/formula-pack-array-reducers run test && npm --workspace @msheet/formula-pack-conversion run test && npm --workspace @msheet/formula-pack-database run test && npm --workspace @msheet/formula-pack-date run test && npm --workspace @msheet/formula-pack-engineering run test && npm --workspace @msheet/formula-pack-financial run test && npm --workspace @msheet/formula-pack-formatting run test && npm --workspace @msheet/formula-pack-information run test && npm --workspace @msheet/formula-pack-logical run test && npm --workspace @msheet/formula-pack-lookup run test && npm --workspace @msheet/formula-pack-math run test && npm --workspace @msheet/formula-pack-matrix-algebra run test && npm --workspace @msheet/formula-pack-reference run test && npm --workspace @msheet/formula-pack-statistics run test && npm --workspace @msheet/formula-pack-text run test && npm --workspace @msheet/formula-packs-full-preset run test",
+    "test:formula:conformity": "npm --workspace @msheet/formula-pack-aggregates run test && npm --workspace @msheet/formula-pack-array run test && npm --workspace @msheet/formula-pack-array-reducers run test && npm --workspace @msheet/formula-pack-conversion run test && npm --workspace @msheet/formula-pack-database run test && npm --workspace @msheet/formula-pack-date run test && npm --workspace @msheet/formula-pack-engineering run test && npm --workspace @msheet/formula-pack-financial run test && npm --workspace @msheet/formula-pack-formatting run test && npm --workspace @msheet/formula-pack-information run test && npm --workspace @msheet/formula-pack-logical run test && npm --workspace @msheet/formula-pack-lookup run test && npm --workspace @msheet/formula-pack-math run test && npm --workspace @msheet/formula-pack-matrix-algebra run test && npm --workspace @msheet/formula-pack-reference run test && npm --workspace @msheet/formula-pack-statistics run test && npm --workspace @msheet/formula-pack-text run test && npm --workspace @msheet/formula-packs-full-preset run test",
+    "bench:display-format": "npm --workspace @msheet/app run bench:display-format",
+    "bench:bulk-edit": "npm --workspace @msheet/app run bench:bulk-edit",
+    "bench:formula": "npm --workspace @msheet/app run bench:formula",
+    "bench:formula:large": "npm --workspace @msheet/app run bench:formula:large",
+    "bench:formula:hotspots": "npm --workspace @msheet/app run bench:formula:hotspots",
+    "bench:formula:sweeps": "npm --workspace @msheet/app run bench:formula:sweeps",
+    "bench:pivot": "npm --workspace @msheet/workbook run bench:pivot",
+    "bench:pivot:worker": "npm --workspace @msheet/app run bench:pivot:worker",
+    "bench:persistence": "npm --workspace @msheet/app run bench:persistence",
+    "test:webview": "npm --workspace @msheet/app run test:webview"
   }
 }

@@ -1,6 +1,6 @@
 # REF/INFO/LAMBDA — Lookup & Reference, Information, and LAMBDA (Unsupported)
 
-Historical note: parts of this batch have since shipped. Current implementation evidence for `LOOKUP` and `FORMULATEXT` lives in [batch-19-lookup-formula-text.md](../formula-function-conformity-audit/batch-19-lookup-formula-text.md). This file remains useful as archived vendor research for the still-open host-coupled and service-coupled tail.
+Historical note: parts of this batch have since shipped. Current implementation evidence for `LOOKUP` and `FORMULATEXT` lives in [batch-19-lookup-formula-text.md](../formula-function-conformity-audit/batch-19-lookup-formula-text.md), while `GETPIVOTDATA` shipped with PivotTables Slice 5A. This file remains useful as archived vendor research for the still-open host-coupled and service-coupled tail.
 
 This document specifies the vendor-baseline behavior of 21 Excel / Google Sheets functions
 across three categories — **Lookup & Reference**, **Logical (LAMBDA family)**, and
@@ -17,7 +17,6 @@ without host integration:
 - `CELL` — depends on cell format/color/width metadata and workbook filename.
 - `INFO` — depends on OS/environment and Excel build.
 - `SHEETS` — depends on workbook shape (sheet count, hidden sheets).
-- `GETPIVOTDATA` — depends on the presence of a materialized PivotTable.
 - `STOCKHISTORY` — external market-data service; Microsoft-365-only.
 - `RTD` — requires a registered COM automation server; effectively **not harness-testable**
   in a headless engine at all.
@@ -143,6 +142,8 @@ without host integration:
 
 ### GETPIVOTDATA
 
+Implementation note (2026-07-31): shipped through a formula evaluation host resolver backed by the workbook's materialized PivotTable identity and semantic result coordinates. The reference function pack remains workbook-neutral.
+
 - **Vendor baseline**: Excel.
 - **Signature**: `GETPIVOTDATA(data_field, pivot_table, [field1, item1, field2, item2, ...])`.
   Up to 126 field/item pairs.
@@ -161,12 +162,12 @@ without host integration:
   - Field/item pair describes a non-existent or currently filtered-out (hidden) cell →
     `#REF!`.
   - A report filter excludes the requested value → `#REF!`.
-- **Host / UI coupling**: **Yes — depends on a materialized PivotTable object**. Not
-  roadmap-feasible until the engine has a PivotTable model.
+- **Host / UI coupling**: **Yes — depends on a materialized PivotTable object**. The
+  formula evaluation context now delegates this query to workbook.
 - **Array / spill behavior**: Scalar.
 - **Sources**:
   - https://support.microsoft.com/en-us/office/getpivotdata-function-8c083b99-a922-4ca0-af5e-3af55960761f
-- **Candidate harness cases** (argument-validation only, given the host coupling):
+- **Harness and workbook cases**:
   - `=GETPIVOTDATA("Sales", A3, "Region", "West")` → numeric sales total for West (happy
     path, requires a fixture PivotTable).
   - `=GETPIVOTDATA("Sales", A3, "Region", "Atlantis")` → `#REF!` (item does not exist).

@@ -1,0 +1,110 @@
+import type { RectBounds } from "@msheet/core/bounds";
+import type { GridLayoutMetrics } from "@msheet/grid-layout";
+import type {
+  CanvasCell,
+  CanvasCellTextClipRect,
+  CanvasCellWrapStyle,
+} from "./sheet-canvas-types";
+
+export interface CanvasOverflowClipCellModel {
+  backgroundColor: string | null;
+  dataBar?: CanvasCell["dataBar"];
+  displayText: string;
+  isBlank: boolean;
+  isMerged: boolean;
+}
+
+export interface CanvasOverflowTextClipRectInput {
+  bounds: RectBounds;
+  layout: GridLayoutMetrics;
+  rect: CanvasCellTextClipRect;
+  resolveCell: (row: number, col: number) => CanvasOverflowClipCellModel;
+  textAlign: CanvasCell["textAlign"];
+  wrapStyle: CanvasCellWrapStyle;
+}
+
+export interface CanvasOverflowTextClipRectForReaderInput<TReadModel>
+  extends Omit<CanvasOverflowTextClipRectInput, "resolveCell"> {
+  resolveCellBackgroundColor: (model: TReadModel) => string | null;
+  resolveCellDataBar?: (model: TReadModel) => CanvasCell["dataBar"] | undefined;
+  resolveCellDisplayText: (model: TReadModel) => string;
+  resolveCellIsBlank: (model: TReadModel) => boolean;
+  resolveCellIsMerged: (model: TReadModel) => boolean;
+  resolveCellReadModel: (row: number, col: number) => TReadModel;
+}
+
+export function getCanvasOverflowTextClipRect({
+  bounds,
+  layout,
+  rect,
+  resolveCell,
+  textAlign,
+  wrapStyle,
+}: CanvasOverflowTextClipRectInput): CanvasCellTextClipRect {
+  if (wrapStyle !== "overflow") {
+    return {
+      left: rect.left,
+      width: rect.width,
+    };
+  }
+
+  const totalCols = Math.max(0, layout.columnBoundaries.length - 1);
+  let clipLeft = rect.left;
+  let clipRight = rect.left + rect.width;
+
+  const isBlocked = (col: number): boolean => {
+    if (col < 0 || col >= totalCols) return true;
+
+    const neighbor = resolveCell(bounds.topLeft.row, col);
+    if (neighbor.isMerged) return true;
+    if (neighbor.backgroundColor !== null) return true;
+    if (neighbor.dataBar) return true;
+    if (neighbor.isBlank) return false;
+    return neighbor.displayText !== "";
+  };
+
+  if (textAlign !== "right") {
+    for (let col = bounds.bottomRight.col + 1; col < totalCols; col++) {
+      if (isBlocked(col)) break;
+      clipRight = layout.columnBoundaries[col + 1] ?? clipRight;
+    }
+  }
+
+  if (textAlign !== "left") {
+    for (let col = bounds.topLeft.col - 1; col >= 0; col--) {
+      if (isBlocked(col)) break;
+      clipLeft = layout.columnBoundaries[col] ?? clipLeft;
+    }
+  }
+
+  return {
+    left: clipLeft,
+    width: Math.max(rect.width, clipRight - clipLeft),
+  };
+}
+
+export function getCanvasOverflowTextClipRectForReader<TReadModel>({
+  resolveCellBackgroundColor,
+  resolveCellDataBar,
+  resolveCellDisplayText,
+  resolveCellIsBlank,
+  resolveCellIsMerged,
+  resolveCellReadModel,
+  ...input
+}: CanvasOverflowTextClipRectForReaderInput<TReadModel>): CanvasCellTextClipRect {
+  return getCanvasOverflowTextClipRect({
+    ...input,
+    resolveCell: (row, col) => {
+      const model = resolveCellReadModel(row, col);
+      const isBlank = resolveCellIsBlank(model);
+
+      return {
+        backgroundColor: resolveCellBackgroundColor(model),
+        dataBar: resolveCellDataBar?.(model),
+        displayText: isBlank ? "" : resolveCellDisplayText(model),
+        isBlank,
+        isMerged: resolveCellIsMerged(model),
+      };
+    },
+  });
+}

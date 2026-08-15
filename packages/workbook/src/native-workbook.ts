@@ -1,0 +1,340 @@
+import type { PersistedState } from "./SpreadsheetEngine";
+import { normalizeDocumentColor } from "@msheet/core/document-colors";
+import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
+import { areWorksheetOutlineGroupsValid } from "@msheet/core/worksheet-outline";
+
+export const NATIVE_WORKBOOK_FORMAT = "msheet";
+export const NATIVE_WORKBOOK_VERSION = 1;
+export const NATIVE_WORKBOOK_EXTENSION = ".msheet";
+export const NATIVE_WORKBOOK_MIME_TYPE = "application/vnd.msheet+json";
+
+export type NativeWorkbookFormatErrorCode =
+  | "invalid-json"
+  | "invalid-envelope"
+  | "invalid-document"
+  | "unsupported-version";
+
+export class NativeWorkbookFormatError extends Error {
+  constructor(
+    public readonly code: NativeWorkbookFormatErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "NativeWorkbookFormatError";
+  }
+}
+
+export interface NativeWorkbookEnvelopeV1 {
+  format: typeof NATIVE_WORKBOOK_FORMAT;
+  version: typeof NATIVE_WORKBOOK_VERSION;
+  document: PersistedState;
+}
+
+interface NativeWorkbookEnvelopeV0 {
+  format: typeof NATIVE_WORKBOOK_FORMAT;
+  version: 0;
+  workbook: PersistedState;
+}
+
+export interface ParsedNativeWorkbook {
+  envelope: NativeWorkbookEnvelopeV1;
+  migratedFromVersion: number | null;
+  state: PersistedState;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+function assertRecord(value: unknown, label: string): asserts value is Record<string, unknown> {
+  if (!isRecord(value)) {
+    throw new NativeWorkbookFormatError(
+      "invalid-document",
+      `${label} must be an object.`,
+    );
+  }
+}
+
+function validatePersistedState(value: unknown): asserts value is PersistedState {
+  assertRecord(value, "Workbook document");
+  assertRecord(value.sheets, "Workbook sheets");
+  if (!Array.isArray(value.sheetOrder) || value.sheetOrder.length === 0) {
+    throw new NativeWorkbookFormatError(
+      "invalid-document",
+      "Workbook sheetOrder must contain at least one sheet id.",
+    );
+  }
+
+  const sheetOrder = value.sheetOrder;
+  const orderedIds = new Set<string>();
+  for (const id of sheetOrder) {
+    if (typeof id !== "string" || !id || orderedIds.has(id)) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        "Workbook sheetOrder contains an invalid or duplicate sheet id.",
+      );
+    }
+    orderedIds.add(id);
+  }
+
+  const sheetIds = Object.keys(value.sheets);
+  if (
+    sheetIds.length !== orderedIds.size
+    || sheetIds.some((id) => !orderedIds.has(id))
+  ) {
+    throw new NativeWorkbookFormatError(
+      "invalid-document",
+      "Workbook sheets and sheetOrder must contain the same sheet ids.",
+    );
+  }
+
+  const documentConfig = isRecord(value.config) ? value.config : {};
+  const defaultRows = typeof documentConfig.rows === "number"
+    && Number.isFinite(documentConfig.rows)
+    && documentConfig.rows >= 1
+    ? Math.floor(documentConfig.rows)
+    : DEFAULT_ROWS;
+  const defaultCols = typeof documentConfig.cols === "number"
+    && Number.isFinite(documentConfig.cols)
+    && documentConfig.cols >= 1
+    ? Math.floor(documentConfig.cols)
+    : DEFAULT_COLS;
+
+  for (const [sheetId, sheetValue] of Object.entries(value.sheets)) {
+    assertRecord(sheetValue, `Worksheet ${sheetId}`);
+    if (sheetValue.id !== sheetId || typeof sheetValue.name !== "string") {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `Worksheet ${sheetId} has invalid identity metadata.`,
+      );
+    }
+    if (
+      sheetValue.visibility !== undefined
+      && sheetValue.visibility !== "visible"
+      && sheetValue.visibility !== "hidden"
+    ) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `Worksheet ${sheetId} has invalid visibility metadata.`,
+      );
+    }
+    if (
+      sheetValue.showGridlines !== undefined
+      && typeof sheetValue.showGridlines !== "boolean"
+    ) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `Worksheet ${sheetId} has invalid gridline visibility metadata.`,
+      );
+    }
+    if (
+      sheetValue.tabColor !== undefined
+      && (
+        typeof sheetValue.tabColor !== "string"
+        || normalizeDocumentColor(sheetValue.tabColor) === undefined
+      )
+    ) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `Worksheet ${sheetId} has invalid tab color metadata.`,
+      );
+    }
+    assertRecord(sheetValue.cells, `Worksheet ${sheetId} cells`);
+    assertRecord(sheetValue.columnWidths, `Worksheet ${sheetId} columnWidths`);
+    assertRecord(sheetValue.rowHeights, `Worksheet ${sheetId} rowHeights`);
+    for (const key of ["gridRows", "gridCols"] as const) {
+      const size = sheetValue[key];
+      if (size !== undefined && (
+        typeof size !== "number"
+        || !Number.isFinite(size)
+        || size < 1
+      )) {
+        throw new NativeWorkbookFormatError(
+          "invalid-document",
+          `Worksheet ${sheetId} ${key} must be a positive number.`,
+        );
+      }
+    }
+    const rowLimit = typeof sheetValue.gridRows === "number"
+      && Number.isFinite(sheetValue.gridRows)
+      && sheetValue.gridRows >= 1
+      ? Math.floor(sheetValue.gridRows)
+      : defaultRows;
+    const columnLimit = typeof sheetValue.gridCols === "number"
+      && Number.isFinite(sheetValue.gridCols)
+      && sheetValue.gridCols >= 1
+      ? Math.floor(sheetValue.gridCols)
+      : defaultCols;
+    if (
+      sheetValue.rowGroups !== undefined
+      && !areWorksheetOutlineGroupsValid(sheetValue.rowGroups, rowLimit)
+    ) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `Worksheet ${sheetId} has invalid row outline metadata.`,
+      );
+    }
+    if (
+      sheetValue.columnGroups !== undefined
+      && !areWorksheetOutlineGroupsValid(sheetValue.columnGroups, columnLimit)
+    ) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `Worksheet ${sheetId} has invalid column outline metadata.`,
+      );
+    }
+    const rowGroupIds = new Set(
+      Array.isArray(sheetValue.rowGroups)
+        ? sheetValue.rowGroups.flatMap((group) => (
+            isRecord(group) && typeof group.id === "string" ? [group.id] : []
+          ))
+        : [],
+    );
+    if (
+      Array.isArray(sheetValue.columnGroups)
+      && sheetValue.columnGroups.some((group) => (
+        isRecord(group)
+        && typeof group.id === "string"
+        && rowGroupIds.has(group.id)
+      ))
+    ) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `Worksheet ${sheetId} has duplicate outline group ids.`,
+      );
+    }
+    if (sheetValue.borderEdges !== undefined) {
+      assertRecord(sheetValue.borderEdges, `Worksheet ${sheetId} borderEdges`);
+    }
+    if (sheetValue.merges !== undefined) {
+      assertRecord(sheetValue.merges, `Worksheet ${sheetId} merges`);
+    }
+  }
+
+  if (sheetOrder.every((sheetId) => (
+    (value.sheets as Record<string, Record<string, unknown>>)[sheetId]?.visibility === "hidden"
+  ))) {
+    throw new NativeWorkbookFormatError(
+      "invalid-document",
+      "Workbook must contain at least one visible worksheet.",
+    );
+  }
+
+  for (const key of [
+    "namedRanges",
+    "tables",
+    "pivotSources",
+    "pivotTables",
+    "sheetObjects",
+  ] as const) {
+    if (value[key] !== undefined) assertRecord(value[key], `Workbook ${key}`);
+  }
+
+  if (value.config !== undefined) {
+    assertRecord(value.config, "Workbook config");
+    for (const key of ["rows", "cols"] as const) {
+      const size = value.config[key];
+      if (size !== undefined && (
+        typeof size !== "number"
+        || !Number.isFinite(size)
+        || size < 1
+      )) {
+        throw new NativeWorkbookFormatError(
+          "invalid-document",
+          `Workbook config.${key} must be a positive number.`,
+        );
+      }
+    }
+  }
+
+  if (
+    value.customColors !== undefined
+    && (!Array.isArray(value.customColors)
+      || value.customColors.some((color) => typeof color !== "string"))
+  ) {
+    throw new NativeWorkbookFormatError(
+      "invalid-document",
+      "Workbook customColors must be an array of strings.",
+    );
+  }
+}
+
+function migrateEnvelope(value: unknown): {
+  envelope: NativeWorkbookEnvelopeV1;
+  migratedFromVersion: number | null;
+} {
+  if (!isRecord(value) || value.format !== NATIVE_WORKBOOK_FORMAT) {
+    throw new NativeWorkbookFormatError(
+      "invalid-envelope",
+      "This file is not an msheet workbook.",
+    );
+  }
+  if (typeof value.version !== "number" || !Number.isInteger(value.version)) {
+    throw new NativeWorkbookFormatError(
+      "invalid-envelope",
+      "The workbook format version is missing or invalid.",
+    );
+  }
+  if (value.version > NATIVE_WORKBOOK_VERSION) {
+    throw new NativeWorkbookFormatError(
+      "unsupported-version",
+      `This workbook uses unsupported format version ${value.version}.`,
+    );
+  }
+  if (value.version < 0) {
+    throw new NativeWorkbookFormatError(
+      "unsupported-version",
+      `This workbook uses unsupported format version ${value.version}.`,
+    );
+  }
+  if (value.version === 0) {
+    const legacy = value as unknown as NativeWorkbookEnvelopeV0;
+    validatePersistedState(legacy.workbook);
+    return {
+      envelope: {
+        format: NATIVE_WORKBOOK_FORMAT,
+        version: NATIVE_WORKBOOK_VERSION,
+        document: legacy.workbook,
+      },
+      migratedFromVersion: 0,
+    };
+  }
+
+  validatePersistedState(value.document);
+  return {
+    envelope: value as unknown as NativeWorkbookEnvelopeV1,
+    migratedFromVersion: null,
+  };
+}
+
+export function createNativeWorkbookEnvelope(
+  state: PersistedState,
+): NativeWorkbookEnvelopeV1 {
+  validatePersistedState(state);
+  return {
+    format: NATIVE_WORKBOOK_FORMAT,
+    version: NATIVE_WORKBOOK_VERSION,
+    document: state,
+  };
+}
+
+export function serializeNativeWorkbook(state: PersistedState): string {
+  return `${JSON.stringify(createNativeWorkbookEnvelope(state), null, 2)}\n`;
+}
+
+export function parseNativeWorkbook(text: string): ParsedNativeWorkbook {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new NativeWorkbookFormatError(
+      "invalid-json",
+      "The workbook file does not contain valid JSON.",
+    );
+  }
+  const migrated = migrateEnvelope(value);
+  return {
+    ...migrated,
+    state: migrated.envelope.document,
+  };
+}

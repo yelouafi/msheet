@@ -1,0 +1,38 @@
+{
+  "name": "@msheet/formula-packs-full-preset",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@msheet/formula": "1.0.0",
+    "@msheet/formula-pack-aggregates": "1.0.0",
+    "@msheet/formula-pack-array": "1.0.0",
+    "@msheet/formula-pack-array-reducers": "1.0.0",
+    "@msheet/formula-pack-conversion": "1.0.0",
+    "@msheet/formula-pack-database": "1.0.0",
+    "@msheet/formula-pack-date": "1.0.0",
+    "@msheet/formula-pack-engineering": "1.0.0",
+    "@msheet/formula-pack-financial": "1.0.0",
+    "@msheet/formula-pack-formatting": "1.0.0",
+    "@msheet/formula-pack-information": "1.0.0",
+    "@msheet/formula-pack-lookup": "1.0.0",
+    "@msheet/formula-pack-logical": "1.0.0",
+    "@msheet/formula-pack-math": "1.0.0",
+    "@msheet/formula-pack-matrix-algebra": "1.0.0",
+    "@msheet/formula-pack-reference": "1.0.0",
+    "@msheet/formula-pack-statistics": "1.0.0",
+    "@msheet/formula-pack-text": "1.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src/__tests__"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.3"
+  }
+}

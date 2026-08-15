@@ -1,0 +1,23 @@
+{
+  "name": "@msheet/formula-pack-text",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@msheet/core": "1.0.0",
+    "@msheet/formula": "1.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src/__tests__"
+  },
+  "devDependencies": {
+    "@msheet/formula-pack-reference": "1.0.0",
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.3"
+  }
+}

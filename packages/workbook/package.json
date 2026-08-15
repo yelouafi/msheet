@@ -1,0 +1,28 @@
+{
+  "name": "@msheet/workbook",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src",
+    "bench:pivot": "vitest bench --run src/pivot/__benchmarks__/scale.bench.ts"
+  },
+  "dependencies": {
+    "@msheet/conditional-formatting": "1.0.0",
+    "@msheet/core": "1.0.0",
+    "@msheet/formula": "1.0.0",
+    "@msheet/formula-language": "1.0.0",
+    "exceljs": "^4.4.0",
+    "jszip": "^3.10.1"
+  },
+  "devDependencies": {
+    "@msheet/formula-packs-full-preset": "1.0.0",
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.3"
+  }
+}

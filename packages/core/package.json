@@ -1,0 +1,36 @@
+{
+  "name": "@msheet/core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./borders": "./src/borders.ts",
+    "./bounds": "./src/bounds.ts",
+    "./charts": "./src/charts.ts",
+    "./cell-address": "./src/cell-address.ts",
+    "./cell-format": "./src/cell-format.ts",
+    "./document-colors": "./src/document-colors.ts",
+    "./errors": "./src/errors.ts",
+    "./merges": "./src/merges.ts",
+    "./named-ranges": "./src/named-ranges.ts",
+    "./numeric": "./src/numeric.ts",
+    "./selection": "./src/selection.ts",
+    "./sheet-objects": "./src/sheet-objects.ts",
+    "./spreadsheet-defaults": "./src/spreadsheet-defaults.ts",
+    "./tables": "./src/tables.ts",
+    "./temporal": "./src/temporal.ts",
+    "./types": "./src/types.ts",
+    "./worksheet-filters": "./src/worksheet-filters.ts",
+    "./worksheet-outline": "./src/worksheet-outline.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run src/__tests__"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.2",
+    "vitest": "^4.1.3"
+  }
+}

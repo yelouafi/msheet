@@ -6,8 +6,8 @@ Generated: 2026-04-29
 
 - Goal: compare `msheet`'s current conditional-formatting engine and UI against mainstream Excel conditional formatting, then turn the remaining gaps into a roadmap-friendly backlog.
 - Explicit non-goal: `.xlsx` serialization / import-export parity is out of scope for this report.
-- Current repo evidence: [`src/engine/core/types.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/core/types.ts), [`src/engine/conditional-formatting.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/conditional-formatting.ts), [`src/engine/SpreadsheetSession.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/SpreadsheetSession.ts), [`src/engine/structural.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/structural.ts), and [`src/ui/ConditionalFormatPanel.tsx`](/Users/yelouafi/cod/demos/msheet/src/ui/ConditionalFormatPanel.tsx).
-- Primary engine-test evidence for this slice: [`src/engine/__tests__/conditional-formatting.test.ts`](/Users/yelouafi/cod/demos/msheet/src/engine/__tests__/conditional-formatting.test.ts).
+- Current repo evidence: [`packages/engine/src/engine/core/types.ts`](/Users/yelouafi/cod/demos/msheet/packages/engine/src/engine/core/types.ts), [`packages/engine/src/engine/conditional-formatting.ts`](/Users/yelouafi/cod/demos/msheet/packages/engine/src/engine/conditional-formatting.ts), [`packages/engine/src/engine/SpreadsheetSession.ts`](/Users/yelouafi/cod/demos/msheet/packages/engine/src/engine/SpreadsheetSession.ts), [`packages/engine/src/engine/structural.ts`](/Users/yelouafi/cod/demos/msheet/packages/engine/src/engine/structural.ts), and [`apps/msheet/src/ui/ConditionalFormatPanel.tsx`](/Users/yelouafi/cod/demos/msheet/apps/msheet/src/ui/ConditionalFormatPanel.tsx).
+- Primary engine-test evidence for this slice: [`packages/engine/src/engine/__tests__/conditional-formatting.test.ts`](/Users/yelouafi/cod/demos/msheet/packages/engine/src/engine/__tests__/conditional-formatting.test.ts).
 - Primary Excel sources:
   - [Use conditional formatting to highlight information in Excel](https://support.microsoft.com/en-us/office/use-conditional-formatting-to-highlight-information-in-excel-fed60dfa-1d3f-4e13-9ecb-f1951ff89d7f)
   - [Use data bars, color scales, and icon sets to highlight data](https://support.microsoft.com/en-gb/office/use-data-bars-color-scales-and-icon-sets-to-highlight-data-f118d0a6-5921-4e2e-905b-fe00f3378fb9)
@@ -24,7 +24,8 @@ Generated: 2026-04-29
 ## Snapshot
 
 - `msheet` already has strong coverage of the high-value rule families: value comparisons, text, blanks, errors, duplicate/unique, ranked values, averages, formulas, color scales, and data bars.
-- The biggest remaining Excel-parity gaps are `borders`, `standard deviation` average rules, richer date-occurring presets, and `icon sets`.
+- The rule-creation UX is now also in a better place: instead of one long rule list, the side panel uses a family-first custom dropdown flow (`Cell state`, `Visual`, `Top / bottom & average`, `Numbers`, `Text`, `Dates`, `Formula`) and then a second dropdown for the exact rule inside that family.
+- The biggest remaining Excel-parity gaps are `borders`, `standard deviation` average rules, and `icon sets`.
 - The biggest semantics divergence today is `Stop If True`: the engine supports it, but Excel's docs say the checkbox is unavailable for `data bar`, `color scale`, and `icon set` rules.
 - The biggest product extension relative to Excel is that regular conditional-format rules can currently set `alignment`, `vertical alignment`, and `wrapping`, which Excel's documented CF formatting surface does not emphasize.
 - A previously important fidelity gap is now closed: structural edits rewrite conditional-format formulas, formula operands, and formula-based color-scale/data-bar stops alongside `Applies to` ranges.
@@ -37,7 +38,7 @@ Generated: 2026-04-29
 | Text comparisons (`contains`, `not contains`, `begins with`, `ends with`, `equal to`) | ✅ | Implemented as `text` rules; operand can also be formula-driven. |
 | Blank / non-blank | ✅ | Implemented as `blank` / `nonBlank`. |
 | Explicit date comparisons (`is`, `before`, `on or before`, `after`, `on or after`) | ✅ | Implemented as `date` rules with explicit date operands. |
-| Relative date presets | 🟡 | Only `today`, `yesterday`, and `tomorrow` exist right now. Excel's documented "Dates Occurring" surface includes richer presets such as `Next week`. |
+| Relative date presets | ✅ | Supports `today`, `yesterday`, `tomorrow`, `last 7 days`, `last/this/next week`, and `last/this/next month`. |
 | Errors / no errors | ✅ | Implemented as dedicated error-state rules in the engine and side panel. |
 | Top / bottom items and percent | ✅ | Implemented as `rankedValues` with `top|bottom` and `count|percent`. |
 | Above / below average | ✅ | Mean-based variants are implemented: above, below, at-or-above, at-or-below average. |
@@ -66,6 +67,7 @@ Excel's main documentation describes conditional-format output categories as `nu
 | Area | Status | Notes |
 | --- | --- | --- |
 | Side-panel rule manager | ✅ | Not the old desktop Excel modal; closer to the Excel web task-pane model. |
+| Family-first rule picker | ✅ | Rule creation now uses two custom dropdowns: first choose the rule family, then choose the exact rule. This avoids the earlier giant flat picker while keeping the taxonomy visible. |
 | View rules for `selection` vs `worksheet` | ✅ | Implemented in the panel and aligns with Excel's scoped rule-management concept. |
 | Add / edit / delete / duplicate / reorder | ✅ | Implemented end to end. |
 | Edit `Applies to` with grid selection | ✅ | Works for new and existing rules. Multi-range text is localized for the active formula dialect and stored canonically as ranges. |
@@ -104,22 +106,19 @@ Excel's main documentation describes conditional-format output categories as `nu
    - Highest regular-format parity value.
    - Requires engine-model support plus overlay rendering.
 
-2. Richer date-occurring presets
-   - Start with the obvious Excel presets like `next week`, `last week`, `this month`, `next month`, and `last 7 days`.
-
-3. Standard-deviation average rules
+2. Standard-deviation average rules
    - Extend the existing average lane instead of inventing a separate mechanism.
 
-4. Icon sets
+3. Icon sets
    - The last big visual family after borders and the smaller rule gaps.
 
 ## Bottom Line
 
-`msheet` is already past the "toy conditional formatting" stage. The engine and panel cover most of the everyday Excel rule families and already have solid priority, overlap, localization, and copy/paste behavior.
+`msheet` is already past the "toy conditional formatting" stage. The engine and panel cover most of the everyday Excel rule families and already have solid priority, overlap, localization, copy/paste behavior, and a much more scalable rule-creation UI than the earlier flat picker.
 
 The remaining gap is now pretty clear:
 
-- missing rule families: richer date presets, standard-deviation averages, `icon sets`
+- missing rule families: standard-deviation averages, `icon sets`
 - missing format output: `borders`
 - smaller semantics cleanup: Excel-style `Stop If True` restrictions for visual rules
 

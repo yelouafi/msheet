@@ -1,0 +1,425 @@
+import { describe, expect, it } from "vitest";
+import { cellKey } from "@msheet/core/cell-address";
+import { numberBackend } from "@msheet/core/numeric";
+import { buildDateSerial } from "@msheet/core/temporal";
+import type {
+  CellFormat,
+  CellRange,
+  ConditionalFormatRule,
+  NamedRange,
+  Worksheet,
+} from "@msheet/core/types";
+import { createFormulaFunctionRegistry } from "@msheet/formula/function-registry";
+import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
+import {
+  getEffectiveCellData,
+  getEffectiveCellFormat,
+  normalizeConditionalFormatRule,
+  normalizeConditionalFormatRules,
+  type ConditionalFormatEvaluationOptions,
+  type ConditionalFormatRuleInput,
+} from "../index";
+
+const functionRegistry = createFormulaFunctionRegistry(FORMULA_FUNCTION_PACKS);
+const columnRange: CellRange = {
+  start: { row: 0, col: 0 },
+  end: { row: 2, col: 0 },
+};
+
+let nextRuleId = 1;
+
+function numeric(value: number) {
+  return numberBackend.fromNumber(value);
+}
+
+function createSheet(overrides: Partial<Worksheet> = {}): Worksheet {
+  return {
+    id: "sheet-1",
+    name: "Sheet1",
+    cells: {},
+    borderEdges: {},
+    merges: {},
+    columnWidths: {},
+    rowHeights: {},
+    ...overrides,
+  };
+}
+
+function setCell(
+  sheet: Worksheet,
+  row: number,
+  col: number,
+  value: number | string | boolean | null,
+  format?: CellFormat,
+): void {
+  sheet.cells[cellKey(row, col)] = {
+    input: value === null ? "" : String(value),
+    value: typeof value === "number" ? numeric(value) : value,
+    ...(format ? { format } : {}),
+  };
+}
+
+function createRule(
+  input: Omit<ConditionalFormatRuleInput, "id"> & { id?: string },
+  fallbackPriority = 0,
+): ConditionalFormatRule {
+  const rule = normalizeConditionalFormatRule(
+    {
+      ...input,
+      id: input.id ?? `rule-${nextRuleId++}`,
+    },
+    fallbackPriority,
+    { functionRegistry },
+  );
+  if (!rule) throw new Error("Expected conditional format rule to normalize.");
+  return rule;
+}
+
+function evaluateOptions(
+  sheet: Worksheet,
+  options: ConditionalFormatEvaluationOptions = {},
+): ConditionalFormatEvaluationOptions {
+  const sheets = options.sheets ?? { [sheet.id]: sheet };
+  return {
+    sheets,
+    sheetOrder: options.sheetOrder ?? Object.keys(sheets),
+    functionRegistry,
+    ...options,
+  };
+}
+
+function effectiveFormat(
+  sheet: Worksheet,
+  row: number,
+  col: number,
+  options: ConditionalFormatEvaluationOptions = {},
+): CellFormat | undefined {
+  const cell = sheet.cells[cellKey(row, col)];
+  return getEffectiveCellFormat(
+    sheet,
+    { row, col },
+    cell?.format,
+    evaluateOptions(sheet, options),
+  );
+}
+
+describe("conditional formatting evaluator", () => {
+  it("preserves cell and format identity when no conditional format applies", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 4, { bold: true });
+    const storedCell = sheet.cells[cellKey(0, 0)];
+
+    expect(getEffectiveCellData(sheet, { row: 0, col: 0 })).toBe(storedCell);
+    expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, storedCell?.format)).toBe(
+      storedCell?.format,
+    );
+  });
+
+  it("applies cell-value formatting without mutating stored cell formatting", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 4);
+    setCell(sheet, 1, 0, 8, { bold: true });
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [columnRange],
+        condition: { type: "cellValue", operator: "greaterThan", value: 5 },
+        format: { bgColor: "#fce8e6", textColor: "#a50e0e" },
+      }),
+    ];
+
+    expect(effectiveFormat(sheet, 0, 0)?.bgColor).toBeUndefined();
+    expect(sheet.cells[cellKey(1, 0)]?.format).toEqual({ bold: true });
+    expect(effectiveFormat(sheet, 1, 0)).toMatchObject({
+      bold: true,
+      bgColor: "#fce8e6",
+      textColor: "#a50e0e",
+    });
+  });
+
+  it("honors priority and stop-if-true when multiple rules match", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 10);
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [columnRange],
+        stopIfTrue: true,
+        condition: { type: "cellValue", operator: "greaterThan", value: 5 },
+        format: { bgColor: "#ff0000" },
+      }),
+      createRule({
+        ranges: [columnRange],
+        condition: { type: "cellValue", operator: "greaterThan", value: 1 },
+        format: { bgColor: "#00ff00", textColor: "#ffffff" },
+      }, 1),
+    ];
+
+    expect(effectiveFormat(sheet, 0, 0)).toEqual({ bgColor: "#ff0000" });
+  });
+
+  it("shifts formula conditions relative to the rule anchor", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 4);
+    setCell(sheet, 1, 0, 8);
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+        condition: { type: "formula", formula: "=A1>5" },
+        format: { bgColor: "#e6f4ea" },
+      }),
+    ];
+
+    expect(effectiveFormat(sheet, 0, 0)?.bgColor).toBeUndefined();
+    expect(effectiveFormat(sheet, 1, 0)?.bgColor).toBe("#e6f4ea");
+  });
+
+  it("treats outline-collapsed rows as hidden in conditional formulas", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 1);
+    setCell(sheet, 1, 0, 2);
+    setCell(sheet, 2, 0, 0);
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [{ start: { row: 2, col: 0 }, end: { row: 2, col: 0 } }],
+        condition: { type: "formula", formula: "=SUBTOTAL(109,A1:A2)=2" },
+        format: { bgColor: "#e6f4ea" },
+      }),
+    ];
+
+    expect(effectiveFormat(sheet, 2, 0)?.bgColor).toBeUndefined();
+    sheet.rowGroups = [{
+      id: "row-group:1",
+      start: 0,
+      end: 0,
+      collapsed: true,
+    }];
+    expect(effectiveFormat(sheet, 2, 0)?.bgColor).toBe("#e6f4ea");
+  });
+
+  it("resolves formula operands through named ranges on other sheets", () => {
+    const sheet = createSheet();
+    const otherSheet = createSheet({ id: "sheet-2", name: "Sheet2" });
+    setCell(sheet, 0, 0, 10);
+    setCell(sheet, 1, 0, 7);
+    setCell(otherSheet, 0, 1, 6);
+    setCell(otherSheet, 1, 1, 2);
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+        condition: {
+          type: "cellValue",
+          operator: "greaterThan",
+          value: { kind: "formula", formula: "=SUM(Limit)" },
+        },
+        format: { bgColor: "#d2e3fc" },
+      }),
+    ];
+    const namedRanges: Record<string, NamedRange> = {
+      LIMIT: {
+        name: "Limit",
+        sheetId: otherSheet.id,
+        start: { row: 0, col: 1 },
+        end: { row: 1, col: 1 },
+      },
+    };
+
+    const options = {
+      sheets: { [sheet.id]: sheet, [otherSheet.id]: otherSheet },
+      sheetOrder: [sheet.id, otherSheet.id],
+      namedRanges,
+    };
+    expect(effectiveFormat(sheet, 0, 0, options)?.bgColor).toBe("#d2e3fc");
+    expect(effectiveFormat(sheet, 1, 0, options)?.bgColor).toBeUndefined();
+  });
+
+  it("evaluates duplicate and unique value rules over the target range", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, "North");
+    setCell(sheet, 1, 0, "north");
+    setCell(sheet, 2, 0, "South");
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [columnRange],
+        condition: { type: "duplicateValues", operator: "duplicate" },
+        format: { bgColor: "#fff2cc" },
+      }),
+      createRule({
+        ranges: [columnRange],
+        condition: { type: "duplicateValues", operator: "unique" },
+        format: { textColor: "#0b8043" },
+      }, 1),
+    ];
+
+    expect(effectiveFormat(sheet, 0, 0)?.bgColor).toBe("#fff2cc");
+    expect(effectiveFormat(sheet, 1, 0)?.bgColor).toBe("#fff2cc");
+    expect(effectiveFormat(sheet, 2, 0)?.textColor).toBe("#0b8043");
+  });
+
+  it("computes color-scale and data-bar patches from range values", () => {
+    const colorSheet = createSheet();
+    setCell(colorSheet, 0, 0, 0);
+    setCell(colorSheet, 1, 0, 50);
+    setCell(colorSheet, 2, 0, 100);
+    colorSheet.conditionalFormats = [
+      createRule({
+        ranges: [columnRange],
+        condition: {
+          type: "colorScale",
+          minColor: "#ff0000",
+          maxColor: "#00ff00",
+        },
+        format: {},
+      }),
+    ];
+
+    expect(effectiveFormat(colorSheet, 0, 0)?.bgColor).toBe("#ff0000");
+    expect(effectiveFormat(colorSheet, 2, 0)?.bgColor).toBe("#00ff00");
+
+    const barSheet = createSheet();
+    setCell(barSheet, 0, 0, -10);
+    setCell(barSheet, 1, 0, 0);
+    setCell(barSheet, 2, 0, 30);
+    barSheet.conditionalFormats = [
+      createRule({
+        ranges: [columnRange],
+        condition: {
+          type: "dataBar",
+          color: "#4285f4",
+          negativeColor: "#ea4335",
+          axisColor: "#666666",
+          showValue: false,
+        },
+        format: {},
+      }),
+    ];
+
+    expect(effectiveFormat(barSheet, 0, 0)?.dataBar).toMatchObject({
+      color: "#ea4335",
+      direction: "negative",
+      ratio: 1,
+      axisRatio: 0.25,
+      axisColor: "#666666",
+      showValue: false,
+    });
+    expect(effectiveFormat(barSheet, 2, 0)?.dataBar).toMatchObject({
+      color: "#4285f4",
+      direction: "positive",
+      ratio: 1,
+      axisRatio: 0.25,
+    });
+  });
+
+  it("evaluates ranked, average, and relative date rules", () => {
+    const rankSheet = createSheet();
+    setCell(rankSheet, 0, 0, 1);
+    setCell(rankSheet, 1, 0, 5);
+    setCell(rankSheet, 2, 0, 9);
+    rankSheet.conditionalFormats = [
+      createRule({
+        ranges: [columnRange],
+        condition: { type: "rankedValues", direction: "top", mode: "count", value: 1 },
+        format: { bold: true },
+      }),
+      createRule({
+        ranges: [columnRange],
+        condition: { type: "averageValues", operator: "aboveAverage" },
+        format: { italic: true },
+      }, 1),
+    ];
+
+    expect(effectiveFormat(rankSheet, 0, 0)).toBeUndefined();
+    expect(effectiveFormat(rankSheet, 1, 0)).toBeUndefined();
+    expect(effectiveFormat(rankSheet, 2, 0)).toMatchObject({ bold: true, italic: true });
+
+    const dateSheet = createSheet();
+    setCell(dateSheet, 0, 0, buildDateSerial(2026, 4, 30));
+    setCell(dateSheet, 1, 0, buildDateSerial(2026, 4, 29));
+    dateSheet.conditionalFormats = [
+      createRule({
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+        condition: { type: "date", operator: "today" },
+        format: { bgColor: "#fce8e6" },
+      }),
+    ];
+
+    const now = new Date(2026, 3, 30, 12);
+    expect(effectiveFormat(dateSheet, 0, 0, { now })?.bgColor).toBe("#fce8e6");
+    expect(effectiveFormat(dateSheet, 1, 0, { now })?.bgColor).toBeUndefined();
+  });
+
+  it("rejects invalid rules and normalizes rule priority and color values", () => {
+    expect(normalizeConditionalFormatRule({
+      id: "bad-formula",
+      ranges: [columnRange],
+      condition: { type: "formula", formula: "=SUM(" },
+      format: { bgColor: "#ffffff" },
+    }, 0, { functionRegistry })).toBeNull();
+
+    expect(normalizeConditionalFormatRule({
+      id: "bad-number",
+      ranges: [columnRange],
+      condition: { type: "cellValue", operator: "greaterThan", value: Number.NaN },
+      format: { bgColor: "#ffffff" },
+    }, 0, { functionRegistry })).toBeNull();
+
+    const rules = normalizeConditionalFormatRules([
+      createRule({
+        id: "later",
+        ranges: [columnRange],
+        priority: 10,
+        condition: { type: "colorScale", minColor: "#abc", maxColor: "#fff" },
+        format: {},
+      }),
+      createRule({
+        id: "first",
+        ranges: [columnRange],
+        priority: 5,
+        condition: { type: "colorScale", minColor: "#def", maxColor: "#000" },
+        format: {},
+      }),
+    ], { functionRegistry });
+
+    expect(rules.map((rule) => [
+      rule.id,
+      rule.priority,
+      rule.condition.type === "colorScale" ? rule.condition.minColor : null,
+      rule.format.bgColor,
+    ])).toEqual([
+      ["first", 0, "#ddeeff", "#ddeeff"],
+      ["later", 1, "#aabbcc", "#aabbcc"],
+    ]);
+  });
+
+  it("accepts empty materialized ranges only for a valid PivotTable value scope", () => {
+    const scoped = normalizeConditionalFormatRule({
+      id: "pivot-values",
+      ranges: [],
+      scope: {
+        kind: "pivotTableValues",
+        pivotTableId: " pivot-1 ",
+        measureId: " sales ",
+      },
+      condition: { type: "cellValue", operator: "greaterThan", value: 100 },
+      format: { bgColor: "#ffffff" },
+    }, 0, { functionRegistry });
+
+    expect(scoped).toMatchObject({
+      ranges: [],
+      scope: {
+        kind: "pivotTableValues",
+        pivotTableId: "pivot-1",
+        measureId: "sales",
+      },
+    });
+    expect(normalizeConditionalFormatRule({
+      id: "invalid-pivot-values",
+      ranges: [],
+      scope: {
+        kind: "pivotTableValues",
+        pivotTableId: "pivot-1",
+        measureId: " ",
+      },
+      condition: { type: "cellValue", operator: "greaterThan", value: 100 },
+      format: { bgColor: "#ffffff" },
+    }, 0, { functionRegistry })).toBeNull();
+  });
+});

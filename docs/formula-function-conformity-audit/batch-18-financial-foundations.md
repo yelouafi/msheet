@@ -16,6 +16,6 @@
 ## Batch summary
 
 - Batch result: **15/15 tests pass**.
-- All 10 functions are implemented in `src/engine/formula/function-groups/financial.ts`.
+- All 10 functions are implemented in `packages/formula-pack-financial/src/financial.ts`.
 - The follow-up financial review findings from April 2026 are now resolved in code and tests: `SYD` rejects invalid period domains, and `DOLLARDE` / `DOLLARFR` now surface `#DIV/0!` when the truncated denominator is zero.
 - This batch is still rated `Mostly aligned` overall because the broader TVM family still needs deeper parity work around optional-argument validation, lifting/broadcast policy, and some Excel-specific edge semantics beyond the foundational cases covered here.
