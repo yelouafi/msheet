@@ -9225,6 +9225,79 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("removes duplicates from an ordinary range through shared cleanup entry points", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Product");
+      setCellInput(0, 1, "Qty");
+      setCellInput(0, 2, "Price");
+      setCellInput(1, 0, "Tea");
+      setCellInput(1, 1, "2");
+      setCellInput(1, 2, "5");
+      setCellInput(2, 0, "Coffee");
+      setCellInput(2, 1, "3");
+      setCellInput(2, 2, "7");
+      setCellInput(3, 0, "tea");
+      setCellInput(3, 1, "2");
+      setCellInput(3, 2, "9");
+      setCellInput(4, 0, "Mint");
+      setCellInput(4, 1, "4");
+      setCellInput(4, 2, "11");
+      setCellInput(4, 4, "outside");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 2 });
+    });
+
+    const toolbarCommand = within(container).getByRole("button", {
+      name: "Remove duplicates...",
+    });
+    expect(toolbarCommand.getAttribute("data-command-id")).toBe("remove-duplicates");
+
+    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
+    await user.click(within(menubar).getByRole("menuitem", { name: "Data" }));
+    const dataCommand = within(menubar).getByRole("menuitem", { name: "Remove duplicates..." });
+    expect(dataCommand.getAttribute("data-command-id")).toBe("remove-duplicates");
+    await user.keyboard("{Escape}");
+
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "remove duplicates");
+    expect(within(finder).getByRole("option", { name: /Remove duplicates/ })
+      .getAttribute("data-command-id")).toBe("remove-duplicates");
+    await user.keyboard("{Escape}");
+
+    rightClickCell(container, 2, 1);
+    const contextMenu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    const contextCommand = within(contextMenu).getByRole("menuitem", {
+      name: "Remove duplicates...",
+    });
+    expect(contextCommand.getAttribute("data-command-id")).toBe("remove-duplicates");
+    await user.click(contextCommand);
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Remove Duplicates" });
+    expect(within(dialog).getByText(/A1:C5/)).toBeTruthy();
+    expect((within(dialog).getByTestId("remove-duplicates-has-headers") as HTMLInputElement)
+      .checked).toBe(true);
+    await user.click(within(dialog).getByRole("checkbox", { name: "Price" }));
+    await user.click(within(dialog).getByRole("button", { name: "OK" }));
+
+    await waitFor(() => {
+      const state = getSpreadsheetStoreDebugSnapshot();
+      expect(getCellData(state.activeSheetId, 1, 0)?.input).toBe("Tea");
+      expect(getCellData(state.activeSheetId, 2, 0)?.input).toBe("Coffee");
+      expect(getCellData(state.activeSheetId, 3, 0)?.input).toBe("Mint");
+      expect(getCellData(state.activeSheetId, 4, 0)).toBeUndefined();
+      expect(getCellData(state.activeSheetId, 4, 4)?.input).toBe("outside");
+      expect(state.selection.ranges[0]).toEqual({
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 2 },
+      });
+    });
+    expect(within(document.body).queryByRole("dialog", { name: "Remove Duplicates" }))
+      .toBeNull();
+  });
+
   it("sorts the active table from the toolbar dialog", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

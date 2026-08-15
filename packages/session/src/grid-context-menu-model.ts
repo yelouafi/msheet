@@ -190,6 +190,11 @@ export interface GridContextMenuTableStructuralItem {
   rowItems: readonly GridContextMenuCommandItem[];
 }
 
+export interface GridContextMenuRemoveDuplicatesItem {
+  kind: "removeDuplicates";
+  enabled: boolean;
+}
+
 export interface GridContextMenuPivotSelectionItem {
   kind: "pivotSelection";
   items: readonly GridContextMenuCommandItem[];
@@ -199,12 +204,14 @@ export type GridContextMenuItem =
   | GridContextMenuCommandItem
   | GridContextMenuPasteSpecialItem
   | GridContextMenuPivotSelectionItem
+  | GridContextMenuRemoveDuplicatesItem
   | GridContextMenuTableStructuralItem;
 
 export type GridContextMenuSectionKind =
   | "clipboard"
   | "cellStructural"
   | "clear"
+  | "dataCleanup"
   | "filter"
   | "fill"
   | "pivot"
@@ -241,6 +248,7 @@ export interface GridContextMenuModelInput {
   canClearFilter: boolean;
   canEditTableColumns: boolean;
   canCreateFilter: boolean;
+  canRemoveDuplicates?: boolean;
   canEditTableRows: boolean;
   canFilterByCellValue: boolean;
   canUngroupColumns?: boolean;
@@ -497,6 +505,7 @@ interface GridContextMenuSectionsInput {
   canHideRows: boolean;
   canInsertClipboardCells: boolean;
   canPasteSpecial: boolean;
+  canRemoveDuplicates: boolean;
   canShowHiddenColumns: boolean;
   canShowHiddenRows: boolean;
   canStructuralEdit: boolean;
@@ -537,6 +546,7 @@ function createGridContextMenuSections({
   canHideRows,
   canInsertClipboardCells,
   canPasteSpecial,
+  canRemoveDuplicates,
   canShowHiddenColumns,
   canShowHiddenRows,
   canStructuralEdit,
@@ -591,6 +601,13 @@ function createGridContextMenuSections({
         option.command,
         option.enabled,
       )),
+    });
+  }
+
+  if (kind === "cell") {
+    sections.push({
+      kind: "dataCleanup",
+      items: [{ kind: "removeDuplicates", enabled: canRemoveDuplicates }],
     });
   }
 
@@ -780,6 +797,7 @@ export function createGridContextMenuModel({
   canClearFilter,
   canEditTableColumns,
   canCreateFilter,
+  canRemoveDuplicates = false,
   canEditTableRows,
   canFilterByCellValue,
   canUngroupColumns = false,
@@ -866,6 +884,7 @@ export function createGridContextMenuModel({
       canHideRows,
       canInsertClipboardCells,
       canPasteSpecial,
+      canRemoveDuplicates,
       canShowHiddenColumns,
       canShowHiddenRows,
       canStructuralEdit,

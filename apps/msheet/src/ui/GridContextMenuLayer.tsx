@@ -8,12 +8,14 @@ interface GridContextMenuLayerProps {
   contextMenu: GridContextMenuRuntimePayload | null;
   onClose: () => void;
   onOpenPasteSpecial: () => void;
+  onOpenRemoveDuplicates: () => void;
 }
 
 export function GridContextMenuLayer({
   contextMenu,
   onClose,
   onOpenPasteSpecial,
+  onOpenRemoveDuplicates,
 }: GridContextMenuLayerProps) {
   const commandRegistry = useGridContextMenuCommandRegistry(
     contextMenu?.model ?? null,
@@ -33,6 +35,7 @@ export function GridContextMenuLayer({
       anchorPoint={anchorPoint}
       onClose={onClose}
       onOpenPasteSpecial={onOpenPasteSpecial}
+      onOpenRemoveDuplicates={onOpenRemoveDuplicates}
       {...model}
       {...commandRegistry}
     />

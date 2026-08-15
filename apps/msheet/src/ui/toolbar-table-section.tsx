@@ -13,6 +13,7 @@ import {
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import type { ToolbarTableModel } from "./use-toolbar-actions-model";
+import { RemoveDuplicatesDialog } from "./RemoveDuplicatesDialog";
 
 interface ToolbarTableSectionProps {
   disabled: boolean;
@@ -98,12 +99,8 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
     "flex h-[28px] items-center gap-2 whitespace-nowrap rounded px-1 text-[12px] text-gray-700 hover:bg-green-50";
 
   return (
-    <form
+    <div
       className="flex flex-col gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        commitRename();
-      }}
     >
       <label className="flex flex-col gap-1 text-[11px] font-semibold text-green-800">
         {t("toolbar.tableName")}
@@ -177,19 +174,7 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
       </button>
       {removeDuplicatesOpen ? (
         <RemoveDuplicatesDialog
-          table={activeTable}
-          onCancel={closeRemoveDuplicatesDialog}
-          onSubmit={(columnIndexes) => {
-            const handled = table.dispatchCommand({
-              kind: "removeTableDuplicates",
-              tableId: activeTable.id,
-              columnIndexes,
-            });
-            if (handled) {
-              setRemoveDuplicatesOpen(false);
-            }
-            return handled;
-          }}
+          onClose={closeRemoveDuplicatesDialog}
         />
       ) : null}
       {sortOpen ? (
@@ -207,7 +192,7 @@ export function ToolbarTableSection({ disabled, table }: ToolbarTableSectionProp
           }}
         />
       ) : null}
-    </form>
+    </div>
   );
 }
 
@@ -380,133 +365,6 @@ function SortTableDialog({
             onClick={() => onSubmit(levels.map(({ columnIndex, order }) => ({ columnIndex, order })))}
           >
             {t("toolbar.sortTable.ok")}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-interface RemoveDuplicatesDialogProps {
-  table: SpreadsheetTable;
-  onCancel: () => void;
-  onSubmit: (columnIndexes: readonly number[]) => boolean;
-}
-
-function RemoveDuplicatesDialog({
-  table,
-  onCancel,
-  onSubmit,
-}: RemoveDuplicatesDialogProps) {
-  const { t } = useUiStrings();
-  const titleId = useId();
-  const allColumnIndexes = table.columns.map((_, index) => index);
-  const [selectedIndexes, setSelectedIndexes] = useState<number[]>(allColumnIndexes);
-  const selectedSet = new Set(selectedIndexes);
-  const okDisabled = selectedIndexes.length === 0;
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      onCancel();
-    };
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [onCancel]);
-
-  const toggleColumn = (index: number, checked: boolean) => {
-    setSelectedIndexes((current) => {
-      const next = checked
-        ? [...current, index]
-        : current.filter((candidate) => candidate !== index);
-      return [...new Set(next)].sort((left, right) => left - right);
-    });
-  };
-
-  return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/20 p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onCancel();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="w-full max-w-[360px] rounded-xl border border-gray-200 bg-white shadow-[0_18px_48px_rgba(15,23,42,0.22)]"
-        data-testid="remove-duplicates-dialog"
-      >
-        <div className="border-b border-gray-200 px-4 py-3">
-          <h2 id={titleId} className="text-[17px] font-semibold text-gray-900">
-            {t("toolbar.removeDuplicates.title")}
-          </h2>
-        </div>
-
-        <div className="px-4 py-4">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <div className="text-[13px] font-semibold text-gray-900">
-              {t("toolbar.removeDuplicates.columns")}
-            </div>
-            <div className="flex gap-1">
-              <button
-                type="button"
-                className="rounded bg-gray-100 px-2 py-1 text-[12px] text-gray-700 hover:bg-gray-200"
-                onClick={() => setSelectedIndexes(allColumnIndexes)}
-              >
-                {t("toolbar.removeDuplicates.selectAll")}
-              </button>
-              <button
-                type="button"
-                className="rounded bg-gray-100 px-2 py-1 text-[12px] text-gray-700 hover:bg-gray-200"
-                onClick={() => setSelectedIndexes([])}
-              >
-                {t("toolbar.removeDuplicates.unselectAll")}
-              </button>
-            </div>
-          </div>
-
-          <div className="max-h-[180px] overflow-auto rounded-md border border-gray-200 p-2">
-            <div className="grid gap-1">
-              {table.columns.map((column, index) => {
-                const checkboxId = `remove-duplicates-column-${column.id}`;
-                return (
-                  <label
-                    key={column.id}
-                    htmlFor={checkboxId}
-                    className="flex h-7 items-center gap-2 text-[13px] text-gray-900"
-                  >
-                    <input
-                      id={checkboxId}
-                      type="checkbox"
-                      className="h-3.5 w-3.5 accent-green-700"
-                      checked={selectedSet.has(index)}
-                      onChange={(event) => toggleColumn(index, event.target.checked)}
-                    />
-                    <span className="min-w-0 truncate">{column.name}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-2 px-4 pb-4">
-          <button
-            type="button"
-            className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-            onClick={onCancel}
-          >
-            {t("toolbar.removeDuplicates.cancel")}
-          </button>
-          <button
-            type="button"
-            className="rounded-lg bg-green-700 px-5 py-2 text-[13px] font-medium text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-gray-300"
-            disabled={okDisabled}
-            onClick={() => onSubmit(selectedIndexes)}
-          >
-            {t("toolbar.removeDuplicates.ok")}
           </button>
         </div>
       </div>

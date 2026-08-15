@@ -15,6 +15,7 @@ import type { SpreadsheetStructuralSessionApi } from "./structural-session";
 import type { SpreadsheetTableSessionApi } from "./table-session";
 import type { SpreadsheetToolbarSessionApi } from "./toolbar-session";
 import type { SpreadsheetFillSessionApi } from "./fill-session";
+import type { SpreadsheetRemoveDuplicatesSessionApi } from "./remove-duplicates-session";
 
 export interface GridContextMenuSessionState {
   activeSheetId: string;
@@ -32,6 +33,7 @@ export interface GridContextMenuSessionContext
   filters: SpreadsheetFilterSessionApi;
   fill: SpreadsheetFillSessionApi;
   pivotTables: SpreadsheetPivotTableSessionApi;
+  removeDuplicates: SpreadsheetRemoveDuplicatesSessionApi;
   structural: SpreadsheetStructuralSessionApi;
   tables: SpreadsheetTableSessionApi;
   toolbar: SpreadsheetToolbarSessionApi;
@@ -84,6 +86,7 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
       ),
       canClearFilter: this.context.filters.canClearRangeFilters(),
       canCreateFilter: this.context.filters.canCreateRangeFilter(),
+      canRemoveDuplicates: this.context.removeDuplicates.getReadModel().enabled,
       canEditTableColumns: this.context.tables.canEditActiveColumns(),
       canEditTableRows: this.context.tables.canEditActiveRows(),
       canFilterByCellValue: this.context.filters.canFilterBySelectedCellValue(),

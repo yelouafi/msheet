@@ -185,6 +185,17 @@ export type {
   SpreadsheetTextToColumnsSessionApi,
 } from "./text-to-columns-session";
 export type {
+  SpreadsheetRemoveDuplicatesColumnReadModel,
+  SpreadsheetRemoveDuplicatesCommand,
+  SpreadsheetRemoveDuplicatesDialogInput,
+  SpreadsheetRemoveDuplicatesDialogReadModel,
+  SpreadsheetRemoveDuplicatesErrorCode,
+  SpreadsheetRemoveDuplicatesReadModel,
+  SpreadsheetRemoveDuplicatesResult,
+  SpreadsheetRemoveDuplicatesSessionApi,
+  SpreadsheetRemoveDuplicatesSource,
+} from "./remove-duplicates-session";
+export type {
   FormulaReferenceEditInput,
   FormulaReferenceEditOutput,
   SpreadsheetConditionalFormatPanelFormatSettings,
@@ -483,6 +494,7 @@ export type {
   GridContextMenuPasteSpecialItem,
   GridContextMenuPasteSpecialModeItem,
   GridContextMenuPivotSelectionItem,
+  GridContextMenuRemoveDuplicatesItem,
   GridContextMenuSection,
   GridContextMenuSectionKind,
   GridContextMenuTableStructuralItem,
@@ -536,6 +548,8 @@ export {
 export type {
   SpreadsheetSettings,
   CreateSpreadsheetTableOptions,
+  SpreadsheetRangeRemoveDuplicatesOptions,
+  SpreadsheetRangeRemoveDuplicatesResult,
   SpreadsheetTableRemoveDuplicatesResult,
   SpreadsheetTableSortKey,
   SpreadsheetTableSortResult,

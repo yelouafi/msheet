@@ -959,6 +959,11 @@ Status: In Progress
   support double-, single-, or unquoted fields; the Data menu, toolbar, and
   command finder share the dialog; and one atomic write is undoable, persisted,
   localized, and covered in a real browser.
+- [x] Slice 5G generalizes Remove Duplicates to ordinary selected ranges while
+  preserving the existing table-aware path. The session owns source and column
+  semantics, the workbook compacts only the selected rectangle with translated
+  formulas, and toolbar, Data menu, command finder, context menu, localized DOM,
+  and real-browser entry points share the same command.
 
 Fill the remaining high-frequency editing gaps after the document model,
 printing, validation, and organization foundations exist.
@@ -1124,13 +1129,44 @@ the formula-suggestion command and preview semantics are stable.
 
 ### Data cleanup
 
-- Generalize Remove Duplicates beyond tables.
+### Slice 5G: Generalized Remove Duplicates
+
+- Resolve an active table through the existing table-aware command. Otherwise,
+  accept one continuous rectangular selection; expand a single selected cell to
+  its current region and capture the resolved sheet/range in the command.
+- Let ordinary ranges declare whether the first row contains headers and choose
+  one or more comparison columns. Lock header semantics and use durable table
+  column names when the source is a table; otherwise derive labels from the
+  selected header row with worksheet-column fallbacks.
+- Compare calculated cell values, treating case-only text differences as equal
+  under the workbook locale while keeping numbers, booleans, errors, and text
+  as distinct value kinds. Treat empty strings and blank cells as the same key,
+  preserve the first matching row, and evaluate hidden or filtered rows too.
+- Compact complete surviving rows upward only inside the resolved rectangle.
+  Preserve headers and cell-owned formatting, translate relative formula
+  references for moved formulas, clear vacated trailing cells, leave cells
+  outside the source untouched, recalculate once, invalidate dependent
+  PivotTable sources, and select the compacted result.
+- Reject multi-range selections, sources larger than 100,000 cells, missing
+  comparison columns, header-only sources, and ordinary ranges intersecting a
+  table, merged cells, a spilled formula, or generated PivotTable output before
+  mutation. Route table sources through their dedicated structural checks.
+- Record a successful compaction as one undo/redo operation. Return successful
+  zero-removal results without adding a history entry.
+- Share one localized dialog and semantic command through the Data menu, main
+  toolbar, command finder, cell context menu, and contextual table toolbar;
+  restore grid focus on apply, cancel, outside click, or Escape.
+- Cover typed comparison keys, headers, selected columns, formula translation,
+  outside-cell isolation, table routing, rejected structured ranges, source
+  bounds, no-op history, undo/redo, shared DOM command identities, and a
+  Bun.WebView flow.
+
 - Add Trim Whitespace if it can preserve formula/value distinctions.
 - Add a named-range manager with create, edit, delete, scope, and reference
   inspection.
 
-After Slice 5F, implement the remaining Milestone 5 work in this order:
-generalized Remove Duplicates, Trim Whitespace, then the named-range manager.
+After Slice 5G, implement the remaining Milestone 5 work in this order:
+Trim Whitespace, then the named-range manager.
 Notes/comments paste remains in Milestone 6 with the durable cell-note model.
 
 ### Exit criteria

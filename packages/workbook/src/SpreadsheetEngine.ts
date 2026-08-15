@@ -509,6 +509,16 @@ export interface SpreadsheetTableRemoveDuplicatesResult {
   uniqueRowCount: number;
 }
 
+export interface SpreadsheetRangeRemoveDuplicatesOptions {
+  hasHeaders?: boolean;
+}
+
+export interface SpreadsheetRangeRemoveDuplicatesResult {
+  range: SelectionRange;
+  removedRowCount: number;
+  uniqueRowCount: number;
+}
+
 export interface SpreadsheetTableSortKey {
   columnIndex: number;
   order: "asc" | "desc";
@@ -6001,6 +6011,100 @@ export class SpreadsheetEngine {
     return deleted ? this.getTable(table.id) ?? null : null;
   }
 
+  canRemoveDuplicatesFromRange(
+    sheetId: string,
+    range: SelectionRange,
+    columnIndexes: readonly number[],
+    options: SpreadsheetRangeRemoveDuplicatesOptions = {},
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+
+    const bounds = normalizeBounds(range);
+    const width = bounds.bottomRight.col - bounds.topLeft.col + 1;
+    const height = bounds.bottomRight.row - bounds.topLeft.row + 1;
+    const duplicateColumnIndexes = this.normalizeRangeDuplicateColumnIndexes(
+      bounds,
+      columnIndexes,
+    );
+    const hasHeaders = options.hasHeaders ?? false;
+    const dataStartRow = bounds.topLeft.row + (hasHeaders ? 1 : 0);
+
+    return bounds.topLeft.row >= 0
+      && bounds.topLeft.col >= 0
+      && bounds.bottomRight.row < this.state.config.rows
+      && bounds.bottomRight.col < this.state.config.cols
+      && width * height <= 100_000
+      && duplicateColumnIndexes.length > 0
+      && dataStartRow <= bounds.bottomRight.row
+      && !this.hasPivotGeneratedRegionIntersection(sheetId, bounds)
+      && !this.hasMergeInRange(sheetId, bounds)
+      && !this.hasSpillInRange(sheet, bounds)
+      && !Object.values(this.state.tables).some((table) => (
+        table.sheetId === sheetId
+        && doBoundsIntersect(bounds, getSpreadsheetTableBounds(table))
+      ));
+  }
+
+  removeDuplicatesFromRange(
+    sheetId: string,
+    range: SelectionRange,
+    columnIndexes: readonly number[],
+    options: SpreadsheetRangeRemoveDuplicatesOptions = {},
+  ): SpreadsheetRangeRemoveDuplicatesResult | null {
+    if (!this.canRemoveDuplicatesFromRange(sheetId, range, columnIndexes, options)) {
+      return null;
+    }
+
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return null;
+
+    const bounds = normalizeBounds(range);
+    const duplicateColumnIndexes = this.normalizeRangeDuplicateColumnIndexes(
+      bounds,
+      columnIndexes,
+    );
+    const hasHeaders = options.hasHeaders ?? false;
+    const dataStartRow = bounds.topLeft.row + (hasHeaders ? 1 : 0);
+    const rowPlan = this.getRangeRemoveDuplicatesRowPlan(
+      sheet,
+      bounds,
+      dataStartRow,
+      duplicateColumnIndexes,
+    );
+    const resultBounds = {
+      topLeft: { ...bounds.topLeft },
+      bottomRight: {
+        row: Math.max(bounds.topLeft.row, dataStartRow + rowPlan.keepRows.length - 1),
+        col: bounds.bottomRight.col,
+      },
+    };
+
+    if (rowPlan.duplicateRows.length > 0) {
+      this.updateDocument((document) => {
+        this.applyRangeRemoveDuplicatesRows(
+          document,
+          sheetId,
+          bounds,
+          dataStartRow,
+          rowPlan.keepRows,
+        );
+        this.rebuildFormulaPlan(document);
+      }, {
+        dirtyPivotSourceRanges: [{
+          sheetId,
+          range: boundsToCellRange(bounds),
+        }],
+      });
+    }
+
+    return {
+      range: boundsToCellRange(resultBounds),
+      removedRowCount: rowPlan.duplicateRows.length,
+      uniqueRowCount: rowPlan.keepRows.length,
+    };
+  }
+
   removeTableDuplicates(
     tableIdOrName: string,
     columnIndexes: readonly number[],
@@ -8975,6 +9079,42 @@ export class SpreadsheetEngine {
       .sort((left, right) => left - right);
   }
 
+  private normalizeRangeDuplicateColumnIndexes(
+    bounds: RectBounds,
+    columnIndexes: readonly number[],
+  ): number[] {
+    const columnCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
+    return [...new Set(columnIndexes)]
+      .filter((index) => Number.isInteger(index) && index >= 0 && index < columnCount)
+      .sort((left, right) => left - right);
+  }
+
+  private getRangeRemoveDuplicatesRowPlan(
+    sheet: Worksheet,
+    bounds: RectBounds,
+    dataStartRow: number,
+    columnIndexes: readonly number[],
+  ): { duplicateRows: number[]; keepRows: number[] } {
+    const seen = new Set<string>();
+    const duplicateRows: number[] = [];
+    const keepRows: number[] = [];
+
+    for (let row = dataStartRow; row <= bounds.bottomRight.row; row += 1) {
+      const key = JSON.stringify(columnIndexes.map((columnIndex) => {
+        const col = bounds.topLeft.col + columnIndex;
+        return this.getRemoveDuplicatesValueKey(sheet.cells[cellKey(row, col)]?.value ?? null);
+      }));
+      if (seen.has(key)) {
+        duplicateRows.push(row);
+      } else {
+        seen.add(key);
+        keepRows.push(row);
+      }
+    }
+
+    return { duplicateRows, keepRows };
+  }
+
   private getTableRemoveDuplicatesRowPlan(
     sheet: Worksheet,
     table: SpreadsheetTable,
@@ -9086,6 +9226,50 @@ export class SpreadsheetEngine {
     this.applyTableCalculatedColumnCells(document, table);
     if (table.showTotals) {
       this.applyTableTotalRowCells(document, table);
+    }
+  }
+
+  private applyRangeRemoveDuplicatesRows(
+    document: SpreadsheetDocumentState,
+    sheetId: string,
+    bounds: RectBounds,
+    dataStartRow: number,
+    keepRows: readonly number[],
+  ): void {
+    const sheet = document.sheets[sheetId];
+    if (!sheet) return;
+
+    const rowSnapshots = new Map<number, Map<number, CellData | undefined>>();
+    for (const sourceRow of keepRows) {
+      const snapshot = new Map<number, CellData | undefined>();
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+        const cell = sheet.cells[cellKey(sourceRow, col)];
+        snapshot.set(col, cell ? this.cloneSortedCell(cell) : undefined);
+      }
+      rowSnapshots.set(sourceRow, snapshot);
+    }
+
+    for (let offset = 0; offset < keepRows.length; offset += 1) {
+      const sourceRow = keepRows[offset]!;
+      const destinationRow = dataStartRow + offset;
+      const snapshot = rowSnapshots.get(sourceRow);
+      if (!snapshot) continue;
+
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+        const key = cellKey(destinationRow, col);
+        const sourceCell = snapshot.get(col);
+        if (!sourceCell) {
+          delete sheet.cells[key];
+          continue;
+        }
+        sheet.cells[key] = this.prepareSortedCell(sourceCell, sourceRow, destinationRow);
+      }
+    }
+
+    for (let row = dataStartRow + keepRows.length; row <= bounds.bottomRight.row; row += 1) {
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+        delete sheet.cells[cellKey(row, col)];
+      }
     }
   }
 

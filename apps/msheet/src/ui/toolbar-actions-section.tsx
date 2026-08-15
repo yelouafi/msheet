@@ -1,5 +1,6 @@
 import {
   ChartIcon,
+  DeleteIcon,
   GearIcon,
   GridlinesIcon,
   PivotTableIcon,
@@ -38,6 +39,8 @@ interface ToolbarActionsSectionProps {
   onInsertChart: () => void;
   onInsertPivotTable: () => void;
   onOpenSettings: () => void;
+  onRemoveDuplicates: () => void;
+  removeDuplicatesEnabled: boolean;
   onTextToColumns: () => void;
   textToColumnsEnabled: boolean;
 }
@@ -51,6 +54,8 @@ export function ToolbarActionsSection({
   onInsertChart,
   onInsertPivotTable,
   onOpenSettings,
+  onRemoveDuplicates,
+  removeDuplicatesEnabled,
   onTextToColumns,
   textToColumnsEnabled,
 }: ToolbarActionsSectionProps) {
@@ -95,6 +100,14 @@ export function ToolbarActionsSection({
       <FilterToolbarButton
         filter={filter}
       />
+      <ToolButton
+        commandId="remove-duplicates"
+        disabled={!removeDuplicatesEnabled}
+        title={t("toolbar.removeDuplicates")}
+        onClick={onRemoveDuplicates}
+      >
+        <DeleteIcon />
+      </ToolButton>
       <ToolButton
         commandId="text-to-columns"
         disabled={!textToColumnsEnabled}

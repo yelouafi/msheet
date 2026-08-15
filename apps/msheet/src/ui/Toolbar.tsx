@@ -34,6 +34,7 @@ export function Toolbar({
   const [compact, setCompact] = useState(false);
   const runCommand = (id: string) => getSpreadsheetCommand(commands, id)?.run();
   const textToColumnsCommand = getSpreadsheetCommand(commands, "text-to-columns");
+  const removeDuplicatesCommand = getSpreadsheetCommand(commands, "remove-duplicates");
 
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return undefined;
@@ -107,6 +108,8 @@ export function Toolbar({
               onInsertChart={() => runCommand("insert-chart")}
               onInsertPivotTable={() => runCommand("insert-pivot-table")}
               onOpenSettings={() => runCommand("settings")}
+              onRemoveDuplicates={() => runCommand("remove-duplicates")}
+              removeDuplicatesEnabled={removeDuplicatesCommand?.enabled ?? false}
               onTextToColumns={() => runCommand("text-to-columns")}
               textToColumnsEnabled={textToColumnsCommand?.enabled ?? false}
               onToggleConditionalFormatPanel={() => runCommand("conditional-formatting")}
@@ -121,6 +124,8 @@ export function Toolbar({
               onInsertChart={() => runCommand("insert-chart")}
               onInsertPivotTable={() => runCommand("insert-pivot-table")}
               onOpenSettings={() => runCommand("settings")}
+              onRemoveDuplicates={() => runCommand("remove-duplicates")}
+              removeDuplicatesEnabled={removeDuplicatesCommand?.enabled ?? false}
               onTextToColumns={() => runCommand("text-to-columns")}
               textToColumnsEnabled={textToColumnsCommand?.enabled ?? false}
             />

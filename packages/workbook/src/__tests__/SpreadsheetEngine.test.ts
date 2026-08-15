@@ -2830,6 +2830,136 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it("removes duplicate rows from an ordinary range while preserving headers and outside cells", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+
+    engine.setCellInput(sheetId, 0, 0, "Product");
+    engine.setCellInput(sheetId, 0, 1, "Qty");
+    engine.setCellInput(sheetId, 0, 2, "Total");
+    engine.setCellInput(sheetId, 1, 0, "Tea");
+    engine.setCellInput(sheetId, 1, 1, "2");
+    engine.setCellInput(sheetId, 1, 2, "=B2*10");
+    engine.setCellInput(sheetId, 2, 0, "Coffee");
+    engine.setCellInput(sheetId, 2, 1, "3");
+    engine.setCellInput(sheetId, 2, 2, "=B3*10");
+    engine.setCellInput(sheetId, 3, 0, "tea");
+    engine.setCellInput(sheetId, 3, 1, "2");
+    engine.setCellInput(sheetId, 3, 2, "=B4*100");
+    engine.setCellInput(sheetId, 4, 0, "Mint");
+    engine.setCellInput(sheetId, 4, 1, "4");
+    engine.setCellInput(sheetId, 4, 2, "=B5*2");
+    engine.formatCells(sheetId, [{ row: 4, col: 0 }], { bold: true });
+    engine.setCellInput(sheetId, 4, 4, "outside");
+
+    const range = {
+      start: { row: 0, col: 0 },
+      end: { row: 4, col: 2 },
+    };
+    expect(engine.canRemoveDuplicatesFromRange(sheetId, range, [0, 1], {
+      hasHeaders: true,
+    })).toBe(true);
+
+    expect(engine.removeDuplicatesFromRange(sheetId, range, [0, 1], {
+      hasHeaders: true,
+    })).toEqual({
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 3, col: 2 },
+      },
+      removedRowCount: 1,
+      uniqueRowCount: 3,
+    });
+
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("Product");
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Tea");
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("Coffee");
+    expect(engine.getCellData(sheetId, 3, 0)?.input).toBe("Mint");
+    expect(engine.getCellData(sheetId, 3, 0)?.format?.bold).toBe(true);
+    expect(engine.getCellData(sheetId, 3, 2)?.input).toBe("=B4*2");
+    expect(cellValue(engine, sheetId, 3, 2)).toBe(8);
+    expect(engine.getCellData(sheetId, 4, 0)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 4, 4)?.input).toBe("outside");
+  });
+
+  it("rejects ordinary range duplicate removal across structured cells", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    engine.setCellInput(sheetId, 0, 0, "A");
+    engine.setCellInput(sheetId, 1, 0, "x");
+    engine.setCellInput(sheetId, 2, 0, "x");
+    expect(engine.mergeRange(sheetId, {
+      topLeft: { row: 1, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }).ok).toBe(true);
+
+    const range = {
+      start: { row: 0, col: 0 },
+      end: { row: 2, col: 1 },
+    };
+    expect(engine.canRemoveDuplicatesFromRange(sheetId, range, [0], {
+      hasHeaders: true,
+    })).toBe(false);
+    expect(engine.removeDuplicatesFromRange(sheetId, range, [0], {
+      hasHeaders: true,
+    })).toBeNull();
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("x");
+  });
+
+  it("keeps typed comparison values distinct while matching case-insensitive text", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    expect(engine.writeCells([
+      {
+        kind: "literal-value",
+        sheetId,
+        row: 0,
+        col: 0,
+        input: "TRUE",
+        value: true,
+        source: { kind: "boolean" },
+      },
+      {
+        kind: "literal-value",
+        sheetId,
+        row: 1,
+        col: 0,
+        input: "true",
+        value: "true",
+        source: { kind: "text" },
+      },
+      {
+        kind: "literal-value",
+        sheetId,
+        row: 2,
+        col: 0,
+        input: "TRUE",
+        value: true,
+        source: { kind: "boolean" },
+      },
+      {
+        kind: "literal-value",
+        sheetId,
+        row: 3,
+        col: 0,
+        input: "TRUE",
+        value: "TRUE",
+        source: { kind: "text" },
+      },
+    ]).ok).toBe(true);
+
+    expect(engine.removeDuplicatesFromRange(sheetId, {
+      start: { row: 0, col: 0 },
+      end: { row: 3, col: 0 },
+    }, [0])).toMatchObject({
+      removedRowCount: 2,
+      uniqueRowCount: 2,
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.value).toBe(true);
+    expect(engine.getCellData(sheetId, 1, 0)?.value).toBe("true");
+    expect(engine.getCellData(sheetId, 2, 0)).toBeUndefined();
+  });
+
   it("sorts table rows by multiple columns without moving outside cells or totals", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

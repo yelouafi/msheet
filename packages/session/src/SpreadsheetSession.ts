@@ -142,6 +142,10 @@ import {
   TextToColumnsSessionFacet,
   type SpreadsheetTextToColumnsSessionApi,
 } from "./text-to-columns-session";
+import {
+  RemoveDuplicatesSessionFacet,
+  type SpreadsheetRemoveDuplicatesSessionApi,
+} from "./remove-duplicates-session";
 
 export interface SessionState {
   activeSheetId: string;
@@ -198,6 +202,7 @@ interface SessionFacets {
   pivotTables: SpreadsheetPivotTableSessionApi;
   printing: SpreadsheetPrintSessionApi;
   referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
+  removeDuplicates: SpreadsheetRemoveDuplicatesSessionApi;
   selection: SelectionSessionFacet;
   sheetObjects: SpreadsheetSheetObjectSessionApi;
   sheets: SpreadsheetSheetsSessionApi;
@@ -242,6 +247,7 @@ export class SpreadsheetSession {
   readonly pivotTables: SpreadsheetPivotTableSessionApi;
   readonly printing: SpreadsheetPrintSessionApi;
   readonly referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
+  readonly removeDuplicates: SpreadsheetRemoveDuplicatesSessionApi;
   readonly selection: SpreadsheetSelectionSessionApi;
   private readonly selectionFacet: SelectionSessionFacet;
   readonly sheetObjects: SpreadsheetSheetObjectSessionApi;
@@ -320,6 +326,7 @@ export class SpreadsheetSession {
     this.pivotTables = facets.pivotTables;
     this.printing = facets.printing;
     this.referenceHighlights = facets.referenceHighlights;
+    this.removeDuplicates = facets.removeDuplicates;
     this.selectionFacet = facets.selection;
     this.selection = facets.selection;
     this.sheetObjects = facets.sheetObjects;
@@ -626,6 +633,19 @@ export class SpreadsheetSession {
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
     });
+    const removeDuplicates = new RemoveDuplicatesSessionFacet({
+      buildSelectionState: (anchor, extent, sheetId) =>
+        selection.internal.buildState(anchor, extent, sheetId),
+      dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
+      engine: this.engine,
+      getState: () => this.state,
+      resetEditingState: (sheetId) => this.resetEditingState(sheetId),
+      setSelectionFocus: (coord, sheetId) => selection.internal.setFocus(coord, sheetId),
+      setState: (partial) => this.set(partial),
+      tables,
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
+    });
     const structural = new StructuralSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent) => selection.internal.buildState(anchor, extent),
@@ -700,6 +720,7 @@ export class SpreadsheetSession {
       fill,
       getState: () => this.state,
       pivotTables,
+      removeDuplicates,
       structural,
       tables,
       toolbar,
@@ -722,6 +743,7 @@ export class SpreadsheetSession {
       pivotTables,
       printing,
       referenceHighlights,
+      removeDuplicates,
       selection,
       sheetObjects,
       sheets,

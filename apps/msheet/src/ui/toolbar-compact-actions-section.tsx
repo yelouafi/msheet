@@ -36,6 +36,8 @@ interface ToolbarCompactActionsSectionProps {
   onInsertChart: () => void;
   onInsertPivotTable: () => void;
   onOpenSettings: () => void;
+  onRemoveDuplicates: () => void;
+  removeDuplicatesEnabled: boolean;
   onTextToColumns: () => void;
   textToColumnsEnabled: boolean;
   onToggleConditionalFormatPanel: () => void;
@@ -50,6 +52,8 @@ export function ToolbarCompactActionsSection({
   onInsertChart,
   onInsertPivotTable,
   onOpenSettings,
+  onRemoveDuplicates,
+  removeDuplicatesEnabled,
   onTextToColumns,
   textToColumnsEnabled,
   onToggleConditionalFormatPanel,
@@ -150,6 +154,16 @@ export function ToolbarCompactActionsSection({
               onClick={() => run(() => filter.dispatchCommand(filter.primary.command))}
             >
               {filter.primary.active ? t("contextMenu.clearFilter") : t("contextMenu.createFilter")}
+            </button>
+            <button
+              type="button"
+              data-command-id="remove-duplicates"
+              role="menuitem"
+              className={menuItemClass}
+              disabled={!removeDuplicatesEnabled}
+              onClick={() => run(onRemoveDuplicates)}
+            >
+              {t("toolbar.removeDuplicates")}
             </button>
             <button
               type="button"

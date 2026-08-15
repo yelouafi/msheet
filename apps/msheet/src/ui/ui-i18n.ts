@@ -939,6 +939,15 @@ export type UiMessageKey =
   | "toolbar.removeDuplicates.unselectAll"
   | "toolbar.removeDuplicates.ok"
   | "toolbar.removeDuplicates.cancel"
+  | "removeDuplicates.description"
+  | "removeDuplicates.hasHeaders"
+  | "removeDuplicates.columnFallback"
+  | "removeDuplicates.error.editing"
+  | "removeDuplicates.error.invalidSelection"
+  | "removeDuplicates.error.sourceTooLarge"
+  | "removeDuplicates.error.noDataRows"
+  | "removeDuplicates.error.noColumns"
+  | "removeDuplicates.error.structuredRange"
   | "toolbar.tableStyleOptions"
   | "toolbar.tableHeaderRow"
   | "toolbar.tableTotalRow"
@@ -2428,6 +2437,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.removeDuplicates.unselectAll": "Unselect All",
     "toolbar.removeDuplicates.ok": "OK",
     "toolbar.removeDuplicates.cancel": "Cancel",
+    "removeDuplicates.description": "Remove duplicate rows from {{range}}. The first matching row is kept.",
+    "removeDuplicates.hasHeaders": "My data has headers",
+    "removeDuplicates.columnFallback": "Column {{column}}",
+    "removeDuplicates.error.editing": "Finish editing the active cell first.",
+    "removeDuplicates.error.invalidSelection": "Select one continuous rectangular range.",
+    "removeDuplicates.error.sourceTooLarge": "Select at most 100,000 cells.",
+    "removeDuplicates.error.noDataRows": "Include at least one data row or turn off the header option.",
+    "removeDuplicates.error.noColumns": "Select at least one comparison column.",
+    "removeDuplicates.error.structuredRange": "This range intersects a table, merged cells, a spilled formula, or PivotTable output and cannot be changed.",
     "toolbar.tableStyleOptions": "Style options",
     "toolbar.tableHeaderRow": "Header row",
     "toolbar.tableTotalRow": "Total row",
@@ -3914,6 +3932,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "toolbar.removeDuplicates.unselectAll": "Désélectionner tout",
     "toolbar.removeDuplicates.ok": "OK",
     "toolbar.removeDuplicates.cancel": "Annuler",
+    "removeDuplicates.description": "Supprimez les lignes en double de {{range}}. La première ligne correspondante est conservée.",
+    "removeDuplicates.hasHeaders": "Mes données comportent des en-têtes",
+    "removeDuplicates.columnFallback": "Colonne {{column}}",
+    "removeDuplicates.error.editing": "Terminez d’abord la modification de la cellule active.",
+    "removeDuplicates.error.invalidSelection": "Sélectionnez une seule plage rectangulaire continue.",
+    "removeDuplicates.error.sourceTooLarge": "Sélectionnez au maximum 100 000 cellules.",
+    "removeDuplicates.error.noDataRows": "Incluez au moins une ligne de données ou désactivez l’option d’en-tête.",
+    "removeDuplicates.error.noColumns": "Sélectionnez au moins une colonne de comparaison.",
+    "removeDuplicates.error.structuredRange": "Cette plage chevauche un tableau, des cellules fusionnées, une formule déversée ou le résultat d’un tableau croisé dynamique et ne peut pas être modifiée.",
     "toolbar.tableStyleOptions": "Options de style",
     "toolbar.tableHeaderRow": "Ligne d'en-tête",
     "toolbar.tableTotalRow": "Ligne des totaux",

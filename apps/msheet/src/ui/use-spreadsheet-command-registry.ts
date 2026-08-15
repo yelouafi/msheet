@@ -23,6 +23,7 @@ import type {
   SpreadsheetFillSelectionCommand,
   SpreadsheetCellShiftReadModel,
   SpreadsheetStructuralCommand,
+  SpreadsheetRemoveDuplicatesReadModel,
   SpreadsheetTextToColumnsReadModel,
   SpreadsheetToolbarCommand,
 } from "./spreadsheet-ui-session";
@@ -98,6 +99,7 @@ interface UseSpreadsheetCommandRegistryOptions {
   onOpenFillSeries: () => void;
   onOpenInsertCells: () => void;
   onOpenPasteSpecial: () => void;
+  onOpenRemoveDuplicates: () => void;
   onOpenTextToColumns: () => void;
   onOpenCommandFinder: () => void;
   onPrint: () => void;
@@ -187,6 +189,10 @@ function getTextToColumnsReadModel(): SpreadsheetTextToColumnsReadModel {
   return getSpreadsheetSessionRuntimeBinding().session.textToColumns.getReadModel();
 }
 
+function getRemoveDuplicatesReadModel(): SpreadsheetRemoveDuplicatesReadModel {
+  return getSpreadsheetSessionRuntimeBinding().session.removeDuplicates.getReadModel();
+}
+
 export function restoreWorksheetViewFocus(returnFocusToGrid: () => void): void {
   const { interaction, session } = getSpreadsheetSessionRuntimeBinding();
   const state = session.getState();
@@ -241,6 +247,7 @@ export function useSpreadsheetCommandRegistry({
   onOpenFillSeries,
   onOpenInsertCells,
   onOpenPasteSpecial,
+  onOpenRemoveDuplicates,
   onOpenTextToColumns,
   onOpenCommandFinder,
   onPrint,
@@ -303,6 +310,10 @@ export function useSpreadsheetCommandRegistry({
   const textToColumns = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getTextToColumnsReadModel,
+  );
+  const removeDuplicates = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getRemoveDuplicatesReadModel,
   );
   const historyClipboard = toolbar.historyClipboard;
   const formatting = toolbar.formatting;
@@ -1184,6 +1195,16 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "data",
         categoryLabel: categoryLabels.data,
+        enabled: removeDuplicates.enabled,
+        id: "remove-duplicates",
+        keywords: "deduplicate unique repeated rows cleanup",
+        label: t("toolbar.removeDuplicates"),
+        menuGroup: 1,
+        run: onOpenRemoveDuplicates,
+      },
+      {
+        category: "data",
+        categoryLabel: categoryLabels.data,
         enabled: textToColumns.enabled,
         id: "text-to-columns",
         keywords: "split delimiter quote columns cleanup destination",
@@ -1247,6 +1268,7 @@ export function useSpreadsheetCommandRegistry({
     onOpenFillSeries,
     onOpenInsertCells,
     onOpenPasteSpecial,
+    onOpenRemoveDuplicates,
     onOpenTextToColumns,
     onOpenCommandFinder,
     onPrint,
@@ -1259,6 +1281,7 @@ export function useSpreadsheetCommandRegistry({
     pasteSpecialDialogEnabled,
     printArea,
     repeatTitles,
+    removeDuplicates,
     returnFocusToGrid,
     showFormulaBar,
     showFormulas,

@@ -40,6 +40,7 @@ import { FillSeriesDialog } from "./FillSeriesDialog";
 import { CellShiftDialog } from "./CellShiftDialog";
 import { PasteSpecialDialog } from "./PasteSpecialDialog";
 import { TextToColumnsDialog } from "./TextToColumnsDialog";
+import { RemoveDuplicatesDialog } from "./RemoveDuplicatesDialog";
 
 type FindDialogMode = "find" | "replace";
 
@@ -63,6 +64,7 @@ export function Spreadsheet() {
   const [fillSeriesDialogOpen, setFillSeriesDialogOpen] = useState(false);
   const [insertCellsDialogOpen, setInsertCellsDialogOpen] = useState(false);
   const [pasteSpecialDialogOpen, setPasteSpecialDialogOpen] = useState(false);
+  const [removeDuplicatesDialogOpen, setRemoveDuplicatesDialogOpen] = useState(false);
   const [textToColumnsDialogOpen, setTextToColumnsDialogOpen] = useState(false);
   const [findDialogMode, setFindDialogMode] = useState<FindDialogMode>("find");
   const [goToDialogOpen, setGoToDialogOpen] = useState(false);
@@ -105,6 +107,7 @@ export function Spreadsheet() {
   const openFillSeries = useCallback(() => setFillSeriesDialogOpen(true), []);
   const openInsertCells = useCallback(() => setInsertCellsDialogOpen(true), []);
   const openPasteSpecial = useCallback(() => setPasteSpecialDialogOpen(true), []);
+  const openRemoveDuplicates = useCallback(() => setRemoveDuplicatesDialogOpen(true), []);
   const openTextToColumns = useCallback(() => setTextToColumnsDialogOpen(true), []);
   const openReplace = useCallback(() => {
     setFindDialogMode("replace");
@@ -138,6 +141,7 @@ export function Spreadsheet() {
     onOpenFillSeries: openFillSeries,
     onOpenInsertCells: openInsertCells,
     onOpenPasteSpecial: openPasteSpecial,
+    onOpenRemoveDuplicates: openRemoveDuplicates,
     onOpenTextToColumns: openTextToColumns,
     onOpenCommandFinder: openCommandFinder,
     onPrint: openPrintPreview,
@@ -171,6 +175,7 @@ export function Spreadsheet() {
         && !fillSeriesDialogOpen
         && !insertCellsDialogOpen
         && !pasteSpecialDialogOpen
+        && !removeDuplicatesDialogOpen
         && !textToColumnsDialogOpen
       ) {
         event.preventDefault();
@@ -186,6 +191,7 @@ export function Spreadsheet() {
         || fillSeriesDialogOpen
         || insertCellsDialogOpen
         || pasteSpecialDialogOpen
+        || removeDuplicatesDialogOpen
         || textToColumnsDialogOpen
         || goToDialogOpen
         || printPreviewOpen
@@ -215,6 +221,7 @@ export function Spreadsheet() {
     fillSeriesDialogOpen,
     insertCellsDialogOpen,
     pasteSpecialDialogOpen,
+    removeDuplicatesDialogOpen,
     textToColumnsDialogOpen,
     goToDialogOpen,
     printPreviewOpen,
@@ -257,6 +264,7 @@ export function Spreadsheet() {
           splitPaneSheetId={splitPane.sheetId}
           onSplitPaneRatioChange={changeSplitPaneRatio}
           onOpenPasteSpecial={openPasteSpecial}
+          onOpenRemoveDuplicates={openRemoveDuplicates}
           zoom={zoom / 100}
           viewportRevision={showFormulaBar ? 1 : 0}
         />
@@ -310,6 +318,9 @@ export function Spreadsheet() {
       ) : null}
       {pasteSpecialDialogOpen ? (
         <PasteSpecialDialog onClose={() => setPasteSpecialDialogOpen(false)} />
+      ) : null}
+      {removeDuplicatesDialogOpen ? (
+        <RemoveDuplicatesDialog onClose={() => setRemoveDuplicatesDialogOpen(false)} />
       ) : null}
       {textToColumnsDialogOpen ? (
         <TextToColumnsDialog onClose={() => setTextToColumnsDialogOpen(false)} />

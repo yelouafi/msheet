@@ -70,6 +70,8 @@ export type {
   PersistedState,
   Listener,
   NamedRangeInput,
+  SpreadsheetRangeRemoveDuplicatesOptions,
+  SpreadsheetRangeRemoveDuplicatesResult,
   SpreadsheetTableInput,
   SpreadsheetTableRemoveDuplicatesResult,
   SpreadsheetTableSortKey,

@@ -13,6 +13,7 @@ import {
   GridContextMenuColumnStructuralSection,
   GridContextMenuColumnOutlineSection,
   GridContextMenuColumnVisibilitySection,
+  GridContextMenuDataCleanupSection,
   GridContextMenuFilterSection,
   GridContextMenuFillSection,
   GridContextMenuPivotSection,
@@ -44,6 +45,7 @@ interface GridContextMenuProps extends GridContextMenuCommandRegistry {
   sections: readonly GridContextMenuSection[];
   onClose: () => void;
   onOpenPasteSpecial: () => void;
+  onOpenRemoveDuplicates: () => void;
 }
 
 export function GridContextMenu({
@@ -53,6 +55,7 @@ export function GridContextMenu({
   sections,
   onClose,
   onOpenPasteSpecial,
+  onOpenRemoveDuplicates,
   dispatchCommand,
 }: GridContextMenuProps) {
   const { t } = useUiStrings();
@@ -88,6 +91,14 @@ export function GridContextMenu({
             section={section}
             onClose={onClose}
             dispatchCommand={dispatchCommand}
+          />
+        );
+      case "dataCleanup":
+        return (
+          <GridContextMenuDataCleanupSection
+            section={section}
+            onClose={onClose}
+            onOpenRemoveDuplicates={onOpenRemoveDuplicates}
           />
         );
       case "cellStructural":

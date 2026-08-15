@@ -12,6 +12,7 @@ import { GridSplitPaneOverlay } from "./GridSplitPaneOverlay";
 interface GridProps {
   formatPainterActive?: boolean;
   onOpenPasteSpecial?: () => void;
+  onOpenRemoveDuplicates?: () => void;
   pageViewMode?: GridPageViewMode;
   splitPane?: GridSplitPanePreference;
   splitPaneSheetId?: string;
@@ -25,6 +26,7 @@ interface GridProps {
 export const Grid = memo(function Grid({
   formatPainterActive = false,
   onOpenPasteSpecial = () => {},
+  onOpenRemoveDuplicates = () => {},
   pageViewMode = "normal",
   splitPane,
   splitPaneSheetId,
@@ -60,6 +62,7 @@ export const Grid = memo(function Grid({
       <GridInteractionLayer
         {...interactionLayerProps}
         onOpenPasteSpecial={onOpenPasteSpecial}
+        onOpenRemoveDuplicates={onOpenRemoveDuplicates}
       />
       <GridSplitPaneOverlay
         model={viewportCanvasProps.model.frameModel.renderTransaction.splitPane}

@@ -8,6 +8,7 @@ import {
   ClearAllIcon,
   ClearContentIcon,
   ClearFormattingIcon,
+  DeleteIcon,
   ColumnDeleteIcon,
   ColumnInsertLeftIcon,
   ColumnInsertRightIcon,
@@ -37,6 +38,7 @@ import type {
   GridContextMenuCommandDispatcher,
   GridContextMenuSection,
   GridContextMenuPivotSelectionItem,
+  GridContextMenuRemoveDuplicatesItem,
   GridContextMenuTableStructuralItem,
 } from "./grid-context-menu-types";
 import { getSpreadsheetSemanticCommandId } from "./spreadsheet-command-ids";
@@ -70,6 +72,14 @@ function getPivotSelectionItem(
 ): GridContextMenuPivotSelectionItem | null {
   return section.items.find((item): item is GridContextMenuPivotSelectionItem =>
     item.kind === "pivotSelection"
+  ) ?? null;
+}
+
+function getRemoveDuplicatesItem(
+  section: GridContextMenuSection,
+): GridContextMenuRemoveDuplicatesItem | null {
+  return section.items.find((item): item is GridContextMenuRemoveDuplicatesItem =>
+    item.kind === "removeDuplicates"
   ) ?? null;
 }
 
@@ -154,6 +164,36 @@ export function GridContextMenuClearSection({
         </GridContextMenuCommandButton>
       ) : null}
     </>
+  );
+}
+
+export function GridContextMenuDataCleanupSection({
+  onClose,
+  onOpenRemoveDuplicates,
+  section,
+}: {
+  onClose: () => void;
+  onOpenRemoveDuplicates: () => void;
+  section: GridContextMenuSection;
+}) {
+  const { t } = useUiStrings();
+  const item = getRemoveDuplicatesItem(section);
+  if (!item) return null;
+
+  return (
+    <GridContextMenuButton
+      commandId="remove-duplicates"
+      disabled={!item.enabled}
+      icon={<DeleteIcon />}
+      testId="grid-context-menu-remove-duplicates"
+      onClick={() => {
+        if (!item.enabled) return;
+        onClose();
+        onOpenRemoveDuplicates();
+      }}
+    >
+      {t("toolbar.removeDuplicates")}
+    </GridContextMenuButton>
   );
 }
 
