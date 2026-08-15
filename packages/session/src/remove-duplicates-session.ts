@@ -123,6 +123,7 @@ export interface SpreadsheetRemoveDuplicatesSessionApi {
 }
 
 interface ResolvedRangeSource {
+  exceededCellLimit?: boolean;
   kind: "range";
   range: SelectionRange;
   sheetId: string;
@@ -278,6 +279,17 @@ export class RemoveDuplicatesSessionFacet implements SpreadsheetRemoveDuplicates
     if (indexes.length === 0) return this.failure("noColumns");
 
     if (command.source.kind === "table") {
+      const table = this.context.engine.getTable(command.source.tableId);
+      if (!table) return this.failure("structuredRange");
+      const currentBounds = getSpreadsheetTableVisibleBounds(table)
+        ?? getSpreadsheetTableBounds(table);
+      if (sourceCellCount({
+        kind: "table",
+        range: boundsToRange(currentBounds),
+        table,
+      }) > MAX_SOURCE_CELLS) {
+        return this.failure("sourceTooLarge");
+      }
       const result = this.context.tables.removeDuplicates(command.source.tableId, indexes);
       if (!result) return this.failure("structuredRange");
       const range = getSpreadsheetTableVisibleBounds(result.table)
@@ -353,14 +365,21 @@ export class RemoveDuplicatesSessionFacet implements SpreadsheetRemoveDuplicates
     if (state.selection.ranges.length !== 1) return null;
 
     let bounds = normalizeBounds(getSelectionBounds(state.selection));
+    let exceededCellLimit = false;
     if (
       bounds.topLeft.row === bounds.bottomRight.row
       && bounds.topLeft.col === bounds.bottomRight.col
     ) {
-      bounds = this.context.engine.getCurrentRegion(state.activeSheetId, state.selection.activeCell)
-        ?? bounds;
+      const currentRegion = this.context.engine.getCurrentRegionWithinCellLimit(
+        state.activeSheetId,
+        state.selection.activeCell,
+        MAX_SOURCE_CELLS,
+      );
+      bounds = currentRegion.bounds ?? bounds;
+      exceededCellLimit = currentRegion.exceededCellLimit;
     }
     return {
+      exceededCellLimit,
       kind: "range",
       range: boundsToRange(bounds),
       sheetId: state.activeSheetId,
@@ -372,6 +391,7 @@ export class RemoveDuplicatesSessionFacet implements SpreadsheetRemoveDuplicates
   ): SpreadsheetRemoveDuplicatesErrorCode | null {
     if (this.context.getState().editingCell) return "editing";
     if (!source) return "invalidSelection";
+    if (source.kind === "range" && source.exceededCellLimit) return "sourceTooLarge";
     if (sourceCellCount(source) > MAX_SOURCE_CELLS) return "sourceTooLarge";
     if (source.kind === "range") {
       const columnCount = normalizeBounds(source.range).bottomRight.col

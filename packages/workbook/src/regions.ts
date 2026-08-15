@@ -19,6 +19,11 @@ export interface WorkbookGridConfig {
   cols: number;
 }
 
+export interface WorksheetCurrentRegionWithinCellLimitResult {
+  bounds: RectBounds | null;
+  exceededCellLimit: boolean;
+}
+
 export type SpreadsheetSpecialCellKind =
   | "blanks"
   | "constants"
@@ -331,12 +336,41 @@ export function getWorksheetCurrentRegion(
   activeCell: CellCoord,
   config: WorkbookGridConfig,
 ): RectBounds | null {
-  if (!sheet || !isCoordInGrid(activeCell, config)) return null;
+  return getWorksheetCurrentRegionWithinCellLimit(
+    sheet,
+    activeCell,
+    config,
+    Number.POSITIVE_INFINITY,
+  ).bounds;
+}
+
+export function getWorksheetCurrentRegionWithinCellLimit(
+  sheet: Worksheet | undefined,
+  activeCell: CellCoord,
+  config: WorkbookGridConfig,
+  maxCells: number,
+): WorksheetCurrentRegionWithinCellLimitResult {
+  if (!sheet || !isCoordInGrid(activeCell, config)) {
+    return { bounds: null, exceededCellLimit: false };
+  }
+
+  const cellLimit = Number.isFinite(maxCells)
+    ? Math.max(0, Math.floor(maxCells))
+    : Number.POSITIVE_INFINITY;
 
   const bounds: RectBounds = {
     topLeft: { ...activeCell },
     bottomRight: { ...activeCell },
   };
+
+  const exceedsCellLimit = (): boolean => (
+    (bounds.bottomRight.row - bounds.topLeft.row + 1)
+    * (bounds.bottomRight.col - bounds.topLeft.col + 1)
+    > cellLimit
+  );
+  if (exceedsCellLimit()) {
+    return { bounds, exceededCellLimit: true };
+  }
 
   let changed = true;
   while (changed) {
@@ -348,6 +382,9 @@ export function getWorksheetCurrentRegion(
     ) {
       bounds.topLeft.row -= 1;
       changed = true;
+      if (exceedsCellLimit()) {
+        return { bounds, exceededCellLimit: true };
+      }
     }
 
     while (
@@ -356,6 +393,9 @@ export function getWorksheetCurrentRegion(
     ) {
       bounds.bottomRight.row += 1;
       changed = true;
+      if (exceedsCellLimit()) {
+        return { bounds, exceededCellLimit: true };
+      }
     }
 
     while (
@@ -364,6 +404,9 @@ export function getWorksheetCurrentRegion(
     ) {
       bounds.topLeft.col -= 1;
       changed = true;
+      if (exceedsCellLimit()) {
+        return { bounds, exceededCellLimit: true };
+      }
     }
 
     while (
@@ -372,15 +415,21 @@ export function getWorksheetCurrentRegion(
     ) {
       bounds.bottomRight.col += 1;
       changed = true;
+      if (exceedsCellLimit()) {
+        return { bounds, exceededCellLimit: true };
+      }
     }
   }
 
-  return boundsHaveContent(sheet, bounds)
-    ? bounds
-    : {
-        topLeft: { ...activeCell },
-        bottomRight: { ...activeCell },
-      };
+  return {
+    bounds: boundsHaveContent(sheet, bounds)
+      ? bounds
+      : {
+          topLeft: { ...activeCell },
+          bottomRight: { ...activeCell },
+        },
+    exceededCellLimit: false,
+  };
 }
 
 export function findWorksheetCellsByKind(

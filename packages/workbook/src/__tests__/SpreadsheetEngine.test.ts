@@ -1454,6 +1454,33 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getLastUsedCell(sheetId)).toBeNull();
   });
 
+  it("stops current-region discovery once its growing bounds exceed a cell limit", () => {
+    const engine = createWorkbook({ rows: 15, cols: 15 });
+    const sheetId = firstSheetId(engine);
+    for (let row = 0; row < 15; row += 1) {
+      engine.setCellInput(sheetId, row, 7, "x");
+    }
+    for (let col = 0; col < 15; col += 1) {
+      engine.setCellInput(sheetId, 7, col, "x");
+    }
+
+    expect(engine.getCurrentRegion(sheetId, { row: 7, col: 7 })).toEqual({
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 14, col: 14 },
+    });
+    const bounded = engine.getCurrentRegionWithinCellLimit(
+      sheetId,
+      { row: 7, col: 7 },
+      20,
+    );
+    expect(bounded.exceededCellLimit).toBe(true);
+    expect(bounded.bounds).not.toEqual(engine.getCurrentRegion(sheetId, { row: 7, col: 7 }));
+    expect(
+      (bounded.bounds!.bottomRight.row - bounded.bounds!.topLeft.row + 1)
+      * (bounded.bounds!.bottomRight.col - bounded.bounds!.topLeft.col + 1),
+    ).toBeGreaterThan(20);
+  });
+
   it("finds Go To Special cell predicates in a bounded range", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

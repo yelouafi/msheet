@@ -454,6 +454,51 @@ describe("durable PivotTable lifecycle", () => {
     expect(grandTotal(engine.getPivotTableResultState(first.pivotTable.id))).toBe(42);
   });
 
+  it("automatically refreshes formula-backed sources after range duplicate removal", async () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 1, 0, "10");
+    engine.setCellInput(sheetId, 2, 0, "20");
+    engine.setCellInput(sheetId, 0, 3, "Region");
+    engine.setCellInput(sheetId, 0, 4, "Sales");
+    engine.setCellInput(sheetId, 1, 3, "North");
+    engine.setCellInput(sheetId, 1, 4, "=A2");
+    engine.setCellInput(sheetId, 2, 3, "South");
+    engine.setCellInput(sheetId, 2, 4, "=A3");
+    expect(engine.addPivotSource(createPivotRangeSource({
+      id: sourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 3 },
+        end: { row: 2, col: 4 },
+      },
+    }))?.id).toBe(sourceId);
+    const created = engine.createPivotTable({
+      name: "Formula Sales",
+      sourceId,
+      ...destination(sheetId),
+      definition: salesDefinition(),
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+    expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id))).toBe(30);
+    expect(engine.setPivotSourceRefreshPolicy(sourceId, "onSourceChange"))
+      .toMatchObject({ refreshPolicy: "onSourceChange", revision: 1 });
+
+    expect(engine.removeDuplicatesFromRange(sheetId, {
+      start: { row: 0, col: 0 },
+      end: { row: 2, col: 0 },
+    }, [0], { hasHeaders: false })).toMatchObject({
+      removedRowCount: 1,
+      uniqueRowCount: 2,
+    });
+
+    await vi.waitFor(() => {
+      expect(engine.getPivotSource(sourceId)?.revision).toBe(2);
+    });
+    expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id))).toBe(20);
+  });
+
   it("resolves one runtime cache per shared source revision", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

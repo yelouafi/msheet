@@ -282,10 +282,12 @@ import {
   findWorksheetCellsByKind,
   findWorksheetVisibleCells,
   getWorksheetCurrentRegion,
+  getWorksheetCurrentRegionWithinCellLimit,
   getWorksheetLastUsedCell,
   getWorksheetUsedRange,
   type SpreadsheetSpecialCellOptions,
   type SpreadsheetSpecialCellKind,
+  type WorksheetCurrentRegionWithinCellLimitResult,
 } from "./regions";
 import {
   createWorkbookFillPlan,
@@ -6091,10 +6093,7 @@ export class SpreadsheetEngine {
         );
         this.rebuildFormulaPlan(document);
       }, {
-        dirtyPivotSourceRanges: [{
-          sheetId,
-          range: boundsToCellRange(bounds),
-        }],
+        invalidateAllPivotSources: true,
       });
     }
 
@@ -7590,6 +7589,19 @@ export class SpreadsheetEngine {
       this.state.sheets[sheetId],
       coord,
       this.state.config,
+    );
+  }
+
+  getCurrentRegionWithinCellLimit(
+    sheetId: string,
+    coord: CellCoord,
+    maxCells: number,
+  ): WorksheetCurrentRegionWithinCellLimitResult {
+    return getWorksheetCurrentRegionWithinCellLimit(
+      this.state.sheets[sheetId],
+      coord,
+      this.state.config,
+      maxCells,
     );
   }
 

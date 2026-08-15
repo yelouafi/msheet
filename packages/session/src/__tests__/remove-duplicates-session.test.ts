@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SpreadsheetEngine } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { unwrapCellValue } from "./helpers/cell-values";
@@ -142,13 +142,53 @@ describe("SpreadsheetSession Remove Duplicates", () => {
     expect(engine.getTable(table!.id)?.range.end.row).toBe(1);
   });
 
+  it("rechecks the current table size before executing a stale command", () => {
+    const { engine, session, sheetId } = setup(501, 200);
+    engine.setCellInput(sheetId, 0, 0, "duplicate");
+    engine.setCellInput(sheetId, 1, 0, "duplicate");
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 500, col: 199 },
+    }, { hasHeaders: false });
+    expect(table).not.toBeNull();
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    expect(session.removeDuplicates.getReadModel()).toMatchObject({
+      enabled: false,
+      errorCode: "sourceTooLarge",
+    });
+
+    const historyLengthBefore = session.getState().undoStack.length;
+    expect(session.removeDuplicates.execute({
+      kind: "removeDuplicates",
+      columnIndexes: [0],
+      hasHeaders: false,
+      source: { kind: "table", tableId: table!.id },
+    })).toEqual({
+      code: "sourceTooLarge",
+      ok: false,
+      removedRowCount: 0,
+      uniqueRowCount: 0,
+    });
+    expect(session.getState().undoStack).toHaveLength(historyLengthBefore);
+    expect(engine.getTable(table!.id)?.range.end).toEqual({ row: 500, col: 199 });
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("duplicate");
+  });
+
   it("expands a single active cell to its current region and rejects unsafe sources", () => {
     const { engine, session, sheetId } = setup();
     engine.setCellInput(sheetId, 0, 0, "Name");
     engine.setCellInput(sheetId, 1, 0, "Tea");
     engine.setCellInput(sheetId, 2, 0, "Tea");
     session.selection.setActiveCell({ row: 1, col: 0 });
+    const boundedCurrentRegion = vi.spyOn(engine, "getCurrentRegionWithinCellLimit");
+    const unboundedCurrentRegion = vi.spyOn(engine, "getCurrentRegion");
     expect(session.removeDuplicates.getReadModel().sourceRangeLabel).toBe("A1:A3");
+    expect(boundedCurrentRegion).toHaveBeenCalledWith(
+      sheetId,
+      { row: 1, col: 0 },
+      100_000,
+    );
+    expect(unboundedCurrentRegion).not.toHaveBeenCalled();
 
     expect(engine.mergeRange(sheetId, {
       topLeft: { row: 1, col: 0 },

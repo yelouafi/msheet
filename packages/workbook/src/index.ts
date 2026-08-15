@@ -136,6 +136,7 @@ export type {
   SpreadsheetSpecialCellOptions,
   SpreadsheetSpecialCellValueType,
   WorkbookGridConfig,
+  WorksheetCurrentRegionWithinCellLimitResult,
 } from "./regions";
 export type { SpreadsheetDocumentState } from "./document-state";
 export type {
