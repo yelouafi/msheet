@@ -555,14 +555,17 @@ export class TextToColumnsSessionFacet implements SpreadsheetTextToColumnsSessio
   }
 
   private createPlan(command: SpreadsheetTextToColumnsCommand): TextToColumnsPlan {
-    const emptyRange = cloneRange(command.source.range);
+    const fallbackDestinationRange: SelectionRange = {
+      start: { ...command.destination.anchor },
+      end: { ...command.destination.anchor },
+    };
     const fail = (
       errorCode: SpreadsheetTextToColumnsErrorCode,
       parsed: ParsedSource = { columnCount: 0, rows: [] },
       errorRowLabel: string | null = null,
     ): TextToColumnsPlan => ({
       command,
-      destinationRange: emptyRange,
+      destinationRange: fallbackDestinationRange,
       errorCode,
       errorRowLabel,
       overwriteCount: 0,
@@ -689,7 +692,15 @@ export class TextToColumnsSessionFacet implements SpreadsheetTextToColumnsSessio
         const col = command.destination.anchor.col + colOffset;
         const input = fields[colOffset] ?? "";
         const existing = this.context.engine.getCellData(command.destination.sheetId, row, col);
-        if ((existing?.input ?? "") === input) continue;
+        const hasEquivalentInput = (existing?.input ?? "") === input;
+        const isGenerated = hasEquivalentInput && existing
+          ? Boolean(this.context.engine.getPivotGeneratedCell(
+              command.destination.sheetId,
+              row,
+              col,
+            ))
+          : false;
+        if (isEquivalentOrdinaryCell(existing, input, isGenerated)) continue;
         const base = { sheetId: command.destination.sheetId, row, col };
         if (input === "") {
           writes.push({ ...base, kind: "clear-input" });
@@ -705,6 +716,18 @@ export class TextToColumnsSessionFacet implements SpreadsheetTextToColumnsSessio
     }
     return writes;
   }
+}
+
+function isEquivalentOrdinaryCell(
+  cell: CellData | undefined,
+  input: string,
+  isGenerated: boolean,
+): boolean {
+  if (!cell) return input === "";
+  if (isGenerated || cell.spill !== undefined || cell.input !== input) {
+    return false;
+  }
+  return input !== "" || cell.value === null;
 }
 
 function isCellCoord(value: unknown): value is CellCoord {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SpreadsheetEngine } from "@msheet/workbook";
 import {
   parseTextToColumnsRow,
@@ -201,6 +201,93 @@ describe("SpreadsheetSession Text to Columns", () => {
     expect(session.textToColumns.getDialogReadModel({
       destination: { anchor: "B3", sheetId },
     }).errorCode).toBe("mergedCells");
+  });
+
+  it("anchors a parse failure range to the requested destination sheet", () => {
+    const { engine, session, sheetId } = setup();
+    const destinationSheetId = engine.addSheet();
+    engine.renameSheet(destinationSheetId, "Output");
+    engine.setCellInput(sheetId, 0, 0, '"a,b');
+    session.selection.setActiveCell({ row: 0, col: 0 });
+
+    expect(session.textToColumns.getDialogReadModel({
+      destination: { anchor: "B3", sheetId: destinationSheetId },
+    })).toMatchObject({
+      canApply: false,
+      destinationRange: {
+        start: { row: 2, col: 1 },
+        end: { row: 2, col: 1 },
+      },
+      destinationRangeLabel: "Output!B3",
+      errorCode: "unterminatedQuote",
+      errorRowLabel: "A1",
+    });
+  });
+
+  it("routes blank writes through PivotTable protection instead of treating them as no-ops", () => {
+    const { engine, session, sheetId } = setup();
+    const sourceRows = [
+      ["Region", "Units", "Sales"],
+      ["East", "2", "20"],
+      ["West", "3", "30"],
+    ];
+    sourceRows.forEach((row, rowIndex) => {
+      row.forEach((input, colIndex) => {
+        engine.setCellInput(sheetId, rowIndex, colIndex, input);
+      });
+    });
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+    const created = session.pivotTables.dispatchCreateCommand({
+      kind: "createPivotTableFromSelection",
+      destination: { kind: "newSheet" },
+      initialFieldPlacement: "automatic",
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+
+    engine.setCellInput(sheetId, 4, 0, ",");
+    session.sheets.setActiveSheet(sheetId);
+    session.selection.setActiveCell({ row: 4, col: 0 });
+    const model = session.textToColumns.getDialogReadModel({
+      allowOverwrite: true,
+      destination: { anchor: "A1", sheetId: created.pivotTable.sheetId },
+    });
+    expect(model).toMatchObject({
+      canApply: true,
+      overwriteCount: 2,
+      preview: { rows: [["", ""]] },
+    });
+
+    expect(session.textToColumns.execute(model.command!)).toMatchObject({
+      changedCellCount: 0,
+      code: "writeRejected",
+      ok: false,
+      writeResult: { ok: false, error: { code: "protectedPivotTableRegion" } },
+    });
+  });
+
+  it("emits a blank write for a spill child instead of treating its empty input as equivalent", () => {
+    const { engine, session, sheetId } = setup();
+    engine.setCellInput(sheetId, 0, 0, ",");
+    engine.setCellInput(sheetId, 0, 2, "=SEQUENCE(1,2,10,5)");
+    expect(engine.getCellData(sheetId, 0, 3)).toMatchObject({
+      input: "",
+      spill: { kind: "child", anchor: { row: 0, col: 2 } },
+    });
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    const writeCells = vi.spyOn(engine, "writeCells");
+    const model = session.textToColumns.getDialogReadModel({
+      allowOverwrite: true,
+      destination: { anchor: "D1", sheetId },
+    });
+
+    expect(session.textToColumns.execute(model.command!)).toMatchObject({
+      changedCellCount: 1,
+      ok: true,
+      overwriteCount: 1,
+    });
+    expect(writeCells).toHaveBeenCalledWith([
+      { kind: "clear-input", sheetId, row: 0, col: 3 },
+    ], { formulaPlan: "rebuild" });
   });
 
   it("keeps the destination atomic when data validation rejects a split field", () => {
