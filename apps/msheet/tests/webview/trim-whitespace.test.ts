@@ -94,3 +94,93 @@ test("trims selected literal text from the shared toolbar command in a real brow
     );
   }
 }, 20_000);
+
+test("trims selected text from the compact toolbar and restores grid focus", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1_000,
+    height: 800,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await view.evaluate(`(async () => {
+      const { setCellInput, setSelection } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      setCellInput(0, 0, '  Compact   toolbar  ');
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    })()`);
+
+    await waitForExpression(
+      view,
+      `(() => {
+        const moreTools = document.querySelector(
+          '[data-testid="toolbar-main"] button[title="More tools"]',
+        );
+        const directCommand = document.querySelector(
+          '[data-testid="toolbar-main"] > * > [data-command-id="trim-whitespace"]',
+        );
+        return String(moreTools instanceof HTMLButtonElement && directCommand === null);
+      })()`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const moreTools = document.querySelector(
+        '[data-testid="toolbar-main"] button[title="More tools"]',
+      );
+      if (!(moreTools instanceof HTMLButtonElement)) {
+        throw new Error('Missing compact More tools button');
+      }
+      moreTools.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `(() => {
+        const command = document.querySelector(
+          '[data-testid="toolbar-more-tools-menu"] [data-command-id="trim-whitespace"]',
+        );
+        return command instanceof HTMLButtonElement ? String(!command.disabled) : '';
+      })()`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const command = document.querySelector(
+        '[data-testid="toolbar-more-tools-menu"] [data-command-id="trim-whitespace"]',
+      );
+      if (!(command instanceof HTMLButtonElement)) {
+        throw new Error('Missing compact Trim whitespace command');
+      }
+      command.click();
+    })()`);
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const { getCellData } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+        const { getSpreadsheetStoreDebugSnapshot } = await import('/tests/spreadsheet-store-debug.ts');
+        const state = getSpreadsheetStoreDebugSnapshot();
+        return JSON.stringify({
+          text: getCellData(state.activeSheetId, 0, 0)?.input ?? null,
+          menuOpen: !!document.querySelector('[data-testid="toolbar-more-tools-menu"]'),
+          focused: document.activeElement?.getAttribute('data-testid') ?? null,
+        });
+      })()`,
+      JSON.stringify({
+        text: "Compact toolbar",
+        menuOpen: false,
+        focused: "grid-root",
+      }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(
+      view,
+      "webview-trim-whitespace-compact-failure",
+    );
+    throw new Error(
+      `Bun WebView compact Trim Whitespace test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 20_000);

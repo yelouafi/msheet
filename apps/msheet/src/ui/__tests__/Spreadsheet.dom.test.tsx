@@ -1305,6 +1305,7 @@ describe("Spreadsheet DOM interactions", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("uses the renderer viewport instead of DOM scroll/header shell elements", () => {
@@ -9352,6 +9353,80 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => redo());
     expect(getCellData(getSpreadsheetStoreDebugSnapshot().activeSheetId, 0, 0)?.input)
       .toBe("Tea house");
+  });
+
+  it("executes Trim Whitespace from Data and restores grid focus", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => {
+      setCellInput(0, 0, "  Data   menu  ");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
+    await user.click(within(menubar).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(menubar).getByRole("menuitem", { name: "Trim whitespace" }));
+
+    await waitFor(() => {
+      const state = getSpreadsheetStoreDebugSnapshot();
+      expect(getCellData(state.activeSheetId, 0, 0)?.input).toBe("Data menu");
+      expect(within(document.body).getByTestId("grid-root")).toBe(document.activeElement);
+    });
+  });
+
+  it("executes Trim Whitespace from the command finder and restores grid focus", async () => {
+    const user = userEvent.setup();
+    render(<Spreadsheet />);
+    act(() => {
+      setCellInput(0, 0, "  Command   finder  ");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "trim whitespace");
+    await user.click(within(finder).getByRole("option", { name: /Trim whitespace/ }));
+
+    await waitFor(() => {
+      const state = getSpreadsheetStoreDebugSnapshot();
+      expect(getCellData(state.activeSheetId, 0, 0)?.input).toBe("Command finder");
+      expect(within(document.body).queryByRole("dialog", { name: "Command finder" }))
+        .toBeNull();
+      expect(within(document.body).getByTestId("grid-root")).toBe(document.activeElement);
+    });
+  });
+
+  it("executes Trim Whitespace from the compact toolbar and restores grid focus", async () => {
+    vi.stubGlobal("matchMedia", vi.fn((query: string): MediaQueryList => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(() => true),
+    })));
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => {
+      setCellInput(0, 0, "  Compact   toolbar  ");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    const moreTools = await within(container).findByRole("button", { name: "More tools" });
+    await user.click(moreTools);
+    const menu = within(document.body).getByRole("menu", { name: "More tools" });
+    const command = within(menu).getByRole("menuitem", { name: "Trim whitespace" });
+    expect(command.getAttribute("data-command-id")).toBe("trim-whitespace");
+    await user.click(command);
+
+    await waitFor(() => {
+      const state = getSpreadsheetStoreDebugSnapshot();
+      expect(getCellData(state.activeSheetId, 0, 0)?.input).toBe("Compact toolbar");
+      expect(within(document.body).queryByRole("menu", { name: "More tools" })).toBeNull();
+      expect(within(document.body).getByTestId("grid-root")).toBe(document.activeElement);
+    });
   });
 
   it("localizes the Trim Whitespace command label without changing spreadsheet locale", async () => {

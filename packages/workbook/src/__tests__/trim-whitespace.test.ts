@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { SpreadsheetEngine, type PersistedState } from "@msheet/workbook";
+import {
+  createPivotRangeSource,
+  SpreadsheetEngine,
+  type PersistedState,
+} from "@msheet/workbook";
 
 function setup(rows = 20, cols = 10) {
   const engine = new SpreadsheetEngine({ persistence: null, rows, cols });
@@ -156,6 +160,129 @@ describe("SpreadsheetEngine Trim Whitespace", () => {
       start: { row: -1, col: 0 },
       end: { row: 0, col: 0 },
     }])).toBe(false);
+  });
+
+  it("accepts and scans exactly 100,000 selected cells", () => {
+    const { engine, sheetId } = setup(1_000, 100);
+    engine.setCellInput(sheetId, 999, 99, "  boundary   value  ");
+    const range = {
+      start: { row: 0, col: 0 },
+      end: { row: 999, col: 99 },
+    };
+
+    expect(engine.canTrimWhitespaceInRanges(sheetId, [range])).toBe(true);
+    expect(engine.trimWhitespaceInRanges(sheetId, [range])).toMatchObject({
+      changedCellCount: 1,
+      ok: true,
+      scannedCellCount: 100_000,
+    });
+    expect(engine.getCellData(sheetId, 999, 99)?.input).toBe("boundary value");
+  });
+
+  it("rejects a generated PivotTable region before mutating any selected cell", () => {
+    const { engine, sheetId } = setup();
+    engine.setCellInput(sheetId, 0, 0, "Region");
+    engine.setCellInput(sheetId, 0, 1, "Sales");
+    engine.setCellInput(sheetId, 1, 0, "  North  ");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "South");
+    engine.setCellInput(sheetId, 2, 1, "20");
+    const sourceId = "trim-source";
+    expect(engine.addPivotSource(createPivotRangeSource({
+      id: sourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+    }))?.id).toBe(sourceId);
+    const created = engine.createPivotTable({
+      name: "Trim protection",
+      sourceId,
+      sheetId,
+      anchor: { row: 5, col: 0 },
+      definition: {
+        rowFieldIds: [`${sourceId}:field:1`],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          id: "sales-sum",
+          sourceFieldId: `${sourceId}:field:2`,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+      },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+    const generatedRegion = created.resultState.region;
+    if (!generatedRegion) throw new Error("Expected a generated PivotTable region");
+    const sourceCell = {
+      start: { row: 1, col: 0 },
+      end: { row: 1, col: 0 },
+    };
+
+    expect(engine.canTrimWhitespaceInRanges(sheetId, [
+      sourceCell,
+      generatedRegion.range,
+    ])).toBe(false);
+    expect(engine.trimWhitespaceInRanges(sheetId, [
+      sourceCell,
+      generatedRegion.range,
+    ])).toBeNull();
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("  North  ");
+  });
+
+  it("automatically refreshes on-source-change PivotTables after trimming their source", async () => {
+    const { engine, sheetId } = setup();
+    engine.setCellInput(sheetId, 0, 0, "Region");
+    engine.setCellInput(sheetId, 0, 1, "Sales");
+    engine.setCellInput(sheetId, 1, 0, "  North  ");
+    engine.setCellInput(sheetId, 1, 1, "10");
+    engine.setCellInput(sheetId, 2, 0, "South");
+    engine.setCellInput(sheetId, 2, 1, "20");
+    const sourceId = "trim-refresh-source";
+    expect(engine.addPivotSource(createPivotRangeSource({
+      id: sourceId,
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 2, col: 1 },
+      },
+    }))?.id).toBe(sourceId);
+    const created = engine.createPivotTable({
+      name: "Trim refresh",
+      sourceId,
+      sheetId,
+      anchor: { row: 5, col: 0 },
+      definition: {
+        rowFieldIds: [`${sourceId}:field:1`],
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          id: "sales-sum",
+          sourceFieldId: `${sourceId}:field:2`,
+          caption: "Sum of Sales",
+          summarizeBy: "sum",
+        }],
+      },
+    });
+    if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+    expect(engine.setPivotSourceRefreshPolicy(sourceId, "onSourceChange"))
+      .toMatchObject({ refreshPolicy: "onSourceChange", revision: 1 });
+
+    expect(engine.trimWhitespaceInRanges(sheetId, [{
+      start: { row: 1, col: 0 },
+      end: { row: 1, col: 0 },
+    }])).toMatchObject({ changedCellCount: 1, ok: true });
+
+    await vi.waitFor(() => {
+      expect(engine.getPivotSource(sourceId)?.revision).toBe(2);
+    });
+    expect(engine.getPivotTable(created.pivotTable.id)?.resultRevision).toBe(2);
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.layout?.cells
+      .some((cell) => cell.value === "North")).toBe(true);
+    expect(engine.getPivotTableResultState(created.pivotTable.id)?.layout?.cells
+      .some((cell) => cell.value === "  North  ")).toBe(false);
   });
 
   it("persists normalized literal text through the ordinary workbook adapter", () => {
