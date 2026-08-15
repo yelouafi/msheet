@@ -55,6 +55,7 @@ export type SpreadsheetTextToColumnsErrorCode =
   | "invalidDestination"
   | "destinationTooLarge"
   | "mergedCells"
+  | "spillChildDestination"
   | "overwriteRequired"
   | "writeRejected";
 
@@ -652,19 +653,23 @@ export class TextToColumnsSessionFacet implements SpreadsheetTextToColumnsSessio
 
     let overwriteCount = 0;
     let overwriteFirstCellLabel: string | null = null;
+    let hasBlankSpillChild = false;
     for (let rowOffset = 0; rowOffset < parsed.rows.length; rowOffset += 1) {
       for (let colOffset = 0; colOffset < parsed.columnCount; colOffset += 1) {
         const coord = {
           row: command.destination.anchor.row + rowOffset,
           col: command.destination.anchor.col + colOffset,
         };
-        const isSourceCell = command.source.sheetId === command.destination.sheetId
-          && coordInRange(coord, command.source.range);
-        if (isSourceCell || !hasCellContent(this.context.engine.getCellData(
+        const existing = this.context.engine.getCellData(
           command.destination.sheetId,
           coord.row,
           coord.col,
-        ))) {
+        );
+        const input = parsed.rows[rowOffset]?.[colOffset] ?? "";
+        hasBlankSpillChild ||= input === "" && existing?.spill?.kind === "child";
+        const isSourceCell = command.source.sheetId === command.destination.sheetId
+          && coordInRange(coord, command.source.range);
+        if (isSourceCell || !hasCellContent(existing)) {
           continue;
         }
         overwriteCount += 1;
@@ -674,7 +679,11 @@ export class TextToColumnsSessionFacet implements SpreadsheetTextToColumnsSessio
     return {
       command,
       destinationRange,
-      errorCode: overwriteCount > 0 && !command.allowOverwrite ? "overwriteRequired" : null,
+      errorCode: hasBlankSpillChild
+        ? "spillChildDestination"
+        : overwriteCount > 0 && !command.allowOverwrite
+          ? "overwriteRequired"
+          : null,
       errorRowLabel: null,
       overwriteCount,
       overwriteFirstCellLabel,

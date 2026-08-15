@@ -59,6 +59,8 @@ function errorCodeToMessageKey(code: SpreadsheetTextToColumnsErrorCode): UiMessa
       return "textToColumns.error.destinationTooLarge";
     case "mergedCells":
       return "textToColumns.error.mergedCells";
+    case "spillChildDestination":
+      return "textToColumns.error.spillChildDestination";
     case "overwriteRequired":
       return "textToColumns.error.overwriteRequired";
     case "writeRejected":

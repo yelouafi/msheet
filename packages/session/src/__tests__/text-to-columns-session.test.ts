@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { SpreadsheetEngine } from "@msheet/workbook";
 import {
   parseTextToColumnsRow,
@@ -265,7 +265,7 @@ describe("SpreadsheetSession Text to Columns", () => {
     });
   });
 
-  it("emits a blank write for a spill child instead of treating its empty input as equivalent", () => {
+  it("rejects a blank output targeting a spill child without mutating the spill", () => {
     const { engine, session, sheetId } = setup();
     engine.setCellInput(sheetId, 0, 0, ",");
     engine.setCellInput(sheetId, 0, 2, "=SEQUENCE(1,2,10,5)");
@@ -274,20 +274,32 @@ describe("SpreadsheetSession Text to Columns", () => {
       spill: { kind: "child", anchor: { row: 0, col: 2 } },
     });
     session.selection.setActiveCell({ row: 0, col: 0 });
-    const writeCells = vi.spyOn(engine, "writeCells");
     const model = session.textToColumns.getDialogReadModel({
       allowOverwrite: true,
       destination: { anchor: "D1", sheetId },
     });
-
-    expect(session.textToColumns.execute(model.command!)).toMatchObject({
-      changedCellCount: 1,
-      ok: true,
+    expect(model).toMatchObject({
+      canApply: false,
+      errorCode: "spillChildDestination",
       overwriteCount: 1,
     });
-    expect(writeCells).toHaveBeenCalledWith([
-      { kind: "clear-input", sheetId, row: 0, col: 3 },
-    ], { formulaPlan: "rebuild" });
+
+    expect(session.textToColumns.execute(model.command!)).toMatchObject({
+      changedCellCount: 0,
+      code: "spillChildDestination",
+      ok: false,
+      overwriteCount: 1,
+    });
+    expect(engine.getCellData(sheetId, 0, 2)).toMatchObject({
+      input: "=SEQUENCE(1,2,10,5)",
+      spill: { kind: "anchor", width: 2, height: 1 },
+    });
+    expect(engine.getCellData(sheetId, 0, 3)).toMatchObject({
+      input: "",
+      spill: { kind: "child", anchor: { row: 0, col: 2 } },
+    });
+    expect(value(engine, sheetId, 0, 3)).toBe(15);
+    expect(session.getState().undoStack).toHaveLength(0);
   });
 
   it("keeps the destination atomic when data validation rejects a split field", () => {

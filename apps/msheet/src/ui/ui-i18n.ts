@@ -736,6 +736,7 @@ export type UiMessageKey =
   | "textToColumns.error.invalidDestination"
   | "textToColumns.error.destinationTooLarge"
   | "textToColumns.error.mergedCells"
+  | "textToColumns.error.spillChildDestination"
   | "textToColumns.error.overwriteRequired"
   | "textToColumns.error.writeRejected"
   | "toolbar.delimitedText"
@@ -2224,6 +2225,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "textToColumns.error.invalidDestination": "Choose a worksheet and enter a valid starting cell, like A1.",
     "textToColumns.error.destinationTooLarge": "The split result is too large for the worksheet.",
     "textToColumns.error.mergedCells": "Text to Columns cannot use source or destination cells that are merged.",
+    "textToColumns.error.spillChildDestination": "Blank split fields cannot replace part of a spilled formula. Choose a destination outside the spill range or clear the formula first.",
     "textToColumns.error.overwriteRequired": "Confirm that existing destination data can be replaced.",
     "textToColumns.error.writeRejected": "The destination rejected the split values.",
     "toolbar.delimitedText": "CSV/TSV import/export",
@@ -3709,6 +3711,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "textToColumns.error.invalidDestination": "Choisissez une feuille et saisissez une cellule de départ valide, par exemple A1.",
     "textToColumns.error.destinationTooLarge": "Le résultat est trop volumineux pour la feuille de calcul.",
     "textToColumns.error.mergedCells": "La conversion ne peut pas utiliser des cellules sources ou de destination fusionnées.",
+    "textToColumns.error.spillChildDestination": "Les champs vides ne peuvent pas remplacer une partie d’une formule matricielle dynamique. Choisissez une destination hors de la plage déversée ou effacez d’abord la formule.",
     "textToColumns.error.overwriteRequired": "Confirmez le remplacement des données existantes à la destination.",
     "textToColumns.error.writeRejected": "La destination a refusé les valeurs converties.",
     "toolbar.delimitedText": "Import/export CSV/TSV",
