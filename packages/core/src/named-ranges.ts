@@ -9,7 +9,7 @@ import type {
 
 const IDENTIFIER_RE = /^[\p{L}_][\p{L}\p{N}_.]*$/u;
 const A1_CELL_REF_RE = /^\$?[A-Z]+\$?\d+$/i;
-const R1C1_CELL_REF_RE = /^R(?:\[?-?\d+\]?|\d+)C(?:\[?-?\d+\]?|\d+)$/i;
+const R1C1_CELL_REF_RE = /^R(?:\[-?\d+\]|\d+)?C(?:\[-?\d+\]|\d+)?$/i;
 const MAX_NAMED_RANGE_NAME_LENGTH = 255;
 
 export interface NamedRangeInput {
@@ -168,14 +168,9 @@ export function findNamedRangeForBounds(
     && namedRange.end.row === bounds.end.row
     && namedRange.end.col === bounds.end.col,
   );
-  if (worksheetId) {
-    const local = matches.find((namedRange) => {
-      const scope = getNamedRangeScope(namedRange);
-      return scope.kind === "worksheet" && scope.sheetId === worksheetId;
-    });
-    if (local) return local;
-  }
-  return matches.find((namedRange) => getNamedRangeScope(namedRange).kind === "workbook");
+  return matches.find((namedRange) => (
+    resolveNamedRange(namedRanges, namedRange.name, worksheetId) === namedRange
+  ));
 }
 
 export function getNamedRangeDependencyKeys(

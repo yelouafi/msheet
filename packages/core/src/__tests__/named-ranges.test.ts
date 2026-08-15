@@ -28,6 +28,11 @@ describe("named ranges", () => {
     expect(isValidNamedRangeName("FALSE")).toBe(false);
     expect(isValidNamedRangeName("R1C1")).toBe(false);
     expect(isValidNamedRangeName("R[-1]C[2]")).toBe(false);
+    expect(isValidNamedRangeName("RC")).toBe(false);
+    expect(isValidNamedRangeName("R1C")).toBe(false);
+    expect(isValidNamedRangeName("RC1")).toBe(false);
+    expect(isValidNamedRangeName("R[-1]C")).toBe(false);
+    expect(isValidNamedRangeName("RC[2]")).toBe(false);
     expect(isValidNamedRangeName("R")).toBe(false);
     expect(isValidNamedRangeName("1Revenue")).toBe(false);
     expect(isValidNamedRangeName("")).toBe(false);
@@ -98,6 +103,45 @@ describe("named ranges", () => {
       { row: 1, col: 2 },
     )).toBe(ranges.TOTAL);
     expect(findNamedRangeForBounds(ranges, "sheet2", { row: 1, col: 2 })).toBeUndefined();
+  });
+
+  it("does not reverse-resolve a workbook name shadowed by a local definition", () => {
+    const workbook = createNamedRange("Rate", {
+      sheetId: "sheet1",
+      start: { row: 0, col: 0 },
+      scope: { kind: "workbook" },
+    });
+    const local = createNamedRange("Rate", {
+      sheetId: "sheet2",
+      start: { row: 1, col: 1 },
+      scope: { kind: "worksheet", sheetId: "sheet2" },
+    });
+    const ranges = {
+      [getNamedRangeStorageKey(workbook.name, workbook.scope)]: workbook,
+      [getNamedRangeStorageKey(local.name, local.scope)]: local,
+    };
+
+    expect(findNamedRangeForBounds(
+      ranges,
+      "sheet1",
+      workbook.start,
+      workbook.end,
+      "sheet2",
+    )).toBeUndefined();
+    expect(findNamedRangeForBounds(
+      ranges,
+      "sheet1",
+      workbook.start,
+      workbook.end,
+      "sheet1",
+    )).toBe(workbook);
+    expect(findNamedRangeForBounds(
+      ranges,
+      "sheet2",
+      local.start,
+      local.end,
+      "sheet2",
+    )).toBe(local);
   });
 
   it("expands dependency keys when the owning sheet exists", () => {

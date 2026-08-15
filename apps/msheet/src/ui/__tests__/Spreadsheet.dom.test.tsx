@@ -1556,6 +1556,76 @@ describe("Spreadsheet DOM interactions", () => {
     expect(getSpreadsheetRuntime().session.namedRanges.getReadModel().items).toEqual([]);
   });
 
+  it("renders named-range validation errors in the active display language", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", {
+      name: "Named Range Manager",
+    }));
+    const dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
+
+    act(() => setDisplayLanguage("fr"));
+    await user.type(within(dialog).getByTestId("named-range-name"), "RC");
+    await user.click(within(dialog).getByTestId("named-range-save"));
+
+    await waitFor(() => {
+      expect(within(dialog).getByTestId("named-range-error").textContent)
+        .toContain("Utilisez un nom commençant par une lettre");
+      expect(within(dialog).getByTestId("named-range-name").getAttribute("aria-invalid"))
+        .toBe("true");
+    });
+  });
+
+  it("keeps generated named ranges inspectable while disabling mutation controls", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const runtime = getSpreadsheetRuntime();
+
+    act(() => {
+      [
+        ["Region", "Sales"],
+        ["East", "20"],
+        ["West", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => setCellInput(rowIndex, colIndex, value));
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
+      const created = createAutomaticPivot();
+      if (!created.ok) throw new Error("Expected PivotTable creation");
+      const region = runtime.engine.getPivotTableResultState(created.pivotTable.id)?.region;
+      if (!region) throw new Error("Expected a generated PivotTable region");
+      runtime.session.selection.setRange(region.range.start, region.range.end);
+      if (!runtime.session.goTo.defineNamedRange("PivotReport")) {
+        throw new Error("Expected generated named-range creation");
+      }
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", {
+      name: "Named Range Manager",
+    }));
+    const dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
+    const nameInput = within(dialog).getByTestId("named-range-name") as HTMLInputElement;
+    const scopeInput = within(dialog).getByTestId("named-range-scope") as HTMLSelectElement;
+    const referenceInput = within(dialog).getByTestId("named-range-reference") as HTMLInputElement;
+    const deleteButton = within(dialog).getByRole("button", { name: "Delete" }) as HTMLButtonElement;
+    const saveButton = within(dialog).getByTestId("named-range-save") as HTMLButtonElement;
+    const navigateButton = within(dialog).getByTestId("named-range-navigate") as HTMLButtonElement;
+
+    expect(nameInput.value).toBe("PivotReport");
+    expect(nameInput.disabled).toBe(true);
+    expect(scopeInput.disabled).toBe(true);
+    expect(referenceInput.disabled).toBe(true);
+    expect(deleteButton.disabled).toBe(true);
+    expect(saveButton.disabled).toBe(true);
+    expect(navigateButton.disabled).toBe(false);
+    expect(within(dialog).getByText(
+      "This name is managed by a generated report and cannot be edited here.",
+    )).toBeTruthy();
+  });
+
   it("shares editable formula suggestions across menu and toolbar entry points", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

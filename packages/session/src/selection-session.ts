@@ -590,6 +590,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
       state.activeSheetId,
       bounds.topLeft,
       bounds.bottomRight,
+      state.activeSheetId,
     );
 
     return namedRange?.name ?? this.getLabel();

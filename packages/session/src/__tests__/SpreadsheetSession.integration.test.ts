@@ -159,9 +159,35 @@ describe("SpreadsheetSession named-range manager", () => {
       })
     );
     expect(create("A1")).toEqual({ ok: false, code: "invalidName" });
+    expect(create("RC")).toEqual({ ok: false, code: "invalidName" });
+    expect(create("R1C")).toEqual({ ok: false, code: "invalidName" });
     expect(create("Valid", "Missing!A1")).toEqual({ ok: false, code: "unknownSheet" });
     expect(create("Valid")).toMatchObject({ ok: true });
     expect(create("valid")).toEqual({ ok: false, code: "duplicateName" });
+  });
+
+  it("accepts explicit edge-to-edge rectangles and rejects whole-axis shorthand", () => {
+    const { session } = createHarness();
+    const create = (name: string, reference: string) => session.namedRanges.dispatch({
+      kind: "createNamedRange",
+      name,
+      reference,
+      scope: { kind: "workbook" },
+    });
+
+    expect(create("FullColumnRectangle", "A1:A20")).toMatchObject({ ok: true });
+    expect(create("FullRowRectangle", "A1:J1")).toMatchObject({ ok: true });
+    expect(create("FullGridRectangle", "A1:J20")).toMatchObject({ ok: true });
+    expect(create("WholeColumns", "A:A")).toEqual({ ok: false, code: "invalidReference" });
+    expect(create("WholeRows", "1:1")).toEqual({ ok: false, code: "invalidReference" });
+    expect(create("QualifiedWholeColumns", "='Sheet1'!$A:$A")).toEqual({
+      ok: false,
+      code: "invalidReference",
+    });
+    expect(create("QualifiedWholeRows", "='Sheet1'!$1:$1")).toEqual({
+      ok: false,
+      code: "invalidReference",
+    });
   });
 });
 
@@ -2167,6 +2193,20 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
 
     session.editor.startEditing("draft");
     expect(session.editor.getFormulaBarDisplayValue()).toBe("draft");
+  });
+
+  it("shows worksheet-scoped names in the active worksheet name box", () => {
+    const sheetId = activeSheetId(session);
+    expect(engine.defineNamedRange("LocalCell", {
+      sheetId,
+      start: { row: 2, col: 2 },
+      scope: { kind: "worksheet", sheetId },
+    })).toBe(true);
+
+    session.selection.setActiveCell({ row: 2, col: 2 });
+
+    expect(session.selection.getNameBoxLabel()).toBe("LocalCell");
+    expect(session.selection.getModel().nameBoxLabel).toBe("LocalCell");
   });
 
   it("serves the formula bar argument separator from the spreadsheet dialect", () => {

@@ -158,7 +158,7 @@ describe("formula reference editing", () => {
 
   it("builds named, sheet-qualified, and range labels", () => {
     const namedRanges: Record<string, NamedRange> = {
-      revenue: {
+      REVENUE: {
         name: "Revenue",
         sheetId: "sheet-1",
         start: { row: 0, col: 0 },
@@ -186,6 +186,44 @@ describe("formula reference editing", () => {
       "sheet-1",
       { sheets, namedRanges, editingSheetId: "sheet-1" },
     )).toBe("A1:B3");
+  });
+
+  it("does not emit a workbook name shadowed on the editing worksheet", () => {
+    const namedRanges: Record<string, NamedRange> = {
+      RATE: {
+        name: "Rate",
+        sheetId: "sheet-1",
+        start: { row: 0, col: 0 },
+        end: { row: 0, col: 0 },
+        scope: { kind: "workbook" },
+      },
+      "worksheet:sheet-2:RATE": {
+        name: "Rate",
+        sheetId: "sheet-2",
+        start: { row: 1, col: 1 },
+        end: { row: 1, col: 1 },
+        scope: { kind: "worksheet", sheetId: "sheet-2" },
+      },
+    };
+    const context = {
+      sheets: {
+        "sheet-1": { name: "Sheet1" },
+        "sheet-2": { name: "Sheet2" },
+      },
+      namedRanges,
+      editingSheetId: "sheet-2",
+    };
+
+    expect(buildFormulaReferenceLabel(
+      { row: 0, col: 0 },
+      "sheet-1",
+      context,
+    )).toBe("Sheet1!A1");
+    expect(buildFormulaReferenceLabel(
+      { row: 1, col: 1 },
+      "sheet-2",
+      context,
+    )).toBe("Rate");
   });
 
   it("builds structured labels for table current-row and column references", () => {

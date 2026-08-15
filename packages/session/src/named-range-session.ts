@@ -366,17 +366,10 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
     if (result.target.kind !== "reference") {
       return { ok: false, code: "invalidReference" };
     }
+    if (result.target.wholeAxis) {
+      return { ok: false, code: "invalidReference" };
+    }
     const bounds = normalizeBounds(result.target.range);
-    if (
-      (
-        bounds.topLeft.row === 0
-        && bounds.bottomRight.row === document.config.rows - 1
-      )
-      || (
-        bounds.topLeft.col === 0
-        && bounds.bottomRight.col === document.config.cols - 1
-      )
-    ) return { ok: false, code: "invalidReference" };
     return {
       ok: true,
       sheetId: result.target.sheetId,

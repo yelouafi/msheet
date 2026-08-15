@@ -23,6 +23,7 @@ export interface SpreadsheetGoToReferenceTarget {
   sheetId: string;
   range: SelectionRange;
   label: string;
+  wholeAxis?: "column" | "row";
 }
 
 export interface SpreadsheetGoToNamedRangeTarget {
@@ -224,6 +225,7 @@ function parseReference(
       sheetId: sheet.id,
       range,
       label: formatTargetLabel(sheet, range, includeSheetLabel, document),
+      wholeAxis: "column",
     };
   }
 
@@ -239,6 +241,7 @@ function parseReference(
       sheetId: sheet.id,
       range,
       label: formatTargetLabel(sheet, range, includeSheetLabel, document),
+      wholeAxis: "row",
     };
   }
 
