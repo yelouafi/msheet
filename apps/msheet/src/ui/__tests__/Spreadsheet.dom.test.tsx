@@ -1478,6 +1478,63 @@ describe("Spreadsheet DOM interactions", () => {
       .toBe(document.activeElement);
   });
 
+  it("progressively condenses the toolbar from measured content width", async () => {
+    let notifyResize = () => {};
+    class ToolbarResizeObserver {
+      private readonly callback: ResizeObserverCallback;
+
+      constructor(callback: ResizeObserverCallback) {
+        this.callback = callback;
+        notifyResize = () => this.callback([], this as unknown as ResizeObserver);
+      }
+
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", ToolbarResizeObserver);
+
+    const { container } = render(<Spreadsheet />);
+    const toolbar = within(container).getByRole("toolbar", { name: "Spreadsheet toolbar" });
+    const content = within(toolbar).getByTestId("toolbar-content");
+    let availableWidth = 1_400;
+
+    Object.defineProperties(content, {
+      clientWidth: {
+        configurable: true,
+        get: () => availableWidth,
+      },
+      scrollWidth: {
+        configurable: true,
+        get: () => {
+          switch (toolbar.getAttribute("data-layout-mode")) {
+            case "full":
+              return 1_900;
+            case "compact":
+              return 980;
+            default:
+              return 700;
+          }
+        },
+      },
+    });
+
+    act(() => notifyResize());
+    await waitFor(() => expect(toolbar.getAttribute("data-layout-mode")).toBe("compact"));
+    expect(within(toolbar).getByRole("button", { name: "Search commands (Alt+/)" }))
+      .toBeTruthy();
+
+    availableWidth = 760;
+    act(() => notifyResize());
+    await waitFor(() => expect(toolbar.getAttribute("data-layout-mode")).toBe("condensed"));
+    expect(within(toolbar).queryByRole("button", { name: /Current font/ })).toBeNull();
+    expect(within(toolbar).getByRole("button", { name: "More tools" })).toBeTruthy();
+
+    availableWidth = 2_000;
+    act(() => notifyResize());
+    await waitFor(() => expect(toolbar.getAttribute("data-layout-mode")).toBe("full"));
+  });
+
   it("exposes desktop application menus with keyboard navigation", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -9608,6 +9665,55 @@ describe("Spreadsheet DOM interactions", () => {
       expect(getCellData(state.activeSheetId, 0, 0)?.input).toBe("Compact toolbar");
       expect(within(document.body).queryByRole("menu", { name: "More tools" })).toBeNull();
       expect(within(document.body).getByTestId("grid-root")).toBe(document.activeElement);
+    });
+  });
+
+  it("groups the compact toolbar menu and supports menu keyboard navigation", async () => {
+    vi.stubGlobal("matchMedia", vi.fn((query: string): MediaQueryList => ({
+      matches: true,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(() => true),
+    })));
+    const { container } = render(<Spreadsheet />);
+    const trigger = await within(container).findByRole("button", { name: "More tools" });
+
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    const menu = await within(document.body).findByRole("menu", { name: "More tools" });
+    expect(within(menu).getByRole("group", { name: "Data" })).toBeTruthy();
+    expect(within(menu).getByRole("group", { name: "Format" })).toBeTruthy();
+    expect(within(menu).getByRole("group", { name: "View" })).toBeTruthy();
+    expect(within(menu).getByRole("group", { name: "Insert" })).toBeTruthy();
+
+    const enabledItems = Array.from(
+      menu.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)'),
+    );
+    await waitFor(() => expect(document.activeElement).toBe(enabledItems[0]));
+
+    fireEvent.keyDown(document.activeElement!, { key: "End" });
+    expect(document.activeElement).toBe(enabledItems[enabledItems.length - 1]);
+    fireEvent.keyDown(document.activeElement!, { key: "Home" });
+    expect(document.activeElement).toBe(enabledItems[0]);
+
+    const alignment = within(menu).getByRole("menuitem", { name: "Alignment" });
+    alignment.focus();
+    fireEvent.keyDown(alignment, { key: "ArrowRight" });
+    const alignLeft = await within(menu).findByRole("menuitemradio", { name: "Align Left" });
+    await waitFor(() => expect(document.activeElement).toBe(alignLeft));
+    fireEvent.keyDown(alignLeft, { key: "ArrowLeft" });
+    await waitFor(() => expect(document.activeElement).toBe(alignment));
+    expect(within(menu).queryByRole("group", { name: "Alignment" })).toBeNull();
+
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+
+    await waitFor(() => {
+      expect(within(document.body).queryByRole("menu", { name: "More tools" })).toBeNull();
+      expect(document.activeElement).toBe(trigger);
     });
   });
 

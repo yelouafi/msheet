@@ -10,7 +10,7 @@ test("trims selected literal text from the shared toolbar command in a real brow
   await ensureWebviewTmpDir();
 
   await using view = new Bun.WebView({
-    width: 1440,
+    width: 2_100,
     height: 900,
     dataStore: "ephemeral",
   });
@@ -30,10 +30,13 @@ test("trims selected literal text from the shared toolbar command in a real brow
     await waitForExpression(
       view,
       `(() => {
+        const toolbar = document.querySelector('[data-testid="toolbar-main"]');
         const button = document.querySelector(
           '[data-testid="toolbar-main"] [data-command-id="trim-whitespace"]',
         );
-        return button instanceof HTMLButtonElement ? String(!button.disabled) : '';
+        return button instanceof HTMLButtonElement
+          ? String(toolbar?.getAttribute('data-layout-mode') === 'full' && !button.disabled)
+          : '';
       })()`,
       "true",
     );
@@ -99,7 +102,7 @@ test("trims selected text from the compact toolbar and restores grid focus", asy
   await ensureWebviewTmpDir();
 
   await using view = new Bun.WebView({
-    width: 1_000,
+    width: 768,
     height: 800,
     dataStore: "ephemeral",
   });
@@ -115,13 +118,29 @@ test("trims selected text from the compact toolbar and restores grid focus", asy
     await waitForExpression(
       view,
       `(() => {
+        const toolbar = document.querySelector('[data-testid="toolbar-main"]');
+        const content = document.querySelector('[data-testid="toolbar-content"]');
         const moreTools = document.querySelector(
           '[data-testid="toolbar-main"] button[title="More tools"]',
+        );
+        const commandSearch = document.querySelector(
+          '[data-testid="toolbar-main"] button[aria-label^="Search commands"]',
         );
         const directCommand = document.querySelector(
           '[data-testid="toolbar-main"] > * > [data-command-id="trim-whitespace"]',
         );
-        return String(moreTools instanceof HTMLButtonElement && directCommand === null);
+        const moreRect = moreTools?.getBoundingClientRect();
+        const searchRect = commandSearch?.getBoundingClientRect();
+        return String(
+          toolbar?.getAttribute('data-layout-mode') === 'condensed'
+          && content instanceof HTMLElement
+          && content.scrollWidth <= content.clientWidth + 1
+          && moreRect
+          && moreRect.right <= window.innerWidth
+          && searchRect
+          && searchRect.right <= window.innerWidth
+          && directCommand === null
+        );
       })()`,
       "true",
     );

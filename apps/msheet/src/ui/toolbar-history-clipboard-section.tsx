@@ -20,12 +20,14 @@ import {
 interface ToolbarHistoryClipboardSectionProps {
   commands: readonly SpreadsheetCommandRegistryItem[];
   compact?: boolean;
+  condensed?: boolean;
   viewModel: ToolbarHistoryClipboardViewModel;
 }
 
 export function ToolbarHistoryClipboardSection({
   commands,
   compact = false,
+  condensed = false,
   viewModel,
 }: ToolbarHistoryClipboardSectionProps) {
   const { t } = useUiStrings();
@@ -65,22 +67,26 @@ export function ToolbarHistoryClipboardSection({
           </ToolButton>
         </>
       ) : null}
-      <ToolButton
-        title={t("toolbar.formatPainter")}
-        commandId="format-painter"
-        onClick={() => run("format-painter")}
-        active={formatPainterActive}
-        pressed={formatPainterActive}
-        disabled={!canFormatPaint}
-      >
-        <FormatPainterIcon />
-      </ToolButton>
-      <PasteSpecialPicker
-        disabled={isEditing}
-        canPasteSpecial={hasClipboard}
-        onPaste={() => run("paste")}
-        onPasteSpecial={(mode) => run(`paste-special-${mode}`)}
-      />
+      {!condensed ? (
+        <>
+          <ToolButton
+            title={t("toolbar.formatPainter")}
+            commandId="format-painter"
+            onClick={() => run("format-painter")}
+            active={formatPainterActive}
+            pressed={formatPainterActive}
+            disabled={!canFormatPaint}
+          >
+            <FormatPainterIcon />
+          </ToolButton>
+          <PasteSpecialPicker
+            disabled={isEditing}
+            canPasteSpecial={hasClipboard}
+            onPaste={() => run("paste")}
+            onPasteSpecial={(mode) => run(`paste-special-${mode}`)}
+          />
+        </>
+      ) : null}
       <Separator />
     </>
   );

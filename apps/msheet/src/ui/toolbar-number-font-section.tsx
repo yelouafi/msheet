@@ -8,11 +8,13 @@ import type {
 
 interface ToolbarNumberFontSectionProps {
   compact?: boolean;
+  condensed?: boolean;
   formatting: ToolbarFormattingModel;
 }
 
 export function ToolbarNumberFontSection({
   compact = false,
+  condensed = false,
   formatting,
 }: ToolbarNumberFontSectionProps) {
   const formattingModel = {
@@ -23,6 +25,7 @@ export function ToolbarNumberFontSection({
     <>
       <DisplayFormatControls
         compact={compact}
+        condensed={condensed}
         currencySymbol={formattingModel.resolvedCurrencySymbol}
         locale={formattingModel.locale}
         functionLanguage={formattingModel.functionLanguage}
@@ -35,10 +38,12 @@ export function ToolbarNumberFontSection({
         shortcuts={formattingModel.displayFormatShortcuts}
         onDispatchCommand={formattingModel.dispatchCommand}
       />
-      <FontFamilyPicker
-        value={formattingModel.currentFontFamily}
-        onChange={(fontFamily) => formattingModel.dispatchCommand({ kind: "setFontFamily", fontFamily })}
-      />
+      {!condensed ? (
+        <FontFamilyPicker
+          value={formattingModel.currentFontFamily}
+          onChange={(fontFamily) => formattingModel.dispatchCommand({ kind: "setFontFamily", fontFamily })}
+        />
+      ) : null}
       <FontSizeControls
         value={formattingModel.currentFontSize}
         onChange={(fontSize) => formattingModel.dispatchCommand({ kind: "setFontSize", fontSize })}

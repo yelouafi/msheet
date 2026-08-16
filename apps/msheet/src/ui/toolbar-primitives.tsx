@@ -1,5 +1,7 @@
 import {
+  type AriaAttributes,
   type Dispatch,
+  type KeyboardEventHandler,
   type ReactNode,
   type RefObject,
   type SetStateAction,
@@ -24,6 +26,11 @@ export function ToolButton({
   className,
   commandId,
   pressed,
+  buttonRef,
+  ariaControls,
+  ariaExpanded,
+  ariaHasPopup,
+  onKeyDown,
 }: {
   children: ReactNode;
   onClick: () => void;
@@ -33,21 +40,33 @@ export function ToolButton({
   className?: string;
   commandId?: string;
   pressed?: boolean;
+  buttonRef?: RefObject<HTMLButtonElement | null>;
+  ariaControls?: string;
+  ariaExpanded?: boolean;
+  ariaHasPopup?: AriaAttributes["aria-haspopup"];
+  onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
 }) {
   return (
     <button
       type="button"
+      ref={buttonRef}
       data-command-id={commandId}
       className={`flex h-[26px] min-w-[28px] items-center justify-center rounded px-2 py-1 text-[13px] ${
         disabled
           ? "text-gray-400 cursor-not-allowed"
-          : "hover:bg-gray-200 active:bg-gray-300"
-      } ${active ? "bg-gray-200" : ""} ${className ?? ""}`}
+          : active
+            ? "bg-blue-100 text-blue-900 ring-1 ring-inset ring-blue-200 hover:bg-blue-200"
+            : "hover:bg-gray-200 active:bg-gray-300"
+      } ${className ?? ""}`}
       onClick={onClick}
       title={title}
       aria-label={title}
-      aria-pressed={pressed}
+      aria-pressed={pressed ?? (active === undefined ? undefined : active)}
+      aria-controls={ariaControls}
+      aria-expanded={ariaExpanded}
+      aria-haspopup={ariaHasPopup}
       disabled={disabled}
+      onKeyDown={onKeyDown}
     >
       {children}
     </button>
@@ -78,7 +97,7 @@ export function FormatShortcutButton({
         disabled
           ? "cursor-not-allowed text-gray-300"
           : active
-            ? "bg-gray-200"
+            ? "bg-blue-100 text-blue-900 ring-1 ring-inset ring-blue-200 hover:bg-blue-200"
             : "hover:bg-gray-200 active:bg-gray-300"
       }`}
     >

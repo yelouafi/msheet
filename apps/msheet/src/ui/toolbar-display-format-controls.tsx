@@ -22,6 +22,7 @@ import {
 
 export function DisplayFormatControls({
   compact = false,
+  condensed = false,
   currencySymbol,
   locale,
   functionLanguage,
@@ -35,6 +36,7 @@ export function DisplayFormatControls({
   onDispatchCommand,
 }: {
   compact?: boolean;
+  condensed?: boolean;
   currencySymbol: string;
   locale?: string;
   functionLanguage?: SpreadsheetSettings["functionLanguage"];
@@ -61,22 +63,26 @@ export function DisplayFormatControls({
 
   return (
     <div ref={rootRef} className="relative flex items-center gap-1">
-      <FormatShortcutButton
-        title={t("toolbar.currencyFormat")}
-        active={currencyShortcut?.active}
-        disabled={!currencyShortcut?.enabled}
-        onClick={() => currencyShortcut ? onDispatchCommand(currencyShortcut.command) : undefined}
-      >
-        {currencySymbol}
-      </FormatShortcutButton>
-      <FormatShortcutButton
-        title={t("toolbar.percentFormat")}
-        active={percentShortcut?.active}
-        disabled={!percentShortcut?.enabled}
-        onClick={() => percentShortcut ? onDispatchCommand(percentShortcut.command) : undefined}
-      >
-        %
-      </FormatShortcutButton>
+      {!condensed ? (
+        <>
+          <FormatShortcutButton
+            title={t("toolbar.currencyFormat")}
+            active={currencyShortcut?.active}
+            disabled={!currencyShortcut?.enabled}
+            onClick={() => currencyShortcut ? onDispatchCommand(currencyShortcut.command) : undefined}
+          >
+            {currencySymbol}
+          </FormatShortcutButton>
+          <FormatShortcutButton
+            title={t("toolbar.percentFormat")}
+            active={percentShortcut?.active}
+            disabled={!percentShortcut?.enabled}
+            onClick={() => percentShortcut ? onDispatchCommand(percentShortcut.command) : undefined}
+          >
+            %
+          </FormatShortcutButton>
+        </>
+      ) : null}
       {!compact ? (
         <>
           <FormatShortcutButton

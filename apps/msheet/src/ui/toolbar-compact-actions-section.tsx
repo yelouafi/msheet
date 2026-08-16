@@ -1,4 +1,10 @@
-import { useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { MoreIcon } from "./icons";
 import { FilterToolbarButton } from "./toolbar-filter-button";
 import { ToolbarTablePicker } from "./toolbar-table-picker";
@@ -15,6 +21,8 @@ import type {
 } from "./use-toolbar-actions-model";
 import type { ToolbarFormattingModel } from "./use-toolbar-formatting-model";
 import { getSpreadsheetSemanticCommandId } from "./spreadsheet-command-ids";
+import { handleMenuKeyboardNavigation } from "./menu-primitives";
+import { focusMenuElement, getFocusableMenuElements } from "./menu-keyboard";
 
 const FREEZE_LABEL_KEYS: Record<ToolbarFreezePaneModel["options"][number]["id"], UiMessageKey> = {
   "freeze-first-column": "toolbar.freezeFirstColumn",
@@ -27,6 +35,111 @@ const CLEAR_LABEL_KEYS: Record<ToolbarClearModel["options"][number]["id"], UiMes
   content: "toolbar.clearContent",
   formatting: "toolbar.clearFormatting",
 };
+
+function ToolbarOverflowMenuGroup({
+  children,
+  label,
+  separated = false,
+}: {
+  children: ReactNode;
+  label: string;
+  separated?: boolean;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={separated ? "mt-1 border-t border-gray-100 pt-1" : undefined}
+    >
+      <div
+        aria-hidden="true"
+        className="px-3 pb-1 pt-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-gray-400"
+      >
+        {label}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function ToolbarOverflowDisclosure({
+  children,
+  label,
+  menuItemClass,
+}: {
+  children: ReactNode;
+  label: string;
+  menuItemClass: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const frame = requestAnimationFrame(() => {
+      focusMenuElement(getFocusableMenuElements(menuRef.current ?? document)[0]);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        role="menuitem"
+        aria-controls={menuId}
+        aria-expanded={open}
+        className={`${menuItemClass} justify-between`}
+        onClick={() => setOpen((value) => !value)}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowRight") {
+            event.preventDefault();
+            event.stopPropagation();
+            if (open) {
+              focusMenuElement(getFocusableMenuElements(menuRef.current ?? document)[0]);
+            } else {
+              setOpen(true);
+            }
+          } else if (event.key === "ArrowLeft" && open) {
+            event.preventDefault();
+            event.stopPropagation();
+            setOpen(false);
+          }
+        }}
+      >
+        <span>{label}</span>
+        <span
+          aria-hidden="true"
+          className={`transition-transform ${open ? "rotate-90" : ""}`}
+        >
+          ›
+        </span>
+      </button>
+      {open ? (
+        <div
+          ref={menuRef}
+          id={menuId}
+          role="group"
+          aria-label={label}
+          className="pb-1 pl-2"
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowLeft") return;
+            event.preventDefault();
+            event.stopPropagation();
+            setOpen(false);
+            triggerRef.current?.focus();
+          }}
+        >
+          {children}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 interface ToolbarCompactActionsSectionProps {
   conditionalFormatPanelOpen: boolean;
   formatting: ToolbarFormattingModel;
@@ -65,7 +178,23 @@ export function ToolbarCompactActionsSection({
   const { t } = useUiStrings();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  useDismissibleMenu(open, rootRef, setOpen);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const focusOnOpenRef = useRef<"first" | "last">("first");
+  const menuId = useId();
+  useDismissibleMenu(open, rootRef, setOpen, triggerRef);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const items = getFocusableMenuElements(menuRef.current ?? document);
+      focusMenuElement(
+        focusOnOpenRef.current === "last" ? items[items.length - 1] : items[0],
+      );
+      focusOnOpenRef.current = "first";
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
 
   const { actions, viewModel } = model;
   const clear: ToolbarClearModel = { ...viewModel.clear, ...actions.clear };
@@ -94,7 +223,7 @@ export function ToolbarCompactActionsSection({
     overflow: "toolbar.textWrapping.overflow",
     wrap: "toolbar.textWrapping.wrap",
   } as const satisfies Record<typeof formattingModel.wrapStyles[number]["wrapStyle"], UiMessageKey>;
-  const menuItemClass = "flex min-h-8 w-full items-center rounded-md px-3 py-1.5 text-left text-[12px] text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-400 disabled:hover:bg-transparent";
+  const menuItemClass = "flex min-h-8 w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-[12px] text-gray-700 outline-none hover:bg-gray-100 focus:bg-gray-100 disabled:cursor-not-allowed disabled:text-gray-400 disabled:hover:bg-transparent";
 
   const run = (command: () => void) => {
     command();
@@ -113,17 +242,38 @@ export function ToolbarCompactActionsSection({
         <ToolButton
           title={t("toolbar.moreTools")}
           active={open}
-          onClick={() => setOpen((value) => !value)}
+          buttonRef={triggerRef}
+          ariaControls={menuId}
+          ariaExpanded={open}
+          ariaHasPopup="menu"
+          onClick={() => {
+            focusOnOpenRef.current = "first";
+            setOpen((value) => !value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+            event.preventDefault();
+            focusOnOpenRef.current = event.key === "ArrowUp" ? "last" : "first";
+            setOpen(true);
+          }}
         >
           <MoreIcon />
         </ToolButton>
         {open ? (
           <div
+            ref={menuRef}
+            id={menuId}
             role="menu"
             aria-label={t("toolbar.moreTools")}
             data-testid="toolbar-more-tools-menu"
-            className="absolute right-0 top-[30px] z-[100] max-h-[calc(100vh-84px)] w-[260px] overflow-y-auto rounded-lg border border-gray-200 bg-white p-1.5 shadow-[0_14px_36px_rgba(15,23,42,0.2)]"
+            className="absolute right-0 top-[30px] z-[100] max-h-[calc(100vh-84px)] w-[272px] overflow-y-auto rounded-lg border border-gray-200 bg-white p-1.5 shadow-[0_14px_36px_rgba(15,23,42,0.2)]"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") return;
+              event.stopPropagation();
+              handleMenuKeyboardNavigation(event);
+            }}
           >
+            <ToolbarOverflowMenuGroup label={t("menu.data")}>
             <button
               type="button"
               data-command-id={getSpreadsheetSemanticCommandId(merge.primary.command)}
@@ -189,7 +339,8 @@ export function ToolbarCompactActionsSection({
             >
               {t("textToColumns.title")}
             </button>
-            <div className="my-1 border-t border-gray-100" />
+            </ToolbarOverflowMenuGroup>
+            <ToolbarOverflowMenuGroup label={t("menu.format")} separated>
             <button
               type="button"
               data-command-id={strikethrough
@@ -203,7 +354,8 @@ export function ToolbarCompactActionsSection({
                 ? run(() => formattingModel.dispatchCommand(strikethrough.command))
                 : undefined}
             >
-              {t("toolbar.strikethrough")}
+              <span className="flex-1">{t("toolbar.strikethrough")}</span>
+              {strikethrough?.active ? <span aria-hidden="true">✓</span> : null}
             </button>
             <button
               type="button"
@@ -213,13 +365,13 @@ export function ToolbarCompactActionsSection({
               disabled={viewModel.isEditing}
               onClick={() => run(onToggleConditionalFormatPanel)}
             >
-              {t("toolbar.conditionalFormatting")}
+              <span className="flex-1">{t("toolbar.conditionalFormatting")}</span>
+              {conditionalFormatPanelOpen ? <span aria-hidden="true">✓</span> : null}
             </button>
-            <details className="group">
-              <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between rounded-md px-3 py-1.5 text-[12px] text-gray-700 hover:bg-gray-100">
-                {t("toolbar.alignment")}<span aria-hidden>›</span>
-              </summary>
-              <div className="pb-1 pl-2">
+            <ToolbarOverflowDisclosure
+              label={t("toolbar.alignment")}
+              menuItemClass={menuItemClass}
+            >
                 {alignmentOptions.map(([labelKey, option]) => option ? (
                   <button
                     key={labelKey}
@@ -231,16 +383,15 @@ export function ToolbarCompactActionsSection({
                     disabled={!option.enabled}
                     onClick={() => run(() => formattingModel.dispatchCommand(option.command))}
                   >
-                    {t(labelKey)}
+                    <span className="flex-1">{t(labelKey)}</span>
+                    {option.active ? <span aria-hidden="true">✓</span> : null}
                   </button>
                 ) : null)}
-              </div>
-            </details>
-            <details className="group">
-              <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between rounded-md px-3 py-1.5 text-[12px] text-gray-700 hover:bg-gray-100">
-                {t("toolbar.textWrapping.label")}<span aria-hidden>›</span>
-              </summary>
-              <div className="pb-1 pl-2">
+            </ToolbarOverflowDisclosure>
+            <ToolbarOverflowDisclosure
+              label={t("toolbar.textWrapping.label")}
+              menuItemClass={menuItemClass}
+            >
                 {formattingModel.wrapStyles.map((option) => (
                   <button
                     key={option.wrapStyle}
@@ -252,48 +403,15 @@ export function ToolbarCompactActionsSection({
                     disabled={!option.enabled}
                     onClick={() => run(() => formattingModel.dispatchCommand(option.command))}
                   >
-                    {t(wrapLabelKeys[option.wrapStyle])}
+                    <span className="flex-1">{t(wrapLabelKeys[option.wrapStyle])}</span>
+                    {option.active ? <span aria-hidden="true">✓</span> : null}
                   </button>
                 ))}
-              </div>
-            </details>
-            <div className="my-1 border-t border-gray-100" />
-            <button
-              type="button"
-              data-command-id={getSpreadsheetSemanticCommandId(gridlines.command)}
-              role="menuitemcheckbox"
-              aria-checked={gridlines.checked}
-              className={menuItemClass}
-              disabled={!gridlines.enabled}
-              onClick={() => run(() => gridlines.dispatchCommand(gridlines.command))}
+            </ToolbarOverflowDisclosure>
+            <ToolbarOverflowDisclosure
+              label={t("toolbar.clearOptions")}
+              menuItemClass={menuItemClass}
             >
-              {t("toolbar.gridlines")}
-            </button>
-            <details className="group">
-              <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between rounded-md px-3 py-1.5 text-[12px] text-gray-700 hover:bg-gray-100">
-                {t("toolbar.freezePanesOptions")}<span aria-hidden>›</span>
-              </summary>
-              <div className="pb-1 pl-2">
-                {freeze.options.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    data-command-id={getSpreadsheetSemanticCommandId(option.command)}
-                    role="menuitem"
-                    className={menuItemClass}
-                    disabled={!option.enabled}
-                    onClick={() => run(() => freeze.dispatchCommand(option.command))}
-                  >
-                    {t(FREEZE_LABEL_KEYS[option.id])}
-                  </button>
-                ))}
-              </div>
-            </details>
-            <details className="group">
-              <summary className="flex min-h-8 cursor-pointer list-none items-center justify-between rounded-md px-3 py-1.5 text-[12px] text-gray-700 hover:bg-gray-100">
-                {t("toolbar.clearOptions")}<span aria-hidden>›</span>
-              </summary>
-              <div className="pb-1 pl-2">
                 {clear.options.map((option) => (
                   <button
                     key={option.id}
@@ -307,15 +425,49 @@ export function ToolbarCompactActionsSection({
                     {t(CLEAR_LABEL_KEYS[option.id])}
                   </button>
                 ))}
-              </div>
-            </details>
-            <div className="my-1 border-t border-gray-100" />
+            </ToolbarOverflowDisclosure>
+            </ToolbarOverflowMenuGroup>
+            <ToolbarOverflowMenuGroup label={t("menu.view")} separated>
+            <button
+              type="button"
+              data-command-id={getSpreadsheetSemanticCommandId(gridlines.command)}
+              role="menuitemcheckbox"
+              aria-checked={gridlines.checked}
+              className={menuItemClass}
+              disabled={!gridlines.enabled}
+              onClick={() => run(() => gridlines.dispatchCommand(gridlines.command))}
+            >
+              <span className="flex-1">{t("toolbar.gridlines")}</span>
+              {gridlines.checked ? <span aria-hidden="true">✓</span> : null}
+            </button>
+            <ToolbarOverflowDisclosure
+              label={t("toolbar.freezePanesOptions")}
+              menuItemClass={menuItemClass}
+            >
+                {freeze.options.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    data-command-id={getSpreadsheetSemanticCommandId(option.command)}
+                    role="menuitem"
+                    className={menuItemClass}
+                    disabled={!option.enabled}
+                    onClick={() => run(() => freeze.dispatchCommand(option.command))}
+                  >
+                    {t(FREEZE_LABEL_KEYS[option.id])}
+                  </button>
+                ))}
+            </ToolbarOverflowDisclosure>
+            </ToolbarOverflowMenuGroup>
+            <ToolbarOverflowMenuGroup label={t("menu.insert")} separated>
             <button type="button" role="menuitem" data-command-id="insert-chart" className={menuItemClass} disabled={viewModel.isEditing} onClick={() => run(onInsertChart)}>
               {t("toolbar.insertChart")}
             </button>
             <button type="button" role="menuitem" data-command-id="insert-pivot-table" className={menuItemClass} disabled={viewModel.isEditing} onClick={() => run(onInsertPivotTable)}>
               {t("toolbar.insertPivotTable")}
             </button>
+            </ToolbarOverflowMenuGroup>
+            <div className="mt-1 border-t border-gray-100 pt-1" role="group" aria-label={t("toolbar.moreTools")}>
             <button type="button" role="menuitem" data-command-id="find" className={menuItemClass} disabled={viewModel.isEditing} onClick={() => run(onFind)}>
               {t("toolbar.find")}
             </button>
@@ -325,6 +477,7 @@ export function ToolbarCompactActionsSection({
             }}>
               {t("toolbar.settings")}
             </button>
+            </div>
           </div>
         ) : null}
       </div>
