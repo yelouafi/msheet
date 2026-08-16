@@ -9,6 +9,7 @@ import {
   APP_MENU_DEFINITIONS,
   type AppMenuNode,
 } from "./app-menu-schema";
+import { AppMenuIconSlot } from "./app-menu-icons";
 import { MenuSubmenu } from "./MenuSubmenu";
 import {
   getMenuItemClass,
@@ -21,6 +22,7 @@ import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 import type { SpreadsheetCommandRegistryItem } from "./use-spreadsheet-command-registry";
 
 type AppMenuCategory = (typeof APP_MENU_CATEGORIES)[number];
+const APP_MENU_WIDTH = 252;
 
 type ResolvedAppMenuNode =
   | { kind: "command"; command: SpreadsheetCommandRegistryItem; label: string }
@@ -88,7 +90,7 @@ function AppMenuList({
           ownerId={ownerId}
           menuLabel={node.label}
           menuCategory={category}
-          width={230}
+          width={APP_MENU_WIDTH}
           open={submenuOpen}
           openOnHover
           onOpenChange={(open) => setActiveSubmenuId(open ? node.id : null)}
@@ -99,6 +101,7 @@ function AppMenuList({
           menuClassName={`fixed z-[125] ${MENU_SURFACE_CLASS}`}
           triggerContent={(
             <>
+              <AppMenuIconSlot iconId={`submenu:${category}:${node.id}`} />
               <span className="min-w-0 flex-1 whitespace-nowrap">{node.label}</span>
               <span className="ml-auto text-[15px] leading-none text-gray-400" aria-hidden="true">›</span>
             </>
@@ -143,9 +146,11 @@ function AppMenuList({
         onPointerEnter={() => setActiveSubmenuId(null)}
         onClick={() => onRunCommand(command)}
       >
-        {role === "menuitemcheckbox" || role === "menuitemradio" ? (
-          <span className="w-3 text-green-700" aria-hidden>{command.checked ? "✓" : ""}</span>
-        ) : null}
+        <AppMenuIconSlot
+          checked={(role === "menuitemcheckbox" || role === "menuitemradio") && command.checked}
+          disabled={!command.enabled}
+          iconId={command.id}
+        />
         <span className="min-w-0 flex-1 whitespace-nowrap">{node.label}</span>
         {command.shortcut ? <MenuShortcut>{command.shortcut}</MenuShortcut> : null}
       </button>
@@ -297,7 +302,7 @@ export function AppMenuBar({
                 id={`app-menu-${category}`}
                 role="menu"
                 aria-label={label}
-                className={`absolute left-0 top-full z-[115] mt-px min-w-[230px] ${MENU_SURFACE_CLASS}`}
+                className={`absolute left-0 top-full z-[115] mt-px min-w-[252px] ${MENU_SURFACE_CLASS}`}
                 data-menu-category={category}
                 onKeyDown={(event) => handleMenuKeyDown(event, category)}
               >

@@ -1493,8 +1493,9 @@ describe("Spreadsheet DOM interactions", () => {
     fireEvent.keyDown(triggers[1]!, { key: "ArrowDown" });
 
     const editMenu = within(menubar).getByRole("menu", { name: "Edit" });
-    expect(within(editMenu).getByRole("menuitem", { name: /Undo/ }))
-      .toBe(document.activeElement);
+    const undoCommand = within(editMenu).getByRole("menuitem", { name: /Undo/ });
+    expect(undoCommand).toBe(document.activeElement);
+    expect(undoCommand.querySelector('[data-menu-icon-kind="icon"] svg')).toBeTruthy();
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     await waitFor(() => {
       expect(within(menubar).queryByRole("menu", { name: "Edit" })).toBeNull();
@@ -1503,7 +1504,9 @@ describe("Spreadsheet DOM interactions", () => {
 
     await user.click(triggers[3]!);
     const insertMenu = within(menubar).getByRole("menu", { name: "Insert" });
-    await user.click(within(insertMenu).getByRole("menuitem", { name: "Rows" }));
+    const rowsSubmenu = within(insertMenu).getByRole("menuitem", { name: "Rows" });
+    expect(rowsSubmenu.querySelector('[data-menu-icon-kind="icon"] svg')).toBeTruthy();
+    await user.click(rowsSubmenu);
     const rowsMenu = within(document.body).getByRole("menu", { name: "Rows" });
     expect(
       within(rowsMenu).getByRole("menuitem", { name: "Insert rows above" })
@@ -1521,6 +1524,8 @@ describe("Spreadsheet DOM interactions", () => {
     });
 
     const numberMenu = openAppSubmenu(container, "Format", "Number");
+    expect(within(numberMenu).getByRole("menuitemradio", { name: "Automatic" })
+      .querySelector('[data-menu-icon-kind="check"] svg')).toBeTruthy();
     const percent = within(numberMenu).getByRole("menuitemradio", { name: "Percent" });
     expect(percent.getAttribute("data-command-id")).toBe("format-number-percent");
     await user.click(percent);
@@ -1532,6 +1537,7 @@ describe("Spreadsheet DOM interactions", () => {
     const fontSizeMenu = openAppSubmenu(container, "Format", "Font size");
     const size18 = within(fontSizeMenu).getByRole("menuitemradio", { name: "18" });
     expect(size18.getAttribute("data-command-id")).toBe("format-font-size-18");
+    expect(size18.querySelector('[data-menu-icon-kind="empty"]')?.childElementCount).toBe(0);
     await user.click(size18);
     await waitFor(() => expect(getCellData(sheetId, 0, 0)?.format?.fontSize).toBe(18));
 
@@ -1941,7 +1947,7 @@ describe("Spreadsheet DOM interactions", () => {
       setActiveCell({ row: 3, col: 3 });
     });
 
-    const pasteSpecialMenu = openAppSubmenu(container, "Edit", "Paste special options");
+    const pasteSpecialMenu = openAppSubmenu(container, "Edit", "Paste special");
     const editPasteSpecial = within(pasteSpecialMenu).getByRole("menuitem", {
       name: "More paste options…",
     });
