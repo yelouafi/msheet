@@ -14,14 +14,13 @@ import type {
 } from "./spreadsheet-ui-session";
 import { ColorPickerButton } from "./ColorPickerButton";
 import {
-  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   DeleteIcon,
   MoveDownIcon,
   MoveUpIcon,
-  RangeSelectIcon,
 } from "./icons";
+import { ReferenceSelector } from "./ReferenceSelector";
 import { useUiStrings } from "./ui-i18n";
 
 const CHART_LINE_DASH_STYLES: readonly ChartLineDashStyle[] = [
@@ -264,33 +263,29 @@ export function ChartSeriesRow({
                 </button>
               ) : null}
             </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                aria-label={t("chartEditor.seriesNameLabel")}
-                className="h-8 min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-2 text-[12px] text-gray-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20"
-                data-testid={`chart-editor-series-name-${index}`}
-                value={nameText}
-                onBlur={(event: FocusEvent<HTMLInputElement>) => onCommitName(event.target.value)}
-                onChange={(event) => onNameChange(event.target.value)}
-                onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    onCommitName(event.currentTarget.value);
-                  } else if (event.key === "Escape") {
-                    event.preventDefault();
-                    onEscapeName();
-                  }
-                }}
-              />
-              <ChartPickButton
-                doneLabel={doneLabel}
-                label={t("chartEditor.pickSeriesNameCell", { series: series.name })}
-                picking={Boolean(nameCellEdit?.picking)}
-                testId={`chart-editor-series-name-pick-${index}`}
-                onClick={rangeFieldHandlers(nameTarget).onPickToggle}
-              />
-            </div>
+            <ReferenceSelector
+              ariaLabel={t("chartEditor.seriesNameLabel")}
+              doneLabel={doneLabel}
+              inputTestId={`chart-editor-series-name-${index}`}
+              pickLabel={t("chartEditor.pickSeriesNameCell", { series: series.name })}
+              pickTestId={`chart-editor-series-name-pick-${index}`}
+              picking={Boolean(nameCellEdit?.picking)}
+              size="sm"
+              tone="blue"
+              value={nameText}
+              onBlur={(event: FocusEvent<HTMLInputElement>) => onCommitName(event.target.value)}
+              onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  onCommitName(event.currentTarget.value);
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  onEscapeName();
+                }
+              }}
+              onPick={rangeFieldHandlers(nameTarget).onPickToggle}
+              onValueChange={onNameChange}
+            />
             {series.nameMode === "cell" && series.nameRangeText ? (
               <span className="text-[11px] text-gray-500">
                 {nameCellEdit?.picking
@@ -737,87 +732,36 @@ export function ChartRangeField({
   onFocus: () => void;
   onPickToggle: () => void;
 }) {
-  const inputClass = `h-8 min-w-0 flex-1 rounded-md border bg-white px-2 text-[12px] text-gray-900 outline-none focus:ring-2 ${
-    invalid
-      ? "border-red-400 focus:border-red-500 focus:ring-red-100"
-      : picking
-        ? "border-blue-500 focus:border-blue-600 focus:ring-blue-600/20"
-        : "border-gray-300 focus:border-blue-600 focus:ring-blue-600/20"
-  }`;
-
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-2">
-        <input
-          type="text"
-          aria-invalid={invalid}
-          aria-label={ariaLabel}
-          className={inputClass}
-          data-picking={picking ? "true" : "false"}
-          data-testid={inputTestId}
-          placeholder={placeholder}
-          value={value}
-          onBlur={onBlur}
-          onChange={(event) => onChangeText(event.target.value)}
-          onFocus={onFocus}
-          onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              onEnter();
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              onEscape();
-            }
-          }}
-        />
-        <ChartPickButton
-          doneLabel={doneLabel}
-          label={pickLabel}
-          picking={picking}
-          testId={pickTestId}
-          onClick={onPickToggle}
-        />
-      </div>
-      {errorMessage ? (
-        <span className="text-[11px] font-medium text-red-600" data-testid={`${inputTestId}-error`}>
-          {errorMessage}
-        </span>
-      ) : hint ? (
-        <span className="text-[11px] text-gray-500">{hint}</span>
-      ) : null}
-    </div>
-  );
-}
-
-function ChartPickButton({
-  doneLabel,
-  label,
-  picking,
-  testId,
-  onClick,
-}: {
-  doneLabel: string;
-  label: string;
-  picking: boolean;
-  testId: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={picking ? doneLabel : label}
-      aria-pressed={picking}
-      title={picking ? doneLabel : label}
-      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border ${
-        picking
-          ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
-          : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
-      }`}
-      data-testid={testId}
-      onClick={onClick}
-    >
-      {picking ? <CheckIcon /> : <RangeSelectIcon />}
-    </button>
+    <ReferenceSelector
+      ariaLabel={ariaLabel}
+      doneLabel={doneLabel}
+      errorMessage={errorMessage}
+      errorTestId={`${inputTestId}-error`}
+      hint={hint}
+      inputTestId={inputTestId}
+      invalid={invalid}
+      pickLabel={pickLabel}
+      pickTestId={pickTestId}
+      picking={picking}
+      placeholder={placeholder}
+      size="sm"
+      tone="blue"
+      value={value}
+      onBlur={onBlur}
+      onFocus={onFocus}
+      onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          onEnter();
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          onEscape();
+        }
+      }}
+      onPick={onPickToggle}
+      onValueChange={onChangeText}
+    />
   );
 }
 
@@ -928,5 +872,3 @@ function getChartMarkerShapeLabel(
       return t("chartEditor.markerShape.x");
   }
 }
-
-

@@ -1,0 +1,207 @@
+import {
+  forwardRef,
+  useId,
+  type HTMLInputTypeAttribute,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from "react";
+import { CheckIcon, RangeSelectIcon } from "./icons";
+
+type ReferenceSelectorSize = "sm" | "md" | "lg";
+type ReferenceSelectorTone = "blue" | "green";
+
+interface ReferenceSelectorProps {
+  ariaDescribedBy?: string;
+  ariaLabel?: string;
+  autoCapitalize?: string;
+  autoCorrect?: string;
+  className?: string;
+  dataFormulaOnly?: boolean;
+  disabled?: boolean;
+  doneLabel: string;
+  errorMessage?: string | null;
+  errorTestId?: string;
+  hint?: ReactNode;
+  id?: string;
+  inputClassName?: string;
+  inputMode?: InputHTMLAttributes<HTMLInputElement>["inputMode"];
+  inputTestId: string;
+  invalid?: boolean;
+  label?: ReactNode;
+  labelClassName?: string;
+  monospace?: boolean;
+  pickLabel: string;
+  pickTestId?: string;
+  picking?: boolean;
+  placeholder?: string;
+  readOnly?: boolean;
+  size?: ReferenceSelectorSize;
+  spellCheck?: boolean;
+  tone?: ReferenceSelectorTone;
+  type?: HTMLInputTypeAttribute;
+  value: string;
+  onBlur?: InputHTMLAttributes<HTMLInputElement>["onBlur"];
+  onFocus?: InputHTMLAttributes<HTMLInputElement>["onFocus"];
+  onKeyDown?: InputHTMLAttributes<HTMLInputElement>["onKeyDown"];
+  onKeyUp?: InputHTMLAttributes<HTMLInputElement>["onKeyUp"];
+  onMouseUp?: InputHTMLAttributes<HTMLInputElement>["onMouseUp"];
+  onPick: () => void;
+  onSelect?: InputHTMLAttributes<HTMLInputElement>["onSelect"];
+  onValueChange: (value: string, input: HTMLInputElement) => void;
+}
+
+const SIZE_STYLES: Record<ReferenceSelectorSize, {
+  button: string;
+  field: string;
+  input: string;
+  label: string;
+}> = {
+  sm: {
+    button: "h-6 w-6",
+    field: "h-8 rounded-md pl-2 pr-1",
+    input: "text-[12px]",
+    label: "text-[11px]",
+  },
+  md: {
+    button: "h-7 w-7",
+    field: "h-9 rounded-lg pl-3 pr-1.5",
+    input: "text-[13px]",
+    label: "text-[13px]",
+  },
+  lg: {
+    button: "h-7 w-7",
+    field: "h-[38px] rounded-lg pl-3 pr-1.5",
+    input: "text-[14px]",
+    label: "text-[14px]",
+  },
+};
+
+export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorProps>(
+  function ReferenceSelector({
+    ariaDescribedBy,
+    ariaLabel,
+    autoCapitalize,
+    autoCorrect,
+    className = "",
+    dataFormulaOnly = false,
+    disabled = false,
+    doneLabel,
+    errorMessage = null,
+    errorTestId,
+    hint,
+    id,
+    inputClassName = "",
+    inputMode = "text",
+    inputTestId,
+    invalid = false,
+    label,
+    labelClassName = "",
+    monospace = false,
+    pickLabel,
+    pickTestId = `${inputTestId}-pick`,
+    picking = false,
+    placeholder,
+    readOnly = false,
+    size = "md",
+    spellCheck,
+    tone = "green",
+    type = "text",
+    value,
+    onBlur,
+    onFocus,
+    onKeyDown,
+    onKeyUp,
+    onMouseUp,
+    onPick,
+    onSelect,
+    onValueChange,
+  }, ref) {
+    const generatedId = useId();
+    const inputId = id ?? generatedId;
+    const styles = SIZE_STYLES[size];
+    const activeLabel = picking ? doneLabel : pickLabel;
+    const fieldStateClass = invalid
+      ? "border-red-400 focus-within:border-red-500 focus-within:ring-red-500/20"
+      : picking
+        ? "border-blue-500 focus-within:border-blue-600 focus-within:ring-blue-500/20"
+        : tone === "blue"
+          ? "border-gray-300 focus-within:border-blue-600 focus-within:ring-blue-600/20"
+          : "border-gray-300 focus-within:border-green-700 focus-within:ring-green-700/25";
+
+    return (
+      <div className={`min-w-0 ${className}`.trim()}>
+        {label ? (
+          <label
+            htmlFor={inputId}
+            className={`mb-1 block font-medium ${
+              tone === "blue" ? "text-gray-600" : "text-gray-900"
+            } ${styles.label} ${labelClassName}`.trim()}
+          >
+            {label}
+          </label>
+        ) : null}
+        <span className={`flex w-full items-center border bg-white focus-within:ring-2 ${
+          styles.field
+        } ${fieldStateClass} ${disabled ? "bg-gray-100" : ""}`}>
+          <input
+            id={inputId}
+            ref={ref}
+            type={type}
+            inputMode={inputMode}
+            data-testid={inputTestId}
+            data-formula-only={dataFormulaOnly ? "true" : "false"}
+            data-picking={picking ? "true" : "false"}
+            className={`min-w-0 flex-1 bg-transparent text-gray-900 outline-none disabled:text-gray-500 ${
+              styles.input
+            } ${monospace ? "font-mono" : ""} ${inputClassName}`.trim()}
+            value={value}
+            disabled={disabled}
+            readOnly={readOnly}
+            spellCheck={spellCheck}
+            autoCapitalize={autoCapitalize}
+            autoCorrect={autoCorrect}
+            placeholder={placeholder}
+            aria-label={ariaLabel}
+            aria-invalid={invalid || undefined}
+            aria-describedby={ariaDescribedBy}
+            onBlur={onBlur}
+            onFocus={onFocus}
+            onKeyDown={onKeyDown}
+            onKeyUp={onKeyUp}
+            onMouseUp={onMouseUp}
+            onSelect={onSelect}
+            onChange={(event) => onValueChange(event.currentTarget.value, event.currentTarget)}
+          />
+          <button
+            type="button"
+            data-testid={pickTestId}
+            aria-label={activeLabel}
+            aria-pressed={picking}
+            title={activeLabel}
+            disabled={disabled}
+            className={`ml-2 flex shrink-0 items-center justify-center rounded-md border disabled:cursor-not-allowed disabled:opacity-40 ${
+              styles.button
+            } ${
+              picking
+                ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
+                : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
+            }`}
+            onClick={onPick}
+          >
+            {picking ? <CheckIcon /> : <RangeSelectIcon />}
+          </button>
+        </span>
+        {errorMessage ? (
+          <span
+            className="mt-1 block text-[11px] font-medium text-red-600"
+            data-testid={errorTestId}
+          >
+            {errorMessage}
+          </span>
+        ) : hint ? (
+          <span className="mt-1 block text-[11px] text-gray-500">{hint}</span>
+        ) : null}
+      </div>
+    );
+  },
+);

@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from "react";
 import type {
-  SelectionRange,
   SpreadsheetNamedRangeCommand,
   SpreadsheetNamedRangeCommandResult,
   SpreadsheetNamedRangeManagerReadModel,
@@ -10,21 +9,21 @@ import {
   subscribeSpreadsheetSessionRuntimeInvalidation,
 } from "../store/spreadsheet-session-runtime-binding";
 import { useFocusedExternalModel } from "./use-focused-external-model";
+import {
+  captureSpreadsheetSelection,
+  restoreSpreadsheetSelection,
+  type SpreadsheetSelectionSnapshot,
+} from "./spreadsheet-selection-bridge";
 
 export interface NamedRangeManagerModel {
   actions: {
-    captureSelection: () => NamedRangeSelectionSnapshot;
+    captureSelection: () => SpreadsheetSelectionSnapshot;
     dispatchCommand: (
       command: SpreadsheetNamedRangeCommand,
     ) => SpreadsheetNamedRangeCommandResult;
-    restoreSelection: (snapshot: NamedRangeSelectionSnapshot) => void;
+    restoreSelection: (snapshot: SpreadsheetSelectionSnapshot) => void;
   };
   viewModel: SpreadsheetNamedRangeManagerReadModel;
-}
-
-export interface NamedRangeSelectionSnapshot {
-  ranges: SelectionRange[];
-  sheetId: string;
 }
 
 function getSession() {
@@ -44,28 +43,8 @@ export function useNamedRangeManagerModel(): NamedRangeManagerModel {
     (command: SpreadsheetNamedRangeCommand) => getSession().namedRanges.dispatch(command),
     [],
   );
-  const captureSelection = useCallback((): NamedRangeSelectionSnapshot => {
-    const state = getSession().getState();
-    return {
-      sheetId: state.activeSheetId,
-      ranges: state.selection.ranges.map((range) => ({
-        start: { ...range.start },
-        end: { ...range.end },
-      })),
-    };
-  }, []);
-  const restoreSelection = useCallback((snapshot: NamedRangeSelectionSnapshot) => {
-    const session = getSession();
-    if (session.getState().activeSheetId !== snapshot.sheetId) {
-      session.sheets.setActiveSheet(snapshot.sheetId);
-    }
-    const [firstRange, ...additionalRanges] = snapshot.ranges;
-    if (!firstRange) return;
-    session.selection.setRange(firstRange.start, firstRange.end);
-    for (const range of additionalRanges) {
-      session.selection.addRange(range.start, range.end);
-    }
-  }, []);
+  const captureSelection = useCallback(captureSpreadsheetSelection, []);
+  const restoreSelection = useCallback(restoreSpreadsheetSelection, []);
   return {
     actions: useMemo(() => ({
       captureSelection,

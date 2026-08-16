@@ -5,7 +5,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { RangeSelectIcon } from "./icons";
+import { ReferenceSelector } from "./ReferenceSelector";
 import type { SpreadsheetCreateTableErrorCode } from "./spreadsheet-ui-session";
 import { useCreateTableDialogModel } from "./use-create-table-dialog-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
@@ -113,44 +113,29 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
         <h2 className="text-[18px] font-semibold text-gray-900">{t("createTable.title")}</h2>
 
         <div className="mt-4 space-y-3">
-          <label htmlFor={inputId} className="block">
-            <span className="mb-1 block text-[14px] font-medium leading-5 text-gray-900">
-              {t("createTable.rangeQuestion")}
-            </span>
-            <span
-              className={`flex h-[38px] items-center rounded-lg border bg-white pl-3 pr-1.5 ${
-                errorCode ? "border-red-400" : "border-green-700/50 focus-within:border-green-700"
-              } focus-within:ring-2 focus-within:ring-green-700/25`}
-            >
-              <input
-                id={inputId}
-                ref={inputRef}
-                type="text"
-                data-testid="create-table-range-input"
-                className="min-w-0 flex-1 bg-transparent text-[14px] leading-none text-gray-900 outline-none"
-                value={draft}
-                aria-invalid={errorCode ? "true" : undefined}
-                aria-describedby={errorCode ? errorId : undefined}
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                  setErrorCode(null);
-                }}
-              />
-              <button
-                type="button"
-                className="ml-2 flex h-6 w-6 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-800"
-                title={t("createTable.useCurrentSelection")}
-                aria-label={t("createTable.useCurrentSelection")}
-                onClick={() => {
-                  setDraft(initialRangeLabel);
-                  setErrorCode(null);
-                  requestAnimationFrame(() => inputRef.current?.select());
-                }}
-              >
-                <RangeSelectIcon />
-              </button>
-            </span>
-          </label>
+          <ReferenceSelector
+            ref={inputRef}
+            ariaDescribedBy={errorCode ? errorId : undefined}
+            doneLabel={t("createTable.useCurrentSelection")}
+            id={inputId}
+            inputTestId="create-table-range-input"
+            invalid={Boolean(errorCode)}
+            label={t("createTable.rangeQuestion")}
+            pickLabel={t("createTable.useCurrentSelection")}
+            picking={false}
+            size="lg"
+            tone="green"
+            value={draft}
+            onPick={() => {
+              setDraft(initialRangeLabel);
+              setErrorCode(null);
+              requestAnimationFrame(() => inputRef.current?.select());
+            }}
+            onValueChange={(value) => {
+              setDraft(value);
+              setErrorCode(null);
+            }}
+          />
 
           {errorCode ? (
             <p id={errorId} className="text-[12px] text-red-600">

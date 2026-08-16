@@ -48,6 +48,7 @@ import {
   type ChartEditorModel,
 } from "./use-chart-editor-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
+import { useReferencePickerInteractions } from "./use-reference-picker-interactions";
 import { useUiStrings } from "./ui-i18n";
 import {
   InspectorPanelHeader,
@@ -110,9 +111,9 @@ export function ChartEditorPanel({
   const pickDirtyRef = useRef(false);
   const commitPickedRef = useRef<(() => void) | null>(null);
   const cancelRangeEditRef = useRef<(() => void) | null>(null);
-  const lastPickCommitRef = useRef<{ targetKey: string; time: number } | null>(null);
   const startRangeEditRef = useRef<((target: RangeEditTarget, picking: boolean) => void) | null>(null);
   const autoArmedObjectIdRef = useRef<string | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const activeViewModel = viewModel ?? (rangeEdit ? lastViewModel : null);
 
   useEffect(() => {
@@ -199,23 +200,12 @@ export function ChartEditorPanel({
     selection,
   ]);
 
-  // A pointer release after the grid selection changed applies the picked range.
-  useEffect(() => {
-    if (!rangeEdit?.picking) return undefined;
-
-    const handlePointerUp = () => commitPickedRef.current?.();
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") cancelRangeEditRef.current?.();
-    };
-    document.addEventListener("pointerup", handlePointerUp);
-    document.addEventListener("mouseup", handlePointerUp);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerup", handlePointerUp);
-      document.removeEventListener("mouseup", handlePointerUp);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [rangeEdit?.picking]);
+  useReferencePickerInteractions({
+    active: Boolean(rangeEdit?.picking),
+    containerRef: panelRef,
+    onCancel: () => cancelRangeEditRef.current?.(),
+    onCommit: () => commitPickedRef.current?.(),
+  });
 
   if (!activeViewModel) return null;
 
@@ -396,15 +386,6 @@ export function ChartEditorPanel({
       setRangeEdit({ ...rangeEdit, picking: true });
       return;
     }
-    const lastCommit = lastPickCommitRef.current;
-    if (
-      lastCommit
-      && lastCommit.targetKey === JSON.stringify(target)
-      && Date.now() - lastCommit.time < 500
-    ) {
-      lastPickCommitRef.current = null;
-      return;
-    }
     startRangeEdit(target, true);
   };
 
@@ -443,18 +424,11 @@ export function ChartEditorPanel({
     if (!range) return;
     selectionBaselineRef.current = selectionKey;
     pickDirtyRef.current = false;
-    if (commitRangeEdit({
+    commitRangeEdit({
       ...rangeEdit,
       pickedSheetId: snapshot.activeSheetId,
       text: actions.formatSourceRange(range),
-    })) {
-      // The release may also be a click on this field's pick button; remember
-      // the commit so that click doesn't immediately re-arm picking.
-      lastPickCommitRef.current = {
-        targetKey: JSON.stringify(rangeEdit.target),
-        time: Date.now(),
-      };
-    }
+    });
   };
   cancelRangeEditRef.current = cancelRangeEdit;
   startRangeEditRef.current = startRangeEdit;
@@ -710,6 +684,7 @@ export function ChartEditorPanel({
 
   return (
     <aside
+      ref={panelRef}
       role="complementary"
       aria-label={editorTitle}
       data-testid="chart-editor-panel"

@@ -2,10 +2,11 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useDataValidationDialogModel } from "./use-data-validation-dialog-model";
 import { DataValidationFormulaEntry } from "./DataValidationFormulaEntry";
+import { ReferenceSelector } from "./ReferenceSelector";
 import { useUiStrings } from "./ui-i18n";
 import { formatCellRange } from "./spreadsheet-ui-session";
 import { getDataValidationSourceErrorMessage } from "./data-validation-source-error";
-import { CheckIcon, RangeSelectIcon } from "./icons";
+import { useReferencePickerInteractions } from "./use-reference-picker-interactions";
 import type {
   DataValidationComparisonOperator,
   DataValidationNumericMode,
@@ -77,6 +78,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const errorMessageId = useId();
   const inputMessageId = useId();
   const valuesRef = useRef<HTMLTextAreaElement>(null);
+  const dialogRef = useRef<HTMLFormElement>(null);
   const operandRef = useRef<HTMLInputElement>(null);
   const operand2Ref = useRef<HTMLInputElement>(null);
   const formulaRef = useRef<HTMLInputElement>(null);
@@ -351,6 +353,13 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
     returnFocusToGrid();
   }, [onClose, restoreTargetSelection, returnFocusToGrid]);
 
+  useReferencePickerInteractions({
+    active: rangePicking,
+    containerRef: dialogRef,
+    onCancel: cancelRangePicking,
+    onCommit: commitRangePicking,
+  });
+
   useEffect(() => {
     (isNumericSource
       ? operandRef.current
@@ -362,16 +371,13 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      if (rangePicking) return;
       event.preventDefault();
-      if (rangePickTargetRef.current) {
-        cancelRangePicking();
-      } else {
-        closeDialog();
-      }
+      closeDialog();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [cancelRangePicking, closeDialog]);
+  }, [closeDialog, rangePicking]);
 
   useEffect(() => {
     const target = rangePickTargetRef.current;
@@ -401,17 +407,6 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
     viewModel.activeSheetId,
     viewModel.selectionRanges,
   ]);
-
-  useEffect(() => {
-    if (!rangePicking) return undefined;
-    const handlePointerUp = () => commitRangePicking();
-    document.addEventListener("pointerup", handlePointerUp);
-    document.addEventListener("mouseup", handlePointerUp);
-    return () => {
-      document.removeEventListener("pointerup", handlePointerUp);
-      document.removeEventListener("mouseup", handlePointerUp);
-    };
-  }, [commitRangePicking, rangePicking]);
 
   const submit = () => {
     if (sourceKind === "customFormula") {
@@ -532,47 +527,28 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const sourceRangePicking = rangePickTarget === "sourceRange";
 
   const sourceRangeField = (
-    <label className="block">
-      <span className="mb-1 block text-[13px] font-medium text-gray-900">{t("dataValidation.sourceRange")}</span>
-      <span className={`flex h-9 items-center rounded-lg border bg-white pl-3 pr-1.5 focus-within:ring-2 focus-within:ring-green-700/25 ${
-        error ? "border-red-400 focus-within:border-red-500" : sourceRangePicking ? "border-blue-500 focus-within:border-blue-600" : "border-gray-300 focus-within:border-green-700"
-      }`}>
-        <input
-          data-testid="data-validation-source-range"
-          className="min-w-0 flex-1 bg-transparent text-[13px] text-gray-900 outline-none"
-          value={rangeText}
-          readOnly={sourceRangePicking}
-          onChange={(event) => {
-            setRangeText(event.target.value);
-            setError(null);
-          }}
-          placeholder="A1:A3"
-          aria-invalid={error ? "true" : undefined}
-          data-picking={sourceRangePicking ? "true" : "false"}
-        />
-        <button
-          type="button"
-          data-testid="data-validation-source-range-pick"
-          aria-label={sourceRangePicking ? t("dataValidation.donePicking") : t("dataValidation.pickSourceRange")}
-          aria-pressed={sourceRangePicking}
-          title={sourceRangePicking ? t("dataValidation.donePicking") : t("dataValidation.pickSourceRange")}
-          className={`ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border ${
-            sourceRangePicking
-              ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
-              : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
-          }`}
-          onClick={() => {
-            if (sourceRangePicking) {
-              commitRangePicking();
-            } else {
-              startSourceRangePicking();
-            }
-          }}
-        >
-          {sourceRangePicking ? <CheckIcon /> : <RangeSelectIcon />}
-        </button>
-      </span>
-    </label>
+    <ReferenceSelector
+      doneLabel={t("dataValidation.donePicking")}
+      inputTestId="data-validation-source-range"
+      invalid={Boolean(error)}
+      label={t("dataValidation.sourceRange")}
+      pickLabel={t("dataValidation.pickSourceRange")}
+      pickTestId="data-validation-source-range-pick"
+      picking={sourceRangePicking}
+      placeholder="A1:A3"
+      readOnly={sourceRangePicking}
+      size="md"
+      tone="green"
+      value={rangeText}
+      onPick={() => {
+        if (sourceRangePicking) commitRangePicking();
+        else startSourceRangePicking();
+      }}
+      onValueChange={(value) => {
+        setRangeText(value);
+        setError(null);
+      }}
+    />
   );
 
   const sourceSheetField = (
@@ -660,6 +636,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
       }}
     >
       <form
+        ref={dialogRef}
         id={dialogId}
         role="dialog"
         aria-modal="true"
