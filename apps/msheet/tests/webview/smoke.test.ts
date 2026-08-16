@@ -2200,6 +2200,37 @@ test("manages and navigates a worksheet-scoped named range in a real browser", a
       `document.querySelector('[data-testid="named-range-reference"]')?.value ?? ''`,
       "='Sheet1'!$B$2:$C$3",
     );
+    await clickByTestId(view, "named-range-reference-pick");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="named-range-reference"]')?.getAttribute('data-picking') ?? ''`,
+      "true",
+    );
+    await setSelection(view, 3, 3, 4, 4);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="named-range-reference"]')?.value ?? ''`,
+      "='Sheet1'!$D$4:$E$5",
+    );
+    await view.evaluate(`document.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))`);
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const state = runtime.getSpreadsheetRuntime().session.getState();
+        return JSON.stringify({
+          activeCell: state.selection.activeCell,
+          picking: document.querySelector('[data-testid="named-range-reference"]')
+            ?.getAttribute('data-picking') ?? '',
+          reference: document.querySelector('[data-testid="named-range-reference"]')?.value ?? '',
+        });
+      })()`,
+      JSON.stringify({
+        activeCell: { row: 1, col: 1 },
+        picking: "false",
+        reference: "='Sheet1'!$D$4:$E$5",
+      }),
+    );
 
     const sheetId = String(await view.evaluate(`(async () => {
       const runtime = await import('/src/store/spreadsheet-runtime.ts');
@@ -2220,12 +2251,12 @@ test("manages and navigates a worksheet-scoped named range in a real browser", a
         } : null);
       })()`,
       JSON.stringify({
-        reference: "='Sheet1'!$B$2:$C$3",
+        reference: "='Sheet1'!$D$4:$E$5",
         scope: { kind: "worksheet", sheetId },
       }),
     );
 
-    await setTextInputByTestId(view, "named-range-reference", "='Sheet1'!$D$4:$E$5");
+    await setTextInputByTestId(view, "named-range-reference", "='Sheet1'!$F$6:$G$7");
     await clickByTestId(view, "named-range-save");
     await waitForExpression(
       view,
@@ -2234,7 +2265,7 @@ test("manages and navigates a worksheet-scoped named range in a real browser", a
         return runtime.getSpreadsheetRuntime().session.namedRanges
           .getReadModel().items[0]?.reference ?? '';
       })()`,
-      "='Sheet1'!$D$4:$E$5",
+      "='Sheet1'!$F$6:$G$7",
     );
     await clickByTestId(view, "named-range-navigate");
     await waitForExpression(
@@ -2249,9 +2280,9 @@ test("manages and navigates a worksheet-scoped named range in a real browser", a
         });
       })()`,
       JSON.stringify({
-        activeCell: { row: 3, col: 3 },
+        activeCell: { row: 5, col: 5 },
         dialogOpen: false,
-        range: { start: { row: 3, col: 3 }, end: { row: 4, col: 4 } },
+        range: { start: { row: 5, col: 5 }, end: { row: 6, col: 6 } },
       }),
     );
   } catch (error) {

@@ -1676,6 +1676,60 @@ describe("Spreadsheet DOM interactions", () => {
     expect(getSpreadsheetRuntime().session.namedRanges.getReadModel().items).toEqual([]);
   });
 
+  it("picks a named-range reference from the grid and restores the original selection", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    act(() => setSelection({ row: 1, col: 1 }, { row: 2, col: 2 }));
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", {
+      name: "Named Range Manager",
+    }));
+
+    const dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
+    await user.click(within(dialog).getByTestId("named-range-reference-pick"));
+    expect(within(dialog).getByTestId("named-range-reference").getAttribute("data-picking"))
+      .toBe("true");
+    expect(within(dialog).getByText("Select a cell or range in the grid.")).toBeTruthy();
+
+    act(() => setSelection({ row: 3, col: 3 }, { row: 4, col: 4 }));
+    await waitFor(() => {
+      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
+        .toBe("='Sheet1'!$D$4:$E$5");
+    });
+    fireEvent.mouseUp(document.body);
+
+    await waitFor(() => {
+      expect(within(dialog).getByTestId("named-range-reference").getAttribute("data-picking"))
+        .toBe("false");
+      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
+        .toBe("='Sheet1'!$D$4:$E$5");
+      expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell)
+        .toEqual({ row: 1, col: 1 });
+    });
+
+    await user.click(within(dialog).getByTestId("named-range-reference-pick"));
+    act(() => setSelection({ row: 5, col: 5 }, { row: 6, col: 6 }));
+    await waitFor(() => {
+      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
+        .toBe("='Sheet1'!$F$6:$G$7");
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel selection" }));
+    await waitFor(() => {
+      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
+        .toBe("='Sheet1'!$D$4:$E$5");
+      expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell)
+        .toEqual({ row: 1, col: 1 });
+    });
+
+    await user.type(within(dialog).getByTestId("named-range-name"), "PickedBlock");
+    await user.click(within(dialog).getByTestId("named-range-save"));
+    expect(getSpreadsheetRuntime().session.namedRanges.getReadModel().items[0]).toMatchObject({
+      name: "PickedBlock",
+      reference: "='Sheet1'!$D$4:$E$5",
+    });
+  });
+
   it("renders named-range validation errors in the active display language", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
@@ -1730,6 +1784,7 @@ describe("Spreadsheet DOM interactions", () => {
     const nameInput = within(dialog).getByTestId("named-range-name") as HTMLInputElement;
     const scopeInput = within(dialog).getByTestId("named-range-scope") as HTMLSelectElement;
     const referenceInput = within(dialog).getByTestId("named-range-reference") as HTMLInputElement;
+    const referencePickButton = within(dialog).getByTestId("named-range-reference-pick") as HTMLButtonElement;
     const deleteButton = within(dialog).getByRole("button", { name: "Delete" }) as HTMLButtonElement;
     const saveButton = within(dialog).getByTestId("named-range-save") as HTMLButtonElement;
     const navigateButton = within(dialog).getByTestId("named-range-navigate") as HTMLButtonElement;
@@ -1738,6 +1793,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(nameInput.disabled).toBe(true);
     expect(scopeInput.disabled).toBe(true);
     expect(referenceInput.disabled).toBe(true);
+    expect(referencePickButton.disabled).toBe(true);
     expect(deleteButton.disabled).toBe(true);
     expect(saveButton.disabled).toBe(true);
     expect(navigateButton.disabled).toBe(false);

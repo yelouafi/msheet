@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   SpreadsheetNamedRangeErrorCode,
   SpreadsheetNamedRangeItemReadModel,
 } from "./spreadsheet-ui-session";
 import { useGridFocusReturn } from "./use-grid-focus-return";
+import { CheckIcon, RangeSelectIcon } from "./icons";
 import { useNamedRangeManagerModel } from "./use-named-range-manager-model";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
@@ -49,12 +50,59 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
     selected ? getScopeDraft(selected) : "workbook",
   );
   const [error, setError] = useState<SpreadsheetNamedRangeErrorCode | null>(null);
+  const [rangePicking, setRangePicking] = useState(false);
+  const [targetSelection] = useState(() => actions.captureSelection());
+  const referenceBeforePickRef = useRef<string | null>(null);
+  const selectionBaselineRef = useRef<string | null>(null);
+  const rangePickingRef = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  const editable = selected ? selected.editable : true;
 
-  const close = () => {
+  const close = useCallback(() => {
     onClose();
     requestAnimationFrame(() => returnFocusToGrid());
-  };
+  }, [onClose, returnFocusToGrid]);
+
+  const restoreTargetSelection = useCallback(() => {
+    actions.restoreSelection(targetSelection);
+  }, [actions, targetSelection]);
+
+  const stopRangePicking = useCallback(() => {
+    rangePickingRef.current = false;
+    referenceBeforePickRef.current = null;
+    selectionBaselineRef.current = null;
+    setRangePicking(false);
+  }, []);
+
+  const cancelRangePicking = useCallback(() => {
+    if (referenceBeforePickRef.current !== null) {
+      setReference(referenceBeforePickRef.current);
+    }
+    stopRangePicking();
+    restoreTargetSelection();
+  }, [restoreTargetSelection, stopRangePicking]);
+
+  const commitRangePicking = useCallback(() => {
+    if (!rangePickingRef.current) return;
+    if (
+      viewModel.selectionReference
+      && viewModel.selectionReference !== selectionBaselineRef.current
+    ) {
+      setReference(viewModel.selectionReference);
+      setError(null);
+    }
+    stopRangePicking();
+    restoreTargetSelection();
+  }, [restoreTargetSelection, stopRangePicking, viewModel.selectionReference]);
+
+  const startRangePicking = useCallback(() => {
+    referenceBeforePickRef.current = reference;
+    selectionBaselineRef.current = viewModel.selectionReference;
+    rangePickingRef.current = true;
+    setError(null);
+    setRangePicking(true);
+  }, [reference, viewModel.selectionReference]);
 
   useEffect(() => {
     requestAnimationFrame(() => nameInputRef.current?.focus());
@@ -62,11 +110,38 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close();
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      if (rangePickingRef.current) cancelRangePicking();
+      else close();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  });
+  }, [cancelRangePicking, close]);
+
+  useEffect(() => {
+    if (
+      !rangePicking
+      || !viewModel.selectionReference
+      || viewModel.selectionReference === selectionBaselineRef.current
+    ) return;
+    setReference(viewModel.selectionReference);
+    setError(null);
+  }, [rangePicking, viewModel.selectionReference]);
+
+  useEffect(() => {
+    if (!rangePicking) return undefined;
+    const handlePointerUp = (event: Event) => {
+      if (event.target instanceof Node && dialogRef.current?.contains(event.target)) return;
+      commitRangePicking();
+    };
+    document.addEventListener("pointerup", handlePointerUp);
+    document.addEventListener("mouseup", handlePointerUp);
+    return () => {
+      document.removeEventListener("pointerup", handlePointerUp);
+      document.removeEventListener("mouseup", handlePointerUp);
+    };
+  }, [commitRangePicking, rangePicking]);
 
   const loadItem = (item: SpreadsheetNamedRangeItemReadModel) => {
     setSelectedId(item.id);
@@ -137,20 +212,92 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
     close();
   };
 
+  const referenceField = (
+    <label className="text-[12px] font-medium text-gray-700">
+      <span className="block">{t("namedRanges.reference")}</span>
+      <span className={`mt-1 flex h-9 items-center rounded-md border pl-2.5 pr-1.5 focus-within:ring-2 ${
+        error === "emptyReference" || error === "invalidReference" || error === "unknownSheet"
+          ? "border-red-400 focus-within:border-red-500 focus-within:ring-red-500/15"
+          : rangePicking
+            ? "border-blue-500 focus-within:border-blue-600 focus-within:ring-blue-600/15"
+            : "border-gray-300 focus-within:border-green-700 focus-within:ring-green-700/15"
+      } ${editable ? "bg-white" : "bg-gray-100"}`}>
+        <input
+          data-testid="named-range-reference"
+          className="min-w-0 flex-1 bg-transparent font-mono text-[12px] outline-none disabled:text-gray-500"
+          value={reference}
+          readOnly={rangePicking}
+          disabled={!editable}
+          aria-invalid={error === "emptyReference" || error === "invalidReference" || error === "unknownSheet"}
+          data-picking={rangePicking ? "true" : "false"}
+          onChange={(event) => {
+            setReference(event.target.value);
+            setError(null);
+          }}
+        />
+        <button
+          type="button"
+          data-testid="named-range-reference-pick"
+          aria-label={rangePicking ? t("namedRanges.donePicking") : t("namedRanges.pickReference")}
+          aria-pressed={rangePicking}
+          title={rangePicking ? t("namedRanges.donePicking") : t("namedRanges.pickReference")}
+          disabled={!editable}
+          className={`ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border disabled:cursor-not-allowed disabled:opacity-40 ${
+            rangePicking
+              ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
+              : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
+          }`}
+          onClick={() => {
+            if (rangePicking) commitRangePicking();
+            else startRangePicking();
+          }}
+        >
+          {rangePicking ? <CheckIcon /> : <RangeSelectIcon />}
+        </button>
+      </span>
+    </label>
+  );
+
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/20 p-4"
+      className={rangePicking
+        ? "pointer-events-none fixed inset-0 z-[120]"
+        : "fixed inset-0 z-[120] flex items-center justify-center bg-black/20 p-4"}
       data-testid="named-range-manager-layer"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) close();
+        if (!rangePicking && event.target === event.currentTarget) close();
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
-        aria-modal="true"
+        aria-modal={!rangePicking}
         aria-label={t("namedRanges.dialogLabel")}
-        className="flex max-h-[78vh] w-full max-w-[820px] flex-col rounded-xl border border-gray-200 bg-white shadow-[0_24px_70px_rgba(15,23,42,0.28)]"
+        className={rangePicking
+          ? "pointer-events-auto fixed left-4 top-4 w-[min(430px,calc(100vw-32px))] rounded-xl border border-blue-200 bg-white p-3 shadow-[0_12px_32px_rgba(15,23,42,0.18)]"
+          : "flex max-h-[78vh] w-full max-w-[820px] flex-col rounded-xl border border-gray-200 bg-white shadow-[0_24px_70px_rgba(15,23,42,0.28)]"}
       >
+        {rangePicking ? (
+          <>
+            <h2 className="text-[15px] font-semibold text-gray-900">
+              {t("namedRanges.pickReference")}
+            </h2>
+            <p className="mt-1 text-[12px] leading-5 text-gray-600">
+              {t("namedRanges.pickingHint")}
+            </p>
+            <div className="mt-3">{referenceField}</div>
+            <div className="mt-3 flex justify-end">
+              <button
+                type="button"
+                className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
+                onClick={cancelRangePicking}
+              >
+                {t("namedRanges.cancelPicking")}
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
         <div className="flex items-center justify-between border-b border-gray-200 px-5 py-3">
           <div>
             <h2 className="text-[17px] font-semibold text-gray-900">{t("namedRanges.title")}</h2>
@@ -249,20 +396,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
                 ))}
               </select>
             </label>
-            <label className="text-[12px] font-medium text-gray-700">
-              {t("namedRanges.reference")}
-              <input
-                data-testid="named-range-reference"
-                className="mt-1 h-9 w-full rounded-md border border-gray-300 px-2.5 font-mono text-[12px] outline-none focus:border-green-700 focus:ring-2 focus:ring-green-700/15 disabled:bg-gray-100"
-                value={reference}
-                disabled={selected ? !selected.editable : false}
-                aria-invalid={error === "emptyReference" || error === "invalidReference" || error === "unknownSheet"}
-                onChange={(event) => {
-                  setReference(event.target.value);
-                  setError(null);
-                }}
-              />
-            </label>
+            {referenceField}
             {selected && !selected.editable ? (
               <p className="rounded-md bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
                 {t("namedRanges.generatedHint")}
@@ -304,6 +438,8 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
             </div>
           </form>
         </div>
+          </>
+        )}
       </div>
     </div>
   );

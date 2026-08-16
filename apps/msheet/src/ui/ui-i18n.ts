@@ -82,6 +82,10 @@ export type UiMessageKey =
   | "namedRanges.scope.workbook"
   | "namedRanges.scope.worksheet"
   | "namedRanges.reference"
+  | "namedRanges.pickReference"
+  | "namedRanges.donePicking"
+  | "namedRanges.pickingHint"
+  | "namedRanges.cancelPicking"
   | "namedRanges.generatedHint"
   | "namedRanges.delete"
   | "namedRanges.goTo"
@@ -1630,6 +1634,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "namedRanges.scope.workbook": "Workbook",
     "namedRanges.scope.worksheet": "Worksheet",
     "namedRanges.reference": "Refers to",
+    "namedRanges.pickReference": "Select reference from the sheet",
+    "namedRanges.donePicking": "Done selecting reference",
+    "namedRanges.pickingHint": "Select a cell or range in the grid.",
+    "namedRanges.cancelPicking": "Cancel selection",
     "namedRanges.generatedHint": "This name is managed by a generated report and cannot be edited here.",
     "namedRanges.delete": "Delete",
     "namedRanges.goTo": "Go to range",
@@ -3175,6 +3183,10 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "namedRanges.scope.workbook": "Classeur",
     "namedRanges.scope.worksheet": "Feuille",
     "namedRanges.reference": "Fait référence à",
+    "namedRanges.pickReference": "Sélectionner la référence dans la feuille",
+    "namedRanges.donePicking": "Terminer la sélection de la référence",
+    "namedRanges.pickingHint": "Sélectionnez une cellule ou une plage dans la grille.",
+    "namedRanges.cancelPicking": "Annuler la sélection",
     "namedRanges.generatedHint": "Ce nom est géré par un rapport généré et ne peut pas être modifié ici.",
     "namedRanges.delete": "Supprimer",
     "namedRanges.goTo": "Atteindre la plage",
