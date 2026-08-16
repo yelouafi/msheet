@@ -90,6 +90,26 @@ const HEADER_TEST_STROKE_FUZZ = 1;
 const COL_HEADER_HEIGHT = 24;
 const ROW_HEADER_WIDTH = 50;
 
+function openAppSubmenu(
+  container: HTMLElement,
+  category: string,
+  submenu: string,
+): HTMLElement {
+  let rootMenu = within(container).queryByRole("menu", { name: category });
+  if (!rootMenu) {
+    fireEvent.click(within(container).getByRole("menuitem", { name: category }));
+    rootMenu = within(container).getByRole("menu", { name: category });
+  }
+  fireEvent.mouseEnter(within(rootMenu).getByRole("menuitem", { name: submenu }));
+  return within(document.body).getByRole("menu", { name: submenu });
+}
+
+function openPageSetupSubmenu(container: HTMLElement, submenu: string): HTMLElement {
+  const pageSetupMenu = openAppSubmenu(container, "File", "Page setup");
+  fireEvent.mouseEnter(within(pageSetupMenu).getByRole("menuitem", { name: submenu }));
+  return within(document.body).getByRole("menu", { name: submenu });
+}
+
 function createAutomaticPivot() {
   return getSpreadsheetSessionRuntimeBinding()
     .session.pivotTables.createFromSelection(undefined, {
@@ -1483,10 +1503,47 @@ describe("Spreadsheet DOM interactions", () => {
 
     await user.click(triggers[3]!);
     const insertMenu = within(menubar).getByRole("menu", { name: "Insert" });
+    await user.click(within(insertMenu).getByRole("menuitem", { name: "Rows" }));
+    const rowsMenu = within(document.body).getByRole("menu", { name: "Rows" });
     expect(
-      within(insertMenu).getByRole("menuitem", { name: "Insert rows above" })
+      within(rowsMenu).getByRole("menuitem", { name: "Insert rows above" })
         .getAttribute("data-command-id"),
     ).toBe("insert-rows-above");
+  });
+
+  it("groups formatting commands into focused submenus backed by toolbar commands", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const sheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
+    act(() => {
+      setCellInput(0, 0, "0.25");
+      setActiveCell({ row: 0, col: 0 });
+    });
+
+    const numberMenu = openAppSubmenu(container, "Format", "Number");
+    const percent = within(numberMenu).getByRole("menuitemradio", { name: "Percent" });
+    expect(percent.getAttribute("data-command-id")).toBe("format-number-percent");
+    await user.click(percent);
+    await waitFor(() => {
+      expect(getCellData(sheetId, 0, 0)?.format?.displayFormat)
+        .toBe(DISPLAY_FORMAT_PERCENT_VALUE);
+    });
+
+    const fontSizeMenu = openAppSubmenu(container, "Format", "Font size");
+    const size18 = within(fontSizeMenu).getByRole("menuitemradio", { name: "18" });
+    expect(size18.getAttribute("data-command-id")).toBe("format-font-size-18");
+    await user.click(size18);
+    await waitFor(() => expect(getCellData(sheetId, 0, 0)?.format?.fontSize).toBe(18));
+
+    const alignmentMenu = openAppSubmenu(container, "Format", "Alignment");
+    await user.click(within(alignmentMenu).getByRole("menuitemcheckbox", {
+      name: "Align Center",
+    }));
+    await waitFor(() => expect(getCellData(sheetId, 0, 0)?.format?.align).toBe("center"));
+
+    const wrappingMenu = openAppSubmenu(container, "Format", "Text wrapping");
+    await user.click(within(wrappingMenu).getByRole("menuitemcheckbox", { name: "Wrap" }));
+    await waitFor(() => expect(getCellData(sheetId, 0, 0)?.format?.wrapStyle).toBe("wrap"));
   });
 
   it("shares the named-range manager across Data, command finder, dialog commands, and history", async () => {
@@ -1646,9 +1703,11 @@ describe("Spreadsheet DOM interactions", () => {
 
     await user.click(within(container).getByRole("menuitem", { name: "Insert" }));
     const insertMenu = within(container).getByRole("menu", { name: "Insert" });
-    const countCommand = within(insertMenu).getByRole("menuitem", { name: "Count" });
+    await user.click(within(insertMenu).getByRole("menuitem", { name: "Function" }));
+    const functionMenu = within(document.body).getByRole("menu", { name: "Function" });
+    const countCommand = within(functionMenu).getByRole("menuitem", { name: "Count" });
     expect(countCommand.getAttribute("data-command-id")).toBe("formula-suggestion-count");
-    expect(within(insertMenu).getByRole("menuitem", { name: /AutoSum/ }).textContent)
+    expect(within(functionMenu).getByRole("menuitem", { name: /AutoSum/ }).textContent)
       .toContain("Alt+=");
     await user.click(countCommand);
 
@@ -1753,10 +1812,12 @@ describe("Spreadsheet DOM interactions", () => {
 
     await user.click(within(container).getByRole("menuitem", { name: "Edit" }));
     let editMenu = within(container).getByRole("menu", { name: "Edit" });
-    const fillDown = within(editMenu).getByRole("menuitem", { name: /Fill down/ });
+    await user.click(within(editMenu).getByRole("menuitem", { name: "Fill" }));
+    const fillMenu = within(document.body).getByRole("menu", { name: "Fill" });
+    const fillDown = within(fillMenu).getByRole("menuitem", { name: /Fill down/ });
     expect(fillDown.getAttribute("data-command-id")).toBe("fill-down");
     expect(fillDown.textContent).toContain("Ctrl+D");
-    expect(within(editMenu).getByRole("menuitem", { name: /Fill right/ }).textContent)
+    expect(within(fillMenu).getByRole("menuitem", { name: /Fill right/ }).textContent)
       .toContain("Ctrl+R");
     await user.keyboard("{Escape}");
 
@@ -1801,7 +1862,7 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
-  it("shares insert and delete cell commands across Edit, command finder, dialogs, and context menu", async () => {
+  it("shares insert and delete cell commands across menus, command finder, dialogs, and context menu", async () => {
     const user = userEvent.setup();
     resetSpreadsheetStore({ persistence: null, rows: 20, cols: 10, displayLanguage: "en" });
     mockGridLayout();
@@ -1815,9 +1876,8 @@ describe("Spreadsheet DOM interactions", () => {
       setActiveCell({ row: 0, col: 0 });
     });
 
-    await user.click(within(container).getByRole("menuitem", { name: "Edit" }));
-    let editMenu = within(container).getByRole("menu", { name: "Edit" });
-    const insertCells = within(editMenu).getByRole("menuitem", { name: "Insert cells…" });
+    const cellsMenu = openAppSubmenu(container, "Insert", "Cells");
+    const insertCells = within(cellsMenu).getByRole("menuitem", { name: "Insert cells…" });
     expect(insertCells.getAttribute("data-command-id")).toBe("insert-cells");
     await user.click(insertCells);
 
@@ -1881,9 +1941,10 @@ describe("Spreadsheet DOM interactions", () => {
       setActiveCell({ row: 3, col: 3 });
     });
 
-    await user.click(within(container).getByRole("menuitem", { name: "Edit" }));
-    const editMenu = within(container).getByRole("menu", { name: "Edit" });
-    const editPasteSpecial = within(editMenu).getByRole("menuitem", { name: "Paste special" });
+    const pasteSpecialMenu = openAppSubmenu(container, "Edit", "Paste special options");
+    const editPasteSpecial = within(pasteSpecialMenu).getByRole("menuitem", {
+      name: "More paste options…",
+    });
     expect(editPasteSpecial.getAttribute("data-command-id")).toBe("paste-special");
     await user.click(editPasteSpecial);
 
@@ -1942,18 +2003,19 @@ describe("Spreadsheet DOM interactions", () => {
       setActiveCell({ row: 0, col: 0 });
     });
 
-    await user.click(within(container).getByRole("menuitem", { name: "Edit" }));
-    const editMenu = within(container).getByRole("menu", { name: "Edit" });
-    const insertCells = within(editMenu).getByRole("menuitem", { name: "Insert cells…" });
-    const deleteCells = within(editMenu).getByRole("menuitem", { name: "Delete cells…" });
+    const cellsMenu = openAppSubmenu(container, "Insert", "Cells");
+    const insertCells = within(cellsMenu).getByRole("menuitem", { name: "Insert cells…" });
     expect((insertCells as HTMLButtonElement).disabled).toBe(false);
-    expect((deleteCells as HTMLButtonElement).disabled).toBe(false);
 
     await user.click(insertCells);
     let dialog = within(document.body).getByRole("dialog", { name: "Insert cells" });
     expect((within(dialog).getByRole("radio", { name: "Entire row" }) as HTMLInputElement).checked)
       .toBe(true);
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    const deleteMenu = openAppSubmenu(container, "Edit", "Delete");
+    const deleteCells = within(deleteMenu).getByRole("menuitem", { name: "Delete cells…" });
+    expect((deleteCells as HTMLButtonElement).disabled).toBe(false);
 
     fireEvent.keyDown(document, { key: "/", altKey: true });
     const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
@@ -2001,12 +2063,12 @@ describe("Spreadsheet DOM interactions", () => {
     expect(insertDialog.options.every((option) => !option.enabled)).toBe(true);
     expect(deleteDialog.options.every((option) => !option.enabled)).toBe(true);
 
-    await user.click(within(container).getByRole("menuitem", { name: "Edit" }));
-    const editMenu = within(container).getByRole("menu", { name: "Edit" });
-    expect((within(editMenu).getByRole("menuitem", {
+    const cellsMenu = openAppSubmenu(container, "Insert", "Cells");
+    expect((within(cellsMenu).getByRole("menuitem", {
       name: "Insert cells…",
     }) as HTMLButtonElement).disabled).toBe(true);
-    expect((within(editMenu).getByRole("menuitem", {
+    const deleteMenu = openAppSubmenu(container, "Edit", "Delete");
+    expect((within(deleteMenu).getByRole("menuitem", {
       name: "Delete cells…",
     }) as HTMLButtonElement).disabled).toBe(true);
 
@@ -2770,11 +2832,9 @@ describe("Spreadsheet DOM interactions", () => {
   it("shares command identities and execution between menus and the command finder", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
-    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
 
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    const viewMenu = within(menubar).getByRole("menu", { name: "View" });
-    const menuZoomIn = within(viewMenu).getByRole("menuitem", { name: "Zoom in" });
+    const zoomMenu = openAppSubmenu(container, "View", "Zoom");
+    const menuZoomIn = within(zoomMenu).getByRole("menuitem", { name: "Zoom in" });
     expect(menuZoomIn.getAttribute("data-command-id")).toBe("zoom-in");
     await user.click(menuZoomIn);
     expect(within(container).getByRole("button", { name: "Reset zoom to 100%" }).textContent)
@@ -2793,13 +2853,12 @@ describe("Spreadsheet DOM interactions", () => {
   it("toggles localized worksheet gridlines from the View menu and toolbar", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
-    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
     const toolbarButton = within(container).getByRole("button", { name: "Gridlines" });
 
     expect(toolbarButton.getAttribute("data-command-id")).toBe("view-gridlines");
     expect(toolbarButton.getAttribute("aria-pressed")).toBe("true");
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    let gridlines = within(menubar).getByRole("menuitemcheckbox", { name: "Gridlines" });
+    let showMenu = openAppSubmenu(container, "View", "Show");
+    let gridlines = within(showMenu).getByRole("menuitemcheckbox", { name: "Gridlines" });
     expect(gridlines.getAttribute("aria-checked")).toBe("true");
     expect(gridlines.getAttribute("data-command-id")).toBe("view-gridlines");
 
@@ -2809,15 +2868,15 @@ describe("Spreadsheet DOM interactions", () => {
       expect(toolbarButton.getAttribute("aria-pressed")).toBe("false");
     });
 
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    gridlines = within(menubar).getByRole("menuitemcheckbox", { name: "Gridlines" });
+    showMenu = openAppSubmenu(container, "View", "Show");
+    gridlines = within(showMenu).getByRole("menuitemcheckbox", { name: "Gridlines" });
     expect(gridlines.getAttribute("aria-checked")).toBe("false");
     await user.keyboard("{Escape}");
 
     act(() => getSpreadsheetRuntime().session.editor.startEditing());
     expect((toolbarButton as HTMLButtonElement).disabled).toBe(true);
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    expect((within(menubar).getByRole(
+    showMenu = openAppSubmenu(container, "View", "Show");
+    expect((within(showMenu).getByRole(
       "menuitemcheckbox",
       { name: "Gridlines" },
     ) as HTMLButtonElement).disabled).toBe(true);
@@ -2831,11 +2890,8 @@ describe("Spreadsheet DOM interactions", () => {
         { name: "Quadrillage" },
       ) as HTMLButtonElement).disabled).toBe(false);
     });
-    const localizedMenubar = within(container).getByRole("menubar", {
-      name: "Menus de l’application",
-    });
-    await user.click(within(localizedMenubar).getByRole("menuitem", { name: "Affichage" }));
-    expect((within(localizedMenubar).getByRole(
+    const localizedShowMenu = openAppSubmenu(container, "Affichage", "Afficher");
+    expect((within(localizedShowMenu).getByRole(
       "menuitemcheckbox",
       { name: "Quadrillage" },
     ) as HTMLButtonElement).disabled).toBe(false);
@@ -2844,7 +2900,6 @@ describe("Spreadsheet DOM interactions", () => {
   it("selects localized page-layout modes without changing workbook or edit state", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
-    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
     const runtime = getSpreadsheetRuntime();
     const sheetId = runtime.session.getState().activeSheetId;
 
@@ -2860,11 +2915,11 @@ describe("Spreadsheet DOM interactions", () => {
     const selectionBefore = runtime.session.getState().selection;
     const undoDepthBefore = runtime.session.getState().undoStack.length;
 
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    expect(within(menubar).getAllByRole("menuitemradio")).toHaveLength(3);
-    expect(within(menubar).getByRole("menuitemradio", { name: "Normal" })
+    let viewModeMenu = openAppSubmenu(container, "View", "View mode");
+    expect(within(viewModeMenu).getAllByRole("menuitemradio")).toHaveLength(3);
+    expect(within(viewModeMenu).getByRole("menuitemradio", { name: "Normal" })
       .getAttribute("aria-checked")).toBe("true");
-    await user.click(within(menubar).getByRole("menuitemradio", { name: "Page Layout" }));
+    await user.click(within(viewModeMenu).getByRole("menuitemradio", { name: "Page Layout" }));
 
     const pageView = within(container).getByTestId("grid-page-view");
     await waitFor(() => expect(pageView.getAttribute("data-page-view-mode")).toBe("page-layout"));
@@ -2879,8 +2934,8 @@ describe("Spreadsheet DOM interactions", () => {
     act(() => startEditing("page-view-preserved"));
     const editor = await within(container).findByRole("textbox", { name: "Cell editor" });
     editor.focus();
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    await user.click(within(menubar).getByRole(
+    viewModeMenu = openAppSubmenu(container, "View", "View mode");
+    await user.click(within(viewModeMenu).getByRole(
       "menuitemradio",
       { name: "Page Break Preview" },
     ));
@@ -2895,15 +2950,12 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => runtime.session.editor.cancelEdit());
     act(() => setDisplayLanguage("fr"));
-    const localizedMenubar = within(container).getByRole("menubar", {
-      name: "Menus de l’application",
-    });
-    await user.click(within(localizedMenubar).getByRole("menuitem", { name: "Affichage" }));
-    expect(within(localizedMenubar).getByRole(
+    const localizedViewModeMenu = openAppSubmenu(container, "Affichage", "Mode d’affichage");
+    expect(within(localizedViewModeMenu).getByRole(
       "menuitemradio",
       { name: "Mise en page" },
     ).getAttribute("aria-checked")).toBe("false");
-    expect(within(localizedMenubar).getByRole(
+    expect(within(localizedViewModeMenu).getByRole(
       "menuitemradio",
       { name: "Aperçu des sauts de page" },
     ).getAttribute("aria-checked")).toBe("true");
@@ -2912,7 +2964,6 @@ describe("Spreadsheet DOM interactions", () => {
   it("toggles the formula bar from View without changing spreadsheet state", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
-    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
     const grid = within(container).getByTestId("grid-root");
     const runtime = getSpreadsheetRuntime();
     const sheetId = runtime.session.getState().activeSheetId;
@@ -2925,8 +2976,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     const selectionBefore = runtime.session.getState().selection;
     const undoDepthBefore = runtime.session.getState().undoStack.length;
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    let formulaBarToggle = within(menubar).getByRole(
+    let showMenu = openAppSubmenu(container, "View", "Show");
+    let formulaBarToggle = within(showMenu).getByRole(
       "menuitemcheckbox",
       { name: "Formula bar" },
     ) as HTMLButtonElement;
@@ -2943,8 +2994,8 @@ describe("Spreadsheet DOM interactions", () => {
       .toMatchObject({ showFormulaBar: false });
     expect(localStorage.getItem("msheet-data")).toBeNull();
 
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    formulaBarToggle = within(menubar).getByRole(
+    showMenu = openAppSubmenu(container, "View", "Show");
+    formulaBarToggle = within(showMenu).getByRole(
       "menuitemcheckbox",
       { name: "Formula bar" },
     ) as HTMLButtonElement;
@@ -2956,8 +3007,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => runtime.session.editor.startEditing("=1+2"));
     await waitFor(() => expect(runtime.session.getState().editingCell).not.toBeNull());
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    expect((within(menubar).getByRole(
+    showMenu = openAppSubmenu(container, "View", "Show");
+    expect((within(showMenu).getByRole(
       "menuitemcheckbox",
       { name: "Formula bar" },
     ) as HTMLButtonElement).disabled).toBe(true);
@@ -2970,11 +3021,8 @@ describe("Spreadsheet DOM interactions", () => {
         name: "Menus de l’application",
       })).toBeTruthy();
     });
-    const localizedMenubar = within(container).getByRole("menubar", {
-      name: "Menus de l’application",
-    });
-    await user.click(within(localizedMenubar).getByRole("menuitem", { name: "Affichage" }));
-    expect(within(localizedMenubar).getByRole(
+    const localizedShowMenu = openAppSubmenu(container, "Affichage", "Afficher");
+    expect(within(localizedShowMenu).getByRole(
       "menuitemcheckbox",
       { name: "Barre de formule" },
     ).getAttribute("aria-checked")).toBe("true");
@@ -2983,7 +3031,6 @@ describe("Spreadsheet DOM interactions", () => {
   it("toggles worksheet headings from View and updates canvas hit testing", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
-    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
     const grid = within(container).getByTestId("grid-root");
     const runtime = getSpreadsheetRuntime();
     const sheetId = runtime.session.getState().activeSheetId;
@@ -2995,8 +3042,8 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => expect(getCellData(sheetId, 0, 0)?.input).toBe("heading-preserved"));
     expect(getCurrentCanvasTextOperations(getColumnHeaderCanvas(container)).length).toBeGreaterThan(0);
 
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    let headingsToggle = within(menubar).getByRole(
+    let showMenu = openAppSubmenu(container, "View", "Show");
+    let headingsToggle = within(showMenu).getByRole(
       "menuitemcheckbox",
       { name: "Headings" },
     ) as HTMLButtonElement;
@@ -3021,8 +3068,8 @@ describe("Spreadsheet DOM interactions", () => {
       end: { row: 0, col: 0 },
     }]));
 
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    headingsToggle = within(menubar).getByRole(
+    showMenu = openAppSubmenu(container, "View", "Show");
+    headingsToggle = within(showMenu).getByRole(
       "menuitemcheckbox",
       { name: "Headings" },
     ) as HTMLButtonElement;
@@ -3033,8 +3080,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => runtime.session.editor.startEditing("heading-preserved"));
     await waitFor(() => expect(runtime.session.getState().editingCell).not.toBeNull());
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    expect((within(menubar).getByRole(
+    showMenu = openAppSubmenu(container, "View", "Show");
+    expect((within(showMenu).getByRole(
       "menuitemcheckbox",
       { name: "Headings" },
     ) as HTMLButtonElement).disabled).toBe(true);
@@ -3045,11 +3092,8 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => expect(within(container).getByRole("menubar", {
       name: "Menus de l’application",
     })).toBeTruthy());
-    const localizedMenubar = within(container).getByRole("menubar", {
-      name: "Menus de l’application",
-    });
-    await user.click(within(localizedMenubar).getByRole("menuitem", { name: "Affichage" }));
-    expect(within(localizedMenubar).getByRole(
+    const localizedShowMenu = openAppSubmenu(container, "Affichage", "Afficher");
+    expect(within(localizedShowMenu).getByRole(
       "menuitemcheckbox",
       { name: "En-têtes" },
     ).getAttribute("aria-checked")).toBe("true");
@@ -3058,7 +3102,6 @@ describe("Spreadsheet DOM interactions", () => {
   it("toggles Show Formulas without changing stored values or selection", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
-    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
     const grid = within(container).getByTestId("grid-root");
     const runtime = getSpreadsheetRuntime();
     const sheetId = runtime.session.getState().activeSheetId;
@@ -3076,8 +3119,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     const selectionBefore = runtime.session.getState().selection;
     const undoDepthBefore = runtime.session.getState().undoStack.length;
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    let formulasToggle = within(menubar).getByRole(
+    let showMenu = openAppSubmenu(container, "View", "Show");
+    let formulasToggle = within(showMenu).getByRole(
       "menuitemcheckbox",
       { name: "Show formulas" },
     ) as HTMLButtonElement;
@@ -3095,8 +3138,8 @@ describe("Spreadsheet DOM interactions", () => {
       .toMatchObject({ showFormulas: true });
     expect(localStorage.getItem("msheet-data")).toBeNull();
 
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    formulasToggle = within(menubar).getByRole(
+    showMenu = openAppSubmenu(container, "View", "Show");
+    formulasToggle = within(showMenu).getByRole(
       "menuitemcheckbox",
       { name: "Show formulas" },
     ) as HTMLButtonElement;
@@ -3107,8 +3150,8 @@ describe("Spreadsheet DOM interactions", () => {
 
     act(() => runtime.session.editor.startEditing("=1+2"));
     await waitFor(() => expect(runtime.session.getState().editingCell).not.toBeNull());
-    await user.click(within(menubar).getByRole("menuitem", { name: "View" }));
-    expect((within(menubar).getByRole(
+    showMenu = openAppSubmenu(container, "View", "Show");
+    expect((within(showMenu).getByRole(
       "menuitemcheckbox",
       { name: "Show formulas" },
     ) as HTMLButtonElement).disabled).toBe(true);
@@ -3119,11 +3162,8 @@ describe("Spreadsheet DOM interactions", () => {
     await waitFor(() => expect(within(container).getByRole("menubar", {
       name: "Menus de l’application",
     })).toBeTruthy());
-    const localizedMenubar = within(container).getByRole("menubar", {
-      name: "Menus de l’application",
-    });
-    await user.click(within(localizedMenubar).getByRole("menuitem", { name: "Affichage" }));
-    expect(within(localizedMenubar).getByRole(
+    const localizedShowMenu = openAppSubmenu(container, "Affichage", "Afficher");
+    expect(within(localizedShowMenu).getByRole(
       "menuitemcheckbox",
       { name: "Afficher les formules" },
     ).getAttribute("aria-checked")).toBe("false");
@@ -7237,15 +7277,15 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
     act(() => setActiveCell({ row: 3, col: 2 }));
 
-    await user.click(within(container).getByRole("menuitem", { name: "View" }));
-    await user.click(within(container).getByRole("menuitemcheckbox", {
+    let splitMenu = openAppSubmenu(container, "View", "Split");
+    await user.click(within(splitMenu).getByRole("menuitemcheckbox", {
       name: "Split horizontally",
     }));
     expect(within(container).getByTestId("grid-horizontal-split-bar")).toBeTruthy();
     expect(within(container).queryByTestId("grid-vertical-split-bar")).toBeNull();
 
-    await user.click(within(container).getByRole("menuitem", { name: "View" }));
-    await user.click(within(container).getByRole("menuitemcheckbox", {
+    splitMenu = openAppSubmenu(container, "View", "Split");
+    await user.click(within(splitMenu).getByRole("menuitemcheckbox", {
       name: "Split vertically",
     }));
 
@@ -7271,8 +7311,8 @@ describe("Spreadsheet DOM interactions", () => {
     expect(snapshot.undoStack).toHaveLength(0);
     expect("splitPane" in snapshot.sheets[snapshot.activeSheetId]!).toBe(false);
 
-    await user.click(within(container).getByRole("menuitem", { name: "View" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Remove split" }));
+    splitMenu = openAppSubmenu(container, "View", "Split");
+    await user.click(within(splitMenu).getByRole("menuitem", { name: "Remove split" }));
     expect(within(container).queryByTestId("grid-split-pane-overlay")).toBeNull();
   });
 
@@ -7281,8 +7321,8 @@ describe("Spreadsheet DOM interactions", () => {
     const { container } = render(<Spreadsheet />);
     act(() => setActiveCell({ row: 4, col: 1 }));
 
-    await user.click(within(container).getByRole("menuitem", { name: "View" }));
-    await user.click(within(container).getByRole("menuitemcheckbox", {
+    const splitMenu = openAppSubmenu(container, "View", "Split");
+    await user.click(within(splitMenu).getByRole("menuitemcheckbox", {
       name: "Split vertically",
     }));
     const bar = within(container).getByTestId("grid-vertical-split-bar");
@@ -7320,8 +7360,8 @@ describe("Spreadsheet DOM interactions", () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
 
-    await user.click(within(container).getByRole("menuitem", { name: "View" }));
-    await user.click(within(container).getByRole("menuitemcheckbox", {
+    const splitMenu = openAppSubmenu(container, "View", "Split");
+    await user.click(within(splitMenu).getByRole("menuitemcheckbox", {
       name: "Split vertically",
     }));
     expect(within(container).getByTestId("grid-vertical-split-bar")).toBeTruthy();
@@ -7341,8 +7381,8 @@ describe("Spreadsheet DOM interactions", () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
 
-    await user.click(within(container).getByRole("menuitem", { name: "View" }));
-    await user.click(within(container).getByRole("menuitemcheckbox", {
+    const splitMenu = openAppSubmenu(container, "View", "Split");
+    await user.click(within(splitMenu).getByRole("menuitemcheckbox", {
       name: "Split vertically",
     }));
     expect(within(container).getByTestId("grid-vertical-split-bar")).toBeTruthy();
@@ -7367,8 +7407,8 @@ describe("Spreadsheet DOM interactions", () => {
     await user.keyboard("=");
     const editor = within(grid).getByLabelText("Cell editor") as HTMLTextAreaElement;
 
-    await user.click(within(container).getByRole("menuitem", { name: "View" }));
-    await user.click(within(container).getByRole("menuitemcheckbox", {
+    const splitMenu = openAppSubmenu(container, "View", "Split");
+    await user.click(within(splitMenu).getByRole("menuitemcheckbox", {
       name: "Split horizontally",
     }));
 
@@ -9392,9 +9432,10 @@ describe("Spreadsheet DOM interactions", () => {
     });
     expect(toolbarCommand.getAttribute("data-command-id")).toBe("remove-duplicates");
 
-    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
-    await user.click(within(menubar).getByRole("menuitem", { name: "Data" }));
-    const dataCommand = within(menubar).getByRole("menuitem", { name: "Remove duplicates..." });
+    const cleanupMenu = openAppSubmenu(container, "Data", "Data cleanup");
+    const dataCommand = within(cleanupMenu).getByRole("menuitem", {
+      name: "Remove duplicates...",
+    });
     expect(dataCommand.getAttribute("data-command-id")).toBe("remove-duplicates");
     await user.keyboard("{Escape}");
 
@@ -9451,9 +9492,8 @@ describe("Spreadsheet DOM interactions", () => {
     });
     expect(toolbarCommand.getAttribute("data-command-id")).toBe("trim-whitespace");
 
-    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
-    await user.click(within(menubar).getByRole("menuitem", { name: "Data" }));
-    const dataCommand = within(menubar).getByRole("menuitem", { name: "Trim whitespace" });
+    const cleanupMenu = openAppSubmenu(container, "Data", "Data cleanup");
+    const dataCommand = within(cleanupMenu).getByRole("menuitem", { name: "Trim whitespace" });
     expect(dataCommand.getAttribute("data-command-id")).toBe("trim-whitespace");
     await user.keyboard("{Escape}");
 
@@ -9500,9 +9540,8 @@ describe("Spreadsheet DOM interactions", () => {
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
 
-    const menubar = within(container).getByRole("menubar", { name: "Application menus" });
-    await user.click(within(menubar).getByRole("menuitem", { name: "Data" }));
-    await user.click(within(menubar).getByRole("menuitem", { name: "Trim whitespace" }));
+    const cleanupMenu = openAppSubmenu(container, "Data", "Data cleanup");
+    await user.click(within(cleanupMenu).getByRole("menuitem", { name: "Trim whitespace" }));
 
     await waitFor(() => {
       const state = getSpreadsheetStoreDebugSnapshot();
@@ -9574,11 +9613,10 @@ describe("Spreadsheet DOM interactions", () => {
       displayLanguage: "fr",
       locale: "en-US",
     });
-    const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
 
-    await user.click(within(container).getByRole("menuitem", { name: "Données" }));
-    expect(within(container).getByRole("menuitem", {
+    const cleanupMenu = openAppSubmenu(container, "Données", "Nettoyage des données");
+    expect(within(cleanupMenu).getByRole("menuitem", {
       name: "Supprimer les espaces superflus",
     }).getAttribute("data-command-id")).toBe("trim-whitespace");
     expect(getSpreadsheetStoreDebugSnapshot().locale).toBe("en-US");
@@ -17497,8 +17535,8 @@ describe("Spreadsheet DOM interactions", () => {
         });
       });
 
-      await user.click(within(container).getByRole("menuitem", { name: "File" }));
-      await user.click(within(container).getByRole("menuitem", { name: "Download as XLSX" }));
+      const downloadMenu = openAppSubmenu(container, "File", "Download");
+      await user.click(within(downloadMenu).getByRole("menuitem", { name: "Download as XLSX" }));
       await waitFor(() => expect(clickedDownloads).toEqual([
         { download: "Untitled spreadsheet.xlsx", href: "blob:xlsx-0" },
       ]));
@@ -17651,8 +17689,8 @@ describe("Spreadsheet DOM interactions", () => {
       );
     });
 
-    await user.click(within(container).getByRole("menuitem", { name: "File" }));
-    const setPrintArea = within(container).getByRole("menuitem", { name: "Set print area" });
+    let printAreaMenu = openPageSetupSubmenu(container, "Print area");
+    const setPrintArea = within(printAreaMenu).getByRole("menuitem", { name: "Set print area" });
     expect(setPrintArea.getAttribute("data-command-id")).toBe("set-print-area-from-selection");
     await user.click(setPrintArea);
     const { engine, session } = getSpreadsheetRuntime();
@@ -17660,8 +17698,8 @@ describe("Spreadsheet DOM interactions", () => {
       { start: { row: 1, col: 1 }, end: { row: 3, col: 2 } },
     ]);
 
-    await user.click(within(container).getByRole("menuitem", { name: "File" }));
-    await user.click(within(container).getByRole("menuitem", { name: "Clear print area" }));
+    printAreaMenu = openPageSetupSubmenu(container, "Print area");
+    await user.click(within(printAreaMenu).getByRole("menuitem", { name: "Clear print area" }));
     expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.printArea).toBeUndefined();
   });
 
@@ -17675,15 +17713,15 @@ describe("Spreadsheet DOM interactions", () => {
       );
     });
 
-    await user.click(within(container).getByRole("menuitem", { name: "File" }));
-    const insertRowBreak = within(container).getByRole("menuitem", {
+    let pageBreakMenu = openPageSetupSubmenu(container, "Page breaks");
+    const insertRowBreak = within(pageBreakMenu).getByRole("menuitem", {
       name: "Insert row break",
     });
     expect(insertRowBreak.getAttribute("data-command-id")).toBe("add-row-page-break");
     await user.click(insertRowBreak);
 
-    await user.click(within(container).getByRole("menuitem", { name: "File" }));
-    const insertColumnBreak = within(container).getByRole("menuitem", {
+    pageBreakMenu = openPageSetupSubmenu(container, "Page breaks");
+    const insertColumnBreak = within(pageBreakMenu).getByRole("menuitem", {
       name: "Insert column break",
     });
     expect(insertColumnBreak.getAttribute("data-command-id")).toBe("add-column-page-break");
@@ -17694,8 +17732,8 @@ describe("Spreadsheet DOM interactions", () => {
       manualColumnBreaks: [2],
     });
 
-    await user.click(within(container).getByRole("menuitem", { name: "File" }));
-    const clearPageBreaks = within(container).getByRole("menuitem", {
+    pageBreakMenu = openPageSetupSubmenu(container, "Page breaks");
+    const clearPageBreaks = within(pageBreakMenu).getByRole("menuitem", {
       name: "Clear page breaks",
     });
     expect(clearPageBreaks.getAttribute("data-command-id")).toBe("clear-page-breaks");
@@ -17716,15 +17754,15 @@ describe("Spreadsheet DOM interactions", () => {
       );
     });
 
-    await user.click(within(container).getByRole("menuitem", { name: "File" }));
-    const setRows = within(container).getByRole("menuitem", {
+    let titlesMenu = openPageSetupSubmenu(container, "Repeating titles");
+    const setRows = within(titlesMenu).getByRole("menuitem", {
       name: "Use selected rows",
     });
     expect(setRows.getAttribute("data-command-id")).toBe("set-repeat-title-rows");
     await user.click(setRows);
 
-    await user.click(within(container).getByRole("menuitem", { name: "File" }));
-    const setColumns = within(container).getByRole("menuitem", {
+    titlesMenu = openPageSetupSubmenu(container, "Repeating titles");
+    const setColumns = within(titlesMenu).getByRole("menuitem", {
       name: "Use selected columns",
     });
     expect(setColumns.getAttribute("data-command-id")).toBe("set-repeat-title-columns");
@@ -17735,8 +17773,8 @@ describe("Spreadsheet DOM interactions", () => {
       repeatColumns: { start: 0, end: 2 },
     });
 
-    await user.click(within(container).getByRole("menuitem", { name: "File" }));
-    const clearTitles = within(container).getByRole("menuitem", {
+    titlesMenu = openPageSetupSubmenu(container, "Repeating titles");
+    const clearTitles = within(titlesMenu).getByRole("menuitem", {
       name: "Clear repeating titles",
     });
     expect(clearTitles.getAttribute("data-command-id")).toBe("clear-repeat-titles");
@@ -17759,8 +17797,8 @@ describe("Spreadsheet DOM interactions", () => {
       });
     });
 
-    await user.click(within(container).getByRole("menuitem", { name: "File" }));
-    const clear = within(container).getByRole("menuitem", {
+    const headerFooterMenu = openPageSetupSubmenu(container, "Headers and footers");
+    const clear = within(headerFooterMenu).getByRole("menuitem", {
       name: "Clear headers and footers",
     });
     expect(clear.getAttribute("data-command-id")).toBe("clear-headers-footers");

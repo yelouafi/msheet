@@ -73,6 +73,20 @@ async function clickButtonByText(view: Bun.WebView, text: string): Promise<void>
   })()`);
 }
 
+async function openPageSetupSubmenu(
+  view: Bun.WebView,
+  submenuId: string,
+): Promise<void> {
+  await clickButtonByText(view, "File");
+  await view.click('[data-testid="app-menu-submenu-file-page-setup"]');
+  await view.click(`[data-testid="app-menu-submenu-file-${submenuId}"]`);
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector('[data-testid="app-menu-submenu-file-${submenuId}-menu"]'))`,
+    "true",
+  );
+}
+
 async function populateActivePivotWithAutomaticFields(
   view: Bun.WebView,
 ): Promise<void> {
@@ -886,7 +900,8 @@ test("inserts and deletes cells through dialogs and the context menu with persis
     await setCellInputFromStore(view, 0, 2, "=A1");
     await setSelection(view, 0, 0, 0, 0);
 
-    await clickButtonByText(view, "Edit");
+    await clickButtonByText(view, "Insert");
+    await view.click('[data-testid="app-menu-submenu-insert-cells"]');
     await view.click('[data-command-id="insert-cells"]');
     await waitForExpression(
       view,
@@ -980,7 +995,8 @@ test("inserts and deletes cells through dialogs and the context menu with persis
     );
 
     await setSelection(view, 0, 0, 1, 0);
-    await clickButtonByText(view, "Edit");
+    await clickButtonByText(view, "Insert");
+    await view.click('[data-testid="app-menu-submenu-insert-cells"]');
     await view.click('[data-command-id="insert-cells"]');
     await view.click('input[type="radio"][value="entireRow"]');
     await view.click('[role="dialog"] button[type="submit"]');
@@ -1082,10 +1098,36 @@ test("disables insert and delete cell entry points inside a generated PivotTable
     })()`);
     await waitForGridLayoutReady(view);
 
-    await clickButtonByText(view, "Edit");
+    await clickButtonByText(view, "Insert");
     await waitForExpression(
       view,
-      `String(!!document.querySelector('[role="menu"][aria-label="Edit"]'))`,
+      `String(!!document.querySelector('[role="menu"][aria-label="Insert"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="app-menu-submenu-insert-cells"]');
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-command-id="insert-cells"]') instanceof HTMLButtonElement
+        && document.querySelector('[data-command-id="insert-cells"]').disabled)`,
+      "true",
+    );
+    await pressKey(view, "Escape");
+    await pressKey(view, "Escape");
+    await waitForExpression(
+      view,
+      `String(!document.querySelector('#app-menu-insert'))`,
+      "true",
+    );
+    await view.click('[role="menuitem"][aria-controls="app-menu-edit"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('#app-menu-edit'))`,
+      "true",
+    );
+    await view.click('[data-testid="app-menu-submenu-edit-delete"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="app-menu-submenu-edit-delete-menu"]'))`,
       "true",
     );
     await waitForExpression(
@@ -1094,7 +1136,6 @@ test("disables insert and delete cell entry points inside a generated PivotTable
         const runtime = (await import('/src/store/spreadsheet-runtime.ts')).getSpreadsheetRuntime();
         const insertDialog = runtime.session.structural.getInsertCellsDialogReadModel();
         const deleteDialog = runtime.session.structural.getDeleteCellsDialogReadModel();
-        const insertCommand = document.querySelector('[data-command-id="insert-cells"]');
         const deleteCommand = document.querySelector('[data-command-id="delete-cells"]');
         return JSON.stringify({
           deleteDialogEnabled: deleteDialog.enabled,
@@ -1102,14 +1143,11 @@ test("disables insert and delete cell entry points inside a generated PivotTable
           editDeleteDisabled: deleteCommand instanceof HTMLButtonElement
             ? deleteCommand.disabled
             : null,
-          editInsertDisabled: insertCommand instanceof HTMLButtonElement
-            ? insertCommand.disabled
-            : null,
           insertDialogEnabled: insertDialog.enabled,
           insertOptionsEnabled: insertDialog.options.some((option) => option.enabled),
         });
       })()`,
-      '{"deleteDialogEnabled":false,"deleteOptionsEnabled":false,"editDeleteDisabled":true,"editInsertDisabled":true,"insertDialogEnabled":false,"insertOptionsEnabled":false}',
+      '{"deleteDialogEnabled":false,"deleteOptionsEnabled":false,"editDeleteDisabled":true,"insertDialogEnabled":false,"insertOptionsEnabled":false}',
     );
 
     await pressKey(view, "Escape");
@@ -1329,17 +1367,17 @@ test("previews prepared spreadsheet pages and invokes browser printing", async (
       });
     })()`);
     await setSelection(view, 0, 0, 1, 2);
-    await clickButtonByText(view, "File");
+    await openPageSetupSubmenu(view, "print-area");
     await view.click('[data-command-id="set-print-area-from-selection"]');
     await setSelection(view, 0, 0, 0, 0);
-    await clickButtonByText(view, "File");
+    await openPageSetupSubmenu(view, "repeat-titles");
     await view.click('[data-command-id="set-repeat-title-rows"]');
-    await clickButtonByText(view, "File");
+    await openPageSetupSubmenu(view, "repeat-titles");
     await view.click('[data-command-id="set-repeat-title-columns"]');
     await setSelection(view, 1, 1, 1, 1);
-    await clickButtonByText(view, "File");
+    await openPageSetupSubmenu(view, "page-breaks");
     await view.click('[data-command-id="add-row-page-break"]');
-    await clickButtonByText(view, "File");
+    await openPageSetupSubmenu(view, "page-breaks");
     await view.click('[data-command-id="add-column-page-break"]');
     await view.evaluate(`(() => {
       window.print = () => {
@@ -2284,6 +2322,7 @@ test("downloads and safely reopens the XLSX workbook-semantics baseline", async 
       };
       document.querySelector('[role="menuitem"][aria-controls="app-menu-file"]')?.click();
     })()`);
+    await view.click('[data-testid="app-menu-submenu-file-download"]');
     await waitForExpression(
       view,
       `String(document.querySelector('[data-menu-category="file"] [data-command-id="file-download-xlsx"]') instanceof HTMLButtonElement)`,
@@ -2461,6 +2500,7 @@ test("dispatches the shared command registry from application menus and finder",
     await pressKey(view, "Escape");
 
     await view.click('[role="menuitem"][aria-controls="app-menu-insert"]');
+    await view.click('[data-testid="app-menu-submenu-insert-rows"]');
     await waitForExpression(
       view,
       `String(document.querySelector('[data-menu-category="insert"] [data-command-id="insert-rows-above"]') instanceof HTMLButtonElement)`,
@@ -2535,6 +2575,12 @@ test("toggles and persists worksheet gridline visibility in a real browser", asy
     await view.click('[role="menuitem"][aria-controls="app-menu-view"]');
     await waitForExpression(
       view,
+      `String(!!document.querySelector('[role="menu"][aria-label="View"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="app-menu-submenu-view-show"]');
+    await waitForExpression(
+      view,
       `document.querySelector('[data-menu-category="view"] [data-command-id="view-gridlines"]')?.getAttribute('aria-checked') ?? ''`,
       "true",
     );
@@ -2555,10 +2601,27 @@ test("toggles and persists worksheet gridline visibility in a real browser", asy
     await view.click('[role="menuitem"][aria-controls="app-menu-view"]');
     await waitForExpression(
       view,
+      `String(!!document.querySelector('[role="menu"][aria-label="View"]'))`,
+      "true",
+    );
+    await view.click('[data-testid="app-menu-submenu-view-show"]');
+    await waitForExpression(
+      view,
       `document.querySelector('[data-menu-category="view"] [data-command-id="view-gridlines"]')?.getAttribute('aria-checked') ?? ''`,
       "false",
     );
     await pressKey(view, "Escape");
+    await pressKey(view, "Escape");
+    await waitForExpression(
+      view,
+      `String(!document.querySelector('[role="menu"][aria-label="View"]'))`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const button = document.querySelector('[data-testid="toolbar-main"] [data-command-id="view-gridlines"]');
+      if (!(button instanceof HTMLButtonElement)) throw new Error('Missing toolbar gridlines command');
+      button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    })()`);
 
     await view.click('[data-testid="toolbar-main"] [data-command-id="view-gridlines"]');
     await waitForExpression(view, hasBodyGridlinePixels, "true");

@@ -16,6 +16,12 @@ async function openViewMenu(view: Bun.WebView): Promise<void> {
     `String(!!document.querySelector('[data-menu-category="view"]'))`,
     "true",
   );
+  await view.click('[data-testid="app-menu-submenu-view-view-mode"]');
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector('[data-testid="app-menu-submenu-view-view-mode-menu"]'))`,
+    "true",
+  );
 }
 
 async function getGridCanvasDataUrl(view: Bun.WebView): Promise<string> {

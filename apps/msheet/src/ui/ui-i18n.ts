@@ -152,6 +152,27 @@ export type UiMessageKey =
   | "menu.insert"
   | "menu.format"
   | "menu.data"
+  | "menu.download"
+  | "menu.pageSetup"
+  | "menu.findAndSelect"
+  | "menu.fill"
+  | "menu.delete"
+  | "menu.pasteSpecial"
+  | "menu.morePasteOptions"
+  | "menu.viewMode"
+  | "menu.show"
+  | "menu.freeze"
+  | "menu.split"
+  | "menu.zoom"
+  | "menu.cells"
+  | "menu.rows"
+  | "menu.columns"
+  | "menu.functions"
+  | "menu.number"
+  | "menu.text"
+  | "menu.fontSize"
+  | "menu.mergeCells"
+  | "menu.dataCleanup"
   | "view.formulaBar"
   | "view.formulas"
   | "view.headings"
@@ -1679,6 +1700,27 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "menu.insert": "Insert",
     "menu.format": "Format",
     "menu.data": "Data",
+    "menu.download": "Download",
+    "menu.pageSetup": "Page setup",
+    "menu.findAndSelect": "Find and select",
+    "menu.fill": "Fill",
+    "menu.delete": "Delete",
+    "menu.pasteSpecial": "Paste special",
+    "menu.morePasteOptions": "More paste options…",
+    "menu.viewMode": "View mode",
+    "menu.show": "Show",
+    "menu.freeze": "Freeze",
+    "menu.split": "Split",
+    "menu.zoom": "Zoom",
+    "menu.cells": "Cells",
+    "menu.rows": "Rows",
+    "menu.columns": "Columns",
+    "menu.functions": "Function",
+    "menu.number": "Number",
+    "menu.text": "Text",
+    "menu.fontSize": "Font size",
+    "menu.mergeCells": "Merge cells",
+    "menu.dataCleanup": "Data cleanup",
     "view.formulaBar": "Formula bar",
     "view.formulas": "Show formulas",
     "view.headings": "Headings",
@@ -3203,6 +3245,27 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "menu.insert": "Insertion",
     "menu.format": "Format",
     "menu.data": "Données",
+    "menu.download": "Télécharger",
+    "menu.pageSetup": "Mise en page",
+    "menu.findAndSelect": "Rechercher et sélectionner",
+    "menu.fill": "Recopier",
+    "menu.delete": "Supprimer",
+    "menu.pasteSpecial": "Collage spécial",
+    "menu.morePasteOptions": "Autres options de collage…",
+    "menu.viewMode": "Mode d’affichage",
+    "menu.show": "Afficher",
+    "menu.freeze": "Figer",
+    "menu.split": "Fractionner",
+    "menu.zoom": "Zoom",
+    "menu.cells": "Cellules",
+    "menu.rows": "Lignes",
+    "menu.columns": "Colonnes",
+    "menu.functions": "Fonction",
+    "menu.number": "Nombre",
+    "menu.text": "Texte",
+    "menu.fontSize": "Taille de police",
+    "menu.mergeCells": "Fusionner les cellules",
+    "menu.dataCleanup": "Nettoyage des données",
     "view.formulaBar": "Barre de formule",
     "view.formulas": "Afficher les formules",
     "view.headings": "En-têtes",

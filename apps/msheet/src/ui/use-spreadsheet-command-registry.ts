@@ -28,6 +28,7 @@ import type {
   SpreadsheetTrimWhitespaceReadModel,
   SpreadsheetToolbarCommand,
 } from "./spreadsheet-ui-session";
+import { getDisplayFormatMenuSections } from "./spreadsheet-ui-session";
 import type {
   GridContextMenuCommandItem,
   GridContextMenuCommandItemKind,
@@ -126,6 +127,8 @@ const FREEZE_LABEL_KEYS = {
   "freeze-top-row": "toolbar.freezeTopRow",
   unfreeze: "toolbar.unfreezePanes",
 } as const satisfies Record<string, UiMessageKey>;
+
+const APP_MENU_FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72] as const;
 
 function findGridContextMenuCommand(
   model: GridContextMenuModel,
@@ -342,6 +345,12 @@ export function useSpreadsheetCommandRegistry({
     const horizontalAligns = new Map(
       formattingModel.horizontalAligns.map((option) => [option.align, option]),
     );
+    const displayFormatOptions = getDisplayFormatMenuSections({
+      currencySymbol: formattingModel.resolvedCurrencySymbol,
+      locale: formattingModel.locale,
+      dateOrderPreference: formattingModel.dateOrderPreference,
+      includeCustom: false,
+    }).flat();
     const clear = {
       ...toolbarActions.viewModel.clear,
       ...toolbarActions.actions.clear,
@@ -851,8 +860,8 @@ export function useSpreadsheetCommandRegistry({
         run: onOpenFillSeries,
       },
       {
-        category: "edit",
-        categoryLabel: categoryLabels.edit,
+        category: "insert",
+        categoryLabel: categoryLabels.insert,
         enabled: insertCellsDialogEnabled,
         id: "insert-cells",
         keywords: "blank cells shift down right",
@@ -874,8 +883,10 @@ export function useSpreadsheetCommandRegistry({
         ...cellShifts.insertOptions,
         ...cellShifts.deleteOptions,
       ].map((option) => ({
-        category: "edit" as const,
-        categoryLabel: categoryLabels.edit,
+        category: option.command.kind === "insertCells" ? "insert" as const : "edit" as const,
+        categoryLabel: option.command.kind === "insertCells"
+          ? categoryLabels.insert
+          : categoryLabels.edit,
         descriptor: option.command,
         enabled: option.enabled,
         id: getSpreadsheetSemanticCommandId(option.command),
@@ -1110,6 +1121,45 @@ export function useSpreadsheetCommandRegistry({
         menuGroup: 3,
         run: () => runGridContextCommand(item),
       }] : []),
+      ...displayFormatOptions.map((option) => {
+        const descriptor: SpreadsheetToolbarCommand = {
+          kind: "setDisplayFormat",
+          displayFormat: option.displayFormat,
+        };
+        return {
+          category: "format" as const,
+          categoryLabel: categoryLabels.format,
+          checked: option.displayFormat === formattingModel.currentDisplayFormat
+            || (!option.displayFormat && !formattingModel.currentDisplayFormat),
+          descriptor,
+          enabled: !toolbarActions.viewModel.isEditing,
+          id: `format-number-${option.id}`,
+          label: t(option.labelKey),
+          menuGroup: 0,
+          menuVisible: false,
+          radioGroup: "number-format",
+          run: () => runToolbarCommand(descriptor),
+        };
+      }),
+      ...APP_MENU_FONT_SIZES.map((fontSize) => {
+        const descriptor: SpreadsheetToolbarCommand = {
+          kind: "setFontSize",
+          fontSize,
+        };
+        return {
+          category: "format" as const,
+          categoryLabel: categoryLabels.format,
+          checked: formattingModel.currentFontSize === fontSize,
+          descriptor,
+          enabled: !toolbarActions.viewModel.isEditing,
+          id: `format-font-size-${fontSize}`,
+          label: String(fontSize),
+          menuGroup: 0,
+          menuVisible: false,
+          radioGroup: "font-size",
+          run: () => runToolbarCommand(descriptor),
+        };
+      }),
       styleCommand("bold", t("toolbar.bold"), "Ctrl+B"),
       styleCommand("italic", t("toolbar.italic"), "Ctrl+I"),
       styleCommand("underline", t("toolbar.underline"), "Ctrl+U"),
@@ -1177,8 +1227,8 @@ export function useSpreadsheetCommandRegistry({
           run: () => runToolbarCommand(option.command),
         })),
       ...clear.options.map((option) => ({
-        category: "format" as const,
-        categoryLabel: categoryLabels.format,
+        category: option.id === "formatting" ? "format" as const : "edit" as const,
+        categoryLabel: option.id === "formatting" ? categoryLabels.format : categoryLabels.edit,
         descriptor: option.command,
         enabled: option.enabled,
         id: getSpreadsheetSemanticCommandId(option.command),
@@ -1197,9 +1247,7 @@ export function useSpreadsheetCommandRegistry({
         checked: conditionalFormatPanelOpen,
         enabled: !toolbarActions.viewModel.isEditing,
         id: "conditional-formatting",
-        label: conditionalFormatPanelOpen
-          ? t("commandFinder.closeConditionalFormatting")
-          : t("toolbar.conditionalFormatting"),
+        label: t("toolbar.conditionalFormatting"),
         menuGroup: 3,
         run: onToggleConditionalFormatPanel,
       },

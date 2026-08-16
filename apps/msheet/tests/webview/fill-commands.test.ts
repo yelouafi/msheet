@@ -92,6 +92,7 @@ test("fills through real-browser shortcuts, menu dialog, and context menu", asyn
       if (!(edit instanceof HTMLButtonElement)) throw new Error('Missing Edit menu');
       edit.click();
     })()`);
+    await view.click('[data-testid="app-menu-submenu-edit-fill"]');
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-command-id="fill-series"]'))`,

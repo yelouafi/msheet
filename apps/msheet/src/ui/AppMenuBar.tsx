@@ -1,4 +1,15 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
+import {
+  APP_MENU_CATEGORIES,
+  APP_MENU_DEFINITIONS,
+  type AppMenuNode,
+} from "./app-menu-schema";
+import { MenuSubmenu } from "./MenuSubmenu";
 import {
   getMenuItemClass,
   handleMenuKeyboardNavigation,
@@ -6,20 +17,141 @@ import {
   MenuSeparator,
   MenuShortcut,
 } from "./menu-primitives";
-import { useUiStrings } from "./ui-i18n";
-import type {
-  SpreadsheetCommandCategory,
-  SpreadsheetCommandRegistryItem,
-} from "./use-spreadsheet-command-registry";
+import { useUiStrings, type UiMessageKey } from "./ui-i18n";
+import type { SpreadsheetCommandRegistryItem } from "./use-spreadsheet-command-registry";
 
-const MENU_CATEGORIES: readonly SpreadsheetCommandCategory[] = [
-  "file",
-  "edit",
-  "view",
-  "insert",
-  "format",
-  "data",
-];
+type AppMenuCategory = (typeof APP_MENU_CATEGORIES)[number];
+
+type ResolvedAppMenuNode =
+  | { kind: "command"; command: SpreadsheetCommandRegistryItem; label: string }
+  | { kind: "separator" }
+  | { kind: "submenu"; id: string; label: string; items: readonly ResolvedAppMenuNode[] };
+
+function resolveMenuNodes(
+  nodes: readonly AppMenuNode[],
+  commandsById: ReadonlyMap<string, SpreadsheetCommandRegistryItem>,
+  translate: (key: UiMessageKey) => string,
+): ResolvedAppMenuNode[] {
+  const resolved: ResolvedAppMenuNode[] = [];
+
+  for (const node of nodes) {
+    if (node.kind === "command") {
+      const registryCommand = commandsById.get(node.commandId);
+      if (registryCommand) {
+        resolved.push({
+          kind: "command",
+          command: registryCommand,
+          label: node.labelKey ? translate(node.labelKey) : registryCommand.label,
+        });
+      }
+      continue;
+    }
+
+    if (node.kind === "submenu") {
+      const items = resolveMenuNodes(node.items, commandsById, translate);
+      if (items.length > 0) {
+        resolved.push({ kind: "submenu", id: node.id, label: translate(node.labelKey), items });
+      }
+      continue;
+    }
+
+    if (resolved.length > 0 && resolved[resolved.length - 1]?.kind !== "separator") {
+      resolved.push(node);
+    }
+  }
+
+  if (resolved[resolved.length - 1]?.kind === "separator") resolved.pop();
+  return resolved;
+}
+
+function AppMenuList({
+  category,
+  items,
+  ownerId,
+  onRunCommand,
+}: {
+  category: AppMenuCategory;
+  items: readonly ResolvedAppMenuNode[];
+  ownerId: string;
+  onRunCommand: (command: SpreadsheetCommandRegistryItem) => void;
+}) {
+  const [activeSubmenuId, setActiveSubmenuId] = useState<string | null>(null);
+
+  return items.map((node, index) => {
+    if (node.kind === "separator") return <MenuSeparator key={`separator-${index}`} />;
+
+    if (node.kind === "submenu") {
+      const submenuOpen = activeSubmenuId === node.id;
+      return (
+        <MenuSubmenu
+          key={node.id}
+          ownerId={ownerId}
+          menuLabel={node.label}
+          menuCategory={category}
+          width={230}
+          open={submenuOpen}
+          openOnHover
+          onOpenChange={(open) => setActiveSubmenuId(open ? node.id : null)}
+          triggerRole="menuitem"
+          triggerTestId={`app-menu-submenu-${category}-${node.id}`}
+          menuTestId={`app-menu-submenu-${category}-${node.id}-menu`}
+          triggerClassName={getMenuItemClass()}
+          menuClassName={`fixed z-[125] ${MENU_SURFACE_CLASS}`}
+          triggerContent={(
+            <>
+              <span className="min-w-0 flex-1 whitespace-nowrap">{node.label}</span>
+              <span className="ml-auto text-[15px] leading-none text-gray-400" aria-hidden="true">›</span>
+            </>
+          )}
+        >
+          <AppMenuList
+            category={category}
+            items={node.items}
+            ownerId={ownerId}
+            onRunCommand={onRunCommand}
+          />
+        </MenuSubmenu>
+      );
+    }
+
+    const { command } = node;
+    const role = command.radioGroup
+      ? "menuitemradio"
+      : command.checked === undefined
+        ? "menuitem"
+        : "menuitemcheckbox";
+    const radioItems = command.radioGroup
+      ? items.filter((item) => item.kind === "command" && item.command.radioGroup === command.radioGroup)
+      : [];
+
+    return (
+      <button
+        key={command.id}
+        type="button"
+        role={role}
+        aria-checked={role === "menuitemcheckbox" || role === "menuitemradio"
+          ? command.checked
+          : undefined}
+        aria-setsize={role === "menuitemradio" ? radioItems.length : undefined}
+        aria-posinset={role === "menuitemradio"
+          ? radioItems.findIndex((item) => item.kind === "command" && item.command.id === command.id) + 1
+          : undefined}
+        className={getMenuItemClass({ disabled: !command.enabled })}
+        data-command-id={command.id}
+        disabled={!command.enabled}
+        onFocus={() => setActiveSubmenuId(null)}
+        onPointerEnter={() => setActiveSubmenuId(null)}
+        onClick={() => onRunCommand(command)}
+      >
+        {role === "menuitemcheckbox" || role === "menuitemradio" ? (
+          <span className="w-3 text-green-700" aria-hidden>{command.checked ? "✓" : ""}</span>
+        ) : null}
+        <span className="min-w-0 flex-1 whitespace-nowrap">{node.label}</span>
+        {command.shortcut ? <MenuShortcut>{command.shortcut}</MenuShortcut> : null}
+      </button>
+    );
+  });
+}
 
 export function AppMenuBar({
   commands,
@@ -27,10 +159,15 @@ export function AppMenuBar({
   commands: readonly SpreadsheetCommandRegistryItem[];
 }) {
   const { t } = useUiStrings();
-  const [openCategory, setOpenCategory] = useState<SpreadsheetCommandCategory | null>(null);
-  const triggerRefs = useRef(new Map<SpreadsheetCommandCategory, HTMLButtonElement>());
-  const menuRefs = useRef(new Map<SpreadsheetCommandCategory, HTMLDivElement>());
+  const [openCategory, setOpenCategory] = useState<AppMenuCategory | null>(null);
+  const triggerRefs = useRef(new Map<AppMenuCategory, HTMLButtonElement>());
+  const menuRefs = useRef(new Map<AppMenuCategory, HTMLDivElement>());
   const focusFirstOnOpenRef = useRef(false);
+  const commandsById = new Map(commands.map((command) => [command.id, command]));
+  const menuItems = new Map(APP_MENU_DEFINITIONS.map((definition) => [
+    definition.category,
+    resolveMenuNodes(definition.items, commandsById, t),
+  ]));
 
   const closeMenus = (restoreFocus = false) => {
     const category = openCategory;
@@ -60,33 +197,32 @@ export function AppMenuBar({
     focusFirstMenuItem(openCategory);
   }, [openCategory]);
 
-  const getCommands = (category: SpreadsheetCommandCategory) => commands.filter((command) => (
-    command.category === category && command.menuVisible !== false
-  ));
-  const getLabel = (category: SpreadsheetCommandCategory) => (
-    getCommands(category)[0]?.categoryLabel ?? category
+  const getLabel = (category: AppMenuCategory) => (
+    commands.find((command) => command.category === category)?.categoryLabel ?? category
   );
-  const focusFirstMenuItem = (category: SpreadsheetCommandCategory) => {
+  const focusFirstMenuItem = (category: AppMenuCategory) => {
     requestAnimationFrame(() => {
       menuRefs.current.get(category)
         ?.querySelector<HTMLButtonElement>('button[role^="menuitem"]:not(:disabled)')
         ?.focus();
     });
   };
-  const openMenu = (category: SpreadsheetCommandCategory, focusFirst = false) => {
+  const openMenu = (category: AppMenuCategory, focusFirst = false) => {
     focusFirstOnOpenRef.current = focusFirst;
     setOpenCategory(category);
   };
-  const moveToCategory = (category: SpreadsheetCommandCategory, delta: number) => {
-    const index = MENU_CATEGORIES.indexOf(category);
-    const next = MENU_CATEGORIES[(index + delta + MENU_CATEGORIES.length) % MENU_CATEGORIES.length];
+  const moveToCategory = (category: AppMenuCategory, delta: number) => {
+    const index = APP_MENU_CATEGORIES.indexOf(category);
+    const next = APP_MENU_CATEGORIES[
+      (index + delta + APP_MENU_CATEGORIES.length) % APP_MENU_CATEGORIES.length
+    ];
     if (!next) return;
     triggerRefs.current.get(next)?.focus();
     if (openCategory) openMenu(next, true);
   };
   const handleTriggerKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
-    category: SpreadsheetCommandCategory,
+    category: AppMenuCategory,
   ) => {
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
       event.preventDefault();
@@ -101,7 +237,7 @@ export function AppMenuBar({
   };
   const handleMenuKeyDown = (
     event: KeyboardEvent<HTMLDivElement>,
-    category: SpreadsheetCommandCategory,
+    category: AppMenuCategory,
   ) => {
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
       event.preventDefault();
@@ -118,12 +254,16 @@ export function AppMenuBar({
       data-testid="app-menu-bar"
       role="menubar"
     >
-      {MENU_CATEGORIES.map((category) => {
-        const categoryCommands = getCommands(category);
+      {APP_MENU_CATEGORIES.map((category) => {
         const label = getLabel(category);
         const open = openCategory === category;
+        const items = menuItems.get(category) ?? [];
         return (
-          <div key={category} className="relative h-full" onPointerDown={(event) => event.stopPropagation()}>
+          <div
+            key={category}
+            className="relative h-full"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
             <button
               ref={(node) => {
                 if (node) triggerRefs.current.set(category, node);
@@ -161,47 +301,15 @@ export function AppMenuBar({
                 data-menu-category={category}
                 onKeyDown={(event) => handleMenuKeyDown(event, category)}
               >
-                {categoryCommands.map((command, index) => {
-                  const previous = categoryCommands[index - 1];
-                  const separated = previous && previous.menuGroup !== command.menuGroup;
-                  const role = command.radioGroup
-                    ? "menuitemradio"
-                    : command.checked === undefined
-                      ? "menuitem"
-                      : "menuitemcheckbox";
-                  return (
-                    <div key={command.id}>
-                      {separated ? <MenuSeparator /> : null}
-                      <button
-                        type="button"
-                        role={role}
-                        aria-checked={role === "menuitemcheckbox" || role === "menuitemradio"
-                          ? command.checked
-                          : undefined}
-                        aria-setsize={role === "menuitemradio"
-                          ? categoryCommands.filter((item) => item.radioGroup === command.radioGroup).length
-                          : undefined}
-                        aria-posinset={role === "menuitemradio"
-                          ? categoryCommands.filter((item) => item.radioGroup === command.radioGroup)
-                              .findIndex((item) => item.id === command.id) + 1
-                          : undefined}
-                        className={getMenuItemClass({ disabled: !command.enabled })}
-                        data-command-id={command.id}
-                        disabled={!command.enabled}
-                        onClick={() => {
-                          closeMenus(false);
-                          command.run();
-                        }}
-                      >
-                        {role === "menuitemcheckbox" || role === "menuitemradio" ? (
-                          <span className="w-3 text-green-700" aria-hidden>{command.checked ? "✓" : ""}</span>
-                        ) : null}
-                        <span className="min-w-0 flex-1 whitespace-nowrap">{command.label}</span>
-                        {command.shortcut ? <MenuShortcut>{command.shortcut}</MenuShortcut> : null}
-                      </button>
-                    </div>
-                  );
-                })}
+                <AppMenuList
+                  category={category}
+                  items={items}
+                  ownerId={`app-menu-${category}`}
+                  onRunCommand={(command) => {
+                    closeMenus(false);
+                    command.run();
+                  }}
+                />
               </div>
             ) : null}
           </div>

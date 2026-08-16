@@ -1,12 +1,15 @@
 import { createPortal } from "react-dom";
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
   type AriaRole,
+  type Dispatch,
   type ReactNode,
+  type SetStateAction,
 } from "react";
 import {
   getMenuSubmenuPosition,
@@ -33,6 +36,10 @@ interface MenuSubmenuProps {
   menuTestId?: string;
   triggerRole?: AriaRole;
   closeSignal?: string | number | boolean;
+  open?: boolean;
+  openOnHover?: boolean;
+  menuCategory?: string;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export function MenuSubmenu({
@@ -49,12 +56,29 @@ export function MenuSubmenu({
   menuTestId,
   triggerRole,
   closeSignal,
+  open: controlledOpen,
+  openOnHover = false,
+  menuCategory,
+  onOpenChange,
 }: MenuSubmenuProps) {
   const menuId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const submenuRef = useRef<HTMLDivElement>(null);
   const suppressNextClickRef = useRef(false);
-  const [open, setOpen] = useState(false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = controlledOpen ?? uncontrolledOpen;
+  const setOpen = useCallback<Dispatch<SetStateAction<boolean>>>((nextValue) => {
+    if (controlledOpen !== undefined) {
+      const next = typeof nextValue === "function" ? nextValue(controlledOpen) : nextValue;
+      if (next !== controlledOpen) onOpenChange?.(next);
+      return;
+    }
+    setUncontrolledOpen((current) => {
+      const next = typeof nextValue === "function" ? nextValue(current) : nextValue;
+      if (next !== current) onOpenChange?.(next);
+      return next;
+    });
+  }, [controlledOpen, onOpenChange]);
   const [position, setPosition] = useState({ left: 0, top: 0 });
   const {
     focusItem,
@@ -127,12 +151,17 @@ export function MenuSubmenu({
           }
           suppressNextClickRef.current = false;
           if (disabled) return;
-          setOpen((current) => !current);
+          if (openOnHover) setOpen(true);
+          else setOpen((current) => !current);
+        }}
+        onMouseEnter={() => {
+          if (openOnHover && !disabled) setOpen(true);
         }}
         onKeyDown={(event) => {
           if (disabled) return;
           if (event.key === "ArrowRight" || event.key === "Enter" || event.key === " ") {
             event.preventDefault();
+            event.stopPropagation();
             if (event.key === "Enter" || event.key === " ") {
               suppressNextKeyboardClick();
             }
@@ -140,14 +169,17 @@ export function MenuSubmenu({
           }
           if (event.key === "ArrowDown") {
             event.preventDefault();
+            event.stopPropagation();
             openAndFocus("first");
           }
           if (event.key === "ArrowUp") {
             event.preventDefault();
+            event.stopPropagation();
             openAndFocus("last");
           }
           if (event.key === "ArrowLeft") {
             event.preventDefault();
+            event.stopPropagation();
             setOpen(false);
           }
         }}
@@ -161,6 +193,7 @@ export function MenuSubmenu({
               ref={submenuRef}
               data-menu-owned-by={ownerId}
               data-menu-portal-owned-by={ownerId}
+              data-menu-category={menuCategory}
               data-testid={menuTestId}
               role="menu"
               aria-label={menuLabel}

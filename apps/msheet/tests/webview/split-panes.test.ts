@@ -16,6 +16,12 @@ async function openViewMenu(view: Bun.WebView): Promise<void> {
     `String(!!document.querySelector('[data-menu-category="view"]'))`,
     "true",
   );
+  await view.click('[data-testid="app-menu-submenu-view-split"]');
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector('[data-testid="app-menu-submenu-view-split-menu"]'))`,
+    "true",
+  );
 }
 
 test("renders, scrolls, drags, and persists combined split panes", async () => {

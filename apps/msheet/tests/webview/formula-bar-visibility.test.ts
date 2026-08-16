@@ -18,6 +18,12 @@ async function openViewMenu(view: Bun.WebView): Promise<void> {
     `String(!!document.querySelector('[data-menu-category="view"]'))`,
     "true",
   );
+  await view.click('[data-testid="app-menu-submenu-view-show"]');
+  await waitForExpression(
+    view,
+    `String(!!document.querySelector('[data-testid="app-menu-submenu-view-show-menu"]'))`,
+    "true",
+  );
 }
 
 test("hides and restores the formula bar without losing grid focus or layout", async () => {
