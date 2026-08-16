@@ -122,7 +122,6 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
             invalid={Boolean(errorCode)}
             label={t("createTable.rangeQuestion")}
             pickLabel={t("createTable.useCurrentSelection")}
-            picking={false}
             size="lg"
             tone="green"
             value={draft}

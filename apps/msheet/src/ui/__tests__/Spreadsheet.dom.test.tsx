@@ -1794,6 +1794,9 @@ describe("Spreadsheet DOM interactions", () => {
     expect(scopeInput.disabled).toBe(true);
     expect(referenceInput.disabled).toBe(true);
     expect(referencePickButton.disabled).toBe(true);
+    expect(referencePickButton.getAttribute("aria-pressed")).toBe("false");
+    expect(referenceInput.parentElement?.className).toContain("bg-gray-100");
+    expect(referenceInput.parentElement?.className).not.toContain("bg-white");
     expect(deleteButton.disabled).toBe(true);
     expect(saveButton.disabled).toBe(true);
     expect(navigateButton.disabled).toBe(false);
@@ -9374,6 +9377,9 @@ describe("Spreadsheet DOM interactions", () => {
     const dialog = within(document.body).getByRole("dialog", { name: "Create Table" });
     const input = within(dialog).getByTestId("create-table-range-input") as HTMLInputElement;
     expect(input.value).toBe("=$A$1:$B$2");
+    expect(
+      within(dialog).getByRole("button", { name: "Use current selection" }).getAttribute("aria-pressed"),
+    ).toBeNull();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 

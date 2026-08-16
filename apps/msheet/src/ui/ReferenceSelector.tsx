@@ -99,7 +99,7 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
     monospace = false,
     pickLabel,
     pickTestId = `${inputTestId}-pick`,
-    picking = false,
+    picking,
     placeholder,
     readOnly = false,
     size = "md",
@@ -119,10 +119,11 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
     const generatedId = useId();
     const inputId = id ?? generatedId;
     const styles = SIZE_STYLES[size];
-    const activeLabel = picking ? doneLabel : pickLabel;
+    const isPicking = picking === true;
+    const activeLabel = isPicking ? doneLabel : pickLabel;
     const fieldStateClass = invalid
       ? "border-red-400 focus-within:border-red-500 focus-within:ring-red-500/20"
-      : picking
+      : isPicking
         ? "border-blue-500 focus-within:border-blue-600 focus-within:ring-blue-500/20"
         : tone === "blue"
           ? "border-gray-300 focus-within:border-blue-600 focus-within:ring-blue-600/20"
@@ -140,9 +141,9 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
             {label}
           </label>
         ) : null}
-        <span className={`flex w-full items-center border bg-white focus-within:ring-2 ${
+        <span className={`flex w-full items-center border focus-within:ring-2 ${
           styles.field
-        } ${fieldStateClass} ${disabled ? "bg-gray-100" : ""}`}>
+        } ${fieldStateClass} ${disabled ? "bg-gray-100" : "bg-white"}`}>
           <input
             id={inputId}
             ref={ref}
@@ -150,7 +151,7 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
             inputMode={inputMode}
             data-testid={inputTestId}
             data-formula-only={dataFormulaOnly ? "true" : "false"}
-            data-picking={picking ? "true" : "false"}
+            data-picking={isPicking ? "true" : "false"}
             className={`min-w-0 flex-1 bg-transparent text-gray-900 outline-none disabled:text-gray-500 ${
               styles.input
             } ${monospace ? "font-mono" : ""} ${inputClassName}`.trim()}
@@ -176,19 +177,19 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
             type="button"
             data-testid={pickTestId}
             aria-label={activeLabel}
-            aria-pressed={picking}
+            aria-pressed={picking === undefined ? undefined : isPicking}
             title={activeLabel}
             disabled={disabled}
             className={`ml-2 flex shrink-0 items-center justify-center rounded-md border disabled:cursor-not-allowed disabled:opacity-40 ${
               styles.button
             } ${
-              picking
+              isPicking
                 ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
                 : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"
             }`}
             onClick={onPick}
           >
-            {picking ? <CheckIcon /> : <RangeSelectIcon />}
+            {isPicking ? <CheckIcon /> : <RangeSelectIcon />}
           </button>
         </span>
         {errorMessage ? (
