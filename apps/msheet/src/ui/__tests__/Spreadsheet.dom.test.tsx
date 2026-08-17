@@ -1676,10 +1676,17 @@ describe("Spreadsheet DOM interactions", () => {
     expect(getSpreadsheetRuntime().session.namedRanges.getReadModel().items).toEqual([]);
   });
 
-  it("picks a named-range reference from the grid and restores the original selection", async () => {
+  it("drafts a cross-sheet named-range reference until Done and restores on Done, Cancel, or Escape", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
-    act(() => setSelection({ row: 1, col: 1 }, { row: 2, col: 2 }));
+    const originalSheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
+    let sourceSheetId = "";
+    act(() => {
+      addSheet();
+      sourceSheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
+      setActiveSheet(originalSheetId);
+      setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
+    });
 
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
     await user.click(within(container).getByRole("menuitem", {
@@ -1690,34 +1697,67 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(dialog).getByTestId("named-range-reference-pick"));
     expect(within(dialog).getByTestId("named-range-reference").getAttribute("data-picking"))
       .toBe("true");
-    expect(within(dialog).getByText("Select a cell or range in the grid.")).toBeTruthy();
+    expect(within(dialog).getByText(
+      "Select a cell or range on any sheet, then choose Done.",
+    )).toBeTruthy();
 
-    act(() => setSelection({ row: 3, col: 3 }, { row: 4, col: 4 }));
+    act(() => {
+      setActiveSheet(sourceSheetId);
+      setSelection({ row: 3, col: 3 }, { row: 4, col: 4 });
+    });
     await waitFor(() => {
       expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
-        .toBe("='Sheet1'!$D$4:$E$5");
+        .toBe("='Sheet2'!$D$4:$E$5");
     });
     fireEvent.mouseUp(document.body);
+    expect(within(dialog).getByTestId("named-range-reference").getAttribute("data-picking"))
+      .toBe("true");
+    expect(getSpreadsheetRuntime().session.getState().activeSheetId).toBe(sourceSheetId);
+
+    await user.click(within(dialog).getByTestId("named-range-reference-done"));
 
     await waitFor(() => {
       expect(within(dialog).getByTestId("named-range-reference").getAttribute("data-picking"))
         .toBe("false");
       expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
-        .toBe("='Sheet1'!$D$4:$E$5");
+        .toBe("='Sheet2'!$D$4:$E$5");
+      expect(getSpreadsheetRuntime().session.getState().activeSheetId).toBe(originalSheetId);
       expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell)
         .toEqual({ row: 1, col: 1 });
     });
 
     await user.click(within(dialog).getByTestId("named-range-reference-pick"));
-    act(() => setSelection({ row: 5, col: 5 }, { row: 6, col: 6 }));
-    await waitFor(() => {
-      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
-        .toBe("='Sheet1'!$F$6:$G$7");
+    act(() => {
+      setActiveSheet(sourceSheetId);
+      setSelection({ row: 5, col: 5 }, { row: 6, col: 6 });
     });
-    await user.click(within(dialog).getByRole("button", { name: "Cancel selection" }));
     await waitFor(() => {
       expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
-        .toBe("='Sheet1'!$D$4:$E$5");
+        .toBe("='Sheet2'!$F$6:$G$7");
+    });
+    await user.click(within(dialog).getByTestId("named-range-reference-cancel"));
+    await waitFor(() => {
+      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
+        .toBe("='Sheet2'!$D$4:$E$5");
+      expect(getSpreadsheetRuntime().session.getState().activeSheetId).toBe(originalSheetId);
+      expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell)
+        .toEqual({ row: 1, col: 1 });
+    });
+
+    await user.click(within(dialog).getByTestId("named-range-reference-pick"));
+    act(() => {
+      setActiveSheet(sourceSheetId);
+      setSelection({ row: 7, col: 7 }, { row: 7, col: 7 });
+    });
+    await waitFor(() => {
+      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
+        .toBe("='Sheet2'!$H$8");
+    });
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => {
+      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
+        .toBe("='Sheet2'!$D$4:$E$5");
+      expect(getSpreadsheetRuntime().session.getState().activeSheetId).toBe(originalSheetId);
       expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell)
         .toEqual({ row: 1, col: 1 });
     });
@@ -1726,7 +1766,7 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(dialog).getByTestId("named-range-save"));
     expect(getSpreadsheetRuntime().session.namedRanges.getReadModel().items[0]).toMatchObject({
       name: "PickedBlock",
-      reference: "='Sheet1'!$D$4:$E$5",
+      reference: "='Sheet2'!$D$4:$E$5",
     });
   });
 
@@ -2529,6 +2569,9 @@ describe("Spreadsheet DOM interactions", () => {
       .toBe("true");
     act(() => setSelection({ row: 0, col: 1 }, { row: 0, col: 1 }));
     fireEvent.mouseUp(document.body);
+    expect(within(dialog).getByTestId("data-validation-numeric-operand").getAttribute("data-picking"))
+      .toBe("true");
+    await user.click(within(dialog).getByTestId("data-validation-numeric-operand-done"));
     await waitFor(() => {
       expect((within(dialog).getByTestId("data-validation-numeric-operand") as HTMLInputElement).value)
         .toBe("=B1");
@@ -2572,6 +2615,9 @@ describe("Spreadsheet DOM interactions", () => {
     await user.click(within(dialog).getByTestId("data-validation-custom-formula-pick"));
     act(() => setSelection({ row: 0, col: 1 }, { row: 0, col: 1 }));
     fireEvent.mouseUp(document.body);
+    expect(within(dialog).getByTestId("data-validation-custom-formula").getAttribute("data-picking"))
+      .toBe("true");
+    await user.click(within(dialog).getByTestId("data-validation-custom-formula-done"));
     await waitFor(() => {
       expect((within(dialog).getByTestId("data-validation-custom-formula") as HTMLInputElement).value)
         .toBe("=B1");
@@ -2824,10 +2870,17 @@ describe("Spreadsheet DOM interactions", () => {
   it("configures range and named-range validation sources from the dialog", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
+    const targetSheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
+    let sourceSheetId = "";
 
     act(() => {
       setCellInput(0, 4, "Open");
       setCellInput(1, 4, "Closed");
+      addSheet();
+      sourceSheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
+      setCellInput(0, 4, "Open");
+      setCellInput(1, 4, "Closed");
+      setActiveSheet(targetSheetId);
       setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
     });
     await user.click(within(container).getByRole("menuitem", { name: "Data" }));
@@ -2838,14 +2891,20 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(container).getByTestId("data-validation-source-range").getAttribute("data-picking"))
       .toBe("true");
     act(() => {
+      setActiveSheet(sourceSheetId);
       setSelection({ row: 0, col: 4 }, { row: 1, col: 4 });
     });
     fireEvent.mouseUp(document.body);
+    expect(within(container).getByTestId("data-validation-source-range").getAttribute("data-picking"))
+      .toBe("true");
+    expect(getSpreadsheetRuntime().session.getState().activeSheetId).toBe(sourceSheetId);
+    await user.click(within(dialog).getByTestId("data-validation-source-range-done"));
     await waitFor(() => {
       expect((within(container).getByTestId("data-validation-source-range") as HTMLInputElement).value)
         .toBe("E1:E2");
       expect(within(container).getByTestId("data-validation-source-range").getAttribute("data-picking"))
         .toBe("false");
+      expect(getSpreadsheetRuntime().session.getState().activeSheetId).toBe(targetSheetId);
       expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell)
         .toEqual({ row: 0, col: 0 });
     });
@@ -2853,7 +2912,11 @@ describe("Spreadsheet DOM interactions", () => {
 
     const { engine, session } = getSpreadsheetRuntime();
     expect(getListCondition(engine.getDataValidationRule(session.getState().activeSheetId, { row: 0, col: 0 })).source)
-      .toMatchObject({ kind: "range", range: { start: { row: 0, col: 4 }, end: { row: 1, col: 4 } } });
+      .toMatchObject({
+        kind: "range",
+        sheetId: sourceSheetId,
+        range: { start: { row: 0, col: 4 }, end: { row: 1, col: 4 } },
+      });
 
     act(() => {
       setSelection({ row: 0, col: 4 }, { row: 1, col: 4 });
@@ -16035,7 +16098,7 @@ describe("Spreadsheet DOM interactions", () => {
         .toContain("Expenses");
     });
 
-    // Picking X-axis labels from the grid applies on pointer release.
+    // Picking X-axis labels from the grid applies only after Done.
     await user.click(within(panel).getByTestId("chart-editor-category-pick"));
     act(() => {
       setSelection({ row: 1, col: 3 }, { row: 2, col: 3 });
@@ -16046,6 +16109,9 @@ describe("Spreadsheet DOM interactions", () => {
     });
     expect(within(container).getByTestId("chart-category-sheet-object-1-0").textContent).toBe("Jan");
     fireEvent.mouseUp(document.body);
+    expect(within(panel).getByTestId("chart-editor-category-range-input").getAttribute("data-picking"))
+      .toBe("true");
+    await user.click(within(panel).getByTestId("chart-editor-category-range-input-done"));
 
     await waitFor(() => {
       const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
@@ -16078,6 +16144,8 @@ describe("Spreadsheet DOM interactions", () => {
   it("edits the chart data range by typing or picking from the grid", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
+    const chartSheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
+    let sourceSheetId = "";
 
     act(() => {
       setCellInput(0, 0, "Month");
@@ -16090,6 +16158,15 @@ describe("Spreadsheet DOM interactions", () => {
       setCellInput(2, 1, "15");
       setCellInput(2, 2, "6");
       setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+      sourceSheetId = getSpreadsheetRuntime().engine.addSheet();
+      [
+        ["Month", "Revenue", "Cost"],
+        ["Jan", "10", "4"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => {
+          getSpreadsheetRuntime().engine.setCellInput(sourceSheetId, rowIndex, colIndex, value);
+        });
+      });
     });
 
     await user.click(within(container).getByRole("button", { name: "Insert chart" }));
@@ -16118,12 +16195,10 @@ describe("Spreadsheet DOM interactions", () => {
         .toBe("A1:B3");
     });
 
-    // Picking from the grid applies on pointer release.
+    // Picking from the grid stays a draft until Done.
     await user.click(within(panel).getByTestId("chart-editor-source-pick"));
     act(() => {
-      getSpreadsheetRuntime().session.sheetObjects.selectObject(null);
-    });
-    act(() => {
+      setActiveSheet(sourceSheetId);
       setSelection({ row: 0, col: 0 }, { row: 1, col: 2 });
     });
     await waitFor(() => {
@@ -16131,11 +16206,24 @@ describe("Spreadsheet DOM interactions", () => {
         .toBe("A1:C2");
     });
     fireEvent.mouseUp(document.body);
+    expect(within(panel).getByTestId("chart-editor-source-range-input").getAttribute("data-picking"))
+      .toBe("true");
+    expect(getSpreadsheetRuntime().session.getState().activeSheetId).toBe(sourceSheetId);
+    expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source)
+      .toMatchObject({
+        sheetId: chartSheetId,
+        range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+      });
+    await user.click(within(panel).getByTestId("chart-editor-source-range-input-done"));
     await waitFor(() => {
       const source = getSpreadsheetStoreDebugSnapshot()
         .sheetObjects["sheet-object-1"]?.chart?.source;
       expect(source?.kind === "range" ? source.range : null)
         .toEqual({ start: { row: 0, col: 0 }, end: { row: 1, col: 2 } });
+      expect(source?.kind === "range" ? source.sheetId : null).toBe(sourceSheetId);
+      expect(getSpreadsheetRuntime().session.getState().activeSheetId).toBe(chartSheetId);
+      expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell)
+        .toEqual({ row: 0, col: 0 });
       expect(within(container).getByTestId("chart-category-sheet-object-1-0").textContent)
         .toBe("Jan");
       expect(within(container).queryByTestId("chart-category-sheet-object-1-1")).toBeNull();
@@ -16224,6 +16312,8 @@ describe("Spreadsheet DOM interactions", () => {
       setSelection({ row: 0, col: 0 }, { row: 2, col: 1 });
     });
     fireEvent.mouseUp(document.body);
+    expect(sourceInput.getAttribute("data-picking")).toBe("true");
+    await user.click(within(panel).getByTestId("chart-editor-source-range-input-done"));
 
     await waitFor(() => {
       expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.source)
@@ -16988,6 +17078,7 @@ describe("Spreadsheet DOM interactions", () => {
         .toBe("E2:E3");
     });
     fireEvent.mouseUp(document.body);
+    await user.click(within(panel).getByTestId("chart-editor-series-values-new-done"));
 
     await waitFor(() => {
       const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;
@@ -17014,6 +17105,7 @@ describe("Spreadsheet DOM interactions", () => {
       setSelection({ row: 0, col: 4 }, { row: 0, col: 4 });
     });
     fireEvent.mouseUp(document.body);
+    await user.click(within(panel).getByTestId("chart-editor-series-name-2-done"));
 
     await waitFor(() => {
       const chart = getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart;

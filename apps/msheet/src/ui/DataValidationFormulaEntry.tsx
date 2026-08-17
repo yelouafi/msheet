@@ -5,11 +5,13 @@ import {
 import { ReferenceSelector } from "./ReferenceSelector";
 
 interface DataValidationFormulaEntryProps {
+  cancelLabel: string;
   id: string;
   label: string;
   value: string;
   onValueChange: (value: string) => void;
   onSelectionActivity: (input: HTMLInputElement) => void;
+  onCancelPicking: () => void;
   onTogglePicking: () => void;
   pickLabel: string;
   testId: string;
@@ -24,11 +26,13 @@ export const DataValidationFormulaEntry = forwardRef<
   HTMLInputElement,
   DataValidationFormulaEntryProps
 >(function DataValidationFormulaEntry({
+  cancelLabel,
   id,
   label,
   value,
   onValueChange,
   onSelectionActivity,
+  onCancelPicking,
   onTogglePicking,
   pickLabel,
   testId,
@@ -43,6 +47,7 @@ export const DataValidationFormulaEntry = forwardRef<
       ref={ref}
       autoCapitalize="off"
       autoCorrect="off"
+      cancelLabel={cancelLabel}
       dataFormulaOnly={formulaOnly}
       doneLabel={pickLabel}
       id={id}
@@ -59,6 +64,7 @@ export const DataValidationFormulaEntry = forwardRef<
       spellCheck={false}
       tone="green"
       value={value}
+      onCancelPicking={onCancelPicking}
       onKeyUp={(event) => onSelectionActivity(event.currentTarget)}
       onMouseUp={(event) => onSelectionActivity(event.currentTarget)}
       onPick={onTogglePicking}

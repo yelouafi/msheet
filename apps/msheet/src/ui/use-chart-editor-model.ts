@@ -87,7 +87,7 @@ export interface ChartEditorActions {
     suppressSelectionOverlay?: boolean,
   ) => boolean;
   setSourceOrientation: (objectId: string, orientation: ChartSourceOrientation) => boolean;
-  setSourceRange: (objectId: string, range: SelectionRange) => boolean;
+  setSourceRange: (objectId: string, range: SelectionRange, sheetId?: string) => boolean;
   setTitle: (objectId: string, title: string) => boolean;
   setType: (objectId: string, chartType: ChartType) => boolean;
   moveSeries: (objectId: string, seriesIndex: number, targetIndex: number) => boolean;
@@ -362,10 +362,11 @@ export function useChartEditorModel(): ChartEditorModel {
     [dispatchCommand],
   );
   const setSourceRange = useCallback(
-    (objectId: string, range: SelectionRange) => dispatchCommand({
+    (objectId: string, range: SelectionRange, sheetId?: string) => dispatchCommand({
       kind: "setChartSourceRange",
       objectId,
       range,
+      sheetId,
     }),
     [dispatchCommand],
   );

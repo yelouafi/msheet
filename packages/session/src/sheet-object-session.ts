@@ -588,6 +588,7 @@ export type SpreadsheetSheetObjectCommand =
       kind: "setChartSourceRange";
       objectId: string;
       range: SelectionRange;
+      sheetId?: string;
     }
   | {
       kind: "selectSheetObject";
@@ -727,7 +728,11 @@ export interface SpreadsheetSheetObjectSessionApi {
   setChartSeriesStyle(objectId: string, seriesIndex: number, style: ChartSeriesStyle | undefined): SheetObject | null;
   setChartCategoryColor(objectId: string, categoryIndex: number, color: string | undefined): SheetObject | null;
   setChartLegendVisible(objectId: string, visible: boolean): SheetObject | null;
-  setChartSourceRange(objectId: string, range: SelectionRange): SheetObject | null;
+  setChartSourceRange(
+    objectId: string,
+    range: SelectionRange,
+    sheetId?: string,
+  ): SheetObject | null;
   setChartSourceOrientation(objectId: string, orientation: ChartSourceOrientation): SheetObject | null;
   setChartTitle(objectId: string, title: string): SheetObject | null;
   moveObject(objectId: string, deltaX: number, deltaY: number): SheetObject | null;
@@ -2093,8 +2098,9 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
   setChartSourceRange(
     objectId: string,
     range: SelectionRange,
+    sheetId?: string,
   ): SheetObject | null {
-    return this.chartCommands.setChartSourceRange(objectId, range);
+    return this.chartCommands.setChartSourceRange(objectId, range, sheetId);
   }
 
   duplicateObject(objectId: string): SheetObject | null {
@@ -2252,7 +2258,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       case "setChartSourceOrientation":
         return this.setChartSourceOrientation(command.objectId, command.orientation) !== null;
       case "setChartSourceRange":
-        return this.setChartSourceRange(command.objectId, command.range) !== null;
+        return this.setChartSourceRange(command.objectId, command.range, command.sheetId) !== null;
       case "selectSheetObject":
         return this.selectObject(command.objectId);
       case "updateSheetObjectAnchor":

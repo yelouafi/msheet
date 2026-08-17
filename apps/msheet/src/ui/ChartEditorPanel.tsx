@@ -49,6 +49,11 @@ import {
 } from "./use-chart-editor-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useReferencePickerInteractions } from "./use-reference-picker-interactions";
+import {
+  captureSpreadsheetSelection,
+  restoreSpreadsheetSelection,
+  type SpreadsheetSelectionSnapshot,
+} from "./spreadsheet-selection-bridge";
 import { useUiStrings } from "./ui-i18n";
 import {
   InspectorPanelHeader,
@@ -108,12 +113,11 @@ export function ChartEditorPanel({
   const [expandedSeries, setExpandedSeries] = useState<number | "new" | null>(null);
   const [activeEditorTab, setActiveEditorTab] = useState<"customize" | "setup">("setup");
   const selectionBaselineRef = useRef<string | null>(null);
-  const pickDirtyRef = useRef(false);
-  const commitPickedRef = useRef<(() => void) | null>(null);
+  const draftSelectionRef = useRef<typeof selection | null>(null);
+  const selectionBeforePickRef = useRef<SpreadsheetSelectionSnapshot | null>(null);
   const cancelRangeEditRef = useRef<(() => void) | null>(null);
   const startRangeEditRef = useRef<((target: RangeEditTarget, picking: boolean) => void) | null>(null);
   const autoArmedObjectIdRef = useRef<string | null>(null);
-  const panelRef = useRef<HTMLElement>(null);
   const activeViewModel = viewModel ?? (rangeEdit ? lastViewModel : null);
 
   useEffect(() => {
@@ -175,17 +179,21 @@ export function ChartEditorPanel({
 
   // While picking, mirror the live grid selection into the edited field.
   useEffect(() => {
-    if (!rangeEdit?.picking || !activeViewModel) return;
-    if (selection.activeSheetId !== activeViewModel.activeSheetId) return;
+    if (!rangeEdit?.picking) return;
     if (selection.selectionRanges.length !== 1) return;
 
     const selectionKey = getSelectionSnapshotKey(selection.activeSheetId, selection.selectionRanges);
-    if (selectionBaselineRef.current === selectionKey) return;
-    selectionBaselineRef.current = selectionKey;
-    pickDirtyRef.current = true;
+    if (!draftSelectionRef.current && selectionBaselineRef.current === selectionKey) return;
 
     const range = selection.selectionRanges[0];
     if (!range) return;
+    draftSelectionRef.current = {
+      activeSheetId: selection.activeSheetId,
+      selectionRanges: selection.selectionRanges.map((selectedRange) => ({
+        start: { ...selectedRange.start },
+        end: { ...selectedRange.end },
+      })),
+    };
 
     const text = actions.formatSourceRange(range);
     setRangeEdit((current) => (
@@ -195,16 +203,13 @@ export function ChartEditorPanel({
     ));
   }, [
     actions,
-    activeViewModel,
     rangeEdit?.picking,
     selection,
   ]);
 
   useReferencePickerInteractions({
     active: Boolean(rangeEdit?.picking),
-    containerRef: panelRef,
     onCancel: () => cancelRangeEditRef.current?.(),
-    onCommit: () => commitPickedRef.current?.(),
   });
 
   if (!activeViewModel) return null;
@@ -235,8 +240,14 @@ export function ChartEditorPanel({
     };
     const succeed = () => {
       selectionBaselineRef.current = null;
-      pickDirtyRef.current = false;
+      draftSelectionRef.current = null;
+      const selectionBeforePick = selectionBeforePickRef.current;
+      selectionBeforePickRef.current = null;
       setRangeEdit(null);
+      if (selectionBeforePick) {
+        restoreSpreadsheetSelection(selectionBeforePick);
+        actions.selectObject(activeViewModel.objectId);
+      }
       return true;
     };
 
@@ -245,7 +256,11 @@ export function ChartEditorPanel({
       case "source": {
         const range = actions.parseSourceRangeText(raw);
         if (!range) return fail();
-        return actions.setSourceRange(activeViewModel.objectId, range) ? succeed() : fail();
+        return actions.setSourceRange(
+          activeViewModel.objectId,
+          range,
+          edit.pickedSheetId ?? undefined,
+        ) ? succeed() : fail();
       }
       case "category": {
         if (!raw) {
@@ -341,9 +356,14 @@ export function ChartEditorPanel({
 
   const cancelRangeEdit = () => {
     selectionBaselineRef.current = null;
-    pickDirtyRef.current = false;
+    draftSelectionRef.current = null;
+    const selectionBeforePick = selectionBeforePickRef.current;
+    selectionBeforePickRef.current = null;
     setRangeEdit(null);
-    if (!viewModel && lastViewModel) {
+    if (selectionBeforePick) {
+      restoreSpreadsheetSelection(selectionBeforePick);
+      actions.selectObject(activeViewModel.objectId);
+    } else if (!viewModel && lastViewModel) {
       actions.selectObject(lastViewModel.objectId);
     }
   };
@@ -354,11 +374,12 @@ export function ChartEditorPanel({
       commitRangeEdit(rangeEdit);
     }
     setLastViewModel(activeViewModel);
+    selectionBeforePickRef.current = picking ? captureSpreadsheetSelection() : null;
     selectionBaselineRef.current = getSelectionSnapshotKey(
       selection.activeSheetId,
       selection.selectionRanges,
     );
-    pickDirtyRef.current = false;
+    draftSelectionRef.current = null;
     setRangeEdit({
       invalid: false,
       pickedSheetId: null,
@@ -368,21 +389,33 @@ export function ChartEditorPanel({
     });
   };
 
+  const commitPickedSelection = () => {
+    if (!rangeEdit?.picking) return;
+    const draftSelection = draftSelectionRef.current;
+    const range = draftSelection?.selectionRanges[0];
+    if (!draftSelection || !range) {
+      cancelRangeEdit();
+      return;
+    }
+    commitRangeEdit({
+      ...rangeEdit,
+      pickedSheetId: draftSelection.activeSheetId,
+      text: actions.formatSourceRange(range),
+    });
+  };
+
   const togglePicking = (target: RangeEditTarget) => {
     if (rangeEdit && targetsEqual(rangeEdit.target, target)) {
       if (rangeEdit.picking) {
-        if (rangeEdit.text !== modelRangeText(target)) {
-          commitRangeEdit(rangeEdit);
-        } else {
-          cancelRangeEdit();
-        }
+        commitPickedSelection();
         return;
       }
+      selectionBeforePickRef.current = captureSpreadsheetSelection();
       selectionBaselineRef.current = getSelectionSnapshotKey(
         selection.activeSheetId,
         selection.selectionRanges,
       );
-      pickDirtyRef.current = false;
+      draftSelectionRef.current = null;
       setRangeEdit({ ...rangeEdit, picking: true });
       return;
     }
@@ -413,23 +446,6 @@ export function ChartEditorPanel({
     }
   };
 
-  commitPickedRef.current = () => {
-    if (!rangeEdit?.picking) return;
-    const snapshot = actions.getCurrentSelection();
-    if (snapshot.activeSheetId !== activeViewModel.activeSheetId) return;
-    if (snapshot.selectionRanges.length !== 1) return;
-    const selectionKey = getSelectionSnapshotKey(snapshot.activeSheetId, snapshot.selectionRanges);
-    if (!pickDirtyRef.current && selectionBaselineRef.current === selectionKey) return;
-    const range = snapshot.selectionRanges[0];
-    if (!range) return;
-    selectionBaselineRef.current = selectionKey;
-    pickDirtyRef.current = false;
-    commitRangeEdit({
-      ...rangeEdit,
-      pickedSheetId: snapshot.activeSheetId,
-      text: actions.formatSourceRange(range),
-    });
-  };
   cancelRangeEditRef.current = cancelRangeEdit;
   startRangeEditRef.current = startRangeEdit;
 
@@ -684,7 +700,6 @@ export function ChartEditorPanel({
 
   return (
     <aside
-      ref={panelRef}
       role="complementary"
       aria-label={editorTitle}
       data-testid="chart-editor-panel"
@@ -900,6 +915,7 @@ export function ChartEditorPanel({
           ) : (
             <ChartRangeField
               ariaLabel={t("chartEditor.dataRange")}
+              cancelLabel={t("chartEditor.cancelPicking")}
               errorMessage={sourceEdit?.invalid ? t("chartEditor.invalidDataRange") : null}
               hint={sourceEdit?.picking ? t("chartEditor.pickingHint") : null}
               inputTestId="chart-editor-source-range-input"
@@ -963,6 +979,7 @@ export function ChartEditorPanel({
             </div>
             <ChartRangeField
               ariaLabel={t("chartEditor.xAxisLabels")}
+              cancelLabel={t("chartEditor.cancelPicking")}
               errorMessage={categoryEdit?.invalid
                 ? t("chartEditor.invalidCategoryRange")
                 : null}
@@ -1003,6 +1020,7 @@ export function ChartEditorPanel({
               {activeViewModel.series.map((series, index) => (
                 <ChartSeriesRow
                   key={`${series.index}:${series.name}`}
+                  cancelLabel={t("chartEditor.cancelPicking")}
                   countMismatchHint={countMismatchHint(series.valuesRangeText)}
                   expanded={expandedSeries === index}
                   index={index}
@@ -1079,6 +1097,7 @@ export function ChartEditorPanel({
                       </span>
                       <ChartRangeField
                         ariaLabel={t("chartEditor.seriesValues")}
+                        cancelLabel={t("chartEditor.cancelPicking")}
                         errorMessage={rangeEdit?.invalid
                           && rangeEdit.target.kind === "values"
                           && rangeEdit.target.seriesIndex === "new"

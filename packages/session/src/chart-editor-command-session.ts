@@ -561,6 +561,7 @@ export class ChartEditorCommandSession {
   setChartSourceRange(
     objectId: string,
     range: SelectionRange,
+    sheetId?: string,
   ): SheetObject | null {
     if (this.isPivotChart(objectId)) return null;
     const object = this.context.engine.getSheetObject(objectId);
@@ -568,10 +569,12 @@ export class ChartEditorCommandSession {
     const source = object.chart?.source?.kind === "range"
       ? object.chart.source
       : null;
+    const sourceSheetId = sheetId ?? source?.sheetId ?? object.sheetId;
+    if (!this.context.engine.getSheet(sourceSheetId)) return null;
     const normalized = normalizeSelectionRange(range);
     return this.updateChartSource(objectId, {
       kind: "range",
-      sheetId: source?.sheetId ?? object.sheetId,
+      sheetId: sourceSheetId,
       range: normalized,
       orientation: source?.orientation ?? getDefaultChartOrientation({
         topLeft: normalized.start,

@@ -78,7 +78,6 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
   const errorMessageId = useId();
   const inputMessageId = useId();
   const valuesRef = useRef<HTMLTextAreaElement>(null);
-  const dialogRef = useRef<HTMLFormElement>(null);
   const operandRef = useRef<HTMLInputElement>(null);
   const operand2Ref = useRef<HTMLInputElement>(null);
   const formulaRef = useRef<HTMLInputElement>(null);
@@ -87,6 +86,10 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
     ranges: cloneRanges(viewModel.selectionRanges),
     label: viewModel.selectionRangeText,
   });
+  const selectionBeforePickRef = useRef<{
+    sheetId: string;
+    ranges: SelectionRange[];
+  } | null>(null);
   const rangePickTargetRef = useRef<RangePickTarget | null>(null);
   const rangePickBaselineRef = useRef<string | null>(null);
   const rangeBeforePickRef = useRef<RangePickBaseline | null>(null);
@@ -181,6 +184,12 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
       targetSelectionRef.current.sheetId,
       targetSelectionRef.current.ranges,
     );
+  }, [actions]);
+
+  const restoreSelectionBeforePick = useCallback(() => {
+    const snapshot = selectionBeforePickRef.current;
+    selectionBeforePickRef.current = null;
+    if (snapshot) actions.restoreSelection(snapshot.sheetId, snapshot.ranges);
   }, [actions]);
 
   const setFormulaEntryValue = useCallback((target: FormulaEntryTarget, value: string) => {
@@ -279,9 +288,9 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
     const formulaTarget = previous?.target === "sourceRange" ? null : previous?.target;
     rangeBeforePickRef.current = null;
     stopRangePicking();
-    restoreTargetSelection();
+    restoreSelectionBeforePick();
     if (formulaTarget) focusFormulaEntry(formulaTarget);
-  }, [focusFormulaEntry, restoreTargetSelection, setFormulaEntryValue, stopRangePicking]);
+  }, [focusFormulaEntry, restoreSelectionBeforePick, setFormulaEntryValue, stopRangePicking]);
 
   const commitRangePicking = useCallback(() => {
     const target = rangePickTargetRef.current;
@@ -308,18 +317,22 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
     }
     rangeBeforePickRef.current = null;
     stopRangePicking();
-    restoreTargetSelection();
+    restoreSelectionBeforePick();
     if (target !== "sourceRange") focusFormulaEntry(target);
   }, [
     applyFormulaReferenceSelection,
     focusFormulaEntry,
-    restoreTargetSelection,
+    restoreSelectionBeforePick,
     stopRangePicking,
     viewModel.activeSheetId,
     viewModel.selectionRanges,
   ]);
 
   const startSourceRangePicking = useCallback(() => {
+    selectionBeforePickRef.current = {
+      sheetId: viewModel.activeSheetId,
+      ranges: cloneRanges(viewModel.selectionRanges),
+    };
     rangeBeforePickRef.current = {
       target: "sourceRange",
       sheetId: rangeSheetId,
@@ -338,6 +351,10 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
       target,
       value: formulaEntryValuesRef.current[target],
     };
+    selectionBeforePickRef.current = {
+      sheetId: viewModel.activeSheetId,
+      ranges: cloneRanges(viewModel.selectionRanges),
+    };
     formulaEditingSheetIdRef.current = targetSelectionRef.current.sheetId;
     formulaReferenceEditRef.current = null;
     rangePickBaselineRef.current = selectionKey(viewModel.activeSheetId, viewModel.selectionRanges);
@@ -355,9 +372,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
 
   useReferencePickerInteractions({
     active: rangePicking,
-    containerRef: dialogRef,
     onCancel: cancelRangePicking,
-    onCommit: commitRangePicking,
   });
 
   useEffect(() => {
@@ -528,6 +543,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
 
   const sourceRangeField = (
     <ReferenceSelector
+      cancelLabel={t("dataValidation.cancelPicking")}
       doneLabel={t("dataValidation.donePicking")}
       inputTestId="data-validation-source-range"
       invalid={Boolean(error)}
@@ -540,6 +556,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
       size="md"
       tone="green"
       value={rangeText}
+      onCancelPicking={cancelRangePicking}
       onPick={() => {
         if (sourceRangePicking) commitRangePicking();
         else startSourceRangePicking();
@@ -596,6 +613,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
 
     return (
       <DataValidationFormulaEntry
+        cancelLabel={t("dataValidation.cancelPicking")}
         id={config.id}
         ref={config.ref}
         label={config.label}
@@ -605,6 +623,7 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
           setFormulaEntryValue(target, value);
         }}
         onSelectionActivity={(input) => rememberFormulaEntrySelection(target, input)}
+        onCancelPicking={cancelRangePicking}
         onTogglePicking={() => {
           if (picking) {
             commitRangePicking();
@@ -636,10 +655,9 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
       }}
     >
       <form
-        ref={dialogRef}
         id={dialogId}
         role="dialog"
-        aria-modal="true"
+        aria-modal={!rangePicking}
         aria-label={t("dataValidation.dialogLabel")}
         className={rangePicking
           ? "pointer-events-auto fixed left-4 top-4 w-[min(430px,calc(100vw-32px))] rounded-xl border border-blue-200 bg-white p-3 shadow-[0_12px_32px_rgba(15,23,42,0.18)]"
@@ -668,15 +686,6 @@ export function DataValidationDialog({ onClose }: DataValidationDialogProps) {
                   {sourceRangeField}
                 </>
               ) : rangePickTarget ? renderFormulaEntry(rangePickTarget as FormulaEntryTarget) : null}
-            </div>
-            <div className="mt-3 flex justify-end">
-              <button
-                type="button"
-                className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-                onClick={cancelRangePicking}
-              >
-                {t("dataValidation.cancelPicking")}
-              </button>
             </div>
           </>
         ) : (

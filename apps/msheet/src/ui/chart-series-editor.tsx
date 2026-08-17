@@ -73,6 +73,7 @@ export function targetsEqual(a: RangeEditTarget, b: RangeEditTarget): boolean {
 }
 
 export function ChartSeriesRow({
+  cancelLabel,
   countMismatchHint,
   doneLabel,
   expanded,
@@ -100,6 +101,7 @@ export function ChartSeriesRow({
   onStyleChange,
   onToggleExpanded,
 }: {
+  cancelLabel: string;
   countMismatchHint: string | null;
   doneLabel: string;
   expanded: boolean;
@@ -265,6 +267,7 @@ export function ChartSeriesRow({
             </div>
             <ReferenceSelector
               ariaLabel={t("chartEditor.seriesNameLabel")}
+              cancelLabel={cancelLabel}
               doneLabel={doneLabel}
               inputTestId={`chart-editor-series-name-${index}`}
               pickLabel={t("chartEditor.pickSeriesNameCell", { series: series.name })}
@@ -273,6 +276,7 @@ export function ChartSeriesRow({
               size="sm"
               tone="blue"
               value={nameText}
+              onCancelPicking={rangeFieldHandlers(nameTarget).onEscape}
               onBlur={(event: FocusEvent<HTMLInputElement>) => onCommitName(event.target.value)}
               onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
                 if (event.key === "Enter") {
@@ -302,6 +306,7 @@ export function ChartSeriesRow({
             </span>
             <ChartRangeField
               ariaLabel={t("chartEditor.seriesValues")}
+              cancelLabel={cancelLabel}
               errorMessage={valuesEdit?.invalid ? invalidRangeMessage : null}
               hint={valuesEdit?.picking ? pickingHint : countMismatchHint}
               inputTestId={`chart-editor-series-values-${index}`}
@@ -516,6 +521,7 @@ export function ChartSeriesRow({
             </span>
             <ChartRangeField
               ariaLabel={t("chartEditor.seriesXValues")}
+              cancelLabel={cancelLabel}
               errorMessage={xValuesEdit?.invalid ? invalidRangeMessage : null}
               hint={xValuesEdit?.picking ? pickingHint : null}
               inputTestId={`chart-editor-series-x-values-${index}`}
@@ -535,6 +541,7 @@ export function ChartSeriesRow({
             </span>
             <ChartRangeField
               ariaLabel={t("chartEditor.bubbleSizes")}
+              cancelLabel={cancelLabel}
               errorMessage={bubbleSizesEdit?.invalid ? invalidRangeMessage : null}
               hint={bubbleSizesEdit?.picking ? pickingHint : null}
               inputTestId={`chart-editor-series-bubble-sizes-${index}`}
@@ -697,6 +704,7 @@ function ChartSeriesStyleSliderField({
 
 export function ChartRangeField({
   ariaLabel,
+  cancelLabel,
   doneLabel,
   errorMessage,
   hint,
@@ -715,6 +723,7 @@ export function ChartRangeField({
   onPickToggle,
 }: {
   ariaLabel: string;
+  cancelLabel: string;
   doneLabel: string;
   errorMessage: string | null;
   hint?: string | null;
@@ -735,6 +744,7 @@ export function ChartRangeField({
   return (
     <ReferenceSelector
       ariaLabel={ariaLabel}
+      cancelLabel={cancelLabel}
       doneLabel={doneLabel}
       errorMessage={errorMessage}
       errorTestId={`${inputTestId}-error`}
@@ -748,6 +758,7 @@ export function ChartRangeField({
       size="sm"
       tone="blue"
       value={value}
+      onCancelPicking={onEscape}
       onBlur={onBlur}
       onFocus={onFocus}
       onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {

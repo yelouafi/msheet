@@ -52,11 +52,10 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
   );
   const [error, setError] = useState<SpreadsheetNamedRangeErrorCode | null>(null);
   const [rangePicking, setRangePicking] = useState(false);
-  const [targetSelection] = useState(() => actions.captureSelection());
+  const selectionBeforePickRef = useRef<ReturnType<typeof actions.captureSelection> | null>(null);
   const referenceBeforePickRef = useRef<string | null>(null);
   const selectionBaselineRef = useRef<string | null>(null);
   const rangePickingRef = useRef(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const editable = selected ? selected.editable : true;
 
@@ -65,9 +64,11 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
     requestAnimationFrame(() => returnFocusToGrid());
   }, [onClose, returnFocusToGrid]);
 
-  const restoreTargetSelection = useCallback(() => {
-    actions.restoreSelection(targetSelection);
-  }, [actions, targetSelection]);
+  const restoreSelectionBeforePick = useCallback(() => {
+    const snapshot = selectionBeforePickRef.current;
+    selectionBeforePickRef.current = null;
+    if (snapshot) actions.restoreSelection(snapshot);
+  }, [actions]);
 
   const stopRangePicking = useCallback(() => {
     rangePickingRef.current = false;
@@ -81,8 +82,8 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
       setReference(referenceBeforePickRef.current);
     }
     stopRangePicking();
-    restoreTargetSelection();
-  }, [restoreTargetSelection, stopRangePicking]);
+    restoreSelectionBeforePick();
+  }, [restoreSelectionBeforePick, stopRangePicking]);
 
   const commitRangePicking = useCallback(() => {
     if (!rangePickingRef.current) return;
@@ -94,22 +95,21 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
       setError(null);
     }
     stopRangePicking();
-    restoreTargetSelection();
-  }, [restoreTargetSelection, stopRangePicking, viewModel.selectionReference]);
+    restoreSelectionBeforePick();
+  }, [restoreSelectionBeforePick, stopRangePicking, viewModel.selectionReference]);
 
   const startRangePicking = useCallback(() => {
+    selectionBeforePickRef.current = actions.captureSelection();
     referenceBeforePickRef.current = reference;
     selectionBaselineRef.current = viewModel.selectionReference;
     rangePickingRef.current = true;
     setError(null);
     setRangePicking(true);
-  }, [reference, viewModel.selectionReference]);
+  }, [actions, reference, viewModel.selectionReference]);
 
   useReferencePickerInteractions({
     active: rangePicking,
-    containerRef: dialogRef,
     onCancel: cancelRangePicking,
-    onCommit: commitRangePicking,
   });
 
   useEffect(() => {
@@ -209,6 +209,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
   const referenceField = (
     <ReferenceSelector
       disabled={!editable}
+      cancelLabel={t("namedRanges.cancelPicking")}
       doneLabel={t("namedRanges.donePicking")}
       inputTestId="named-range-reference"
       invalid={error === "emptyReference" || error === "invalidReference" || error === "unknownSheet"}
@@ -221,6 +222,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
       size="md"
       tone="green"
       value={reference}
+      onCancelPicking={cancelRangePicking}
       onPick={() => {
         if (rangePicking) commitRangePicking();
         else startRangePicking();
@@ -243,7 +245,6 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
       }}
     >
       <div
-        ref={dialogRef}
         role="dialog"
         aria-modal={!rangePicking}
         aria-label={t("namedRanges.dialogLabel")}
@@ -260,15 +261,6 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
               {t("namedRanges.pickingHint")}
             </p>
             <div className="mt-3">{referenceField}</div>
-            <div className="mt-3 flex justify-end">
-              <button
-                type="button"
-                className="rounded-lg bg-gray-100 px-4 py-2 text-[13px] text-gray-800 hover:bg-gray-200"
-                onClick={cancelRangePicking}
-              >
-                {t("namedRanges.cancelPicking")}
-              </button>
-            </div>
           </>
         ) : (
           <>

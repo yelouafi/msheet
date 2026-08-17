@@ -514,6 +514,19 @@ describe("SpreadsheetSession package", () => {
     })).toMatchObject({
       chart: { source: { orientation: "rows" } },
     });
+
+    const otherSheetId = engine.addSheet();
+    expect(session.sheetObjects.setChartSourceRange(empty!.id, {
+      start: { row: 2, col: 2 },
+      end: { row: 5, col: 3 },
+    }, otherSheetId)).toMatchObject({
+      chart: {
+        source: {
+          orientation: "rows",
+          sheetId: otherSheetId,
+        },
+      },
+    });
   });
 
   it("edits chart series and category labels as one transaction", () => {

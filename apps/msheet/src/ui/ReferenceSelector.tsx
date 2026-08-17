@@ -15,6 +15,7 @@ interface ReferenceSelectorProps {
   ariaLabel?: string;
   autoCapitalize?: string;
   autoCorrect?: string;
+  cancelLabel?: string;
   className?: string;
   dataFormulaOnly?: boolean;
   disabled?: boolean;
@@ -41,6 +42,7 @@ interface ReferenceSelectorProps {
   type?: HTMLInputTypeAttribute;
   value: string;
   onBlur?: InputHTMLAttributes<HTMLInputElement>["onBlur"];
+  onCancelPicking?: () => void;
   onFocus?: InputHTMLAttributes<HTMLInputElement>["onFocus"];
   onKeyDown?: InputHTMLAttributes<HTMLInputElement>["onKeyDown"];
   onKeyUp?: InputHTMLAttributes<HTMLInputElement>["onKeyUp"];
@@ -82,6 +84,7 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
     ariaLabel,
     autoCapitalize,
     autoCorrect,
+    cancelLabel,
     className = "",
     dataFormulaOnly = false,
     disabled = false,
@@ -108,6 +111,7 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
     type = "text",
     value,
     onBlur,
+    onCancelPicking,
     onFocus,
     onKeyDown,
     onKeyUp,
@@ -201,6 +205,31 @@ export const ReferenceSelector = forwardRef<HTMLInputElement, ReferenceSelectorP
           </span>
         ) : hint ? (
           <span className="mt-1 block text-[11px] text-gray-500">{hint}</span>
+        ) : null}
+        {isPicking && cancelLabel && onCancelPicking ? (
+          <div
+            className="mt-2 flex justify-end gap-2"
+            data-testid={`${inputTestId}-picker-actions`}
+          >
+            <button
+              type="button"
+              className="rounded-md bg-gray-100 px-3 py-1.5 text-[12px] text-gray-700 hover:bg-gray-200"
+              data-testid={`${inputTestId}-cancel`}
+              onClick={onCancelPicking}
+            >
+              {cancelLabel}
+            </button>
+            <button
+              type="button"
+              className={`rounded-md px-3 py-1.5 text-[12px] font-medium text-white ${
+                tone === "blue" ? "bg-blue-600 hover:bg-blue-700" : "bg-green-700 hover:bg-green-800"
+              }`}
+              data-testid={`${inputTestId}-done`}
+              onClick={onPick}
+            >
+              {doneLabel}
+            </button>
+          </div>
         ) : null}
       </div>
     );

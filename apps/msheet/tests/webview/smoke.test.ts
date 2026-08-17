@@ -339,10 +339,6 @@ async function setColorInputByTestId(
   })()`);
 }
 
-async function releasePointer(view: Bun.WebView): Promise<void> {
-  await view.evaluate(`document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }))`);
-}
-
 async function pointerDragSheetObjectThroughHitTarget(
   view: Bun.WebView,
   testId: string,
@@ -2177,6 +2173,17 @@ test("manages and navigates a worksheet-scoped named range in a real browser", a
 
   try {
     await navigateEnglishSpreadsheet(view);
+    await clickByTestId(view, "add-sheet-button");
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="sheet-tab"]').length)`,
+      "2",
+    );
+    await view.evaluate(`(() => {
+      const firstSheet = document.querySelectorAll('[data-testid="sheet-tab"]')[0];
+      if (!(firstSheet instanceof HTMLButtonElement)) throw new Error('Missing first sheet tab');
+      firstSheet.click();
+    })()`);
     await setSelection(view, 1, 1, 2, 2);
     await view.evaluate(`(() => {
       const data = Array.from(document.querySelectorAll('[role="menubar"] [role="menuitem"]'))
@@ -2206,13 +2213,24 @@ test("manages and navigates a worksheet-scoped named range in a real browser", a
       `document.querySelector('[data-testid="named-range-reference"]')?.getAttribute('data-picking') ?? ''`,
       "true",
     );
+    await view.evaluate(`(() => {
+      const secondSheet = document.querySelectorAll('[data-testid="sheet-tab"]')[1];
+      if (!(secondSheet instanceof HTMLButtonElement)) throw new Error('Missing second sheet tab');
+      secondSheet.click();
+    })()`);
     await setSelection(view, 3, 3, 4, 4);
     await waitForExpression(
       view,
       `document.querySelector('[data-testid="named-range-reference"]')?.value ?? ''`,
-      "='Sheet1'!$D$4:$E$5",
+      "='Sheet2'!$D$4:$E$5",
     );
     await view.evaluate(`document.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))`);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="named-range-reference"]')?.getAttribute('data-picking') ?? ''`,
+      "true",
+    );
+    await clickByTestId(view, "named-range-reference-done");
     await waitForExpression(
       view,
       `(async () => {
@@ -2228,7 +2246,7 @@ test("manages and navigates a worksheet-scoped named range in a real browser", a
       JSON.stringify({
         activeCell: { row: 1, col: 1 },
         picking: "false",
-        reference: "='Sheet1'!$D$4:$E$5",
+        reference: "='Sheet2'!$D$4:$E$5",
       }),
     );
 
@@ -2251,7 +2269,7 @@ test("manages and navigates a worksheet-scoped named range in a real browser", a
         } : null);
       })()`,
       JSON.stringify({
-        reference: "='Sheet1'!$D$4:$E$5",
+        reference: "='Sheet2'!$D$4:$E$5",
         scope: { kind: "worksheet", sheetId },
       }),
     );
@@ -3460,6 +3478,12 @@ test("configures and enforces custom-formula validation in a real browser", asyn
     await view.evaluate(`document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))`);
     await waitForExpression(
       view,
+      `String(document.querySelector('[data-testid="data-validation-custom-formula"]')?.getAttribute('data-picking') ?? '')`,
+      "true",
+    );
+    await clickByTestId(view, "data-validation-custom-formula-done");
+    await waitForExpression(
+      view,
       `JSON.stringify({
         formula: document.querySelector('[data-testid="data-validation-custom-formula"]')?.value ?? '',
         picking: document.querySelector('[data-testid="data-validation-custom-formula"]')?.getAttribute('data-picking') ?? '',
@@ -3598,6 +3622,12 @@ test("picks a data-validation source range from the grid in a real browser", asy
 
     await setSelection(view, 0, 4, 1, 4);
     await view.evaluate(`document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))`);
+    await waitForExpression(
+      view,
+      `String(document.querySelector('[data-testid="data-validation-source-range"]')?.getAttribute('data-picking') ?? '')`,
+      "true",
+    );
+    await clickByTestId(view, "data-validation-source-range-done");
     await waitForExpression(
       view,
       `JSON.stringify({
@@ -5422,7 +5452,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       ]),
     );
 
-    // Pick X-axis labels from the grid; the range applies on pointer release.
+    // Pick X-axis labels from the grid; the range applies only after Done.
     await clickByTestId(view, "chart-editor-category-pick");
     await waitForExpression(
       view,
@@ -5443,7 +5473,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       `document.querySelector('[data-testid="chart-category-sheet-object-1-0"]')?.textContent?.trim() ?? ''`,
       "Jan",
     );
-    await releasePointer(view);
+    await clickByTestId(view, "chart-editor-category-range-input-done");
     await waitForExpression(
       view,
       `(() => {
@@ -5474,7 +5504,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       })()`,
       "E2:E3",
     );
-    await releasePointer(view);
+    await clickByTestId(view, "chart-editor-series-values-new-done");
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="chart-editor-series-row-new"]'))`,
@@ -5484,7 +5514,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     // Link the new series name to a cell.
     await clickByTestId(view, "chart-editor-series-name-pick-2");
     await setSelection(view, 0, 4, 0, 4);
-    await releasePointer(view);
+    await clickByTestId(view, "chart-editor-series-name-2-done");
     await waitForExpression(
       view,
       `(() => {
@@ -5645,7 +5675,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       "A1:B3",
     );
 
-    // Pick again and apply by releasing the pointer.
+    // Pick again and apply explicitly with Done.
     await clickByTestId(view, "chart-editor-source-pick");
     await waitForExpression(
       view,
@@ -5653,7 +5683,6 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       "true",
     );
     await view.evaluate(`new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-    await setSelection(view, 0, 0, 2, 1);
     await setSelection(view, 0, 0, 1, 2);
     await waitForExpression(
       view,
@@ -5663,7 +5692,7 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
       })()`,
       "A1:C2",
     );
-    await releasePointer(view);
+    await clickByTestId(view, "chart-editor-source-range-input-done");
     await waitForExpression(
       view,
       `document.querySelector('[data-testid="chart-category-sheet-object-1-1"]')?.textContent ?? ''`,
