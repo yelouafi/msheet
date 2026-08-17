@@ -1206,10 +1206,12 @@ function nextCopyName(
 function nextDefaultSheetName(
   sheets: Readonly<Record<string, Worksheet>>,
   startIndex: number,
+  reservedName?: string,
 ): string {
   const usedNames = new Set(
-    Object.values(sheets).map((sheet) => sheet.name.toUpperCase()),
+    Object.values(sheets).map((sheet) => normalizeNamedRangeKey(sheet.name)),
   );
+  if (reservedName) usedNames.add(normalizeNamedRangeKey(reservedName));
   let index = Math.max(1, startIndex);
   while (usedNames.has(`SHEET${index}`)) index += 1;
   return `Sheet${index}`;
@@ -4609,6 +4611,7 @@ export class SpreadsheetEngine {
     const name = nextDefaultSheetName(
       this.state.sheets,
       this.state.sheetOrder.length + 1,
+      this.workbookName,
     );
     const sheet = this.createSheet(id, name);
 
@@ -4644,6 +4647,9 @@ export class SpreadsheetEngine {
     const usedSheetNames = new Set(
       Object.values(snapshot.sheets).map((sheet) => sheet.name.toUpperCase()),
     );
+    if (this.workbookName) {
+      usedSheetNames.add(normalizeNamedRangeKey(this.workbookName));
+    }
     const copiedSheetName = nextCopyName(sourceSheet.name, usedSheetNames, " (");
     const copiedSheet = cloneWorksheet(sourceSheet);
     copiedSheet.id = copiedSheetId;
@@ -5412,6 +5418,12 @@ export class SpreadsheetEngine {
 
     const nextName = name.trim();
     if (!nextName || nextName === sheet.name) return false;
+    if (
+      this.workbookName
+      && normalizeNamedRangeKey(nextName) === normalizeNamedRangeKey(this.workbookName)
+    ) {
+      return false;
+    }
     if (
       Object.values(this.state.sheets).some(
         (other) => other.id !== sheetId && other.name === nextName,

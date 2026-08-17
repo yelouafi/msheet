@@ -5747,22 +5747,72 @@ describe("SpreadsheetEngine named ranges", () => {
     expect(cellValue(engine, sheet1Id, 0, 1)).toBe(5);
   });
 
-  it("does not rewrite a qualifier that resolves to a worksheet", () => {
+  it("rejects a sheet rename that would collide with the workbook qualifier", () => {
     engine.setWorkbookName("Book1");
-    expect(engine.renameSheet(sheet1Id, "Book1")).toBe(true);
-    engine.setCellInput(sheet1Id, 0, 0, "7");
+    engine.setCellInput(sheet1Id, 0, 0, "5");
+    engine.setCellInput(sheet1Id, 1, 0, "7");
     expect(engine.defineNamedRange("Rate", {
       sheetId: sheet1Id,
       start: { row: 0, col: 0 },
+      scope: { kind: "workbook" },
+    })).toBe(true);
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 1, col: 0 },
       scope: { kind: "worksheet", sheetId: sheet1Id },
     })).toBe(true);
     engine.setCellInput(sheet1Id, 0, 1, "=Book1!Rate");
-    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(7);
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(5);
 
-    engine.setWorkbookName("Book2");
+    expect(engine.renameSheet(sheet1Id, "book1")).toBe(false);
 
+    expect(engine.getSheet(sheet1Id)?.name).toBe("Sheet1");
     expect(engine.getCellData(sheet1Id, 0, 1)?.input).toBe("=Book1!Rate");
-    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(7);
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(5);
+  });
+
+  it("reserves the workbook qualifier when allocating a default sheet name", () => {
+    engine.setWorkbookName("Sheet2");
+    engine.setCellInput(sheet1Id, 0, 0, "5");
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "workbook" },
+    })).toBe(true);
+    engine.setCellInput(sheet1Id, 0, 1, "=Sheet2!Rate");
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(5);
+
+    const addedSheetId = engine.addSheet();
+
+    expect(engine.getSheet(addedSheetId)?.name).toBe("Sheet3");
+    expect(engine.getCellData(sheet1Id, 0, 1)?.input).toBe("=Sheet2!Rate");
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(5);
+  });
+
+  it("reserves the workbook qualifier when allocating a copied sheet name", () => {
+    expect(engine.renameSheet(sheet1Id, "Data")).toBe(true);
+    engine.setWorkbookName("Data (2)");
+    engine.setCellInput(sheet1Id, 0, 0, "5");
+    engine.setCellInput(sheet1Id, 1, 0, "7");
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "workbook" },
+    })).toBe(true);
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 1, col: 0 },
+      scope: { kind: "worksheet", sheetId: sheet1Id },
+    })).toBe(true);
+    engine.setCellInput(sheet1Id, 0, 1, "='Data (2)'!Rate");
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(5);
+
+    const copiedSheetId = engine.duplicateSheet(sheet1Id);
+
+    expect(copiedSheetId).not.toBeNull();
+    expect(engine.getSheet(copiedSheetId!)?.name).toBe("Data (3)");
+    expect(engine.getCellData(sheet1Id, 0, 1)?.input).toBe("='Data (2)'!Rate");
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(5);
   });
 
   it("evaluates constants, formulas, relative references, and reusable formulas", () => {
