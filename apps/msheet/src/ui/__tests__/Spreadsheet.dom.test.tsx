@@ -1698,7 +1698,7 @@ describe("Spreadsheet DOM interactions", () => {
     expect(within(dialog).getByTestId("named-range-reference").getAttribute("data-picking"))
       .toBe("true");
     expect(within(dialog).getByText(
-      "Select a cell or range on any sheet, then choose Done.",
+      "Select a cell or range on any sheet, then choose OK.",
     )).toBeTruthy();
 
     act(() => {
