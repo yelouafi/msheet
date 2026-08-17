@@ -5532,18 +5532,29 @@ describe("SpreadsheetEngine cross-sheet references", () => {
   });
 
   it("rejects duplicate sheet names so refs stay unambiguous", () => {
-    engine.setCellInput(sheet1Id, 0, 0, "1");
+    engine.setCellInput(sheet1Id, 0, 0, "5");
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "worksheet", sheetId: sheet1Id },
+    })).toBe(true);
 
     const sheet2Id = engine.addSheet();
-    engine.setCellInput(sheet2Id, 0, 0, "2");
+    engine.setCellInput(sheet2Id, 0, 0, "7");
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet2Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "worksheet", sheetId: sheet2Id },
+    })).toBe(true);
+    engine.setCellInput(sheet1Id, 0, 1, "=Sheet2!Rate");
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(7);
 
-    const sheet3Id = engine.addSheet();
-    engine.setCellInput(sheet3Id, 0, 0, "=Sheet1!A1");
+    expect(engine.renameSheet(sheet2Id, "sheet1")).toBe(false);
 
-    expect(engine.renameSheet(sheet2Id, "Sheet1")).toBe(false);
     expect(engine.getState().sheets[sheet2Id].name).toBe("Sheet2");
-    expect(unwrapCellValue(engine.getCellData(sheet3Id, 0, 0)?.value ?? null)).toBe(1);
     expect(engine.getState().sheets[sheet1Id].name).toBe("Sheet1");
+    expect(engine.getCellData(sheet1Id, 0, 1)?.input).toBe("=Sheet2!Rate");
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(7);
   });
 
   it("allocates a unique default sheet name after deletion", () => {

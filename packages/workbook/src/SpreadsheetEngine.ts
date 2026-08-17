@@ -5434,15 +5434,19 @@ export class SpreadsheetEngine {
 
     const nextName = name.trim();
     if (!nextName || nextName === sheet.name) return false;
+    const nextKey = normalizeNamedRangeKey(nextName);
     if (
       this.workbookName
-      && normalizeNamedRangeKey(nextName) === normalizeNamedRangeKey(this.workbookName)
+      && nextKey === normalizeNamedRangeKey(this.workbookName)
     ) {
       return false;
     }
     if (
       Object.values(this.state.sheets).some(
-        (other) => other.id !== sheetId && other.name === nextName,
+        (other) => (
+          other.id !== sheetId
+          && normalizeNamedRangeKey(other.name) === nextKey
+        ),
       )
     ) {
       return false;
