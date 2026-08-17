@@ -3,7 +3,10 @@ import type { CellCoord } from "@msheet/core/types";
 import { cellKey, sheetCellKey } from "@msheet/core/cell-address";
 
 interface DependencyExtractionOptions {
-  resolveDefinedName?: (name: string) => Iterable<string> | null | undefined;
+  resolveDefinedName?: (
+    name: string,
+    qualifier?: string,
+  ) => Iterable<string> | null | undefined;
   resolveStructuredReference?: (
     reference: Extract<ASTNode, { type: "structuredReference" }>,
     currentSheet: string,
@@ -89,8 +92,8 @@ function walk(
       }
       break;
     case "name":
-      if (scopedNames.has(node.name.trim().toUpperCase())) break;
-      for (const dep of options.resolveDefinedName?.(node.name) ?? []) {
+      if (!node.qualifier && scopedNames.has(node.name.trim().toUpperCase())) break;
+      for (const dep of options.resolveDefinedName?.(node.name, node.qualifier) ?? []) {
         deps.add(dep);
       }
       break;
@@ -115,6 +118,11 @@ function walk(
         for (const element of row) {
           walk(element, currentSheet, deps, options, scopedNames);
         }
+      }
+      break;
+    case "union":
+      for (const area of node.areas) {
+        walk(area, currentSheet, deps, options, scopedNames);
       }
       break;
   }

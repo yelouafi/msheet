@@ -1,4 +1,7 @@
-import { resolveNamedRange } from "@msheet/core/named-ranges";
+import {
+  resolveNamedRange,
+  resolveQualifiedNamedRange,
+} from "@msheet/core/named-ranges";
 import type {
   CellCoord,
   CellRange,
@@ -97,13 +100,20 @@ export function getConditionalFormulaHighlightRefs(
   return extractFormulaRefs(expression, {
     locale: options.locale,
     decimalSeparator: options.decimalSeparator,
-    resolveDefinedName(name) {
-      const namedRange = resolveNamedRange(
-        options.document.namedRanges,
-        name,
-        options.worksheetId,
-      );
-      if (!namedRange) return undefined;
+    resolveDefinedName(name, qualifier) {
+      const namedRange = qualifier
+        ? resolveQualifiedNamedRange(
+            options.document.namedRanges,
+            name,
+            qualifier,
+            options.document.sheets,
+          )
+        : resolveNamedRange(
+            options.document.namedRanges,
+            name,
+            options.worksheetId,
+          );
+      if (!namedRange || namedRange.referenceError || namedRange.refersTo) return undefined;
 
       const sheet = options.document.sheets[namedRange.sheetId];
       if (!sheet) return undefined;

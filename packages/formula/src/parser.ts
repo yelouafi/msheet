@@ -499,6 +499,18 @@ export function parse(
       // Sheet reference: Sheet1!A1 or Sheet1!A1:B10
       if (peek().type === TokenType.Exclamation) {
         advance();
+        if (peek().type === TokenType.Identifier) {
+          const nameToken = advance();
+          return {
+            type: "name",
+            name: nameToken.value,
+            qualifier: token.value,
+            span: {
+              start: startPos,
+              end: nameToken.position + nameToken.value.length,
+            },
+          };
+        }
         const cellToken = expect(TokenType.CellRef);
         const ref = parseCellRef(cellToken.value, token.value);
 
@@ -559,6 +571,18 @@ export function parse(
           }
         }
         const rParen = expect(TokenType.RParen);
+        if (!functionDefinition) {
+          return {
+            type: "call",
+            callee: {
+              type: "name",
+              name: token.value,
+              span: { start: startPos, end: startPos + token.value.length },
+            },
+            args,
+            span: { start: startPos, end: rParen.position + 1 },
+          };
+        }
         return {
           type: "functionCall",
           functionId,
@@ -593,7 +617,23 @@ export function parse(
     );
   }
 
-  const result = parseExpression();
+  const firstResult = parseExpression();
+  let result = firstResult;
+  if (peek().type === TokenType.Comma) {
+    const areas: ASTNode[] = [firstResult];
+    while (peek().type === TokenType.Comma) {
+      advance();
+      areas.push(parseExpression());
+    }
+    result = {
+      type: "union",
+      areas,
+      span: {
+        start: firstResult.span.start,
+        end: areas[areas.length - 1]!.span.end,
+      },
+    };
+  }
   if (peek().type !== TokenType.EOF) {
     throw new Error(`Unexpected token '${peek().value}' at position ${peek().position}`);
   }

@@ -1,6 +1,11 @@
 import { cellKey } from "@msheet/core/cell-address";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
-import { resolveNamedRange } from "@msheet/core/named-ranges";
+import {
+  getNamedRangeScope,
+  getNamedRangeStorageKey,
+  resolveNamedRange,
+  resolveQualifiedNamedRange,
+} from "@msheet/core/named-ranges";
 import {
   numericToApproxNumber,
   type NumericBackend,
@@ -118,6 +123,7 @@ function evaluateDataValidationFormula(
     sheetNameToId[sheet.name] = sheetId;
     sheetNameToId[sheetId] = sheetId;
   }
+  const resolvingDefinedNames = new Set<string>();
 
   const ctx: EvalContext = {
     currentSheet: sheetIdToName[options.sheetId] ?? options.sheetId,
@@ -129,9 +135,53 @@ function evaluateDataValidationFormula(
     thousandsSeparator: options.thousandsSeparator,
     now: options.now ?? new Date(),
     functionRegistry: options.functionRegistry,
-    resolveDefinedName(name) {
+    resolveDefinedName(name, qualifier) {
+      const currentSheetId = sheetNameToId[ctx.currentSheet] ?? options.sheetId;
+      const namedRange = qualifier
+        ? resolveQualifiedNamedRange(
+            document.namedRanges,
+            name,
+            qualifier,
+            document.sheets,
+          )
+        : resolveNamedRange(document.namedRanges, name, currentSheetId);
+      if (namedRange?.refersTo) {
+        const storageKey = getNamedRangeStorageKey(
+          namedRange.name,
+          getNamedRangeScope(namedRange),
+        );
+        if (resolvingDefinedNames.has(storageKey)) {
+          return new SpreadsheetError(ErrorType.CYCLE);
+        }
+        const baseCell = namedRange.baseCell ?? namedRange.start;
+        const callerCell = ctx.currentCell ?? baseCell;
+        const translated = translateFormulaReferences(
+          namedRange.refersTo,
+          callerCell.row - baseCell.row,
+          callerCell.col - baseCell.col,
+        );
+        const definedExpression = getFormulaExpression(translated);
+        if (definedExpression === null) return new SpreadsheetError(ErrorType.NAME);
+        const scope = getNamedRangeScope(namedRange);
+        const evaluationSheetId = scope.kind === "worksheet"
+          ? scope.sheetId
+          : currentSheetId;
+        const previousSheet = ctx.currentSheet;
+        ctx.currentSheet = sheetIdToName[evaluationSheetId] ?? evaluationSheetId;
+        resolvingDefinedNames.add(storageKey);
+        try {
+          return evaluate(parse(tokenize(definedExpression), {
+            functionRegistry: options.functionRegistry,
+          }), ctx);
+        } catch {
+          return new SpreadsheetError(ErrorType.NAME);
+        } finally {
+          resolvingDefinedNames.delete(storageKey);
+          ctx.currentSheet = previousSheet;
+        }
+      }
       return resolveNamedRangeFormulaResult(
-        resolveNamedRange(document.namedRanges, name, options.sheetId),
+        namedRange,
         document.sheets,
         (sheetName, startRow, startCol, endRow, endCol) => (
           ctx.getRangeValues(sheetName, startRow, startCol, endRow, endCol)

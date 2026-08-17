@@ -119,6 +119,8 @@ import {
   createFormulaFunctionRegistry,
   FormulaFunctionRegistry,
   buildCommittedCellInput,
+  canonicalizeFormulaInput,
+  getFormulaExpression,
   invalidateTableColumnRefsInFormula,
   isFormulaInput,
   refreshCommittedCellInput,
@@ -127,6 +129,8 @@ import {
   renameSheetRefsInFormula,
   renameTableRefsInFormula,
 } from "@msheet/formula-language";
+import { parse as parseFormula } from "@msheet/formula/parser";
+import { tokenize as tokenizeFormula } from "@msheet/formula/tokenizer";
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 import type { FormulaPivotDataRequest } from "@msheet/formula/eval-context";
 import {
@@ -144,6 +148,7 @@ import {
   isValidNamedRangeName,
   normalizeNamedRangeKey,
   resolveNamedRange,
+  type DefinedNameFormulaInput,
   type NamedRangeInput,
 } from "@msheet/core/named-ranges";
 import {
@@ -4899,8 +4904,18 @@ export class SpreadsheetEngine {
       snapshot.namedRanges[getNamedRangeStorageKey(namedRange.name, copiedScope)] = {
         ...namedRange,
         sheetId: namedRange.sheetId === sheetId ? copiedSheetId : namedRange.sheetId,
+        ...(namedRange.refersTo
+          ? {
+              refersTo: renameSheetRefsInFormula(
+                namedRange.refersTo,
+                sourceSheet.name,
+                copiedSheetName,
+              ),
+            }
+          : {}),
         start: { ...namedRange.start },
         end: { ...namedRange.end },
+        ...(namedRange.baseCell ? { baseCell: { ...namedRange.baseCell } } : {}),
         scope: copiedScope,
         ...(namedRange.source
           ? {
@@ -5154,12 +5169,33 @@ export class SpreadsheetEngine {
     }
 
     this.updateDocument((document) => {
+      const fallbackNameBaseSheetId = document.sheetOrder.find((id) => id !== sheetId);
       delete document.sheets[sheetId];
       document.namedRanges = Object.fromEntries(
-        Object.entries(document.namedRanges).filter(([, namedRange]) => {
+        Object.entries(document.namedRanges).flatMap(([key, namedRange]) => {
           const scope = getNamedRangeScope(namedRange);
-          return namedRange.sheetId !== sheetId
-            && !(scope.kind === "worksheet" && scope.sheetId === sheetId);
+          if (scope.kind === "worksheet" && scope.sheetId === sheetId) return [];
+          if (
+            namedRange.refersTo
+            && namedRange.sheetId === sheetId
+            && fallbackNameBaseSheetId
+          ) {
+            return [[key, {
+              ...namedRange,
+              sheetId: fallbackNameBaseSheetId,
+              start: { ...namedRange.start },
+              end: { ...namedRange.end },
+              ...(namedRange.baseCell ? { baseCell: { ...namedRange.baseCell } } : {}),
+            }]];
+          }
+          return [[key, namedRange.sheetId === sheetId
+            ? {
+                ...namedRange,
+                start: { ...namedRange.start },
+                end: { ...namedRange.end },
+                referenceError: ErrorType.REF,
+              }
+            : namedRange]];
         }),
       );
       document.sheetOrder = document.sheetOrder.filter((id) => id !== sheetId);
@@ -5223,16 +5259,19 @@ export class SpreadsheetEngine {
                   ) as ChartSheetObjectSpec["axes"]
                 : undefined;
               const source = nextObject.chart?.source;
+              const namedRangeSource = source?.kind === "namedRange"
+                ? resolveNamedRange(
+                    document.namedRanges,
+                    source.name,
+                    nextObject.sheetId,
+                  )
+                : undefined;
               const sourceWasRemoved = source?.kind === "range"
                 ? source.sheetId === sheetId
                 : source?.kind === "table"
                   ? removedTableIds.has(source.tableId)
                   : source?.kind === "namedRange"
-                    ? !resolveNamedRange(
-                        document.namedRanges,
-                        source.name,
-                        nextObject.sheetId,
-                      )
+                    ? !namedRangeSource || Boolean(namedRangeSource.referenceError)
                     : source?.kind === "pivotTableResult"
                       ? removedPivotTableIds.has(source.pivotTableId)
                     : false;
@@ -5304,6 +5343,15 @@ export class SpreadsheetEngine {
       const previousName = targetSheet.name;
       targetSheet.name = nextName;
 
+      for (const namedRange of Object.values(document.namedRanges)) {
+        if (!namedRange.refersTo) continue;
+        namedRange.refersTo = renameSheetRefsInFormula(
+          namedRange.refersTo,
+          previousName,
+          nextName,
+        );
+      }
+
       for (const worksheet of Object.values(document.sheets)) {
         for (const cell of Object.values(worksheet.cells)) {
           const nextInput = renameSheetRefsInFormula(
@@ -5366,7 +5414,7 @@ export class SpreadsheetEngine {
   }
 
   defineNamedRange(name: string, input: NamedRangeInput): boolean {
-    if (!isValidNamedRangeName(name)) return false;
+    if (!isValidNamedRangeName(name) || (input.comment?.length ?? 0) > 255) return false;
 
     const scope = input.scope?.kind === "worksheet"
       ? { kind: "worksheet" as const, sheetId: input.scope.sheetId }
@@ -5399,6 +5447,7 @@ export class SpreadsheetEngine {
       end,
       ...(input.scope ? { scope } : {}),
       ...(input.source ? { source: input.source } : {}),
+      ...(input.comment ? { comment: input.comment } : {}),
     });
     const previous = this.state.namedRanges[key];
     const previousScope = previous ? getNamedRangeScope(previous) : undefined;
@@ -5419,6 +5468,9 @@ export class SpreadsheetEngine {
       )
       && previous.source?.kind === normalized.source?.kind
       && previous.source?.pivotTableId === normalized.source?.pivotTableId
+      && previous.refersTo === undefined
+      && previous.referenceError === undefined
+      && previous.comment === normalized.comment
     ) {
       return false;
     }
@@ -5427,6 +5479,69 @@ export class SpreadsheetEngine {
       document.namedRanges[key] = normalized;
     }, { formulaPlan: "rebuild", invalidateAllPivotSources: true });
 
+    return true;
+  }
+
+  defineNamedFormula(name: string, input: DefinedNameFormulaInput): boolean {
+    if (!isValidNamedRangeName(name)) return false;
+    const scope = input.scope?.kind === "worksheet"
+      ? { kind: "worksheet" as const, sheetId: input.scope.sheetId }
+      : { kind: "workbook" as const };
+    if (scope.kind === "worksheet" && !this.state.sheets[scope.sheetId]) return false;
+    const baseSheet = this.state.sheets[input.baseSheetId];
+    if (!baseSheet || (input.comment?.length ?? 0) > 255) return false;
+    if (Object.values(this.state.tables).some(
+      (table) => normalizeNamedRangeKey(table.name) === normalizeNamedRangeKey(name),
+    )) return false;
+
+    let refersTo: string;
+    try {
+      const raw = input.refersTo.trim();
+      const formula = raw.startsWith("=") ? raw : `=${raw}`;
+      refersTo = canonicalizeFormulaInput(formula, {
+        locale: this.locale,
+        functionLanguage: this.functionLanguage,
+        decimalSeparator: this.decimalSeparator,
+        functionRegistry: this.formulaFunctionRegistry,
+      });
+      const expression = getFormulaExpression(refersTo);
+      if (expression === null) return false;
+      parseFormula(tokenizeFormula(expression), {
+        functionRegistry: this.formulaFunctionRegistry,
+      });
+    } catch {
+      return false;
+    }
+
+    const baseCell = this.resolveSheetCoord(
+      baseSheet,
+      input.baseCell ?? { row: 0, col: 0 },
+    );
+    const normalized: NamedRange = {
+      ...createNamedRange(name, {
+        sheetId: baseSheet.id,
+        start: baseCell,
+        scope,
+      }),
+      refersTo,
+      baseCell: { ...baseCell },
+      ...(input.comment?.trim() ? { comment: input.comment.trim() } : {}),
+    };
+    const key = getNamedRangeStorageKey(name, scope);
+    const previous = this.state.namedRanges[key];
+    if (
+      previous
+      && previous.name === normalized.name
+      && previous.refersTo === normalized.refersTo
+      && previous.sheetId === normalized.sheetId
+      && previous.baseCell?.row === normalized.baseCell?.row
+      && previous.baseCell?.col === normalized.baseCell?.col
+      && previous.comment === normalized.comment
+    ) return false;
+
+    this.updateDocument((document) => {
+      document.namedRanges[key] = normalized;
+    }, { formulaPlan: "rebuild", invalidateAllPivotSources: true });
     return true;
   }
 
@@ -5570,6 +5685,28 @@ export class SpreadsheetEngine {
             };
           }
         }
+      }
+
+      for (const definedName of Object.values(document.namedRanges)) {
+        if (!definedName.refersTo || definedName === renamed) continue;
+        const definedScope = getNamedRangeScope(definedName);
+        const evaluationSheetId = definedScope.kind === "worksheet"
+          ? definedScope.sheetId
+          : definedName.sheetId;
+        const currentScope = getNamedRangeScope(current);
+        const localShadow = document.namedRanges[getNamedRangeStorageKey(current.name, {
+          kind: "worksheet",
+          sheetId: evaluationSheetId,
+        })];
+        const shouldRename = currentScope.kind === "worksheet"
+          ? currentScope.sheetId === evaluationSheetId
+          : !localShadow;
+        if (!shouldRename) continue;
+        definedName.refersTo = renameNamedRangeRefsInFormula(
+          definedName.refersTo,
+          current.name,
+          renamed.name,
+        );
       }
 
       for (const object of Object.values(document.sheetObjects)) {
@@ -7985,6 +8122,7 @@ export class SpreadsheetEngine {
               ? { scope: { kind: "workbook" as const } }
               : {}),
           ...(namedRange.source ? { source: { ...namedRange.source } } : {}),
+          ...(namedRange.baseCell ? { baseCell: { ...namedRange.baseCell } } : {}),
         }
       : undefined;
   }
@@ -8002,6 +8140,7 @@ export class SpreadsheetEngine {
               ? { scope: { kind: "workbook" as const } }
               : {}),
           ...(namedRange.source ? { source: { ...namedRange.source } } : {}),
+          ...(namedRange.baseCell ? { baseCell: { ...namedRange.baseCell } } : {}),
         }
       : undefined;
   }
@@ -8019,9 +8158,95 @@ export class SpreadsheetEngine {
             ? { scope: { kind: "workbook" as const } }
             : {}),
         ...(namedRange.source ? { source: { ...namedRange.source } } : {}),
+        ...(namedRange.baseCell ? { baseCell: { ...namedRange.baseCell } } : {}),
       };
     }
     return result;
+  }
+
+  evaluateDefinedNameValue(
+    storageKey: string,
+    contextSheetId: string = this.state.sheetOrder[0],
+    contextCell: CellCoord = { row: 0, col: 0 },
+  ): CellValue | undefined {
+    const namedRange = this.state.namedRanges[storageKey];
+    if (!namedRange) return undefined;
+    if (namedRange.referenceError) return new SpreadsheetError(ErrorType.REF);
+    if (!namedRange.refersTo) {
+      return this.state.sheets[namedRange.sheetId]
+        ?.cells[cellKey(namedRange.start.row, namedRange.start.col)]
+        ?.value ?? null;
+    }
+
+    const snapshot = cloneDocument(this.state);
+    const evaluationSheetId = snapshot.sheets[contextSheetId]
+      ? contextSheetId
+      : snapshot.sheetOrder[0];
+    const evaluationSheet = snapshot.sheets[evaluationSheetId];
+    if (!evaluationSheet) return new SpreadsheetError(ErrorType.REF);
+    const contextCoord = this.resolveSheetCoord(evaluationSheet, contextCell);
+    const coord = {
+      row: (evaluationSheet.gridRows ?? snapshot.config.rows) + 1,
+      col: (evaluationSheet.gridCols ?? snapshot.config.cols) + 1,
+    };
+    const snapshotNamedRange = snapshot.namedRanges[storageKey];
+    if (snapshotNamedRange?.refersTo) {
+      const originalBaseCell = namedRange.baseCell ?? namedRange.start;
+      snapshot.namedRanges[storageKey] = {
+        ...snapshotNamedRange,
+        baseCell: {
+          row: coord.row - contextCoord.row + originalBaseCell.row,
+          col: coord.col - contextCoord.col + originalBaseCell.col,
+        },
+      };
+    }
+    const scope = getNamedRangeScope(namedRange);
+    let qualifier: string;
+    if (scope.kind === "worksheet") {
+      const scopeSheet = snapshot.sheets[scope.sheetId];
+      if (!scopeSheet) return new SpreadsheetError(ErrorType.REF);
+      qualifier = `'${scopeSheet.name.replace(/'/g, "''")}'`;
+    } else {
+      qualifier = "MSHEET_WORKBOOK";
+      while (Object.values(snapshot.sheets).some(
+        (sheet) => sheet.name.toUpperCase() === qualifier,
+      )) qualifier = `_${qualifier}`;
+    }
+    const key = cellKey(coord.row, coord.col);
+    evaluationSheet.cells[key] = {
+      input: `=${qualifier}!${namedRange.name}`,
+      value: null,
+    };
+    parseInput(
+      evaluationSheet.cells[key],
+      this.numericBackend,
+      this.locale,
+      this.dateOrderPreference,
+      this.decimalSeparator,
+      this.thousandsSeparator,
+      this.functionLanguage,
+      "canonical",
+      this.formulaFunctionRegistry,
+    );
+    const formulaPlan = rebuildFormulaRecalcPlan(
+      snapshot.sheets,
+      snapshot.sheetOrder,
+      snapshot.namedRanges,
+      this.formulaFunctionRegistry,
+      snapshot.tables,
+    );
+    recalculate(snapshot.sheets, snapshot.sheetOrder, this.numericBackend, {
+      locale: this.locale,
+      dateOrderPreference: this.dateOrderPreference,
+      decimalSeparator: this.decimalSeparator,
+      thousandsSeparator: this.thousandsSeparator,
+      namedRanges: snapshot.namedRanges,
+      tables: snapshot.tables,
+      formulaPlan,
+      functionRegistry: this.formulaFunctionRegistry,
+      resolvePivotData: (request) => this.resolveFormulaPivotData(request),
+    });
+    return evaluationSheet.cells[key]?.value;
   }
 
   resolveGoToTarget(input: string, activeSheetId: string = this.state.sheetOrder[0]): SpreadsheetGoToResult {
@@ -10794,7 +11019,7 @@ export class SpreadsheetEngine {
         const scope = getNamedRangeScope(namedRange);
         if (
           !isValidNamedRangeName(namedRange.name)
-          || !restoredSheets[namedRange.sheetId]
+          || (!namedRange.referenceError && !restoredSheets[namedRange.sheetId])
           || (scope.kind === "worksheet" && !restoredSheets[scope.sheetId])
         ) continue;
         restoredNamedRanges[getNamedRangeStorageKey(namedRange.name, scope)] = {
@@ -10807,6 +11032,7 @@ export class SpreadsheetEngine {
               ? { scope: { kind: "workbook" } }
               : {}),
           ...(namedRange.source ? { source: { ...namedRange.source } } : {}),
+          ...(namedRange.baseCell ? { baseCell: { ...namedRange.baseCell } } : {}),
         };
       }
       const restoredTables = cloneSpreadsheetTables(persisted.tables);
@@ -11560,7 +11786,7 @@ export class SpreadsheetEngine {
     worksheetId?: string,
   ): ResolvedChartData | null {
     const namedRange = resolveNamedRange(this.state.namedRanges, source.name, worksheetId);
-    if (!namedRange) return null;
+    if (!namedRange || namedRange.referenceError || namedRange.refersTo) return null;
     const options = this.createChartDataResolverOptions(namedRange.sheetId, dataOptions);
     return options ? resolveNamedRangeChartData(source, namedRange, options) : null;
   }

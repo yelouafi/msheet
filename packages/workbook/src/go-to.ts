@@ -268,7 +268,7 @@ function resolveNamedRange(
   activeSheetId: string,
 ): SpreadsheetGoToNamedRangeTarget | null {
   const namedRange = resolveNamedRangeForSheet(namedRanges, name, activeSheetId);
-  if (!namedRange) return null;
+  if (!namedRange || namedRange.referenceError) return null;
 
   return {
     kind: "namedRange",

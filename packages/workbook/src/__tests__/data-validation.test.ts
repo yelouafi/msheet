@@ -1188,6 +1188,25 @@ describe("data validation", () => {
     });
   });
 
+  it("resolves formula-defined names in validation operands", () => {
+    const engine = createEngine();
+    const sheetId = engine.getState().sheetOrder[0]!;
+    expect(engine.defineNamedFormula("Limit", {
+      refersTo: "=10",
+      baseSheetId: sheetId,
+    })).toBe(true);
+    engine.addNumericDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      mode: "decimal",
+      operator: "greaterThan",
+      operand: "=Limit",
+      allowBlank: false,
+    });
+
+    expect(engine.setCellInput(sheetId, 0, 0, "11")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 0, 0, "9")).toMatchObject({ ok: false });
+  });
+
   it("rebases formula operands before deleting their anchor row", () => {
     const engine = createEngine();
     const sheetId = engine.getState().sheetOrder[0]!;

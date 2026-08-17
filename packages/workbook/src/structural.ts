@@ -526,7 +526,27 @@ function transformSheetCells(
 function transformNamedRange(
   namedRange: NamedRange,
   edit: StructuralEdit,
-): NamedRange | null {
+): NamedRange {
+  if (namedRange.refersTo) {
+    const baseCell = namedRange.baseCell ?? namedRange.start;
+    const nextBaseCell = namedRange.sheetId === edit.targetSheetId
+      ? transformCoord(baseCell, edit) ?? baseCell
+      : baseCell;
+    return {
+      ...namedRange,
+      sheetId: namedRange.sheetId,
+      start: { ...nextBaseCell },
+      end: { ...nextBaseCell },
+      baseCell: { ...nextBaseCell },
+    };
+  }
+  if (namedRange.referenceError) {
+    return {
+      ...namedRange,
+      start: { ...namedRange.start },
+      end: { ...namedRange.end },
+    };
+  }
   if (namedRange.sheetId !== edit.targetSheetId) {
     return {
       ...namedRange,
@@ -536,7 +556,14 @@ function transformNamedRange(
   }
 
   const nextBounds = transformBounds(normalizeBounds(namedRange), edit);
-  if (!nextBounds) return null;
+  if (!nextBounds) {
+    return {
+      ...namedRange,
+      start: { ...namedRange.start },
+      end: { ...namedRange.end },
+      referenceError: ErrorType.REF,
+    };
+  }
 
   return {
     ...namedRange,
@@ -1411,7 +1438,31 @@ export function applyStructuralEditToWorkbook(
   const nextNamedRanges: Record<string, NamedRange> = {};
   for (const [key, namedRange] of Object.entries(namedRanges)) {
     const transformed = transformNamedRange(namedRange, edit);
-    if (!transformed) continue;
+    if (transformed.refersTo) {
+      const hostSheetName = nextSheets[transformed.sheetId]?.name
+        ?? sheets[transformed.sheetId]?.name
+        ?? edit.targetSheetName;
+      transformed.refersTo = rewriteFormulaForStructuralEdit(
+        transformed.refersTo,
+        {
+          hostSheetName,
+          targetSheetName: edit.targetSheetName,
+          axis: edit.axis,
+          kind: edit.kind,
+          start: edit.start,
+          count: edit.count,
+          limit: edit.limit,
+          ...(edit.orthogonalStart !== undefined
+            ? { orthogonalStart: edit.orthogonalStart }
+            : {}),
+          ...(edit.orthogonalEnd !== undefined
+            ? { orthogonalEnd: edit.orthogonalEnd }
+            : {}),
+          locale: options.locale,
+          decimalSeparator: options.decimalSeparator,
+        },
+      );
+    }
     nextNamedRanges[key] = transformed;
   }
 

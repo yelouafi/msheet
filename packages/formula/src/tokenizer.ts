@@ -163,11 +163,11 @@ export function tokenize(
       throw new Error(`Unexpected character '$' at position ${pos}`);
     }
 
-    if (isAlpha(ch)) {
+    if (isAlpha(ch) || ch === "\\") {
       const start = pos;
       // Try cell reference first: letters followed by digits, NOT followed by alphanumeric or !
       const remaining = input.slice(pos);
-      const cellMatch = remaining.match(CELL_REF_RE);
+      const cellMatch = ch === "\\" ? null : remaining.match(CELL_REF_RE);
       if (cellMatch && cellMatch.index === 0) {
         const fullMatch = cellMatch[0];
         const afterMatch = pos + fullMatch.length;
@@ -188,6 +188,7 @@ export function tokenize(
       }
 
       // Identifier: letters, digits, underscores, dots
+      pos++;
       while (pos < input.length && isIdentifierContinue(input[pos])) pos++;
       const word = input.slice(start, pos);
       const nextNonWhitespace = skipFormulaWhitespace(input, pos);

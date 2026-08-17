@@ -1204,6 +1204,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       object.sheetId,
     )
       .flatMap((namedRange): SpreadsheetChartEditorNamedRangeSourceOption[] => {
+        if (namedRange.referenceError || namedRange.refersTo) return [];
         const sheet = this.context.engine.getSheet(namedRange.sheetId);
         if (!sheet) return [];
         return [{

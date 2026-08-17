@@ -560,6 +560,16 @@ describe("parser", () => {
     }
   });
 
+  it("parses nonadjacent reference unions", () => {
+    expect(parseFormula("A1:A2,C1:C2")).toMatchObject({
+      type: "union",
+      areas: [
+        { type: "range" },
+        { type: "range" },
+      ],
+    });
+  });
+
   it("parses quoted cross-sheet references", () => {
     const ast = parseFormula("'Input Data'!A1");
     expect(ast.type).toBe("cellRef");
@@ -568,6 +578,24 @@ describe("parser", () => {
       expect(ast.ref.row).toBe(0);
       expect(ast.ref.col).toBe(0);
     }
+  });
+
+  it("parses worksheet- and workbook-qualified defined names", () => {
+    expect(parseFormula("Sheet2!Rate")).toMatchObject({
+      type: "name",
+      name: "Rate",
+      qualifier: "Sheet2",
+    });
+    expect(parseFormula("'Input Data'!Rate")).toMatchObject({
+      type: "name",
+      name: "Rate",
+      qualifier: "Input Data",
+    });
+    expect(parseFormula("WorkbookFile!Rate")).toMatchObject({
+      type: "name",
+      name: "Rate",
+      qualifier: "WorkbookFile",
+    });
   });
 
   it("parses quoted cross-sheet ranges", () => {

@@ -1,5 +1,7 @@
 import { normalizeBounds } from "@msheet/core/bounds";
 import { colToLetter } from "@msheet/core/cell-address";
+import { SpreadsheetError } from "@msheet/core/errors";
+import { formatCellDisplayValue } from "@msheet/formula/display-format";
 import {
   getNamedRangeScope,
   getNamedRangeStorageKey,
@@ -11,16 +13,25 @@ import type {
   NamedRangeScope,
   SelectionState,
 } from "@msheet/core/types";
+import { parse } from "@msheet/formula/parser";
+import { tokenize } from "@msheet/formula/tokenizer";
+import type { ASTNode } from "@msheet/formula/ast";
+import {
+  canonicalizeFormulaInput,
+  getFormulaExpression,
+} from "@msheet/formula-language";
 import type { SessionKernel } from "./session-kernel";
 
 export type SpreadsheetNamedRangeErrorCode =
   | "duplicateName"
+  | "commentTooLong"
   | "emptyName"
   | "emptyReference"
   | "generatedRange"
   | "invalidName"
   | "invalidReference"
   | "notFound"
+  | "scopeChangeNotAllowed"
   | "tableNameConflict"
   | "unknownSheet";
 
@@ -30,6 +41,7 @@ export type SpreadsheetNamedRangeCommand =
       name: string;
       reference: string;
       scope: NamedRangeScope;
+      comment?: string;
     }
   | {
       id: string;
@@ -37,10 +49,15 @@ export type SpreadsheetNamedRangeCommand =
       name: string;
       reference: string;
       scope: NamedRangeScope;
+      comment?: string;
     }
   | {
       id: string;
       kind: "deleteNamedRange";
+    }
+  | {
+      ids: string[];
+      kind: "deleteNamedRanges";
     }
   | {
       id: string;
@@ -53,13 +70,20 @@ export type SpreadsheetNamedRangeCommandResult =
 
 export interface SpreadsheetNamedRangeItemReadModel {
   editable: boolean;
+  kind: "definedName" | "tableName";
+  managedBy?: "pivot" | "table";
   id: string;
   name: string;
   reference: string;
   scope: NamedRangeScope;
   scopeSheetName?: string;
-  targetSheetId: string;
-  targetSheetName: string;
+  targetSheetId?: string;
+  targetSheetName?: string;
+  hasReferenceError: boolean;
+  navigable: boolean;
+  comment: string;
+  value: string;
+  hasError: boolean;
 }
 
 export interface SpreadsheetNamedRangeSheetReadModel {
@@ -125,15 +149,21 @@ function isNamedRangeCommand(command: unknown): command is SpreadsheetNamedRange
     case "createNamedRange":
       return typeof candidate.name === "string"
         && typeof candidate.reference === "string"
-        && isNamedRangeScope(candidate.scope);
+        && isNamedRangeScope(candidate.scope)
+        && (candidate.comment === undefined || typeof candidate.comment === "string");
     case "updateNamedRange":
       return typeof candidate.id === "string"
         && typeof candidate.name === "string"
         && typeof candidate.reference === "string"
-        && isNamedRangeScope(candidate.scope);
+        && isNamedRangeScope(candidate.scope)
+        && (candidate.comment === undefined || typeof candidate.comment === "string");
     case "deleteNamedRange":
     case "navigateToNamedRange":
       return typeof candidate.id === "string";
+    case "deleteNamedRanges":
+      return Array.isArray(candidate.ids)
+        && candidate.ids.length > 0
+        && candidate.ids.every((id) => typeof id === "string");
     default:
       return false;
   }
@@ -168,28 +198,109 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
       const sheet = document.sheets[id];
       return sheet ? [{ id, name: sheet.name }] : [];
     });
-    const items = Object.entries(document.namedRanges).flatMap(([id, namedRange]) => {
+    const items: SpreadsheetNamedRangeItemReadModel[] = Object.entries(
+      document.namedRanges,
+    ).flatMap(([id, namedRange]): SpreadsheetNamedRangeItemReadModel[] => {
       const targetSheet = document.sheets[namedRange.sheetId];
-      if (!targetSheet) return [];
+      if (!targetSheet && !namedRange.referenceError) return [];
       const scope = getNamedRangeScope(namedRange);
       const scopeSheetName = scope.kind === "worksheet"
         ? document.sheets[scope.sheetId]?.name
         : undefined;
+      const evaluatedValue = this.context.engine.evaluateDefinedNameValue(
+        id,
+        state.activeSheetId,
+        state.selection.activeCell,
+      );
+      let collectionValue = false;
+      if (namedRange.refersTo) {
+        const expression = getFormulaExpression(namedRange.refersTo);
+        if (expression !== null) {
+          try {
+            const definitionAst = parse(tokenize(expression), {
+              functionRegistry: this.context.engine.getFormulaFunctionRegistry(),
+            });
+            collectionValue = definitionAst.type === "union"
+              || definitionAst.type === "arrayConstant"
+              || (definitionAst.type === "functionCall" && definitionAst.functionId === "lambda");
+          } catch {
+            // The validation path prevents this for newly created definitions.
+          }
+        }
+      }
+      const value = collectionValue
+        ? "{...}"
+        : formatCellDisplayValue(
+            { input: "", value: evaluatedValue ?? null },
+            this.context.engine.getLocale(),
+            this.context.engine.getDateOrderPreference(),
+            this.context.engine.getSettings().decimalSeparator,
+            this.context.engine.getSettings().thousandsSeparator,
+            this.context.engine.getFunctionLanguage(),
+          );
       return [{
         editable: !namedRange.source,
+        kind: "definedName" as const,
+        ...(namedRange.source ? { managedBy: "pivot" as const } : {}),
         id,
         name: namedRange.name,
+        reference: namedRange.refersTo ?? (namedRange.referenceError
+          ? `=${namedRange.referenceError}`
+          : formatAbsoluteReference(
+              targetSheet!.name,
+              namedRange.start,
+              namedRange.end,
+            )),
+        scope,
+        hasReferenceError: Boolean(namedRange.referenceError),
+        navigable: !namedRange.refersTo && !namedRange.referenceError,
+        comment: namedRange.comment ?? "",
+        value,
+        hasError: Boolean(namedRange.referenceError)
+          || evaluatedValue instanceof SpreadsheetError,
+        ...(scopeSheetName ? { scopeSheetName } : {}),
+        ...(targetSheet
+          ? {
+              targetSheetId: targetSheet.id,
+              targetSheetName: targetSheet.name,
+            }
+          : {}),
+      }];
+    });
+    for (const table of Object.values(document.tables)) {
+      const targetSheet = document.sheets[table.sheetId];
+      if (!targetSheet) continue;
+      const bounds = normalizeBounds(table.range);
+      const value = formatCellDisplayValue(
+        targetSheet.cells[`${bounds.topLeft.row},${bounds.topLeft.col}`],
+        this.context.engine.getLocale(),
+        this.context.engine.getDateOrderPreference(),
+        this.context.engine.getSettings().decimalSeparator,
+        this.context.engine.getSettings().thousandsSeparator,
+        this.context.engine.getFunctionLanguage(),
+      );
+      items.push({
+        editable: false,
+        kind: "tableName",
+        managedBy: "table",
+        id: `table:${table.id}`,
+        name: table.name,
         reference: formatAbsoluteReference(
           targetSheet.name,
-          namedRange.start,
-          namedRange.end,
+          bounds.topLeft,
+          bounds.bottomRight,
         ),
-        scope,
-        ...(scopeSheetName ? { scopeSheetName } : {}),
+        scope: { kind: "workbook" },
+        hasReferenceError: false,
+        navigable: true,
+        comment: "",
+        value,
+        hasError: false,
         targetSheetId: targetSheet.id,
         targetSheetName: targetSheet.name,
-      }];
-    }).sort((left, right) => (
+      });
+    }
+    items.sort((left, right) => (
       left.name.localeCompare(right.name, undefined, { sensitivity: "base" })
       || (left.scope.kind === right.scope.kind
         ? 0
@@ -228,6 +339,8 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
         return this.update(command);
       case "deleteNamedRange":
         return this.remove(command.id);
+      case "deleteNamedRanges":
+        return this.removeMany(command.ids);
       case "navigateToNamedRange":
         return this.navigate(command.id);
     }
@@ -242,16 +355,31 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
   private create(
     command: Extract<SpreadsheetNamedRangeCommand, { kind: "createNamedRange" }>,
   ): SpreadsheetNamedRangeCommandResult {
-    const validation = this.validateDefinition(command.name, command.scope, command.reference);
+    const validation = this.validateDefinition(
+      command.name,
+      command.scope,
+      command.reference,
+      undefined,
+      command.comment,
+    );
     if (!validation.ok) return validation;
     const id = getNamedRangeStorageKey(command.name, command.scope);
     const changed = this.context.withDocumentHistoryResult(
-      () => this.context.engine.defineNamedRange(command.name, {
-        sheetId: validation.sheetId,
-        start: validation.start,
-        end: validation.end,
-        scope: command.scope,
-      }),
+      () => validation.kind === "range"
+        ? this.context.engine.defineNamedRange(command.name, {
+            sheetId: validation.sheetId,
+            start: validation.start,
+            end: validation.end,
+            scope: command.scope,
+            ...(command.comment ? { comment: command.comment } : {}),
+          })
+        : this.context.engine.defineNamedFormula(command.name, {
+            refersTo: validation.refersTo,
+            baseSheetId: this.context.getState().activeSheetId,
+            baseCell: this.context.getState().selection.activeCell,
+            scope: command.scope,
+            ...(command.comment ? { comment: command.comment } : {}),
+          }),
       Boolean,
     );
     return changed ? { ok: true, id } : { ok: false, code: "duplicateName" };
@@ -263,38 +391,26 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
     const current = this.context.engine.getNamedRangeByStorageKey(command.id);
     if (!current) return { ok: false, code: "notFound" };
     if (current.source) return { ok: false, code: "generatedRange" };
+    const currentScope = getNamedRangeScope(current);
+    if (
+      getNamedRangeStorageKey(current.name, currentScope)
+      !== getNamedRangeStorageKey(current.name, command.scope)
+    ) {
+      return { ok: false, code: "scopeChangeNotAllowed" };
+    }
     const validation = this.validateDefinition(
       command.name,
       command.scope,
       command.reference,
       command.id,
+      command.comment,
     );
     if (!validation.ok) return validation;
 
-    const currentScope = getNamedRangeScope(current);
     const nextName = command.name.trim();
     const nextId = getNamedRangeStorageKey(command.name, command.scope);
     const nameChanged = current.name !== nextName;
-    const scopeChanged = getNamedRangeStorageKey(current.name, currentScope)
-      !== getNamedRangeStorageKey(current.name, command.scope);
-    const rollbackSnapshot = scopeChanged
-      ? this.context.engine.createDocumentSnapshot()
-      : null;
     const changed = this.context.withDocumentHistoryResult(() => {
-      if (scopeChanged) {
-        if (!this.context.engine.removeNamedRange(current.name, currentScope)) return false;
-        const defined = this.context.engine.defineNamedRange(command.name, {
-          sheetId: validation.sheetId,
-          start: validation.start,
-          end: validation.end,
-          scope: command.scope,
-        });
-        if (!defined && rollbackSnapshot) {
-          this.context.engine.replaceDocument(rollbackSnapshot);
-        }
-        return defined;
-      }
-
       let mutated = false;
       if (nameChanged) {
         const renamed = this.context.engine.renameNamedRange(
@@ -305,14 +421,28 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
         if (!renamed) return false;
         mutated = true;
       }
-      return this.context.engine.defineNamedRange(command.name, {
-        sheetId: validation.sheetId,
-        start: validation.start,
-        end: validation.end,
-        scope: command.scope,
-      }) || mutated;
+      const defined = validation.kind === "range"
+        ? this.context.engine.defineNamedRange(command.name, {
+            sheetId: validation.sheetId,
+            start: validation.start,
+            end: validation.end,
+            scope: command.scope,
+            ...(command.comment ? { comment: command.comment } : {}),
+          })
+        : this.context.engine.defineNamedFormula(command.name, {
+            refersTo: validation.refersTo,
+            baseSheetId: current.refersTo
+              ? current.sheetId
+              : this.context.getState().activeSheetId,
+            baseCell: current.refersTo
+              ? current.baseCell ?? current.start
+              : this.context.getState().selection.activeCell,
+            scope: command.scope,
+            ...(command.comment ? { comment: command.comment } : {}),
+          });
+      return defined || mutated;
     }, Boolean);
-    if (!changed && (nameChanged || scopeChanged)) {
+    if (!changed && nameChanged) {
       return { ok: false, code: "duplicateName" };
     }
     return { ok: true, id: nextId };
@@ -329,9 +459,57 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
     return changed ? { ok: true } : { ok: false, code: "notFound" };
   }
 
+  private removeMany(ids: string[]): SpreadsheetNamedRangeCommandResult {
+    const uniqueIds = [...new Set(ids)];
+    const namedRanges = uniqueIds.map((id) => (
+      this.context.engine.getNamedRangeByStorageKey(id)
+    ));
+    if (namedRanges.some((namedRange) => !namedRange)) {
+      return { ok: false, code: "notFound" };
+    }
+    if (namedRanges.some((namedRange) => namedRange?.source)) {
+      return { ok: false, code: "generatedRange" };
+    }
+    const changed = this.context.withDocumentHistoryResult(() => {
+      let removed = false;
+      for (const namedRange of namedRanges) {
+        if (!namedRange) continue;
+        removed = this.context.engine.removeNamedRange(
+          namedRange.name,
+          getNamedRangeScope(namedRange),
+        ) || removed;
+      }
+      return removed;
+    }, Boolean);
+    return changed ? { ok: true } : { ok: false, code: "notFound" };
+  }
+
   private navigate(id: string): SpreadsheetNamedRangeCommandResult {
+    if (id.startsWith("table:")) {
+      const table = this.context.engine.getTable(id.slice("table:".length));
+      if (!table || !this.context.engine.getSheet(table.sheetId)) {
+        return { ok: false, code: "notFound" };
+      }
+      const bounds = normalizeBounds(table.range);
+      this.context.setState({
+        activeSheetId: table.sheetId,
+        selection: this.context.buildSelectionState(
+          bounds.topLeft,
+          bounds.bottomRight,
+          table.sheetId,
+        ),
+      });
+      this.context.setSelectionFocus(bounds.topLeft, table.sheetId);
+      this.context.dismissClipboardOverlay();
+      return { ok: true, id };
+    }
     const namedRange = this.context.engine.getNamedRangeByStorageKey(id);
-    if (!namedRange || !this.context.engine.getSheet(namedRange.sheetId)) {
+    if (
+      !namedRange
+      || namedRange.refersTo
+      || namedRange.referenceError
+      || !this.context.engine.getSheet(namedRange.sheetId)
+    ) {
       return { ok: false, code: "notFound" };
     }
     this.context.setState({
@@ -352,11 +530,14 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
     scope: NamedRangeScope,
     reference: string,
     currentId?: string,
+    comment?: string,
   ):
-    | { ok: true; sheetId: string; start: CellCoord; end: CellCoord }
+    | { ok: true; kind: "range"; sheetId: string; start: CellCoord; end: CellCoord }
+    | { ok: true; kind: "formula"; refersTo: string }
     | { ok: false; code: SpreadsheetNamedRangeErrorCode } {
     const trimmedName = name.trim();
     if (!trimmedName) return { ok: false, code: "emptyName" };
+    if ((comment?.length ?? 0) > 255) return { ok: false, code: "commentTooLong" };
     if (!isValidNamedRangeName(trimmedName)) return { ok: false, code: "invalidName" };
     const document = this.context.engine.getState();
     if (scope.kind === "worksheet" && !document.sheets[scope.sheetId]) {
@@ -370,10 +551,65 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
       (table) => normalizeNamedRangeKey(table.name) === normalizeNamedRangeKey(trimmedName),
     )) return { ok: false, code: "tableNameConflict" };
 
-    const trimmedReference = reference.trim().replace(/^=/, "").trim();
+    const trimmedReference = reference.trim();
     if (!trimmedReference) return { ok: false, code: "emptyReference" };
+    if (!trimmedReference.startsWith("=")) {
+      const result = this.context.engine.resolveGoToTarget(
+        trimmedReference,
+        this.context.getState().activeSheetId,
+      );
+      if (!result.ok) {
+        return {
+          ok: false,
+          code: result.code === "unknownSheet" ? "unknownSheet" : "invalidReference",
+        };
+      }
+      if (result.target.kind !== "reference" || result.target.wholeAxis) {
+        return { ok: false, code: "invalidReference" };
+      }
+      const bounds = normalizeBounds(result.target.range);
+      return {
+        ok: true,
+        kind: "range",
+        sheetId: result.target.sheetId,
+        start: bounds.topLeft,
+        end: bounds.bottomRight,
+      };
+    }
+
+    const settings = this.context.engine.getSettings();
+    const refersTo = canonicalizeFormulaInput(trimmedReference, {
+      locale: settings.locale,
+      functionLanguage: settings.functionLanguage,
+      decimalSeparator: settings.decimalSeparator,
+      functionRegistry: this.context.engine.getFormulaFunctionRegistry(),
+    });
+    const expression = getFormulaExpression(refersTo);
+    if (expression === null) return { ok: false, code: "invalidReference" };
+
+    let ast: ASTNode;
+    try {
+      ast = parse(tokenize(expression), {
+        functionRegistry: this.context.engine.getFormulaFunctionRegistry(),
+      });
+    } catch {
+      return { ok: false, code: "invalidReference" };
+    }
+
+    const isAbsoluteCell = ast.type === "cellRef"
+      && ast.ref.absRow
+      && ast.ref.absCol;
+    const isAbsoluteRange = ast.type === "range"
+      && ast.start.absRow
+      && ast.start.absCol
+      && ast.end.absRow
+      && ast.end.absCol;
+    if (!isAbsoluteCell && !isAbsoluteRange) {
+      return { ok: true, kind: "formula", refersTo };
+    }
+
     const result = this.context.engine.resolveGoToTarget(
-      trimmedReference,
+      expression,
       this.context.getState().activeSheetId,
     );
     if (!result.ok) {
@@ -382,15 +618,13 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
         code: result.code === "unknownSheet" ? "unknownSheet" : "invalidReference",
       };
     }
-    if (result.target.kind !== "reference") {
-      return { ok: false, code: "invalidReference" };
-    }
-    if (result.target.wholeAxis) {
+    if (result.target.kind !== "reference" || result.target.wholeAxis) {
       return { ok: false, code: "invalidReference" };
     }
     const bounds = normalizeBounds(result.target.range);
     return {
       ok: true,
+      kind: "range",
       sheetId: result.target.sheetId,
       start: bounds.topLeft,
       end: bounds.bottomRight,

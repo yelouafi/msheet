@@ -73,6 +73,15 @@ export type UiMessageKey =
   | "namedRanges.description"
   | "namedRanges.close"
   | "namedRanges.definedNames"
+  | "namedRanges.select"
+  | "namedRanges.filter"
+  | "namedRanges.filter.all"
+  | "namedRanges.filter.errors"
+  | "namedRanges.filter.noErrors"
+  | "namedRanges.filter.worksheet"
+  | "namedRanges.filter.workbook"
+  | "namedRanges.filter.defined"
+  | "namedRanges.filter.tables"
   | "namedRanges.new"
   | "namedRanges.empty"
   | "namedRanges.createTitle"
@@ -82,22 +91,27 @@ export type UiMessageKey =
   | "namedRanges.scope.workbook"
   | "namedRanges.scope.worksheet"
   | "namedRanges.reference"
+  | "namedRanges.value"
+  | "namedRanges.comment"
   | "namedRanges.pickReference"
   | "namedRanges.donePicking"
   | "namedRanges.pickingHint"
   | "namedRanges.cancelPicking"
   | "namedRanges.generatedHint"
+  | "namedRanges.tableHint"
   | "namedRanges.delete"
   | "namedRanges.goTo"
   | "namedRanges.cancel"
   | "namedRanges.save"
   | "namedRanges.error.duplicateName"
+  | "namedRanges.error.commentTooLong"
   | "namedRanges.error.emptyName"
   | "namedRanges.error.emptyReference"
   | "namedRanges.error.generatedRange"
   | "namedRanges.error.invalidName"
   | "namedRanges.error.invalidReference"
   | "namedRanges.error.notFound"
+  | "namedRanges.error.scopeChangeNotAllowed"
   | "namedRanges.error.tableNameConflict"
   | "namedRanges.error.unknownSheet"
   | "find.dialogLabel"
@@ -1626,6 +1640,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "namedRanges.description": "Create reusable workbook and worksheet references.",
     "namedRanges.close": "Close named range manager",
     "namedRanges.definedNames": "Defined names",
+    "namedRanges.select": "Select",
+    "namedRanges.filter": "Filter names",
+    "namedRanges.filter.all": "All names",
+    "namedRanges.filter.errors": "Names with errors",
+    "namedRanges.filter.noErrors": "Names without errors",
+    "namedRanges.filter.worksheet": "Worksheet scope",
+    "namedRanges.filter.workbook": "Workbook scope",
+    "namedRanges.filter.defined": "Defined names",
+    "namedRanges.filter.tables": "Table names",
     "namedRanges.new": "New name",
     "namedRanges.empty": "No named ranges yet.",
     "namedRanges.createTitle": "Create named range",
@@ -1635,22 +1658,27 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "namedRanges.scope.workbook": "Workbook",
     "namedRanges.scope.worksheet": "Worksheet",
     "namedRanges.reference": "Refers to",
+    "namedRanges.value": "Value",
+    "namedRanges.comment": "Comment",
     "namedRanges.pickReference": "Select reference from the sheet",
     "namedRanges.donePicking": "OK",
     "namedRanges.pickingHint": "Select a cell or range on any sheet, then choose OK.",
     "namedRanges.cancelPicking": "Cancel",
     "namedRanges.generatedHint": "This name is managed by a generated report and cannot be edited here.",
+    "namedRanges.tableHint": "Table names are managed from the table tools.",
     "namedRanges.delete": "Delete",
     "namedRanges.goTo": "Go to range",
     "namedRanges.cancel": "Close",
     "namedRanges.save": "Save",
     "namedRanges.error.duplicateName": "A name already exists in this scope.",
+    "namedRanges.error.commentTooLong": "Comments can contain at most 255 characters.",
     "namedRanges.error.emptyName": "Enter a name.",
     "namedRanges.error.emptyReference": "Enter a cell or range reference.",
     "namedRanges.error.generatedRange": "Generated names cannot be changed here.",
     "namedRanges.error.invalidName": "Use a name that starts with a letter or underscore and is not a cell reference.",
     "namedRanges.error.invalidReference": "Enter a valid cell or range reference.",
     "namedRanges.error.notFound": "That named range no longer exists.",
+    "namedRanges.error.scopeChangeNotAllowed": "Scope cannot be changed after a name is created.",
     "namedRanges.error.tableNameConflict": "That name is already used by a table.",
     "namedRanges.error.unknownSheet": "The referenced worksheet does not exist.",
     "find.dialogLabel": "Find",
@@ -3176,6 +3204,15 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "namedRanges.description": "Créez des références réutilisables pour le classeur et les feuilles.",
     "namedRanges.close": "Fermer le gestionnaire de plages nommées",
     "namedRanges.definedNames": "Noms définis",
+    "namedRanges.select": "Sélectionner",
+    "namedRanges.filter": "Filtrer les noms",
+    "namedRanges.filter.all": "Tous les noms",
+    "namedRanges.filter.errors": "Noms avec erreurs",
+    "namedRanges.filter.noErrors": "Noms sans erreur",
+    "namedRanges.filter.worksheet": "Portée feuille",
+    "namedRanges.filter.workbook": "Portée classeur",
+    "namedRanges.filter.defined": "Noms définis",
+    "namedRanges.filter.tables": "Noms de tableaux",
     "namedRanges.new": "Nouveau nom",
     "namedRanges.empty": "Aucune plage nommée.",
     "namedRanges.createTitle": "Créer une plage nommée",
@@ -3185,22 +3222,27 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "namedRanges.scope.workbook": "Classeur",
     "namedRanges.scope.worksheet": "Feuille",
     "namedRanges.reference": "Fait référence à",
+    "namedRanges.value": "Valeur",
+    "namedRanges.comment": "Commentaire",
     "namedRanges.pickReference": "Sélectionner la référence dans la feuille",
     "namedRanges.donePicking": "OK",
     "namedRanges.pickingHint": "Sélectionnez une cellule ou une plage dans n’importe quelle feuille, puis choisissez OK.",
     "namedRanges.cancelPicking": "Annuler",
     "namedRanges.generatedHint": "Ce nom est géré par un rapport généré et ne peut pas être modifié ici.",
+    "namedRanges.tableHint": "Les noms de tableaux sont gérés depuis les outils de tableau.",
     "namedRanges.delete": "Supprimer",
     "namedRanges.goTo": "Atteindre la plage",
     "namedRanges.cancel": "Fermer",
     "namedRanges.save": "Enregistrer",
     "namedRanges.error.duplicateName": "Un nom existe déjà dans cette portée.",
+    "namedRanges.error.commentTooLong": "Les commentaires peuvent contenir au maximum 255 caractères.",
     "namedRanges.error.emptyName": "Saisissez un nom.",
     "namedRanges.error.emptyReference": "Saisissez une référence de cellule ou de plage.",
     "namedRanges.error.generatedRange": "Les noms générés ne peuvent pas être modifiés ici.",
     "namedRanges.error.invalidName": "Utilisez un nom commençant par une lettre ou un trait de soulignement, différent d’une référence de cellule.",
     "namedRanges.error.invalidReference": "Saisissez une référence de cellule ou de plage valide.",
     "namedRanges.error.notFound": "Cette plage nommée n’existe plus.",
+    "namedRanges.error.scopeChangeNotAllowed": "La portée ne peut pas être modifiée après la création d’un nom.",
     "namedRanges.error.tableNameConflict": "Ce nom est déjà utilisé par un tableau.",
     "namedRanges.error.unknownSheet": "La feuille référencée n’existe pas.",
     "find.dialogLabel": "Rechercher",

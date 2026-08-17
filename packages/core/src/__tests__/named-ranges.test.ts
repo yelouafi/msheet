@@ -22,6 +22,8 @@ describe("named ranges", () => {
     expect(isValidNamedRangeName("Revenue_2026")).toBe(true);
     expect(isValidNamedRangeName("_local.name")).toBe(true);
     expect(isValidNamedRangeName("Équipe")).toBe(true);
+    expect(isValidNamedRangeName("\\Budget")).toBe(true);
+    expect(isValidNamedRangeName("Budget\\Plan")).toBe(false);
     expect(isValidNamedRangeName("A1")).toBe(false);
     expect(isValidNamedRangeName("$B$2")).toBe(false);
     expect(isValidNamedRangeName("TRUE")).toBe(false);

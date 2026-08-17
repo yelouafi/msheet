@@ -15,6 +15,7 @@ import {
 import {
   createArrayValue,
   createReferenceValue,
+  isArrayLikeValue,
   isReferenceValue,
   type FormulaResult,
 } from "@msheet/formula/reference-value";
@@ -92,8 +93,8 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
       case "name":
       {
         const normalized = node.name.trim().toUpperCase();
-        return ctx.names?.[normalized]
-          ?? ctx.resolveDefinedName?.(normalized)
+        return (node.qualifier ? undefined : ctx.names?.[normalized])
+          ?? ctx.resolveDefinedName?.(normalized, node.qualifier)
           ?? new SpreadsheetError(ErrorType.NAME, `Unknown name: ${node.name}`);
       }
 
@@ -175,7 +176,13 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
       }
 
       case "call": {
-        const lambda = extractLambdaDefinition(node.callee);
+        const resolved = node.callee.type === "name"
+          ? ctx.resolveDefinedNameExpression?.(node.callee.name, node.callee.qualifier)
+          : undefined;
+        if (node.callee.type === "name" && !resolved) {
+          return new SpreadsheetError(ErrorType.NAME, `Unknown function: ${node.callee.name}`);
+        }
+        const lambda = extractLambdaDefinition(resolved?.node ?? node.callee);
         if (lambda === null) return new SpreadsheetError(ErrorType.VALUE);
         if (isError(lambda)) return lambda;
 
@@ -185,7 +192,10 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
           if (isError(value)) return value;
           args.push(value);
         }
-        return invokeLambda(lambda, args, ctx, evaluate);
+        const invocationContext = resolved ? Object.create(ctx) as EvalContext : ctx;
+        if (resolved?.currentSheet) invocationContext.currentSheet = resolved.currentSheet;
+        if (resolved?.currentCell) invocationContext.currentCell = resolved.currentCell;
+        return invokeLambda(lambda, args, invocationContext, evaluate);
       }
 
       case "arrayConstant": {
@@ -210,6 +220,22 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
         const height = values.length;
         const width = height > 0 ? values[0].length : 0;
         return createArrayValue({ height, width, values });
+      }
+
+      case "union": {
+        const values: CellValue[][] = [];
+        for (const area of node.areas) {
+          const result = evaluate(area, ctx);
+          if (isError(result)) return result;
+          if (isArrayLikeValue(result)) {
+            for (const row of result.values) {
+              for (const value of row) values.push([value]);
+            }
+          } else {
+            values.push([result]);
+          }
+        }
+        return createArrayValue({ height: values.length, width: 1, values });
       }
     }
   } catch {

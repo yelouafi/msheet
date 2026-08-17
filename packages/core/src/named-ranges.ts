@@ -7,7 +7,7 @@ import type {
   Worksheet,
 } from "./types";
 
-const IDENTIFIER_RE = /^[\p{L}_][\p{L}\p{N}_.]*$/u;
+const IDENTIFIER_RE = /^[\p{L}_\\][\p{L}\p{N}_.]*$/u;
 const A1_CELL_REF_RE = /^\$?[A-Z]+\$?\d+$/i;
 const R1C1_CELL_REF_RE = /^R(?:\[-?\d+\]|\d+)?C(?:\[-?\d+\]|\d+)?$/i;
 const MAX_NAMED_RANGE_NAME_LENGTH = 255;
@@ -18,6 +18,15 @@ export interface NamedRangeInput {
   end?: CellCoord;
   scope?: NamedRangeScope;
   source?: PivotTableResultReference;
+  comment?: string;
+}
+
+export interface DefinedNameFormulaInput {
+  refersTo: string;
+  baseSheetId: string;
+  baseCell?: CellCoord;
+  scope?: NamedRangeScope;
+  comment?: string;
 }
 
 export function normalizeNamedRangeKey(name: string): string {
@@ -53,6 +62,35 @@ export function resolveNamedRange(
     if (local) return local;
   }
   return namedRanges[getNamedRangeStorageKey(name)];
+}
+
+export function isFormulaDefinedName(
+  namedRange: NamedRange,
+): namedRange is NamedRange & { refersTo: string } {
+  return typeof namedRange.refersTo === "string";
+}
+
+/**
+ * Resolves an explicitly qualified name. A worksheet qualifier selects only
+ * that worksheet's local name; any other qualifier denotes the current
+ * workbook and selects only the workbook-scoped name.
+ */
+export function resolveQualifiedNamedRange(
+  namedRanges: Record<string, NamedRange>,
+  name: string,
+  qualifier: string,
+  sheets: Record<string, Worksheet>,
+): NamedRange | undefined {
+  const normalizedQualifier = normalizeNamedRangeKey(qualifier);
+  const worksheet = Object.values(sheets).find(
+    (sheet) => normalizeNamedRangeKey(sheet.name) === normalizedQualifier,
+  );
+  return worksheet
+    ? namedRanges[getNamedRangeStorageKey(name, {
+        kind: "worksheet",
+        sheetId: worksheet.id,
+      })]
+    : namedRanges[getNamedRangeStorageKey(name)];
 }
 
 export function getVisibleNamedRanges(
@@ -130,6 +168,7 @@ export function createNamedRange(
           },
         }
       : {}),
+    ...(input.comment?.trim() ? { comment: input.comment.trim() } : {}),
   };
 }
 
@@ -148,6 +187,7 @@ export function cloneNamedRanges(
           ? { scope: { kind: "workbook" as const } }
           : {}),
       ...(namedRange.source ? { source: { ...namedRange.source } } : {}),
+      ...(namedRange.baseCell ? { baseCell: { ...namedRange.baseCell } } : {}),
     };
   }
   return result;
@@ -162,7 +202,8 @@ export function findNamedRangeForBounds(
 ): NamedRange | undefined {
   const bounds = normalizeNamedRangeBounds(start, end);
   const matches = Object.values(namedRanges).filter((namedRange) =>
-    namedRange.sheetId === sheetId
+    !namedRange.referenceError
+    && namedRange.sheetId === sheetId
     && namedRange.start.row === bounds.start.row
     && namedRange.start.col === bounds.start.col
     && namedRange.end.row === bounds.end.row
@@ -177,7 +218,7 @@ export function getNamedRangeDependencyKeys(
   namedRange: NamedRange | undefined,
   sheets: Record<string, Worksheet>,
 ): string[] {
-  if (!namedRange || !sheets[namedRange.sheetId]) return [];
+  if (!namedRange || namedRange.referenceError || !sheets[namedRange.sheetId]) return [];
 
   const keys: string[] = [];
   for (let row = namedRange.start.row; row <= namedRange.end.row; row += 1) {

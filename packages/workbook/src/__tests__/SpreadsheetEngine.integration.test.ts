@@ -11,6 +11,7 @@ import { resolveCurrencySymbol } from "../settings";
 import { FORMULA_FUNCTION_PACKS as FULL_PRESET_FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { TEST_DOUBLEUP_FUNCTION_PACK } from "../formula/__tests__/helpers/custom-function-pack";
 import { parseNativeWorkbook, serializeNativeWorkbook } from "../native-workbook";
+import { createPivotRangeSource } from "../pivot/source";
 
 function createEngine(options: Partial<EngineOptions> = {}) {
   return new SpreadsheetEngine({
@@ -5455,6 +5456,81 @@ describe("SpreadsheetEngine cross-sheet references", () => {
     expect(restored.tables?.[copiedTable!.id]?.sheetId).toBe(copiedSheetId);
   });
 
+  it("copies local names that target another worksheet without retargeting them", () => {
+    const targetSheetId = engine.addSheet();
+    engine.setCellInput(targetSheetId, 0, 0, "42");
+    expect(engine.defineNamedRange("ExternalTarget", {
+      sheetId: targetSheetId,
+      start: { row: 0, col: 0 },
+      scope: { kind: "worksheet", sheetId: sheet1Id },
+    })).toBe(true);
+
+    const copiedSheetId = engine.duplicateSheet(sheet1Id);
+    expect(copiedSheetId).not.toBeNull();
+    expect(engine.getNamedRange("ExternalTarget", copiedSheetId!)).toMatchObject({
+      sheetId: targetSheetId,
+      scope: { kind: "worksheet", sheetId: copiedSheetId },
+    });
+  });
+
+  it("maps copied Pivot-backed local names to the copied PivotTable", () => {
+    const dataSheetId = engine.addSheet();
+    [
+      ["Region", "Sales"],
+      ["East", "10"],
+      ["West", "20"],
+    ].forEach((values, row) => values.forEach((value, col) => {
+      engine.setCellInput(dataSheetId, row, col, value);
+    }));
+    const sourceId = "duplicate-name-pivot-source";
+    expect(engine.addPivotSource(createPivotRangeSource({
+      id: sourceId,
+      sheetId: dataSheetId,
+      range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+    }))).toMatchObject({ id: sourceId });
+    const created = engine.createPivotTable({
+      anchor: { row: 5, col: 0 },
+      definition: {
+        columnFieldIds: [],
+        filters: [],
+        measures: [{
+          caption: "Sum of Sales",
+          id: "sales-sum",
+          sourceFieldId: `${sourceId}:field:2`,
+          summarizeBy: "sum",
+        }],
+        rowFieldIds: [`${sourceId}:field:1`],
+      },
+      sheetId: sheet1Id,
+      sourceId,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(engine.defineNamedRange("PivotReport", {
+      sheetId: sheet1Id,
+      start: created.pivotTable.anchor,
+      scope: { kind: "worksheet", sheetId: sheet1Id },
+      source: {
+        kind: "pivotTableResult",
+        pivotTableId: created.pivotTable.id,
+      },
+    })).toBe(true);
+
+    const copiedSheetId = engine.duplicateSheet(sheet1Id);
+    expect(copiedSheetId).not.toBeNull();
+    const copiedPivot = Object.values(engine.getPivotTables()).find(
+      (pivotTable) => pivotTable.sheetId === copiedSheetId,
+    );
+    expect(copiedPivot).toBeDefined();
+    expect(engine.getNamedRange("PivotReport", copiedSheetId!)).toMatchObject({
+      source: {
+        kind: "pivotTableResult",
+        pivotTableId: copiedPivot?.id,
+      },
+      scope: { kind: "worksheet", sheetId: copiedSheetId },
+    });
+  });
+
   it("rejects duplicate sheet names so refs stay unambiguous", () => {
     engine.setCellInput(sheet1Id, 0, 0, "1");
 
@@ -5531,6 +5607,94 @@ describe("SpreadsheetEngine named ranges", () => {
     expect(cellValue(engine, sheet1Id, 0, 1)).toBe(14);
   });
 
+  it("resolves worksheet- and workbook-qualified names without local shadowing", () => {
+    const sheet2Id = engine.addSheet();
+    engine.renameSheet(sheet2Id, "Inputs");
+    engine.setCellInput(sheet1Id, 0, 0, "5");
+    engine.setCellInput(sheet1Id, 1, 0, "7");
+    engine.setCellInput(sheet2Id, 0, 0, "11");
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "workbook" },
+    })).toBe(true);
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 1, col: 0 },
+      scope: { kind: "worksheet", sheetId: sheet1Id },
+    })).toBe(true);
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet2Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "worksheet", sheetId: sheet2Id },
+    })).toBe(true);
+
+    engine.setCellInput(sheet2Id, 0, 1, "=Rate");
+    engine.setCellInput(sheet2Id, 1, 1, "=Sheet1!Rate");
+    engine.setCellInput(sheet2Id, 2, 1, "=WorkbookFile!Rate");
+    expect(cellValue(engine, sheet2Id, 0, 1)).toBe(11);
+    expect(cellValue(engine, sheet2Id, 1, 1)).toBe(7);
+    expect(cellValue(engine, sheet2Id, 2, 1)).toBe(5);
+
+    engine.setCellInput(sheet1Id, 1, 0, "13");
+    engine.setCellInput(sheet1Id, 0, 0, "17");
+    expect(cellValue(engine, sheet2Id, 1, 1)).toBe(13);
+    expect(cellValue(engine, sheet2Id, 2, 1)).toBe(17);
+  });
+
+  it("evaluates constants, formulas, relative references, and reusable formulas", () => {
+    engine.setCellInput(sheet1Id, 0, 0, "3");
+    engine.setCellInput(sheet1Id, 1, 0, "7");
+    engine.setCellInput(sheet1Id, 0, 1, "4");
+    engine.setCellInput(sheet1Id, 1, 1, "9");
+    engine.setCellInput(sheet1Id, 0, 4, "13");
+    engine.setCellInput(sheet1Id, 1, 4, "17");
+    expect(engine.defineNamedFormula("TaxRate", {
+      refersTo: "=0.2",
+      baseSheetId: sheet1Id,
+    })).toBe(true);
+    expect(engine.defineNamedFormula("Total", {
+      refersTo: "=SUM($A$1:$A$2)",
+      baseSheetId: sheet1Id,
+    })).toBe(true);
+    expect(engine.defineNamedFormula("PreviousColumn", {
+      refersTo: "=A1",
+      baseSheetId: sheet1Id,
+      baseCell: { row: 0, col: 1 },
+    })).toBe(true);
+    expect(engine.defineNamedFormula("Double", {
+      refersTo: "=LAMBDA(value,value*2)",
+      baseSheetId: sheet1Id,
+    })).toBe(true);
+    expect(engine.defineNamedFormula("MixedReference", {
+      refersTo: "=$A1+A$1",
+      baseSheetId: sheet1Id,
+      baseCell: { row: 1, col: 1 },
+    })).toBe(true);
+    expect(engine.defineNamedFormula("Disjoint", {
+      refersTo: "=$A$1:$A$2,$E$1:$E$2",
+      baseSheetId: sheet1Id,
+    })).toBe(true);
+
+    engine.setCellInput(sheet1Id, 0, 3, "=100*TaxRate");
+    engine.setCellInput(sheet1Id, 1, 3, "=Total");
+    engine.setCellInput(sheet1Id, 1, 2, "=PreviousColumn");
+    engine.setCellInput(sheet1Id, 2, 3, "=Double(6)");
+    engine.setCellInput(sheet1Id, 3, 3, "=SUM(Disjoint)");
+    engine.setCellInput(sheet1Id, 2, 2, "=MixedReference");
+    expect(cellValue(engine, sheet1Id, 0, 3)).toBe(20);
+    expect(cellValue(engine, sheet1Id, 1, 3)).toBe(10);
+    expect(cellValue(engine, sheet1Id, 1, 2)).toBe(9);
+    expect(cellValue(engine, sheet1Id, 2, 3)).toBe(12);
+    expect(cellValue(engine, sheet1Id, 3, 3)).toBe(40);
+    expect(cellValue(engine, sheet1Id, 2, 2)).toBe(11);
+
+    engine.setCellInput(sheet1Id, 1, 0, "11");
+    expect(cellValue(engine, sheet1Id, 1, 3)).toBe(14);
+    expect(cellValue(engine, sheet1Id, 3, 3)).toBe(44);
+    expect(cellValue(engine, sheet1Id, 2, 2)).toBe(15);
+  });
+
   it("re-evaluates formulas when a named range is defined later", () => {
     engine.setCellInput(sheet1Id, 0, 0, "11");
     engine.setCellInput(sheet1Id, 0, 1, "=Revenue*2");
@@ -5585,7 +5749,7 @@ describe("SpreadsheetEngine named ranges", () => {
     expect(cellValue(engine, sheet1Id, 0, 0)).toBe(42);
   });
 
-  it("removes named ranges whose target or worksheet scope is deleted", () => {
+  it("retains workbook names as #REF! when their target sheet is deleted", () => {
     const sourceSheetId = engine.addSheet();
     engine.setCellInput(sourceSheetId, 0, 0, "25");
     engine.defineNamedRange("Budget", {
@@ -5598,8 +5762,28 @@ describe("SpreadsheetEngine named ranges", () => {
     expect(engine.removeSheet(sourceSheetId)).toBe(true);
     const value = engine.getCellData(sheet1Id, 0, 0)?.value;
     expect(value).toBeInstanceOf(SpreadsheetError);
-    expect((value as SpreadsheetError).type).toBe(ErrorType.NAME);
-    expect(engine.getNamedRange("Budget")).toBeUndefined();
+    expect((value as SpreadsheetError).type).toBe(ErrorType.REF);
+    expect(engine.getNamedRange("Budget")).toMatchObject({
+      sheetId: sourceSheetId,
+      referenceError: ErrorType.REF,
+    });
+  });
+
+  it("retains a name as #REF! when its entire target range is deleted", () => {
+    engine.setCellInput(sheet1Id, 2, 0, "25");
+    expect(engine.defineNamedRange("Budget", {
+      sheetId: sheet1Id,
+      start: { row: 2, col: 0 },
+    })).toBe(true);
+    engine.setCellInput(sheet1Id, 0, 1, "=Budget");
+
+    expect(engine.deleteRows(sheet1Id, 2, 1)).toBe(true);
+    expect(engine.getNamedRange("Budget")).toMatchObject({
+      referenceError: ErrorType.REF,
+    });
+    const value = engine.getCellData(sheet1Id, 0, 1)?.value;
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.REF);
   });
 
   it("persists workbook-scoped named ranges with the document", () => {
@@ -5650,6 +5834,48 @@ describe("SpreadsheetEngine named ranges", () => {
       sheetId: restoredSheetId,
     });
     expect(cellValue(restoredEngine, restoredSheetId, 0, 1)).toBe(30);
+  });
+
+  it("persists general definitions and broken names for later repair", () => {
+    let persistedState: PersistedState | null = null;
+    const persistence = {
+      load: (): PersistedState | null => persistedState,
+      save: (state: PersistedState) => {
+        persistedState = JSON.parse(JSON.stringify(state)) as PersistedState;
+      },
+    };
+    const persistedEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+    });
+    const formulaSheetId = firstSheetId(persistedEngine);
+    expect(persistedEngine.defineNamedFormula("TaxRate", {
+      refersTo: "=0.2",
+      baseSheetId: formulaSheetId,
+      comment: "FY26 planning rate",
+    })).toBe(true);
+    persistedEngine.setCellInput(formulaSheetId, 0, 0, "=TaxRate*100");
+    const removedSheetId = persistedEngine.addSheet();
+    expect(persistedEngine.defineNamedRange("DeletedTarget", {
+      sheetId: removedSheetId,
+      start: { row: 0, col: 0 },
+    })).toBe(true);
+    expect(persistedEngine.removeSheet(removedSheetId)).toBe(true);
+
+    const restoredEngine = new SpreadsheetEngine({
+      persistence,
+      rows: 20,
+      cols: 10,
+    });
+    expect(restoredEngine.getNamedRange("TaxRate")).toMatchObject({
+      refersTo: "=0.2",
+      comment: "FY26 planning rate",
+    });
+    expect(cellValue(restoredEngine, formulaSheetId, 0, 0)).toBe(20);
+    expect(restoredEngine.getNamedRange("DeletedTarget")).toMatchObject({
+      referenceError: ErrorType.REF,
+    });
   });
 
   it("rejects invalid workbook-scoped named range names", () => {

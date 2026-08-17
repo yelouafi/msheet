@@ -14,8 +14,11 @@ interface NamedRangeManagerDialogProps {
 }
 
 type ScopeDraft = "workbook" | `worksheet:${string}`;
+type NameFilter = "all" | "errors" | "noErrors" | "worksheet" | "workbook" | "defined" | "tables";
+type NameSort = "name" | "value" | "scope" | "reference" | "comment";
 
 const ERROR_KEYS: Record<SpreadsheetNamedRangeErrorCode, UiMessageKey> = {
+  commentTooLong: "namedRanges.error.commentTooLong",
   duplicateName: "namedRanges.error.duplicateName",
   emptyName: "namedRanges.error.emptyName",
   emptyReference: "namedRanges.error.emptyReference",
@@ -23,6 +26,7 @@ const ERROR_KEYS: Record<SpreadsheetNamedRangeErrorCode, UiMessageKey> = {
   invalidName: "namedRanges.error.invalidName",
   invalidReference: "namedRanges.error.invalidReference",
   notFound: "namedRanges.error.notFound",
+  scopeChangeNotAllowed: "namedRanges.error.scopeChangeNotAllowed",
   tableNameConflict: "namedRanges.error.tableNameConflict",
   unknownSheet: "namedRanges.error.unknownSheet",
 };
@@ -38,6 +42,12 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
   const returnFocusToGrid = useGridFocusReturn();
   const { actions, viewModel } = useNamedRangeManagerModel();
   const [selectedId, setSelectedId] = useState<string | null>(viewModel.items[0]?.id ?? null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(
+    () => new Set(viewModel.items[0] ? [viewModel.items[0].id] : []),
+  );
+  const [filter, setFilter] = useState<NameFilter>("all");
+  const [sort, setSort] = useState<NameSort>("name");
+  const [sortAscending, setSortAscending] = useState(true);
   const selected = useMemo(
     () => viewModel.items.find((item) => item.id === selectedId) ?? null,
     [selectedId, viewModel.items],
@@ -47,6 +57,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
   const [reference, setReference] = useState(
     selected?.reference ?? viewModel.selectionReference,
   );
+  const [comment, setComment] = useState(selected?.comment ?? "");
   const [scope, setScope] = useState<ScopeDraft>(
     selected ? getScopeDraft(selected) : "workbook",
   );
@@ -59,6 +70,48 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
   const rangePickingRef = useRef(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const editable = selected ? selected.editable : true;
+  const visibleItems = useMemo(() => viewModel.items
+    .filter((item) => {
+      switch (filter) {
+        case "errors": return item.hasError;
+        case "noErrors": return !item.hasError;
+        case "worksheet": return item.scope.kind === "worksheet";
+        case "workbook": return item.scope.kind === "workbook";
+        case "defined": return item.kind === "definedName";
+        case "tables": return item.kind === "tableName";
+        case "all": return true;
+      }
+    })
+    .sort((left, right) => {
+      const leftValue = sort === "scope"
+        ? left.scope.kind === "workbook" ? "" : left.scopeSheetName ?? ""
+        : sort === "reference" ? left.reference
+          : sort === "comment" ? left.comment
+            : sort === "value" ? left.value
+              : left.name;
+      const rightValue = sort === "scope"
+        ? right.scope.kind === "workbook" ? "" : right.scopeSheetName ?? ""
+        : sort === "reference" ? right.reference
+          : sort === "comment" ? right.comment
+            : sort === "value" ? right.value
+              : right.name;
+      const compared = leftValue.localeCompare(rightValue, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      });
+      return sortAscending ? compared : -compared;
+    }), [filter, sort, sortAscending, viewModel.items]);
+  const hasRemovableSelection = [...selectedIds].some((id) => (
+    viewModel.items.find((item) => item.id === id)?.editable
+  )) || Boolean(selected?.editable);
+
+  const setSortColumn = (nextSort: NameSort) => {
+    if (sort === nextSort) setSortAscending((current) => !current);
+    else {
+      setSort(nextSort);
+      setSortAscending(true);
+    }
+  };
 
   const close = useCallback(() => {
     onClose();
@@ -154,15 +207,18 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
     setCreating(false);
     setName(item.name);
     setReference(item.reference);
+    setComment(item.comment);
     setScope(getScopeDraft(item));
     setError(null);
   };
 
   const startCreate = () => {
     setSelectedId(null);
+    setSelectedIds(new Set());
     setCreating(true);
     setName("");
     setReference(viewModel.selectionReference);
+    setComment("");
     setScope("workbook");
     setError(null);
     requestAnimationFrame(() => nameInputRef.current?.focus());
@@ -179,6 +235,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
           name,
           reference,
           scope: parseScope(),
+          comment,
         }
       : {
           kind: "updateNamedRange",
@@ -186,6 +243,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
           name,
           reference,
           scope: parseScope(),
+          comment,
         });
     if (!result.ok) {
       setError(result.code);
@@ -193,18 +251,31 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
     }
     setError(null);
     setCreating(false);
-    if (result.id) setSelectedId(result.id);
+    if (result.id) {
+      setSelectedId(result.id);
+      setSelectedIds(new Set([result.id]));
+    }
   };
 
   const remove = () => {
-    if (!selected) return;
-    const result = actions.dispatchCommand({ kind: "deleteNamedRange", id: selected.id });
+    const removableIds = [...selectedIds].filter((id) => (
+      viewModel.items.find((item) => item.id === id)?.editable
+    ));
+    if (removableIds.length === 0 && selected?.editable) removableIds.push(selected.id);
+    if (removableIds.length === 0) return;
+    const result = actions.dispatchCommand(removableIds.length === 1
+      ? { kind: "deleteNamedRange", id: removableIds[0]! }
+      : { kind: "deleteNamedRanges", ids: removableIds });
     if (!result.ok) {
       setError(result.code);
       return;
     }
-    const remaining = viewModel.items.filter((item) => item.id !== selected.id);
-    if (remaining[0]) loadItem(remaining[0]);
+    const removedIds = new Set(removableIds);
+    const remaining = viewModel.items.filter((item) => !removedIds.has(item.id));
+    if (remaining[0]) {
+      setSelectedIds(new Set([remaining[0].id]));
+      loadItem(remaining[0]);
+    }
     else startCreate();
   };
 
@@ -262,7 +333,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
         aria-label={t("namedRanges.dialogLabel")}
         className={rangePicking
           ? "pointer-events-auto fixed left-4 top-4 w-[min(430px,calc(100vw-32px))] rounded-xl border border-blue-200 bg-white p-3 shadow-[0_12px_32px_rgba(15,23,42,0.18)]"
-          : "flex max-h-[78vh] w-full max-w-[820px] flex-col rounded-xl border border-gray-200 bg-white shadow-[0_24px_70px_rgba(15,23,42,0.28)]"}
+          : "flex max-h-[82vh] w-full max-w-[1120px] flex-col rounded-xl border border-gray-200 bg-white shadow-[0_24px_70px_rgba(15,23,42,0.28)]"}
       >
         {rangePicking ? (
           <>
@@ -293,34 +364,94 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
           <section className="min-h-0 border-r border-gray-200 p-4">
             <div className="mb-3 flex items-center justify-between">
               <span className="text-[13px] font-semibold text-gray-900">{t("namedRanges.definedNames")}</span>
-              <button
+              <div className="flex items-center gap-2">
+                <select
+                  data-testid="named-range-filter"
+                  className="h-8 rounded-md border border-gray-300 bg-white px-2 text-[11px] text-gray-700"
+                  value={filter}
+                  aria-label={t("namedRanges.filter")}
+                  onChange={(event) => setFilter(event.target.value as NameFilter)}
+                >
+                  <option value="all">{t("namedRanges.filter.all")}</option>
+                  <option value="errors">{t("namedRanges.filter.errors")}</option>
+                  <option value="noErrors">{t("namedRanges.filter.noErrors")}</option>
+                  <option value="worksheet">{t("namedRanges.filter.worksheet")}</option>
+                  <option value="workbook">{t("namedRanges.filter.workbook")}</option>
+                  <option value="defined">{t("namedRanges.filter.defined")}</option>
+                  <option value="tables">{t("namedRanges.filter.tables")}</option>
+                </select>
+                <button
                 type="button"
                 data-testid="named-range-new"
                 className="rounded-md bg-green-700 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-green-800"
                 onClick={startCreate}
               >{t("namedRanges.new")}</button>
+              </div>
             </div>
             <div className="max-h-[430px] overflow-auto rounded-lg border border-gray-200">
-              {viewModel.items.length ? viewModel.items.map((item) => (
-                <button
+              {viewModel.items.length ? (
+                <div className="grid grid-cols-[minmax(110px,0.7fr)_minmax(90px,0.55fr)_minmax(90px,0.55fr)_minmax(150px,1fr)_minmax(100px,0.75fr)] gap-3 border-b border-gray-200 bg-gray-50 px-3 py-2 text-[11px] font-semibold text-gray-600">
+                  {([
+                    ["name", "namedRanges.name"],
+                    ["value", "namedRanges.value"],
+                    ["scope", "namedRanges.scope"],
+                    ["reference", "namedRanges.reference"],
+                    ["comment", "namedRanges.comment"],
+                  ] as const).map(([column, label]) => (
+                    <button
+                      key={column}
+                      type="button"
+                      className="text-left"
+                      onClick={() => setSortColumn(column)}
+                    >{t(label)}{sort === column ? (sortAscending ? " ↑" : " ↓") : ""}</button>
+                  ))}
+                </div>
+              ) : null}
+              {visibleItems.length ? visibleItems.map((item) => (
+                <div
                   key={item.id}
-                  type="button"
-                  data-testid="named-range-row"
-                  data-named-range-id={item.id}
-                  aria-pressed={selectedId === item.id}
-                  className={`grid w-full grid-cols-[minmax(110px,0.7fr)_minmax(100px,0.6fr)_minmax(140px,1fr)] gap-3 border-b border-gray-100 px-3 py-2 text-left last:border-b-0 ${
-                    selectedId === item.id ? "bg-blue-50" : "hover:bg-gray-50"
+                  className={`flex items-center border-b border-gray-100 last:border-b-0 ${
+                    selectedIds.has(item.id) ? "bg-blue-50" : "hover:bg-gray-50"
                   }`}
-                  onClick={() => loadItem(item)}
                 >
-                  <span className="truncate text-[13px] font-medium text-gray-900">{item.name}</span>
-                  <span className="truncate text-[12px] text-gray-600">
-                    {item.scope.kind === "workbook"
-                      ? t("namedRanges.scope.workbook")
-                      : item.scopeSheetName}
-                  </span>
-                  <span className="truncate font-mono text-[11px] text-gray-500">{item.reference}</span>
-                </button>
+                  <input
+                    type="checkbox"
+                    data-testid="named-range-select"
+                    aria-label={`${t("namedRanges.select")} ${item.name}`}
+                    className="ml-3 h-3.5 w-3.5 accent-green-700"
+                    checked={selectedIds.has(item.id)}
+                    onChange={() => {
+                      setSelectedIds((current) => {
+                        const next = new Set(current);
+                        if (next.has(item.id)) next.delete(item.id);
+                        else next.add(item.id);
+                        return next;
+                      });
+                      if (!selectedIds.has(item.id)) loadItem(item);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    data-testid="named-range-row"
+                    data-named-range-id={item.id}
+                    aria-pressed={selectedIds.has(item.id)}
+                    className="grid min-w-0 flex-1 grid-cols-[minmax(110px,0.7fr)_minmax(90px,0.55fr)_minmax(90px,0.55fr)_minmax(150px,1fr)_minmax(100px,0.75fr)] gap-3 px-3 py-2 text-left"
+                    onClick={() => {
+                      setSelectedIds(new Set([item.id]));
+                      loadItem(item);
+                    }}
+                  >
+                    <span className="truncate text-[13px] font-medium text-gray-900">{item.name}</span>
+                    <span className={`truncate font-mono text-[11px] ${item.hasError ? "text-red-700" : "text-gray-600"}`}>{item.value}</span>
+                    <span className="truncate text-[12px] text-gray-600">
+                      {item.scope.kind === "workbook"
+                        ? t("namedRanges.scope.workbook")
+                        : item.scopeSheetName}
+                    </span>
+                    <span className="truncate font-mono text-[11px] text-gray-500">{item.reference}</span>
+                    <span className="truncate text-[11px] text-gray-500">{item.comment}</span>
+                  </button>
+                </div>
               )) : (
                 <div className="px-4 py-10 text-center text-[13px] text-gray-500">
                   {t("namedRanges.empty")}
@@ -360,7 +491,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
                 data-testid="named-range-scope"
                 className="mt-1 h-9 w-full rounded-md border border-gray-300 bg-white px-2.5 text-[13px] outline-none focus:border-green-700 disabled:bg-gray-100"
                 value={scope}
-                disabled={selected ? !selected.editable : false}
+                disabled={Boolean(selected)}
                 onChange={(event) => {
                   setScope(event.target.value as ScopeDraft);
                   setError(null);
@@ -375,9 +506,34 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
               </select>
             </label>
             {referenceField}
+            <label className="text-[12px] font-medium text-gray-700">
+              {t("namedRanges.value")}
+              <input
+                data-testid="named-range-value"
+                className={`mt-1 h-9 w-full rounded-md border border-gray-300 bg-gray-100 px-2.5 font-mono text-[12px] outline-none ${selected?.hasError ? "text-red-700" : "text-gray-700"}`}
+                value={selected?.value ?? ""}
+                readOnly
+              />
+            </label>
+            <label className="text-[12px] font-medium text-gray-700">
+              {t("namedRanges.comment")}
+              <textarea
+                data-testid="named-range-comment"
+                className="mt-1 min-h-16 w-full resize-y rounded-md border border-gray-300 px-2.5 py-2 text-[12px] outline-none focus:border-green-700 disabled:bg-gray-100"
+                value={comment}
+                disabled={!editable}
+                maxLength={255}
+                onChange={(event) => {
+                  setComment(event.target.value);
+                  setError(null);
+                }}
+              />
+            </label>
             {selected && !selected.editable ? (
               <p className="rounded-md bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
-                {t("namedRanges.generatedHint")}
+                {t(selected.managedBy === "table"
+                  ? "namedRanges.tableHint"
+                  : "namedRanges.generatedHint")}
               </p>
             ) : null}
             {error ? (
@@ -391,13 +547,14 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
                   <button
                     type="button"
                     className="mr-auto rounded-md border border-gray-300 px-3 py-1.5 text-[12px] text-gray-700 hover:bg-gray-50 disabled:opacity-40"
-                    disabled={!selected.editable}
+                    disabled={!hasRemovableSelection}
                     onClick={remove}
                   >{t("namedRanges.delete")}</button>
                   <button
                     type="button"
                     data-testid="named-range-navigate"
                     className="rounded-md border border-gray-300 px-3 py-1.5 text-[12px] text-gray-700 hover:bg-gray-50"
+                    disabled={!selected.navigable}
                     onClick={navigate}
                   >{t("namedRanges.goTo")}</button>
                 </>

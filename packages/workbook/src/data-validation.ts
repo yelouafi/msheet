@@ -683,6 +683,7 @@ export function resolveDataValidationSource(
         namedRange.sheetId,
         { start: namedRange.start, end: namedRange.end },
         resolver,
+        namedRange.referenceError ? "deletedRange" : undefined,
       );
     }
   }

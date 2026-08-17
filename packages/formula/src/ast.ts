@@ -39,6 +39,8 @@ export interface OmittedArgumentNode {
 export interface NameNode {
   type: "name";
   name: string;
+  /** Worksheet or workbook qualifier written before `!`. */
+  qualifier?: string;
   span: Span;
 }
 
@@ -121,6 +123,13 @@ export interface ArrayConstantNode {
   span: Span;
 }
 
+/** A nonadjacent reference union such as `A1:A3,C1:C3`. */
+export interface UnionNode {
+  type: "union";
+  areas: ASTNode[];
+  span: Span;
+}
+
 export type ASTNode =
   | NumberLiteral
   | StringLiteral
@@ -137,4 +146,5 @@ export type ASTNode =
   | PostfixOpNode
   | FunctionCallNode
   | CallExpressionNode
-  | ArrayConstantNode;
+  | ArrayConstantNode
+  | UnionNode;

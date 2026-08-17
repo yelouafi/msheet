@@ -166,7 +166,7 @@ describe("SpreadsheetSession named-range manager", () => {
     expect(create("valid")).toEqual({ ok: false, code: "duplicateName" });
   });
 
-  it("does not rewrite old-scope formulas when a rename also moves worksheet scope", () => {
+  it("keeps an existing name's scope immutable, like Excel", () => {
     const { engine, session } = createHarness();
     const sheet1Id = activeSheetId(session);
     const sheet2Id = engine.addSheet();
@@ -195,27 +195,114 @@ describe("SpreadsheetSession named-range manager", () => {
       name: "InputRate",
       reference: local!.reference,
       scope: { kind: "worksheet", sheetId: sheet1Id },
-    })).toMatchObject({ ok: true });
+    })).toEqual({ ok: false, code: "scopeChangeNotAllowed" });
 
     expect(engine.getCellData(sheet2Id, 0, 1)?.input).toBe("=Rate");
-    expect(unwrapCellValue(engine.getCellData(sheet2Id, 0, 1)?.value ?? null)).toBe(5);
-    expect(engine.getNamedRange("InputRate", sheet1Id)).toMatchObject({
-      sheetId: sheet2Id,
-      scope: { kind: "worksheet", sheetId: sheet1Id },
-    });
-
-    session.undo();
+    expect(unwrapCellValue(engine.getCellData(sheet2Id, 0, 1)?.value ?? null)).toBe(11);
     expect(engine.getNamedRange("Rate", sheet2Id)).toMatchObject({
       sheetId: sheet2Id,
       scope: { kind: "worksheet", sheetId: sheet2Id },
     });
-    expect(engine.getCellData(sheet2Id, 0, 1)?.input).toBe("=Rate");
-    expect(unwrapCellValue(engine.getCellData(sheet2Id, 0, 1)?.value ?? null)).toBe(11);
+    expect(engine.getNamedRange("InputRate", sheet1Id)).toBeUndefined();
+  });
 
-    session.redo();
-    expect(engine.getNamedRange("InputRate", sheet1Id)).toBeDefined();
-    expect(engine.getCellData(sheet2Id, 0, 1)?.input).toBe("=Rate");
-    expect(unwrapCellValue(engine.getCellData(sheet2Id, 0, 1)?.value ?? null)).toBe(5);
+  it("keeps broken names visible and repairable in the manager read model", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 2, 0, "25");
+    expect(engine.defineNamedRange("Budget", {
+      sheetId,
+      start: { row: 2, col: 0 },
+    })).toBe(true);
+    expect(engine.deleteRows(sheetId, 2, 1)).toBe(true);
+
+    const broken = session.namedRanges.getReadModel().items.find(
+      (item) => item.name === "Budget",
+    );
+    expect(broken).toMatchObject({
+      reference: "=#REF!",
+      hasReferenceError: true,
+    });
+    expect(session.namedRanges.dispatch({
+      kind: "navigateToNamedRange",
+      id: broken!.id,
+    })).toEqual({ ok: false, code: "notFound" });
+
+    expect(session.namedRanges.dispatch({
+      kind: "updateNamedRange",
+      id: broken!.id,
+      name: "Budget",
+      reference: "='Sheet1'!$A$1",
+      scope: { kind: "workbook" },
+    })).toMatchObject({ ok: true });
+    expect(engine.getNamedRange("Budget")?.referenceError).toBeUndefined();
+  });
+
+  it("audits formula values, comments, and table names, with batch deletion", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "Region");
+    engine.setCellInput(sheetId, 1, 0, "East");
+    expect(engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 0 },
+    }, { name: "SalesTable" })).toBeTruthy();
+    expect(session.namedRanges.dispatch({
+      kind: "createNamedRange",
+      name: "TaxRate",
+      reference: "=0.2",
+      scope: { kind: "workbook" },
+      comment: "FY26 planning rate",
+    })).toMatchObject({ ok: true });
+    engine.setCellInput(sheetId, 3, 3, "9");
+    session.selection.setActiveCell({ row: 3, col: 3 });
+    expect(engine.defineNamedFormula("CurrentCell", {
+      refersTo: "=A1",
+      baseSheetId: sheetId,
+      baseCell: { row: 0, col: 0 },
+    })).toBe(true);
+
+    expect(session.namedRanges.getReadModel().items).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        kind: "definedName",
+        name: "TaxRate",
+        reference: "=0.2",
+        value: "0.2",
+        comment: "FY26 planning rate",
+      }),
+      expect.objectContaining({
+        name: "CurrentCell",
+        value: "9",
+        hasError: false,
+      }),
+      expect.objectContaining({
+        kind: "tableName",
+        managedBy: "table",
+        name: "SalesTable",
+        editable: false,
+      }),
+    ]));
+
+    for (const name of ["FirstName", "SecondName"]) {
+      expect(session.namedRanges.dispatch({
+        kind: "createNamedRange",
+        name,
+        reference: "='Sheet1'!$A$1",
+        scope: { kind: "workbook" },
+      })).toMatchObject({ ok: true });
+    }
+    const ids = session.namedRanges.getReadModel().items
+      .filter((item) => item.name === "FirstName" || item.name === "SecondName")
+      .map((item) => item.id);
+    expect(session.namedRanges.dispatch({
+      kind: "deleteNamedRanges",
+      ids,
+    })).toEqual({ ok: true });
+    expect(engine.getNamedRange("FirstName")).toBeUndefined();
+    expect(engine.getNamedRange("SecondName")).toBeUndefined();
+    session.undo();
+    expect(engine.getNamedRange("FirstName")).toBeDefined();
+    expect(engine.getNamedRange("SecondName")).toBeDefined();
   });
 
   it("accepts explicit edge-to-edge rectangles and rejects whole-axis shorthand", () => {

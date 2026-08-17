@@ -1,7 +1,10 @@
 import type { CellCoord, SelectionState, SpreadsheetTable } from "@msheet/core/types";
 import { isCoordInBounds, type RectBounds } from "@msheet/core/bounds";
 import { cellKey } from "@msheet/core/cell-address";
-import { resolveNamedRange } from "@msheet/core/named-ranges";
+import {
+  resolveNamedRange,
+  resolveQualifiedNamedRange,
+} from "@msheet/core/named-ranges";
 import {
   findSpreadsheetTableByName,
   getSpreadsheetTableBounds,
@@ -688,9 +691,16 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     return extractFormulaRefs(formula, {
       locale: options.locale,
       decimalSeparator: options.decimalSeparator,
-      resolveDefinedName(name) {
-        const namedRange = resolveNamedRange(document.namedRanges, name, currentSheetId);
-        if (!namedRange) return undefined;
+      resolveDefinedName(name, qualifier) {
+        const namedRange = qualifier
+          ? resolveQualifiedNamedRange(
+              document.namedRanges,
+              name,
+              qualifier,
+              document.sheets,
+            )
+          : resolveNamedRange(document.namedRanges, name, currentSheetId);
+        if (!namedRange || namedRange.referenceError || namedRange.refersTo) return undefined;
 
         const sheet = document.sheets[namedRange.sheetId];
         if (!sheet) return undefined;

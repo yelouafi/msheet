@@ -30,6 +30,14 @@ export interface NamedRange {
   scope?: NamedRangeScope;
   /** Stable semantic owner when this range materializes a generated report. */
   source?: PivotTableResultReference;
+  /** Retains the name after its target was structurally deleted. */
+  referenceError?: "#REF!";
+  /** Canonical formula for a general defined name. Omitted for rectangular ranges. */
+  refersTo?: string;
+  /** Cell against which relative references in `refersTo` were authored. */
+  baseCell?: CellCoord;
+  /** Optional Name Manager annotation. */
+  comment?: string;
 }
 
 export type NamedRangeScope =

@@ -5,7 +5,12 @@ import {
   numberBackend,
   numericToApproxNumber,
 } from "@msheet/core/numeric";
-import { resolveNamedRange } from "@msheet/core/named-ranges";
+import {
+  getNamedRangeScope,
+  getNamedRangeStorageKey,
+  resolveNamedRange,
+  resolveQualifiedNamedRange,
+} from "@msheet/core/named-ranges";
 import { isWorksheetOutlineIndexHidden } from "@msheet/core/worksheet-outline";
 import type {
   CellCoord,
@@ -114,6 +119,11 @@ function shiftFormulaAst(node: ASTNode, rowOffset: number, colOffset: number): A
         rows: node.rows.map((row) =>
           row.map((element) => shiftFormulaAst(element, rowOffset, colOffset))),
       };
+    case "union":
+      return {
+        ...node,
+        areas: node.areas.map((area) => shiftFormulaAst(area, rowOffset, colOffset)),
+      };
     case "number":
     case "string":
     case "boolean":
@@ -165,6 +175,7 @@ function buildConditionalFormulaEvalContext(
   const numeric = options.numeric ?? numberBackend;
   const currentSheetName = sheetIdToName[sheet.id] ?? sheet.name;
   const evaluationNow = options.now ?? new Date();
+  const resolvingDefinedNames = new Set<string>();
 
   const ctx: EvalContext = {
     currentSheet: currentSheetName,
@@ -176,9 +187,50 @@ function buildConditionalFormulaEvalContext(
     thousandsSeparator: options.thousandsSeparator,
     now: evaluationNow,
     functionRegistry: options.functionRegistry,
-    resolveDefinedName(name: string) {
+    resolveDefinedName(name: string, qualifier?: string) {
+      const currentSheetId = sheetNameToId[ctx.currentSheet] ?? sheet.id;
+      const namedRange = qualifier
+        ? resolveQualifiedNamedRange(namedRanges, name, qualifier, sheets)
+        : resolveNamedRange(namedRanges, name, currentSheetId);
+      if (namedRange?.refersTo) {
+        const storageKey = getNamedRangeStorageKey(
+          namedRange.name,
+          getNamedRangeScope(namedRange),
+        );
+        if (resolvingDefinedNames.has(storageKey)) {
+          return new SpreadsheetError(ErrorType.CYCLE);
+        }
+        const baseCell = namedRange.baseCell ?? namedRange.start;
+        const callerCell = ctx.currentCell ?? baseCell;
+        const expression = getFormulaExpression(namedRange.refersTo);
+        if (expression === null) return new SpreadsheetError(ErrorType.NAME);
+        try {
+          const definedNameAst = shiftFormulaAst(
+            parse(tokenize(expression), {
+              functionRegistry: options.functionRegistry,
+            }),
+            callerCell.row - baseCell.row,
+            callerCell.col - baseCell.col,
+          );
+          const scope = getNamedRangeScope(namedRange);
+          const evaluationSheetId = scope.kind === "worksheet"
+            ? scope.sheetId
+            : currentSheetId;
+          const previousSheet = ctx.currentSheet;
+          ctx.currentSheet = sheetIdToName[evaluationSheetId] ?? evaluationSheetId;
+          resolvingDefinedNames.add(storageKey);
+          try {
+            return evaluate(definedNameAst, ctx);
+          } finally {
+            resolvingDefinedNames.delete(storageKey);
+            ctx.currentSheet = previousSheet;
+          }
+        } catch {
+          return new SpreadsheetError(ErrorType.NAME);
+        }
+      }
       return resolveNamedRangeFormulaResult(
-        resolveNamedRange(namedRanges, name, sheet.id),
+        namedRange,
         sheets,
         (sheetName, startRow, startCol, endRow, endCol) =>
           ctx.getRangeValues(sheetName, startRow, startCol, endRow, endCol),

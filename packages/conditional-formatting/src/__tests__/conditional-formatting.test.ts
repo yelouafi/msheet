@@ -231,6 +231,36 @@ describe("conditional formatting evaluator", () => {
     expect(effectiveFormat(sheet, 1, 0, options)?.bgColor).toBeUndefined();
   });
 
+  it("resolves formula-defined names in conditional-format operands", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 10);
+    setCell(sheet, 1, 0, 7);
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+        condition: {
+          type: "cellValue",
+          operator: "greaterThan",
+          value: { kind: "formula", formula: "=Threshold" },
+        },
+        format: { bgColor: "#d2e3fc" },
+      }),
+    ];
+    const namedRanges: Record<string, NamedRange> = {
+      THRESHOLD: {
+        name: "Threshold",
+        sheetId: sheet.id,
+        start: { row: 0, col: 0 },
+        end: { row: 0, col: 0 },
+        refersTo: "=8",
+        baseCell: { row: 0, col: 0 },
+      },
+    };
+
+    expect(effectiveFormat(sheet, 0, 0, { namedRanges })?.bgColor).toBe("#d2e3fc");
+    expect(effectiveFormat(sheet, 1, 0, { namedRanges })?.bgColor).toBeUndefined();
+  });
+
   it("evaluates duplicate and unique value rules over the target range", () => {
     const sheet = createSheet();
     setCell(sheet, 0, 0, "North");

@@ -1626,8 +1626,12 @@ describe("Spreadsheet DOM interactions", () => {
     let dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
     const nameInput = within(dialog).getByTestId("named-range-name") as HTMLInputElement;
     const referenceInput = within(dialog).getByTestId("named-range-reference") as HTMLInputElement;
+    const scopeInput = within(dialog).getByTestId("named-range-scope") as HTMLSelectElement;
+    const commentInput = within(dialog).getByTestId("named-range-comment") as HTMLTextAreaElement;
     expect(referenceInput.value).toBe("='Sheet1'!$B$2:$C$3");
+    expect(scopeInput.disabled).toBe(false);
     await user.type(nameInput, "LocalBlock");
+    await user.type(commentInput, "Planning block");
     await user.selectOptions(
       within(dialog).getByTestId("named-range-scope"),
       `worksheet:${sheetId}`,
@@ -1639,8 +1643,10 @@ describe("Spreadsheet DOM interactions", () => {
         name: "LocalBlock",
         reference: "='Sheet1'!$B$2:$C$3",
         scope: { kind: "worksheet", sheetId },
+        comment: "Planning block",
       });
       expect(within(dialog).getByText("LocalBlock")).toBeTruthy();
+      expect(scopeInput.disabled).toBe(true);
     });
 
     await user.clear(referenceInput);
@@ -1674,6 +1680,65 @@ describe("Spreadsheet DOM interactions", () => {
       .toBe("LocalBlock");
     act(() => redo());
     expect(getSpreadsheetRuntime().session.namedRanges.getReadModel().items).toEqual([]);
+  });
+
+  it("audits, filters, sorts, and batch-deletes defined and table names", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const runtime = getSpreadsheetRuntime();
+    const sheetId = runtime.session.getState().activeSheetId;
+    act(() => {
+      runtime.engine.setCellInput(sheetId, 0, 0, "Region");
+      runtime.engine.setCellInput(sheetId, 1, 0, "East");
+      runtime.engine.createTableFromRange(sheetId, {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 1, col: 0 },
+      }, { name: "SalesTable" });
+      runtime.engine.defineNamedFormula("TaxRate", {
+        refersTo: "=0.2",
+        baseSheetId: sheetId,
+        comment: "FY26 planning rate",
+      });
+      runtime.engine.defineNamedRange("FirstName", {
+        sheetId,
+        start: { row: 0, col: 0 },
+      });
+      runtime.engine.defineNamedRange("SecondName", {
+        sheetId,
+        start: { row: 1, col: 0 },
+      });
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", {
+      name: "Named Range Manager",
+    }));
+    const dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
+    const filter = within(dialog).getByTestId("named-range-filter");
+
+    await user.selectOptions(filter, "tables");
+    expect(within(dialog).getAllByTestId("named-range-row")).toHaveLength(1);
+    await user.click(within(dialog).getByTestId("named-range-row"));
+    expect(within(dialog).getByText("Table names are managed from the table tools.")).toBeTruthy();
+
+    await user.selectOptions(filter, "defined");
+    const rows = within(dialog).getAllByTestId("named-range-row");
+    const taxRow = rows.find((row) => row.textContent?.includes("TaxRate"));
+    expect(taxRow).toBeTruthy();
+    await user.click(taxRow!);
+    expect((within(dialog).getByTestId("named-range-value") as HTMLInputElement).value).toBe("0.2");
+    expect((within(dialog).getByTestId("named-range-comment") as HTMLTextAreaElement).value)
+      .toBe("FY26 planning rate");
+    await user.click(within(dialog).getByRole("button", { name: "Value" }));
+
+    const definedRows = within(dialog).getAllByTestId("named-range-row");
+    const firstRow = definedRows.find((row) => row.textContent?.includes("FirstName"));
+    const secondRow = definedRows.find((row) => row.textContent?.includes("SecondName"));
+    await user.click(firstRow!);
+    await user.click(within(secondRow!.parentElement!).getByRole("checkbox"));
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(runtime.engine.getNamedRange("FirstName")).toBeUndefined();
+    expect(runtime.engine.getNamedRange("SecondName")).toBeUndefined();
   });
 
   it("drafts a cross-sheet named-range reference until Done and restores on Done, Cancel, or Escape", async () => {

@@ -19,6 +19,7 @@ import {
   normalizeFormulaInput,
   parse,
   refreshCommittedCellInput,
+  translateFormulaReferences,
   type FormulaFunctionRegistry,
 } from "@msheet/formula-language";
 import { tokenize } from "@msheet/formula/tokenizer";
@@ -40,8 +41,11 @@ import {
   projectFormulaResult,
 } from "./spill";
 import {
+  getNamedRangeScope,
+  getNamedRangeStorageKey,
   getNamedRangeDependencyKeys,
   resolveNamedRange,
+  resolveQualifiedNamedRange,
 } from "@msheet/core/named-ranges";
 import {
   resolveNamedRangeFormulaResult,
@@ -260,15 +264,55 @@ function buildQualifiedDependencies(
   namedRanges: Record<string, NamedRange>,
   tables: Record<string, SpreadsheetTable>,
   currentCell: CellCoord | undefined,
+  functionRegistry?: FormulaFunctionRegistry,
+  resolvingNames: ReadonlySet<string> = new Set(),
 ): Set<string> {
   const deps = new Set<string>();
   const currentSheetId = sheetNameToId[currentSheetName] ?? currentSheetName;
 
   for (const dep of extractDependencies(ast, currentSheetName, {
-    resolveDefinedName(name) {
-      return getNamedRangeDependencyKeys(
-        resolveNamedRange(namedRanges, name, currentSheetId),
+    resolveDefinedName(name, qualifier) {
+      const namedRange = qualifier
+        ? resolveQualifiedNamedRange(namedRanges, name, qualifier, sheets)
+        : resolveNamedRange(namedRanges, name, currentSheetId);
+      if (!namedRange?.refersTo) {
+        return getNamedRangeDependencyKeys(namedRange, sheets);
+      }
+      const storageKey = getNamedRangeStorageKey(
+        namedRange.name,
+        getNamedRangeScope(namedRange),
+      );
+      if (resolvingNames.has(storageKey)) return [];
+      const baseCell = namedRange.baseCell ?? namedRange.start;
+      const callerCell = currentCell ?? baseCell;
+      const translated = translateFormulaReferences(
+        namedRange.refersTo,
+        callerCell.row - baseCell.row,
+        callerCell.col - baseCell.col,
+      );
+      const expression = getFormulaExpression(translated);
+      if (expression === null) return [];
+      let definedNameAst: ASTNode;
+      try {
+        definedNameAst = parse(tokenize(expression), { functionRegistry });
+      } catch {
+        return [];
+      }
+      const scope = getNamedRangeScope(namedRange);
+      const evaluationSheetId = scope.kind === "worksheet"
+        ? scope.sheetId
+        : currentSheetId;
+      const evaluationSheetName = sheets[evaluationSheetId]?.name ?? evaluationSheetId;
+      return buildQualifiedDependencies(
+        definedNameAst,
+        evaluationSheetName,
+        sheetNameToId,
         sheets,
+        namedRanges,
+        tables,
+        callerCell,
+        functionRegistry,
+        new Set([...resolvingNames, storageKey]),
       );
     },
     resolveStructuredReference(reference) {
@@ -329,6 +373,10 @@ function astContainsVolatileFunction(
     case "arrayConstant":
       return node.rows.some((row) => (
         row.some((element) => astContainsVolatileFunction(element, functionRegistry))
+      ));
+    case "union":
+      return node.areas.some((area) => (
+        astContainsVolatileFunction(area, functionRegistry)
       ));
     case "number":
     case "string":
@@ -392,6 +440,7 @@ function updateGraphEntry(
     namedRanges,
     tables,
     parseCellCoord(qualifiedKey.split("!")[1] ?? ""),
+    functionRegistry,
   );
   plan.graph.set(qualifiedKey, nextDeps);
   for (const dep of nextDeps) {
@@ -913,6 +962,7 @@ function recalculateOnce(
     options.virtualCellProvider?.getCellData(sheetId, row, col)
     ?? sheets[sheetId]?.cells[cellKey(row, col)]
   );
+  const resolvingDefinedNames = new Set<string>();
 
   // Create evaluation context
   const ctx: EvalContext = {
@@ -926,14 +976,90 @@ function recalculateOnce(
     now: evaluationNow,
     functionRegistry: options.functionRegistry,
     resolvePivotData: options.resolvePivotData,
-    resolveDefinedName(name: string) {
+    resolveDefinedName(name: string, qualifier?: string) {
       const currentSheetId = sheetNameToId[ctx.currentSheet] ?? ctx.currentSheet;
+      const namedRange = qualifier
+        ? resolveQualifiedNamedRange(namedRanges, name, qualifier, sheets)
+        : resolveNamedRange(namedRanges, name, currentSheetId);
+      if (namedRange?.refersTo) {
+        const storageKey = getNamedRangeStorageKey(
+          namedRange.name,
+          getNamedRangeScope(namedRange),
+        );
+        if (resolvingDefinedNames.has(storageKey)) {
+          return new SpreadsheetError(ErrorType.CYCLE);
+        }
+        const baseCell = namedRange.baseCell ?? namedRange.start;
+        const callerCell = ctx.currentCell ?? baseCell;
+        const translated = translateFormulaReferences(
+          namedRange.refersTo,
+          callerCell.row - baseCell.row,
+          callerCell.col - baseCell.col,
+        );
+        const expression = getFormulaExpression(translated);
+        if (expression === null) return new SpreadsheetError(ErrorType.NAME);
+        let definedNameAst: ASTNode;
+        try {
+          definedNameAst = parse(tokenize(expression), {
+            functionRegistry: options.functionRegistry,
+          });
+        } catch {
+          return new SpreadsheetError(ErrorType.NAME);
+        }
+        const previousSheet = ctx.currentSheet;
+        const previousCell = ctx.currentCell;
+        const scope = getNamedRangeScope(namedRange);
+        const evaluationSheetId = scope.kind === "worksheet"
+          ? scope.sheetId
+          : currentSheetId;
+        ctx.currentSheet = sheetIdToName[evaluationSheetId] ?? evaluationSheetId;
+        ctx.currentCell = callerCell;
+        resolvingDefinedNames.add(storageKey);
+        try {
+          return evaluate(definedNameAst, ctx);
+        } finally {
+          resolvingDefinedNames.delete(storageKey);
+          ctx.currentSheet = previousSheet;
+          ctx.currentCell = previousCell;
+        }
+      }
       return resolveNamedRangeFormulaResult(
-        resolveNamedRange(namedRanges, name, currentSheetId),
+        namedRange,
         sheets,
         (sheetName, startRow, startCol, endRow, endCol) =>
           ctx.getRangeValues(sheetName, startRow, startCol, endRow, endCol),
       );
+    },
+    resolveDefinedNameExpression(name: string, qualifier?: string) {
+      const currentSheetId = sheetNameToId[ctx.currentSheet] ?? ctx.currentSheet;
+      const namedRange = qualifier
+        ? resolveQualifiedNamedRange(namedRanges, name, qualifier, sheets)
+        : resolveNamedRange(namedRanges, name, currentSheetId);
+      if (!namedRange?.refersTo) return undefined;
+      const baseCell = namedRange.baseCell ?? namedRange.start;
+      const callerCell = ctx.currentCell ?? baseCell;
+      const translated = translateFormulaReferences(
+        namedRange.refersTo,
+        callerCell.row - baseCell.row,
+        callerCell.col - baseCell.col,
+      );
+      const expression = getFormulaExpression(translated);
+      if (expression === null) return undefined;
+      try {
+        const scope = getNamedRangeScope(namedRange);
+        const evaluationSheetId = scope.kind === "worksheet"
+          ? scope.sheetId
+          : currentSheetId;
+        return {
+          node: parse(tokenize(expression), {
+            functionRegistry: options.functionRegistry,
+          }),
+          currentSheet: sheetIdToName[evaluationSheetId] ?? evaluationSheetId,
+          currentCell: { ...callerCell },
+        };
+      } catch {
+        return undefined;
+      }
     },
     resolveStructuredReference(reference) {
       const currentSheetId = sheetNameToId[ctx.currentSheet] ?? ctx.currentSheet;

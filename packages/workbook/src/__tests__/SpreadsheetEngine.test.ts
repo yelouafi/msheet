@@ -1276,8 +1276,10 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.removeSheet(sourceSheetId)).toBe(true);
     expect(engine.getSheetObject(tableChart!.id)?.chart?.source).toBeUndefined();
     expect(engine.getSheetObject(namedChart!.id)?.chart?.source).toBeUndefined();
-    // Names whose target sheet was deleted are removed with their chart binding.
-    expect(engine.getNamedRange("ChartData")).toBeUndefined();
+    // The chart detaches, while Name Manager can still expose and repair the broken name.
+    expect(engine.getNamedRange("ChartData")).toMatchObject({
+      referenceError: ErrorType.REF,
+    });
   });
 
   it("finds cells by formula text or displayed value with Excel options", () => {

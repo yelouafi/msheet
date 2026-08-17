@@ -78,6 +78,7 @@ export function resolveNamedRangeFormulaResult(
   ) => CellValue[][],
 ): FormulaResult | undefined {
   if (!namedRange) return undefined;
+  if (namedRange.referenceError) return new SpreadsheetError(ErrorType.REF);
 
   const sheet = sheets[namedRange.sheetId];
   if (!sheet) return new SpreadsheetError(ErrorType.REF);

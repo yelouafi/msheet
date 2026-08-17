@@ -32,7 +32,10 @@ interface ResolvedFormulaRef {
 }
 
 export interface FormulaRefExtractionOptions extends FormulaDialectOptions {
-  resolveDefinedName?: (name: string) => ResolvedFormulaRef | null | undefined;
+  resolveDefinedName?: (
+    name: string,
+    qualifier?: string,
+  ) => ResolvedFormulaRef | null | undefined;
   resolveStructuredReference?: (
     reference: StructuredReferenceNode,
   ) => ResolvedFormulaRef | null | undefined;
@@ -70,15 +73,16 @@ function cellsForRange(start: CellCoord, end: CellCoord): CellCoord[] {
 
 function pushDefinedNameRef(
   name: string,
+  qualifier: string | undefined,
   start: number,
   end: number,
   out: RawFormulaRef[],
   options: FormulaRefExtractionOptions,
   scopedNames: ReadonlySet<string>,
 ): void {
-  if (scopedNames.has(name.trim().toUpperCase())) return;
+  if (!qualifier && scopedNames.has(name.trim().toUpperCase())) return;
 
-  const resolved = options.resolveDefinedName?.(name);
+  const resolved = options.resolveDefinedName?.(name, qualifier);
   if (!resolved || resolved.cells.length === 0) return;
 
   out.push({
@@ -173,7 +177,15 @@ function collectRefsFromAST(
       }
       break;
     case "name":
-      pushDefinedNameRef(node.name, node.span.start, node.span.end, out, options, scopedNames);
+      pushDefinedNameRef(
+        node.name,
+        node.qualifier,
+        node.span.start,
+        node.span.end,
+        out,
+        options,
+        scopedNames,
+      );
       break;
     case "structuredReference":
       pushStructuredReferenceRef(node, out, options);
@@ -183,6 +195,11 @@ function collectRefsFromAST(
         for (const element of row) {
           collectRefsFromAST(element, out, options, scopedNames);
         }
+      }
+      break;
+    case "union":
+      for (const area of node.areas) {
+        collectRefsFromAST(area, out, options, scopedNames);
       }
       break;
     case "number":
@@ -307,6 +324,7 @@ function collectRefsFromTokens(
     ) {
       pushDefinedNameRef(
         tok.value,
+        undefined,
         tok.position,
         tok.position + tok.value.length,
         out,
