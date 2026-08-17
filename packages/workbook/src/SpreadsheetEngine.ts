@@ -1217,6 +1217,16 @@ function nextDefaultSheetName(
   return `Sheet${index}`;
 }
 
+function hasWorksheetQualifierName(
+  sheets: Readonly<Record<string, Worksheet>>,
+  qualifier: string,
+): boolean {
+  const qualifierKey = normalizeNamedRangeKey(qualifier);
+  return Object.values(sheets).some(
+    (sheet) => normalizeNamedRangeKey(sheet.name) === qualifierKey,
+  );
+}
+
 function intersectBounds(a: RectBounds, b: RectBounds): RectBounds | null {
   const top = Math.max(a.topLeft.row, b.topLeft.row);
   const left = Math.max(a.topLeft.col, b.topLeft.col);
@@ -1410,6 +1420,12 @@ export class SpreadsheetEngine {
     this.defaultGridRows = normalizeGridDimension(options.rows, DEFAULT_ROWS);
     this.defaultGridCols = normalizeGridDimension(options.cols, DEFAULT_COLS);
     const initial = this.initState();
+    if (
+      this.workbookName
+      && hasWorksheetQualifierName(initial.sheets, this.workbookName)
+    ) {
+      this.workbookName = undefined;
+    }
     const rows = normalizeGridDimension(
       initial.config?.rows ?? options.rows,
       DEFAULT_ROWS,
@@ -11112,6 +11128,12 @@ export class SpreadsheetEngine {
         }
       }
       const restoredSheets = persisted.sheets as Record<string, Worksheet>;
+      if (
+        this.workbookName
+        && hasWorksheetQualifierName(restoredSheets, this.workbookName)
+      ) {
+        this.workbookName = undefined;
+      }
       const restoredNamedRanges: Record<string, NamedRange> = {};
       for (const namedRange of Object.values(persisted.namedRanges ?? {})) {
         const scope = getNamedRangeScope(namedRange);
@@ -11180,9 +11202,10 @@ export class SpreadsheetEngine {
 
     this.customColors = [];
     const id = this.nextSheetId();
+    const name = nextDefaultSheetName({}, 1, this.workbookName);
     this.formulaRecalcPlan = createEmptyFormulaRecalcPlan();
     return {
-      sheets: { [id]: this.createSheet(id, "Sheet1") },
+      sheets: { [id]: this.createSheet(id, name) },
       sheetOrder: [id],
       namedRanges: {},
       tables: {},
@@ -11265,12 +11288,8 @@ export class SpreadsheetEngine {
   setWorkbookName(name: string | null | undefined): boolean {
     const nextName = name?.trim() || undefined;
     if (nextName === this.workbookName) return false;
-    if (nextName) {
-      const nextKey = normalizeNamedRangeKey(nextName);
-      const qualifierResolvesToWorksheet = Object.values(this.state.sheets).some(
-        (sheet) => normalizeNamedRangeKey(sheet.name) === nextKey,
-      );
-      if (qualifierResolvesToWorksheet) return false;
+    if (nextName && hasWorksheetQualifierName(this.state.sheets, nextName)) {
+      return false;
     }
     const previousName = this.workbookName;
     this.workbookName = nextName;

@@ -5747,6 +5747,39 @@ describe("SpreadsheetEngine named ranges", () => {
     expect(cellValue(engine, sheet1Id, 0, 1)).toBe(5);
   });
 
+  it("reserves a configured workbook qualifier during initial sheet creation", () => {
+    const configuredEngine = createEngine({ workbookName: "sheet1" });
+    const initialSheetId = firstSheetId(configuredEngine);
+
+    expect(configuredEngine.getWorkbookName()).toBe("sheet1");
+    expect(configuredEngine.getSheet(initialSheetId)?.name).toBe("Sheet2");
+
+    configuredEngine.setCellInput(initialSheetId, 0, 0, "5");
+    expect(configuredEngine.defineNamedRange("Rate", {
+      sheetId: initialSheetId,
+      start: { row: 0, col: 0 },
+      scope: { kind: "workbook" },
+    })).toBe(true);
+    configuredEngine.setCellInput(initialSheetId, 0, 1, "=sheet1!Rate");
+    expect(cellValue(configuredEngine, initialSheetId, 0, 1)).toBe(5);
+  });
+
+  it("rejects a configured workbook qualifier that collides with a persisted sheet", () => {
+    const persistedState = engine.createPersistedState();
+    const restoredEngine = new SpreadsheetEngine({
+      persistence: {
+        load: () => persistedState,
+        save: () => {},
+      },
+      workbookName: "sheet1",
+      rows: 20,
+      cols: 10,
+    });
+
+    expect(restoredEngine.getWorkbookName()).toBeUndefined();
+    expect(restoredEngine.getSheet(firstSheetId(restoredEngine))?.name).toBe("Sheet1");
+  });
+
   it("rejects a sheet rename that would collide with the workbook qualifier", () => {
     engine.setWorkbookName("Book1");
     engine.setCellInput(sheet1Id, 0, 0, "5");
