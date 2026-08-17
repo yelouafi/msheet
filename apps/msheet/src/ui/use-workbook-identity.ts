@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import {
   getWorkbookIdentity,
   setWorkbookDisplayName,
@@ -18,12 +18,18 @@ export function useWorkbookIdentity() {
 }
 
 export function useSetWorkbookDisplayName() {
-  return setWorkbookDisplayName;
+  const runtimeId = useSpreadsheetStore((state) => state.runtimeId);
+  return useCallback((name: string | null) => {
+    setWorkbookDisplayName(syncSpreadsheetRuntimeWorkbookName(name));
+  }, [runtimeId]);
 }
 
 export function useSyncRuntimeWorkbookName(name: string | null): void {
   const runtimeId = useSpreadsheetStore((state) => state.runtimeId);
   useEffect(() => {
-    syncSpreadsheetRuntimeWorkbookName(name);
+    const runtimeName = syncSpreadsheetRuntimeWorkbookName(name);
+    if (runtimeName !== (name?.trim() || null)) {
+      setWorkbookDisplayName(runtimeName);
+    }
   }, [name, runtimeId]);
 }

@@ -5724,6 +5724,29 @@ describe("SpreadsheetEngine named ranges", () => {
     });
   });
 
+  it("rejects a workbook rename that would collide with a worksheet qualifier", () => {
+    engine.setWorkbookName("Book1");
+    engine.setCellInput(sheet1Id, 0, 0, "5");
+    engine.setCellInput(sheet1Id, 1, 0, "7");
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "workbook" },
+    })).toBe(true);
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 1, col: 0 },
+      scope: { kind: "worksheet", sheetId: sheet1Id },
+    })).toBe(true);
+    engine.setCellInput(sheet1Id, 0, 1, "=Book1!Rate");
+
+    expect(engine.setWorkbookName(" sheet1 ")).toBe(false);
+
+    expect(engine.getWorkbookName()).toBe("Book1");
+    expect(engine.getCellData(sheet1Id, 0, 1)?.input).toBe("=Book1!Rate");
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(5);
+  });
+
   it("does not rewrite a qualifier that resolves to a worksheet", () => {
     engine.setWorkbookName("Book1");
     expect(engine.renameSheet(sheet1Id, "Book1")).toBe(true);

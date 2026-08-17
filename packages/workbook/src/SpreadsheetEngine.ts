@@ -11250,9 +11250,16 @@ export class SpreadsheetEngine {
     return this.workbookName;
   }
 
-  setWorkbookName(name: string | null | undefined): void {
+  setWorkbookName(name: string | null | undefined): boolean {
     const nextName = name?.trim() || undefined;
-    if (nextName === this.workbookName) return;
+    if (nextName === this.workbookName) return false;
+    if (nextName) {
+      const nextKey = normalizeNamedRangeKey(nextName);
+      const qualifierResolvesToWorksheet = Object.values(this.state.sheets).some(
+        (sheet) => normalizeNamedRangeKey(sheet.name) === nextKey,
+      );
+      if (qualifierResolvesToWorksheet) return false;
+    }
     const previousName = this.workbookName;
     this.workbookName = nextName;
 
@@ -11345,13 +11352,14 @@ export class SpreadsheetEngine {
             }
           }
         }, { formulaPlan: "rebuild", invalidateAllPivotSources: true });
-        return;
+        return true;
       }
     }
 
     this.rebuildFormulaPlan(this.state);
     this.doRecalc();
     this.notify();
+    return true;
   }
 
   getFunctionLanguage(): FormulaLanguageSetting {

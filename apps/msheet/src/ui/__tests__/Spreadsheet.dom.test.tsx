@@ -3604,6 +3604,48 @@ describe("Spreadsheet DOM interactions", () => {
     });
   });
 
+  it("rejects a header rename that matches a worksheet name", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByTestId("workbook-name"));
+    let nameInput = within(container).getByTestId("workbook-name-input") as HTMLInputElement;
+    await user.clear(nameInput);
+    await user.type(nameInput, "Book1{Enter}");
+    await waitFor(() => {
+      expect(getSpreadsheetRuntime().engine.getWorkbookName()).toBe("Book1");
+    });
+
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    act(() => {
+      engine.setCellInput(sheetId, 0, 0, "5");
+      engine.setCellInput(sheetId, 1, 0, "7");
+      expect(engine.defineNamedRange("Rate", {
+        sheetId,
+        start: { row: 0, col: 0 },
+      })).toBe(true);
+      expect(engine.defineNamedRange("Rate", {
+        sheetId,
+        start: { row: 1, col: 0 },
+        scope: { kind: "worksheet", sheetId },
+      })).toBe(true);
+      engine.setCellInput(sheetId, 0, 1, "=Book1!Rate");
+    });
+
+    await user.click(within(container).getByTestId("workbook-name"));
+    nameInput = within(container).getByTestId("workbook-name-input") as HTMLInputElement;
+    await user.clear(nameInput);
+    await user.type(nameInput, "Sheet1{Enter}");
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("workbook-name").textContent).toBe("Book1");
+      expect(engine.getWorkbookName()).toBe("Book1");
+      expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("=Book1!Rate");
+      expect(unwrapCellValue(engine.getCellData(sheetId, 0, 1)?.value ?? null)).toBe(5);
+    });
+  });
+
   it("uses shared inspector collapse and expand behavior", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
