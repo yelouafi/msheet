@@ -6,12 +6,14 @@ import {
 import { useUiStrings } from "./ui-i18n";
 import {
   useSetWorkbookDisplayName,
+  useSyncRuntimeWorkbookName,
   useWorkbookIdentity,
 } from "./use-workbook-identity";
 
 export function WorkbookHeader() {
   const { t } = useUiStrings();
   const identity = useWorkbookIdentity();
+  useSyncRuntimeWorkbookName(identity.name);
   const setWorkbookDisplayName = useSetWorkbookDisplayName();
   const name = identity.name ?? t("workbook.untitled");
   const [draft, setDraft] = useState(name);

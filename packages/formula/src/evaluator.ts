@@ -12,9 +12,12 @@ import {
 } from "./coercion";
 import {
   createArrayValue,
+  createMultiAreaReferenceValue,
   createReferenceValue,
   isArrayLikeValue,
   isReferenceValue,
+  isMultiAreaReferenceValue,
+  type FormulaReferenceValue,
   type FormulaResult,
 } from "./reference-value";
 
@@ -191,13 +194,7 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
         const values: CellValue[][] = node.rows.map((row) =>
           row.map((element) => {
             const result = evaluate(element, ctx);
-            if (
-              result !== null &&
-              typeof result === "object" &&
-              "kind" in result &&
-              ((result as { kind: unknown }).kind === "array" ||
-                (result as { kind: unknown }).kind === "reference")
-            ) {
+            if (isArrayLikeValue(result)) {
               return new SpreadsheetError(ErrorType.VALUE);
             }
             return result as CellValue;
@@ -209,19 +206,17 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
       }
 
       case "union": {
-        const values: CellValue[][] = [];
+        const areas: FormulaReferenceValue[] = [];
         for (const area of node.areas) {
-          const result = evaluate(area, ctx);
+          const result = area.type === "cellRef"
+            ? createReferenceFromCellRef(area.ref, ctx)
+            : evaluate(area, ctx);
           if (isError(result)) return result;
-          if (isArrayLikeValue(result)) {
-            for (const row of result.values) {
-              for (const value of row) values.push([value]);
-            }
-          } else {
-            values.push([result]);
-          }
+          if (isReferenceValue(result)) areas.push(result);
+          else if (isMultiAreaReferenceValue(result)) areas.push(...result.areas);
+          else return new SpreadsheetError(ErrorType.VALUE);
         }
-        return createArrayValue({ height: values.length, width: 1, values });
+        return createMultiAreaReferenceValue(areas);
       }
     }
   } catch {

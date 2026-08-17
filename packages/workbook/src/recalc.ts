@@ -70,6 +70,8 @@ export interface RecalculationOptions {
   functionRegistry?: FormulaFunctionRegistry;
   virtualCellProvider?: FormulaVirtualCellProvider;
   resolvePivotData?: (request: FormulaPivotDataRequest) => CellValue;
+  /** Current workbook identity used to validate workbook-qualified names. */
+  workbookName?: string;
 }
 
 export interface FormulaVirtualCellProvider {
@@ -266,6 +268,7 @@ function buildQualifiedDependencies(
   currentCell: CellCoord | undefined,
   functionRegistry?: FormulaFunctionRegistry,
   resolvingNames: ReadonlySet<string> = new Set(),
+  workbookName?: string,
 ): Set<string> {
   const deps = new Set<string>();
   const currentSheetId = sheetNameToId[currentSheetName] ?? currentSheetName;
@@ -273,7 +276,13 @@ function buildQualifiedDependencies(
   for (const dep of extractDependencies(ast, currentSheetName, {
     resolveDefinedName(name, qualifier) {
       const namedRange = qualifier
-        ? resolveQualifiedNamedRange(namedRanges, name, qualifier, sheets)
+        ? resolveQualifiedNamedRange(
+            namedRanges,
+            name,
+            qualifier,
+            sheets,
+            workbookName,
+          )
         : resolveNamedRange(namedRanges, name, currentSheetId);
       if (!namedRange?.refersTo) {
         return getNamedRangeDependencyKeys(namedRange, sheets);
@@ -313,6 +322,7 @@ function buildQualifiedDependencies(
         callerCell,
         functionRegistry,
         new Set([...resolvingNames, storageKey]),
+        workbookName,
       );
     },
     resolveStructuredReference(reference) {
@@ -424,6 +434,7 @@ function updateGraphEntry(
   namedRanges: Record<string, NamedRange>,
   tables: Record<string, SpreadsheetTable>,
   functionRegistry?: FormulaFunctionRegistry,
+  workbookName?: string,
 ): void {
   const previousDeps = plan.graph.get(qualifiedKey);
   if (previousDeps) {
@@ -441,6 +452,8 @@ function updateGraphEntry(
     tables,
     parseCellCoord(qualifiedKey.split("!")[1] ?? ""),
     functionRegistry,
+    new Set(),
+    workbookName,
   );
   plan.graph.set(qualifiedKey, nextDeps);
   for (const dep of nextDeps) {
@@ -475,6 +488,7 @@ export function rebuildFormulaRecalcPlan(
   namedRanges: Record<string, NamedRange> = {},
   functionRegistry?: FormulaFunctionRegistry,
   tables: Record<string, SpreadsheetTable> = {},
+  workbookName?: string,
 ): FormulaRecalcPlan {
   const plan = createEmptyFormulaRecalcPlan();
   const { sheetIdToName, sheetNameToId } = buildSheetNameMaps(sheets, sheetOrder);
@@ -506,6 +520,7 @@ export function rebuildFormulaRecalcPlan(
         namedRanges,
         tables,
         functionRegistry,
+        workbookName,
       );
     }
   }
@@ -522,6 +537,7 @@ export function syncFormulaRecalcPlanCell(
   sheetId: string,
   coord: string,
   functionRegistry?: FormulaFunctionRegistry,
+  workbookName?: string,
 ): void {
   plan.pendingDirtyKeys.add(`${sheetId}!${coord}`);
   deleteFormulaPlanValue(plan.formulas, sheetId, coord);
@@ -553,6 +569,7 @@ export function syncFormulaRecalcPlanCell(
     namedRanges,
     tables,
     functionRegistry,
+    workbookName,
   );
 }
 
@@ -979,7 +996,13 @@ function recalculateOnce(
     resolveDefinedName(name: string, qualifier?: string) {
       const currentSheetId = sheetNameToId[ctx.currentSheet] ?? ctx.currentSheet;
       const namedRange = qualifier
-        ? resolveQualifiedNamedRange(namedRanges, name, qualifier, sheets)
+        ? resolveQualifiedNamedRange(
+            namedRanges,
+            name,
+            qualifier,
+            sheets,
+            options.workbookName,
+          )
         : resolveNamedRange(namedRanges, name, currentSheetId);
       if (namedRange?.refersTo) {
         const storageKey = getNamedRangeStorageKey(
@@ -1033,7 +1056,13 @@ function recalculateOnce(
     resolveDefinedNameExpression(name: string, qualifier?: string) {
       const currentSheetId = sheetNameToId[ctx.currentSheet] ?? ctx.currentSheet;
       const namedRange = qualifier
-        ? resolveQualifiedNamedRange(namedRanges, name, qualifier, sheets)
+        ? resolveQualifiedNamedRange(
+            namedRanges,
+            name,
+            qualifier,
+            sheets,
+            options.workbookName,
+          )
         : resolveNamedRange(namedRanges, name, currentSheetId);
       if (!namedRange?.refersTo) return undefined;
       const baseCell = namedRange.baseCell ?? namedRange.start;
@@ -1168,6 +1197,7 @@ export function recalculate(
       namedRanges,
       options.functionRegistry,
       tables,
+      options.workbookName,
     );
 
   if (options.dirtyRoots !== undefined) {
@@ -1195,6 +1225,7 @@ export function recalculate(
       namedRanges,
       options.functionRegistry,
       tables,
+      options.workbookName,
     );
   }
 
@@ -1216,6 +1247,7 @@ export function recalculate(
       namedRanges,
       options.functionRegistry,
       tables,
+      options.workbookName,
     );
   }
 

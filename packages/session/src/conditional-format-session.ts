@@ -359,8 +359,13 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
 
   getFormulaHighlightRefs(input: string): FormulaRef[] {
     const settings = this.context.engine.getSettings();
+    const document = this.context.engine.getState();
     return buildConditionalFormulaHighlightRefs(input, {
-      document: this.context.engine.getState(),
+      document: {
+        sheets: document.sheets,
+        namedRanges: document.namedRanges,
+        workbookName: this.context.engine.getWorkbookName(),
+      },
       locale: this.context.engine.getLocale(),
       decimalSeparator: settings.decimalSeparator,
       worksheetId: this.context.getState().activeSheetId,

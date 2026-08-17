@@ -72,25 +72,34 @@ export function isFormulaDefinedName(
 
 /**
  * Resolves an explicitly qualified name. A worksheet qualifier selects only
- * that worksheet's local name; any other qualifier denotes the current
- * workbook and selects only the workbook-scoped name.
+ * that worksheet's local name. The workbook-scoped name is selected only when
+ * the qualifier matches the configured current workbook identity; unknown or
+ * external-workbook qualifiers remain unresolved.
  */
 export function resolveQualifiedNamedRange(
   namedRanges: Record<string, NamedRange>,
   name: string,
   qualifier: string,
   sheets: Record<string, Worksheet>,
+  workbookName?: string | null,
 ): NamedRange | undefined {
   const normalizedQualifier = normalizeNamedRangeKey(qualifier);
   const worksheet = Object.values(sheets).find(
     (sheet) => normalizeNamedRangeKey(sheet.name) === normalizedQualifier,
   );
-  return worksheet
-    ? namedRanges[getNamedRangeStorageKey(name, {
-        kind: "worksheet",
-        sheetId: worksheet.id,
-      })]
-    : namedRanges[getNamedRangeStorageKey(name)];
+  if (worksheet) {
+    return namedRanges[getNamedRangeStorageKey(name, {
+      kind: "worksheet",
+      sheetId: worksheet.id,
+    })];
+  }
+  if (
+    !workbookName
+    || normalizeNamedRangeKey(workbookName) !== normalizedQualifier
+  ) {
+    return undefined;
+  }
+  return namedRanges[getNamedRangeStorageKey(name)];
 }
 
 export function getVisibleNamedRanges(

@@ -508,6 +508,7 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
       sheets: document.sheets,
       sheetOrder: document.sheetOrder,
       namedRanges: document.namedRanges,
+      workbookName: this.context.engine.getWorkbookName(),
       locale: this.context.engine.getLocale(),
       dateOrderPreference: settings.dateOrderPreference,
       decimalSeparator: settings.decimalSeparator,

@@ -18,7 +18,21 @@ export interface FormulaArrayValue {
   values: CellValue[][];
 }
 
-export type FormulaResult = CellValue | FormulaReferenceValue | FormulaArrayValue;
+/** A nonadjacent reference that preserves each area's sheet, bounds, and shape. */
+export interface FormulaMultiAreaReferenceValue {
+  kind: "multiAreaReference";
+  areas: FormulaReferenceValue[];
+  /** Compatibility projection for value-oriented functions. */
+  height: number;
+  width: number;
+  values: CellValue[][];
+}
+
+export type FormulaResult =
+  | CellValue
+  | FormulaReferenceValue
+  | FormulaArrayValue
+  | FormulaMultiAreaReferenceValue;
 
 export function createReferenceValue(
   value: Omit<FormulaReferenceValue, "kind">,
@@ -35,6 +49,25 @@ export function createArrayValue(
   return {
     kind: "array",
     ...value,
+  };
+}
+
+export function createMultiAreaReferenceValue(
+  areas: readonly FormulaReferenceValue[],
+): FormulaMultiAreaReferenceValue {
+  const clonedAreas = areas.map((area) => ({
+    ...area,
+    values: area.values.map((row) => [...row]),
+  }));
+  const values = clonedAreas.flatMap((area) => (
+    area.values.flatMap((row) => row.map((value) => [value]))
+  ));
+  return {
+    kind: "multiAreaReference",
+    areas: clonedAreas,
+    height: values.length,
+    width: 1,
+    values,
   };
 }
 
@@ -65,10 +98,23 @@ export function isArrayValue(value: unknown): value is FormulaArrayValue {
   );
 }
 
+export function isMultiAreaReferenceValue(
+  value: unknown,
+): value is FormulaMultiAreaReferenceValue {
+  return (
+    typeof value === "object"
+    && value !== null
+    && "kind" in value
+    && (value as { kind?: unknown }).kind === "multiAreaReference"
+    && Array.isArray((value as { areas?: unknown }).areas)
+    && Array.isArray((value as { values?: unknown }).values)
+  );
+}
+
 export function isArrayLikeValue(
   value: unknown,
-): value is FormulaReferenceValue | FormulaArrayValue {
-  return isReferenceValue(value) || isArrayValue(value);
+): value is FormulaReferenceValue | FormulaArrayValue | FormulaMultiAreaReferenceValue {
+  return isReferenceValue(value) || isArrayValue(value) || isMultiAreaReferenceValue(value);
 }
 
 export function getReferenceTopLeftValue(value: FormulaReferenceValue): CellValue {
@@ -98,16 +144,17 @@ export function getArrayScalarValue(
 }
 
 export function getArrayLikeTopLeftValue(
-  value: FormulaReferenceValue | FormulaArrayValue,
+  value: FormulaReferenceValue | FormulaArrayValue | FormulaMultiAreaReferenceValue,
 ): CellValue {
-  return isReferenceValue(value)
-    ? getReferenceTopLeftValue(value)
-    : getArrayTopLeftValue(value);
+  return value.values[0]?.[0] ?? null;
 }
 
 export function getArrayLikeScalarValue(
-  value: FormulaReferenceValue | FormulaArrayValue,
+  value: FormulaReferenceValue | FormulaArrayValue | FormulaMultiAreaReferenceValue,
 ): CellValue | SpreadsheetError {
+  if (isMultiAreaReferenceValue(value)) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
   return isReferenceValue(value)
     ? getReferenceScalarValue(value)
     : getArrayScalarValue(value);
@@ -119,7 +166,7 @@ export function materializeFormulaResult(value: FormulaResult): CellValue {
 }
 
 export function toArrayLikeResult(
-  value: FormulaReferenceValue | FormulaArrayValue,
+  value: FormulaReferenceValue | FormulaArrayValue | FormulaMultiAreaReferenceValue,
 ): {
   height: number;
   width: number;

@@ -1,7 +1,11 @@
 import type { FormulaDialectOptions } from "@msheet/formula/dialect";
+import type { ASTNode } from "@msheet/formula/ast";
+import type { FormulaFunctionRegistry } from "@msheet/formula/function-registry";
 import { getFormulaInputParts } from "./input";
+import { parse } from "@msheet/formula/parser";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { TokenType } from "@msheet/formula/tokens";
+import { ErrorType } from "@msheet/core/errors";
 
 const UNQUOTED_SHEET_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -80,14 +84,10 @@ export function renameSheetRefsInFormula(
   return `${input.slice(0, formula.prefixIndex + 1)}${result}`;
 }
 
-/**
- * Rewrites workbook named-range references while leaving strings, function
- * names, and sheet-qualified references untouched.
- */
-export function renameNamedRangeRefsInFormula(
+/** Permanently replaces references qualified by a deleted worksheet with #REF!. */
+export function invalidateSheetRefsInFormula(
   input: string,
-  oldName: string,
-  newName: string,
+  sheetName: string,
   dialectOptions: FormulaDialectOptions = {},
 ): string {
   const formula = getFormulaInputParts(input);
@@ -105,33 +105,302 @@ export function renameNamedRangeRefsInFormula(
     return input;
   }
 
-  const oldKey = oldName.trim().toUpperCase();
+  const sheetKey = sheetName.trim().toUpperCase();
   let changed = false;
   let cursor = 0;
   let result = "";
 
-  for (let i = 0; i < tokens.length - 1; i += 1) {
-    const token = tokens[i];
-    const next = tokens[i + 1];
+  for (let index = 0; index < tokens.length - 2; index += 1) {
+    const qualifier = tokens[index]!;
+    const bang = tokens[index + 1]!;
+    const target = tokens[index + 2]!;
     if (
-      token.type !== TokenType.Identifier
-      || token.value.toUpperCase() !== oldKey
-      || next.type === TokenType.LParen
-      || next.type === TokenType.Exclamation
-      || next.type === TokenType.StructuredReference
-      || body[token.position] === "'"
+      qualifier.type !== TokenType.Identifier
+      || qualifier.value.trim().toUpperCase() !== sheetKey
+      || bang.type !== TokenType.Exclamation
+      || (target.type !== TokenType.CellRef && target.type !== TokenType.Identifier)
     ) {
       continue;
     }
 
-    result += body.slice(cursor, token.position);
-    result += newName;
-    cursor = token.position + token.value.length;
+    let last = target;
+    if (
+      target.type === TokenType.CellRef
+      && tokens[index + 3]?.type === TokenType.Colon
+      && tokens[index + 4]?.type === TokenType.CellRef
+    ) {
+      last = tokens[index + 4]!;
+      index += 2;
+    }
+
+    result += body.slice(cursor, qualifier.position);
+    result += ErrorType.REF;
+    cursor = last.position + last.value.length;
     changed = true;
+    index += 2;
   }
 
   if (!changed) return input;
+  result += body.slice(cursor);
+  return `${input.slice(0, formula.prefixIndex + 1)}${result}`;
+}
 
+export interface NamedRangeFormulaReference {
+  name: string;
+  qualifier?: string;
+}
+
+export interface RenameNamedRangeRefsOptions extends FormulaDialectOptions {
+  functionRegistry?: FormulaFunctionRegistry;
+  shouldRename?: (reference: NamedRangeFormulaReference) => boolean;
+}
+
+interface FormulaReplacement {
+  start: number;
+  end: number;
+}
+
+function isLambdaCall(node: ASTNode): boolean {
+  if (node.type === "functionCall") {
+    return node.functionId === "lambda"
+      || node.sourceName.trim().toUpperCase() === "LAMBDA";
+  }
+  return node.type === "call"
+    && node.callee.type === "name"
+    && !node.callee.qualifier
+    && node.callee.name.trim().toUpperCase() === "LAMBDA";
+}
+
+function visitNamedRangeReferences(
+  node: ASTNode,
+  oldKey: string,
+  boundNames: ReadonlySet<string>,
+  replacements: FormulaReplacement[],
+  tokens: ReturnType<typeof tokenize>,
+  shouldRename: (reference: NamedRangeFormulaReference) => boolean,
+  renameCallCallees: boolean,
+): void {
+  if (node.type === "name") {
+    const key = node.name.trim().toUpperCase();
+    if (
+      key !== oldKey
+      || (!node.qualifier && boundNames.has(key))
+      || !shouldRename({
+        name: node.name,
+        ...(node.qualifier ? { qualifier: node.qualifier } : {}),
+      })
+    ) {
+      return;
+    }
+    const token = [...tokens].reverse().find((candidate) => (
+      candidate.type === TokenType.Identifier
+      && candidate.position >= node.span.start
+      && candidate.position < node.span.end
+      && candidate.value.trim().toUpperCase() === key
+    ));
+    if (token) {
+      replacements.push({
+        start: token.position,
+        end: token.position + token.value.length,
+      });
+    }
+    return;
+  }
+
+  if (
+    (node.type === "call" || node.type === "functionCall")
+    && isLambdaCall(node)
+  ) {
+    const params = node.args.slice(0, -1).flatMap((arg) => (
+      arg.type === "name" && !arg.qualifier
+        ? [arg.name.trim().toUpperCase()]
+        : []
+    ));
+    const body = node.args[node.args.length - 1];
+    if (!body) return;
+    visitNamedRangeReferences(
+      body,
+      oldKey,
+      new Set([...boundNames, ...params]),
+      replacements,
+      tokens,
+      shouldRename,
+      renameCallCallees,
+    );
+    return;
+  }
+
+  switch (node.type) {
+    case "binaryOp":
+      visitNamedRangeReferences(
+        node.left,
+        oldKey,
+        boundNames,
+        replacements,
+        tokens,
+        shouldRename,
+        renameCallCallees,
+      );
+      visitNamedRangeReferences(
+        node.right,
+        oldKey,
+        boundNames,
+        replacements,
+        tokens,
+        shouldRename,
+        renameCallCallees,
+      );
+      return;
+    case "unaryOp":
+    case "postfixOp":
+      visitNamedRangeReferences(
+        node.operand,
+        oldKey,
+        boundNames,
+        replacements,
+        tokens,
+        shouldRename,
+        renameCallCallees,
+      );
+      return;
+    case "referenceRange":
+      visitNamedRangeReferences(
+        node.end,
+        oldKey,
+        boundNames,
+        replacements,
+        tokens,
+        shouldRename,
+        renameCallCallees,
+      );
+      return;
+    case "functionCall":
+      for (const arg of node.args) {
+        visitNamedRangeReferences(
+          arg,
+          oldKey,
+          boundNames,
+          replacements,
+          tokens,
+          shouldRename,
+          renameCallCallees,
+        );
+      }
+      return;
+    case "call":
+      if (renameCallCallees || node.callee.type !== "name" || node.callee.qualifier) {
+        visitNamedRangeReferences(
+          node.callee,
+          oldKey,
+          boundNames,
+          replacements,
+          tokens,
+          shouldRename,
+          renameCallCallees,
+        );
+      }
+      for (const arg of node.args) {
+        visitNamedRangeReferences(
+          arg,
+          oldKey,
+          boundNames,
+          replacements,
+          tokens,
+          shouldRename,
+          renameCallCallees,
+        );
+      }
+      return;
+    case "arrayConstant":
+      for (const row of node.rows) {
+        for (const element of row) {
+          visitNamedRangeReferences(
+            element,
+            oldKey,
+            boundNames,
+            replacements,
+            tokens,
+            shouldRename,
+            renameCallCallees,
+          );
+        }
+      }
+      return;
+    case "union":
+      for (const area of node.areas) {
+        visitNamedRangeReferences(
+          area,
+          oldKey,
+          boundNames,
+          replacements,
+          tokens,
+          shouldRename,
+          renameCallCallees,
+        );
+      }
+      return;
+    case "number":
+    case "string":
+    case "boolean":
+    case "error":
+    case "omitted":
+    case "cellRef":
+    case "range":
+    case "structuredReference":
+      return;
+  }
+}
+
+/**
+ * Rewrites defined-name references while leaving strings, built-in function
+ * names, and lexically bound LAMBDA parameters untouched. Callers may filter
+ * individual qualified or unqualified references through `shouldRename`.
+ */
+export function renameNamedRangeRefsInFormula(
+  input: string,
+  oldName: string,
+  newName: string,
+  options: RenameNamedRangeRefsOptions = {},
+): string {
+  const formula = getFormulaInputParts(input);
+  if (!formula) return input;
+
+  const body = formula.expression;
+  let tokens;
+  let ast: ASTNode;
+  try {
+    try {
+      tokens = tokenize(body, options);
+    } catch {
+      tokens = tokenize(body);
+    }
+    ast = parse(tokens, { functionRegistry: options.functionRegistry });
+  } catch {
+    return input;
+  }
+
+  const oldKey = oldName.trim().toUpperCase();
+  const replacements: FormulaReplacement[] = [];
+  visitNamedRangeReferences(
+    ast,
+    oldKey,
+    new Set(),
+    replacements,
+    tokens,
+    options.shouldRename ?? (() => true),
+    Boolean(options.functionRegistry),
+  );
+  if (replacements.length === 0) return input;
+
+  replacements.sort((left, right) => left.start - right.start);
+  let cursor = 0;
+  let result = "";
+  for (const replacement of replacements) {
+    if (replacement.start < cursor) continue;
+    result += body.slice(cursor, replacement.start);
+    result += newName;
+    cursor = replacement.end;
+  }
   result += body.slice(cursor);
   return `${input.slice(0, formula.prefixIndex + 1)}${result}`;
 }

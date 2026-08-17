@@ -570,6 +570,17 @@ describe("parser", () => {
     });
   });
 
+  it("parses parenthesized unions as a single function argument", () => {
+    expect(parseFormula("AREAS((A1:B2,D1:D3))")).toMatchObject({
+      type: "call",
+      callee: { type: "name", name: "AREAS" },
+      args: [{
+        type: "union",
+        areas: [{ type: "range" }, { type: "range" }],
+      }],
+    });
+  });
+
   it("parses quoted cross-sheet references", () => {
     const ast = parseFormula("'Input Data'!A1");
     expect(ast.type).toBe("cellRef");

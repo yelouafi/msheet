@@ -30,6 +30,7 @@ export interface ConditionalFormatEvaluationOptions {
   thousandsSeparator?: string;
   now?: Date;
   functionRegistry?: FormulaFunctionRegistry;
+  workbookName?: string;
 }
 
 export interface ConditionalFormatEvaluationCache {

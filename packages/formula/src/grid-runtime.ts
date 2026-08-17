@@ -8,6 +8,7 @@ import { parse } from "./parser";
 import {
   createArrayValue,
   createReferenceValue,
+  isArrayValue,
   isArrayLikeValue,
   isReferenceValue,
   toArrayLikeResult,
@@ -129,7 +130,7 @@ export function resolveArrayLikeResultOperand(
   if (!isError(ref)) return ref;
 
   const value = evaluate(arg, ctx);
-  return isArrayLikeValue(value)
+  return isReferenceValue(value) || isArrayValue(value)
     ? value
     : new SpreadsheetError(ErrorType.VALUE);
 }

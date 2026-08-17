@@ -1719,7 +1719,19 @@ describe("Spreadsheet DOM interactions", () => {
     await user.selectOptions(filter, "tables");
     expect(within(dialog).getAllByTestId("named-range-row")).toHaveLength(1);
     await user.click(within(dialog).getByTestId("named-range-row"));
-    expect(within(dialog).getByText("Table names are managed from the table tools.")).toBeTruthy();
+    expect(within(dialog).getByText(
+      "You can rename this table here; its range is managed from the table tools.",
+    )).toBeTruthy();
+    expect((within(dialog).getByTestId("named-range-value") as HTMLInputElement).value)
+      .toBe("{...}");
+    expect((within(dialog).getByTestId("named-range-name") as HTMLInputElement).disabled)
+      .toBe(false);
+    expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).disabled)
+      .toBe(true);
+    await user.clear(within(dialog).getByTestId("named-range-name"));
+    await user.type(within(dialog).getByTestId("named-range-name"), "RevenueTable");
+    await user.click(within(dialog).getByTestId("named-range-save"));
+    expect(runtime.engine.getTable("RevenueTable")?.name).toBe("RevenueTable");
 
     await user.selectOptions(filter, "defined");
     const rows = within(dialog).getAllByTestId("named-range-row");
@@ -1735,6 +1747,12 @@ describe("Spreadsheet DOM interactions", () => {
     const firstRow = definedRows.find((row) => row.textContent?.includes("FirstName"));
     const secondRow = definedRows.find((row) => row.textContent?.includes("SecondName"));
     await user.click(firstRow!);
+    const firstCheckbox = within(firstRow!.parentElement!).getByRole("checkbox");
+    await user.click(firstCheckbox);
+    expect((within(dialog).getByRole("button", { name: "Delete" }) as HTMLButtonElement).disabled)
+      .toBe(true);
+    expect(runtime.engine.getNamedRange("FirstName")).toBeTruthy();
+    await user.click(firstCheckbox);
     await user.click(within(secondRow!.parentElement!).getByRole("checkbox"));
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     expect(runtime.engine.getNamedRange("FirstName")).toBeUndefined();

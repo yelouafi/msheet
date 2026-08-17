@@ -47,6 +47,7 @@ export interface DataValidationFormulaEvaluationOptions {
   thousandsSeparator?: string;
   functionRegistry?: FormulaFunctionRegistry;
   now?: Date;
+  workbookName?: string;
 }
 
 export function normalizeDataValidationFormulaOperandInput(
@@ -138,12 +139,13 @@ function evaluateDataValidationFormula(
     resolveDefinedName(name, qualifier) {
       const currentSheetId = sheetNameToId[ctx.currentSheet] ?? options.sheetId;
       const namedRange = qualifier
-        ? resolveQualifiedNamedRange(
-            document.namedRanges,
-            name,
-            qualifier,
-            document.sheets,
-          )
+          ? resolveQualifiedNamedRange(
+              document.namedRanges,
+              name,
+              qualifier,
+              document.sheets,
+              options.workbookName,
+            )
         : resolveNamedRange(document.namedRanges, name, currentSheetId);
       if (namedRange?.refersTo) {
         const storageKey = getNamedRangeStorageKey(

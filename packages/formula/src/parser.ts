@@ -50,6 +50,24 @@ export function parse(
     return parseComparison();
   }
 
+  function parseUnionExpression(): ASTNode {
+    const first = parseExpression();
+    if (peek().type !== TokenType.Comma) return first;
+    const areas: ASTNode[] = [first];
+    while (peek().type === TokenType.Comma) {
+      advance();
+      areas.push(parseExpression());
+    }
+    return {
+      type: "union",
+      areas,
+      span: {
+        start: first.span.start,
+        end: areas[areas.length - 1]!.span.end,
+      },
+    };
+  }
+
   function parseComparison(): ASTNode {
     let left = parseAddition();
     while (
@@ -602,7 +620,7 @@ export function parse(
     // Parenthesized expression
     if (token.type === TokenType.LParen) {
       const lp = advance();
-      const expr = parseExpression();
+      const expr = parseUnionExpression();
       const rp = expect(TokenType.RParen);
       return { ...expr, span: { start: lp.position, end: rp.position + 1 } };
     }
@@ -617,23 +635,7 @@ export function parse(
     );
   }
 
-  const firstResult = parseExpression();
-  let result = firstResult;
-  if (peek().type === TokenType.Comma) {
-    const areas: ASTNode[] = [firstResult];
-    while (peek().type === TokenType.Comma) {
-      advance();
-      areas.push(parseExpression());
-    }
-    result = {
-      type: "union",
-      areas,
-      span: {
-        start: firstResult.span.start,
-        end: areas[areas.length - 1]!.span.end,
-      },
-    };
-  }
+  const result = parseUnionExpression();
   if (peek().type !== TokenType.EOF) {
     throw new Error(`Unexpected token '${peek().value}' at position ${peek().position}`);
   }

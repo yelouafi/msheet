@@ -69,7 +69,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
   const selectionChangedDuringPickRef = useRef(false);
   const rangePickingRef = useRef(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
-  const editable = selected ? selected.editable : true;
+  const definitionEditable = selected ? selected.definitionEditable : true;
   const visibleItems = useMemo(() => viewModel.items
     .filter((item) => {
       switch (filter) {
@@ -102,8 +102,8 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
       return sortAscending ? compared : -compared;
     }), [filter, sort, sortAscending, viewModel.items]);
   const hasRemovableSelection = [...selectedIds].some((id) => (
-    viewModel.items.find((item) => item.id === id)?.editable
-  )) || Boolean(selected?.editable);
+    viewModel.items.find((item) => item.id === id)?.removable
+  ));
 
   const setSortColumn = (nextSort: NameSort) => {
     if (sort === nextSort) setSortAscending((current) => !current);
@@ -229,7 +229,13 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
     : { kind: "worksheet" as const, sheetId: scope.slice("worksheet:".length) };
 
   const save = () => {
-    const result = actions.dispatchCommand(creating || !selected
+    const result = actions.dispatchCommand(selected?.kind === "tableName"
+      ? {
+          kind: "renameTableName",
+          id: selected.id,
+          name,
+        }
+      : creating || !selected
       ? {
           kind: "createNamedRange",
           name,
@@ -259,9 +265,8 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
 
   const remove = () => {
     const removableIds = [...selectedIds].filter((id) => (
-      viewModel.items.find((item) => item.id === id)?.editable
+      viewModel.items.find((item) => item.id === id)?.removable
     ));
-    if (removableIds.length === 0 && selected?.editable) removableIds.push(selected.id);
     if (removableIds.length === 0) return;
     const result = actions.dispatchCommand(removableIds.length === 1
       ? { kind: "deleteNamedRange", id: removableIds[0]! }
@@ -291,7 +296,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
 
   const referenceField = (
     <ReferenceSelector
-      disabled={!editable}
+      disabled={!definitionEditable}
       cancelLabel={t("namedRanges.cancelPicking")}
       doneLabel={t("namedRanges.donePicking")}
       inputTestId="named-range-reference"
@@ -521,7 +526,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
                 data-testid="named-range-comment"
                 className="mt-1 min-h-16 w-full resize-y rounded-md border border-gray-300 px-2.5 py-2 text-[12px] outline-none focus:border-green-700 disabled:bg-gray-100"
                 value={comment}
-                disabled={!editable}
+                disabled={!definitionEditable}
                 maxLength={255}
                 onChange={(event) => {
                   setComment(event.target.value);
@@ -529,7 +534,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
                 }}
               />
             </label>
-            {selected && !selected.editable ? (
+            {selected && (selected.managedBy === "table" || !selected.editable) ? (
               <p className="rounded-md bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
                 {t(selected.managedBy === "table"
                   ? "namedRanges.tableHint"

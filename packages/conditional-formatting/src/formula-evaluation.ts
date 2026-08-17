@@ -190,7 +190,13 @@ function buildConditionalFormulaEvalContext(
     resolveDefinedName(name: string, qualifier?: string) {
       const currentSheetId = sheetNameToId[ctx.currentSheet] ?? sheet.id;
       const namedRange = qualifier
-        ? resolveQualifiedNamedRange(namedRanges, name, qualifier, sheets)
+        ? resolveQualifiedNamedRange(
+            namedRanges,
+            name,
+            qualifier,
+            sheets,
+            options.workbookName,
+          )
         : resolveNamedRange(namedRanges, name, currentSheetId);
       if (namedRange?.refersTo) {
         const storageKey = getNamedRangeStorageKey(

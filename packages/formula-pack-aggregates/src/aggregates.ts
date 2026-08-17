@@ -21,10 +21,12 @@ import { resolveBooleanLiteral } from "@msheet/formula/localization";
 import {
   createReferenceValue,
   isArrayValue,
+  isMultiAreaReferenceValue,
   materializeFormulaResult,
   isReferenceValue,
   type FormulaResult,
   type FormulaReferenceValue,
+  type FormulaMultiAreaReferenceValue,
 } from "@msheet/formula/reference-value";
 
 type AggregateEvalContext = Parameters<NonNullable<FormulaFunctionDefinition["impl"]>>[1];
@@ -156,7 +158,7 @@ function resolveReferenceValue(
   arg: ASTNode,
   ctx: AggregateEvalContext,
   evaluate?: AggregateEvaluate,
-): FormulaReferenceValue | SpreadsheetError | null {
+): FormulaReferenceValue | FormulaMultiAreaReferenceValue | SpreadsheetError | null {
   if (arg.type === "range") {
     const sheet = arg.start.sheet ?? ctx.currentSheet;
     const startRow = Math.min(arg.start.row, arg.end.row);
@@ -189,7 +191,7 @@ function resolveReferenceValue(
 
   const value = evaluate(arg, ctx);
   if (isError(value)) return value;
-  return isReferenceValue(value) ? value : null;
+  return isReferenceValue(value) || isMultiAreaReferenceValue(value) ? value : null;
 }
 
 function visitArgumentValues(
@@ -217,12 +219,16 @@ function visitArgumentValues(
     }
 
     if (reference) {
-      for (let rowIndex = 0; rowIndex < reference.height; rowIndex += 1) {
-        for (let colIndex = 0; colIndex < reference.width; colIndex += 1) {
+      const areas = isMultiAreaReferenceValue(reference)
+        ? reference.areas
+        : [reference];
+      for (const referenceArea of areas) {
+      for (let rowIndex = 0; rowIndex < referenceArea.height; rowIndex += 1) {
+        for (let colIndex = 0; colIndex < referenceArea.width; colIndex += 1) {
           if (
             shouldSkipReferencedCell(
-              reference.sheet,
-              reference.startRow + rowIndex,
+              referenceArea.sheet,
+              referenceArea.startRow + rowIndex,
               ctx,
               options,
             )
@@ -232,24 +238,25 @@ function visitArgumentValues(
           if (
             options.ignoreNestedAggregates
             && isNestedAggregateCell(
-              reference.sheet,
-              reference.startRow + rowIndex,
-              reference.startCol + colIndex,
+              referenceArea.sheet,
+              referenceArea.startRow + rowIndex,
+              referenceArea.startCol + colIndex,
               ctx,
             )
           ) {
             continue;
           }
-          const value = reference.values[rowIndex]?.[colIndex] ?? null;
+          const value = referenceArea.values[rowIndex]?.[colIndex] ?? null;
           if (options.ignoreErrors && isError(value)) continue;
           const error = visit(arg, value, {
             fromReference: true,
-            sheet: reference.sheet,
-            row: reference.startRow + rowIndex,
-            col: reference.startCol + colIndex,
+            sheet: referenceArea.sheet,
+            row: referenceArea.startRow + rowIndex,
+            col: referenceArea.startCol + colIndex,
           });
           if (error) return error;
         }
+      }
       }
       continue;
     }
@@ -339,6 +346,9 @@ function getRangeRef(
   const reference = resolveReferenceValue(arg, ctx, evaluate);
   if (isError(reference)) return reference;
   if (!reference) return new SpreadsheetError(ErrorType.VALUE);
+  if (isMultiAreaReferenceValue(reference)) {
+    return new SpreadsheetError(ErrorType.VALUE);
+  }
   return {
     sheet: reference.sheet,
     startRow: reference.startRow,
@@ -1715,6 +1725,9 @@ function sumProductAggregate(
     if (isError(reference)) return reference;
 
     if (reference) {
+      if (isMultiAreaReferenceValue(reference)) {
+        return new SpreadsheetError(ErrorType.VALUE);
+      }
       const data: number[][] = [];
       for (let r = 0; r < reference.height; r++) {
         const row: number[] = [];

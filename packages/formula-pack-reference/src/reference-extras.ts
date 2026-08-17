@@ -7,6 +7,7 @@ import { coerceScalarToNumeric } from "@msheet/formula/coercion";
 import {
   getArrayLikeScalarValue,
   isArrayLikeValue,
+  isMultiAreaReferenceValue,
   isReferenceValue,
   type FormulaReferenceValue,
   type FormulaResult,
@@ -185,6 +186,25 @@ function findLookupIndex(
 }
 
 export const REFERENCE_EXTRAS_FUNCTIONS: FormulaFunctionDefinition[] = [
+  {
+    id: "areas",
+    canonicalName: "AREAS",
+    category: "reference",
+    impl: (args, ctx, evaluate) => {
+      if (args.length !== 1) return new SpreadsheetError(ErrorType.VALUE);
+      const node = args[0]!;
+      if (node.type === "cellRef" || node.type === "range") {
+        return ctx.numeric.fromNumber(1);
+      }
+      const value = evaluate(node, ctx);
+      if (isError(value)) return value;
+      if (isMultiAreaReferenceValue(value)) {
+        return ctx.numeric.fromNumber(value.areas.length);
+      }
+      if (isReferenceValue(value)) return ctx.numeric.fromNumber(1);
+      return new SpreadsheetError(ErrorType.VALUE);
+    },
+  },
   {
     id: "getpivotdata",
     canonicalName: "GETPIVOTDATA",

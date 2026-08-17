@@ -688,6 +688,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     const options = this.getFormulaAssistOptions();
     const currentSheetId = state.editingSheetId ?? state.activeSheetId;
     const currentCell = state.editingCell ?? undefined;
+    const workbookName = this.context.engine.getWorkbookName();
     return extractFormulaRefs(formula, {
       locale: options.locale,
       decimalSeparator: options.decimalSeparator,
@@ -698,6 +699,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
               name,
               qualifier,
               document.sheets,
+              workbookName,
             )
           : resolveNamedRange(document.namedRanges, name, currentSheetId);
         if (!namedRange || namedRange.referenceError || namedRange.refersTo) return undefined;

@@ -121,6 +121,7 @@ import {
   buildCommittedCellInput,
   canonicalizeFormulaInput,
   getFormulaExpression,
+  invalidateSheetRefsInFormula,
   invalidateTableColumnRefsInFormula,
   isFormulaInput,
   refreshCommittedCellInput,
@@ -375,6 +376,8 @@ export interface EngineOptions {
   includeBuiltinFormulaFunctionPacks?: boolean;
   formulaFunctionPacks?: readonly FormulaFunctionPack[];
   pivotComputationExecutor?: PivotComputationExecutor;
+  /** Current workbook identity used by workbook-qualified defined names. */
+  workbookName?: string;
 }
 
 function normalizeWorkbookSheetMetadata(
@@ -914,8 +917,7 @@ function withCalculatedFormulaOverrides(
 
 function renameNamedRangeFormulaOperand<T>(
   operand: T,
-  oldName: string,
-  nextName: string,
+  rewriteFormula: (formula: string) => string,
 ): T {
   if (typeof operand !== "object" || operand === null) return operand;
   const candidate = operand as { kind?: unknown; formula?: unknown };
@@ -924,25 +926,24 @@ function renameNamedRangeFormulaOperand<T>(
   }
   return {
     ...candidate,
-    formula: renameNamedRangeRefsInFormula(candidate.formula, oldName, nextName),
+    formula: rewriteFormula(candidate.formula),
   } as T;
 }
 
 function renameNamedRangeInConditionalFormatCondition(
   condition: ConditionalFormatRule["condition"],
-  oldName: string,
-  nextName: string,
+  rewriteFormula: (formula: string) => string,
 ): ConditionalFormatRule["condition"] {
   const renamed = { ...condition } as ConditionalFormatRule["condition"];
   switch (renamed.type) {
     case "cellValue":
-      renamed.value = renameNamedRangeFormulaOperand(renamed.value, oldName, nextName);
+      renamed.value = renameNamedRangeFormulaOperand(renamed.value, rewriteFormula);
       if ("value2" in renamed) {
-        renamed.value2 = renameNamedRangeFormulaOperand(renamed.value2, oldName, nextName);
+        renamed.value2 = renameNamedRangeFormulaOperand(renamed.value2, rewriteFormula);
       }
       return renamed;
     case "text":
-      renamed.value = renameNamedRangeFormulaOperand(renamed.value, oldName, nextName);
+      renamed.value = renameNamedRangeFormulaOperand(renamed.value, rewriteFormula);
       return renamed;
     case "colorScale":
       for (const key of ["min", "mid", "max"] as const) {
@@ -950,7 +951,7 @@ function renameNamedRangeInConditionalFormatCondition(
         if (stop?.type === "formula") {
           renamed[key] = {
             ...stop,
-            value: renameNamedRangeFormulaOperand(stop.value, oldName, nextName),
+            value: renameNamedRangeFormulaOperand(stop.value, rewriteFormula),
           };
         }
       }
@@ -961,17 +962,17 @@ function renameNamedRangeInConditionalFormatCondition(
         if (stop?.type === "formula") {
           renamed[key] = {
             ...stop,
-            value: renameNamedRangeFormulaOperand(stop.value, oldName, nextName),
+            value: renameNamedRangeFormulaOperand(stop.value, rewriteFormula),
           };
         }
       }
       return renamed;
     case "formula":
-      renamed.formula = renameNamedRangeRefsInFormula(renamed.formula, oldName, nextName);
+      renamed.formula = rewriteFormula(renamed.formula);
       return renamed;
     case "date":
       if ("value" in renamed) {
-        renamed.value = renameNamedRangeFormulaOperand(renamed.value, oldName, nextName);
+        renamed.value = renameNamedRangeFormulaOperand(renamed.value, rewriteFormula);
       }
       return renamed;
     case "blank":
@@ -1350,6 +1351,7 @@ export class SpreadsheetEngine {
   private decimalSeparator: string;
   private thousandsSeparator: string;
   private currencySymbol: string;
+  private workbookName: string | undefined;
   private customColors: string[] = [];
   private readonly hasConfiguredLocale: boolean;
   private readonly hasConfiguredFunctionLanguage: boolean;
@@ -1391,6 +1393,7 @@ export class SpreadsheetEngine {
     this.decimalSeparator = normalizeSeparatorSetting(options.decimalSeparator);
     this.thousandsSeparator = normalizeSeparatorSetting(options.thousandsSeparator);
     this.currencySymbol = normalizeCurrencySetting(options.currencySymbol);
+    this.workbookName = options.workbookName?.trim() || undefined;
     this.includeDefaultFormulaFunctionPacks =
       options.includeDefaultFormulaFunctionPacks
       ?? options.includeBuiltinFormulaFunctionPacks
@@ -1971,6 +1974,7 @@ export class SpreadsheetEngine {
                       thousandsSeparator: settings.thousandsSeparator,
                       functionRegistry: this.formulaFunctionRegistry,
                       now: validationNow,
+                      workbookName: this.workbookName,
                     })
               ),
             }
@@ -1991,6 +1995,7 @@ export class SpreadsheetEngine {
                   thousandsSeparator: settings.thousandsSeparator,
                   functionRegistry: this.formulaFunctionRegistry,
                   now: validationNow,
+                  workbookName: this.workbookName,
                 },
               ),
             }
@@ -2520,6 +2525,7 @@ export class SpreadsheetEngine {
       tables: preview.tables,
       functionRegistry: this.formulaFunctionRegistry,
       now: validationNow,
+      workbookName: this.workbookName,
     });
     return preview;
   }
@@ -2658,6 +2664,7 @@ export class SpreadsheetEngine {
       tables: preview.tables,
       functionRegistry: this.formulaFunctionRegistry,
       now: validationNow,
+      workbookName: this.workbookName,
     });
     for (const write of entries) {
       if (write.kind === "format") continue;
@@ -5170,11 +5177,20 @@ export class SpreadsheetEngine {
 
     this.updateDocument((document) => {
       const fallbackNameBaseSheetId = document.sheetOrder.find((id) => id !== sheetId);
+      const invalidateRemovedSheetReference = (formula: string) => (
+        invalidateSheetRefsInFormula(formula, sheet.name, {
+          locale: this.locale,
+          decimalSeparator: this.decimalSeparator,
+        })
+      );
       delete document.sheets[sheetId];
       document.namedRanges = Object.fromEntries(
         Object.entries(document.namedRanges).flatMap(([key, namedRange]) => {
           const scope = getNamedRangeScope(namedRange);
           if (scope.kind === "worksheet" && scope.sheetId === sheetId) return [];
+          const refersTo = namedRange.refersTo
+            ? invalidateRemovedSheetReference(namedRange.refersTo)
+            : undefined;
           if (
             namedRange.refersTo
             && namedRange.sheetId === sheetId
@@ -5182,6 +5198,7 @@ export class SpreadsheetEngine {
           ) {
             return [[key, {
               ...namedRange,
+              ...(refersTo ? { refersTo } : {}),
               sheetId: fallbackNameBaseSheetId,
               start: { ...namedRange.start },
               end: { ...namedRange.end },
@@ -5191,14 +5208,80 @@ export class SpreadsheetEngine {
           return [[key, namedRange.sheetId === sheetId
             ? {
                 ...namedRange,
+                ...(refersTo ? { refersTo } : {}),
                 start: { ...namedRange.start },
                 end: { ...namedRange.end },
                 referenceError: ErrorType.REF,
               }
-            : namedRange]];
+            : refersTo && refersTo !== namedRange.refersTo
+              ? { ...namedRange, refersTo }
+              : namedRange]];
         }),
       );
       document.sheetOrder = document.sheetOrder.filter((id) => id !== sheetId);
+      for (const worksheet of Object.values(document.sheets)) {
+        for (const cell of Object.values(worksheet.cells)) {
+          const nextInput = invalidateRemovedSheetReference(cell.input);
+          if (nextInput === cell.input) continue;
+          cell.input = nextInput;
+          parseInput(
+            cell,
+            this.numericBackend,
+            this.locale,
+            this.dateOrderPreference,
+            this.decimalSeparator,
+            this.thousandsSeparator,
+            this.functionLanguage,
+            "canonical",
+            this.formulaFunctionRegistry,
+          );
+        }
+        for (const rule of worksheet.dataValidationRules ?? []) {
+          if (rule.condition.kind === "customFormula") {
+            rule.condition.formula = invalidateRemovedSheetReference(
+              rule.condition.formula,
+            );
+          } else if (rule.condition.kind === "number") {
+            rule.condition.operand = rewriteFormulaOperand(
+              rule.condition.operand,
+              invalidateRemovedSheetReference,
+            );
+            if (rule.condition.operand2) {
+              rule.condition.operand2 = rewriteFormulaOperand(
+                rule.condition.operand2,
+                invalidateRemovedSheetReference,
+              );
+            }
+          }
+        }
+        if (worksheet.conditionalFormats) {
+          worksheet.conditionalFormats = worksheet.conditionalFormats.map((rule) => ({
+            ...rule,
+            condition: rewriteConditionalFormatConditionFormulas(
+              rule.condition,
+              invalidateRemovedSheetReference,
+            ),
+          }));
+        }
+      }
+      for (const table of Object.values(document.tables)) {
+        if (table.sheetId === sheetId) continue;
+        for (const column of table.columns) {
+          if (column.calculatedFormula) {
+            column.calculatedFormula = invalidateRemovedSheetReference(
+              column.calculatedFormula,
+            );
+          }
+          if (column.total?.customFormula) {
+            column.total = {
+              ...column.total,
+              customFormula: invalidateRemovedSheetReference(
+                column.total.customFormula,
+              ),
+            };
+          }
+        }
+      }
       document.tables = Object.fromEntries(
         Object.entries(document.tables).filter(([, table]) => table.sheetId !== sheetId),
       );
@@ -5572,6 +5655,48 @@ export class SpreadsheetEngine {
     if (current.name === nextName.trim()) return false;
 
     this.updateDocument((document) => {
+      const currentScope = getNamedRangeScope(current);
+      const referenceResolvesToCurrent = (
+        hostSheetId: string,
+        qualifier?: string,
+      ): boolean => {
+        if (!qualifier) {
+          if (currentScope.kind === "worksheet") {
+            return currentScope.sheetId === hostSheetId;
+          }
+          return !document.namedRanges[getNamedRangeStorageKey(current.name, {
+            kind: "worksheet",
+            sheetId: hostSheetId,
+          })];
+        }
+
+        const qualifierKey = normalizeNamedRangeKey(qualifier);
+        const qualifiedSheet = Object.values(document.sheets).find(
+          (sheet) => normalizeNamedRangeKey(sheet.name) === qualifierKey,
+        );
+        if (qualifiedSheet) {
+          return currentScope.kind === "worksheet"
+            && currentScope.sheetId === qualifiedSheet.id;
+        }
+        return currentScope.kind === "workbook"
+          && Boolean(this.workbookName)
+          && normalizeNamedRangeKey(this.workbookName!) === qualifierKey;
+      };
+      const rewriteForHost = (formula: string, hostSheetId: string) => (
+        renameNamedRangeRefsInFormula(
+          formula,
+          current.name,
+          nextName.trim(),
+          {
+            locale: this.locale,
+            decimalSeparator: this.decimalSeparator,
+            functionRegistry: this.formulaFunctionRegistry,
+            shouldRename: ({ qualifier }) => (
+              referenceResolvesToCurrent(hostSheetId, qualifier)
+            ),
+          },
+        )
+      );
       const renamed = {
         ...current,
         name: nextName.trim(),
@@ -5582,51 +5707,39 @@ export class SpreadsheetEngine {
       delete document.namedRanges[currentKey];
       document.namedRanges[nextKey] = renamed;
       for (const sheet of Object.values(document.sheets)) {
-        const currentScope = getNamedRangeScope(current);
-        const localShadow = document.namedRanges[getNamedRangeStorageKey(current.name, {
-          kind: "worksheet",
-          sheetId: sheet.id,
-        })];
-        const shouldRename = currentScope.kind === "worksheet"
-          ? currentScope.sheetId === sheet.id
-          : !localShadow;
-        if (!shouldRename) continue;
         for (const rule of sheet.dataValidationRules ?? []) {
           if (rule.condition.kind === "list") {
             const source = rule.condition.source;
             if (
               source.kind === "namedRange"
               && normalizeNamedRangeKey(source.name) === normalizeNamedRangeKey(current.name)
+              && referenceResolvesToCurrent(sheet.id)
             ) {
               source.name = renamed.name;
             }
           } else if (rule.condition.kind === "number") {
             rule.condition.operand = renameNamedRangeFormulaOperand(
               rule.condition.operand,
-              current.name,
-              renamed.name,
+              (formula) => rewriteForHost(formula, sheet.id),
             );
             if (rule.condition.operand2) {
               rule.condition.operand2 = renameNamedRangeFormulaOperand(
                 rule.condition.operand2,
-                current.name,
-                renamed.name,
+                (formula) => rewriteForHost(formula, sheet.id),
               );
             }
           } else if (rule.condition.kind === "customFormula") {
-            rule.condition.formula = renameNamedRangeRefsInFormula(
+            rule.condition.formula = rewriteForHost(
               rule.condition.formula,
-              current.name,
-              renamed.name,
+              sheet.id,
             );
           }
         }
 
         for (const cell of Object.values(sheet.cells)) {
-          const nextInput = renameNamedRangeRefsInFormula(
+          const nextInput = rewriteForHost(
             cell.input,
-            current.name,
-            renamed.name,
+            sheet.id,
           );
           if (nextInput !== cell.input) {
             cell.input = nextInput;
@@ -5649,38 +5762,26 @@ export class SpreadsheetEngine {
             ...rule,
             condition: renameNamedRangeInConditionalFormatCondition(
               rule.condition,
-              current.name,
-              renamed.name,
+              (formula) => rewriteForHost(formula, sheet.id),
             ),
           }));
         }
       }
 
       for (const table of Object.values(document.tables)) {
-        const currentScope = getNamedRangeScope(current);
-        if (
-          currentScope.kind === "worksheet"
-            ? currentScope.sheetId !== table.sheetId
-            : Boolean(document.namedRanges[getNamedRangeStorageKey(current.name, {
-                kind: "worksheet",
-                sheetId: table.sheetId,
-              })])
-        ) continue;
         for (const column of table.columns) {
           if (column.calculatedFormula) {
-            column.calculatedFormula = renameNamedRangeRefsInFormula(
+            column.calculatedFormula = rewriteForHost(
               column.calculatedFormula,
-              current.name,
-              renamed.name,
+              table.sheetId,
             );
           }
           if (column.total?.customFormula) {
             column.total = {
               ...column.total,
-              customFormula: renameNamedRangeRefsInFormula(
+              customFormula: rewriteForHost(
                 column.total.customFormula,
-                current.name,
-                renamed.name,
+                table.sheetId,
               ),
             };
           }
@@ -5693,37 +5794,19 @@ export class SpreadsheetEngine {
         const evaluationSheetId = definedScope.kind === "worksheet"
           ? definedScope.sheetId
           : definedName.sheetId;
-        const currentScope = getNamedRangeScope(current);
-        const localShadow = document.namedRanges[getNamedRangeStorageKey(current.name, {
-          kind: "worksheet",
-          sheetId: evaluationSheetId,
-        })];
-        const shouldRename = currentScope.kind === "worksheet"
-          ? currentScope.sheetId === evaluationSheetId
-          : !localShadow;
-        if (!shouldRename) continue;
-        definedName.refersTo = renameNamedRangeRefsInFormula(
+        definedName.refersTo = rewriteForHost(
           definedName.refersTo,
-          current.name,
-          renamed.name,
+          evaluationSheetId,
         );
       }
 
       for (const object of Object.values(document.sheetObjects)) {
-        const currentScope = getNamedRangeScope(current);
-        if (
-          currentScope.kind === "worksheet"
-            ? currentScope.sheetId !== object.sheetId
-            : Boolean(document.namedRanges[getNamedRangeStorageKey(current.name, {
-                kind: "worksheet",
-                sheetId: object.sheetId,
-              })])
-        ) continue;
         if (object.kind !== "chart" || !object.chart?.source) continue;
         const source = object.chart.source;
         if (
           source.kind === "namedRange"
           && normalizeNamedRangeKey(source.name) === normalizeNamedRangeKey(current.name)
+          && referenceResolvesToCurrent(object.sheetId)
         ) {
           object.chart = {
             ...object.chart,
@@ -8234,6 +8317,7 @@ export class SpreadsheetEngine {
       snapshot.namedRanges,
       this.formulaFunctionRegistry,
       snapshot.tables,
+      qualifier,
     );
     recalculate(snapshot.sheets, snapshot.sheetOrder, this.numericBackend, {
       locale: this.locale,
@@ -8245,6 +8329,7 @@ export class SpreadsheetEngine {
       formulaPlan,
       functionRegistry: this.formulaFunctionRegistry,
       resolvePivotData: (request) => this.resolveFormulaPivotData(request),
+      workbookName: qualifier,
     });
     return evaluationSheet.cells[key]?.value;
   }
@@ -11060,6 +11145,7 @@ export class SpreadsheetEngine {
           tables: restoredTables,
           formulaPlan: this.formulaRecalcPlan,
           functionRegistry: this.formulaFunctionRegistry,
+          workbookName: this.workbookName,
         },
       );
       this.reapplyFiltersForDocument({
@@ -11113,6 +11199,7 @@ export class SpreadsheetEngine {
       formulaPlan: this.formulaRecalcPlan,
       dirtyRoots,
       functionRegistry: this.formulaFunctionRegistry,
+      workbookName: this.workbookName,
       virtualCellProvider: {
         getCellData: (sheetId, row, col) => (
           this.getPivotGeneratedCellData(sheetId, row, col)
@@ -11156,6 +11243,19 @@ export class SpreadsheetEngine {
 
   getLocale(): string | undefined {
     return this.locale;
+  }
+
+  getWorkbookName(): string | undefined {
+    return this.workbookName;
+  }
+
+  setWorkbookName(name: string | null | undefined): void {
+    const nextName = name?.trim() || undefined;
+    if (nextName === this.workbookName) return;
+    this.workbookName = nextName;
+    this.rebuildFormulaPlan(this.state);
+    this.doRecalc();
+    this.notify();
   }
 
   getFunctionLanguage(): FormulaLanguageSetting {
@@ -11291,6 +11391,7 @@ export class SpreadsheetEngine {
       document.namedRanges,
       this.formulaFunctionRegistry,
       document.tables,
+      this.workbookName,
     );
   }
 
@@ -11308,6 +11409,7 @@ export class SpreadsheetEngine {
       sheetId,
       coord,
       this.formulaFunctionRegistry,
+      this.workbookName,
     );
   }
 

@@ -5608,6 +5608,7 @@ describe("SpreadsheetEngine named ranges", () => {
   });
 
   it("resolves worksheet- and workbook-qualified names without local shadowing", () => {
+    engine.setWorkbookName("WorkbookFile");
     const sheet2Id = engine.addSheet();
     engine.renameSheet(sheet2Id, "Inputs");
     engine.setCellInput(sheet1Id, 0, 0, "5");
@@ -5632,9 +5633,16 @@ describe("SpreadsheetEngine named ranges", () => {
     engine.setCellInput(sheet2Id, 0, 1, "=Rate");
     engine.setCellInput(sheet2Id, 1, 1, "=Sheet1!Rate");
     engine.setCellInput(sheet2Id, 2, 1, "=WorkbookFile!Rate");
+    engine.setCellInput(sheet2Id, 3, 1, "=Typo!Rate");
+    engine.setCellInput(sheet2Id, 4, 1, "=OtherWorkbook!Rate");
     expect(cellValue(engine, sheet2Id, 0, 1)).toBe(11);
     expect(cellValue(engine, sheet2Id, 1, 1)).toBe(7);
     expect(cellValue(engine, sheet2Id, 2, 1)).toBe(5);
+    for (const row of [3, 4]) {
+      const invalidQualifierValue = engine.getCellData(sheet2Id, row, 1)?.value;
+      expect(invalidQualifierValue).toBeInstanceOf(SpreadsheetError);
+      expect((invalidQualifierValue as SpreadsheetError).type).toBe(ErrorType.NAME);
+    }
 
     engine.setCellInput(sheet1Id, 1, 0, "13");
     engine.setCellInput(sheet1Id, 0, 0, "17");
@@ -5681,12 +5689,14 @@ describe("SpreadsheetEngine named ranges", () => {
     engine.setCellInput(sheet1Id, 1, 2, "=PreviousColumn");
     engine.setCellInput(sheet1Id, 2, 3, "=Double(6)");
     engine.setCellInput(sheet1Id, 3, 3, "=SUM(Disjoint)");
+    engine.setCellInput(sheet1Id, 4, 3, "=AREAS(Disjoint)");
     engine.setCellInput(sheet1Id, 2, 2, "=MixedReference");
     expect(cellValue(engine, sheet1Id, 0, 3)).toBe(20);
     expect(cellValue(engine, sheet1Id, 1, 3)).toBe(10);
     expect(cellValue(engine, sheet1Id, 1, 2)).toBe(9);
     expect(cellValue(engine, sheet1Id, 2, 3)).toBe(12);
     expect(cellValue(engine, sheet1Id, 3, 3)).toBe(40);
+    expect(cellValue(engine, sheet1Id, 4, 3)).toBe(2);
     expect(cellValue(engine, sheet1Id, 2, 2)).toBe(11);
 
     engine.setCellInput(sheet1Id, 1, 0, "11");
@@ -5767,6 +5777,31 @@ describe("SpreadsheetEngine named ranges", () => {
       sheetId: sourceSheetId,
       referenceError: ErrorType.REF,
     });
+  });
+
+  it("keeps deleted-sheet references in formula-defined names permanently broken", () => {
+    const sourceSheetId = engine.addSheet();
+    expect(engine.renameSheet(sourceSheetId, "Inputs")).toBe(true);
+    engine.setCellInput(sourceSheetId, 0, 0, "25");
+    expect(engine.defineNamedFormula("FormulaTarget", {
+      refersTo: "=Inputs!A1",
+      baseSheetId: sheet1Id,
+    })).toBe(true);
+    engine.setCellInput(sheet1Id, 0, 0, "=FormulaTarget");
+    expect(cellValue(engine, sheet1Id, 0, 0)).toBe(25);
+
+    expect(engine.removeSheet(sourceSheetId)).toBe(true);
+    expect(engine.getNamedRange("FormulaTarget")?.refersTo).toBe("=#REF!");
+    let value = engine.getCellData(sheet1Id, 0, 0)?.value;
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.REF);
+
+    const replacementSheetId = engine.addSheet();
+    expect(engine.renameSheet(replacementSheetId, "Inputs")).toBe(true);
+    engine.setCellInput(replacementSheetId, 0, 0, "99");
+    value = engine.getCellData(sheet1Id, 0, 0)?.value;
+    expect(value).toBeInstanceOf(SpreadsheetError);
+    expect((value as SpreadsheetError).type).toBe(ErrorType.REF);
   });
 
   it("retains a name as #REF! when its entire target range is deleted", () => {
@@ -5917,6 +5952,63 @@ describe("SpreadsheetEngine named ranges", () => {
     )).toBe(true);
     expect(engine.getCellData(sheet1Id, 0, 1)?.input).toBe("=Rate");
     expect(engine.getCellData(sheet2Id, 0, 1)?.input).toBe("=LocalRate");
+  });
+
+  it("renames qualified uses according to the definition they resolve to", () => {
+    engine.setWorkbookName("WorkbookFile");
+    const sheet2Id = engine.addSheet();
+    engine.setCellInput(sheet1Id, 0, 0, "3");
+    engine.setCellInput(sheet1Id, 1, 0, "7");
+    engine.setCellInput(sheet2Id, 0, 0, "9");
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "workbook" },
+    })).toBe(true);
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 1, col: 0 },
+      scope: { kind: "worksheet", sheetId: sheet1Id },
+    })).toBe(true);
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet2Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "worksheet", sheetId: sheet2Id },
+    })).toBe(true);
+    engine.setCellInput(sheet2Id, 1, 0, "=Sheet1!Rate");
+    engine.setCellInput(sheet2Id, 2, 0, "=WorkbookFile!Rate");
+
+    expect(engine.renameNamedRange("Rate", "GlobalRate")).toBe(true);
+    expect(engine.getCellData(sheet2Id, 1, 0)?.input).toBe("=Sheet1!Rate");
+    expect(engine.getCellData(sheet2Id, 2, 0)?.input).toBe("=WorkbookFile!GlobalRate");
+    expect(cellValue(engine, sheet2Id, 2, 0)).toBe(3);
+
+    expect(engine.renameNamedRange(
+      "Rate",
+      "LocalRate",
+      { kind: "worksheet", sheetId: sheet1Id },
+    )).toBe(true);
+    expect(engine.getCellData(sheet2Id, 1, 0)?.input).toBe("=Sheet1!LocalRate");
+    expect(cellValue(engine, sheet2Id, 1, 0)).toBe(7);
+  });
+
+  it("does not rename LAMBDA parameters or their bound references", () => {
+    engine.setCellInput(sheet1Id, 0, 0, "2");
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 0, col: 0 },
+    })).toBe(true);
+    expect(engine.defineNamedFormula("Adder", {
+      refersTo: "=LAMBDA(Rate,TaxRate,Rate+TaxRate)",
+      baseSheetId: sheet1Id,
+    })).toBe(true);
+    engine.setCellInput(sheet1Id, 0, 1, "=Adder(2,3)");
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(5);
+
+    expect(engine.renameNamedRange("Rate", "TaxRate")).toBe(true);
+    expect(engine.getNamedRange("Adder")?.refersTo)
+      .toBe("=LAMBDA(Rate,TaxRate,Rate+TaxRate)");
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(5);
   });
 
   it("persists worksheet scope and restores its formula resolution", () => {

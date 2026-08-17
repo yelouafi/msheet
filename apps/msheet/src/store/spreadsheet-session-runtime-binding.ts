@@ -20,6 +20,11 @@ export function getSpreadsheetSessionRuntimeBinding(): SpreadsheetSessionRuntime
   };
 }
 
+/** Keeps host-owned workbook identity available to headless formula semantics. */
+export function syncSpreadsheetRuntimeWorkbookName(name: string | null): void {
+  getSpreadsheetRuntime().engine.setWorkbookName(name);
+}
+
 export function subscribeSpreadsheetSessionRuntimeInvalidation(
   listener: SpreadsheetRuntimeInvalidationListener,
 ): () => void {

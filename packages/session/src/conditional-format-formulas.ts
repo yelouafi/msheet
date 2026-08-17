@@ -48,6 +48,7 @@ export interface ConditionalFormulaReferenceEditOutput {
 export interface FormulaDocumentContext {
   sheets: Record<string, Worksheet>;
   namedRanges: Record<string, NamedRange>;
+  workbookName?: string;
 }
 
 export function formatConditionalFormulaReferenceRanges(
@@ -107,6 +108,7 @@ export function getConditionalFormulaHighlightRefs(
             name,
             qualifier,
             options.document.sheets,
+            options.document.workbookName,
           )
         : resolveNamedRange(
             options.document.namedRanges,

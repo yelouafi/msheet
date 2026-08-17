@@ -8,6 +8,7 @@ import {
   isValidNamedRangeName,
   normalizeNamedRangeKey,
 } from "@msheet/core/named-ranges";
+import { isValidSpreadsheetTableName } from "@msheet/core/tables";
 import type {
   CellCoord,
   NamedRangeScope,
@@ -62,6 +63,11 @@ export type SpreadsheetNamedRangeCommand =
   | {
       id: string;
       kind: "navigateToNamedRange";
+    }
+  | {
+      id: string;
+      kind: "renameTableName";
+      name: string;
     };
 
 export type SpreadsheetNamedRangeCommandResult =
@@ -70,6 +76,8 @@ export type SpreadsheetNamedRangeCommandResult =
 
 export interface SpreadsheetNamedRangeItemReadModel {
   editable: boolean;
+  definitionEditable: boolean;
+  removable: boolean;
   kind: "definedName" | "tableName";
   managedBy?: "pivot" | "table";
   id: string;
@@ -160,6 +168,8 @@ function isNamedRangeCommand(command: unknown): command is SpreadsheetNamedRange
     case "deleteNamedRange":
     case "navigateToNamedRange":
       return typeof candidate.id === "string";
+    case "renameTableName":
+      return typeof candidate.id === "string" && typeof candidate.name === "string";
     case "deleteNamedRanges":
       return Array.isArray(candidate.ids)
         && candidate.ids.length > 0
@@ -240,6 +250,8 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
           );
       return [{
         editable: !namedRange.source,
+        definitionEditable: !namedRange.source,
+        removable: !namedRange.source,
         kind: "definedName" as const,
         ...(namedRange.source ? { managedBy: "pivot" as const } : {}),
         id,
@@ -271,16 +283,10 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
       const targetSheet = document.sheets[table.sheetId];
       if (!targetSheet) continue;
       const bounds = normalizeBounds(table.range);
-      const value = formatCellDisplayValue(
-        targetSheet.cells[`${bounds.topLeft.row},${bounds.topLeft.col}`],
-        this.context.engine.getLocale(),
-        this.context.engine.getDateOrderPreference(),
-        this.context.engine.getSettings().decimalSeparator,
-        this.context.engine.getSettings().thousandsSeparator,
-        this.context.engine.getFunctionLanguage(),
-      );
       items.push({
-        editable: false,
+        editable: true,
+        definitionEditable: false,
+        removable: false,
         kind: "tableName",
         managedBy: "table",
         id: `table:${table.id}`,
@@ -294,7 +300,7 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
         hasReferenceError: false,
         navigable: true,
         comment: "",
-        value,
+        value: "{...}",
         hasError: false,
         targetSheetId: targetSheet.id,
         targetSheetName: targetSheet.name,
@@ -343,6 +349,8 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
         return this.removeMany(command.ids);
       case "navigateToNamedRange":
         return this.navigate(command.id);
+      case "renameTableName":
+        return this.renameTableName(command.id, command.name);
     }
   }
 
@@ -457,6 +465,27 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
       Boolean,
     );
     return changed ? { ok: true } : { ok: false, code: "notFound" };
+  }
+
+  private renameTableName(
+    id: string,
+    name: string,
+  ): SpreadsheetNamedRangeCommandResult {
+    if (!id.startsWith("table:")) return { ok: false, code: "notFound" };
+    const tableId = id.slice("table:".length);
+    const table = this.context.engine.getTable(tableId);
+    if (!table) return { ok: false, code: "notFound" };
+    const nextName = name.trim();
+    if (!nextName) return { ok: false, code: "emptyName" };
+    if (!isValidSpreadsheetTableName(nextName)) {
+      return { ok: false, code: "invalidName" };
+    }
+    if (nextName === table.name) return { ok: true, id };
+    const changed = this.context.withDocumentHistoryResult(
+      () => this.context.engine.renameTable(table.id, nextName),
+      Boolean,
+    );
+    return changed ? { ok: true, id } : { ok: false, code: "duplicateName" };
   }
 
   private removeMany(ids: string[]): SpreadsheetNamedRangeCommandResult {

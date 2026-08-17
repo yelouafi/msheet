@@ -279,9 +279,21 @@ describe("SpreadsheetSession named-range manager", () => {
         kind: "tableName",
         managedBy: "table",
         name: "SalesTable",
-        editable: false,
+        editable: true,
+        definitionEditable: false,
+        removable: false,
+        value: "{...}",
       }),
     ]));
+
+    expect(session.namedRanges.dispatch({
+      kind: "renameTableName",
+      id: session.namedRanges.getReadModel().items.find(
+        (item) => item.kind === "tableName",
+      )!.id,
+      name: "RevenueTable",
+    })).toEqual(expect.objectContaining({ ok: true }));
+    expect(engine.getTable("RevenueTable")?.name).toBe("RevenueTable");
 
     for (const name of ["FirstName", "SecondName"]) {
       expect(session.namedRanges.dispatch({
