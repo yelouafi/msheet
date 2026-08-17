@@ -55,6 +55,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
   const selectionBeforePickRef = useRef<ReturnType<typeof actions.captureSelection> | null>(null);
   const referenceBeforePickRef = useRef<string | null>(null);
   const selectionBaselineRef = useRef<string | null>(null);
+  const selectionChangedDuringPickRef = useRef(false);
   const rangePickingRef = useRef(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const editable = selected ? selected.editable : true;
@@ -74,6 +75,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
     rangePickingRef.current = false;
     referenceBeforePickRef.current = null;
     selectionBaselineRef.current = null;
+    selectionChangedDuringPickRef.current = false;
     setRangePicking(false);
   }, []);
 
@@ -89,7 +91,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
     if (!rangePickingRef.current) return;
     if (
       viewModel.selectionReference
-      && viewModel.selectionReference !== selectionBaselineRef.current
+      && selectionChangedDuringPickRef.current
     ) {
       setReference(viewModel.selectionReference);
       setError(null);
@@ -102,6 +104,7 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
     selectionBeforePickRef.current = actions.captureSelection();
     referenceBeforePickRef.current = reference;
     selectionBaselineRef.current = viewModel.selectionReference;
+    selectionChangedDuringPickRef.current = false;
     rangePickingRef.current = true;
     setError(null);
     setRangePicking(true);
@@ -111,6 +114,12 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
     active: rangePicking,
     onCancel: cancelRangePicking,
   });
+
+  useEffect(() => () => {
+    if (!rangePickingRef.current) return;
+    rangePickingRef.current = false;
+    restoreSelectionBeforePick();
+  }, [restoreSelectionBeforePick]);
 
   useEffect(() => {
     requestAnimationFrame(() => nameInputRef.current?.focus());
@@ -131,8 +140,11 @@ export function NamedRangeManagerDialog({ onClose }: NamedRangeManagerDialogProp
     if (
       !rangePicking
       || !viewModel.selectionReference
-      || viewModel.selectionReference === selectionBaselineRef.current
     ) return;
+    if (viewModel.selectionReference !== selectionBaselineRef.current) {
+      selectionChangedDuringPickRef.current = true;
+    }
+    if (!selectionChangedDuringPickRef.current) return;
     setReference(viewModel.selectionReference);
     setError(null);
   }, [rangePicking, viewModel.selectionReference]);

@@ -166,6 +166,58 @@ describe("SpreadsheetSession named-range manager", () => {
     expect(create("valid")).toEqual({ ok: false, code: "duplicateName" });
   });
 
+  it("does not rewrite old-scope formulas when a rename also moves worksheet scope", () => {
+    const { engine, session } = createHarness();
+    const sheet1Id = activeSheetId(session);
+    const sheet2Id = engine.addSheet();
+    engine.setCellInput(sheet1Id, 0, 0, "5");
+    engine.setCellInput(sheet2Id, 0, 0, "11");
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "workbook" },
+    })).toBe(true);
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet2Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "worksheet", sheetId: sheet2Id },
+    })).toBe(true);
+    engine.setCellInput(sheet2Id, 0, 1, "=Rate");
+    expect(unwrapCellValue(engine.getCellData(sheet2Id, 0, 1)?.value ?? null)).toBe(11);
+
+    const local = session.namedRanges.getReadModel().items.find(
+      (item) => item.scope.kind === "worksheet",
+    );
+    expect(local).toBeDefined();
+    expect(session.namedRanges.dispatch({
+      kind: "updateNamedRange",
+      id: local!.id,
+      name: "InputRate",
+      reference: local!.reference,
+      scope: { kind: "worksheet", sheetId: sheet1Id },
+    })).toMatchObject({ ok: true });
+
+    expect(engine.getCellData(sheet2Id, 0, 1)?.input).toBe("=Rate");
+    expect(unwrapCellValue(engine.getCellData(sheet2Id, 0, 1)?.value ?? null)).toBe(5);
+    expect(engine.getNamedRange("InputRate", sheet1Id)).toMatchObject({
+      sheetId: sheet2Id,
+      scope: { kind: "worksheet", sheetId: sheet1Id },
+    });
+
+    session.undo();
+    expect(engine.getNamedRange("Rate", sheet2Id)).toMatchObject({
+      sheetId: sheet2Id,
+      scope: { kind: "worksheet", sheetId: sheet2Id },
+    });
+    expect(engine.getCellData(sheet2Id, 0, 1)?.input).toBe("=Rate");
+    expect(unwrapCellValue(engine.getCellData(sheet2Id, 0, 1)?.value ?? null)).toBe(11);
+
+    session.redo();
+    expect(engine.getNamedRange("InputRate", sheet1Id)).toBeDefined();
+    expect(engine.getCellData(sheet2Id, 0, 1)?.input).toBe("=Rate");
+    expect(unwrapCellValue(engine.getCellData(sheet2Id, 0, 1)?.value ?? null)).toBe(5);
+  });
+
   it("accepts explicit edge-to-edge rectangles and rejects whole-axis shorthand", () => {
     const { session } = createHarness();
     const create = (name: string, reference: string) => session.namedRanges.dispatch({

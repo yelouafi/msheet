@@ -272,22 +272,38 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
     if (!validation.ok) return validation;
 
     const currentScope = getNamedRangeScope(current);
+    const nextName = command.name.trim();
     const nextId = getNamedRangeStorageKey(command.name, command.scope);
-    this.context.withDocumentHistoryResult(() => {
+    const nameChanged = current.name !== nextName;
+    const scopeChanged = getNamedRangeStorageKey(current.name, currentScope)
+      !== getNamedRangeStorageKey(current.name, command.scope);
+    const rollbackSnapshot = scopeChanged
+      ? this.context.engine.createDocumentSnapshot()
+      : null;
+    const changed = this.context.withDocumentHistoryResult(() => {
+      if (scopeChanged) {
+        if (!this.context.engine.removeNamedRange(current.name, currentScope)) return false;
+        const defined = this.context.engine.defineNamedRange(command.name, {
+          sheetId: validation.sheetId,
+          start: validation.start,
+          end: validation.end,
+          scope: command.scope,
+        });
+        if (!defined && rollbackSnapshot) {
+          this.context.engine.replaceDocument(rollbackSnapshot);
+        }
+        return defined;
+      }
+
       let mutated = false;
-      let currentName = current.name;
-      if (current.name !== command.name.trim()) {
-        mutated = this.context.engine.renameNamedRange(
+      if (nameChanged) {
+        const renamed = this.context.engine.renameNamedRange(
           current.name,
           command.name,
           currentScope,
-        ) || mutated;
-        currentName = command.name.trim();
-      }
-      const scopeChanged = getNamedRangeStorageKey(currentName, currentScope)
-        !== getNamedRangeStorageKey(currentName, command.scope);
-      if (scopeChanged) {
-        mutated = this.context.engine.removeNamedRange(currentName, currentScope) || mutated;
+        );
+        if (!renamed) return false;
+        mutated = true;
       }
       return this.context.engine.defineNamedRange(command.name, {
         sheetId: validation.sheetId,
@@ -296,6 +312,9 @@ export class NamedRangeSessionFacet implements SpreadsheetNamedRangeSessionApi {
         scope: command.scope,
       }) || mutated;
     }, Boolean);
+    if (!changed && (nameChanged || scopeChanged)) {
+      return { ok: false, code: "duplicateName" };
+    }
     return { ok: true, id: nextId };
   }
 

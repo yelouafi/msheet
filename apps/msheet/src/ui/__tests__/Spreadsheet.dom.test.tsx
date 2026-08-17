@@ -1709,6 +1709,22 @@ describe("Spreadsheet DOM interactions", () => {
       expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
         .toBe("='Sheet2'!$D$4:$E$5");
     });
+    act(() => {
+      setActiveSheet(originalSheetId);
+      setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
+    });
+    await waitFor(() => {
+      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
+        .toBe("='Sheet1'!$B$2:$C$3");
+    });
+    act(() => {
+      setActiveSheet(sourceSheetId);
+      setSelection({ row: 3, col: 3 }, { row: 4, col: 4 });
+    });
+    await waitFor(() => {
+      expect((within(dialog).getByTestId("named-range-reference") as HTMLInputElement).value)
+        .toBe("='Sheet2'!$D$4:$E$5");
+    });
     fireEvent.mouseUp(document.body);
     expect(within(dialog).getByTestId("named-range-reference").getAttribute("data-picking"))
       .toBe("true");
@@ -1767,6 +1783,40 @@ describe("Spreadsheet DOM interactions", () => {
     expect(getSpreadsheetRuntime().session.namedRanges.getReadModel().items[0]).toMatchObject({
       name: "PickedBlock",
       reference: "='Sheet2'!$D$4:$E$5",
+    });
+  });
+
+  it("restores the pre-pick selection when the named-range manager unmounts", async () => {
+    const user = userEvent.setup();
+    const { container, unmount } = render(<Spreadsheet />);
+    const originalSheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
+    let sourceSheetId = "";
+    act(() => {
+      addSheet();
+      sourceSheetId = getSpreadsheetRuntime().session.getState().activeSheetId;
+      setActiveSheet(originalSheetId);
+      setSelection({ row: 1, col: 1 }, { row: 2, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("menuitem", { name: "Data" }));
+    await user.click(within(container).getByRole("menuitem", {
+      name: "Named Range Manager",
+    }));
+    const dialog = within(document.body).getByRole("dialog", { name: "Named Range Manager" });
+    await user.click(within(dialog).getByTestId("named-range-reference-pick"));
+    act(() => {
+      setActiveSheet(sourceSheetId);
+      setSelection({ row: 4, col: 4 }, { row: 5, col: 5 });
+    });
+
+    unmount();
+
+    expect(getSpreadsheetRuntime().session.getState()).toMatchObject({
+      activeSheetId: originalSheetId,
+      selection: {
+        activeCell: { row: 1, col: 1 },
+        ranges: [{ start: { row: 1, col: 1 }, end: { row: 2, col: 2 } }],
+      },
     });
   });
 

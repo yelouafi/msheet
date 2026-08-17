@@ -5339,8 +5339,14 @@ describe("SpreadsheetEngine cross-sheet references", () => {
       bottomRight: { row: 1, col: 1 },
     }, { name: "Sales" });
     expect(sourceTable).not.toBeNull();
+    expect(engine.defineNamedRange("LocalAmount", {
+      sheetId: sheet1Id,
+      start: { row: 1, col: 1 },
+      scope: { kind: "worksheet", sheetId: sheet1Id },
+    })).toBe(true);
 
     engine.setCellInput(sheet1Id, 0, 2, "='Data'!B2+SUM(Sales[Amount])");
+    engine.setCellInput(sheet1Id, 1, 2, "=LocalAmount");
     engine.formatCells(sheet1Id, [{ row: 0, col: 2 }], {
       bold: true,
       bgColor: "#d9ead3",
@@ -5389,6 +5395,15 @@ describe("SpreadsheetEngine cross-sheet references", () => {
       format: { bold: true, bgColor: "#d9ead3" },
     });
     expect(cellValue(engine, copiedSheetId!, 0, 2)).toBe(24);
+    expect(engine.getCellData(copiedSheetId!, 1, 2)?.input).toBe("=LocalAmount");
+    expect(cellValue(engine, copiedSheetId!, 1, 2)).toBe(12);
+    expect(engine.getNamedRange("LocalAmount", copiedSheetId!)).toMatchObject({
+      name: "LocalAmount",
+      sheetId: copiedSheetId,
+      scope: { kind: "worksheet", sheetId: copiedSheetId },
+      start: { row: 1, col: 1 },
+      end: { row: 1, col: 1 },
+    });
 
     const copiedTable = Object.values(engine.getTables()).find(
       (table) => table.sheetId === copiedSheetId,

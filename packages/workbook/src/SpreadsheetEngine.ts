@@ -4888,6 +4888,31 @@ export class SpreadsheetEngine {
       snapshot.pivotTables![copiedPivotTableId] = copiedPivotTable;
     }
 
+    for (const namedRange of Object.values(snapshot.namedRanges)) {
+      const scope = getNamedRangeScope(namedRange);
+      if (scope.kind !== "worksheet" || scope.sheetId !== sheetId) continue;
+
+      const copiedScope = { kind: "worksheet" as const, sheetId: copiedSheetId };
+      const copiedPivotTableId = namedRange.source
+        ? copiedPivotTableIds.get(namedRange.source.pivotTableId)
+        : undefined;
+      snapshot.namedRanges[getNamedRangeStorageKey(namedRange.name, copiedScope)] = {
+        ...namedRange,
+        sheetId: namedRange.sheetId === sheetId ? copiedSheetId : namedRange.sheetId,
+        start: { ...namedRange.start },
+        end: { ...namedRange.end },
+        scope: copiedScope,
+        ...(namedRange.source
+          ? {
+              source: {
+                ...namedRange.source,
+                pivotTableId: copiedPivotTableId ?? namedRange.source.pivotTableId,
+              },
+            }
+          : {}),
+      };
+    }
+
     const usedObjectNames = new Set(
       Object.values(snapshot.sheetObjects ?? {}).map((object) => (
         object.name.toUpperCase()
