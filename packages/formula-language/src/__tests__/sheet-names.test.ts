@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   invalidateSheetRefsInFormula,
+  renameNamedRangeQualifierRefsInFormula,
   renameNamedRangeRefsInFormula,
 } from "../sheet-names";
 
@@ -29,5 +30,16 @@ describe("defined-name and sheet-name rewrites", () => {
         shouldRename: ({ qualifier }) => qualifier === "Sheet1" || qualifier === "WorkbookFile",
       },
     )).toBe("=Rate+Sheet1!TaxRate+WorkbookFile!TaxRate+Typo!Rate");
+  });
+
+  it("renames selected defined-name qualifiers without changing cell references", () => {
+    expect(renameNamedRangeQualifierRefsInFormula(
+      "='Book One'!Rate+'Book One'!Missing+'Book One'!A1+Sheet1!Rate",
+      "Book One",
+      "Book Two",
+      {
+        shouldRename: ({ name }) => name === "Rate",
+      },
+    )).toBe("='Book Two'!Rate+'Book One'!Missing+'Book One'!A1+Sheet1!Rate");
   });
 });

@@ -155,6 +155,8 @@ export interface RenameNamedRangeRefsOptions extends FormulaDialectOptions {
   shouldRename?: (reference: NamedRangeFormulaReference) => boolean;
 }
 
+export type RenameNamedRangeQualifierRefsOptions = RenameNamedRangeRefsOptions;
+
 interface FormulaReplacement {
   start: number;
   end: number;
@@ -351,6 +353,62 @@ function visitNamedRangeReferences(
   }
 }
 
+function visitQualifiedNamedRangeReferences(
+  node: ASTNode,
+  visit: (node: Extract<ASTNode, { type: "name" }>) => void,
+): void {
+  if (node.type === "name") {
+    if (node.qualifier) visit(node);
+    return;
+  }
+
+  switch (node.type) {
+    case "binaryOp":
+      visitQualifiedNamedRangeReferences(node.left, visit);
+      visitQualifiedNamedRangeReferences(node.right, visit);
+      return;
+    case "unaryOp":
+    case "postfixOp":
+      visitQualifiedNamedRangeReferences(node.operand, visit);
+      return;
+    case "referenceRange":
+      visitQualifiedNamedRangeReferences(node.end, visit);
+      return;
+    case "functionCall":
+      for (const arg of node.args) {
+        visitQualifiedNamedRangeReferences(arg, visit);
+      }
+      return;
+    case "call":
+      visitQualifiedNamedRangeReferences(node.callee, visit);
+      for (const arg of node.args) {
+        visitQualifiedNamedRangeReferences(arg, visit);
+      }
+      return;
+    case "arrayConstant":
+      for (const row of node.rows) {
+        for (const element of row) {
+          visitQualifiedNamedRangeReferences(element, visit);
+        }
+      }
+      return;
+    case "union":
+      for (const area of node.areas) {
+        visitQualifiedNamedRangeReferences(area, visit);
+      }
+      return;
+    case "number":
+    case "string":
+    case "boolean":
+    case "error":
+    case "omitted":
+    case "cellRef":
+    case "range":
+    case "structuredReference":
+      return;
+  }
+}
+
 /**
  * Rewrites defined-name references while leaving strings, built-in function
  * names, and lexically bound LAMBDA parameters untouched. Callers may filter
@@ -399,6 +457,74 @@ export function renameNamedRangeRefsInFormula(
     if (replacement.start < cursor) continue;
     result += body.slice(cursor, replacement.start);
     result += newName;
+    cursor = replacement.end;
+  }
+  result += body.slice(cursor);
+  return `${input.slice(0, formula.prefixIndex + 1)}${result}`;
+}
+
+/**
+ * Rewrites the qualifier of parsed defined-name references. Cell and range
+ * references using the same qualifier are intentionally left untouched.
+ */
+export function renameNamedRangeQualifierRefsInFormula(
+  input: string,
+  oldQualifier: string,
+  newQualifier: string,
+  options: RenameNamedRangeQualifierRefsOptions = {},
+): string {
+  const formula = getFormulaInputParts(input);
+  if (!formula) return input;
+
+  const body = formula.expression;
+  let tokens;
+  let ast: ASTNode;
+  try {
+    try {
+      tokens = tokenize(body, options);
+    } catch {
+      tokens = tokenize(body);
+    }
+    ast = parse(tokens, { functionRegistry: options.functionRegistry });
+  } catch {
+    return input;
+  }
+
+  const oldKey = oldQualifier.trim().toUpperCase();
+  const shouldRename = options.shouldRename ?? (() => true);
+  const replacements: FormulaReplacement[] = [];
+  visitQualifiedNamedRangeReferences(ast, (node) => {
+    if (
+      node.qualifier?.trim().toUpperCase() !== oldKey
+      || !shouldRename({
+        name: node.name,
+        qualifier: node.qualifier,
+      })
+    ) {
+      return;
+    }
+    const token = tokens.find((candidate) => (
+      candidate.type === TokenType.Identifier
+      && candidate.position === node.span.start
+      && candidate.value.trim().toUpperCase() === oldKey
+    ));
+    if (!token) return;
+    replacements.push({
+      start: token.position,
+      end: body[token.position] === "'"
+        ? quotedIdentifierEnd(body, token.position)
+        : token.position + token.value.length,
+    });
+  });
+  if (replacements.length === 0) return input;
+
+  replacements.sort((left, right) => left.start - right.start);
+  let cursor = 0;
+  let result = "";
+  for (const replacement of replacements) {
+    if (replacement.start < cursor) continue;
+    result += body.slice(cursor, replacement.start);
+    result += serializeSheetName(newQualifier);
     cursor = replacement.end;
   }
   result += body.slice(cursor);

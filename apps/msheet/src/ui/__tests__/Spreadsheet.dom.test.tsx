@@ -3568,6 +3568,42 @@ describe("Spreadsheet DOM interactions", () => {
     expect(localStorage.getItem("msheet-workbook-name")).toBe("Q3 Planning");
   });
 
+  it("keeps current-workbook-qualified formulas valid after a header rename", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByTestId("workbook-name"));
+    let nameInput = within(container).getByTestId("workbook-name-input") as HTMLInputElement;
+    await user.clear(nameInput);
+    await user.type(nameInput, "Book1{Enter}");
+    await waitFor(() => {
+      expect(getSpreadsheetRuntime().engine.getWorkbookName()).toBe("Book1");
+    });
+
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    act(() => {
+      engine.setCellInput(sheetId, 0, 0, "5");
+      expect(engine.defineNamedRange("Rate", {
+        sheetId,
+        start: { row: 0, col: 0 },
+      })).toBe(true);
+      engine.setCellInput(sheetId, 0, 1, "=Book1!Rate");
+    });
+    expect(unwrapCellValue(engine.getCellData(sheetId, 0, 1)?.value ?? null)).toBe(5);
+
+    await user.click(within(container).getByTestId("workbook-name"));
+    nameInput = within(container).getByTestId("workbook-name-input") as HTMLInputElement;
+    await user.clear(nameInput);
+    await user.type(nameInput, "Book2{Enter}");
+
+    await waitFor(() => {
+      expect(engine.getWorkbookName()).toBe("Book2");
+      expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("=Book2!Rate");
+      expect(unwrapCellValue(engine.getCellData(sheetId, 0, 1)?.value ?? null)).toBe(5);
+    });
+  });
+
   it("uses shared inspector collapse and expand behavior", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

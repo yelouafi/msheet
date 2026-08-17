@@ -5650,6 +5650,98 @@ describe("SpreadsheetEngine named ranges", () => {
     expect(cellValue(engine, sheet2Id, 2, 1)).toBe(17);
   });
 
+  it("rewrites current-workbook-qualified names when the workbook is renamed", () => {
+    engine.setWorkbookName("Book1");
+    engine.setCellInput(sheet1Id, 0, 0, "5");
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "workbook" },
+    })).toBe(true);
+    expect(engine.defineNamedFormula("DoubleRate", {
+      refersTo: "=Book1!Rate*2",
+      baseSheetId: sheet1Id,
+    })).toBe(true);
+
+    engine.setCellInput(sheet1Id, 0, 1, "=Book1!Rate");
+    engine.setCellInput(sheet1Id, 1, 1, "=Book1!Missing");
+    engine.setCellInput(sheet1Id, 2, 1, "=Book1!A1");
+    engine.setCellInput(sheet1Id, 3, 1, "=DoubleRate");
+    expect(engine.addCustomFormulaDataValidationRule(sheet1Id, {
+      ranges: [{ start: { row: 0, col: 2 }, end: { row: 0, col: 2 } }],
+      formula: "=Book1!Rate>0",
+    })).toBeTruthy();
+    expect(engine.addNumericDataValidationRule(sheet1Id, {
+      ranges: [{ start: { row: 0, col: 3 }, end: { row: 0, col: 3 } }],
+      mode: "decimal",
+      operator: "greaterThan",
+      operand: { kind: "formula", formula: "=Book1!Rate" },
+    })).toBeTruthy();
+    expect(engine.addConditionalFormatRule(sheet1Id, {
+      ranges: [{ start: { row: 3, col: 0 }, end: { row: 3, col: 0 } }],
+      condition: { type: "formula", formula: "=Book1!Rate>0" },
+      format: { bgColor: "#dcfce7" },
+    })).toBeTruthy();
+
+    engine.setCellInput(sheet1Id, 0, 4, "Input");
+    engine.setCellInput(sheet1Id, 0, 5, "Derived");
+    engine.setCellInput(sheet1Id, 1, 4, "One");
+    const table = engine.createTableFromRange(sheet1Id, {
+      topLeft: { row: 0, col: 4 },
+      bottomRight: { row: 1, col: 5 },
+    }, { name: "RatesTable" });
+    expect(table).not.toBeNull();
+    engine.setCellInput(sheet1Id, 1, 5, "=Book1!Rate");
+    engine.getState().tables[table!.id]!.columns[1]!.total = {
+      function: "sum",
+      customFormula: "=Book1!Rate",
+    };
+
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(5);
+    expect(cellValue(engine, sheet1Id, 3, 1)).toBe(10);
+
+    engine.setWorkbookName("Book2");
+
+    expect(engine.getCellData(sheet1Id, 0, 1)?.input).toBe("=Book2!Rate");
+    expect(engine.getCellData(sheet1Id, 1, 1)?.input).toBe("=Book1!Missing");
+    expect(engine.getCellData(sheet1Id, 2, 1)?.input).toBe("=Book1!A1");
+    expect(engine.getNamedRange("DoubleRate")?.refersTo).toBe("=Book2!Rate*2");
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(5);
+    expect(cellValue(engine, sheet1Id, 3, 1)).toBe(10);
+
+    const rules = engine.getSheet(sheet1Id)?.dataValidationRules ?? [];
+    expect(rules.find((rule) => rule.condition.kind === "customFormula")?.condition)
+      .toMatchObject({ formula: "=Book2!Rate>0" });
+    expect(rules.find((rule) => rule.condition.kind === "number")?.condition)
+      .toMatchObject({ operand: { kind: "formula", formula: "=Book2!Rate" } });
+    expect(engine.getSheet(sheet1Id)?.conditionalFormats?.[0]?.condition).toEqual({
+      type: "formula",
+      formula: "=Book2!Rate>0",
+    });
+    expect(engine.getTable(table!.id)?.columns[1]).toMatchObject({
+      calculatedFormula: "=Book2!Rate",
+      total: { customFormula: "=Book2!Rate" },
+    });
+  });
+
+  it("does not rewrite a qualifier that resolves to a worksheet", () => {
+    engine.setWorkbookName("Book1");
+    expect(engine.renameSheet(sheet1Id, "Book1")).toBe(true);
+    engine.setCellInput(sheet1Id, 0, 0, "7");
+    expect(engine.defineNamedRange("Rate", {
+      sheetId: sheet1Id,
+      start: { row: 0, col: 0 },
+      scope: { kind: "worksheet", sheetId: sheet1Id },
+    })).toBe(true);
+    engine.setCellInput(sheet1Id, 0, 1, "=Book1!Rate");
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(7);
+
+    engine.setWorkbookName("Book2");
+
+    expect(engine.getCellData(sheet1Id, 0, 1)?.input).toBe("=Book1!Rate");
+    expect(cellValue(engine, sheet1Id, 0, 1)).toBe(7);
+  });
+
   it("evaluates constants, formulas, relative references, and reusable formulas", () => {
     engine.setCellInput(sheet1Id, 0, 0, "3");
     engine.setCellInput(sheet1Id, 1, 0, "7");

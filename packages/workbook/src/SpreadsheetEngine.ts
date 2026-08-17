@@ -125,6 +125,7 @@ import {
   invalidateTableColumnRefsInFormula,
   isFormulaInput,
   refreshCommittedCellInput,
+  renameNamedRangeQualifierRefsInFormula,
   renameNamedRangeRefsInFormula,
   renameTableColumnRefsInFormula,
   renameSheetRefsInFormula,
@@ -11252,7 +11253,102 @@ export class SpreadsheetEngine {
   setWorkbookName(name: string | null | undefined): void {
     const nextName = name?.trim() || undefined;
     if (nextName === this.workbookName) return;
+    const previousName = this.workbookName;
     this.workbookName = nextName;
+
+    if (previousName && nextName) {
+      const previousKey = normalizeNamedRangeKey(previousName);
+      const qualifierResolvesToWorksheet = Object.values(this.state.sheets).some(
+        (sheet) => normalizeNamedRangeKey(sheet.name) === previousKey,
+      );
+      if (!qualifierResolvesToWorksheet) {
+        this.updateDocument((document) => {
+          const rewriteFormula = (formula: string): string => (
+            renameNamedRangeQualifierRefsInFormula(
+              formula,
+              previousName,
+              nextName,
+              {
+                locale: this.locale,
+                decimalSeparator: this.decimalSeparator,
+                functionRegistry: this.formulaFunctionRegistry,
+                shouldRename: ({ name: referencedName }) => Boolean(
+                  document.namedRanges[getNamedRangeStorageKey(referencedName)],
+                ),
+              },
+            )
+          );
+
+          for (const definedName of Object.values(document.namedRanges)) {
+            if (definedName.refersTo) {
+              definedName.refersTo = rewriteFormula(definedName.refersTo);
+            }
+          }
+
+          for (const sheet of Object.values(document.sheets)) {
+            for (const cell of Object.values(sheet.cells)) {
+              const nextInput = rewriteFormula(cell.input);
+              if (nextInput === cell.input) continue;
+              cell.input = nextInput;
+              parseInput(
+                cell,
+                this.numericBackend,
+                this.locale,
+                this.dateOrderPreference,
+                this.decimalSeparator,
+                this.thousandsSeparator,
+                this.functionLanguage,
+                "canonical",
+                this.formulaFunctionRegistry,
+              );
+            }
+
+            for (const rule of sheet.dataValidationRules ?? []) {
+              if (rule.condition.kind === "customFormula") {
+                rule.condition.formula = rewriteFormula(rule.condition.formula);
+              } else if (rule.condition.kind === "number") {
+                rule.condition.operand = rewriteFormulaOperand(
+                  rule.condition.operand,
+                  rewriteFormula,
+                );
+                if (rule.condition.operand2) {
+                  rule.condition.operand2 = rewriteFormulaOperand(
+                    rule.condition.operand2,
+                    rewriteFormula,
+                  );
+                }
+              }
+            }
+
+            if (sheet.conditionalFormats) {
+              sheet.conditionalFormats = sheet.conditionalFormats.map((rule) => ({
+                ...rule,
+                condition: rewriteConditionalFormatConditionFormulas(
+                  rule.condition,
+                  rewriteFormula,
+                ),
+              }));
+            }
+          }
+
+          for (const table of Object.values(document.tables)) {
+            for (const column of table.columns) {
+              if (column.calculatedFormula) {
+                column.calculatedFormula = rewriteFormula(column.calculatedFormula);
+              }
+              if (column.total?.customFormula) {
+                column.total = {
+                  ...column.total,
+                  customFormula: rewriteFormula(column.total.customFormula),
+                };
+              }
+            }
+          }
+        }, { formulaPlan: "rebuild", invalidateAllPivotSources: true });
+        return;
+      }
+    }
+
     this.rebuildFormulaPlan(this.state);
     this.doRecalc();
     this.notify();
