@@ -33,6 +33,7 @@ beforeAll(async () => {
   engine.setCellInput(sheetId, 2, 0, "7.5");
   engine.setCellInput(sheetId, 3, 0, "=SUM(A2:A3)");
   engine.setCellInput(sheetId, 4, 0, "2026-08-18");
+  engine.setCellInput(sheetId, 8, 0, "=SEQUENCE(2,2,10,5)");
   engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
     bold: true,
     italic: true,
@@ -120,6 +121,16 @@ describe("first-party XLSX external consumers", () => {
     expect(sheet.cells["1,0"]?.format?.displayFormat.replace(/\\\$/g, "$"))
       .toBe("$#,##0.00");
     expect(sheet.cells["4,0"]?.source).toMatchObject({ kind: "temporal", temporalKind: "date" });
+    expect(sheet.cells["8,0"]).toMatchObject({
+      spill: { kind: "anchor", width: 2, height: 2 },
+      value: { kind: "number", value: 10 },
+    });
+    expect(sheet.cells["8,1"]).toMatchObject({
+      spill: { kind: "child", anchor: { row: 8, col: 0 } },
+      value: { kind: "number", value: 15 },
+    });
+    expect(sheet.cells["9,0"]?.value).toEqual({ kind: "number", value: 20 });
+    expect(sheet.cells["9,1"]?.value).toEqual({ kind: "number", value: 25 });
     expect(sheet.columnWidths[0]).toBeCloseTo(168, 0);
     expect(sheet.rowHeights[0]).toBeCloseTo(36, 0);
     expect(sheet.hiddenRows?.[6]).toBe(true);

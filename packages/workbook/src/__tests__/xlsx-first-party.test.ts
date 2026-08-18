@@ -1,6 +1,11 @@
 import ExcelJS from "exceljs";
 import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
-import { createOoxmlPackage, readOoxmlPackageGraph, writeOoxmlArchive } from "@msheet/ooxml";
+import {
+  createOoxmlPackage,
+  readOoxmlArchive,
+  readOoxmlPackageGraph,
+  writeOoxmlArchive,
+} from "@msheet/ooxml";
 import { describe, expect, it } from "vitest";
 import {
   parseXlsxWorkbookFirstParty,
@@ -242,6 +247,170 @@ describe("first-party XLSX core codec", () => {
     expect(parsed.state.sheets["sheet-2"]?.visibility).toBe("hidden");
     expect(parsed.warnings.map((warning) => warning.code)).toContain("print-settings");
     expect(parsed.warnings.map((warning) => warning.code)).not.toContain("unsupported-cell-style");
+  });
+
+  it("canonicalizes shared formulas and maps legacy arrays into spill state", async () => {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet("Formula Families");
+    sheet.getCell("A1").value = 10;
+    sheet.getCell("B1").value = 20;
+    sheet.fillFormula("A2:B3", "A1+$A$1", [[20, 30], [30, 40]]);
+    (sheet.fillFormula as unknown as (
+      range: string,
+      formula: string,
+      results: number[][],
+      shareType: string,
+    ) => void)("D2:E3", "_xlfn.SEQUENCE(2,2)", [[1, 2], [3, 4]], "array");
+
+    const bytes = Uint8Array.from(
+      await workbook.xlsx.writeBuffer() as unknown as Uint8Array,
+    );
+    const parsed = await parseXlsxWorkbookFirstParty(bytes);
+    const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+
+    expect(restored.cells["1,0"]?.input).toBe("=A1+$A$1");
+    expect(restored.cells["1,1"]?.input).toBe("=B1+$A$1");
+    expect(restored.cells["2,0"]?.input).toBe("=A2+$A$1");
+    expect(restored.cells["2,1"]?.input).toBe("=B2+$A$1");
+    expect(restored.cells["1,3"]).toMatchObject({
+      input: "=SEQUENCE(2,2)",
+      value: { kind: "number", value: 1 },
+      spill: { kind: "anchor", width: 2, height: 2 },
+    });
+    expect(restored.cells["1,4"]).toMatchObject({
+      input: "",
+      value: { kind: "number", value: 2 },
+      spill: { kind: "child", anchor: { row: 1, col: 3 } },
+    });
+    expect(restored.cells["2,3"]?.spill).toEqual({
+      kind: "child",
+      anchor: { row: 1, col: 3 },
+    });
+    expect(restored.cells["2,4"]?.value).toEqual({ kind: "number", value: 4 });
+    expect(parsed.warnings).toContainEqual(expect.objectContaining({
+      code: "formula-result",
+      sheetName: "Formula Families",
+    }));
+  });
+
+  it("round-trips dynamic arrays with Office metadata and cached spill values", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "=SEQUENCE(2,2,10,5)");
+    const source = engine.createPersistedState();
+    expect(source.sheets[sheetId]?.cells["0,0"]?.spill).toEqual({
+      kind: "anchor",
+      width: 2,
+      height: 2,
+    });
+
+    const serialized = await serializeXlsxWorkbookFirstParty(source);
+    const pkg = await readOoxmlArchive(serialized.bytes);
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+
+    expect(serialized.warnings).toEqual([]);
+    expect(pkg.parts.has("xl/metadata.xml")).toBe(true);
+    expect(decoded.workbook.sheets[0]?.cells[0]?.formula).toEqual({
+      kind: "dynamic-array",
+      expression: "SEQUENCE(2,2,10,5)",
+      reference: "A1:B2",
+    });
+    expect(restored.cells["0,0"]).toMatchObject({
+      input: "=SEQUENCE(2,2,10,5)",
+      value: { kind: "number", value: 10 },
+      spill: { kind: "anchor", width: 2, height: 2 },
+    });
+    expect(restored.cells["0,1"]).toMatchObject({
+      input: "",
+      value: { kind: "number", value: 15 },
+      spill: { kind: "child", anchor: { row: 0, col: 0 } },
+    });
+    expect(restored.cells["1,0"]?.value).toEqual({ kind: "number", value: 20 });
+    expect(restored.cells["1,1"]?.value).toEqual({ kind: "number", value: 25 });
+    expect(parsed.warnings).toEqual([]);
+
+    const oracle = new ExcelJS.Workbook();
+    await oracle.xlsx.load(serialized.bytes as never);
+    expect(oracle.worksheets[0]?.getCell("A1").value).toMatchObject({
+      formula: "_xlfn.SEQUENCE(2,2,10,5)",
+      result: 10,
+    });
+  });
+
+  it("flattens data tables and rejects malformed formula families", async () => {
+    const emptyWorkbook: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Sheet1",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(emptyWorkbook);
+    const withWorksheet = (xml: string) => createOoxmlPackage([
+      ...[...base.parts].filter(([name]) => name !== "xl/worksheets/sheet1.xml"),
+      ["xl/worksheets/sheet1.xml", new TextEncoder().encode(xml)],
+    ]);
+    const worksheet = (cellXml: string) => (
+      `<?xml version="1.0" encoding="UTF-8"?>`
+      + `<worksheet xmlns="${SPREADSHEETML_NAMESPACE}"><sheetData><row r="1">`
+      + cellXml
+      + `</row></sheetData></worksheet>`
+    );
+
+    const dataTable = await parseXlsxWorkbookFirstParty(await writeOoxmlArchive(withWorksheet(
+      worksheet(`<c r="A1"><f t="dataTable" ref="A1:B2"/><v>7</v></c>`),
+    )));
+    expect(dataTable.state.sheets["sheet-1"]?.cells["0,0"]).toMatchObject({
+      input: "7",
+      value: { kind: "number", value: 7 },
+      source: { kind: "number" },
+    });
+    expect(dataTable.warnings).toContainEqual(expect.objectContaining({
+      code: "formula-result",
+    }));
+
+    await expect(parseXlsxWorkbookFirstParty(await writeOoxmlArchive(withWorksheet(
+      worksheet(`<c r="A1"><f t="shared" si="4"/><v>1</v></c>`),
+    )))).rejects.toMatchObject({ code: "invalid-file" });
+
+    await expect(parseXlsxWorkbookFirstParty(await writeOoxmlArchive(withWorksheet(
+      worksheet(`<c r="A1"><f t="array" ref="A1:XFD1048576">1</f><v>1</v></c>`),
+    )))).rejects.toMatchObject({ code: "file-too-large" });
+
+    expect(() => encodeXlsxCoreWorkbook({
+      ...emptyWorkbook,
+      sheets: [{
+        ...emptyWorkbook.sheets[0]!,
+        cells: [{
+          row: 0,
+          col: 0,
+          formula: { kind: "shared", expression: null, sharedIndex: 4 },
+        }],
+      }],
+    })).toThrowError(/missing anchor/i);
+    expect(() => encodeXlsxCoreWorkbook({
+      ...emptyWorkbook,
+      sheets: [{
+        ...emptyWorkbook.sheets[0]!,
+        cells: [{
+          row: 0,
+          col: 0,
+          formula: { kind: "data-table", expression: null, reference: "A1:B2" },
+        }],
+      }],
+    })).toThrowError(/import-only/i);
   });
 
   it("flattens inline rich text and rejects invalid shared-string references", async () => {

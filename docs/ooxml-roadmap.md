@@ -2,7 +2,7 @@
 
 Updated: 2026-08-19
 
-Status: Foundations operational; opt-in first-party XLSX codec covers core styles and dimensions
+Status: Foundations operational; opt-in first-party XLSX codec covers core formulas, styles, and dimensions
 
 ## North Star
 
@@ -299,10 +299,19 @@ First vertical-slice progress as of 2026-08-19:
 - The reader resolves workbook and worksheet parts through the OPC graph and
   imports sheet order/name/visibility, gridline state, frozen panes, merges,
   shared strings, inline/rich text flattening, numbers, booleans, errors,
-  ISO dates, and ordinary formulas with cached values.
+  ISO dates, and formulas with cached values. Shared formula groups are
+  translated into equivalent per-cell formulas; legacy arrays and metadata-
+  backed dynamic arrays map to spill anchors and cached spill children.
 - The writer produces deterministic minimal SpreadsheetML packages with shared
-  strings and recalculation metadata; generated output passes Microsoft Open
-  XML SDK validation and a LibreOffice open/resave round trip.
+  strings and recalculation metadata. Dynamic arrays include the workbook
+  metadata part and modern-function compatibility prefixes expected by Office.
+  Generated output passes Microsoft Open XML SDK validation and a LibreOffice
+  open/resave round trip.
+- Data-table formulas are intentionally flattened to their cached values with
+  a structured warning because msheet has no durable what-if table model.
+- Formula-family validation rejects missing shared anchors, invalid or
+  overlapping array ranges, nested formula anchors, and projected array input
+  exceeding the 100,000-cell safety limit.
 - Added a schema-aware `styles.xml` codec for number formats, direct-RGB font
   and solid-fill colors, font attributes, alignment, and common cell borders.
   Theme/indexed colors, patterned fills, rotation, shrink-to-fit, diagonal
@@ -316,11 +325,11 @@ First vertical-slice progress as of 2026-08-19:
 - The first-party reader opens all 19 pinned XLSX fixtures. Its expanded core
   ratchet now covers cells, panes, visibility, dimensions, hidden axes, and
   border edges with no expected failures.
-- The external gate now exercises styles, dates, dimensions, hidden axes, and
-  borders while passing Microsoft Open XML SDK validation and a LibreOffice
-  open/resave semantic check.
-- Remaining Milestone 3 work includes complete shared/array/dynamic formula
-  semantics and richer style inheritance/theme handling.
+- The external gate now exercises styles, dates, dimensions, hidden axes,
+  borders, and a dynamic `SEQUENCE` spill while passing Microsoft Open XML SDK
+  validation and a LibreOffice open/resave semantic check.
+- Remaining Milestone 3 work is richer style inheritance and theme-aware color
+  handling. The core shared/array/dynamic formula slice is complete.
 
 Implement the semantic surface already covered by Slice 2B.1:
 

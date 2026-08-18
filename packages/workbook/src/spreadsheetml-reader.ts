@@ -1,4 +1,5 @@
 import { labelToCoord } from "@msheet/core/cell-address";
+import { translateFormulaReferences } from "@msheet/formula-language";
 import {
   readOoxmlPackageGraph,
   tokenizeXml,
@@ -18,7 +19,9 @@ import type {
   XlsxCoreStyleRecord,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
+import { normalizeSpreadsheetFormula } from "./spreadsheetml-formulas";
 import { parseSpreadsheetMlStyles } from "./spreadsheetml-styles";
+import { parseDynamicArrayMetadata } from "./spreadsheetml-metadata";
 import {
   XlsxWorkbookFormatError,
   type XlsxCompatibilityWarning,
@@ -35,6 +38,7 @@ const STRICT_DOCUMENT_RELATIONSHIPS_NAMESPACE =
   "http://purl.oclc.org/ooxml/officeDocument/relationships";
 const MAX_XLSX_ROWS = 1_048_576;
 const MAX_XLSX_COLUMNS = 16_384;
+const MAX_PROJECTED_FORMULA_CELLS = 100_000;
 
 interface WorkbookSheetDescriptor {
   name: string;
@@ -73,6 +77,7 @@ interface MutableCell {
   valueText: string;
   inlineText: string;
   richInlineText: boolean;
+  metadataIndex?: number;
 }
 
 class WarningBag {
@@ -372,6 +377,27 @@ function parseRangeReference(reference: string): XlsxCoreMergeRecord {
   return { start, end };
 }
 
+function parseCellOrRangeReference(reference: string): XlsxCoreMergeRecord {
+  if (reference.includes(":")) return parseRangeReference(reference);
+  const coord = parseCellReference(reference);
+  return { start: coord, end: coord };
+}
+
+function rangeContains(
+  range: XlsxCoreMergeRecord,
+  row: number,
+  col: number,
+): boolean {
+  return row >= range.start.row
+    && row <= range.end.row
+    && col >= range.start.col
+    && col <= range.end.col;
+}
+
+function projectedCellCount(range: XlsxCoreMergeRecord): number {
+  return (range.end.row - range.start.row + 1) * (range.end.col - range.start.col + 1);
+}
+
 function parseFormulaKind(value: string | undefined): XlsxCoreFormulaKind {
   if (value === undefined || value === "normal") return "ordinary";
   if (value === "shared") return "shared";
@@ -437,6 +463,7 @@ function finishCell(
   warnings: WarningBag,
   sheetName: string,
   styleCount: number,
+  dynamicArrayMetadataIndexes: ReadonlySet<number>,
 ): XlsxCoreCellRecord | null {
   const value = parseCellValue(cell, sharedStrings);
   if (value?.kind === "string" && value.richText) {
@@ -447,25 +474,26 @@ function finishCell(
   }
   if (!value && !cell.formulaSeen && cell.styleIndex === undefined) return null;
 
+  const formulaKind = cell.formulaKind === "array"
+    && cell.metadataIndex !== undefined
+    && dynamicArrayMetadataIndexes.has(cell.metadataIndex)
+    ? "dynamic-array"
+    : cell.formulaKind;
   const formula = cell.formulaSeen
     ? {
-        kind: cell.formulaKind,
-        expression: cell.formulaKind === "shared" && cell.formulaText.length === 0
+        kind: formulaKind,
+        expression: (
+          formulaKind === "shared"
+          || formulaKind === "data-table"
+        ) && cell.formulaText.length === 0
           ? null
-          : cell.formulaText,
+        : normalizeSpreadsheetFormula(cell.formulaText),
         ...(cell.formulaReference ? { reference: cell.formulaReference } : {}),
         ...(cell.formulaSharedIndex !== undefined
           ? { sharedIndex: cell.formulaSharedIndex }
           : {}),
       }
     : undefined;
-  if (formula && formula.kind !== "ordinary") {
-    warnings.add(
-      "formula-result",
-      "Shared, array, and data-table formulas are imported only at expression-bearing cells in this slice.",
-      sheetName,
-    );
-  }
   return {
     row: cell.row,
     col: cell.col,
@@ -473,6 +501,96 @@ function finishCell(
     ...(formula ? { formula } : {}),
     ...(cell.styleIndex !== undefined ? { styleIndex: cell.styleIndex } : {}),
   };
+}
+
+function resolveFormulaFamilies(
+  cells: readonly XlsxCoreCellRecord[],
+): XlsxCoreCellRecord[] {
+  const sharedAnchors = new Map<number, {
+    cell: XlsxCoreCellRecord;
+    expression: string;
+    range: XlsxCoreMergeRecord;
+  }>();
+  for (const cell of cells) {
+    const formula = cell.formula;
+    if (formula?.kind !== "shared") continue;
+    if (formula.sharedIndex === undefined) {
+      invalidFile("A shared formula is missing its shared group index.");
+    }
+    if (formula.expression === null) continue;
+    if (!formula.reference) invalidFile("A shared formula anchor is missing its range.");
+    const range = parseCellOrRangeReference(formula.reference);
+    if (cell.row !== range.start.row || cell.col !== range.start.col) {
+      invalidFile("A shared formula anchor is not the top-left cell of its range.");
+    }
+    if (sharedAnchors.has(formula.sharedIndex)) {
+      invalidFile("A worksheet contains duplicate shared formula anchors.");
+    }
+    sharedAnchors.set(formula.sharedIndex, {
+      cell,
+      expression: formula.expression,
+      range,
+    });
+  }
+
+  const resolved = cells.map((cell): XlsxCoreCellRecord => {
+    const formula = cell.formula;
+    if (formula?.kind !== "shared") return cell;
+    const anchor = formula.sharedIndex === undefined
+      ? undefined
+      : sharedAnchors.get(formula.sharedIndex);
+    if (!anchor) invalidFile("A shared formula references a missing anchor.");
+    if (!rangeContains(anchor.range, cell.row, cell.col)) {
+      invalidFile("A shared formula cell is outside its anchor range.");
+    }
+    const expression = translateFormulaReferences(
+      `=${anchor.expression}`,
+      cell.row - anchor.cell.row,
+      cell.col - anchor.cell.col,
+    ).slice(1);
+    return {
+      ...cell,
+      formula: { kind: "ordinary", expression },
+    };
+  });
+
+  const occupiedArrayCells = new Set<string>();
+  let projectedCells = 0;
+  for (const cell of resolved) {
+    const formula = cell.formula;
+    if (formula?.kind !== "array" && formula?.kind !== "dynamic-array") continue;
+    if (formula.expression === null || formula.expression.length === 0) {
+      invalidFile("An array formula anchor is missing its expression.");
+    }
+    if (!formula.reference) invalidFile("An array formula anchor is missing its range.");
+    const range = parseCellOrRangeReference(formula.reference);
+    if (cell.row !== range.start.row || cell.col !== range.start.col) {
+      invalidFile("An array formula anchor is not the top-left cell of its range.");
+    }
+    projectedCells += projectedCellCount(range);
+    if (projectedCells > MAX_PROJECTED_FORMULA_CELLS) {
+      throw new XlsxWorkbookFormatError(
+        "file-too-large",
+        "Array formula ranges exceed the supported projected-cell limit.",
+      );
+    }
+    for (let row = range.start.row; row <= range.end.row; row++) {
+      for (let col = range.start.col; col <= range.end.col; col++) {
+        const key = `${row},${col}`;
+        if (occupiedArrayCells.has(key)) invalidFile("Array formula ranges overlap.");
+        occupiedArrayCells.add(key);
+      }
+    }
+  }
+  for (const cell of resolved) {
+    if (!cell.formula || cell.formula.kind === "array" || cell.formula.kind === "dynamic-array") {
+      continue;
+    }
+    if (occupiedArrayCells.has(`${cell.row},${cell.col}`)) {
+      invalidFile("An array formula range contains another formula anchor.");
+    }
+  }
+  return resolved;
 }
 
 function addWorksheetFeatureWarning(
@@ -510,6 +628,7 @@ function parseWorksheetPart(
   visibility: XlsxCoreSheetVisibility,
   sharedStrings: readonly SharedStringEntry[],
   styleCount: number,
+  dynamicArrayMetadataIndexes: ReadonlySet<number>,
   warnings: WarningBag,
 ): XlsxCoreWorksheetRecord {
   const cells: XlsxCoreCellRecord[] = [];
@@ -545,7 +664,14 @@ function parseWorksheetPart(
         || isSpreadsheetParent(ended, "t")
       ) capture = null;
       if (isSpreadsheetParent(ended, "c") && currentCell) {
-        const record = finishCell(currentCell, sharedStrings, warnings, name, styleCount);
+        const record = finishCell(
+          currentCell,
+          sharedStrings,
+          warnings,
+          name,
+          styleCount,
+          dynamicArrayMetadataIndexes,
+        );
         if (record) {
           const key = `${record.row},${record.col}`;
           if (seenCells.has(key)) invalidFile(`Worksheet ${JSON.stringify(name)} contains a duplicate cell.`);
@@ -620,11 +746,17 @@ function parseWorksheetPart(
         const coord = reference ? parseCellReference(reference) : { row: currentRow, col: nextColumn };
         if (coord.row !== currentRow) invalidFile("A cell reference does not match its containing row.");
         const styleIndex = parseUnsignedInteger(attribute(token, "s"), "The cell style index");
+        const metadataIndex = parseUnsignedInteger(
+          attribute(token, "cm"),
+          "The cell metadata index",
+          { minimum: 1 },
+        );
         currentCell = {
           row: coord.row,
           col: coord.col,
           type: attribute(token, "t") ?? "",
           ...(styleIndex !== undefined ? { styleIndex } : {}),
+          ...(metadataIndex !== undefined ? { metadataIndex } : {}),
           formulaKind: "ordinary",
           formulaSeen: false,
           formulaText: "",
@@ -707,6 +839,7 @@ function parseWorksheetPart(
   if (!rootSeen) invalidFile(`Worksheet ${JSON.stringify(name)} is empty.`);
   if (!sheetDataSeen) invalidFile(`Worksheet ${JSON.stringify(name)} has no sheetData element.`);
   cells.sort((left, right) => left.row - right.row || left.col - right.col);
+  const resolvedCells = resolveFormulaFamilies(cells);
   return {
     name,
     visibility,
@@ -715,7 +848,7 @@ function parseWorksheetPart(
     frozenColumns,
     columns,
     rows,
-    cells,
+    cells: resolvedCells,
     merges,
   };
 }
@@ -809,6 +942,20 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   if (styleRelationships.length > 1) {
     invalidFile("The workbook contains more than one styles relationship.");
   }
+  const metadataRelationships = workbookRelationships.relationships.filter(
+    (relationship) => relationshipKind(relationship.type) === "sheetMetadata",
+  );
+  if (metadataRelationships.length > 1) {
+    invalidFile("The workbook contains more than one sheet-metadata relationship.");
+  }
+  let dynamicArrayMetadataIndexes: ReadonlySet<number> = new Set();
+  const metadataTarget = metadataRelationships[0]?.resolvedTarget;
+  if (metadataTarget) {
+    if (metadataTarget.fragment !== null) invalidFile("The sheet-metadata relationship contains a fragment.");
+    const bytes = pkg.parts.get(metadataTarget.partName);
+    if (!bytes) invalidFile("The workbook metadata part is missing.");
+    dynamicArrayMetadataIndexes = parseDynamicArrayMetadata(bytes);
+  }
   let styles: XlsxCoreStyleRecord[] = [{}];
   const stylesTarget = styleRelationships[0]?.resolvedTarget;
   if (stylesTarget) {
@@ -855,6 +1002,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       descriptor.visibility,
       sharedStrings,
       styles.length,
+      dynamicArrayMetadataIndexes,
       warnings,
     ));
   }

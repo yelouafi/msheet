@@ -7,7 +7,12 @@ import {
   parseBorderEdgeKey,
   type BorderSide,
 } from "@msheet/core/borders";
-import { cellKey, parseKey } from "@msheet/core/cell-address";
+import {
+  cellKey,
+  colToLetter,
+  labelToCoord,
+  parseKey,
+} from "@msheet/core/cell-address";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import { numericToApproxNumber } from "@msheet/core/numeric";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
@@ -58,6 +63,8 @@ const POINTS_TO_PIXELS = 96 / 72;
 const DATE_1904_SERIAL_OFFSET = 1_462;
 const EXCEL_EPOCH_MILLISECONDS = Date.UTC(1899, 11, 30);
 const DAY_MILLISECONDS = 24 * 60 * 60 * 1_000;
+const MAX_XLSX_ROWS = 1_048_576;
+const MAX_XLSX_COLUMNS = 16_384;
 
 class WarningBag {
   private readonly warnings = new Map<string, XlsxCompatibilityWarning>();
@@ -220,6 +227,14 @@ function coreCellToCellData(
   );
   const format = coreStyleToCellFormat(style);
   if (cell.formula) {
+    if (cell.formula.kind === "data-table") {
+      warnings.add(
+        "formula-result",
+        "Excel data-table formulas are imported as cached values.",
+        sheetName,
+      );
+      return coreLiteralToCellData(cell.value, value, format, temporalKind);
+    }
     if (cell.formula.expression === null) {
       const literal = coreLiteralToCellData(cell.value, value, format, temporalKind);
       return literal;
@@ -399,6 +414,61 @@ function coreWorksheetToWorksheet(
     frozenRows: source.frozenRows,
     frozenColumns: source.frozenColumns,
   };
+  for (const cell of source.cells) {
+    const formula = cell.formula;
+    if (formula?.kind !== "array" && formula?.kind !== "dynamic-array") continue;
+    if (!formula.reference) {
+      throw new XlsxWorkbookFormatError(
+        "invalid-file",
+        `An array formula in ${source.name} is missing its projected range.`,
+      );
+    }
+    const range = parseCoreFormulaRange(formula.reference);
+    if (range.start.row !== cell.row || range.start.col !== cell.col) {
+      throw new XlsxWorkbookFormatError(
+        "invalid-file",
+        `An array formula in ${source.name} is not anchored at the start of its range.`,
+      );
+    }
+    const anchorKey = cellKey(cell.row, cell.col);
+    const anchor = worksheet.cells[anchorKey];
+    if (!anchor) {
+      throw new XlsxWorkbookFormatError(
+        "invalid-file",
+        `An array formula in ${source.name} has no anchor cell.`,
+      );
+    }
+    anchor.spill = {
+      kind: "anchor",
+      width: range.end.col - range.start.col + 1,
+      height: range.end.row - range.start.row + 1,
+    };
+    for (let row = range.start.row; row <= range.end.row; row++) {
+      for (let col = range.start.col; col <= range.end.col; col++) {
+        if (row === cell.row && col === cell.col) continue;
+        const key = cellKey(row, col);
+        const existing = worksheet.cells[key];
+        worksheet.cells[key] = {
+          input: "",
+          value: existing?.value ?? null,
+          ...(existing?.format ? { format: existing.format } : {}),
+          spill: {
+            kind: "child",
+            anchor: { row: cell.row, col: cell.col },
+          },
+        };
+      }
+    }
+    maxRow = Math.max(maxRow, range.end.row + 1);
+    maxCol = Math.max(maxCol, range.end.col + 1);
+    if (formula.kind === "array") {
+      warnings.add(
+        "formula-result",
+        "Legacy Excel array formulas are imported into the dynamic spill model.",
+        source.name,
+      );
+    }
+  }
   for (const dimension of source.columns) {
     for (let col = dimension.min; col <= dimension.max; col++) {
       if (dimension.width !== undefined) {
@@ -429,6 +499,32 @@ function coreWorksheetToWorksheet(
   worksheet.gridCols = Math.max(DEFAULT_COLS, maxCol);
   borderRecords.forEach(([cell, border], index) => importCellBorders(worksheet, cell, border, index));
   return worksheet;
+}
+
+function parseCoreFormulaRange(reference: string): {
+  start: { row: number; col: number };
+  end: { row: number; col: number };
+} {
+  const [startText, endText = startText, extra] = reference.split(":");
+  const start = startText ? labelToCoord(startText.replace(/\$/g, "")) : null;
+  const end = endText ? labelToCoord(endText.replace(/\$/g, "")) : null;
+  if (
+    extra !== undefined
+    || !start
+    || !end
+    || start.row < 0
+    || start.col < 0
+    || end.row < start.row
+    || end.col < start.col
+    || end.row >= MAX_XLSX_ROWS
+    || end.col >= MAX_XLSX_COLUMNS
+  ) {
+    throw new XlsxWorkbookFormatError(
+      "invalid-file",
+      `The formula range is invalid: ${JSON.stringify(reference)}.`,
+    );
+  }
+  return { start, end };
 }
 
 function coreWorkbookToState(
@@ -589,18 +685,18 @@ function stateCellToCore(
   cell: CellData,
   row: number,
   col: number,
-  warnings: WarningBag,
-  sheetName: string,
   styleIndex: number,
 ): XlsxCoreCellRecord | null {
-  if (cell.spill) {
-    warnings.add(
-      "formula-result",
-      "Dynamic-array spill metadata is not exported by the first-party core codec yet.",
-      sheetName,
-    );
-  }
   const value = cellValueToCore(cell.value);
+  if (cell.spill?.kind === "child") {
+    if (!value && styleIndex === 0) return null;
+    return {
+      row,
+      col,
+      ...(value ? { value } : {}),
+      ...(styleIndex > 0 ? { styleIndex } : {}),
+    };
+  }
   const trimmedInput = cell.input.trimStart();
   const isFormula = cell.source?.kind === "formula" || trimmedInput.startsWith("=");
   if (isFormula) {
@@ -614,9 +710,21 @@ function stateCellToCore(
       row,
       col,
       ...(value ? { value } : {}),
-      formula: { kind: "ordinary", expression: trimmedInput.slice(1) },
+      formula: cell.spill?.kind === "anchor"
+        ? {
+            kind: "dynamic-array",
+            expression: trimmedInput.slice(1),
+            reference: spillReference(row, col, cell.spill.width, cell.spill.height),
+          }
+        : { kind: "ordinary", expression: trimmedInput.slice(1) },
       ...(styleIndex > 0 ? { styleIndex } : {}),
     };
+  }
+  if (cell.spill?.kind === "anchor") {
+    throw new XlsxWorkbookFormatError(
+      "invalid-file",
+      `Spill anchor ${cellReferenceForMessage(row, col)} has no formula expression.`,
+    );
   }
   if (!value && styleIndex === 0) return null;
   return {
@@ -625,6 +733,34 @@ function stateCellToCore(
     ...(value ? { value } : {}),
     ...(styleIndex > 0 ? { styleIndex } : {}),
   };
+}
+
+function spillReference(
+  row: number,
+  col: number,
+  width: number,
+  height: number,
+): string {
+  const endRow = row + height - 1;
+  const endCol = col + width - 1;
+  if (
+    !Number.isInteger(width)
+    || !Number.isInteger(height)
+    || width < 1
+    || height < 1
+    || row < 0
+    || col < 0
+    || endRow >= MAX_XLSX_ROWS
+    || endCol >= MAX_XLSX_COLUMNS
+  ) {
+    throw new XlsxWorkbookFormatError(
+      "invalid-file",
+      `Spill anchor ${cellReferenceForMessage(row, col)} has an invalid projected range.`,
+    );
+  }
+  const start = `${colToLetter(col)}${row + 1}`;
+  const end = `${colToLetter(endCol)}${endRow + 1}`;
+  return start === end ? start : `${start}:${end}`;
 }
 
 function cellReferenceForMessage(row: number, col: number): string {
@@ -676,7 +812,7 @@ function stateWorksheetToCore(
     const border = exportCellBorder(sheet, coord.row, coord.col);
     const styleIndex = styleRegistry.add(cellToCoreStyle(cell, border, warnings, sheet.name));
     const record = cell
-      ? stateCellToCore(cell, coord.row, coord.col, warnings, sheet.name, styleIndex)
+      ? stateCellToCore(cell, coord.row, coord.col, styleIndex)
       : styleIndex > 0 ? { row: coord.row, col: coord.col, styleIndex } : null;
     if (record) cells.push(record);
   }

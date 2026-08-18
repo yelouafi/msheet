@@ -11,7 +11,12 @@ export type XlsxCoreCellValue =
   | { readonly kind: "date"; readonly value: string }
   | { readonly kind: "error"; readonly value: string };
 
-export type XlsxCoreFormulaKind = "ordinary" | "shared" | "array" | "data-table";
+export type XlsxCoreFormulaKind =
+  | "ordinary"
+  | "shared"
+  | "array"
+  | "dynamic-array"
+  | "data-table";
 
 export interface XlsxCoreFormulaRecord {
   readonly kind: XlsxCoreFormulaKind;

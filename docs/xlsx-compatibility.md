@@ -2,7 +2,7 @@
 
 Updated: 2026-08-19
 
-Status: ExcelJS baseline plus an opt-in first-party core codec with external gates
+Status: ExcelJS baseline plus an opt-in first-party core formula/style codec with external gates
 
 This matrix describes the safe XLSX interchange baseline. It covers
 `.xlsx` workbooks only; legacy `.xls`, macro-enabled `.xlsm`, and binary
@@ -28,9 +28,12 @@ The first-party slice currently preserves sheet order, names, visible/hidden
 state, gridlines, frozen panes, merges, shared and inline strings, numbers,
 booleans, literal errors, ordinary formulas, cached formula results, common
 cell styles and borders, number formats, temporal values under both Excel date
-systems, dimensions, and hidden axes. It emits structured warnings for richer
-features that are not mapped yet. Non-ordinary formula families, theme-aware
-style resolution, and everyday workbook objects are the next cutover boundary.
+systems, dimensions, and hidden axes. Shared formulas are canonicalized into
+equivalent per-cell formulas. Legacy arrays and metadata-backed dynamic arrays
+map to the durable spill model, and dynamic export includes Office workbook
+metadata. Data-table formulas flatten to cached values with a warning. It emits
+structured warnings for richer features that are not mapped yet. Theme-aware
+style resolution and everyday workbook objects are the next cutover boundary.
 
 ## Baseline matrix
 
@@ -40,6 +43,9 @@ style resolution, and everyday workbook objects are the next cutover boundary.
 | Text, numbers, booleans | preserved | preserved | Numeric values use the workbook's canonical number representation. |
 | Dates and times | preserved | preserved | Stored as spreadsheet serials with compatible number formats. |
 | Formulas | preserved | preserved | Formula text is canonical A1 syntax; msheet recalculates after import. Unsupported functions remain visible as formula errors. |
+| Shared formulas | preserved | preserved | Shared groups import as equivalent translated formulas. Export may use ordinary formulas because sharing is an OOXML storage optimization rather than workbook meaning. |
+| Legacy and dynamic array formulas | approximated | preserved | Legacy arrays import into msheet's spill model and warn about the semantic normalization. Dynamic arrays preserve anchor ranges and cached spill values; export writes Office dynamic-array metadata and compatibility-prefixed modern functions. |
+| What-if data tables | flattened | unsupported | Cached visible values import with a warning. The formula table is not exported because msheet has no durable what-if table model. |
 | Formula cached results | approximated | preserved | Imported cached results are replaced by msheet recalculation. |
 | Literal Excel error cells | flattened | preserved | Imported as visible text because msheet does not yet have durable literal-error input. |
 | Font family, size, bold, italic, underline, strike | preserved | preserved | Rich text runs inside one cell are flattened to plain text. |
@@ -72,6 +78,8 @@ archives over 250 MiB expanded, and archives with more than 10,000 entries fail
 without changing the current workbook. Named ranges that would force the
 current codec to expand more than 100,000 cells also fail before ExcelJS loads
 the archive; equally large msheet names are skipped on export with a warning.
+The first-party reader applies the same 100,000-cell ceiling to projected
+array-formula ranges before creating spill children.
 
 The headless adapter returns structured warning codes for recognized semantic
 loss. The app reports warning counts after open and download instead of
@@ -96,8 +104,12 @@ lossless portable format while this matrix contains non-preserved outcomes.
   Microsoft Open XML SDK 3.5.1, then opens/resaves them through LibreOffice and
   rechecks their normalized semantics. See `docs/xlsx-conformance-harness.md`.
 - A separate first-party interoperability test validates a generated package
-  containing styles, number formats, dates, dimensions, hidden axes, and
-  borders with Microsoft Open XML SDK and a LibreOffice open/resave cycle.
+  containing styles, number formats, dates, dimensions, hidden axes, borders,
+  and a dynamic-array spill with Microsoft Open XML SDK and a LibreOffice
+  open/resave cycle.
+- Focused first-party tests cover shared-reference translation, legacy-array
+  normalization, Office dynamic-array metadata, modern-function vocabulary,
+  cached spill values, data-table flattening, and malformed formula families.
 - Export tests assert SpreadsheetML font children remain in schema order. This
   guards a serializer defect first exposed by the independent Open XML gate.
 - Session tests cover the asynchronous XLSX export facet.

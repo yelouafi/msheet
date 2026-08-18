@@ -100,5 +100,7 @@ The first workbook-owned semantic vertical slice now lives in
 `@msheet/workbook`, using this package through explicit first-party XLSX APIs.
 ExcelJS remains the active app codec and differential oracle while semantic
 coverage expands. That adapter now owns core cells, formulas, styles, number
-formats, dimensions, hidden axes, borders, and 1900/1904 date conversion;
-workbook meaning does not move into `@msheet/ooxml`.
+formats, dimensions, hidden axes, borders, and 1900/1904 date conversion. It
+also resolves shared formulas, maps array formulas to workbook spill state,
+and reads/writes Office dynamic-array metadata. Those remain workbook
+semantics; they do not move into `@msheet/ooxml`.
