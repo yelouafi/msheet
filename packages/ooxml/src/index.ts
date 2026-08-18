@@ -49,3 +49,46 @@ export {
   type XmlWriteNode,
   type XmlWriteOptions,
 } from "./xml-types";
+export {
+  createContentTypeRegistry,
+  parseContentTypes,
+  registerDefaultContentType,
+  registerOverrideContentType,
+  resolvePartContentType,
+  writeContentTypes,
+} from "./content-types";
+export {
+  isRelationshipPartName,
+  relationshipPartNameForSource,
+  sourcePartNameForRelationshipPart,
+} from "./opc-part-names";
+export {
+  CONTENT_TYPES_NAMESPACE_URI,
+  CONTENT_TYPES_PART_NAME,
+  OoxmlPackageError,
+  PACKAGE_RELATIONSHIPS_PART_NAME,
+  RELATIONSHIPS_CONTENT_TYPE,
+  RELATIONSHIPS_NAMESPACE_URI,
+  type CreateContentTypeRegistryOptions,
+  type OoxmlContentTypeRegistry,
+  type OoxmlPackageErrorCode,
+  type OoxmlPackageGraph,
+  type OoxmlPackageGraphOptions,
+  type OoxmlRelationship,
+  type OoxmlRelationshipInput,
+  type OoxmlRelationshipSet,
+  type OoxmlRelationshipTargetMode,
+  type OoxmlResolvedRelationshipTarget,
+} from "./opc-types";
+export {
+  addRelationship,
+  createRelationshipSet,
+  nextRelationshipId,
+  parseRelationships,
+  resolveRelationshipTarget,
+  writeRelationships,
+} from "./relationships";
+export {
+  readOoxmlPackageGraph,
+  validateOoxmlPackageGraph,
+} from "./package-graph";

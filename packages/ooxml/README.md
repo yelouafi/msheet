@@ -61,6 +61,32 @@ const xml = serializeXml({
 const tokens = [...tokenizeXml(xml)];
 ```
 
+### Slice 3: OPC package graph
+
+The package now owns the schema-neutral OPC layer above ZIP and XML:
+
+- strict `[Content_Types].xml` parsing, deterministic writing, registration,
+  and per-part lookup;
+- relationship-part/source naming, strict relationship parsing, deterministic
+  `rId` allocation, and deterministic writing;
+- safe internal target resolution with relative paths and fragments, plus
+  explicit external targets;
+- rejection of traversal, encoded dot segments and separators, malformed
+  targets, duplicate IDs, orphan relationship parts, missing content types,
+  and dangling or metadata-directed relationships;
+- whole-package graph validation without interpreting workbook semantics.
+
+The permanent package suite reads and validates the complete graph of all 19
+pinned XLSX fixtures, currently covering 162 relationships.
+
+```ts
+import { readOoxmlArchive, readOoxmlPackageGraph } from "@msheet/ooxml";
+
+const pkg = await readOoxmlArchive(xlsxBytes);
+const graph = readOoxmlPackageGraph(pkg);
+const workbookRelationships = graph.relationshipsBySource.get("xl/workbook.xml");
+```
+
 ### Unknown XML policy
 
 Tokenization is semantic, not a byte-preserving XML rewrite. A part containing
@@ -70,5 +96,6 @@ deterministic writer; it must not parse and reserialize an unknown part merely
 to preserve it. If a future edit requires changing unknown schema content, the
 containing part remains opaque until that schema has an explicit codec.
 
-OPC content types and relationships are the next layer. Workbook semantics
-remain in `@msheet/workbook`.
+Workbook-owned semantic codecs are the next layer. ExcelJS remains the active
+workbook codec and differential oracle while those codecs are developed;
+workbook semantics remain in `@msheet/workbook`.

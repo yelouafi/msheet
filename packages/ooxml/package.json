@@ -9,7 +9,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run src/__tests__ external-tests/xml-corpus.test.ts"
+    "test": "vitest run src/__tests__ external-tests"
   },
   "dependencies": {
     "jszip": "^3.10.1"

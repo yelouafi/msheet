@@ -2,7 +2,7 @@
 
 Updated: 2026-08-18
 
-Status: Conformance harness plus Slice 1 archive and Slice 2 XML foundations operational
+Status: Conformance harness plus archive, secure XML, and OPC graph foundations operational
 
 ## North Star
 
@@ -97,8 +97,8 @@ readOoxmlArchive(
 writeOoxmlArchive(pkg: OoxmlPackage): Promise<Uint8Array>;
 ```
 
-Relationship and content-type models will extend this foundation in a later
-slice rather than being placeholders in the initial archive contract.
+Relationship and content-type models now extend this archive contract through
+the schema-neutral OPC graph API.
 
 The ZIP implementation should sit behind an internal archive interface. The
 first implementation may use JSZip so that OOXML work can start immediately;
@@ -133,12 +133,11 @@ neutral OOXML records rather than copied with ExcelJS types attached.
 ## Remaining low-level infrastructure
 
 Before first-party package work, the monorepo did not contain reusable XML or
-OPC infrastructure. `@msheet/ooxml` now provides secure XML tokenization,
-escaping, deterministic serialization, and archive preflight. Remaining work
-includes:
+OPC infrastructure. `@msheet/ooxml` now provides archive preflight, secure XML
+tokenization and writing, content-type registration, relationship resolution,
+and whole-package graph validation. Remaining low-level work includes:
 
-- OOXML relationship resolution and content-type registration.
-- Generic part copying and relationship rebasing.
+- Opaque graph-edit orchestration and relationship rebasing when parts move.
 - Optional first-party deflate/inflate, CRC verification, ZIP64, and data
   descriptor support if replacing JSZip becomes worthwhile.
 
@@ -178,7 +177,8 @@ Progress as of 2026-08-18:
   are recorded in-repo. See `docs/xlsx-conformance-harness.md`.
 - `@msheet/ooxml` now has package metadata, public archive contracts,
   deterministic read/write behavior, and package-boundary enforcement.
-- Deeper Excel/Google feature fixtures and the XML/OPC layers remain open.
+- Deeper Excel/Google feature fixtures and workbook semantic codecs remain
+  open.
 
 Deliverables:
 
@@ -202,7 +202,7 @@ Exit criteria:
 
 ### Milestone 1: OOXML package transport
 
-Slice 1 progress as of 2026-08-18:
+Slice 1 and Slice 3 progress as of 2026-08-18:
 
 - Added a workbook-independent `@msheet/ooxml` package and in-memory byte-part
   store.
@@ -213,8 +213,19 @@ Slice 1 progress as of 2026-08-18:
   and multi-disk archives.
 - Added deterministic part ordering, fixed ZIP timestamps, typed failures,
   caller-byte isolation, and adversarial package tests.
-- ZIP64 is deliberately rejected in this slice. XML parsing, relationships,
-  content types, and opaque-part graph operations remain for later slices.
+- ZIP64 is deliberately rejected in the current archive backend.
+- Added strict `[Content_Types].xml` parsing/writing, immutable registration,
+  override-first lookup, and complete per-part content-type validation.
+- Added relationship-part/source naming, strict relationship parsing/writing,
+  deterministic first-free `rId` allocation, internal/external targets, and
+  safe relative-path plus fragment resolution.
+- Added whole-package graph validation for orphan relationship parts, duplicate
+  IDs, unsafe or dangling targets, stale graph metadata, invalid package
+  metadata targets, and missing content types.
+- The permanent package suite validates the complete graph of all 19 pinned
+  XLSX fixtures and ratchets the current inventory of 162 relationships.
+- Untouched known and unknown part bytes remain unchanged while the graph is
+  inspected. Opaque graph-edit orchestration remains a later cutover concern.
 
 Deliverables:
 
