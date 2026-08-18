@@ -12,6 +12,7 @@ import {
   type XmlWriteOptions,
 } from "./xml-types";
 import { isValidXmlCodePoint, isValidXmlNcName } from "./xml-parser";
+import { createUtf8Encoder } from "./text-encoding";
 
 interface NormalizedName {
   qualifiedName: string;
@@ -65,7 +66,7 @@ export function escapeXmlAttribute(value: string): string {
 
 class DeterministicXmlWriter {
   private readonly chunks: string[] = [];
-  private readonly encoder = new TextEncoder();
+  private readonly encoder = createUtf8Encoder();
   private readonly limits: ResolvedOoxmlXmlLimits;
   private outputBytes = 0;
   private tokenCount = 0;
@@ -355,5 +356,5 @@ export function writeXml(
   root: XmlElementNode,
   options: XmlWriteOptions = {},
 ): Uint8Array {
-  return new TextEncoder().encode(serializeXml(root, options));
+  return createUtf8Encoder().encode(serializeXml(root, options));
 }

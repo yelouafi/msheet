@@ -38,6 +38,23 @@ export type {
   XlsxWorkbookFormatErrorCode,
 } from "./xlsx-workbook";
 export {
+  parseXlsxWorkbookFirstParty,
+  serializeXlsxWorkbookFirstParty,
+} from "./xlsx-first-party";
+export type {
+  DecodedXlsxCoreWorkbook,
+  XlsxCoreCalculationMode,
+  XlsxCoreCellRecord,
+  XlsxCoreCellValue,
+  XlsxCoreDateSystem,
+  XlsxCoreFormulaKind,
+  XlsxCoreFormulaRecord,
+  XlsxCoreMergeRecord,
+  XlsxCoreSheetVisibility,
+  XlsxCoreWorkbookRecord,
+  XlsxCoreWorksheetRecord,
+} from "./xlsx-core-records";
+export {
   cloneWorksheetPrintSettings,
   DEFAULT_WORKSHEET_PRINT_SETTINGS,
   normalizeWorksheetPrintSettings,

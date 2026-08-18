@@ -2,7 +2,7 @@
 
 Updated: 2026-08-18
 
-Status: Baseline 2B.2 workbook semantics with external conformance gates
+Status: ExcelJS baseline plus an opt-in first-party core codec with external gates
 
 This matrix describes the safe XLSX interchange baseline. It covers
 `.xlsx` workbooks only; legacy `.xls`, macro-enabled `.xlsm`, and binary
@@ -16,6 +16,21 @@ This matrix describes the safe XLSX interchange baseline. It covers
 - `flattened`: visible content is retained but richer semantics are removed.
 - `unsupported`: not represented in the runtime model; recognized content
   produces a structured warning.
+
+## Codec status
+
+`parseXlsxWorkbook` and `serializeXlsxWorkbook` remain the app's current
+ExcelJS-backed compatibility codec. The explicit
+`parseXlsxWorkbookFirstParty` and `serializeXlsxWorkbookFirstParty` APIs now
+exercise the first workbook-owned vertical slice without changing app behavior.
+
+The first-party slice currently preserves sheet order, names, visible/hidden
+state, gridlines, frozen panes, merges, shared and inline strings, numbers,
+booleans, literal errors, ordinary formulas, and cached formula results. It
+emits structured warnings for richer features that are not mapped yet. Styles,
+number formats, dimensions, hidden axes, and non-ordinary formula families are
+the next cutover boundary. Numeric date serials that depend on a number format,
+including the pinned 1904-date fixture, deliberately remain outside this slice.
 
 ## Baseline matrix
 
@@ -74,9 +89,14 @@ lossless portable format while this matrix contains non-preserved outcomes.
   direct export of Google's official Sheets API sample workbook. Eleven
   fixtures pass import and ten also pass msheet export/reimport. Nine fixture
   paths document concrete import or export gaps without being skipped.
+- The first-party reader independently opens all 19 files and ratchets sheet,
+  cell, frozen-pane, and visibility expectations. Its only current core gap is
+  the style-dependent 1904-date serial.
 - The external interoperability lane validates passing msheet exports with
   Microsoft Open XML SDK 3.5.1, then opens/resaves them through LibreOffice and
   rechecks their normalized semantics. See `docs/xlsx-conformance-harness.md`.
+- A separate first-party interoperability test validates its generated package
+  with Microsoft Open XML SDK and a LibreOffice open/resave cycle.
 - Export tests assert SpreadsheetML font children remain in schema order. This
   guards a serializer defect first exposed by the independent Open XML gate.
 - Session tests cover the asynchronous XLSX export facet.

@@ -14,6 +14,7 @@ import {
   type XmlStartElementToken,
   type XmlToken,
 } from "./xml-types";
+import { createUtf8Encoder, decodeText } from "./text-encoding";
 
 type DetectedEncoding = "UTF-8" | "UTF-16LE" | "UTF-16BE";
 type DeclaredEncoding = DetectedEncoding | "UTF-16";
@@ -103,7 +104,7 @@ export function isValidXmlNcName(value: string | undefined): value is string {
 
 function byteLengthOfString(value: string): number {
   if (value.length === 0) return 0;
-  return new TextEncoder().encode(value).byteLength;
+  return createUtf8Encoder().encode(value).byteLength;
 }
 
 function decodeXml(
@@ -152,7 +153,7 @@ function decodeXml(
       ? "utf-8"
       : encoding === "UTF-16LE" ? "utf-16le" : "utf-16be";
     return {
-      source: new TextDecoder(label, { fatal: true }).decode(bytes.subarray(offset)),
+      source: decodeText(bytes.subarray(offset), label, { fatal: true }),
       encoding,
     };
   } catch (cause) {

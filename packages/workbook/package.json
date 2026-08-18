@@ -9,9 +9,10 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run src external-tests/xlsx-corpus.test.ts",
+    "test": "vitest run src external-tests/xlsx-corpus.test.ts external-tests/xlsx-first-party-corpus.test.ts",
     "test:xlsx:corpus": "vitest run external-tests/xlsx-corpus.test.ts",
     "test:xlsx:external": "vitest run external-tests/xlsx-external-interop.test.ts",
+    "test:xlsx:first-party-external": "vitest run external-tests/xlsx-first-party-external-interop.test.ts",
     "bench:pivot": "vitest bench --run src/pivot/__benchmarks__/scale.bench.ts"
   },
   "dependencies": {
@@ -19,6 +20,7 @@
     "@msheet/core": "1.0.0",
     "@msheet/formula": "1.0.0",
     "@msheet/formula-language": "1.0.0",
+    "@msheet/ooxml": "1.0.0",
     "exceljs": "^4.4.0",
     "jszip": "^3.10.1"
   },

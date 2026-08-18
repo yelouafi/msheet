@@ -96,6 +96,7 @@ deterministic writer; it must not parse and reserialize an unknown part merely
 to preserve it. If a future edit requires changing unknown schema content, the
 containing part remains opaque until that schema has an explicit codec.
 
-Workbook-owned semantic codecs are the next layer. ExcelJS remains the active
-workbook codec and differential oracle while those codecs are developed;
-workbook semantics remain in `@msheet/workbook`.
+The first workbook-owned semantic vertical slice now lives in
+`@msheet/workbook`, using this package through explicit first-party XLSX APIs.
+ExcelJS remains the active app codec and differential oracle while semantic
+coverage expands; workbook meaning does not move into `@msheet/ooxml`.

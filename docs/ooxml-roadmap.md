@@ -2,7 +2,7 @@
 
 Updated: 2026-08-18
 
-Status: Conformance harness plus archive, secure XML, and OPC graph foundations operational
+Status: Foundations operational; first workbook-owned core XLSX vertical slice is opt-in
 
 ## North Star
 
@@ -288,6 +288,27 @@ Exit criteria:
   namespaces or unknown attributes.
 
 ### Milestone 3: Core XLSX read/write
+
+First vertical-slice progress as of 2026-08-18:
+
+- Added workbook-owned neutral records for workbook calculation/date metadata,
+  worksheet structure, cells, formula metadata, cached values, and merges.
+- Added explicit `parseXlsxWorkbookFirstParty` and
+  `serializeXlsxWorkbookFirstParty` APIs. The existing ExcelJS-backed APIs
+  remain unchanged and continue to serve the app plus differential tests.
+- The reader resolves workbook and worksheet parts through the OPC graph and
+  imports sheet order/name/visibility, gridline state, frozen panes, merges,
+  shared strings, inline/rich text flattening, numbers, booleans, errors,
+  ISO dates, and ordinary formulas with cached values.
+- The writer produces deterministic minimal SpreadsheetML packages with shared
+  strings and recalculation metadata; generated output passes Microsoft Open
+  XML SDK validation and a LibreOffice open/resave round trip.
+- The first-party reader opens all 19 pinned XLSX fixtures. The supported core
+  expectation ratchet has one explicit gap: interpreting a numeric 1904-date
+  serial requires the upcoming styles/number-format slice.
+- Remaining Milestone 3 work includes styles and number formats, row/column
+  dimensions, hidden axes, full 1900/1904 temporal conversion, and complete
+  shared/array/dynamic formula semantics.
 
 Implement the semantic surface already covered by Slice 2B.1:
 

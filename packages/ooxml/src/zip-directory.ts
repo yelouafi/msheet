@@ -2,6 +2,7 @@ import {
   OoxmlArchiveError,
   type ResolvedOoxmlLimits,
 } from "./archive-types";
+import { decodeText } from "./text-encoding";
 
 const END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054b50;
 const CENTRAL_DIRECTORY_ENTRY_SIGNATURE = 0x02014b50;
@@ -62,7 +63,7 @@ function decodeEntryName(bytes: Uint8Array, flags: number): string {
   }
 
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return decodeText(bytes, "utf-8", { fatal: true });
   } catch {
     return invalidArchive("A ZIP entry contains an invalid UTF-8 name.");
   }
