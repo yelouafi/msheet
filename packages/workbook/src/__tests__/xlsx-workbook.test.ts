@@ -87,6 +87,50 @@ describe("XLSX workbook interchange", () => {
     expect(parsed.warnings.map((warning) => warning.code)).toContain("dimensions-approximated");
   });
 
+  it("emits SpreadsheetML font children in schema order", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "Styled");
+    engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
+      bold: true,
+      italic: true,
+      textColor: "#166534",
+      underline: true,
+    });
+
+    const exported = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await JSZip.loadAsync(exported.bytes);
+    const stylesXml = await archive.file("xl/styles.xml")!.async("string");
+    const fontBodies = [...stylesXml.matchAll(/<font\b[^>]*>([\s\S]*?)<\/font>/g)]
+      .map((match) => match[1] ?? "");
+    const order = [
+      "b",
+      "i",
+      "strike",
+      "condense",
+      "extend",
+      "outline",
+      "shadow",
+      "u",
+      "vertAlign",
+      "sz",
+      "color",
+      "name",
+      "family",
+      "charset",
+      "scheme",
+    ];
+
+    expect(fontBodies.length).toBeGreaterThan(0);
+    for (const body of fontBodies) {
+      const childNames = [...body.matchAll(/<([A-Za-z][\w.-]*)\b/g)]
+        .map((match) => match[1]!);
+      const ranks = childNames.map((name) => order.indexOf(name));
+      expect(ranks).not.toContain(-1);
+      expect(ranks).toEqual([...ranks].sort((left, right) => left - right));
+    }
+  });
+
   it("imports Excel-authored values and reports unsupported semantics", async () => {
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet("Imported");

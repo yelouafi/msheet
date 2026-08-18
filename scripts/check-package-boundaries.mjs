@@ -78,6 +78,12 @@ function forbiddenRuntimeDependenciesFor(packageName, allowedDependencies) {
 
 const sourceRules = [
   {
+    name: "@msheet/ooxml",
+    root: "packages/ooxml/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/ooxml", []),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
     name: "@msheet/formula",
     root: "packages/formula/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/formula", [
@@ -183,6 +189,12 @@ const sourceRules = [
 ];
 
 const manifestRules = [
+  {
+    name: "@msheet/ooxml",
+    manifest: "packages/ooxml/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/ooxml", []),
+    allowedExports: [".", "./package.json"],
+  },
   {
     name: "@msheet/formula",
     manifest: "packages/formula/package.json",
@@ -302,6 +314,10 @@ for (const pack of formulaPackPackages) {
 }
 
 const importSurfaceRules = [
+  {
+    packageName: "@msheet/ooxml",
+    allowedSpecifiers: ["@msheet/ooxml"],
+  },
   {
     packageName: "@msheet/formula-language",
     allowedSpecifiers: ["@msheet/formula-language"],

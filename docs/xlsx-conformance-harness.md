@@ -1,0 +1,86 @@
+# XLSX Conformance Harness
+
+Updated: 2026-08-18
+
+The workbook package now tests XLSX interchange against workbooks and
+consumers that are independent of msheet's ExcelJS-based codec. This closes the
+largest testability weakness in the earlier round-trip tests: the writer and
+reader can no longer agree with each other and be treated as sufficient proof.
+
+## Test lanes
+
+### Pinned corpus lane
+
+```sh
+npm run test:xlsx:corpus
+```
+
+This lane is offline and part of the workbook package's normal test command.
+It currently contains 19 workbooks checked by SHA-256:
+
+- 14 from LibreOffice Calc's XLSX regression suite;
+- four Microsoft Excel/Excel Online-authored files from Apache POI's XSSF
+  regression suite; and
+- one direct XLSX export of Google's official Sheets API sample spreadsheet.
+
+For each fixture, the manifest declares normalized semantic expectations such
+as cell values, table metadata, filter ranges, conditional formats, panes,
+print scaling, names, validation rules, borders, visibility, and loss warnings.
+Eleven fixtures currently pass import. Ten also pass msheet export/reimport;
+one Excel Online fixture has an exact export-only ratchet. Across the corpus,
+nine fixture paths expose known compatibility gaps.
+
+Known gaps are an exact ratchet, not skipped or expected-failure tests. The
+observed failing check keys must equal `expectedFailingChecks` or
+`expectedRoundtripFailingChecks` exactly. This means:
+
+- a new regression fails the suite;
+- an existing gap unexpectedly changing shape fails the suite; and
+- fixing a gap also fails until the fixture is intentionally promoted by
+  removing its ratchet entry.
+
+The manifest is
+`packages/workbook/src/__tests__/xlsx-corpus-manifest.ts`; each source has a
+`PROVENANCE.md` beside its binaries.
+
+### Independent consumer lane
+
+```sh
+npm run test:xlsx:external
+```
+
+This slower lane exports every currently passing external fixture, then checks
+the resulting files with two independent implementations:
+
+1. Microsoft Open XML SDK 3.5.1 validates the OPC/SpreadsheetML package and
+   schema. The version is locked by `tools/openxml-validator/packages.lock.json`.
+2. LibreOffice runs headlessly, opens and resaves every file, after which msheet
+   reimports the output and checks the original normalized expectations.
+
+Prerequisites are .NET SDK 8 or newer and a `soffice` executable. Override the
+binary paths with `DOTNET_BIN` and `SOFFICE_BIN`. NuGet restore needs network
+access only when the locked validator dependency is not already cached; the
+XLSX fixtures themselves are always local.
+
+The first run of this lane found that ExcelJS emitted `CT_Font` children in an
+order accepted by tolerant spreadsheet applications but rejected by the Open
+XML schema. The workbook adapter now repairs that narrowly bounded serializer
+defect at the export boundary, and a fast unit regression test protects the
+ordering even when the external tools are unavailable.
+
+## Adding or promoting a fixture
+
+1. Choose a workbook with a real upstream assertion, not just an arbitrary
+   sample file.
+2. Vendor it under the source-specific corpus directory and update provenance.
+3. Add its full SHA-256 digest and normalized expectations to the manifest.
+4. Run the corpus lane and record only independently verified import or export
+   gaps in the corresponding exact ratchet.
+5. A fixture with empty import and round-trip ratchets is included in the
+   external consumer lane automatically.
+6. When implementation closes a gap, remove the exact ratchet key and rerun
+   both lanes.
+
+The next corpus expansion should deepen the Excel and Google Sheets lanes with
+formula, date-system, table, validation, and style-specific exports while
+keeping every fixture small and assertion-backed.

@@ -3,6 +3,8 @@ dist
 .tmp
 *.tsbuildinfo
 *.local
+tools/openxml-validator/bin
+tools/openxml-validator/obj
 
 # Editor
 .vscode

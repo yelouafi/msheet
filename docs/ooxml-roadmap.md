@@ -1,8 +1,8 @@
 # OOXML I/O Roadmap
 
-Updated: 2026-08-04
+Updated: 2026-08-18
 
-Status: Discovery complete; package work not started
+Status: Conformance harness plus Slice 1 archive and Slice 2 XML foundations operational
 
 ## North Star
 
@@ -79,25 +79,26 @@ spike, but the boundary should look approximately like this:
 
 ```ts
 interface OoxmlPackage {
-  parts: Map<string, Uint8Array>;
-  relationships: RelationshipGraph;
-  contentTypes: ContentTypeRegistry;
+  parts: ReadonlyMap<string, Uint8Array>;
 }
 
 interface OoxmlLimits {
   maxCompressedBytes?: number;
   maxUncompressedBytes?: number;
   maxEntries?: number;
-  maxXmlBytes?: number;
+  maxPartBytes?: number;
 }
 
-readOoxml(
+readOoxmlArchive(
   input: ArrayBuffer | Uint8Array,
   limits?: OoxmlLimits,
 ): Promise<OoxmlPackage>;
 
-writeOoxml(pkg: OoxmlPackage): Promise<Uint8Array>;
+writeOoxmlArchive(pkg: OoxmlPackage): Promise<Uint8Array>;
 ```
+
+Relationship and content-type models will extend this foundation in a later
+slice rather than being placeholders in the initial archive contract.
 
 The ZIP implementation should sit behind an internal archive interface. The
 first implementation may use JSZip so that OOXML work can start immediately;
@@ -129,16 +130,17 @@ adapter:
 The current adapter's domain mapping should be extracted and rewritten against
 neutral OOXML records rather than copied with ExcelJS types attached.
 
-## What is not already present
+## Remaining low-level infrastructure
 
-The monorepo does not currently contain reusable infrastructure for:
+Before first-party package work, the monorepo did not contain reusable XML or
+OPC infrastructure. `@msheet/ooxml` now provides secure XML tokenization,
+escaping, deterministic serialization, and archive preflight. Remaining work
+includes:
 
-- XML tokenization with namespace handling and safe entity behavior.
-- XML escaping, deterministic serialization, and unknown-node policy.
-- ZIP central-directory parsing, deflate/inflate, CRC checks, ZIP64, or data
-  descriptors.
 - OOXML relationship resolution and content-type registration.
 - Generic part copying and relationship rebasing.
+- Optional first-party deflate/inflate, CRC verification, ZIP64, and data
+  descriptor support if replacing JSZip becomes worthwhile.
 
 These are the high-risk parts of the project. They are not hidden inside the
 existing workbook utilities and should be treated as first-class milestones.
@@ -165,6 +167,19 @@ existing workbook utilities and should be treated as first-class milestones.
 
 ### Milestone 0: Contract and fixture inventory
 
+Progress as of 2026-08-18:
+
+- A pinned 19-workbook corpus spanning LibreOffice Calc, Microsoft Excel/Excel
+  Online, and Google Sheets now exercises normalized import expectations with
+  exact known-gap ratchets.
+- Passing fixtures are exported and checked by Microsoft Open XML SDK 3.5.1
+  plus a LibreOffice headless open/resave cycle.
+- Fixture digests, source revision, upstream assertions, and license provenance
+  are recorded in-repo. See `docs/xlsx-conformance-harness.md`.
+- `@msheet/ooxml` now has package metadata, public archive contracts,
+  deterministic read/write behavior, and package-boundary enforcement.
+- Deeper Excel/Google feature fixtures and the XML/OPC layers remain open.
+
 Deliverables:
 
 - Scaffold `packages/ooxml` with package metadata, TypeScript build, exports,
@@ -186,6 +201,20 @@ Exit criteria:
 - The replacement seam can run the existing ExcelJS codec unchanged.
 
 ### Milestone 1: OOXML package transport
+
+Slice 1 progress as of 2026-08-18:
+
+- Added a workbook-independent `@msheet/ooxml` package and in-memory byte-part
+  store.
+- Kept JSZip behind the archive API with no backend types in the public
+  contract.
+- Added central-directory preflight for size and entry limits, unsafe and
+  case-folded duplicate names, encryption, unsupported compression, ZIP64,
+  and multi-disk archives.
+- Added deterministic part ordering, fixed ZIP timestamps, typed failures,
+  caller-byte isolation, and adversarial package tests.
+- ZIP64 is deliberately rejected in this slice. XML parsing, relationships,
+  content types, and opaque-part graph operations remain for later slices.
 
 Deliverables:
 
@@ -212,6 +241,22 @@ Exit criteria:
 - Package tests cover relationship and content-type graph changes.
 
 ### Milestone 2: Secure XML foundation
+
+Slice 2 progress as of 2026-08-18:
+
+- Added a pull-style XML tokenizer with QName and namespace resolution,
+  balanced empty-element tokens, attributes, comments, CDATA, and processing
+  instructions.
+- Added fatal UTF-8/UTF-16 decoding, XML 1.0 character/reference validation,
+  line/column errors, and explicit byte, depth, attribute, and token limits.
+- DTDs and markup declarations are rejected; custom and external entities are
+  never resolved.
+- Added a deterministic XML writer with namespace management, stable attribute
+  ordering, typed errors, and safe text/attribute escaping.
+- The permanent package test now tokenizes all 223 XML and relationship parts
+  across the pinned 19-workbook corpus.
+- Unknown XML parts remain byte-opaque. Only schema-aware codecs may regenerate
+  a part; tokenization alone is never used as a lossy preservation mechanism.
 
 Deliverables:
 

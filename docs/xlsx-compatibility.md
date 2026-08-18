@@ -1,8 +1,8 @@
 # XLSX Compatibility Baseline
 
-Updated: 2026-08-03
+Updated: 2026-08-18
 
-Status: Baseline 2B.2 workbook semantics
+Status: Baseline 2B.2 workbook semantics with external conformance gates
 
 This matrix describes the safe XLSX interchange baseline. It covers
 `.xlsx` workbooks only; legacy `.xls`, macro-enabled `.xlsm`, and binary
@@ -69,6 +69,16 @@ lossless portable format while this matrix contains non-preserved outcomes.
   formulas, core formatting, merges, dimensions, hidden axes, frozen panes,
   named ranges, tables, filter regions, print setup, and supported conditional
   formats.
+- A pinned 19-file corpus checks independent semantic expectations across
+  LibreOffice Calc, Microsoft Excel/Excel Online files from Apache POI, and a
+  direct export of Google's official Sheets API sample workbook. Eleven
+  fixtures pass import and ten also pass msheet export/reimport. Nine fixture
+  paths document concrete import or export gaps without being skipped.
+- The external interoperability lane validates passing msheet exports with
+  Microsoft Open XML SDK 3.5.1, then opens/resaves them through LibreOffice and
+  rechecks their normalized semantics. See `docs/xlsx-conformance-harness.md`.
+- Export tests assert SpreadsheetML font children remain in schema order. This
+  guards a serializer defect first exposed by the independent Open XML gate.
 - Session tests cover the asynchronous XLSX export facet.
 - DOM tests cover download, atomic open, file identity, warning presentation,
   and malformed-file safety.

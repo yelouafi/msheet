@@ -86,6 +86,31 @@ const EXCEL_COLUMN_CHARACTER_PIXELS = 7;
 const EXCEL_COLUMN_PADDING_PIXELS = 5;
 const POINTS_TO_PIXELS = 96 / 72;
 
+// SpreadsheetML's CT_Font children are an ordered sequence. ExcelJS 4.4 emits
+// the same children in its own map order, which tolerant readers accept but the
+// Open XML SDK correctly rejects. Keep this repair at the XLSX adapter boundary
+// until the upstream writer emits schema-ordered font elements.
+const SPREADSHEETML_FONT_CHILD_ORDER = [
+  "b",
+  "i",
+  "strike",
+  "condense",
+  "extend",
+  "outline",
+  "shadow",
+  "u",
+  "vertAlign",
+  "sz",
+  "color",
+  "name",
+  "family",
+  "charset",
+  "scheme",
+] as const;
+const SPREADSHEETML_FONT_CHILD_RANK = new Map<string, number>(
+  SPREADSHEETML_FONT_CHILD_ORDER.map((name, index) => [name, index]),
+);
+
 export type XlsxWorkbookFormatErrorCode =
   | "empty-workbook"
   | "file-too-large"
@@ -300,6 +325,57 @@ async function inspectXlsxArchive(
       );
     }
   }
+}
+
+function repairExcelJsFontElementOrder(stylesXml: string): string {
+  return stylesXml.replace(
+    /<font\b([^>]*)>([\s\S]*?)<\/font>/g,
+    (fontXml, attributes: string, body: string) => {
+      const childPattern = /<((?:[A-Za-z_][\w.-]*:)?[A-Za-z_][\w.-]*)\b[^>]*(?:\/>|>[\s\S]*?<\/\1\s*>)/g;
+      const children = [...body.matchAll(childPattern)];
+      if (children.length < 2) return fontXml;
+
+      let cursor = 0;
+      for (const child of children) {
+        if (body.slice(cursor, child.index).trim() !== "") return fontXml;
+        cursor = (child.index ?? 0) + child[0].length;
+      }
+      if (body.slice(cursor).trim() !== "") return fontXml;
+
+      const orderedChildren = children
+        .map((child, index) => {
+          const qualifiedName = child[1] ?? "";
+          const localName = qualifiedName.slice(qualifiedName.lastIndexOf(":") + 1);
+          return {
+            xml: child[0],
+            index,
+            rank: SPREADSHEETML_FONT_CHILD_RANK.get(localName)
+              ?? Number.MAX_SAFE_INTEGER,
+          };
+        })
+        .sort((left, right) => left.rank - right.rank || left.index - right.index);
+
+      return `<font${attributes}>${orderedChildren.map((child) => child.xml).join("")}</font>`;
+    },
+  );
+}
+
+async function repairExcelJsWorkbookXml(bytes: Uint8Array): Promise<Uint8Array> {
+  const module = await import("jszip");
+  const archive = await module.default.loadAsync(bytes);
+  const stylesEntry = archive.file("xl/styles.xml");
+  if (!stylesEntry) return bytes;
+
+  const stylesXml = await stylesEntry.async("string");
+  const repairedStylesXml = repairExcelJsFontElementOrder(stylesXml);
+  if (repairedStylesXml === stylesXml) return bytes;
+
+  archive.file("xl/styles.xml", repairedStylesXml);
+  return archive.generateAsync({
+    type: "uint8array",
+    compression: "DEFLATE",
+    compressionOptions: { level: 6 },
+  });
 }
 
 function excelColumnWidthToPixels(width: number): number {
@@ -2257,8 +2333,11 @@ export async function serializeXlsxWorkbook(
   exportNamedRanges(workbook, state, warnings);
 
   const buffer = await workbook.xlsx.writeBuffer();
+  const bytes = await repairExcelJsWorkbookXml(
+    Uint8Array.from(buffer as unknown as Uint8Array),
+  );
   return {
-    bytes: Uint8Array.from(buffer as unknown as Uint8Array),
+    bytes,
     warnings: warnings.toArray(),
   };
 }
