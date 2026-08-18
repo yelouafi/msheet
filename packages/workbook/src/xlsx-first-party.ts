@@ -1,8 +1,25 @@
+import {
+  createBorderEdgeKey,
+  getBorderEdgeOwnerForSide,
+  getCellBorderEdgeRef,
+  getCellBorderStyle,
+  getOwnerCellForBorderEdge,
+  parseBorderEdgeKey,
+  type BorderSide,
+} from "@msheet/core/borders";
 import { cellKey, parseKey } from "@msheet/core/cell-address";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import { numericToApproxNumber } from "@msheet/core/numeric";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
-import type { CellData, CellValue, Worksheet } from "@msheet/core/types";
+import type {
+  BorderLineStyle,
+  BorderStyle,
+  CellData,
+  CellFormat,
+  CellValue,
+  Worksheet,
+} from "@msheet/core/types";
+import { inferTemporalInputKindFromDisplayFormat } from "@msheet/formula";
 import {
   OoxmlArchiveError,
   OoxmlPackageError,
@@ -20,6 +37,10 @@ import { encodeXlsxCoreWorkbook } from "./spreadsheetml-writer";
 import type {
   XlsxCoreCellRecord,
   XlsxCoreCellValue,
+  XlsxCoreBorderRecord,
+  XlsxCoreBorderSideRecord,
+  XlsxCoreDateSystem,
+  XlsxCoreStyleRecord,
   XlsxCoreWorkbookRecord,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
@@ -30,6 +51,13 @@ import {
   type XlsxCompatibilityWarning,
   type XlsxCompatibilityWarningCode,
 } from "./xlsx-workbook";
+
+const EXCEL_COLUMN_CHARACTER_PIXELS = 7;
+const EXCEL_COLUMN_PADDING_PIXELS = 5;
+const POINTS_TO_PIXELS = 96 / 72;
+const DATE_1904_SERIAL_OFFSET = 1_462;
+const EXCEL_EPOCH_MILLISECONDS = Date.UTC(1899, 11, 30);
+const DAY_MILLISECONDS = 24 * 60 * 60 * 1_000;
 
 class WarningBag {
   private readonly warnings = new Map<string, XlsxCompatibilityWarning>();
@@ -87,24 +115,78 @@ function isKnownError(value: string): value is ErrorType {
   return (Object.values(ErrorType) as string[]).includes(value);
 }
 
+function isPercentFormat(format: string | undefined): boolean {
+  return !!format && /(^|[^\\])%/.test(format);
+}
+
+function normalizeExcelSerial(value: number, dateSystem: XlsxCoreDateSystem): number {
+  return dateSystem === "1904" ? value + DATE_1904_SERIAL_OFFSET : value;
+}
+
+function serialToIso(value: number): string {
+  return new Date(EXCEL_EPOCH_MILLISECONDS + value * DAY_MILLISECONDS).toISOString();
+}
+
+function excelColumnWidthToPixels(width: number): number {
+  return Math.max(1, Math.round(width * EXCEL_COLUMN_CHARACTER_PIXELS + EXCEL_COLUMN_PADDING_PIXELS));
+}
+
+function pixelsToExcelColumnWidth(width: number): number {
+  return Math.max(1, (width - EXCEL_COLUMN_PADDING_PIXELS) / EXCEL_COLUMN_CHARACTER_PIXELS);
+}
+
+function excelRowHeightToPixels(height: number): number {
+  return Math.max(1, Math.round(height * POINTS_TO_PIXELS));
+}
+
+function pixelsToExcelRowHeight(height: number): number {
+  return Math.max(1, height / POINTS_TO_PIXELS);
+}
+
+function coreStyleToCellFormat(style: XlsxCoreStyleRecord): CellFormat | undefined {
+  const format: CellFormat = {};
+  const font = style.font;
+  if (font?.bold) format.bold = true;
+  if (font?.italic) format.italic = true;
+  if (font?.underline) format.underline = true;
+  if (font?.strikethrough) format.strikethrough = true;
+  if (font?.family) format.fontFamily = font.family;
+  if (font?.size !== undefined) format.fontSize = font.size;
+  if (font?.color) format.textColor = font.color;
+  if (style.fillColor) format.bgColor = style.fillColor;
+  if (style.alignment?.horizontal) format.align = style.alignment.horizontal;
+  if (style.alignment?.vertical) format.verticalAlign = style.alignment.vertical;
+  if (style.alignment?.wrapText) format.wrapStyle = "wrap";
+  if (style.alignment?.indent !== undefined) format.indent = style.alignment.indent;
+  if (style.numberFormat && style.numberFormat !== "General") {
+    format.displayFormat = style.numberFormat;
+  }
+  return Object.keys(format).length > 0 ? format : undefined;
+}
+
 function coreValueToCellValue(
   value: XlsxCoreCellValue | undefined,
   warnings: WarningBag,
   sheetName: string,
+  dateSystem: XlsxCoreDateSystem,
+  temporal: boolean,
 ): CellValue {
   if (!value) return null;
   switch (value.kind) {
     case "string":
       return value.value;
     case "number":
-      return { kind: "number", value: value.value };
+      return {
+        kind: "number",
+        value: temporal ? normalizeExcelSerial(value.value, dateSystem) : value.value,
+      };
     case "boolean":
       return value.value;
     case "date": {
       const timestamp = Date.parse(value.value);
       return {
         kind: "number",
-        value: (timestamp - Date.UTC(1899, 11, 30)) / (24 * 60 * 60 * 1_000),
+        value: (timestamp - EXCEL_EPOCH_MILLISECONDS) / DAY_MILLISECONDS,
       };
     }
     case "error":
@@ -122,44 +204,78 @@ function coreCellToCellData(
   cell: XlsxCoreCellRecord,
   warnings: WarningBag,
   sheetName: string,
+  style: XlsxCoreStyleRecord,
+  dateSystem: XlsxCoreDateSystem,
 ): CellData | null {
-  const value = coreValueToCellValue(cell.value, warnings, sheetName);
+  const rawNumber = cell.value?.kind === "number" ? cell.value.value : undefined;
+  const temporalKind = rawNumber === undefined
+    ? undefined
+    : inferTemporalInputKindFromDisplayFormat(style.numberFormat, rawNumber);
+  const value = coreValueToCellValue(
+    cell.value,
+    warnings,
+    sheetName,
+    dateSystem,
+    temporalKind !== undefined,
+  );
+  const format = coreStyleToCellFormat(style);
   if (cell.formula) {
-    if (cell.formula.expression === null) return value === null
-      ? null
-      : coreLiteralToCellData(cell.value, value);
+    if (cell.formula.expression === null) {
+      const literal = coreLiteralToCellData(cell.value, value, format, temporalKind);
+      return literal;
+    }
     return {
       input: `=${cell.formula.expression}`,
       value,
       source: { kind: "formula" },
+      ...(format ? { format } : {}),
     };
   }
-  return coreLiteralToCellData(cell.value, value);
+  return coreLiteralToCellData(cell.value, value, format, temporalKind);
 }
 
 function coreLiteralToCellData(
   sourceValue: XlsxCoreCellValue | undefined,
   value: CellValue,
+  format: CellFormat | undefined,
+  temporalKind: "date" | "time" | "date-time" | undefined,
 ): CellData | null {
-  if (!sourceValue) return null;
+  if (!sourceValue) return format ? { input: "", value: null, format } : null;
   switch (sourceValue.kind) {
     case "string":
-      return { input: sourceValue.value, value, source: { kind: "text" } };
-    case "number":
+      return {
+        input: sourceValue.value,
+        value,
+        source: { kind: "text" },
+        ...(format ? { format } : {}),
+      };
+    case "number": {
+      if (temporalKind && value && typeof value === "object" && "kind" in value) {
+        return {
+          input: serialToIso(value.value),
+          value,
+          source: { kind: "temporal", temporalKind },
+          ...(format ? { format } : {}),
+        };
+      }
+      const percent = isPercentFormat(format?.displayFormat);
       return {
         input: String(sourceValue.value),
         value,
         source: {
           kind: "number",
-          fractionDigits: countFractionDigits(sourceValue.value),
-          isPercent: false,
+          fractionDigits: countFractionDigits(percent ? sourceValue.value * 100 : sourceValue.value),
+          isPercent: percent,
         },
+        ...(format ? { format } : {}),
       };
+    }
     case "boolean":
       return {
         input: sourceValue.value ? "TRUE" : "FALSE",
         value,
         source: { kind: "boolean" },
+        ...(format ? { format } : {}),
       };
     case "date": {
       const time = new Date(sourceValue.value);
@@ -173,24 +289,83 @@ function coreLiteralToCellData(
         input: sourceValue.value,
         value,
         source: { kind: "temporal", temporalKind },
+        ...(format ? { format } : {}),
       };
     }
     case "error":
-      return { input: sourceValue.value, value };
+      return { input: sourceValue.value, value, ...(format ? { format } : {}) };
   }
+}
+
+function excelBorderStyleToMsheet(style: string): {
+  lineStyle: BorderLineStyle;
+  width: number;
+} {
+  if (style === "dotted" || style === "hair") return { lineStyle: "dotted", width: 1 };
+  if (style === "dashed" || style === "mediumDashed") {
+    return { lineStyle: "dashed", width: style === "mediumDashed" ? 2 : 1 };
+  }
+  if (style === "double") return { lineStyle: "double", width: 2 };
+  return {
+    lineStyle: "solid",
+    width: style === "medium" || style === "mediumDashDot" || style === "mediumDashDotDot"
+      ? 2
+      : style === "thick" ? 3 : 1,
+  };
+}
+
+function importBorderSide(
+  sheet: Worksheet,
+  row: number,
+  col: number,
+  side: BorderSide,
+  source: XlsxCoreBorderSideRecord | undefined,
+  order: number,
+): void {
+  if (!source) return;
+  const ref = getCellBorderEdgeRef(row, col, side);
+  const key = createBorderEdgeKey(ref.axis, ref.line, ref.offset);
+  const owner = getBorderEdgeOwnerForSide(side);
+  const edge = sheet.borderEdges[key] ?? {};
+  edge[owner] = {
+    order,
+    style: {
+      color: source.color ?? "#111827",
+      ...excelBorderStyleToMsheet(source.style),
+    },
+  };
+  sheet.borderEdges[key] = edge;
+}
+
+function importCellBorders(
+  sheet: Worksheet,
+  cell: XlsxCoreCellRecord,
+  border: XlsxCoreBorderRecord | undefined,
+  order: number,
+): void {
+  if (!border) return;
+  importBorderSide(sheet, cell.row, cell.col, "top", border.top, order);
+  importBorderSide(sheet, cell.row, cell.col, "right", border.right, order);
+  importBorderSide(sheet, cell.row, cell.col, "bottom", border.bottom, order);
+  importBorderSide(sheet, cell.row, cell.col, "left", border.left, order);
 }
 
 function coreWorksheetToWorksheet(
   source: XlsxCoreWorksheetRecord,
   sheetId: string,
   warnings: WarningBag,
+  styles: readonly XlsxCoreStyleRecord[],
+  dateSystem: XlsxCoreDateSystem,
 ): Worksheet {
   const cells: Record<string, CellData> = {};
   let maxRow = 0;
   let maxCol = 0;
+  const borderRecords: Array<readonly [XlsxCoreCellRecord, XlsxCoreBorderRecord | undefined]> = [];
   for (const cell of source.cells) {
-    const data = coreCellToCellData(cell, warnings, source.name);
+    const style = styles[cell.styleIndex ?? 0] ?? {};
+    const data = coreCellToCellData(cell, warnings, source.name, style, dateSystem);
     if (data) cells[cellKey(cell.row, cell.col)] = data;
+    borderRecords.push([cell, style.border]);
     maxRow = Math.max(maxRow, cell.row + 1);
     maxCol = Math.max(maxCol, cell.col + 1);
   }
@@ -206,7 +381,7 @@ function coreWorksheetToWorksheet(
       source.name,
     );
   }
-  return {
+  const worksheet: Worksheet = {
     id: sheetId,
     name: source.name,
     visibility: source.visibility === "visible" ? "visible" : "hidden",
@@ -224,6 +399,36 @@ function coreWorksheetToWorksheet(
     frozenRows: source.frozenRows,
     frozenColumns: source.frozenColumns,
   };
+  for (const dimension of source.columns) {
+    for (let col = dimension.min; col <= dimension.max; col++) {
+      if (dimension.width !== undefined) {
+        worksheet.columnWidths[col] = excelColumnWidthToPixels(dimension.width);
+        warnings.add(
+          "dimensions-approximated",
+          "Excel column widths and row heights are converted approximately.",
+          source.name,
+        );
+      }
+      if (dimension.hidden) worksheet.hiddenColumns![col] = true;
+      maxCol = Math.max(maxCol, col + 1);
+    }
+  }
+  for (const dimension of source.rows) {
+    if (dimension.height !== undefined) {
+      worksheet.rowHeights[dimension.index] = excelRowHeightToPixels(dimension.height);
+      warnings.add(
+        "dimensions-approximated",
+        "Excel column widths and row heights are converted approximately.",
+        source.name,
+      );
+    }
+    if (dimension.hidden) worksheet.hiddenRows![dimension.index] = true;
+    maxRow = Math.max(maxRow, dimension.index + 1);
+  }
+  worksheet.gridRows = Math.max(DEFAULT_ROWS, maxRow);
+  worksheet.gridCols = Math.max(DEFAULT_COLS, maxCol);
+  borderRecords.forEach(([cell, border], index) => importCellBorders(worksheet, cell, border, index));
+  return worksheet;
 }
 
 function coreWorkbookToState(
@@ -236,7 +441,13 @@ function coreWorkbookToState(
   let cols = DEFAULT_COLS;
   source.sheets.forEach((sheet, index) => {
     const sheetId = `sheet-${index + 1}`;
-    const mapped = coreWorksheetToWorksheet(sheet, sheetId, warnings);
+    const mapped = coreWorksheetToWorksheet(
+      sheet,
+      sheetId,
+      warnings,
+      source.styles,
+      source.dateSystem,
+    );
     sheets[sheetId] = mapped;
     sheetOrder.push(sheetId);
     rows = Math.max(rows, mapped.gridRows ?? DEFAULT_ROWS);
@@ -263,20 +474,125 @@ function cellValueToCore(value: CellValue): XlsxCoreCellValue | undefined {
   return { kind: "number", value: numericToApproxNumber(value) };
 }
 
+function getDefaultTemporalFormat(cell: CellData): string | undefined {
+  if (cell.source?.kind !== "temporal") return undefined;
+  if (cell.source.temporalKind === "time") return "h:mm:ss";
+  if (cell.source.temporalKind === "date-time") return "m/d/yyyy h:mm:ss";
+  return "m/d/yyyy";
+}
+
+function msheetBorderStyleToCore(style: BorderStyle): XlsxCoreBorderSideRecord {
+  const coreStyle = style.lineStyle === "dotted"
+    ? "dotted"
+    : style.lineStyle === "dashed"
+      ? style.width >= 2 ? "mediumDashed" : "dashed"
+      : style.lineStyle === "double"
+        ? "double"
+        : style.width >= 3 ? "thick" : style.width >= 2 ? "medium" : "thin";
+  return { style: coreStyle, color: style.color };
+}
+
+function exportCellBorder(sheet: Worksheet, row: number, col: number): XlsxCoreBorderRecord | undefined {
+  const top = getCellBorderStyle(sheet.borderEdges, row, col, "top");
+  const right = getCellBorderStyle(sheet.borderEdges, row, col, "right");
+  const bottom = getCellBorderStyle(sheet.borderEdges, row, col, "bottom");
+  const left = getCellBorderStyle(sheet.borderEdges, row, col, "left");
+  if (!top && !right && !bottom && !left) return undefined;
+  return {
+    ...(top ? { top: msheetBorderStyleToCore(top) } : {}),
+    ...(right ? { right: msheetBorderStyleToCore(right) } : {}),
+    ...(bottom ? { bottom: msheetBorderStyleToCore(bottom) } : {}),
+    ...(left ? { left: msheetBorderStyleToCore(left) } : {}),
+  };
+}
+
+function cellToCoreStyle(
+  cell: CellData | undefined,
+  border: XlsxCoreBorderRecord | undefined,
+  warnings: WarningBag,
+  sheetName: string,
+): XlsxCoreStyleRecord {
+  const format = cell?.format;
+  const font = format && (
+    format.bold
+    || format.italic
+    || format.underline
+    || format.strikethrough
+    || format.fontFamily
+    || format.fontSize !== undefined
+    || format.textColor
+  ) ? {
+      ...(format.bold ? { bold: true } : {}),
+      ...(format.italic ? { italic: true } : {}),
+      ...(format.underline ? { underline: true } : {}),
+      ...(format.strikethrough ? { strikethrough: true } : {}),
+      ...(format.fontFamily ? { family: format.fontFamily } : {}),
+      ...(format.fontSize !== undefined ? { size: format.fontSize } : {}),
+      ...(format.textColor ? { color: format.textColor } : {}),
+    } : undefined;
+  const alignment = format && (
+    format.align
+    || format.verticalAlign
+    || format.wrapStyle === "wrap"
+    || format.indent !== undefined
+  ) ? {
+      ...(format.align ? { horizontal: format.align } : {}),
+      ...(format.verticalAlign ? { vertical: format.verticalAlign } : {}),
+      ...(format.wrapStyle === "wrap" ? { wrapText: true } : {}),
+      ...(format.indent !== undefined ? { indent: format.indent } : {}),
+    } : undefined;
+  if (format?.wrapStyle === "clip") {
+    warnings.add(
+      "unsupported-cell-style",
+      "Clip text behavior is exported as ordinary unwrapped text.",
+      sheetName,
+    );
+  }
+  if (format?.dataBar) {
+    warnings.add(
+      "conditional-formats",
+      "Resolved data-bar presentation is not exported as an XLSX conditional format.",
+      sheetName,
+    );
+  }
+  const percentFormat = cell?.source?.kind === "number" && cell.source.isPercent
+    ? cell.source.fractionDigits > 0
+      ? `0.${"0".repeat(cell.source.fractionDigits)}%`
+      : "0%"
+    : undefined;
+  const numberFormat = format?.displayFormat ?? (cell ? getDefaultTemporalFormat(cell) : undefined) ?? percentFormat;
+  return {
+    ...(numberFormat ? { numberFormat } : {}),
+    ...(font ? { font } : {}),
+    ...(format?.bgColor ? { fillColor: format.bgColor } : {}),
+    ...(alignment ? { alignment } : {}),
+    ...(border ? { border } : {}),
+  };
+}
+
+class CoreStyleRegistry {
+  readonly styles: XlsxCoreStyleRecord[] = [{}];
+  private readonly indexByKey = new Map([[JSON.stringify({}), 0]]);
+
+  add(style: XlsxCoreStyleRecord): number {
+    const key = JSON.stringify(style);
+    const existing = this.indexByKey.get(key);
+    if (existing !== undefined) return existing;
+    const index = this.styles.length;
+    this.styles.push(style);
+    this.indexByKey.set(key, index);
+    return index;
+  }
+}
+
 function stateCellToCore(
   cell: CellData,
   row: number,
   col: number,
   warnings: WarningBag,
   sheetName: string,
+  styleIndex: number,
 ): XlsxCoreCellRecord | null {
-  if (cell.format) {
-    warnings.add(
-      "unsupported-cell-style",
-      "Cell styles are not exported by the first-party core codec yet.",
-      sheetName,
-    );
-  }
   if (cell.spill) {
     warnings.add(
       "formula-result",
@@ -299,17 +615,16 @@ function stateCellToCore(
       col,
       ...(value ? { value } : {}),
       formula: { kind: "ordinary", expression: trimmedInput.slice(1) },
+      ...(styleIndex > 0 ? { styleIndex } : {}),
     };
   }
-  if (!value) return null;
-  if (cell.source?.kind === "temporal") {
-    warnings.add(
-      "unsupported-cell-style",
-      "Date and time display formats are not exported by the first-party core codec yet.",
-      sheetName,
-    );
-  }
-  return { row, col, value };
+  if (!value && styleIndex === 0) return null;
+  return {
+    row,
+    col,
+    ...(value ? { value } : {}),
+    ...(styleIndex > 0 ? { styleIndex } : {}),
+  };
 }
 
 function cellReferenceForMessage(row: number, col: number): string {
@@ -340,29 +655,71 @@ function addUnsupportedExportWarnings(
 function stateWorksheetToCore(
   sheet: Worksheet,
   warnings: WarningBag,
+  styleRegistry: CoreStyleRegistry,
 ): XlsxCoreWorksheetRecord {
   const cells: XlsxCoreCellRecord[] = [];
-  for (const [key, cell] of Object.entries(sheet.cells)) {
+  const cellKeys = new Set(Object.keys(sheet.cells));
+  for (const key of Object.keys(sheet.borderEdges)) {
+    const ref = parseBorderEdgeKey(key);
+    if (!ref) continue;
+    for (const owner of ["start", "end"] as const) {
+      const coord = getOwnerCellForBorderEdge(ref, owner);
+      if (coord && coord.row >= 0 && coord.col >= 0) cellKeys.add(cellKey(coord.row, coord.col));
+    }
+  }
+  for (const key of cellKeys) {
     const coord = parseKey(key);
     if (!Number.isInteger(coord.row) || !Number.isInteger(coord.col)) {
       throw new XlsxWorkbookFormatError("invalid-file", "A workbook contains an invalid cell key.");
     }
-    const record = stateCellToCore(cell, coord.row, coord.col, warnings, sheet.name);
+    const cell = sheet.cells[key];
+    const border = exportCellBorder(sheet, coord.row, coord.col);
+    const styleIndex = styleRegistry.add(cellToCoreStyle(cell, border, warnings, sheet.name));
+    const record = cell
+      ? stateCellToCore(cell, coord.row, coord.col, warnings, sheet.name, styleIndex)
+      : styleIndex > 0 ? { row: coord.row, col: coord.col, styleIndex } : null;
     if (record) cells.push(record);
   }
   cells.sort((left, right) => left.row - right.row || left.col - right.col);
-  if (
-    Object.keys(sheet.columnWidths).length > 0
-    || Object.keys(sheet.rowHeights).length > 0
-    || Object.keys(sheet.hiddenColumns ?? {}).length > 0
-    || Object.keys(sheet.hiddenRows ?? {}).length > 0
-    || (sheet.rowGroups?.length ?? 0) > 0
-    || (sheet.columnGroups?.length ?? 0) > 0
-  ) {
-    warnings.add("dimensions-approximated", "Worksheet dimensions and groups are not exported by the first-party core codec yet.", sheet.name);
+  const columnIndexes = new Set([
+    ...Object.keys(sheet.columnWidths),
+    ...Object.keys(sheet.hiddenColumns ?? {}),
+  ].map(Number));
+  const columns = [...columnIndexes]
+    .filter((col) => Number.isInteger(col) && col >= 0)
+    .sort((left, right) => left - right)
+    .map((col) => ({
+      min: col,
+      max: col,
+      ...(sheet.columnWidths[col] !== undefined
+        ? { width: pixelsToExcelColumnWidth(sheet.columnWidths[col]!) }
+        : {}),
+      ...(sheet.hiddenColumns?.[col] ? { hidden: true } : {}),
+    }));
+  const rowIndexes = new Set([
+    ...Object.keys(sheet.rowHeights),
+    ...Object.keys(sheet.hiddenRows ?? {}),
+    ...Object.keys(sheet.filteredRows ?? {}),
+  ].map(Number));
+  const rows = [...rowIndexes]
+    .filter((row) => Number.isInteger(row) && row >= 0)
+    .sort((left, right) => left - right)
+    .map((row) => ({
+      index: row,
+      ...(sheet.rowHeights[row] !== undefined
+        ? { height: pixelsToExcelRowHeight(sheet.rowHeights[row]!) }
+        : {}),
+      ...(sheet.hiddenRows?.[row] || sheet.filteredRows?.[row] ? { hidden: true } : {}),
+    }));
+  if (Object.keys(sheet.columnWidths).length > 0 || Object.keys(sheet.rowHeights).length > 0) {
+    warnings.add(
+      "dimensions-approximated",
+      "Excel column widths and row heights are converted approximately.",
+      sheet.name,
+    );
   }
-  if (Object.keys(sheet.borderEdges).length > 0) {
-    warnings.add("unsupported-cell-style", "Cell borders are not exported by the first-party core codec yet.", sheet.name);
+  if ((sheet.rowGroups?.length ?? 0) > 0 || (sheet.columnGroups?.length ?? 0) > 0) {
+    warnings.add("dimensions-approximated", "Worksheet row and column groups are not exported yet.", sheet.name);
   }
   if (sheet.filters) {
     warnings.add("tables-and-filters", "Worksheet filters are not exported by the first-party core codec yet.", sheet.name);
@@ -386,6 +743,8 @@ function stateWorksheetToCore(
     showGridlines: sheet.showGridlines !== false,
     frozenRows: sheet.frozenRows ?? 0,
     frozenColumns: sheet.frozenColumns ?? 0,
+    columns,
+    rows,
     cells,
     merges: Object.values(sheet.merges),
   };
@@ -402,6 +761,7 @@ function stateToCoreWorkbook(
     );
   }
   addUnsupportedExportWarnings(state, warnings);
+  const styleRegistry = new CoreStyleRegistry();
   const sheets = state.sheetOrder.map((sheetId) => {
     const sheet = state.sheets[sheetId];
     if (!sheet) {
@@ -410,12 +770,13 @@ function stateToCoreWorkbook(
         `Workbook sheet ${JSON.stringify(sheetId)} is missing.`,
       );
     }
-    return stateWorksheetToCore(sheet, warnings);
+    return stateWorksheetToCore(sheet, warnings, styleRegistry);
   });
   return {
     dateSystem: "1900",
     calculationMode: "automatic",
     fullCalculationOnLoad: true,
+    styles: styleRegistry.styles,
     sheets,
   };
 }

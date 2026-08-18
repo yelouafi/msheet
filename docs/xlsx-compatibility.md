@@ -1,6 +1,6 @@
 # XLSX Compatibility Baseline
 
-Updated: 2026-08-18
+Updated: 2026-08-19
 
 Status: ExcelJS baseline plus an opt-in first-party core codec with external gates
 
@@ -26,17 +26,17 @@ exercise the first workbook-owned vertical slice without changing app behavior.
 
 The first-party slice currently preserves sheet order, names, visible/hidden
 state, gridlines, frozen panes, merges, shared and inline strings, numbers,
-booleans, literal errors, ordinary formulas, and cached formula results. It
-emits structured warnings for richer features that are not mapped yet. Styles,
-number formats, dimensions, hidden axes, and non-ordinary formula families are
-the next cutover boundary. Numeric date serials that depend on a number format,
-including the pinned 1904-date fixture, deliberately remain outside this slice.
+booleans, literal errors, ordinary formulas, cached formula results, common
+cell styles and borders, number formats, temporal values under both Excel date
+systems, dimensions, and hidden axes. It emits structured warnings for richer
+features that are not mapped yet. Non-ordinary formula families, theme-aware
+style resolution, and everyday workbook objects are the next cutover boundary.
 
 ## Baseline matrix
 
 | Feature | Import | Export | Notes |
 | --- | --- | --- | --- |
-| Sheet names and order | preserved | preserved | Sheet visibility is not yet mapped. |
+| Sheet names, order, and visibility | preserved | preserved | Very-hidden sheets are imported as ordinarily hidden and warn. |
 | Text, numbers, booleans | preserved | preserved | Numeric values use the workbook's canonical number representation. |
 | Dates and times | preserved | preserved | Stored as spreadsheet serials with compatible number formats. |
 | Formulas | preserved | preserved | Formula text is canonical A1 syntax; msheet recalculates after import. Unsupported functions remain visible as formula errors. |
@@ -90,13 +90,14 @@ lossless portable format while this matrix contains non-preserved outcomes.
   fixtures pass import and ten also pass msheet export/reimport. Nine fixture
   paths document concrete import or export gaps without being skipped.
 - The first-party reader independently opens all 19 files and ratchets sheet,
-  cell, frozen-pane, and visibility expectations. Its only current core gap is
-  the style-dependent 1904-date serial.
+  cell, frozen-pane, visibility, dimension, hidden-axis, and border-edge
+  expectations with no expected failures in that supported slice.
 - The external interoperability lane validates passing msheet exports with
   Microsoft Open XML SDK 3.5.1, then opens/resaves them through LibreOffice and
   rechecks their normalized semantics. See `docs/xlsx-conformance-harness.md`.
-- A separate first-party interoperability test validates its generated package
-  with Microsoft Open XML SDK and a LibreOffice open/resave cycle.
+- A separate first-party interoperability test validates a generated package
+  containing styles, number formats, dates, dimensions, hidden axes, and
+  borders with Microsoft Open XML SDK and a LibreOffice open/resave cycle.
 - Export tests assert SpreadsheetML font children remain in schema order. This
   guards a serializer defect first exposed by the independent Open XML gate.
 - Session tests cover the asynchronous XLSX export facet.

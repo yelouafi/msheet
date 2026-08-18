@@ -1,8 +1,8 @@
 # OOXML I/O Roadmap
 
-Updated: 2026-08-18
+Updated: 2026-08-19
 
-Status: Foundations operational; first workbook-owned core XLSX vertical slice is opt-in
+Status: Foundations operational; opt-in first-party XLSX codec covers core styles and dimensions
 
 ## North Star
 
@@ -289,7 +289,7 @@ Exit criteria:
 
 ### Milestone 3: Core XLSX read/write
 
-First vertical-slice progress as of 2026-08-18:
+First vertical-slice progress as of 2026-08-19:
 
 - Added workbook-owned neutral records for workbook calculation/date metadata,
   worksheet structure, cells, formula metadata, cached values, and merges.
@@ -303,12 +303,24 @@ First vertical-slice progress as of 2026-08-18:
 - The writer produces deterministic minimal SpreadsheetML packages with shared
   strings and recalculation metadata; generated output passes Microsoft Open
   XML SDK validation and a LibreOffice open/resave round trip.
-- The first-party reader opens all 19 pinned XLSX fixtures. The supported core
-  expectation ratchet has one explicit gap: interpreting a numeric 1904-date
-  serial requires the upcoming styles/number-format slice.
-- Remaining Milestone 3 work includes styles and number formats, row/column
-  dimensions, hidden axes, full 1900/1904 temporal conversion, and complete
-  shared/array/dynamic formula semantics.
+- Added a schema-aware `styles.xml` codec for number formats, direct-RGB font
+  and solid-fill colors, font attributes, alignment, and common cell borders.
+  Theme/indexed colors, patterned fills, rotation, shrink-to-fit, diagonal
+  borders, and exotic style variants remain explicit approximations.
+- Added row heights, column widths, hidden axes, and style-only cells. Unit
+  conversion is intentionally approximate and reported through the existing
+  compatibility warning.
+- Number formats now drive temporal interpretation with correct 1900/1904 date
+  system normalization. This closed the final core exception in the pinned
+  1904-date fixture.
+- The first-party reader opens all 19 pinned XLSX fixtures. Its expanded core
+  ratchet now covers cells, panes, visibility, dimensions, hidden axes, and
+  border edges with no expected failures.
+- The external gate now exercises styles, dates, dimensions, hidden axes, and
+  borders while passing Microsoft Open XML SDK validation and a LibreOffice
+  open/resave semantic check.
+- Remaining Milestone 3 work includes complete shared/array/dynamic formula
+  semantics and richer style inheritance/theme handling.
 
 Implement the semantic surface already covered by Slice 2B.1:
 

@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
 import { createOoxmlPackage, readOoxmlPackageGraph, writeOoxmlArchive } from "@msheet/ooxml";
 import { describe, expect, it } from "vitest";
 import {
@@ -20,16 +21,25 @@ describe("first-party XLSX core codec", () => {
       dateSystem: "1904",
       calculationMode: "manual",
       fullCalculationOnLoad: false,
+      styles: [{}, {
+        numberFormat: "0.00",
+        font: { bold: true, family: "Aptos", size: 12, color: "#123456" },
+        fillColor: "#abcdef",
+        alignment: { horizontal: "center", vertical: "middle", wrapText: true, indent: 1 },
+        border: { bottom: { style: "double", color: "#654321" } },
+      }],
       sheets: [{
         name: "Core",
         visibility: "visible",
         showGridlines: false,
         frozenRows: 1,
         frozenColumns: 1,
+        columns: [{ min: 0, max: 1, width: 14.25 }, { min: 2, max: 2, hidden: true }],
+        rows: [{ index: 2, height: 21, hidden: true }],
         cells: [
           { row: 0, col: 0, value: { kind: "string", value: " repeated " } },
           { row: 1, col: 0, value: { kind: "string", value: " repeated " } },
-          { row: 2, col: 0, value: { kind: "number", value: 12.5 } },
+          { row: 2, col: 0, value: { kind: "number", value: 12.5 }, styleIndex: 1 },
           { row: 2, col: 1, value: { kind: "boolean", value: true } },
           { row: 2, col: 2, value: { kind: "error", value: "#DIV/0!" } },
           { row: 3, col: 0, value: { kind: "date", value: "2026-08-18T00:00:00.000Z" } },
@@ -47,6 +57,8 @@ describe("first-party XLSX core codec", () => {
         showGridlines: true,
         frozenRows: 0,
         frozenColumns: 0,
+        columns: [],
+        rows: [],
         cells: [],
         merges: [],
       }],
@@ -57,7 +69,7 @@ describe("first-party XLSX core codec", () => {
     const decoded = decodeXlsxCoreWorkbook(pkg);
 
     expect(graph.relationshipsBySource.get("xl/workbook.xml")?.relationships)
-      .toHaveLength(3);
+      .toHaveLength(4);
     expect(pkg.parts.has("xl/sharedStrings.xml")).toBe(true);
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
@@ -76,6 +88,32 @@ describe("first-party XLSX core codec", () => {
     engine.setCellInput(sheetId, 4, 0, "TRUE");
     engine.setCellInput(sheetId, 5, 0, "=1/0");
     engine.setCellInput(sheetId, 6, 0, "Revenue");
+    engine.setCellInput(sheetId, 8, 0, "2026-08-18");
+    engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
+      bold: true,
+      italic: true,
+      underline: true,
+      strikethrough: true,
+      fontFamily: "Aptos",
+      fontSize: 14,
+      textColor: "#166534",
+      bgColor: "#dcfce7",
+      align: "center",
+      verticalAlign: "middle",
+      wrapStyle: "wrap",
+      indent: 1,
+    });
+    engine.formatCells(sheetId, [{ row: 1, col: 0 }], {
+      displayFormat: "$#,##0.00",
+    });
+    engine.setColumnWidth(sheetId, 0, 168);
+    engine.setRowHeight(sheetId, 0, 36);
+    engine.hideRows(sheetId, 9);
+    engine.hideColumns(sheetId, 3);
+    engine.patchBorderEdges(sheetId, [{
+      key: createBorderEdgeKey("horizontal", 1, 0),
+      style: { color: "#ff0000", width: 3, lineStyle: "solid" },
+    }]);
     engine.mergeRange(sheetId, {
       topLeft: { row: 7, col: 0 },
       bottomRight: { row: 7, col: 2 },
@@ -91,9 +129,9 @@ describe("first-party XLSX core codec", () => {
     const restoredId = parsed.state.sheetOrder[0]!;
     const restored = parsed.state.sheets[restoredId]!;
 
-    expect(first.warnings).toEqual([]);
+    expect(first.warnings.map((warning) => warning.code)).toEqual(["dimensions-approximated"]);
     expect(first.bytes).toEqual(second.bytes);
-    expect(parsed.warnings).toEqual([]);
+    expect(parsed.warnings.map((warning) => warning.code)).toEqual(["dimensions-approximated"]);
     expect(parsed.state.sheetOrder).toEqual(["sheet-1", "sheet-2"]);
     expect(restored).toMatchObject({
       name: "Core Data",
@@ -107,6 +145,20 @@ describe("first-party XLSX core codec", () => {
       visibility: "hidden",
     });
     expect(restored.cells["0,0"]).toMatchObject({ input: "Revenue", value: "Revenue" });
+    expect(restored.cells["0,0"]?.format).toMatchObject({
+      bold: true,
+      italic: true,
+      underline: true,
+      strikethrough: true,
+      fontFamily: "Aptos",
+      fontSize: 14,
+      textColor: "#166534",
+      bgColor: "#dcfce7",
+      align: "center",
+      verticalAlign: "middle",
+      wrapStyle: "wrap",
+      indent: 1,
+    });
     expect(restored.cells["1,0"]).toMatchObject({
       input: "12.5",
       value: { kind: "number", value: 12.5 },
@@ -118,6 +170,19 @@ describe("first-party XLSX core codec", () => {
     });
     expect(restored.cells["4,0"]).toMatchObject({ input: "TRUE", value: true });
     expect(restored.cells["5,0"]?.value?.toString()).toBe("#DIV/0!");
+    expect(restored.cells["8,0"]).toMatchObject({
+      source: { kind: "temporal", temporalKind: "date" },
+      format: { displayFormat: "m/d/yyyy" },
+    });
+    expect(restored.columnWidths[0]).toBeCloseTo(168, 0);
+    expect(restored.rowHeights[0]).toBeCloseTo(36, 0);
+    expect(restored.hiddenRows?.[9]).toBe(true);
+    expect(restored.hiddenColumns?.[3]).toBe(true);
+    expect(getCellBorderStyle(restored.borderEdges, 0, 0, "bottom")).toMatchObject({
+      color: "#ff0000",
+      width: 3,
+      lineStyle: "solid",
+    });
     expect(restored.merges["7,0"]).toEqual({
       start: { row: 7, col: 0 },
       end: { row: 7, col: 2 },
@@ -131,6 +196,13 @@ describe("first-party XLSX core codec", () => {
       formula: "A2+A3",
       result: 20,
     });
+    const oracleCore = oracle.getWorksheet("Core Data")!;
+    expect(oracleCore.getCell("A1").font).toMatchObject({ bold: true, italic: true });
+    expect(oracleCore.getCell("A2").numFmt).toBe("$#,##0.00");
+    expect(oracleCore.getColumn(1).width).toBeCloseTo((168 - 5) / 7, 6);
+    expect(oracleCore.getRow(1).height).toBe(27);
+    expect(oracleCore.getColumn(4).hidden).toBe(true);
+    expect(oracleCore.getRow(10).hidden).toBe(true);
   });
 
   it("imports ExcelJS output with cached formulas and explicit compatibility warnings", async () => {
@@ -162,15 +234,14 @@ describe("first-party XLSX core codec", () => {
       input: "=A2*2",
       value: { kind: "number", value: 50 },
     });
+    expect(sheet.cells["0,0"]?.format).toMatchObject({ bold: true });
     expect(sheet.merges["2,0"]).toEqual({
       start: { row: 2, col: 0 },
       end: { row: 2, col: 1 },
     });
     expect(parsed.state.sheets["sheet-2"]?.visibility).toBe("hidden");
-    expect(parsed.warnings.map((warning) => warning.code)).toEqual(expect.arrayContaining([
-      "print-settings",
-      "unsupported-cell-style",
-    ]));
+    expect(parsed.warnings.map((warning) => warning.code)).toContain("print-settings");
+    expect(parsed.warnings.map((warning) => warning.code)).not.toContain("unsupported-cell-style");
   });
 
   it("flattens inline rich text and rejects invalid shared-string references", async () => {
@@ -178,12 +249,15 @@ describe("first-party XLSX core codec", () => {
       dateSystem: "1900",
       calculationMode: "automatic",
       fullCalculationOnLoad: true,
+      styles: [{}],
       sheets: [{
         name: "Sheet1",
         visibility: "visible",
         showGridlines: true,
         frozenRows: 0,
         frozenColumns: 0,
+        columns: [],
+        rows: [],
         cells: [{ row: 0, col: 0, value: { kind: "string", value: "base" } }],
         merges: [],
       }],

@@ -99,4 +99,6 @@ containing part remains opaque until that schema has an explicit codec.
 The first workbook-owned semantic vertical slice now lives in
 `@msheet/workbook`, using this package through explicit first-party XLSX APIs.
 ExcelJS remains the active app codec and differential oracle while semantic
-coverage expands; workbook meaning does not move into `@msheet/ooxml`.
+coverage expands. That adapter now owns core cells, formulas, styles, number
+formats, dimensions, hidden axes, borders, and 1900/1904 date conversion;
+workbook meaning does not move into `@msheet/ooxml`.

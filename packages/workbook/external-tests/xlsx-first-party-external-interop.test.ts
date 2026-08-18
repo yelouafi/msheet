@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
 import { SpreadsheetEngine } from "../src/SpreadsheetEngine";
 import {
   parseXlsxWorkbookFirstParty,
@@ -31,12 +32,31 @@ beforeAll(async () => {
   engine.setCellInput(sheetId, 1, 0, "12.5");
   engine.setCellInput(sheetId, 2, 0, "7.5");
   engine.setCellInput(sheetId, 3, 0, "=SUM(A2:A3)");
+  engine.setCellInput(sheetId, 4, 0, "2026-08-18");
+  engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
+    bold: true,
+    italic: true,
+    textColor: "#166534",
+    bgColor: "#dcfce7",
+    align: "center",
+    verticalAlign: "middle",
+    wrapStyle: "wrap",
+  });
+  engine.formatCells(sheetId, [{ row: 1, col: 0 }], { displayFormat: "$#,##0.00" });
+  engine.setColumnWidth(sheetId, 0, 168);
+  engine.setRowHeight(sheetId, 0, 36);
+  engine.hideRows(sheetId, 6);
+  engine.hideColumns(sheetId, 3);
+  engine.patchBorderEdges(sheetId, [{
+    key: createBorderEdgeKey("horizontal", 1, 0),
+    style: { color: "#ff0000", width: 3, lineStyle: "solid" },
+  }]);
   engine.setFreezePanes(sheetId, 1, 1);
   const archiveSheetId = engine.addSheet();
   engine.renameSheet(archiveSheetId, "Archive");
   engine.setSheetVisibility(archiveSheetId, "hidden");
   const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
-  expect(serialized.warnings).toEqual([]);
+  expect(serialized.warnings.map((warning) => warning.code)).toEqual(["dimensions-approximated"]);
   writeFileSync(workbookPath, serialized.bytes);
 });
 
@@ -88,6 +108,27 @@ describe("first-party XLSX external consumers", () => {
     });
     expect(sheet.frozenRows).toBe(1);
     expect(sheet.frozenColumns).toBe(1);
+    expect(sheet.cells["0,0"]?.format).toMatchObject({
+      bold: true,
+      italic: true,
+      textColor: "#166534",
+      bgColor: "#dcfce7",
+      align: "center",
+      verticalAlign: "middle",
+      wrapStyle: "wrap",
+    });
+    expect(sheet.cells["1,0"]?.format?.displayFormat.replace(/\\\$/g, "$"))
+      .toBe("$#,##0.00");
+    expect(sheet.cells["4,0"]?.source).toMatchObject({ kind: "temporal", temporalKind: "date" });
+    expect(sheet.columnWidths[0]).toBeCloseTo(168, 0);
+    expect(sheet.rowHeights[0]).toBeCloseTo(36, 0);
+    expect(sheet.hiddenRows?.[6]).toBe(true);
+    expect(sheet.hiddenColumns?.[3]).toBe(true);
+    expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "bottom")).toMatchObject({
+      color: "#ff0000",
+      width: 3,
+      lineStyle: "solid",
+    });
     expect(parsed.state.sheets["sheet-2"]?.visibility).toBe("hidden");
   }, 60_000);
 });

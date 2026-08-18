@@ -1,0 +1,581 @@
+import {
+  tokenizeXml,
+  writeXml,
+  type XmlElementNode,
+  type XmlStartElementToken,
+  type XmlWriteAttribute,
+  type XmlWriteNode,
+} from "@msheet/ooxml";
+import type {
+  XlsxCoreAlignmentRecord,
+  XlsxCoreBorderRecord,
+  XlsxCoreBorderSideRecord,
+  XlsxCoreFontRecord,
+  XlsxCoreStyleRecord,
+} from "./xlsx-core-records";
+import {
+  XlsxWorkbookFormatError,
+  type XlsxCompatibilityWarningCode,
+} from "./xlsx-workbook";
+
+const SPREADSHEETML_NAMESPACE =
+  "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const STRICT_SPREADSHEETML_NAMESPACE =
+  "http://purl.oclc.org/ooxml/spreadsheetml/main";
+
+const BUILT_IN_NUMBER_FORMATS = new Map<number, string>([
+  [0, "General"],
+  [1, "0"],
+  [2, "0.00"],
+  [3, "#,##0"],
+  [4, "#,##0.00"],
+  [9, "0%"],
+  [10, "0.00%"],
+  [11, "0.00E+00"],
+  [12, "# ?/?"],
+  [13, "# ??/??"],
+  [14, "mm-dd-yy"],
+  [15, "d-mmm-yy"],
+  [16, "d-mmm"],
+  [17, "mmm-yy"],
+  [18, "h:mm AM/PM"],
+  [19, "h:mm:ss AM/PM"],
+  [20, "h:mm"],
+  [21, "h:mm:ss"],
+  [22, "m/d/yy h:mm"],
+  [37, "#,##0 ;(#,##0)"],
+  [38, "#,##0 ;[Red](#,##0)"],
+  [39, "#,##0.00;(#,##0.00)"],
+  [40, "#,##0.00;[Red](#,##0.00)"],
+  [45, "mm:ss"],
+  [46, "[h]:mm:ss"],
+  [47, "mmss.0"],
+  [49, "@"],
+]);
+const BUILT_IN_NUMBER_FORMAT_IDS = new Map(
+  [...BUILT_IN_NUMBER_FORMATS].map(([id, format]) => [format, id] as const),
+);
+
+const BORDER_STYLES = new Set([
+  "dashDot",
+  "dashDotDot",
+  "dashed",
+  "dotted",
+  "double",
+  "hair",
+  "medium",
+  "mediumDashDot",
+  "mediumDashDotDot",
+  "mediumDashed",
+  "slantDashDot",
+  "thick",
+  "thin",
+]);
+
+export interface SpreadsheetMlStyleWarningSink {
+  add(code: XlsxCompatibilityWarningCode, message: string, sheetName?: string): void;
+}
+
+interface ElementFrame {
+  localName: string;
+  namespaceUri: string | null;
+}
+
+interface MutableFill {
+  patternType?: string;
+  color?: string;
+}
+
+interface MutableBorder {
+  top?: XlsxCoreBorderSideRecord;
+  right?: XlsxCoreBorderSideRecord;
+  bottom?: XlsxCoreBorderSideRecord;
+  left?: XlsxCoreBorderSideRecord;
+}
+
+interface MutableCellXf {
+  numFmtId: number;
+  fontId: number;
+  fillId: number;
+  borderId: number;
+  alignment?: XlsxCoreAlignmentRecord;
+}
+
+function invalidFile(message: string): never {
+  throw new XlsxWorkbookFormatError("invalid-file", message);
+}
+
+function isSpreadsheetMlNamespace(namespaceUri: string | null): boolean {
+  return namespaceUri === SPREADSHEETML_NAMESPACE
+    || namespaceUri === STRICT_SPREADSHEETML_NAMESPACE;
+}
+
+function isParent(frame: ElementFrame | undefined, localName: string): boolean {
+  return frame?.localName === localName && isSpreadsheetMlNamespace(frame.namespaceUri);
+}
+
+function attribute(token: XmlStartElementToken, localName: string): string | undefined {
+  return token.attributes.find((candidate) => (
+    candidate.name.localName === localName && candidate.name.namespaceUri === null
+  ))?.value;
+}
+
+function parseBoolean(value: string | undefined, fallback: boolean): boolean {
+  if (value === undefined) return fallback;
+  if (value === "1" || value === "true") return true;
+  if (value === "0" || value === "false") return false;
+  return invalidFile(`SpreadsheetML contains an invalid boolean: ${JSON.stringify(value)}.`);
+}
+
+function parseUnsignedInteger(value: string | undefined, label: string): number {
+  if (value === undefined || !/^[0-9]+$/.test(value)) {
+    return invalidFile(`${label} must be an unsigned integer.`);
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed)) return invalidFile(`${label} is outside the supported range.`);
+  return parsed;
+}
+
+function parsePositiveNumber(value: string | undefined, label: string): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed <= 0) return invalidFile(`${label} must be positive.`);
+  return parsed;
+}
+
+function parseColor(
+  token: XmlStartElementToken,
+  warnings: SpreadsheetMlStyleWarningSink,
+  warnUnsupported: boolean = true,
+): string | undefined {
+  const rgb = attribute(token, "rgb")?.trim();
+  if (rgb) {
+    if (!/^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(rgb)) {
+      return invalidFile(`A cell style contains an invalid RGB color: ${JSON.stringify(rgb)}.`);
+    }
+    return `#${rgb.slice(-6).toLowerCase()}`;
+  }
+  if (warnUnsupported && (
+    attribute(token, "theme") !== undefined
+    || attribute(token, "indexed") !== undefined
+    || attribute(token, "auto") !== undefined
+  )) {
+    warnings.add(
+      "unsupported-cell-style",
+      "Theme-based, indexed, and automatic style colors are approximated with msheet defaults.",
+    );
+  }
+  return undefined;
+}
+
+function parseAlignment(
+  token: XmlStartElementToken,
+  warnings: SpreadsheetMlStyleWarningSink,
+): XlsxCoreAlignmentRecord | undefined {
+  const alignment: {
+    horizontal?: "left" | "center" | "right";
+    vertical?: "top" | "middle" | "bottom";
+    wrapText?: boolean;
+    indent?: number;
+  } = {};
+  const horizontal = attribute(token, "horizontal");
+  if (horizontal === "left" || horizontal === "center" || horizontal === "right") {
+    alignment.horizontal = horizontal;
+  } else if (horizontal) {
+    warnings.add("unsupported-cell-style", "Special horizontal alignment modes are approximated.");
+  }
+  const vertical = attribute(token, "vertical");
+  if (vertical === "top" || vertical === "bottom") alignment.vertical = vertical;
+  else if (vertical === "center" || vertical === "middle") alignment.vertical = "middle";
+  else if (vertical) {
+    warnings.add("unsupported-cell-style", "Special vertical alignment modes are approximated.");
+  }
+  if (parseBoolean(attribute(token, "wrapText"), false)) alignment.wrapText = true;
+  const indentText = attribute(token, "indent");
+  if (indentText !== undefined) {
+    const indent = parseUnsignedInteger(indentText, "A cell alignment indent");
+    if (indent > 0) alignment.indent = indent;
+  }
+  if (
+    attribute(token, "textRotation") !== undefined
+    || parseBoolean(attribute(token, "shrinkToFit"), false)
+  ) {
+    warnings.add("unsupported-cell-style", "Text rotation and shrink-to-fit are not preserved.");
+  }
+  return Object.keys(alignment).length > 0 ? alignment : undefined;
+}
+
+function resolveStyle(
+  xf: MutableCellXf,
+  numberFormats: ReadonlyMap<number, string>,
+  fonts: readonly XlsxCoreFontRecord[],
+  fills: readonly (string | undefined)[],
+  borders: readonly XlsxCoreBorderRecord[],
+  warnings: SpreadsheetMlStyleWarningSink,
+): XlsxCoreStyleRecord {
+  if (xf.fontId >= fonts.length || xf.fillId >= fills.length || xf.borderId >= borders.length) {
+    return invalidFile("A cell format references a missing style component.");
+  }
+  const numberFormat = numberFormats.get(xf.numFmtId) ?? BUILT_IN_NUMBER_FORMATS.get(xf.numFmtId);
+  if (xf.numFmtId !== 0 && numberFormat === undefined) {
+    if (xf.numFmtId > 163) {
+      return invalidFile(`A cell format references missing custom number format ${xf.numFmtId}.`);
+    }
+    warnings.add(
+      "unsupported-cell-style",
+      `Built-in number format ${xf.numFmtId} is locale-dependent and was not preserved.`,
+    );
+  }
+  const font = xf.fontId === 0 ? undefined : fonts[xf.fontId];
+  const fillColor = fills[xf.fillId];
+  const border = borders[xf.borderId];
+  return {
+    ...(numberFormat && numberFormat !== "General" ? { numberFormat } : {}),
+    ...(font && Object.keys(font).length > 0 ? { font } : {}),
+    ...(fillColor ? { fillColor } : {}),
+    ...(border && Object.keys(border).length > 0 ? { border } : {}),
+    ...(xf.alignment ? { alignment: xf.alignment } : {}),
+  };
+}
+
+export function parseSpreadsheetMlStyles(
+  bytes: Uint8Array,
+  warnings: SpreadsheetMlStyleWarningSink,
+): XlsxCoreStyleRecord[] {
+  const stack: ElementFrame[] = [];
+  const numberFormats = new Map<number, string>();
+  const fonts: XlsxCoreFontRecord[] = [];
+  const fills: Array<string | undefined> = [];
+  const borders: XlsxCoreBorderRecord[] = [];
+  const xfs: MutableCellXf[] = [];
+  let rootSeen = false;
+  let currentFont: {
+    bold?: boolean;
+    italic?: boolean;
+    underline?: boolean;
+    strikethrough?: boolean;
+    family?: string;
+    size?: number;
+    color?: string;
+  } | null = null;
+  let currentFill: MutableFill | null = null;
+  let currentBorder: MutableBorder | null = null;
+  let currentBorderSide: keyof MutableBorder | null = null;
+  let currentXf: MutableCellXf | null = null;
+
+  for (const token of tokenizeXml(bytes)) {
+    if (token.type === "end-element") {
+      const ended = stack.pop();
+      if (isParent(ended, "font") && currentFont) {
+        fonts.push(currentFont);
+        currentFont = null;
+      } else if (isParent(ended, "fill") && currentFill) {
+        if (
+          currentFill.patternType
+          && currentFill.patternType !== "none"
+          && currentFill.patternType !== "gray125"
+          && currentFill.patternType !== "solid"
+        ) {
+          warnings.add("unsupported-cell-style", "Gradient and patterned fills are not preserved.");
+        }
+        fills.push(currentFill.patternType === "solid" ? currentFill.color : undefined);
+        currentFill = null;
+      } else if (isParent(ended, "border") && currentBorder) {
+        borders.push(currentBorder);
+        currentBorder = null;
+      } else if (
+        ended
+        && (ended.localName === "top" || ended.localName === "right" || ended.localName === "bottom" || ended.localName === "left")
+        && isSpreadsheetMlNamespace(ended.namespaceUri)
+      ) {
+        currentBorderSide = null;
+      } else if (isParent(ended, "xf") && currentXf) {
+        xfs.push(currentXf);
+        currentXf = null;
+      }
+      continue;
+    }
+    if (token.type !== "start-element") continue;
+    const parent = stack[stack.length - 1];
+    if (stack.length === 0) {
+      if (
+        rootSeen
+        || token.name.localName !== "styleSheet"
+        || !isSpreadsheetMlNamespace(token.name.namespaceUri)
+      ) {
+        invalidFile("The styles part has an invalid root element.");
+      }
+      rootSeen = true;
+    } else if (isSpreadsheetMlNamespace(token.name.namespaceUri)) {
+      if (token.name.localName === "numFmt" && isParent(parent, "numFmts")) {
+        const id = parseUnsignedInteger(attribute(token, "numFmtId"), "A number-format ID");
+        const format = attribute(token, "formatCode");
+        if (!format) invalidFile("A custom number format is missing its format code.");
+        if (numberFormats.has(id)) invalidFile("The styles part contains a duplicate number-format ID.");
+        numberFormats.set(id, format);
+      } else if (token.name.localName === "font" && isParent(parent, "fonts")) {
+        currentFont = {};
+      } else if (currentFont && isParent(parent, "font")) {
+        if (token.name.localName === "b") currentFont.bold = parseBoolean(attribute(token, "val"), true);
+        else if (token.name.localName === "i") currentFont.italic = parseBoolean(attribute(token, "val"), true);
+        else if (token.name.localName === "strike") currentFont.strikethrough = parseBoolean(attribute(token, "val"), true);
+        else if (token.name.localName === "u") {
+          const value = attribute(token, "val");
+          currentFont.underline = value !== "none" && parseBoolean(value === undefined ? undefined : value === "0" || value === "false" ? value : undefined, true);
+          if (value && value !== "single" && value !== "none") {
+            warnings.add("unsupported-cell-style", "Special underline variants are imported as a single underline.");
+          }
+        } else if (token.name.localName === "name") currentFont.family = attribute(token, "val");
+        else if (token.name.localName === "sz") currentFont.size = parsePositiveNumber(attribute(token, "val"), "A font size");
+        else if (token.name.localName === "color") {
+          currentFont.color = parseColor(token, warnings, fonts.length > 0);
+        }
+      } else if (token.name.localName === "fill" && isParent(parent, "fills")) {
+        currentFill = {};
+      } else if (currentFill && token.name.localName === "patternFill" && isParent(parent, "fill")) {
+        currentFill.patternType = attribute(token, "patternType");
+      } else if (currentFill && token.name.localName === "fgColor" && isParent(parent, "patternFill")) {
+        currentFill.color = parseColor(token, warnings, currentFill.patternType === "solid");
+      } else if (currentFill && token.name.localName === "gradientFill") {
+        warnings.add("unsupported-cell-style", "Gradient and patterned fills are not preserved.");
+      } else if (token.name.localName === "border" && isParent(parent, "borders")) {
+        currentBorder = {};
+        if (
+          parseBoolean(attribute(token, "diagonalUp"), false)
+          || parseBoolean(attribute(token, "diagonalDown"), false)
+        ) warnings.add("unsupported-cell-style", "Diagonal borders are not preserved.");
+      } else if (
+        currentBorder
+        && (token.name.localName === "top" || token.name.localName === "right" || token.name.localName === "bottom" || token.name.localName === "left")
+        && isParent(parent, "border")
+      ) {
+        currentBorderSide = token.name.localName;
+        const style = attribute(token, "style");
+        if (style) {
+          if (!BORDER_STYLES.has(style)) warnings.add("unsupported-cell-style", "An unknown border style is approximated.");
+          currentBorder[currentBorderSide] = { style };
+        }
+      } else if (
+        currentBorder
+        && currentBorderSide
+        && token.name.localName === "color"
+        && isParent(parent, currentBorderSide)
+      ) {
+        const side = currentBorder[currentBorderSide];
+        if (side) {
+          const color = parseColor(token, warnings);
+          if (color) currentBorder[currentBorderSide] = { ...side, color };
+        }
+      } else if (token.name.localName === "diagonal" && attribute(token, "style")) {
+        warnings.add("unsupported-cell-style", "Diagonal borders are not preserved.");
+      } else if (token.name.localName === "xf" && isParent(parent, "cellXfs")) {
+        currentXf = {
+          numFmtId: parseUnsignedInteger(attribute(token, "numFmtId") ?? "0", "A number-format ID"),
+          fontId: parseUnsignedInteger(attribute(token, "fontId") ?? "0", "A font ID"),
+          fillId: parseUnsignedInteger(attribute(token, "fillId") ?? "0", "A fill ID"),
+          borderId: parseUnsignedInteger(attribute(token, "borderId") ?? "0", "A border ID"),
+        };
+      } else if (currentXf && token.name.localName === "alignment" && isParent(parent, "xf")) {
+        currentXf.alignment = parseAlignment(token, warnings);
+      } else if (currentXf && token.name.localName === "protection") {
+        warnings.add("unsupported-cell-style", "Cell protection styles are not preserved.");
+      }
+    }
+    stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
+  }
+
+  if (!rootSeen) invalidFile("The styles part is empty.");
+  if (xfs.length === 0) invalidFile("The styles part does not define cell formats.");
+  return xfs.map((xf) => resolveStyle(xf, numberFormats, fonts, fills, borders, warnings));
+}
+
+function element(
+  localName: string,
+  attributes: readonly XmlWriteAttribute[] = [],
+  children: readonly XmlWriteNode[] = [],
+): XmlElementNode {
+  return {
+    type: "element",
+    name: { localName, namespaceUri: SPREADSHEETML_NAMESPACE },
+    ...(attributes.length > 0 ? { attributes } : {}),
+    ...(children.length > 0 ? { children } : {}),
+  };
+}
+
+function plainAttribute(localName: string, value: string): XmlWriteAttribute {
+  return { name: { localName }, value };
+}
+
+function colorElement(localName: string, color: string): XmlElementNode {
+  const match = color.trim().match(/^#?([0-9a-f]{6})$/i);
+  if (!match) invalidFile(`A style color is invalid: ${JSON.stringify(color)}.`);
+  return element(localName, [plainAttribute("rgb", `FF${match[1]!.toUpperCase()}`)]);
+}
+
+function componentIndex<T>(
+  value: T,
+  values: T[],
+  indexByKey: Map<string, number>,
+): number {
+  const key = JSON.stringify(value);
+  const existing = indexByKey.get(key);
+  if (existing !== undefined) return existing;
+  const index = values.length;
+  values.push(value);
+  indexByKey.set(key, index);
+  return index;
+}
+
+function writeFont(font: XlsxCoreFontRecord, isDefault: boolean): XmlElementNode {
+  if (isDefault) {
+    return element("font", [], [
+      element("sz", [plainAttribute("val", "11")]),
+      element("color", [plainAttribute("theme", "1")]),
+      element("name", [plainAttribute("val", "Calibri")]),
+      element("family", [plainAttribute("val", "2")]),
+      element("scheme", [plainAttribute("val", "minor")]),
+    ]);
+  }
+  return element("font", [], [
+    ...(font.bold ? [element("b")] : []),
+    ...(font.italic ? [element("i")] : []),
+    ...(font.strikethrough ? [element("strike")] : []),
+    ...(font.underline ? [element("u")] : []),
+    ...(font.size !== undefined ? [element("sz", [plainAttribute("val", String(font.size))])] : []),
+    ...(font.color ? [colorElement("color", font.color)] : []),
+    ...(font.family ? [element("name", [plainAttribute("val", font.family)])] : []),
+  ]);
+}
+
+function writeBorderSide(
+  localName: string,
+  side: XlsxCoreBorderSideRecord | undefined,
+): XmlElementNode {
+  if (!side) return element(localName);
+  if (!BORDER_STYLES.has(side.style)) {
+    invalidFile(`A border style is invalid: ${JSON.stringify(side.style)}.`);
+  }
+  return element(localName, [plainAttribute("style", side.style)], [
+    ...(side.color ? [colorElement("color", side.color)] : []),
+  ]);
+}
+
+function writeBorder(border: XlsxCoreBorderRecord): XmlElementNode {
+  return element("border", [], [
+    writeBorderSide("left", border.left),
+    writeBorderSide("right", border.right),
+    writeBorderSide("top", border.top),
+    writeBorderSide("bottom", border.bottom),
+    element("diagonal"),
+  ]);
+}
+
+function writeAlignment(alignment: XlsxCoreAlignmentRecord): XmlElementNode {
+  return element("alignment", [
+    ...(alignment.horizontal ? [plainAttribute("horizontal", alignment.horizontal)] : []),
+    ...(alignment.vertical
+      ? [plainAttribute("vertical", alignment.vertical === "middle" ? "center" : alignment.vertical)]
+      : []),
+    ...(alignment.wrapText ? [plainAttribute("wrapText", "1")] : []),
+    ...(alignment.indent !== undefined ? [plainAttribute("indent", String(alignment.indent))] : []),
+  ]);
+}
+
+export function writeSpreadsheetMlStyles(styles: readonly XlsxCoreStyleRecord[]): Uint8Array {
+  if (styles.length === 0) invalidFile("The core workbook must define at least one cell style.");
+
+  const fonts: XlsxCoreFontRecord[] = [{}];
+  const fontIndexes = new Map([[JSON.stringify({}), 0]]);
+  const fills: Array<string | undefined> = [undefined, undefined];
+  const fillIndexes = new Map<string, number>();
+  const borders: XlsxCoreBorderRecord[] = [{}];
+  const borderIndexes = new Map([[JSON.stringify({}), 0]]);
+  const customNumberFormats: string[] = [];
+  const customNumberFormatIds = new Map<string, number>();
+
+  const cellXfs = styles.map((style) => {
+    const fontId = style.font
+      ? componentIndex(style.font, fonts, fontIndexes)
+      : 0;
+    let fillId = 0;
+    if (style.fillColor) {
+      const key = style.fillColor.toLowerCase();
+      const existing = fillIndexes.get(key);
+      if (existing !== undefined) fillId = existing;
+      else {
+        fillId = fills.length;
+        fills.push(style.fillColor);
+        fillIndexes.set(key, fillId);
+      }
+    }
+    const borderId = style.border
+      ? componentIndex(style.border, borders, borderIndexes)
+      : 0;
+    let numFmtId = 0;
+    if (style.numberFormat && style.numberFormat !== "General") {
+      const builtIn = BUILT_IN_NUMBER_FORMAT_IDS.get(style.numberFormat);
+      if (builtIn !== undefined) numFmtId = builtIn;
+      else {
+        const existing = customNumberFormatIds.get(style.numberFormat);
+        if (existing !== undefined) numFmtId = existing;
+        else {
+          numFmtId = 164 + customNumberFormats.length;
+          customNumberFormats.push(style.numberFormat);
+          customNumberFormatIds.set(style.numberFormat, numFmtId);
+        }
+      }
+    }
+    return element("xf", [
+      plainAttribute("numFmtId", String(numFmtId)),
+      plainAttribute("fontId", String(fontId)),
+      plainAttribute("fillId", String(fillId)),
+      plainAttribute("borderId", String(borderId)),
+      plainAttribute("xfId", "0"),
+      ...(numFmtId !== 0 ? [plainAttribute("applyNumberFormat", "1")] : []),
+      ...(fontId !== 0 ? [plainAttribute("applyFont", "1")] : []),
+      ...(fillId !== 0 ? [plainAttribute("applyFill", "1")] : []),
+      ...(borderId !== 0 ? [plainAttribute("applyBorder", "1")] : []),
+      ...(style.alignment ? [plainAttribute("applyAlignment", "1")] : []),
+    ], style.alignment ? [writeAlignment(style.alignment)] : []);
+  });
+
+  return writeXml(element("styleSheet", [], [
+    ...(customNumberFormats.length > 0
+      ? [element("numFmts", [plainAttribute("count", String(customNumberFormats.length))],
+          customNumberFormats.map((format, index) => element("numFmt", [
+            plainAttribute("numFmtId", String(164 + index)),
+            plainAttribute("formatCode", format),
+          ])))]
+      : []),
+    element("fonts", [plainAttribute("count", String(fonts.length))],
+      fonts.map((font, index) => writeFont(font, index === 0))),
+    element("fills", [plainAttribute("count", String(fills.length))], fills.map((color, index) => (
+      element("fill", [], [element("patternFill", [
+        plainAttribute("patternType", index === 1 ? "gray125" : color ? "solid" : "none"),
+      ], color ? [colorElement("fgColor", color), colorElement("bgColor", color)] : [])])
+    ))),
+    element("borders", [plainAttribute("count", String(borders.length))], borders.map(writeBorder)),
+    element("cellStyleXfs", [plainAttribute("count", "1")], [
+      element("xf", [
+        plainAttribute("numFmtId", "0"),
+        plainAttribute("fontId", "0"),
+        plainAttribute("fillId", "0"),
+        plainAttribute("borderId", "0"),
+      ]),
+    ]),
+    element("cellXfs", [plainAttribute("count", String(cellXfs.length))], cellXfs),
+    element("cellStyles", [plainAttribute("count", "1")], [
+      element("cellStyle", [
+        plainAttribute("name", "Normal"),
+        plainAttribute("xfId", "0"),
+        plainAttribute("builtinId", "0"),
+      ]),
+    ]),
+    element("dxfs", [plainAttribute("count", "0")]),
+    element("tableStyles", [
+      plainAttribute("count", "0"),
+      plainAttribute("defaultTableStyle", "TableStyleMedium2"),
+      plainAttribute("defaultPivotStyle", "PivotStyleLight16"),
+    ]),
+  ]));
+}

@@ -12,11 +12,14 @@ const CORE_CHECK_PREFIXES = [
   "cell:",
   "freeze:",
   "sheetVisibility:",
+  "columnWidth:",
+  "rowHeight:",
+  "hiddenColumn:",
+  "hiddenRow:",
+  "borderEdges:",
 ] as const;
 
-const EXPECTED_CORE_GAPS: Readonly<Record<string, readonly string[]>> = {
-  "libreoffice-1904-date-system": ["cell:Sheet1!A1"],
-};
+const EXPECTED_CORE_GAPS: Readonly<Record<string, readonly string[]>> = {};
 
 describe("first-party XLSX core corpus ratchet", () => {
   for (const fixture of XLSX_CORPUS_FIXTURES) {

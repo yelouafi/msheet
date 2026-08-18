@@ -17,10 +17,13 @@ import {
 import type {
   XlsxCoreCellRecord,
   XlsxCoreCellValue,
+  XlsxCoreColumnDimensionRecord,
   XlsxCoreMergeRecord,
+  XlsxCoreRowDimensionRecord,
   XlsxCoreWorkbookRecord,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
+import { writeSpreadsheetMlStyles } from "./spreadsheetml-styles";
 import { XlsxWorkbookFormatError } from "./xlsx-workbook";
 
 const SPREADSHEETML_NAMESPACE =
@@ -31,12 +34,15 @@ const OFFICE_DOCUMENT_RELATIONSHIP =
   `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/officeDocument`;
 const WORKSHEET_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/worksheet`;
 const SHARED_STRINGS_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/sharedStrings`;
+const STYLES_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/styles`;
 const WORKBOOK_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
 const WORKSHEET_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 const SHARED_STRINGS_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml";
+const STYLES_CONTENT_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml";
 const MAX_XLSX_ROWS = 1_048_576;
 const MAX_XLSX_COLUMNS = 16_384;
 const MAX_XLSX_CELL_TEXT_LENGTH = 32_767;
@@ -184,10 +190,15 @@ function serializedCellValue(
   }
 }
 
-function writeCell(cell: XlsxCoreCellRecord, sharedStrings: SharedStringTable): XmlElementNode {
+function writeCell(
+  cell: XlsxCoreCellRecord,
+  sharedStrings: SharedStringTable,
+  styleCount: number,
+): XmlElementNode {
   const reference = cellReference(cell.row, cell.col);
-  if ((cell.styleIndex ?? 0) !== 0) {
-    invalidFile("The first-party core writer cannot emit non-default cell styles yet.");
+  const styleIndex = cell.styleIndex ?? 0;
+  if (!Number.isInteger(styleIndex) || styleIndex < 0 || styleIndex >= styleCount) {
+    invalidFile("A cell references a missing cell style.");
   }
   if (cell.formula?.expression && [...cell.formula.expression].length > MAX_XLSX_FORMULA_LENGTH) {
     invalidFile("A cell formula exceeds Excel's supported length.");
@@ -197,6 +208,9 @@ function writeCell(cell: XlsxCoreCellRecord, sharedStrings: SharedStringTable): 
     : undefined;
   const attributes = [
     plainAttribute("r", reference),
+    ...(styleIndex > 0
+      ? [plainAttribute("s", String(styleIndex))]
+      : []),
     ...(serializedValue?.type ? [plainAttribute("t", serializedValue.type)] : []),
   ];
   const children: XmlWriteNode[] = [];
@@ -224,6 +238,8 @@ function worksheetDimension(sheet: XlsxCoreWorksheetRecord): string {
     maxRow = Math.max(maxRow, merge.end.row);
     maxCol = Math.max(maxCol, merge.end.col);
   }
+  for (const column of sheet.columns) maxCol = Math.max(maxCol, column.max);
+  for (const row of sheet.rows) maxRow = Math.max(maxRow, row.index);
   const end = cellReference(maxRow, maxCol);
   return end === "A1" ? "A1" : `A1:${end}`;
 }
@@ -259,7 +275,48 @@ function writeSheetViews(sheet: XlsxCoreWorksheetRecord): XmlElementNode {
   ]);
 }
 
-function writeWorksheet(sheet: XlsxCoreWorksheetRecord, sharedStrings: SharedStringTable): Uint8Array {
+function assertColumnDimension(dimension: XlsxCoreColumnDimensionRecord): void {
+  if (
+    !Number.isInteger(dimension.min)
+    || !Number.isInteger(dimension.max)
+    || dimension.min < 0
+    || dimension.max < dimension.min
+    || dimension.max >= MAX_XLSX_COLUMNS
+  ) invalidFile("A column dimension is outside the XLSX grid.");
+  if (dimension.width !== undefined && (!Number.isFinite(dimension.width) || dimension.width < 0)) {
+    invalidFile("A column width must be a non-negative number.");
+  }
+}
+
+function assertRowDimension(dimension: XlsxCoreRowDimensionRecord): void {
+  if (!Number.isInteger(dimension.index) || dimension.index < 0 || dimension.index >= MAX_XLSX_ROWS) {
+    invalidFile("A row dimension is outside the XLSX grid.");
+  }
+  if (dimension.height !== undefined && (!Number.isFinite(dimension.height) || dimension.height < 0)) {
+    invalidFile("A row height must be a non-negative number.");
+  }
+}
+
+function writeColumns(sheet: XlsxCoreWorksheetRecord): XmlElementNode | null {
+  if (sheet.columns.length === 0) return null;
+  return element("cols", [], sheet.columns.map((dimension) => {
+    assertColumnDimension(dimension);
+    return element("col", [
+      plainAttribute("min", String(dimension.min + 1)),
+      plainAttribute("max", String(dimension.max + 1)),
+      ...(dimension.width !== undefined
+        ? [plainAttribute("width", String(dimension.width)), plainAttribute("customWidth", "1")]
+        : []),
+      ...(dimension.hidden ? [plainAttribute("hidden", "1")] : []),
+    ]);
+  }));
+}
+
+function writeWorksheet(
+  sheet: XlsxCoreWorksheetRecord,
+  sharedStrings: SharedStringTable,
+  styleCount: number,
+): Uint8Array {
   const seenCells = new Set<string>();
   const rows = new Map<number, XlsxCoreCellRecord[]>();
   for (const cell of sheet.cells) {
@@ -271,21 +328,39 @@ function writeWorksheet(sheet: XlsxCoreWorksheetRecord, sharedStrings: SharedStr
     row.push(cell);
     rows.set(cell.row, row);
   }
+  const rowDimensions = new Map<number, XlsxCoreRowDimensionRecord>();
+  for (const dimension of sheet.rows) {
+    assertRowDimension(dimension);
+    if (rowDimensions.has(dimension.index)) invalidFile("A worksheet contains a duplicate row dimension.");
+    rowDimensions.set(dimension.index, dimension);
+    if (!rows.has(dimension.index)) rows.set(dimension.index, []);
+  }
   const rowNodes = [...rows]
     .sort(([left], [right]) => left - right)
-    .map(([row, cells]) => element(
-      "row",
-      [plainAttribute("r", String(row + 1))],
-      cells
-        .sort((left, right) => left.col - right.col)
-        .map((cell) => writeCell(cell, sharedStrings)),
-    ));
+    .map(([row, cells]) => {
+      const dimension = rowDimensions.get(row);
+      return element(
+        "row",
+        [
+          plainAttribute("r", String(row + 1)),
+          ...(dimension?.height !== undefined
+            ? [plainAttribute("ht", String(dimension.height)), plainAttribute("customHeight", "1")]
+            : []),
+          ...(dimension?.hidden ? [plainAttribute("hidden", "1")] : []),
+        ],
+        cells
+          .sort((left, right) => left.col - right.col)
+          .map((cell) => writeCell(cell, sharedStrings, styleCount)),
+      );
+    });
   const mergeNodes = sheet.merges.map((merge) => (
     element("mergeCell", [plainAttribute("ref", mergeReference(merge))])
   ));
+  const columns = writeColumns(sheet);
   return writeXml(element("worksheet", [], [
     element("dimension", [plainAttribute("ref", worksheetDimension(sheet))]),
     writeSheetViews(sheet),
+    ...(columns ? [columns] : []),
     element("sheetData", [], rowNodes),
     ...(mergeNodes.length > 0
       ? [element("mergeCells", [plainAttribute("count", String(mergeNodes.length))], mergeNodes)]
@@ -364,6 +439,7 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       ...(hasSharedStrings
         ? [["xl/sharedStrings.xml", SHARED_STRINGS_CONTENT_TYPE] as const]
         : []),
+      ["xl/styles.xml", STYLES_CONTENT_TYPE],
     ],
   });
   const rootRelationships = createRelationshipSet(null, [{
@@ -384,6 +460,11 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
           target: "sharedStrings.xml",
         }]
       : []),
+    {
+      id: `rId${workbook.sheets.length + (hasSharedStrings ? 2 : 1)}`,
+      type: STYLES_RELATIONSHIP,
+      target: "styles.xml",
+    },
   ]);
   const parts: Array<readonly [string, Uint8Array]> = [
     [CONTENT_TYPES_PART_NAME, writeContentTypes(contentTypes)],
@@ -391,11 +472,12 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
     ["xl/workbook.xml", writeWorkbook(workbook)],
     ["xl/_rels/workbook.xml.rels", writeRelationships(workbookRelationships)],
     ...workbook.sheets.map((sheet, index) => (
-      [`xl/worksheets/sheet${index + 1}.xml`, writeWorksheet(sheet, sharedStrings)] as const
+      [`xl/worksheets/sheet${index + 1}.xml`, writeWorksheet(sheet, sharedStrings, workbook.styles.length)] as const
     )),
     ...(hasSharedStrings
       ? [["xl/sharedStrings.xml", writeSharedStrings(sharedStrings)] as const]
       : []),
+    ["xl/styles.xml", writeSpreadsheetMlStyles(workbook.styles)],
   ];
   const pkg = createOoxmlPackage(parts);
   readOoxmlPackageGraph(pkg);

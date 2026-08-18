@@ -10,11 +10,15 @@ import type {
   XlsxCoreCalculationMode,
   XlsxCoreCellRecord,
   XlsxCoreCellValue,
+  XlsxCoreColumnDimensionRecord,
   XlsxCoreFormulaKind,
   XlsxCoreMergeRecord,
+  XlsxCoreRowDimensionRecord,
   XlsxCoreSheetVisibility,
+  XlsxCoreStyleRecord,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
+import { parseSpreadsheetMlStyles } from "./spreadsheetml-styles";
 import {
   XlsxWorkbookFormatError,
   type XlsxCompatibilityWarning,
@@ -163,6 +167,18 @@ function parsePaneSplit(
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 0 || parsed > maximum) {
     return invalidFile(`${label} must be a non-negative integral split.`);
+  }
+  return parsed;
+}
+
+function parseNonNegativeNumber(
+  value: string | undefined,
+  label: string,
+): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return invalidFile(`${label} must be a non-negative number.`);
   }
   return parsed;
 }
@@ -420,17 +436,14 @@ function finishCell(
   sharedStrings: readonly SharedStringEntry[],
   warnings: WarningBag,
   sheetName: string,
+  styleCount: number,
 ): XlsxCoreCellRecord | null {
   const value = parseCellValue(cell, sharedStrings);
   if (value?.kind === "string" && value.richText) {
     warnings.add("rich-text", "Rich text is imported as plain text.", sheetName);
   }
-  if ((cell.styleIndex ?? 0) > 0) {
-    warnings.add(
-      "unsupported-cell-style",
-      "Cell styles are not imported by the first-party core codec yet.",
-      sheetName,
-    );
+  if ((cell.styleIndex ?? 0) >= styleCount) {
+    invalidFile("A cell references a missing cell style.");
   }
   if (!value && !cell.formulaSeen && cell.styleIndex === undefined) return null;
 
@@ -496,11 +509,15 @@ function parseWorksheetPart(
   name: string,
   visibility: XlsxCoreSheetVisibility,
   sharedStrings: readonly SharedStringEntry[],
+  styleCount: number,
   warnings: WarningBag,
 ): XlsxCoreWorksheetRecord {
   const cells: XlsxCoreCellRecord[] = [];
   const merges: XlsxCoreMergeRecord[] = [];
+  const columns: XlsxCoreColumnDimensionRecord[] = [];
+  const rows: XlsxCoreRowDimensionRecord[] = [];
   const seenCells = new Set<string>();
+  const seenRows = new Set<number>();
   const stack: ElementFrame[] = [];
   let rootSeen = false;
   let sheetDataSeen = false;
@@ -528,7 +545,7 @@ function parseWorksheetPart(
         || isSpreadsheetParent(ended, "t")
       ) capture = null;
       if (isSpreadsheetParent(ended, "c") && currentCell) {
-        const record = finishCell(currentCell, sharedStrings, warnings, name);
+        const record = finishCell(currentCell, sharedStrings, warnings, name, styleCount);
         if (record) {
           const key = `${record.row},${record.col}`;
           if (seenCells.has(key)) invalidFile(`Worksheet ${JSON.stringify(name)} contains a duplicate cell.`);
@@ -580,14 +597,21 @@ function parseWorksheetPart(
           maximum: MAX_XLSX_ROWS,
         });
         currentRow = serializedRow === undefined ? nextRow : serializedRow - 1;
+        if (seenRows.has(currentRow)) invalidFile("A worksheet contains a duplicate row.");
+        seenRows.add(currentRow);
         nextRow = currentRow + 1;
         nextColumn = 0;
-        if (
-          attribute(token, "hidden") !== undefined
-          || attribute(token, "ht") !== undefined
-          || attribute(token, "outlineLevel") !== undefined
-        ) {
-          warnings.add("dimensions-approximated", "Row dimensions are not imported by the first-party core codec yet.", name);
+        const height = parseNonNegativeNumber(attribute(token, "ht"), "A row height");
+        const hidden = parseBoolean(attribute(token, "hidden"), false);
+        if (height !== undefined || hidden) {
+          rows.push({
+            index: currentRow,
+            ...(height !== undefined ? { height } : {}),
+            ...(hidden ? { hidden: true } : {}),
+          });
+        }
+        if (attribute(token, "outlineLevel") !== undefined) {
+          warnings.add("dimensions-approximated", "Worksheet row groups are not imported by the first-party core codec yet.", name);
         }
       } else if (token.name.localName === "c" && isSpreadsheetParent(parent, "row")) {
         if (currentRow < 0) invalidFile("A worksheet cell appears outside a row.");
@@ -646,8 +670,31 @@ function parseWorksheetPart(
         const reference = attribute(token, "ref");
         if (!reference) invalidFile("A merged-cell entry is missing its range.");
         merges.push(parseRangeReference(reference));
-      } else if (token.name.localName === "cols") {
-        warnings.add("dimensions-approximated", "Column dimensions are not imported by the first-party core codec yet.", name);
+      } else if (token.name.localName === "col" && isSpreadsheetParent(parent, "cols")) {
+        const min = parseUnsignedInteger(attribute(token, "min"), "A column range start", {
+          minimum: 1,
+          maximum: MAX_XLSX_COLUMNS,
+        });
+        const max = parseUnsignedInteger(attribute(token, "max"), "A column range end", {
+          minimum: 1,
+          maximum: MAX_XLSX_COLUMNS,
+        });
+        if (min === undefined || max === undefined || min > max) {
+          invalidFile("A worksheet contains an invalid column range.");
+        }
+        const width = parseNonNegativeNumber(attribute(token, "width"), "A column width");
+        const hidden = parseBoolean(attribute(token, "hidden"), false);
+        if (width !== undefined || hidden) {
+          columns.push({
+            min: min - 1,
+            max: max - 1,
+            ...(width !== undefined ? { width } : {}),
+            ...(hidden ? { hidden: true } : {}),
+          });
+        }
+        if (attribute(token, "outlineLevel") !== undefined) {
+          warnings.add("dimensions-approximated", "Worksheet column groups are not imported by the first-party core codec yet.", name);
+        }
       }
       addWorksheetFeatureWarning(token.name.localName, warnings, name);
     }
@@ -666,6 +713,8 @@ function parseWorksheetPart(
     showGridlines,
     frozenRows,
     frozenColumns,
+    columns,
+    rows,
     cells,
     merges,
   };
@@ -754,6 +803,20 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   if (sharedStringRelationships.length > 1) {
     invalidFile("The workbook contains more than one shared-strings relationship.");
   }
+  const styleRelationships = workbookRelationships.relationships.filter(
+    (relationship) => relationshipKind(relationship.type) === "styles",
+  );
+  if (styleRelationships.length > 1) {
+    invalidFile("The workbook contains more than one styles relationship.");
+  }
+  let styles: XlsxCoreStyleRecord[] = [{}];
+  const stylesTarget = styleRelationships[0]?.resolvedTarget;
+  if (stylesTarget) {
+    if (stylesTarget.fragment !== null) invalidFile("The styles relationship contains a fragment.");
+    const bytes = pkg.parts.get(stylesTarget.partName);
+    if (!bytes) invalidFile("The styles part is missing.");
+    styles = parseSpreadsheetMlStyles(bytes, warnings);
+  }
   let sharedStrings: SharedStringEntry[] = [];
   const sharedStringsTarget = sharedStringRelationships[0]?.resolvedTarget;
   if (sharedStringsTarget) {
@@ -791,6 +854,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       descriptor.name,
       descriptor.visibility,
       sharedStrings,
+      styles.length,
       warnings,
     ));
   }
@@ -800,6 +864,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       dateSystem: parsedWorkbook.dateSystem,
       calculationMode: parsedWorkbook.calculationMode,
       fullCalculationOnLoad: parsedWorkbook.fullCalculationOnLoad,
+      styles,
       sheets,
     },
     warnings: warnings.values(),

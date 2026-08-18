@@ -33,12 +33,64 @@ export interface XlsxCoreMergeRecord {
   readonly end: { readonly row: number; readonly col: number };
 }
 
+export interface XlsxCoreFontRecord {
+  readonly bold?: boolean;
+  readonly italic?: boolean;
+  readonly underline?: boolean;
+  readonly strikethrough?: boolean;
+  readonly family?: string;
+  readonly size?: number;
+  readonly color?: string;
+}
+
+export interface XlsxCoreAlignmentRecord {
+  readonly horizontal?: "left" | "center" | "right";
+  readonly vertical?: "top" | "middle" | "bottom";
+  readonly wrapText?: boolean;
+  readonly indent?: number;
+}
+
+export interface XlsxCoreBorderSideRecord {
+  readonly style: string;
+  readonly color?: string;
+}
+
+export interface XlsxCoreBorderRecord {
+  readonly top?: XlsxCoreBorderSideRecord;
+  readonly right?: XlsxCoreBorderSideRecord;
+  readonly bottom?: XlsxCoreBorderSideRecord;
+  readonly left?: XlsxCoreBorderSideRecord;
+}
+
+export interface XlsxCoreStyleRecord {
+  readonly numberFormat?: string;
+  readonly font?: XlsxCoreFontRecord;
+  readonly fillColor?: string;
+  readonly alignment?: XlsxCoreAlignmentRecord;
+  readonly border?: XlsxCoreBorderRecord;
+}
+
+export interface XlsxCoreColumnDimensionRecord {
+  readonly min: number;
+  readonly max: number;
+  readonly width?: number;
+  readonly hidden?: boolean;
+}
+
+export interface XlsxCoreRowDimensionRecord {
+  readonly index: number;
+  readonly height?: number;
+  readonly hidden?: boolean;
+}
+
 export interface XlsxCoreWorksheetRecord {
   readonly name: string;
   readonly visibility: XlsxCoreSheetVisibility;
   readonly showGridlines: boolean;
   readonly frozenRows: number;
   readonly frozenColumns: number;
+  readonly columns: readonly XlsxCoreColumnDimensionRecord[];
+  readonly rows: readonly XlsxCoreRowDimensionRecord[];
   readonly cells: readonly XlsxCoreCellRecord[];
   readonly merges: readonly XlsxCoreMergeRecord[];
 }
@@ -47,6 +99,7 @@ export interface XlsxCoreWorkbookRecord {
   readonly dateSystem: XlsxCoreDateSystem;
   readonly calculationMode: XlsxCoreCalculationMode;
   readonly fullCalculationOnLoad: boolean;
+  readonly styles: readonly XlsxCoreStyleRecord[];
   readonly sheets: readonly XlsxCoreWorksheetRecord[];
 }
 
