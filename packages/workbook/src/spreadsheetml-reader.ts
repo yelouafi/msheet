@@ -22,6 +22,7 @@ import type {
 import { normalizeSpreadsheetFormula } from "./spreadsheetml-formulas";
 import { parseSpreadsheetMlStyles } from "./spreadsheetml-styles";
 import { parseDynamicArrayMetadata } from "./spreadsheetml-metadata";
+import { parseSpreadsheetMlTheme } from "./spreadsheetml-theme";
 import {
   XlsxWorkbookFormatError,
   type XlsxCompatibilityWarning,
@@ -942,6 +943,12 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   if (styleRelationships.length > 1) {
     invalidFile("The workbook contains more than one styles relationship.");
   }
+  const themeRelationships = workbookRelationships.relationships.filter(
+    (relationship) => relationshipKind(relationship.type) === "theme",
+  );
+  if (themeRelationships.length > 1) {
+    invalidFile("The workbook contains more than one theme relationship.");
+  }
   const metadataRelationships = workbookRelationships.relationships.filter(
     (relationship) => relationshipKind(relationship.type) === "sheetMetadata",
   );
@@ -957,12 +964,26 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     dynamicArrayMetadataIndexes = parseDynamicArrayMetadata(bytes);
   }
   let styles: XlsxCoreStyleRecord[] = [{}];
+  const themeTarget = themeRelationships[0]?.resolvedTarget;
+  if (themeRelationships.length === 1 && !themeTarget) {
+    invalidFile("The workbook theme relationship must target an internal part.");
+  }
+  const theme = themeTarget
+    ? (() => {
+        if (themeTarget.fragment !== null) {
+          invalidFile("The workbook theme relationship contains a fragment.");
+        }
+        const bytes = pkg.parts.get(themeTarget.partName);
+        if (!bytes) invalidFile("The workbook theme part is missing.");
+        return parseSpreadsheetMlTheme(bytes, warnings);
+      })()
+    : undefined;
   const stylesTarget = styleRelationships[0]?.resolvedTarget;
   if (stylesTarget) {
     if (stylesTarget.fragment !== null) invalidFile("The styles relationship contains a fragment.");
     const bytes = pkg.parts.get(stylesTarget.partName);
     if (!bytes) invalidFile("The styles part is missing.");
-    styles = parseSpreadsheetMlStyles(bytes, warnings);
+    styles = parseSpreadsheetMlStyles(bytes, warnings, theme);
   }
   let sharedStrings: SharedStringEntry[] = [];
   const sharedStringsTarget = sharedStringRelationships[0]?.resolvedTarget;

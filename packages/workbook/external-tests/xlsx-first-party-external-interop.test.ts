@@ -21,6 +21,7 @@ const validatorProject = join(
 
 let scratchDirectory = "";
 let workbookPath = "";
+let themedWorkbookPath = "";
 
 beforeAll(async () => {
   scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-first-party-xlsx-"));
@@ -59,6 +60,20 @@ beforeAll(async () => {
   const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
   expect(serialized.warnings.map((warning) => warning.code)).toEqual(["dimensions-approximated"]);
   writeFileSync(workbookPath, serialized.bytes);
+
+  const themedSourcePath = join(
+    repoRoot,
+    "packages/workbook/src/__tests__/fixtures/xlsx-corpus/apache-poi/WithVariousData.xlsx",
+  );
+  const themedSource = await parseXlsxWorkbookFirstParty(readFileSync(themedSourcePath));
+  const themedSheet = themedSource.state.sheets[themedSource.state.sheetOrder[0]!]!;
+  expect(themedSheet.cells["3,2"]?.format).toMatchObject({
+    underline: true,
+    textColor: "#0000ff",
+  });
+  themedWorkbookPath = join(scratchDirectory, "first-party-themed.xlsx");
+  const themedSerialized = await serializeXlsxWorkbookFirstParty(themedSource.state);
+  writeFileSync(themedWorkbookPath, themedSerialized.bytes);
 });
 
 afterAll(() => {
@@ -73,6 +88,7 @@ describe("first-party XLSX external consumers", () => {
       validatorProject,
       "--",
       workbookPath,
+      themedWorkbookPath,
     ], {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
@@ -92,6 +108,7 @@ describe("first-party XLSX external consumers", () => {
       "--outdir",
       outputDirectory,
       workbookPath,
+      themedWorkbookPath,
     ], {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
@@ -141,5 +158,14 @@ describe("first-party XLSX external consumers", () => {
       lineStyle: "solid",
     });
     expect(parsed.state.sheets["sheet-2"]?.visibility).toBe("hidden");
+
+    const themedOutputPath = join(outputDirectory, "first-party-themed.xlsx");
+    expect(existsSync(themedOutputPath)).toBe(true);
+    const themed = await parseXlsxWorkbookFirstParty(readFileSync(themedOutputPath));
+    const themedSheet = themed.state.sheets[themed.state.sheetOrder[0]!]!;
+    expect(themedSheet.cells["3,2"]).toMatchObject({
+      input: "Link to http://poi.apache.org/",
+      format: { underline: true, textColor: "#0000ff" },
+    });
   }, 60_000);
 });

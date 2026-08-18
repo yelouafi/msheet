@@ -38,6 +38,14 @@ describe("first-party XLSX core corpus ratchet", () => {
         failures,
         formatXlsxCorpusFailures(checks),
       ).toEqual([...(EXPECTED_CORE_GAPS[fixture.id] ?? [])].sort());
+
+      if (fixture.id === "apache-poi-various-data") {
+        const sheet = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+        expect(sheet.cells["3,2"]?.format).toMatchObject({
+          underline: true,
+          textColor: "#0000ff",
+        });
+      }
     });
   }
 });

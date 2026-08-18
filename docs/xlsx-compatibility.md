@@ -32,8 +32,10 @@ systems, dimensions, and hidden axes. Shared formulas are canonicalized into
 equivalent per-cell formulas. Legacy arrays and metadata-backed dynamic arrays
 map to the durable spill model, and dynamic export includes Office workbook
 metadata. Data-table formulas flatten to cached values with a warning. It emits
-structured warnings for richer features that are not mapped yet. Theme-aware
-style resolution and everyday workbook objects are the next cutover boundary.
+structured warnings for richer features that are not mapped yet. Theme/system
+colors, indexed palettes, tint/shade, and relevant `xf` inheritance now resolve
+to concrete cell styles. Everyday workbook objects are the next cutover
+boundary.
 
 ## Baseline matrix
 
@@ -49,10 +51,11 @@ style resolution and everyday workbook objects are the next cutover boundary.
 | Formula cached results | approximated | preserved | Imported cached results are replaced by msheet recalculation. |
 | Literal Excel error cells | flattened | preserved | Imported as visible text because msheet does not yet have durable literal-error input. |
 | Font family, size, bold, italic, underline, strike | preserved | preserved | Rich text runs inside one cell are flattened to plain text. |
-| Text and solid-fill colors | approximated | preserved | Direct RGB colors are preserved. Theme/indexed colors use msheet defaults and warn. |
+| Text and solid-fill colors | approximated | preserved | Direct RGB is preserved. Theme/system colors, standard or custom indexed palettes, and tint/shade resolve to concrete RGB. The dynamic theme/palette link is flattened and warns; automatic or unsupported theme color forms use msheet defaults. |
 | Horizontal/vertical alignment, wrapping, indent | preserved | preserved | Rotation, shrink-to-fit, special alignment, and clip behavior are approximated or unsupported. |
 | Number formats | preserved | preserved | Excel format codes are retained as display-format strings. |
 | Cell borders | approximated | approximated | Common solid, dotted, dashed, double, and width variants are mapped. Diagonal borders are unsupported. |
+| Cell-style inheritance | approximated | preserved | `cellXfs` inherit relevant components and alignment from `cellStyleXfs`, including explicit `apply*=false`. Export writes self-contained cell formats rather than retaining named-style linkage. |
 | Merged cells | preserved | preserved | Merge anchors and ranges round-trip. |
 | Column widths and row heights | approximated | approximated | Excel character/point units are converted to and from grid pixels. |
 | Hidden rows and columns | preserved | preserved | Filter-hidden rows also retain their current hidden-row presentation. |
@@ -106,7 +109,12 @@ lossless portable format while this matrix contains non-preserved outcomes.
 - A separate first-party interoperability test validates a generated package
   containing styles, number formats, dates, dimensions, hidden axes, borders,
   and a dynamic-array spill with Microsoft Open XML SDK and a LibreOffice
-  open/resave cycle.
+  open/resave cycle. The same gate round-trips a themed Excel corpus workbook
+  and rechecks its resolved hyperlink color after SDK validation and
+  LibreOffice resave.
+- Focused theme/style tests cover theme RGB/system colors, standard and custom
+  indexed palettes, positive and negative tint, linked-color warnings, base-XF
+  inheritance, direct overrides, and malformed references.
 - Focused first-party tests cover shared-reference translation, legacy-array
   normalization, Office dynamic-array metadata, modern-function vocabulary,
   cached spill values, data-table flattening, and malformed formula families.

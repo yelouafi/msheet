@@ -102,5 +102,6 @@ ExcelJS remains the active app codec and differential oracle while semantic
 coverage expands. That adapter now owns core cells, formulas, styles, number
 formats, dimensions, hidden axes, borders, and 1900/1904 date conversion. It
 also resolves shared formulas, maps array formulas to workbook spill state,
-and reads/writes Office dynamic-array metadata. Those remain workbook
-semantics; they do not move into `@msheet/ooxml`.
+reads/writes Office dynamic-array metadata, resolves workbook themes/indexed
+palettes to concrete colors, and applies cell-style inheritance. Those remain
+workbook semantics; they do not move into `@msheet/ooxml`.

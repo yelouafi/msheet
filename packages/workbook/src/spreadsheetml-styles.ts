@@ -14,6 +14,11 @@ import type {
   XlsxCoreStyleRecord,
 } from "./xlsx-core-records";
 import {
+  resolveSpreadsheetMlColor,
+  type SpreadsheetMlColorSpec,
+  type SpreadsheetMlTheme,
+} from "./spreadsheetml-theme";
+import {
   XlsxWorkbookFormatError,
   type XlsxCompatibilityWarningCode,
 } from "./xlsx-workbook";
@@ -83,17 +88,46 @@ interface ElementFrame {
 
 interface MutableFill {
   patternType?: string;
-  color?: string;
+  color?: SpreadsheetMlColorSpec;
+}
+
+interface MutableBorderSide {
+  style: string;
+  color?: SpreadsheetMlColorSpec;
 }
 
 interface MutableBorder {
-  top?: XlsxCoreBorderSideRecord;
-  right?: XlsxCoreBorderSideRecord;
-  bottom?: XlsxCoreBorderSideRecord;
-  left?: XlsxCoreBorderSideRecord;
+  top?: MutableBorderSide;
+  right?: MutableBorderSide;
+  bottom?: MutableBorderSide;
+  left?: MutableBorderSide;
 }
 
-interface MutableCellXf {
+interface MutableFont {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
+  family?: string;
+  size?: number;
+  color?: SpreadsheetMlColorSpec;
+}
+
+interface MutableXf {
+  numFmtId?: number;
+  fontId?: number;
+  fillId?: number;
+  borderId?: number;
+  xfId?: number;
+  applyNumberFormat?: boolean;
+  applyFont?: boolean;
+  applyFill?: boolean;
+  applyBorder?: boolean;
+  applyAlignment?: boolean;
+  alignment?: XlsxCoreAlignmentRecord;
+}
+
+interface ResolvedXf {
   numFmtId: number;
   fontId: number;
   fillId: number;
@@ -143,29 +177,45 @@ function parsePositiveNumber(value: string | undefined, label: string): number |
   return parsed;
 }
 
-function parseColor(
-  token: XmlStartElementToken,
-  warnings: SpreadsheetMlStyleWarningSink,
-  warnUnsupported: boolean = true,
-): string | undefined {
-  const rgb = attribute(token, "rgb")?.trim();
-  if (rgb) {
+function parseColor(token: XmlStartElementToken): SpreadsheetMlColorSpec | undefined {
+  const rgbText = attribute(token, "rgb");
+  const rgb = rgbText?.trim() ?? "";
+  if (rgbText !== undefined) {
     if (!/^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(rgb)) {
       return invalidFile(`A cell style contains an invalid RGB color: ${JSON.stringify(rgb)}.`);
     }
-    return `#${rgb.slice(-6).toLowerCase()}`;
   }
-  if (warnUnsupported && (
-    attribute(token, "theme") !== undefined
-    || attribute(token, "indexed") !== undefined
-    || attribute(token, "auto") !== undefined
-  )) {
-    warnings.add(
-      "unsupported-cell-style",
-      "Theme-based, indexed, and automatic style colors are approximated with msheet defaults.",
-    );
+  const themeText = attribute(token, "theme");
+  const indexedText = attribute(token, "indexed");
+  const automaticText = attribute(token, "auto");
+  const tintText = attribute(token, "tint");
+  const sourceCount = Number(rgbText !== undefined)
+    + Number(themeText !== undefined)
+    + Number(indexedText !== undefined)
+    + Number(automaticText !== undefined && parseBoolean(automaticText, false));
+  if (sourceCount > 1) invalidFile("A cell style color defines multiple color sources.");
+  let tint: number | undefined;
+  if (tintText !== undefined) {
+    tint = Number(tintText);
+    if (!Number.isFinite(tint) || tint < -1 || tint > 1) {
+      invalidFile("A cell style color tint must be between -1 and 1.");
+    }
   }
-  return undefined;
+  return sourceCount === 0 && tint === undefined
+    ? undefined
+    : {
+        ...(rgb ? { rgb: `#${rgb.slice(-6).toLowerCase()}` } : {}),
+        ...(themeText !== undefined
+          ? { theme: parseUnsignedInteger(themeText, "A theme color index") }
+          : {}),
+        ...(indexedText !== undefined
+          ? { indexed: parseUnsignedInteger(indexedText, "An indexed color index") }
+          : {}),
+        ...(automaticText !== undefined && parseBoolean(automaticText, false)
+          ? { automatic: true }
+          : {}),
+        ...(tint !== undefined ? { tint } : {}),
+      };
 }
 
 function parseAlignment(
@@ -206,7 +256,7 @@ function parseAlignment(
 }
 
 function resolveStyle(
-  xf: MutableCellXf,
+  xf: ResolvedXf,
   numberFormats: ReadonlyMap<number, string>,
   fonts: readonly XlsxCoreFontRecord[],
   fills: readonly (string | undefined)[],
@@ -238,36 +288,71 @@ function resolveStyle(
   };
 }
 
+function componentId(
+  value: number | undefined,
+  apply: boolean | undefined,
+  inherited: number,
+): number {
+  if (apply === false) return inherited;
+  if (value !== undefined) return value;
+  return apply === true ? 0 : inherited;
+}
+
+function resolveBaseXf(xf: MutableXf): ResolvedXf {
+  return {
+    numFmtId: xf.numFmtId ?? 0,
+    fontId: xf.fontId ?? 0,
+    fillId: xf.fillId ?? 0,
+    borderId: xf.borderId ?? 0,
+    ...(xf.alignment ? { alignment: xf.alignment } : {}),
+  };
+}
+
+function resolveCellXf(
+  xf: MutableXf,
+  styleXfs: readonly ResolvedXf[],
+): ResolvedXf {
+  const inherited = styleXfs[xf.xfId ?? 0]
+    ?? (xf.xfId === undefined ? resolveBaseXf({}) : undefined);
+  if (!inherited) invalidFile("A cell format references a missing base cell style.");
+  const alignment = xf.applyAlignment === false
+    ? inherited.alignment
+    : xf.alignment ?? inherited.alignment;
+  return {
+    numFmtId: componentId(xf.numFmtId, xf.applyNumberFormat, inherited.numFmtId),
+    fontId: componentId(xf.fontId, xf.applyFont, inherited.fontId),
+    fillId: componentId(xf.fillId, xf.applyFill, inherited.fillId),
+    borderId: componentId(xf.borderId, xf.applyBorder, inherited.borderId),
+    ...(alignment ? { alignment } : {}),
+  };
+}
+
 export function parseSpreadsheetMlStyles(
   bytes: Uint8Array,
   warnings: SpreadsheetMlStyleWarningSink,
+  theme?: SpreadsheetMlTheme,
 ): XlsxCoreStyleRecord[] {
   const stack: ElementFrame[] = [];
   const numberFormats = new Map<number, string>();
-  const fonts: XlsxCoreFontRecord[] = [];
-  const fills: Array<string | undefined> = [];
-  const borders: XlsxCoreBorderRecord[] = [];
-  const xfs: MutableCellXf[] = [];
+  const mutableFonts: MutableFont[] = [];
+  const mutableFills: MutableFill[] = [];
+  const mutableBorders: MutableBorder[] = [];
+  const styleXfs: MutableXf[] = [];
+  const cellXfs: MutableXf[] = [];
+  const indexedColors: Array<string | undefined> = [];
   let rootSeen = false;
-  let currentFont: {
-    bold?: boolean;
-    italic?: boolean;
-    underline?: boolean;
-    strikethrough?: boolean;
-    family?: string;
-    size?: number;
-    color?: string;
-  } | null = null;
+  let currentFont: MutableFont | null = null;
   let currentFill: MutableFill | null = null;
   let currentBorder: MutableBorder | null = null;
   let currentBorderSide: keyof MutableBorder | null = null;
-  let currentXf: MutableCellXf | null = null;
+  let currentXf: MutableXf | null = null;
+  let currentXfKind: "style" | "cell" | null = null;
 
   for (const token of tokenizeXml(bytes)) {
     if (token.type === "end-element") {
       const ended = stack.pop();
       if (isParent(ended, "font") && currentFont) {
-        fonts.push(currentFont);
+        mutableFonts.push(currentFont);
         currentFont = null;
       } else if (isParent(ended, "fill") && currentFill) {
         if (
@@ -278,10 +363,10 @@ export function parseSpreadsheetMlStyles(
         ) {
           warnings.add("unsupported-cell-style", "Gradient and patterned fills are not preserved.");
         }
-        fills.push(currentFill.patternType === "solid" ? currentFill.color : undefined);
+        mutableFills.push(currentFill);
         currentFill = null;
       } else if (isParent(ended, "border") && currentBorder) {
-        borders.push(currentBorder);
+        mutableBorders.push(currentBorder);
         currentBorder = null;
       } else if (
         ended
@@ -290,8 +375,10 @@ export function parseSpreadsheetMlStyles(
       ) {
         currentBorderSide = null;
       } else if (isParent(ended, "xf") && currentXf) {
-        xfs.push(currentXf);
+        if (currentXfKind === "style") styleXfs.push(currentXf);
+        else if (currentXfKind === "cell") cellXfs.push(currentXf);
         currentXf = null;
+        currentXfKind = null;
       }
       continue;
     }
@@ -328,14 +415,14 @@ export function parseSpreadsheetMlStyles(
         } else if (token.name.localName === "name") currentFont.family = attribute(token, "val");
         else if (token.name.localName === "sz") currentFont.size = parsePositiveNumber(attribute(token, "val"), "A font size");
         else if (token.name.localName === "color") {
-          currentFont.color = parseColor(token, warnings, fonts.length > 0);
+          currentFont.color = parseColor(token);
         }
       } else if (token.name.localName === "fill" && isParent(parent, "fills")) {
         currentFill = {};
       } else if (currentFill && token.name.localName === "patternFill" && isParent(parent, "fill")) {
         currentFill.patternType = attribute(token, "patternType");
       } else if (currentFill && token.name.localName === "fgColor" && isParent(parent, "patternFill")) {
-        currentFill.color = parseColor(token, warnings, currentFill.patternType === "solid");
+        currentFill.color = parseColor(token);
       } else if (currentFill && token.name.localName === "gradientFill") {
         warnings.add("unsupported-cell-style", "Gradient and patterned fills are not preserved.");
       } else if (token.name.localName === "border" && isParent(parent, "borders")) {
@@ -363,30 +450,117 @@ export function parseSpreadsheetMlStyles(
       ) {
         const side = currentBorder[currentBorderSide];
         if (side) {
-          const color = parseColor(token, warnings);
+          const color = parseColor(token);
           if (color) currentBorder[currentBorderSide] = { ...side, color };
         }
       } else if (token.name.localName === "diagonal" && attribute(token, "style")) {
         warnings.add("unsupported-cell-style", "Diagonal borders are not preserved.");
-      } else if (token.name.localName === "xf" && isParent(parent, "cellXfs")) {
+      } else if (
+        token.name.localName === "xf"
+        && (isParent(parent, "cellStyleXfs") || isParent(parent, "cellXfs"))
+      ) {
         currentXf = {
-          numFmtId: parseUnsignedInteger(attribute(token, "numFmtId") ?? "0", "A number-format ID"),
-          fontId: parseUnsignedInteger(attribute(token, "fontId") ?? "0", "A font ID"),
-          fillId: parseUnsignedInteger(attribute(token, "fillId") ?? "0", "A fill ID"),
-          borderId: parseUnsignedInteger(attribute(token, "borderId") ?? "0", "A border ID"),
+          ...(attribute(token, "numFmtId") !== undefined
+            ? { numFmtId: parseUnsignedInteger(attribute(token, "numFmtId"), "A number-format ID") }
+            : {}),
+          ...(attribute(token, "fontId") !== undefined
+            ? { fontId: parseUnsignedInteger(attribute(token, "fontId"), "A font ID") }
+            : {}),
+          ...(attribute(token, "fillId") !== undefined
+            ? { fillId: parseUnsignedInteger(attribute(token, "fillId"), "A fill ID") }
+            : {}),
+          ...(attribute(token, "borderId") !== undefined
+            ? { borderId: parseUnsignedInteger(attribute(token, "borderId"), "A border ID") }
+            : {}),
+          ...(attribute(token, "xfId") !== undefined
+            ? { xfId: parseUnsignedInteger(attribute(token, "xfId"), "A base style ID") }
+            : {}),
+          ...(attribute(token, "applyNumberFormat") !== undefined
+            ? { applyNumberFormat: parseBoolean(attribute(token, "applyNumberFormat"), false) }
+            : {}),
+          ...(attribute(token, "applyFont") !== undefined
+            ? { applyFont: parseBoolean(attribute(token, "applyFont"), false) }
+            : {}),
+          ...(attribute(token, "applyFill") !== undefined
+            ? { applyFill: parseBoolean(attribute(token, "applyFill"), false) }
+            : {}),
+          ...(attribute(token, "applyBorder") !== undefined
+            ? { applyBorder: parseBoolean(attribute(token, "applyBorder"), false) }
+            : {}),
+          ...(attribute(token, "applyAlignment") !== undefined
+            ? { applyAlignment: parseBoolean(attribute(token, "applyAlignment"), false) }
+            : {}),
         };
+        currentXfKind = isParent(parent, "cellStyleXfs") ? "style" : "cell";
       } else if (currentXf && token.name.localName === "alignment" && isParent(parent, "xf")) {
         currentXf.alignment = parseAlignment(token, warnings);
       } else if (currentXf && token.name.localName === "protection") {
         warnings.add("unsupported-cell-style", "Cell protection styles are not preserved.");
+      } else if (
+        token.name.localName === "rgbColor"
+        && isParent(parent, "indexedColors")
+      ) {
+        const color = parseColor(token);
+        if (!color?.rgb || color.theme !== undefined || color.indexed !== undefined || color.automatic) {
+          invalidFile("A custom indexed palette entry must define an RGB color.");
+        }
+        indexedColors.push(color.rgb);
       }
     }
     stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
   }
 
   if (!rootSeen) invalidFile("The styles part is empty.");
-  if (xfs.length === 0) invalidFile("The styles part does not define cell formats.");
-  return xfs.map((xf) => resolveStyle(xf, numberFormats, fonts, fills, borders, warnings));
+  if (cellXfs.length === 0) invalidFile("The styles part does not define cell formats.");
+  const fonts: XlsxCoreFontRecord[] = mutableFonts.map((font, index) => {
+    const color = resolveSpreadsheetMlColor(
+      font.color,
+      theme,
+      indexedColors,
+      warnings,
+      index > 0,
+    );
+    return {
+      ...(font.bold ? { bold: true } : {}),
+      ...(font.italic ? { italic: true } : {}),
+      ...(font.underline ? { underline: true } : {}),
+      ...(font.strikethrough ? { strikethrough: true } : {}),
+      ...(font.family ? { family: font.family } : {}),
+      ...(font.size !== undefined ? { size: font.size } : {}),
+      ...(color ? { color } : {}),
+    };
+  });
+  const fills = mutableFills.map((fill) => (
+    fill.patternType === "solid"
+      ? resolveSpreadsheetMlColor(fill.color, theme, indexedColors, warnings)
+      : undefined
+  ));
+  const borders: XlsxCoreBorderRecord[] = mutableBorders.map((border) => {
+    const side = (value: MutableBorderSide | undefined): XlsxCoreBorderSideRecord | undefined => {
+      if (!value) return undefined;
+      const color = resolveSpreadsheetMlColor(value.color, theme, indexedColors, warnings);
+      return { style: value.style, ...(color ? { color } : {}) };
+    };
+    const top = side(border.top);
+    const right = side(border.right);
+    const bottom = side(border.bottom);
+    const left = side(border.left);
+    return {
+      ...(top ? { top } : {}),
+      ...(right ? { right } : {}),
+      ...(bottom ? { bottom } : {}),
+      ...(left ? { left } : {}),
+    };
+  });
+  const resolvedStyleXfs = styleXfs.map(resolveBaseXf);
+  return cellXfs.map((xf) => resolveStyle(
+    resolveCellXf(xf, resolvedStyleXfs),
+    numberFormats,
+    fonts,
+    fills,
+    borders,
+    warnings,
+  ));
 }
 
 function element(
@@ -430,7 +604,7 @@ function writeFont(font: XlsxCoreFontRecord, isDefault: boolean): XmlElementNode
   if (isDefault) {
     return element("font", [], [
       element("sz", [plainAttribute("val", "11")]),
-      element("color", [plainAttribute("theme", "1")]),
+      element("color", [plainAttribute("rgb", "FF000000")]),
       element("name", [plainAttribute("val", "Calibri")]),
       element("family", [plainAttribute("val", "2")]),
       element("scheme", [plainAttribute("val", "minor")]),

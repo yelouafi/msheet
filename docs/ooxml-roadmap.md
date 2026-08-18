@@ -2,7 +2,7 @@
 
 Updated: 2026-08-19
 
-Status: Foundations operational; opt-in first-party XLSX codec covers core formulas, styles, and dimensions
+Status: Core XLSX milestone operational; opt-in first-party codec covers formulas, theme-aware styles, and dimensions
 
 ## North Star
 
@@ -314,8 +314,13 @@ First vertical-slice progress as of 2026-08-19:
   exceeding the 100,000-cell safety limit.
 - Added a schema-aware `styles.xml` codec for number formats, direct-RGB font
   and solid-fill colors, font attributes, alignment, and common cell borders.
-  Theme/indexed colors, patterned fills, rotation, shrink-to-fit, diagonal
-  borders, and exotic style variants remain explicit approximations.
+  Patterned fills, rotation, shrink-to-fit, diagonal borders, and exotic style
+  variants remain explicit approximations.
+- Added `theme1.xml` color-scheme parsing for RGB and system colors, legacy and
+  custom indexed palettes, SpreadsheetML HLS tint/shade resolution, and
+  `cellXfs` inheritance from `cellStyleXfs`. Theme/indexed links flatten to
+  concrete RGB because workbook state owns appearance rather than an OOXML
+  theme graph.
 - Added row heights, column widths, hidden axes, and style-only cells. Unit
   conversion is intentionally approximate and reported through the existing
   compatibility warning.
@@ -327,9 +332,12 @@ First vertical-slice progress as of 2026-08-19:
   border edges with no expected failures.
 - The external gate now exercises styles, dates, dimensions, hidden axes,
   borders, and a dynamic `SEQUENCE` spill while passing Microsoft Open XML SDK
-  validation and a LibreOffice open/resave semantic check.
-- Remaining Milestone 3 work is richer style inheritance and theme-aware color
-  handling. The core shared/array/dynamic formula slice is complete.
+  validation and a LibreOffice open/resave semantic check. A themed Excel 2007
+  corpus workbook also survives first-party import/export, SDK validation, and
+  LibreOffice resave with its resolved hyperlink color intact.
+- The core Milestone 3 formula, style, dimension, and date-system slices are
+  complete within the documented compatibility boundary. Milestone 4 everyday
+  workbook semantics are the next implementation target.
 
 Implement the semantic surface already covered by Slice 2B.1:
 
