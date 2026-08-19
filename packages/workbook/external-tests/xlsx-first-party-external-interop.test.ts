@@ -6,7 +6,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
-import { readOoxmlArchive } from "@msheet/ooxml";
+import {
+  createOoxmlPackage,
+  readOoxmlArchive,
+  writeOoxmlArchive,
+} from "@msheet/ooxml";
 import { SpreadsheetEngine } from "../src/SpreadsheetEngine";
 import {
   parseXlsxWorkbookFirstParty,
@@ -530,8 +534,51 @@ beforeAll(async () => {
   expect(chartXml).toContain("<c:strCache>");
   expect(chartXml).toContain("<c:numCache>");
   expect(chartXml).toContain("<c:ptCount val=\"3\"/>");
+  const chartThemeSourcePath = join(
+    repoRoot,
+    "packages/workbook/src/__tests__/fixtures/xlsx-corpus/apache-poi/WithVariousData.xlsx",
+  );
+  const chartThemeSource = await readOoxmlArchive(readFileSync(chartThemeSourcePath));
+  const themeBytes = chartThemeSource.parts.get("xl/theme/theme1.xml");
+  expect(themeBytes).toBeDefined();
+  const lineChartPart = [...chartArchive.parts].find(([name, bytes]) => (
+    /^xl\/charts\/chart\d+\.xml$/.test(name)
+    && new TextDecoder().decode(bytes).includes('val="2563EB"')
+  ));
+  expect(lineChartPart).toBeDefined();
+  const lineChartXml = new TextDecoder().decode(lineChartPart![1]).replace(
+    '<a:srgbClr val="2563EB"/>',
+    '<a:schemeClr val="accent1"><a:tint val="20000"/></a:schemeClr>',
+  );
+  expect(lineChartXml).toContain("<a:schemeClr");
+  const workbookRelationshipsPart = "xl/_rels/workbook.xml.rels";
+  const contentTypesPart = "[Content_Types].xml";
+  const workbookRelationshipsXml = new TextDecoder().decode(
+    chartArchive.parts.get(workbookRelationshipsPart),
+  ).replace(
+    "</Relationships>",
+    '<Relationship Id="rIdTheme" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/></Relationships>',
+  );
+  const contentTypesXml = new TextDecoder().decode(chartArchive.parts.get(contentTypesPart)).replace(
+    "</Types>",
+    '<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>',
+  );
+  const themedChartArchive = createOoxmlPackage([
+    ...[...chartArchive.parts].filter(([name]) => (
+      name !== lineChartPart![0]
+      && name !== workbookRelationshipsPart
+      && name !== contentTypesPart
+    )),
+    [lineChartPart![0], new TextEncoder().encode(lineChartXml)],
+    [workbookRelationshipsPart, new TextEncoder().encode(workbookRelationshipsXml)],
+    [contentTypesPart, new TextEncoder().encode(contentTypesXml)],
+    ["xl/theme/theme1.xml", themeBytes!],
+  ]);
+  const themedChartBytes = await writeOoxmlArchive(themedChartArchive);
+  const themeParsed = await parseXlsxWorkbookFirstParty(themedChartBytes);
+  expect(themeParsed.warnings).toContainEqual(expect.objectContaining({ code: "charts" }));
   chartWorkbookPath = join(scratchDirectory, "first-party-charts.xlsx");
-  writeFileSync(chartWorkbookPath, chartSerialized.bytes);
+  writeFileSync(chartWorkbookPath, themedChartBytes);
 
   const themedSourcePath = join(
     repoRoot,

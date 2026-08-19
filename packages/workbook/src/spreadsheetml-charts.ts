@@ -27,6 +27,7 @@ import type {
   XlsxCoreWorkbookRecord,
 } from "./xlsx-core-records";
 import { CHART_NAMESPACE, DRAWING_NAMESPACE } from "./spreadsheetml-drawings";
+import type { SpreadsheetMlTheme } from "./spreadsheetml-theme";
 import {
   XlsxWorkbookFormatError,
   type XlsxCompatibilityWarningCode,
@@ -39,6 +40,24 @@ const MAX_CHART_CACHE_POINTS = 1_048_576;
 const DAY_MILLISECONDS = 24 * 60 * 60 * 1_000;
 const EXCEL_1900_EPOCH_MILLISECONDS = Date.UTC(1899, 11, 31);
 const EXCEL_1904_EPOCH_MILLISECONDS = Date.UTC(1904, 0, 1);
+const CHART_SCHEME_COLOR_INDEX = new Map<string, number>([
+  ["dk1", 0],
+  ["tx1", 0],
+  ["lt1", 1],
+  ["bg1", 1],
+  ["dk2", 2],
+  ["tx2", 2],
+  ["lt2", 3],
+  ["bg2", 3],
+  ["accent1", 4],
+  ["accent2", 5],
+  ["accent3", 6],
+  ["accent4", 7],
+  ["accent5", 8],
+  ["accent6", 9],
+  ["hlink", 10],
+  ["folHlink", 11],
+]);
 const CHART_TYPES = new Set<XlsxCoreChartType>([
   "column",
   "bar",
@@ -251,6 +270,39 @@ function parseFiniteNumber(
 function parseSrgbColor(value: string | undefined): string {
   if (!value || !/^[0-9a-f]{6}$/i.test(value)) invalidFile("A chart color is invalid.");
   return `#${value.toLowerCase()}`;
+}
+
+function activeChartColor(target: ActiveColorTarget): string | undefined {
+  return target.fill?.color ?? target.text?.color;
+}
+
+function setActiveChartColor(target: ActiveColorTarget, color: string): void {
+  if (target.fill) target.fill.color = color;
+  if (target.text) target.text.color = color;
+}
+
+function resolveChartSchemeColor(
+  value: string | undefined,
+  theme: SpreadsheetMlTheme | undefined,
+): string | undefined {
+  if (!value) invalidFile("A chart scheme color is missing its value.");
+  const index = CHART_SCHEME_COLOR_INDEX.get(value);
+  return index === undefined ? undefined : theme?.colors[index];
+}
+
+function applyDrawingMlTintOrShade(
+  color: string,
+  kind: "shade" | "tint",
+  amount: number,
+): string {
+  const match = color.match(/^#([0-9a-f]{6})$/i);
+  if (!match) invalidFile("A resolved chart color is invalid.");
+  const factor = amount / 100_000;
+  const channel = (start: number) => Math.round(
+    kind === "tint" ? start + (255 - start) * factor : start * factor,
+  ).toString(16).padStart(2, "0");
+  const value = match[1]!;
+  return `#${channel(Number.parseInt(value.slice(0, 2), 16))}${channel(Number.parseInt(value.slice(2, 4), 16))}${channel(Number.parseInt(value.slice(4, 6), 16))}`;
 }
 
 function parseMarkerShape(value: string | undefined): XlsxCoreChartMarkerStyleRecord["shape"] | undefined {
@@ -603,6 +655,7 @@ export function parseSpreadsheetMlChart(
   zIndex: number,
   warnings: SpreadsheetMlChartWarningSink,
   hostSheetName: string,
+  theme?: SpreadsheetMlTheme,
 ): XlsxCoreChartRecord | undefined {
   validateSpreadsheetMlChartCaches(bytes);
   const stack: ElementFrame[] = [];
@@ -1101,8 +1154,37 @@ export function parseSpreadsheetMlChart(
       }
       if (localName === "srgbClr" && activeColorTarget) {
         const color = parseSrgbColor(plainAttribute(token, "val"));
-        if (activeColorTarget.fill) activeColorTarget.fill.color = color;
-        if (activeColorTarget.text) activeColorTarget.text.color = color;
+        setActiveChartColor(activeColorTarget, color);
+      }
+      if (localName === "schemeClr" && activeColorTarget) {
+        const color = resolveChartSchemeColor(plainAttribute(token, "val"), theme);
+        if (color) {
+          setActiveChartColor(activeColorTarget, color);
+          warnings.add(
+            "charts",
+            "A theme-linked chart color was imported as concrete RGB.",
+            hostSheetName,
+          );
+        } else {
+          warnings.add(
+            "charts",
+            "A theme-linked chart color could not be resolved and uses the msheet default.",
+            hostSheetName,
+          );
+        }
+      }
+      if (
+        (localName === "tint" || localName === "shade")
+        && activeColorTarget
+        && (isFrame(parent, "schemeClr", DRAWING_NAMESPACE) || isFrame(parent, "srgbClr", DRAWING_NAMESPACE))
+      ) {
+        const color = activeChartColor(activeColorTarget);
+        const amount = parseFiniteNumber(
+          plainAttribute(token, "val"),
+          `A chart color ${localName}`,
+          { minimum: 0, maximum: 100_000 },
+        );
+        if (color) setActiveChartColor(activeColorTarget, applyDrawingMlTintOrShade(color, localName, amount));
       }
       if (localName === "alpha" && activeColorTarget?.fill) {
         const opacity = parseFiniteNumber(plainAttribute(token, "val"), "A chart color alpha", {
@@ -1119,8 +1201,7 @@ export function parseSpreadsheetMlChart(
         else warnings.add("charts", "An unsupported chart line dash was normalized.", hostSheetName);
       }
       if (
-        localName === "schemeClr"
-        || localName === "sysClr"
+        localName === "sysClr"
         || localName === "prstClr"
         || localName === "gradFill"
         || localName === "pattFill"

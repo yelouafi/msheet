@@ -1636,6 +1636,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
           frame.zIndex,
           warnings,
           descriptor.name,
+          theme,
         );
         return chart ? [chart] : [];
       });

@@ -164,6 +164,8 @@ Domain foundation implemented:
 - XLSX export regenerates formula-linked string/numeric chart caches from the
   current worksheet snapshot; import validates those caches but keeps formula
   references authoritative.
+- Workbook-theme-linked solid chart colors and DrawingML tint/shade transforms
+  normalize to the durable concrete-RGB chart styles with an explicit warning.
 
 Deliverables:
 

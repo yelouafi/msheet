@@ -547,9 +547,11 @@ overlays, and dual-axis scatter charts. Generated output
 includes formula-linked string and numeric cache snapshots for chart titles,
 series names, categories, and values. Cache points are regenerated from current
 worksheet cells on every export; imported cache structures are validated but
-never become the durable chart source. Generated output
+never become the durable chart source. Theme-linked solid chart colors,
+including DrawingML tint and shade transforms, resolve through the workbook
+theme and normalize to concrete RGB. Generated output
 passes Microsoft Open XML SDK validation and a LibreOffice open/resave semantic
-check. Theme-linked and advanced fills, PivotCharts, image/shape preservation,
+check. Gradient/pattern fills, PivotCharts, image/shape preservation,
 PivotTable caches, and unsupported-family opaque
 preservation remain open.
 
@@ -562,7 +564,8 @@ Implement OOXML drawings and relationships first, then add semantic objects:
   labels, and series references;
 - [x] direct-RGB chart fills, lines, markers, text styles, data-label formats,
   and detailed primary axes;
-- theme-linked, gradient, and pattern chart styling;
+- [x] theme-linked solid chart colors with tint/shade transforms;
+- gradient and pattern chart styling;
 - [x] supported combo charts and primary/secondary axes using the existing
   per-series chart model;
 - [x] formula-linked chart string/numeric caches with explicit stale-cache

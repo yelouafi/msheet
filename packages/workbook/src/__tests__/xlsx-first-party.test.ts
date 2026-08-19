@@ -527,6 +527,141 @@ describe("first-party XLSX core codec", () => {
     expect(decoded.warnings).toEqual([]);
   });
 
+  it("resolves theme-linked chart colors and tint/shade transforms to concrete RGB", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Theme Chart",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [
+          { row: 0, col: 0, value: { kind: "string", value: "Category" } },
+          { row: 0, col: 1, value: { kind: "string", value: "Revenue" } },
+          { row: 1, col: 0, value: { kind: "string", value: "Jan" } },
+          { row: 1, col: 1, value: { kind: "number", value: 10 } },
+        ],
+        merges: [],
+        charts: [{
+          name: "Theme chart",
+          zIndex: 1,
+          anchor: { row: 0, col: 3, offsetX: 0, offsetY: 0, width: 360, height: 240 },
+          type: "column",
+          source: {
+            sheetIndex: 0,
+            range: { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } },
+            orientation: "columns",
+          },
+          series: [{
+            nameSource: { sheetIndex: 0, row: 0, col: 1 },
+            categorySource: {
+              sheetIndex: 0,
+              range: { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } },
+            },
+            valuesSource: {
+              sheetIndex: 0,
+              range: { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } },
+            },
+            style: {
+              fill: { color: "#111111" },
+              line: { color: "#222222" },
+            },
+          }],
+          title: "Revenue",
+          titleStyle: { color: "#333333" },
+          showTitle: true,
+          showLegend: false,
+          showCategoryAxis: true,
+          showValueAxis: true,
+          showGridlines: true,
+          chartAreaStyle: { fill: { color: "#444444" } },
+          blankCellMode: "gap",
+          includeHiddenRows: false,
+        }],
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(source);
+    const relationshipPartName = "xl/_rels/workbook.xml.rels";
+    const contentTypesPartName = "[Content_Types].xml";
+    const themeXml = `<?xml version="1.0" encoding="UTF-8"?>
+      <a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Chart Theme">
+        <a:themeElements><a:clrScheme name="Chart Theme">
+          <a:dk1><a:srgbClr val="101010"/></a:dk1>
+          <a:lt1><a:srgbClr val="FEFEFE"/></a:lt1>
+          <a:dk2><a:srgbClr val="202020"/></a:dk2>
+          <a:lt2><a:srgbClr val="EEEEEE"/></a:lt2>
+          <a:accent1><a:srgbClr val="4472C4"/></a:accent1>
+          <a:accent2><a:srgbClr val="ED7D31"/></a:accent2>
+          <a:accent3><a:srgbClr val="A5A5A5"/></a:accent3>
+          <a:accent4><a:srgbClr val="FFC000"/></a:accent4>
+          <a:accent5><a:srgbClr val="5B9BD5"/></a:accent5>
+          <a:accent6><a:srgbClr val="70AD47"/></a:accent6>
+          <a:hlink><a:srgbClr val="0000FF"/></a:hlink>
+          <a:folHlink><a:srgbClr val="800080"/></a:folHlink>
+        </a:clrScheme></a:themeElements>
+      </a:theme>`;
+    const chartXml = new TextDecoder().decode(base.parts.get("xl/charts/chart1.xml"))
+      .replace('<a:srgbClr val="111111"/>', '<a:schemeClr val="accent1"><a:tint val="20000"/></a:schemeClr>')
+      .replace('<a:srgbClr val="222222"/>', '<a:schemeClr val="accent1"><a:shade val="50000"/></a:schemeClr>')
+      .split('<a:srgbClr val="333333"/>').join('<a:schemeClr val="accent2"><a:tint val="40000"/></a:schemeClr>')
+      .replace('<a:srgbClr val="444444"/>', '<a:schemeClr val="tx1"/>');
+    expect(chartXml.match(/<a:schemeClr\b/g)).toHaveLength(5);
+    const relationshipsXml = new TextDecoder().decode(base.parts.get(relationshipPartName)).replace(
+      "</Relationships>",
+      '<Relationship Id="rIdTheme" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/></Relationships>',
+    );
+    const contentTypesXml = new TextDecoder().decode(base.parts.get(contentTypesPartName)).replace(
+      "</Types>",
+      '<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>',
+    );
+    const themedPackage = createOoxmlPackage([
+      ...[...base.parts].filter(([name]) => (
+        name !== "xl/charts/chart1.xml"
+        && name !== relationshipPartName
+        && name !== contentTypesPartName
+      )),
+      ["xl/charts/chart1.xml", new TextEncoder().encode(chartXml)],
+      [relationshipPartName, new TextEncoder().encode(relationshipsXml)],
+      [contentTypesPartName, new TextEncoder().encode(contentTypesXml)],
+      ["xl/theme/theme1.xml", new TextEncoder().encode(themeXml)],
+    ]);
+
+    const decoded = decodeXlsxCoreWorkbook(themedPackage);
+    expect(decoded.workbook.sheets[0]?.charts?.[0]).toMatchObject({
+      titleStyle: { color: "#f4b183" },
+      series: [{
+        style: {
+          fill: { color: "#698ed0" },
+          line: { color: "#223962" },
+        },
+      }],
+      chartAreaStyle: { fill: { color: "#101010" } },
+    });
+    expect(decoded.warnings).toContainEqual(expect.objectContaining({
+      code: "charts",
+      sheetName: "Theme Chart",
+    }));
+    const normalizedXml = new TextDecoder().decode(
+      encodeXlsxCoreWorkbook(decoded.workbook).parts.get("xl/charts/chart1.xml"),
+    );
+    expect(normalizedXml).not.toContain("schemeClr");
+    expect(normalizedXml).toContain('<a:srgbClr val="698ED0"/>');
+    expect(normalizedXml).toContain('<a:srgbClr val="223962"/>');
+    expect(() => decodeXlsxCoreWorkbook(createOoxmlPackage([
+      ...[...themedPackage.parts].filter(([name]) => name !== "xl/charts/chart1.xml"),
+      [
+        "xl/charts/chart1.xml",
+        new TextEncoder().encode(chartXml.replace('a:tint val="20000"', 'a:tint val="100001"')),
+      ],
+    ]))).toThrowError(/chart color tint is invalid/i);
+  });
+
   it("round-trips combo series and detailed secondary axes without reordering series", () => {
     const categorySource = {
       sheetIndex: 0,
