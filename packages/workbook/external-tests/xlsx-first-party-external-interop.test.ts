@@ -23,6 +23,7 @@ let scratchDirectory = "";
 let workbookPath = "";
 let themedWorkbookPath = "";
 let validationWorkbookPath = "";
+let hyperlinkWorkbookPath = "";
 
 beforeAll(async () => {
   scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-first-party-xlsx-"));
@@ -154,6 +155,42 @@ beforeAll(async () => {
   validationWorkbookPath = join(scratchDirectory, "first-party-validation.xlsx");
   writeFileSync(validationWorkbookPath, validationSerialized.bytes);
 
+  const hyperlinkEngine = new SpreadsheetEngine({ persistence: null });
+  const linksSheetId = hyperlinkEngine.getState().sheetOrder[0]!;
+  hyperlinkEngine.renameSheet(linksSheetId, "Links");
+  const targetsSheetId = hyperlinkEngine.addSheet();
+  hyperlinkEngine.renameSheet(targetsSheetId, "Target Sheet");
+  hyperlinkEngine.setCellInput(linksSheetId, 0, 0, "External link");
+  hyperlinkEngine.setCellInput(linksSheetId, 1, 0, "Range link");
+  hyperlinkEngine.setCellInput(linksSheetId, 2, 0, "Named link");
+  hyperlinkEngine.setCellInput(targetsSheetId, 2, 1, "Range destination");
+  hyperlinkEngine.setCellInput(targetsSheetId, 4, 2, "Named destination");
+  expect(hyperlinkEngine.defineNamedRange("NamedDestination", {
+    sheetId: targetsSheetId,
+    start: { row: 4, col: 2 },
+    end: { row: 4, col: 2 },
+  })).toBe(true);
+  const hyperlinkState = hyperlinkEngine.createPersistedState();
+  hyperlinkState.sheets[linksSheetId]!.cells["0,0"]!.hyperlink = {
+    kind: "external",
+    target: "https://example.com/msheet",
+    tooltip: "Open example",
+    display: "External metadata",
+  };
+  hyperlinkState.sheets[linksSheetId]!.cells["1,0"]!.hyperlink = {
+    kind: "range",
+    sheetId: targetsSheetId,
+    range: { start: { row: 2, col: 1 }, end: { row: 3, col: 2 } },
+  };
+  hyperlinkState.sheets[linksSheetId]!.cells["2,0"]!.hyperlink = {
+    kind: "namedRange",
+    name: "NamedDestination",
+  };
+  const hyperlinkSerialized = await serializeXlsxWorkbookFirstParty(hyperlinkState);
+  expect(hyperlinkSerialized.warnings).toEqual([]);
+  hyperlinkWorkbookPath = join(scratchDirectory, "first-party-hyperlinks.xlsx");
+  writeFileSync(hyperlinkWorkbookPath, hyperlinkSerialized.bytes);
+
   const themedSourcePath = join(
     repoRoot,
     "packages/workbook/src/__tests__/fixtures/xlsx-corpus/apache-poi/WithVariousData.xlsx",
@@ -187,9 +224,47 @@ describe("first-party XLSX external consumers", () => {
       workbookPath,
       themedWorkbookPath,
       validationWorkbookPath,
+      hyperlinkWorkbookPath,
     ], {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
+    });
+  }, 60_000);
+
+  it("opens and resaves external, range, and named-range hyperlinks in LibreOffice", async () => {
+    const outputDirectory = join(scratchDirectory, "libreoffice-hyperlink-output");
+    const profileDirectory = join(scratchDirectory, "libreoffice-hyperlink-profile");
+    mkdirSync(outputDirectory);
+    mkdirSync(profileDirectory);
+    await run(process.env.SOFFICE_BIN ?? "soffice", [
+      "--headless",
+      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
+      "--convert-to",
+      "xlsx",
+      "--outdir",
+      outputDirectory,
+      hyperlinkWorkbookPath,
+    ], {
+      cwd: repoRoot,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const outputPath = join(outputDirectory, "first-party-hyperlinks.xlsx");
+    expect(existsSync(outputPath)).toBe(true);
+    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const links = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+    expect(links.cells["0,0"]?.hyperlink).toMatchObject({
+      kind: "external",
+      target: "https://example.com/msheet",
+    });
+    expect(links.cells["1,0"]?.hyperlink).toMatchObject({
+      kind: "range",
+      sheetId: "sheet-2",
+      range: { start: { row: 2, col: 1 }, end: { row: 3, col: 2 } },
+    });
+    expect(links.cells["2,0"]?.hyperlink).toMatchObject({
+      kind: "namedRange",
+      name: "NamedDestination",
     });
   }, 60_000);
 

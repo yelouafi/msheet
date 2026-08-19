@@ -1233,6 +1233,12 @@ committing to a full cloud-collaboration model.
   remain possible.
 - Define safe URL handling in the app host.
 
+Workbook persistence and first-party XLSX interchange now cover external,
+worksheet-range, and named-range targets with distinct display/tooltip
+metadata. Structural target updates and native/XLSX round trips are tested.
+Session commands, rendering, authoring UI, explicit activation, and app-host
+URL safety remain in this milestone.
+
 ### Notes and comments
 
 - Add single-author cell notes as durable workbook metadata first.

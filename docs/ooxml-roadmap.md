@@ -423,10 +423,23 @@ Progress as of 2026-08-19:
   `formula2` output.
 - Microsoft Open XML SDK validation and LibreOffice open/resave now exercise a
   generated standard numeric rule and a cross-sheet x14 list rule.
+- Added workbook-owned cell hyperlink metadata plus neutral worksheet hyperlink
+  records. The direct reader/writer preserves relationship-backed external
+  targets and location-backed worksheet ranges or named ranges, including
+  tooltip and display metadata without conflating them with cell content.
+- Range hyperlink targets participate in structural row/column edits and named-
+  range targets follow renames. Multi-cell OOXML source ranges expand under a
+  bounded 100,000-cell limit; drawing hyperlinks and unsupported location
+  expressions remain structured warning boundaries.
+- The Apache POI cell-link fixture now ratchets its external target. Focused
+  malformed tests cover invalid references, missing relationships, and
+  overlapping source ranges. A dedicated generated hyperlink workbook passes
+  Microsoft Open XML SDK validation and a LibreOffice open/resave semantic
+  check for external, worksheet-range, and named-range links.
 
-Named ranges, tables, filter regions, conditional formats, and data validation
-are complete for the documented first-party boundary. Hyperlinks are the next
-Milestone 4 slice.
+Named ranges, tables, filter regions, conditional formats, data validation, and
+cell hyperlinks are complete for the documented first-party boundary. Notes
+and comments are the next Milestone 4 slice.
 
 Add the features currently mapped by Slice 2B.2a:
 
@@ -435,7 +448,7 @@ Add the features currently mapped by Slice 2B.2a:
 - [x] worksheet/table filter criteria with explicit unsupported outcomes;
 - [x] conditional formats, including supported relative-date rules;
 - [x] data validation;
-- hyperlinks;
+- [x] hyperlinks;
 - practical print setup, print areas, titles, breaks, and headers/footers;
 - notes/comments, sheet protection, and custom colors where the model allows.
 

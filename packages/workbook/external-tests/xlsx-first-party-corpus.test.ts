@@ -50,6 +50,10 @@ describe("first-party XLSX core corpus ratchet", () => {
           underline: true,
           textColor: "#0000ff",
         });
+        expect(sheet.cells["3,2"]?.hyperlink).toEqual({
+          kind: "external",
+          target: "http://poi.apache.org/",
+        });
       }
       if (fixture.id === "libreoffice-global-named-ranges") {
         expect(parsed.state.namedRanges).toMatchObject({

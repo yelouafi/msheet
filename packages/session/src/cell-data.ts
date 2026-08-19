@@ -3,6 +3,7 @@ import { isNumericValue, numericEquals } from "@msheet/core/numeric";
 import type {
   CellData,
   CellFormat,
+  CellHyperlink,
   CellSource,
   CellValue,
   SpillState,
@@ -15,6 +16,7 @@ export function cloneCellData(cell: CellData | undefined): CellData | undefined 
     source: cloneCellSource(cell.source),
     format: cloneCellFormat(cell.format),
     spill: cloneSpillState(cell.spill),
+    hyperlink: cloneCellHyperlink(cell.hyperlink),
   };
 }
 
@@ -52,8 +54,48 @@ export function areCellDataEqual(left: CellData | undefined, right: CellData | u
     areCellValuesEqual(left.value, right.value) &&
     areCellSourcesEqual(left.source, right.source) &&
     areCellFormatsEqual(left.format, right.format) &&
-    areSpillStatesEqual(left.spill, right.spill)
+    areSpillStatesEqual(left.spill, right.spill) &&
+    areCellHyperlinksEqual(left.hyperlink, right.hyperlink)
   );
+}
+
+function cloneCellHyperlink(hyperlink: CellHyperlink | undefined): CellHyperlink | undefined {
+  if (!hyperlink) return undefined;
+  return hyperlink.kind === "range"
+    ? {
+        ...hyperlink,
+        range: {
+          start: { ...hyperlink.range.start },
+          end: { ...hyperlink.range.end },
+        },
+      }
+    : { ...hyperlink };
+}
+
+function areCellHyperlinksEqual(
+  left: CellHyperlink | undefined,
+  right: CellHyperlink | undefined,
+): boolean {
+  if (left === right) return true;
+  if (!left || !right || left.kind !== right.kind) return false;
+  if (
+    left.tooltip !== right.tooltip
+    || left.display !== right.display
+  ) return false;
+  if (left.kind === "external" && right.kind === "external") {
+    return left.target === right.target && left.location === right.location;
+  }
+  if (left.kind === "namedRange" && right.kind === "namedRange") {
+    return left.name === right.name;
+  }
+  if (left.kind === "range" && right.kind === "range") {
+    return left.sheetId === right.sheetId
+      && left.range.start.row === right.range.start.row
+      && left.range.start.col === right.range.start.col
+      && left.range.end.row === right.range.end.row
+      && left.range.end.col === right.range.end.col;
+  }
+  return false;
 }
 
 export function getStableCellData(

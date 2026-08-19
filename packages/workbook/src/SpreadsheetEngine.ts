@@ -5770,6 +5770,14 @@ export class SpreadsheetEngine {
         }
 
         for (const cell of Object.values(sheet.cells)) {
+          if (
+            cell.hyperlink?.kind === "namedRange"
+            && normalizeNamedRangeKey(cell.hyperlink.name)
+              === normalizeNamedRangeKey(current.name)
+            && referenceResolvesToCurrent(sheet.id)
+          ) {
+            cell.hyperlink = { ...cell.hyperlink, name: renamed.name };
+          }
           const nextInput = rewriteForHost(
             cell.input,
             sheet.id,
@@ -11936,12 +11944,9 @@ export class SpreadsheetEngine {
   }
 
   private cloneSortedCell(cell: CellData): CellData {
-    return {
-      ...cell,
-      format: cloneCellFormat(cell.format),
-      source: cell.source ? { ...cell.source } : undefined,
-      spill: undefined,
-    };
+    const clone = cloneDocumentCell(cell);
+    clone.spill = undefined;
+    return clone;
   }
 
   private prepareSortedCell(

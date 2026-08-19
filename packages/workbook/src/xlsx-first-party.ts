@@ -32,6 +32,7 @@ import type {
   BorderStyle,
   CellData,
   CellFormat,
+  CellHyperlink,
   CellValue,
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
@@ -84,6 +85,7 @@ import type {
   XlsxCoreDataValidationRecord,
   XlsxCoreDataValidationType,
   XlsxCoreDefinedNameRecord,
+  XlsxCoreHyperlinkRecord,
   XlsxCoreStyleRecord,
   XlsxCoreTableRecord,
   XlsxCoreWorkbookRecord,
@@ -106,6 +108,7 @@ const DAY_MILLISECONDS = 24 * 60 * 60 * 1_000;
 const MAX_XLSX_ROWS = 1_048_576;
 const MAX_XLSX_COLUMNS = 16_384;
 const MAX_XLSX_NAMED_RANGE_CELLS = 100_000;
+const MAX_XLSX_HYPERLINK_CELLS = 100_000;
 const MAX_XLSX_DATA_VALIDATION_LITERAL_LIST_LENGTH = 255;
 const MAX_XLSX_DATA_VALIDATION_TITLE_LENGTH = 32;
 const MAX_XLSX_DATA_VALIDATION_PROMPT_LENGTH = 255;
@@ -718,6 +721,97 @@ function coreDataValidationsToState(
   return normalized;
 }
 
+function coreHyperlinkToState(
+  record: XlsxCoreHyperlinkRecord,
+  currentSheetId: string,
+  sheets: Readonly<Record<string, Worksheet>>,
+  namedRanges: Record<string, NamedRange>,
+  warnings: WarningBag,
+  sheetName: string,
+): CellHyperlink | null {
+  const metadata = {
+    ...(record.tooltip !== undefined ? { tooltip: record.tooltip } : {}),
+    ...(record.display !== undefined ? { display: record.display } : {}),
+  };
+  if (record.externalTarget) {
+    return {
+      kind: "external",
+      target: record.externalTarget,
+      ...(record.location !== undefined ? { location: record.location } : {}),
+      ...metadata,
+    };
+  }
+  const location = record.location?.trim().replace(/^#/, "");
+  if (!location) return null;
+  const range = parseDataValidationRangeSource(location, currentSheetId, sheets);
+  if (range) return { ...range, ...metadata };
+  if (isValidNamedRangeName(location)) {
+    const resolved = resolveNamedRange(namedRanges, location, currentSheetId);
+    return {
+      kind: "namedRange",
+      name: resolved?.name ?? location,
+      ...metadata,
+    };
+  }
+  warnings.add(
+    "hyperlinks",
+    "A worksheet hyperlink with an unsupported internal location was not imported.",
+    sheetName,
+  );
+  return null;
+}
+
+function applyCoreHyperlinksToState(
+  records: readonly XlsxCoreHyperlinkRecord[],
+  currentSheetId: string,
+  sheets: Readonly<Record<string, Worksheet>>,
+  namedRanges: Record<string, NamedRange>,
+  warnings: WarningBag,
+  sheetName: string,
+): void {
+  const sheet = sheets[currentSheetId];
+  if (!sheet) return;
+  let expandedCellCount = 0;
+  for (const record of records) {
+    const hyperlink = coreHyperlinkToState(
+      record,
+      currentSheetId,
+      sheets,
+      namedRanges,
+      warnings,
+      sheetName,
+    );
+    if (!hyperlink) continue;
+    const cellCount = (record.range.end.row - record.range.start.row + 1)
+      * (record.range.end.col - record.range.start.col + 1);
+    expandedCellCount += cellCount;
+    if (expandedCellCount > MAX_XLSX_HYPERLINK_CELLS) {
+      throw new XlsxWorkbookFormatError(
+        "file-too-large",
+        "Worksheet hyperlinks exceed the supported cell expansion limit.",
+      );
+    }
+    for (let row = record.range.start.row; row <= record.range.end.row; row += 1) {
+      for (let col = record.range.start.col; col <= record.range.end.col; col += 1) {
+        const key = cellKey(row, col);
+        const existing = sheet.cells[key];
+        sheet.cells[key] = {
+          ...(existing ?? { input: "", value: null }),
+          hyperlink: hyperlink.kind === "range"
+            ? {
+                ...hyperlink,
+                range: {
+                  start: { ...hyperlink.range.start },
+                  end: { ...hyperlink.range.end },
+                },
+              }
+            : { ...hyperlink },
+        };
+      }
+    }
+  }
+}
+
 function coreValueToCellValue(
   value: XlsxCoreCellValue | undefined,
   warnings: WarningBag,
@@ -956,6 +1050,10 @@ function coreWorksheetToWorksheet(
       maxRow = Math.max(maxRow, range.end.row + 1);
       maxCol = Math.max(maxCol, range.end.col + 1);
     }
+  }
+  for (const hyperlink of source.hyperlinks ?? []) {
+    maxRow = Math.max(maxRow, hyperlink.range.end.row + 1);
+    maxCol = Math.max(maxCol, hyperlink.range.end.col + 1);
   }
   if (source.visibility === "very-hidden") {
     warnings.add(
@@ -1342,16 +1440,28 @@ function coreWorkbookToState(
   source.sheets.forEach((sourceSheet, index) => {
     const sheetId = sheetOrder[index];
     const sheet = sheetId ? sheets[sheetId] : undefined;
-    if (!sheetId || !sheet || !sourceSheet.dataValidations?.length) return;
-    const rules = coreDataValidationsToState(
-      sourceSheet.dataValidations,
-      sheetId,
-      sheets,
-      namedRanges,
-      warnings,
-      sourceSheet.name,
-    );
-    if (rules?.length) sheet.dataValidationRules = rules;
+    if (!sheetId || !sheet) return;
+    if (sourceSheet.dataValidations?.length) {
+      const rules = coreDataValidationsToState(
+        sourceSheet.dataValidations,
+        sheetId,
+        sheets,
+        namedRanges,
+        warnings,
+        sourceSheet.name,
+      );
+      if (rules?.length) sheet.dataValidationRules = rules;
+    }
+    if (sourceSheet.hyperlinks?.length) {
+      applyCoreHyperlinksToState(
+        sourceSheet.hyperlinks,
+        sheetId,
+        sheets,
+        namedRanges,
+        warnings,
+        sourceSheet.name,
+      );
+    }
   });
   const tables = coreTablesToState(source, sheetOrder);
   return {
@@ -2063,6 +2173,82 @@ function absoluteSelectionRangeReference(range: {
   return start === end ? start : `${start}:${end}`;
 }
 
+function stateHyperlinksToCore(
+  sheet: Worksheet,
+  state: PersistedState,
+  warnings: WarningBag,
+): XlsxCoreHyperlinkRecord[] {
+  const result: XlsxCoreHyperlinkRecord[] = [];
+  for (const [key, cell] of Object.entries(sheet.cells).sort(([left], [right]) => (
+    left.localeCompare(right)
+  ))) {
+    const hyperlink = cell.hyperlink;
+    if (!hyperlink) continue;
+    const coord = parseKey(key);
+    if (
+      !Number.isInteger(coord.row)
+      || !Number.isInteger(coord.col)
+      || coord.row < 0
+      || coord.col < 0
+      || coord.row >= MAX_XLSX_ROWS
+      || coord.col >= MAX_XLSX_COLUMNS
+    ) {
+      throw new XlsxWorkbookFormatError(
+        "invalid-file",
+        "A hyperlink is attached to an invalid cell coordinate.",
+      );
+    }
+    const metadata = {
+      ...(hyperlink.tooltip !== undefined ? { tooltip: hyperlink.tooltip } : {}),
+      ...(hyperlink.display !== undefined ? { display: hyperlink.display } : {}),
+    };
+    let target: Pick<XlsxCoreHyperlinkRecord, "externalTarget" | "location">;
+    if (hyperlink.kind === "external") {
+      if (!hyperlink.target || /[\u0000-\u001F\u007F]/.test(hyperlink.target)) {
+        throw new XlsxWorkbookFormatError(
+          "invalid-file",
+          "An external hyperlink has an invalid target.",
+        );
+      }
+      target = {
+        externalTarget: hyperlink.target,
+        ...(hyperlink.location !== undefined
+          ? { location: hyperlink.location.replace(/^#/, "") }
+          : {}),
+      };
+    } else if (hyperlink.kind === "range") {
+      const targetSheet = state.sheets[hyperlink.sheetId];
+      if (!targetSheet) {
+        warnings.add(
+          "hyperlinks",
+          "A hyperlink targeting a missing worksheet was not exported.",
+          sheet.name,
+        );
+        continue;
+      }
+      target = {
+        location: `${quoteExcelSheetName(targetSheet.name)}!${absoluteSelectionRangeReference(hyperlink.range)}`,
+      };
+    } else {
+      if (!isValidNamedRangeName(hyperlink.name)) {
+        warnings.add(
+          "hyperlinks",
+          "A hyperlink with an invalid named-range target was not exported.",
+          sheet.name,
+        );
+        continue;
+      }
+      target = { location: hyperlink.name };
+    }
+    result.push({
+      range: { start: { ...coord }, end: { ...coord } },
+      ...target,
+      ...metadata,
+    });
+  }
+  return result;
+}
+
 function stateDataValidationOperandToCore(
   operand: DataValidationOperand,
   formulaAnchor: { row: number; col: number } | undefined,
@@ -2351,6 +2537,7 @@ function stateWorksheetToCore(
     differentialStyleRegistry,
   );
   const dataValidations = stateDataValidationsToCore(sheet, state, warnings);
+  const hyperlinks = stateHyperlinksToCore(sheet, state, warnings);
   if (
     sheet.printSettings
     && JSON.stringify(normalizeWorksheetPrintSettings(sheet.printSettings))
@@ -2372,6 +2559,7 @@ function stateWorksheetToCore(
     ...(tables.length > 0 ? { tables } : {}),
     ...(conditionalFormats.length > 0 ? { conditionalFormats } : {}),
     ...(dataValidations.length > 0 ? { dataValidations } : {}),
+    ...(hyperlinks.length > 0 ? { hyperlinks } : {}),
   };
 }
 

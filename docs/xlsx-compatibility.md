@@ -57,6 +57,15 @@ same-sheet, cross-sheet, and named-range list sources round-trip; cross-sheet
 sources use x14 on export. Input/error messages, blank handling, and
 allow/warn/reject behavior are retained.
 
+Worksheet hyperlinks now map through workbook-owned cell metadata. External
+relationship targets and internal worksheet-range or named-range locations
+round-trip with target, tooltip, and display metadata kept separate from cell
+content. Imported multi-cell hyperlink ranges expand to durable per-cell links
+under the same 100,000-cell safety ceiling used by other expanded features.
+Drawing/object hyperlinks and unusual internal-location expressions remain
+explicit unsupported boundaries. The ExcelJS app codec still flattens links to
+plain cell content and warns on import or export.
+
 ## Baseline matrix
 
 | Feature | Import | Export | Notes |
@@ -86,7 +95,7 @@ allow/warn/reject behavior are retained.
 | Conditional formats | preserved | preserved | The first-party codec round-trips cell-value comparisons, formulas, literal contains/not-contains/begins-with/ends-with rules, blank/error, duplicate/unique, top/bottom, all four average variants, relative dates, two/three-color scales, basic data bars (including hidden values), priorities, stop-if-true, and supported differential styles. Exact/formula-based text rules and absolute date comparisons are not exported yet. Icon sets and x14 data-bar axes/negative colors remain unsupported; PivotTable scope flattens to its concrete ranges and warns. Conditional-format borders are recognized but not applied by the durable model. The ExcelJS app codec retains its narrower prior subset. |
 | Print settings | preserved | preserved | Orientation, preset paper, preset/custom margins, actual/percentage/fit scaling, gridlines, headings, print areas, repeating titles, and supported header/footer fields round-trip. Custom paper exports as A4; advanced Excel page options and manual column breaks warn. Manual row breaks export, but are not imported by the current codec. |
 | Data validation | preserved | preserved | The first-party codec preserves list, whole-number, decimal, date, time, text-length, and custom-formula rules in standard and x14 forms, including multiple ranges, formulas, messages, blank handling, and stop/warning/information behavior. Literal, same/cross-sheet range, and named-range list sources round-trip. Narrow static `INDIRECT` sources are flattened to their currently resolved named range with a warning; arbitrary dynamic list formulas are unsupported. Checkbox presentation is approximated as hidden-dropdown `TRUE/FALSE` validation and warns because Excel has no equivalent cell control. Literal list items containing commas/newlines and lists over Excel's 255-character limit are not exported. IME mode, prompt placement, and explicit dropdown presentation are not retained. The ExcelJS app codec remains unsupported for validation. |
-| Hyperlinks | flattened | unsupported | Imported as display text with a warning. |
+| Hyperlinks | preserved | preserved | The first-party codec preserves external URL/email targets plus internal worksheet ranges and named-range locations. Tooltip and display metadata remain distinct from cell text; structural edits update range targets and named-range renames update name targets. Multi-cell source ranges normalize to per-cell links on export. Drawing/object links and unsupported internal-location expressions warn. The ExcelJS app codec still flattens links to plain text with a warning. Link activation and URL safety remain app-host responsibilities. |
 | Notes/comments | unsupported | unsupported | Recognized notes produce a warning. |
 | Charts and sheet images | unsupported | unsupported | Recognized archive parts and msheet sheet objects produce warnings. ExcelJS does not expose chart read/write APIs, so charts require a dedicated OOXML drawing adapter. |
 | PivotTables, slicers, timelines | flattened | flattened | Existing materialized grid cells remain; semantic definitions are not mapped. |
@@ -102,7 +111,8 @@ without changing the current workbook. Named ranges that would force the
 current codec to expand more than 100,000 cells also fail before ExcelJS loads
 the archive; equally large msheet names are skipped on export with a warning.
 The first-party reader applies the same 100,000-cell ceiling to projected
-array-formula ranges before creating spill children and to concrete named
+array-formula ranges before creating spill children, worksheet hyperlink
+ranges, and concrete named
 ranges before exposing them to dependency consumers.
 
 The headless adapter returns structured warning codes for recognized semantic

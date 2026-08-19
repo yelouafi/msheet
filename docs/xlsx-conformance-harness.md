@@ -77,7 +77,8 @@ table relationships and bounds, standard totals, custom total formulas,
 Apache POI differential-style rules, and LibreOffice two/three-color scales.
 It also promotes the LibreOffice Office-2010 x14 validation fixture, preserving
 all four list rules while warning when static `INDIRECT` expressions are
-flattened to their currently resolved named ranges.
+flattened to their currently resolved named ranges. The Apache POI various-data
+fixture additionally ratchets its relationship-backed cell hyperlink target.
 
 The generated first-party package has a separate local external gate:
 
@@ -92,6 +93,8 @@ filter region plus conditional-format differential styles and a color scale;
 the first-party reader rechecks those normalized semantics.
 The same gate validates a separate workbook containing standard numeric and
 cross-sheet x14 list validation, then checks the LibreOffice-resaved rules.
+Another generated workbook covers external relationship targets plus internal
+worksheet-range and named-range hyperlink locations through both validators.
 Active filter predicates and sort definitions are intentionally outside this
 slice and are covered by focused warning tests instead.
 

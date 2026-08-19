@@ -181,6 +181,28 @@ describe("XLSX workbook interchange", () => {
     expect(warningCodes).not.toContain("named-ranges");
   });
 
+  it("warns when the ExcelJS export path flattens a durable hyperlink", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "Open example");
+    const state = engine.createPersistedState();
+    state.sheets[sheetId]!.cells["0,0"]!.hyperlink = {
+      kind: "external",
+      target: "https://example.com",
+      display: "Separate metadata",
+    };
+
+    const exported = await serializeXlsxWorkbook(state);
+    const parsed = await parseXlsxWorkbook(exported.bytes);
+
+    expect(exported.warnings).toContainEqual(expect.objectContaining({
+      code: "hyperlinks",
+      sheetName: "Sheet1",
+    }));
+    expect(parsed.state.sheets[parsed.state.sheetOrder[0]!]!.cells["0,0"]?.input)
+      .toBe("Open example");
+  });
+
   it("round-trips supported workbook semantics without compatibility warnings", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;

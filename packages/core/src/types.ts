@@ -766,12 +766,38 @@ export type CellSource =
       kind: "formula";
     };
 
+export type CellHyperlink =
+  | {
+      kind: "external";
+      /** Relationship target such as an https, mailto, or file URI. */
+      target: string;
+      /** Optional location within the external target, such as an HTML anchor. */
+      location?: string;
+      tooltip?: string;
+      /** OOXML display metadata; visible cell content remains owned by input/value. */
+      display?: string;
+    }
+  | {
+      kind: "range";
+      sheetId: string;
+      range: CellRange;
+      tooltip?: string;
+      display?: string;
+    }
+  | {
+      kind: "namedRange";
+      name: string;
+      tooltip?: string;
+      display?: string;
+    };
+
 export interface CellData {
   input: string;
   value: CellValue;
   source?: CellSource;
   format?: CellFormat;
   spill?: SpillState;
+  hyperlink?: CellHyperlink;
 }
 
 export interface MergeRegion {

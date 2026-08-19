@@ -2266,6 +2266,13 @@ function exportWorksheet(
     const data = source.cells[key];
     if (data) {
       cell.value = toExcelCellValue(data);
+      if (data.hyperlink) {
+        warnings.add(
+          "hyperlinks",
+          "Durable hyperlinks are exported as plain cell content by the ExcelJS codec.",
+          source.name,
+        );
+      }
       exportCellFormat(cell, data.format, warnings, source.name);
       const temporalFormat = getDefaultTemporalFormat(data.source);
       if (temporalFormat && !data.format?.displayFormat) cell.numFmt = temporalFormat;

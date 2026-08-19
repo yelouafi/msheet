@@ -60,6 +60,7 @@ export type {
   XlsxCoreDataValidationOperator,
   XlsxCoreDataValidationRecord,
   XlsxCoreDataValidationType,
+  XlsxCoreHyperlinkRecord,
   XlsxCoreDefinedNameRecord,
   XlsxCoreFontRecord,
   XlsxCoreFormulaKind,

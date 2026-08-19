@@ -27,6 +27,7 @@ import type {
 import { normalizeSpreadsheetFormula } from "./spreadsheetml-formulas";
 import { parseSpreadsheetMlConditionalFormats } from "./spreadsheetml-conditional-formats";
 import { parseSpreadsheetMlDataValidations } from "./spreadsheetml-data-validations";
+import { parseSpreadsheetMlHyperlinks } from "./spreadsheetml-hyperlinks";
 import {
   parseSpreadsheetMlDifferentialStyles,
   parseSpreadsheetMlStyles,
@@ -716,9 +717,7 @@ function addWorksheetFeatureWarning(
   warnings: WarningBag,
   sheetName: string,
 ): void {
-  if (localName === "hyperlinks") {
-    warnings.add("hyperlinks", "Hyperlinks are imported as plain cell values in the first-party core codec.", sheetName);
-  } else if (localName === "drawing" || localName === "picture") {
+  if (localName === "drawing" || localName === "picture") {
     warnings.add("sheet-objects", "Drawings are not imported by the first-party core codec yet.", sheetName);
   } else if (
     localName === "printOptions"
@@ -1326,8 +1325,6 @@ function addWorksheetRelationshipWarnings(
     const kind = relationshipKind(type);
     if (kind === "comments" || kind === "threadedComment" || kind === "legacyDrawing") {
       warnings.add("notes", "Cell notes and comments are not imported by the first-party core codec yet.", sheetName);
-    } else if (kind === "hyperlink") {
-      warnings.add("hyperlinks", "Hyperlinks are imported as plain cell values in the first-party core codec.", sheetName);
     } else if (kind === "drawing" || kind === "image") {
       warnings.add("sheet-objects", "Drawings are not imported by the first-party core codec yet.", sheetName);
     } else if (kind === "printerSettings") {
@@ -1486,6 +1483,13 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       warnings,
       descriptor.name,
     );
+    const hyperlinks = parseSpreadsheetMlHyperlinks(
+      bytes,
+      worksheetRelationships,
+      target,
+      warnings,
+      descriptor.name,
+    );
     const tables = parsedWorksheet.tableRelationshipIds.map((relationshipId) => {
       const tableRelationship = worksheetRelationships.find((candidate) => candidate.id === relationshipId);
       if (
@@ -1524,6 +1528,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       ...(tables.length > 0 ? { tables } : {}),
       ...(conditionalFormats.length > 0 ? { conditionalFormats } : {}),
       ...(dataValidations.length > 0 ? { dataValidations } : {}),
+      ...(hyperlinks.length > 0 ? { hyperlinks } : {}),
     });
   }
 

@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { parseNativeWorkbook, serializeNativeWorkbook, SpreadsheetEngine } from "../index";
+
+describe("durable cell hyperlinks", () => {
+  it("round-trips target and display metadata through the native format", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "Cell text");
+    const state = engine.createPersistedState();
+    state.sheets[sheetId]!.cells["0,0"]!.hyperlink = {
+      kind: "external",
+      target: "https://example.com/path",
+      location: "section-2",
+      tooltip: "Open example",
+      display: "Separate display metadata",
+    };
+
+    const parsed = parseNativeWorkbook(serializeNativeWorkbook(state));
+
+    expect(parsed.state.sheets[sheetId]!.cells["0,0"]).toMatchObject({
+      input: "Cell text",
+      hyperlink: {
+        kind: "external",
+        target: "https://example.com/path",
+        location: "section-2",
+        tooltip: "Open example",
+        display: "Separate display metadata",
+      },
+    });
+  });
+
+  it("updates range and named-range hyperlink targets through structural edits", () => {
+    const source = new SpreadsheetEngine({ persistence: null });
+    const linksSheetId = source.getState().sheetOrder[0]!;
+    const targetSheetId = source.addSheet();
+    source.setCellInput(linksSheetId, 0, 0, "Range target");
+    source.setCellInput(linksSheetId, 1, 0, "Named target");
+    expect(source.defineNamedRange("Destination", {
+      sheetId: targetSheetId,
+      start: { row: 2, col: 1 },
+      end: { row: 3, col: 1 },
+    })).toBe(true);
+    const state = source.createPersistedState();
+    state.sheets[linksSheetId]!.cells["0,0"]!.hyperlink = {
+      kind: "range",
+      sheetId: targetSheetId,
+      range: { start: { row: 2, col: 1 }, end: { row: 3, col: 1 } },
+    };
+    state.sheets[linksSheetId]!.cells["1,0"]!.hyperlink = {
+      kind: "namedRange",
+      name: "Destination",
+    };
+    const engine = new SpreadsheetEngine({
+      persistence: { load: () => state, save: () => {} },
+    });
+
+    expect(engine.insertRows(targetSheetId, 0, 1)).toBe(true);
+    expect(engine.getCellData(linksSheetId, 0, 0)?.hyperlink).toEqual({
+      kind: "range",
+      sheetId: targetSheetId,
+      range: { start: { row: 3, col: 1 }, end: { row: 4, col: 1 } },
+    });
+    expect(engine.renameNamedRange("Destination", "RenamedDestination")).toBe(true);
+    expect(engine.getCellData(linksSheetId, 1, 0)?.hyperlink).toEqual({
+      kind: "namedRange",
+      name: "RenamedDestination",
+    });
+    expect(engine.deleteRows(targetSheetId, 3, 2)).toBe(true);
+    expect(engine.getCellData(linksSheetId, 0, 0)?.hyperlink).toBeUndefined();
+  });
+});

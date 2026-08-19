@@ -233,6 +233,16 @@ export interface XlsxCoreDataValidationRecord {
   readonly error?: string;
 }
 
+export interface XlsxCoreHyperlinkRecord {
+  readonly range: XlsxCoreMergeRecord;
+  /** External relationship target. Omitted for links within this workbook. */
+  readonly externalTarget?: string;
+  /** Location in this workbook or within an external target. */
+  readonly location?: string;
+  readonly tooltip?: string;
+  readonly display?: string;
+}
+
 export interface XlsxCoreColumnDimensionRecord {
   readonly min: number;
   readonly max: number;
@@ -300,6 +310,7 @@ export interface XlsxCoreWorksheetRecord {
   readonly tables?: readonly XlsxCoreTableRecord[];
   readonly conditionalFormats?: readonly XlsxCoreConditionalFormatRuleRecord[];
   readonly dataValidations?: readonly XlsxCoreDataValidationRecord[];
+  readonly hyperlinks?: readonly XlsxCoreHyperlinkRecord[];
 }
 
 /** A workbook-defined name expression, stored without the leading `=` used by msheet formulas. */

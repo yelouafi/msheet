@@ -32,6 +32,7 @@ import { serializeSpreadsheetFormula } from "./spreadsheetml-formulas";
 import { writeSpreadsheetMlStyles } from "./spreadsheetml-styles";
 import { writeSpreadsheetMlConditionalFormats } from "./spreadsheetml-conditional-formats";
 import { writeSpreadsheetMlDataValidations } from "./spreadsheetml-data-validations";
+import { writeSpreadsheetMlHyperlinks } from "./spreadsheetml-hyperlinks";
 import { writeDynamicArrayMetadata } from "./spreadsheetml-metadata";
 import { XlsxWorkbookFormatError } from "./xlsx-workbook";
 
@@ -46,6 +47,7 @@ const SHARED_STRINGS_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/sharedS
 const STYLES_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/styles`;
 const SHEET_METADATA_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/sheetMetadata`;
 const TABLE_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/table`;
+const HYPERLINK_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/hyperlink`;
 const WORKBOOK_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
 const WORKSHEET_CONTENT_TYPE =
@@ -75,6 +77,12 @@ interface TablePartAssignment {
   readonly table: XlsxCoreTableRecord;
   readonly partName: string;
   readonly relationshipId: string;
+}
+
+interface HyperlinkRelationshipAssignment {
+  readonly recordIndex: number;
+  readonly relationshipId: string;
+  readonly target: string;
 }
 
 function invalidFile(message: string): never {
@@ -556,6 +564,7 @@ function writeWorksheet(
   styleCount: number,
   differentialStyleCount: number,
   tableAssignments: readonly TablePartAssignment[],
+  hyperlinkAssignments: readonly HyperlinkRelationshipAssignment[],
 ): Uint8Array {
   validateFormulaFamilies(sheet);
   const seenCells = new Set<string>();
@@ -602,6 +611,12 @@ function writeWorksheet(
     differentialStyleCount,
   );
   const dataValidations = writeSpreadsheetMlDataValidations(sheet.dataValidations ?? []);
+  const hyperlinks = writeSpreadsheetMlHyperlinks(
+    sheet.hyperlinks ?? [],
+    new Map(hyperlinkAssignments.map((assignment) => (
+      [assignment.recordIndex, assignment.relationshipId] as const
+    ))),
+  );
   const columns = writeColumns(sheet);
   return writeXml(element("worksheet", [], [
     element("dimension", [plainAttribute("ref", worksheetDimension(sheet))]),
@@ -616,6 +631,7 @@ function writeWorksheet(
       : []),
     ...conditionalFormatNodes,
     ...(dataValidations.standard ? [dataValidations.standard] : []),
+    ...(hyperlinks ? [hyperlinks] : []),
     ...(tableAssignments.length > 0
       ? [element("tableParts", [plainAttribute("count", String(tableAssignments.length))],
           tableAssignments.map((assignment) => element("tablePart", [
@@ -762,6 +778,18 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
     }));
   });
   const tableAssignments = tableAssignmentsBySheet.flat();
+  const hyperlinkAssignmentsBySheet = workbook.sheets.map((sheet, sheetIndex) => {
+    let relationshipIndex = tableAssignmentsBySheet[sheetIndex]?.length ?? 0;
+    return (sheet.hyperlinks ?? []).flatMap((record, recordIndex) => {
+      if (!record.externalTarget) return [];
+      relationshipIndex += 1;
+      return [{
+        recordIndex,
+        relationshipId: `rId${relationshipIndex}`,
+        target: record.externalTarget,
+      } satisfies HyperlinkRelationshipAssignment];
+    });
+  });
 
   const sharedStrings = collectSharedStrings(workbook);
   const hasSharedStrings = sharedStrings.entries.length > 0;
@@ -835,19 +863,29 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
           workbook.styles.length,
           workbook.differentialStyles?.length ?? 0,
           tableAssignmentsBySheet[index] ?? [],
+          hyperlinkAssignmentsBySheet[index] ?? [],
         ),
       ] as const
     )),
     ...tableAssignmentsBySheet.flatMap((assignments, sheetIndex) => {
-      if (assignments.length === 0) return [];
+      const hyperlinkAssignments = hyperlinkAssignmentsBySheet[sheetIndex] ?? [];
+      if (assignments.length === 0 && hyperlinkAssignments.length === 0) return [];
       const sourcePartName = `xl/worksheets/sheet${sheetIndex + 1}.xml`;
       const relationshipSet = createRelationshipSet(
         sourcePartName,
-        assignments.map((assignment) => ({
-          id: assignment.relationshipId,
-          type: TABLE_RELATIONSHIP,
-          target: `../tables/${assignment.partName.slice(assignment.partName.lastIndexOf("/") + 1)}`,
-        })),
+        [
+          ...assignments.map((assignment) => ({
+            id: assignment.relationshipId,
+            type: TABLE_RELATIONSHIP,
+            target: `../tables/${assignment.partName.slice(assignment.partName.lastIndexOf("/") + 1)}`,
+          })),
+          ...hyperlinkAssignments.map((assignment) => ({
+            id: assignment.relationshipId,
+            type: HYPERLINK_RELATIONSHIP,
+            target: assignment.target,
+            targetMode: "external" as const,
+          })),
+        ],
       );
       return [[
         relationshipPartNameForSource(sourcePartName),

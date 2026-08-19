@@ -140,6 +140,10 @@ describe("first-party XLSX core codec", () => {
             bandedColumns: false,
           },
         }],
+        hyperlinks: [{
+          range: { start: { row: 0, col: 4 }, end: { row: 0, col: 4 } },
+          externalTarget: "https://example.com/table-help",
+        }],
       }],
     };
 
@@ -150,12 +154,152 @@ describe("first-party XLSX core codec", () => {
     expect(pkg.parts.has("xl/tables/table1.xml")).toBe(true);
     expect(pkg.parts.has("xl/worksheets/_rels/sheet1.xml.rels")).toBe(true);
     expect(graph.relationshipsBySource.get("xl/worksheets/sheet1.xml")?.relationships)
-      .toEqual([expect.objectContaining({
-        id: "rId1",
-        type: expect.stringMatching(/\/table$/),
-      })]);
+      .toEqual([
+        expect.objectContaining({
+          id: "rId1",
+          type: expect.stringMatching(/\/table$/),
+        }),
+        expect.objectContaining({
+          id: "rId2",
+          type: expect.stringMatching(/\/hyperlink$/),
+          targetMode: "external",
+        }),
+      ]);
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
+  });
+
+  it("round-trips external, range, and named-range hyperlink records", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      definedNames: [{ name: "NamedTarget", expression: "'Other Sheet'!$A$1" }],
+      sheets: [{
+        name: "Links",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [
+          { row: 0, col: 0, value: { kind: "string", value: "Open docs" } },
+          { row: 1, col: 1, value: { kind: "string", value: "Jump to range" } },
+        ],
+        merges: [],
+        hyperlinks: [{
+          range: { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
+          externalTarget: "https://example.com/docs?from=msheet",
+          location: "overview",
+          tooltip: "Documentation",
+          display: "Docs metadata",
+        }, {
+          range: { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } },
+          location: "'Other Sheet'!$C$3:$D$4",
+        }, {
+          range: { start: { row: 2, col: 2 }, end: { row: 2, col: 2 } },
+          location: "NamedTarget",
+          tooltip: "Named destination",
+        }],
+      }, {
+        name: "Other Sheet",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+      }],
+    };
+
+    const pkg = encodeXlsxCoreWorkbook(source);
+    const graph = readOoxmlPackageGraph(pkg);
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+    const sheetXml = new TextDecoder().decode(pkg.parts.get("xl/worksheets/sheet1.xml"));
+
+    expect(graph.relationshipsBySource.get("xl/worksheets/sheet1.xml")?.relationships)
+      .toEqual([expect.objectContaining({
+        id: "rId1",
+        type: expect.stringMatching(/\/hyperlink$/),
+        target: "https://example.com/docs?from=msheet",
+        targetMode: "external",
+      })]);
+    expect(sheetXml).toMatch(/<hyperlink\b[^>]*\bdisplay="Docs metadata"[^>]*\blocation="overview"[^>]*\bref="A1"[^>]*\btooltip="Documentation"[^>]*\br:id="rId1"\/>/);
+    expect(decoded.workbook).toEqual(source);
+    expect(decoded.warnings).toEqual([]);
+  });
+
+  it("rejects malformed or ambiguous worksheet hyperlinks", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Links",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        hyperlinks: [{
+          range: { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
+          externalTarget: "https://example.com",
+        }],
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(source);
+    const replaceWorksheet = (mutate: (xml: string) => string) => {
+      const partName = "xl/worksheets/sheet1.xml";
+      const original = new TextDecoder().decode(base.parts.get(partName));
+      const changed = mutate(original);
+      expect(changed).not.toBe(original);
+      return createOoxmlPackage([
+        ...[...base.parts].filter(([name]) => name !== partName),
+        [partName, new TextEncoder().encode(changed)],
+      ]);
+    };
+    const relationshipPartName = "xl/worksheets/_rels/sheet1.xml.rels";
+    const relationshipXml = new TextDecoder().decode(base.parts.get(relationshipPartName));
+    const internalRelationshipXml = relationshipXml
+      .replace('Target="https://example.com"', 'Target="#A2"')
+      .replace(' TargetMode="External"', "");
+    expect(internalRelationshipXml).not.toBe(relationshipXml);
+    const internalRelationship = decodeXlsxCoreWorkbook(createOoxmlPackage([
+      ...[...base.parts].filter(([name]) => name !== relationshipPartName),
+      [relationshipPartName, new TextEncoder().encode(internalRelationshipXml)],
+    ]));
+    expect(internalRelationship.workbook.sheets[0]!.hyperlinks).toEqual([{
+      range: { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
+      location: "A2",
+    }]);
+
+    expect(() => decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace(/(<hyperlink\b[^>]*\bref=")A1("[^>]*>)/, "$1A0$2"),
+    ))).toThrowError(/hyperlink range is invalid/i);
+    expect(() => decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace('r:id="rId1"', 'r:id="rId404"'),
+    ))).toThrowError(/invalid relationship id/i);
+    expect(() => encodeXlsxCoreWorkbook({
+      ...source,
+      sheets: [{
+        ...source.sheets[0]!,
+        hyperlinks: [
+          source.sheets[0]!.hyperlinks![0]!,
+          {
+            range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+            location: "A2",
+          },
+        ],
+      }],
+    })).toThrowError(/overlapping hyperlink ranges/i);
   });
 
   it("round-trips conditional-format rules and differential styles", () => {
@@ -933,6 +1077,65 @@ describe("first-party XLSX core codec", () => {
     expect(restoredRules).toHaveLength(sourceRules.length);
     expect(projectRules(restoredRules, parsed.state.sheets))
       .toEqual(projectRules(sourceRules, engine.createPersistedState().sheets));
+  });
+
+  it("round-trips durable hyperlink targets without conflating display metadata and cell text", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const linksSheetId = engine.getState().sheetOrder[0]!;
+    engine.renameSheet(linksSheetId, "Links");
+    const targetSheetId = engine.addSheet();
+    engine.renameSheet(targetSheetId, "Target Sheet");
+    engine.setCellInput(linksSheetId, 0, 0, "Visible cell text");
+    engine.setCellInput(linksSheetId, 1, 0, "Range link");
+    engine.setCellInput(linksSheetId, 2, 0, "Named link");
+    expect(engine.defineNamedRange("NamedTarget", {
+      sheetId: targetSheetId,
+      start: { row: 4, col: 1 },
+      end: { row: 4, col: 1 },
+    })).toBe(true);
+    const source = engine.createPersistedState();
+    source.sheets[linksSheetId]!.cells["0,0"]!.hyperlink = {
+      kind: "external",
+      target: "mailto:hello@example.com",
+      tooltip: "Send mail",
+      display: "Metadata display",
+    };
+    source.sheets[linksSheetId]!.cells["1,0"]!.hyperlink = {
+      kind: "range",
+      sheetId: targetSheetId,
+      range: { start: { row: 2, col: 2 }, end: { row: 3, col: 3 } },
+      tooltip: "Jump",
+    };
+    source.sheets[linksSheetId]!.cells["2,0"]!.hyperlink = {
+      kind: "namedRange",
+      name: "NamedTarget",
+    };
+
+    const serialized = await serializeXlsxWorkbookFirstParty(source);
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(restored.cells["0,0"]).toMatchObject({
+      input: "Visible cell text",
+      hyperlink: {
+        kind: "external",
+        target: "mailto:hello@example.com",
+        tooltip: "Send mail",
+        display: "Metadata display",
+      },
+    });
+    expect(restored.cells["1,0"]?.hyperlink).toEqual({
+      kind: "range",
+      sheetId: "sheet-2",
+      range: { start: { row: 2, col: 2 }, end: { row: 3, col: 3 } },
+      tooltip: "Jump",
+    });
+    expect(restored.cells["2,0"]?.hyperlink).toEqual({
+      kind: "namedRange",
+      name: "NamedTarget",
+    });
   });
 
   it("round-trips checkbox validation through its explicit XLSX approximation", async () => {

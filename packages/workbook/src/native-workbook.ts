@@ -1,6 +1,7 @@
 import type { PersistedState } from "./SpreadsheetEngine";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
+import { isValidNamedRangeName } from "@msheet/core/named-ranges";
 import { areWorksheetOutlineGroupsValid } from "@msheet/core/worksheet-outline";
 
 export const NATIVE_WORKBOOK_FORMAT = "msheet";
@@ -53,6 +54,72 @@ function assertRecord(value: unknown, label: string): asserts value is Record<st
       `${label} must be an object.`,
     );
   }
+}
+
+function isValidCellCoord(value: unknown): boolean {
+  return isRecord(value)
+    && Number.isInteger(value.row)
+    && Number.isInteger(value.col)
+    && (value.row as number) >= 0
+    && (value.col as number) >= 0;
+}
+
+function validateCellHyperlink(value: unknown, label: string): void {
+  assertRecord(value, label);
+  if (
+    (value.tooltip !== undefined && typeof value.tooltip !== "string")
+    || (value.display !== undefined && typeof value.display !== "string")
+  ) {
+    throw new NativeWorkbookFormatError(
+      "invalid-document",
+      `${label} has invalid display metadata.`,
+    );
+  }
+  if (value.kind === "external") {
+    if (
+      typeof value.target !== "string"
+      || value.target.length === 0
+      || /[\u0000-\u001f\u007f]/.test(value.target)
+      || (value.location !== undefined && typeof value.location !== "string")
+    ) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `${label} has an invalid external target.`,
+      );
+    }
+    return;
+  }
+  if (value.kind === "namedRange") {
+    if (typeof value.name !== "string" || !isValidNamedRangeName(value.name)) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `${label} has an invalid named-range target.`,
+      );
+    }
+    return;
+  }
+  if (value.kind === "range") {
+    const range = value.range;
+    if (
+      typeof value.sheetId !== "string"
+      || value.sheetId.length === 0
+      || !isRecord(range)
+      || !isValidCellCoord(range.start)
+      || !isValidCellCoord(range.end)
+      || (range.start as { row: number }).row > (range.end as { row: number }).row
+      || (range.start as { col: number }).col > (range.end as { col: number }).col
+    ) {
+      throw new NativeWorkbookFormatError(
+        "invalid-document",
+        `${label} has an invalid worksheet-range target.`,
+      );
+    }
+    return;
+  }
+  throw new NativeWorkbookFormatError(
+    "invalid-document",
+    `${label} has an unsupported target kind.`,
+  );
 }
 
 function validatePersistedState(value: unknown): asserts value is PersistedState {
@@ -140,6 +207,25 @@ function validatePersistedState(value: unknown): asserts value is PersistedState
       );
     }
     assertRecord(sheetValue.cells, `Worksheet ${sheetId} cells`);
+    for (const [cellKey, cellValue] of Object.entries(sheetValue.cells)) {
+      assertRecord(cellValue, `Worksheet ${sheetId} cell ${cellKey}`);
+      if (cellValue.hyperlink !== undefined) {
+        validateCellHyperlink(
+          cellValue.hyperlink,
+          `Worksheet ${sheetId} cell ${cellKey} hyperlink`,
+        );
+        if (
+          isRecord(cellValue.hyperlink)
+          && cellValue.hyperlink.kind === "range"
+          && !orderedIds.has(cellValue.hyperlink.sheetId as string)
+        ) {
+          throw new NativeWorkbookFormatError(
+            "invalid-document",
+            `Worksheet ${sheetId} cell ${cellKey} hyperlink targets a missing worksheet.`,
+          );
+        }
+      }
+    }
     assertRecord(sheetValue.columnWidths, `Worksheet ${sheetId} columnWidths`);
     assertRecord(sheetValue.rowHeights, `Worksheet ${sheetId} rowHeights`);
     for (const key of ["gridRows", "gridCols"] as const) {

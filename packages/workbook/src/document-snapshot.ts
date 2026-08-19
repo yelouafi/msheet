@@ -94,6 +94,15 @@ export function cloneDocumentCell(cell: CellData): CellData {
     ...cell,
     format: cloneCellFormat(cell.format),
     source: cell.source ? { ...cell.source } : undefined,
+    hyperlink: cell.hyperlink?.kind === "range"
+      ? {
+          ...cell.hyperlink,
+          range: {
+            start: { ...cell.hyperlink.range.start },
+            end: { ...cell.hyperlink.range.end },
+          },
+        }
+      : cell.hyperlink ? { ...cell.hyperlink } : undefined,
     spill: cell.spill?.kind === "child"
       ? {
           kind: "child",

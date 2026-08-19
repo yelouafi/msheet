@@ -173,6 +173,15 @@ function cloneCell(cell: CellData): CellData {
     ...cell,
     format: cloneCellFormat(cell.format),
     spill: cloneSpill(cell.spill),
+    hyperlink: cell.hyperlink?.kind === "range"
+      ? {
+          ...cell.hyperlink,
+          range: {
+            start: { ...cell.hyperlink.range.start },
+            end: { ...cell.hyperlink.range.end },
+          },
+        }
+      : cell.hyperlink ? { ...cell.hyperlink } : undefined,
   };
 }
 
@@ -1433,6 +1442,24 @@ export function applyStructuralEditToWorkbook(
         ? transformBounds(normalizeBounds(source.range), edit)
         : normalizeBounds(source.range),
     );
+    for (const cell of Object.values(sheet.cells)) {
+      const hyperlink = cell.hyperlink;
+      if (hyperlink?.kind !== "range" || hyperlink.sheetId !== edit.targetSheetId) {
+        continue;
+      }
+      const transformed = transformBounds(normalizeBounds(hyperlink.range), edit);
+      if (!transformed) {
+        delete cell.hyperlink;
+        continue;
+      }
+      cell.hyperlink = {
+        ...hyperlink,
+        range: {
+          start: { ...transformed.topLeft },
+          end: { ...transformed.bottomRight },
+        },
+      };
+    }
   }
 
   const nextNamedRanges: Record<string, NamedRange> = {};

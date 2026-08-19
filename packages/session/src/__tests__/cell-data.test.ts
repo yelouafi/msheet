@@ -25,6 +25,11 @@ describe("cell data stability helpers", () => {
         },
       },
       spill: { kind: "child", anchor: { row: 1, col: 2 } },
+      hyperlink: {
+        kind: "range",
+        sheetId: "sheet-2",
+        range: { start: { row: 3, col: 4 }, end: { row: 5, col: 6 } },
+      },
     };
 
     const clone = cloneCellData(cell);
@@ -35,6 +40,11 @@ describe("cell data stability helpers", () => {
     expect(clone?.format).not.toBe(cell.format);
     expect(clone?.format?.dataBar).not.toBe(cell.format?.dataBar);
     expect(clone?.spill).not.toBe(cell.spill);
+    expect(clone?.hyperlink).not.toBe(cell.hyperlink);
+    if (clone?.hyperlink?.kind === "range" && cell.hyperlink?.kind === "range") {
+      expect(clone.hyperlink.range).not.toBe(cell.hyperlink.range);
+      expect(clone.hyperlink.range.start).not.toBe(cell.hyperlink.range.start);
+    }
     expect(clone?.spill?.kind).toBe("child");
     expect(cell.spill?.kind).toBe("child");
     if (clone?.spill?.kind === "child" && cell.spill?.kind === "child") {
@@ -82,6 +92,11 @@ describe("cell data stability helpers", () => {
       value: numberBackend.fromNumber(12),
       format: { fontSize: 13 },
       spill: { kind: "anchor", width: 2, height: 1 },
+    })).not.toBe(previous);
+
+    expect(getStableCellData(previous, {
+      ...previous,
+      hyperlink: { kind: "external", target: "https://example.com" },
     })).not.toBe(previous);
   });
 });
