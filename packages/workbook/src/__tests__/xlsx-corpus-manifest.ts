@@ -52,6 +52,7 @@ export interface XlsxCorpusAxisSizeExpectation {
 export interface XlsxCorpusTableColumnExpectation {
   name: string;
   totalFunction?: string;
+  customFormula?: string;
 }
 
 export interface XlsxCorpusTableExpectation {
@@ -313,7 +314,11 @@ export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
         showTotals: true,
         columns: [
           { name: "A" },
-          { name: "B" },
+          {
+            name: "B",
+            totalFunction: "none",
+            customFormula: "=COUNTIF(Table2[B],\">5\")",
+          },
           { name: "C", totalFunction: "average" },
         ],
       }],

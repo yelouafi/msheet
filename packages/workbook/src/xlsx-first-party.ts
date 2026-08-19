@@ -21,6 +21,10 @@ import {
 } from "@msheet/core/named-ranges";
 import { numericToApproxNumber } from "@msheet/core/numeric";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
+import {
+  isValidSpreadsheetTableName,
+  normalizeSpreadsheetTableStyleOptions,
+} from "@msheet/core/tables";
 import type {
   BorderLineStyle,
   BorderStyle,
@@ -28,6 +32,8 @@ import type {
   CellFormat,
   CellValue,
   NamedRange,
+  SpreadsheetTable,
+  SpreadsheetTableColumn,
   Worksheet,
 } from "@msheet/core/types";
 import { inferTemporalInputKindFromDisplayFormat } from "@msheet/formula";
@@ -57,6 +63,7 @@ import type {
   XlsxCoreDateSystem,
   XlsxCoreDefinedNameRecord,
   XlsxCoreStyleRecord,
+  XlsxCoreTableRecord,
   XlsxCoreWorkbookRecord,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
@@ -401,6 +408,14 @@ function coreWorksheetToWorksheet(
     maxCol = Math.max(maxCol, merge.end.col + 1);
     return [cellKey(merge.start.row, merge.start.col), merge];
   }));
+  if (source.autoFilter) {
+    maxRow = Math.max(maxRow, source.autoFilter.end.row + 1);
+    maxCol = Math.max(maxCol, source.autoFilter.end.col + 1);
+  }
+  for (const table of source.tables ?? []) {
+    maxRow = Math.max(maxRow, table.range.end.row + 1);
+    maxCol = Math.max(maxCol, table.range.end.col + 1);
+  }
   if (source.visibility === "very-hidden") {
     warnings.add(
       "sheet-visibility",
@@ -425,6 +440,9 @@ function coreWorksheetToWorksheet(
     filteredRows: {},
     frozenRows: source.frozenRows,
     frozenColumns: source.frozenColumns,
+    ...(source.autoFilter
+      ? { filters: { range: source.autoFilter, criteria: {} } }
+      : {}),
   };
   for (const cell of source.cells) {
     const formula = cell.formula;
@@ -660,6 +678,87 @@ function coreDefinedNamesToState(
   return namedRanges;
 }
 
+const SUBTOTAL_FUNCTIONS = new Map<number, NonNullable<SpreadsheetTableColumn["total"]>["function"]>([
+  [101, "average"],
+  [102, "countNums"],
+  [103, "count"],
+  [104, "max"],
+  [105, "min"],
+  [107, "stdDev"],
+  [109, "sum"],
+  [110, "var"],
+]);
+
+function inferStandardTableTotalFormula(
+  formula: string | undefined,
+): NonNullable<SpreadsheetTableColumn["total"]>["function"] | undefined {
+  if (!formula) return undefined;
+  const match = formula.match(
+    /^SUBTOTAL\(\s*(10[1-9]|110)\s*,\s*(?:[\p{L}_\\][\p{L}\p{N}_.]*\s*)?\[[^\]]+\]\s*\)$/iu,
+  );
+  return match?.[1] ? SUBTOTAL_FUNCTIONS.get(Number(match[1])) : undefined;
+}
+
+function coreTableColumnToState(
+  source: XlsxCoreTableRecord["columns"][number],
+  index: number,
+): SpreadsheetTableColumn {
+  const inferredTotalFunction = source.totalFunction === "custom"
+    ? inferStandardTableTotalFormula(source.totalFormula)
+    : undefined;
+  const customFormula = source.totalFormula
+    ? `=${source.totalFormula}`
+    : undefined;
+  const total = inferredTotalFunction
+    ? { function: inferredTotalFunction }
+    : customFormula
+    ? { function: "none" as const, customFormula }
+    : source.totalFunction && source.totalFunction !== "none" && source.totalFunction !== "custom"
+      ? { function: source.totalFunction }
+      : undefined;
+  return {
+    id: `column_${index + 1}`,
+    name: source.name,
+    index,
+    ...(source.calculatedFormula
+      ? { calculatedFormula: `=${source.calculatedFormula}` }
+      : {}),
+    ...(total ? { total } : {}),
+  };
+}
+
+function coreTablesToState(
+  source: XlsxCoreWorkbookRecord,
+  sheetOrder: readonly string[],
+): Record<string, SpreadsheetTable> {
+  const result: Record<string, SpreadsheetTable> = {};
+  source.sheets.forEach((sheet, sheetIndex) => {
+    const sheetId = sheetOrder[sheetIndex];
+    if (!sheetId) return;
+    (sheet.tables ?? []).forEach((table, tableIndex) => {
+      const id = `xlsx-table-${sheetIndex + 1}-${tableIndex + 1}`;
+      result[id] = {
+        id,
+        name: table.name,
+        sheetId,
+        range: table.range,
+        hasHeaders: table.hasHeaders,
+        ...(table.showTotals ? { showTotals: true } : {}),
+        style: {
+          showHeaderRow: table.hasHeaders,
+          showFilterButtons: table.showFilterButtons,
+          bandedRows: table.style.bandedRows,
+          bandedColumns: table.style.bandedColumns,
+          firstColumn: table.style.firstColumn,
+          lastColumn: table.style.lastColumn,
+        },
+        columns: table.columns.map(coreTableColumnToState),
+      };
+    });
+  });
+  return result;
+}
+
 function coreWorkbookToState(
   source: XlsxCoreWorkbookRecord,
   warnings: WarningBag,
@@ -688,12 +787,13 @@ function coreWorkbookToState(
     sheetOrder,
     warnings,
   );
+  const tables = coreTablesToState(source, sheetOrder);
   return {
     sheets,
     sheetOrder,
     config: { rows, cols },
     namedRanges,
-    tables: {},
+    tables,
     pivotSources: {},
     pivotTables: {},
     sheetObjects: {},
@@ -910,9 +1010,6 @@ function addUnsupportedExportWarnings(
   state: PersistedState,
   warnings: WarningBag,
 ): void {
-  if (Object.keys(state.tables ?? {}).length > 0) {
-    warnings.add("tables-and-filters", "Tables are not exported by the first-party core codec yet.");
-  }
   if (Object.keys(state.pivotSources ?? {}).length > 0 || Object.keys(state.pivotTables ?? {}).length > 0) {
     warnings.add("pivot-tables", "PivotTables are not exported by the first-party core codec yet.");
   }
@@ -922,6 +1019,83 @@ function addUnsupportedExportWarnings(
   if ((state.customColors?.length ?? 0) > 0) {
     warnings.add("custom-colors", "Custom colors are not exported by the first-party core codec yet.");
   }
+}
+
+function stateTableFormulaToCore(formula: string, tableName: string): string {
+  const trimmed = formula.trim();
+  const expression = trimmed.startsWith("=") ? trimmed.slice(1) : trimmed;
+  if (!expression) {
+    throw new XlsxWorkbookFormatError(
+      "invalid-file",
+      `Table ${JSON.stringify(tableName)} contains an empty formula.`,
+    );
+  }
+  return expression;
+}
+
+function stateTableToCore(
+  table: SpreadsheetTable,
+  tableId: number,
+  warnings: WarningBag,
+  sheetName: string,
+): XlsxCoreTableRecord {
+  if (!isValidSpreadsheetTableName(table.name) || table.name !== table.name.trim()) {
+    throw new XlsxWorkbookFormatError(
+      "invalid-file",
+      `Table ${JSON.stringify(table.name)} has an invalid SpreadsheetML name.`,
+    );
+  }
+  const style = normalizeSpreadsheetTableStyleOptions(undefined, table.style);
+  if (table.hasHeaders && !style.showHeaderRow) {
+    warnings.add(
+      "tables-and-filters",
+      "Hidden table header rows are exported as visible headers.",
+      sheetName,
+    );
+  }
+  if (table.filter && (
+    Object.keys(table.filter.criteria).length > 0
+    || table.filter.sort
+  )) {
+    warnings.add(
+      "tables-and-filters",
+      "Table filter criteria and sort state are exported as the current visible-row state.",
+      sheetName,
+    );
+  }
+  return {
+    id: tableId,
+    name: table.name,
+    range: table.range,
+    hasHeaders: table.hasHeaders,
+    showTotals: table.showTotals === true,
+    showFilterButtons: table.hasHeaders && style.showFilterButtons,
+    columns: table.columns.map((column, index) => {
+      const customFormula = column.total?.customFormula;
+      return {
+        id: index + 1,
+        name: column.name,
+        ...(column.calculatedFormula
+          ? { calculatedFormula: stateTableFormulaToCore(column.calculatedFormula, table.name) }
+          : {}),
+        ...(customFormula
+          ? {
+              totalFunction: "custom" as const,
+              totalFormula: stateTableFormulaToCore(customFormula, table.name),
+            }
+          : column.total
+            ? { totalFunction: column.total.function }
+            : {}),
+      };
+    }),
+    style: {
+      name: "TableStyleMedium2",
+      firstColumn: style.firstColumn,
+      lastColumn: style.lastColumn,
+      bandedRows: style.bandedRows,
+      bandedColumns: style.bandedColumns,
+    },
+  };
 }
 
 function quoteExcelSheetName(name: string): string {
@@ -1021,6 +1195,7 @@ function stateDefinedNamesToCore(
 
 function stateWorksheetToCore(
   sheet: Worksheet,
+  tables: readonly XlsxCoreTableRecord[],
   warnings: WarningBag,
   styleRegistry: CoreStyleRegistry,
 ): XlsxCoreWorksheetRecord {
@@ -1088,8 +1263,15 @@ function stateWorksheetToCore(
   if ((sheet.rowGroups?.length ?? 0) > 0 || (sheet.columnGroups?.length ?? 0) > 0) {
     warnings.add("dimensions-approximated", "Worksheet row and column groups are not exported yet.", sheet.name);
   }
-  if (sheet.filters) {
-    warnings.add("tables-and-filters", "Worksheet filters are not exported by the first-party core codec yet.", sheet.name);
+  if (sheet.filters && (
+    Object.keys(sheet.filters.criteria).length > 0
+    || sheet.filters.sort
+  )) {
+    warnings.add(
+      "tables-and-filters",
+      "Worksheet filter criteria and sort state are exported as the current visible-row state.",
+      sheet.name,
+    );
   }
   if ((sheet.conditionalFormats?.length ?? 0) > 0) {
     warnings.add("conditional-formats", "Conditional formats are not exported by the first-party core codec yet.", sheet.name);
@@ -1114,6 +1296,8 @@ function stateWorksheetToCore(
     rows,
     cells,
     merges: Object.values(sheet.merges),
+    ...(sheet.filters ? { autoFilter: sheet.filters.range } : {}),
+    ...(tables.length > 0 ? { tables } : {}),
   };
 }
 
@@ -1128,8 +1312,19 @@ function stateToCoreWorkbook(
     );
   }
   addUnsupportedExportWarnings(state, warnings);
+  const exportedSheetIds = new Set(state.sheetOrder);
+  const orphanedTable = Object.values(state.tables ?? {}).find((table) => (
+    !exportedSheetIds.has(table.sheetId)
+  ));
+  if (orphanedTable) {
+    throw new XlsxWorkbookFormatError(
+      "invalid-file",
+      `Table ${JSON.stringify(orphanedTable.name)} targets a missing worksheet.`,
+    );
+  }
   const styleRegistry = new CoreStyleRegistry();
   const definedNames = stateDefinedNamesToCore(state, warnings);
+  let nextTableId = 1;
   const sheets = state.sheetOrder.map((sheetId) => {
     const sheet = state.sheets[sheetId];
     if (!sheet) {
@@ -1138,7 +1333,20 @@ function stateToCoreWorkbook(
         `Workbook sheet ${JSON.stringify(sheetId)} is missing.`,
       );
     }
-    return stateWorksheetToCore(sheet, warnings, styleRegistry);
+    const tables = Object.entries(state.tables ?? {})
+      .filter(([, table]) => table.sheetId === sheetId)
+      .sort(([leftKey, left], [rightKey, right]) => (
+        left.range.start.row - right.range.start.row
+        || left.range.start.col - right.range.start.col
+        || leftKey.localeCompare(rightKey)
+      ))
+      .map(([, table]) => stateTableToCore(
+        table,
+        nextTableId++,
+        warnings,
+        sheet.name,
+      ));
+    return stateWorksheetToCore(sheet, tables, warnings, styleRegistry);
   });
   return {
     dateSystem: "1900",

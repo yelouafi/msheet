@@ -68,6 +68,26 @@ XML schema. The workbook adapter now repairs that narrowly bounded serializer
 defect at the export boundary, and a fast unit regression test protects the
 ordering even when the external tools are unavailable.
 
+### First-party codec lanes
+
+The normal workbook test command also runs a first-party corpus ratchet over
+the same pinned files. It independently checks the currently supported core
+and everyday slice, including workbook/local names, worksheet filter ranges,
+table relationships and bounds, standard totals, and custom total formulas.
+
+The generated first-party package has a separate local external gate:
+
+```sh
+npm --workspace @msheet/workbook run test:xlsx:first-party-external
+```
+
+Microsoft Open XML SDK validates the generated schema and relationship graph.
+LibreOffice then opens and resaves a workbook containing styles, formulas,
+dynamic arrays, defined names, a table with a totals row, and a standalone
+filter region; the first-party reader rechecks those normalized semantics.
+Active filter predicates and sort definitions are intentionally outside this
+slice and are covered by focused warning tests instead.
+
 ## Adding or promoting a fixture
 
 1. Choose a workbook with a real upstream assertion, not just an arbitrary

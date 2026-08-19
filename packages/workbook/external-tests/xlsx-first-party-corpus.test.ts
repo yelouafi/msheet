@@ -18,6 +18,8 @@ const CORE_CHECK_PREFIXES = [
   "hiddenRow:",
   "borderEdges:",
   "namedRange:",
+  "filter:",
+  "table:",
 ] as const;
 
 const EXPECTED_CORE_GAPS: Readonly<Record<string, readonly string[]>> = {};

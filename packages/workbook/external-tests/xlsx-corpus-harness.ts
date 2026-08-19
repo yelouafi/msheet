@@ -224,6 +224,9 @@ export function evaluateXlsxCorpusExpectation(
           columns: table.columns.map((column) => ({
             name: column.name,
             ...(column.total ? { totalFunction: column.total.function } : {}),
+            ...(column.total?.customFormula
+              ? { customFormula: column.total.customFormula }
+              : {}),
           })),
         }
       : undefined;

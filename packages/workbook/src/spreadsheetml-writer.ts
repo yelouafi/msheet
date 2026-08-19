@@ -1,5 +1,6 @@
 import { colToLetter, labelToCoord } from "@msheet/core/cell-address";
 import { isValidNamedRangeName } from "@msheet/core/named-ranges";
+import { isValidSpreadsheetTableName } from "@msheet/core/tables";
 import {
   CONTENT_TYPES_PART_NAME,
   RELATIONSHIPS_CONTENT_TYPE,
@@ -7,6 +8,7 @@ import {
   createOoxmlPackage,
   createRelationshipSet,
   readOoxmlPackageGraph,
+  relationshipPartNameForSource,
   writeContentTypes,
   writeRelationships,
   writeXml,
@@ -22,6 +24,7 @@ import type {
   XlsxCoreDefinedNameRecord,
   XlsxCoreMergeRecord,
   XlsxCoreRowDimensionRecord,
+  XlsxCoreTableRecord,
   XlsxCoreWorkbookRecord,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
@@ -40,6 +43,7 @@ const WORKSHEET_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/worksheet`;
 const SHARED_STRINGS_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/sharedStrings`;
 const STYLES_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/styles`;
 const SHEET_METADATA_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/sheetMetadata`;
+const TABLE_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/table`;
 const WORKBOOK_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
 const WORKSHEET_CONTENT_TYPE =
@@ -50,16 +54,25 @@ const STYLES_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml";
 const SHEET_METADATA_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml";
+const TABLE_CONTENT_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml";
 const MAX_XLSX_ROWS = 1_048_576;
 const MAX_XLSX_COLUMNS = 16_384;
 const MAX_XLSX_CELL_TEXT_LENGTH = 32_767;
 const MAX_XLSX_FORMULA_LENGTH = 8_192;
 const MAX_XLSX_DEFINED_NAME_COMMENT_LENGTH = 255;
+const MAX_UNSIGNED_INT = 4_294_967_295;
 
 interface SharedStringTable {
   count: number;
   entries: string[];
   indexByValue: ReadonlyMap<string, number>;
+}
+
+interface TablePartAssignment {
+  readonly table: XlsxCoreTableRecord;
+  readonly partName: string;
+  readonly relationshipId: string;
 }
 
 function invalidFile(message: string): never {
@@ -354,6 +367,14 @@ function worksheetDimension(sheet: XlsxCoreWorksheetRecord): string {
   }
   for (const column of sheet.columns) maxCol = Math.max(maxCol, column.max);
   for (const row of sheet.rows) maxRow = Math.max(maxRow, row.index);
+  if (sheet.autoFilter) {
+    maxRow = Math.max(maxRow, sheet.autoFilter.end.row);
+    maxCol = Math.max(maxCol, sheet.autoFilter.end.col);
+  }
+  for (const table of sheet.tables ?? []) {
+    maxRow = Math.max(maxRow, table.range.end.row);
+    maxCol = Math.max(maxCol, table.range.end.col);
+  }
   const end = cellReference(maxRow, maxCol);
   return end === "A1" ? "A1" : `A1:${end}`;
 }
@@ -426,10 +447,112 @@ function writeColumns(sheet: XlsxCoreWorksheetRecord): XmlElementNode | null {
   }));
 }
 
+function writeTableFormula(localName: string, formula: string): XmlElementNode {
+  if (!formula || formula.startsWith("=")) {
+    invalidFile("A core table formula must be stored without a leading equals sign.");
+  }
+  const serialized = serializeSpreadsheetFormula(formula);
+  if ([...serialized].length > MAX_XLSX_FORMULA_LENGTH) {
+    invalidFile("A table formula exceeds Excel's supported length.");
+  }
+  return textElement(localName, serialized);
+}
+
+function writeTable(table: XlsxCoreTableRecord): Uint8Array {
+  if (!Number.isInteger(table.id) || table.id < 1 || table.id > MAX_UNSIGNED_INT) {
+    invalidFile("A table id must be a positive unsigned integer.");
+  }
+  if (!isValidSpreadsheetTableName(table.name) || table.name !== table.name.trim()) {
+    invalidFile(`A table has an invalid name: ${JSON.stringify(table.name)}.`);
+  }
+  const rangeReference = mergeReference(table.range);
+  const width = table.range.end.col - table.range.start.col + 1;
+  if (table.columns.length !== width) {
+    invalidFile(`Table ${JSON.stringify(table.name)} column metadata does not match its range.`);
+  }
+  if (
+    table.range.end.row - table.range.start.row + 1
+    < Number(table.hasHeaders) + Number(table.showTotals)
+  ) invalidFile(`Table ${JSON.stringify(table.name)} does not contain its header and totals rows.`);
+  if (table.showFilterButtons && !table.hasHeaders) {
+    invalidFile(`Table ${JSON.stringify(table.name)} cannot show filters without a header row.`);
+  }
+  const seenColumnIds = new Set<number>();
+  const seenColumnNames = new Set<string>();
+  const columnNodes = table.columns.map((column, index) => {
+    if (
+      !Number.isInteger(column.id)
+      || column.id < 1
+      || column.id > MAX_UNSIGNED_INT
+      || seenColumnIds.has(column.id)
+    ) {
+      invalidFile(`Table ${JSON.stringify(table.name)} has an invalid or duplicate column id.`);
+    }
+    if (!column.name || column.name !== column.name.trim()) {
+      invalidFile(`Table ${JSON.stringify(table.name)} has an invalid column name.`);
+    }
+    const normalizedName = column.name.normalize("NFC").toLowerCase();
+    if (seenColumnNames.has(normalizedName)) {
+      invalidFile(`Table ${JSON.stringify(table.name)} has duplicate column names.`);
+    }
+    seenColumnIds.add(column.id);
+    seenColumnNames.add(normalizedName);
+    if (column.totalFunction === "custom" && !column.totalFormula) {
+      invalidFile(`Table ${JSON.stringify(table.name)} has a custom total without a formula.`);
+    }
+    if (column.totalFormula && column.totalFunction !== "custom") {
+      invalidFile(`Table ${JSON.stringify(table.name)} has a total formula without the custom total function.`);
+    }
+    return element("tableColumn", [
+      plainAttribute("id", String(column.id)),
+      plainAttribute("name", column.name),
+      ...(column.totalFunction
+        ? [plainAttribute("totalsRowFunction", column.totalFunction)]
+        : []),
+      ...(table.showTotals && index === 0 && !column.totalFunction && !column.totalFormula
+        ? [plainAttribute("totalsRowLabel", "Total")]
+        : []),
+    ], [
+      ...(column.calculatedFormula
+        ? [writeTableFormula("calculatedColumnFormula", column.calculatedFormula)]
+        : []),
+      ...(column.totalFormula
+        ? [writeTableFormula("totalsRowFormula", column.totalFormula)]
+        : []),
+    ]);
+  });
+  const filterEndRow = table.range.end.row - (table.showTotals ? 1 : 0);
+  const filterRange: XlsxCoreMergeRecord = {
+    start: table.range.start,
+    end: { row: filterEndRow, col: table.range.end.col },
+  };
+  return writeXml(element("table", [
+    plainAttribute("id", String(table.id)),
+    plainAttribute("name", table.name),
+    plainAttribute("displayName", table.name),
+    plainAttribute("ref", rangeReference),
+    plainAttribute("headerRowCount", table.hasHeaders ? "1" : "0"),
+    plainAttribute("totalsRowCount", table.showTotals ? "1" : "0"),
+  ], [
+    ...(table.showFilterButtons
+      ? [element("autoFilter", [plainAttribute("ref", mergeReference(filterRange))])]
+      : []),
+    element("tableColumns", [plainAttribute("count", String(columnNodes.length))], columnNodes),
+    element("tableStyleInfo", [
+      plainAttribute("name", "TableStyleMedium2"),
+      plainAttribute("showFirstColumn", table.style.firstColumn ? "1" : "0"),
+      plainAttribute("showLastColumn", table.style.lastColumn ? "1" : "0"),
+      plainAttribute("showRowStripes", table.style.bandedRows ? "1" : "0"),
+      plainAttribute("showColumnStripes", table.style.bandedColumns ? "1" : "0"),
+    ]),
+  ]));
+}
+
 function writeWorksheet(
   sheet: XlsxCoreWorksheetRecord,
   sharedStrings: SharedStringTable,
   styleCount: number,
+  tableAssignments: readonly TablePartAssignment[],
 ): Uint8Array {
   validateFormulaFamilies(sheet);
   const seenCells = new Set<string>();
@@ -477,8 +600,17 @@ function writeWorksheet(
     writeSheetViews(sheet),
     ...(columns ? [columns] : []),
     element("sheetData", [], rowNodes),
+    ...(sheet.autoFilter
+      ? [element("autoFilter", [plainAttribute("ref", mergeReference(sheet.autoFilter))])]
+      : []),
     ...(mergeNodes.length > 0
       ? [element("mergeCells", [plainAttribute("count", String(mergeNodes.length))], mergeNodes)]
+      : []),
+    ...(tableAssignments.length > 0
+      ? [element("tableParts", [plainAttribute("count", String(tableAssignments.length))],
+          tableAssignments.map((assignment) => element("tablePart", [
+            relationshipAttribute("id", assignment.relationshipId),
+          ])))]
       : []),
   ]));
 }
@@ -589,6 +721,37 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
     invalidFile("At least one worksheet must be visible.");
   }
 
+  let nextTablePart = 1;
+  const usedTableIds = new Set<number>();
+  const usedTableNames = new Set(
+    (workbook.definedNames ?? []).map((definedName) => (
+      definedName.name.normalize("NFC").toLowerCase()
+    )),
+  );
+  const tableAssignmentsBySheet = workbook.sheets.map((sheet) => {
+    const tables = sheet.tables ?? [];
+    for (let index = 0; index < tables.length; index += 1) {
+      const table = tables[index]!;
+      const normalizedName = table.name.normalize("NFC").toLowerCase();
+      if (usedTableIds.has(table.id) || usedTableNames.has(normalizedName)) {
+        invalidFile("Table ids and names must be unique across the workbook and defined names.");
+      }
+      usedTableIds.add(table.id);
+      usedTableNames.add(normalizedName);
+      for (let previous = 0; previous < index; previous += 1) {
+        if (rangesOverlap(table.range, tables[previous]!.range)) {
+          invalidFile(`Worksheet ${JSON.stringify(sheet.name)} contains overlapping tables.`);
+        }
+      }
+    }
+    return tables.map((table, index): TablePartAssignment => ({
+      table,
+      partName: `xl/tables/table${nextTablePart++}.xml`,
+      relationshipId: `rId${index + 1}`,
+    }));
+  });
+  const tableAssignments = tableAssignmentsBySheet.flat();
+
   const sharedStrings = collectSharedStrings(workbook);
   const hasSharedStrings = sharedStrings.entries.length > 0;
   const hasDynamicArrays = workbook.sheets.some((sheet) => (
@@ -611,6 +774,9 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       ...(hasDynamicArrays
         ? [["xl/metadata.xml", SHEET_METADATA_CONTENT_TYPE] as const]
         : []),
+      ...tableAssignments.map((assignment) => (
+        [assignment.partName, TABLE_CONTENT_TYPE] as const
+      )),
     ],
   });
   const rootRelationships = createRelationshipSet(null, [{
@@ -650,7 +816,34 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
     ["xl/workbook.xml", writeWorkbook(workbook)],
     ["xl/_rels/workbook.xml.rels", writeRelationships(workbookRelationships)],
     ...workbook.sheets.map((sheet, index) => (
-      [`xl/worksheets/sheet${index + 1}.xml`, writeWorksheet(sheet, sharedStrings, workbook.styles.length)] as const
+      [
+        `xl/worksheets/sheet${index + 1}.xml`,
+        writeWorksheet(
+          sheet,
+          sharedStrings,
+          workbook.styles.length,
+          tableAssignmentsBySheet[index] ?? [],
+        ),
+      ] as const
+    )),
+    ...tableAssignmentsBySheet.flatMap((assignments, sheetIndex) => {
+      if (assignments.length === 0) return [];
+      const sourcePartName = `xl/worksheets/sheet${sheetIndex + 1}.xml`;
+      const relationshipSet = createRelationshipSet(
+        sourcePartName,
+        assignments.map((assignment) => ({
+          id: assignment.relationshipId,
+          type: TABLE_RELATIONSHIP,
+          target: `../tables/${assignment.partName.slice(assignment.partName.lastIndexOf("/") + 1)}`,
+        })),
+      );
+      return [[
+        relationshipPartNameForSource(sourcePartName),
+        writeRelationships(relationshipSet),
+      ] as const];
+    }),
+    ...tableAssignments.map((assignment) => (
+      [assignment.partName, writeTable(assignment.table)] as const
     )),
     ...(hasSharedStrings
       ? [["xl/sharedStrings.xml", writeSharedStrings(sharedStrings)] as const]

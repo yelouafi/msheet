@@ -2,7 +2,7 @@
 
 Updated: 2026-08-19
 
-Status: Core XLSX milestone operational; opt-in first-party codec covers formulas, theme-aware styles, and dimensions
+Status: Core XLSX milestone operational; opt-in first-party codec covers defined names, tables, and filter regions
 
 ## North Star
 
@@ -333,8 +333,9 @@ First vertical-slice progress as of 2026-08-19:
   covers workbook/local and formula-defined names.
 - The external gate now exercises styles, dates, dimensions, hidden axes,
   borders, workbook/local and formula-defined names, and a dynamic `SEQUENCE`
-  spill while passing Microsoft Open XML SDK validation and a LibreOffice
-  open/resave semantic check. A themed Excel 2007 corpus workbook also survives
+  spill, worksheet filter, and table with a totals row while passing Microsoft
+  Open XML SDK validation and a LibreOffice open/resave semantic check. A
+  themed Excel 2007 corpus workbook also survives
   first-party import/export, SDK validation, and LibreOffice resave with its
   resolved hyperlink color and named ranges intact.
 - The core Milestone 3 formula, style, dimension, and date-system slices are
@@ -376,15 +377,29 @@ Progress as of 2026-08-19:
   non-A1 formula base contexts warn.
 - Microsoft Open XML SDK validation and LibreOffice open/resave now exercise
   workbook/local ranges and a formula-defined name in the external gate.
+- Added workbook-owned records for worksheet filter ranges and tables without
+  leaking SpreadsheetML relationship ids or part names into durable state.
+- The reader resolves worksheet `tablePart` relationships and imports table
+  ids/names, bounds, headers, totals, columns, calculated-column formulas,
+  standard/custom totals, filter affordances, and table style flags.
+- The writer emits deterministic table definition parts, worksheet relationship
+  parts, content-type overrides, `tableParts`, and worksheet `autoFilter`
+  elements. Active worksheet/table filter criteria and sort state deliberately
+  flatten to current row visibility with a structured warning.
+- LibreOffice table fixtures now ratchet standard and custom totals in the
+  first-party corpus lane. Focused malformed-part tests cover relationship ids,
+  child counts, column metadata, and active-predicate warnings.
+- Microsoft Open XML SDK validation and LibreOffice open/resave now also cover
+  a table totals row and standalone filter range in the external gate.
 
-Named ranges are complete for the documented first-party boundary. Tables and
-filter regions are the next Milestone 4 slice.
+Named ranges, tables, and filter regions are complete for the documented
+first-party boundary. Conditional formats are the next Milestone 4 slice.
 
 Add the features currently mapped by Slice 2B.2a:
 
 - [x] workbook and worksheet named ranges;
-- tables, table styles, totals, and filter regions;
-- worksheet/table filter criteria with explicit unsupported outcomes;
+- [x] tables, table styles, totals, and filter regions;
+- [x] worksheet/table filter criteria with explicit unsupported outcomes;
 - conditional formats, including supported relative-date rules;
 - data validation and hyperlinks;
 - practical print setup, print areas, titles, breaks, and headers/footers;

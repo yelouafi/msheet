@@ -35,6 +35,18 @@ beforeAll(async () => {
   engine.setCellInput(sheetId, 3, 0, "=SUM(A2:A3)");
   engine.setCellInput(sheetId, 4, 0, "2026-08-18");
   engine.setCellInput(sheetId, 8, 0, "=SEQUENCE(2,2,10,5)");
+  engine.setCellInput(sheetId, 0, 1, "Product");
+  engine.setCellInput(sheetId, 0, 2, "Amount");
+  engine.setCellInput(sheetId, 1, 1, "Tea");
+  engine.setCellInput(sheetId, 1, 2, "10");
+  engine.setCellInput(sheetId, 2, 1, "Coffee");
+  engine.setCellInput(sheetId, 2, 2, "20");
+  engine.setCellInput(sheetId, 0, 4, "Region");
+  engine.setCellInput(sheetId, 0, 5, "Owner");
+  engine.setCellInput(sheetId, 1, 4, "East");
+  engine.setCellInput(sheetId, 1, 5, "Ada");
+  engine.setCellInput(sheetId, 2, 4, "West");
+  engine.setCellInput(sheetId, 2, 5, "Lin");
   engine.formatCells(sheetId, [{ row: 0, col: 0 }], {
     bold: true,
     italic: true,
@@ -54,6 +66,17 @@ beforeAll(async () => {
     style: { color: "#ff0000", width: 3, lineStyle: "solid" },
   }]);
   engine.setFreezePanes(sheetId, 1, 1);
+  const table = engine.createTableFromRange(sheetId, {
+    topLeft: { row: 0, col: 1 },
+    bottomRight: { row: 2, col: 2 },
+  }, { name: "CoreSales" });
+  expect(table).not.toBeNull();
+  expect(engine.setTableTotalRow(table!.id, true)).not.toBeNull();
+  expect(engine.setTableColumnTotal(table!.id, 1, "sum")).not.toBeNull();
+  expect(engine.applyRangeFilter(sheetId, {
+    topLeft: { row: 0, col: 4 },
+    bottomRight: { row: 2, col: 5 },
+  }, {})).toBe(true);
   expect(engine.defineNamedRange("RevenueValues", {
     sheetId,
     start: { row: 1, col: 0 },
@@ -145,6 +168,20 @@ describe("first-party XLSX external consumers", () => {
     });
     expect(sheet.frozenRows).toBe(1);
     expect(sheet.frozenColumns).toBe(1);
+    expect(sheet.filters).toEqual({
+      range: { start: { row: 0, col: 4 }, end: { row: 2, col: 5 } },
+      criteria: {},
+    });
+    expect(Object.values(parsed.state.tables ?? {})).toContainEqual(expect.objectContaining({
+      name: "CoreSales",
+      sheetId: "sheet-1",
+      range: { start: { row: 0, col: 1 }, end: { row: 3, col: 2 } },
+      showTotals: true,
+      columns: [
+        expect.objectContaining({ name: "Product" }),
+        expect.objectContaining({ name: "Amount", total: { function: "sum" } }),
+      ],
+    }));
     expect(sheet.cells["0,0"]?.format).toMatchObject({
       bold: true,
       italic: true,

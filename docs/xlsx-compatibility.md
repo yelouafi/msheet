@@ -2,7 +2,7 @@
 
 Updated: 2026-08-19
 
-Status: ExcelJS baseline plus an opt-in first-party core/defined-name codec with external gates
+Status: ExcelJS baseline plus an opt-in first-party core/everyday codec with external gates
 
 This matrix describes the safe XLSX interchange baseline. It covers
 `.xlsx` workbooks only; legacy `.xls`, macro-enabled `.xlsm`, and binary
@@ -36,7 +36,12 @@ structured warnings for richer features that are not mapped yet. Theme/system
 colors, indexed palettes, tint/shade, and relevant `xf` inheritance now resolve
 to concrete cell styles. Workbook/worksheet-scoped rectangular names and
 formula/constant defined names now map to the durable named-range model.
-Tables and filter regions are the next first-party cutover boundary.
+Worksheet filter ranges and first-party table definition parts now map to the
+durable filter/table models. Table relationships, bounds, columns, headers,
+totals, calculated-column formulas, custom total formulas, filter affordances,
+and style flags read and write without routing through ExcelJS. Active filter
+criteria and sort state remain an explicit lossy boundary: current hidden rows
+survive and the codec returns a compatibility warning.
 
 ## Baseline matrix
 
@@ -62,7 +67,7 @@ Tables and filter regions are the next first-party cutover boundary.
 | Hidden rows and columns | preserved | preserved | Filter-hidden rows also retain their current hidden-row presentation. |
 | Frozen panes | preserved | preserved | Split panes are unsupported. |
 | Named ranges and defined names | preserved | preserved | The first-party codec preserves workbook/worksheet scope, absolute rectangular ranges, formula/constant/multi-area expressions, and comments up to 255 characters. Hidden names become visible and warn; reserved `_xl*`, generated, orphaned, and special procedure/publishing metadata are not mapped. Non-A1 formula base contexts and external-link parts warn. The ExcelJS app codec remains limited to simple workbook-scoped, single-area ranges. |
-| Tables | approximated | approximated | Bounds, names, headers, totals, standard total functions, filter buttons, banding, and first/last-column emphasis round-trip. Exact Excel theme colors are approximated; calculated-column metadata and custom total metadata flatten to their materialized cell formulas and warn. |
+| Tables | approximated | approximated | Bounds, names, headers, totals, standard total functions, filter buttons, banding, and first/last-column emphasis round-trip. The first-party codec also preserves calculated-column formulas and custom total formulas; the ExcelJS codec flattens that metadata to materialized cell formulas. Exact table theme colors are approximated. |
 | Filter regions | preserved | preserved | Worksheet filter ranges and table filter affordances round-trip. Active criteria and sort state flatten to the current hidden-row presentation and warn. |
 | Conditional formats | preserved | preserved | Cell-value comparisons, formulas, contains-text, blank/error, top/bottom, above/below-average, relative-date, two/three-color scales, and basic data bars round-trip. Duplicate/unique, advanced text/date rules, icon sets, stop-if-true, PivotTable scope, and custom data-bar negative/axis colors or hidden values warn. |
 | Print settings | preserved | preserved | Orientation, preset paper, preset/custom margins, actual/percentage/fit scaling, gridlines, headings, print areas, repeating titles, and supported header/footer fields round-trip. Custom paper exports as A4; advanced Excel page options and manual column breaks warn. Manual row breaks export, but are not imported by the current codec. |
@@ -104,14 +109,17 @@ lossless portable format while this matrix contains non-preserved outcomes.
   paths document concrete import or export gaps without being skipped.
 - The first-party reader independently opens all 19 files and ratchets sheet,
   cell, frozen-pane, visibility, dimension, hidden-axis, border-edge, and
-  defined-name expectations with no expected failures in that supported slice.
+  defined-name, worksheet-filter, and table expectations with no expected
+  failures in that supported slice. Table checks include LibreOffice standard
+  and custom totals.
 - The external interoperability lane validates passing msheet exports with
   Microsoft Open XML SDK 3.5.1, then opens/resaves them through LibreOffice and
   rechecks their normalized semantics. See `docs/xlsx-conformance-harness.md`.
 - A separate first-party interoperability test validates a generated package
   containing styles, number formats, dates, dimensions, hidden axes, borders,
-  workbook/local ranges, a formula-defined name, and a dynamic-array spill
-  with Microsoft Open XML SDK and a LibreOffice
+  workbook/local ranges, a formula-defined name, a dynamic-array spill, a
+  worksheet filter, and a table with a totals row with Microsoft Open XML SDK
+  and a LibreOffice
   open/resave cycle. The same gate round-trips a themed Excel corpus workbook
   and rechecks its resolved hyperlink color after SDK validation and
   LibreOffice resave.
@@ -121,8 +129,8 @@ lossless portable format while this matrix contains non-preserved outcomes.
 - Focused first-party tests cover shared-reference translation, legacy-array
   normalization, Office dynamic-array metadata, modern-function vocabulary,
   cached spill values, data-table flattening, workbook/local defined-name
-  shadowing, formula names, relative-name handling, and malformed formula/name
-  families.
+  shadowing, formula names, relative-name handling, table/filter package graphs,
+  calculated and total formulas, and malformed formula/name/table families.
 - Export tests assert SpreadsheetML font children remain in schema order. This
   guards a serializer defect first exposed by the independent Open XML gate.
 - Session tests cover the asynchronous XLSX export facet.

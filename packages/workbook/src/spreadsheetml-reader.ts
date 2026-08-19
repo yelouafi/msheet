@@ -1,4 +1,5 @@
 import { labelToCoord } from "@msheet/core/cell-address";
+import { isValidSpreadsheetTableName } from "@msheet/core/tables";
 import { translateFormulaReferences } from "@msheet/formula-language";
 import {
   readOoxmlPackageGraph,
@@ -18,6 +19,9 @@ import type {
   XlsxCoreRowDimensionRecord,
   XlsxCoreSheetVisibility,
   XlsxCoreStyleRecord,
+  XlsxCoreTableColumnRecord,
+  XlsxCoreTableRecord,
+  XlsxCoreTableTotalFunction,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
 import { normalizeSpreadsheetFormula } from "./spreadsheetml-formulas";
@@ -43,6 +47,7 @@ const MAX_XLSX_COLUMNS = 16_384;
 const MAX_PROJECTED_FORMULA_CELLS = 100_000;
 const MAX_XLSX_DEFINED_NAME_LENGTH = 255;
 const MAX_XLSX_DEFINED_NAME_EXPRESSION_LENGTH = 8_192;
+const MAX_UNSIGNED_INT = 4_294_967_295;
 
 interface WorkbookSheetDescriptor {
   name: string;
@@ -91,6 +96,21 @@ interface MutableCell {
   inlineText: string;
   richInlineText: boolean;
   metadataIndex?: number;
+}
+
+interface ParsedWorksheetPart {
+  worksheet: XlsxCoreWorksheetRecord;
+  tableRelationshipIds: string[];
+}
+
+interface MutableTableColumn {
+  id: number;
+  name: string;
+  totalFunction?: XlsxCoreTableTotalFunction;
+  calculatedFormula: string;
+  totalFormula: string;
+  calculatedFormulaSeen: boolean;
+  totalFormulaSeen: boolean;
 }
 
 class WarningBag {
@@ -697,8 +717,6 @@ function addWorksheetFeatureWarning(
     warnings.add("data-validation", "Data validation is not imported by the first-party core codec yet.", sheetName);
   } else if (localName === "hyperlinks") {
     warnings.add("hyperlinks", "Hyperlinks are imported as plain cell values in the first-party core codec.", sheetName);
-  } else if (localName === "tableParts" || localName === "autoFilter") {
-    warnings.add("tables-and-filters", "Tables and filters are not imported by the first-party core codec yet.", sheetName);
   } else if (localName === "drawing" || localName === "picture") {
     warnings.add("sheet-objects", "Drawings are not imported by the first-party core codec yet.", sheetName);
   } else if (
@@ -723,11 +741,13 @@ function parseWorksheetPart(
   styleCount: number,
   dynamicArrayMetadataIndexes: ReadonlySet<number>,
   warnings: WarningBag,
-): XlsxCoreWorksheetRecord {
+): ParsedWorksheetPart {
   const cells: XlsxCoreCellRecord[] = [];
   const merges: XlsxCoreMergeRecord[] = [];
   const columns: XlsxCoreColumnDimensionRecord[] = [];
   const rows: XlsxCoreRowDimensionRecord[] = [];
+  const tableRelationshipIds: string[] = [];
+  const seenTableRelationshipIds = new Set<string>();
   const seenCells = new Set<string>();
   const seenRows = new Set<number>();
   const stack: ElementFrame[] = [];
@@ -736,6 +756,9 @@ function parseWorksheetPart(
   let showGridlines = true;
   let frozenRows = 0;
   let frozenColumns = 0;
+  let autoFilter: XlsxCoreMergeRecord | undefined;
+  let tablePartsCount: number | undefined;
+  let tablePartsSeen = false;
   let nextRow = 0;
   let currentRow = -1;
   let nextColumn = 0;
@@ -810,6 +833,44 @@ function parseWorksheetPart(
         } else if (state === "split") {
           warnings.add("unsupported-content", "Split panes are not imported.", name);
         }
+      } else if (
+        token.name.localName === "autoFilter"
+        && isSpreadsheetParent(parent, "worksheet")
+      ) {
+        if (autoFilter) invalidFile("A worksheet contains more than one autoFilter element.");
+        const reference = attribute(token, "ref");
+        if (!reference) invalidFile("A worksheet autoFilter is missing its range.");
+        autoFilter = parseCellOrRangeReference(reference);
+      } else if (
+        (token.name.localName === "filterColumn" || token.name.localName === "sortState")
+        && isSpreadsheetParent(parent, "autoFilter")
+      ) {
+        warnings.add(
+          "tables-and-filters",
+          "Active worksheet filter criteria and sort state are imported as the current visible-row state.",
+          name,
+        );
+      } else if (
+        token.name.localName === "tableParts"
+        && isSpreadsheetParent(parent, "worksheet")
+      ) {
+        if (tablePartsSeen) invalidFile("A worksheet contains more than one tableParts element.");
+        tablePartsSeen = true;
+        tablePartsCount = parseUnsignedInteger(attribute(token, "count"), "The tableParts count");
+      } else if (
+        token.name.localName === "tablePart"
+        && isSpreadsheetParent(parent, "tableParts")
+      ) {
+        const relationshipId = token.attributes.find((candidate) => (
+          candidate.name.localName === "id"
+          && isDocumentRelationshipsNamespace(candidate.name.namespaceUri)
+        ))?.value;
+        if (!relationshipId) invalidFile("A worksheet tablePart is missing its relationship id.");
+        if (seenTableRelationshipIds.has(relationshipId)) {
+          invalidFile("A worksheet contains a duplicate tablePart relationship id.");
+        }
+        seenTableRelationshipIds.add(relationshipId);
+        tableRelationshipIds.push(relationshipId);
       } else if (token.name.localName === "row" && isSpreadsheetParent(parent, "sheetData")) {
         const serializedRow = parseUnsignedInteger(attribute(token, "r"), "The row index", {
           minimum: 1,
@@ -931,18 +992,307 @@ function parseWorksheetPart(
 
   if (!rootSeen) invalidFile(`Worksheet ${JSON.stringify(name)} is empty.`);
   if (!sheetDataSeen) invalidFile(`Worksheet ${JSON.stringify(name)} has no sheetData element.`);
+  if (tablePartsSeen && tableRelationshipIds.length === 0) {
+    invalidFile("A worksheet tableParts collection must contain at least one tablePart.");
+  }
+  if (tablePartsCount !== undefined && tablePartsCount !== tableRelationshipIds.length) {
+    invalidFile("A worksheet tableParts count does not match its tablePart children.");
+  }
   cells.sort((left, right) => left.row - right.row || left.col - right.col);
   const resolvedCells = resolveFormulaFamilies(cells);
   return {
-    name,
-    visibility,
-    showGridlines,
-    frozenRows,
-    frozenColumns,
+    worksheet: {
+      name,
+      visibility,
+      showGridlines,
+      frozenRows,
+      frozenColumns,
+      columns,
+      rows,
+      cells: resolvedCells,
+      merges,
+      ...(autoFilter ? { autoFilter } : {}),
+    },
+    tableRelationshipIds,
+  };
+}
+
+const TABLE_TOTAL_FUNCTIONS = new Set<XlsxCoreTableTotalFunction>([
+  "none",
+  "sum",
+  "average",
+  "count",
+  "countNums",
+  "min",
+  "max",
+  "stdDev",
+  "var",
+  "custom",
+]);
+
+function parseTablePart(
+  bytes: Uint8Array,
+  sheetName: string,
+  warnings: WarningBag,
+): XlsxCoreTableRecord {
+  const stack: ElementFrame[] = [];
+  const columns: XlsxCoreTableColumnRecord[] = [];
+  const seenColumnIds = new Set<number>();
+  const seenColumnNames = new Set<string>();
+  let rootSeen = false;
+  let tableId: number | undefined;
+  let tableName = "";
+  let tableRange: XlsxCoreMergeRecord | undefined;
+  let hasHeaders = true;
+  let showTotals = false;
+  let showFilterButtons = false;
+  let tableColumnsSeen = false;
+  let tableColumnsCount: number | undefined;
+  let autoFilterSeen = false;
+  let tableStyleSeen = false;
+  let currentColumn: MutableTableColumn | null = null;
+  let capture: "calculated" | "total" | null = null;
+  let style: XlsxCoreTableRecord["style"] = {
+    firstColumn: false,
+    lastColumn: false,
+    bandedRows: false,
+    bandedColumns: false,
+  };
+
+  for (const token of tokenizeXml(bytes)) {
+    if (token.type === "text" || token.type === "cdata") {
+      if (currentColumn && capture === "calculated") currentColumn.calculatedFormula += token.value;
+      if (currentColumn && capture === "total") currentColumn.totalFormula += token.value;
+      continue;
+    }
+    if (token.type === "end-element") {
+      const ended = stack.pop();
+      if (
+        isSpreadsheetParent(ended, "calculatedColumnFormula")
+        || isSpreadsheetParent(ended, "totalsRowFormula")
+      ) capture = null;
+      if (isSpreadsheetParent(ended, "tableColumn") && currentColumn) {
+        const calculatedFormula = currentColumn.calculatedFormula.trim();
+        const totalFormula = currentColumn.totalFormula.trim();
+        if (
+          calculatedFormula.length > MAX_XLSX_DEFINED_NAME_EXPRESSION_LENGTH
+          || totalFormula.length > MAX_XLSX_DEFINED_NAME_EXPRESSION_LENGTH
+        ) invalidFile("A table formula exceeds the supported XLSX formula length.");
+        if (currentColumn.totalFunction === "custom" && !totalFormula) {
+          warnings.add(
+            "tables-and-filters",
+            "A custom table total without formula metadata remains as its materialized cell formula.",
+            sheetName,
+          );
+        } else if (totalFormula && currentColumn.totalFunction !== "custom") {
+          warnings.add(
+            "tables-and-filters",
+            "A table totals formula was normalized to a custom total.",
+            sheetName,
+          );
+          currentColumn.totalFunction = "custom";
+        }
+        columns.push({
+          id: currentColumn.id,
+          name: currentColumn.name,
+          ...(calculatedFormula
+            ? { calculatedFormula: normalizeSpreadsheetFormula(calculatedFormula) }
+            : {}),
+          ...(currentColumn.totalFunction !== undefined
+            ? { totalFunction: currentColumn.totalFunction }
+            : {}),
+          ...(totalFormula ? { totalFormula: normalizeSpreadsheetFormula(totalFormula) } : {}),
+        });
+        currentColumn = null;
+      }
+      continue;
+    }
+    if (token.type !== "start-element") continue;
+
+    const parent = stack[stack.length - 1];
+    if (stack.length === 0) {
+      if (
+        rootSeen
+        || token.name.localName !== "table"
+        || !isSpreadsheetMlNamespace(token.name.namespaceUri)
+      ) invalidFile("A SpreadsheetML table part has an invalid root element.");
+      rootSeen = true;
+      tableId = parseUnsignedInteger(attribute(token, "id"), "The table id", {
+        minimum: 1,
+        maximum: MAX_UNSIGNED_INT,
+      });
+      const programmaticName = attribute(token, "name")?.trim();
+      const displayName = attribute(token, "displayName")?.trim();
+      if (!programmaticName || !displayName || !isValidSpreadsheetTableName(displayName)) {
+        invalidFile("A SpreadsheetML table has an invalid name.");
+      }
+      if (programmaticName !== displayName) {
+        warnings.add(
+          "tables-and-filters",
+          "A table's programmatic name was normalized to its display name.",
+          sheetName,
+        );
+      }
+      tableName = displayName;
+      const reference = attribute(token, "ref");
+      if (!reference) invalidFile(`Table ${JSON.stringify(tableName)} is missing its range.`);
+      tableRange = parseCellOrRangeReference(reference);
+      const headerRowCount = parseUnsignedInteger(
+        attribute(token, "headerRowCount"),
+        "The table header-row count",
+      ) ?? 1;
+      const totalsRowCount = parseUnsignedInteger(
+        attribute(token, "totalsRowCount"),
+        "The table totals-row count",
+      ) ?? 0;
+      if (headerRowCount > 1 || totalsRowCount > 1) {
+        invalidFile("The first-party XLSX codec supports at most one table header and totals row.");
+      }
+      hasHeaders = headerRowCount === 1;
+      showTotals = totalsRowCount === 1;
+      if (attribute(token, "tableType") && attribute(token, "tableType") !== "worksheet") {
+        warnings.add(
+          "tables-and-filters",
+          "External and XML-backed table metadata is imported as a worksheet table.",
+          sheetName,
+        );
+      }
+    } else if (isSpreadsheetMlNamespace(token.name.namespaceUri)) {
+      if (token.name.localName === "autoFilter" && isSpreadsheetParent(parent, "table")) {
+        if (autoFilterSeen) invalidFile(`Table ${JSON.stringify(tableName)} has duplicate autoFilter elements.`);
+        autoFilterSeen = true;
+        showFilterButtons = true;
+        const reference = attribute(token, "ref");
+        if (!reference) invalidFile(`Table ${JSON.stringify(tableName)} has an autoFilter without a range.`);
+        const filterRange = parseCellOrRangeReference(reference);
+        if (
+          tableRange
+          && (
+            filterRange.start.row !== tableRange.start.row
+            || filterRange.start.col !== tableRange.start.col
+            || filterRange.end.col !== tableRange.end.col
+            || filterRange.end.row !== tableRange.end.row - (showTotals ? 1 : 0)
+          )
+        ) {
+          warnings.add(
+            "tables-and-filters",
+            "A table filter range that differs from its table bounds was normalized.",
+            sheetName,
+          );
+        }
+      } else if (
+        (token.name.localName === "filterColumn" || token.name.localName === "sortState")
+        && (isSpreadsheetParent(parent, "autoFilter") || isSpreadsheetParent(parent, "table"))
+      ) {
+        warnings.add(
+          "tables-and-filters",
+          "Active table filter criteria and sort state are imported as the current visible-row state.",
+          sheetName,
+        );
+      } else if (token.name.localName === "tableColumns" && isSpreadsheetParent(parent, "table")) {
+        if (tableColumnsSeen) invalidFile(`Table ${JSON.stringify(tableName)} has duplicate tableColumns elements.`);
+        tableColumnsSeen = true;
+        tableColumnsCount = parseUnsignedInteger(
+          attribute(token, "count"),
+          "The table-column count",
+          { minimum: 1, maximum: MAX_XLSX_COLUMNS },
+        );
+      } else if (
+        token.name.localName === "tableColumn"
+        && isSpreadsheetParent(parent, "tableColumns")
+      ) {
+        if (currentColumn) invalidFile("A table column cannot contain another table column.");
+        const id = parseUnsignedInteger(attribute(token, "id"), "The table-column id", {
+          minimum: 1,
+          maximum: MAX_UNSIGNED_INT,
+        });
+        const columnName = attribute(token, "name")?.trim();
+        if (id === undefined || !columnName) invalidFile("A table column is missing its id or name.");
+        const normalizedColumnName = columnName.normalize("NFC").toLowerCase();
+        if (seenColumnIds.has(id) || seenColumnNames.has(normalizedColumnName)) {
+          invalidFile(`Table ${JSON.stringify(tableName)} contains duplicate column metadata.`);
+        }
+        seenColumnIds.add(id);
+        seenColumnNames.add(normalizedColumnName);
+        const totalFunctionText = attribute(token, "totalsRowFunction");
+        if (totalFunctionText && !TABLE_TOTAL_FUNCTIONS.has(totalFunctionText as XlsxCoreTableTotalFunction)) {
+          invalidFile(`Table ${JSON.stringify(tableName)} has an invalid total function.`);
+        }
+        currentColumn = {
+          id,
+          name: columnName,
+          ...(totalFunctionText
+            ? { totalFunction: totalFunctionText as XlsxCoreTableTotalFunction }
+            : {}),
+          calculatedFormula: "",
+          totalFormula: "",
+          calculatedFormulaSeen: false,
+          totalFormulaSeen: false,
+        };
+      } else if (
+        currentColumn
+        && token.name.localName === "calculatedColumnFormula"
+        && isSpreadsheetParent(parent, "tableColumn")
+      ) {
+        if (currentColumn.calculatedFormulaSeen) invalidFile("A table column has duplicate calculated formulas.");
+        currentColumn.calculatedFormulaSeen = true;
+        capture = "calculated";
+      } else if (
+        currentColumn
+        && token.name.localName === "totalsRowFormula"
+        && isSpreadsheetParent(parent, "tableColumn")
+      ) {
+        if (currentColumn.totalFormulaSeen) invalidFile("A table column has duplicate totals formulas.");
+        currentColumn.totalFormulaSeen = true;
+        capture = "total";
+      } else if (token.name.localName === "tableStyleInfo" && isSpreadsheetParent(parent, "table")) {
+        if (tableStyleSeen) invalidFile(`Table ${JSON.stringify(tableName)} has duplicate tableStyleInfo elements.`);
+        tableStyleSeen = true;
+        const styleName = attribute(token, "name")?.trim();
+        style = {
+          ...(styleName ? { name: styleName } : {}),
+          firstColumn: parseBoolean(attribute(token, "showFirstColumn"), false),
+          lastColumn: parseBoolean(attribute(token, "showLastColumn"), false),
+          bandedRows: parseBoolean(attribute(token, "showRowStripes"), false),
+          bandedColumns: parseBoolean(attribute(token, "showColumnStripes"), false),
+        };
+        if (styleName && styleName !== "TableStyleMedium2") {
+          warnings.add(
+            "tables-and-filters",
+            "SpreadsheetML table theme colors are approximated with the msheet table palette.",
+            sheetName,
+          );
+        }
+      }
+    }
+    stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
+  }
+
+  if (!rootSeen || tableId === undefined || !tableRange || !tableColumnsSeen) {
+    invalidFile("A SpreadsheetML table part is incomplete.");
+  }
+  if (tableColumnsCount === undefined) {
+    invalidFile(`Table ${JSON.stringify(tableName)} is missing its tableColumns count.`);
+  }
+  if (tableColumnsCount !== undefined && tableColumnsCount !== columns.length) {
+    invalidFile(`Table ${JSON.stringify(tableName)} has a mismatched tableColumns count.`);
+  }
+  const width = tableRange.end.col - tableRange.start.col + 1;
+  if (columns.length !== width) {
+    invalidFile(`Table ${JSON.stringify(tableName)} column metadata does not match its range.`);
+  }
+  if (tableRange.end.row - tableRange.start.row + 1 < Number(hasHeaders) + Number(showTotals)) {
+    invalidFile(`Table ${JSON.stringify(tableName)} does not contain its header and totals rows.`);
+  }
+  return {
+    id: tableId,
+    name: tableName,
+    range: tableRange,
+    hasHeaders,
+    showTotals,
+    showFilterButtons: hasHeaders && showFilterButtons,
     columns,
-    rows,
-    cells: resolvedCells,
-    merges,
+    style,
   };
 }
 
@@ -977,8 +1327,6 @@ function addWorksheetRelationshipWarnings(
       warnings.add("notes", "Cell notes and comments are not imported by the first-party core codec yet.", sheetName);
     } else if (kind === "hyperlink") {
       warnings.add("hyperlinks", "Hyperlinks are imported as plain cell values in the first-party core codec.", sheetName);
-    } else if (kind === "table") {
-      warnings.add("tables-and-filters", "Tables are not imported by the first-party core codec yet.", sheetName);
     } else if (kind === "drawing" || kind === "image") {
       warnings.add("sheet-objects", "Drawings are not imported by the first-party core codec yet.", sheetName);
     } else if (kind === "printerSettings") {
@@ -1088,6 +1436,11 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
 
   const sheets: XlsxCoreWorksheetRecord[] = [];
   const usedTargets = new Set<string>();
+  const usedTableTargets = new Set<string>();
+  const usedTableIds = new Set<number>();
+  const usedTableNames = new Set(
+    parsedWorkbook.definedNames.map((definedName) => definedName.name.normalize("NFC").toLowerCase()),
+  );
   for (const descriptor of parsedWorkbook.sheets) {
     const relationship = relationshipById.get(descriptor.relationshipId);
     if (
@@ -1103,13 +1456,13 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     usedTargets.add(target);
     const bytes = pkg.parts.get(target);
     if (!bytes) invalidFile(`Worksheet ${JSON.stringify(descriptor.name)} is missing its part.`);
+    const worksheetRelationships = graph.relationshipsBySource.get(target)?.relationships ?? [];
     addWorksheetRelationshipWarnings(
-      (graph.relationshipsBySource.get(target)?.relationships ?? [])
-        .map((candidate) => candidate.type),
+      worksheetRelationships.map((candidate) => candidate.type),
       warnings,
       descriptor.name,
     );
-    sheets.push(parseWorksheetPart(
+    const parsedWorksheet = parseWorksheetPart(
       bytes,
       descriptor.name,
       descriptor.visibility,
@@ -1117,7 +1470,44 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       styles.length,
       dynamicArrayMetadataIndexes,
       warnings,
-    ));
+    );
+    const tables = parsedWorksheet.tableRelationshipIds.map((relationshipId) => {
+      const tableRelationship = worksheetRelationships.find((candidate) => candidate.id === relationshipId);
+      if (
+        !tableRelationship
+        || relationshipKind(tableRelationship.type) !== "table"
+        || !tableRelationship.resolvedTarget
+        || tableRelationship.resolvedTarget.fragment !== null
+      ) {
+        invalidFile(`Worksheet ${JSON.stringify(descriptor.name)} has an invalid table relationship.`);
+      }
+      const tableTarget = tableRelationship.resolvedTarget.partName;
+      if (usedTableTargets.has(tableTarget)) {
+        invalidFile("Multiple tablePart entries target the same SpreadsheetML table part.");
+      }
+      usedTableTargets.add(tableTarget);
+      const tableBytes = pkg.parts.get(tableTarget);
+      if (!tableBytes) invalidFile(`A table on worksheet ${JSON.stringify(descriptor.name)} is missing its part.`);
+      const table = parseTablePart(tableBytes, descriptor.name, warnings);
+      const normalizedName = table.name.normalize("NFC").toLowerCase();
+      if (usedTableIds.has(table.id) || usedTableNames.has(normalizedName)) {
+        invalidFile("SpreadsheetML table ids and names must be unique across the workbook.");
+      }
+      usedTableIds.add(table.id);
+      usedTableNames.add(normalizedName);
+      return table;
+    });
+    const referencedTableRelationshipIds = new Set(parsedWorksheet.tableRelationshipIds);
+    if (worksheetRelationships.some((candidate) => (
+      relationshipKind(candidate.type) === "table"
+      && !referencedTableRelationshipIds.has(candidate.id)
+    ))) {
+      invalidFile(`Worksheet ${JSON.stringify(descriptor.name)} has an unreferenced table relationship.`);
+    }
+    sheets.push({
+      ...parsedWorksheet.worksheet,
+      ...(tables.length > 0 ? { tables } : {}),
+    });
   }
 
   return {

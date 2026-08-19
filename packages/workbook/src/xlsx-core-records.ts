@@ -88,6 +88,46 @@ export interface XlsxCoreRowDimensionRecord {
   readonly hidden?: boolean;
 }
 
+export type XlsxCoreTableTotalFunction =
+  | "none"
+  | "sum"
+  | "average"
+  | "count"
+  | "countNums"
+  | "min"
+  | "max"
+  | "stdDev"
+  | "var"
+  | "custom";
+
+export interface XlsxCoreTableColumnRecord {
+  readonly id: number;
+  readonly name: string;
+  readonly calculatedFormula?: string;
+  readonly totalFunction?: XlsxCoreTableTotalFunction;
+  readonly totalFormula?: string;
+}
+
+export interface XlsxCoreTableStyleRecord {
+  readonly name?: string;
+  readonly firstColumn: boolean;
+  readonly lastColumn: boolean;
+  readonly bandedRows: boolean;
+  readonly bandedColumns: boolean;
+}
+
+export interface XlsxCoreTableRecord {
+  /** Non-zero workbook-unique SpreadsheetML table id. */
+  readonly id: number;
+  readonly name: string;
+  readonly range: XlsxCoreMergeRecord;
+  readonly hasHeaders: boolean;
+  readonly showTotals: boolean;
+  readonly showFilterButtons: boolean;
+  readonly columns: readonly XlsxCoreTableColumnRecord[];
+  readonly style: XlsxCoreTableStyleRecord;
+}
+
 export interface XlsxCoreWorksheetRecord {
   readonly name: string;
   readonly visibility: XlsxCoreSheetVisibility;
@@ -98,6 +138,8 @@ export interface XlsxCoreWorksheetRecord {
   readonly rows: readonly XlsxCoreRowDimensionRecord[];
   readonly cells: readonly XlsxCoreCellRecord[];
   readonly merges: readonly XlsxCoreMergeRecord[];
+  readonly autoFilter?: XlsxCoreMergeRecord;
+  readonly tables?: readonly XlsxCoreTableRecord[];
 }
 
 /** A workbook-defined name expression, stored without the leading `=` used by msheet formulas. */

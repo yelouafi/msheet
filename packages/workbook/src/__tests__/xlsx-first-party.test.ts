@@ -93,6 +93,205 @@ describe("first-party XLSX core codec", () => {
     expect(decoded.warnings).toEqual([]);
   });
 
+  it("round-trips worksheet filters and first-party table definition parts", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Tables",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        autoFilter: { start: { row: 0, col: 4 }, end: { row: 3, col: 5 } },
+        tables: [{
+          id: 7,
+          name: "SalesData",
+          range: { start: { row: 0, col: 0 }, end: { row: 4, col: 2 } },
+          hasHeaders: true,
+          showTotals: true,
+          showFilterButtons: true,
+          columns: [
+            { id: 1, name: "Item" },
+            {
+              id: 2,
+              name: "Amount",
+              calculatedFormula: "[@Qty]*2",
+              totalFunction: "sum",
+            },
+            {
+              id: 3,
+              name: "Qty",
+              totalFunction: "custom",
+              totalFormula: "COUNTIF(SalesData[Qty],\">0\")",
+            },
+          ],
+          style: {
+            name: "TableStyleMedium2",
+            firstColumn: true,
+            lastColumn: false,
+            bandedRows: true,
+            bandedColumns: false,
+          },
+        }],
+      }],
+    };
+
+    const pkg = encodeXlsxCoreWorkbook(source);
+    const graph = readOoxmlPackageGraph(pkg);
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+
+    expect(pkg.parts.has("xl/tables/table1.xml")).toBe(true);
+    expect(pkg.parts.has("xl/worksheets/_rels/sheet1.xml.rels")).toBe(true);
+    expect(graph.relationshipsBySource.get("xl/worksheets/sheet1.xml")?.relationships)
+      .toEqual([expect.objectContaining({
+        id: "rId1",
+        type: expect.stringMatching(/\/table$/),
+      })]);
+    expect(decoded.workbook).toEqual(source);
+    expect(decoded.warnings).toEqual([]);
+  });
+
+  it("rejects malformed table parts and reports active table predicates", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Sheet1",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        tables: [{
+          id: 1,
+          name: "DataTable",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+          hasHeaders: true,
+          showTotals: false,
+          showFilterButtons: true,
+          columns: [{ id: 1, name: "Name" }, { id: 2, name: "Value" }],
+          style: {
+            name: "TableStyleMedium2",
+            firstColumn: false,
+            lastColumn: false,
+            bandedRows: true,
+            bandedColumns: false,
+          },
+        }],
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(source);
+    const replacePart = (partName: string, mutate: (xml: string) => string) => {
+      const original = new TextDecoder().decode(base.parts.get(partName));
+      const changed = mutate(original);
+      expect(changed).not.toBe(original);
+      return createOoxmlPackage([
+        ...[...base.parts].filter(([name]) => name !== partName),
+        [partName, new TextEncoder().encode(changed)],
+      ]);
+    };
+
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/tables/table1.xml",
+      (xml) => xml.replace('<tableColumns count="2">', '<tableColumns count="3">'),
+    ))).toThrowError(/mismatched tableColumns count/i);
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/worksheets/sheet1.xml",
+      (xml) => xml.replace('<tableParts count="1">', '<tableParts count="2">'),
+    ))).toThrowError(/tableParts count/i);
+
+    const activeFilter = decodeXlsxCoreWorkbook(replacePart(
+      "xl/tables/table1.xml",
+      (xml) => xml.replace(
+        /<autoFilter([^>]*)\/>/,
+        '<autoFilter$1><filterColumn colId="1"><filters><filter val="Tea"/></filters></filterColumn></autoFilter>',
+      ),
+    ));
+    expect(activeFilter.warnings).toContainEqual(expect.objectContaining({
+      code: "tables-and-filters",
+      sheetName: "Sheet1",
+    }));
+  });
+
+  it("round-trips table semantics through PersistedState and warns only for active filters", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    [
+      ["Product", "Qty", "Amount"],
+      ["Tea", "2", "6"],
+      ["Coffee", "3", "12"],
+    ].forEach((values, row) => values.forEach((value, col) => (
+      engine.setCellInput(sheetId, row, col, value)
+    )));
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 2, col: 2 },
+    }, { name: "SalesData" });
+    expect(table).not.toBeNull();
+    expect(engine.setTableTotalRow(table!.id, true)).not.toBeNull();
+    expect(engine.setTableColumnTotal(table!.id, 2, "sum")).not.toBeNull();
+    expect(engine.applyRangeFilter(sheetId, {
+      topLeft: { row: 0, col: 4 },
+      bottomRight: { row: 3, col: 5 },
+    }, {})).toBe(true);
+    const state = engine.createPersistedState();
+    const sourceTable = state.tables![table!.id]!;
+    sourceTable.columns[2]!.calculatedFormula = "=[@Qty]*2";
+    sourceTable.columns[1]!.total = {
+      function: "none",
+      customFormula: "=COUNTIF(SalesData[Qty],\">0\")",
+    };
+
+    const serialized = await serializeXlsxWorkbookFirstParty(state);
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const restoredTable = Object.values(parsed.state.tables ?? {})[0]!;
+    const restoredSheet = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+
+    expect(serialized.warnings).toEqual([]);
+    expect(restoredSheet.filters).toEqual({
+      range: { start: { row: 0, col: 4 }, end: { row: 3, col: 5 } },
+      criteria: {},
+    });
+    expect(restoredTable).toMatchObject({
+      name: "SalesData",
+      range: { start: { row: 0, col: 0 }, end: { row: 3, col: 2 } },
+      hasHeaders: true,
+      showTotals: true,
+      style: { showFilterButtons: true, bandedRows: true },
+    });
+    expect(restoredTable.columns[2]).toMatchObject({
+      calculatedFormula: "=[@Qty]*2",
+      total: { function: "sum" },
+    });
+    expect(restoredTable.columns[1]?.total).toEqual({
+      function: "none",
+      customFormula: "=COUNTIF(SalesData[Qty],\">0\")",
+    });
+    expect(parsed.warnings).toEqual([]);
+
+    state.sheets[sheetId]!.filters!.criteria[4] = { type: "equals", value: "Tea" };
+    sourceTable.filter = {
+      criteria: { 0: { type: "equals", value: "Tea" } },
+    };
+    const filtered = await serializeXlsxWorkbookFirstParty(state);
+    expect(filtered.warnings).toEqual([expect.objectContaining({
+      code: "tables-and-filters",
+      sheetName: "Sheet1",
+    })]);
+  });
+
   it("validates defined-name scope, uniqueness, names, and expressions", async () => {
     const emptyWorkbook: XlsxCoreWorkbookRecord = {
       dateSystem: "1900",
