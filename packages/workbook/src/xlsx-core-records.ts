@@ -409,6 +409,15 @@ export interface XlsxCoreChartRecord {
   readonly source?: XlsxCoreChartRangeReferenceRecord & {
     readonly orientation: "columns" | "rows";
   };
+  /**
+   * Package-neutral PivotChart binding. The worksheet/name pair identifies
+   * the source PivotTable; chart series formulas remain a display snapshot.
+   */
+  readonly pivotSource?: {
+    readonly sheetIndex?: number;
+    readonly pivotTableName: string;
+    readonly formatId: number;
+  };
   readonly series: readonly XlsxCoreChartSeriesRecord[];
   readonly title?: string;
   readonly titleSource?: XlsxCoreChartCellReferenceRecord;

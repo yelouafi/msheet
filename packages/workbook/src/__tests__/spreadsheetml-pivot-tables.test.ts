@@ -275,6 +275,129 @@ describe("SpreadsheetML PivotTables", () => {
     });
   });
 
+  it("round-trips a native PivotChart binding without trusting chart formulas", async () => {
+    const imported = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(pivotPackage()),
+    );
+    const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
+    imported.state.sheetObjects = {
+      "pivot-chart": {
+        id: "pivot-chart",
+        kind: "chart",
+        name: "Sales PivotChart",
+        sheetId: "sheet-2",
+        anchor: {
+          cell: { row: 2, col: 9 },
+          offsetX: 0,
+          offsetY: 0,
+          width: 520,
+          height: 340,
+        },
+        zIndex: 1,
+        chart: {
+          type: "column",
+          pivotChart: true,
+          source: {
+            kind: "pivotTableResult",
+            orientation: "columns",
+            pivotTableId: pivotTable.id,
+          },
+          title: "Sales by region",
+        },
+      },
+    };
+
+    const serialized = await serializeXlsxWorkbookFirstParty(imported.state);
+    const pkg = await readOoxmlArchive(serialized.bytes);
+    const chartXml = decoder.decode(pkg.parts.get("xl/charts/chart1.xml"));
+    expect(serialized.warnings).toEqual([]);
+    expect(chartXml).toContain(
+      "<c:pivotSource><c:name>[0]Pivot!Sales Pivot</c:name><c:fmtId val=\"0\"/></c:pivotSource>",
+    );
+    expect(chartXml).toContain("<c:cat><c:strRef>");
+    expect(chartXml).toContain("<c:val><c:numRef>");
+    expect(decodeXlsxCoreWorkbook(pkg).workbook.sheets[1]?.charts?.[0])
+      .toMatchObject({
+        pivotSource: {
+          sheetIndex: 1,
+          pivotTableName: "Sales Pivot",
+          formatId: 0,
+        },
+      });
+
+    const malformedParts = new Map(pkg.parts);
+    replaceXml(malformedParts, "xl/charts/chart1.xml", (xml) => (
+      xml.replace('<c:fmtId val="0"/>', "")
+    ));
+    expect(() => decodeXlsxCoreWorkbook(createOoxmlPackage(malformedParts)))
+      .toThrowError(/PivotChart source is missing its format identifier/i);
+
+    const staleParts = new Map(pkg.parts);
+    replaceXml(staleParts, "xl/charts/chart1.xml", (xml) => (
+      xml.replace(/'Pivot'!/g, "'Data'!")
+    ));
+    const reimported = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(createOoxmlPackage(staleParts)),
+    );
+    expect(reimported.warnings).toEqual([]);
+    expect(reimported.state.sheetObjects?.["xlsx-chart-2-1"]?.chart).toMatchObject({
+      pivotChart: true,
+      source: {
+        kind: "pivotTableResult",
+        orientation: "columns",
+        pivotTableId: "xlsx-pivot-table-2-1",
+      },
+    });
+    expect(reimported.state.sheetObjects?.["xlsx-chart-2-1"]?.chart?.series)
+      .toEqual([expect.not.objectContaining({ valuesSource: expect.anything() })]);
+  });
+
+  it("skips a PivotChart whose named PivotTable cannot be resolved", async () => {
+    const imported = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(pivotPackage()),
+    );
+    imported.state.sheetObjects = {
+      "pivot-chart": {
+        id: "pivot-chart",
+        kind: "chart",
+        name: "Sales PivotChart",
+        sheetId: "sheet-2",
+        anchor: {
+          cell: { row: 2, col: 9 },
+          offsetX: 0,
+          offsetY: 0,
+          width: 520,
+          height: 340,
+        },
+        zIndex: 1,
+        chart: {
+          pivotChart: true,
+          source: {
+            kind: "pivotTableResult",
+            orientation: "columns",
+            pivotTableId: "xlsx-pivot-table-2-1",
+          },
+        },
+      },
+    };
+    const pkg = await readOoxmlArchive(
+      (await serializeXlsxWorkbookFirstParty(imported.state)).bytes,
+    );
+    const unresolvedParts = new Map(pkg.parts);
+    replaceXml(unresolvedParts, "xl/charts/chart1.xml", (xml) => (
+      xml.replace("[0]Pivot!Sales Pivot", "Missing Pivot")
+    ));
+
+    const parsed = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(createOoxmlPackage(unresolvedParts)),
+    );
+    expect(parsed.state.sheetObjects).toEqual({});
+    expect(parsed.warnings).toContainEqual(expect.objectContaining({
+      code: "charts",
+      sheetName: "Pivot",
+    }));
+  });
+
   it("binds a named worksheet-table PivotCache to the imported durable table", async () => {
     const parsed = await parseXlsxWorkbookFirstParty(
       await writeOoxmlArchive(pivotPackage({ tableSource: true })),

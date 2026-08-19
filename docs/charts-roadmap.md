@@ -251,7 +251,7 @@ Deliverables:
 
 ## Milestone 6: PivotChart Path
 
-Do not start here. PivotCharts should follow a pivot/data-source milestone.
+Status: durable PivotCharts and the supported native OOXML binding are complete.
 
 The PivotTable foundation and sequencing are tracked in the
 [PivotTables Roadmap](./pivot-tables-roadmap.md).
@@ -265,10 +265,19 @@ Required foundations:
 
 PivotChart deliverables:
 
-- Create chart from pivot output.
-- Preserve chart relationship to pivot source.
-- Update chart when pivot fields, filters, or refresh results change.
-- Future slicer-like controls as sheet objects.
+- [x] Create chart from pivot output.
+- [x] Preserve chart relationship to pivot source, including first-party
+  `c:pivotSource` import/export for supported semantic PivotTables.
+- [x] Update chart when pivot fields, filters, or refresh results change.
+- [x] Add slicer and timeline controls as sheet objects.
+
+The OOXML writer regenerates category/value references from the current
+totals-free PivotChart projection, but those formulas are only a display
+snapshot. Import binds by PivotTable identity and ignores stale formula
+overrides. Scatter, non-contiguous, or semantically flattened PivotCharts remain
+outside the export subset and warn. Microsoft Open XML SDK validation passes;
+LibreOffice currently removes PivotCharts while retaining PivotTables on XLSX
+resave.
 
 ## Sparklines
 

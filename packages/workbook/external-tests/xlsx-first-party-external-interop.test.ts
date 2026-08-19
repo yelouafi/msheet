@@ -37,6 +37,7 @@ let protectionWorkbookPath = "";
 let chartWorkbookPath = "";
 let pivotWorkbookPath = "";
 let pivotRoundTripWorkbookPath = "";
+let pivotChartWorkbookPath = "";
 let pivotAdvancedWorkbookPath = "";
 let pivotGroupingWorkbookPaths: string[] = [];
 
@@ -630,6 +631,37 @@ beforeAll(async () => {
     pivotRoundTripWorkbookPath,
     (await serializeXlsxWorkbookFirstParty(pivotImported.state)).bytes,
   );
+  const pivotChartState = structuredClone(pivotImported.state);
+  pivotChartState.sheetObjects = {
+    "pivot-chart": {
+      id: "pivot-chart",
+      kind: "chart",
+      name: "Sales PivotChart",
+      sheetId: "sheet-2",
+      anchor: {
+        cell: { row: 2, col: 9 },
+        offsetX: 0,
+        offsetY: 0,
+        width: 520,
+        height: 340,
+      },
+      zIndex: 1,
+      chart: {
+        type: "column",
+        pivotChart: true,
+        source: {
+          kind: "pivotTableResult",
+          orientation: "columns",
+          pivotTableId: "xlsx-pivot-table-2-1",
+        },
+        title: "Sales by region",
+      },
+    },
+  };
+  pivotChartWorkbookPath = join(scratchDirectory, "first-party-pivot-chart.xlsx");
+  const pivotChartSerialized = await serializeXlsxWorkbookFirstParty(pivotChartState);
+  expect(pivotChartSerialized.warnings).toEqual([]);
+  writeFileSync(pivotChartWorkbookPath, pivotChartSerialized.bytes);
 
   const advancedPivotState = structuredClone(pivotImported.state);
   const advancedPivot = advancedPivotState.pivotTables?.["xlsx-pivot-table-2-1"]!;
@@ -762,6 +794,7 @@ describe("first-party XLSX external consumers", () => {
       chartWorkbookPath,
       pivotWorkbookPath,
       pivotRoundTripWorkbookPath,
+      pivotChartWorkbookPath,
       pivotAdvancedWorkbookPath,
       ...pivotGroupingWorkbookPaths,
     ], {
@@ -798,6 +831,32 @@ describe("first-party XLSX external consumers", () => {
       persistence: { load: () => parsed.state, save: () => undefined },
     });
     expect(engine.getPivotTableResultState("Sales Pivot")?.region).not.toBeNull();
+  }, 60_000);
+
+  it("pins LibreOffice dropping PivotCharts while retaining their PivotTables", async () => {
+    const outputDirectory = join(scratchDirectory, "libreoffice-pivot-chart-output");
+    const profileDirectory = join(scratchDirectory, "libreoffice-pivot-chart-profile");
+    mkdirSync(outputDirectory);
+    mkdirSync(profileDirectory);
+    await run(process.env.SOFFICE_BIN ?? "soffice", [
+      "--headless",
+      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
+      "--convert-to",
+      "xlsx",
+      "--outdir",
+      outputDirectory,
+      pivotChartWorkbookPath,
+    ], {
+      cwd: repoRoot,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const outputPath = join(outputDirectory, "first-party-pivot-chart.xlsx");
+    expect(existsSync(outputPath)).toBe(true);
+    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    expect(parsed.state.pivotTables?.["xlsx-pivot-table-2-1"])
+      .toMatchObject({ name: "Sales Pivot" });
+    expect(Object.values(parsed.state.sheetObjects ?? {})).toEqual([]);
   }, 60_000);
 
   it("pins LibreOffice normalization of advanced PivotTable filters", async () => {

@@ -895,6 +895,34 @@ function parseChartReference(
   return { sheetIndex, range: parseCellRange(match[3]!) };
 }
 
+function parsePivotChartSource(
+  value: string,
+  formatId: number,
+  sheetNames: readonly string[],
+): NonNullable<XlsxCoreChartRecord["pivotSource"]> {
+  const qualifiedName = value.trim();
+  if (!qualifiedName) invalidFile("A PivotChart source has an empty PivotTable name.");
+  const separator = qualifiedName.lastIndexOf("!");
+  if (separator < 0) {
+    return { pivotTableName: qualifiedName, formatId };
+  }
+  let sheetName = qualifiedName.slice(0, separator).trim();
+  const pivotTableName = qualifiedName.slice(separator + 1).trim();
+  if (!pivotTableName) invalidFile("A PivotChart source has an empty PivotTable name.");
+  if (sheetName.startsWith("'") && sheetName.endsWith("'")) {
+    sheetName = sheetName.slice(1, -1).replace(/''/g, "'");
+  }
+  sheetName = sheetName.replace(/^\[[^\]]*\]/, "");
+  const normalized = sheetName.normalize("NFC").toLocaleLowerCase();
+  const sheetIndex = sheetNames.findIndex((candidate) => (
+    candidate.normalize("NFC").toLocaleLowerCase() === normalized
+  ));
+  if (sheetIndex < 0) {
+    invalidFile(`A PivotChart targets a missing worksheet: ${JSON.stringify(sheetName)}.`);
+  }
+  return { sheetIndex, pivotTableName, formatId };
+}
+
 function asCellReference(
   reference: XlsxCoreChartRangeReferenceRecord,
 ): XlsxCoreChartCellReferenceRecord {
@@ -1033,6 +1061,10 @@ export function parseSpreadsheetMlChart(
   let seriesSequence = 0;
   let formulaCapture: FormulaCapture | null = null;
   let textCapture: TextCapture | null = null;
+  let pivotSourceSeen = false;
+  let pivotSourceName = "";
+  let pivotSourceNameCapture = false;
+  let pivotSourceFormatId: number | undefined;
   let title = "";
   let titleSource: XlsxCoreChartCellReferenceRecord | undefined;
   let titleSeen = false;
@@ -1065,10 +1097,14 @@ export function parseSpreadsheetMlChart(
     if (token.type === "text" || token.type === "cdata") {
       if (formulaCapture) formulaCapture.text += token.value;
       if (textCapture) textCapture.text += token.value;
+      if (pivotSourceNameCapture) pivotSourceName += token.value;
       continue;
     }
     if (token.type === "end-element") {
       const ended = stack.pop();
+      if (pivotSourceNameCapture && isFrame(ended, "name")) {
+        pivotSourceNameCapture = false;
+      }
       if (formulaCapture && isFrame(ended, "f")) {
         const reference = parseChartReference(formulaCapture.text, sheetNames);
         if (!reference) {
@@ -1211,6 +1247,25 @@ export function parseSpreadsheetMlChart(
     } else if (token.name.namespaceUri === CHART_NAMESPACE) {
       const localName = token.name.localName;
       if (localName === "chart" && isFrame(parent, "chartSpace")) chartSeen = true;
+      if (localName === "pivotSource" && isFrame(parent, "chartSpace")) {
+        if (pivotSourceSeen) invalidFile("A chart contains duplicate PivotChart sources.");
+        pivotSourceSeen = true;
+      }
+      if (localName === "name" && isFrame(parent, "pivotSource")) {
+        if (pivotSourceNameCapture || pivotSourceName) {
+          invalidFile("A PivotChart source contains duplicate names.");
+        }
+        pivotSourceNameCapture = true;
+      }
+      if (localName === "fmtId" && isFrame(parent, "pivotSource")) {
+        if (pivotSourceFormatId !== undefined) {
+          invalidFile("A PivotChart source contains duplicate format identifiers.");
+        }
+        pivotSourceFormatId = parseAxisId(
+          plainAttribute(token, "val"),
+          "A PivotChart format identifier",
+        );
+      }
       if (localName === "title" && isFrame(parent, "chart")) titleSeen = true;
       if (localName === "autoTitleDeleted" && isFrame(parent, "chart")) {
         autoTitleDeleted = parseBoolean(plainAttribute(token, "val"), true);
@@ -1702,6 +1757,13 @@ export function parseSpreadsheetMlChart(
   }
 
   if (!rootSeen || !chartSeen) invalidFile("A chart part is incomplete.");
+  const pivotSource = pivotSourceSeen
+    ? parsePivotChartSource(
+        pivotSourceName,
+        pivotSourceFormatId ?? invalidFile("A PivotChart source is missing its format identifier."),
+        sheetNames,
+      )
+    : undefined;
   if (groups.length === 0) {
     warnings.add("charts", "An empty chart was not imported.", hostSheetName);
     return undefined;
@@ -1817,7 +1879,7 @@ export function parseSpreadsheetMlChart(
     return undefined;
   }
   const source = deriveChartSource(series);
-  if (!source) {
+  if (!source && !pivotSource) {
     warnings.add(
       "charts",
       "A chart whose series span multiple worksheets was not imported by this chart slice.",
@@ -1869,7 +1931,8 @@ export function parseSpreadsheetMlChart(
     zIndex,
     anchor,
     type,
-    source,
+    ...(source ? { source } : {}),
+    ...(pivotSource ? { pivotSource } : {}),
     series,
     ...(title.trim() ? { title: title.trim() } : {}),
     ...(titleSource ? { titleSource } : {}),
@@ -2048,6 +2111,32 @@ function writeTextProperties(
 
 function quoteSheetName(name: string): string {
   return `'${name.replace(/'/g, "''")}'`;
+}
+
+function pivotSourceName(
+  source: NonNullable<XlsxCoreChartRecord["pivotSource"]>,
+  sheetNames: readonly string[],
+): string {
+  if (
+    !source.pivotTableName.trim()
+    || source.pivotTableName !== source.pivotTableName.trim()
+    || source.pivotTableName.includes("!")
+  ) {
+    invalidFile("A PivotChart has an invalid PivotTable name.");
+  }
+  if (
+    !Number.isInteger(source.formatId)
+    || source.formatId < 0
+    || source.formatId > 4_294_967_295
+  ) invalidFile("A PivotChart has an invalid format identifier.");
+  if (source.sheetIndex === undefined) return source.pivotTableName;
+  const sheetName = sheetNames[source.sheetIndex];
+  if (!sheetName) invalidFile("A PivotChart references a missing worksheet.");
+  const workbookQualifiedSheet = `[0]${sheetName}`;
+  const qualifiedSheet = /^[A-Za-z0-9_.]+$/.test(sheetName)
+    ? workbookQualifiedSheet
+    : `'${workbookQualifiedSheet.replace(/'/g, "''")}'`;
+  return `${qualifiedSheet}!${source.pivotTableName}`;
 }
 
 function absoluteCell(row: number, col: number): string {
@@ -2761,10 +2850,20 @@ export function writeSpreadsheetMlChart(
   const legend = writeLegend(chart);
   const plotAreaShape = writeShapeProperties(chart.plotAreaStyle);
   const chartAreaShape = writeShapeProperties(chart.chartAreaStyle);
+  const pivotSource = chart.pivotSource
+    ? c("pivotSource", [], [
+        c("name", [], [{
+          type: "text",
+          value: pivotSourceName(chart.pivotSource, context.sheetNames),
+        }]),
+        valueNode("fmtId", chart.pivotSource.formatId),
+      ])
+    : undefined;
   return writeXml(c("chartSpace", [], [
     valueNode("date1904", workbook.dateSystem === "1904"),
     valueNode("lang", "en-US"),
     valueNode("roundedCorners", false),
+    ...(pivotSource ? [pivotSource] : []),
     c("chart", [], [
       ...(title ? [title] : []),
       valueNode("autoTitleDeleted", !title),

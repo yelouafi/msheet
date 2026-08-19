@@ -155,6 +155,11 @@ durable report and manual group membership before recomputing from source
 cells. Its generated grouping-field caption normalization is pinned explicitly.
 LibreOffice also opens the advanced report but drops its advanced filters and
 value sort on resave; that consumer-specific normalization is pinned explicitly.
+The generated PivotChart workbook adds a native chart-space `pivotSource`,
+regenerated series formulas, and the complete PivotTable/PivotCache graph to the
+Microsoft SDK gate. Exact tests prove that redirected chart formulas do not
+override PivotTable identity. LibreOffice currently retains the PivotTable but
+removes the PivotChart on resave, and that loss is pinned explicitly.
 Focused tests cover range/table sources, shared caches, multiple measures,
 report/axis filters, deterministic archives, all three grouping kinds, and
 advanced filters and value sorts on ordinary or grouped axes. Unsupported

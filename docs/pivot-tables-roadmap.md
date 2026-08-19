@@ -1139,6 +1139,12 @@ Implemented in Slice 6F on 2026-08-01:
 - Reused renderer-owned floating-object placement and the existing chart runtime, then added a localized PivotChart editor title, insertion control, and accessible field-button toolbar that returns users to the backing PivotTable field list.
 - Made PivotTable and sheet deletion clean up owned PivotCharts while preserving ordinary charts' existing detached-source behavior, and added core, workbook, session, renderer, DOM, and Bun.WebView coverage for persistence, refresh, reshape, totals-free projection, history, placement, field synchronization, and lifecycle.
 
+OOXML follow-up implemented on 2026-08-19:
+
+- Added first-party import/export of native chart-space `pivotSource` metadata, resolving the worksheet/PivotTable name back to durable PivotTable identity.
+- Regenerated current totals-free semantic category/value series as display formulas and caches while keeping the PivotTable source authoritative; imported stale chart formulas are discarded for PivotCharts.
+- Added exact round-trip, unresolved-source, Microsoft Open XML SDK, and LibreOffice gates. LibreOffice currently preserves the PivotTable but removes its PivotChart on XLSX resave, and that behavior is pinned as a consumer-specific limitation.
+
 Deliverables:
 
 - Allow compatible PivotTables to share a PivotSource/PivotCache.

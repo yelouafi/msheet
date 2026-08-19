@@ -125,9 +125,11 @@ import {
 import { materializePivotNumericGroupings } from "./pivot/numeric-grouping";
 import { createPersistedPivotDefinition } from "./pivot/definition";
 import {
+  createPivotGeneratedRegion,
   computePivotTabularLayout,
   type PivotTabularLayout,
 } from "./pivot/layout";
+import { resolvePivotChartData } from "./pivot/pivot-chart-data";
 import {
   restorePersistedSpreadsheetPivotTable,
   type PersistedSpreadsheetPivotTableV6,
@@ -144,6 +146,7 @@ import type {
   PivotManualGroupingRule,
   PivotMeasure,
   PivotNumericGroupingRule,
+  PivotResult,
 } from "./pivot/types";
 import { resolveRangeChartData } from "./chart-data-resolver";
 import {
@@ -2086,15 +2089,38 @@ function coreChartAxisToState(
 function coreChartsToState(
   source: XlsxCoreWorkbookRecord,
   sheetOrder: readonly string[],
+  pivotTables: Readonly<Record<string, PersistedSpreadsheetPivotTableV6>>,
+  warnings: WarningBag,
 ): Record<string, ChartSheetObject> {
   const result: Record<string, ChartSheetObject> = {};
+  const normalizedPivotName = (value: string) => value.normalize("NFC").toLocaleLowerCase();
   source.sheets.forEach((sheet, sheetIndex) => {
     const sheetId = sheetOrder[sheetIndex];
     if (!sheetId) return;
     (sheet.charts ?? []).forEach((chart, chartIndex) => {
+      const pivotTable = chart.pivotSource
+        ? Object.values(pivotTables).find((candidate) => (
+            normalizedPivotName(candidate.name)
+              === normalizedPivotName(chart.pivotSource!.pivotTableName)
+            && (
+              chart.pivotSource!.sheetIndex === undefined
+              || candidate.sheetId === sheetOrder[chart.pivotSource!.sheetIndex]
+            )
+          ))
+        : undefined;
+      if (chart.pivotSource && !pivotTable) {
+        warnings.add(
+          "charts",
+          `A PivotChart targeting ${JSON.stringify(chart.pivotSource.pivotTableName)} could not be matched to an imported PivotTable.`,
+          sheet.name,
+        );
+        return;
+      }
       const id = `xlsx-chart-${sheetIndex + 1}-${chartIndex + 1}`;
-      const sourceReference = coreChartRangeToState(chart.source, sheetOrder);
-      const categorySource = coreChartRangeToState(
+      const sourceReference = pivotTable
+        ? undefined
+        : coreChartRangeToState(chart.source, sheetOrder);
+      const categorySource = pivotTable ? undefined : coreChartRangeToState(
         chart.series[0]?.categorySource,
         sheetOrder,
       );
@@ -2115,11 +2141,18 @@ function coreChartsToState(
         chart.axes?.secondaryValue,
         sheetOrder,
       );
-      const series = chart.series.map((candidate): ChartSeriesSpec => {
-        const nameSource = coreChartCellToState(candidate.nameSource, sheetOrder);
-        const valuesSource = coreChartRangeToState(candidate.valuesSource, sheetOrder);
-        const xValuesSource = coreChartRangeToState(candidate.xValuesSource, sheetOrder);
+      const series = chart.series.map((candidate, seriesIndex): ChartSeriesSpec => {
+        const nameSource = pivotTable
+          ? undefined
+          : coreChartCellToState(candidate.nameSource, sheetOrder);
+        const valuesSource = pivotTable
+          ? undefined
+          : coreChartRangeToState(candidate.valuesSource, sheetOrder);
+        const xValuesSource = pivotTable
+          ? undefined
+          : coreChartRangeToState(candidate.xValuesSource, sheetOrder);
         return {
+          ...(pivotTable ? { sourceIndex: seriesIndex } : {}),
           ...(candidate.axisGroup === "secondary" ? { axisGroup: "secondary" as const } : {}),
           ...(candidate.chartType ? { chartType: candidate.chartType } : {}),
           ...(candidate.name ? { name: candidate.name } : {}),
@@ -2144,7 +2177,16 @@ function coreChartsToState(
         zIndex: chart.zIndex,
         chart: normalizeChartSpec({
           type: chart.type,
-          ...(sourceReference && chart.source
+          ...(pivotTable
+            ? {
+                pivotChart: true,
+                source: {
+                  kind: "pivotTableResult" as const,
+                  orientation: "columns" as const,
+                  pivotTableId: pivotTable.id,
+                },
+              }
+            : sourceReference && chart.source
             ? {
                 source: {
                   kind: "range",
@@ -2296,7 +2338,12 @@ function coreWorkbookToState(
   });
   const tables = coreTablesToState(source, sheetOrder);
   const pivots = corePivotsToState(source, sheetOrder, sheets, tables, warnings);
-  const sheetObjects = coreChartsToState(source, sheetOrder);
+  const sheetObjects = coreChartsToState(
+    source,
+    sheetOrder,
+    pivots.pivotTables,
+    warnings,
+  );
   return {
     sheets,
     sheetOrder,
@@ -2924,10 +2971,143 @@ function chartCellsToCoreRange(
   };
 }
 
+function stateChartRecordToCore(
+  object: ChartSheetObject,
+  chart: ReturnType<typeof normalizeChartSpec>,
+  chartType: XlsxCoreChartRecord["type"],
+  source: NonNullable<XlsxCoreChartRecord["source"]>,
+  series: readonly XlsxCoreChartSeriesRecord[],
+  state: PersistedState,
+  warnings: WarningBag,
+  sheetName: string,
+  pivotSource?: NonNullable<XlsxCoreChartRecord["pivotSource"]>,
+): XlsxCoreChartRecord {
+  const labelPosition = chart.dataLabelOptions?.position;
+  if (labelPosition === "auto" || labelPosition === "callout") {
+    warnings.add("charts", "An unsupported data-label position was normalized during export.", sheetName);
+  }
+  const includeHiddenRows = chart.dataOptions?.includeHiddenRows ?? true;
+  const includeHiddenColumns = chart.dataOptions?.includeHiddenColumns ?? true;
+  const includeFilteredRows = chart.dataOptions?.includeFilteredRows ?? true;
+  if (
+    includeHiddenRows !== includeHiddenColumns
+    || includeHiddenRows !== includeFilteredRows
+  ) {
+    warnings.add(
+      "charts",
+      "Excel uses one chart visibility flag for hidden and filtered data; the strictest setting was exported.",
+      sheetName,
+    );
+  }
+  const hasSecondarySeries = series.some((candidate) => candidate.axisGroup === "secondary");
+  if (!hasSecondarySeries && (chart.axes?.secondaryCategory || chart.axes?.secondaryValue)) {
+    warnings.add("charts", "Unused secondary-axis settings were not exported.", sheetName);
+  }
+  const primaryCategoryAxis = stateChartAxisToCore(chart.axes?.primaryCategory, state);
+  const primaryValueAxis = stateChartAxisToCore(chart.axes?.primaryValue, state);
+  const secondaryCategoryAxis = hasSecondarySeries
+    ? stateChartAxisToCore(chart.axes?.secondaryCategory, state)
+    : undefined;
+  const secondaryValueAxis = hasSecondarySeries
+    ? stateChartAxisToCore(chart.axes?.secondaryValue, state)
+    : undefined;
+  return {
+    name: object.name,
+    zIndex: object.zIndex,
+    anchor: {
+      row: object.anchor.cell.row,
+      col: object.anchor.cell.col,
+      offsetX: object.anchor.offsetX,
+      offsetY: object.anchor.offsetY,
+      width: object.anchor.width,
+      height: object.anchor.height,
+    },
+    type: chartType,
+    source,
+    ...(pivotSource ? { pivotSource } : {}),
+    series,
+    ...(chart.title ? { title: chart.title } : {}),
+    ...(chart.titleOptions?.source
+      ? { titleSource: stateChartCellToCore(chart.titleOptions.source, state) }
+      : {}),
+    ...(chart.titleOptions?.position === "overlay" ? { titleOverlay: true } : {}),
+    ...(chart.titleOptions?.style ? { titleStyle: { ...chart.titleOptions.style } } : {}),
+    showTitle: chart.showTitle ?? true,
+    showLegend: chart.showLegend ?? true,
+    ...(chart.legend?.position ? { legendPosition: chart.legend.position } : {}),
+    ...(chart.legend?.overlay !== undefined ? { legendOverlay: chart.legend.overlay } : {}),
+    ...(chart.legend?.style ? { legendStyle: { ...chart.legend.style } } : {}),
+    showCategoryAxis: chart.showCategoryAxis ?? true,
+    showValueAxis: chart.showValueAxis ?? true,
+    showGridlines: chart.showGridlines ?? true,
+    ...(chart.dataLabels
+      ? {
+          dataLabels: {
+            ...(labelPosition && labelPosition !== "auto" && labelPosition !== "callout"
+              ? { position: labelPosition }
+              : {}),
+            ...(chart.dataLabelOptions?.showCategoryName !== undefined
+              ? { showCategoryName: chart.dataLabelOptions.showCategoryName }
+              : {}),
+            ...(chart.dataLabelOptions?.showLegendKey !== undefined
+              ? { showLegendKey: chart.dataLabelOptions.showLegendKey }
+              : {}),
+            ...(chart.dataLabelOptions?.showPercentage !== undefined
+              ? { showPercentage: chart.dataLabelOptions.showPercentage }
+              : {}),
+            ...(chart.dataLabelOptions?.showSeriesName !== undefined
+              ? { showSeriesName: chart.dataLabelOptions.showSeriesName }
+              : {}),
+            ...(chart.dataLabelOptions?.showValue !== undefined
+              ? { showValue: chart.dataLabelOptions.showValue }
+              : {}),
+            ...(chart.dataLabelOptions?.numberFormat
+              ? { numberFormat: chart.dataLabelOptions.numberFormat }
+              : {}),
+            ...(chart.dataLabelOptions?.separator !== undefined
+              ? { separator: chart.dataLabelOptions.separator }
+              : {}),
+            ...(chart.dataLabelOptions?.style
+              ? { style: { ...chart.dataLabelOptions.style } }
+              : {}),
+          },
+        }
+      : {}),
+    ...(
+      primaryCategoryAxis
+      || primaryValueAxis
+      || secondaryCategoryAxis
+      || secondaryValueAxis
+      ? {
+          axes: {
+            ...(primaryCategoryAxis ? { primaryCategory: primaryCategoryAxis } : {}),
+            ...(primaryValueAxis ? { primaryValue: primaryValueAxis } : {}),
+            ...(secondaryCategoryAxis ? { secondaryCategory: secondaryCategoryAxis } : {}),
+            ...(secondaryValueAxis ? { secondaryValue: secondaryValueAxis } : {}),
+          },
+        }
+      : {}),
+    ...(chart.categoryStyles
+      ? {
+          categoryStyles: chart.categoryStyles.map((style) => (
+            mergeChartSeriesStyles(undefined, style, style.color) ?? {}
+          )),
+        }
+      : {}),
+    ...(chart.style?.chartArea ? { chartAreaStyle: { ...chart.style.chartArea } } : {}),
+    ...(chart.style?.plotArea ? { plotAreaStyle: { ...chart.style.plotArea } } : {}),
+    ...(chart.dataOptions?.blankCellMode
+      ? { blankCellMode: chart.dataOptions.blankCellMode }
+      : {}),
+    includeHiddenRows: includeHiddenRows && includeHiddenColumns && includeFilteredRows,
+  };
+}
+
 function stateChartsToCore(
   hostSheetId: string,
   state: PersistedState,
   warnings: WarningBag,
+  pivotExportsById: ReadonlyMap<string, PreparedPivotExport>,
 ): XlsxCoreChartRecord[] {
   const hostSheet = state.sheets[hostSheetId];
   if (!hostSheet) return [];
@@ -2939,18 +3119,6 @@ function stateChartsToCore(
   return objects.flatMap((object) => {
     const chart = normalizeChartSpec(object.chart);
     const chartType = chart.type ?? "column";
-    if (chart.pivotChart || chart.source?.kind === "pivotTableResult") {
-      warnings.add("charts", "PivotCharts are not exported by this chart slice yet.", hostSheet.name);
-      return [];
-    }
-    if (!chart.source || chart.source.kind !== "range") {
-      warnings.add(
-        "charts",
-        "Charts without an ordinary range source are not exported by this chart slice yet.",
-        hostSheet.name,
-      );
-      return [];
-    }
     if (chart.style?.palette?.length) {
       warnings.add("charts", "Custom chart palettes are not exported by this chart slice yet.", hostSheet.name);
     }
@@ -2969,6 +3137,145 @@ function stateChartsToCore(
       )
     ) {
       warnings.add("charts", "Category-axis units require a date axis and were not exported.", hostSheet.name);
+    }
+    if (chart.pivotChart || chart.source?.kind === "pivotTableResult") {
+      if (!chart.pivotChart || chart.source?.kind !== "pivotTableResult") {
+        warnings.add(
+          "charts",
+          "An ordinary chart over a PivotTable result is not exported as a PivotChart.",
+          hostSheet.name,
+        );
+        return [];
+      }
+      const prepared = pivotExportsById.get(chart.source.pivotTableId);
+      const pivotSheetIndex = prepared
+        ? state.sheetOrder.indexOf(prepared.pivotTable.sheetId)
+        : -1;
+      if (!prepared || !prepared.semanticExportSupported || pivotSheetIndex < 0) {
+        warnings.add(
+          "charts",
+          "A PivotChart whose PivotTable could not be exported semantically was not exported.",
+          hostSheet.name,
+        );
+        return [];
+      }
+      if (chartType === "scatter") {
+        warnings.add("charts", "Scatter PivotCharts are not supported by Excel and were not exported.", hostSheet.name);
+        return [];
+      }
+      const resolved = resolvePivotChartData(chart.source, {
+        pivotTableId: prepared.id,
+        sourceRevision: 0,
+        resultRevision: prepared.pivotTable.resultRevision,
+        sourceFields: prepared.resolvedSource.fields,
+        result: prepared.result,
+        semanticIndex: null,
+        layout: prepared.layout,
+        region: createPivotGeneratedRegion(
+          prepared.pivotTable.sheetId,
+          prepared.pivotTable.anchor,
+          prepared.layout,
+        ),
+      }, numberBackend);
+      if (!resolved || resolved.series.length === 0) {
+        warnings.add("charts", "An empty PivotChart was not exported.", hostSheet.name);
+        return [];
+      }
+      const firstValueCells = resolved.series[0]?.valueCells ?? [];
+      if (firstValueCells.length !== resolved.categories.length) {
+        warnings.add("charts", "A PivotChart with non-rectangular data was not exported.", hostSheet.name);
+        return [];
+      }
+      const categoryCells = prepared.pivotTable.definition.rowFieldIds.length > 0
+        ? firstValueCells.map((cell) => ({
+            row: cell.row,
+            col: prepared.pivotTable.anchor.col + prepared.layout.rowHeaderColumnCount - 1,
+          }))
+        : firstValueCells.map((cell) => ({
+            row: prepared.pivotTable.anchor.row + prepared.layout.headerRowCount - 1,
+            col: cell.col,
+          }));
+      const categorySource = chartCellsToCoreRange(categoryCells, pivotSheetIndex);
+      if (!categorySource) {
+        warnings.add("charts", "A PivotChart with non-contiguous category labels was not exported.", hostSheet.name);
+        return [];
+      }
+      const series: XlsxCoreChartSeriesRecord[] = [];
+      for (const [index, resolvedSeries] of resolved.series.entries()) {
+        const spec = chart.series?.find((candidate) => candidate.sourceIndex === index);
+        const combination = xlsxChartSeriesCombination(chartType, spec ?? { sourceIndex: index });
+        const valuesSource = chartCellsToCoreRange(
+          resolvedSeries.valueCells ?? [],
+          pivotSheetIndex,
+        );
+        if (!combination || combination.type === "scatter" || !valuesSource) {
+          warnings.add(
+            "charts",
+            "A PivotChart with an incompatible series or non-contiguous values was not exported.",
+            hostSheet.name,
+          );
+          return [];
+        }
+        const style = mergeChartSeriesStyles(
+          chart.seriesStyles?.[index],
+          spec?.style,
+          spec?.color,
+        );
+        series.push({
+          ...(combination.axisGroup === "secondary" ? { axisGroup: "secondary" } : {}),
+          ...(combination.type !== chartType ? { chartType: combination.type } : {}),
+          name: spec?.name ?? resolvedSeries.name,
+          categorySource,
+          valuesSource,
+          ...(style ? { style } : {}),
+        });
+      }
+      if (
+        series.some((candidate) => candidate.axisGroup === "secondary")
+        && !series.some((candidate) => candidate.axisGroup !== "secondary")
+      ) {
+        warnings.add(
+          "charts",
+          "A PivotChart with only secondary-axis series was normalized to the primary axes during export.",
+          hostSheet.name,
+        );
+        series.forEach((candidate, index) => {
+          const { axisGroup: _axisGroup, ...primaryCandidate } = candidate;
+          series[index] = primaryCandidate;
+        });
+      }
+      const region = createPivotGeneratedRegion(
+        prepared.pivotTable.sheetId,
+        prepared.pivotTable.anchor,
+        prepared.layout,
+      );
+      return [stateChartRecordToCore(
+        object,
+        chart,
+        chartType,
+        {
+          sheetIndex: pivotSheetIndex,
+          range: region.range,
+          orientation: chart.source.orientation,
+        },
+        series,
+        state,
+        warnings,
+        hostSheet.name,
+        {
+          sheetIndex: pivotSheetIndex,
+          pivotTableName: prepared.pivotTable.name,
+          formatId: 0,
+        },
+      )];
+    }
+    if (!chart.source || chart.source.kind !== "range") {
+      warnings.add(
+        "charts",
+        "Charts without an ordinary range source are not exported by this chart slice yet.",
+        hostSheet.name,
+      );
+      return [];
     }
     const sourceSheet = state.sheets[chart.source.sheetId];
     const sourceSheetIndex = state.sheetOrder.indexOf(chart.source.sheetId);
@@ -3030,12 +3337,6 @@ function stateChartsToCore(
         return [];
       }
     }
-    const hasSecondarySeries = combinations.some((combination) => (
-      combination?.axisGroup === "secondary"
-    ));
-    if (!hasSecondarySeries && (chart.axes?.secondaryCategory || chart.axes?.secondaryValue)) {
-      warnings.add("charts", "Unused secondary-axis settings were not exported.", hostSheet.name);
-    }
     const series: XlsxCoreChartSeriesRecord[] = [];
     for (let index = 0; index < specs.length; index += 1) {
       const spec = specs[index]!;
@@ -3082,131 +3383,19 @@ function stateChartsToCore(
       warnings.add("charts", "An empty chart was not exported.", hostSheet.name);
       return [];
     }
-    const labelPosition = chart.dataLabelOptions?.position;
-    if (labelPosition === "auto" || labelPosition === "callout") {
-      warnings.add("charts", "An unsupported data-label position was normalized during export.", hostSheet.name);
-    }
-    const includeHiddenRows = chart.dataOptions?.includeHiddenRows ?? true;
-    const includeHiddenColumns = chart.dataOptions?.includeHiddenColumns ?? true;
-    const includeFilteredRows = chart.dataOptions?.includeFilteredRows ?? true;
-    if (
-      includeHiddenRows !== includeHiddenColumns
-      || includeHiddenRows !== includeFilteredRows
-    ) {
-      warnings.add(
-        "charts",
-        "Excel uses one chart visibility flag for hidden and filtered data; the strictest setting was exported.",
-        hostSheet.name,
-      );
-    }
-    const primaryCategoryAxis = stateChartAxisToCore(
-      chart.axes?.primaryCategory,
-      state,
-    );
-    const primaryValueAxis = stateChartAxisToCore(
-      chart.axes?.primaryValue,
-      state,
-    );
-    const secondaryCategoryAxis = hasSecondarySeries
-      ? stateChartAxisToCore(chart.axes?.secondaryCategory, state)
-      : undefined;
-    const secondaryValueAxis = hasSecondarySeries
-      ? stateChartAxisToCore(chart.axes?.secondaryValue, state)
-      : undefined;
-    return [{
-      name: object.name,
-      zIndex: object.zIndex,
-      anchor: {
-        row: object.anchor.cell.row,
-        col: object.anchor.cell.col,
-        offsetX: object.anchor.offsetX,
-        offsetY: object.anchor.offsetY,
-        width: object.anchor.width,
-        height: object.anchor.height,
-      },
-      type: chartType,
-      source: {
+    return [stateChartRecordToCore(
+      object,
+      chart,
+      chartType,
+      {
         ...stateChartRangeToCore(chart.source, state),
         orientation: chart.source.orientation,
       },
       series,
-      ...(chart.title ? { title: chart.title } : {}),
-      ...(chart.titleOptions?.source
-        ? { titleSource: stateChartCellToCore(chart.titleOptions.source, state) }
-        : {}),
-      ...(chart.titleOptions?.position === "overlay" ? { titleOverlay: true } : {}),
-      ...(chart.titleOptions?.style ? { titleStyle: { ...chart.titleOptions.style } } : {}),
-      showTitle: chart.showTitle ?? true,
-      showLegend: chart.showLegend ?? true,
-      ...(chart.legend?.position ? { legendPosition: chart.legend.position } : {}),
-      ...(chart.legend?.overlay !== undefined ? { legendOverlay: chart.legend.overlay } : {}),
-      ...(chart.legend?.style ? { legendStyle: { ...chart.legend.style } } : {}),
-      showCategoryAxis: chart.showCategoryAxis ?? true,
-      showValueAxis: chart.showValueAxis ?? true,
-      showGridlines: chart.showGridlines ?? true,
-      ...(chart.dataLabels
-        ? {
-            dataLabels: {
-              ...(labelPosition && labelPosition !== "auto" && labelPosition !== "callout"
-                ? { position: labelPosition }
-                : {}),
-              ...(chart.dataLabelOptions?.showCategoryName !== undefined
-                ? { showCategoryName: chart.dataLabelOptions.showCategoryName }
-                : {}),
-              ...(chart.dataLabelOptions?.showLegendKey !== undefined
-                ? { showLegendKey: chart.dataLabelOptions.showLegendKey }
-                : {}),
-              ...(chart.dataLabelOptions?.showPercentage !== undefined
-                ? { showPercentage: chart.dataLabelOptions.showPercentage }
-                : {}),
-              ...(chart.dataLabelOptions?.showSeriesName !== undefined
-                ? { showSeriesName: chart.dataLabelOptions.showSeriesName }
-                : {}),
-              ...(chart.dataLabelOptions?.showValue !== undefined
-                ? { showValue: chart.dataLabelOptions.showValue }
-                : {}),
-              ...(chart.dataLabelOptions?.numberFormat
-                ? { numberFormat: chart.dataLabelOptions.numberFormat }
-                : {}),
-              ...(chart.dataLabelOptions?.separator !== undefined
-                ? { separator: chart.dataLabelOptions.separator }
-                : {}),
-              ...(chart.dataLabelOptions?.style
-                ? { style: { ...chart.dataLabelOptions.style } }
-                : {}),
-            },
-          }
-        : {}),
-      ...(
-        primaryCategoryAxis
-        || primaryValueAxis
-        || secondaryCategoryAxis
-        || secondaryValueAxis
-        ? {
-            axes: {
-              ...(primaryCategoryAxis ? { primaryCategory: primaryCategoryAxis } : {}),
-              ...(primaryValueAxis ? { primaryValue: primaryValueAxis } : {}),
-              ...(secondaryCategoryAxis
-                ? { secondaryCategory: secondaryCategoryAxis }
-                : {}),
-              ...(secondaryValueAxis ? { secondaryValue: secondaryValueAxis } : {}),
-            },
-          }
-        : {}),
-      ...(chart.categoryStyles
-        ? {
-            categoryStyles: chart.categoryStyles.map((style) => (
-              mergeChartSeriesStyles(undefined, style, style.color) ?? {}
-            )),
-          }
-        : {}),
-      ...(chart.style?.chartArea ? { chartAreaStyle: { ...chart.style.chartArea } } : {}),
-      ...(chart.style?.plotArea ? { plotAreaStyle: { ...chart.style.plotArea } } : {}),
-      ...(chart.dataOptions?.blankCellMode
-        ? { blankCellMode: chart.dataOptions.blankCellMode }
-        : {}),
-      includeHiddenRows: includeHiddenRows && includeHiddenColumns && includeFilteredRows,
-    }];
+      state,
+      warnings,
+      hostSheet.name,
+    )];
   });
 }
 
@@ -3830,6 +4019,7 @@ interface CorePivotExportProjection {
   pivotCaches: XlsxCorePivotCacheRecord[];
   pivotTablesBySheet: Map<string, XlsxCorePivotTableRecord[]>;
   materializedCellsBySheet: Map<string, CorePivotMaterializedCell[]>;
+  preparedById: Map<string, PreparedPivotExport>;
 }
 
 interface PreparedPivotExport {
@@ -3841,6 +4031,7 @@ interface PreparedPivotExport {
   effectiveDefinition: NormalizedPivotDefinition;
   cacheKey: string;
   layout: PivotTabularLayout;
+  result: PivotResult;
   semanticExportSupported: boolean;
 }
 
@@ -4014,11 +4205,12 @@ function statePivotsToCore(
       continue;
     }
     let layout: PivotTabularLayout;
+    let result: PivotResult;
     let effectiveFields: ResolvedPivotSource["fields"];
     let effectiveRecords: ResolvedPivotSource["records"];
     let effectiveDefinition: NormalizedPivotDefinition;
     try {
-      const result = computePivotResult({
+      result = computePivotResult({
         fields: resolvedSource.fields,
         records: resolvedSource.records,
         definition: candidate.pivotTable.definition,
@@ -4110,6 +4302,7 @@ function statePivotsToCore(
         candidate.pivotTable.definition,
       ),
       layout,
+      result,
       semanticExportSupported,
     });
   }
@@ -4448,7 +4641,12 @@ function statePivotsToCore(
     });
     pivotTablesBySheet.set(candidate.pivotTable.sheetId, sheetPivotTables);
   }
-  return { pivotCaches, pivotTablesBySheet, materializedCellsBySheet };
+  return {
+    pivotCaches,
+    pivotTablesBySheet,
+    materializedCellsBySheet,
+    preparedById: new Map(prepared.map((candidate) => [candidate.id, candidate])),
+  };
 }
 
 function stateWorksheetToCore(
@@ -4462,6 +4660,7 @@ function stateWorksheetToCore(
   commentPersonRegistry: CoreCommentPersonRegistry,
   pivotTables: readonly XlsxCorePivotTableRecord[],
   pivotCells: readonly CorePivotMaterializedCell[],
+  pivotExportsById: ReadonlyMap<string, PreparedPivotExport>,
 ): XlsxCoreWorksheetRecord {
   const cells: XlsxCoreCellRecord[] = [];
   const cellKeys = new Set(Object.keys(sheet.cells));
@@ -4599,7 +4798,7 @@ function stateWorksheetToCore(
   const hyperlinks = stateHyperlinksToCore(sheet, state, warnings);
   const notes = stateNotesToCore(sheet);
   const threadedComments = stateThreadedCommentsToCore(sheet, commentPersonRegistry);
-  const charts = stateChartsToCore(sheetId, state, warnings);
+  const charts = stateChartsToCore(sheetId, state, warnings, pivotExportsById);
   return {
     name: sheet.name,
     visibility: sheet.visibility === "hidden" ? "hidden" : "visible",
@@ -4684,6 +4883,7 @@ function stateToCoreWorkbook(
       commentPersonRegistry,
       pivots.pivotTablesBySheet.get(sheetId) ?? [],
       pivots.materializedCellsBySheet.get(sheetId) ?? [],
+      pivots.preparedById,
     );
   });
   return {

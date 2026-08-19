@@ -568,11 +568,15 @@ Standard PivotTable `filters` metadata now round-trips the durable label,
 measure-value, and top/bottom item-count filter families, including filters on
 generated grouping fields. Measure-based axis ordering uses validated
 `autoSortScope` references and collapses back to the durable source field on
-import.
+import. Native PivotChart `pivotSource` metadata now binds chart parts back to
+their worksheet PivotTable by name, while regenerated series formulas remain a
+non-authoritative display snapshot. Import resolves that identity to the
+durable `pivotTableResult` source and ignores stale formula overrides.
 Microsoft Open XML SDK and LibreOffice open/resave coverage pin the full
-first-party round trip. Native durable gradient/pattern definitions,
-PivotCharts, image/shape preservation, advanced PivotTable cache semantics, and
-unsupported-family opaque
+first-party round trip; LibreOffice's current removal of PivotCharts while
+retaining their PivotTables is recorded explicitly. Native durable
+gradient/pattern definitions, image/shape preservation, advanced PivotTable
+cache semantics, and unsupported-family opaque
 preservation remain open.
 
 Implement OOXML drawings and relationships first, then add semantic objects:
@@ -600,9 +604,10 @@ Implement OOXML drawings and relationships first, then add semantic objects:
   grouping subset;
 - [x] label, measure-value, top/bottom item-count filters, and label/value axis
   sorts, including supported generated grouping fields;
-- calculated/OLAP caches, unsupported advanced filter families, custom semantic
-  number formats, and PivotChart relationships where the workbook model supports
-  them;
+- [x] native PivotChart source identity and generated display-series references
+  for supported semantic PivotTables;
+- calculated/OLAP caches, unsupported advanced filter families, and custom
+  semantic number formats;
 - advanced PivotCache refresh/version lifecycle behavior.
 
 Do not flatten charts into cell data. Do not treat a chart's cached values as
