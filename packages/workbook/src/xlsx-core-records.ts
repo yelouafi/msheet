@@ -460,6 +460,25 @@ export interface XlsxCoreChartRecord {
   readonly includeHiddenRows?: boolean;
 }
 
+export type XlsxCoreImageContentType = "image/png" | "image/jpeg" | "image/gif";
+
+export interface XlsxCoreImageRecord {
+  readonly name: string;
+  readonly zIndex: number;
+  readonly anchor: {
+    readonly row: number;
+    readonly col: number;
+    readonly offsetX: number;
+    readonly offsetY: number;
+    readonly width: number;
+    readonly height: number;
+  };
+  readonly contentType: XlsxCoreImageContentType;
+  readonly data: Uint8Array;
+  readonly description?: string;
+  readonly title?: string;
+}
+
 /**
  * Codec-neutral worksheet print semantics. This deliberately reuses the
  * workbook-owned durable model rather than exposing SpreadsheetML element or
@@ -686,6 +705,7 @@ export interface XlsxCoreWorksheetRecord {
   readonly notes?: readonly XlsxCoreNoteRecord[];
   readonly threadedComments?: readonly XlsxCoreThreadedCommentRecord[];
   readonly charts?: readonly XlsxCoreChartRecord[];
+  readonly images?: readonly XlsxCoreImageRecord[];
   readonly pivotTables?: readonly XlsxCorePivotTableRecord[];
   readonly printSettings?: XlsxCorePrintSettingsRecord;
   readonly protection?: XlsxCoreProtectionRecord;

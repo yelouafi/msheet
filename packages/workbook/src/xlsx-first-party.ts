@@ -44,6 +44,7 @@ import type {
   ChartSeriesStyle,
   ChartSheetObject,
   ChartTextSpec,
+  ImageSheetObject,
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
   ConditionalFormatDataBarStop,
@@ -103,6 +104,7 @@ import type {
   XlsxCoreDataValidationType,
   XlsxCoreDefinedNameRecord,
   XlsxCoreHyperlinkRecord,
+  XlsxCoreImageRecord,
   XlsxCoreNoteRecord,
   XlsxCorePivotCacheRecord,
   XlsxCorePivotTableRecord,
@@ -112,6 +114,7 @@ import type {
   XlsxCoreWorkbookRecord,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
+import { decodeBase64, encodeBase64 } from "./binary-base64";
 import { computePivotResult } from "./pivot/aggregate";
 import {
   getPivotDateGroupingMemberDisplayValue,
@@ -2271,6 +2274,41 @@ function coreChartsToState(
   return result;
 }
 
+function coreImagesToState(
+  source: XlsxCoreWorkbookRecord,
+  sheetOrder: readonly string[],
+): Record<string, ImageSheetObject> {
+  const result: Record<string, ImageSheetObject> = {};
+  source.sheets.forEach((sheet, sheetIndex) => {
+    const sheetId = sheetOrder[sheetIndex];
+    if (!sheetId) return;
+    (sheet.images ?? []).forEach((image, imageIndex) => {
+      const id = `xlsx-image-${sheetIndex + 1}-${imageIndex + 1}`;
+      result[id] = {
+        id,
+        kind: "image",
+        name: image.name,
+        sheetId,
+        anchor: {
+          cell: { row: image.anchor.row, col: image.anchor.col },
+          offsetX: image.anchor.offsetX,
+          offsetY: image.anchor.offsetY,
+          width: image.anchor.width,
+          height: image.anchor.height,
+        },
+        zIndex: image.zIndex,
+        image: {
+          contentType: image.contentType,
+          data: encodeBase64(image.data),
+          ...(image.description ? { description: image.description } : {}),
+          ...(image.title ? { title: image.title } : {}),
+        },
+      };
+    });
+  });
+  return result;
+}
+
 function coreWorkbookToState(
   source: XlsxCoreWorkbookRecord,
   warnings: WarningBag,
@@ -2338,12 +2376,15 @@ function coreWorkbookToState(
   });
   const tables = coreTablesToState(source, sheetOrder);
   const pivots = corePivotsToState(source, sheetOrder, sheets, tables, warnings);
-  const sheetObjects = coreChartsToState(
-    source,
-    sheetOrder,
-    pivots.pivotTables,
-    warnings,
-  );
+  const sheetObjects = {
+    ...coreChartsToState(
+      source,
+      sheetOrder,
+      pivots.pivotTables,
+      warnings,
+    ),
+    ...coreImagesToState(source, sheetOrder),
+  };
   return {
     sheets,
     sheetOrder,
@@ -2826,10 +2867,10 @@ function addUnsupportedExportWarnings(
   warnings: WarningBag,
 ): void {
   for (const object of Object.values(state.sheetObjects ?? {})) {
-    if (object.kind !== "chart") {
+    if (object.kind === "slicer") {
       warnings.add(
         "sheet-objects",
-        "Non-chart sheet objects are not exported by the first-party core codec yet.",
+        "Pivot slicers are not exported by the first-party core codec yet.",
         state.sheets[object.sheetId]?.name,
       );
     }
@@ -3397,6 +3438,42 @@ function stateChartsToCore(
       hostSheet.name,
     )];
   });
+}
+
+function stateImagesToCore(
+  hostSheetId: string,
+  state: PersistedState,
+): XlsxCoreImageRecord[] {
+  return Object.values(state.sheetObjects ?? {})
+    .filter((object): object is ImageSheetObject => (
+      object.kind === "image" && object.sheetId === hostSheetId
+    ))
+    .sort((left, right) => left.zIndex - right.zIndex || left.id.localeCompare(right.id))
+    .map((object) => {
+      const data = decodeBase64(object.image.data);
+      if (!data) {
+        throw new XlsxWorkbookFormatError(
+          "invalid-file",
+          `Image ${JSON.stringify(object.name)} has an invalid base64 payload.`,
+        );
+      }
+      return {
+        name: object.name,
+        zIndex: object.zIndex,
+        anchor: {
+          row: object.anchor.cell.row,
+          col: object.anchor.cell.col,
+          offsetX: object.anchor.offsetX,
+          offsetY: object.anchor.offsetY,
+          width: object.anchor.width,
+          height: object.anchor.height,
+        },
+        contentType: object.image.contentType,
+        data,
+        ...(object.image.description ? { description: object.image.description } : {}),
+        ...(object.image.title ? { title: object.image.title } : {}),
+      };
+    });
 }
 
 function stateTableFormulaToCore(formula: string, tableName: string): string {
@@ -4799,6 +4876,7 @@ function stateWorksheetToCore(
   const notes = stateNotesToCore(sheet);
   const threadedComments = stateThreadedCommentsToCore(sheet, commentPersonRegistry);
   const charts = stateChartsToCore(sheetId, state, warnings, pivotExportsById);
+  const images = stateImagesToCore(sheetId, state);
   return {
     name: sheet.name,
     visibility: sheet.visibility === "hidden" ? "hidden" : "visible",
@@ -4817,6 +4895,7 @@ function stateWorksheetToCore(
     ...(notes.length > 0 ? { notes } : {}),
     ...(threadedComments.length > 0 ? { threadedComments } : {}),
     ...(charts.length > 0 ? { charts } : {}),
+    ...(images.length > 0 ? { images } : {}),
     ...(pivotTables.length > 0 ? { pivotTables } : {}),
     printSettings: normalizeWorksheetPrintSettings(sheet.printSettings),
     protection: normalizeWorksheetProtection(sheet.protection),

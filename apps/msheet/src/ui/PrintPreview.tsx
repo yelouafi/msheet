@@ -500,7 +500,7 @@ function PrintPage({ page }: { page: SpreadsheetPrintPreviewPageViewModel }) {
           }}
           data-testid="print-sheet-object"
           data-object-id={object.id}
-          data-object-kind={object.kind === "chart" ? "chart" : object.unsupportedKind}
+          data-object-kind={object.kind === "unsupported" ? object.unsupportedKind : object.kind}
           data-clipped={object.clipped || undefined}
         >
           <div
@@ -514,6 +514,12 @@ function PrintPage({ page }: { page: SpreadsheetPrintPreviewPageViewModel }) {
           >
             {object.kind === "chart" && object.chartViewModel ? (
               <ChartRenderContent chart={object.chartViewModel} objectId={object.id} />
+            ) : object.kind === "image" && object.imageDataUrl ? (
+              <img
+                alt={object.imageDescription ?? object.name}
+                className="h-full w-full object-fill"
+                src={object.imageDataUrl}
+              />
             ) : (
               <div
                 className="flex h-full w-full flex-col items-center justify-center border-2 border-dashed border-amber-500 bg-amber-50 p-3 text-center text-amber-950"

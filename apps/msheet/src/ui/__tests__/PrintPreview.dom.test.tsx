@@ -398,4 +398,46 @@ describe("print preview", () => {
       warning.getAttribute("data-warning-kind") === "unsupported-sheet-object"
     ))).toBe(true);
   });
+
+  it("renders embedded worksheet images without an unsupported-object warning", () => {
+    const state = getSpreadsheetRuntime().engine.createPersistedState();
+    const sheetId = state.sheetOrder[0]!;
+    state.sheetObjects = {
+      "image-1": {
+        id: "image-1",
+        kind: "image",
+        name: "Logo",
+        sheetId,
+        anchor: {
+          cell: { row: 1, col: 1 },
+          offsetX: 0,
+          offsetY: 0,
+          width: 120,
+          height: 80,
+        },
+        zIndex: 1,
+        image: {
+          contentType: "image/png",
+          data: "iVBORw0KGgo=",
+          description: "Company logo",
+        },
+      },
+    };
+    resetSpreadsheetStore({
+      persistence: { load: () => state, save: () => undefined },
+      rows: 50,
+      cols: 20,
+      displayLanguage: "en",
+    });
+
+    const { container } = render(<PrintPreview onClose={() => {}} />);
+    const imageObject = container.querySelector(
+      '[data-testid="print-sheet-object"][data-object-id="image-1"]',
+    );
+    const image = within(container).getByRole("img", { name: "Company logo" });
+
+    expect(imageObject?.getAttribute("data-object-kind")).toBe("image");
+    expect(image.getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
+    expect(within(container).queryByTestId("print-unsupported-object")).toBeNull();
+  });
 });

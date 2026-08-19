@@ -8,6 +8,7 @@ import {
 } from "@msheet/ooxml";
 import type {
   XlsxCoreChartRecord,
+  XlsxCoreImageRecord,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
 import {
@@ -52,9 +53,14 @@ interface MutableDrawingAnchor {
   heightEmu?: number;
   frameName?: string;
   frameId?: number;
+  frameDescription?: string;
+  frameTitle?: string;
   chartRelationshipId?: string;
   chartGraphicData: boolean;
-  objectSeen: boolean;
+  imageRelationshipId?: string;
+  imageAppearanceNormalized: boolean;
+  linkedImage: boolean;
+  objectKind?: "chart" | "image" | "unsupported";
 }
 
 interface TextCapture {
@@ -68,11 +74,26 @@ export interface SpreadsheetMlDrawingWarningSink {
 }
 
 export interface ParsedSpreadsheetMlChartFrame {
+  kind: "chart";
   relationshipId: string;
   name: string;
   zIndex: number;
   anchor: XlsxCoreChartRecord["anchor"];
 }
+
+export interface ParsedSpreadsheetMlImageFrame {
+  kind: "image";
+  relationshipId: string;
+  name: string;
+  zIndex: number;
+  anchor: XlsxCoreImageRecord["anchor"];
+  description?: string;
+  title?: string;
+}
+
+export type ParsedSpreadsheetMlDrawingFrame =
+  | ParsedSpreadsheetMlChartFrame
+  | ParsedSpreadsheetMlImageFrame;
 
 function invalidFile(message: string): never {
   throw new XlsxWorkbookFormatError("invalid-file", message);
@@ -212,8 +233,8 @@ export function parseSpreadsheetMlDrawing(
   sheet: XlsxCoreWorksheetRecord,
   warnings: SpreadsheetMlDrawingWarningSink,
   sheetName: string,
-): ParsedSpreadsheetMlChartFrame[] {
-  const frames: ParsedSpreadsheetMlChartFrame[] = [];
+): ParsedSpreadsheetMlDrawingFrame[] {
+  const frames: ParsedSpreadsheetMlDrawingFrame[] = [];
   const stack: ElementFrame[] = [];
   let rootSeen = false;
   let current: MutableDrawingAnchor | null = null;
@@ -243,24 +264,53 @@ export function parseSpreadsheetMlDrawing(
         && ended?.namespaceUri === SPREADSHEET_DRAWING_NAMESPACE
         && ended.localName === current.kind
       ) {
-        if (current.chartRelationshipId && current.chartGraphicData) {
+        const zIndex = nextZIndex++;
+        if (
+          current.objectKind === "chart"
+          && current.chartRelationshipId
+          && current.chartGraphicData
+        ) {
           frames.push({
+            kind: "chart",
             relationshipId: current.chartRelationshipId,
             name: current.frameName?.trim() || `Chart ${frames.length + 1}`,
-            zIndex: nextZIndex++,
+            zIndex,
             anchor: finalizeAnchor(current, sheet),
           });
-          if (frames.length > MAX_DRAWING_OBJECTS_PER_SHEET) {
-            throw new XlsxWorkbookFormatError(
-              "file-too-large",
-              "A worksheet contains too many drawing objects.",
+        } else if (
+          current.objectKind === "image"
+          && current.imageRelationshipId
+          && !current.linkedImage
+        ) {
+          if (current.imageAppearanceNormalized) {
+            warnings.add(
+              "sheet-objects",
+              "Worksheet image cropping, transforms, or effects were normalized to a rectangular stretch.",
+              sheetName,
             );
           }
-        } else if (current.objectSeen) {
+          frames.push({
+            kind: "image",
+            relationshipId: current.imageRelationshipId,
+            name: current.frameName?.trim() || `Picture ${frames.length + 1}`,
+            zIndex,
+            anchor: finalizeAnchor(current, sheet),
+            ...(current.frameDescription ? { description: current.frameDescription } : {}),
+            ...(current.frameTitle ? { title: current.frameTitle } : {}),
+          });
+        } else if (current.objectKind) {
           warnings.add(
             "sheet-objects",
-            "A non-chart spreadsheet drawing object was not imported.",
+            current.linkedImage
+              ? "A linked worksheet image was not imported; only embedded images are supported."
+              : "An unsupported spreadsheet drawing object was not imported.",
             sheetName,
+          );
+        }
+        if (nextZIndex - 1 > MAX_DRAWING_OBJECTS_PER_SHEET) {
+          throw new XlsxWorkbookFormatError(
+            "file-too-large",
+            "A worksheet contains too many drawing objects.",
           );
         }
         current = null;
@@ -291,22 +341,31 @@ export function parseSpreadsheetMlDrawing(
         from: {},
         to: {},
         chartGraphicData: false,
-        objectSeen: false,
+        imageAppearanceNormalized: false,
+        linkedImage: false,
       };
     } else if (current && token.name.namespaceUri === SPREADSHEET_DRAWING_NAMESPACE) {
-      if (
-        (token.name.localName === "graphicFrame"
-          || token.name.localName === "pic"
-          || token.name.localName === "sp"
-          || token.name.localName === "grpSp"
-          || token.name.localName === "cxnSp"
-          || token.name.localName === "contentPart")
-        && isFrame(parent, current.kind, SPREADSHEET_DRAWING_NAMESPACE)
-      ) current.objectSeen = true;
+      if (isFrame(parent, current.kind, SPREADSHEET_DRAWING_NAMESPACE)) {
+        const objectKind = token.name.localName === "graphicFrame"
+          ? "chart"
+          : token.name.localName === "pic" ? "image"
+            : (
+                token.name.localName === "sp"
+                || token.name.localName === "grpSp"
+                || token.name.localName === "cxnSp"
+                || token.name.localName === "contentPart"
+              ) ? "unsupported" : undefined;
+        if (objectKind) {
+          if (current.objectKind) invalidFile("A drawing anchor contains multiple objects.");
+          current.objectKind = objectKind;
+        }
+      }
       if (token.name.localName === "cNvPr") {
         const idText = plainAttribute(token, "id");
         if (idText !== undefined) current.frameId = parseNonNegativeInteger(idText, "A drawing object id");
         current.frameName = plainAttribute(token, "name");
+        current.frameDescription = plainAttribute(token, "descr")?.trim() || undefined;
+        current.frameTitle = plainAttribute(token, "title")?.trim() || undefined;
       } else if (token.name.localName === "ext") {
         const cx = plainAttribute(token, "cx");
         const cy = plainAttribute(token, "cy");
@@ -352,6 +411,52 @@ export function parseSpreadsheetMlDrawing(
       if (!relationshipId) invalidFile("A chart frame has no chart relationship id.");
       current.chartRelationshipId = relationshipId;
     }
+    if (
+      current?.objectKind === "image"
+      && token.name.namespaceUri === DRAWING_NAMESPACE
+      && token.name.localName === "blip"
+    ) {
+      const relationshipId = relationshipAttribute(token, "embed")?.trim();
+      const linkedRelationshipId = relationshipAttribute(token, "link")?.trim();
+      if (relationshipId && linkedRelationshipId) {
+        invalidFile("A worksheet image cannot be both embedded and linked.");
+      }
+      if (relationshipId) current.imageRelationshipId = relationshipId;
+      if (linkedRelationshipId) current.linkedImage = true;
+    }
+    if (current?.objectKind === "image" && token.name.namespaceUri === DRAWING_NAMESPACE) {
+      const unsupportedImageAppearance = (
+        token.name.localName === "srcRect" && token.attributes.length > 0
+      ) || token.name.localName === "tile"
+        || (
+          token.name.localName === "xfrm"
+          && ["rot", "flipH", "flipV"].some((name) => plainAttribute(token, name) !== undefined)
+        )
+        || (
+          token.name.localName === "prstGeom"
+          && plainAttribute(token, "prst") !== "rect"
+        )
+        || [
+          "alphaBiLevel",
+          "alphaCeiling",
+          "alphaFloor",
+          "alphaInv",
+          "alphaMod",
+          "alphaModFix",
+          "alphaRepl",
+          "biLevel",
+          "blur",
+          "clrChange",
+          "clrRepl",
+          "duotone",
+          "fillOverlay",
+          "grayscl",
+          "hsl",
+          "lum",
+          "tint",
+        ].includes(token.name.localName);
+      if (unsupportedImageAppearance) current.imageAppearanceNormalized = true;
+    }
     stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
   }
   if (!rootSeen) invalidFile("A worksheet drawing part is empty.");
@@ -394,15 +499,27 @@ function pixelsToEmus(value: number, label: string): string {
   return String(Math.round(value * EMUS_PER_PIXEL));
 }
 
+export type SpreadsheetMlDrawingObject =
+  | {
+      kind: "chart";
+      record: XlsxCoreChartRecord;
+      relationshipId: string;
+    }
+  | {
+      kind: "image";
+      record: XlsxCoreImageRecord;
+      relationshipId: string;
+    };
+
 export function writeSpreadsheetMlDrawing(
-  charts: readonly XlsxCoreChartRecord[],
-  relationshipIds: readonly string[],
+  objects: readonly SpreadsheetMlDrawingObject[],
 ): Uint8Array {
-  if (charts.length !== relationshipIds.length || charts.length > MAX_DRAWING_OBJECTS_PER_SHEET) {
-    invalidFile("A worksheet drawing has an invalid chart assignment count.");
+  if (objects.length > MAX_DRAWING_OBJECTS_PER_SHEET) {
+    invalidFile("A worksheet drawing has too many object assignments.");
   }
-  return writeXml(node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "wsDr", [], charts.map((chart, index) => {
-    const anchor = chart.anchor;
+  return writeXml(node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "wsDr", [], objects.map((object, index) => {
+    const { relationshipId } = object;
+    const anchor = object.record.anchor;
     if (
       !Number.isInteger(anchor.row)
       || !Number.isInteger(anchor.col)
@@ -418,9 +535,8 @@ export function writeSpreadsheetMlDrawing(
       || !Number.isFinite(anchor.height)
       || anchor.width < 1
       || anchor.height < 1
-    ) invalidFile("A chart has an invalid drawing anchor.");
-    const relationshipId = relationshipIds[index];
-    if (!relationshipId) invalidFile("A chart drawing is missing its relationship id.");
+    ) invalidFile("A sheet object has an invalid drawing anchor.");
+    if (!relationshipId) invalidFile("A drawing object is missing its relationship id.");
     const drawingId = index + 2;
     return node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "oneCellAnchor", [], [
       node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "from", [], [
@@ -430,27 +546,57 @@ export function writeSpreadsheetMlDrawing(
         textNode("xdr", SPREADSHEET_DRAWING_NAMESPACE, "rowOff", Math.round(anchor.offsetY * EMUS_PER_PIXEL)),
       ]),
       node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "ext", [
-        attr("cx", pixelsToEmus(anchor.width, "A chart width")),
-        attr("cy", pixelsToEmus(anchor.height, "A chart height")),
+        attr("cx", pixelsToEmus(anchor.width, "A drawing width")),
+        attr("cy", pixelsToEmus(anchor.height, "A drawing height")),
       ]),
-      node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "graphicFrame", [attr("macro", "")], [
-        node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "nvGraphicFramePr", [], [
-          node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "cNvPr", [
-            attr("id", String(drawingId)),
-            attr("name", chart.name),
+      object.kind === "chart"
+        ? node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "graphicFrame", [attr("macro", "")], [
+            node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "nvGraphicFramePr", [], [
+              node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "cNvPr", [
+                attr("id", String(drawingId)),
+                attr("name", object.record.name),
+              ]),
+              node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "cNvGraphicFramePr"),
+            ]),
+            node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "xfrm", [], [
+              node("a", DRAWING_NAMESPACE, "off", [attr("x", "0"), attr("y", "0")]),
+              node("a", DRAWING_NAMESPACE, "ext", [attr("cx", "0"), attr("cy", "0")]),
+            ]),
+            node("a", DRAWING_NAMESPACE, "graphic", [], [
+              node("a", DRAWING_NAMESPACE, "graphicData", [attr("uri", CHART_GRAPHIC_DATA_URI)], [
+                node("c", CHART_NAMESPACE, "chart", [relAttr("id", relationshipId)]),
+              ]),
+            ]),
+          ])
+        : node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "pic", [], [
+            node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "nvPicPr", [], [
+              node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "cNvPr", [
+                attr("id", String(drawingId)),
+                attr("name", object.record.name),
+                ...(object.record.description ? [attr("descr", object.record.description)] : []),
+                ...(object.record.title ? [attr("title", object.record.title)] : []),
+              ]),
+              node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "cNvPicPr"),
+            ]),
+            node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "blipFill", [], [
+              node("a", DRAWING_NAMESPACE, "blip", [relAttr("embed", relationshipId)]),
+              node("a", DRAWING_NAMESPACE, "stretch", [], [
+                node("a", DRAWING_NAMESPACE, "fillRect"),
+              ]),
+            ]),
+            node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "spPr", [], [
+              node("a", DRAWING_NAMESPACE, "xfrm", [], [
+                node("a", DRAWING_NAMESPACE, "off", [attr("x", "0"), attr("y", "0")]),
+                node("a", DRAWING_NAMESPACE, "ext", [
+                  attr("cx", pixelsToEmus(anchor.width, "An image width")),
+                  attr("cy", pixelsToEmus(anchor.height, "An image height")),
+                ]),
+              ]),
+              node("a", DRAWING_NAMESPACE, "prstGeom", [attr("prst", "rect")], [
+                node("a", DRAWING_NAMESPACE, "avLst"),
+              ]),
+            ]),
           ]),
-          node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "cNvGraphicFramePr"),
-        ]),
-        node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "xfrm", [], [
-          node("a", DRAWING_NAMESPACE, "off", [attr("x", "0"), attr("y", "0")]),
-          node("a", DRAWING_NAMESPACE, "ext", [attr("cx", "0"), attr("cy", "0")]),
-        ]),
-        node("a", DRAWING_NAMESPACE, "graphic", [], [
-          node("a", DRAWING_NAMESPACE, "graphicData", [attr("uri", CHART_GRAPHIC_DATA_URI)], [
-            node("c", CHART_NAMESPACE, "chart", [relAttr("id", relationshipId)]),
-          ]),
-        ]),
-      ]),
       node("xdr", SPREADSHEET_DRAWING_NAMESPACE, "clientData"),
     ]);
   })));

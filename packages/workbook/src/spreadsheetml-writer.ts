@@ -74,6 +74,7 @@ const COMMENTS_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/comments`;
 const VML_DRAWING_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/vmlDrawing`;
 const DRAWING_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/drawing`;
 const CHART_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/chart`;
+const IMAGE_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/image`;
 const PIVOT_CACHE_DEFINITION_RELATIONSHIP =
   `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/pivotCacheDefinition`;
 const PIVOT_CACHE_RECORDS_RELATIONSHIP =
@@ -155,10 +156,22 @@ interface ChartPartAssignment {
   readonly chartIndex: number;
 }
 
+interface ImagePartAssignment {
+  readonly image: NonNullable<XlsxCoreWorksheetRecord["images"]>[number];
+  readonly partName: string;
+  readonly relationshipId: string;
+}
+
+type DrawingObjectPartAssignment =
+  | { readonly kind: "chart"; readonly assignment: ChartPartAssignment }
+  | { readonly kind: "image"; readonly assignment: ImagePartAssignment };
+
 interface DrawingPartAssignment {
   readonly partName: string;
   readonly relationshipId: string;
   readonly charts: readonly ChartPartAssignment[];
+  readonly images: readonly ImagePartAssignment[];
+  readonly objects: readonly DrawingObjectPartAssignment[];
 }
 
 interface PivotCachePartAssignment {
@@ -178,6 +191,29 @@ interface PivotTablePartAssignment {
 
 function invalidFile(message: string): never {
   throw new XlsxWorkbookFormatError("invalid-file", message);
+}
+
+function imageExtension(contentType: "image/png" | "image/jpeg" | "image/gif"): string {
+  if (contentType === "image/png") return "png";
+  if (contentType === "image/jpeg") return "jpeg";
+  return "gif";
+}
+
+function validateImageBytes(
+  bytes: Uint8Array,
+  contentType: "image/png" | "image/jpeg" | "image/gif",
+): void {
+  let valid = false;
+  if (contentType === "image/png") {
+    const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    valid = signature.every((value, index) => bytes[index] === value);
+  } else if (contentType === "image/jpeg") {
+    valid = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  } else if (bytes.length >= 6) {
+    const signature = String.fromCharCode(...bytes.slice(0, 6));
+    valid = signature === "GIF87a" || signature === "GIF89a";
+  }
+  if (!valid) invalidFile("An embedded worksheet image does not match its declared content type.");
 }
 
 function element(
@@ -964,27 +1000,68 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
   );
   let nextDrawingPart = 1;
   let nextChartPart = 1;
+  let nextImagePart = 1;
   const drawingAssignmentsBySheet = workbook.sheets.map(
     (sheet, sheetIndex): DrawingPartAssignment | undefined => {
       const charts = sheet.charts ?? [];
-      if (charts.length === 0) return undefined;
+      const images = sheet.images ?? [];
+      if (charts.length === 0 && images.length === 0) return undefined;
       const relationshipIndex = (tableAssignmentsBySheet[sheetIndex]?.length ?? 0)
         + (hyperlinkAssignmentsBySheet[sheetIndex]?.length ?? 0)
         + (noteAssignmentsBySheet[sheetIndex] ? 2 : 0)
         + (threadedCommentAssignmentsBySheet[sheetIndex] ? 1 : 0);
       const drawingIndex = nextDrawingPart++;
+      const candidates = [
+        ...charts.map((record, sourceIndex) => ({
+          kind: "chart" as const,
+          record,
+          sourceIndex,
+        })),
+        ...images.map((record, sourceIndex) => ({
+          kind: "image" as const,
+          record,
+          sourceIndex,
+        })),
+      ].sort((left, right) => (
+        left.record.zIndex - right.record.zIndex
+        || left.kind.localeCompare(right.kind)
+        || left.sourceIndex - right.sourceIndex
+      ));
+      const objects = candidates.map((candidate, index): DrawingObjectPartAssignment => {
+        const relationshipId = `rId${index + 1}`;
+        if (candidate.kind === "chart") {
+          const chartIndex = nextChartPart++;
+          return {
+            kind: "chart",
+            assignment: {
+              chart: candidate.record,
+              partName: `xl/charts/chart${chartIndex}.xml`,
+              relationshipId,
+              chartIndex,
+            },
+          };
+        }
+        validateImageBytes(candidate.record.data, candidate.record.contentType);
+        const imageIndex = nextImagePart++;
+        return {
+          kind: "image",
+          assignment: {
+            image: candidate.record,
+            partName: `xl/media/image${imageIndex}.${imageExtension(candidate.record.contentType)}`,
+            relationshipId,
+          },
+        };
+      });
       return {
         partName: `xl/drawings/drawing${drawingIndex}.xml`,
         relationshipId: `rId${relationshipIndex + 1}`,
-        charts: charts.map((chart, index) => {
-          const chartIndex = nextChartPart++;
-          return {
-            chart,
-            partName: `xl/charts/chart${chartIndex}.xml`,
-            relationshipId: `rId${index + 1}`,
-            chartIndex,
-          };
-        }),
+        objects,
+        charts: objects.flatMap((object) => (
+          object.kind === "chart" ? [object.assignment] : []
+        )),
+        images: objects.flatMap((object) => (
+          object.kind === "image" ? [object.assignment] : []
+        )),
       };
     },
   );
@@ -992,6 +1069,7 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
     (assignment) => assignment !== undefined,
   );
   const chartAssignments = drawingAssignments.flatMap((assignment) => assignment.charts);
+  const imageAssignments = drawingAssignments.flatMap((assignment) => assignment.images);
   const hasThreadedComments = threadedCommentAssignments.length > 0;
   const threadedCommentIds = new Set<string>();
   const threadedMentionIds = new Set<string>();
@@ -1079,6 +1157,9 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       ...(noteAssignments.length > 0
         ? [["vml", VML_DRAWING_CONTENT_TYPE] as const]
         : []),
+      ...[...new Map(imageAssignments.map((assignment) => (
+        [imageExtension(assignment.image.contentType), assignment.image.contentType] as const
+      ))).entries()],
     ],
     overrides: [
       ["xl/workbook.xml", WORKBOOK_CONTENT_TYPE],
@@ -1309,19 +1390,34 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       [
         assignment.partName,
         writeSpreadsheetMlDrawing(
-          assignment.charts.map((candidate) => candidate.chart),
-          assignment.charts.map((candidate) => candidate.relationshipId),
+          assignment.objects.map((object) => object.kind === "chart"
+            ? {
+                kind: "chart" as const,
+                record: object.assignment.chart,
+                relationshipId: object.assignment.relationshipId,
+              }
+            : {
+                kind: "image" as const,
+                record: object.assignment.image,
+                relationshipId: object.assignment.relationshipId,
+              }),
         ),
       ] as const,
       [
         relationshipPartNameForSource(assignment.partName),
         writeRelationships(createRelationshipSet(
           assignment.partName,
-          assignment.charts.map((candidate) => ({
-            id: candidate.relationshipId,
-            type: CHART_RELATIONSHIP,
-            target: `../charts/${candidate.partName.slice(candidate.partName.lastIndexOf("/") + 1)}`,
-          })),
+          assignment.objects.map((object) => object.kind === "chart"
+            ? {
+                id: object.assignment.relationshipId,
+                type: CHART_RELATIONSHIP,
+                target: `../charts/${object.assignment.partName.slice(object.assignment.partName.lastIndexOf("/") + 1)}`,
+              }
+            : {
+                id: object.assignment.relationshipId,
+                type: IMAGE_RELATIONSHIP,
+                target: `../media/${object.assignment.partName.slice(object.assignment.partName.lastIndexOf("/") + 1)}`,
+              }),
         )),
       ] as const,
     ]),
@@ -1334,6 +1430,9 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
           assignment.chartIndex,
         ),
       ] as const
+    )),
+    ...imageAssignments.map((assignment) => (
+      [assignment.partName, assignment.image.data.slice()] as const
     )),
     ...(hasThreadedComments
       ? [[

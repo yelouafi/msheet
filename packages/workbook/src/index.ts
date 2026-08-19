@@ -76,6 +76,8 @@ export type {
   XlsxCoreDataValidationRecord,
   XlsxCoreDataValidationType,
   XlsxCoreHyperlinkRecord,
+  XlsxCoreImageContentType,
+  XlsxCoreImageRecord,
   XlsxCoreNoteRecord,
   XlsxCorePivotCacheFieldRecord,
   XlsxCorePivotCacheRecord,

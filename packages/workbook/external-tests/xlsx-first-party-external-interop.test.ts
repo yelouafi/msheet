@@ -35,6 +35,7 @@ let threadedCommentWorkbookPath = "";
 let printWorkbookPath = "";
 let protectionWorkbookPath = "";
 let chartWorkbookPath = "";
+let imageWorkbookPath = "";
 let pivotWorkbookPath = "";
 let pivotRoundTripWorkbookPath = "";
 let pivotChartWorkbookPath = "";
@@ -768,6 +769,37 @@ beforeAll(async () => {
     writeFileSync(path, (await serializeXlsxWorkbookFirstParty(state)).bytes);
     return path;
   }));
+
+  const imageEngine = new SpreadsheetEngine({ persistence: null });
+  const imageState = imageEngine.createPersistedState();
+  const imageSheetId = imageState.sheetOrder[0]!;
+  imageState.sheetObjects = {
+    "interop-image-1": {
+      id: "interop-image-1",
+      kind: "image",
+      name: "Interop logo",
+      sheetId: imageSheetId,
+      anchor: {
+        cell: { row: 1, col: 1 },
+        offsetX: 6,
+        offsetY: 8,
+        width: 128,
+        height: 96,
+      },
+      zIndex: 1,
+      image: {
+        contentType: "image/png",
+        data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        description: "One-pixel interoperability fixture",
+        title: "Interop image",
+      },
+    },
+  };
+  imageWorkbookPath = join(scratchDirectory, "first-party-images.xlsx");
+  writeFileSync(
+    imageWorkbookPath,
+    (await serializeXlsxWorkbookFirstParty(imageState)).bytes,
+  );
 });
 
 afterAll(() => {
@@ -792,6 +824,7 @@ describe("first-party XLSX external consumers", () => {
       printWorkbookPath,
       protectionWorkbookPath,
       chartWorkbookPath,
+      imageWorkbookPath,
       pivotWorkbookPath,
       pivotRoundTripWorkbookPath,
       pivotChartWorkbookPath,
@@ -801,6 +834,41 @@ describe("first-party XLSX external consumers", () => {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
     });
+  }, 60_000);
+
+  it("opens, resaves, and reimports an embedded worksheet image in LibreOffice", async () => {
+    const outputDirectory = join(scratchDirectory, "libreoffice-image-output");
+    const profileDirectory = join(scratchDirectory, "libreoffice-image-profile");
+    mkdirSync(outputDirectory);
+    mkdirSync(profileDirectory);
+    await run(process.env.SOFFICE_BIN ?? "soffice", [
+      "--headless",
+      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
+      "--convert-to",
+      "xlsx",
+      "--outdir",
+      outputDirectory,
+      imageWorkbookPath,
+    ], {
+      cwd: repoRoot,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const outputPath = join(outputDirectory, "first-party-images.xlsx");
+    expect(existsSync(outputPath)).toBe(true);
+    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const image = Object.values(parsed.state.sheetObjects ?? {}).find(
+      (object) => object.kind === "image",
+    );
+    expect(image).toMatchObject({
+      kind: "image",
+      image: {
+        contentType: "image/png",
+        description: "One-pixel interoperability fixture",
+      },
+    });
+    expect(image?.kind === "image" && image.image.data.startsWith("iVBORw0KGgo"))
+      .toBe(true);
   }, 60_000);
 
   it("opens, resaves, and reimports a PivotTable in LibreOffice", async () => {

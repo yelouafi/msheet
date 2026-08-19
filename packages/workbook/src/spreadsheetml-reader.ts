@@ -16,6 +16,7 @@ import type {
   XlsxCoreColumnDimensionRecord,
   XlsxCoreDefinedNameRecord,
   XlsxCoreFormulaKind,
+  XlsxCoreImageContentType,
   XlsxCoreMergeRecord,
   XlsxCoreRowDimensionRecord,
   XlsxCoreSheetVisibility,
@@ -1379,6 +1380,28 @@ function relationshipKind(type: string): string {
   return type.slice(type.lastIndexOf("/") + 1);
 }
 
+function supportedImageContentType(value: string | undefined): XlsxCoreImageContentType | null {
+  return value === "image/png" || value === "image/jpeg" || value === "image/gif"
+    ? value
+    : null;
+}
+
+function imageBytesMatchContentType(
+  bytes: Uint8Array,
+  contentType: XlsxCoreImageContentType,
+): boolean {
+  if (contentType === "image/png") {
+    const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    return signature.every((value, index) => bytes[index] === value);
+  }
+  if (contentType === "image/jpeg") {
+    return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (bytes.length < 6) return false;
+  const signature = String.fromCharCode(...bytes.slice(0, 6));
+  return signature === "GIF87a" || signature === "GIF89a";
+}
+
 function addWorkbookRelationshipWarnings(
   relationshipTypes: readonly string[],
   warnings: WarningBag,
@@ -1403,7 +1426,7 @@ function addWorksheetRelationshipWarnings(
     if (kind === "legacyDrawing") {
       warnings.add("notes", "An unsupported legacy comment relationship was not imported.", sheetName);
     } else if (kind === "image") {
-      warnings.add("sheet-objects", "Worksheet images are not imported by the first-party core codec yet.", sheetName);
+      warnings.add("sheet-objects", "A worksheet background image was not imported.", sheetName);
     } else if (kind === "printerSettings") {
       warnings.add("print-settings", "Printer settings are not imported by the first-party core codec yet.", sheetName);
     }
@@ -1670,7 +1693,8 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       warnings,
       descriptor.name,
     );
-    let charts: NonNullable<XlsxCoreWorksheetRecord["charts"]> = [];
+    let charts: Array<NonNullable<XlsxCoreWorksheetRecord["charts"]>[number]> = [];
+    let images: Array<NonNullable<XlsxCoreWorksheetRecord["images"]>[number]> = [];
     const drawingRelationshipId = parsedWorksheet.drawingRelationshipId;
     if (drawingRelationshipId) {
       const drawingRelationship = worksheetRelationships.find((candidate) => (
@@ -1702,49 +1726,99 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
         descriptor.name,
       );
       const referencedChartRelationshipIds = new Set<string>();
-      charts = frames.flatMap((frame) => {
-        if (referencedChartRelationshipIds.has(frame.relationshipId)) {
-          invalidFile("A worksheet drawing contains duplicate chart relationship references.");
+      const referencedImageRelationshipIds = new Set<string>();
+      for (const frame of frames) {
+        if (frame.kind === "chart") {
+          if (referencedChartRelationshipIds.has(frame.relationshipId)) {
+            invalidFile("A worksheet drawing contains duplicate chart relationship references.");
+          }
+          referencedChartRelationshipIds.add(frame.relationshipId);
+          const chartRelationship = drawingRelationships.find((candidate) => (
+            candidate.id === frame.relationshipId
+          ));
+          if (
+            !chartRelationship
+            || relationshipKind(chartRelationship.type) !== "chart"
+            || chartRelationship.targetMode !== "internal"
+            || !chartRelationship.resolvedTarget
+            || chartRelationship.resolvedTarget.fragment !== null
+          ) {
+            invalidFile(`A chart on worksheet ${JSON.stringify(descriptor.name)} has an invalid relationship.`);
+          }
+          const chartTarget = chartRelationship.resolvedTarget.partName;
+          if (usedChartTargets.has(chartTarget)) {
+            invalidFile("Multiple drawing frames target the same SpreadsheetML chart part.");
+          }
+          usedChartTargets.add(chartTarget);
+          const chartBytes = pkg.parts.get(chartTarget);
+          if (!chartBytes) {
+            invalidFile(`A chart on worksheet ${JSON.stringify(descriptor.name)} is missing.`);
+          }
+          const chart = parseSpreadsheetMlChart(
+            chartBytes,
+            parsedWorkbook.sheets.map((sheet) => sheet.name),
+            frame.name,
+            frame.anchor,
+            frame.zIndex,
+            warnings,
+            descriptor.name,
+            theme,
+          );
+          if (chart) charts.push(chart);
+          continue;
         }
-        referencedChartRelationshipIds.add(frame.relationshipId);
-        const chartRelationship = drawingRelationships.find((candidate) => (
+
+        referencedImageRelationshipIds.add(frame.relationshipId);
+        const imageRelationship = drawingRelationships.find((candidate) => (
           candidate.id === frame.relationshipId
         ));
         if (
-          !chartRelationship
-          || relationshipKind(chartRelationship.type) !== "chart"
-          || chartRelationship.targetMode !== "internal"
-          || !chartRelationship.resolvedTarget
-          || chartRelationship.resolvedTarget.fragment !== null
+          !imageRelationship
+          || relationshipKind(imageRelationship.type) !== "image"
+          || imageRelationship.targetMode !== "internal"
+          || !imageRelationship.resolvedTarget
+          || imageRelationship.resolvedTarget.fragment !== null
         ) {
-          invalidFile(`A chart on worksheet ${JSON.stringify(descriptor.name)} has an invalid relationship.`);
+          invalidFile(`An image on worksheet ${JSON.stringify(descriptor.name)} has an invalid relationship.`);
         }
-        const chartTarget = chartRelationship.resolvedTarget.partName;
-        if (usedChartTargets.has(chartTarget)) {
-          invalidFile("Multiple drawing frames target the same SpreadsheetML chart part.");
+        const imageTarget = imageRelationship.resolvedTarget.partName;
+        const imageBytes = pkg.parts.get(imageTarget);
+        if (!imageBytes) {
+          invalidFile(`An image on worksheet ${JSON.stringify(descriptor.name)} is missing.`);
         }
-        usedChartTargets.add(chartTarget);
-        const chartBytes = pkg.parts.get(chartTarget);
-        if (!chartBytes) {
-          invalidFile(`A chart on worksheet ${JSON.stringify(descriptor.name)} is missing.`);
+        const contentType = supportedImageContentType(graph.contentTypeByPart.get(imageTarget));
+        if (!contentType) {
+          warnings.add(
+            "sheet-objects",
+            `An embedded worksheet image with unsupported content type ${JSON.stringify(graph.contentTypeByPart.get(imageTarget) ?? "unknown")} was not imported.`,
+            descriptor.name,
+          );
+          continue;
         }
-        const chart = parseSpreadsheetMlChart(
-          chartBytes,
-          parsedWorkbook.sheets.map((sheet) => sheet.name),
-          frame.name,
-          frame.anchor,
-          frame.zIndex,
-          warnings,
-          descriptor.name,
-          theme,
-        );
-        return chart ? [chart] : [];
-      });
+        if (!imageBytesMatchContentType(imageBytes, contentType)) {
+          invalidFile(`An image on worksheet ${JSON.stringify(descriptor.name)} does not match its declared content type.`);
+        }
+        images.push({
+          name: frame.name,
+          zIndex: frame.zIndex,
+          anchor: frame.anchor,
+          contentType,
+          data: imageBytes.slice(),
+          ...(frame.description ? { description: frame.description } : {}),
+          ...(frame.title ? { title: frame.title } : {}),
+        });
+      }
       if (drawingRelationships.some((candidate) => (
         relationshipKind(candidate.type) === "chart"
         && !referencedChartRelationshipIds.has(candidate.id)
       ))) {
         invalidFile(`A drawing on worksheet ${JSON.stringify(descriptor.name)} has an unreferenced chart relationship.`);
+      }
+      if (drawingRelationships.some((candidate) => (
+        relationshipKind(candidate.type) === "image"
+        && !referencedImageRelationshipIds.has(candidate.id)
+      ))) {
+        invalidFile(`A drawing on worksheet ${JSON.stringify(descriptor.name)} has an unreferenced image relationship.`);
       }
     }
     if (worksheetRelationships.some((candidate) => (
@@ -1947,6 +2021,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       ...(notes.length > 0 ? { notes } : {}),
       ...(threadedComments.length > 0 ? { threadedComments } : {}),
       ...(charts.length > 0 ? { charts } : {}),
+      ...(images.length > 0 ? { images } : {}),
       ...(pivotTables.length > 0 ? { pivotTables } : {}),
       ...(printSettings ? { printSettings } : {}),
       ...(protection ? { protection } : {}),

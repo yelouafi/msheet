@@ -435,7 +435,35 @@ export interface PivotSlicerSheetObject {
   slicer: PivotSlicerSheetObjectSpec;
 }
 
-export type SheetObject = ChartSheetObject | PivotSlicerSheetObject;
+export type SheetImageContentType = "image/png" | "image/jpeg" | "image/gif";
+
+/**
+ * Durable image payload used by embedded worksheet pictures.
+ *
+ * `data` is canonical base64 without a data-URL prefix. Keeping the payload
+ * text based makes native workbook persistence JSON-safe while `contentType`
+ * remains restricted to formats that can be rendered safely by the app.
+ */
+export interface SheetImageSpec {
+  contentType: SheetImageContentType;
+  data: string;
+  description?: string;
+  title?: string;
+}
+
+export interface ImageSheetObject {
+  id: string;
+  kind: "image";
+  name: string;
+  sheetId: string;
+  anchor: SheetObjectAnchor;
+  zIndex: number;
+  /** Keeps generic sheet-object consumers source-compatible with chart reads. */
+  chart?: never;
+  image: SheetImageSpec;
+}
+
+export type SheetObject = ChartSheetObject | PivotSlicerSheetObject | ImageSheetObject;
 
 export type WorksheetFilterValue = string | number | boolean;
 export type WorksheetColorTarget = "bgColor" | "textColor";

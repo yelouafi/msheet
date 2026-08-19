@@ -140,7 +140,7 @@ export interface SpreadsheetPrintPreviewWarningViewModel {
   kind: SpreadsheetPrintPreviewWarningKind;
   objectId: string;
   objectName: string;
-  objectKind: "chart" | SpreadsheetPrintPreviewUnsupportedObjectKind;
+  objectKind: "chart" | "image" | SpreadsheetPrintPreviewUnsupportedObjectKind;
   sheetId: string;
   sheetName: string;
 }
@@ -148,8 +148,10 @@ export interface SpreadsheetPrintPreviewWarningViewModel {
 export interface SpreadsheetPrintPreviewSheetObjectViewModel {
   id: string;
   name: string;
-  kind: "chart" | "unsupported";
+  kind: "chart" | "image" | "unsupported";
   chartViewModel?: ChartRenderViewModel;
+  imageDataUrl?: string;
+  imageDescription?: string;
   unsupportedKind?: SpreadsheetPrintPreviewUnsupportedObjectKind;
   leftMm: number;
   topMm: number;
@@ -924,11 +926,13 @@ function createPageSheetObjectViewModels(
     const unsupportedKind = object.kind === "slicer"
       ? object.slicer.presentation === "timeline" ? "timeline" : "slicer"
       : undefined;
-    const objectKind = unsupportedKind ?? "chart";
+    const objectKind = unsupportedKind ?? object.kind;
     objects.push({
       id: object.id,
       name: object.name,
-      kind: object.kind === "chart" ? "chart" : "unsupported",
+      kind: object.kind === "chart" || object.kind === "image"
+        ? object.kind
+        : "unsupported",
       ...(object.kind === "chart"
         ? {
             chartViewModel: createChartRenderViewModel({
@@ -937,7 +941,12 @@ function createPageSheetObjectViewModels(
               fallbackTitle: object.name,
             }),
           }
-        : { unsupportedKind }),
+        : object.kind === "image"
+          ? {
+              imageDataUrl: `data:${object.image.contentType};base64,${object.image.data}`,
+              imageDescription: object.image.description,
+            }
+          : { unsupportedKind }),
       leftMm,
       topMm,
       widthMm: rightMm - leftMm,

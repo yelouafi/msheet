@@ -236,6 +236,13 @@ function SheetObject({
             object={object}
             onSelect={select}
           />
+        ) : object.object.kind === "image" ? (
+          <img
+            alt={object.object.image.description ?? object.name}
+            className="min-h-0 flex-1 select-none object-fill"
+            draggable={false}
+            src={`data:${object.object.image.contentType};base64,${object.object.image.data}`}
+          />
         ) : (
           <ChartSheetObjectContent
             dispatchCommand={dispatch}

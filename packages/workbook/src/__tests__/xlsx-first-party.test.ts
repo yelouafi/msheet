@@ -94,6 +94,162 @@ describe("first-party XLSX core codec", () => {
     expect(decoded.warnings).toEqual([]);
   });
 
+  it("round-trips embedded PNG, JPEG, and GIF worksheet images through drawing media parts", () => {
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xd9]);
+    const gif = new TextEncoder().encode("GIF89a");
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Images",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        images: [{
+          name: "Logo",
+          zIndex: 1,
+          anchor: { row: 1, col: 2, offsetX: 4, offsetY: 5, width: 120, height: 80 },
+          contentType: "image/png",
+          data: png,
+          description: "Company logo",
+          title: "Logo title",
+        }, {
+          name: "Photo",
+          zIndex: 2,
+          anchor: { row: 4, col: 1, offsetX: 0, offsetY: 0, width: 90, height: 60 },
+          contentType: "image/jpeg",
+          data: jpeg,
+        }, {
+          name: "Animation",
+          zIndex: 3,
+          anchor: { row: 7, col: 0, offsetX: 2, offsetY: 3, width: 40, height: 40 },
+          contentType: "image/gif",
+          data: gif,
+        }],
+      }],
+    };
+
+    const pkg = encodeXlsxCoreWorkbook(source);
+    const graph = readOoxmlPackageGraph(pkg);
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+    const drawingRelationships = graph.relationshipsBySource
+      .get("xl/drawings/drawing1.xml")?.relationships ?? [];
+
+    expect([...pkg.parts.keys()].filter((name) => name.startsWith("xl/media/"))).toEqual([
+      "xl/media/image1.png",
+      "xl/media/image2.jpeg",
+      "xl/media/image3.gif",
+    ]);
+    expect(drawingRelationships.map((relationship) => relationship.type.split("/").slice(-1)[0]))
+      .toEqual(["image", "image", "image"]);
+    expect(decoded.workbook).toEqual(source);
+    expect(decoded.warnings).toEqual([]);
+
+    const croppedParts = new Map(pkg.parts);
+    const drawingXml = new TextDecoder().decode(croppedParts.get("xl/drawings/drawing1.xml"));
+    const croppedDrawingXml = drawingXml.replace(
+      /<a:stretch\b[^>]*>/,
+      (match) => (
+        '<a:srcRect xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" l="10000"/>'
+        + match
+      ),
+    );
+    expect(croppedDrawingXml).not.toBe(drawingXml);
+    croppedParts.set(
+      "xl/drawings/drawing1.xml",
+      new TextEncoder().encode(croppedDrawingXml),
+    );
+    const cropped = decodeXlsxCoreWorkbook(createOoxmlPackage(croppedParts));
+    expect(cropped.workbook.sheets[0]?.images).toHaveLength(3);
+    expect(cropped.warnings).toContainEqual(expect.objectContaining({
+      code: "sheet-objects",
+      message: expect.stringContaining("cropping"),
+    }));
+  });
+
+  it("round-trips durable worksheet image objects through the first-party XLSX boundary", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const state = engine.createPersistedState();
+    const sheetId = state.sheetOrder[0]!;
+    state.sheetObjects = {
+      "image-1": {
+        id: "image-1",
+        kind: "image",
+        name: "Imported logo",
+        sheetId,
+        anchor: {
+          cell: { row: 2, col: 3 },
+          offsetX: 7,
+          offsetY: 9,
+          width: 144,
+          height: 96,
+        },
+        zIndex: 4,
+        image: {
+          contentType: "image/png",
+          data: "iVBORw0KGgo=",
+          description: "Accessible logo description",
+          title: "Logo",
+        },
+      },
+    };
+
+    const serialized = await serializeXlsxWorkbookFirstParty(state);
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
+    const sourceImage = state.sheetObjects["image-1"]!;
+    if (sourceImage.kind !== "image") throw new Error("Expected an image fixture.");
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(restored).toMatchObject({
+      kind: "image",
+      name: "Imported logo",
+      anchor: sourceImage.anchor,
+      zIndex: 1,
+      image: sourceImage.image,
+    });
+  });
+
+  it("rejects malformed durable worksheet image payloads", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const state = engine.createPersistedState();
+    const sheetId = state.sheetOrder[0]!;
+    state.sheetObjects = {
+      "image-1": {
+        id: "image-1",
+        kind: "image",
+        name: "Broken image",
+        sheetId,
+        anchor: {
+          cell: { row: 0, col: 0 },
+          offsetX: 0,
+          offsetY: 0,
+          width: 100,
+          height: 100,
+        },
+        zIndex: 1,
+        image: {
+          contentType: "image/png",
+          data: "not base64",
+        },
+      },
+    };
+
+    await expect(serializeXlsxWorkbookFirstParty(state)).rejects.toMatchObject({
+      code: "invalid-file",
+      message: expect.stringContaining("invalid base64 payload"),
+    });
+  });
+
   it("round-trips the seven base chart families through drawing and chart parts", () => {
     const chartTypes = [
       "column",

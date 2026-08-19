@@ -574,15 +574,20 @@ non-authoritative display snapshot. Import resolves that identity to the
 durable `pivotTableResult` source and ignores stale formula overrides.
 Microsoft Open XML SDK and LibreOffice open/resave coverage pin the full
 first-party round trip; LibreOffice's current removal of PivotCharts while
-retaining their PivotTables is recorded explicitly. Native durable
-gradient/pattern definitions, image/shape preservation, advanced PivotTable
+retaining their PivotTables is recorded explicitly. Embedded PNG, JPEG, and
+GIF worksheet pictures now map through DrawingML picture frames and media
+relationships to a durable base64 image sheet object. Their payload, name,
+title/alternative description, z-order, and normalized anchor survive the
+first-party round trip, render in the grid and print preview, pass Microsoft
+Open XML SDK validation, and survive a LibreOffice resave. Native durable
+gradient/pattern definitions, arbitrary shape/control preservation, advanced PivotTable
 cache semantics, and unsupported-family opaque
 preservation remain open.
 
 Implement OOXML drawings and relationships first, then add semantic objects:
 
-- [x] drawing relationships and sheet-object anchors (chart anchors complete;
-  image payloads remain open);
+- [x] drawing relationships and sheet-object anchors for charts and embedded
+  PNG/JPEG/GIF pictures;
 - [x] ordinary range chart read/write for the seven current base types;
 - [x] chart titles, legends, axis visibility, major gridlines, basic data
   labels, and series references;

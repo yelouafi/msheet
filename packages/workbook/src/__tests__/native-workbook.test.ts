@@ -110,6 +110,37 @@ function createRichWorkbook(): SpreadsheetEngine {
 }
 
 describe("native workbook format", () => {
+  it("round-trips durable embedded image objects", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const state = engine.createPersistedState();
+    const sheetId = state.sheetOrder[0]!;
+    state.sheetObjects = {
+      "image-1": {
+        id: "image-1",
+        kind: "image",
+        name: "Logo",
+        sheetId,
+        anchor: {
+          cell: { row: 1, col: 2 },
+          offsetX: 3,
+          offsetY: 4,
+          width: 120,
+          height: 80,
+        },
+        zIndex: 1,
+        image: {
+          contentType: "image/png",
+          data: "iVBORw0KGgo=",
+          description: "Company logo",
+        },
+      },
+    };
+
+    const parsed = parseNativeWorkbook(serializeNativeWorkbook(state));
+
+    expect(parsed.state.sheetObjects).toEqual(state.sheetObjects);
+  });
+
   it("round-trips the complete persistence document through a versioned envelope", () => {
     const engine = createRichWorkbook();
     const text = serializeNativeWorkbook(engine.createPersistedState());
