@@ -754,6 +754,7 @@ export interface XlsxCorePivotTableRecord {
 export interface XlsxCoreWorksheetRecord {
   readonly name: string;
   readonly visibility: XlsxCoreSheetVisibility;
+  readonly tabColor?: string;
   readonly showGridlines: boolean;
   readonly frozenRows: number;
   readonly frozenColumns: number;

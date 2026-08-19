@@ -708,8 +708,9 @@ Make multi-sheet workbooks and large worksheets manageable.
   durable tab indicators for active and inactive sheets, All Sheets color
   markers, feedback, DOM coverage, native round-trip coverage, and a
   real-browser Bun.WebView acceptance flow. The canonical XLSX codec now
-  preserves the workbook MRU custom-color list used by this palette; worksheet
-  tab-color interchange itself remains deferred.
+  preserves both worksheet tab colors and the workbook MRU custom-color list
+  used by this palette. Theme/indexed/tinted source tab colors normalize to
+  concrete RGB with a compatibility warning.
 - [x] Slice 4E adds durable, strictly nested row and column outline groups with
   legacy native-file compatibility, validation, copy inheritance, and
   structural-edit transforms. Session-owned Group/Ungroup and expand/collapse
@@ -814,9 +815,9 @@ Make multi-sheet workbooks and large worksheets manageable.
   dismissal, focus trapping, and focus return.
 - Render the durable color consistently on active and inactive visible tabs and
   in the All Sheets menu without changing sheet activation semantics.
-- Preserve the workbook MRU custom-color list through the canonical XLSX
-  codec. Keep worksheet tab-color assertions deferred until that separate
-  metadata is mapped.
+- Preserve worksheet tab colors and the workbook MRU custom-color list through
+  the canonical XLSX codec. Normalize theme/indexed/tinted source tab colors to
+  durable concrete RGB with a compatibility warning.
 
 ### Slice 4E: Row and column grouping foundation
 
@@ -900,7 +901,6 @@ Make multi-sheet workbooks and large worksheets manageable.
 - Reorder sheets by command and drag intent.
 - Move or copy a sheet to a chosen position.
 - Hide and unhide sheets.
-- Add tab colors.
 - Add multi-sheet selection only if a concrete workflow justifies its added
   command and interaction complexity.
 - Define formula, named-range, chart, PivotTable, and object behavior for copy,

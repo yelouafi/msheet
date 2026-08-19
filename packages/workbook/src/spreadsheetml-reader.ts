@@ -61,7 +61,12 @@ import {
   type ParsedSpreadsheetMlPivotCache,
 } from "./spreadsheetml-pivot-tables";
 import { parseDynamicArrayMetadata } from "./spreadsheetml-metadata";
-import { parseSpreadsheetMlTheme } from "./spreadsheetml-theme";
+import {
+  parseSpreadsheetMlTheme,
+  resolveSpreadsheetMlColor,
+  type SpreadsheetMlColorSpec,
+  type SpreadsheetMlTheme,
+} from "./spreadsheetml-theme";
 import {
   XlsxWorkbookFormatError,
   type XlsxCompatibilityWarning,
@@ -1009,6 +1014,62 @@ function addWorksheetFeatureWarning(
   }
 }
 
+function parseWorksheetTabColor(
+  token: XmlStartElementToken,
+  theme: SpreadsheetMlTheme | undefined,
+  warnings: WarningBag,
+  sheetName: string,
+): string | undefined {
+  const rgbText = attribute(token, "rgb");
+  const rgb = rgbText?.trim() ?? "";
+  if (rgbText !== undefined && !/^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(rgb)) {
+    invalidFile(`A worksheet tab color contains an invalid RGB value: ${JSON.stringify(rgb)}.`);
+  }
+  const themeText = attribute(token, "theme");
+  const indexedText = attribute(token, "indexed");
+  const automaticText = attribute(token, "auto");
+  const tintText = attribute(token, "tint");
+  const automatic = automaticText !== undefined
+    ? parseBoolean(automaticText, false)
+    : false;
+  const sourceCount = Number(rgbText !== undefined)
+    + Number(themeText !== undefined)
+    + Number(indexedText !== undefined)
+    + Number(automatic);
+  if (sourceCount > 1) invalidFile("A worksheet tab color defines multiple color sources.");
+  let tint: number | undefined;
+  if (tintText !== undefined) {
+    tint = Number(tintText);
+    if (!Number.isFinite(tint) || tint < -1 || tint > 1) {
+      invalidFile("A worksheet tab color tint must be between -1 and 1.");
+    }
+  }
+  const color: SpreadsheetMlColorSpec | undefined = sourceCount === 0 && tint === undefined
+    ? undefined
+    : {
+        ...(rgb ? { rgb: `#${rgb.slice(-6).toLowerCase()}` } : {}),
+        ...(themeText !== undefined
+          ? { theme: parseUnsignedInteger(themeText, "A worksheet tab theme-color index") }
+          : {}),
+        ...(indexedText !== undefined
+          ? { indexed: parseUnsignedInteger(indexedText, "A worksheet tab indexed-color index") }
+          : {}),
+        ...(automatic ? { automatic: true } : {}),
+        ...(tint !== undefined ? { tint } : {}),
+      };
+  return resolveSpreadsheetMlColor(color, theme, [], {
+    add(_code, message) {
+      warnings.add(
+        "custom-colors",
+        message.replace(/cell colors?/g, (value) => (
+          value.endsWith("s") ? "worksheet tab colors" : "worksheet tab color"
+        )),
+        sheetName,
+      );
+    },
+  });
+}
+
 function parseWorksheetPart(
   bytes: Uint8Array,
   name: string,
@@ -1016,6 +1077,7 @@ function parseWorksheetPart(
   sharedStrings: readonly SharedStringEntry[],
   styleCount: number,
   dynamicArrayMetadataIndexes: ReadonlySet<number>,
+  theme: SpreadsheetMlTheme | undefined,
   warnings: WarningBag,
 ): ParsedWorksheetPart {
   const cells: XlsxCoreCellRecord[] = [];
@@ -1030,6 +1092,8 @@ function parseWorksheetPart(
   let rootSeen = false;
   let sheetDataSeen = false;
   let showGridlines = true;
+  let tabColor: string | undefined;
+  let tabColorSeen = false;
   let frozenRows = 0;
   let frozenColumns = 0;
   let autoFilter: MutableAutoFilter | undefined;
@@ -1094,6 +1158,10 @@ function parseWorksheetPart(
       if (token.name.localName === "sheetData" && isSpreadsheetParent(parent, "worksheet")) {
         if (sheetDataSeen) invalidFile("A worksheet contains more than one sheetData element.");
         sheetDataSeen = true;
+      } else if (token.name.localName === "tabColor" && isSpreadsheetParent(parent, "sheetPr")) {
+        if (tabColorSeen) invalidFile("A worksheet contains more than one tab color.");
+        tabColorSeen = true;
+        tabColor = parseWorksheetTabColor(token, theme, warnings, name);
       } else if (token.name.localName === "sheetView") {
         showGridlines = parseBoolean(attribute(token, "showGridLines"), true);
       } else if (token.name.localName === "pane") {
@@ -1317,6 +1385,7 @@ function parseWorksheetPart(
     worksheet: {
       name,
       visibility,
+      ...(tabColor ? { tabColor } : {}),
       showGridlines,
       frozenRows,
       frozenColumns,
@@ -1897,6 +1966,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       sharedStrings,
       styles.length,
       dynamicArrayMetadataIndexes,
+      theme,
       warnings,
     );
     const conditionalFormats = parseSpreadsheetMlConditionalFormats(

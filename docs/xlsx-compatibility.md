@@ -43,7 +43,7 @@ adding a second hidden document model and invalidation rules to every edit.
 
 | Feature | Import | Export | Important boundary |
 | --- | --- | --- | --- |
-| Sheets, order, ordinary visibility, gridlines | preserved | preserved | Very-hidden normalizes to hidden and warns. |
+| Sheets, order, ordinary visibility, tab colors, gridlines | preserved | preserved | Very-hidden normalizes to hidden and warns. Theme/indexed/tinted tab colors resolve to concrete RGB and warn. |
 | Text, numbers, booleans, dates, times | preserved | preserved | Dates use the workbook's 1900/1904 system and compatible formats. |
 | Formulas and cached results | preserved | preserved | msheet recalculates; cached values are not authoritative. |
 | Shared formulas | preserved | preserved | Imported as equivalent translated formulas; export need not retain OOXML sharing. |

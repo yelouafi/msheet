@@ -1415,6 +1415,54 @@ describe("XLSX core codec", () => {
     expect(parsed.state.customColors).toEqual(["#123456", "#abcdef"]);
   });
 
+  it("round-trips durable worksheet tab colors through XLSX", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    expect(engine.setSheetTabColor(sheetId, " #AbC ")).toBe(true);
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const worksheetXml = new TextDecoder().decode(
+      archive.parts.get("xl/worksheets/sheet1.xml"),
+    );
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const parsedSheetId = parsed.state.sheetOrder[0]!;
+
+    expect(serialized.warnings).toEqual([]);
+    expect(worksheetXml).toContain('<sheetPr><tabColor rgb="FFAABBCC"/></sheetPr>');
+    expect(parsed.warnings).toEqual([]);
+    expect(parsed.state.sheets[parsedSheetId]?.tabColor).toBe("#aabbcc");
+
+    const linkedWorksheetXml = worksheetXml.replace(
+      'rgb="FFAABBCC"',
+      'indexed="4" tint="0.5"',
+    );
+    const linkedPackage = createOoxmlPackage([
+      ...[...archive.parts].filter(([name]) => name !== "xl/worksheets/sheet1.xml"),
+      ["xl/worksheets/sheet1.xml", new TextEncoder().encode(linkedWorksheetXml)],
+    ]);
+    const linked = decodeXlsxCoreWorkbook(linkedPackage);
+    expect(linked.workbook.sheets[0]?.tabColor).toBe("#7f7fff");
+    expect(linked.warnings).toContainEqual({
+      code: "custom-colors",
+      message: "Indexed worksheet tab colors are imported as concrete RGB colors.",
+      sheetName: "Sheet1",
+    });
+
+    const conflictingPackage = createOoxmlPackage([
+      ...[...archive.parts].filter(([name]) => name !== "xl/worksheets/sheet1.xml"),
+      [
+        "xl/worksheets/sheet1.xml",
+        new TextEncoder().encode(worksheetXml.replace(
+          'rgb="FFAABBCC"',
+          'rgb="FFAABBCC" indexed="4"',
+        )),
+      ],
+    ]);
+    expect(() => decodeXlsxCoreWorkbook(conflictingPackage))
+      .toThrowError(/tab color defines multiple color sources/i);
+  });
+
   it("round-trips worksheet filters and SpreadsheetML table definition parts", () => {
     const source: XlsxCoreWorkbookRecord = {
       dateSystem: "1900",
@@ -1866,6 +1914,7 @@ describe("XLSX core codec", () => {
       sheets: [{
         name: "Print & Review",
         visibility: "visible",
+        tabColor: "#123456",
         showGridlines: true,
         frozenRows: 0,
         frozenColumns: 0,
@@ -1915,7 +1964,10 @@ describe("XLSX core codec", () => {
     const workbookXml = new TextDecoder().decode(pkg.parts.get("xl/workbook.xml"));
     const decoded = decodeXlsxCoreWorkbook(pkg);
 
-    expect(worksheetXml).toMatch(/<sheetPr><pageSetUpPr fitToPage="1"\/><\/sheetPr>/);
+    expect(worksheetXml.match(/<sheetPr>/g)).toHaveLength(1);
+    expect(worksheetXml).toMatch(
+      /<sheetPr><tabColor rgb="FF123456"\/><pageSetUpPr fitToPage="1"\/><\/sheetPr>/,
+    );
     expect(worksheetXml).toMatch(/<printOptions\b[^>]*headings="1"/);
     expect(worksheetXml).toMatch(/<printOptions\b[^>]*gridLines="1"/);
     expect(worksheetXml).toMatch(/<pageSetup\b[^>]*orientation="landscape"/);
@@ -1930,6 +1982,10 @@ describe("XLSX core codec", () => {
     expect(workbookXml).toContain('name="_xlnm.Print_Titles"');
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
+    expect(() => encodeXlsxCoreWorkbook({
+      ...source,
+      sheets: [{ ...source.sheets[0]!, tabColor: "blue" }],
+    })).toThrowError(/invalid tab color/i);
   });
 
   it("round-trips worksheet policies, editable ranges, and cell protection styles", () => {

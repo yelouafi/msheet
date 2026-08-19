@@ -48,6 +48,7 @@ beforeAll(async () => {
   const engine = new SpreadsheetEngine({ persistence: null });
   const sheetId = engine.getState().sheetOrder[0]!;
   engine.renameSheet(sheetId, "Core Data");
+  expect(engine.setSheetTabColor(sheetId, "#7c3aed")).toBe(true);
   engine.rememberCustomColor("#123456");
   engine.rememberCustomColor("#abcdef");
   engine.setCellInput(sheetId, 0, 0, "Revenue");
@@ -1354,6 +1355,7 @@ describe("XLSX feature external consumers", () => {
     });
     expect(sheet.frozenRows).toBe(1);
     expect(sheet.frozenColumns).toBe(1);
+    expect(sheet.tabColor).toBe("#7c3aed");
     expect(sheet.filters).toMatchObject({
       range: { start: { row: 0, col: 4 }, end: { row: 2, col: 5 } },
     });

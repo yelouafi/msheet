@@ -2333,6 +2333,7 @@ test("downloads and safely reopens the XLSX workbook-semantics baseline", async 
       const runtime = await import('/src/store/spreadsheet-runtime.ts');
       const engine = runtime.getSpreadsheetRuntime().engine;
       const sheetId = engine.getState().sheetOrder[0];
+      engine.setSheetTabColor(sheetId, '#7c3aed');
       engine.defineNamedRange('BrowserData', {
         sheetId,
         start: { row: 0, col: 0 },
@@ -2457,12 +2458,13 @@ test("downloads and safely reopens the XLSX workbook-semantics baseline", async 
           namedRange: state.namedRanges?.BROWSERDATA?.name ?? null,
           orientation: state.sheets[sheetId]?.printSettings?.orientation ?? null,
           rowGroup: state.sheets[sheetId]?.rowGroups?.[0]
-            ? {
+              ? {
                 start: state.sheets[sheetId].rowGroups[0].start,
                 end: state.sheets[sheetId].rowGroups[0].end,
                 collapsed: state.sheets[sheetId].rowGroups[0].collapsed,
               }
             : null,
+          tabColor: state.sheets[sheetId]?.tabColor ?? null,
           table: Object.values(state.tables ?? {})[0]?.name ?? null,
           tableFilter: Object.values(state.tables ?? {})[0]?.filter ?? null,
         });
@@ -2475,6 +2477,7 @@ test("downloads and safely reopens the XLSX workbook-semantics baseline", async 
         namedRange: "BrowserData",
         orientation: "landscape",
         rowGroup: { start: 2, end: 3, collapsed: true },
+        tabColor: "#7c3aed",
         table: "BrowserTable",
         tableFilter: {
           criteria: { 0: { type: "equals", value: "Browser XLSX" } },

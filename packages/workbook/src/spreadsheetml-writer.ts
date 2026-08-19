@@ -872,11 +872,27 @@ function writeWorksheet(
   const print = sheet.printSettings
     ? writeSpreadsheetMlPrintElements(sheet.printSettings)
     : undefined;
+  let tabColor: string | undefined;
+  if (sheet.tabColor !== undefined) {
+    const normalized = sheet.tabColor.trim();
+    if (!/^#[0-9a-f]{6}$/i.test(normalized)) {
+      invalidFile(`Worksheet ${JSON.stringify(sheet.name)} has an invalid tab color.`);
+    }
+    tabColor = normalized.slice(1).toUpperCase();
+  }
+  const sheetProperties = tabColor || print?.sheetProperties
+    ? element("sheetPr", [], [
+        ...(tabColor
+          ? [element("tabColor", [plainAttribute("rgb", `FF${tabColor}`)])]
+          : []),
+        ...(print?.sheetProperties?.children ?? []),
+      ])
+    : undefined;
   const protection = sheet.protection
     ? writeSpreadsheetMlWorksheetProtection(sheet.protection)
     : undefined;
   return writeXml(element("worksheet", [], [
-    ...(print?.sheetProperties ? [print.sheetProperties] : []),
+    ...(sheetProperties ? [sheetProperties] : []),
     element("dimension", [plainAttribute("ref", worksheetDimension(sheet))]),
     writeSheetViews(sheet),
     ...(columns ? [columns] : []),

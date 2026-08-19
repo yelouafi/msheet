@@ -18008,6 +18008,7 @@ describe("Spreadsheet DOM interactions", () => {
         setCellInput(2, 0, "Drop");
         const { engine, session } = getSpreadsheetRuntime();
         const sheetId = session.getState().activeSheetId;
+        engine.setSheetTabColor(sheetId, "#7c3aed");
         engine.defineNamedRange("ExportedName", {
           sheetId,
           start: { row: 0, col: 0 },
@@ -18068,6 +18069,7 @@ describe("Spreadsheet DOM interactions", () => {
       expect(parsed.state.sheets[exportedSheetId]!.columnGroups).toMatchObject([
         { start: 2, end: 3, collapsed: false },
       ]);
+      expect(parsed.state.sheets[exportedSheetId]!.tabColor).toBe("#7c3aed");
 
       await user.click(within(container).getByRole("menuitem", { name: "File" }));
       await user.click(within(container).getByRole("menuitem", { name: /^New workbook/ }));
@@ -18089,6 +18091,7 @@ describe("Spreadsheet DOM interactions", () => {
         expect(snapshot.sheets[snapshot.activeSheetId]!.rowGroups).toMatchObject([
           { start: 3, end: 4, collapsed: true },
         ]);
+        expect(snapshot.sheets[snapshot.activeSheetId]!.tabColor).toBe("#7c3aed");
         expect(within(container).getByTestId("workbook-name").textContent).toBe("Quarterly plan");
       });
       expect(localStorage.getItem("msheet-workbook-file-name")).toBe("Quarterly plan.xlsx");

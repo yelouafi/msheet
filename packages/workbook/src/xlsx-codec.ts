@@ -22,7 +22,10 @@ import {
 } from "@msheet/core/named-ranges";
 import { numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
-import { normalizeDocumentCustomColors } from "@msheet/core/document-colors";
+import {
+  normalizeDocumentColor,
+  normalizeDocumentCustomColors,
+} from "@msheet/core/document-colors";
 import { normalizeChartSpec } from "@msheet/core/charts";
 import { normalizeConditionalFormatRules } from "@msheet/conditional-formatting";
 import {
@@ -1375,6 +1378,7 @@ function coreWorksheetToWorksheet(
   differentialStyles: readonly XlsxCoreStyleRecord[],
   dateSystem: XlsxCoreDateSystem,
 ): Worksheet {
+  const tabColor = normalizeDocumentColor(source.tabColor);
   const cells: Record<string, CellData> = {};
   let maxRow = 0;
   let maxCol = 0;
@@ -1477,6 +1481,7 @@ function coreWorksheetToWorksheet(
     id: sheetId,
     name: source.name,
     visibility: source.visibility === "visible" ? "visible" : "hidden",
+    ...(tabColor ? { tabColor } : {}),
     showGridlines: source.showGridlines,
     gridRows: Math.max(DEFAULT_ROWS, maxRow),
     gridCols: Math.max(DEFAULT_COLS, maxCol),
@@ -5330,6 +5335,7 @@ function stateWorksheetToCore(
   pivotCells: readonly CorePivotMaterializedCell[],
   pivotExportsById: ReadonlyMap<string, PreparedPivotExport>,
 ): XlsxCoreWorksheetRecord {
+  const tabColor = normalizeDocumentColor(sheet.tabColor);
   const cells: XlsxCoreCellRecord[] = [];
   const cellKeys = new Set(Object.keys(sheet.cells));
   for (const key of Object.keys(sheet.borderEdges)) {
@@ -5493,6 +5499,7 @@ function stateWorksheetToCore(
   return {
     name: sheet.name,
     visibility: sheet.visibility === "hidden" ? "hidden" : "visible",
+    ...(tabColor ? { tabColor } : {}),
     showGridlines: sheet.showGridlines !== false,
     frozenRows: sheet.frozenRows ?? 0,
     frozenColumns: sheet.frozenColumns ?? 0,
