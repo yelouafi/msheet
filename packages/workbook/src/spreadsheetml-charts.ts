@@ -8,10 +8,18 @@ import {
   type XmlWriteNode,
 } from "@msheet/ooxml";
 import type {
+  XlsxCoreChartAreaStyleRecord,
+  XlsxCoreChartAxisRecord,
   XlsxCoreChartCellReferenceRecord,
+  XlsxCoreChartFillStyleRecord,
+  XlsxCoreChartLineStyleRecord,
+  XlsxCoreChartMarkerStyleRecord,
   XlsxCoreChartRangeReferenceRecord,
   XlsxCoreChartRecord,
   XlsxCoreChartSeriesRecord,
+  XlsxCoreChartSeriesStyleRecord,
+  XlsxCoreChartTextRecord,
+  XlsxCoreChartTextStyleRecord,
   XlsxCoreChartType,
   XlsxCoreMergeRecord,
 } from "./xlsx-core-records";
@@ -45,16 +53,17 @@ interface MutableSeries {
   categorySource?: XlsxCoreChartRangeReferenceRecord;
   valuesSource?: XlsxCoreChartRangeReferenceRecord;
   xValuesSource?: XlsxCoreChartRangeReferenceRecord;
+  style?: MutableSeriesStyle;
 }
 
 interface FormulaCapture {
-  kind: "title" | "name" | "category" | "values" | "xValues";
+  kind: "title" | "axisTitle" | "name" | "category" | "values" | "xValues";
   text: string;
 }
 
 interface TextCapture {
   text: string;
-  target: "title" | "seriesName";
+  target: "title" | "axisTitle" | "seriesName" | "separator";
 }
 
 interface MutableDataLabels {
@@ -64,6 +73,80 @@ interface MutableDataLabels {
   showPercentage?: boolean;
   showSeriesName?: boolean;
   showValue?: boolean;
+  numberFormat?: string;
+  separator?: string;
+  style?: MutableTextStyle;
+}
+
+interface MutableFillStyle {
+  color?: string;
+  transparency?: number;
+}
+
+interface MutableLineStyle extends MutableFillStyle {
+  width?: number;
+  dash?: XlsxCoreChartLineStyleRecord["dash"];
+}
+
+interface MutableShapeStyle {
+  fill?: MutableFillStyle;
+  line?: MutableLineStyle;
+}
+
+interface MutableMarkerStyle extends MutableShapeStyle {
+  shape?: XlsxCoreChartMarkerStyleRecord["shape"];
+  size?: number;
+}
+
+interface MutableSeriesStyle extends MutableShapeStyle {
+  color?: string;
+  marker?: MutableMarkerStyle;
+}
+
+interface MutableTextStyle {
+  bold?: boolean;
+  color?: string;
+  fontFamily?: string;
+  fontSize?: number;
+  italic?: boolean;
+}
+
+interface MutableChartText {
+  text?: string;
+  source?: XlsxCoreChartCellReferenceRecord;
+  style?: MutableTextStyle;
+}
+
+interface MutableGridlineStyle extends MutableShapeStyle {}
+
+interface MutableAxis {
+  elementName: "catAx" | "dateAx" | "valAx";
+  deleted: boolean;
+  axisType?: XlsxCoreChartAxisRecord["axisType"];
+  crossesAt?: XlsxCoreChartAxisRecord["crossesAt"];
+  labelRotation?: number;
+  logarithmic?: boolean;
+  logBase?: number;
+  majorGridlines?: MutableGridlineStyle;
+  majorUnit?: number;
+  maximum?: number;
+  minimum?: number;
+  minorGridlines?: MutableGridlineStyle;
+  minorUnit?: number;
+  numberFormat?: string;
+  position?: XlsxCoreChartAxisRecord["position"];
+  reverse?: boolean;
+  title?: MutableChartText;
+}
+
+interface MutableDataPoint {
+  index?: number;
+  style?: MutableSeriesStyle;
+}
+
+interface ActiveColorTarget {
+  fill?: MutableFillStyle;
+  text?: MutableTextStyle;
 }
 
 export interface SpreadsheetMlChartWarningSink {
@@ -85,6 +168,84 @@ function parseBoolean(value: string | undefined, fallback: boolean): boolean {
   if (value === "1" || value === "true") return true;
   if (value === "0" || value === "false") return false;
   return invalidFile(`A chart boolean is invalid: ${JSON.stringify(value)}.`);
+}
+
+function parseFiniteNumber(
+  value: string | undefined,
+  label: string,
+  options: { minimum?: number; maximum?: number; positive?: boolean } = {},
+): number {
+  if (value === undefined || value.trim() === "") invalidFile(`${label} is missing.`);
+  const parsed = Number(value);
+  if (
+    !Number.isFinite(parsed)
+    || (options.positive && parsed <= 0)
+    || (options.minimum !== undefined && parsed < options.minimum)
+    || (options.maximum !== undefined && parsed > options.maximum)
+  ) invalidFile(`${label} is invalid.`);
+  return parsed;
+}
+
+function parseSrgbColor(value: string | undefined): string {
+  if (!value || !/^[0-9a-f]{6}$/i.test(value)) invalidFile("A chart color is invalid.");
+  return `#${value.toLowerCase()}`;
+}
+
+function parseMarkerShape(value: string | undefined): XlsxCoreChartMarkerStyleRecord["shape"] | undefined {
+  return value === "auto" ? "automatic"
+    : value === "circle" || value === "dash" || value === "diamond" || value === "dot"
+      || value === "none" || value === "plus" || value === "square" || value === "star"
+      || value === "triangle" || value === "x"
+      ? value
+      : undefined;
+}
+
+function parseDash(value: string | undefined): XlsxCoreChartLineStyleRecord["dash"] | undefined {
+  if (value === "solid") return "solid";
+  if (value === "dash" || value === "sysDash") return "dash";
+  if (value === "dot" || value === "sysDot") return "dot";
+  if (value === "dashDot" || value === "sysDashDot") return "dashDot";
+  if (value === "lgDash") return "longDash";
+  return undefined;
+}
+
+function chartAxisPosition(value: string | undefined): XlsxCoreChartAxisRecord["position"] | undefined {
+  return value === "b" ? "bottom"
+    : value === "l" ? "left"
+      : value === "r" ? "right"
+        : value === "t" ? "top" : undefined;
+}
+
+function finishAxis(
+  axis: MutableAxis,
+  defaultPosition: XlsxCoreChartAxisRecord["position"],
+): XlsxCoreChartAxisRecord | undefined {
+  const record: XlsxCoreChartAxisRecord = {
+    ...(axis.axisType === "date" ? { axisType: "date" as const } : {}),
+    ...(axis.crossesAt !== undefined && axis.crossesAt !== "zero"
+      ? { crossesAt: axis.crossesAt }
+      : {}),
+    ...(axis.labelRotation !== undefined && axis.labelRotation !== 0
+      ? { labelRotation: axis.labelRotation }
+      : {}),
+    ...(axis.logarithmic ? { logarithmic: true } : {}),
+    ...(axis.logBase !== undefined ? { logBase: axis.logBase } : {}),
+    ...(axis.majorGridlines?.line ? { majorGridlines: { line: axis.majorGridlines.line } } : {}),
+    ...(axis.majorUnit !== undefined ? { majorUnit: axis.majorUnit } : {}),
+    ...(axis.maximum !== undefined ? { maximum: axis.maximum } : {}),
+    ...(axis.minimum !== undefined ? { minimum: axis.minimum } : {}),
+    ...(axis.minorGridlines?.line ? { minorGridlines: { line: axis.minorGridlines.line } } : {}),
+    ...(axis.minorUnit !== undefined ? { minorUnit: axis.minorUnit } : {}),
+    ...(axis.numberFormat && axis.numberFormat !== "General" ? { numberFormat: axis.numberFormat } : {}),
+    ...(axis.position && axis.position !== defaultPosition ? { position: axis.position } : {}),
+    ...(axis.reverse ? { reverse: true } : {}),
+    ...(axis.title ? { title: axis.title } : {}),
+  };
+  return Object.keys(record).length > 0 ? record : undefined;
+}
+
+function hasProperties(value: object | undefined): boolean {
+  return !!value && Object.keys(value).length > 0;
 }
 
 function isFrame(frame: ElementFrame | undefined, localName: string, namespaceUri = CHART_NAMESPACE): boolean {
@@ -233,15 +394,24 @@ export function parseSpreadsheetMlChart(
   let showLegend = false;
   let legendPosition: XlsxCoreChartRecord["legendPosition"];
   let legendOverlay: boolean | undefined;
-  let categoryAxisSeen = false;
-  let valueAxisCount = 0;
-  let categoryAxisDeleted = false;
-  const valueAxisDeleted: boolean[] = [];
+  let legendStyle: MutableTextStyle | undefined;
+  const categoryAxes: MutableAxis[] = [];
+  const valueAxes: MutableAxis[] = [];
+  let currentAxis: MutableAxis | null = null;
   let showGridlines = false;
   let blankCellMode: XlsxCoreChartRecord["blankCellMode"];
   let includeHiddenRows: boolean | undefined;
   const dataLabels: MutableDataLabels = {};
   let dataLabelsSeen = false;
+  let titleOverlay: boolean | undefined;
+  let titleStyle: MutableTextStyle | undefined;
+  let chartAreaStyle: MutableShapeStyle | undefined;
+  let plotAreaStyle: MutableShapeStyle | undefined;
+  const categoryStyles: MutableSeriesStyle[] = [];
+  let currentPoint: MutableDataPoint | null = null;
+  let activeShape: MutableShapeStyle | null = null;
+  let activeTextStyle: MutableTextStyle | null = null;
+  let activeColorTarget: ActiveColorTarget | null = null;
 
   for (const token of tokenizeXml(bytes)) {
     if (token.type === "text" || token.type === "cdata") {
@@ -262,6 +432,11 @@ export function parseSpreadsheetMlChart(
           return undefined;
         }
         if (formulaCapture.kind === "title") titleSource = asCellReference(reference);
+        else if (formulaCapture.kind === "axisTitle") {
+          if (!currentAxis) invalidFile("A chart axis title formula is outside an axis.");
+          currentAxis.title ??= {};
+          currentAxis.title.source = asCellReference(reference);
+        }
         else if (!currentSeries) invalidFile("A chart series formula is outside a series.");
         else if (formulaCapture.kind === "name") currentSeries.nameSource = asCellReference(reference);
         else if (formulaCapture.kind === "category") currentSeries.categorySource = reference;
@@ -274,12 +449,23 @@ export function parseSpreadsheetMlChart(
         && (
           isFrame(ended, "t", DRAWING_NAMESPACE)
           || (textCapture.target === "seriesName" && isFrame(ended, "v"))
+          || (textCapture.target === "separator" && isFrame(ended, "separator"))
         )
       ) {
         const value = textCapture.text;
         if (textCapture.target === "title") title += value;
+        else if (textCapture.target === "axisTitle" && currentAxis) {
+          currentAxis.title ??= {};
+          currentAxis.title.text = `${currentAxis.title.text ?? ""}${value}`;
+        } else if (textCapture.target === "separator") dataLabels.separator = value;
         else if (currentSeries) currentSeries.name = `${currentSeries.name ?? ""}${value}`;
         textCapture = null;
+      }
+      if (currentPoint && isFrame(ended, "dPt")) {
+        if (currentPoint.index !== undefined && currentPoint.style) {
+          categoryStyles[currentPoint.index] = currentPoint.style;
+        }
+        currentPoint = null;
       }
       if (currentSeries && isFrame(ended, "ser")) {
         if (!currentSeries.valuesSource) invalidFile("A chart series is missing its values formula.");
@@ -289,11 +475,32 @@ export function parseSpreadsheetMlChart(
           ...(currentSeries.categorySource ? { categorySource: currentSeries.categorySource } : {}),
           valuesSource: currentSeries.valuesSource,
           ...(currentSeries.xValuesSource ? { xValuesSource: currentSeries.xValuesSource } : {}),
+          ...(currentSeries.style ? { style: currentSeries.style } : {}),
         });
         if (series.length > MAX_CHART_SERIES) {
           throw new XlsxWorkbookFormatError("file-too-large", "A chart contains too many series.");
         }
         currentSeries = null;
+      }
+      if (
+        currentAxis
+        && ended?.namespaceUri === CHART_NAMESPACE
+        && ended.localName === currentAxis.elementName
+      ) {
+        if (currentAxis.elementName === "valAx") valueAxes.push(currentAxis);
+        else categoryAxes.push(currentAxis);
+        currentAxis = null;
+      }
+      if (ended?.namespaceUri === CHART_NAMESPACE && ended.localName === "spPr") {
+        activeShape = null;
+        activeColorTarget = null;
+      }
+      if (
+        ended?.namespaceUri === DRAWING_NAMESPACE
+        && (ended.localName === "rPr" || ended.localName === "defRPr")
+      ) activeTextStyle = null;
+      if (ended?.namespaceUri === DRAWING_NAMESPACE && ended.localName === "solidFill") {
+        activeColorTarget = null;
       }
       continue;
     }
@@ -335,8 +542,39 @@ export function parseSpreadsheetMlChart(
         if (currentSeries) invalidFile("Chart series cannot be nested.");
         currentSeries = {};
       }
+      if (localName === "dPt" && currentSeries && hasAncestor(stack, "ser")) {
+        if (currentPoint) invalidFile("Chart data points cannot be nested.");
+        currentPoint = {};
+      }
+      if (localName === "idx" && currentPoint && isFrame(parent, "dPt")) {
+        const index = parseFiniteNumber(plainAttribute(token, "val"), "A chart data-point index", {
+          minimum: 0,
+          maximum: 100_000,
+        });
+        if (!Number.isInteger(index)) invalidFile("A chart data-point index is invalid.");
+        currentPoint.index = index;
+      }
+      if (localName === "symbol" && currentSeries && hasAncestor(stack, "marker")) {
+        const shape = parseMarkerShape(plainAttribute(token, "val"));
+        if (!shape) {
+          warnings.add("charts", "An unsupported chart marker shape was normalized.", hostSheetName);
+        } else if (shape !== "automatic") {
+          currentSeries.style ??= {};
+          currentSeries.style.marker ??= {};
+          currentSeries.style.marker.shape = shape;
+        }
+      }
+      if (localName === "size" && currentSeries && hasAncestor(stack, "marker")) {
+        currentSeries.style ??= {};
+        currentSeries.style.marker ??= {};
+        currentSeries.style.marker.size = parseFiniteNumber(
+          plainAttribute(token, "val"),
+          "A chart marker size",
+          { minimum: 2, maximum: 72 },
+        );
+      }
       if (localName === "f") {
-        const kind = hasAncestor(stack, "title") ? "title"
+        const kind = hasAncestor(stack, "title") ? (currentAxis ? "axisTitle" : "title")
           : hasAncestor(stack, "xVal") ? "xValues"
             : hasAncestor(stack, "yVal") || hasAncestor(stack, "val") ? "values"
               : hasAncestor(stack, "cat") ? "category"
@@ -355,21 +593,78 @@ export function parseSpreadsheetMlChart(
       if (localName === "overlay" && hasAncestor(stack, "legend")) {
         legendOverlay = parseBoolean(plainAttribute(token, "val"), false);
       }
-      if (localName === "catAx" && isFrame(parent, "plotArea")) categoryAxisSeen = true;
-      if (localName === "valAx" && isFrame(parent, "plotArea")) {
-        valueAxisCount += 1;
-        valueAxisDeleted.push(false);
+      if (localName === "overlay" && hasAncestor(stack, "title") && !currentAxis) {
+        titleOverlay = parseBoolean(plainAttribute(token, "val"), false);
       }
-      if (localName === "delete" && hasAncestor(stack, "catAx")) {
-        categoryAxisDeleted ||= parseBoolean(plainAttribute(token, "val"), false);
+      if (
+        (localName === "catAx" || localName === "dateAx" || localName === "valAx")
+        && isFrame(parent, "plotArea")
+      ) {
+        if (currentAxis) invalidFile("Chart axes cannot be nested.");
+        currentAxis = {
+          elementName: localName,
+          axisType: localName === "catAx" ? "category" : localName === "dateAx" ? "date" : "value",
+          deleted: false,
+        };
       }
-      if (localName === "delete" && hasAncestor(stack, "valAx")) {
-        valueAxisDeleted[valueAxisDeleted.length - 1] = parseBoolean(
+      if (currentAxis && localName === "delete") {
+        currentAxis.deleted = parseBoolean(plainAttribute(token, "val"), false);
+      }
+      if (currentAxis && localName === "orientation" && hasAncestor(stack, "scaling")) {
+        const orientation = plainAttribute(token, "val");
+        if (orientation === "maxMin") currentAxis.reverse = true;
+        else if (orientation === "minMax") currentAxis.reverse = false;
+        else invalidFile("A chart axis orientation is invalid.");
+      }
+      if (currentAxis && localName === "logBase" && hasAncestor(stack, "scaling")) {
+        currentAxis.logBase = parseFiniteNumber(plainAttribute(token, "val"), "A chart logarithm base", {
+          minimum: 2,
+          maximum: 1_000,
+        });
+        currentAxis.logarithmic = true;
+      }
+      if (currentAxis && localName === "min" && hasAncestor(stack, "scaling")) {
+        currentAxis.minimum = parseFiniteNumber(plainAttribute(token, "val"), "A chart axis minimum");
+      }
+      if (currentAxis && localName === "max" && hasAncestor(stack, "scaling")) {
+        currentAxis.maximum = parseFiniteNumber(plainAttribute(token, "val"), "A chart axis maximum");
+      }
+      if (currentAxis && localName === "axPos") {
+        currentAxis.position = chartAxisPosition(plainAttribute(token, "val"));
+        if (!currentAxis.position) invalidFile("A chart axis position is invalid.");
+      }
+      if (currentAxis && localName === "majorGridlines") currentAxis.majorGridlines = {};
+      if (currentAxis && localName === "minorGridlines") currentAxis.minorGridlines = {};
+      if (currentAxis && localName === "title" && isFrame(parent, currentAxis.elementName)) {
+        currentAxis.title ??= {};
+      }
+      if (currentAxis && localName === "numFmt" && isFrame(parent, currentAxis.elementName)) {
+        const formatCode = plainAttribute(token, "formatCode")?.trim();
+        if (formatCode) currentAxis.numberFormat = formatCode;
+      }
+      if (currentAxis && localName === "majorUnit" && isFrame(parent, currentAxis.elementName)) {
+        currentAxis.majorUnit = parseFiniteNumber(plainAttribute(token, "val"), "A chart major unit", {
+          positive: true,
+        });
+      }
+      if (currentAxis && localName === "minorUnit" && isFrame(parent, currentAxis.elementName)) {
+        currentAxis.minorUnit = parseFiniteNumber(plainAttribute(token, "val"), "A chart minor unit", {
+          positive: true,
+        });
+      }
+      if (currentAxis && localName === "crosses" && isFrame(parent, currentAxis.elementName)) {
+        const crosses = plainAttribute(token, "val");
+        currentAxis.crossesAt = crosses === "max" ? "maximum"
+          : crosses === "min" ? "minimum"
+            : crosses === "autoZero" ? "zero" : undefined;
+        if (currentAxis.crossesAt === undefined) invalidFile("A chart axis crossing is invalid.");
+      }
+      if (currentAxis && localName === "crossesAt" && isFrame(parent, currentAxis.elementName)) {
+        currentAxis.crossesAt = parseFiniteNumber(
           plainAttribute(token, "val"),
-          false,
+          "A chart axis crossing value",
         );
       }
-      if (localName === "majorGridlines" && hasAncestor(stack, "valAx")) showGridlines = true;
       if (localName === "plotVisOnly" && isFrame(parent, "chart")) {
         includeHiddenRows = !parseBoolean(plainAttribute(token, "val"), true);
       }
@@ -397,9 +692,47 @@ export function parseSpreadsheetMlChart(
                   : position === "outEnd" ? "outsideEnd" : "bestFit"
             : undefined;
         }
+        if (localName === "numFmt") {
+          const formatCode = plainAttribute(token, "formatCode")?.trim();
+          if (formatCode) dataLabels.numberFormat = formatCode;
+        }
+        if (localName === "separator") textCapture = { text: "", target: "separator" };
       }
-      if (localName === "spPr" || localName === "txPr") {
-        warnings.add("charts", "Some chart styling was normalized during import.", hostSheetName);
+      if (localName === "spPr") {
+        if (currentPoint) {
+          currentPoint.style ??= {};
+          activeShape = currentPoint.style;
+        } else if (currentSeries && hasAncestor(stack, "marker")) {
+          currentSeries.style ??= {};
+          currentSeries.style.marker ??= {};
+          activeShape = currentSeries.style.marker;
+        } else if (currentSeries && hasAncestor(stack, "ser")) {
+          currentSeries.style ??= {};
+          activeShape = currentSeries.style;
+        } else if (currentAxis && hasAncestor(stack, "majorGridlines")) {
+          currentAxis.majorGridlines ??= {};
+          activeShape = currentAxis.majorGridlines;
+        } else if (currentAxis && hasAncestor(stack, "minorGridlines")) {
+          currentAxis.minorGridlines ??= {};
+          activeShape = currentAxis.minorGridlines;
+        } else if (isFrame(parent, "plotArea")) {
+          plotAreaStyle ??= {};
+          activeShape = plotAreaStyle;
+        } else if (isFrame(parent, "chartSpace")) {
+          chartAreaStyle ??= {};
+          activeShape = chartAreaStyle;
+        } else {
+          warnings.add("charts", "An unsupported chart shape style was normalized.", hostSheetName);
+        }
+      }
+      if (
+        localName === "txPr"
+        && !hasAncestor(stack, "legend")
+        && !hasAncestor(stack, "dLbls")
+        && !hasAncestor(stack, "title")
+        && !currentAxis
+      ) {
+        warnings.add("charts", "An unsupported default chart text style was normalized.", hostSheetName);
       }
       if (localName === "extLst") {
         warnings.add("charts", "Extended chart metadata was not retained.", hostSheetName);
@@ -409,7 +742,7 @@ export function parseSpreadsheetMlChart(
       token.name.namespaceUri === DRAWING_NAMESPACE
       && token.name.localName === "t"
       && hasAncestor(stack, "title")
-    ) textCapture = { text: "", target: "title" };
+    ) textCapture = { text: "", target: currentAxis ? "axisTitle" : "title" };
     if (
       token.name.namespaceUri === DRAWING_NAMESPACE
       && token.name.localName === "t"
@@ -422,6 +755,105 @@ export function parseSpreadsheetMlChart(
       && currentSeries
       && isFrame(parent, "tx")
     ) textCapture = { text: "", target: "seriesName" };
+    if (token.name.namespaceUri === DRAWING_NAMESPACE) {
+      const localName = token.name.localName;
+      if (localName === "rPr" || localName === "defRPr") {
+        if (currentAxis && hasAncestor(stack, "title")) {
+          currentAxis.title ??= {};
+          currentAxis.title.style ??= {};
+          activeTextStyle = currentAxis.title.style;
+        } else if (hasAncestor(stack, "title")) {
+          titleStyle ??= {};
+          activeTextStyle = titleStyle;
+        } else if (hasAncestor(stack, "legend")) {
+          legendStyle ??= {};
+          activeTextStyle = legendStyle;
+        } else if (hasAncestor(stack, "dLbls")) {
+          dataLabels.style ??= {};
+          activeTextStyle = dataLabels.style;
+        }
+        if (activeTextStyle) {
+          const bold = plainAttribute(token, "b");
+          const italic = plainAttribute(token, "i");
+          const size = plainAttribute(token, "sz");
+          if (bold !== undefined) activeTextStyle.bold = parseBoolean(bold, false);
+          if (italic !== undefined) activeTextStyle.italic = parseBoolean(italic, false);
+          if (size !== undefined) {
+            activeTextStyle.fontSize = parseFiniteNumber(size, "A chart font size", {
+              positive: true,
+            }) / 100;
+          }
+        }
+      }
+      if (localName === "latin" && activeTextStyle) {
+        const typeface = plainAttribute(token, "typeface")?.trim();
+        if (typeface) activeTextStyle.fontFamily = typeface;
+      }
+      if (
+        localName === "bodyPr"
+        && currentAxis
+        && !hasAncestor(stack, "title")
+      ) {
+        const rotation = plainAttribute(token, "rot");
+        if (rotation !== undefined) {
+          currentAxis.labelRotation = parseFiniteNumber(
+            rotation,
+            "A chart axis label rotation",
+            { minimum: -5_400_000, maximum: 5_400_000 },
+          ) / 60_000;
+        }
+      }
+      if (localName === "ln" && activeShape) {
+        activeShape.line ??= {};
+        const width = plainAttribute(token, "w");
+        if (width !== undefined) {
+          activeShape.line.width = parseFiniteNumber(width, "A chart line width", {
+            minimum: 0,
+          }) / 12_700;
+        }
+      }
+      if (localName === "solidFill") {
+        if (activeShape) {
+          if (hasAncestor(stack, "ln", DRAWING_NAMESPACE)) {
+            activeShape.line ??= {};
+            activeColorTarget = { fill: activeShape.line };
+          } else {
+            activeShape.fill ??= {};
+            activeColorTarget = { fill: activeShape.fill };
+          }
+        } else if (activeTextStyle) {
+          activeColorTarget = { text: activeTextStyle };
+        }
+      }
+      if (localName === "srgbClr" && activeColorTarget) {
+        const color = parseSrgbColor(plainAttribute(token, "val"));
+        if (activeColorTarget.fill) activeColorTarget.fill.color = color;
+        if (activeColorTarget.text) activeColorTarget.text.color = color;
+      }
+      if (localName === "alpha" && activeColorTarget?.fill) {
+        const opacity = parseFiniteNumber(plainAttribute(token, "val"), "A chart color alpha", {
+          minimum: 0,
+          maximum: 100_000,
+        });
+        activeColorTarget.fill.transparency = Math.round(
+          (1 - opacity / 100_000) * 100_000,
+        ) / 100_000;
+      }
+      if (localName === "prstDash" && activeShape?.line) {
+        const dash = parseDash(plainAttribute(token, "val"));
+        if (dash) activeShape.line.dash = dash;
+        else warnings.add("charts", "An unsupported chart line dash was normalized.", hostSheetName);
+      }
+      if (
+        localName === "schemeClr"
+        || localName === "sysClr"
+        || localName === "prstClr"
+        || localName === "gradFill"
+        || localName === "pattFill"
+      ) {
+        warnings.add("charts", "A non-RGB chart color or fill was normalized.", hostSheetName);
+      }
+    }
     stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
   }
 
@@ -449,6 +881,15 @@ export function parseSpreadsheetMlChart(
     );
     return undefined;
   }
+  const primaryCategoryAxis = type === "scatter" ? valueAxes[0] : categoryAxes[0];
+  const primaryValueAxis = type === "scatter" ? valueAxes[1] : valueAxes[0];
+  const primaryCategoryAxisRecord = primaryCategoryAxis
+    ? finishAxis(primaryCategoryAxis, type === "bar" ? "left" : "bottom")
+    : undefined;
+  const primaryValueAxisRecord = primaryValueAxis
+    ? finishAxis(primaryValueAxis, type === "bar" ? "bottom" : "left")
+    : undefined;
+  showGridlines = !!primaryValueAxis?.majorGridlines;
   return {
     name,
     zIndex,
@@ -458,18 +899,28 @@ export function parseSpreadsheetMlChart(
     series,
     ...(title.trim() ? { title: title.trim() } : {}),
     ...(titleSource ? { titleSource } : {}),
+    ...(titleOverlay ? { titleOverlay: true } : {}),
+    ...(hasProperties(titleStyle) ? { titleStyle } : {}),
     showTitle: titleSeen && !autoTitleDeleted,
     showLegend,
     ...(legendPosition ? { legendPosition } : {}),
     ...(legendOverlay !== undefined ? { legendOverlay } : {}),
-    showCategoryAxis: type === "scatter"
-      ? valueAxisCount > 0 && !valueAxisDeleted[0]
-      : categoryAxisSeen && !categoryAxisDeleted,
-    showValueAxis: type === "scatter"
-      ? valueAxisCount > 1 && !valueAxisDeleted[1]
-      : valueAxisCount > 0 && !valueAxisDeleted[0],
+    ...(hasProperties(legendStyle) ? { legendStyle } : {}),
+    showCategoryAxis: !!primaryCategoryAxis && !primaryCategoryAxis.deleted,
+    showValueAxis: !!primaryValueAxis && !primaryValueAxis.deleted,
     showGridlines,
     ...(dataLabelsSeen ? { dataLabels } : {}),
+    ...(primaryCategoryAxisRecord || primaryValueAxisRecord
+      ? {
+          axes: {
+            ...(primaryCategoryAxisRecord ? { primaryCategory: primaryCategoryAxisRecord } : {}),
+            ...(primaryValueAxisRecord ? { primaryValue: primaryValueAxisRecord } : {}),
+          },
+        }
+      : {}),
+    ...(categoryStyles.length > 0 ? { categoryStyles } : {}),
+    ...(hasProperties(chartAreaStyle) ? { chartAreaStyle } : {}),
+    ...(hasProperties(plotAreaStyle) ? { plotAreaStyle } : {}),
     ...(blankCellMode ? { blankCellMode } : {}),
     ...(includeHiddenRows !== undefined ? { includeHiddenRows } : {}),
   };
@@ -504,6 +955,113 @@ function attr(localName: string, value: string): XmlWriteAttribute {
 
 function valueNode(localName: string, value: string | number | boolean): XmlElementNode {
   return c(localName, [attr("val", typeof value === "boolean" ? (value ? "1" : "0") : String(value))]);
+}
+
+function drawingValueNode(localName: string, value: string | number): XmlElementNode {
+  return a(localName, [attr("val", String(value))]);
+}
+
+function chartColor(value: string, label: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(value)) invalidFile(`${label} is invalid.`);
+  return value.slice(1).toUpperCase();
+}
+
+function writeSolidFill(style: XlsxCoreChartFillStyleRecord): XmlElementNode | undefined {
+  if (!style.color) return undefined;
+  const transparency = style.transparency ?? 0;
+  if (!Number.isFinite(transparency) || transparency < 0 || transparency > 1) {
+    invalidFile("A chart fill transparency is invalid.");
+  }
+  return a("solidFill", [], [
+    a("srgbClr", [attr("val", chartColor(style.color, "A chart fill color"))], [
+      ...(transparency > 0
+        ? [drawingValueNode("alpha", Math.round((1 - transparency) * 100_000))]
+        : []),
+    ]),
+  ]);
+}
+
+function writeOutline(style: XlsxCoreChartLineStyleRecord): XmlElementNode {
+  const width = style.width;
+  if (width !== undefined && (!Number.isFinite(width) || width < 0)) {
+    invalidFile("A chart line width is invalid.");
+  }
+  const dash = style.dash === "dash" ? "dash"
+    : style.dash === "dot" ? "sysDot"
+      : style.dash === "dashDot" ? "dashDot"
+        : style.dash === "longDash" ? "lgDash" : "solid";
+  const fill = writeSolidFill(style);
+  return a("ln", [
+    ...(width !== undefined ? [attr("w", String(Math.round(width * 12_700)))] : []),
+  ], [
+    ...(fill ? [fill] : []),
+    ...(style.dash ? [a("prstDash", [attr("val", dash)])] : []),
+  ]);
+}
+
+function writeShapeProperties(
+  style: XlsxCoreChartAreaStyleRecord | XlsxCoreChartSeriesStyleRecord | undefined,
+  options: { fallbackColorTarget?: "fill" | "line" } = {},
+): XmlElementNode | undefined {
+  if (!style) return undefined;
+  const fallbackColor = "color" in style ? style.color : undefined;
+  const fill = style.fill ?? (
+    fallbackColor && options.fallbackColorTarget === "fill" ? { color: fallbackColor } : undefined
+  );
+  const line = style.line ?? (
+    fallbackColor && options.fallbackColorTarget === "line" ? { color: fallbackColor } : undefined
+  );
+  const fillNode = fill ? writeSolidFill(fill) : undefined;
+  if (!fillNode && !line) return undefined;
+  return c("spPr", [], [
+    ...(fillNode ? [fillNode] : []),
+    ...(line ? [writeOutline(line)] : []),
+  ]);
+}
+
+function textStyleAttributes(style: XlsxCoreChartTextStyleRecord | undefined): XmlWriteAttribute[] {
+  if (!style) return [];
+  if (style.fontSize !== undefined && (!Number.isFinite(style.fontSize) || style.fontSize <= 0)) {
+    invalidFile("A chart font size is invalid.");
+  }
+  return [
+    ...(style.bold !== undefined ? [attr("b", style.bold ? "1" : "0")] : []),
+    ...(style.italic !== undefined ? [attr("i", style.italic ? "1" : "0")] : []),
+    ...(style.fontSize !== undefined ? [attr("sz", String(Math.round(style.fontSize * 100)))] : []),
+  ];
+}
+
+function textStyleChildren(style: XlsxCoreChartTextStyleRecord | undefined): XmlElementNode[] {
+  if (!style) return [];
+  return [
+    ...(style.color
+      ? [a("solidFill", [], [a("srgbClr", [attr("val", chartColor(style.color, "A chart text color"))])])]
+      : []),
+    ...(style.fontFamily ? [a("latin", [attr("typeface", style.fontFamily)])] : []),
+  ];
+}
+
+function writeTextProperties(
+  style: XlsxCoreChartTextStyleRecord | undefined,
+  labelRotation?: number,
+): XmlElementNode | undefined {
+  if (!style && labelRotation === undefined) return undefined;
+  if (
+    labelRotation !== undefined
+    && (!Number.isFinite(labelRotation) || labelRotation < -90 || labelRotation > 90)
+  ) invalidFile("A chart axis label rotation is invalid.");
+  return c("txPr", [], [
+    a("bodyPr", [
+      ...(labelRotation !== undefined
+        ? [attr("rot", String(Math.round(labelRotation * 60_000)))]
+        : []),
+    ]),
+    a("lstStyle"),
+    a("p", [], [
+      a("pPr", [], [a("defRPr", textStyleAttributes(style), textStyleChildren(style))]),
+      a("endParaRPr", [attr("lang", "en-US")]),
+    ]),
+  ]);
 }
 
 function quoteSheetName(name: string): string {
@@ -550,11 +1108,37 @@ function formulaReference(kind: "strRef" | "numRef", formula: string): XmlElemen
   return c(kind, [], [c("f", [], [{ type: "text", value: formula }])]);
 }
 
+function markerSymbol(shape: XlsxCoreChartMarkerStyleRecord["shape"]): string {
+  return shape === "automatic" || shape === undefined ? "auto" : shape;
+}
+
+function writeMarker(style: XlsxCoreChartMarkerStyleRecord | undefined): XmlElementNode {
+  const shapeStyle: XlsxCoreChartSeriesStyleRecord | undefined = style
+    ? { fill: style.fill, line: style.line }
+    : undefined;
+  const shape = writeShapeProperties(shapeStyle);
+  return c("marker", [], [
+    valueNode("symbol", markerSymbol(style?.shape)),
+    ...(style?.size !== undefined ? [valueNode("size", style.size)] : []),
+    ...(shape ? [shape] : []),
+  ]);
+}
+
+function writeDataPoints(
+  styles: readonly XlsxCoreChartSeriesStyleRecord[] | undefined,
+): XmlElementNode[] {
+  return (styles ?? []).flatMap((style, index) => {
+    const shape = writeShapeProperties(style, { fallbackColorTarget: "fill" });
+    return shape ? [c("dPt", [], [valueNode("idx", index), shape])] : [];
+  });
+}
+
 function writeSeries(
   series: XlsxCoreChartSeriesRecord,
   index: number,
   type: XlsxCoreChartType,
   sheetNames: readonly string[],
+  categoryStyles: readonly XlsxCoreChartSeriesStyleRecord[] | undefined,
 ): XmlElementNode {
   const children: XmlWriteNode[] = [valueNode("idx", index), valueNode("order", index)];
   if (series.nameSource) {
@@ -562,9 +1146,14 @@ function writeSeries(
   } else if (series.name) {
     children.push(c("tx", [], [c("v", [], [{ type: "text", value: series.name }])]));
   }
+  const shape = writeShapeProperties(series.style, {
+    fallbackColorTarget: type === "line" || type === "scatter" ? "line" : "fill",
+  });
+  if (shape) children.push(shape);
   if (type === "line" || type === "scatter") {
-    children.push(c("marker", [], [valueNode("symbol", "auto")]));
+    children.push(writeMarker(series.style?.marker));
   }
+  children.push(...writeDataPoints(categoryStyles));
   if (type === "scatter") {
     if (!series.xValuesSource) invalidFile("A scatter chart series is missing its x-values formula.");
     children.push(
@@ -588,7 +1177,15 @@ function writeDataLabels(dataLabels: NonNullable<XlsxCoreChartRecord["dataLabels
       : dataLabels.position === "insideEnd" ? "inEnd"
         : dataLabels.position === "outsideEnd" ? "outEnd"
           : dataLabels.position;
+  const textProperties = writeTextProperties(dataLabels.style);
   return c("dLbls", [], [
+    ...(dataLabels.numberFormat
+      ? [c("numFmt", [
+          attr("formatCode", dataLabels.numberFormat),
+          attr("sourceLinked", "0"),
+        ])]
+      : []),
+    ...(textProperties ? [textProperties] : []),
     ...(position ? [valueNode("dLblPos", position)] : []),
     valueNode("showLegendKey", dataLabels.showLegendKey ?? false),
     valueNode("showVal", dataLabels.showValue ?? false),
@@ -596,6 +1193,9 @@ function writeDataLabels(dataLabels: NonNullable<XlsxCoreChartRecord["dataLabels
     valueNode("showSerName", dataLabels.showSeriesName ?? false),
     valueNode("showPercent", dataLabels.showPercentage ?? false),
     valueNode("showBubbleSize", false),
+    ...(dataLabels.separator !== undefined
+      ? [c("separator", [], [{ type: "text", value: dataLabels.separator }])]
+      : []),
   ]);
 }
 
@@ -605,7 +1205,13 @@ function writeChartGroup(
   categoryAxisId: number,
   valueAxisId: number,
 ): XmlElementNode {
-  const series = chart.series.map((item, index) => writeSeries(item, index, chart.type, sheetNames));
+  const series = chart.series.map((item, index) => writeSeries(
+    item,
+    index,
+    chart.type,
+    sheetNames,
+    index === 0 ? chart.categoryStyles : undefined,
+  ));
   const labels = chart.dataLabels ? [writeDataLabels(chart.dataLabels)] : [];
   const axes = chart.type === "pie" || chart.type === "doughnut"
     ? []
@@ -663,51 +1269,145 @@ function writeChartGroup(
   ]);
 }
 
-function writeScaling(): XmlElementNode {
-  return c("scaling", [], [valueNode("orientation", "minMax")]);
+function writeScaling(axis: XlsxCoreChartAxisRecord | undefined): XmlElementNode {
+  return c("scaling", [], [
+    ...(axis?.logarithmic ? [valueNode("logBase", axis.logBase ?? 10)] : []),
+    valueNode("orientation", axis?.reverse ? "maxMin" : "minMax"),
+    ...(axis?.maximum !== undefined ? [valueNode("max", axis.maximum)] : []),
+    ...(axis?.minimum !== undefined ? [valueNode("min", axis.minimum)] : []),
+  ]);
+}
+
+function writeGridlines(
+  localName: "majorGridlines" | "minorGridlines",
+  style: XlsxCoreChartAxisRecord["majorGridlines"],
+): XmlElementNode {
+  const shape = style?.line
+    ? writeShapeProperties({ line: style.line })
+    : undefined;
+  return c(localName, [], shape ? [shape] : []);
+}
+
+function writeCrossing(axis: XlsxCoreChartAxisRecord | undefined): XmlElementNode {
+  if (typeof axis?.crossesAt === "number") return valueNode("crossesAt", axis.crossesAt);
+  const value = axis?.crossesAt === "maximum" ? "max"
+    : axis?.crossesAt === "minimum" ? "min" : "autoZero";
+  return valueNode("crosses", value);
+}
+
+function writeRichText(value: string, style: XlsxCoreChartTextStyleRecord | undefined): XmlElementNode {
+  return c("rich", [], [
+    a("bodyPr"),
+    a("lstStyle"),
+    a("p", [], [a("r", [], [
+      a("rPr", [attr("lang", "en-US"), ...textStyleAttributes(style)], textStyleChildren(style)),
+      a("t", [], [{ type: "text", value }]),
+    ]), a("endParaRPr", [attr("lang", "en-US")])]),
+  ]);
+}
+
+function writeAxisTitle(
+  title: XlsxCoreChartTextRecord | undefined,
+  sheetNames: readonly string[],
+): XmlElementNode | undefined {
+  if (!title || (!title.text && !title.source)) return undefined;
+  const text = title.source
+    ? c("tx", [], [formulaReference("strRef", cellFormula(title.source, sheetNames))])
+    : c("tx", [], [writeRichText(title.text ?? "", title.style)]);
+  const textProperties = writeTextProperties(title.style);
+  return c("title", [], [
+    text,
+    c("layout"),
+    valueNode("overlay", false),
+    ...(textProperties ? [textProperties] : []),
+  ]);
 }
 
 function writeCategoryAxis(
   chart: XlsxCoreChartRecord,
   categoryAxisId: number,
   valueAxisId: number,
+  sheetNames: readonly string[],
 ): XmlElementNode {
-  return c("catAx", [], [
+  const axis = chart.axes?.primaryCategory;
+  const title = writeAxisTitle(axis?.title, sheetNames);
+  const textProperties = writeTextProperties(undefined, axis?.labelRotation);
+  const position = axis?.position === "top" ? "t"
+    : axis?.position === "right" ? "r"
+      : axis?.position === "left" ? "l"
+        : axis?.position === "bottom" ? "b"
+          : chart.type === "bar" ? "l" : "b";
+  const localName = axis?.axisType === "date" ? "dateAx" : "catAx";
+  return c(localName, [], [
     valueNode("axId", categoryAxisId),
-    writeScaling(),
+    writeScaling(axis),
     valueNode("delete", !chart.showCategoryAxis),
-    valueNode("axPos", chart.type === "bar" ? "l" : "b"),
+    valueNode("axPos", position),
+    ...(axis?.majorGridlines ? [writeGridlines("majorGridlines", axis.majorGridlines)] : []),
+    ...(axis?.minorGridlines ? [writeGridlines("minorGridlines", axis.minorGridlines)] : []),
+    ...(title ? [title] : []),
+    ...(axis?.numberFormat
+      ? [c("numFmt", [attr("formatCode", axis.numberFormat), attr("sourceLinked", "0")])]
+      : []),
     valueNode("majorTickMark", "none"),
     valueNode("minorTickMark", "none"),
     valueNode("tickLblPos", "nextTo"),
+    ...(textProperties ? [textProperties] : []),
     valueNode("crossAx", valueAxisId),
-    valueNode("crosses", "autoZero"),
+    writeCrossing(axis),
     valueNode("auto", true),
-    valueNode("lblAlgn", "ctr"),
-    valueNode("lblOffset", 100),
-    valueNode("noMultiLvlLbl", false),
+    ...(localName === "catAx"
+      ? [
+          valueNode("lblAlgn", "ctr"),
+          valueNode("lblOffset", 100),
+          valueNode("noMultiLvlLbl", false),
+        ]
+      : [
+          valueNode("lblOffset", 100),
+          valueNode("baseTimeUnit", "days"),
+          ...(axis?.majorUnit !== undefined ? [valueNode("majorUnit", axis.majorUnit)] : []),
+          ...(axis?.minorUnit !== undefined ? [valueNode("minorUnit", axis.minorUnit)] : []),
+        ]),
   ]);
 }
 
 function writeValueAxis(
-  chart: XlsxCoreChartRecord,
   axisId: number,
   crossingAxisId: number,
   position: "b" | "l",
+  axis: XlsxCoreChartAxisRecord | undefined,
+  visible: boolean,
+  showDefaultGridlines: boolean,
+  sheetNames: readonly string[],
 ): XmlElementNode {
+  const title = writeAxisTitle(axis?.title, sheetNames);
+  const textProperties = writeTextProperties(undefined, axis?.labelRotation);
+  const axisPosition = axis?.position === "top" ? "t"
+    : axis?.position === "right" ? "r"
+      : axis?.position === "left" ? "l"
+        : axis?.position === "bottom" ? "b" : position;
+  const majorGridlines = axis?.majorGridlines ?? (showDefaultGridlines ? {} : undefined);
   return c("valAx", [], [
     valueNode("axId", axisId),
-    writeScaling(),
-    valueNode("delete", !chart.showValueAxis),
-    valueNode("axPos", position),
-    ...(chart.showGridlines ? [c("majorGridlines")] : []),
-    c("numFmt", [attr("formatCode", "General"), attr("sourceLinked", "1")]),
+    writeScaling(axis),
+    valueNode("delete", !visible),
+    valueNode("axPos", axisPosition),
+    ...(majorGridlines ? [writeGridlines("majorGridlines", majorGridlines)] : []),
+    ...(axis?.minorGridlines ? [writeGridlines("minorGridlines", axis.minorGridlines)] : []),
+    ...(title ? [title] : []),
+    c("numFmt", [
+      attr("formatCode", axis?.numberFormat ?? "General"),
+      attr("sourceLinked", axis?.numberFormat ? "0" : "1"),
+    ]),
     valueNode("majorTickMark", "none"),
     valueNode("minorTickMark", "none"),
     valueNode("tickLblPos", "nextTo"),
+    ...(textProperties ? [textProperties] : []),
     valueNode("crossAx", crossingAxisId),
-    valueNode("crosses", "autoZero"),
+    writeCrossing(axis),
     valueNode("crossBetween", "between"),
+    ...(axis?.majorUnit !== undefined ? [valueNode("majorUnit", axis.majorUnit)] : []),
+    ...(axis?.minorUnit !== undefined ? [valueNode("minorUnit", axis.minorUnit)] : []),
   ]);
 }
 
@@ -715,15 +1415,14 @@ function writeTitle(chart: XlsxCoreChartRecord, sheetNames: readonly string[]): 
   if (!chart.showTitle || (!chart.title && !chart.titleSource)) return undefined;
   const text = chart.titleSource
     ? c("tx", [], [formulaReference("strRef", cellFormula(chart.titleSource, sheetNames))])
-    : c("tx", [], [c("rich", [], [
-        a("bodyPr"),
-        a("lstStyle"),
-        a("p", [], [a("r", [], [
-          a("rPr", [attr("lang", "en-US")]),
-          a("t", [], [{ type: "text", value: chart.title ?? "" }]),
-        ])]),
-      ])]);
-  return c("title", [], [text, c("layout"), valueNode("overlay", false)]);
+    : c("tx", [], [writeRichText(chart.title ?? "", chart.titleStyle)]);
+  const textProperties = writeTextProperties(chart.titleStyle);
+  return c("title", [], [
+    text,
+    c("layout"),
+    valueNode("overlay", chart.titleOverlay ?? false),
+    ...(textProperties ? [textProperties] : []),
+  ]);
 }
 
 function writeLegend(chart: XlsxCoreChartRecord): XmlElementNode | undefined {
@@ -731,11 +1430,13 @@ function writeLegend(chart: XlsxCoreChartRecord): XmlElementNode | undefined {
   const position = chart.legendPosition === "bottom" ? "b"
     : chart.legendPosition === "left" ? "l"
       : chart.legendPosition === "top" ? "t"
-        : chart.legendPosition === "topRight" ? "tr" : "r";
+      : chart.legendPosition === "topRight" ? "tr" : "r";
+  const textProperties = writeTextProperties(chart.legendStyle);
   return c("legend", [], [
     valueNode("legendPos", position),
     c("layout"),
     valueNode("overlay", chart.legendOverlay ?? false),
+    ...(textProperties ? [textProperties] : []),
   ]);
 }
 
@@ -754,15 +1455,41 @@ export function writeSpreadsheetMlChart(
     ? []
     : chart.type === "scatter"
       ? [
-          writeValueAxis(chart, categoryAxisId, valueAxisId, "b"),
-          writeValueAxis(chart, valueAxisId, categoryAxisId, "l"),
+          writeValueAxis(
+            categoryAxisId,
+            valueAxisId,
+            "b",
+            chart.axes?.primaryCategory,
+            chart.showCategoryAxis,
+            false,
+            sheetNames,
+          ),
+          writeValueAxis(
+            valueAxisId,
+            categoryAxisId,
+            "l",
+            chart.axes?.primaryValue,
+            chart.showValueAxis,
+            chart.showGridlines,
+            sheetNames,
+          ),
         ]
       : [
-          writeCategoryAxis(chart, categoryAxisId, valueAxisId),
-          writeValueAxis(chart, valueAxisId, categoryAxisId, chart.type === "bar" ? "b" : "l"),
+          writeCategoryAxis(chart, categoryAxisId, valueAxisId, sheetNames),
+          writeValueAxis(
+            valueAxisId,
+            categoryAxisId,
+            chart.type === "bar" ? "b" : "l",
+            chart.axes?.primaryValue,
+            chart.showValueAxis,
+            chart.showGridlines,
+            sheetNames,
+          ),
         ];
   const title = writeTitle(chart, sheetNames);
   const legend = writeLegend(chart);
+  const plotAreaShape = writeShapeProperties(chart.plotAreaStyle);
+  const chartAreaShape = writeShapeProperties(chart.chartAreaStyle);
   return writeXml(c("chartSpace", [], [
     valueNode("date1904", false),
     valueNode("lang", "en-US"),
@@ -770,12 +1497,13 @@ export function writeSpreadsheetMlChart(
     c("chart", [], [
       ...(title ? [title] : []),
       valueNode("autoTitleDeleted", !title),
-      c("plotArea", [], [c("layout"), group, ...axes]),
+      c("plotArea", [], [c("layout"), group, ...axes, ...(plotAreaShape ? [plotAreaShape] : [])]),
       ...(legend ? [legend] : []),
       valueNode("plotVisOnly", !(chart.includeHiddenRows ?? false)),
       valueNode("dispBlanksAs", chart.blankCellMode === "zero"
         ? "zero" : chart.blankCellMode === "connect" ? "span" : "gap"),
       valueNode("showDLblsOverMax", false),
     ]),
+    ...(chartAreaShape ? [chartAreaShape] : []),
   ]));
 }

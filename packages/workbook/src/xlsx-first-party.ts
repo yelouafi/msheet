@@ -38,9 +38,12 @@ import type {
   CellNote,
   CellValue,
   ChartCellReference,
+  ChartAxisSpec,
   ChartRangeReference,
   ChartSeriesSpec,
+  ChartSeriesStyle,
   ChartSheetObject,
+  ChartTextSpec,
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
   ConditionalFormatDataBarStop,
@@ -82,9 +85,12 @@ import type {
   XlsxCoreCellRecord,
   XlsxCoreCellValue,
   XlsxCoreChartCellReferenceRecord,
+  XlsxCoreChartAxisRecord,
   XlsxCoreChartRangeReferenceRecord,
   XlsxCoreChartRecord,
   XlsxCoreChartSeriesRecord,
+  XlsxCoreChartSeriesStyleRecord,
+  XlsxCoreChartTextRecord,
   XlsxCoreCommentPersonRecord,
   XlsxCoreBorderRecord,
   XlsxCoreBorderSideRecord,
@@ -1547,6 +1553,38 @@ function coreChartCellToState(
   } : undefined;
 }
 
+function coreChartTextToState(
+  source: XlsxCoreChartTextRecord | undefined,
+  sheetOrder: readonly string[],
+): ChartTextSpec | undefined {
+  if (!source) return undefined;
+  const reference = coreChartCellToState(source.source, sheetOrder);
+  return {
+    ...(source.text ? { text: source.text } : {}),
+    ...(reference ? { source: reference } : {}),
+    ...(source.style ? { style: { ...source.style } } : {}),
+  };
+}
+
+function coreChartAxisToState(
+  source: XlsxCoreChartAxisRecord | undefined,
+  sheetOrder: readonly string[],
+): ChartAxisSpec | undefined {
+  if (!source) return undefined;
+  const { majorGridlines, minorGridlines, title, ...rest } = source;
+  const mappedTitle = coreChartTextToState(title, sheetOrder);
+  return {
+    ...rest,
+    ...(majorGridlines
+      ? { majorGridlines: { ...majorGridlines } }
+      : {}),
+    ...(minorGridlines
+      ? { minorGridlines: { ...minorGridlines } }
+      : {}),
+    ...(mappedTitle ? { title: mappedTitle } : {}),
+  };
+}
+
 function coreChartsToState(
   source: XlsxCoreWorkbookRecord,
   sheetOrder: readonly string[],
@@ -1563,6 +1601,14 @@ function coreChartsToState(
         sheetOrder,
       );
       const titleSource = coreChartCellToState(chart.titleSource, sheetOrder);
+      const primaryCategoryAxis = coreChartAxisToState(
+        chart.axes?.primaryCategory,
+        sheetOrder,
+      );
+      const primaryValueAxis = coreChartAxisToState(
+        chart.axes?.primaryValue,
+        sheetOrder,
+      );
       const series = chart.series.map((candidate): ChartSeriesSpec => {
         const nameSource = coreChartCellToState(candidate.nameSource, sheetOrder);
         const valuesSource = coreChartRangeToState(candidate.valuesSource, sheetOrder);
@@ -1572,6 +1618,7 @@ function coreChartsToState(
           ...(nameSource ? { nameSource } : {}),
           ...(valuesSource ? { valuesSource } : {}),
           ...(xValuesSource ? { xValuesSource } : {}),
+          ...(candidate.style ? { style: { ...candidate.style } } : {}),
         };
       });
       result[id] = {
@@ -1602,7 +1649,15 @@ function coreChartsToState(
           ...(categorySource ? { categorySource } : {}),
           series,
           ...(chart.title ? { title: chart.title } : {}),
-          ...(titleSource ? { titleOptions: { source: titleSource } } : {}),
+          ...(titleSource || chart.titleOverlay || chart.titleStyle
+            ? {
+                titleOptions: {
+                  ...(titleSource ? { source: titleSource } : {}),
+                  ...(chart.titleOverlay ? { position: "overlay" as const } : {}),
+                  ...(chart.titleStyle ? { style: { ...chart.titleStyle } } : {}),
+                },
+              }
+            : {}),
           showTitle: chart.showTitle,
           showLegend: chart.showLegend,
           ...(chart.legendPosition || chart.legendOverlay !== undefined
@@ -1610,6 +1665,7 @@ function coreChartsToState(
                 legend: {
                   ...(chart.legendPosition ? { position: chart.legendPosition } : {}),
                   ...(chart.legendOverlay !== undefined ? { overlay: chart.legendOverlay } : {}),
+                  ...(chart.legendStyle ? { style: { ...chart.legendStyle } } : {}),
                 },
               }
             : {}),
@@ -1618,6 +1674,25 @@ function coreChartsToState(
           showGridlines: chart.showGridlines,
           dataLabels: !!chart.dataLabels,
           ...(chart.dataLabels ? { dataLabelOptions: { ...chart.dataLabels } } : {}),
+          ...(primaryCategoryAxis || primaryValueAxis
+            ? {
+                axes: {
+                  ...(primaryCategoryAxis ? { primaryCategory: primaryCategoryAxis } : {}),
+                  ...(primaryValueAxis ? { primaryValue: primaryValueAxis } : {}),
+                },
+              }
+            : {}),
+          ...(chart.categoryStyles
+            ? { categoryStyles: chart.categoryStyles.map((style) => ({ ...style })) }
+            : {}),
+          ...(chart.chartAreaStyle || chart.plotAreaStyle
+            ? {
+                style: {
+                  ...(chart.chartAreaStyle ? { chartArea: { ...chart.chartAreaStyle } } : {}),
+                  ...(chart.plotAreaStyle ? { plotArea: { ...chart.plotAreaStyle } } : {}),
+                },
+              }
+            : {}),
           ...(chart.blankCellMode || chart.includeHiddenRows !== undefined
             ? {
                 dataOptions: {
@@ -2228,6 +2303,67 @@ function stateChartCellToCore(
   return { sheetIndex, row: reference.cell.row, col: reference.cell.col };
 }
 
+function stateChartTextToCore(
+  source: ChartTextSpec | undefined,
+  state: PersistedState,
+): XlsxCoreChartTextRecord | undefined {
+  if (!source) return undefined;
+  return {
+    ...(source.text ? { text: source.text } : {}),
+    ...(source.source ? { source: stateChartCellToCore(source.source, state) } : {}),
+    ...(source.style ? { style: { ...source.style } } : {}),
+  };
+}
+
+function stateChartAxisToCore(
+  source: ChartAxisSpec | undefined,
+  state: PersistedState,
+): XlsxCoreChartAxisRecord | undefined {
+  if (!source) return undefined;
+  const { majorGridlines, minorGridlines, title, ...rest } = source;
+  const mappedTitle = stateChartTextToCore(title, state);
+  return {
+    ...rest,
+    ...(majorGridlines ? { majorGridlines: { ...majorGridlines } } : {}),
+    ...(minorGridlines ? { minorGridlines: { ...minorGridlines } } : {}),
+    ...(mappedTitle ? { title: mappedTitle } : {}),
+  };
+}
+
+function mergeChartSeriesStyles(
+  legacy: ChartSeriesStyle | undefined,
+  current: ChartSeriesStyle | undefined,
+  color: string | undefined,
+): XlsxCoreChartSeriesStyleRecord | undefined {
+  if (!legacy && !current && !color) return undefined;
+  const fill = legacy?.fill || current?.fill
+    ? { ...legacy?.fill, ...current?.fill }
+    : undefined;
+  const line = legacy?.line || current?.line
+    ? { ...legacy?.line, ...current?.line }
+    : undefined;
+  const marker = legacy?.marker || current?.marker
+    ? {
+        ...legacy?.marker,
+        ...current?.marker,
+        ...(legacy?.marker?.fill || current?.marker?.fill
+          ? { fill: { ...legacy?.marker?.fill, ...current?.marker?.fill } }
+          : {}),
+        ...(legacy?.marker?.line || current?.marker?.line
+          ? { line: { ...legacy?.marker?.line, ...current?.marker?.line } }
+          : {}),
+      }
+    : undefined;
+  return {
+    ...(color || current?.color || legacy?.color
+      ? { color: color ?? current?.color ?? legacy?.color }
+      : {}),
+    ...(fill ? { fill } : {}),
+    ...(line ? { line } : {}),
+    ...(marker ? { marker } : {}),
+  };
+}
+
 function chartCellsToCoreRange(
   cells: readonly { row: number; col: number }[],
   sheetIndex: number,
@@ -2289,17 +2425,27 @@ function stateChartsToCore(
       );
       return [];
     }
+    if (chart.style?.palette?.length) {
+      warnings.add("charts", "Custom chart palettes are not exported by this chart slice yet.", hostSheet.name);
+    }
+    if (chart.axes?.secondaryCategory || chart.axes?.secondaryValue) {
+      warnings.add("charts", "Unused secondary-axis settings were not exported.", hostSheet.name);
+    }
     if (
-      chart.style
-      || chart.seriesStyles?.some((style) => Object.keys(style).length > 0)
-      || chart.categoryStyles?.some((style) => Object.keys(style).length > 0)
-      || chart.series?.some((series) => series.style || series.color)
-      || chart.legend?.style
-      || chart.titleOptions?.style
-      || chart.dataLabelOptions?.style
-      || chart.axes
+      chartType !== "scatter"
+      && chart.axes?.primaryCategory?.axisType === "value"
     ) {
-      warnings.add("charts", "Some chart styling and axis details were normalized during export.", hostSheet.name);
+      warnings.add("charts", "A value category axis was normalized to a category axis.", hostSheet.name);
+    }
+    if (
+      chartType !== "scatter"
+      && chart.axes?.primaryCategory?.axisType !== "date"
+      && (
+        chart.axes?.primaryCategory?.majorUnit !== undefined
+        || chart.axes?.primaryCategory?.minorUnit !== undefined
+      )
+    ) {
+      warnings.add("charts", "Category-axis units require a date axis and were not exported.", hostSheet.name);
     }
     const sourceSheet = state.sheets[chart.source.sheetId];
     const sourceSheetIndex = state.sheetOrder.indexOf(chart.source.sheetId);
@@ -2349,12 +2495,18 @@ function stateChartsToCore(
           ? { sheetIndex: sourceSheetIndex, ...inferredNameSource }
           : undefined;
       const inferredName = resolved.series[sourceIndex]?.name;
+      const style = mergeChartSeriesStyles(
+        chart.seriesStyles?.[sourceIndex],
+        spec.style,
+        spec.color,
+      );
       series.push({
         ...(spec.name ? { name: spec.name } : !nameSource && inferredName ? { name: inferredName } : {}),
         ...(nameSource ? { nameSource } : {}),
         ...(chartType !== "scatter" && categorySource ? { categorySource } : {}),
         valuesSource,
         ...(xValuesSource ? { xValuesSource } : {}),
+        ...(style ? { style } : {}),
       });
     }
     if (series.length === 0) {
@@ -2378,6 +2530,14 @@ function stateChartsToCore(
         hostSheet.name,
       );
     }
+    const primaryCategoryAxis = stateChartAxisToCore(
+      chart.axes?.primaryCategory,
+      state,
+    );
+    const primaryValueAxis = stateChartAxisToCore(
+      chart.axes?.primaryValue,
+      state,
+    );
     return [{
       name: object.name,
       zIndex: object.zIndex,
@@ -2399,10 +2559,13 @@ function stateChartsToCore(
       ...(chart.titleOptions?.source
         ? { titleSource: stateChartCellToCore(chart.titleOptions.source, state) }
         : {}),
+      ...(chart.titleOptions?.position === "overlay" ? { titleOverlay: true } : {}),
+      ...(chart.titleOptions?.style ? { titleStyle: { ...chart.titleOptions.style } } : {}),
       showTitle: chart.showTitle ?? true,
       showLegend: chart.showLegend ?? true,
       ...(chart.legend?.position ? { legendPosition: chart.legend.position } : {}),
       ...(chart.legend?.overlay !== undefined ? { legendOverlay: chart.legend.overlay } : {}),
+      ...(chart.legend?.style ? { legendStyle: { ...chart.legend.style } } : {}),
       showCategoryAxis: chart.showCategoryAxis ?? true,
       showValueAxis: chart.showValueAxis ?? true,
       showGridlines: chart.showGridlines ?? true,
@@ -2427,9 +2590,35 @@ function stateChartsToCore(
               ...(chart.dataLabelOptions?.showValue !== undefined
                 ? { showValue: chart.dataLabelOptions.showValue }
                 : {}),
+              ...(chart.dataLabelOptions?.numberFormat
+                ? { numberFormat: chart.dataLabelOptions.numberFormat }
+                : {}),
+              ...(chart.dataLabelOptions?.separator !== undefined
+                ? { separator: chart.dataLabelOptions.separator }
+                : {}),
+              ...(chart.dataLabelOptions?.style
+                ? { style: { ...chart.dataLabelOptions.style } }
+                : {}),
             },
           }
         : {}),
+      ...(primaryCategoryAxis || primaryValueAxis
+        ? {
+            axes: {
+              ...(primaryCategoryAxis ? { primaryCategory: primaryCategoryAxis } : {}),
+              ...(primaryValueAxis ? { primaryValue: primaryValueAxis } : {}),
+            },
+          }
+        : {}),
+      ...(chart.categoryStyles
+        ? {
+            categoryStyles: chart.categoryStyles.map((style) => (
+              mergeChartSeriesStyles(undefined, style, style.color) ?? {}
+            )),
+          }
+        : {}),
+      ...(chart.style?.chartArea ? { chartAreaStyle: { ...chart.style.chartArea } } : {}),
+      ...(chart.style?.plotArea ? { plotAreaStyle: { ...chart.style.plotArea } } : {}),
       ...(chart.dataOptions?.blankCellMode
         ? { blankCellMode: chart.dataOptions.blankCellMode }
         : {}),

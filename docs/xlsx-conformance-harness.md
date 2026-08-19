@@ -123,10 +123,15 @@ round-trip tests; the external workbook stays passwordless so the gate never
 confuses edit protection with file security.
 A generated chart workbook covers column, bar, line, area, pie, doughnut, and
 scatter chart parts; worksheet/drawing/chart relationship graphs; range and
-series formulas; titles, legends, axes, and cell-relative anchors. Microsoft
-Open XML SDK validates all generated parts, and LibreOffice opens and resaves
-the workbook while the first-party reader recovers the same seven base chart
-families.
+series formulas; titles, legends, axes, and cell-relative anchors. Its line
+chart additionally exercises direct-RGB chart/plot/series/point styling,
+line width and dash, markers, styled and formatted data labels, title/legend
+typography, and detailed date/logarithmic primary axes. Microsoft Open XML SDK
+validates all generated parts, and LibreOffice opens and resaves the workbook
+while the first-party reader recovers all seven base chart families plus the
+supported normalized line-chart axis and style semantics. LibreOffice
+normalizes the explicit title-overlay placement flag, which remains pinned by
+the exact first-party codec test instead.
 Active filter predicates and sort definitions are intentionally outside this
 slice and are covered by focused warning tests instead.
 

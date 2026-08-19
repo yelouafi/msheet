@@ -305,12 +305,91 @@ export interface XlsxCoreChartCellReferenceRecord {
   readonly col: number;
 }
 
+export interface XlsxCoreChartFillStyleRecord {
+  readonly color?: string;
+  readonly transparency?: number;
+}
+
+export interface XlsxCoreChartLineStyleRecord {
+  readonly color?: string;
+  readonly transparency?: number;
+  readonly width?: number;
+  readonly dash?: "solid" | "dash" | "dot" | "dashDot" | "longDash";
+}
+
+export interface XlsxCoreChartMarkerStyleRecord {
+  readonly shape?:
+    | "automatic"
+    | "circle"
+    | "dash"
+    | "diamond"
+    | "dot"
+    | "none"
+    | "plus"
+    | "square"
+    | "star"
+    | "triangle"
+    | "x";
+  readonly size?: number;
+  readonly fill?: XlsxCoreChartFillStyleRecord;
+  readonly line?: XlsxCoreChartLineStyleRecord;
+}
+
+export interface XlsxCoreChartSeriesStyleRecord {
+  readonly color?: string;
+  readonly fill?: XlsxCoreChartFillStyleRecord;
+  readonly line?: XlsxCoreChartLineStyleRecord;
+  readonly marker?: XlsxCoreChartMarkerStyleRecord;
+}
+
+export interface XlsxCoreChartTextStyleRecord {
+  readonly bold?: boolean;
+  readonly color?: string;
+  readonly fontFamily?: string;
+  readonly fontSize?: number;
+  readonly italic?: boolean;
+}
+
+export interface XlsxCoreChartTextRecord {
+  readonly text?: string;
+  readonly source?: XlsxCoreChartCellReferenceRecord;
+  readonly style?: XlsxCoreChartTextStyleRecord;
+}
+
+export interface XlsxCoreChartGridlineStyleRecord {
+  readonly line?: XlsxCoreChartLineStyleRecord;
+}
+
+export interface XlsxCoreChartAxisRecord {
+  readonly axisType?: "auto" | "category" | "date" | "value";
+  readonly crossesAt?: "auto" | "maximum" | "minimum" | "zero" | number;
+  readonly labelRotation?: number;
+  readonly logarithmic?: boolean;
+  readonly logBase?: number;
+  readonly majorGridlines?: XlsxCoreChartGridlineStyleRecord;
+  readonly majorUnit?: number;
+  readonly maximum?: number;
+  readonly minimum?: number;
+  readonly minorGridlines?: XlsxCoreChartGridlineStyleRecord;
+  readonly minorUnit?: number;
+  readonly numberFormat?: string;
+  readonly position?: "bottom" | "left" | "right" | "top";
+  readonly reverse?: boolean;
+  readonly title?: XlsxCoreChartTextRecord;
+}
+
+export interface XlsxCoreChartAreaStyleRecord {
+  readonly fill?: XlsxCoreChartFillStyleRecord;
+  readonly line?: XlsxCoreChartLineStyleRecord;
+}
+
 export interface XlsxCoreChartSeriesRecord {
   readonly name?: string;
   readonly nameSource?: XlsxCoreChartCellReferenceRecord;
   readonly categorySource?: XlsxCoreChartRangeReferenceRecord;
   readonly valuesSource: XlsxCoreChartRangeReferenceRecord;
   readonly xValuesSource?: XlsxCoreChartRangeReferenceRecord;
+  readonly style?: XlsxCoreChartSeriesStyleRecord;
 }
 
 export interface XlsxCoreChartRecord {
@@ -331,10 +410,13 @@ export interface XlsxCoreChartRecord {
   readonly series: readonly XlsxCoreChartSeriesRecord[];
   readonly title?: string;
   readonly titleSource?: XlsxCoreChartCellReferenceRecord;
+  readonly titleOverlay?: boolean;
+  readonly titleStyle?: XlsxCoreChartTextStyleRecord;
   readonly showTitle: boolean;
   readonly showLegend: boolean;
   readonly legendPosition?: "bottom" | "left" | "right" | "top" | "topRight";
   readonly legendOverlay?: boolean;
+  readonly legendStyle?: XlsxCoreChartTextStyleRecord;
   readonly showCategoryAxis: boolean;
   readonly showValueAxis: boolean;
   readonly showGridlines: boolean;
@@ -350,7 +432,17 @@ export interface XlsxCoreChartRecord {
     readonly showPercentage?: boolean;
     readonly showSeriesName?: boolean;
     readonly showValue?: boolean;
+    readonly numberFormat?: string;
+    readonly separator?: string;
+    readonly style?: XlsxCoreChartTextStyleRecord;
   };
+  readonly axes?: {
+    readonly primaryCategory?: XlsxCoreChartAxisRecord;
+    readonly primaryValue?: XlsxCoreChartAxisRecord;
+  };
+  readonly categoryStyles?: readonly XlsxCoreChartSeriesStyleRecord[];
+  readonly chartAreaStyle?: XlsxCoreChartAreaStyleRecord;
+  readonly plotAreaStyle?: XlsxCoreChartAreaStyleRecord;
   readonly blankCellMode?: "gap" | "zero" | "connect";
   readonly includeHiddenRows?: boolean;
 }

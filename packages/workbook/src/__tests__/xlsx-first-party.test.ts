@@ -205,6 +205,147 @@ describe("first-party XLSX core codec", () => {
     expect(decoded.warnings).toEqual([]);
   });
 
+  it("round-trips chart styling, markers, labels, and detailed primary axes", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Styled Charts",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        charts: [{
+          name: "Styled line chart",
+          zIndex: 1,
+          anchor: { row: 1, col: 4, offsetX: 8, offsetY: 10, width: 480, height: 300 },
+          type: "line",
+          source: {
+            sheetIndex: 0,
+            range: { start: { row: 0, col: 0 }, end: { row: 3, col: 1 } },
+            orientation: "columns",
+          },
+          series: [{
+            nameSource: { sheetIndex: 0, row: 0, col: 1 },
+            categorySource: {
+              sheetIndex: 0,
+              range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+            },
+            valuesSource: {
+              sheetIndex: 0,
+              range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+            },
+            style: {
+              fill: { color: "#dbeafe", transparency: 0.25 },
+              line: { color: "#2563eb", width: 2.5, dash: "dashDot", transparency: 0.1 },
+              marker: {
+                shape: "diamond",
+                size: 11,
+                fill: { color: "#f59e0b", transparency: 0.2 },
+                line: { color: "#78350f", width: 1.5, dash: "solid" },
+              },
+            },
+          }],
+          title: "Styled revenue",
+          titleOverlay: true,
+          titleStyle: {
+            bold: true,
+            color: "#1e3a8a",
+            fontFamily: "Aptos Display",
+            fontSize: 16,
+            italic: true,
+          },
+          showTitle: true,
+          showLegend: true,
+          legendPosition: "top",
+          legendOverlay: true,
+          legendStyle: { bold: true, color: "#334155", fontFamily: "Aptos", fontSize: 10 },
+          showCategoryAxis: true,
+          showValueAxis: true,
+          showGridlines: true,
+          dataLabels: {
+            position: "center",
+            showCategoryName: true,
+            showLegendKey: false,
+            showPercentage: false,
+            showSeriesName: true,
+            showValue: true,
+            numberFormat: "0.0",
+            separator: " | ",
+            style: { bold: true, color: "#111827", fontFamily: "Aptos", fontSize: 9 },
+          },
+          axes: {
+            primaryCategory: {
+              axisType: "date",
+              crossesAt: "maximum",
+              labelRotation: -30,
+              majorUnit: 7,
+              maximum: 60,
+              minimum: 1,
+              minorUnit: 1,
+              numberFormat: "mmm-yy",
+              position: "top",
+              reverse: true,
+              title: {
+                text: "Period",
+                style: { bold: true, color: "#475569", fontFamily: "Aptos", fontSize: 11 },
+              },
+            },
+            primaryValue: {
+              crossesAt: 1,
+              labelRotation: 15,
+              logarithmic: true,
+              logBase: 10,
+              majorGridlines: {
+                line: { color: "#94a3b8", width: 0.75, dash: "dot", transparency: 0.3 },
+              },
+              majorUnit: 10,
+              maximum: 100,
+              minimum: 1,
+              minorGridlines: {
+                line: { color: "#cbd5e1", width: 0.5, dash: "dash" },
+              },
+              minorUnit: 1,
+              numberFormat: "$0.00",
+              position: "right",
+              reverse: true,
+              title: {
+                text: "Revenue",
+                style: { italic: true, color: "#0f172a", fontFamily: "Aptos", fontSize: 11 },
+              },
+            },
+          },
+          categoryStyles: [
+            { fill: { color: "#ef4444" }, line: { color: "#7f1d1d", width: 1 } },
+            { fill: { color: "#22c55e" }, line: { color: "#14532d", width: 1 } },
+          ],
+          chartAreaStyle: {
+            fill: { color: "#ffffff" },
+            line: { color: "#64748b", width: 1 },
+          },
+          plotAreaStyle: {
+            fill: { color: "#f8fafc", transparency: 0.1 },
+            line: { color: "#cbd5e1", width: 0.5, dash: "dot" },
+          },
+          blankCellMode: "gap",
+          includeHiddenRows: false,
+        }],
+      }],
+    };
+
+    const pkg = encodeXlsxCoreWorkbook(source);
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+
+    expect(decoded.workbook).toEqual(source);
+    expect(decoded.warnings).toEqual([]);
+  });
+
   it("rejects malformed drawing relationships, anchors, and chart formulas", () => {
     const source: XlsxCoreWorkbookRecord = {
       dateSystem: "1900",
@@ -284,6 +425,20 @@ describe("first-party XLSX core codec", () => {
         (_match, open, close) => `${open}'Charts'!$XFE$1${close}`,
       ),
     ))).toThrowError(/invalid worksheet range/i);
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/charts/chart1.xml",
+      (xml) => xml.replace(
+        "<c:cat>",
+        '<c:spPr><a:solidFill xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:srgbClr val="not-rgb"/></a:solidFill></c:spPr><c:cat>',
+      ),
+    ))).toThrowError(/chart color is invalid/i);
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/charts/chart1.xml",
+      (xml) => xml.replace(
+        '<c:orientation val="minMax"/>',
+        '<c:orientation val="minMax"/><c:logBase val="1"/>',
+      ),
+    ))).toThrowError(/chart logarithm base is invalid/i);
   });
 
   it("round-trips the durable custom-color palette through first-party XLSX", async () => {

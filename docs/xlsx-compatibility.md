@@ -40,7 +40,10 @@ graph. Workbook/worksheet-scoped rectangular names and
 formula/constant defined names now map to the durable named-range model.
 Ordinary range-backed column, bar, line, area, pie, doughnut, and scatter
 charts now map through first-party drawing and chart parts without using cached
-chart values as durable data.
+chart values as durable data. Direct-RGB chart/plot/series/point fills and
+lines, transparency, line dash and width, line/scatter markers, title/legend/
+data-label typography, data-label formats, and detailed primary category/date/
+value axes now travel through the same workbook-owned neutral records.
 Worksheet filter ranges and first-party table definition parts now map to the
 durable filter/table models. Table relationships, bounds, columns, headers,
 totals, calculated-column formulas, custom total formulas, filter affordances,
@@ -143,7 +146,7 @@ a later session slice.
 | Data validation | preserved | preserved | The first-party codec preserves list, whole-number, decimal, date, time, text-length, and custom-formula rules in standard and x14 forms, including multiple ranges, formulas, messages, blank handling, and stop/warning/information behavior. Literal, same/cross-sheet range, and named-range list sources round-trip. Narrow static `INDIRECT` sources are flattened to their currently resolved named range with a warning; arbitrary dynamic list formulas are unsupported. Checkbox presentation is approximated as hidden-dropdown `TRUE/FALSE` validation and warns because Excel has no equivalent cell control. Literal list items containing commas/newlines and lists over Excel's 255-character limit are not exported. IME mode, prompt placement, and explicit dropdown presentation are not retained. The ExcelJS app codec remains unsupported for validation. |
 | Hyperlinks | preserved | preserved | The first-party codec preserves external URL/email targets plus internal worksheet ranges and named-range locations. Tooltip and display metadata remain distinct from cell text; structural edits update range targets and named-range renames update name targets. Multi-cell source ranges normalize to per-cell links on export. Drawing/object links and unsupported internal-location expressions warn. The ExcelJS app codec still flattens links to plain text with a warning. Link activation and URL safety remain app-host responsibilities. |
 | Notes/comments | preserved | preserved | The first-party codec preserves legacy single-author notes through comments/VML parts and Office 2019 threaded comments through separate person/thread parts. Thread hierarchy, participant identity fields, timestamps, resolved state, plain text, and mention ranges round-trip, including comments on otherwise empty cells. Legacy rich formatting and VML presentation details normalize with a warning. Assignment, reaction, notification, and presence services remain outside the workbook model. The ExcelJS app codec retains ordinary cell content but drops note/thread metadata with a warning. |
-| Ordinary range charts | approximated | approximated | The first-party codec preserves column, bar, line, area, pie, doughnut, and scatter chart families; range and explicit series references; titles; legend position/overlay; axis visibility; major gridlines; basic data labels; blank-cell handling; hidden-data behavior; z-order; and cell-relative anchors. One-cell, two-cell, and absolute anchors import into the durable cell/pixel anchor; export uses deterministic one-cell anchors. Chart caches are ignored and formulas remain the durable source. Advanced styling, axis parameters, markers, per-series category ranges, combo/secondary-axis charts, PivotCharts, and unsupported chart families warn or are skipped rather than being silently converted. ExcelJS remains unable to preserve charts. |
+| Ordinary range charts | approximated | approximated | The first-party codec preserves column, bar, line, area, pie, doughnut, and scatter chart families; range and explicit series references; titles; legend position/overlay; axis visibility; blank-cell and hidden-data behavior; z-order; and cell-relative anchors. It also preserves direct-RGB fills and lines for chart/plot areas, series, and category points; transparency; line width/dash; line/scatter markers; title, legend, axis-title, and data-label text styles; label formats/separators; and primary-axis type, title, placement, direction, rotation, bounds, units, number format, logarithmic scale, crossing, and styled gridlines. One-cell, two-cell, and absolute anchors import into the durable cell/pixel anchor; export uses deterministic one-cell anchors. Theme/gradient/pattern styling is normalized, chart caches are ignored, and formulas remain the durable source. Custom palettes, per-series category ranges, combo/secondary-axis charts, PivotCharts, and unsupported chart families warn or are skipped rather than being silently converted. ExcelJS remains unable to preserve charts. |
 | Sheet images and non-chart drawings | unsupported | unsupported | Drawing parts are inspected so supported chart frames can be separated from other objects. Images, shapes, controls, and background pictures produce structured warnings and are not retained yet. |
 | PivotTables, slicers, timelines | flattened | flattened | Existing materialized grid cells remain; semantic definitions are not mapped. |
 | Macros and external links | unsupported | unsupported | Recognized archive parts produce warnings. |
@@ -209,7 +212,10 @@ lossless portable format while this matrix contains non-preserved outcomes.
   and simple headers/footers through the same two consumers. A dedicated
   protection workbook preserves worksheet permissions, open editable ranges,
   unlocked cells, and hidden-formula styles through Microsoft SDK validation
-  and LibreOffice resave.
+  and LibreOffice resave. The generated seven-family chart workbook includes a
+  styled line chart with markers, point styling, label formatting, chart/plot
+  area styling, and detailed date/logarithmic primary axes; Microsoft SDK
+  validates it and LibreOffice preserves its supported normalized semantics.
 - Focused theme/style tests cover theme RGB/system colors, standard and custom
   indexed palettes, MRU custom-color import/export, positive and negative tint,
   linked-color warnings, base-XF inheritance, direct overrides, malformed
@@ -225,7 +231,7 @@ lossless portable format while this matrix contains non-preserved outcomes.
   malformed threaded-comment packages, durable print settings,
   local print names and worksheet print elements, worksheet/cell protection,
   editable ranges, verifier records, durable custom colors, and malformed formula/name/table/
-  conditional-format/data-validation/comment/print/protection families.
+  conditional-format/data-validation/comment/print/protection/chart families.
 - Export tests assert SpreadsheetML font children remain in schema order. This
   guards a serializer defect first exposed by the independent Open XML gate.
 - Session tests cover the asynchronous XLSX export facet.

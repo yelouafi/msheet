@@ -374,6 +374,73 @@ beforeAll(async () => {
             orientation: "columns",
           },
           legend: { position: "bottom" },
+          ...(type === "line"
+            ? {
+                titleOptions: {
+                  position: "overlay" as const,
+                  style: {
+                    bold: true,
+                    color: "#1e3a8a",
+                    fontFamily: "Aptos Display",
+                    fontSize: 16,
+                  },
+                },
+                legend: {
+                  position: "top" as const,
+                  style: { color: "#334155", fontFamily: "Aptos", fontSize: 10 },
+                },
+                dataLabels: true,
+                dataLabelOptions: {
+                  numberFormat: "0.0",
+                  position: "center" as const,
+                  separator: " | ",
+                  showValue: true,
+                  style: { bold: true, color: "#111827", fontSize: 9 },
+                },
+                axes: {
+                  primaryCategory: {
+                    axisType: "date" as const,
+                    labelRotation: -30,
+                    majorUnit: 1,
+                    position: "top" as const,
+                    reverse: true,
+                    title: { text: "Period", style: { bold: true, color: "#475569" } },
+                  },
+                  primaryValue: {
+                    logarithmic: true,
+                    logBase: 10,
+                    majorGridlines: {
+                      line: { color: "#94a3b8", dash: "dot" as const, width: 0.75 },
+                    },
+                    maximum: 100,
+                    minimum: 1,
+                    numberFormat: "$0.00",
+                    position: "right" as const,
+                    title: { text: "Amount", style: { italic: true, color: "#0f172a" } },
+                  },
+                },
+                seriesStyles: [{
+                  line: { color: "#2563eb", dash: "dashDot" as const, width: 2.5 },
+                  marker: {
+                    shape: "diamond" as const,
+                    size: 11,
+                    fill: { color: "#f59e0b" },
+                    line: { color: "#78350f", width: 1.5 },
+                  },
+                }],
+                categoryStyles: [{ fill: { color: "#ef4444" } }],
+                style: {
+                  chartArea: {
+                    fill: { color: "#ffffff" },
+                    line: { color: "#64748b", width: 1 },
+                  },
+                  plotArea: {
+                    fill: { color: "#f8fafc" },
+                    line: { color: "#cbd5e1", dash: "dot" as const, width: 0.5 },
+                  },
+                },
+              }
+            : {}),
         },
       })).not.toBeNull();
     });
@@ -454,6 +521,24 @@ describe("first-party XLSX external consumers", () => {
     const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
     expect(Object.values(parsed.state.sheetObjects ?? {}).map((object) => object.chart?.type))
       .toEqual(["column", "bar", "line", "area", "pie", "doughnut", "scatter"]);
+    const lineChart = Object.values(parsed.state.sheetObjects ?? {}).find(
+      (object) => object.chart?.type === "line",
+    );
+    expect(lineChart?.chart).toMatchObject({
+      axes: {
+        primaryCategory: { axisType: "date", labelRotation: -30, reverse: true },
+        primaryValue: { logarithmic: true, logBase: 10, maximum: 100, minimum: 1 },
+      },
+      dataLabels: true,
+      titleOptions: {
+        style: {
+          bold: true,
+          color: "#1e3a8a",
+          fontFamily: "Aptos Display",
+          fontSize: 16,
+        },
+      },
+    });
   }, 60_000);
 
   it("opens and resaves external, range, and named-range hyperlinks in LibreOffice", async () => {

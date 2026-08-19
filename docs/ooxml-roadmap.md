@@ -531,16 +531,19 @@ Exit criteria:
 
 ### Milestone 5: Drawings, charts, and PivotTables
 
-Progress (2026-08-19): the drawing-package foundation and first ordinary-chart
-slice are operational. Worksheet drawing relationships, chart relationships,
+Progress (2026-08-19): the drawing-package foundation and the first two
+ordinary-chart slices are operational. Worksheet drawing relationships, chart relationships,
 one-cell/two-cell/absolute anchor import, deterministic one-cell anchor export,
 and all seven durable base chart families now round-trip. Range and explicit
 series references, titles, legends, axis visibility, major gridlines, basic
 data labels, blank/hidden-data flags, names, and z-order map to durable chart
-objects. Generated output passes Microsoft Open XML SDK validation and a
-LibreOffice open/resave semantic check. Advanced styling and axes, combo and
-secondary-axis charts, PivotCharts, image/shape preservation, caches, and
-unsupported-family opaque preservation remain open.
+objects. Direct-RGB chart/plot/series/point fills and lines, transparency,
+width/dash, markers, styled titles/legends/data labels, label formats, and
+detailed primary category/date/value axes now map as well. Generated output
+passes Microsoft Open XML SDK validation and a LibreOffice open/resave semantic
+check. Theme-linked and advanced fills, combo and secondary-axis charts,
+PivotCharts, image/shape preservation, caches, and unsupported-family opaque
+preservation remain open.
 
 Implement OOXML drawings and relationships first, then add semantic objects:
 
@@ -549,7 +552,9 @@ Implement OOXML drawings and relationships first, then add semantic objects:
 - [x] ordinary range chart read/write for the seven current base types;
 - [x] chart titles, legends, axis visibility, major gridlines, basic data
   labels, and series references;
-- chart fills, lines, and markers;
+- [x] direct-RGB chart fills, lines, markers, text styles, data-label formats,
+  and detailed primary axes;
+- theme-linked, gradient, and pattern chart styling;
 - combo charts and secondary axes using the existing chart model;
 - PivotTable parts and PivotChart relationships where the workbook model
   supports them;
