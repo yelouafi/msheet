@@ -244,7 +244,7 @@ export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
     expectation: {
       minimumBorderEdges: [{ sheet: "Borders", count: 12 }],
     },
-    expectedFailingChecks: ["borderEdges:Borders"],
+    expectedFailingChecks: [],
   },
   {
     id: "libreoffice-hidden-sheets",
@@ -262,7 +262,7 @@ export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
         { sheet: "Sheet3", visibility: "hidden" },
       ],
     },
-    expectedFailingChecks: ["sheetVisibility:Sheet1", "sheetVisibility:Sheet3"],
+    expectedFailingChecks: [],
   },
   {
     id: "libreoffice-global-named-ranges",
@@ -295,7 +295,7 @@ export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
     expectation: {
       dataValidationCounts: [{ sheet: "Sheet1", count: 4 }],
     },
-    expectedFailingChecks: ["dataValidation:Sheet1"],
+    expectedFailingChecks: [],
   },
   {
     id: "libreoffice-table-custom-total",
@@ -323,7 +323,7 @@ export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
         ],
       }],
     },
-    expectedFailingChecks: ["table:Table2"],
+    expectedFailingChecks: [],
   },
   {
     id: "libreoffice-drawing-hyperlink",
@@ -337,7 +337,7 @@ export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
     expectation: {
       sourceWarningCodes: ["hyperlinks"],
     },
-    expectedFailingChecks: ["warning:hyperlinks"],
+    expectedFailingChecks: [],
   },
   {
     id: "libreoffice-1904-date-system",
@@ -355,7 +355,7 @@ export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
         input: "1904-03-01T00:00:00.000Z",
       }],
     },
-    expectedFailingChecks: ["cell:Sheet1!A1"],
+    expectedFailingChecks: [],
   },
   {
     id: "apache-poi-widths-and-heights",
@@ -440,9 +440,8 @@ export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
         { sheet: "Sheet1", visibility: "hidden" },
         { sheet: "Sheet2", visibility: "visible" },
       ],
-      sourceWarningCodes: ["sheet-visibility"],
     },
-    expectedFailingChecks: ["sheetVisibility:Sheet1"],
+    expectedFailingChecks: [],
   },
   {
     id: "apache-poi-various-data",
@@ -463,7 +462,7 @@ export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
         { sheet: "Sheet1", address: "C5", input: "I have a comment" },
         { sheet: "Sheet1", address: "C7", input: "I have two comments" },
       ],
-      sourceWarningCodes: ["hyperlinks", "notes"],
+      sourceWarningCodes: ["notes"],
     },
     expectedFailingChecks: [],
   },

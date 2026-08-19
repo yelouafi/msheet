@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseXlsxWorkbook, serializeXlsxWorkbook } from "../src/xlsx-workbook";
+import { parseXlsxWorkbook, serializeXlsxWorkbook } from "../src/index";
 import {
   evaluateXlsxCorpusExpectation,
   formatXlsxCorpusFailures,

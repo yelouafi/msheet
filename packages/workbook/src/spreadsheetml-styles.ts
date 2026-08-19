@@ -1056,7 +1056,9 @@ function writeDifferentialFont(font: XlsxCoreFontRecord): XmlElementNode {
     ...writeDifferentialBoolean("b", font.bold),
     ...writeDifferentialBoolean("i", font.italic),
     ...writeDifferentialBoolean("strike", font.strikethrough),
-    ...writeDifferentialBoolean("u", font.underline),
+    ...(font.underline === undefined
+      ? []
+      : [element("u", [plainAttribute("val", font.underline ? "single" : "none")])]),
     ...(font.size !== undefined ? [element("sz", [plainAttribute("val", String(font.size))])] : []),
     ...(font.color ? [colorElement("color", font.color)] : []),
     ...(font.family ? [element("name", [plainAttribute("val", font.family)])] : []),

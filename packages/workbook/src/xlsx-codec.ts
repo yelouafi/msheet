@@ -66,12 +66,8 @@ import {
   OoxmlArchiveError,
   OoxmlPackageError,
   OoxmlXmlError,
-  isRelationshipPartName,
   readOoxmlArchive,
-  readOoxmlPackageGraph,
-  relationshipPartNameForSource,
   writeOoxmlArchive,
-  type OoxmlPackage,
 } from "@msheet/ooxml";
 import type { PersistedState } from "./SpreadsheetEngine";
 import { normalizeWorksheetPrintSettings } from "./print-settings";
@@ -85,11 +81,7 @@ import {
   normalizeSpreadsheetFormula,
   serializeSpreadsheetFormula,
 } from "./spreadsheetml-formulas";
-import {
-  encodeXlsxCoreWorkbook,
-  type EncodeXlsxCoreWorkbookOptions,
-  type SpreadsheetMlOpaquePart,
-} from "./spreadsheetml-writer";
+import { encodeXlsxCoreWorkbook } from "./spreadsheetml-writer";
 import type {
   XlsxCoreCellRecord,
   XlsxCoreCellValue,
@@ -168,34 +160,6 @@ import {
   type XlsxCompatibilityWarningCode,
 } from "./xlsx-workbook";
 
-export interface XlsxFirstPartyRoundTripEnvelope {
-  readonly kind: "xlsx-first-party-round-trip";
-}
-
-export interface ParsedFirstPartyXlsxWorkbook extends ParsedXlsxWorkbook {
-  readonly roundTripEnvelope?: XlsxFirstPartyRoundTripEnvelope;
-}
-
-export interface SerializeFirstPartyXlsxWorkbookOptions {
-  readonly roundTripEnvelope?: XlsxFirstPartyRoundTripEnvelope;
-}
-
-interface OpaqueDrawingEnvelopeEntry {
-  readonly drawingPartName: string;
-  readonly partNames: readonly string[];
-  readonly sheetId: string;
-}
-
-interface RoundTripEnvelopeData {
-  readonly drawings: readonly OpaqueDrawingEnvelopeEntry[];
-  readonly pkg: OoxmlPackage;
-}
-
-const roundTripEnvelopeData = new WeakMap<
-  XlsxFirstPartyRoundTripEnvelope,
-  RoundTripEnvelopeData
->();
-
 const EXCEL_COLUMN_CHARACTER_PIXELS = 7;
 const EXCEL_COLUMN_PADDING_PIXELS = 5;
 const POINTS_TO_PIXELS = 96 / 72;
@@ -253,159 +217,6 @@ function mapOoxmlError(cause: unknown): XlsxWorkbookFormatError {
     "invalid-file",
     cause instanceof Error ? cause.message : "The XLSX workbook could not be processed.",
   );
-}
-
-function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
-  return left.length === right.length && left.every((value, index) => value === right[index]);
-}
-
-function isSemanticWorkbookPart(partName: string): boolean {
-  return partName === "_rels/.rels"
-    || partName === "xl/workbook.xml"
-    || partName === "xl/styles.xml"
-    || partName === "xl/sharedStrings.xml"
-    || partName === "xl/metadata.xml"
-    || partName.startsWith("xl/worksheets/")
-    || partName.startsWith("xl/tables/")
-    || /^xl\/comments[0-9]+\.xml$/.test(partName)
-    || partName.startsWith("xl/threadedComments/")
-    || partName.startsWith("xl/persons/")
-    || partName.startsWith("xl/pivotCache/")
-    || partName.startsWith("xl/pivotTables/");
-}
-
-function collectOpaqueDrawingSubgraph(
-  pkg: OoxmlPackage,
-  graph: ReturnType<typeof readOoxmlPackageGraph>,
-  drawingPartName: string,
-): string[] | null {
-  if (!drawingPartName.startsWith("xl/drawings/")) return null;
-  const pending = [drawingPartName];
-  const partNames = new Set<string>();
-  while (pending.length > 0) {
-    const partName = pending.pop()!;
-    if (partNames.has(partName)) continue;
-    if (partName !== drawingPartName && isSemanticWorkbookPart(partName)) return null;
-    if (!pkg.parts.has(partName) || !graph.contentTypeByPart.has(partName)) return null;
-    partNames.add(partName);
-    const relationshipPartName = relationshipPartNameForSource(partName);
-    if (pkg.parts.has(relationshipPartName)) partNames.add(relationshipPartName);
-    for (const relationship of graph.relationshipsBySource.get(partName)?.relationships ?? []) {
-      if (relationship.targetMode !== "internal") continue;
-      const target = relationship.resolvedTarget;
-      if (
-        !target
-        || target.fragment !== null
-        || isRelationshipPartName(target.partName)
-      ) return null;
-      pending.push(target.partName);
-    }
-  }
-  return [...partNames].sort();
-}
-
-function hasSemanticDrawingObjects(state: PersistedState, sheetId: string): boolean {
-  return Object.values(state.sheetObjects ?? {}).some((object) => (
-    object.sheetId === sheetId
-    && (object.kind === "chart" || object.kind === "image")
-  ));
-}
-
-function createRoundTripEnvelope(
-  pkg: OoxmlPackage,
-  decoded: ReturnType<typeof decodeXlsxCoreWorkbook>,
-  state: PersistedState,
-): XlsxFirstPartyRoundTripEnvelope | undefined {
-  if (!decoded.opaqueDrawings?.length) return undefined;
-  const graph = readOoxmlPackageGraph(pkg);
-  const drawings = decoded.opaqueDrawings.flatMap((drawing): OpaqueDrawingEnvelopeEntry[] => {
-    const sheetId = state.sheetOrder[drawing.sheetIndex];
-    if (!sheetId || hasSemanticDrawingObjects(state, sheetId)) return [];
-    const partNames = collectOpaqueDrawingSubgraph(pkg, graph, drawing.drawingPartName);
-    return partNames ? [{
-      drawingPartName: drawing.drawingPartName,
-      partNames,
-      sheetId,
-    }] : [];
-  });
-  if (drawings.length === 0) return undefined;
-  const envelope = Object.freeze({
-    kind: "xlsx-first-party-round-trip" as const,
-  });
-  roundTripEnvelopeData.set(envelope, { drawings, pkg });
-  return envelope;
-}
-
-function prepareOpaqueDrawingOptions(
-  state: PersistedState,
-  envelope: XlsxFirstPartyRoundTripEnvelope | undefined,
-  warnings: WarningBag,
-): EncodeXlsxCoreWorkbookOptions | undefined {
-  if (!envelope) return undefined;
-  const data = roundTripEnvelopeData.get(envelope);
-  if (!data) {
-    throw new XlsxWorkbookFormatError(
-      "invalid-file",
-      "The first-party XLSX round-trip envelope is invalid or no longer available.",
-    );
-  }
-  const graph = readOoxmlPackageGraph(data.pkg);
-  const opaquePartByName = new Map<string, SpreadsheetMlOpaquePart>();
-  const drawingPartNamesBySheetIndex: Array<string | undefined> = [];
-  for (const drawing of data.drawings) {
-    const sheetIndex = state.sheetOrder.indexOf(drawing.sheetId);
-    const sheet = state.sheets[drawing.sheetId];
-    if (sheetIndex < 0 || !sheet) {
-      warnings.add(
-        "sheet-objects",
-        "An opaque worksheet drawing was discarded because its worksheet was removed.",
-      );
-      continue;
-    }
-    if (hasSemanticDrawingObjects(state, drawing.sheetId)) {
-      warnings.add(
-        "sheet-objects",
-        "Opaque worksheet drawings were discarded because semantic charts or images were added to the same drawing layer.",
-        sheet.name,
-      );
-      continue;
-    }
-    const candidateParts = drawing.partNames.map((partName): SpreadsheetMlOpaquePart => {
-      const bytes = data.pkg.parts.get(partName);
-      const contentType = graph.contentTypeByPart.get(partName);
-      if (!bytes || !contentType) {
-        throw new XlsxWorkbookFormatError(
-          "invalid-file",
-          "An opaque worksheet drawing envelope is incomplete.",
-        );
-      }
-      return { partName, contentType, bytes };
-    });
-    const conflict = candidateParts.find((part) => {
-      const existing = opaquePartByName.get(part.partName);
-      return existing && (
-        existing.contentType !== part.contentType
-        || !bytesEqual(existing.bytes, part.bytes)
-      );
-    });
-    if (conflict) {
-      warnings.add(
-        "sheet-objects",
-        "An opaque worksheet drawing was discarded because its dependency graph conflicts with another preserved drawing.",
-        sheet.name,
-      );
-      continue;
-    }
-    for (const part of candidateParts) opaquePartByName.set(part.partName, part);
-    drawingPartNamesBySheetIndex[sheetIndex] = drawing.drawingPartName;
-  }
-  if (drawingPartNamesBySheetIndex.every((partName) => partName === undefined)) return undefined;
-  return {
-    opaqueDrawingPartNamesBySheetIndex: drawingPartNamesBySheetIndex,
-    opaqueParts: [...opaquePartByName.values()].sort((left, right) => (
-      left.partName.localeCompare(right.partName)
-    )),
-  };
 }
 
 function countFractionDigits(value: number): number {
@@ -3059,7 +2870,7 @@ function addUnsupportedExportWarnings(
     if (object.kind === "slicer") {
       warnings.add(
         "sheet-objects",
-        "Pivot slicers are not exported by the first-party core codec yet.",
+        "Pivot slicers are not exported by the XLSX codec yet.",
         state.sheets[object.sheetId]?.name,
       );
     }
@@ -5172,39 +4983,30 @@ function stateToCoreWorkbook(
   };
 }
 
-export async function parseXlsxWorkbookFirstParty(
+export async function parseXlsxWorkbook(
   input: ArrayBuffer | Uint8Array,
-): Promise<ParsedFirstPartyXlsxWorkbook> {
+): Promise<ParsedXlsxWorkbook> {
   try {
     const pkg = await readOoxmlArchive(input);
     const decoded = decodeXlsxCoreWorkbook(pkg);
     const warnings = new WarningBag();
     warnings.addAll(decoded.warnings);
-    const state = coreWorkbookToState(decoded.workbook, warnings);
-    const roundTripEnvelope = createRoundTripEnvelope(pkg, decoded, state);
     return {
-      state,
+      state: coreWorkbookToState(decoded.workbook, warnings),
       warnings: warnings.values(),
-      ...(roundTripEnvelope ? { roundTripEnvelope } : {}),
     };
   } catch (cause) {
     throw mapOoxmlError(cause);
   }
 }
 
-export async function serializeXlsxWorkbookFirstParty(
+export async function serializeXlsxWorkbook(
   state: PersistedState,
-  options: SerializeFirstPartyXlsxWorkbookOptions = {},
 ): Promise<SerializedXlsxWorkbook> {
   try {
     const warnings = new WarningBag();
     const workbook = stateToCoreWorkbook(state, warnings);
-    const opaqueOptions = prepareOpaqueDrawingOptions(
-      state,
-      options.roundTripEnvelope,
-      warnings,
-    );
-    const pkg = encodeXlsxCoreWorkbook(workbook, opaqueOptions);
+    const pkg = encodeXlsxCoreWorkbook(workbook);
     return {
       bytes: await writeOoxmlArchive(pkg),
       warnings: warnings.values(),

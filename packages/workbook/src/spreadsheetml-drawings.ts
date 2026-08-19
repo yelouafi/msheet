@@ -60,6 +60,7 @@ interface MutableDrawingAnchor {
   imageRelationshipId?: string;
   imageAppearanceNormalized: boolean;
   linkedImage: boolean;
+  hasHyperlink: boolean;
   objectKind?: "chart" | "image" | "unsupported";
 }
 
@@ -94,11 +95,6 @@ export interface ParsedSpreadsheetMlImageFrame {
 export type ParsedSpreadsheetMlDrawingFrame =
   | ParsedSpreadsheetMlChartFrame
   | ParsedSpreadsheetMlImageFrame;
-
-export interface ParsedSpreadsheetMlDrawing {
-  frames: ParsedSpreadsheetMlDrawingFrame[];
-  hasUnsupportedObjects: boolean;
-}
 
 function invalidFile(message: string): never {
   throw new XlsxWorkbookFormatError("invalid-file", message);
@@ -238,14 +234,13 @@ export function parseSpreadsheetMlDrawing(
   sheet: XlsxCoreWorksheetRecord,
   warnings: SpreadsheetMlDrawingWarningSink,
   sheetName: string,
-): ParsedSpreadsheetMlDrawing {
+): ParsedSpreadsheetMlDrawingFrame[] {
   const frames: ParsedSpreadsheetMlDrawingFrame[] = [];
   const stack: ElementFrame[] = [];
   let rootSeen = false;
   let current: MutableDrawingAnchor | null = null;
   let capture: TextCapture | null = null;
   let nextZIndex = 1;
-  let hasUnsupportedObjects = false;
 
   for (const token of tokenizeXml(bytes)) {
     if (token.type === "text" || token.type === "cdata") {
@@ -271,6 +266,13 @@ export function parseSpreadsheetMlDrawing(
         && ended.localName === current.kind
       ) {
         const zIndex = nextZIndex++;
+        if (current.hasHyperlink) {
+          warnings.add(
+            "hyperlinks",
+            "A worksheet drawing hyperlink was not imported.",
+            sheetName,
+          );
+        }
         if (
           current.objectKind === "chart"
           && current.chartRelationshipId
@@ -305,12 +307,11 @@ export function parseSpreadsheetMlDrawing(
             ...(current.frameTitle ? { title: current.frameTitle } : {}),
           });
         } else if (current.objectKind) {
-          hasUnsupportedObjects = true;
           warnings.add(
             "sheet-objects",
             current.linkedImage
-              ? "A linked worksheet image was not mapped semantically; a fully unsupported drawing layer can use opaque round-trip preservation."
-              : "An unsupported spreadsheet drawing object was not mapped semantically; a fully unsupported drawing layer can use opaque round-trip preservation.",
+              ? "A linked worksheet image was not imported; only embedded images are supported."
+              : "An unsupported spreadsheet drawing object was not imported.",
             sheetName,
           );
         }
@@ -350,6 +351,7 @@ export function parseSpreadsheetMlDrawing(
         chartGraphicData: false,
         imageAppearanceNormalized: false,
         linkedImage: false,
+        hasHyperlink: false,
       };
     } else if (current && token.name.namespaceUri === SPREADSHEET_DRAWING_NAMESPACE) {
       if (isFrame(parent, current.kind, SPREADSHEET_DRAWING_NAMESPACE)) {
@@ -403,6 +405,11 @@ export function parseSpreadsheetMlDrawing(
         }
       }
     }
+    if (
+      current
+      && token.name.namespaceUri === DRAWING_NAMESPACE
+      && (token.name.localName === "hlinkClick" || token.name.localName === "hlinkHover")
+    ) current.hasHyperlink = true;
     if (
       current
       && token.name.namespaceUri === DRAWING_NAMESPACE
@@ -468,7 +475,7 @@ export function parseSpreadsheetMlDrawing(
   }
   if (!rootSeen) invalidFile("A worksheet drawing part is empty.");
   if (current || capture) invalidFile("A worksheet drawing part ended unexpectedly.");
-  return { frames, hasUnsupportedObjects };
+  return frames;
 }
 
 function node(

@@ -1,223 +1,25 @@
-import ExcelJS from "exceljs";
 import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
 import {
-  CONTENT_TYPES_PART_NAME,
   createOoxmlPackage,
-  createRelationshipSet,
-  parseContentTypes,
   readOoxmlArchive,
   readOoxmlPackageGraph,
-  registerOverrideContentType,
-  relationshipPartNameForSource,
-  writeContentTypes,
   writeOoxmlArchive,
-  writeRelationships,
 } from "@msheet/ooxml";
 import { describe, expect, it } from "vitest";
 import {
-  parseXlsxWorkbookFirstParty,
-  serializeXlsxWorkbookFirstParty,
+  parseXlsxWorkbook,
+  serializeXlsxWorkbook,
   SpreadsheetEngine,
   XlsxWorkbookFormatError,
   type XlsxCoreWorkbookRecord,
 } from "../index";
 import { decodeXlsxCoreWorkbook } from "../spreadsheetml-reader";
 import { encodeXlsxCoreWorkbook } from "../spreadsheetml-writer";
-import { decodeBase64 } from "../binary-base64";
 
 const SPREADSHEETML_NAMESPACE =
   "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-const DOCUMENT_RELATIONSHIPS_NAMESPACE =
-  "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-async function createOpaqueShapeWorkbookBytes(): Promise<Uint8Array> {
-  const engine = new SpreadsheetEngine({ persistence: null });
-  engine.setCellInput(engine.getState().sheetOrder[0]!, 0, 0, "Before");
-  const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
-  const pkg = await readOoxmlArchive(serialized.bytes);
-  const parts = new Map(pkg.parts);
-  const worksheetPartName = "xl/worksheets/sheet1.xml";
-  const drawingPartName = "xl/drawings/shapeDrawing7.xml";
-  const mediaPartName = "xl/media/shape-fill.png";
-  const worksheetXml = new TextDecoder().decode(parts.get(worksheetPartName));
-  const nextWorksheetXml = worksheetXml.replace(
-    "</worksheet>",
-    `<drawing xmlns="${SPREADSHEETML_NAMESPACE}" xmlns:r="${DOCUMENT_RELATIONSHIPS_NAMESPACE}" r:id="rId1"/></worksheet>`,
-  );
-  if (nextWorksheetXml === worksheetXml) throw new Error("Worksheet fixture injection failed.");
-  parts.set(worksheetPartName, new TextEncoder().encode(nextWorksheetXml));
-  parts.set(relationshipPartNameForSource(worksheetPartName), writeRelationships(
-    createRelationshipSet(worksheetPartName, [{
-      id: "rId1",
-      type: `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/drawing`,
-      target: "../drawings/shapeDrawing7.xml",
-    }]),
-  ));
-
-  const drawingXml = `<?xml version="1.0" encoding="UTF-8"?>\
-<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${DOCUMENT_RELATIONSHIPS_NAMESPACE}">\
-<xdr:oneCellAnchor><xdr:from><xdr:col>2</xdr:col><xdr:colOff>95250</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>190500</xdr:rowOff></xdr:from><xdr:ext cx="1905000" cy="952500"/>\
-<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Opaque rectangle" descr="Preserved shape"/><xdr:cNvSpPr/></xdr:nvSpPr>\
-<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1905000" cy="952500"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst/></a:prstGeom><a:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:ln><a:solidFill><a:srgbClr val="2563EB"/></a:solidFill></a:ln></xdr:spPr>\
-<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Opaque shape</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`;
-  parts.set(drawingPartName, new TextEncoder().encode(drawingXml));
-  parts.set(relationshipPartNameForSource(drawingPartName), writeRelationships(
-    createRelationshipSet(drawingPartName, [{
-      id: "rId1",
-      type: `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/image`,
-      target: "../media/shape-fill.png",
-    }]),
-  ));
-  parts.set(
-    mediaPartName,
-    decodeBase64(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-    )!,
-  );
-  let contentTypes = parseContentTypes(parts.get(CONTENT_TYPES_PART_NAME)!);
-  contentTypes = registerOverrideContentType(
-    contentTypes,
-    drawingPartName,
-    "application/vnd.openxmlformats-officedocument.drawing+xml",
-  );
-  contentTypes = registerOverrideContentType(contentTypes, mediaPartName, "image/png");
-  parts.set(CONTENT_TYPES_PART_NAME, writeContentTypes(contentTypes));
-  return writeOoxmlArchive(createOoxmlPackage(parts));
-}
-
-async function createUnsupportedRadarWorkbookBytes(
-  includeSupportedChart = false,
-): Promise<Uint8Array> {
-  const lineChart = (name: string, zIndex: number, col: number) => ({
-    name,
-    zIndex,
-    anchor: { row: 1, col, offsetX: 0, offsetY: 0, width: 320, height: 200 },
-    type: "line" as const,
-    source: {
-      sheetIndex: 0,
-      range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
-      orientation: "columns" as const,
-    },
-    series: [{
-      nameSource: { sheetIndex: 0, row: 0, col: 1 },
-      categorySource: {
-        sheetIndex: 0,
-        range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
-      },
-      valuesSource: {
-        sheetIndex: 0,
-        range: { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
-      },
-    }],
-    showTitle: false,
-    showLegend: false,
-    showCategoryAxis: true,
-    showValueAxis: true,
-    showGridlines: true,
-  });
-  const source: XlsxCoreWorkbookRecord = {
-    dateSystem: "1900",
-    calculationMode: "automatic",
-    fullCalculationOnLoad: true,
-    styles: [{}],
-    sheets: [{
-      name: "Radar Data",
-      visibility: "visible",
-      showGridlines: true,
-      frozenRows: 0,
-      frozenColumns: 0,
-      columns: [],
-      rows: [],
-      cells: [
-        { row: 0, col: 0, value: { kind: "string", value: "Category" } },
-        { row: 0, col: 1, value: { kind: "string", value: "Value" } },
-        { row: 1, col: 0, value: { kind: "string", value: "A" } },
-        { row: 1, col: 1, value: { kind: "number", value: 10 } },
-        { row: 2, col: 0, value: { kind: "string", value: "B" } },
-        { row: 2, col: 1, value: { kind: "number", value: 20 } },
-      ],
-      merges: [],
-      charts: [
-        ...(includeSupportedChart ? [lineChart("Supported line", 1, 3)] : []),
-        lineChart("Unsupported radar", includeSupportedChart ? 2 : 1, includeSupportedChart ? 9 : 3),
-      ],
-    }],
-  };
-  const pkg = encodeXlsxCoreWorkbook(source);
-  const parts = new Map(pkg.parts);
-  const chartPartName = `xl/charts/chart${includeSupportedChart ? 2 : 1}.xml`;
-  const lineXml = new TextDecoder().decode(parts.get(chartPartName));
-  const radarXml = lineXml
-    .replace("<c:lineChart>", "<c:radarChart>")
-    .replace('<c:grouping val="standard"/>', '<c:radarStyle val="standard"/>')
-    .split('<c:smooth val="0"/>').join("")
-    .replace('<c:marker val="1"/>', "")
-    .replace("</c:lineChart>", "</c:radarChart>");
-  if (radarXml === lineXml || !radarXml.includes("<c:radarChart>")) {
-    throw new Error("Radar chart fixture conversion failed.");
-  }
-  parts.set(chartPartName, new TextEncoder().encode(radarXml));
-  return writeOoxmlArchive(createOoxmlPackage(parts));
-}
-
-async function createUnsupportedImageWorkbookBytes(
-  kind: "linked" | "unsupported-media",
-): Promise<Uint8Array> {
-  const source: XlsxCoreWorkbookRecord = {
-    dateSystem: "1900",
-    calculationMode: "automatic",
-    fullCalculationOnLoad: true,
-    styles: [{}],
-    sheets: [{
-      name: "Unsupported Image",
-      visibility: "visible",
-      showGridlines: true,
-      frozenRows: 0,
-      frozenColumns: 0,
-      columns: [],
-      rows: [],
-      cells: [],
-      merges: [],
-      images: [{
-        name: "Unsupported image",
-        zIndex: 1,
-        anchor: { row: 1, col: 2, offsetX: 0, offsetY: 0, width: 120, height: 80 },
-        contentType: "image/png",
-        data: decodeBase64(
-          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-        )!,
-      }],
-    }],
-  };
-  const pkg = encodeXlsxCoreWorkbook(source);
-  const parts = new Map(pkg.parts);
-  const drawingPartName = "xl/drawings/drawing1.xml";
-  const relationshipPartName = relationshipPartNameForSource(drawingPartName);
-  const mediaPartName = "xl/media/image1.png";
-  if (kind === "linked") {
-    const drawingXml = new TextDecoder().decode(parts.get(drawingPartName));
-    const linkedDrawingXml = drawingXml.replace('r:embed="rId1"', 'r:link="rId1"');
-    const relationshipXml = new TextDecoder().decode(parts.get(relationshipPartName));
-    const externalRelationshipXml = relationshipXml.replace(
-      'Target="../media/image1.png"',
-      'Target="https://example.com/linked-image.png" TargetMode="External"',
-    );
-    if (linkedDrawingXml === drawingXml || externalRelationshipXml === relationshipXml) {
-      throw new Error("Linked image fixture conversion failed.");
-    }
-    parts.set(drawingPartName, new TextEncoder().encode(linkedDrawingXml));
-    parts.set(relationshipPartName, new TextEncoder().encode(externalRelationshipXml));
-    parts.delete(mediaPartName);
-  } else {
-    parts.set(mediaPartName, Uint8Array.from([0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00]));
-    let contentTypes = parseContentTypes(parts.get(CONTENT_TYPES_PART_NAME)!);
-    contentTypes = registerOverrideContentType(contentTypes, mediaPartName, "image/tiff");
-    parts.set(CONTENT_TYPES_PART_NAME, writeContentTypes(contentTypes));
-  }
-  return writeOoxmlArchive(createOoxmlPackage(parts));
-}
-
-describe("first-party XLSX core codec", () => {
+describe("XLSX core codec", () => {
   it("round-trips neutral workbook records through a valid OPC graph", () => {
     const source: XlsxCoreWorkbookRecord = {
       dateSystem: "1904",
@@ -287,8 +89,35 @@ describe("first-party XLSX core codec", () => {
     expect(graph.relationshipsBySource.get("xl/workbook.xml")?.relationships)
       .toHaveLength(4);
     expect(pkg.parts.has("xl/sharedStrings.xml")).toBe(true);
+    expect(new TextDecoder().decode(pkg.parts.get("xl/workbook.xml")))
+      .toContain('<workbookView activeTab="0"/>');
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
+  });
+
+  it("selects the first visible worksheet in the exported workbook view", () => {
+    const sheet = {
+      showGridlines: true,
+      frozenRows: 0,
+      frozenColumns: 0,
+      columns: [],
+      rows: [],
+      cells: [],
+      merges: [],
+    };
+    const pkg = encodeXlsxCoreWorkbook({
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [
+        { ...sheet, name: "Hidden", visibility: "hidden" },
+        { ...sheet, name: "Visible", visibility: "visible" },
+      ],
+    });
+
+    expect(new TextDecoder().decode(pkg.parts.get("xl/workbook.xml")))
+      .toContain('<workbookView activeTab="1"/>');
   });
 
   it("round-trips embedded PNG, JPEG, and GIF worksheet images through drawing media parts", () => {
@@ -372,7 +201,7 @@ describe("first-party XLSX core codec", () => {
     }));
   });
 
-  it("round-trips durable worksheet image objects through the first-party XLSX boundary", async () => {
+  it("round-trips durable worksheet image objects through the XLSX boundary", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const state = engine.createPersistedState();
     const sheetId = state.sheetOrder[0]!;
@@ -399,8 +228,8 @@ describe("first-party XLSX core codec", () => {
       },
     };
 
-    const serialized = await serializeXlsxWorkbookFirstParty(state);
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const serialized = await serializeXlsxWorkbook(state);
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
     const sourceImage = state.sheetObjects["image-1"]!;
     if (sourceImage.kind !== "image") throw new Error("Expected an image fixture.");
@@ -441,187 +270,9 @@ describe("first-party XLSX core codec", () => {
       },
     };
 
-    await expect(serializeXlsxWorkbookFirstParty(state)).rejects.toMatchObject({
+    await expect(serializeXlsxWorkbook(state)).rejects.toMatchObject({
       code: "invalid-file",
       message: expect.stringContaining("invalid base64 payload"),
-    });
-  });
-
-  it("byte-preserves shape-only drawing subgraphs through an explicit round-trip envelope", async () => {
-    const sourceBytes = await createOpaqueShapeWorkbookBytes();
-    const sourcePackage = await readOoxmlArchive(sourceBytes);
-    const parsed = await parseXlsxWorkbookFirstParty(sourceBytes);
-    const engine = new SpreadsheetEngine({
-      persistence: { load: () => parsed.state, save: () => undefined },
-    });
-    const sheetId = engine.getState().sheetOrder[0]!;
-    engine.setCellInput(sheetId, 0, 0, "After");
-
-    expect(parsed.roundTripEnvelope).toEqual({ kind: "xlsx-first-party-round-trip" });
-    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState(), {
-      roundTripEnvelope: parsed.roundTripEnvelope,
-    });
-    const outputPackage = await readOoxmlArchive(serialized.bytes);
-    for (const partName of [
-      "xl/drawings/shapeDrawing7.xml",
-      "xl/drawings/_rels/shapeDrawing7.xml.rels",
-      "xl/media/shape-fill.png",
-    ]) {
-      expect(outputPackage.parts.get(partName)).toEqual(sourcePackage.parts.get(partName));
-    }
-
-    const reparsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
-    const restored = new SpreadsheetEngine({
-      persistence: { load: () => reparsed.state, save: () => undefined },
-    });
-    expect(restored.getCellData(restored.getState().sheetOrder[0]!, 0, 0)?.input).toBe("After");
-    expect(reparsed.roundTripEnvelope).toEqual({ kind: "xlsx-first-party-round-trip" });
-  });
-
-  it("byte-preserves a wholly unsupported chart drawing layer", async () => {
-    const sourceBytes = await createUnsupportedRadarWorkbookBytes();
-    const sourcePackage = await readOoxmlArchive(sourceBytes);
-    const parsed = await parseXlsxWorkbookFirstParty(sourceBytes);
-    const engine = new SpreadsheetEngine({
-      persistence: { load: () => parsed.state, save: () => undefined },
-    });
-    const sheetId = engine.getState().sheetOrder[0]!;
-    engine.setCellInput(sheetId, 0, 0, "Edited category");
-
-    expect(parsed.warnings).toContainEqual(expect.objectContaining({
-      code: "charts",
-      message: expect.stringContaining("unsupported chart family"),
-    }));
-    expect(Object.values(parsed.state.sheetObjects ?? {})).toEqual([]);
-    expect(parsed.roundTripEnvelope).toEqual({ kind: "xlsx-first-party-round-trip" });
-
-    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState(), {
-      roundTripEnvelope: parsed.roundTripEnvelope,
-    });
-    const outputPackage = await readOoxmlArchive(serialized.bytes);
-    for (const partName of [
-      "xl/drawings/drawing1.xml",
-      "xl/drawings/_rels/drawing1.xml.rels",
-      "xl/charts/chart1.xml",
-    ]) {
-      expect(outputPackage.parts.get(partName)).toEqual(sourcePackage.parts.get(partName));
-    }
-
-    const reparsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
-    const restored = new SpreadsheetEngine({
-      persistence: { load: () => reparsed.state, save: () => undefined },
-    });
-    expect(restored.getCellData(restored.getState().sheetOrder[0]!, 0, 0)?.input)
-      .toBe("Edited category");
-    expect(reparsed.roundTripEnvelope).toBeDefined();
-  });
-
-  it("byte-preserves linked and unsupported-media image drawing layers", async () => {
-    for (const kind of ["linked", "unsupported-media"] as const) {
-      const sourceBytes = await createUnsupportedImageWorkbookBytes(kind);
-      const sourcePackage = await readOoxmlArchive(sourceBytes);
-      const parsed = await parseXlsxWorkbookFirstParty(sourceBytes);
-
-      expect(parsed.warnings).toContainEqual(expect.objectContaining({
-        code: "sheet-objects",
-        message: expect.stringContaining(
-          kind === "linked" ? "linked worksheet image" : "unsupported content type",
-        ),
-      }));
-      expect(Object.values(parsed.state.sheetObjects ?? {})).toEqual([]);
-      expect(parsed.roundTripEnvelope).toBeDefined();
-
-      const serialized = await serializeXlsxWorkbookFirstParty(parsed.state, {
-        roundTripEnvelope: parsed.roundTripEnvelope,
-      });
-      const outputPackage = await readOoxmlArchive(serialized.bytes);
-      for (const partName of [
-        "xl/drawings/drawing1.xml",
-        "xl/drawings/_rels/drawing1.xml.rels",
-        ...(kind === "unsupported-media" ? ["xl/media/image1.png"] : []),
-      ]) {
-        expect(outputPackage.parts.get(partName)).toEqual(sourcePackage.parts.get(partName));
-      }
-      expect((await parseXlsxWorkbookFirstParty(serialized.bytes)).roundTripEnvelope)
-        .toBeDefined();
-    }
-  });
-
-  it("does not envelope drawing layers that mix semantic and unsupported charts", async () => {
-    const parsed = await parseXlsxWorkbookFirstParty(
-      await createUnsupportedRadarWorkbookBytes(true),
-    );
-
-    expect(parsed.warnings).toContainEqual(expect.objectContaining({
-      code: "charts",
-      message: expect.stringContaining("unsupported chart family"),
-    }));
-    expect(Object.values(parsed.state.sheetObjects ?? {})).toEqual([
-      expect.objectContaining({ kind: "chart", name: "Supported line" }),
-    ]);
-    expect(parsed.roundTripEnvelope).toBeUndefined();
-  });
-
-  it("drops opaque drawings when their round-trip envelope is not supplied", async () => {
-    const parsed = await parseXlsxWorkbookFirstParty(await createOpaqueShapeWorkbookBytes());
-    const serialized = await serializeXlsxWorkbookFirstParty(parsed.state);
-    const outputPackage = await readOoxmlArchive(serialized.bytes);
-
-    expect(parsed.roundTripEnvelope).toBeDefined();
-    expect(outputPackage.parts.has("xl/drawings/shapeDrawing7.xml")).toBe(false);
-    expect(outputPackage.parts.has("xl/media/shape-fill.png")).toBe(false);
-    expect(outputPackage.parts.has("xl/worksheets/_rels/sheet1.xml.rels")).toBe(false);
-  });
-
-  it("invalidates opaque drawings when a semantic image is added to the same sheet", async () => {
-    const parsed = await parseXlsxWorkbookFirstParty(await createOpaqueShapeWorkbookBytes());
-    const sheetId = parsed.state.sheetOrder[0]!;
-    parsed.state.sheetObjects = {
-      "replacement-image": {
-        id: "replacement-image",
-        kind: "image",
-        name: "Replacement image",
-        sheetId,
-        anchor: {
-          cell: { row: 1, col: 1 },
-          offsetX: 0,
-          offsetY: 0,
-          width: 80,
-          height: 60,
-        },
-        zIndex: 1,
-        image: {
-          contentType: "image/png",
-          data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-        },
-      },
-    };
-
-    const serialized = await serializeXlsxWorkbookFirstParty(parsed.state, {
-      roundTripEnvelope: parsed.roundTripEnvelope,
-    });
-    const outputPackage = await readOoxmlArchive(serialized.bytes);
-
-    expect(serialized.warnings).toContainEqual(expect.objectContaining({
-      code: "sheet-objects",
-      message: expect.stringContaining("semantic charts or images"),
-    }));
-    expect(outputPackage.parts.has("xl/drawings/shapeDrawing7.xml")).toBe(false);
-    expect(outputPackage.parts.has("xl/drawings/drawing1.xml")).toBe(true);
-    expect(Object.values(
-      (await parseXlsxWorkbookFirstParty(serialized.bytes)).state.sheetObjects ?? {},
-    )).toEqual([
-      expect.objectContaining({ kind: "image", name: "Replacement image" }),
-    ]);
-  });
-
-  it("rejects forged first-party round-trip envelopes", async () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    await expect(serializeXlsxWorkbookFirstParty(engine.createPersistedState(), {
-      roundTripEnvelope: { kind: "xlsx-first-party-round-trip" },
-    })).rejects.toMatchObject({
-      code: "invalid-file",
-      message: expect.stringContaining("invalid or no longer available"),
     });
   });
 
@@ -1745,16 +1396,16 @@ describe("first-party XLSX core codec", () => {
     })).toThrowError(/scatter overlay must use secondary axes/i);
   });
 
-  it("round-trips the durable custom-color palette through first-party XLSX", async () => {
+  it("round-trips the durable custom-color palette through XLSX", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     engine.rememberCustomColor("#123456");
     engine.rememberCustomColor("#ABCDEF");
     engine.rememberCustomColor("#123456");
 
-    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
     const archive = await readOoxmlArchive(serialized.bytes);
     const stylesXml = new TextDecoder().decode(archive.parts.get("xl/styles.xml"));
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
 
     expect(serialized.warnings).toEqual([]);
     expect(stylesXml).toContain(
@@ -1764,7 +1415,7 @@ describe("first-party XLSX core codec", () => {
     expect(parsed.state.customColors).toEqual(["#123456", "#abcdef"]);
   });
 
-  it("round-trips worksheet filters and first-party table definition parts", () => {
+  it("round-trips worksheet filters and SpreadsheetML table definition parts", () => {
     const source: XlsxCoreWorkbookRecord = {
       dateSystem: "1900",
       calculationMode: "automatic",
@@ -2120,8 +1771,8 @@ describe("first-party XLSX core codec", () => {
         ...(comment.mentions ? { mentions: comment.mentions.map((mention) => ({ ...mention })) } : {}),
       })),
     };
-    const serialized = await serializeXlsxWorkbookFirstParty(state);
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const serialized = await serializeXlsxWorkbook(state);
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
     expect(serialized.warnings).toEqual([]);
     expect(parsed.warnings).toEqual([]);
     expect(parsed.state.sheets["sheet-1"]?.cells["3,2"]?.commentThread)
@@ -2774,6 +2425,8 @@ describe("first-party XLSX core codec", () => {
     const worksheetXml = new TextDecoder().decode(pkg.parts.get("xl/worksheets/sheet1.xml"));
 
     expect(stylesXml).toContain('<dxfs count="1">');
+    expect(stylesXml).toContain('<u val="single"/>');
+    expect(stylesXml).not.toContain('<u val="1"/>');
     expect(worksheetXml.match(/<conditionalFormatting\b/g)).toHaveLength(11);
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
@@ -3153,8 +2806,8 @@ describe("first-party XLSX core codec", () => {
       customFormula: "=COUNTIF(SalesData[Qty],\">0\")",
     };
 
-    const serialized = await serializeXlsxWorkbookFirstParty(state);
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const serialized = await serializeXlsxWorkbook(state);
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restoredTable = Object.values(parsed.state.tables ?? {})[0]!;
     const restoredSheet = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
@@ -3184,7 +2837,7 @@ describe("first-party XLSX core codec", () => {
     sourceTable.filter = {
       criteria: { 0: { type: "equals", value: "Tea" } },
     };
-    const filtered = await serializeXlsxWorkbookFirstParty(state);
+    const filtered = await serializeXlsxWorkbook(state);
     expect(filtered.warnings).toEqual([expect.objectContaining({
       code: "tables-and-filters",
       sheetName: "Sheet1",
@@ -3277,8 +2930,8 @@ describe("first-party XLSX core codec", () => {
       },
     ];
 
-    const serialized = await serializeXlsxWorkbookFirstParty(state);
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const serialized = await serializeXlsxWorkbook(state);
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -3391,8 +3044,8 @@ describe("first-party XLSX core codec", () => {
 
     const sourceRules = engine.createPersistedState().sheets[rulesSheetId]!
       .dataValidationRules!;
-    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restoredRules = parsed.state.sheets[parsed.state.sheetOrder[0]!]!
       .dataValidationRules!;
     const projectRules = (
@@ -3457,8 +3110,8 @@ describe("first-party XLSX core codec", () => {
       name: "NamedTarget",
     };
 
-    const serialized = await serializeXlsxWorkbookFirstParty(source);
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const serialized = await serializeXlsxWorkbook(source);
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -3499,8 +3152,8 @@ describe("first-party XLSX core codec", () => {
       note: { author: "Grace Hopper", text: "Note on an otherwise empty cell" },
     };
 
-    const serialized = await serializeXlsxWorkbookFirstParty(source);
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const serialized = await serializeXlsxWorkbook(source);
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -3519,7 +3172,7 @@ describe("first-party XLSX core codec", () => {
     });
   });
 
-  it("round-trips durable worksheet print settings through the first-party path", async () => {
+  it("round-trips durable worksheet print settings through the XLSX path", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
     expect(engine.setWorksheetPrintSettings(sheetId, {
@@ -3543,8 +3196,8 @@ describe("first-party XLSX core codec", () => {
       },
     })).toBe(true);
 
-    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -3554,7 +3207,7 @@ describe("first-party XLSX core codec", () => {
     expect(parsed.state.namedRanges?.["_XLNM.PRINT_TITLES"]).toBeUndefined();
   });
 
-  it("round-trips durable worksheet and cell protection through the first-party path", async () => {
+  it("round-trips durable worksheet and cell protection through the XLSX path", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
     engine.setCellInput(sheetId, 0, 0, "Editable input");
@@ -3580,8 +3233,8 @@ describe("first-party XLSX core codec", () => {
       }],
     })).toBe(true);
 
-    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -3604,8 +3257,8 @@ describe("first-party XLSX core codec", () => {
       allowBlank: true,
     })).not.toBeNull();
 
-    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
 
     expect(serialized.warnings).toEqual([expect.objectContaining({
       code: "data-validation",
@@ -3640,8 +3293,8 @@ describe("first-party XLSX core codec", () => {
       format: {},
     }];
 
-    const serialized = await serializeXlsxWorkbookFirstParty(state);
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const serialized = await serializeXlsxWorkbook(state);
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
 
     expect(serialized.warnings).toEqual([expect.objectContaining({
       code: "conditional-formats",
@@ -3692,17 +3345,17 @@ describe("first-party XLSX core codec", () => {
     expect(() => decodeXlsxCoreWorkbook(withWorkbookXml(
       `<definedName name="Rate"></definedName>`,
     ))).toThrowError(/no expression/i);
-    const relative = await parseXlsxWorkbookFirstParty(await writeOoxmlArchive(withWorkbookXml(
+    const relative = await parseXlsxWorkbook(await writeOoxmlArchive(withWorkbookXml(
       `<definedName name="Relative" localSheetId="0">Sheet1!A1</definedName>`,
     )));
     expect(relative.state.namedRanges?.["worksheet:sheet-1:RELATIVE"]).toMatchObject({
       refersTo: "=Sheet1!A1",
       baseCell: { row: 0, col: 0 },
     });
-    await expect(parseXlsxWorkbookFirstParty(await writeOoxmlArchive(withWorkbookXml(
+    await expect(parseXlsxWorkbook(await writeOoxmlArchive(withWorkbookXml(
       `<definedName name="Backwards">Sheet1!$B$2:$A$1</definedName>`,
     )))).rejects.toMatchObject({ code: "invalid-file" });
-    const linkedMetadata = await parseXlsxWorkbookFirstParty(await writeOoxmlArchive(
+    const linkedMetadata = await parseXlsxWorkbook(await writeOoxmlArchive(
       encodeXlsxCoreWorkbook({
         ...emptyWorkbook,
         definedNames: [
@@ -3717,7 +3370,7 @@ describe("first-party XLSX core codec", () => {
     });
     expect(linkedMetadata.state.namedRanges?.["_XLNM.PRINT_AREA"]).toBeUndefined();
     expect(linkedMetadata.warnings).toContainEqual(expect.objectContaining({ code: "named-ranges" }));
-    await expect(parseXlsxWorkbookFirstParty(await writeOoxmlArchive(
+    await expect(parseXlsxWorkbook(await writeOoxmlArchive(
       encodeXlsxCoreWorkbook({
         ...emptyWorkbook,
         definedNames: [{ name: "Huge", expression: "Sheet1!$A$1:$XFD$1048576" }],
@@ -3740,7 +3393,7 @@ describe("first-party XLSX core codec", () => {
     })).toThrowError(/invalid expression/i);
   });
 
-  it("round-trips durable range charts through the first-party XLSX path", async () => {
+  it("round-trips durable range charts through the XLSX path", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
     for (const [row, col, input] of [
@@ -3785,8 +3438,8 @@ describe("first-party XLSX core codec", () => {
     });
     expect(object).not.toBeNull();
 
-    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
     expect(serialized.warnings).toEqual([]);
@@ -3904,8 +3557,8 @@ describe("first-party XLSX core codec", () => {
       },
     })).not.toBeNull();
 
-    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0]?.chart;
 
     expect(serialized.warnings).toEqual([]);
@@ -4011,9 +3664,9 @@ describe("first-party XLSX core codec", () => {
     engine.setSheetVisibility(hiddenSheetId, "hidden");
     const state = engine.createPersistedState();
 
-    const first = await serializeXlsxWorkbookFirstParty(state);
-    const second = await serializeXlsxWorkbookFirstParty(state);
-    const parsed = await parseXlsxWorkbookFirstParty(first.bytes);
+    const first = await serializeXlsxWorkbook(state);
+    const second = await serializeXlsxWorkbook(state);
+    const parsed = await parseXlsxWorkbook(first.bytes);
     const restoredId = parsed.state.sheetOrder[0]!;
     const restored = parsed.state.sheets[restoredId]!;
 
@@ -4102,79 +3755,43 @@ describe("first-party XLSX core codec", () => {
       end: { row: 7, col: 2 },
     });
 
-    const oracle = new ExcelJS.Workbook();
-    await oracle.xlsx.load(first.bytes as never);
-    expect(oracle.worksheets.map((sheet) => sheet.name)).toEqual(["Core Data", "Archive"]);
-    expect(oracle.getWorksheet("Archive")?.state).toBe("hidden");
-    expect(oracle.getWorksheet("Core Data")?.getCell("A4").value).toMatchObject({
-      formula: "A2+A3",
-      result: 20,
-    });
-    const oracleCore = oracle.getWorksheet("Core Data")!;
-    expect(oracleCore.getCell("A1").font).toMatchObject({ bold: true, italic: true });
-    expect(oracleCore.getCell("A2").numFmt).toBe("$#,##0.00");
-    expect(oracleCore.getColumn(1).width).toBeCloseTo((168 - 5) / 7, 6);
-    expect(oracleCore.getRow(1).height).toBe(27);
-    expect(oracleCore.getColumn(4).hidden).toBe(true);
-    expect(oracleCore.getRow(10).hidden).toBe(true);
-  });
-
-  it("imports ExcelJS output with cached formulas and explicit compatibility warnings", async () => {
-    const workbook = new ExcelJS.Workbook();
-    const data = workbook.addWorksheet("Imported", {
-      views: [{ state: "frozen", xSplit: 1, ySplit: 1, showGridLines: false }],
-    });
-    data.getCell("A1").value = "Name";
-    data.getCell("A1").font = { bold: true };
-    data.getCell("A2").value = 25;
-    data.getCell("B2").value = { formula: "A2*2", result: 50 };
-    data.mergeCells("A3:B3");
-    const archive = workbook.addWorksheet("Archive");
-    archive.state = "hidden";
-
-    const bytes = Uint8Array.from(
-      await workbook.xlsx.writeBuffer() as unknown as Uint8Array,
-    );
-    const parsed = await parseXlsxWorkbookFirstParty(bytes);
-    const sheet = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
-
-    expect(sheet).toMatchObject({
-      name: "Imported",
-      showGridlines: false,
-      frozenRows: 1,
-      frozenColumns: 1,
-    });
-    expect(sheet.cells["1,1"]).toMatchObject({
-      input: "=A2*2",
-      value: { kind: "number", value: 50 },
-    });
-    expect(sheet.cells["0,0"]?.format).toMatchObject({ bold: true });
-    expect(sheet.merges["2,0"]).toEqual({
-      start: { row: 2, col: 0 },
-      end: { row: 2, col: 1 },
-    });
-    expect(parsed.state.sheets["sheet-2"]?.visibility).toBe("hidden");
-    expect(parsed.warnings.map((warning) => warning.code)).toContain("print-settings");
-    expect(parsed.warnings.map((warning) => warning.code)).not.toContain("unsupported-cell-style");
   });
 
   it("canonicalizes shared formulas and maps legacy arrays into spill state", async () => {
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet("Formula Families");
-    sheet.getCell("A1").value = 10;
-    sheet.getCell("B1").value = 20;
-    sheet.fillFormula("A2:B3", "A1+$A$1", [[20, 30], [30, 40]]);
-    (sheet.fillFormula as unknown as (
-      range: string,
-      formula: string,
-      results: number[][],
-      shareType: string,
-    ) => void)("D2:E3", "_xlfn.SEQUENCE(2,2)", [[1, 2], [3, 4]], "array");
-
-    const bytes = Uint8Array.from(
-      await workbook.xlsx.writeBuffer() as unknown as Uint8Array,
-    );
-    const parsed = await parseXlsxWorkbookFirstParty(bytes);
+    const base = encodeXlsxCoreWorkbook({
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Formula Families",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+      }],
+    });
+    const worksheetXml = `<?xml version="1.0" encoding="UTF-8"?>`
+      + `<worksheet xmlns="${SPREADSHEETML_NAMESPACE}"><sheetData>`
+      + `<row r="1"><c r="A1"><v>10</v></c><c r="B1"><v>20</v></c></row>`
+      + `<row r="2">`
+      + `<c r="A2"><f t="shared" si="0" ref="A2:B3">A1+$A$1</f><v>20</v></c>`
+      + `<c r="B2"><f t="shared" si="0"/><v>30</v></c>`
+      + `<c r="D2"><f t="array" ref="D2:E3">_xlfn.SEQUENCE(2,2)</f><v>1</v></c>`
+      + `<c r="E2"><v>2</v></c></row>`
+      + `<row r="3"><c r="A3"><f t="shared" si="0"/><v>30</v></c>`
+      + `<c r="B3"><f t="shared" si="0"/><v>40</v></c>`
+      + `<c r="D3"><v>3</v></c><c r="E3"><v>4</v></c></row>`
+      + `</sheetData></worksheet>`;
+    const pkg = createOoxmlPackage([
+      ...[...base.parts].filter(([partName]) => partName !== "xl/worksheets/sheet1.xml"),
+      ["xl/worksheets/sheet1.xml", new TextEncoder().encode(worksheetXml)],
+    ]);
+    const parsed = await parseXlsxWorkbook(await writeOoxmlArchive(pkg));
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(restored.cells["1,0"]?.input).toBe("=A1+$A$1");
@@ -4213,10 +3830,10 @@ describe("first-party XLSX core codec", () => {
       height: 2,
     });
 
-    const serialized = await serializeXlsxWorkbookFirstParty(source);
+    const serialized = await serializeXlsxWorkbook(source);
     const pkg = await readOoxmlArchive(serialized.bytes);
     const decoded = decodeXlsxCoreWorkbook(pkg);
-    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
 
     expect(serialized.warnings).toEqual([]);
@@ -4240,12 +3857,6 @@ describe("first-party XLSX core codec", () => {
     expect(restored.cells["1,1"]?.value).toEqual({ kind: "number", value: 25 });
     expect(parsed.warnings).toEqual([]);
 
-    const oracle = new ExcelJS.Workbook();
-    await oracle.xlsx.load(serialized.bytes as never);
-    expect(oracle.worksheets[0]?.getCell("A1").value).toMatchObject({
-      formula: "_xlfn.SEQUENCE(2,2,10,5)",
-      result: 10,
-    });
   });
 
   it("flattens data tables and rejects malformed formula families", async () => {
@@ -4278,7 +3889,7 @@ describe("first-party XLSX core codec", () => {
       + `</row></sheetData></worksheet>`
     );
 
-    const dataTable = await parseXlsxWorkbookFirstParty(await writeOoxmlArchive(withWorksheet(
+    const dataTable = await parseXlsxWorkbook(await writeOoxmlArchive(withWorksheet(
       worksheet(`<c r="A1"><f t="dataTable" ref="A1:B2"/><v>7</v></c>`),
     )));
     expect(dataTable.state.sheets["sheet-1"]?.cells["0,0"]).toMatchObject({
@@ -4290,11 +3901,11 @@ describe("first-party XLSX core codec", () => {
       code: "formula-result",
     }));
 
-    await expect(parseXlsxWorkbookFirstParty(await writeOoxmlArchive(withWorksheet(
+    await expect(parseXlsxWorkbook(await writeOoxmlArchive(withWorksheet(
       worksheet(`<c r="A1"><f t="shared" si="4"/><v>1</v></c>`),
     )))).rejects.toMatchObject({ code: "invalid-file" });
 
-    await expect(parseXlsxWorkbookFirstParty(await writeOoxmlArchive(withWorksheet(
+    await expect(parseXlsxWorkbook(await writeOoxmlArchive(withWorksheet(
       worksheet(`<c r="A1"><f t="array" ref="A1:XFD1048576">1</f><v>1</v></c>`),
     )))).rejects.toMatchObject({ code: "file-too-large" });
 
@@ -4350,7 +3961,7 @@ describe("first-party XLSX core codec", () => {
       ...[...base.parts].filter(([name]) => name !== "xl/worksheets/sheet1.xml"),
       ["xl/worksheets/sheet1.xml", richWorksheet],
     ]);
-    const rich = await parseXlsxWorkbookFirstParty(await writeOoxmlArchive(richPackage));
+    const rich = await parseXlsxWorkbook(await writeOoxmlArchive(richPackage));
     expect(rich.state.sheets["sheet-1"]?.cells["0,0"]?.value).toBe("Rich text");
     expect(rich.warnings.map((warning) => warning.code)).toContain("rich-text");
 
@@ -4363,7 +3974,7 @@ describe("first-party XLSX core codec", () => {
       ...[...base.parts].filter(([name]) => name !== "xl/worksheets/sheet1.xml"),
       ["xl/worksheets/sheet1.xml", invalidWorksheet],
     ]);
-    await expect(parseXlsxWorkbookFirstParty(await writeOoxmlArchive(invalidPackage)))
+    await expect(parseXlsxWorkbook(await writeOoxmlArchive(invalidPackage)))
       .rejects.toBeInstanceOf(XlsxWorkbookFormatError);
   });
 });

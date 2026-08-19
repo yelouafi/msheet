@@ -7,8 +7,8 @@ import {
 } from "@msheet/ooxml";
 import { describe, expect, it } from "vitest";
 import {
-  parseXlsxWorkbookFirstParty,
-  serializeXlsxWorkbookFirstParty,
+  parseXlsxWorkbook,
+  serializeXlsxWorkbook,
   SpreadsheetEngine,
   XlsxWorkbookFormatError,
   type XlsxCoreWorkbookRecord,
@@ -185,7 +185,7 @@ describe("SpreadsheetML PivotTables", () => {
       style: { styleId: "lightGreen", bandedRows: true },
     });
 
-    const parsed = await parseXlsxWorkbookFirstParty(await writeOoxmlArchive(pkg));
+    const parsed = await parseXlsxWorkbook(await writeOoxmlArchive(pkg));
     expect(parsed.state.pivotSources?.["xlsx-pivot-source-1"]).toMatchObject({
       kind: "range",
       sheetId: "sheet-1",
@@ -228,10 +228,10 @@ describe("SpreadsheetML PivotTables", () => {
   });
 
   it("exports deterministic PivotTable/cache parts and reimports the durable report", async () => {
-    const imported = await parseXlsxWorkbookFirstParty(
+    const imported = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage()),
     );
-    const serialized = await serializeXlsxWorkbookFirstParty(imported.state);
+    const serialized = await serializeXlsxWorkbook(imported.state);
     const pkg = await readOoxmlArchive(serialized.bytes);
     const graph = readOoxmlPackageGraph(pkg);
     const decoded = decodeXlsxCoreWorkbook(pkg);
@@ -262,7 +262,7 @@ describe("SpreadsheetML PivotTables", () => {
       cell.row >= 2 && cell.col >= 4 && cell.value !== undefined
     ))).toBe(true);
 
-    const reimported = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const reimported = await parseXlsxWorkbook(serialized.bytes);
     expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]).toMatchObject({
       name: "Sales Pivot",
       sourceId: "xlsx-pivot-source-1",
@@ -276,7 +276,7 @@ describe("SpreadsheetML PivotTables", () => {
   });
 
   it("round-trips a native PivotChart binding without trusting chart formulas", async () => {
-    const imported = await parseXlsxWorkbookFirstParty(
+    const imported = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage()),
     );
     const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
@@ -307,7 +307,7 @@ describe("SpreadsheetML PivotTables", () => {
       },
     };
 
-    const serialized = await serializeXlsxWorkbookFirstParty(imported.state);
+    const serialized = await serializeXlsxWorkbook(imported.state);
     const pkg = await readOoxmlArchive(serialized.bytes);
     const chartXml = decoder.decode(pkg.parts.get("xl/charts/chart1.xml"));
     expect(serialized.warnings).toEqual([]);
@@ -336,7 +336,7 @@ describe("SpreadsheetML PivotTables", () => {
     replaceXml(staleParts, "xl/charts/chart1.xml", (xml) => (
       xml.replace(/'Pivot'!/g, "'Data'!")
     ));
-    const reimported = await parseXlsxWorkbookFirstParty(
+    const reimported = await parseXlsxWorkbook(
       await writeOoxmlArchive(createOoxmlPackage(staleParts)),
     );
     expect(reimported.warnings).toEqual([]);
@@ -353,7 +353,7 @@ describe("SpreadsheetML PivotTables", () => {
   });
 
   it("skips a PivotChart whose named PivotTable cannot be resolved", async () => {
-    const imported = await parseXlsxWorkbookFirstParty(
+    const imported = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage()),
     );
     imported.state.sheetObjects = {
@@ -381,14 +381,14 @@ describe("SpreadsheetML PivotTables", () => {
       },
     };
     const pkg = await readOoxmlArchive(
-      (await serializeXlsxWorkbookFirstParty(imported.state)).bytes,
+      (await serializeXlsxWorkbook(imported.state)).bytes,
     );
     const unresolvedParts = new Map(pkg.parts);
     replaceXml(unresolvedParts, "xl/charts/chart1.xml", (xml) => (
       xml.replace("[0]Pivot!Sales Pivot", "Missing Pivot")
     ));
 
-    const parsed = await parseXlsxWorkbookFirstParty(
+    const parsed = await parseXlsxWorkbook(
       await writeOoxmlArchive(createOoxmlPackage(unresolvedParts)),
     );
     expect(parsed.state.sheetObjects).toEqual({});
@@ -399,7 +399,7 @@ describe("SpreadsheetML PivotTables", () => {
   });
 
   it("binds a named worksheet-table PivotCache to the imported durable table", async () => {
-    const parsed = await parseXlsxWorkbookFirstParty(
+    const parsed = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage({ tableSource: true })),
     );
     expect(parsed.state.pivotSources?.["xlsx-pivot-source-1"]).toEqual({
@@ -411,8 +411,8 @@ describe("SpreadsheetML PivotTables", () => {
     });
     expect(parsed.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition.rowFieldIds)
       .toEqual(["column_1"]);
-    const reimported = await parseXlsxWorkbookFirstParty(
-      (await serializeXlsxWorkbookFirstParty(parsed.state)).bytes,
+    const reimported = await parseXlsxWorkbook(
+      (await serializeXlsxWorkbook(parsed.state)).bytes,
     );
     expect(reimported.state.pivotSources?.["xlsx-pivot-source-1"]).toMatchObject({
       kind: "table",
@@ -421,7 +421,7 @@ describe("SpreadsheetML PivotTables", () => {
   });
 
   it("exports one shared PivotCache for multiple deterministic PivotTable parts", async () => {
-    const imported = await parseXlsxWorkbookFirstParty(
+    const imported = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage()),
     );
     const original = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
@@ -431,8 +431,8 @@ describe("SpreadsheetML PivotTables", () => {
       name: "Sales Pivot Copy",
       anchor: { row: 10, col: 4 },
     };
-    const first = await serializeXlsxWorkbookFirstParty(imported.state);
-    const second = await serializeXlsxWorkbookFirstParty(imported.state);
+    const first = await serializeXlsxWorkbook(imported.state);
+    const second = await serializeXlsxWorkbook(imported.state);
     expect(first.bytes).toEqual(second.bytes);
     const pkg = await readOoxmlArchive(first.bytes);
     expect([...pkg.parts.keys()].filter((name) => name.includes("pivotCacheDefinition")))
@@ -443,7 +443,7 @@ describe("SpreadsheetML PivotTables", () => {
     expect([...pkg.parts.keys()].filter((name) => /^xl\/pivotTables\/pivotTable\d+\.xml$/.test(name)))
       .toEqual(["xl/pivotTables/pivotTable1.xml", "xl/pivotTables/pivotTable2.xml"]);
 
-    const reimported = await parseXlsxWorkbookFirstParty(first.bytes);
+    const reimported = await parseXlsxWorkbook(first.bytes);
     expect(Object.keys(reimported.state.pivotSources ?? {})).toHaveLength(1);
     expect(Object.values(reimported.state.pivotTables ?? {}).map((pivotTable) => (
       [pivotTable.name, pivotTable.sourceId]
@@ -454,7 +454,7 @@ describe("SpreadsheetML PivotTables", () => {
   });
 
   it("uses separate PivotCaches for incompatible grouping shapes over one source", async () => {
-    const imported = await parseXlsxWorkbookFirstParty(
+    const imported = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage()),
     );
     const original = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
@@ -479,7 +479,7 @@ describe("SpreadsheetML PivotTables", () => {
     };
 
     const pkg = await readOoxmlArchive(
-      (await serializeXlsxWorkbookFirstParty(imported.state)).bytes,
+      (await serializeXlsxWorkbook(imported.state)).bytes,
     );
     expect([...pkg.parts.keys()].filter((name) => (
       /^xl\/pivotCache\/pivotCacheDefinition\d+\.xml$/.test(name)
@@ -490,7 +490,7 @@ describe("SpreadsheetML PivotTables", () => {
   });
 
   it("round-trips multiple measures and axis-item filters", async () => {
-    const imported = await parseXlsxWorkbookFirstParty(
+    const imported = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage()),
     );
     const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
@@ -520,8 +520,8 @@ describe("SpreadsheetML PivotTables", () => {
         ],
       },
     };
-    const reimported = await parseXlsxWorkbookFirstParty(
-      (await serializeXlsxWorkbookFirstParty(imported.state)).bytes,
+    const reimported = await parseXlsxWorkbook(
+      (await serializeXlsxWorkbook(imported.state)).bytes,
     );
     const definition = reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition;
     expect(definition?.measures.map((measure) => [measure.caption, measure.summarizeBy]))
@@ -532,7 +532,7 @@ describe("SpreadsheetML PivotTables", () => {
   });
 
   it("preserves an unfiltered field in the PivotTable report-filter area", async () => {
-    const imported = await parseXlsxWorkbookFirstParty(
+    const imported = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage()),
     );
     const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
@@ -549,15 +549,15 @@ describe("SpreadsheetML PivotTables", () => {
         }],
       },
     };
-    const reimported = await parseXlsxWorkbookFirstParty(
-      (await serializeXlsxWorkbookFirstParty(imported.state)).bytes,
+    const reimported = await parseXlsxWorkbook(
+      (await serializeXlsxWorkbook(imported.state)).bytes,
     );
     expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition.filters)
       .toEqual([expect.objectContaining({ kind: "items", mode: "exclude", items: [] })]);
   });
 
   it("round-trips advanced label, value, rank filters and value sorting", async () => {
-    const imported = await parseXlsxWorkbookFirstParty(
+    const imported = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage()),
     );
     const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
@@ -596,7 +596,7 @@ describe("SpreadsheetML PivotTables", () => {
       },
     };
 
-    const serialized = await serializeXlsxWorkbookFirstParty(imported.state);
+    const serialized = await serializeXlsxWorkbook(imported.state);
     const pkg = await readOoxmlArchive(serialized.bytes);
     const pivotXml = decoder.decode(pkg.parts.get("xl/pivotTables/pivotTable1.xml"));
     expect(serialized.warnings).toEqual([]);
@@ -637,7 +637,7 @@ describe("SpreadsheetML PivotTables", () => {
       }],
     });
 
-    const reimported = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const reimported = await parseXlsxWorkbook(serialized.bytes);
     const definition = reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition;
     expect(definition?.filters).toMatchObject([{
       kind: "label",
@@ -743,7 +743,7 @@ describe("SpreadsheetML PivotTables", () => {
   });
 
   it("round-trips numeric interval grouping through a generated cache field", async () => {
-    const imported = await parseXlsxWorkbookFirstParty(
+    const imported = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage()),
     );
     const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
@@ -762,7 +762,7 @@ describe("SpreadsheetML PivotTables", () => {
       },
     };
 
-    const serialized = await serializeXlsxWorkbookFirstParty(imported.state);
+    const serialized = await serializeXlsxWorkbook(imported.state);
     const decoded = decodeXlsxCoreWorkbook(await readOoxmlArchive(serialized.bytes));
     expect(serialized.warnings).toEqual([]);
     expect(decoded.workbook.pivotCaches?.[0]?.fields).toHaveLength(5);
@@ -774,7 +774,7 @@ describe("SpreadsheetML PivotTables", () => {
         range: { groupBy: "range", startNumber: 10, endNumber: 40, interval: 10 },
       },
     });
-    const reimported = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const reimported = await parseXlsxWorkbook(serialized.bytes);
     expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition)
       .toMatchObject({
         rowFieldIds: ["xlsx-pivot-source-1:field:4"],
@@ -788,7 +788,7 @@ describe("SpreadsheetML PivotTables", () => {
   });
 
   it("round-trips year and quarter date grouping through native range properties", async () => {
-    const imported = await parseXlsxWorkbookFirstParty(
+    const imported = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage()),
     );
     const engine = new SpreadsheetEngine({
@@ -813,7 +813,7 @@ describe("SpreadsheetML PivotTables", () => {
       },
     };
 
-    const serialized = await serializeXlsxWorkbookFirstParty(state);
+    const serialized = await serializeXlsxWorkbook(state);
     const decoded = decodeXlsxCoreWorkbook(await readOoxmlArchive(serialized.bytes));
     expect(serialized.warnings).toEqual([]);
     expect(decoded.workbook.pivotCaches?.[0]?.fields.slice(4)).toMatchObject([
@@ -828,7 +828,7 @@ describe("SpreadsheetML PivotTables", () => {
         grouping: { baseFieldIndex: 1, range: { groupBy: "quarters" } },
       },
     ]);
-    const reimported = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const reimported = await parseXlsxWorkbook(serialized.bytes);
     expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition)
       .toMatchObject({
         rowFieldIds: ["xlsx-pivot-source-1:field:2"],
@@ -840,7 +840,7 @@ describe("SpreadsheetML PivotTables", () => {
   });
 
   it("round-trips manual groups and rejects a truncated discrete mapping", async () => {
-    const imported = await parseXlsxWorkbookFirstParty(
+    const imported = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage()),
     );
     const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
@@ -877,7 +877,7 @@ describe("SpreadsheetML PivotTables", () => {
       },
     };
 
-    const serialized = await serializeXlsxWorkbookFirstParty(imported.state);
+    const serialized = await serializeXlsxWorkbook(imported.state);
     const pkg = await readOoxmlArchive(serialized.bytes);
     const decoded = decodeXlsxCoreWorkbook(pkg);
     expect(serialized.warnings).toEqual([]);
@@ -890,7 +890,7 @@ describe("SpreadsheetML PivotTables", () => {
         groupItems: [{ value: { kind: "string", value: "All Regions" } }],
       },
     });
-    const reimported = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const reimported = await parseXlsxWorkbook(serialized.bytes);
     expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition)
       .toMatchObject({
         rowFieldIds: ["xlsx-pivot-source-1:field:1"],
@@ -919,7 +919,7 @@ describe("SpreadsheetML PivotTables", () => {
     replaceXml(malformedParts, "xl/pivotCache/pivotCacheDefinition1.xml", (xml) => (
       xml.replace('<discretePr count="2">', '<discretePr count="1">')
     ));
-    await expect(parseXlsxWorkbookFirstParty(
+    await expect(parseXlsxWorkbook(
       await writeOoxmlArchive(createOoxmlPackage(malformedParts)),
     ))
       .rejects.toThrowError(/discrete-grouping count/i);
@@ -952,7 +952,7 @@ describe("SpreadsheetML PivotTables", () => {
       "</pivotTableDefinition>",
       '<filters count="1"><filter fld="0" type="percent" id="1" iMeasureFld="0"/></filters></pivotTableDefinition>',
     ));
-    const parsed = await parseXlsxWorkbookFirstParty(
+    const parsed = await parseXlsxWorkbook(
       await writeOoxmlArchive(createOoxmlPackage(unsupportedParts)),
     );
     expect(parsed.state.pivotTables).toEqual({});
@@ -963,7 +963,7 @@ describe("SpreadsheetML PivotTables", () => {
   });
 
   it("keeps materialized output when a PivotTable measure is unsupported", async () => {
-    const parsed = await parseXlsxWorkbookFirstParty(
+    const parsed = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage({ aggregation: "product" })),
     );
     expect(parsed.state.pivotSources).toEqual({});
@@ -975,7 +975,7 @@ describe("SpreadsheetML PivotTables", () => {
   });
 
   it("flattens unsupported durable PivotTable semantics without emitting partial parts", async () => {
-    const imported = await parseXlsxWorkbookFirstParty(
+    const imported = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage()),
     );
     const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
@@ -987,7 +987,7 @@ describe("SpreadsheetML PivotTables", () => {
       },
     };
 
-    const serialized = await serializeXlsxWorkbookFirstParty(imported.state);
+    const serialized = await serializeXlsxWorkbook(imported.state);
     const pkg = await readOoxmlArchive(serialized.bytes);
     const decoded = decodeXlsxCoreWorkbook(pkg);
     expect(serialized.warnings).toEqual(expect.arrayContaining([

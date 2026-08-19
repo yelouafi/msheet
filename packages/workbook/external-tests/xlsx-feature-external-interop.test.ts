@@ -7,22 +7,15 @@ import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
 import {
-  CONTENT_TYPES_PART_NAME,
   createOoxmlPackage,
-  createRelationshipSet,
-  parseContentTypes,
   readOoxmlArchive,
-  registerOverrideContentType,
-  relationshipPartNameForSource,
-  writeContentTypes,
   writeOoxmlArchive,
-  writeRelationships,
 } from "@msheet/ooxml";
 import { SpreadsheetEngine } from "../src/SpreadsheetEngine";
 import {
-  parseXlsxWorkbookFirstParty,
-  serializeXlsxWorkbookFirstParty,
-} from "../src/xlsx-first-party";
+  parseXlsxWorkbook,
+  serializeXlsxWorkbook,
+} from "../src/index";
 import { createPivotTableImportFixture } from "./xlsx-pivot-import-fixture";
 
 const run = promisify(execFile);
@@ -43,128 +36,15 @@ let printWorkbookPath = "";
 let protectionWorkbookPath = "";
 let chartWorkbookPath = "";
 let imageWorkbookPath = "";
-let opaqueShapeWorkbookPath = "";
-let opaqueUnsupportedChartWorkbookPath = "";
 let pivotWorkbookPath = "";
 let pivotRoundTripWorkbookPath = "";
 let pivotChartWorkbookPath = "";
 let pivotAdvancedWorkbookPath = "";
 let pivotGroupingWorkbookPaths: string[] = [];
 
-const SPREADSHEETML_NAMESPACE =
-  "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-const DOCUMENT_RELATIONSHIPS_NAMESPACE =
-  "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-
-async function createOpaqueShapeWorkbookBytes(): Promise<Uint8Array> {
-  const engine = new SpreadsheetEngine({ persistence: null });
-  engine.setCellInput(engine.getState().sheetOrder[0]!, 0, 0, "Before");
-  const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
-  const pkg = await readOoxmlArchive(serialized.bytes);
-  const parts = new Map(pkg.parts);
-  const worksheetPartName = "xl/worksheets/sheet1.xml";
-  const drawingPartName = "xl/drawings/shapeDrawing7.xml";
-  const mediaPartName = "xl/media/shape-fill.png";
-  const worksheetXml = new TextDecoder().decode(parts.get(worksheetPartName));
-  const nextWorksheetXml = worksheetXml.replace(
-    "</worksheet>",
-    `<drawing xmlns="${SPREADSHEETML_NAMESPACE}" xmlns:r="${DOCUMENT_RELATIONSHIPS_NAMESPACE}" r:id="rId1"/></worksheet>`,
-  );
-  if (nextWorksheetXml === worksheetXml) throw new Error("Worksheet fixture injection failed.");
-  parts.set(worksheetPartName, new TextEncoder().encode(nextWorksheetXml));
-  parts.set(relationshipPartNameForSource(worksheetPartName), writeRelationships(
-    createRelationshipSet(worksheetPartName, [{
-      id: "rId1",
-      type: `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/drawing`,
-      target: "../drawings/shapeDrawing7.xml",
-    }]),
-  ));
-  parts.set(drawingPartName, new TextEncoder().encode(
-    `<?xml version="1.0" encoding="UTF-8"?>\
-<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${DOCUMENT_RELATIONSHIPS_NAMESPACE}">\
-<xdr:oneCellAnchor><xdr:from><xdr:col>2</xdr:col><xdr:colOff>95250</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>190500</xdr:rowOff></xdr:from><xdr:ext cx="1905000" cy="952500"/>\
-<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Opaque rectangle" descr="Preserved shape"/><xdr:cNvSpPr/></xdr:nvSpPr>\
-<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1905000" cy="952500"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst/></a:prstGeom><a:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:ln><a:solidFill><a:srgbClr val="2563EB"/></a:solidFill></a:ln></xdr:spPr>\
-<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Opaque shape</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`,
-  ));
-  parts.set(relationshipPartNameForSource(drawingPartName), writeRelationships(
-    createRelationshipSet(drawingPartName, [{
-      id: "rId1",
-      type: `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/image`,
-      target: "../media/shape-fill.png",
-    }]),
-  ));
-  parts.set(
-    mediaPartName,
-    Uint8Array.from(Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-      "base64",
-    )),
-  );
-  let contentTypes = parseContentTypes(parts.get(CONTENT_TYPES_PART_NAME)!);
-  contentTypes = registerOverrideContentType(
-    contentTypes,
-    drawingPartName,
-    "application/vnd.openxmlformats-officedocument.drawing+xml",
-  );
-  contentTypes = registerOverrideContentType(contentTypes, mediaPartName, "image/png");
-  parts.set(CONTENT_TYPES_PART_NAME, writeContentTypes(contentTypes));
-  return writeOoxmlArchive(createOoxmlPackage(parts));
-}
-
-async function createOpaqueUnsupportedChartWorkbookBytes(): Promise<Uint8Array> {
-  const engine = new SpreadsheetEngine({ persistence: null });
-  const sheetId = engine.getState().sheetOrder[0]!;
-  engine.renameSheet(sheetId, "Radar Data");
-  for (const [row, col, input] of [
-    [0, 0, "Category"],
-    [0, 1, "Value"],
-    [1, 0, "A"],
-    [1, 1, "10"],
-    [2, 0, "B"],
-    [2, 1, "20"],
-  ] as const) engine.setCellInput(sheetId, row, col, input);
-  const chart = engine.createChartSheetObject(sheetId, {
-    name: "Unsupported radar",
-    anchor: {
-      cell: { row: 1, col: 3 },
-      offsetX: 0,
-      offsetY: 0,
-      width: 320,
-      height: 200,
-    },
-    chart: {
-      type: "line",
-      source: {
-        kind: "range",
-        sheetId,
-        range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
-        orientation: "columns",
-      },
-    },
-  });
-  if (!chart) throw new Error("Line chart fixture creation failed.");
-  const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
-  const pkg = await readOoxmlArchive(serialized.bytes);
-  const parts = new Map(pkg.parts);
-  const chartPartName = "xl/charts/chart1.xml";
-  const lineXml = new TextDecoder().decode(parts.get(chartPartName));
-  const radarXml = lineXml
-    .replace("<c:lineChart>", "<c:radarChart>")
-    .replace('<c:grouping val="standard"/>', '<c:radarStyle val="standard"/>')
-    .split('<c:smooth val="0"/>').join("")
-    .replace('<c:marker val="1"/>', "")
-    .replace("</c:lineChart>", "</c:radarChart>");
-  if (radarXml === lineXml || !radarXml.includes("<c:radarChart>")) {
-    throw new Error("Radar chart fixture conversion failed.");
-  }
-  parts.set(chartPartName, new TextEncoder().encode(radarXml));
-  return writeOoxmlArchive(createOoxmlPackage(parts));
-}
-
 beforeAll(async () => {
-  scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-first-party-xlsx-"));
-  workbookPath = join(scratchDirectory, "first-party-core.xlsx");
+  scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-xlsx-feature-"));
+  workbookPath = join(scratchDirectory, "msheet-core.xlsx");
   const engine = new SpreadsheetEngine({ persistence: null });
   const sheetId = engine.getState().sheetOrder[0]!;
   engine.renameSheet(sheetId, "Core Data");
@@ -259,7 +139,7 @@ beforeAll(async () => {
     },
     format: {},
   }];
-  const serialized = await serializeXlsxWorkbookFirstParty(state);
+  const serialized = await serializeXlsxWorkbook(state);
   expect(serialized.warnings.map((warning) => warning.code)).toEqual(["dimensions-approximated"]);
   writeFileSync(workbookPath, serialized.bytes);
 
@@ -287,11 +167,11 @@ beforeAll(async () => {
     },
     invalidBehavior: "reject",
   })).not.toBeNull();
-  const validationSerialized = await serializeXlsxWorkbookFirstParty(
+  const validationSerialized = await serializeXlsxWorkbook(
     validationEngine.createPersistedState(),
   );
   expect(validationSerialized.warnings).toEqual([]);
-  validationWorkbookPath = join(scratchDirectory, "first-party-validation.xlsx");
+  validationWorkbookPath = join(scratchDirectory, "msheet-validation.xlsx");
   writeFileSync(validationWorkbookPath, validationSerialized.bytes);
 
   const hyperlinkEngine = new SpreadsheetEngine({ persistence: null });
@@ -325,9 +205,9 @@ beforeAll(async () => {
     kind: "namedRange",
     name: "NamedDestination",
   };
-  const hyperlinkSerialized = await serializeXlsxWorkbookFirstParty(hyperlinkState);
+  const hyperlinkSerialized = await serializeXlsxWorkbook(hyperlinkState);
   expect(hyperlinkSerialized.warnings).toEqual([]);
-  hyperlinkWorkbookPath = join(scratchDirectory, "first-party-hyperlinks.xlsx");
+  hyperlinkWorkbookPath = join(scratchDirectory, "msheet-hyperlinks.xlsx");
   writeFileSync(hyperlinkWorkbookPath, hyperlinkSerialized.bytes);
 
   const noteEngine = new SpreadsheetEngine({ persistence: null });
@@ -344,9 +224,9 @@ beforeAll(async () => {
     value: null,
     note: { author: "Grace Hopper", text: "Note on an empty cell" },
   };
-  const noteSerialized = await serializeXlsxWorkbookFirstParty(noteState);
+  const noteSerialized = await serializeXlsxWorkbook(noteState);
   expect(noteSerialized.warnings).toEqual([]);
-  noteWorkbookPath = join(scratchDirectory, "first-party-notes.xlsx");
+  noteWorkbookPath = join(scratchDirectory, "msheet-notes.xlsx");
   writeFileSync(noteWorkbookPath, noteSerialized.bytes);
 
   const threadedCommentEngine = new SpreadsheetEngine({ persistence: null });
@@ -384,13 +264,13 @@ beforeAll(async () => {
       text: "Reviewed",
     }],
   };
-  const threadedCommentSerialized = await serializeXlsxWorkbookFirstParty(
+  const threadedCommentSerialized = await serializeXlsxWorkbook(
     threadedCommentState,
   );
   expect(threadedCommentSerialized.warnings).toEqual([]);
   threadedCommentWorkbookPath = join(
     scratchDirectory,
-    "first-party-threaded-comments.xlsx",
+    "msheet-threaded-comments.xlsx",
   );
   writeFileSync(threadedCommentWorkbookPath, threadedCommentSerialized.bytes);
 
@@ -425,11 +305,11 @@ beforeAll(async () => {
       },
     },
   })).toBe(true);
-  const printSerialized = await serializeXlsxWorkbookFirstParty(
+  const printSerialized = await serializeXlsxWorkbook(
     printEngine.createPersistedState(),
   );
   expect(printSerialized.warnings).toEqual([]);
-  printWorkbookPath = join(scratchDirectory, "first-party-print-settings.xlsx");
+  printWorkbookPath = join(scratchDirectory, "msheet-print-settings.xlsx");
   writeFileSync(printWorkbookPath, printSerialized.bytes);
 
   const protectionEngine = new SpreadsheetEngine({ persistence: null });
@@ -461,11 +341,11 @@ beforeAll(async () => {
       access: { kind: "open" },
     }],
   })).toBe(true);
-  const protectionSerialized = await serializeXlsxWorkbookFirstParty(
+  const protectionSerialized = await serializeXlsxWorkbook(
     protectionEngine.createPersistedState(),
   );
   expect(protectionSerialized.warnings).toEqual([]);
-  protectionWorkbookPath = join(scratchDirectory, "first-party-protection.xlsx");
+  protectionWorkbookPath = join(scratchDirectory, "msheet-protection.xlsx");
   writeFileSync(protectionWorkbookPath, protectionSerialized.bytes);
 
   const chartEngine = new SpreadsheetEngine({ persistence: null });
@@ -649,7 +529,7 @@ beforeAll(async () => {
         },
       })).not.toBeNull();
     });
-  const chartSerialized = await serializeXlsxWorkbookFirstParty(
+  const chartSerialized = await serializeXlsxWorkbook(
     chartEngine.createPersistedState(),
   );
   expect(chartSerialized.warnings).toEqual([]);
@@ -721,16 +601,16 @@ beforeAll(async () => {
     ["xl/theme/theme1.xml", themeBytes!],
   ]);
   const themedChartBytes = await writeOoxmlArchive(themedChartArchive);
-  const themeParsed = await parseXlsxWorkbookFirstParty(themedChartBytes);
+  const themeParsed = await parseXlsxWorkbook(themedChartBytes);
   expect(themeParsed.warnings).toContainEqual(expect.objectContaining({ code: "charts" }));
-  chartWorkbookPath = join(scratchDirectory, "first-party-charts.xlsx");
+  chartWorkbookPath = join(scratchDirectory, "msheet-charts.xlsx");
   writeFileSync(chartWorkbookPath, themedChartBytes);
 
   const themedSourcePath = join(
     repoRoot,
     "packages/workbook/src/__tests__/fixtures/xlsx-corpus/apache-poi/WithVariousData.xlsx",
   );
-  const themedSource = await parseXlsxWorkbookFirstParty(readFileSync(themedSourcePath));
+  const themedSource = await parseXlsxWorkbook(readFileSync(themedSourcePath));
   const themedSheet = themedSource.state.sheets[themedSource.state.sheetOrder[0]!]!;
   expect(themedSheet.cells["3,2"]?.format).toMatchObject({
     underline: true,
@@ -740,17 +620,17 @@ beforeAll(async () => {
     name: "AllANumbers",
     comment: "All the numbers in A",
   });
-  themedWorkbookPath = join(scratchDirectory, "first-party-themed.xlsx");
-  const themedSerialized = await serializeXlsxWorkbookFirstParty(themedSource.state);
+  themedWorkbookPath = join(scratchDirectory, "msheet-themed.xlsx");
+  const themedSerialized = await serializeXlsxWorkbook(themedSource.state);
   writeFileSync(themedWorkbookPath, themedSerialized.bytes);
-  pivotWorkbookPath = join(scratchDirectory, "first-party-pivot-import.xlsx");
+  pivotWorkbookPath = join(scratchDirectory, "msheet-pivot-import.xlsx");
   const pivotImportBytes = await writeOoxmlArchive(createPivotTableImportFixture());
   writeFileSync(pivotWorkbookPath, pivotImportBytes);
-  const pivotImported = await parseXlsxWorkbookFirstParty(pivotImportBytes);
-  pivotRoundTripWorkbookPath = join(scratchDirectory, "first-party-pivot-roundtrip.xlsx");
+  const pivotImported = await parseXlsxWorkbook(pivotImportBytes);
+  pivotRoundTripWorkbookPath = join(scratchDirectory, "msheet-pivot-roundtrip.xlsx");
   writeFileSync(
     pivotRoundTripWorkbookPath,
-    (await serializeXlsxWorkbookFirstParty(pivotImported.state)).bytes,
+    (await serializeXlsxWorkbook(pivotImported.state)).bytes,
   );
   const pivotChartState = structuredClone(pivotImported.state);
   pivotChartState.sheetObjects = {
@@ -779,8 +659,8 @@ beforeAll(async () => {
       },
     },
   };
-  pivotChartWorkbookPath = join(scratchDirectory, "first-party-pivot-chart.xlsx");
-  const pivotChartSerialized = await serializeXlsxWorkbookFirstParty(pivotChartState);
+  pivotChartWorkbookPath = join(scratchDirectory, "msheet-pivot-chart.xlsx");
+  const pivotChartSerialized = await serializeXlsxWorkbook(pivotChartState);
   expect(pivotChartSerialized.warnings).toEqual([]);
   writeFileSync(pivotChartWorkbookPath, pivotChartSerialized.bytes);
 
@@ -819,10 +699,10 @@ beforeAll(async () => {
       }],
     },
   };
-  pivotAdvancedWorkbookPath = join(scratchDirectory, "first-party-pivot-advanced.xlsx");
+  pivotAdvancedWorkbookPath = join(scratchDirectory, "msheet-pivot-advanced.xlsx");
   writeFileSync(
     pivotAdvancedWorkbookPath,
-    (await serializeXlsxWorkbookFirstParty(advancedPivotState)).bytes,
+    (await serializeXlsxWorkbook(advancedPivotState)).bytes,
   );
 
   const manualGroupingState = structuredClone(pivotImported.state);
@@ -885,8 +765,8 @@ beforeAll(async () => {
     ["numeric", numericGroupingState],
     ["date", dateGroupingState],
   ].map(async ([name, state]) => {
-    const path = join(scratchDirectory, `first-party-pivot-${name}-grouping.xlsx`);
-    writeFileSync(path, (await serializeXlsxWorkbookFirstParty(state)).bytes);
+    const path = join(scratchDirectory, `msheet-pivot-${name}-grouping.xlsx`);
+    writeFileSync(path, (await serializeXlsxWorkbook(state)).bytes);
     return path;
   }));
 
@@ -915,54 +795,10 @@ beforeAll(async () => {
       },
     },
   };
-  imageWorkbookPath = join(scratchDirectory, "first-party-images.xlsx");
+  imageWorkbookPath = join(scratchDirectory, "msheet-images.xlsx");
   writeFileSync(
     imageWorkbookPath,
-    (await serializeXlsxWorkbookFirstParty(imageState)).bytes,
-  );
-
-  const opaqueShapeSource = await createOpaqueShapeWorkbookBytes();
-  const opaqueShapeParsed = await parseXlsxWorkbookFirstParty(opaqueShapeSource);
-  expect(opaqueShapeParsed.roundTripEnvelope).toBeDefined();
-  const opaqueShapeEngine = new SpreadsheetEngine({
-    persistence: { load: () => opaqueShapeParsed.state, save: () => undefined },
-  });
-  opaqueShapeEngine.setCellInput(opaqueShapeEngine.getState().sheetOrder[0]!, 0, 0, "After");
-  opaqueShapeWorkbookPath = join(scratchDirectory, "first-party-opaque-shape.xlsx");
-  writeFileSync(
-    opaqueShapeWorkbookPath,
-    (await serializeXlsxWorkbookFirstParty(opaqueShapeEngine.createPersistedState(), {
-      roundTripEnvelope: opaqueShapeParsed.roundTripEnvelope,
-    })).bytes,
-  );
-
-  const opaqueUnsupportedChartSource = await createOpaqueUnsupportedChartWorkbookBytes();
-  const opaqueUnsupportedChartParsed = await parseXlsxWorkbookFirstParty(
-    opaqueUnsupportedChartSource,
-  );
-  expect(opaqueUnsupportedChartParsed.roundTripEnvelope).toBeDefined();
-  const opaqueUnsupportedChartEngine = new SpreadsheetEngine({
-    persistence: {
-      load: () => opaqueUnsupportedChartParsed.state,
-      save: () => undefined,
-    },
-  });
-  opaqueUnsupportedChartEngine.setCellInput(
-    opaqueUnsupportedChartEngine.getState().sheetOrder[0]!,
-    0,
-    0,
-    "Edited category",
-  );
-  opaqueUnsupportedChartWorkbookPath = join(
-    scratchDirectory,
-    "first-party-opaque-unsupported-chart.xlsx",
-  );
-  writeFileSync(
-    opaqueUnsupportedChartWorkbookPath,
-    (await serializeXlsxWorkbookFirstParty(
-      opaqueUnsupportedChartEngine.createPersistedState(),
-      { roundTripEnvelope: opaqueUnsupportedChartParsed.roundTripEnvelope },
-    )).bytes,
+    (await serializeXlsxWorkbook(imageState)).bytes,
   );
 });
 
@@ -972,7 +808,7 @@ afterAll(() => {
   }
 });
 
-describe("first-party XLSX external consumers", () => {
+describe("XLSX feature external consumers", () => {
   it("passes Microsoft Open XML SDK validation", async () => {
     await run(process.env.DOTNET_BIN ?? "dotnet", [
       "run",
@@ -989,8 +825,6 @@ describe("first-party XLSX external consumers", () => {
       protectionWorkbookPath,
       chartWorkbookPath,
       imageWorkbookPath,
-      opaqueShapeWorkbookPath,
-      opaqueUnsupportedChartWorkbookPath,
       pivotWorkbookPath,
       pivotRoundTripWorkbookPath,
       pivotChartWorkbookPath,
@@ -1000,86 +834,6 @@ describe("first-party XLSX external consumers", () => {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
     });
-  }, 60_000);
-
-  it("opens, resaves, and re-envelopes an opaque worksheet shape in LibreOffice", async () => {
-    const outputDirectory = join(scratchDirectory, "libreoffice-opaque-shape-output");
-    const profileDirectory = join(scratchDirectory, "libreoffice-opaque-shape-profile");
-    mkdirSync(outputDirectory);
-    mkdirSync(profileDirectory);
-    await run(process.env.SOFFICE_BIN ?? "soffice", [
-      "--headless",
-      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
-      "--convert-to",
-      "xlsx",
-      "--outdir",
-      outputDirectory,
-      opaqueShapeWorkbookPath,
-    ], {
-      cwd: repoRoot,
-      maxBuffer: 4 * 1024 * 1024,
-    });
-
-    const outputPath = join(outputDirectory, "first-party-opaque-shape.xlsx");
-    expect(existsSync(outputPath)).toBe(true);
-    const libreOfficeBytes = readFileSync(outputPath);
-    const libreOfficePackage = await readOoxmlArchive(libreOfficeBytes);
-    const drawingEntry = [...libreOfficePackage.parts.entries()].find(([partName, bytes]) => (
-      partName.startsWith("xl/drawings/")
-      && partName.endsWith(".xml")
-      && new TextDecoder().decode(bytes).includes("<xdr:sp")
-    ));
-    expect(drawingEntry).toBeDefined();
-
-    const parsed = await parseXlsxWorkbookFirstParty(libreOfficeBytes);
-    expect(parsed.roundTripEnvelope).toBeDefined();
-    const reserialized = await serializeXlsxWorkbookFirstParty(parsed.state, {
-      roundTripEnvelope: parsed.roundTripEnvelope,
-    });
-    const reserializedPackage = await readOoxmlArchive(reserialized.bytes);
-    expect(reserializedPackage.parts.get(drawingEntry![0])).toEqual(drawingEntry![1]);
-  }, 60_000);
-
-  it("opens, resaves, and re-envelopes an unsupported radar chart in LibreOffice", async () => {
-    const outputDirectory = join(scratchDirectory, "libreoffice-opaque-chart-output");
-    const profileDirectory = join(scratchDirectory, "libreoffice-opaque-chart-profile");
-    mkdirSync(outputDirectory);
-    mkdirSync(profileDirectory);
-    await run(process.env.SOFFICE_BIN ?? "soffice", [
-      "--headless",
-      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
-      "--convert-to",
-      "xlsx",
-      "--outdir",
-      outputDirectory,
-      opaqueUnsupportedChartWorkbookPath,
-    ], {
-      cwd: repoRoot,
-      maxBuffer: 4 * 1024 * 1024,
-    });
-
-    const outputPath = join(
-      outputDirectory,
-      "first-party-opaque-unsupported-chart.xlsx",
-    );
-    expect(existsSync(outputPath)).toBe(true);
-    const libreOfficeBytes = readFileSync(outputPath);
-    const libreOfficePackage = await readOoxmlArchive(libreOfficeBytes);
-    const radarEntry = [...libreOfficePackage.parts.entries()].find(([partName, bytes]) => (
-      partName.startsWith("xl/charts/")
-      && partName.endsWith(".xml")
-      && new TextDecoder().decode(bytes).includes("<c:radarChart")
-    ));
-    expect(radarEntry).toBeDefined();
-
-    const parsed = await parseXlsxWorkbookFirstParty(libreOfficeBytes);
-    expect(parsed.roundTripEnvelope).toBeDefined();
-    expect(Object.values(parsed.state.sheetObjects ?? {})).toEqual([]);
-    const reserialized = await serializeXlsxWorkbookFirstParty(parsed.state, {
-      roundTripEnvelope: parsed.roundTripEnvelope,
-    });
-    const reserializedPackage = await readOoxmlArchive(reserialized.bytes);
-    expect(reserializedPackage.parts.get(radarEntry![0])).toEqual(radarEntry![1]);
   }, 60_000);
 
   it("opens, resaves, and reimports an embedded worksheet image in LibreOffice", async () => {
@@ -1100,9 +854,9 @@ describe("first-party XLSX external consumers", () => {
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    const outputPath = join(outputDirectory, "first-party-images.xlsx");
+    const outputPath = join(outputDirectory, "msheet-images.xlsx");
     expect(existsSync(outputPath)).toBe(true);
-    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const parsed = await parseXlsxWorkbook(readFileSync(outputPath));
     const image = Object.values(parsed.state.sheetObjects ?? {}).find(
       (object) => object.kind === "image",
     );
@@ -1135,9 +889,9 @@ describe("first-party XLSX external consumers", () => {
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    const outputPath = join(outputDirectory, "first-party-pivot-roundtrip.xlsx");
+    const outputPath = join(outputDirectory, "msheet-pivot-roundtrip.xlsx");
     expect(existsSync(outputPath)).toBe(true);
-    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const parsed = await parseXlsxWorkbook(readFileSync(outputPath));
     expect(Object.values(parsed.state.pivotTables ?? {})).toEqual([
       expect.objectContaining({ name: "Sales Pivot", sourceId: "xlsx-pivot-source-1" }),
     ]);
@@ -1165,9 +919,9 @@ describe("first-party XLSX external consumers", () => {
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    const outputPath = join(outputDirectory, "first-party-pivot-chart.xlsx");
+    const outputPath = join(outputDirectory, "msheet-pivot-chart.xlsx");
     expect(existsSync(outputPath)).toBe(true);
-    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const parsed = await parseXlsxWorkbook(readFileSync(outputPath));
     expect(parsed.state.pivotTables?.["xlsx-pivot-table-2-1"])
       .toMatchObject({ name: "Sales Pivot" });
     expect(Object.values(parsed.state.sheetObjects ?? {})).toEqual([]);
@@ -1191,9 +945,9 @@ describe("first-party XLSX external consumers", () => {
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    const outputPath = join(outputDirectory, "first-party-pivot-advanced.xlsx");
+    const outputPath = join(outputDirectory, "msheet-pivot-advanced.xlsx");
     expect(existsSync(outputPath)).toBe(true);
-    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const parsed = await parseXlsxWorkbook(readFileSync(outputPath));
     const definition = parsed.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition;
     expect(definition?.filters).toEqual([]);
     expect(definition?.sort).toEqual([]);
@@ -1217,9 +971,9 @@ describe("first-party XLSX external consumers", () => {
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    const outputPath = join(outputDirectory, "first-party-pivot-manual-grouping.xlsx");
+    const outputPath = join(outputDirectory, "msheet-pivot-manual-grouping.xlsx");
     expect(existsSync(outputPath)).toBe(true);
-    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const parsed = await parseXlsxWorkbook(readFileSync(outputPath));
     expect(parsed.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition.manualGroupings)
       .toEqual([expect.objectContaining({
         fieldId: "xlsx-pivot-source-1:field:1",
@@ -1246,9 +1000,9 @@ describe("first-party XLSX external consumers", () => {
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    const outputPath = join(outputDirectory, "first-party-charts.xlsx");
+    const outputPath = join(outputDirectory, "msheet-charts.xlsx");
     expect(existsSync(outputPath)).toBe(true);
-    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const parsed = await parseXlsxWorkbook(readFileSync(outputPath));
     expect(Object.values(parsed.state.sheetObjects ?? {}).map((object) => object.chart?.type))
       .toEqual(["column", "bar", "line", "area", "pie", "doughnut", "scatter"]);
     const lineChart = Object.values(parsed.state.sheetObjects ?? {}).find(
@@ -1348,9 +1102,9 @@ describe("first-party XLSX external consumers", () => {
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    const outputPath = join(outputDirectory, "first-party-hyperlinks.xlsx");
+    const outputPath = join(outputDirectory, "msheet-hyperlinks.xlsx");
     expect(existsSync(outputPath)).toBe(true);
-    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const parsed = await parseXlsxWorkbook(readFileSync(outputPath));
     const links = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
     expect(links.cells["0,0"]?.hyperlink).toMatchObject({
       kind: "external",
@@ -1385,9 +1139,9 @@ describe("first-party XLSX external consumers", () => {
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    const outputPath = join(outputDirectory, "first-party-notes.xlsx");
+    const outputPath = join(outputDirectory, "msheet-notes.xlsx");
     expect(existsSync(outputPath)).toBe(true);
-    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const parsed = await parseXlsxWorkbook(readFileSync(outputPath));
     const notes = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
     expect(notes.cells["0,0"]?.note).toEqual({
       author: "Ada Lovelace",
@@ -1417,9 +1171,9 @@ describe("first-party XLSX external consumers", () => {
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    const outputPath = join(outputDirectory, "first-party-threaded-comments.xlsx");
+    const outputPath = join(outputDirectory, "msheet-threaded-comments.xlsx");
     expect(existsSync(outputPath)).toBe(true);
-    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const parsed = await parseXlsxWorkbook(readFileSync(outputPath));
     const sheet = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
     expect(sheet.cells["0,0"]?.input).toBe("Reviewed value");
     expect(sheet.cells["0,0"]?.commentThread).toBeUndefined();
@@ -1443,9 +1197,9 @@ describe("first-party XLSX external consumers", () => {
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    const outputPath = join(outputDirectory, "first-party-print-settings.xlsx");
+    const outputPath = join(outputDirectory, "msheet-print-settings.xlsx");
     expect(existsSync(outputPath)).toBe(true);
-    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const parsed = await parseXlsxWorkbook(readFileSync(outputPath));
     const settings = parsed.state.sheets[parsed.state.sheetOrder[0]!]!.printSettings!;
     expect(settings).toMatchObject({
       orientation: "landscape",
@@ -1493,9 +1247,9 @@ describe("first-party XLSX external consumers", () => {
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    const outputPath = join(outputDirectory, "first-party-protection.xlsx");
+    const outputPath = join(outputDirectory, "msheet-protection.xlsx");
     expect(existsSync(outputPath)).toBe(true);
-    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const parsed = await parseXlsxWorkbook(readFileSync(outputPath));
     const sheet = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
     expect(sheet.protection?.permissions).toMatchObject({
       selectLockedCells: false,
@@ -1534,9 +1288,9 @@ describe("first-party XLSX external consumers", () => {
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    const outputPath = join(outputDirectory, "first-party-validation.xlsx");
+    const outputPath = join(outputDirectory, "msheet-validation.xlsx");
     expect(existsSync(outputPath)).toBe(true);
-    const validation = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const validation = await parseXlsxWorkbook(readFileSync(outputPath));
     const validationSheet = validation.state.sheets[validation.state.sheetOrder[0]!]!;
     expect(validationSheet.dataValidationRules?.map((rule) => rule.condition)).toEqual(
       expect.arrayContaining([
@@ -1577,9 +1331,9 @@ describe("first-party XLSX external consumers", () => {
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    const outputPath = join(outputDirectory, "first-party-core.xlsx");
+    const outputPath = join(outputDirectory, "msheet-core.xlsx");
     expect(existsSync(outputPath)).toBe(true);
-    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const parsed = await parseXlsxWorkbook(readFileSync(outputPath));
     const sheet = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
     expect(parsed.state.sheetOrder.map((id) => parsed.state.sheets[id]?.name))
       .toEqual(["Core Data", "Archive"]);
@@ -1668,9 +1422,9 @@ describe("first-party XLSX external consumers", () => {
       baseCell: { row: 0, col: 0 },
     });
 
-    const themedOutputPath = join(outputDirectory, "first-party-themed.xlsx");
+    const themedOutputPath = join(outputDirectory, "msheet-themed.xlsx");
     expect(existsSync(themedOutputPath)).toBe(true);
-    const themed = await parseXlsxWorkbookFirstParty(readFileSync(themedOutputPath));
+    const themed = await parseXlsxWorkbook(readFileSync(themedOutputPath));
     const themedSheet = themed.state.sheets[themed.state.sheetOrder[0]!]!;
     expect(themedSheet.cells["3,2"]).toMatchObject({
       input: "Link to http://poi.apache.org/",

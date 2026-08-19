@@ -7,7 +7,7 @@ import type { CellRange, Worksheet } from "@msheet/core/types";
 import {
   parseXlsxWorkbook,
   type ParsedXlsxWorkbook,
-} from "../src/xlsx-workbook";
+} from "../src/index";
 import {
   XLSX_CORPUS_FIXTURES,
   type XlsxCorpusFixture,

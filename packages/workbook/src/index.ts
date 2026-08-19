@@ -24,8 +24,6 @@ export type {
   ParsedNativeWorkbook,
 } from "./native-workbook";
 export {
-  parseXlsxWorkbook,
-  serializeXlsxWorkbook,
   XlsxWorkbookFormatError,
   XLSX_WORKBOOK_EXTENSION,
   XLSX_WORKBOOK_MIME_TYPE,
@@ -38,14 +36,9 @@ export type {
   XlsxWorkbookFormatErrorCode,
 } from "./xlsx-workbook";
 export {
-  parseXlsxWorkbookFirstParty,
-  serializeXlsxWorkbookFirstParty,
-} from "./xlsx-first-party";
-export type {
-  ParsedFirstPartyXlsxWorkbook,
-  SerializeFirstPartyXlsxWorkbookOptions,
-  XlsxFirstPartyRoundTripEnvelope,
-} from "./xlsx-first-party";
+  parseXlsxWorkbook,
+  serializeXlsxWorkbook,
+} from "./xlsx-codec";
 export type {
   DecodedXlsxCoreWorkbook,
   XlsxCoreCalculationMode,

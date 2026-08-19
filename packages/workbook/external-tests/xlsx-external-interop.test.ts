@@ -12,7 +12,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { parseXlsxWorkbook, serializeXlsxWorkbook } from "../src/xlsx-workbook";
+import { parseXlsxWorkbook, serializeXlsxWorkbook } from "../src/index";
 import {
   evaluateXlsxCorpusExpectation,
   formatXlsxCorpusFailures,

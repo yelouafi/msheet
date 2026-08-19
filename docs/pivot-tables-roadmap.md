@@ -1141,7 +1141,7 @@ Implemented in Slice 6F on 2026-08-01:
 
 OOXML follow-up implemented on 2026-08-19:
 
-- Added first-party import/export of native chart-space `pivotSource` metadata, resolving the worksheet/PivotTable name back to durable PivotTable identity.
+- Added workbook-owned import/export of native chart-space `pivotSource` metadata, resolving the worksheet/PivotTable name back to durable PivotTable identity.
 - Regenerated current totals-free semantic category/value series as display formulas and caches while keeping the PivotTable source authoritative; imported stale chart formulas are discarded for PivotCharts.
 - Added exact round-trip, unresolved-source, Microsoft Open XML SDK, and LibreOffice gates. LibreOffice currently preserves the PivotTable but removes its PivotChart on XLSX resave, and that behavior is pinned as a consumer-specific limitation.
 
@@ -1178,7 +1178,7 @@ Potential deliverables:
 - Asynchronous refresh lifecycle, progress, cancellation, and error recovery.
 - Persisted or externalized cache records where a source cannot be reconstructed locally.
 - Advanced compatibility with Excel PivotTable definitions and caches;
-  first-party import/export now covers relationship-validated local range/table
+  canonical import/export now covers relationship-validated local range/table
   caches and the everyday durable definition subset, including deterministic
   source-based cache/report regeneration, grouping-signature-aware shared
   caches, native date/numeric/manual `fieldGroup` metadata, label/value/top-or-

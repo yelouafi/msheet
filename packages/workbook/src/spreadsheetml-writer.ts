@@ -7,7 +7,6 @@ import {
   createContentTypeRegistry,
   createOoxmlPackage,
   createRelationshipSet,
-  isRelationshipPartName,
   readOoxmlPackageGraph,
   relationshipPartNameForSource,
   writeContentTypes,
@@ -173,18 +172,6 @@ interface DrawingPartAssignment {
   readonly charts: readonly ChartPartAssignment[];
   readonly images: readonly ImagePartAssignment[];
   readonly objects: readonly DrawingObjectPartAssignment[];
-  readonly opaque: boolean;
-}
-
-export interface SpreadsheetMlOpaquePart {
-  readonly bytes: Uint8Array;
-  readonly contentType: string;
-  readonly partName: string;
-}
-
-export interface EncodeXlsxCoreWorkbookOptions {
-  readonly opaqueDrawingPartNamesBySheetIndex?: readonly (string | undefined)[];
-  readonly opaqueParts?: readonly SpreadsheetMlOpaquePart[];
 }
 
 interface PivotCachePartAssignment {
@@ -322,7 +309,7 @@ function validateFormulaFamilies(sheet: XlsxCoreWorksheetRecord): void {
     const formula = cell.formula;
     if (!formula) continue;
     if (formula.kind === "data-table") {
-      invalidFile("Data-table formulas are import-only in the first-party core codec.");
+      invalidFile("Data-table formulas are import-only in the XLSX codec.");
     }
     if (formula.kind === "ordinary") {
       if (formula.expression === null || formula.expression.length === 0) {
@@ -825,6 +812,8 @@ function writeWorkbook(
   workbook: XlsxCoreWorkbookRecord,
   pivotCaches: readonly PivotCachePartAssignment[],
 ): Uint8Array {
+  const activeSheetIndex = workbook.sheets.findIndex((sheet) => sheet.visibility === "visible");
+  if (activeSheetIndex < 0) invalidFile("An XLSX workbook must contain at least one visible worksheet.");
   const calculationMode = workbook.calculationMode === "automatic"
     ? "auto"
     : workbook.calculationMode === "automatic-except-tables" ? "autoNoTable" : "manual";
@@ -843,6 +832,9 @@ function writeWorkbook(
   return writeXml(element("workbook", [], [
     element("workbookPr", [
       plainAttribute("date1904", workbook.dateSystem === "1904" ? "1" : "0"),
+    ]),
+    element("bookViews", [], [
+      element("workbookView", [plainAttribute("activeTab", String(activeSheetIndex))]),
     ]),
     element("sheets", [], sheetNodes),
     ...(definedNames ? [definedNames] : []),
@@ -926,16 +918,7 @@ function writeSharedStrings(table: SharedStringTable): Uint8Array {
   ]))));
 }
 
-export function encodeXlsxCoreWorkbook(
-  workbook: XlsxCoreWorkbookRecord,
-  options: EncodeXlsxCoreWorkbookOptions = {},
-): OoxmlPackage {
-  const opaqueParts = options.opaqueParts ?? [];
-  const opaquePartByName = new Map(opaqueParts.map((part) => [part.partName, part]));
-  if (opaquePartByName.size !== opaqueParts.length) {
-    invalidFile("Opaque OOXML part names must be unique.");
-  }
-  const reservedPartNames = new Set(opaquePartByName.keys());
+export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlPackage {
   if (workbook.sheets.length === 0) {
     throw new XlsxWorkbookFormatError(
       "empty-workbook",
@@ -1023,50 +1006,16 @@ export function encodeXlsxCoreWorkbook(
   let nextDrawingPart = 1;
   let nextChartPart = 1;
   let nextImagePart = 1;
-  const nextAvailablePartName = (
-    directory: string,
-    stem: string,
-    extension: string,
-    next: () => number,
-  ): string => {
-    let candidate: string;
-    do {
-      candidate = `${directory}/${stem}${next()}.${extension}`;
-    } while (reservedPartNames.has(candidate));
-    return candidate;
-  };
   const drawingAssignmentsBySheet = workbook.sheets.map(
     (sheet, sheetIndex): DrawingPartAssignment | undefined => {
       const charts = sheet.charts ?? [];
       const images = sheet.images ?? [];
-      const opaqueDrawingPartName = options.opaqueDrawingPartNamesBySheetIndex?.[sheetIndex];
-      if (charts.length === 0 && images.length === 0 && !opaqueDrawingPartName) return undefined;
-      if (opaqueDrawingPartName && (charts.length > 0 || images.length > 0)) {
-        invalidFile("An opaque worksheet drawing cannot be combined with semantic chart or image frames.");
-      }
-      if (opaqueDrawingPartName && !opaquePartByName.has(opaqueDrawingPartName)) {
-        invalidFile("An opaque worksheet drawing part is missing from its preservation envelope.");
-      }
+      if (charts.length === 0 && images.length === 0) return undefined;
       const relationshipIndex = (tableAssignmentsBySheet[sheetIndex]?.length ?? 0)
         + (hyperlinkAssignmentsBySheet[sheetIndex]?.length ?? 0)
         + (noteAssignmentsBySheet[sheetIndex] ? 2 : 0)
         + (threadedCommentAssignmentsBySheet[sheetIndex] ? 1 : 0);
-      const drawingPartName = opaqueDrawingPartName ?? nextAvailablePartName(
-        "xl/drawings",
-        "drawing",
-        "xml",
-        () => nextDrawingPart++,
-      );
-      if (opaqueDrawingPartName) {
-        return {
-          partName: drawingPartName,
-          relationshipId: `rId${relationshipIndex + 1}`,
-          objects: [],
-          charts: [],
-          images: [],
-          opaque: true,
-        };
-      }
+      const drawingIndex = nextDrawingPart++;
       const candidates = [
         ...charts.map((record, sourceIndex) => ({
           kind: "chart" as const,
@@ -1086,41 +1035,30 @@ export function encodeXlsxCoreWorkbook(
       const objects = candidates.map((candidate, index): DrawingObjectPartAssignment => {
         const relationshipId = `rId${index + 1}`;
         if (candidate.kind === "chart") {
-          const partName = nextAvailablePartName(
-            "xl/charts",
-            "chart",
-            "xml",
-            () => nextChartPart++,
-          );
-          const chartIndex = Number(/chart([0-9]+)\.xml$/.exec(partName)?.[1]);
+          const chartIndex = nextChartPart++;
           return {
             kind: "chart",
             assignment: {
               chart: candidate.record,
-              partName,
+              partName: `xl/charts/chart${chartIndex}.xml`,
               relationshipId,
               chartIndex,
             },
           };
         }
         validateImageBytes(candidate.record.data, candidate.record.contentType);
-        const partName = nextAvailablePartName(
-          "xl/media",
-          "image",
-          imageExtension(candidate.record.contentType),
-          () => nextImagePart++,
-        );
+        const imageIndex = nextImagePart++;
         return {
           kind: "image",
           assignment: {
             image: candidate.record,
-            partName,
+            partName: `xl/media/image${imageIndex}.${imageExtension(candidate.record.contentType)}`,
             relationshipId,
           },
         };
       });
       return {
-        partName: drawingPartName,
+        partName: `xl/drawings/drawing${drawingIndex}.xml`,
         relationshipId: `rId${relationshipIndex + 1}`,
         objects,
         charts: objects.flatMap((object) => (
@@ -1129,7 +1067,6 @@ export function encodeXlsxCoreWorkbook(
         images: objects.flatMap((object) => (
           object.kind === "image" ? [object.assignment] : []
         )),
-        opaque: false,
       };
     },
   );
@@ -1256,12 +1193,6 @@ export function encodeXlsxCoreWorkbook(
       ...chartAssignments.map((assignment) => (
         [assignment.partName, CHART_CONTENT_TYPE] as const
       )),
-      ...opaqueParts
-        .filter((part) => (
-          !isRelationshipPartName(part.partName)
-          && !drawingAssignments.some((assignment) => assignment.partName === part.partName)
-        ))
-        .map((part) => [part.partName, part.contentType] as const),
       ...pivotCacheAssignments.flatMap((assignment) => [
         [assignment.definitionPartName, PIVOT_CACHE_DEFINITION_CONTENT_TYPE] as const,
         [assignment.recordsPartName, PIVOT_CACHE_RECORDS_CONTENT_TYPE] as const,
@@ -1460,49 +1391,41 @@ export function encodeXlsxCoreWorkbook(
         ),
       ] as const;
     }),
-    ...drawingAssignments.flatMap((assignment) => {
-      if (assignment.opaque) {
-        return [[
+    ...drawingAssignments.flatMap((assignment) => [
+      [
+        assignment.partName,
+        writeSpreadsheetMlDrawing(
+          assignment.objects.map((object) => object.kind === "chart"
+            ? {
+                kind: "chart" as const,
+                record: object.assignment.chart,
+                relationshipId: object.assignment.relationshipId,
+              }
+            : {
+                kind: "image" as const,
+                record: object.assignment.image,
+                relationshipId: object.assignment.relationshipId,
+              }),
+        ),
+      ] as const,
+      [
+        relationshipPartNameForSource(assignment.partName),
+        writeRelationships(createRelationshipSet(
           assignment.partName,
-          opaquePartByName.get(assignment.partName)!.bytes.slice(),
-        ] as const];
-      }
-      return [
-        [
-          assignment.partName,
-          writeSpreadsheetMlDrawing(
-            assignment.objects.map((object) => object.kind === "chart"
-              ? {
-                  kind: "chart" as const,
-                  record: object.assignment.chart,
-                  relationshipId: object.assignment.relationshipId,
-                }
-              : {
-                  kind: "image" as const,
-                  record: object.assignment.image,
-                  relationshipId: object.assignment.relationshipId,
-                }),
-          ),
-        ] as const,
-        [
-          relationshipPartNameForSource(assignment.partName),
-          writeRelationships(createRelationshipSet(
-            assignment.partName,
-            assignment.objects.map((object) => object.kind === "chart"
-              ? {
-                  id: object.assignment.relationshipId,
-                  type: CHART_RELATIONSHIP,
-                  target: `../charts/${object.assignment.partName.slice(object.assignment.partName.lastIndexOf("/") + 1)}`,
-                }
-              : {
-                  id: object.assignment.relationshipId,
-                  type: IMAGE_RELATIONSHIP,
-                  target: `../media/${object.assignment.partName.slice(object.assignment.partName.lastIndexOf("/") + 1)}`,
-                }),
-          )),
-        ] as const,
-      ];
-    }),
+          assignment.objects.map((object) => object.kind === "chart"
+            ? {
+                id: object.assignment.relationshipId,
+                type: CHART_RELATIONSHIP,
+                target: `../charts/${object.assignment.partName.slice(object.assignment.partName.lastIndexOf("/") + 1)}`,
+              }
+            : {
+                id: object.assignment.relationshipId,
+                type: IMAGE_RELATIONSHIP,
+                target: `../media/${object.assignment.partName.slice(object.assignment.partName.lastIndexOf("/") + 1)}`,
+              }),
+        )),
+      ] as const,
+    ]),
     ...chartAssignments.map((assignment) => (
       [
         assignment.partName,
@@ -1516,11 +1439,6 @@ export function encodeXlsxCoreWorkbook(
     ...imageAssignments.map((assignment) => (
       [assignment.partName, assignment.image.data.slice()] as const
     )),
-    ...opaqueParts
-      .filter((part) => !drawingAssignments.some((assignment) => (
-        assignment.opaque && assignment.partName === part.partName
-      )))
-      .map((part) => [part.partName, part.bytes.slice()] as const),
     ...(hasThreadedComments
       ? [[
           "xl/persons/person.xml",

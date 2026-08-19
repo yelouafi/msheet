@@ -157,7 +157,7 @@ Domain foundation implemented:
 - Backward-compatible legacy title/visibility/color fields remain normalized and persisted.
 - The chart editor exposes the durable source choices, independent series ranges, combo/axis assignment, per-series fill, outline, line, dash, transparency, and marker settings, value-axis bounds, number formats, logarithmic scales, crossing rules, category-axis settings, legend/data-label settings, data policies, and palette presets.
 - Rendering consumes mixed column/line/area series, horizontal bar/line combinations, secondary-axis scatter overlays, dual-axis scatter series with independent numeric X and Y scales, straight scatter-series lines, per-series fill/line/marker presentation, independent primary/secondary value and category axes, explicit axis min/max/major unit, axis number formats, logarithmic scaling, explicit crossing baselines, category reversal/rotation, explicit scatter X values, positioned and overlay legends with plot-space reservation, composed and formatted data labels with per-chart positions, legend keys, percentages, and pie/doughnut callouts, blank-cell policy, hidden/filtered-row policy, title visibility, and chart palettes.
-- The first-party XLSX codec preserves the supported per-series combinations,
+- The canonical XLSX codec preserves the supported per-series combinations,
   original series order, and primary/secondary axis pairs through multiple
   OOXML chart groups; Microsoft SDK and LibreOffice fixtures cover the same
   matrix.
@@ -266,7 +266,7 @@ Required foundations:
 PivotChart deliverables:
 
 - [x] Create chart from pivot output.
-- [x] Preserve chart relationship to pivot source, including first-party
+- [x] Preserve chart relationship to pivot source, including workbook-owned
   `c:pivotSource` import/export for supported semantic PivotTables.
 - [x] Update chart when pivot fields, filters, or refresh results change.
 - [x] Add slicer and timeline controls as sheet objects.

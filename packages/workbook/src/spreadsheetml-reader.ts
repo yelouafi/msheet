@@ -422,7 +422,7 @@ function parseWorkbookPart(bytes: Uint8Array, warnings: WarningBag): ParsedWorkb
       )) {
         warnings.add(
           "external-links",
-          "External links are not imported by the first-party core codec yet.",
+          "External links are not imported by the XLSX codec yet.",
         );
       }
     }
@@ -777,7 +777,7 @@ function addWorksheetFeatureWarning(
   sheetName: string,
 ): void {
   if (localName === "picture") {
-    warnings.add("sheet-objects", "Worksheet background pictures are not imported by the first-party core codec yet.", sheetName);
+    warnings.add("sheet-objects", "Worksheet background pictures are not imported by the XLSX codec yet.", sheetName);
   }
 }
 
@@ -969,7 +969,7 @@ function parseWorksheetPart(
           });
         }
         if (attribute(token, "outlineLevel") !== undefined) {
-          warnings.add("dimensions-approximated", "Worksheet row groups are not imported by the first-party core codec yet.", name);
+          warnings.add("dimensions-approximated", "Worksheet row groups are not imported by the XLSX codec yet.", name);
         }
       } else if (token.name.localName === "c" && isSpreadsheetParent(parent, "row")) {
         if (currentRow < 0) invalidFile("A worksheet cell appears outside a row.");
@@ -1057,7 +1057,7 @@ function parseWorksheetPart(
           });
         }
         if (attribute(token, "outlineLevel") !== undefined) {
-          warnings.add("dimensions-approximated", "Worksheet column groups are not imported by the first-party core codec yet.", name);
+          warnings.add("dimensions-approximated", "Worksheet column groups are not imported by the XLSX codec yet.", name);
         }
       }
       addWorksheetFeatureWarning(token.name.localName, warnings, name);
@@ -1226,7 +1226,7 @@ function parseTablePart(
         "The table totals-row count",
       ) ?? 0;
       if (headerRowCount > 1 || totalsRowCount > 1) {
-        invalidFile("The first-party XLSX codec supports at most one table header and totals row.");
+        invalidFile("The XLSX codec supports at most one table header and totals row.");
       }
       hasHeaders = headerRowCount === 1;
       showTotals = totalsRowCount === 1;
@@ -1409,9 +1409,9 @@ function addWorkbookRelationshipWarnings(
   for (const type of relationshipTypes) {
     const kind = relationshipKind(type);
     if (kind === "externalLink" || kind === "connections") {
-      warnings.add("external-links", "External workbook links are not imported by the first-party core codec yet.");
+      warnings.add("external-links", "External workbook links are not imported by the XLSX codec yet.");
     } else if (kind === "vbaProject") {
-      warnings.add("macros", "Macros are not imported by the first-party core codec.");
+      warnings.add("macros", "Macros are not imported by the XLSX codec.");
     }
   }
 }
@@ -1428,7 +1428,7 @@ function addWorksheetRelationshipWarnings(
     } else if (kind === "image") {
       warnings.add("sheet-objects", "A worksheet background image was not imported.", sheetName);
     } else if (kind === "printerSettings") {
-      warnings.add("print-settings", "Printer settings are not imported by the first-party core codec yet.", sheetName);
+      warnings.add("print-settings", "Printer settings are not imported by the XLSX codec yet.", sheetName);
     }
   }
 }
@@ -1634,8 +1634,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   const usedTableNames = new Set(
     parsedWorkbook.definedNames.map((definedName) => definedName.name.normalize("NFC").toLowerCase()),
   );
-  const opaqueDrawings: NonNullable<DecodedXlsxCoreWorkbook["opaqueDrawings"]>[number][] = [];
-  for (const [sheetIndex, descriptor] of parsedWorkbook.sheets.entries()) {
+  for (const descriptor of parsedWorkbook.sheets) {
     const relationship = relationshipById.get(descriptor.relationshipId);
     if (
       !relationship
@@ -1720,14 +1719,12 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
         invalidFile(`A drawing on worksheet ${JSON.stringify(descriptor.name)} is missing.`);
       }
       const drawingRelationships = graph.relationshipsBySource.get(drawingTarget)?.relationships ?? [];
-      const parsedDrawing = parseSpreadsheetMlDrawing(
+      const frames = parseSpreadsheetMlDrawing(
         drawingBytes,
         parsedWorksheet.worksheet,
         warnings,
         descriptor.name,
       );
-      const { frames } = parsedDrawing;
-      let hasUnmappedDrawingContent = parsedDrawing.hasUnsupportedObjects;
       const referencedChartRelationshipIds = new Set<string>();
       const referencedImageRelationshipIds = new Set<string>();
       for (const frame of frames) {
@@ -1768,7 +1765,6 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
             theme,
           );
           if (chart) charts.push(chart);
-          else hasUnmappedDrawingContent = true;
           continue;
         }
 
@@ -1792,7 +1788,6 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
         }
         const contentType = supportedImageContentType(graph.contentTypeByPart.get(imageTarget));
         if (!contentType) {
-          hasUnmappedDrawingContent = true;
           warnings.add(
             "sheet-objects",
             `An embedded worksheet image with unsupported content type ${JSON.stringify(graph.contentTypeByPart.get(imageTarget) ?? "unknown")} was not imported.`,
@@ -1813,23 +1808,17 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
           ...(frame.title ? { title: frame.title } : {}),
         });
       }
-      if (!parsedDrawing.hasUnsupportedObjects && drawingRelationships.some((candidate) => (
+      if (drawingRelationships.some((candidate) => (
         relationshipKind(candidate.type) === "chart"
         && !referencedChartRelationshipIds.has(candidate.id)
       ))) {
         invalidFile(`A drawing on worksheet ${JSON.stringify(descriptor.name)} has an unreferenced chart relationship.`);
       }
-      if (!parsedDrawing.hasUnsupportedObjects && drawingRelationships.some((candidate) => (
+      if (drawingRelationships.some((candidate) => (
         relationshipKind(candidate.type) === "image"
         && !referencedImageRelationshipIds.has(candidate.id)
       ))) {
         invalidFile(`A drawing on worksheet ${JSON.stringify(descriptor.name)} has an unreferenced image relationship.`);
-      }
-      if (hasUnmappedDrawingContent) {
-        opaqueDrawings.push({
-          drawingPartName: drawingTarget,
-          sheetIndex,
-        });
       }
     }
     if (worksheetRelationships.some((candidate) => (
@@ -2069,6 +2058,5 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
         : {}),
     },
     warnings: warnings.values(),
-    ...(opaqueDrawings.length > 0 ? { opaqueDrawings } : {}),
   };
 }

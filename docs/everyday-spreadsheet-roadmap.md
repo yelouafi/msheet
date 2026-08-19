@@ -339,7 +339,7 @@ Status: Complete
 - [x] Slice 1C is complete for workbook content currently supported by the
   engine. Icon-set printing remains coupled to future icon-set conditional-
   format support rather than blocking the print milestone.
-- [x] The first-party OOXML codec now maps the complete durable Slice 1A/1B
+- [x] The canonical OOXML codec now maps the complete durable Slice 1A/1B
   print model: page setup and margins, actual/percentage/fit scaling,
   gridlines/headings, multiple print areas, repeating rows/columns, manual row
   and column breaks, and supported simple header/footer fields. A real
@@ -423,8 +423,8 @@ page setup.
 
 ## Milestone 2: Portable Workbook Lifecycle and Interoperability
 
-Status: In Progress; further XLSX adapter work is paused pending resolution of
-the parser issue.
+Status: Complete for the documented XLSX compatibility contract; future
+feature families extend the same canonical codec.
 
 ### Progress
 
@@ -447,10 +447,11 @@ the parser issue.
   and the conditional-format families shared by msheet and Excel. Unsupported
   subsets remain explicit structured warnings, with workbook and real-browser
   round-trip coverage.
-- [ ] Slice 2B.2b remains for supported chart semantics through a dedicated
-  OOXML drawing/chart adapter; the current ExcelJS codec has no chart API.
-- [ ] Further XLSX mapping is paused while the parser issue is resolved. Native
-  workbook and everyday product slices continue independently.
+- [x] Slice 2B.2b maps supported images, chart families, combinations,
+  secondary axes, PivotTables, and PivotCharts through workbook-owned OOXML
+  records and externally validated package parts.
+- [x] The canonical workbook-owned codec is the session/app production path;
+  the previous library adapter and fallback have been removed.
 - [x] Slice 2C PDF delivery is complete through the print pipeline; ODS remains
   explicitly deferred until the XLSX mapping is stable.
 
@@ -475,8 +476,8 @@ a workbook.
 
 Compatibility status: [XLSX Compatibility Baseline](./xlsx-compatibility.md)
 
-The first-party OOXML package and codec work that will eventually replace the
-current library-backed adapter is tracked in the [OOXML I/O Roadmap](./ooxml-roadmap.md).
+The production OOXML package and workbook-owned codec are tracked in the
+[OOXML I/O Roadmap](./ooxml-roadmap.md).
 
 - Import and export common cells, formulas, formats, merged cells, dimensions,
   hidden rows/columns, frozen panes, sheets, named ranges, filters, tables,
@@ -485,8 +486,9 @@ current library-backed adapter is tracked in the [OOXML I/O Roadmap](./ooxml-roa
 - Publish a compatibility matrix with `preserved`, `approximated`, `flattened`,
   and `unsupported` outcomes.
 - Report import/export warnings instead of silently dropping workbook meaning.
-- Preserve unknown or unsupported content when feasible without letting it
-  contaminate the runtime model.
+- Warn about recognized unsupported content and omit it. XLSX export creates a
+  clean package from supported durable meaning; it does not replay opaque source
+  parts.
 
 ### Slice 2C: Additional exchange formats
 
@@ -705,7 +707,7 @@ Make multi-sheet workbooks and large worksheets manageable.
   keyboard-accessible palette dialog with preset, custom, and no-color choices,
   durable tab indicators for active and inactive sheets, All Sheets color
   markers, feedback, DOM coverage, native round-trip coverage, and a
-  real-browser Bun.WebView acceptance flow. The first-party XLSX codec now
+  real-browser Bun.WebView acceptance flow. The canonical XLSX codec now
   preserves the workbook MRU custom-color list used by this palette; worksheet
   tab-color interchange itself remains deferred.
 - [x] Slice 4E adds durable, strictly nested row and column outline groups with
@@ -812,7 +814,7 @@ Make multi-sheet workbooks and large worksheets manageable.
   dismissal, focus trapping, and focus return.
 - Render the durable color consistently on active and inactive visible tabs and
   in the All Sheets menu without changing sheet activation semantics.
-- Preserve the workbook MRU custom-color list through the first-party XLSX
+- Preserve the workbook MRU custom-color list through the canonical XLSX
   codec. Keep worksheet tab-color assertions deferred until that separate
   metadata is mapped.
 
@@ -1241,7 +1243,7 @@ committing to a full cloud-collaboration model.
   remain possible.
 - Define safe URL handling in the app host.
 
-Workbook persistence and first-party XLSX interchange now cover external,
+Workbook persistence and canonical XLSX interchange now cover external,
 worksheet-range, and named-range targets with distinct display/tooltip
 metadata. Structural target updates and native/XLSX round trips are tested.
 Session commands, rendering, authoring UI, explicit activation, and app-host
@@ -1257,7 +1259,7 @@ URL safety remain in this milestone.
 - Enable Comments in Go To Special when the durable note/comment model exists.
 
 Durable single-author `{ author, text }` note metadata, native persistence,
-structural row/column behavior, and first-party legacy XLSX comments/VML
+structural row/column behavior, and workbook-owned legacy XLSX comments/VML
 interchange are complete. A separate durable threaded-comment model and Office
 2019 person/thread interchange now preserve participants, replies, mentions,
 timestamps, and resolved state without flattening them into notes. Session
@@ -1279,7 +1281,7 @@ the product/collaboration track.
 Workbook-owned worksheet policies, positive operation permissions, cell
 locked/hidden-formula styles, passwordless editable ranges, and compatibility
 verifier metadata now survive native persistence, worksheet duplication,
-structural edits, and first-party XLSX round trips. Generated output passes the
+structural edits, and canonical XLSX round trips. Generated output passes the
 Microsoft Open XML SDK and LibreOffice resave gates. Identity security
 descriptors remain unsupported, and session command availability plus actual
 warning/enforcement behavior are still pending; the current engine preserves
@@ -1449,8 +1451,6 @@ workflows. It does not mean the durable models should make them impossible.
   values from the first release?
 - Which protection behaviors are required without an identity/permissions
   service?
-- How much unsupported XLSX content can be preserved opaquely through a
-  round-trip?
 
 ## Reference Links
 

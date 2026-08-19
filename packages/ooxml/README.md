@@ -89,20 +89,15 @@ const workbookRelationships = graph.relationshipsBySource.get("xl/workbook.xml")
 
 ### Unknown XML policy
 
-Tokenization is semantic, not a byte-preserving XML rewrite. A part containing
-unknown schema content stays as its original `Uint8Array` and is copied through
-the archive unchanged. Schema-aware code may generate a known part with the
-deterministic writer; it must not parse and reserialize an unknown part merely
-to preserve it. If a future edit requires changing unknown schema content, the
-containing part remains opaque until that schema has an explicit codec.
+Tokenization is semantic, not a byte-preserving XML rewrite. The package API can
+carry arbitrary parts as `Uint8Array`, but it makes no workbook round-trip
+promise for them. Schema-aware code may generate a known part with the
+deterministic writer; it must not parse and reserialize unknown XML as though
+that were lossless preservation.
 
-The first workbook-owned semantic vertical slice now lives in
-`@msheet/workbook`, using this package through explicit first-party XLSX APIs.
-ExcelJS remains the active app codec and differential oracle while semantic
-coverage expands. That adapter now owns core cells, formulas, styles, number
-formats, dimensions, hidden axes, borders, and 1900/1904 date conversion. It
-also resolves shared formulas, maps array formulas to workbook spill state,
-reads/writes Office dynamic-array metadata, resolves workbook themes/indexed
-palettes to concrete colors, applies cell-style inheritance, and maps workbook
-defined names to durable workbook/worksheet-scoped range or formula semantics.
-Those remain workbook semantics; they do not move into `@msheet/ooxml`.
+The canonical XLSX codec lives in `@msheet/workbook`. It imports only supported
+durable workbook meaning and exports a new package from that meaning. Unknown
+or unsupported XLSX content is omitted, with structured warnings for recognized
+loss. Cells, formulas, styles, dimensions, drawings, charts, PivotTables, and
+all other spreadsheet semantics remain workbook responsibilities; they do not
+move into `@msheet/ooxml`.

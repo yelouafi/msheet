@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseXlsxWorkbookFirstParty } from "../src/xlsx-first-party";
+import { parseXlsxWorkbook } from "../src/index";
 import { XLSX_CORPUS_FIXTURES } from "../src/__tests__/xlsx-corpus-manifest";
 import {
   evaluateXlsxCorpusExpectation,
@@ -27,10 +27,10 @@ const CORE_CHECK_PREFIXES = [
 
 const EXPECTED_CORE_GAPS: Readonly<Record<string, readonly string[]>> = {};
 
-describe("first-party XLSX core corpus ratchet", () => {
+describe("XLSX detailed corpus ratchet", () => {
   for (const fixture of XLSX_CORPUS_FIXTURES) {
     it(`${fixture.id}: opens and preserves the core semantic slice`, async () => {
-      const parsed = await parseXlsxWorkbookFirstParty(
+      const parsed = await parseXlsxWorkbook(
         loadXlsxCorpusFixture(fixture).bytes,
       );
       const checks = evaluateXlsxCorpusExpectation(parsed, fixture)
