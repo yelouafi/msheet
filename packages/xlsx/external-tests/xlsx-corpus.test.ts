@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { parseXlsxWorkbook, serializeXlsxWorkbook } from "../src/index";
+import { readXlsx, writeXlsx } from "../src/index";
 import {
   evaluateXlsxCorpusExpectation,
   formatXlsxCorpusFailures,
   getFailingXlsxCorpusCheckKeys,
   loadXlsxCorpusFixture,
-  parseXlsxCorpusFixture,
+  readXlsxCorpusFixture,
 } from "./xlsx-corpus-harness";
-import { XLSX_CORPUS_FIXTURES } from "../src/__tests__/xlsx-corpus-manifest";
+import { XLSX_CORPUS_FIXTURES } from "./xlsx-corpus-manifest";
 
 describe("pinned XLSX corpus integrity", () => {
   for (const fixture of XLSX_CORPUS_FIXTURES) {
@@ -17,11 +17,11 @@ describe("pinned XLSX corpus integrity", () => {
   }
 });
 
-describe("independent XLSX import conformance ratchet", () => {
+describe("format-native XLSX import conformance ratchet", () => {
   for (const fixture of XLSX_CORPUS_FIXTURES) {
     it(`${fixture.id}: ${fixture.feature}`, async () => {
-      const parsed = await parseXlsxCorpusFixture(fixture);
-      const checks = evaluateXlsxCorpusExpectation(parsed, fixture, "source");
+      const decoded = await readXlsxCorpusFixture(fixture);
+      const checks = evaluateXlsxCorpusExpectation(decoded, fixture, "source");
       const failingKeys = getFailingXlsxCorpusCheckKeys(checks);
 
       expect(
@@ -32,14 +32,14 @@ describe("independent XLSX import conformance ratchet", () => {
   }
 });
 
-describe("passing external fixtures survive the msheet XLSX writer", () => {
+describe("external fixtures survive the standalone XLSX writer", () => {
   for (const fixture of XLSX_CORPUS_FIXTURES) {
     if (fixture.expectedFailingChecks.length > 0) continue;
 
     it(`${fixture.id}: supported semantics survive export and reimport`, async () => {
-      const imported = await parseXlsxCorpusFixture(fixture);
-      const exported = await serializeXlsxWorkbook(imported.state);
-      const reparsed = await parseXlsxWorkbook(exported.bytes);
+      const imported = await readXlsxCorpusFixture(fixture);
+      const exported = await writeXlsx(imported.workbook);
+      const reparsed = await readXlsx(exported);
       const checks = evaluateXlsxCorpusExpectation(reparsed, fixture, "roundtrip");
 
       expect(

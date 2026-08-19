@@ -1,4 +1,4 @@
-import type { XlsxCompatibilityWarningCode } from "@msheet/xlsx";
+import type { XlsxWarningCode } from "../src/index";
 
 export const LIBREOFFICE_XLSX_CORPUS_REVISION =
   "365de006d14c50ea7de82330f780d58c10518718";
@@ -16,6 +16,12 @@ export interface XlsxCorpusCellExpectation {
   sheet: string;
   address: string;
   input: string;
+}
+
+export interface XlsxCorpusCellNumberFormatExpectation {
+  sheet: string;
+  address: string;
+  numberFormat: string;
 }
 
 export interface XlsxCorpusRangeExpectation {
@@ -70,8 +76,10 @@ export interface XlsxCorpusNamedRangeExpectation {
 }
 
 export interface XlsxCorpusExpectation {
+  dateSystem?: "1900" | "1904";
   sheetNames?: string[];
   cells?: XlsxCorpusCellExpectation[];
+  cellNumberFormats?: XlsxCorpusCellNumberFormatExpectation[];
   filterRanges?: XlsxCorpusRangeExpectation[];
   freezePanes?: XlsxCorpusFreezeExpectation[];
   printScaling?: XlsxCorpusPrintScalingExpectation[];
@@ -85,7 +93,7 @@ export interface XlsxCorpusExpectation {
   namedRanges?: XlsxCorpusNamedRangeExpectation[];
   dataValidationCounts?: { sheet: string; count: number }[];
   minimumBorderEdges?: { sheet: string; count: number }[];
-  sourceWarningCodes?: XlsxCompatibilityWarningCode[];
+  sourceWarningCodes?: XlsxWarningCode[];
 }
 
 export interface XlsxCorpusFixture {
@@ -102,8 +110,10 @@ export interface XlsxCorpusFixture {
    * and fixed gaps require an intentional manifest promotion.
    */
   expectedFailingChecks: string[];
-  /** Stable check keys known to fail only after msheet export and reimport. */
+  /** Stable check keys known to fail only after format-native export and reimport. */
   expectedRoundtripFailingChecks?: string[];
+  /** Stable check keys known to change only after a LibreOffice open/resave cycle. */
+  expectedLibreOfficeFailingChecks?: string[];
 }
 
 export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
@@ -295,6 +305,7 @@ export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
       dataValidationCounts: [{ sheet: "Sheet1", count: 4 }],
     },
     expectedFailingChecks: [],
+    expectedLibreOfficeFailingChecks: ["dataValidation:Sheet1"],
   },
   {
     id: "libreoffice-table-custom-total",
@@ -348,13 +359,20 @@ export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
       "sc/qa/unit/data/xlsx/tdf165180_date1904.xlsx:xl/workbook.xml",
     ],
     expectation: {
+      dateSystem: "1904",
       cells: [{
         sheet: "Sheet1",
         address: "A1",
-        input: "1904-03-01T00:00:00.000Z",
+        input: "60",
+      }],
+      cellNumberFormats: [{
+        sheet: "Sheet1",
+        address: "A1",
+        numberFormat: "[$-F800]dddd\\,\\ mmmm\\ dd\\,\\ yyyy",
       }],
     },
     expectedFailingChecks: [],
+    expectedLibreOfficeFailingChecks: ["numberFormat:Sheet1!A1"],
   },
   {
     id: "apache-poi-widths-and-heights",
@@ -386,10 +404,9 @@ export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
       ],
       hiddenColumns: [{ sheet: "Sheet1", index: 2, hidden: true }],
       hiddenRows: [{ sheet: "Sheet1", index: 2, hidden: true }],
-      sourceWarningCodes: ["dimensions-approximated"],
     },
     expectedFailingChecks: [],
-    expectedRoundtripFailingChecks: ["columnWidth:Sheet1:2"],
+    expectedLibreOfficeFailingChecks: ["columnWidth:Sheet1:2"],
   },
   {
     id: "apache-poi-conditional-formatting",

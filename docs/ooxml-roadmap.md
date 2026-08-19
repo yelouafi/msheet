@@ -40,12 +40,16 @@ format; XLSX is a documented, lossy interchange format.
 - the format-native `XlsxWorkbook` model;
 - SpreadsheetML parts, records, and codecs;
 - `readXlsx` and `writeXlsx` without an msheet workbook dependency.
+- the pinned vendor corpus and direct Microsoft Open XML SDK/LibreOffice
+  interoperability guarantee for standalone output.
 
 `@msheet/workbook-xlsx` owns:
 
 - `XlsxWorkbook`-to-`WorkbookDocument` semantic mapping;
 - compatibility warnings, normalization, and omission policy;
 - canonical `parseXlsxWorkbook` and `serializeXlsxWorkbook` APIs.
+- focused mapping tests plus representative external-fixture integration smoke
+  coverage, rather than the format corpus itself.
 
 `@msheet/workbook` owns only the format-neutral durable document and engine.
 Session and renderer do not reference any storage format. The app registers

@@ -111,17 +111,22 @@ until dismissal instead of presenting XLSX as lossless.
 
 ## Regression coverage
 
-- The standalone XLSX and workbook-adapter suites cover the reader/writer, malformed
-  package behavior, deterministic output, and supported semantic families.
+- The standalone XLSX suite owns format parsing/writing, malformed package
+  behavior, deterministic output, and the broad vendor corpus. The workbook
+  adapter suite owns only `XlsxWorkbook`/`WorkbookDocument` mapping and its
+  intentional approximation or loss diagnostics.
 - A SHA-256-pinned 19-file corpus from LibreOffice, Apache POI's Excel files,
-  and Google's Sheets sample passes all declared import expectations. All 19
-  also run export/reimport; one Excel Online column-width conversion remains an
-  exact, documented export ratchet.
+  and Google's Sheets sample passes all declared direct `readXlsx`
+  expectations. All 19 also pass direct `writeXlsx`/`readXlsx` round trips
+  without a known corpus gap.
 - The detailed corpus lane pins hyperlink/note content, formula and name
-  normalization, tables, validation, conditional formats, print scaling, and
-  other feature-specific semantics.
-- The external lane validates generated packages with Microsoft Open XML SDK,
-  then opens/resaves them with LibreOffice and rechecks normalized meaning.
+  normalization, native date-system/style records, tables, validation,
+  conditional formats, print scaling, and other feature-specific semantics.
+- The external lane validates standalone `writeXlsx` output with Microsoft Open
+  XML SDK, then opens/resaves it with LibreOffice and rechecks it through
+  `readXlsx`. Exact LibreOffice-only ratchets cover x14 validation reduction,
+  equivalent date-format rewriting, and hidden-column width normalization. A
+  second composed lane retains adapter-generated feature coverage.
 - App DOM and Bun.WebView tests cover download, atomic open, expandable
   warning details, browser Blob/File handling, outlines, active filters/sorts,
   and real-browser round trips.

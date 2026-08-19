@@ -25,7 +25,8 @@ Vendored files:
 - `hyperlink.xlsx`
 - `tdf165180_date1904.xlsx`
 
-`xlsx-corpus-manifest.ts` records the SHA-256 digest, semantic expectation,
-known-gap ratchet, and upstream LibreOffice assertion location for every file.
+`packages/xlsx/external-tests/xlsx-corpus-manifest.ts` records the SHA-256
+digest, format-native expectation, known-gap ratchet, and upstream LibreOffice
+assertion location for every file.
 When updating the corpus, pin a new full revision, review the upstream license
 notices, update all changed digests, and explain every expectation change.

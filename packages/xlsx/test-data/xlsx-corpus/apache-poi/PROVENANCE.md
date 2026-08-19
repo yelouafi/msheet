@@ -19,6 +19,7 @@ Vendored files:
 | `TwoSheetsOneHidden.xlsx` | Microsoft Excel 12.0000 | `BaseTestSheetHiding.testHideUnHideFlags` |
 | `WithVariousData.xlsx` | Microsoft Excel 12.0000 | `TestCommentsTable.existing` |
 
-`xlsx-corpus-manifest.ts` records the SHA-256 digest, normalized semantic
-expectations, and exact known-gap ratchet for each file. When updating, pin a
-new full POI revision and review every changed digest and assertion.
+`packages/xlsx/external-tests/xlsx-corpus-manifest.ts` records the SHA-256
+digest, normalized format-native expectations, and exact known-gap ratchet for
+each file. When updating, pin a new full POI revision and review every changed
+digest and assertion.

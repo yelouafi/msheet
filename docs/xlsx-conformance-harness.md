@@ -15,9 +15,10 @@ npm --workspace @msheet/xlsx run test
 npm --workspace @msheet/workbook-xlsx run test
 ```
 
-These run the format-native reader/writer tests, semantic adapter tests, pinned
-corpus lane, and detailed corpus assertions. They are offline and part of the
-normal repository test command.
+The XLSX suite owns the format-native reader/writer, pinned corpus, and detailed
+corpus assertions. The workbook-XLSX suite owns only msheet mapping,
+approximation/loss diagnostics, and a small external-fixture integration smoke
+set. Both are offline and part of the normal repository test command.
 
 ### Pinned corpus
 
@@ -32,18 +33,17 @@ The corpus contains 19 SHA-256-pinned workbooks:
   suite; and
 - one direct XLSX export of Google's official Sheets API sample workbook.
 
-The manifest declares normalized expectations for cells, formulas, borders,
-dimensions, visibility, panes, names, tables, filters, conditional formats,
-validation, print scaling, links, notes, and compatibility warnings. Every
-fixture passes its import contract. Every fixture also runs export/reimport;
-one Excel Online column-width conversion is retained as an exact export-only
-ratchet.
+The manifest declares normalized format-native expectations for cells,
+formulas, styles, date systems, borders, dimensions, visibility, panes, names,
+tables, filters, conditional formats, validation, print scaling, links, notes,
+and reader warnings. Every fixture passes its direct `readXlsx` contract and
+then survives `writeXlsx`/`readXlsx` without a known corpus gap.
 
 Known gaps are exact check-key lists, never skipped tests. A regression, a gap
 whose behavior changes, and a fixed gap all fail until the manifest is reviewed
 and intentionally updated. The manifest lives at
-`packages/workbook-xlsx/src/__tests__/xlsx-corpus-manifest.ts`; each source directory
-contains provenance beside its binaries.
+`packages/xlsx/external-tests/xlsx-corpus-manifest.ts`; the binaries and their
+source-specific provenance live under `packages/xlsx/test-data/xlsx-corpus`.
 
 ### External consumers
 
@@ -53,10 +53,10 @@ npm run test:xlsx:external
 
 This single slower command runs both external suites:
 
-1. Corpus exports with no known round-trip gap are validated by Microsoft Open
-   XML SDK 3.5.1, opened and resaved by LibreOffice, then reimported and checked
-   against the original semantic expectations.
-2. Generated feature workbooks exercise styles, formulas, arrays, names,
+1. Standalone corpus exports produced directly by `writeXlsx` are validated by
+   Microsoft Open XML SDK 3.5.1, opened and resaved by LibreOffice, then
+   reimported with `readXlsx` and checked against the original expectations.
+2. Adapter-generated feature workbooks exercise styles, formulas, arrays, names,
    tables, filters, conditional formats, validation, hyperlinks, legacy notes,
    threaded comments, print settings, protection, images, chart families and
    combinations, PivotTables, grouping, advanced filters/sorts, and
@@ -67,18 +67,26 @@ their paths with `DOTNET_BIN` and `SOFFICE_BIN`. The Open XML SDK version is
 locked in `tools/openxml-validator/packages.lock.json`; network access is only
 needed if that dependency is not cached.
 
-The feature suite distinguishes consumer normalization from codec loss. For
+The first suite is the reusable library guarantee and has no workbook-engine
+dependency. The second is a composed adapter integration guarantee. The
+feature suite distinguishes consumer normalization from codec loss. For
 example, LibreOffice may normalize some chart-axis placement, remove threaded
 comments or PivotCharts, or drop UI-history palette data. Those behaviors are
 pinned only where the independent consumer actually owns the change; focused
 codec tests retain the authoritative msheet contract.
+
+The direct corpus currently pins three LibreOffice-only resave changes: two of
+four x14 list validations remain, a locale-qualified date display format is
+rewritten equivalently, and a hidden column's stored width is normalized. All
+three remain lossless through `writeXlsx`/`readXlsx` without LibreOffice in the
+middle.
 
 ## Fixture policy
 
 To add or promote a fixture:
 
 1. Choose a small workbook backed by a real upstream assertion.
-2. Vendor it in the source-specific corpus directory and record provenance.
+2. Vendor it in `packages/xlsx/test-data/xlsx-corpus/<source>` and record provenance.
 3. Add its complete SHA-256 digest and normalized expectations to the manifest.
 4. Record only independently verified gaps in the exact import or round-trip
    ratchet.

@@ -9,9 +9,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run src/__tests__ external-tests/xlsx-corpus.test.ts external-tests/xlsx-corpus-details.test.ts",
-    "test:xlsx:corpus": "vitest run external-tests/xlsx-corpus.test.ts",
-    "test:xlsx:external": "vitest run external-tests/xlsx-external-interop.test.ts external-tests/xlsx-feature-external-interop.test.ts"
+    "test": "vitest run src/__tests__ external-tests/workbook-xlsx-corpus-smoke.test.ts",
+    "test:xlsx:external": "vitest run external-tests/xlsx-feature-external-interop.test.ts"
   },
   "dependencies": {
     "@msheet/conditional-formatting": "1.0.0",

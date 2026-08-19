@@ -13,3 +13,19 @@ const nextBytes = await writeXlsx(decoded.workbook);
 
 The model covers the intentionally supported XLSX subset. Unknown or
 unsupported source content is not retained opaquely.
+
+## Guarantees
+
+The package owns the format-level conformance contract. Its local suite checks
+the format-native reader and writer against a SHA-256-pinned LibreOffice,
+Microsoft Excel/Apache POI, and Google Sheets corpus. The slower external lane
+validates standalone `writeXlsx` output with Microsoft Open XML SDK and a
+LibreOffice open/resave cycle.
+
+```sh
+npm --workspace @msheet/xlsx run test
+npm --workspace @msheet/xlsx run test:xlsx:external
+```
+
+The corpus and its provenance live in `test-data/xlsx-corpus`. These guarantees
+do not depend on `@msheet/workbook-xlsx` or any msheet application model.

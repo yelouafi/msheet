@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { readOoxmlArchive, tokenizeXml } from "../src/index";
 
 const corpusRoot = fileURLToPath(new URL(
-  "../../workbook/src/__tests__/fixtures/xlsx-corpus/",
+  "../../xlsx/test-data/xlsx-corpus/",
   import.meta.url,
 ));
 

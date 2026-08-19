@@ -12,7 +12,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { parseXlsxWorkbook, serializeXlsxWorkbook } from "../src/index";
+import { readXlsx, writeXlsx } from "../src/index";
 import {
   evaluateXlsxCorpusExpectation,
   formatXlsxCorpusFailures,
@@ -38,14 +38,14 @@ let preparedExports: PreparedExport[] = [];
 
 beforeAll(async () => {
   scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-xlsx-interop-"));
-  const exportDirectory = join(scratchDirectory, "msheet-exports");
+  const exportDirectory = join(scratchDirectory, "standalone-exports");
   mkdirSync(exportDirectory);
 
   preparedExports = await Promise.all(PASSING_XLSX_CORPUS_FIXTURES.map(async (fixture) => {
-    const imported = await parseXlsxWorkbook(loadXlsxCorpusFixture(fixture).bytes);
-    const exported = await serializeXlsxWorkbook(imported.state);
+    const imported = await readXlsx(loadXlsxCorpusFixture(fixture).bytes);
+    const exported = await writeXlsx(imported.workbook);
     const path = join(exportDirectory, `${fixture.id}.xlsx`);
-    writeFileSync(path, exported.bytes);
+    writeFileSync(path, exported);
     return { fixture, path };
   }));
 }, 30_000);
@@ -55,7 +55,7 @@ afterAll(() => {
 });
 
 describe("external XLSX consumers", () => {
-  it("Microsoft Open XML SDK validates every supported msheet export", async () => {
+  it("Microsoft Open XML SDK validates every supported standalone XLSX export", async () => {
     const dotnet = process.env.DOTNET_BIN ?? "dotnet";
     try {
       await run(dotnet, [
@@ -71,14 +71,14 @@ describe("external XLSX consumers", () => {
     } catch (error) {
       const result = error as Error & { stdout?: string; stderr?: string };
       throw new Error([
-        "Open XML SDK rejected an msheet export.",
+        "Open XML SDK rejected a standalone XLSX export.",
         result.stdout,
         result.stderr,
       ].filter(Boolean).join("\n"), { cause: error });
     }
   }, 60_000);
 
-  it("LibreOffice opens, resaves, and preserves every supported msheet export", async () => {
+  it("LibreOffice open/resave matches every pinned standalone XLSX ratchet", async () => {
     const soffice = process.env.SOFFICE_BIN ?? "soffice";
     const outputDirectory = join(scratchDirectory, "libreoffice-output");
     const profileDirectory = join(scratchDirectory, "libreoffice-profile");
@@ -101,7 +101,7 @@ describe("external XLSX consumers", () => {
     } catch (error) {
       const result = error as Error & { stdout?: string; stderr?: string };
       throw new Error([
-        "LibreOffice could not reopen the msheet XLSX exports.",
+        "LibreOffice could not reopen the standalone XLSX exports.",
         result.stdout,
         result.stderr,
       ].filter(Boolean).join("\n"), { cause: error });
@@ -110,12 +110,12 @@ describe("external XLSX consumers", () => {
     for (const item of preparedExports) {
       const outputPath = join(outputDirectory, basename(item.path));
       expect(existsSync(outputPath), `LibreOffice did not produce ${outputPath}`).toBe(true);
-      const reparsed = await parseXlsxWorkbook(readFileSync(outputPath));
+      const reparsed = await readXlsx(readFileSync(outputPath));
       const checks = evaluateXlsxCorpusExpectation(reparsed, item.fixture, "roundtrip");
       expect(
         getFailingXlsxCorpusCheckKeys(checks),
         `${item.fixture.id}\n${formatXlsxCorpusFailures(checks)}`,
-      ).toEqual([]);
+      ).toEqual([...(item.fixture.expectedLibreOfficeFailingChecks ?? [])].sort());
     }
   }, 60_000);
 });

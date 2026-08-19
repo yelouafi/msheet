@@ -3,15 +3,17 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { coordToLabel, labelToCoord } from "@msheet/core/cell-address";
-import type { CellRange, Worksheet } from "@msheet/core/types";
 import {
-  parseXlsxWorkbook,
-  type ParsedXlsxWorkbook,
+  readXlsx,
+  type DecodedXlsxWorkbook,
+  type XlsxCoreCellRecord,
+  type XlsxCoreMergeRecord,
+  type XlsxCoreWorksheetRecord,
 } from "../src/index";
 import {
   XLSX_CORPUS_FIXTURES,
   type XlsxCorpusFixture,
-} from "../src/__tests__/xlsx-corpus-manifest";
+} from "./xlsx-corpus-manifest";
 
 export interface XlsxCorpusCheckResult {
   key: string;
@@ -28,7 +30,7 @@ export interface LoadedXlsxCorpusFixture {
 
 function fixtureUrl(fixture: XlsxCorpusFixture): URL {
   return new URL(
-    `../src/__tests__/fixtures/xlsx-corpus/${fixture.source}/${fixture.file}`,
+    `../test-data/xlsx-corpus/${fixture.source}/${fixture.file}`,
     import.meta.url,
   );
 }
@@ -45,24 +47,87 @@ export function loadXlsxCorpusFixture(
   };
 }
 
-export async function parseXlsxCorpusFixture(
+export async function readXlsxCorpusFixture(
   fixture: XlsxCorpusFixture,
-): Promise<ParsedXlsxWorkbook> {
-  return parseXlsxWorkbook(loadXlsxCorpusFixture(fixture).bytes);
+): Promise<DecodedXlsxWorkbook> {
+  return readXlsx(loadXlsxCorpusFixture(fixture).bytes);
 }
 
 function getSheet(
-  parsed: ParsedXlsxWorkbook,
+  decoded: DecodedXlsxWorkbook,
   name: string,
-): Worksheet | undefined {
-  return parsed.state.sheetOrder
-    .map((sheetId) => parsed.state.sheets[sheetId])
-    .find((sheet) => sheet?.name === name);
+): XlsxCoreWorksheetRecord | undefined {
+  return decoded.workbook.sheets.find((sheet) => sheet.name === name);
 }
 
-function rangeToLabel(range: CellRange | undefined): string | undefined {
+function rangeToLabel(range: XlsxCoreMergeRecord | undefined): string | undefined {
   if (!range) return undefined;
   return `${coordToLabel(range.start)}:${coordToLabel(range.end)}`;
+}
+
+function cellToInput(cell: XlsxCoreCellRecord | undefined): string | undefined {
+  if (!cell) return undefined;
+  if (cell.formula?.expression !== undefined && cell.formula.expression !== null) {
+    return `=${cell.formula.expression}`;
+  }
+  const value = cell.value;
+  if (!value) return undefined;
+  switch (value.kind) {
+    case "boolean":
+      return value.value ? "TRUE" : "FALSE";
+    case "number":
+      return String(value.value);
+    case "date":
+    case "error":
+    case "string":
+      return value.value;
+  }
+}
+
+function findCell(
+  sheet: XlsxCoreWorksheetRecord | undefined,
+  row: number,
+  col: number,
+): XlsxCoreCellRecord | undefined {
+  return sheet?.cells.find((cell) => cell.row === row && cell.col === col);
+}
+
+function findColumn(
+  sheet: XlsxCoreWorksheetRecord | undefined,
+  index: number,
+) {
+  return sheet?.columns.find((column) => index >= column.min && index <= column.max);
+}
+
+function findRow(
+  sheet: XlsxCoreWorksheetRecord | undefined,
+  index: number,
+) {
+  return sheet?.rows.find((row) => row.index === index);
+}
+
+function excelColumnWidthToPixels(width: number | undefined): number | undefined {
+  return width === undefined ? undefined : Math.max(1, Math.round(width * 7 + 5));
+}
+
+function pointsToPixels(height: number | undefined): number | undefined {
+  return height === undefined ? undefined : Math.max(1, Math.round(height * 96 / 72));
+}
+
+function parseConcreteDefinedName(expression: string): {
+  sheet: string;
+  range: string;
+} | undefined {
+  const match = expression.replace(/^=/, "").match(
+    /^(?:'((?:[^']|'')+)'|([^!]+))!\$?([A-Za-z]+)\$?(\d+)(?::\$?([A-Za-z]+)\$?(\d+))?$/,
+  );
+  if (!match) return undefined;
+  const sheet = (match[1] ?? match[2])?.replace(/''/g, "'");
+  const start = `${match[3]?.toUpperCase()}${match[4]}`;
+  const end = match[5] && match[6]
+    ? `${match[5].toUpperCase()}${match[6]}`
+    : start;
+  return sheet ? { sheet, range: `${start}:${end}` } : undefined;
 }
 
 function addCheck(
@@ -95,49 +160,67 @@ function addApproximateCheck(
 }
 
 export function evaluateXlsxCorpusExpectation(
-  parsed: ParsedXlsxWorkbook,
+  decoded: DecodedXlsxWorkbook,
   fixture: XlsxCorpusFixture,
   phase: "source" | "roundtrip" = "source",
 ): XlsxCorpusCheckResult[] {
   const checks: XlsxCorpusCheckResult[] = [];
   const { expectation } = fixture;
 
+  if (expectation.dateSystem) {
+    addCheck(checks, "dateSystem", expectation.dateSystem, decoded.workbook.dateSystem);
+  }
+
   if (expectation.sheetNames) {
     addCheck(
       checks,
       "sheetNames",
       expectation.sheetNames,
-      parsed.state.sheetOrder.map((sheetId) => parsed.state.sheets[sheetId]?.name),
+      decoded.workbook.sheets.map((sheet) => sheet.name),
     );
   }
 
   for (const expected of expectation.cells ?? []) {
     const coord = labelToCoord(expected.address);
     const actual = coord
-      ? getSheet(parsed, expected.sheet)?.cells[`${coord.row},${coord.col}`]?.input
+      ? cellToInput(findCell(getSheet(decoded, expected.sheet), coord.row, coord.col))
       : undefined;
     addCheck(checks, `cell:${expected.sheet}!${expected.address}`, expected.input, actual);
   }
 
+  for (const expected of expectation.cellNumberFormats ?? []) {
+    const coord = labelToCoord(expected.address);
+    const cell = coord
+      ? findCell(getSheet(decoded, expected.sheet), coord.row, coord.col)
+      : undefined;
+    const actual = decoded.workbook.styles[cell?.styleIndex ?? 0]?.numberFormat;
+    addCheck(
+      checks,
+      `numberFormat:${expected.sheet}!${expected.address}`,
+      expected.numberFormat,
+      actual,
+    );
+  }
+
   for (const expected of expectation.filterRanges ?? []) {
-    const actual = rangeToLabel(getSheet(parsed, expected.sheet)?.filters?.range);
+    const actual = rangeToLabel(getSheet(decoded, expected.sheet)?.autoFilter?.range);
     addCheck(checks, `filter:${expected.sheet}`, expected.range, actual);
   }
 
   for (const expected of expectation.freezePanes ?? []) {
-    const sheet = getSheet(parsed, expected.sheet);
+    const sheet = getSheet(decoded, expected.sheet);
     addCheck(
       checks,
       `freeze:${expected.sheet}`,
       { rows: expected.rows, columns: expected.columns },
       sheet
-        ? { rows: sheet.frozenRows ?? 0, columns: sheet.frozenColumns ?? 0 }
+        ? { rows: sheet.frozenRows, columns: sheet.frozenColumns }
         : undefined,
     );
   }
 
   for (const expected of expectation.printScaling ?? []) {
-    const scaling = getSheet(parsed, expected.sheet)?.printSettings?.scaling;
+    const scaling = getSheet(decoded, expected.sheet)?.printSettings?.scaling;
     addCheck(
       checks,
       `printScaling:${expected.sheet}`,
@@ -155,7 +238,7 @@ export function evaluateXlsxCorpusExpectation(
   }
 
   for (const expected of expectation.conditionalFormats ?? []) {
-    const count = getSheet(parsed, expected.sheet)?.conditionalFormats
+    const count = getSheet(decoded, expected.sheet)?.conditionalFormats
       ?.filter((rule) => (
         rule.condition.type === expected.type
         && (
@@ -178,7 +261,7 @@ export function evaluateXlsxCorpusExpectation(
       checks,
       `columnWidth:${expected.sheet}:${expected.index}`,
       expected.pixels,
-      getSheet(parsed, expected.sheet)?.columnWidths[expected.index],
+      excelColumnWidthToPixels(findColumn(getSheet(decoded, expected.sheet), expected.index)?.width),
       expected.tolerance ?? 0,
     );
   }
@@ -188,7 +271,7 @@ export function evaluateXlsxCorpusExpectation(
       checks,
       `rowHeight:${expected.sheet}:${expected.index}`,
       expected.pixels,
-      getSheet(parsed, expected.sheet)?.rowHeights[expected.index],
+      pointsToPixels(findRow(getSheet(decoded, expected.sheet), expected.index)?.height),
       expected.tolerance ?? 0,
     );
   }
@@ -198,7 +281,7 @@ export function evaluateXlsxCorpusExpectation(
       checks,
       `hiddenColumn:${expected.sheet}:${expected.index}`,
       expected.hidden,
-      getSheet(parsed, expected.sheet)?.hiddenColumns?.[expected.index] ?? false,
+      findColumn(getSheet(decoded, expected.sheet), expected.index)?.hidden ?? false,
     );
   }
 
@@ -207,25 +290,36 @@ export function evaluateXlsxCorpusExpectation(
       checks,
       `hiddenRow:${expected.sheet}:${expected.index}`,
       expected.hidden,
-      getSheet(parsed, expected.sheet)?.hiddenRows?.[expected.index] ?? false,
+      findRow(getSheet(decoded, expected.sheet), expected.index)?.hidden ?? false,
     );
   }
 
   for (const expected of expectation.tables ?? []) {
-    const table = Object.values(parsed.state.tables ?? {})
-      .find((candidate) => candidate.name === expected.name);
-    const sheet = table ? parsed.state.sheets[table.sheetId] : undefined;
+    const containingSheet = decoded.workbook.sheets.find((sheet) => (
+      sheet.tables?.some((table) => table.name === expected.name)
+    ));
+    const table = containingSheet?.tables?.find((candidate) => candidate.name === expected.name);
     const actual = table
       ? {
           name: table.name,
-          sheet: sheet?.name,
+          sheet: containingSheet?.name,
           range: rangeToLabel(table.range),
           showTotals: table.showTotals,
           columns: table.columns.map((column) => ({
             name: column.name,
-            ...(column.total ? { totalFunction: column.total.function } : {}),
-            ...(column.total?.customFormula
-              ? { customFormula: column.total.customFormula }
+            ...(column.totalFunction
+              ? {
+                  totalFunction: column.totalFunction === "custom"
+                    ? "none"
+                    : column.totalFunction,
+                }
+              : {}),
+            ...(column.totalFormula
+              ? {
+                  customFormula: column.totalFormula.startsWith("=")
+                    ? column.totalFormula
+                    : `=${column.totalFormula}`,
+                }
               : {}),
           })),
         }
@@ -234,37 +328,41 @@ export function evaluateXlsxCorpusExpectation(
   }
 
   for (const expected of expectation.sheetVisibilities ?? []) {
-    const sheet = getSheet(parsed, expected.sheet);
-    const actual = sheet ? sheet.visibility ?? "visible" : undefined;
     addCheck(
       checks,
       `sheetVisibility:${expected.sheet}`,
       expected.visibility,
-      actual,
+      getSheet(decoded, expected.sheet)?.visibility,
     );
   }
 
   for (const expected of expectation.namedRanges ?? []) {
-    const namedRange = Object.values(parsed.state.namedRanges ?? {})
-      .find((candidate) => candidate.name.toLowerCase() === expected.name.toLowerCase());
-    const sheet = namedRange ? parsed.state.sheets[namedRange.sheetId] : undefined;
-    const actual = namedRange
-      ? {
-          name: namedRange.name,
-          sheet: sheet?.name,
-          range: rangeToLabel(namedRange),
-        }
+    const definedName = decoded.workbook.definedNames?.find(
+      (candidate) => candidate.name.toLowerCase() === expected.name.toLowerCase(),
+    );
+    const concrete = definedName
+      ? parseConcreteDefinedName(definedName.expression)
+      : undefined;
+    const actual = definedName && concrete
+      ? { name: definedName.name, ...concrete }
       : undefined;
     addCheck(checks, `namedRange:${expected.name}`, expected, actual);
   }
 
   for (const expected of expectation.dataValidationCounts ?? []) {
-    const count = getSheet(parsed, expected.sheet)?.dataValidationRules?.length ?? 0;
+    const count = getSheet(decoded, expected.sheet)?.dataValidations?.length ?? 0;
     addCheck(checks, `dataValidation:${expected.sheet}`, expected.count, count);
   }
 
   for (const expected of expectation.minimumBorderEdges ?? []) {
-    const count = Object.keys(getSheet(parsed, expected.sheet)?.borderEdges ?? {}).length;
+    const sheet = getSheet(decoded, expected.sheet);
+    const count = sheet?.cells.reduce((total, cell) => {
+      const border = decoded.workbook.styles[cell.styleIndex ?? 0]?.border;
+      return total + (border
+        ? [border.top, border.right, border.bottom, border.left]
+            .filter((side) => side !== undefined).length
+        : 0);
+    }, 0) ?? 0;
     checks.push({
       key: `borderEdges:${expected.sheet}`,
       expected: `>= ${expected.count}`,
@@ -274,7 +372,7 @@ export function evaluateXlsxCorpusExpectation(
   }
 
   if (phase === "source") {
-    const warningCodes = new Set(parsed.warnings.map((warning) => warning.code));
+    const warningCodes = new Set(decoded.warnings.map((warning) => warning.code));
     for (const code of expectation.sourceWarningCodes ?? []) {
       addCheck(checks, `warning:${code}`, true, warningCodes.has(code));
     }

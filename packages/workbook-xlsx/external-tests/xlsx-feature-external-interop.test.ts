@@ -573,7 +573,7 @@ beforeAll(async () => {
   expect(chartXml).toContain("<c:ptCount val=\"3\"/>");
   const chartThemeSourcePath = join(
     repoRoot,
-    "packages/workbook-xlsx/src/__tests__/fixtures/xlsx-corpus/apache-poi/WithVariousData.xlsx",
+    "packages/xlsx/test-data/xlsx-corpus/apache-poi/WithVariousData.xlsx",
   );
   const chartThemeSource = await readOoxmlArchive(readFileSync(chartThemeSourcePath));
   const themeBytes = chartThemeSource.parts.get("xl/theme/theme1.xml");
@@ -638,7 +638,7 @@ beforeAll(async () => {
 
   const themedSourcePath = join(
     repoRoot,
-    "packages/workbook-xlsx/src/__tests__/fixtures/xlsx-corpus/apache-poi/WithVariousData.xlsx",
+    "packages/xlsx/test-data/xlsx-corpus/apache-poi/WithVariousData.xlsx",
   );
   const themedSource = await parseXlsxWorkbook(readFileSync(themedSourcePath));
   const themedSheet = themedSource.state.sheets[themedSource.state.sheetOrder[0]!]!;
