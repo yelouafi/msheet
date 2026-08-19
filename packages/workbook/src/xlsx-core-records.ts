@@ -259,6 +259,32 @@ export interface XlsxCoreNoteRecord {
   readonly text: string;
 }
 
+export interface XlsxCoreCommentPersonRecord {
+  readonly id: string;
+  readonly displayName: string;
+  readonly userId?: string;
+  readonly providerId?: string;
+}
+
+export interface XlsxCoreThreadedCommentMentionRecord {
+  readonly id: string;
+  readonly personId: string;
+  readonly startIndex: number;
+  readonly length: number;
+}
+
+export interface XlsxCoreThreadedCommentRecord {
+  readonly row: number;
+  readonly col: number;
+  readonly id: string;
+  readonly parentId?: string;
+  readonly personId: string;
+  readonly createdAt: string;
+  readonly text: string;
+  readonly done?: boolean;
+  readonly mentions?: readonly XlsxCoreThreadedCommentMentionRecord[];
+}
+
 /**
  * Codec-neutral worksheet print semantics. This deliberately reuses the
  * workbook-owned durable model rather than exposing SpreadsheetML element or
@@ -336,6 +362,7 @@ export interface XlsxCoreWorksheetRecord {
   readonly dataValidations?: readonly XlsxCoreDataValidationRecord[];
   readonly hyperlinks?: readonly XlsxCoreHyperlinkRecord[];
   readonly notes?: readonly XlsxCoreNoteRecord[];
+  readonly threadedComments?: readonly XlsxCoreThreadedCommentRecord[];
   readonly printSettings?: XlsxCorePrintSettingsRecord;
   readonly protection?: XlsxCoreProtectionRecord;
 }
@@ -356,6 +383,7 @@ export interface XlsxCoreWorkbookRecord {
   readonly fullCalculationOnLoad: boolean;
   /** Workbook-level most-recently-used custom colors, normalized as RGB hex. */
   readonly customColors?: readonly string[];
+  readonly commentPersons?: readonly XlsxCoreCommentPersonRecord[];
   readonly styles: readonly XlsxCoreStyleRecord[];
   readonly differentialStyles?: readonly XlsxCoreStyleRecord[];
   readonly sheets: readonly XlsxCoreWorksheetRecord[];

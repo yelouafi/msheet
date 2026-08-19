@@ -12,6 +12,7 @@ import type {
   XlsxCoreCalculationMode,
   XlsxCoreCellRecord,
   XlsxCoreCellValue,
+  XlsxCoreCommentPersonRecord,
   XlsxCoreColumnDimensionRecord,
   XlsxCoreDefinedNameRecord,
   XlsxCoreFormulaKind,
@@ -32,6 +33,10 @@ import {
   inspectLegacyNoteVml,
   parseSpreadsheetMlComments,
 } from "./spreadsheetml-comments";
+import {
+  parseSpreadsheetMlCommentPersons,
+  parseSpreadsheetMlThreadedComments,
+} from "./spreadsheetml-threaded-comments";
 import {
   applySpreadsheetMlPrintDefinedNames,
   parseSpreadsheetMlPrintSettings,
@@ -1342,9 +1347,7 @@ function addWorksheetRelationshipWarnings(
 ): void {
   for (const type of relationshipTypes) {
     const kind = relationshipKind(type);
-    if (kind === "threadedComment") {
-      warnings.add("notes", "Threaded comments are not imported as legacy cell notes.", sheetName);
-    } else if (kind === "legacyDrawing") {
+    if (kind === "legacyDrawing") {
       warnings.add("notes", "An unsupported legacy comment relationship was not imported.", sheetName);
     } else if (kind === "drawing" || kind === "image") {
       warnings.add("sheet-objects", "Drawings are not imported by the first-party core codec yet.", sheetName);
@@ -1414,6 +1417,24 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   if (metadataRelationships.length > 1) {
     invalidFile("The workbook contains more than one sheet-metadata relationship.");
   }
+  const personRelationships = workbookRelationships.relationships.filter(
+    (relationship) => relationshipKind(relationship.type) === "person",
+  );
+  if (personRelationships.length > 1) {
+    invalidFile("The workbook contains more than one comment-person relationship.");
+  }
+  let commentPersons: XlsxCoreCommentPersonRecord[] = [];
+  const personRelationship = personRelationships[0];
+  if (personRelationship) {
+    if (
+      personRelationship.targetMode !== "internal"
+      || !personRelationship.resolvedTarget
+      || personRelationship.resolvedTarget.fragment !== null
+    ) invalidFile("The workbook comment-person relationship has an invalid target.");
+    const bytes = pkg.parts.get(personRelationship.resolvedTarget.partName);
+    if (!bytes) invalidFile("The workbook comment-person part is missing.");
+    commentPersons = parseSpreadsheetMlCommentPersons(bytes, warnings);
+  }
   let dynamicArrayMetadataIndexes: ReadonlySet<number> = new Set();
   const metadataTarget = metadataRelationships[0]?.resolvedTarget;
   if (metadataTarget) {
@@ -1461,6 +1482,9 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   const usedTargets = new Set<string>();
   const usedTableTargets = new Set<string>();
   const usedCommentTargets = new Set<string>();
+  const usedThreadedCommentTargets = new Set<string>();
+  const usedThreadedCommentIds = new Set<string>();
+  const usedThreadedMentionIds = new Set<string>();
   const usedLegacyDrawingTargets = new Set<string>();
   const usedTableIds = new Set<number>();
   const usedTableNames = new Set(
@@ -1552,6 +1576,53 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       }
       notes = parseSpreadsheetMlComments(commentBytes, warnings, descriptor.name);
     }
+    const threadedCommentRelationships = worksheetRelationships.filter((candidate) => (
+      relationshipKind(candidate.type) === "threadedComment"
+    ));
+    if (threadedCommentRelationships.length > 1) {
+      invalidFile(`Worksheet ${JSON.stringify(descriptor.name)} has multiple threaded-comment relationships.`);
+    }
+    let threadedComments: ReturnType<typeof parseSpreadsheetMlThreadedComments> = [];
+    const threadedCommentRelationship = threadedCommentRelationships[0];
+    if (threadedCommentRelationship) {
+      if (!personRelationship) {
+        invalidFile("A worksheet has threaded comments but the workbook has no comment-person part.");
+      }
+      if (
+        threadedCommentRelationship.targetMode !== "internal"
+        || !threadedCommentRelationship.resolvedTarget
+        || threadedCommentRelationship.resolvedTarget.fragment !== null
+      ) {
+        invalidFile(`Worksheet ${JSON.stringify(descriptor.name)} has an invalid threaded-comment relationship.`);
+      }
+      const threadedCommentTarget = threadedCommentRelationship.resolvedTarget.partName;
+      if (usedThreadedCommentTargets.has(threadedCommentTarget)) {
+        invalidFile("Multiple worksheets target the same threaded-comments part.");
+      }
+      usedThreadedCommentTargets.add(threadedCommentTarget);
+      const threadedCommentBytes = pkg.parts.get(threadedCommentTarget);
+      if (!threadedCommentBytes) {
+        invalidFile(`A threaded-comments part on worksheet ${JSON.stringify(descriptor.name)} is missing.`);
+      }
+      threadedComments = parseSpreadsheetMlThreadedComments(
+        threadedCommentBytes,
+        commentPersons,
+        warnings,
+        descriptor.name,
+      );
+      for (const comment of threadedComments) {
+        if (usedThreadedCommentIds.has(comment.id)) {
+          invalidFile("Threaded-comment IDs must be unique across the workbook.");
+        }
+        usedThreadedCommentIds.add(comment.id);
+        for (const mention of comment.mentions ?? []) {
+          if (usedThreadedMentionIds.has(mention.id)) {
+            invalidFile("Threaded-comment mention IDs must be unique across the workbook.");
+          }
+          usedThreadedMentionIds.add(mention.id);
+        }
+      }
+    }
     const legacyDrawingRelationshipId = parsedWorksheet.legacyDrawingRelationshipId;
     if (legacyDrawingRelationshipId) {
       const legacyDrawingRelationship = worksheetRelationships.find((candidate) => (
@@ -1623,6 +1694,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       ...(dataValidations.length > 0 ? { dataValidations } : {}),
       ...(hyperlinks.length > 0 ? { hyperlinks } : {}),
       ...(notes.length > 0 ? { notes } : {}),
+      ...(threadedComments.length > 0 ? { threadedComments } : {}),
       ...(printSettings ? { printSettings } : {}),
       ...(protection ? { protection } : {}),
     });
@@ -1640,6 +1712,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       calculationMode: parsedWorkbook.calculationMode,
       fullCalculationOnLoad: parsedWorkbook.fullCalculationOnLoad,
       ...(customColors.length > 0 ? { customColors } : {}),
+      ...(commentPersons.length > 0 ? { commentPersons } : {}),
       styles,
       ...(differentialStyles.length > 0 ? { differentialStyles } : {}),
       sheets: withPrintDefinedNames.sheets,

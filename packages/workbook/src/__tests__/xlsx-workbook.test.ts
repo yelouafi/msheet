@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   parseXlsxWorkbook,
   serializeXlsxWorkbook,
+  serializeXlsxWorkbookFirstParty,
   SpreadsheetEngine,
   XlsxWorkbookFormatError,
   type PersistedState,
@@ -181,7 +182,7 @@ describe("XLSX workbook interchange", () => {
     expect(warningCodes).not.toContain("named-ranges");
   });
 
-  it("warns when ExcelJS drops durable link and note metadata but retains cell content", async () => {
+  it("warns when ExcelJS drops durable link, note, and threaded-comment metadata", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
     engine.setCellInput(sheetId, 0, 0, "Open example");
@@ -194,6 +195,18 @@ describe("XLSX workbook interchange", () => {
     state.sheets[sheetId]!.cells["0,0"]!.note = {
       author: "Ada",
       text: "Separate note metadata",
+    };
+    state.sheets[sheetId]!.cells["0,0"]!.commentThread = {
+      persons: [{
+        id: "11111111-1111-4111-8111-111111111111",
+        displayName: "Ada",
+      }],
+      comments: [{
+        id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        personId: "11111111-1111-4111-8111-111111111111",
+        createdAt: "2026-08-19T10:00:00.000Z",
+        text: "Separate threaded comment metadata",
+      }],
     };
 
     const exported = await serializeXlsxWorkbook(state);
@@ -209,6 +222,15 @@ describe("XLSX workbook interchange", () => {
     }));
     expect(parsed.state.sheets[parsed.state.sheetOrder[0]!]!.cells["0,0"]?.input)
       .toBe("Open example");
+    expect(parsed.state.sheets[parsed.state.sheetOrder[0]!]!.cells["0,0"]?.commentThread)
+      .toBeUndefined();
+
+    const firstParty = await serializeXlsxWorkbookFirstParty(state);
+    const parsedByExcelJs = await parseXlsxWorkbook(firstParty.bytes);
+    expect(parsedByExcelJs.warnings).toContainEqual(expect.objectContaining({
+      code: "notes",
+      message: expect.stringMatching(/Threaded comments are not imported/),
+    }));
   });
 
   it("round-trips supported workbook semantics without compatibility warnings", async () => {

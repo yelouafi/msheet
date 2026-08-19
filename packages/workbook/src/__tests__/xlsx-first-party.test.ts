@@ -379,6 +379,175 @@ describe("first-party XLSX core codec", () => {
     expect(decoded.warnings).toEqual([]);
   });
 
+  it("round-trips threaded comments, replies, participants, mentions, and resolved state", async () => {
+    const adaId = "11111111-1111-4111-8111-111111111111";
+    const linId = "22222222-2222-4222-8222-222222222222";
+    const rootId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const replyId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const mentionId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      commentPersons: [{
+        id: adaId,
+        displayName: "Ada",
+        userId: "ada@example.com",
+      }, {
+        id: linId,
+        displayName: "Lin",
+        providerId: "Microsoft",
+      }],
+      sheets: [{
+        name: "Review",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [{ row: 3, col: 2, value: { kind: "string", value: "Review target" } }],
+        merges: [],
+        threadedComments: [{
+          row: 3,
+          col: 2,
+          id: rootId,
+          personId: adaId,
+          createdAt: "2026-08-19T10:00:00.000Z",
+          text: "Ask Lin",
+          done: true,
+          mentions: [{
+            id: mentionId,
+            personId: linId,
+            startIndex: 4,
+            length: 3,
+          }],
+        }, {
+          row: 3,
+          col: 2,
+          id: replyId,
+          parentId: rootId,
+          personId: linId,
+          createdAt: "2026-08-19T10:05:00.000Z",
+          text: "Reviewed",
+        }],
+      }],
+    };
+
+    const pkg = encodeXlsxCoreWorkbook(source);
+    const graph = readOoxmlPackageGraph(pkg);
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+    const personsXml = new TextDecoder().decode(pkg.parts.get("xl/persons/person.xml"));
+    const commentsXml = new TextDecoder().decode(
+      pkg.parts.get("xl/threadedComments/threadedComment1.xml"),
+    );
+
+    expect(graph.relationshipsBySource.get("xl/workbook.xml")?.relationships)
+      .toContainEqual(expect.objectContaining({ type: expect.stringMatching(/\/person$/) }));
+    expect(graph.relationshipsBySource.get("xl/worksheets/sheet1.xml")?.relationships)
+      .toEqual([expect.objectContaining({ id: "rId1", type: expect.stringMatching(/\/threadedComment$/) })]);
+    expect(personsXml).toContain(`id="{${adaId.toUpperCase()}}"`);
+    expect(commentsXml).toContain(`parentId="{${rootId.toUpperCase()}}"`);
+    expect(commentsXml).toContain("mentionpersonId=");
+    expect(decoded.workbook).toEqual(source);
+    expect(decoded.warnings).toEqual([]);
+
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 3, 2, "Review target");
+    const state = engine.createPersistedState();
+    state.sheets[sheetId]!.cells["3,2"]!.commentThread = {
+      persons: source.commentPersons!.map((person) => ({ ...person })),
+      comments: source.sheets[0]!.threadedComments!.map((comment) => ({
+        id: comment.id,
+        ...(comment.parentId ? { parentId: comment.parentId } : {}),
+        personId: comment.personId,
+        createdAt: comment.createdAt,
+        text: comment.text,
+        ...(comment.done !== undefined ? { done: comment.done } : {}),
+        ...(comment.mentions ? { mentions: comment.mentions.map((mention) => ({ ...mention })) } : {}),
+      })),
+    };
+    const serialized = await serializeXlsxWorkbookFirstParty(state);
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(parsed.state.sheets["sheet-1"]?.cells["3,2"]?.commentThread)
+      .toEqual(state.sheets[sheetId]!.cells["3,2"]!.commentThread);
+  });
+
+  it("rejects malformed threaded-comment packages and warns on extensions", () => {
+    const adaId = "11111111-1111-4111-8111-111111111111";
+    const linId = "22222222-2222-4222-8222-222222222222";
+    const rootId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const mentionId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      commentPersons: [
+        { id: adaId, displayName: "Ada" },
+        { id: linId, displayName: "Lin" },
+      ],
+      sheets: [{
+        name: "Review",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        threadedComments: [{
+          row: 0,
+          col: 0,
+          id: rootId,
+          personId: adaId,
+          createdAt: "2026-08-19T10:00:00.000Z",
+          text: "Ask Lin",
+          mentions: [{ id: mentionId, personId: linId, startIndex: 4, length: 3 }],
+        }],
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(source);
+    const replacePart = (partName: string, mutate: (xml: string) => string) => (
+      createOoxmlPackage([
+        ...[...base.parts].filter(([name]) => name !== partName),
+        [partName, new TextEncoder().encode(mutate(
+          new TextDecoder().decode(base.parts.get(partName)),
+        ))],
+      ])
+    );
+
+    expect(() => decodeXlsxCoreWorkbook(createOoxmlPackage(
+      [...base.parts].filter(([name]) => name !== "xl/persons/person.xml"),
+    ))).toThrowError(/missing part/i);
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/persons/person.xml",
+      (xml) => xml.replace(`{${linId.toUpperCase()}}`, `{${adaId.toUpperCase()}}`),
+    ))).toThrowError(/duplicate comment participant/i);
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/threadedComments/threadedComment1.xml",
+      (xml) => xml.replace('startIndex="4"', 'startIndex="99"'),
+    ))).toThrowError(/mention is invalid/i);
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/threadedComments/threadedComment1.xml",
+      (xml) => xml.replace(`personId="{${adaId.toUpperCase()}}"`, 'personId="{99999999-9999-4999-8999-999999999999}"'),
+    ))).toThrowError(/missing participant/i);
+
+    const withExtension = decodeXlsxCoreWorkbook(replacePart(
+      "xl/threadedComments/threadedComment1.xml",
+      (xml) => xml.replace("</ThreadedComments>", "<extLst/></ThreadedComments>"),
+    ));
+    expect(withExtension.warnings).toContainEqual(expect.objectContaining({
+      code: "notes",
+      sheetName: "Review",
+    }));
+  });
+
   it("round-trips practical print setup and local print defined names", () => {
     const source: XlsxCoreWorkbookRecord = {
       dateSystem: "1900",

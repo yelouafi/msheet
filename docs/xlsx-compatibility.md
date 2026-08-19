@@ -68,14 +68,20 @@ Drawing/object hyperlinks and unusual internal-location expressions remain
 explicit unsupported boundaries. The ExcelJS app codec still flattens links to
 plain cell content and warns on import or export.
 
-Legacy single-author cell notes now map through workbook-owned `{ author, text
-}` metadata. The first-party codec reads and writes the SpreadsheetML comments
+Legacy single-author cell notes map through workbook-owned `{ author, text }`
+metadata. The first-party codec reads and writes the SpreadsheetML comments
 part together with its worksheet relationship and required VML note carrier,
 while keeping multiline note text distinct from cell content. Rich-text runs
 flatten to plain text with a warning; note shape placement, visibility, and
-other VML presentation details are normalized on export. Threaded comments are
-a separate unsupported collaboration feature. The ExcelJS app codec retains
-ordinary cell content but drops note metadata and warns on import or export.
+other VML presentation details are normalized on export.
+
+Office 2019 threaded comments use a separate durable cell thread model rather
+than being flattened into legacy notes. The first-party codec preserves the
+root/reply hierarchy, participant display and identity fields, timestamps,
+resolved state, plain text, and mention ranges through workbook person and
+worksheet threaded-comment parts. Assignment, reaction, notification, and
+live-presence services are not modeled. The ExcelJS app codec retains ordinary
+cell content but drops both note and thread metadata with a warning.
 
 Practical print setup now uses the existing durable worksheet print model in
 the first-party codec. Worksheet `printOptions`, `pageMargins`, `pageSetup`,
@@ -133,7 +139,7 @@ a later session slice.
 | Worksheet protection | preserved | preserved | The first-party codec preserves positive operation permissions, passwordless policies, legacy/modern password verifiers, and open or verifier-backed multi-area editable ranges. Identity security descriptors warn and are dropped. Verifiers are compatibility metadata, not encryption; msheet does not yet validate passwords or enforce policy during workbook edits. The ExcelJS app codec warns and drops worksheet protection. |
 | Data validation | preserved | preserved | The first-party codec preserves list, whole-number, decimal, date, time, text-length, and custom-formula rules in standard and x14 forms, including multiple ranges, formulas, messages, blank handling, and stop/warning/information behavior. Literal, same/cross-sheet range, and named-range list sources round-trip. Narrow static `INDIRECT` sources are flattened to their currently resolved named range with a warning; arbitrary dynamic list formulas are unsupported. Checkbox presentation is approximated as hidden-dropdown `TRUE/FALSE` validation and warns because Excel has no equivalent cell control. Literal list items containing commas/newlines and lists over Excel's 255-character limit are not exported. IME mode, prompt placement, and explicit dropdown presentation are not retained. The ExcelJS app codec remains unsupported for validation. |
 | Hyperlinks | preserved | preserved | The first-party codec preserves external URL/email targets plus internal worksheet ranges and named-range locations. Tooltip and display metadata remain distinct from cell text; structural edits update range targets and named-range renames update name targets. Multi-cell source ranges normalize to per-cell links on export. Drawing/object links and unsupported internal-location expressions warn. The ExcelJS app codec still flattens links to plain text with a warning. Link activation and URL safety remain app-host responsibilities. |
-| Notes/comments | preserved | preserved | The first-party codec preserves legacy single-author note authors and multiline plain text, including notes on otherwise empty cells, through SpreadsheetML comments and VML relationships. Rich formatting and VML presentation details normalize with a warning. Threaded comments remain unsupported. The ExcelJS app codec retains ordinary cell content but drops note metadata with a warning. |
+| Notes/comments | preserved | preserved | The first-party codec preserves legacy single-author notes through comments/VML parts and Office 2019 threaded comments through separate person/thread parts. Thread hierarchy, participant identity fields, timestamps, resolved state, plain text, and mention ranges round-trip, including comments on otherwise empty cells. Legacy rich formatting and VML presentation details normalize with a warning. Assignment, reaction, notification, and presence services remain outside the workbook model. The ExcelJS app codec retains ordinary cell content but drops note/thread metadata with a warning. |
 | Charts and sheet images | unsupported | unsupported | Recognized archive parts and msheet sheet objects produce warnings. ExcelJS does not expose chart read/write APIs, so charts require a dedicated OOXML drawing adapter. |
 | PivotTables, slicers, timelines | flattened | flattened | Existing materialized grid cells remain; semantic definitions are not mapped. |
 | Macros and external links | unsupported | unsupported | Recognized archive parts produce warnings. |
@@ -210,7 +216,9 @@ lossless portable format while this matrix contains non-preserved outcomes.
   shadowing, formula names, relative-name handling, table/filter package graphs,
   calculated and total formulas, conditional-format/differential-style records,
   durable data-validation families, standard/x14 validation records, durable
-  legacy notes, comments/VML relationship graphs, durable print settings,
+  legacy notes, comments/VML relationship graphs, durable threaded comments,
+  person/thread relationship graphs, replies, mentions and resolved state,
+  malformed threaded-comment packages, durable print settings,
   local print names and worksheet print elements, worksheet/cell protection,
   editable ranges, verifier records, durable custom colors, and malformed formula/name/table/
   conditional-format/data-validation/comment/print/protection families.

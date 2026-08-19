@@ -802,6 +802,42 @@ export interface CellNote {
   text: string;
 }
 
+export interface ThreadedCommentPerson {
+  /** Stable canonical UUID without OOXML's surrounding braces. */
+  id: string;
+  displayName: string;
+  userId?: string;
+  providerId?: string;
+}
+
+export interface ThreadedCommentMention {
+  /** Stable mention UUID without OOXML's surrounding braces. */
+  id: string;
+  personId: string;
+  /** UTF-16 text offset, matching spreadsheet application string indexing. */
+  startIndex: number;
+  length: number;
+}
+
+export interface ThreadedComment {
+  /** Stable comment UUID without OOXML's surrounding braces. */
+  id: string;
+  /** Reply target within this cell's thread. Omitted for the root comment. */
+  parentId?: string;
+  personId: string;
+  /** Canonical ISO-8601 creation timestamp. */
+  createdAt: string;
+  text: string;
+  done?: boolean;
+  mentions?: ThreadedCommentMention[];
+}
+
+/** Durable collaboration thread attached to one cell. */
+export interface CellCommentThread {
+  persons: ThreadedCommentPerson[];
+  comments: ThreadedComment[];
+}
+
 export interface CellData {
   input: string;
   value: CellValue;
@@ -810,6 +846,7 @@ export interface CellData {
   spill?: SpillState;
   hyperlink?: CellHyperlink;
   note?: CellNote;
+  commentThread?: CellCommentThread;
 }
 
 export interface MergeRegion {

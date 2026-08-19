@@ -25,6 +25,7 @@ let themedWorkbookPath = "";
 let validationWorkbookPath = "";
 let hyperlinkWorkbookPath = "";
 let noteWorkbookPath = "";
+let threadedCommentWorkbookPath = "";
 let printWorkbookPath = "";
 let protectionWorkbookPath = "";
 
@@ -215,6 +216,51 @@ beforeAll(async () => {
   noteWorkbookPath = join(scratchDirectory, "first-party-notes.xlsx");
   writeFileSync(noteWorkbookPath, noteSerialized.bytes);
 
+  const threadedCommentEngine = new SpreadsheetEngine({ persistence: null });
+  const threadedCommentSheetId = threadedCommentEngine.getState().sheetOrder[0]!;
+  threadedCommentEngine.renameSheet(threadedCommentSheetId, "Threaded Review");
+  threadedCommentEngine.setCellInput(threadedCommentSheetId, 0, 0, "Reviewed value");
+  const threadedCommentState = threadedCommentEngine.createPersistedState();
+  threadedCommentState.sheets[threadedCommentSheetId]!.cells["0,0"]!.commentThread = {
+    persons: [{
+      id: "11111111-1111-4111-8111-111111111111",
+      displayName: "Ada Lovelace",
+      userId: "ada@example.com",
+    }, {
+      id: "22222222-2222-4222-8222-222222222222",
+      displayName: "Grace Hopper",
+      providerId: "Microsoft",
+    }],
+    comments: [{
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      personId: "11111111-1111-4111-8111-111111111111",
+      createdAt: "2026-08-19T10:00:00.000Z",
+      text: "Ask Grace",
+      done: true,
+      mentions: [{
+        id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        personId: "22222222-2222-4222-8222-222222222222",
+        startIndex: 4,
+        length: 5,
+      }],
+    }, {
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      parentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      personId: "22222222-2222-4222-8222-222222222222",
+      createdAt: "2026-08-19T10:05:00.000Z",
+      text: "Reviewed",
+    }],
+  };
+  const threadedCommentSerialized = await serializeXlsxWorkbookFirstParty(
+    threadedCommentState,
+  );
+  expect(threadedCommentSerialized.warnings).toEqual([]);
+  threadedCommentWorkbookPath = join(
+    scratchDirectory,
+    "first-party-threaded-comments.xlsx",
+  );
+  writeFileSync(threadedCommentWorkbookPath, threadedCommentSerialized.bytes);
+
   const printEngine = new SpreadsheetEngine({ persistence: null });
   const printSheetId = printEngine.getState().sheetOrder[0]!;
   printEngine.renameSheet(printSheetId, "Print Layout");
@@ -326,6 +372,7 @@ describe("first-party XLSX external consumers", () => {
       validationWorkbookPath,
       hyperlinkWorkbookPath,
       noteWorkbookPath,
+      threadedCommentWorkbookPath,
       printWorkbookPath,
       protectionWorkbookPath,
     ], {
@@ -401,6 +448,32 @@ describe("first-party XLSX external consumers", () => {
       author: "Grace Hopper",
       text: "Note on an empty cell",
     });
+  }, 60_000);
+
+  it("opens and resaves a workbook containing threaded comments in LibreOffice", async () => {
+    const outputDirectory = join(scratchDirectory, "libreoffice-threaded-comment-output");
+    const profileDirectory = join(scratchDirectory, "libreoffice-threaded-comment-profile");
+    mkdirSync(outputDirectory);
+    mkdirSync(profileDirectory);
+    await run(process.env.SOFFICE_BIN ?? "soffice", [
+      "--headless",
+      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
+      "--convert-to",
+      "xlsx",
+      "--outdir",
+      outputDirectory,
+      threadedCommentWorkbookPath,
+    ], {
+      cwd: repoRoot,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const outputPath = join(outputDirectory, "first-party-threaded-comments.xlsx");
+    expect(existsSync(outputPath)).toBe(true);
+    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const sheet = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+    expect(sheet.cells["0,0"]?.input).toBe("Reviewed value");
+    expect(sheet.cells["0,0"]?.commentThread).toBeUndefined();
   }, 60_000);
 
   it("opens and resaves practical print settings in LibreOffice", async () => {

@@ -63,6 +63,7 @@ import {
 import type { PersistedState } from "./SpreadsheetEngine";
 import { normalizeWorksheetPrintSettings } from "./print-settings";
 import { normalizeWorksheetProtection } from "./protection";
+import { normalizeCellCommentThread } from "./threaded-comments";
 import {
   normalizeDataValidationRules,
 } from "./data-validation";
@@ -75,6 +76,7 @@ import { encodeXlsxCoreWorkbook } from "./spreadsheetml-writer";
 import type {
   XlsxCoreCellRecord,
   XlsxCoreCellValue,
+  XlsxCoreCommentPersonRecord,
   XlsxCoreBorderRecord,
   XlsxCoreBorderSideRecord,
   XlsxCoreConditionalFormatCondition,
@@ -89,6 +91,7 @@ import type {
   XlsxCoreNoteRecord,
   XlsxCoreStyleRecord,
   XlsxCoreTableRecord,
+  XlsxCoreThreadedCommentRecord,
   XlsxCoreWorkbookRecord,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
@@ -833,6 +836,52 @@ function applyCoreNotesToState(
   }
 }
 
+function applyCoreThreadedCommentsToState(
+  records: readonly XlsxCoreThreadedCommentRecord[],
+  persons: readonly XlsxCoreCommentPersonRecord[],
+  sheet: Worksheet,
+): void {
+  const recordsByCell = new Map<string, XlsxCoreThreadedCommentRecord[]>();
+  for (const record of records) {
+    const key = cellKey(record.row, record.col);
+    const cellRecords = recordsByCell.get(key) ?? [];
+    cellRecords.push(record);
+    recordsByCell.set(key, cellRecords);
+  }
+  for (const [key, cellRecords] of recordsByCell) {
+    const usedPersonIds = new Set<string>();
+    for (const record of cellRecords) {
+      usedPersonIds.add(record.personId);
+      for (const mention of record.mentions ?? []) usedPersonIds.add(mention.personId);
+    }
+    const commentThread = normalizeCellCommentThread({
+      persons: persons.filter((person) => usedPersonIds.has(person.id)),
+      comments: cellRecords.map((record) => ({
+        id: record.id,
+        ...(record.parentId ? { parentId: record.parentId } : {}),
+        personId: record.personId,
+        createdAt: record.createdAt,
+        text: record.text,
+        ...(record.done !== undefined ? { done: record.done } : {}),
+        ...(record.mentions ? {
+          mentions: record.mentions.map((mention) => ({ ...mention })),
+        } : {}),
+      })),
+    });
+    if (!commentThread) {
+      throw new XlsxWorkbookFormatError(
+        "invalid-file",
+        "A threaded comment could not be represented by the durable workbook model.",
+      );
+    }
+    const existing = sheet.cells[key];
+    sheet.cells[key] = {
+      ...(existing ?? { input: "", value: null }),
+      commentThread,
+    };
+  }
+}
+
 function coreValueToCellValue(
   value: XlsxCoreCellValue | undefined,
   warnings: WarningBag,
@@ -1079,6 +1128,10 @@ function coreWorksheetToWorksheet(
   for (const note of source.notes ?? []) {
     maxRow = Math.max(maxRow, note.row + 1);
     maxCol = Math.max(maxCol, note.col + 1);
+  }
+  for (const comment of source.threadedComments ?? []) {
+    maxRow = Math.max(maxRow, comment.row + 1);
+    maxCol = Math.max(maxCol, comment.col + 1);
   }
   for (const range of source.printSettings?.printArea ?? []) {
     maxRow = Math.max(maxRow, range.end.row + 1);
@@ -1513,6 +1566,13 @@ function coreWorkbookToState(
     }
     if (sourceSheet.notes?.length) {
       applyCoreNotesToState(sourceSheet.notes, sheet);
+    }
+    if (sourceSheet.threadedComments?.length) {
+      applyCoreThreadedCommentsToState(
+        sourceSheet.threadedComments,
+        source.commentPersons ?? [],
+        sheet,
+      );
     }
   });
   const tables = coreTablesToState(source, sheetOrder);
@@ -2340,6 +2400,80 @@ function stateNotesToCore(sheet: Worksheet): XlsxCoreNoteRecord[] {
   return result;
 }
 
+class CoreCommentPersonRegistry {
+  private readonly byId = new Map<string, XlsxCoreCommentPersonRecord>();
+
+  add(person: XlsxCoreCommentPersonRecord): void {
+    const existing = this.byId.get(person.id);
+    if (existing) {
+      if (
+        existing.displayName !== person.displayName
+        || existing.userId !== person.userId
+        || existing.providerId !== person.providerId
+      ) {
+        throw new XlsxWorkbookFormatError(
+          "invalid-file",
+          "A threaded-comment participant ID has conflicting identity metadata.",
+        );
+      }
+      return;
+    }
+    this.byId.set(person.id, { ...person });
+  }
+
+  values(): XlsxCoreCommentPersonRecord[] {
+    return [...this.byId.values()];
+  }
+}
+
+function stateThreadedCommentsToCore(
+  sheet: Worksheet,
+  persons: CoreCommentPersonRegistry,
+): XlsxCoreThreadedCommentRecord[] {
+  const result: XlsxCoreThreadedCommentRecord[] = [];
+  for (const [key, cell] of Object.entries(sheet.cells)) {
+    if (!cell.commentThread) continue;
+    const coord = parseKey(key);
+    if (
+      !Number.isInteger(coord.row)
+      || !Number.isInteger(coord.col)
+      || coord.row < 0
+      || coord.col < 0
+      || coord.row >= MAX_XLSX_ROWS
+      || coord.col >= MAX_XLSX_COLUMNS
+    ) {
+      throw new XlsxWorkbookFormatError(
+        "invalid-file",
+        "A threaded comment is attached to an invalid coordinate.",
+      );
+    }
+    const thread = normalizeCellCommentThread(cell.commentThread);
+    if (!thread) {
+      throw new XlsxWorkbookFormatError(
+        "invalid-file",
+        "A cell contains an invalid threaded-comment thread.",
+      );
+    }
+    for (const person of thread.persons) persons.add(person);
+    for (const comment of thread.comments) {
+      result.push({
+        row: coord.row,
+        col: coord.col,
+        id: comment.id,
+        ...(comment.parentId ? { parentId: comment.parentId } : {}),
+        personId: comment.personId,
+        createdAt: comment.createdAt,
+        text: comment.text,
+        ...(comment.done !== undefined ? { done: comment.done } : {}),
+        ...(comment.mentions ? {
+          mentions: comment.mentions.map((mention) => ({ ...mention })),
+        } : {}),
+      });
+    }
+  }
+  return result.sort((left, right) => left.row - right.row || left.col - right.col);
+}
+
 function stateDataValidationOperandToCore(
   operand: DataValidationOperand,
   formulaAnchor: { row: number; col: number } | undefined,
@@ -2547,6 +2681,7 @@ function stateWorksheetToCore(
   warnings: WarningBag,
   styleRegistry: CoreStyleRegistry,
   differentialStyleRegistry: CoreDifferentialStyleRegistry,
+  commentPersonRegistry: CoreCommentPersonRegistry,
 ): XlsxCoreWorksheetRecord {
   const cells: XlsxCoreCellRecord[] = [];
   const cellKeys = new Set(Object.keys(sheet.cells));
@@ -2630,6 +2765,7 @@ function stateWorksheetToCore(
   const dataValidations = stateDataValidationsToCore(sheet, state, warnings);
   const hyperlinks = stateHyperlinksToCore(sheet, state, warnings);
   const notes = stateNotesToCore(sheet);
+  const threadedComments = stateThreadedCommentsToCore(sheet, commentPersonRegistry);
   return {
     name: sheet.name,
     visibility: sheet.visibility === "hidden" ? "hidden" : "visible",
@@ -2646,6 +2782,7 @@ function stateWorksheetToCore(
     ...(dataValidations.length > 0 ? { dataValidations } : {}),
     ...(hyperlinks.length > 0 ? { hyperlinks } : {}),
     ...(notes.length > 0 ? { notes } : {}),
+    ...(threadedComments.length > 0 ? { threadedComments } : {}),
     printSettings: normalizeWorksheetPrintSettings(sheet.printSettings),
     protection: normalizeWorksheetProtection(sheet.protection),
   };
@@ -2674,6 +2811,7 @@ function stateToCoreWorkbook(
   }
   const styleRegistry = new CoreStyleRegistry();
   const differentialStyleRegistry = new CoreDifferentialStyleRegistry();
+  const commentPersonRegistry = new CoreCommentPersonRegistry();
   const definedNames = stateDefinedNamesToCore(state, warnings);
   const customColors = normalizeDocumentCustomColors(state.customColors);
   let nextTableId = 1;
@@ -2705,6 +2843,7 @@ function stateToCoreWorkbook(
       warnings,
       styleRegistry,
       differentialStyleRegistry,
+      commentPersonRegistry,
     );
   });
   return {
@@ -2712,6 +2851,9 @@ function stateToCoreWorkbook(
     calculationMode: "automatic",
     fullCalculationOnLoad: true,
     ...(customColors.length > 0 ? { customColors } : {}),
+    ...(commentPersonRegistry.values().length > 0
+      ? { commentPersons: commentPersonRegistry.values() }
+      : {}),
     styles: styleRegistry.styles,
     ...(differentialStyleRegistry.styles.length > 0
       ? { differentialStyles: differentialStyleRegistry.styles }

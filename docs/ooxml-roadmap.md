@@ -338,9 +338,10 @@ First vertical-slice progress as of 2026-08-19:
   themed Excel 2007 corpus workbook also survives
   first-party import/export, SDK validation, and LibreOffice resave with its
   resolved hyperlink color and named ranges intact.
-- The core Milestone 3 formula, style, dimension, and date-system slices are
-  complete within the documented compatibility boundary. Milestone 4 everyday
-  workbook semantics are the next implementation target.
+- The core Milestone 3 formula, style, dimension, and date-system slices and
+  Milestone 4 everyday workbook-semantics interchange are complete within the
+  documented compatibility boundary. Milestone 5 drawings, charts, and
+  PivotTables are the next OOXML target.
 
 Implement the semantic surface already covered by Slice 2B.1:
 
@@ -440,9 +441,9 @@ Progress as of 2026-08-19:
   records. The direct reader/writer preserves single-author plain text through
   SpreadsheetML comments parts and their worksheet/VML relationship graph;
   rich-text and VML presentation details are explicit normalization warnings.
-- Native persistence and structural row/column edits now retain or move notes
-  with their owning cells. Threaded comments, collaboration metadata, session
-  commands, and note indicators remain outside this codec slice.
+- Native persistence and structural row/column edits retain or move notes with
+  their owning cells. Session commands, note indicators, and collaboration
+  services remain outside this codec slice.
 - The Apache POI various-data fixture now ratchets its two original authors and
   exact multiline note text. Focused malformed tests cover author ids,
   worksheet relationships, rich-text normalization, and invalid exports. A
@@ -485,14 +486,25 @@ Progress as of 2026-08-19:
   strict core-writer validation. The generated external workbook now includes
   MRU colors and passes Microsoft Open XML SDK validation; LibreOffice accepts
   the file but removes this UI-history metadata when it resaves it.
+- Added a separate durable threaded-comment model instead of coercing Office
+  comments into legacy notes. It preserves participants, root/reply hierarchy,
+  timestamps, resolved state, plain text, and mention ranges; native
+  persistence and structural row/column edits retain the complete thread with
+  its owning cell.
+- The direct reader/writer now owns Office 2019 person and threaded-comment
+  parts, content types, and workbook/worksheet relationships. Focused tests
+  cover malformed GUIDs, missing participants and parts, invalid parents and
+  mention ranges, extension warnings, core and durable round trips, and global
+  identifier uniqueness. Microsoft Open XML SDK validates the generated
+  package. LibreOffice accepts and resaves it but strips the thread metadata.
 
 Named ranges, tables, filter regions, conditional formats, data validation, and
 cell hyperlinks, legacy single-author notes, and practical print settings are
-complete for the documented first-party boundary. Worksheet protection metadata
-and direct interchange plus the workbook custom-color palette are now complete
-for this milestone boundary; command-level protection warning/enforcement
-remains in the later product/session milestone. Threaded comments are the
-remaining Milestone 4 feature in this list.
+complete for the documented first-party boundary. Worksheet protection
+metadata and direct interchange, the workbook custom-color palette, and
+threaded-comment interchange are now complete for this milestone boundary.
+Command-level protection enforcement and collaborative comment authoring
+services remain in later product/session milestones.
 
 Add the features currently mapped by Slice 2B.2a:
 
@@ -506,7 +518,7 @@ Add the features currently mapped by Slice 2B.2a:
 - [x] practical print setup, print areas, titles, breaks, and headers/footers;
 - [x] worksheet/cell protection metadata and editable ranges;
 - [x] custom colors where the model allows;
-- threaded comments.
+- [x] threaded comments.
 
 Each feature must reuse the existing core/session/workbook models rather than
 introducing OOXML-shaped state into the runtime.

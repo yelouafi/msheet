@@ -273,6 +273,12 @@ async function inspectXlsxArchive(
   if (names.some((name) => name.startsWith("xl/charts/"))) {
     warnings.add("charts", "Charts are not imported in this XLSX baseline.");
   }
+  if (names.some((name) => name.startsWith("xl/threadedcomments/"))) {
+    warnings.add(
+      "notes",
+      "Threaded comments are not imported by the ExcelJS codec; use the first-party codec to preserve them.",
+    );
+  }
   if (names.some((name) => name.startsWith("xl/pivottables/") || name.startsWith("xl/pivotcache/"))) {
     warnings.add("pivot-tables", "PivotTables are not imported in this XLSX baseline.");
   }
@@ -2307,6 +2313,13 @@ function exportWorksheet(
         warnings.add(
           "notes",
           "Durable cell note metadata is not exported by the ExcelJS codec; ordinary cell content is retained.",
+          source.name,
+        );
+      }
+      if (data.commentThread) {
+        warnings.add(
+          "notes",
+          "Threaded comments are not exported by the ExcelJS codec; use the first-party codec to preserve them.",
           source.name,
         );
       }

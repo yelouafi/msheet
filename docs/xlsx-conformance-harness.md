@@ -105,6 +105,12 @@ worksheet-range and named-range hyperlink locations through both validators.
 A generated legacy-notes workbook likewise passes SDK validation and preserves
 distinct authors and multiline Unicode text through LibreOffice resave,
 including a note attached to an otherwise empty cell.
+A generated Office 2019 threaded-comment workbook covers person identities,
+root/reply hierarchy, mentions, timestamps, and resolved state. Microsoft Open
+XML SDK validates its person/thread parts, content types, relationships, and
+schema. LibreOffice opens and resaves the workbook without losing ordinary cell
+content, but removes the threaded-comment parts; direct codec round trips pin
+semantic preservation rather than attributing it to LibreOffice.
 A generated print workbook passes both consumers while preserving orientation,
 paper and margins, fit scaling, gridlines/headings, multiple print areas,
 repeating rows/columns, manual row/column breaks, and supported header/footer

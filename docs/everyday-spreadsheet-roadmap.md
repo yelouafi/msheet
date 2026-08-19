@@ -1252,15 +1252,18 @@ URL safety remain in this milestone.
 - Add single-author cell notes as durable workbook metadata first.
 - Add note indicators, hover/read models, editing commands, copy/paste, print,
   and XLSX mapping.
-- Keep threaded comments, mentions, assignments, reactions, and live presence
-  as a later collaborative-service track.
+- Keep threaded-comment authoring, assignments, reactions, notifications, and
+  live presence as a later collaborative-service track.
 - Enable Comments in Go To Special when the durable note/comment model exists.
 
 Durable single-author `{ author, text }` note metadata, native persistence,
 structural row/column behavior, and first-party legacy XLSX comments/VML
-interchange are now complete. Session authoring and history, note indicators
-and hover/read models, copy/paste, print behavior, and Go To Special remain in
-this milestone. Threaded comments remain a separate collaboration track.
+interchange are complete. A separate durable threaded-comment model and Office
+2019 person/thread interchange now preserve participants, replies, mentions,
+timestamps, and resolved state without flattening them into notes. Session
+authoring/history, note and thread indicators/read models, copy/paste, print,
+Go To Special, assignments, reactions, notifications, and presence remain in
+the product/collaboration track.
 
 ### Protection
 
@@ -1411,7 +1414,9 @@ questions before it is marked complete:
 These features are valuable but are not required for the Foundation Gate:
 
 - Real-time multi-user editing and presence.
-- Threaded comments, mentions, assignments, and notifications.
+- Threaded-comment authoring UI/services, assignments, reactions,
+  notifications, and presence. Durable thread metadata and XLSX interchange
+  are supported.
 - Cloud storage, sharing permissions, and server-backed version history.
 - Macros, VBA, Apps Script, Office Scripts, and add-in ecosystems.
 - External data connections, Power Query, and linked cloud data types.

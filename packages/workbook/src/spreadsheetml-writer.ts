@@ -38,6 +38,10 @@ import {
   writeSpreadsheetMlComments,
 } from "./spreadsheetml-comments";
 import {
+  writeSpreadsheetMlCommentPersons,
+  writeSpreadsheetMlThreadedComments,
+} from "./spreadsheetml-threaded-comments";
+import {
   createSpreadsheetMlPrintDefinedNames,
   writeSpreadsheetMlPrintElements,
 } from "./spreadsheetml-print-settings";
@@ -59,6 +63,10 @@ const TABLE_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/table`;
 const HYPERLINK_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/hyperlink`;
 const COMMENTS_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/comments`;
 const VML_DRAWING_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/vmlDrawing`;
+const THREADED_COMMENT_RELATIONSHIP =
+  "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment";
+const COMMENT_PERSON_RELATIONSHIP =
+  "http://schemas.microsoft.com/office/2017/10/relationships/person";
 const WORKBOOK_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
 const WORKSHEET_CONTENT_TYPE =
@@ -75,6 +83,8 @@ const COMMENTS_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml";
 const VML_DRAWING_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.vmlDrawing";
+const THREADED_COMMENTS_CONTENT_TYPE = "application/vnd.ms-excel.threadedcomments+xml";
+const COMMENT_PERSON_CONTENT_TYPE = "application/vnd.ms-excel.person+xml";
 const MAX_XLSX_ROWS = 1_048_576;
 const MAX_XLSX_COLUMNS = 16_384;
 const MAX_XLSX_CELL_TEXT_LENGTH = 32_767;
@@ -105,6 +115,11 @@ interface NotePartAssignment {
   readonly commentsRelationshipId: string;
   readonly vmlPartName: string;
   readonly vmlRelationshipId: string;
+}
+
+interface ThreadedCommentPartAssignment {
+  readonly partName: string;
+  readonly relationshipId: string;
 }
 
 function invalidFile(message: string): never {
@@ -414,6 +429,10 @@ function worksheetDimension(sheet: XlsxCoreWorksheetRecord): string {
   for (const note of sheet.notes ?? []) {
     maxRow = Math.max(maxRow, note.row);
     maxCol = Math.max(maxCol, note.col);
+  }
+  for (const comment of sheet.threadedComments ?? []) {
+    maxRow = Math.max(maxRow, comment.row);
+    maxCol = Math.max(maxCol, comment.col);
   }
   const end = cellReference(maxRow, maxCol);
   return end === "A1" ? "A1" : `A1:${end}`;
@@ -860,6 +879,39 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
     };
   });
   const noteAssignments = noteAssignmentsBySheet.filter((assignment) => assignment !== undefined);
+  let nextThreadedCommentPart = 1;
+  const threadedCommentAssignmentsBySheet = workbook.sheets.map(
+    (sheet, sheetIndex): ThreadedCommentPartAssignment | undefined => {
+      if ((sheet.threadedComments?.length ?? 0) === 0) return undefined;
+      const relationshipIndex = (tableAssignmentsBySheet[sheetIndex]?.length ?? 0)
+        + (hyperlinkAssignmentsBySheet[sheetIndex]?.length ?? 0)
+        + (noteAssignmentsBySheet[sheetIndex] ? 2 : 0);
+      return {
+        partName: `xl/threadedComments/threadedComment${nextThreadedCommentPart++}.xml`,
+        relationshipId: `rId${relationshipIndex + 1}`,
+      };
+    },
+  );
+  const threadedCommentAssignments = threadedCommentAssignmentsBySheet.filter(
+    (assignment) => assignment !== undefined,
+  );
+  const hasThreadedComments = threadedCommentAssignments.length > 0;
+  const threadedCommentIds = new Set<string>();
+  const threadedMentionIds = new Set<string>();
+  for (const sheet of workbook.sheets) {
+    for (const comment of sheet.threadedComments ?? []) {
+      if (threadedCommentIds.has(comment.id)) {
+        invalidFile("Threaded-comment IDs must be unique across the workbook.");
+      }
+      threadedCommentIds.add(comment.id);
+      for (const mention of comment.mentions ?? []) {
+        if (threadedMentionIds.has(mention.id)) {
+          invalidFile("Threaded-comment mention IDs must be unique across the workbook.");
+        }
+        threadedMentionIds.add(mention.id);
+      }
+    }
+  }
 
   const sharedStrings = collectSharedStrings(workbook);
   const hasSharedStrings = sharedStrings.entries.length > 0;
@@ -892,6 +944,12 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       ...noteAssignments.map((assignment) => (
         [assignment.commentsPartName, COMMENTS_CONTENT_TYPE] as const
       )),
+      ...threadedCommentAssignments.map((assignment) => (
+        [assignment.partName, THREADED_COMMENTS_CONTENT_TYPE] as const
+      )),
+      ...(hasThreadedComments
+        ? [["xl/persons/person.xml", COMMENT_PERSON_CONTENT_TYPE] as const]
+        : []),
     ],
   });
   const rootRelationships = createRelationshipSet(null, [{
@@ -924,6 +982,13 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
           target: "metadata.xml",
         }]
       : []),
+    ...(hasThreadedComments
+      ? [{
+          id: `rId${workbook.sheets.length + (hasSharedStrings ? 3 : 2) + (hasDynamicArrays ? 1 : 0)}`,
+          type: COMMENT_PERSON_RELATIONSHIP,
+          target: "persons/person.xml",
+        }]
+      : []),
   ]);
   const parts: Array<readonly [string, Uint8Array]> = [
     [CONTENT_TYPES_PART_NAME, writeContentTypes(contentTypes)],
@@ -947,7 +1012,13 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
     ...tableAssignmentsBySheet.flatMap((assignments, sheetIndex) => {
       const hyperlinkAssignments = hyperlinkAssignmentsBySheet[sheetIndex] ?? [];
       const noteAssignment = noteAssignmentsBySheet[sheetIndex];
-      if (assignments.length === 0 && hyperlinkAssignments.length === 0 && !noteAssignment) return [];
+      const threadedCommentAssignment = threadedCommentAssignmentsBySheet[sheetIndex];
+      if (
+        assignments.length === 0
+        && hyperlinkAssignments.length === 0
+        && !noteAssignment
+        && !threadedCommentAssignment
+      ) return [];
       const sourcePartName = `xl/worksheets/sheet${sheetIndex + 1}.xml`;
       const relationshipSet = createRelationshipSet(
         sourcePartName,
@@ -974,6 +1045,13 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
                 target: `../${noteAssignment.vmlPartName.slice("xl/".length)}`,
               }]
             : []),
+          ...(threadedCommentAssignment
+            ? [{
+                id: threadedCommentAssignment.relationshipId,
+                type: THREADED_COMMENT_RELATIONSHIP,
+                target: `../${threadedCommentAssignment.partName.slice("xl/".length)}`,
+              }]
+            : []),
         ],
       );
       return [[
@@ -992,6 +1070,22 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
         [assignment.vmlPartName, writeLegacyNoteVml(notes)] as const,
       ];
     }),
+    ...threadedCommentAssignments.map((assignment) => {
+      const sheetIndex = threadedCommentAssignmentsBySheet.indexOf(assignment);
+      return [
+        assignment.partName,
+        writeSpreadsheetMlThreadedComments(
+          workbook.sheets[sheetIndex]?.threadedComments ?? [],
+          workbook.commentPersons ?? [],
+        ),
+      ] as const;
+    }),
+    ...(hasThreadedComments
+      ? [[
+          "xl/persons/person.xml",
+          writeSpreadsheetMlCommentPersons(workbook.commentPersons ?? []),
+        ] as const]
+      : []),
     ...(hasSharedStrings
       ? [["xl/sharedStrings.xml", writeSharedStrings(sharedStrings)] as const]
       : []),

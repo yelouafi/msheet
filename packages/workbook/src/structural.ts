@@ -1,4 +1,5 @@
 import { cloneCellFormat } from "@msheet/core/cell-format";
+import { cloneCellCommentThread } from "./threaded-comments";
 import {
   cloneConditionalFormatRule,
   cloneConditionalFormatRules,
@@ -187,6 +188,7 @@ function cloneCell(cell: CellData): CellData {
         }
       : cell.hyperlink ? { ...cell.hyperlink } : undefined,
     note: cell.note ? { ...cell.note } : undefined,
+    commentThread: cloneCellCommentThread(cell.commentThread),
   };
 }
 

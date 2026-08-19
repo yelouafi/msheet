@@ -17,6 +17,7 @@ import { cloneSheetObjects } from "@msheet/core/sheet-objects";
 import { cloneWorksheetOutlineGroups } from "@msheet/core/worksheet-outline";
 import { cloneWorksheetPrintSettings } from "./print-settings";
 import { cloneWorksheetProtection } from "./protection";
+import { cloneCellCommentThread } from "./threaded-comments";
 import { cloneDataValidationRules } from "./data-validation";
 import {
   clonePivotSources,
@@ -106,6 +107,7 @@ export function cloneDocumentCell(cell: CellData): CellData {
         }
       : cell.hyperlink ? { ...cell.hyperlink } : undefined,
     note: cell.note ? { ...cell.note } : undefined,
+    commentThread: cloneCellCommentThread(cell.commentThread),
     spill: cell.spill?.kind === "child"
       ? {
           kind: "child",

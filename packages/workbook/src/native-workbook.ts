@@ -3,6 +3,7 @@ import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
 import { isValidNamedRangeName } from "@msheet/core/named-ranges";
 import { areWorksheetOutlineGroupsValid } from "@msheet/core/worksheet-outline";
+import { normalizeCellCommentThread } from "./threaded-comments";
 
 export const NATIVE_WORKBOOK_FORMAT = "msheet";
 export const NATIVE_WORKBOOK_VERSION = 1;
@@ -132,6 +133,15 @@ function validateCellNote(value: unknown, label: string): void {
     throw new NativeWorkbookFormatError(
       "invalid-document",
       `${label} must contain a non-empty author and plain text.`,
+    );
+  }
+}
+
+function validateCellCommentThread(value: unknown, label: string): void {
+  if (!normalizeCellCommentThread(value)) {
+    throw new NativeWorkbookFormatError(
+      "invalid-document",
+      `${label} contains invalid participants, replies, mentions, or timestamps.`,
     );
   }
 }
@@ -355,6 +365,12 @@ function validatePersistedState(value: unknown): asserts value is PersistedState
       }
       if (cellValue.note !== undefined) {
         validateCellNote(cellValue.note, `Worksheet ${sheetId} cell ${cellKey} note`);
+      }
+      if (cellValue.commentThread !== undefined) {
+        validateCellCommentThread(
+          cellValue.commentThread,
+          `Worksheet ${sheetId} cell ${cellKey} comment thread`,
+        );
       }
       if (
         isRecord(cellValue.format)

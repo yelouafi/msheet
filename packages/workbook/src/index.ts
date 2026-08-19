@@ -55,6 +55,7 @@ export type {
   XlsxCoreConditionalFormatOperand,
   XlsxCoreConditionalFormatRuleRecord,
   XlsxCoreConditionalFormatStop,
+  XlsxCoreCommentPersonRecord,
   XlsxCoreDateSystem,
   XlsxCoreDataValidationErrorStyle,
   XlsxCoreDataValidationOperator,
@@ -72,6 +73,8 @@ export type {
   XlsxCoreRowDimensionRecord,
   XlsxCoreSheetVisibility,
   XlsxCoreStyleRecord,
+  XlsxCoreThreadedCommentMentionRecord,
+  XlsxCoreThreadedCommentRecord,
   XlsxCoreWorkbookRecord,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
@@ -85,6 +88,16 @@ export {
   DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS,
   normalizeWorksheetProtection,
 } from "./protection";
+export {
+  cloneCellCommentThread,
+  MAX_THREADED_COMMENT_MENTIONS,
+  MAX_THREADED_COMMENT_PERSONS,
+  MAX_THREADED_COMMENTS_PER_SHEET,
+  MAX_THREADED_COMMENT_TEXT_LENGTH,
+  normalizeCellCommentThread,
+  normalizeThreadedCommentTimestamp,
+  normalizeThreadedCommentUuid,
+} from "./threaded-comments";
 export type {
   WorksheetEditableRange,
   WorksheetEditableRangeAccess,
