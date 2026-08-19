@@ -21,7 +21,10 @@ import type {
   XlsxCoreChartTextRecord,
   XlsxCoreChartTextStyleRecord,
   XlsxCoreChartType,
+  XlsxCoreCellRecord,
+  XlsxCoreCellValue,
   XlsxCoreMergeRecord,
+  XlsxCoreWorkbookRecord,
 } from "./xlsx-core-records";
 import { CHART_NAMESPACE, DRAWING_NAMESPACE } from "./spreadsheetml-drawings";
 import {
@@ -32,6 +35,10 @@ import {
 const MAX_XLSX_ROWS = 1_048_576;
 const MAX_XLSX_COLUMNS = 16_384;
 const MAX_CHART_SERIES = 1_000;
+const MAX_CHART_CACHE_POINTS = 1_048_576;
+const DAY_MILLISECONDS = 24 * 60 * 60 * 1_000;
+const EXCEL_1900_EPOCH_MILLISECONDS = Date.UTC(1899, 11, 31);
+const EXCEL_1904_EPOCH_MILLISECONDS = Date.UTC(1904, 0, 1);
 const CHART_TYPES = new Set<XlsxCoreChartType>([
   "column",
   "bar",
@@ -60,6 +67,31 @@ interface MutableSeries {
 
 interface FormulaCapture {
   kind: "title" | "axisTitle" | "name" | "category" | "values" | "xValues";
+  text: string;
+}
+
+interface ChartWriteContext {
+  readonly workbook: XlsxCoreWorkbookRecord;
+  readonly sheetNames: readonly string[];
+  readonly cellsBySheet: readonly ReadonlyMap<string, XlsxCoreCellRecord>[];
+}
+
+interface ChartCacheValidationPoint {
+  index?: number;
+  valueSeen: boolean;
+}
+
+interface ChartCacheValidationState {
+  readonly kind: "string" | "number";
+  readonly indexes: Set<number>;
+  pointCount?: number;
+  pointCountSeen: boolean;
+  formatCodeSeen: boolean;
+  point: ChartCacheValidationPoint | null;
+}
+
+interface ChartCacheTextCapture {
+  readonly target: "formatCode" | "pointValue";
   text: string;
 }
 
@@ -298,6 +330,119 @@ function hasAncestor(stack: readonly ElementFrame[], localName: string, namespac
   return stack.some((frame) => isFrame(frame, localName, namespaceUri));
 }
 
+function parseChartCacheInteger(
+  value: string | undefined,
+  label: string,
+  maximum: number,
+): number {
+  const parsed = parseFiniteNumber(value, label, { minimum: 0 });
+  if (!Number.isInteger(parsed) || parsed > maximum) invalidFile(`${label} is invalid.`);
+  return parsed;
+}
+
+function validateSpreadsheetMlChartCaches(bytes: Uint8Array): void {
+  const stack: ElementFrame[] = [];
+  let cache: ChartCacheValidationState | null = null;
+  let textCapture: ChartCacheTextCapture | null = null;
+
+  for (const token of tokenizeXml(bytes)) {
+    if (token.type === "text" || token.type === "cdata") {
+      if (textCapture) textCapture.text += token.value;
+      continue;
+    }
+    if (token.type === "end-element") {
+      const ended = stack.pop();
+      if (cache && textCapture && isFrame(ended, textCapture.target === "formatCode" ? "formatCode" : "v")) {
+        if (textCapture.target === "pointValue") {
+          if (!cache.point) invalidFile("A chart cache value is outside a cache point.");
+          if (cache.kind === "number") {
+            const value = textCapture.text.trim();
+            if (
+              value === ""
+              || (!Number.isFinite(Number(value)) && !/^#[A-Z0-9/?!]+$/.test(value))
+            ) {
+              invalidFile("A numeric chart cache value is invalid.");
+            }
+          }
+          cache.point.valueSeen = true;
+        }
+        textCapture = null;
+      }
+      if (cache && isFrame(ended, "pt")) {
+        const point = cache.point;
+        if (!point || point.index === undefined || !point.valueSeen) {
+          invalidFile("A chart cache point is incomplete.");
+        }
+        if (cache.indexes.has(point.index)) invalidFile("A chart cache contains duplicate point indexes.");
+        cache.indexes.add(point.index);
+        if (cache.indexes.size > MAX_CHART_CACHE_POINTS) {
+          throw new XlsxWorkbookFormatError("file-too-large", "A chart cache contains too many points.");
+        }
+        cache.point = null;
+      }
+      if (cache && isFrame(ended, cache.kind === "string" ? "strCache" : "numCache")) {
+        const pointCount = cache.pointCount;
+        if (pointCount !== undefined && [...cache.indexes].some((index) => index >= pointCount)) {
+          invalidFile("A chart cache point index is outside its point count.");
+        }
+        cache = null;
+      }
+      continue;
+    }
+    if (token.type !== "start-element") continue;
+    const parent = stack[stack.length - 1];
+    if (token.name.namespaceUri === CHART_NAMESPACE) {
+      const localName = token.name.localName;
+      if (localName === "strCache" || localName === "numCache") {
+        if (cache) invalidFile("Chart caches cannot be nested.");
+        const kind = localName === "strCache" ? "string" : "number";
+        if (!isFrame(parent, kind === "string" ? "strRef" : "numRef")) {
+          invalidFile("A chart cache has an invalid parent reference.");
+        }
+        cache = {
+          kind,
+          indexes: new Set<number>(),
+          pointCountSeen: false,
+          formatCodeSeen: false,
+          point: null,
+        };
+      } else if (cache && localName === "ptCount" && isFrame(parent, cache.kind === "string" ? "strCache" : "numCache")) {
+        if (cache.pointCountSeen) invalidFile("A chart cache contains duplicate point counts.");
+        const rawCount = plainAttribute(token, "val");
+        const count = parseFiniteNumber(rawCount, "A chart cache point count", { minimum: 0 });
+        if (!Number.isInteger(count)) invalidFile("A chart cache point count is invalid.");
+        if (count > MAX_CHART_CACHE_POINTS) {
+          throw new XlsxWorkbookFormatError("file-too-large", "A chart cache contains too many points.");
+        }
+        cache.pointCount = count;
+        cache.pointCountSeen = true;
+      } else if (cache && localName === "formatCode" && isFrame(parent, "numCache")) {
+        if (cache.kind !== "number" || cache.formatCodeSeen) {
+          invalidFile("A numeric chart cache contains duplicate format codes.");
+        }
+        cache.formatCodeSeen = true;
+        textCapture = { target: "formatCode", text: "" };
+      } else if (cache && localName === "pt" && isFrame(parent, cache.kind === "string" ? "strCache" : "numCache")) {
+        if (cache.point) invalidFile("Chart cache points cannot be nested.");
+        cache.point = {
+          index: parseChartCacheInteger(
+            plainAttribute(token, "idx"),
+            "A chart cache point index",
+            4_294_967_295,
+          ),
+          valueSeen: false,
+        };
+      } else if (cache && localName === "v" && isFrame(parent, "pt")) {
+        if (!cache.point || cache.point.valueSeen || textCapture) {
+          invalidFile("A chart cache point contains duplicate values.");
+        }
+        textCapture = { target: "pointValue", text: "" };
+      }
+    }
+    stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
+  }
+}
+
 function parseCellRange(text: string): XlsxCoreMergeRecord {
   const [startText, endText = startText, extra] = text.split(":");
   if (extra !== undefined || !startText || !endText) invalidFile("A chart formula has an invalid range.");
@@ -459,6 +604,7 @@ export function parseSpreadsheetMlChart(
   warnings: SpreadsheetMlChartWarningSink,
   hostSheetName: string,
 ): XlsxCoreChartRecord | undefined {
+  validateSpreadsheetMlChartCaches(bytes);
   const stack: ElementFrame[] = [];
   const groups: MutableChartGroup[] = [];
   let rootSeen = false;
@@ -1370,8 +1516,145 @@ function cellFormula(
   }, sheetNames);
 }
 
-function formulaReference(kind: "strRef" | "numRef", formula: string): XmlElementNode {
-  return c(kind, [], [c("f", [], [{ type: "text", value: formula }])]);
+function chartCellKey(row: number, col: number): string {
+  return `${row},${col}`;
+}
+
+function createChartWriteContext(workbook: XlsxCoreWorkbookRecord): ChartWriteContext {
+  return {
+    workbook,
+    sheetNames: workbook.sheets.map((sheet) => sheet.name),
+    cellsBySheet: workbook.sheets.map((sheet) => new Map(
+      sheet.cells.map((cell) => [chartCellKey(cell.row, cell.col), cell] as const),
+    )),
+  };
+}
+
+function chartCachePointCount(reference: XlsxCoreChartRangeReferenceRecord): number {
+  const rows = reference.range.end.row - reference.range.start.row + 1;
+  const columns = reference.range.end.col - reference.range.start.col + 1;
+  const count = rows * columns;
+  if (
+    !Number.isSafeInteger(count)
+    || rows <= 0
+    || columns <= 0
+    || count > MAX_CHART_CACHE_POINTS
+  ) {
+    throw new XlsxWorkbookFormatError("file-too-large", "A chart source contains too many cache points.");
+  }
+  return count;
+}
+
+function numericChartCacheValue(
+  value: XlsxCoreCellValue | undefined,
+  dateSystem: XlsxCoreWorkbookRecord["dateSystem"],
+): number | undefined {
+  if (!value) return undefined;
+  if (value.kind === "number") {
+    if (!Number.isFinite(value.value)) invalidFile("A numeric chart source cell is not finite.");
+    return value.value;
+  }
+  if (value.kind === "boolean") return value.value ? 1 : 0;
+  if (value.kind !== "date") return undefined;
+  const timestamp = Date.parse(value.value);
+  if (!Number.isFinite(timestamp)) invalidFile("A chart source date is invalid.");
+  if (dateSystem === "1904") {
+    return (timestamp - EXCEL_1904_EPOCH_MILLISECONDS) / DAY_MILLISECONDS;
+  }
+  const serial = (timestamp - EXCEL_1900_EPOCH_MILLISECONDS) / DAY_MILLISECONDS;
+  return serial >= 60 ? serial + 1 : serial;
+}
+
+function stringChartCacheValue(value: XlsxCoreCellValue | undefined): string | undefined {
+  if (!value) return undefined;
+  if (value.kind === "string" || value.kind === "error" || value.kind === "date") return value.value;
+  if (value.kind === "number") {
+    if (!Number.isFinite(value.value)) invalidFile("A numeric chart source cell is not finite.");
+    return String(value.value);
+  }
+  return value.value ? "TRUE" : "FALSE";
+}
+
+function writeChartCache(
+  kind: "strRef" | "numRef",
+  reference: XlsxCoreChartRangeReferenceRecord,
+  context: ChartWriteContext,
+): XmlElementNode {
+  const sheet = context.workbook.sheets[reference.sheetIndex];
+  const cells = context.cellsBySheet[reference.sheetIndex];
+  if (!sheet || !cells) invalidFile("A chart references a missing worksheet.");
+  const pointCount = chartCachePointCount(reference);
+  const points: XmlElementNode[] = [];
+  let formatCode: string | undefined;
+  let index = 0;
+  for (let row = reference.range.start.row; row <= reference.range.end.row; row += 1) {
+    for (let col = reference.range.start.col; col <= reference.range.end.col; col += 1) {
+      const cell = cells.get(chartCellKey(row, col));
+      if (cell) {
+        const styleIndex = cell.styleIndex ?? 0;
+        const style = context.workbook.styles[styleIndex];
+        if (!style) invalidFile("A chart source cell references a missing cell style.");
+        formatCode ??= style.numberFormat;
+      }
+      const value = kind === "numRef"
+        ? numericChartCacheValue(cell?.value, context.workbook.dateSystem)
+        : stringChartCacheValue(cell?.value);
+      if (value !== undefined) {
+        points.push(c("pt", [attr("idx", String(index))], [
+          c("v", [], [{ type: "text", value: String(value) }]),
+        ]));
+      }
+      index += 1;
+    }
+  }
+  return c(kind === "strRef" ? "strCache" : "numCache", [], [
+    ...(kind === "numRef" ? [c("formatCode", [], [{ type: "text", value: formatCode ?? "General" }])] : []),
+    valueNode("ptCount", pointCount),
+    ...points,
+  ]);
+}
+
+function rangeForCell(
+  reference: XlsxCoreChartCellReferenceRecord,
+): XlsxCoreChartRangeReferenceRecord {
+  return {
+    sheetIndex: reference.sheetIndex,
+    range: {
+      start: { row: reference.row, col: reference.col },
+      end: { row: reference.row, col: reference.col },
+    },
+  };
+}
+
+function categoryReferenceKind(
+  reference: XlsxCoreChartRangeReferenceRecord,
+  context: ChartWriteContext,
+): "strRef" | "numRef" {
+  chartCachePointCount(reference);
+  const cells = context.cellsBySheet[reference.sheetIndex];
+  if (!cells) invalidFile("A chart references a missing worksheet.");
+  let hasNumericValue = false;
+  for (let row = reference.range.start.row; row <= reference.range.end.row; row += 1) {
+    for (let col = reference.range.start.col; col <= reference.range.end.col; col += 1) {
+      const value = cells.get(chartCellKey(row, col))?.value;
+      if (!value || value.kind === "error") continue;
+      if (value.kind === "string") return "strRef";
+      hasNumericValue = true;
+    }
+  }
+  return hasNumericValue ? "numRef" : "strRef";
+}
+
+function formulaReference(
+  kind: "strRef" | "numRef",
+  formula: string,
+  reference: XlsxCoreChartRangeReferenceRecord,
+  context: ChartWriteContext,
+): XmlElementNode {
+  return c(kind, [], [
+    c("f", [], [{ type: "text", value: formula }]),
+    writeChartCache(kind, reference, context),
+  ]);
 }
 
 function markerSymbol(shape: XlsxCoreChartMarkerStyleRecord["shape"]): string {
@@ -1403,12 +1686,17 @@ function writeSeries(
   series: XlsxCoreChartSeriesRecord,
   index: number,
   type: XlsxCoreChartType,
-  sheetNames: readonly string[],
+  context: ChartWriteContext,
   categoryStyles: readonly XlsxCoreChartSeriesStyleRecord[] | undefined,
 ): XmlElementNode {
   const children: XmlWriteNode[] = [valueNode("idx", index), valueNode("order", index)];
   if (series.nameSource) {
-    children.push(c("tx", [], [formulaReference("strRef", cellFormula(series.nameSource, sheetNames))]));
+    children.push(c("tx", [], [formulaReference(
+      "strRef",
+      cellFormula(series.nameSource, context.sheetNames),
+      rangeForCell(series.nameSource),
+      context,
+    )]));
   } else if (series.name) {
     children.push(c("tx", [], [c("v", [], [{ type: "text", value: series.name }])]));
   }
@@ -1423,14 +1711,35 @@ function writeSeries(
   if (type === "scatter") {
     if (!series.xValuesSource) invalidFile("A scatter chart series is missing its x-values formula.");
     children.push(
-      c("xVal", [], [formulaReference("numRef", referenceFormula(series.xValuesSource, sheetNames))]),
-      c("yVal", [], [formulaReference("numRef", referenceFormula(series.valuesSource, sheetNames))]),
+      c("xVal", [], [formulaReference(
+        "numRef",
+        referenceFormula(series.xValuesSource, context.sheetNames),
+        series.xValuesSource,
+        context,
+      )]),
+      c("yVal", [], [formulaReference(
+        "numRef",
+        referenceFormula(series.valuesSource, context.sheetNames),
+        series.valuesSource,
+        context,
+      )]),
     );
   } else {
     if (series.categorySource) {
-      children.push(c("cat", [], [formulaReference("strRef", referenceFormula(series.categorySource, sheetNames))]));
+      const categoryKind = categoryReferenceKind(series.categorySource, context);
+      children.push(c("cat", [], [formulaReference(
+        categoryKind,
+        referenceFormula(series.categorySource, context.sheetNames),
+        series.categorySource,
+        context,
+      )]));
     }
-    children.push(c("val", [], [formulaReference("numRef", referenceFormula(series.valuesSource, sheetNames))]));
+    children.push(c("val", [], [formulaReference(
+      "numRef",
+      referenceFormula(series.valuesSource, context.sheetNames),
+      series.valuesSource,
+      context,
+    )]));
   }
   if (type === "line" || type === "scatter") children.push(valueNode("smooth", false));
   const localName = type === "pie" || type === "doughnut" ? "ser" : "ser";
@@ -1479,14 +1788,14 @@ interface ChartWriteGroup {
 function writeChartGroup(
   chart: XlsxCoreChartRecord,
   group: ChartWriteGroup,
-  sheetNames: readonly string[],
+  context: ChartWriteContext,
   axisIds: readonly [number, number] | undefined,
 ): XmlElementNode {
   const series = group.series.map((entry) => writeSeries(
     entry.series,
     entry.index,
     group.type,
-    sheetNames,
+    context,
     entry.index === 0 ? chart.categoryStyles : undefined,
   ));
   const labels = chart.dataLabels ? [writeDataLabels(chart.dataLabels)] : [];
@@ -1590,11 +1899,16 @@ function writeRichText(value: string, style: XlsxCoreChartTextStyleRecord | unde
 
 function writeAxisTitle(
   title: XlsxCoreChartTextRecord | undefined,
-  sheetNames: readonly string[],
+  context: ChartWriteContext,
 ): XmlElementNode | undefined {
   if (!title || (!title.text && !title.source)) return undefined;
   const text = title.source
-    ? c("tx", [], [formulaReference("strRef", cellFormula(title.source, sheetNames))])
+    ? c("tx", [], [formulaReference(
+        "strRef",
+        cellFormula(title.source, context.sheetNames),
+        rangeForCell(title.source),
+        context,
+      )])
     : c("tx", [], [writeRichText(title.text ?? "", title.style)]);
   const textProperties = writeTextProperties(title.style);
   return c("title", [], [
@@ -1612,9 +1926,9 @@ function writeCategoryAxis(
   defaultCrossing: "zero" | "maximum",
   axis: XlsxCoreChartAxisRecord | undefined,
   visible: boolean,
-  sheetNames: readonly string[],
+  context: ChartWriteContext,
 ): XmlElementNode {
-  const title = writeAxisTitle(axis?.title, sheetNames);
+  const title = writeAxisTitle(axis?.title, context);
   const textProperties = writeTextProperties(undefined, axis?.labelRotation);
   const position = axis?.position === "top" ? "t"
     : axis?.position === "right" ? "r"
@@ -1663,9 +1977,9 @@ function writeValueAxis(
   axis: XlsxCoreChartAxisRecord | undefined,
   visible: boolean,
   showDefaultGridlines: boolean,
-  sheetNames: readonly string[],
+  context: ChartWriteContext,
 ): XmlElementNode {
-  const title = writeAxisTitle(axis?.title, sheetNames);
+  const title = writeAxisTitle(axis?.title, context);
   const textProperties = writeTextProperties(undefined, axis?.labelRotation);
   const axisPosition = axis?.position === "top" ? "t"
     : axis?.position === "right" ? "r"
@@ -1696,10 +2010,15 @@ function writeValueAxis(
   ]);
 }
 
-function writeTitle(chart: XlsxCoreChartRecord, sheetNames: readonly string[]): XmlElementNode | undefined {
+function writeTitle(chart: XlsxCoreChartRecord, context: ChartWriteContext): XmlElementNode | undefined {
   if (!chart.showTitle || (!chart.title && !chart.titleSource)) return undefined;
   const text = chart.titleSource
-    ? c("tx", [], [formulaReference("strRef", cellFormula(chart.titleSource, sheetNames))])
+    ? c("tx", [], [formulaReference(
+        "strRef",
+        cellFormula(chart.titleSource, context.sheetNames),
+        rangeForCell(chart.titleSource),
+        context,
+      )])
     : c("tx", [], [writeRichText(chart.title ?? "", chart.titleStyle)]);
   const textProperties = writeTextProperties(chart.titleStyle);
   return c("title", [], [
@@ -1769,7 +2088,7 @@ function createChartWriteGroups(chart: XlsxCoreChartRecord): ChartWriteGroup[] {
 
 export function writeSpreadsheetMlChart(
   chart: XlsxCoreChartRecord,
-  sheetNames: readonly string[],
+  workbook: XlsxCoreWorkbookRecord,
   chartIndex: number,
 ): Uint8Array {
   if (!CHART_TYPES.has(chart.type) || chart.series.length === 0 || chart.series.length > MAX_CHART_SERIES) {
@@ -1781,11 +2100,12 @@ export function writeSpreadsheetMlChart(
   const secondaryValueAxisId = primaryCategoryAxisId + 3;
   const primaryAxisIds = [primaryCategoryAxisId, primaryValueAxisId] as const;
   const secondaryAxisIds = [secondaryCategoryAxisId, secondaryValueAxisId] as const;
+  const context = createChartWriteContext(workbook);
   const groups = createChartWriteGroups(chart);
   const groupNodes = groups.map((group) => writeChartGroup(
     chart,
     group,
-    sheetNames,
+    context,
     isAxialChartType(group.type)
       ? group.axisGroup === "secondary" ? secondaryAxisIds : primaryAxisIds
       : undefined,
@@ -1810,7 +2130,7 @@ export function writeSpreadsheetMlChart(
             chart.axes?.primaryCategory,
             chart.showCategoryAxis,
             false,
-            sheetNames,
+            context,
           )
         : writeCategoryAxis(
             primaryCategoryAxisId,
@@ -1819,7 +2139,7 @@ export function writeSpreadsheetMlChart(
             "zero",
             chart.axes?.primaryCategory,
             chart.showCategoryAxis,
-            sheetNames,
+            context,
           ),
       writeValueAxis(
         primaryValueAxisId,
@@ -1829,7 +2149,7 @@ export function writeSpreadsheetMlChart(
         chart.axes?.primaryValue,
         chart.showValueAxis,
         chart.showGridlines,
-        sheetNames,
+        context,
       ),
     );
   }
@@ -1844,7 +2164,7 @@ export function writeSpreadsheetMlChart(
             chart.axes?.secondaryCategory,
             true,
             false,
-            sheetNames,
+            context,
           )
         : writeCategoryAxis(
             secondaryCategoryAxisId,
@@ -1853,7 +2173,7 @@ export function writeSpreadsheetMlChart(
             "maximum",
             chart.axes?.secondaryCategory,
             true,
-            sheetNames,
+            context,
           ),
       writeValueAxis(
         secondaryValueAxisId,
@@ -1863,16 +2183,16 @@ export function writeSpreadsheetMlChart(
         chart.axes?.secondaryValue,
         true,
         primaryGroups.length === 0 && chart.showGridlines,
-        sheetNames,
+        context,
       ),
     );
   }
-  const title = writeTitle(chart, sheetNames);
+  const title = writeTitle(chart, context);
   const legend = writeLegend(chart);
   const plotAreaShape = writeShapeProperties(chart.plotAreaStyle);
   const chartAreaShape = writeShapeProperties(chart.chartAreaStyle);
   return writeXml(c("chartSpace", [], [
-    valueNode("date1904", false),
+    valueNode("date1904", workbook.dateSystem === "1904"),
     valueNode("lang", "en-US"),
     valueNode("roundedCorners", false),
     c("chart", [], [

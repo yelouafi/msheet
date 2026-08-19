@@ -194,15 +194,196 @@ describe("first-party XLSX core codec", () => {
     const pkg = encodeXlsxCoreWorkbook(source);
     const graph = readOoxmlPackageGraph(pkg);
     const decoded = decodeXlsxCoreWorkbook(pkg);
+    const columnChartXml = new TextDecoder().decode(pkg.parts.get("xl/charts/chart1.xml"));
 
     expect(pkg.parts.has("xl/drawings/drawing1.xml")).toBe(true);
     expect(pkg.parts.has("xl/charts/chart7.xml")).toBe(true);
+    expect(columnChartXml).toContain("<c:cat><c:numRef>");
+    expect(columnChartXml).toContain("<c:numCache><c:formatCode>General</c:formatCode>");
     expect(graph.relationshipsBySource.get("xl/worksheets/sheet1.xml")?.relationships)
       .toEqual([expect.objectContaining({ type: expect.stringMatching(/\/drawing$/) })]);
     expect(graph.relationshipsBySource.get("xl/drawings/drawing1.xml")?.relationships)
       .toHaveLength(7);
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
+  });
+
+  it("writes fresh chart caches while keeping formulas as the durable chart source", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1904",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}, { numberFormat: "0.00" }],
+      sheets: [{
+        name: "Cache Data",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [
+          { row: 0, col: 0, value: { kind: "string", value: "Cached chart" } },
+          { row: 0, col: 1, value: { kind: "string", value: "Revenue" } },
+          { row: 1, col: 0, value: { kind: "string", value: "Jan" } },
+          { row: 1, col: 1, value: { kind: "number", value: 10 }, styleIndex: 1 },
+          {
+            row: 2,
+            col: 1,
+            value: { kind: "number", value: 15 },
+            formula: { kind: "ordinary", expression: "B2+5" },
+            styleIndex: 1,
+          },
+          { row: 3, col: 0, value: { kind: "string", value: "Mar" } },
+          {
+            row: 3,
+            col: 1,
+            value: { kind: "date", value: "1904-01-02T00:00:00.000Z" },
+            styleIndex: 1,
+          },
+        ],
+        merges: [],
+        charts: [{
+          name: "Cached chart",
+          zIndex: 1,
+          anchor: { row: 0, col: 3, offsetX: 0, offsetY: 0, width: 360, height: 240 },
+          type: "line",
+          source: {
+            sheetIndex: 0,
+            range: { start: { row: 0, col: 0 }, end: { row: 3, col: 1 } },
+            orientation: "columns",
+          },
+          series: [{
+            nameSource: { sheetIndex: 0, row: 0, col: 1 },
+            categorySource: {
+              sheetIndex: 0,
+              range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+            },
+            valuesSource: {
+              sheetIndex: 0,
+              range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+            },
+          }],
+          titleSource: { sheetIndex: 0, row: 0, col: 0 },
+          showTitle: true,
+          showLegend: true,
+          legendPosition: "right",
+          legendOverlay: false,
+          showCategoryAxis: true,
+          showValueAxis: true,
+          showGridlines: true,
+          axes: {
+            primaryValue: {
+              title: { source: { sheetIndex: 0, row: 0, col: 1 } },
+            },
+          },
+          blankCellMode: "gap",
+          includeHiddenRows: false,
+        }],
+      }],
+    };
+
+    const base = encodeXlsxCoreWorkbook(source);
+    const chartXml = new TextDecoder().decode(base.parts.get("xl/charts/chart1.xml"));
+    expect(chartXml).toContain('<c:date1904 val="1"/>');
+    expect(chartXml).toContain("<c:strCache>");
+    expect(chartXml).toContain("<c:numCache><c:formatCode>0.00</c:formatCode><c:ptCount val=\"3\"/>");
+    expect(chartXml).toContain('<c:pt idx="0"><c:v>Jan</c:v></c:pt>');
+    expect(chartXml).not.toContain('<c:pt idx="1"><c:v></c:v></c:pt>');
+    expect(chartXml).toContain('<c:pt idx="2"><c:v>Mar</c:v></c:pt>');
+    expect(chartXml).toContain('<c:pt idx="1"><c:v>15</c:v></c:pt>');
+    expect(chartXml).toContain('<c:pt idx="2"><c:v>1</c:v></c:pt>');
+
+    const staleXml = chartXml
+      .replace('<c:v>Jan</c:v>', '<c:v>stale category</c:v>')
+      .replace('<c:v>10</c:v>', '<c:v>999</c:v>');
+    const stalePackage = createOoxmlPackage([
+      ...[...base.parts].filter(([name]) => name !== "xl/charts/chart1.xml"),
+      ["xl/charts/chart1.xml", new TextEncoder().encode(staleXml)],
+    ]);
+    const decoded = decodeXlsxCoreWorkbook(stalePackage);
+    expect(decoded.workbook).toEqual(source);
+    expect(decoded.warnings).toEqual([]);
+
+    const refreshedXml = new TextDecoder().decode(
+      encodeXlsxCoreWorkbook(decoded.workbook).parts.get("xl/charts/chart1.xml"),
+    );
+    expect(refreshedXml).toContain('<c:v>Jan</c:v>');
+    expect(refreshedXml).toContain('<c:v>10</c:v>');
+    expect(refreshedXml).not.toContain("stale category");
+    expect(refreshedXml).not.toContain("<c:v>999</c:v>");
+  });
+
+  it("rejects malformed chart caches atomically", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Cache Data",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [
+          { row: 0, col: 0, value: { kind: "string", value: "Category" } },
+          { row: 0, col: 1, value: { kind: "number", value: 10 } },
+          { row: 1, col: 0, value: { kind: "string", value: "Next" } },
+          { row: 1, col: 1, value: { kind: "number", value: 20 } },
+        ],
+        merges: [],
+        charts: [{
+          name: "Cache validation",
+          zIndex: 1,
+          anchor: { row: 0, col: 3, offsetX: 0, offsetY: 0, width: 360, height: 240 },
+          type: "column",
+          source: {
+            sheetIndex: 0,
+            range: { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } },
+            orientation: "columns",
+          },
+          series: [{
+            categorySource: {
+              sheetIndex: 0,
+              range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+            },
+            valuesSource: {
+              sheetIndex: 0,
+              range: { start: { row: 0, col: 1 }, end: { row: 1, col: 1 } },
+            },
+          }],
+          showTitle: false,
+          showLegend: false,
+          showCategoryAxis: true,
+          showValueAxis: true,
+          showGridlines: true,
+        }],
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(source);
+    const replaceChart = (mutate: (xml: string) => string) => {
+      const partName = "xl/charts/chart1.xml";
+      const original = new TextDecoder().decode(base.parts.get(partName));
+      const changed = mutate(original);
+      expect(changed).not.toBe(original);
+      return createOoxmlPackage([
+        ...[...base.parts].filter(([name]) => name !== partName),
+        [partName, new TextEncoder().encode(changed)],
+      ]);
+    };
+
+    expect(() => decodeXlsxCoreWorkbook(replaceChart(
+      (xml) => xml.replace('<c:pt idx="1"><c:v>Next</c:v></c:pt>', '<c:pt idx="0"><c:v>Next</c:v></c:pt>'),
+    ))).toThrowError(/duplicate point indexes/i);
+    expect(() => decodeXlsxCoreWorkbook(replaceChart(
+      (xml) => xml.replace('<c:v>10</c:v>', '<c:v>not-a-number</c:v>'),
+    ))).toThrowError(/numeric chart cache value is invalid/i);
+    expect(() => decodeXlsxCoreWorkbook(replaceChart(
+      (xml) => xml.replace('<c:ptCount val="2"/><c:pt idx="0"><c:v>Category', '<c:ptCount val="0"/><c:pt idx="0"><c:v>Category'),
+    ))).toThrowError(/outside its point count/i);
   });
 
   it("round-trips chart styling, markers, labels, and detailed primary axes", () => {

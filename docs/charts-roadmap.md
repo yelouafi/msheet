@@ -161,6 +161,9 @@ Domain foundation implemented:
   original series order, and primary/secondary axis pairs through multiple
   OOXML chart groups; Microsoft SDK and LibreOffice fixtures cover the same
   matrix.
+- XLSX export regenerates formula-linked string/numeric chart caches from the
+  current worksheet snapshot; import validates those caches but keeps formula
+  references authoritative.
 
 Deliverables:
 

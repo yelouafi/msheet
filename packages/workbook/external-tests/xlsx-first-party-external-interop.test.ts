@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
+import { readOoxmlArchive } from "@msheet/ooxml";
 import { SpreadsheetEngine } from "../src/SpreadsheetEngine";
 import {
   parseXlsxWorkbookFirstParty,
@@ -521,6 +522,14 @@ beforeAll(async () => {
     chartEngine.createPersistedState(),
   );
   expect(chartSerialized.warnings).toEqual([]);
+  const chartArchive = await readOoxmlArchive(chartSerialized.bytes);
+  const chartXml = [...chartArchive.parts]
+    .filter(([name]) => /^xl\/charts\/chart\d+\.xml$/.test(name))
+    .map(([, bytes]) => new TextDecoder().decode(bytes))
+    .join("\n");
+  expect(chartXml).toContain("<c:strCache>");
+  expect(chartXml).toContain("<c:numCache>");
+  expect(chartXml).toContain("<c:ptCount val=\"3\"/>");
   chartWorkbookPath = join(scratchDirectory, "first-party-charts.xlsx");
   writeFileSync(chartWorkbookPath, chartSerialized.bytes);
 

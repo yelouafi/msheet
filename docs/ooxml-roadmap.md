@@ -531,7 +531,7 @@ Exit criteria:
 
 ### Milestone 5: Drawings, charts, and PivotTables
 
-Progress (2026-08-19): the drawing-package foundation and the first three
+Progress (2026-08-19): the drawing-package foundation and the first four
 ordinary-chart slices are operational. Worksheet drawing relationships, chart relationships,
 one-cell/two-cell/absolute anchor import, deterministic one-cell anchor export,
 and all seven durable base chart families now round-trip. Range and explicit
@@ -544,9 +544,13 @@ OOXML chart groups preserve per-series chart types, primary/secondary axis
 assignment, and global series order for vertical column/line/area combinations,
 same-type secondary series, horizontal bar/line combinations, secondary scatter
 overlays, and dual-axis scatter charts. Generated output
+includes formula-linked string and numeric cache snapshots for chart titles,
+series names, categories, and values. Cache points are regenerated from current
+worksheet cells on every export; imported cache structures are validated but
+never become the durable chart source. Generated output
 passes Microsoft Open XML SDK validation and a LibreOffice open/resave semantic
 check. Theme-linked and advanced fills, PivotCharts, image/shape preservation,
-caches, and unsupported-family opaque
+PivotTable caches, and unsupported-family opaque
 preservation remain open.
 
 Implement OOXML drawings and relationships first, then add semantic objects:
@@ -561,9 +565,11 @@ Implement OOXML drawings and relationships first, then add semantic objects:
 - theme-linked, gradient, and pattern chart styling;
 - [x] supported combo charts and primary/secondary axes using the existing
   per-series chart model;
+- [x] formula-linked chart string/numeric caches with explicit stale-cache
+  regeneration and formulas retained as the durable source;
 - PivotTable parts and PivotChart relationships where the workbook model
   supports them;
-- chart and PivotTable cache parts with explicit recalculation behavior.
+- PivotTable cache parts with explicit recalculation behavior.
 
 Do not flatten charts into cell data. Do not treat a chart's cached values as
 the durable chart source.

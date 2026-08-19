@@ -130,11 +130,14 @@ typography, and detailed date/logarithmic primary axes. Its column, bar, area,
 and scatter charts cover vertical and horizontal combinations, same-type
 secondary series, a secondary scatter overlay, dual-axis scatter, global
 series ordering, and detailed secondary axes. Microsoft Open XML SDK validates
-all generated parts, and LibreOffice opens and resaves the workbook while the
+all generated parts, including formula-linked `strCache` and `numCache`
+snapshots. LibreOffice opens and resaves the workbook while the
 first-party reader recovers all seven base chart families plus the supported
 normalized combo, axis, and style semantics. LibreOffice normalizes the
 explicit title-overlay placement flag and horizontal bar/line secondary-axis
 placement; the exact first-party codec tests pin msheet's durable forms.
+Focused cache tests cover sparse points, number formats, cached formula results,
+stale-cache regeneration, and atomic rejection of malformed cache structures.
 Active filter predicates and sort definitions are intentionally outside this
 slice and are covered by focused warning tests instead.
 

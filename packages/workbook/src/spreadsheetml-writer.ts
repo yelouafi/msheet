@@ -1176,7 +1176,7 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
         assignment.partName,
         writeSpreadsheetMlChart(
           assignment.chart,
-          workbook.sheets.map((sheet) => sheet.name),
+          workbook,
           assignment.chartIndex,
         ),
       ] as const
