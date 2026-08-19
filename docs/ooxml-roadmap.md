@@ -476,13 +476,23 @@ Progress as of 2026-08-19:
   structural edits. A dedicated generated protection workbook passes Microsoft
   Open XML SDK validation and a LibreOffice open/resave semantic check for
   permissions, editable ranges, unlocked cells, and hidden formulas.
+- Added direct `styleSheet/colors/mruColors` interchange for the existing
+  normalized, ordered 18-color workbook palette. Direct RGB values preserve
+  exactly; theme/indexed/tinted entries resolve to concrete RGB at the codec
+  boundary and warn rather than leaking OOXML theme linkage into workbook state.
+- Focused tests cover durable round trips, schema ordering, linked-color
+  flattening, empty/duplicate/mixed-source records, palette normalization, and
+  strict core-writer validation. The generated external workbook now includes
+  MRU colors and passes Microsoft Open XML SDK validation; LibreOffice accepts
+  the file but removes this UI-history metadata when it resaves it.
 
 Named ranges, tables, filter regions, conditional formats, data validation, and
 cell hyperlinks, legacy single-author notes, and practical print settings are
 complete for the documented first-party boundary. Worksheet protection metadata
-and direct interchange are now complete for this milestone boundary; command-
-level warning/enforcement remains in the later product/session milestone. The
-custom-color palette is the next Milestone 4 slice.
+and direct interchange plus the workbook custom-color palette are now complete
+for this milestone boundary; command-level protection warning/enforcement
+remains in the later product/session milestone. Threaded comments are the
+remaining Milestone 4 feature in this list.
 
 Add the features currently mapped by Slice 2B.2a:
 
@@ -495,7 +505,8 @@ Add the features currently mapped by Slice 2B.2a:
 - [x] legacy single-author notes/comments;
 - [x] practical print setup, print areas, titles, breaks, and headers/footers;
 - [x] worksheet/cell protection metadata and editable ranges;
-- threaded comments and custom colors where the model allows.
+- [x] custom colors where the model allows;
+- threaded comments.
 
 Each feature must reuse the existing core/session/workbook models rather than
 introducing OOXML-shaped state into the runtime.

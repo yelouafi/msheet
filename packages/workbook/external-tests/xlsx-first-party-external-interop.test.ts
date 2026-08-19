@@ -34,6 +34,8 @@ beforeAll(async () => {
   const engine = new SpreadsheetEngine({ persistence: null });
   const sheetId = engine.getState().sheetOrder[0]!;
   engine.renameSheet(sheetId, "Core Data");
+  engine.rememberCustomColor("#123456");
+  engine.rememberCustomColor("#abcdef");
   engine.setCellInput(sheetId, 0, 0, "Revenue");
   engine.setCellInput(sheetId, 1, 0, "12.5");
   engine.setCellInput(sheetId, 2, 0, "7.5");

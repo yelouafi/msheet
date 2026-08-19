@@ -705,8 +705,9 @@ Make multi-sheet workbooks and large worksheets manageable.
   keyboard-accessible palette dialog with preset, custom, and no-color choices,
   durable tab indicators for active and inactive sheets, All Sheets color
   markers, feedback, DOM coverage, native round-trip coverage, and a
-  real-browser Bun.WebView acceptance flow. XLSX verification remains deferred
-  with the parser baseline.
+  real-browser Bun.WebView acceptance flow. The first-party XLSX codec now
+  preserves the workbook MRU custom-color list used by this palette; worksheet
+  tab-color interchange itself remains deferred.
 - [x] Slice 4E adds durable, strictly nested row and column outline groups with
   legacy native-file compatibility, validation, copy inheritance, and
   structural-edit transforms. Session-owned Group/Ungroup and expand/collapse
@@ -811,8 +812,9 @@ Make multi-sheet workbooks and large worksheets manageable.
   dismissal, focus trapping, and focus return.
 - Render the durable color consistently on active and inactive visible tabs and
   in the All Sheets menu without changing sheet activation semantics.
-- Keep XLSX assertions deferred until the parser issue blocking the XLSX
-  baseline is resolved.
+- Preserve the workbook MRU custom-color list through the first-party XLSX
+  codec. Keep worksheet tab-color assertions deferred until that separate
+  metadata is mapped.
 
 ### Slice 4E: Row and column grouping foundation
 

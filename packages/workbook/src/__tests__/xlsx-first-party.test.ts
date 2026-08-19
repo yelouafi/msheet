@@ -26,6 +26,7 @@ describe("first-party XLSX core codec", () => {
       dateSystem: "1904",
       calculationMode: "manual",
       fullCalculationOnLoad: false,
+      customColors: ["#123456", "#abcdef"],
       styles: [{}, {
         numberFormat: "0.00",
         font: { bold: true, family: "Aptos", size: 12, color: "#123456" },
@@ -91,6 +92,25 @@ describe("first-party XLSX core codec", () => {
     expect(pkg.parts.has("xl/sharedStrings.xml")).toBe(true);
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
+  });
+
+  it("round-trips the durable custom-color palette through first-party XLSX", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    engine.rememberCustomColor("#123456");
+    engine.rememberCustomColor("#ABCDEF");
+    engine.rememberCustomColor("#123456");
+
+    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const stylesXml = new TextDecoder().decode(archive.parts.get("xl/styles.xml"));
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+
+    expect(serialized.warnings).toEqual([]);
+    expect(stylesXml).toContain(
+      `<colors><mruColors><color rgb="FF123456"/><color rgb="FFABCDEF"/></mruColors></colors>`,
+    );
+    expect(parsed.warnings).toEqual([]);
+    expect(parsed.state.customColors).toEqual(["#123456", "#abcdef"]);
   });
 
   it("round-trips worksheet filters and first-party table definition parts", () => {

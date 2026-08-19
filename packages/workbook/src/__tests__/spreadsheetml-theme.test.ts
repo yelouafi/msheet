@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { parseSpreadsheetMlStyles, writeSpreadsheetMlStyles } from "../spreadsheetml-styles";
+import {
+  parseSpreadsheetMlCustomColors,
+  parseSpreadsheetMlStyles,
+  writeSpreadsheetMlStyles,
+} from "../spreadsheetml-styles";
 import {
   applySpreadsheetMlTint,
   parseSpreadsheetMlTheme,
@@ -126,5 +130,69 @@ describe("SpreadsheetML themes and style inheritance", () => {
     const output = new TextDecoder().decode(writeSpreadsheetMlStyles([{}]));
     expect(output).toContain(`rgb="FF000000"`);
     expect(output).not.toContain(`theme="1"`);
+  });
+
+  it("reads and writes workbook MRU custom colors without retaining OOXML links", () => {
+    const warnings = warningSink();
+    const theme = parseSpreadsheetMlTheme(text(THEME), warnings);
+    const input = text(`<?xml version="1.0" encoding="UTF-8"?>
+      <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+        <colors>
+          <indexedColors><rgbColor rgb="ff123456"/></indexedColors>
+          <mruColors>
+            <color rgb="ffabcdef"/>
+            <color indexed="0"/>
+            <color theme="4" tint="0.5"/>
+          </mruColors>
+        </colors>
+      </styleSheet>`);
+
+    expect(parseSpreadsheetMlCustomColors(input, warnings, theme)).toEqual([
+      "#abcdef",
+      "#123456",
+      applySpreadsheetMlTint("#4472c4", 0.5),
+    ]);
+    expect(warnings.warnings.filter((warning) => warning.code === "custom-colors"))
+      .toHaveLength(2);
+
+    const output = writeSpreadsheetMlStyles([{}], [], ["#123456", "#abcdef"]);
+    const outputXml = new TextDecoder().decode(output);
+    const outputWarnings = warningSink();
+    expect(outputXml).toContain(
+      `<colors><mruColors><color rgb="FF123456"/><color rgb="FFABCDEF"/></mruColors></colors>`,
+    );
+    expect(parseSpreadsheetMlCustomColors(output, outputWarnings)).toEqual([
+      "#123456",
+      "#abcdef",
+    ]);
+    expect(outputWarnings.warnings).toEqual([]);
+  });
+
+  it("rejects malformed or non-canonical custom-color palettes", () => {
+    const warnings = warningSink();
+    const styles = (colors: string) => text(
+      `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${colors}</styleSheet>`,
+    );
+
+    expect(() => parseSpreadsheetMlCustomColors(
+      styles(`<colors/><colors/>`),
+      warnings,
+    )).toThrowError(/duplicate color collections/i);
+    expect(() => parseSpreadsheetMlCustomColors(
+      styles(`<colors><mruColors/></colors>`),
+      warnings,
+    )).toThrowError(/at least one color/i);
+    expect(() => parseSpreadsheetMlCustomColors(
+      styles(`<colors><mruColors><color rgb="ff123456" theme="4"/></mruColors></colors>`),
+      warnings,
+    )).toThrowError(/multiple color sources/i);
+    expect(() => parseSpreadsheetMlCustomColors(
+      styles(`<colors><mruColors><color rgb="ff123456"/></mruColors><indexedColors><rgbColor rgb="ff000000"/></indexedColors></colors>`),
+      warnings,
+    )).toThrowError(/must precede/i);
+    expect(() => writeSpreadsheetMlStyles([{}], [], ["#ABCDEF"]))
+      .toThrowError(/normalized RGB/i);
+    expect(() => writeSpreadsheetMlStyles([{}], [], ["#abcdef", "#abcdef"]))
+      .toThrowError(/unique normalized RGB/i);
   });
 });

@@ -22,6 +22,7 @@ import {
 } from "@msheet/core/named-ranges";
 import { numericToApproxNumber } from "@msheet/core/numeric";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
+import { normalizeDocumentCustomColors } from "@msheet/core/document-colors";
 import { normalizeConditionalFormatRules } from "@msheet/conditional-formatting";
 import {
   isValidSpreadsheetTableName,
@@ -1524,7 +1525,7 @@ function coreWorkbookToState(
     pivotSources: {},
     pivotTables: {},
     sheetObjects: {},
-    customColors: [],
+    customColors: [...(source.customColors ?? [])],
   };
 }
 
@@ -2001,9 +2002,6 @@ function addUnsupportedExportWarnings(
   }
   if (Object.keys(state.sheetObjects ?? {}).length > 0) {
     warnings.add("sheet-objects", "Sheet objects are not exported by the first-party core codec yet.");
-  }
-  if ((state.customColors?.length ?? 0) > 0) {
-    warnings.add("custom-colors", "Custom colors are not exported by the first-party core codec yet.");
   }
 }
 
@@ -2677,6 +2675,7 @@ function stateToCoreWorkbook(
   const styleRegistry = new CoreStyleRegistry();
   const differentialStyleRegistry = new CoreDifferentialStyleRegistry();
   const definedNames = stateDefinedNamesToCore(state, warnings);
+  const customColors = normalizeDocumentCustomColors(state.customColors);
   let nextTableId = 1;
   const sheets = state.sheetOrder.map((sheetId) => {
     const sheet = state.sheets[sheetId];
@@ -2712,6 +2711,7 @@ function stateToCoreWorkbook(
     dateSystem: "1900",
     calculationMode: "automatic",
     fullCalculationOnLoad: true,
+    ...(customColors.length > 0 ? { customColors } : {}),
     styles: styleRegistry.styles,
     ...(differentialStyleRegistry.styles.length > 0
       ? { differentialStyles: differentialStyleRegistry.styles }

@@ -6,6 +6,11 @@ import {
   type XmlWriteAttribute,
   type XmlWriteNode,
 } from "@msheet/ooxml";
+import {
+  MAX_DOCUMENT_CUSTOM_COLORS,
+  normalizeDocumentColor,
+  normalizeDocumentCustomColors,
+} from "@msheet/core/document-colors";
 import type {
   XlsxCoreAlignmentRecord,
   XlsxCoreBorderRecord,
@@ -234,6 +239,105 @@ function parseColor(token: XmlStartElementToken): SpreadsheetMlColorSpec | undef
           : {}),
         ...(tint !== undefined ? { tint } : {}),
       };
+}
+
+/**
+ * Reads the workbook's MRU custom-color list from `styleSheet/colors`.
+ * Legacy indexed colors remain codec-only inputs used to resolve linked MRU
+ * entries; the durable workbook model owns only concrete RGB colors.
+ */
+export function parseSpreadsheetMlCustomColors(
+  bytes: Uint8Array,
+  warnings: SpreadsheetMlStyleWarningSink,
+  theme?: SpreadsheetMlTheme,
+): string[] {
+  const stack: ElementFrame[] = [];
+  const indexedColors: Array<string | undefined> = [];
+  const customColorSpecs: Array<SpreadsheetMlColorSpec | undefined> = [];
+  let rootSeen = false;
+  let colorsSeen = false;
+  let indexedColorsSeen = false;
+  let mruColorsSeen = false;
+  let indexedColorCount = 0;
+  let mruColorCount = 0;
+
+  for (const token of tokenizeXml(bytes)) {
+    if (token.type === "end-element") {
+      stack.pop();
+      continue;
+    }
+    if (token.type !== "start-element") continue;
+    const parent = stack[stack.length - 1];
+    if (stack.length === 0) {
+      if (
+        rootSeen
+        || token.name.localName !== "styleSheet"
+        || !isSpreadsheetMlNamespace(token.name.namespaceUri)
+      ) invalidFile("The styles part has an invalid root element.");
+      rootSeen = true;
+    } else if (isSpreadsheetMlNamespace(token.name.namespaceUri)) {
+      if (token.name.localName === "colors" && isParent(parent, "styleSheet")) {
+        if (colorsSeen) invalidFile("The styles part contains duplicate color collections.");
+        colorsSeen = true;
+      } else if (token.name.localName === "indexedColors" && isParent(parent, "colors")) {
+        if (indexedColorsSeen) invalidFile("The styles part contains duplicate indexed-color palettes.");
+        if (mruColorsSeen) invalidFile("The indexed-color palette must precede the custom-color palette.");
+        indexedColorsSeen = true;
+      } else if (token.name.localName === "mruColors" && isParent(parent, "colors")) {
+        if (mruColorsSeen) invalidFile("The styles part contains duplicate custom-color palettes.");
+        mruColorsSeen = true;
+      } else if (token.name.localName === "rgbColor" && isParent(parent, "indexedColors")) {
+        const color = parseColor(token);
+        if (!color?.rgb || color.theme !== undefined || color.indexed !== undefined || color.automatic) {
+          invalidFile("A custom indexed palette entry must define an RGB color.");
+        }
+        indexedColors.push(color.rgb);
+        indexedColorCount += 1;
+      } else if (token.name.localName === "color" && isParent(parent, "mruColors")) {
+        customColorSpecs.push(parseColor(token));
+        mruColorCount += 1;
+      }
+    }
+    stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
+  }
+
+  if (!rootSeen) invalidFile("The styles part is empty.");
+  if (indexedColorsSeen && indexedColorCount === 0) {
+    invalidFile("The indexed-color palette must contain at least one color.");
+  }
+  if (mruColorsSeen && mruColorCount === 0) {
+    invalidFile("The custom-color palette must contain at least one color.");
+  }
+
+  const colorWarnings: SpreadsheetMlStyleWarningSink = {
+    add(_code, message) {
+      warnings.add(
+        "custom-colors",
+        message.replace(/cell colors?/gi, "custom colors"),
+      );
+    },
+  };
+  const resolved = customColorSpecs.flatMap((color) => {
+    if (!color) {
+      warnings.add("custom-colors", "A custom color without a concrete source was dropped.");
+      return [];
+    }
+    const value = resolveSpreadsheetMlColor(
+      color,
+      theme,
+      indexedColors,
+      colorWarnings,
+    );
+    return value ? [value] : [];
+  });
+  const normalized = normalizeDocumentCustomColors(resolved);
+  if (normalized.length < resolved.length) {
+    warnings.add(
+      "custom-colors",
+      `Duplicate or excess custom colors were normalized to msheet's ${MAX_DOCUMENT_CUSTOM_COLORS}-color palette.`,
+    );
+  }
+  return normalized;
 }
 
 function parseUnderline(
@@ -1013,11 +1117,24 @@ function writeDifferentialStyle(
 export function writeSpreadsheetMlStyles(
   styles: readonly XlsxCoreStyleRecord[],
   differentialStyles: readonly XlsxCoreStyleRecord[] = [],
+  customColors: readonly string[] = [],
 ): Uint8Array {
   if (styles.length === 0) invalidFile("The core workbook must define at least one cell style.");
   if (differentialStyles.some((style) => style.protection !== undefined)) {
     invalidFile("Conditional-format protection styles are not supported by the core codec.");
   }
+  if (customColors.length > MAX_DOCUMENT_CUSTOM_COLORS) {
+    invalidFile(`The core workbook custom-color palette exceeds ${MAX_DOCUMENT_CUSTOM_COLORS} colors.`);
+  }
+  const normalizedCustomColorsSeen = new Set<string>();
+  const normalizedCustomColors = customColors.map((color) => {
+    const normalized = normalizeDocumentColor(color);
+    if (!normalized || normalized !== color || normalizedCustomColorsSeen.has(normalized)) {
+      invalidFile("The core workbook custom-color palette must contain unique normalized RGB colors.");
+    }
+    normalizedCustomColorsSeen.add(normalized);
+    return normalized;
+  });
 
   const fonts: XlsxCoreFontRecord[] = [{}];
   const fontIndexes = new Map([[JSON.stringify({}), 0]]);
@@ -1119,5 +1236,12 @@ export function writeSpreadsheetMlStyles(
       plainAttribute("defaultTableStyle", "TableStyleMedium2"),
       plainAttribute("defaultPivotStyle", "PivotStyleLight16"),
     ]),
+    ...(normalizedCustomColors.length > 0
+      ? [element("colors", [], [element(
+          "mruColors",
+          [],
+          normalizedCustomColors.map((color) => colorElement("color", color)),
+        )])]
+      : []),
   ]));
 }

@@ -354,6 +354,8 @@ export interface XlsxCoreWorkbookRecord {
   readonly dateSystem: XlsxCoreDateSystem;
   readonly calculationMode: XlsxCoreCalculationMode;
   readonly fullCalculationOnLoad: boolean;
+  /** Workbook-level most-recently-used custom colors, normalized as RGB hex. */
+  readonly customColors?: readonly string[];
   readonly styles: readonly XlsxCoreStyleRecord[];
   readonly differentialStyles?: readonly XlsxCoreStyleRecord[];
   readonly sheets: readonly XlsxCoreWorksheetRecord[];

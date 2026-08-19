@@ -38,6 +38,7 @@ import {
 } from "./spreadsheetml-print-settings";
 import { parseSpreadsheetMlWorksheetProtection } from "./spreadsheetml-protection";
 import {
+  parseSpreadsheetMlCustomColors,
   parseSpreadsheetMlDifferentialStyles,
   parseSpreadsheetMlStyles,
 } from "./spreadsheetml-styles";
@@ -1423,6 +1424,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   }
   let styles: XlsxCoreStyleRecord[] = [{}];
   let differentialStyles: XlsxCoreStyleRecord[] = [];
+  let customColors: string[] = [];
   const themeTarget = themeRelationships[0]?.resolvedTarget;
   if (themeRelationships.length === 1 && !themeTarget) {
     invalidFile("The workbook theme relationship must target an internal part.");
@@ -1444,6 +1446,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     if (!bytes) invalidFile("The styles part is missing.");
     styles = parseSpreadsheetMlStyles(bytes, warnings, theme);
     differentialStyles = parseSpreadsheetMlDifferentialStyles(bytes, warnings, theme);
+    customColors = parseSpreadsheetMlCustomColors(bytes, warnings, theme);
   }
   let sharedStrings: SharedStringEntry[] = [];
   const sharedStringsTarget = sharedStringRelationships[0]?.resolvedTarget;
@@ -1636,6 +1639,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       dateSystem: parsedWorkbook.dateSystem,
       calculationMode: parsedWorkbook.calculationMode,
       fullCalculationOnLoad: parsedWorkbook.fullCalculationOnLoad,
+      ...(customColors.length > 0 ? { customColors } : {}),
       styles,
       ...(differentialStyles.length > 0 ? { differentialStyles } : {}),
       sheets: withPrintDefinedNames.sheets,

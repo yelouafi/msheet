@@ -93,7 +93,11 @@ Microsoft Open XML SDK validates the generated schema and relationship graph.
 LibreOffice then opens and resaves a workbook containing styles, formulas,
 dynamic arrays, defined names, a table with a totals row, and a standalone
 filter region plus conditional-format differential styles and a color scale;
-the first-party reader rechecks those normalized semantics.
+the first-party reader rechecks those normalized semantics. The same generated
+package includes direct workbook MRU custom colors, so Microsoft Open XML SDK
+validates their `styles.xml` schema placement. LibreOffice accepts the package
+but removes this UI-history-only palette on resave, so preservation is pinned by
+the direct codec tests rather than attributed to LibreOffice.
 The same gate validates a separate workbook containing standard numeric and
 cross-sheet x14 list validation, then checks the LibreOffice-resaved rules.
 Another generated workbook covers external relationship targets plus internal

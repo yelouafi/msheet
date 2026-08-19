@@ -998,6 +998,7 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
     ["xl/styles.xml", writeSpreadsheetMlStyles(
       workbook.styles,
       workbook.differentialStyles ?? [],
+      workbook.customColors ?? [],
     )],
     ...(hasDynamicArrays
       ? [["xl/metadata.xml", writeDynamicArrayMetadata()] as const]
