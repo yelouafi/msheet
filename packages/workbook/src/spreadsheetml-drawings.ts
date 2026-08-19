@@ -309,8 +309,8 @@ export function parseSpreadsheetMlDrawing(
           warnings.add(
             "sheet-objects",
             current.linkedImage
-              ? "A linked worksheet image was not mapped semantically; shape-only drawing parts can use opaque round-trip preservation."
-              : "An unsupported spreadsheet drawing object was not mapped semantically; shape-only drawing parts can use opaque round-trip preservation.",
+              ? "A linked worksheet image was not mapped semantically; a fully unsupported drawing layer can use opaque round-trip preservation."
+              : "An unsupported spreadsheet drawing object was not mapped semantically; a fully unsupported drawing layer can use opaque round-trip preservation.",
             sheetName,
           );
         }

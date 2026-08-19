@@ -178,6 +178,11 @@ exact package assertion proves the normalized drawing XML remains byte-identical
 through the following first-party export. Focused tests separately pin exact
 drawing, relationship, and reachable-media bytes, explicit envelope opt-out,
 forged-token rejection, and same-sheet semantic chart/image invalidation.
+The external lane also validates a generated unsupported radar-chart package,
+then sends it through LibreOffice and proves its normalized chart part can be
+re-enveloped and copied byte-for-byte. Focused tests cover wholly unsupported
+charts, linked images, unsupported embedded media, and a mixed line/radar layer
+that intentionally receives no envelope.
 Active worksheet/table filter predicates and sort definitions remain outside
 this slice and are covered by focused warning tests instead.
 

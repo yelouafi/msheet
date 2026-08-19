@@ -44,6 +44,7 @@ let protectionWorkbookPath = "";
 let chartWorkbookPath = "";
 let imageWorkbookPath = "";
 let opaqueShapeWorkbookPath = "";
+let opaqueUnsupportedChartWorkbookPath = "";
 let pivotWorkbookPath = "";
 let pivotRoundTripWorkbookPath = "";
 let pivotChartWorkbookPath = "";
@@ -108,6 +109,56 @@ async function createOpaqueShapeWorkbookBytes(): Promise<Uint8Array> {
   );
   contentTypes = registerOverrideContentType(contentTypes, mediaPartName, "image/png");
   parts.set(CONTENT_TYPES_PART_NAME, writeContentTypes(contentTypes));
+  return writeOoxmlArchive(createOoxmlPackage(parts));
+}
+
+async function createOpaqueUnsupportedChartWorkbookBytes(): Promise<Uint8Array> {
+  const engine = new SpreadsheetEngine({ persistence: null });
+  const sheetId = engine.getState().sheetOrder[0]!;
+  engine.renameSheet(sheetId, "Radar Data");
+  for (const [row, col, input] of [
+    [0, 0, "Category"],
+    [0, 1, "Value"],
+    [1, 0, "A"],
+    [1, 1, "10"],
+    [2, 0, "B"],
+    [2, 1, "20"],
+  ] as const) engine.setCellInput(sheetId, row, col, input);
+  const chart = engine.createChartSheetObject(sheetId, {
+    name: "Unsupported radar",
+    anchor: {
+      cell: { row: 1, col: 3 },
+      offsetX: 0,
+      offsetY: 0,
+      width: 320,
+      height: 200,
+    },
+    chart: {
+      type: "line",
+      source: {
+        kind: "range",
+        sheetId,
+        range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+        orientation: "columns",
+      },
+    },
+  });
+  if (!chart) throw new Error("Line chart fixture creation failed.");
+  const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
+  const pkg = await readOoxmlArchive(serialized.bytes);
+  const parts = new Map(pkg.parts);
+  const chartPartName = "xl/charts/chart1.xml";
+  const lineXml = new TextDecoder().decode(parts.get(chartPartName));
+  const radarXml = lineXml
+    .replace("<c:lineChart>", "<c:radarChart>")
+    .replace('<c:grouping val="standard"/>', '<c:radarStyle val="standard"/>')
+    .split('<c:smooth val="0"/>').join("")
+    .replace('<c:marker val="1"/>', "")
+    .replace("</c:lineChart>", "</c:radarChart>");
+  if (radarXml === lineXml || !radarXml.includes("<c:radarChart>")) {
+    throw new Error("Radar chart fixture conversion failed.");
+  }
+  parts.set(chartPartName, new TextEncoder().encode(radarXml));
   return writeOoxmlArchive(createOoxmlPackage(parts));
 }
 
@@ -884,6 +935,35 @@ beforeAll(async () => {
       roundTripEnvelope: opaqueShapeParsed.roundTripEnvelope,
     })).bytes,
   );
+
+  const opaqueUnsupportedChartSource = await createOpaqueUnsupportedChartWorkbookBytes();
+  const opaqueUnsupportedChartParsed = await parseXlsxWorkbookFirstParty(
+    opaqueUnsupportedChartSource,
+  );
+  expect(opaqueUnsupportedChartParsed.roundTripEnvelope).toBeDefined();
+  const opaqueUnsupportedChartEngine = new SpreadsheetEngine({
+    persistence: {
+      load: () => opaqueUnsupportedChartParsed.state,
+      save: () => undefined,
+    },
+  });
+  opaqueUnsupportedChartEngine.setCellInput(
+    opaqueUnsupportedChartEngine.getState().sheetOrder[0]!,
+    0,
+    0,
+    "Edited category",
+  );
+  opaqueUnsupportedChartWorkbookPath = join(
+    scratchDirectory,
+    "first-party-opaque-unsupported-chart.xlsx",
+  );
+  writeFileSync(
+    opaqueUnsupportedChartWorkbookPath,
+    (await serializeXlsxWorkbookFirstParty(
+      opaqueUnsupportedChartEngine.createPersistedState(),
+      { roundTripEnvelope: opaqueUnsupportedChartParsed.roundTripEnvelope },
+    )).bytes,
+  );
 });
 
 afterAll(() => {
@@ -910,6 +990,7 @@ describe("first-party XLSX external consumers", () => {
       chartWorkbookPath,
       imageWorkbookPath,
       opaqueShapeWorkbookPath,
+      opaqueUnsupportedChartWorkbookPath,
       pivotWorkbookPath,
       pivotRoundTripWorkbookPath,
       pivotChartWorkbookPath,
@@ -957,6 +1038,48 @@ describe("first-party XLSX external consumers", () => {
     });
     const reserializedPackage = await readOoxmlArchive(reserialized.bytes);
     expect(reserializedPackage.parts.get(drawingEntry![0])).toEqual(drawingEntry![1]);
+  }, 60_000);
+
+  it("opens, resaves, and re-envelopes an unsupported radar chart in LibreOffice", async () => {
+    const outputDirectory = join(scratchDirectory, "libreoffice-opaque-chart-output");
+    const profileDirectory = join(scratchDirectory, "libreoffice-opaque-chart-profile");
+    mkdirSync(outputDirectory);
+    mkdirSync(profileDirectory);
+    await run(process.env.SOFFICE_BIN ?? "soffice", [
+      "--headless",
+      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
+      "--convert-to",
+      "xlsx",
+      "--outdir",
+      outputDirectory,
+      opaqueUnsupportedChartWorkbookPath,
+    ], {
+      cwd: repoRoot,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const outputPath = join(
+      outputDirectory,
+      "first-party-opaque-unsupported-chart.xlsx",
+    );
+    expect(existsSync(outputPath)).toBe(true);
+    const libreOfficeBytes = readFileSync(outputPath);
+    const libreOfficePackage = await readOoxmlArchive(libreOfficeBytes);
+    const radarEntry = [...libreOfficePackage.parts.entries()].find(([partName, bytes]) => (
+      partName.startsWith("xl/charts/")
+      && partName.endsWith(".xml")
+      && new TextDecoder().decode(bytes).includes("<c:radarChart")
+    ));
+    expect(radarEntry).toBeDefined();
+
+    const parsed = await parseXlsxWorkbookFirstParty(libreOfficeBytes);
+    expect(parsed.roundTripEnvelope).toBeDefined();
+    expect(Object.values(parsed.state.sheetObjects ?? {})).toEqual([]);
+    const reserialized = await serializeXlsxWorkbookFirstParty(parsed.state, {
+      roundTripEnvelope: parsed.roundTripEnvelope,
+    });
+    const reserializedPackage = await readOoxmlArchive(reserialized.bytes);
+    expect(reserializedPackage.parts.get(radarEntry![0])).toEqual(radarEntry![1]);
   }, 60_000);
 
   it("opens, resaves, and reimports an embedded worksheet image in LibreOffice", async () => {

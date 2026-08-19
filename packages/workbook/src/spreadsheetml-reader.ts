@@ -1727,13 +1727,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
         descriptor.name,
       );
       const { frames } = parsedDrawing;
-      if (parsedDrawing.hasUnsupportedObjects) {
-        opaqueDrawings.push({
-          drawingPartName: drawingTarget,
-          hasSemanticFrames: frames.length > 0,
-          sheetIndex,
-        });
-      }
+      let hasUnmappedDrawingContent = parsedDrawing.hasUnsupportedObjects;
       const referencedChartRelationshipIds = new Set<string>();
       const referencedImageRelationshipIds = new Set<string>();
       for (const frame of frames) {
@@ -1774,6 +1768,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
             theme,
           );
           if (chart) charts.push(chart);
+          else hasUnmappedDrawingContent = true;
           continue;
         }
 
@@ -1797,6 +1792,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
         }
         const contentType = supportedImageContentType(graph.contentTypeByPart.get(imageTarget));
         if (!contentType) {
+          hasUnmappedDrawingContent = true;
           warnings.add(
             "sheet-objects",
             `An embedded worksheet image with unsupported content type ${JSON.stringify(graph.contentTypeByPart.get(imageTarget) ?? "unknown")} was not imported.`,
@@ -1828,6 +1824,12 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
         && !referencedImageRelationshipIds.has(candidate.id)
       ))) {
         invalidFile(`A drawing on worksheet ${JSON.stringify(descriptor.name)} has an unreferenced image relationship.`);
+      }
+      if (hasUnmappedDrawingContent) {
+        opaqueDrawings.push({
+          drawingPartName: drawingTarget,
+          sheetIndex,
+        });
       }
     }
     if (worksheetRelationships.some((candidate) => (

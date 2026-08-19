@@ -741,7 +741,6 @@ export interface DecodedXlsxCoreWorkbook {
   /** Transport metadata for unsupported drawing parts; never durable workbook state. */
   readonly opaqueDrawings?: readonly {
     readonly drawingPartName: string;
-    readonly hasSemanticFrames: boolean;
     readonly sheetIndex: number;
   }[];
 }

@@ -85,6 +85,138 @@ async function createOpaqueShapeWorkbookBytes(): Promise<Uint8Array> {
   return writeOoxmlArchive(createOoxmlPackage(parts));
 }
 
+async function createUnsupportedRadarWorkbookBytes(
+  includeSupportedChart = false,
+): Promise<Uint8Array> {
+  const lineChart = (name: string, zIndex: number, col: number) => ({
+    name,
+    zIndex,
+    anchor: { row: 1, col, offsetX: 0, offsetY: 0, width: 320, height: 200 },
+    type: "line" as const,
+    source: {
+      sheetIndex: 0,
+      range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+      orientation: "columns" as const,
+    },
+    series: [{
+      nameSource: { sheetIndex: 0, row: 0, col: 1 },
+      categorySource: {
+        sheetIndex: 0,
+        range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
+      },
+      valuesSource: {
+        sheetIndex: 0,
+        range: { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+      },
+    }],
+    showTitle: false,
+    showLegend: false,
+    showCategoryAxis: true,
+    showValueAxis: true,
+    showGridlines: true,
+  });
+  const source: XlsxCoreWorkbookRecord = {
+    dateSystem: "1900",
+    calculationMode: "automatic",
+    fullCalculationOnLoad: true,
+    styles: [{}],
+    sheets: [{
+      name: "Radar Data",
+      visibility: "visible",
+      showGridlines: true,
+      frozenRows: 0,
+      frozenColumns: 0,
+      columns: [],
+      rows: [],
+      cells: [
+        { row: 0, col: 0, value: { kind: "string", value: "Category" } },
+        { row: 0, col: 1, value: { kind: "string", value: "Value" } },
+        { row: 1, col: 0, value: { kind: "string", value: "A" } },
+        { row: 1, col: 1, value: { kind: "number", value: 10 } },
+        { row: 2, col: 0, value: { kind: "string", value: "B" } },
+        { row: 2, col: 1, value: { kind: "number", value: 20 } },
+      ],
+      merges: [],
+      charts: [
+        ...(includeSupportedChart ? [lineChart("Supported line", 1, 3)] : []),
+        lineChart("Unsupported radar", includeSupportedChart ? 2 : 1, includeSupportedChart ? 9 : 3),
+      ],
+    }],
+  };
+  const pkg = encodeXlsxCoreWorkbook(source);
+  const parts = new Map(pkg.parts);
+  const chartPartName = `xl/charts/chart${includeSupportedChart ? 2 : 1}.xml`;
+  const lineXml = new TextDecoder().decode(parts.get(chartPartName));
+  const radarXml = lineXml
+    .replace("<c:lineChart>", "<c:radarChart>")
+    .replace('<c:grouping val="standard"/>', '<c:radarStyle val="standard"/>')
+    .split('<c:smooth val="0"/>').join("")
+    .replace('<c:marker val="1"/>', "")
+    .replace("</c:lineChart>", "</c:radarChart>");
+  if (radarXml === lineXml || !radarXml.includes("<c:radarChart>")) {
+    throw new Error("Radar chart fixture conversion failed.");
+  }
+  parts.set(chartPartName, new TextEncoder().encode(radarXml));
+  return writeOoxmlArchive(createOoxmlPackage(parts));
+}
+
+async function createUnsupportedImageWorkbookBytes(
+  kind: "linked" | "unsupported-media",
+): Promise<Uint8Array> {
+  const source: XlsxCoreWorkbookRecord = {
+    dateSystem: "1900",
+    calculationMode: "automatic",
+    fullCalculationOnLoad: true,
+    styles: [{}],
+    sheets: [{
+      name: "Unsupported Image",
+      visibility: "visible",
+      showGridlines: true,
+      frozenRows: 0,
+      frozenColumns: 0,
+      columns: [],
+      rows: [],
+      cells: [],
+      merges: [],
+      images: [{
+        name: "Unsupported image",
+        zIndex: 1,
+        anchor: { row: 1, col: 2, offsetX: 0, offsetY: 0, width: 120, height: 80 },
+        contentType: "image/png",
+        data: decodeBase64(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        )!,
+      }],
+    }],
+  };
+  const pkg = encodeXlsxCoreWorkbook(source);
+  const parts = new Map(pkg.parts);
+  const drawingPartName = "xl/drawings/drawing1.xml";
+  const relationshipPartName = relationshipPartNameForSource(drawingPartName);
+  const mediaPartName = "xl/media/image1.png";
+  if (kind === "linked") {
+    const drawingXml = new TextDecoder().decode(parts.get(drawingPartName));
+    const linkedDrawingXml = drawingXml.replace('r:embed="rId1"', 'r:link="rId1"');
+    const relationshipXml = new TextDecoder().decode(parts.get(relationshipPartName));
+    const externalRelationshipXml = relationshipXml.replace(
+      'Target="../media/image1.png"',
+      'Target="https://example.com/linked-image.png" TargetMode="External"',
+    );
+    if (linkedDrawingXml === drawingXml || externalRelationshipXml === relationshipXml) {
+      throw new Error("Linked image fixture conversion failed.");
+    }
+    parts.set(drawingPartName, new TextEncoder().encode(linkedDrawingXml));
+    parts.set(relationshipPartName, new TextEncoder().encode(externalRelationshipXml));
+    parts.delete(mediaPartName);
+  } else {
+    parts.set(mediaPartName, Uint8Array.from([0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00]));
+    let contentTypes = parseContentTypes(parts.get(CONTENT_TYPES_PART_NAME)!);
+    contentTypes = registerOverrideContentType(contentTypes, mediaPartName, "image/tiff");
+    parts.set(CONTENT_TYPES_PART_NAME, writeContentTypes(contentTypes));
+  }
+  return writeOoxmlArchive(createOoxmlPackage(parts));
+}
+
 describe("first-party XLSX core codec", () => {
   it("round-trips neutral workbook records through a valid OPC graph", () => {
     const source: XlsxCoreWorkbookRecord = {
@@ -344,6 +476,90 @@ describe("first-party XLSX core codec", () => {
     });
     expect(restored.getCellData(restored.getState().sheetOrder[0]!, 0, 0)?.input).toBe("After");
     expect(reparsed.roundTripEnvelope).toEqual({ kind: "xlsx-first-party-round-trip" });
+  });
+
+  it("byte-preserves a wholly unsupported chart drawing layer", async () => {
+    const sourceBytes = await createUnsupportedRadarWorkbookBytes();
+    const sourcePackage = await readOoxmlArchive(sourceBytes);
+    const parsed = await parseXlsxWorkbookFirstParty(sourceBytes);
+    const engine = new SpreadsheetEngine({
+      persistence: { load: () => parsed.state, save: () => undefined },
+    });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "Edited category");
+
+    expect(parsed.warnings).toContainEqual(expect.objectContaining({
+      code: "charts",
+      message: expect.stringContaining("unsupported chart family"),
+    }));
+    expect(Object.values(parsed.state.sheetObjects ?? {})).toEqual([]);
+    expect(parsed.roundTripEnvelope).toEqual({ kind: "xlsx-first-party-round-trip" });
+
+    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState(), {
+      roundTripEnvelope: parsed.roundTripEnvelope,
+    });
+    const outputPackage = await readOoxmlArchive(serialized.bytes);
+    for (const partName of [
+      "xl/drawings/drawing1.xml",
+      "xl/drawings/_rels/drawing1.xml.rels",
+      "xl/charts/chart1.xml",
+    ]) {
+      expect(outputPackage.parts.get(partName)).toEqual(sourcePackage.parts.get(partName));
+    }
+
+    const reparsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const restored = new SpreadsheetEngine({
+      persistence: { load: () => reparsed.state, save: () => undefined },
+    });
+    expect(restored.getCellData(restored.getState().sheetOrder[0]!, 0, 0)?.input)
+      .toBe("Edited category");
+    expect(reparsed.roundTripEnvelope).toBeDefined();
+  });
+
+  it("byte-preserves linked and unsupported-media image drawing layers", async () => {
+    for (const kind of ["linked", "unsupported-media"] as const) {
+      const sourceBytes = await createUnsupportedImageWorkbookBytes(kind);
+      const sourcePackage = await readOoxmlArchive(sourceBytes);
+      const parsed = await parseXlsxWorkbookFirstParty(sourceBytes);
+
+      expect(parsed.warnings).toContainEqual(expect.objectContaining({
+        code: "sheet-objects",
+        message: expect.stringContaining(
+          kind === "linked" ? "linked worksheet image" : "unsupported content type",
+        ),
+      }));
+      expect(Object.values(parsed.state.sheetObjects ?? {})).toEqual([]);
+      expect(parsed.roundTripEnvelope).toBeDefined();
+
+      const serialized = await serializeXlsxWorkbookFirstParty(parsed.state, {
+        roundTripEnvelope: parsed.roundTripEnvelope,
+      });
+      const outputPackage = await readOoxmlArchive(serialized.bytes);
+      for (const partName of [
+        "xl/drawings/drawing1.xml",
+        "xl/drawings/_rels/drawing1.xml.rels",
+        ...(kind === "unsupported-media" ? ["xl/media/image1.png"] : []),
+      ]) {
+        expect(outputPackage.parts.get(partName)).toEqual(sourcePackage.parts.get(partName));
+      }
+      expect((await parseXlsxWorkbookFirstParty(serialized.bytes)).roundTripEnvelope)
+        .toBeDefined();
+    }
+  });
+
+  it("does not envelope drawing layers that mix semantic and unsupported charts", async () => {
+    const parsed = await parseXlsxWorkbookFirstParty(
+      await createUnsupportedRadarWorkbookBytes(true),
+    );
+
+    expect(parsed.warnings).toContainEqual(expect.objectContaining({
+      code: "charts",
+      message: expect.stringContaining("unsupported chart family"),
+    }));
+    expect(Object.values(parsed.state.sheetObjects ?? {})).toEqual([
+      expect.objectContaining({ kind: "chart", name: "Supported line" }),
+    ]);
+    expect(parsed.roundTripEnvelope).toBeUndefined();
   });
 
   it("drops opaque drawings when their round-trip envelope is not supplied", async () => {

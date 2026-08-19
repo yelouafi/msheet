@@ -304,6 +304,13 @@ function collectOpaqueDrawingSubgraph(
   return [...partNames].sort();
 }
 
+function hasSemanticDrawingObjects(state: PersistedState, sheetId: string): boolean {
+  return Object.values(state.sheetObjects ?? {}).some((object) => (
+    object.sheetId === sheetId
+    && (object.kind === "chart" || object.kind === "image")
+  ));
+}
+
 function createRoundTripEnvelope(
   pkg: OoxmlPackage,
   decoded: ReturnType<typeof decodeXlsxCoreWorkbook>,
@@ -312,9 +319,8 @@ function createRoundTripEnvelope(
   if (!decoded.opaqueDrawings?.length) return undefined;
   const graph = readOoxmlPackageGraph(pkg);
   const drawings = decoded.opaqueDrawings.flatMap((drawing): OpaqueDrawingEnvelopeEntry[] => {
-    if (drawing.hasSemanticFrames) return [];
     const sheetId = state.sheetOrder[drawing.sheetIndex];
-    if (!sheetId) return [];
+    if (!sheetId || hasSemanticDrawingObjects(state, sheetId)) return [];
     const partNames = collectOpaqueDrawingSubgraph(pkg, graph, drawing.drawingPartName);
     return partNames ? [{
       drawingPartName: drawing.drawingPartName,
@@ -356,11 +362,7 @@ function prepareOpaqueDrawingOptions(
       );
       continue;
     }
-    const hasSemanticDrawingObjects = Object.values(state.sheetObjects ?? {}).some((object) => (
-      object.sheetId === drawing.sheetId
-      && (object.kind === "chart" || object.kind === "image")
-    ));
-    if (hasSemanticDrawingObjects) {
+    if (hasSemanticDrawingObjects(state, drawing.sheetId)) {
       warnings.add(
         "sheet-objects",
         "Opaque worksheet drawings were discarded because semantic charts or images were added to the same drawing layer.",
