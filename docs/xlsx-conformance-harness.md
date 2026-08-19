@@ -141,12 +141,15 @@ explicit title-overlay placement flag and horizontal bar/line secondary-axis
 placement; the exact first-party codec tests pin msheet's durable forms.
 Focused cache tests cover sparse points, number formats, cached formula results,
 stale-cache regeneration, and atomic rejection of malformed cache structures.
-The external gate also validates a generated local-range PivotTable package,
-including workbook/worksheet/PivotTable/PivotCache/cache-record relationships.
-LibreOffice opens and resaves the fixture, then the first-party reader restores
-the durable report and the workbook engine recomputes it from source cells.
-Focused tests reject relationship and record-count mismatches and prove cached
-report cells are not authoritative.
+The external gate also imports a generated local-range PivotTable fixture and
+exports it through the first-party writer before Microsoft Open XML SDK
+validation. This covers workbook/worksheet/PivotTable/PivotCache/cache-record
+relationships plus regenerated shared items, records, and materialized report
+cells. LibreOffice opens and resaves the first-party output, then the reader
+restores the durable report and the engine recomputes it from source cells.
+Focused tests cover range/table sources, shared caches, multiple measures,
+report/axis filters, deterministic archives and unsupported-semantic
+flattening; malformed relationship and record-count structures fail atomically.
 Focused chart-color tests cover scheme aliases, system fallbacks, the standard
 preset-color vocabulary, concrete RGB normalization, tint/shade and luminance
 transforms, source-link warnings, percent-sign syntax, and malformed values.

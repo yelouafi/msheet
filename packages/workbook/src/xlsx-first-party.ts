@@ -112,10 +112,26 @@ import type {
   XlsxCoreWorkbookRecord,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
+import { computePivotResult } from "./pivot/aggregate";
 import { createPersistedPivotDefinition } from "./pivot/definition";
-import type { PersistedSpreadsheetPivotTableV6 } from "./pivot/persistence";
-import type { PivotSource } from "./pivot/source";
-import type { PivotFilter, PivotMeasure } from "./pivot/types";
+import {
+  computePivotTabularLayout,
+  type PivotTabularLayout,
+} from "./pivot/layout";
+import {
+  restorePersistedSpreadsheetPivotTable,
+  type PersistedSpreadsheetPivotTableV6,
+} from "./pivot/persistence";
+import {
+  resolvePivotSource,
+  type PivotSource,
+  type ResolvedPivotSource,
+} from "./pivot/source";
+import type {
+  NormalizedPivotDefinition,
+  PivotFilter,
+  PivotMeasure,
+} from "./pivot/types";
 import { resolveRangeChartData } from "./chart-data-resolver";
 import {
   XlsxWorkbookFormatError,
@@ -1647,7 +1663,14 @@ function corePivotsToState(
         return;
       }
 
-      const filters: PivotFilter[] = pivot.filters.map((filter, filterIndex) => {
+      const coreFilters = [
+        ...pivot.reportFieldIndexes.map((fieldIndex) => (
+          pivot.filters.find((filter) => filter.kind === "report" && filter.fieldIndex === fieldIndex)
+          ?? { kind: "report" as const, fieldIndex, mode: "exclude" as const, sharedItemIndexes: [] }
+        )),
+        ...pivot.filters.filter((filter) => filter.kind === "axis"),
+      ];
+      const filters: PivotFilter[] = coreFilters.map((filter, filterIndex) => {
         const cacheField = cache.fields[filter.fieldIndex];
         if (!cacheField) {
           throw new XlsxWorkbookFormatError(
@@ -2511,9 +2534,6 @@ function addUnsupportedExportWarnings(
   state: PersistedState,
   warnings: WarningBag,
 ): void {
-  if (Object.keys(state.pivotSources ?? {}).length > 0 || Object.keys(state.pivotTables ?? {}).length > 0) {
-    warnings.add("pivot-tables", "PivotTables are not exported by the first-party core codec yet.");
-  }
   for (const object of Object.values(state.sheetObjects ?? {})) {
     if (object.kind !== "chart") {
       warnings.add(
@@ -3555,6 +3575,386 @@ function stateDataValidationsToCore(
   return result;
 }
 
+interface CorePivotMaterializedCell {
+  row: number;
+  col: number;
+  value: CellValue;
+  displayFormat?: string;
+}
+
+interface CorePivotExportProjection {
+  pivotCaches: XlsxCorePivotCacheRecord[];
+  pivotTablesBySheet: Map<string, XlsxCorePivotTableRecord[]>;
+  materializedCellsBySheet: Map<string, CorePivotMaterializedCell[]>;
+}
+
+interface PreparedPivotExport {
+  id: string;
+  pivotTable: ReturnType<typeof restorePersistedSpreadsheetPivotTable>;
+  resolvedSource: ResolvedPivotSource;
+  layout: PivotTabularLayout;
+  semanticExportSupported: boolean;
+}
+
+const CORE_PIVOT_NUMBER_FORMATS = new Set([
+  "General",
+  "0",
+  "0.00",
+  "#,##0",
+  "#,##0.00",
+  "0%",
+  "0.00%",
+  "0.00E+00",
+  "# ?/?",
+  "# ??/??",
+  "mm-dd-yy",
+  "h:mm",
+  "h:mm:ss",
+  "m/d/yy h:mm",
+  "@",
+]);
+
+function pivotCoreValue(value: CellValue | undefined): XlsxCoreCellValue | undefined {
+  return cellValueToCore(value ?? null);
+}
+
+function pivotCoreValueKey(value: XlsxCoreCellValue | undefined): string {
+  return value ? `${value.kind}:${JSON.stringify(value.value)}` : "blank";
+}
+
+function isSemanticPivotExportSupported(
+  definition: NormalizedPivotDefinition,
+  resolvedSource: ResolvedPivotSource,
+): boolean {
+  const sourceFieldIds = new Set(resolvedSource.fields.map((field) => field.id));
+  const rowFieldIds = new Set(definition.rowFieldIds);
+  const columnFieldIds = new Set(definition.columnFieldIds);
+  const axisFieldIds = new Set([...rowFieldIds, ...columnFieldIds]);
+  return definition.measures.length > 0
+    && definition.dateGroupings.length === 0
+    && definition.numericGroupings.length === 0
+    && definition.manualGroupings.length === 0
+    && definition.collapsedRowMemberIds.length === 0
+    && definition.collapsedColumnMemberIds.length === 0
+    && definition.rowFieldIds.every((fieldId) => sourceFieldIds.has(fieldId))
+    && definition.columnFieldIds.every((fieldId) => (
+      sourceFieldIds.has(fieldId) && !rowFieldIds.has(fieldId)
+    ))
+    && definition.measures.every((measure) => (
+      sourceFieldIds.has(measure.sourceFieldId)
+      && (
+        !measure.valueCalculation
+        || measure.valueCalculation.kind === "normal"
+        || measure.valueCalculation.kind === "percentOfGrandTotal"
+        || measure.valueCalculation.kind === "percentOfRowTotal"
+        || measure.valueCalculation.kind === "percentOfColumnTotal"
+      )
+    ))
+    && definition.filters.every((filter) => (
+      sourceFieldIds.has(filter.fieldId)
+      && (
+        (filter.kind === "items" && !axisFieldIds.has(filter.fieldId))
+        || (filter.kind === "axisItems" && axisFieldIds.has(filter.fieldId))
+      )
+    ))
+    && definition.subtotals.every((subtotal) => axisFieldIds.has(subtotal.fieldId))
+    && definition.showItemsWithNoDataFieldIds.every((fieldId) => axisFieldIds.has(fieldId))
+    && definition.sort.every((sort) => (
+      axisFieldIds.has(sort.fieldId) && sort.by.kind === "label"
+    ));
+}
+
+function statePivotsToCore(
+  state: PersistedState,
+  warnings: WarningBag,
+): CorePivotExportProjection {
+  const materializedCellsBySheet = new Map<string, CorePivotMaterializedCell[]>();
+  const pivotTablesBySheet = new Map<string, XlsxCorePivotTableRecord[]>();
+  const prepared: PreparedPivotExport[] = [];
+  const resolvedSources = new Map<string, ResolvedPivotSource | null>();
+  const sheetIndexById = new Map(state.sheetOrder.map((sheetId, index) => [sheetId, index]));
+  const grid = {
+    rows: Math.max(
+      DEFAULT_ROWS,
+      state.config?.rows ?? 0,
+      ...Object.values(state.sheets).map((sheet) => sheet.gridRows ?? 0),
+    ),
+    cols: Math.max(
+      DEFAULT_COLS,
+      state.config?.cols ?? 0,
+      ...Object.values(state.sheets).map((sheet) => sheet.gridCols ?? 0),
+    ),
+  };
+  const resolveSource = (sourceId: string): ResolvedPivotSource | null => {
+    if (resolvedSources.has(sourceId)) return resolvedSources.get(sourceId) ?? null;
+    const source = state.pivotSources?.[sourceId];
+    if (!source) {
+      resolvedSources.set(sourceId, null);
+      return null;
+    }
+    try {
+      const resolved = resolvePivotSource(source, {
+        grid,
+        hasSheet: (sheetId) => !!state.sheets[sheetId],
+        getTable: (tableId) => state.tables?.[tableId],
+        getCellData: (sheetId, row, col) => state.sheets[sheetId]?.cells[cellKey(row, col)],
+      });
+      resolvedSources.set(sourceId, resolved);
+      return resolved;
+    } catch {
+      resolvedSources.set(sourceId, null);
+      return null;
+    }
+  };
+  const orderedPivotTables = Object.entries(state.pivotTables ?? {})
+    .map(([id, persisted]) => ({ id, pivotTable: restorePersistedSpreadsheetPivotTable(persisted) }))
+    .sort((left, right) => (
+      (sheetIndexById.get(left.pivotTable.sheetId) ?? Number.MAX_SAFE_INTEGER)
+      - (sheetIndexById.get(right.pivotTable.sheetId) ?? Number.MAX_SAFE_INTEGER)
+      || left.pivotTable.anchor.row - right.pivotTable.anchor.row
+      || left.pivotTable.anchor.col - right.pivotTable.anchor.col
+      || left.id.localeCompare(right.id)
+    ));
+  for (const candidate of orderedPivotTables) {
+    const destinationSheet = state.sheets[candidate.pivotTable.sheetId];
+    const resolvedSource = resolveSource(candidate.pivotTable.sourceId);
+    if (!destinationSheet || !resolvedSource) {
+      warnings.add(
+        "pivot-tables",
+        `PivotTable ${JSON.stringify(candidate.pivotTable.name)} has a missing or invalid source and was not exported.`,
+        destinationSheet?.name,
+      );
+      continue;
+    }
+    let layout: PivotTabularLayout;
+    try {
+      const result = computePivotResult({
+        fields: resolvedSource.fields,
+        records: resolvedSource.records,
+        definition: candidate.pivotTable.definition,
+      });
+      layout = computePivotTabularLayout({
+        fields: resolvedSource.fields,
+        definition: candidate.pivotTable.definition,
+        result,
+      });
+    } catch {
+      warnings.add(
+        "pivot-tables",
+        `PivotTable ${JSON.stringify(candidate.pivotTable.name)} could not be recomputed for export.`,
+        destinationSheet.name,
+      );
+      continue;
+    }
+    const endRow = candidate.pivotTable.anchor.row + layout.height - 1;
+    const endCol = candidate.pivotTable.anchor.col + layout.width - 1;
+    if (
+      candidate.pivotTable.anchor.row < 0
+      || candidate.pivotTable.anchor.col < 0
+      || endRow >= MAX_XLSX_ROWS
+      || endCol >= MAX_XLSX_COLUMNS
+    ) {
+      warnings.add(
+        "pivot-tables",
+        `PivotTable ${JSON.stringify(candidate.pivotTable.name)} is outside the XLSX grid and was not exported.`,
+        destinationSheet.name,
+      );
+      continue;
+    }
+    const materialized = materializedCellsBySheet.get(candidate.pivotTable.sheetId) ?? [];
+    for (const cell of layout.cells) {
+      if (cell.value === null && !cell.displayFormat) continue;
+      materialized.push({
+        row: candidate.pivotTable.anchor.row + cell.offset.row,
+        col: candidate.pivotTable.anchor.col + cell.offset.col,
+        value: cell.value,
+        ...(cell.displayFormat ? { displayFormat: cell.displayFormat } : {}),
+      });
+    }
+    materializedCellsBySheet.set(candidate.pivotTable.sheetId, materialized);
+    const semanticExportSupported = isSemanticPivotExportSupported(
+      candidate.pivotTable.definition,
+      resolvedSource,
+    );
+    if (!semanticExportSupported) {
+      warnings.add(
+        "pivot-tables",
+        `PivotTable ${JSON.stringify(candidate.pivotTable.name)} uses semantics outside the first export slice and was exported as materialized cells.`,
+        destinationSheet.name,
+      );
+    } else if (candidate.pivotTable.definition.repeatItemLabels) {
+      warnings.add(
+        "pivot-tables",
+        "Repeated PivotTable item labels are materialized but normalize to Excel's default label layout in the semantic definition.",
+        destinationSheet.name,
+      );
+    }
+    prepared.push({
+      ...candidate,
+      resolvedSource,
+      layout,
+      semanticExportSupported,
+    });
+  }
+
+  const supportedSourceIds = [...new Set(
+    prepared
+      .filter((candidate) => candidate.semanticExportSupported)
+      .map((candidate) => candidate.pivotTable.sourceId),
+  )].sort();
+  const cacheBySourceId = new Map<string, {
+    cache: XlsxCorePivotCacheRecord;
+    fieldIndexById: Map<string, number>;
+    sharedItemIndexByField: readonly ReadonlyMap<string, number>[];
+  }>();
+  const pivotCaches = supportedSourceIds.map((sourceId, cacheIndex) => {
+    const source = state.pivotSources![sourceId]!;
+    const resolved = resolvedSources.get(sourceId)!;
+    const connected = prepared.filter((candidate) => (
+      candidate.semanticExportSupported && candidate.pivotTable.sourceId === sourceId
+    ));
+    const extraItemsByField = new Map<string, CellValue[]>();
+    for (const candidate of connected) {
+      for (const filter of candidate.pivotTable.definition.filters) {
+        if (filter.kind !== "items" && filter.kind !== "axisItems") continue;
+        const extras = extraItemsByField.get(filter.fieldId) ?? [];
+        extras.push(...filter.items);
+        extraItemsByField.set(filter.fieldId, extras);
+      }
+    }
+    const sharedItemIndexByField: Array<Map<string, number>> = [];
+    const fields = resolved.fields.map((field) => {
+      const byKey = new Map<string, number>();
+      const sharedItems: Array<{ value?: XlsxCoreCellValue }> = [];
+      const add = (value: CellValue | undefined) => {
+        const core = pivotCoreValue(value);
+        const key = pivotCoreValueKey(core);
+        if (byKey.has(key)) return;
+        byKey.set(key, sharedItems.length);
+        sharedItems.push(core ? { value: core } : {});
+      };
+      for (const record of resolved.records) add(record[field.id]);
+      for (const value of extraItemsByField.get(field.id) ?? []) add(value);
+      sharedItemIndexByField.push(byKey);
+      return { name: field.name, sharedItems };
+    });
+    const cache: XlsxCorePivotCacheRecord = {
+      cacheId: cacheIndex + 1,
+      source: source.kind === "range"
+        ? {
+            kind: "range",
+            sheetIndex: sheetIndexById.get(source.sheetId)!,
+            range: { start: { ...source.range.start }, end: { ...source.range.end } },
+          }
+        : {
+            kind: "table",
+            tableName: state.tables?.[source.tableId]?.name ?? "",
+          },
+      fields,
+      refreshOnLoad: true,
+      records: resolved.records.map((record) => (
+        resolved.fields.map((field) => pivotCoreValue(record[field.id]))
+      )),
+    };
+    cacheBySourceId.set(sourceId, {
+      cache,
+      fieldIndexById: new Map(resolved.fields.map((field, index) => [field.id, index])),
+      sharedItemIndexByField,
+    });
+    return cache;
+  });
+
+  for (const candidate of prepared) {
+    if (!candidate.semanticExportSupported) continue;
+    const projection = cacheBySourceId.get(candidate.pivotTable.sourceId)!;
+    const definition = candidate.pivotTable.definition;
+    const fieldIndex = (fieldId: string): number => {
+      const index = projection.fieldIndexById.get(fieldId);
+      if (index === undefined) {
+        throw new XlsxWorkbookFormatError("invalid-file", "A PivotTable field is missing from its source.");
+      }
+      return index;
+    };
+    const filters = definition.filters.map((filter) => {
+      if (filter.kind !== "items" && filter.kind !== "axisItems") {
+        throw new XlsxWorkbookFormatError("invalid-file", "An unsupported PivotTable filter reached export.");
+      }
+      const index = fieldIndex(filter.fieldId);
+      const sharedItems = projection.sharedItemIndexByField[index]!;
+      return {
+        kind: filter.kind === "items" ? "report" as const : "axis" as const,
+        fieldIndex: index,
+        mode: filter.mode,
+        sharedItemIndexes: filter.items.map((item) => {
+          const sharedIndex = sharedItems.get(pivotCoreValueKey(pivotCoreValue(item)));
+          if (sharedIndex === undefined) {
+            throw new XlsxWorkbookFormatError("invalid-file", "A PivotTable filter item is missing from its cache.");
+          }
+          return sharedIndex;
+        }),
+      };
+    });
+    const sheetPivotTables = pivotTablesBySheet.get(candidate.pivotTable.sheetId) ?? [];
+    sheetPivotTables.push({
+      name: candidate.pivotTable.name,
+      cacheId: projection.cache.cacheId,
+      fieldCount: candidate.resolvedSource.fields.length,
+      dataFieldCount: definition.measures.length,
+      location: {
+        start: { ...candidate.pivotTable.anchor },
+        end: {
+          row: candidate.pivotTable.anchor.row + candidate.layout.height - 1,
+          col: candidate.pivotTable.anchor.col + candidate.layout.width - 1,
+        },
+      },
+      rowFieldIndexes: definition.rowFieldIds.map(fieldIndex),
+      columnFieldIndexes: definition.columnFieldIds.map(fieldIndex),
+      reportFieldIndexes: definition.filters
+        .filter((filter) => filter.kind === "items")
+        .map((filter) => fieldIndex(filter.fieldId)),
+      filters,
+      dataFields: definition.measures.map((measure) => {
+        const displayFormat = measure.displayFormat && CORE_PIVOT_NUMBER_FORMATS.has(measure.displayFormat)
+          ? measure.displayFormat
+          : undefined;
+        if (measure.displayFormat && !displayFormat) {
+          warnings.add(
+            "pivot-tables",
+            "A custom PivotTable measure format is preserved in materialized cells but uses General in the semantic definition.",
+            state.sheets[candidate.pivotTable.sheetId]?.name,
+          );
+        }
+        return {
+          fieldIndex: fieldIndex(measure.sourceFieldId),
+          name: measure.caption,
+          aggregation: measure.summarizeBy,
+          ...(displayFormat ? { displayFormat } : {}),
+          valueCalculation: measure.valueCalculation?.kind === "percentOfGrandTotal"
+            ? "percentOfGrandTotal"
+            : measure.valueCalculation?.kind === "percentOfRowTotal"
+              ? "percentOfRowTotal"
+              : measure.valueCalculation?.kind === "percentOfColumnTotal"
+                ? "percentOfColumnTotal"
+                : "normal",
+        };
+      }),
+      grandTotalMode: definition.grandTotalMode,
+      subtotalFieldIndexes: definition.subtotals
+        .filter((subtotal) => subtotal.mode === "automatic")
+        .map((subtotal) => fieldIndex(subtotal.fieldId)),
+      reportLayout: definition.reportLayout,
+      showItemsWithNoDataFieldIndexes: definition.showItemsWithNoDataFieldIds.map(fieldIndex),
+      sort: definition.sort.map((sort) => ({
+        fieldIndex: fieldIndex(sort.fieldId),
+        direction: sort.direction,
+      })),
+      style: { ...definition.style },
+    });
+    pivotTablesBySheet.set(candidate.pivotTable.sheetId, sheetPivotTables);
+  }
+  return { pivotCaches, pivotTablesBySheet, materializedCellsBySheet };
+}
+
 function stateWorksheetToCore(
   sheetId: string,
   sheet: Worksheet,
@@ -3564,6 +3964,8 @@ function stateWorksheetToCore(
   styleRegistry: CoreStyleRegistry,
   differentialStyleRegistry: CoreDifferentialStyleRegistry,
   commentPersonRegistry: CoreCommentPersonRegistry,
+  pivotTables: readonly XlsxCorePivotTableRecord[],
+  pivotCells: readonly CorePivotMaterializedCell[],
 ): XlsxCoreWorksheetRecord {
   const cells: XlsxCoreCellRecord[] = [];
   const cellKeys = new Set(Object.keys(sheet.cells));
@@ -3587,6 +3989,59 @@ function stateWorksheetToCore(
       ? stateCellToCore(cell, coord.row, coord.col, styleIndex)
       : styleIndex > 0 ? { row: coord.row, col: coord.col, styleIndex } : null;
     if (record) cells.push(record);
+  }
+  const coreCellByKey = new Map(cells.map((cell) => [cellKey(cell.row, cell.col), cell]));
+  const seenPivotCells = new Set<string>();
+  for (const pivotCell of pivotCells) {
+    const key = cellKey(pivotCell.row, pivotCell.col);
+    if (seenPivotCells.has(key)) {
+      throw new XlsxWorkbookFormatError(
+        "invalid-file",
+        "PivotTable materialized output ranges overlap.",
+      );
+    }
+    seenPivotCells.add(key);
+    const value = pivotCoreValue(pivotCell.value);
+    const styleIndex = pivotCell.displayFormat
+      ? styleRegistry.add({ numberFormat: pivotCell.displayFormat })
+      : 0;
+    const existing = coreCellByKey.get(key);
+    if (existing) {
+      if (sheet.cells[key]) {
+        throw new XlsxWorkbookFormatError(
+          "invalid-file",
+          `PivotTable materialized output overlaps cell ${cellReferenceForMessage(pivotCell.row, pivotCell.col)}.`,
+        );
+      }
+      const combinedStyleIndex = pivotCell.displayFormat
+        ? styleRegistry.add({
+            ...(existing.styleIndex !== undefined
+              ? styleRegistry.styles[existing.styleIndex]
+              : {}),
+            numberFormat: pivotCell.displayFormat,
+          })
+        : existing.styleIndex;
+      const replacement: XlsxCoreCellRecord = {
+        row: existing.row,
+        col: existing.col,
+        ...(value ? { value } : {}),
+        ...(combinedStyleIndex !== undefined && combinedStyleIndex > 0
+          ? { styleIndex: combinedStyleIndex }
+          : {}),
+      };
+      cells[cells.indexOf(existing)] = replacement;
+      coreCellByKey.set(key, replacement);
+      continue;
+    }
+    if (!value && styleIndex === 0) continue;
+    const record: XlsxCoreCellRecord = {
+      row: pivotCell.row,
+      col: pivotCell.col,
+      ...(value ? { value } : {}),
+      ...(styleIndex > 0 ? { styleIndex } : {}),
+    };
+    cells.push(record);
+    coreCellByKey.set(key, record);
   }
   cells.sort((left, right) => left.row - right.row || left.col - right.col);
   const columnIndexes = new Set([
@@ -3667,6 +4122,7 @@ function stateWorksheetToCore(
     ...(notes.length > 0 ? { notes } : {}),
     ...(threadedComments.length > 0 ? { threadedComments } : {}),
     ...(charts.length > 0 ? { charts } : {}),
+    ...(pivotTables.length > 0 ? { pivotTables } : {}),
     printSettings: normalizeWorksheetPrintSettings(sheet.printSettings),
     protection: normalizeWorksheetProtection(sheet.protection),
   };
@@ -3698,6 +4154,7 @@ function stateToCoreWorkbook(
   const commentPersonRegistry = new CoreCommentPersonRegistry();
   const definedNames = stateDefinedNamesToCore(state, warnings);
   const customColors = normalizeDocumentCustomColors(state.customColors);
+  const pivots = statePivotsToCore(state, warnings);
   let nextTableId = 1;
   const sheets = state.sheetOrder.map((sheetId) => {
     const sheet = state.sheets[sheetId];
@@ -3729,6 +4186,8 @@ function stateToCoreWorkbook(
       styleRegistry,
       differentialStyleRegistry,
       commentPersonRegistry,
+      pivots.pivotTablesBySheet.get(sheetId) ?? [],
+      pivots.materializedCellsBySheet.get(sheetId) ?? [],
     );
   });
   return {
@@ -3745,6 +4204,7 @@ function stateToCoreWorkbook(
       : {}),
     sheets,
     ...(definedNames.length > 0 ? { definedNames } : {}),
+    ...(pivots.pivotCaches.length > 0 ? { pivotCaches: pivots.pivotCaches } : {}),
   };
 }
 

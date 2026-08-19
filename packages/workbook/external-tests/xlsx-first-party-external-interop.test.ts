@@ -36,6 +36,7 @@ let printWorkbookPath = "";
 let protectionWorkbookPath = "";
 let chartWorkbookPath = "";
 let pivotWorkbookPath = "";
+let pivotRoundTripWorkbookPath = "";
 
 beforeAll(async () => {
   scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-first-party-xlsx-"));
@@ -619,9 +620,13 @@ beforeAll(async () => {
   const themedSerialized = await serializeXlsxWorkbookFirstParty(themedSource.state);
   writeFileSync(themedWorkbookPath, themedSerialized.bytes);
   pivotWorkbookPath = join(scratchDirectory, "first-party-pivot-import.xlsx");
+  const pivotImportBytes = await writeOoxmlArchive(createPivotTableImportFixture());
+  writeFileSync(pivotWorkbookPath, pivotImportBytes);
+  const pivotImported = await parseXlsxWorkbookFirstParty(pivotImportBytes);
+  pivotRoundTripWorkbookPath = join(scratchDirectory, "first-party-pivot-roundtrip.xlsx");
   writeFileSync(
-    pivotWorkbookPath,
-    await writeOoxmlArchive(createPivotTableImportFixture()),
+    pivotRoundTripWorkbookPath,
+    (await serializeXlsxWorkbookFirstParty(pivotImported.state)).bytes,
   );
 });
 
@@ -648,6 +653,7 @@ describe("first-party XLSX external consumers", () => {
       protectionWorkbookPath,
       chartWorkbookPath,
       pivotWorkbookPath,
+      pivotRoundTripWorkbookPath,
     ], {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
@@ -666,13 +672,13 @@ describe("first-party XLSX external consumers", () => {
       "xlsx",
       "--outdir",
       outputDirectory,
-      pivotWorkbookPath,
+      pivotRoundTripWorkbookPath,
     ], {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
     });
 
-    const outputPath = join(outputDirectory, "first-party-pivot-import.xlsx");
+    const outputPath = join(outputDirectory, "first-party-pivot-roundtrip.xlsx");
     expect(existsSync(outputPath)).toBe(true);
     const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
     expect(Object.values(parsed.state.pivotTables ?? {})).toEqual([

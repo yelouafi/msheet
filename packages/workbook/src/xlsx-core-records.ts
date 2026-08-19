@@ -538,6 +538,8 @@ export interface XlsxCorePivotCacheRecord {
   readonly source?: XlsxCorePivotCacheSourceRecord;
   readonly fields: readonly XlsxCorePivotCacheFieldRecord[];
   readonly refreshOnLoad: boolean;
+  /** Export-only source snapshot. Import never treats these cached values as authoritative. */
+  readonly records?: readonly (readonly (XlsxCoreCellValue | undefined)[])[];
 }
 
 export interface XlsxCorePivotFilterRecord {
@@ -569,6 +571,7 @@ export interface XlsxCorePivotTableRecord {
   readonly location: XlsxCoreMergeRecord;
   readonly rowFieldIndexes: readonly number[];
   readonly columnFieldIndexes: readonly number[];
+  readonly reportFieldIndexes: readonly number[];
   readonly filters: readonly XlsxCorePivotFilterRecord[];
   readonly dataFields: readonly XlsxCorePivotDataFieldRecord[];
   readonly grandTotalMode: "rowsAndColumns" | "rowsOnly" | "columnsOnly" | "off";

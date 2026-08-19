@@ -1,11 +1,14 @@
 import {
   createOoxmlPackage,
+  readOoxmlArchive,
+  readOoxmlPackageGraph,
   writeOoxmlArchive,
   type OoxmlPackage,
 } from "@msheet/ooxml";
 import { describe, expect, it } from "vitest";
 import {
   parseXlsxWorkbookFirstParty,
+  serializeXlsxWorkbookFirstParty,
   SpreadsheetEngine,
   XlsxWorkbookFormatError,
   type XlsxCoreWorkbookRecord,
@@ -167,6 +170,7 @@ describe("SpreadsheetML PivotTables", () => {
       fieldCount: 4,
       rowFieldIndexes: [0],
       columnFieldIndexes: [1],
+      reportFieldIndexes: [2],
       filters: [{ kind: "report", fieldIndex: 2, mode: "include", sharedItemIndexes: [0] }],
       dataFields: [{
         fieldIndex: 3,
@@ -221,6 +225,54 @@ describe("SpreadsheetML PivotTables", () => {
       .toThrowError(XlsxWorkbookFormatError);
   });
 
+  it("exports deterministic PivotTable/cache parts and reimports the durable report", async () => {
+    const imported = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(pivotPackage()),
+    );
+    const serialized = await serializeXlsxWorkbookFirstParty(imported.state);
+    const pkg = await readOoxmlArchive(serialized.bytes);
+    const graph = readOoxmlPackageGraph(pkg);
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+
+    expect(serialized.warnings).toEqual([]);
+    expect(pkg.parts.has("xl/pivotCache/pivotCacheDefinition1.xml")).toBe(true);
+    expect(pkg.parts.has("xl/pivotCache/pivotCacheRecords1.xml")).toBe(true);
+    expect(pkg.parts.has("xl/pivotTables/pivotTable1.xml")).toBe(true);
+    expect(graph.relationshipsBySource.get("xl/worksheets/sheet2.xml")?.relationships
+      .some((relationship) => relationship.type.endsWith("/pivotTable"))).toBe(true);
+    expect(graph.relationshipsBySource.get("xl/pivotTables/pivotTable1.xml")?.relationships)
+      .toEqual([expect.objectContaining({
+        targetMode: "internal",
+        resolvedTarget: { partName: "xl/pivotCache/pivotCacheDefinition1.xml", fragment: null },
+      })]);
+    expect(decoded.workbook.pivotCaches?.[0]).toMatchObject({
+      cacheId: 1,
+      source: { kind: "range", sheetIndex: 0 },
+      refreshOnLoad: true,
+    });
+    expect(decoded.workbook.sheets[1]?.pivotTables?.[0]).toMatchObject({
+      name: "Sales Pivot",
+      rowFieldIndexes: [0],
+      columnFieldIndexes: [1],
+      dataFields: [{ aggregation: "sum", displayFormat: "#,##0.00" }],
+    });
+    expect(decoded.workbook.sheets[1]?.cells.some((cell) => (
+      cell.row >= 2 && cell.col >= 4 && cell.value !== undefined
+    ))).toBe(true);
+
+    const reimported = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]).toMatchObject({
+      name: "Sales Pivot",
+      sourceId: "xlsx-pivot-source-1",
+      definition: {
+        rowFieldIds: ["xlsx-pivot-source-1:field:1"],
+        columnFieldIds: ["xlsx-pivot-source-1:field:2"],
+        filters: [{ kind: "items", items: ["Online"] }],
+        measures: [{ summarizeBy: "sum", displayFormat: "#,##0.00" }],
+      },
+    });
+  });
+
   it("binds a named worksheet-table PivotCache to the imported durable table", async () => {
     const parsed = await parseXlsxWorkbookFirstParty(
       await writeOoxmlArchive(pivotPackage({ tableSource: true })),
@@ -234,6 +286,113 @@ describe("SpreadsheetML PivotTables", () => {
     });
     expect(parsed.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition.rowFieldIds)
       .toEqual(["column_1"]);
+    const reimported = await parseXlsxWorkbookFirstParty(
+      (await serializeXlsxWorkbookFirstParty(parsed.state)).bytes,
+    );
+    expect(reimported.state.pivotSources?.["xlsx-pivot-source-1"]).toMatchObject({
+      kind: "table",
+      tableId: "xlsx-table-1-1",
+    });
+  });
+
+  it("exports one shared PivotCache for multiple deterministic PivotTable parts", async () => {
+    const imported = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(pivotPackage()),
+    );
+    const original = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
+    imported.state.pivotTables!["pivot-copy"] = {
+      ...original,
+      id: "pivot-copy",
+      name: "Sales Pivot Copy",
+      anchor: { row: 10, col: 4 },
+    };
+    const first = await serializeXlsxWorkbookFirstParty(imported.state);
+    const second = await serializeXlsxWorkbookFirstParty(imported.state);
+    expect(first.bytes).toEqual(second.bytes);
+    const pkg = await readOoxmlArchive(first.bytes);
+    expect([...pkg.parts.keys()].filter((name) => name.includes("pivotCacheDefinition")))
+      .toEqual([
+        "xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels",
+        "xl/pivotCache/pivotCacheDefinition1.xml",
+      ]);
+    expect([...pkg.parts.keys()].filter((name) => /^xl\/pivotTables\/pivotTable\d+\.xml$/.test(name)))
+      .toEqual(["xl/pivotTables/pivotTable1.xml", "xl/pivotTables/pivotTable2.xml"]);
+
+    const reimported = await parseXlsxWorkbookFirstParty(first.bytes);
+    expect(Object.keys(reimported.state.pivotSources ?? {})).toHaveLength(1);
+    expect(Object.values(reimported.state.pivotTables ?? {}).map((pivotTable) => (
+      [pivotTable.name, pivotTable.sourceId]
+    ))).toEqual([
+      ["Sales Pivot", "xlsx-pivot-source-1"],
+      ["Sales Pivot Copy", "xlsx-pivot-source-1"],
+    ]);
+  });
+
+  it("round-trips multiple measures and axis-item filters", async () => {
+    const imported = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(pivotPackage()),
+    );
+    const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
+    imported.state.pivotTables![pivotTable.id] = {
+      ...pivotTable,
+      definition: {
+        ...pivotTable.definition,
+        filters: [
+          ...pivotTable.definition.filters,
+          {
+            id: "exclude-west",
+            kind: "axisItems",
+            fieldId: "xlsx-pivot-source-1:field:1",
+            mode: "exclude",
+            items: ["West"],
+          },
+        ],
+        measures: [
+          ...pivotTable.definition.measures,
+          {
+            id: "count-sales",
+            sourceFieldId: "xlsx-pivot-source-1:field:4",
+            caption: "Count of Sales",
+            summarizeBy: "count",
+            valueCalculation: { kind: "normal" },
+          },
+        ],
+      },
+    };
+    const reimported = await parseXlsxWorkbookFirstParty(
+      (await serializeXlsxWorkbookFirstParty(imported.state)).bytes,
+    );
+    const definition = reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition;
+    expect(definition?.measures.map((measure) => [measure.caption, measure.summarizeBy]))
+      .toEqual([["Sum of Sales", "sum"], ["Count of Sales", "count"]]);
+    expect(definition?.filters).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: "axisItems", mode: "exclude", items: ["West"] }),
+    ]));
+  });
+
+  it("preserves an unfiltered field in the PivotTable report-filter area", async () => {
+    const imported = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(pivotPackage()),
+    );
+    const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
+    const reportFilter = pivotTable.definition.filters[0]!;
+    if (reportFilter.kind !== "items") throw new Error("Expected a report item filter.");
+    imported.state.pivotTables![pivotTable.id] = {
+      ...pivotTable,
+      definition: {
+        ...pivotTable.definition,
+        filters: [{
+          ...reportFilter,
+          mode: "exclude",
+          items: [],
+        }],
+      },
+    };
+    const reimported = await parseXlsxWorkbookFirstParty(
+      (await serializeXlsxWorkbookFirstParty(imported.state)).bytes,
+    );
+    expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition.filters)
+      .toEqual([expect.objectContaining({ kind: "items", mode: "exclude", items: [] })]);
   });
 
   it("rejects PivotCache record-count mismatches", () => {
@@ -251,5 +410,38 @@ describe("SpreadsheetML PivotTables", () => {
     expect(parsed.warnings).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: "pivot-tables", sheetName: "Pivot" }),
     ]));
+  });
+
+  it("flattens unsupported durable PivotTable semantics without emitting partial parts", async () => {
+    const imported = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(pivotPackage()),
+    );
+    const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
+    imported.state.pivotTables![pivotTable.id] = {
+      ...pivotTable,
+      definition: {
+        ...pivotTable.definition,
+        filters: [{
+          id: "unsupported-label-filter",
+          kind: "label",
+          fieldId: "xlsx-pivot-source-1:field:1",
+          operator: "contains",
+          value: "East",
+        }],
+      },
+    };
+
+    const serialized = await serializeXlsxWorkbookFirstParty(imported.state);
+    const pkg = await readOoxmlArchive(serialized.bytes);
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+    expect(serialized.warnings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "pivot-tables", sheetName: "Pivot" }),
+    ]));
+    expect(pkg.parts.has("xl/pivotTables/pivotTable1.xml")).toBe(false);
+    expect(pkg.parts.has("xl/pivotCache/pivotCacheDefinition1.xml")).toBe(false);
+    expect(decoded.workbook.sheets[1]?.pivotTables).toBeUndefined();
+    expect(decoded.workbook.sheets[1]?.cells.some((cell) => (
+      cell.row >= 2 && cell.col >= 4 && cell.value !== undefined
+    ))).toBe(true);
   });
 });

@@ -23,6 +23,8 @@ import type {
   XlsxCoreColumnDimensionRecord,
   XlsxCoreDefinedNameRecord,
   XlsxCoreMergeRecord,
+  XlsxCorePivotCacheRecord,
+  XlsxCorePivotTableRecord,
   XlsxCoreRowDimensionRecord,
   XlsxCoreTableRecord,
   XlsxCoreWorkbookRecord,
@@ -49,6 +51,11 @@ import {
 } from "./spreadsheetml-print-settings";
 import { writeSpreadsheetMlWorksheetProtection } from "./spreadsheetml-protection";
 import { writeDynamicArrayMetadata } from "./spreadsheetml-metadata";
+import {
+  writeSpreadsheetMlPivotCacheDefinition,
+  writeSpreadsheetMlPivotCacheRecords,
+  writeSpreadsheetMlPivotTableDefinition,
+} from "./spreadsheetml-pivot-tables-writer";
 import { XlsxWorkbookFormatError } from "./xlsx-workbook";
 
 const SPREADSHEETML_NAMESPACE =
@@ -67,6 +74,11 @@ const COMMENTS_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/comments`;
 const VML_DRAWING_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/vmlDrawing`;
 const DRAWING_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/drawing`;
 const CHART_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/chart`;
+const PIVOT_CACHE_DEFINITION_RELATIONSHIP =
+  `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/pivotCacheDefinition`;
+const PIVOT_CACHE_RECORDS_RELATIONSHIP =
+  `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/pivotCacheRecords`;
+const PIVOT_TABLE_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/pivotTable`;
 const THREADED_COMMENT_RELATIONSHIP =
   "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment";
 const COMMENT_PERSON_RELATIONSHIP =
@@ -91,6 +103,12 @@ const DRAWING_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.drawing+xml";
 const CHART_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
+const PIVOT_CACHE_DEFINITION_CONTENT_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml";
+const PIVOT_CACHE_RECORDS_CONTENT_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheRecords+xml";
+const PIVOT_TABLE_CONTENT_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml";
 const THREADED_COMMENTS_CONTENT_TYPE = "application/vnd.ms-excel.threadedcomments+xml";
 const COMMENT_PERSON_CONTENT_TYPE = "application/vnd.ms-excel.person+xml";
 const MAX_XLSX_ROWS = 1_048_576;
@@ -141,6 +159,21 @@ interface DrawingPartAssignment {
   readonly partName: string;
   readonly relationshipId: string;
   readonly charts: readonly ChartPartAssignment[];
+}
+
+interface PivotCachePartAssignment {
+  readonly cache: XlsxCorePivotCacheRecord;
+  readonly definitionPartName: string;
+  readonly recordsPartName: string;
+  readonly recordsRelationshipId: string;
+  readonly workbookRelationshipId: string;
+}
+
+interface PivotTablePartAssignment {
+  readonly cache: PivotCachePartAssignment;
+  readonly partName: string;
+  readonly pivotTable: XlsxCorePivotTableRecord;
+  readonly relationshipId: string;
 }
 
 function invalidFile(message: string): never {
@@ -739,7 +772,10 @@ function writeWorksheet(
   ]));
 }
 
-function writeWorkbook(workbook: XlsxCoreWorkbookRecord): Uint8Array {
+function writeWorkbook(
+  workbook: XlsxCoreWorkbookRecord,
+  pivotCaches: readonly PivotCachePartAssignment[],
+): Uint8Array {
   const calculationMode = workbook.calculationMode === "automatic"
     ? "auto"
     : workbook.calculationMode === "automatic-except-tables" ? "autoNoTable" : "manual";
@@ -765,6 +801,12 @@ function writeWorkbook(workbook: XlsxCoreWorkbookRecord): Uint8Array {
       plainAttribute("calcMode", calculationMode),
       plainAttribute("fullCalcOnLoad", workbook.fullCalculationOnLoad ? "1" : "0"),
     ]),
+    ...(pivotCaches.length > 0
+      ? [element("pivotCaches", [], pivotCaches.map((assignment) => element("pivotCache", [
+          plainAttribute("cacheId", String(assignment.cache.cacheId)),
+          relationshipAttribute("id", assignment.workbookRelationshipId),
+        ])))]
+      : []),
   ]));
 }
 
@@ -973,6 +1015,63 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
   const hasDynamicArrays = workbook.sheets.some((sheet) => (
     sheet.cells.some((cell) => cell.formula?.kind === "dynamic-array")
   ));
+  const orderedPivotCaches = [...(workbook.pivotCaches ?? [])]
+    .sort((left, right) => left.cacheId - right.cacheId);
+  const pivotCacheIds = new Set<number>();
+  for (const cache of orderedPivotCaches) {
+    if (
+      !Number.isInteger(cache.cacheId)
+      || cache.cacheId < 0
+      || cache.cacheId > MAX_UNSIGNED_INT
+      || pivotCacheIds.has(cache.cacheId)
+    ) invalidFile("PivotCache ids must be unique unsigned integers.");
+    pivotCacheIds.add(cache.cacheId);
+    if (!cache.source || cache.fields.length === 0 || !cache.records) {
+      invalidFile(`PivotCache ${cache.cacheId} is incomplete for export.`);
+    }
+  }
+  const workbookRelationshipCount = workbook.sheets.length
+    + Number(hasSharedStrings)
+    + 1
+    + Number(hasDynamicArrays)
+    + Number(hasThreadedComments);
+  const pivotCacheAssignments = orderedPivotCaches.map((cache, index): PivotCachePartAssignment => ({
+    cache,
+    definitionPartName: `xl/pivotCache/pivotCacheDefinition${index + 1}.xml`,
+    recordsPartName: `xl/pivotCache/pivotCacheRecords${index + 1}.xml`,
+    recordsRelationshipId: "rId1",
+    workbookRelationshipId: `rId${workbookRelationshipCount + index + 1}`,
+  }));
+  const pivotCacheAssignmentById = new Map(
+    pivotCacheAssignments.map((assignment) => [assignment.cache.cacheId, assignment]),
+  );
+  let nextPivotTablePart = 1;
+  const pivotTableNames = new Set<string>();
+  const pivotTableAssignmentsBySheet = workbook.sheets.map((sheet, sheetIndex) => {
+    const relationshipIndex = (tableAssignmentsBySheet[sheetIndex]?.length ?? 0)
+      + (hyperlinkAssignmentsBySheet[sheetIndex]?.length ?? 0)
+      + (noteAssignmentsBySheet[sheetIndex] ? 2 : 0)
+      + (threadedCommentAssignmentsBySheet[sheetIndex] ? 1 : 0)
+      + (drawingAssignmentsBySheet[sheetIndex] ? 1 : 0);
+    return (sheet.pivotTables ?? []).map((pivotTable, index): PivotTablePartAssignment => {
+      const cache = pivotCacheAssignmentById.get(pivotTable.cacheId);
+      if (!cache) {
+        invalidFile(`PivotTable ${JSON.stringify(pivotTable.name)} targets a missing PivotCache.`);
+      }
+      const normalizedName = pivotTable.name.normalize("NFC").toLowerCase();
+      if (!pivotTable.name.trim() || pivotTableNames.has(normalizedName)) {
+        invalidFile("PivotTable names must be non-empty and unique across the workbook.");
+      }
+      pivotTableNames.add(normalizedName);
+      return {
+        cache,
+        partName: `xl/pivotTables/pivotTable${nextPivotTablePart++}.xml`,
+        pivotTable,
+        relationshipId: `rId${relationshipIndex + index + 1}`,
+      };
+    });
+  });
+  const pivotTableAssignments = pivotTableAssignmentsBySheet.flat();
   const contentTypes = createContentTypeRegistry({
     defaults: [
       ["rels", RELATIONSHIPS_CONTENT_TYPE],
@@ -1007,6 +1106,13 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       )),
       ...chartAssignments.map((assignment) => (
         [assignment.partName, CHART_CONTENT_TYPE] as const
+      )),
+      ...pivotCacheAssignments.flatMap((assignment) => [
+        [assignment.definitionPartName, PIVOT_CACHE_DEFINITION_CONTENT_TYPE] as const,
+        [assignment.recordsPartName, PIVOT_CACHE_RECORDS_CONTENT_TYPE] as const,
+      ]),
+      ...pivotTableAssignments.map((assignment) => (
+        [assignment.partName, PIVOT_TABLE_CONTENT_TYPE] as const
       )),
       ...(hasThreadedComments
         ? [["xl/persons/person.xml", COMMENT_PERSON_CONTENT_TYPE] as const]
@@ -1050,11 +1156,16 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
           target: "persons/person.xml",
         }]
       : []),
+    ...pivotCacheAssignments.map((assignment) => ({
+      id: assignment.workbookRelationshipId,
+      type: PIVOT_CACHE_DEFINITION_RELATIONSHIP,
+      target: assignment.definitionPartName.slice("xl/".length),
+    })),
   ]);
   const parts: Array<readonly [string, Uint8Array]> = [
     [CONTENT_TYPES_PART_NAME, writeContentTypes(contentTypes)],
     ["_rels/.rels", writeRelationships(rootRelationships)],
-    ["xl/workbook.xml", writeWorkbook(workbook)],
+    ["xl/workbook.xml", writeWorkbook(workbook, pivotCacheAssignments)],
     ["xl/_rels/workbook.xml.rels", writeRelationships(workbookRelationships)],
     ...workbook.sheets.map((sheet, index) => (
       [
@@ -1076,12 +1187,14 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       const noteAssignment = noteAssignmentsBySheet[sheetIndex];
       const threadedCommentAssignment = threadedCommentAssignmentsBySheet[sheetIndex];
       const drawingAssignment = drawingAssignmentsBySheet[sheetIndex];
+      const pivotAssignments = pivotTableAssignmentsBySheet[sheetIndex] ?? [];
       if (
         assignments.length === 0
         && hyperlinkAssignments.length === 0
         && !noteAssignment
         && !threadedCommentAssignment
         && !drawingAssignment
+        && pivotAssignments.length === 0
       ) return [];
       const sourcePartName = `xl/worksheets/sheet${sheetIndex + 1}.xml`;
       const relationshipSet = createRelationshipSet(
@@ -1123,6 +1236,11 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
                 target: `../${drawingAssignment.partName.slice("xl/".length)}`,
               }]
             : []),
+          ...pivotAssignments.map((assignment) => ({
+            id: assignment.relationshipId,
+            type: PIVOT_TABLE_RELATIONSHIP,
+            target: `../pivotTables/${assignment.partName.slice(assignment.partName.lastIndexOf("/") + 1)}`,
+          })),
         ],
       );
       return [[
@@ -1133,6 +1251,42 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
     ...tableAssignments.map((assignment) => (
       [assignment.partName, writeTable(assignment.table)] as const
     )),
+    ...pivotCacheAssignments.flatMap((assignment) => [
+      [
+        assignment.definitionPartName,
+        writeSpreadsheetMlPivotCacheDefinition(
+          assignment.cache,
+          workbook.sheets.map((sheet) => sheet.name),
+          assignment.recordsRelationshipId,
+        ),
+      ] as const,
+      [
+        assignment.recordsPartName,
+        writeSpreadsheetMlPivotCacheRecords(assignment.cache),
+      ] as const,
+      [
+        relationshipPartNameForSource(assignment.definitionPartName),
+        writeRelationships(createRelationshipSet(assignment.definitionPartName, [{
+          id: assignment.recordsRelationshipId,
+          type: PIVOT_CACHE_RECORDS_RELATIONSHIP,
+          target: assignment.recordsPartName.slice(assignment.recordsPartName.lastIndexOf("/") + 1),
+        }])),
+      ] as const,
+    ]),
+    ...pivotTableAssignments.flatMap((assignment) => [
+      [
+        assignment.partName,
+        writeSpreadsheetMlPivotTableDefinition(assignment.pivotTable, assignment.cache.cache),
+      ] as const,
+      [
+        relationshipPartNameForSource(assignment.partName),
+        writeRelationships(createRelationshipSet(assignment.partName, [{
+          id: "rId1",
+          type: PIVOT_CACHE_DEFINITION_RELATIONSHIP,
+          target: `../pivotCache/${assignment.cache.definitionPartName.slice(assignment.cache.definitionPartName.lastIndexOf("/") + 1)}`,
+        }])),
+      ] as const,
+    ]),
     ...noteAssignments.flatMap((assignment) => {
       const sheetIndex = noteAssignmentsBySheet.indexOf(assignment);
       const notes = workbook.sheets[sheetIndex]?.notes ?? [];

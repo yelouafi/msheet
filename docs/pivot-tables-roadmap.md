@@ -1171,10 +1171,12 @@ Potential deliverables:
 - External connection descriptors.
 - Asynchronous refresh lifecycle, progress, cancellation, and error recovery.
 - Persisted or externalized cache records where a source cannot be reconstructed locally.
-- Export compatibility with Excel PivotTable definitions and caches; first-party
-  import now covers relationship-validated local range/table caches and the
-  everyday durable definition subset, while grouped/calculated/OLAP sources and
-  advanced filter/format metadata remain deferred.
+- Advanced compatibility with Excel PivotTable definitions and caches;
+  first-party import/export now covers relationship-validated local range/table
+  caches and the everyday durable definition subset, including deterministic
+  source-based cache/report regeneration and shared caches. Grouped,
+  calculated, or OLAP sources plus advanced filter/format metadata remain
+  deferred.
 - OLAP-like hierarchies, if explicitly chosen.
 
 Explicitly deferred pending a separate product decision:

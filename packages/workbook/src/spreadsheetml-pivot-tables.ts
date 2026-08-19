@@ -795,6 +795,7 @@ export function parseSpreadsheetMlPivotTableDefinition(
     location,
     rowFieldIndexes,
     columnFieldIndexes,
+    reportFieldIndexes: pageFields.map((field) => field.fieldIndex),
     filters,
     dataFields,
     grandTotalMode,
