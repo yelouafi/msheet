@@ -547,9 +547,10 @@ overlays, and dual-axis scatter charts. Generated output
 includes formula-linked string and numeric cache snapshots for chart titles,
 series names, categories, and values. Cache points are regenerated from current
 worksheet cells on every export; imported cache structures are validated but
-never become the durable chart source. Theme-linked solid chart colors,
-including DrawingML tint and shade transforms, resolve through the workbook
-theme and normalize to concrete RGB. Gradient fills normalize to their
+never become the durable chart source. Theme-linked, system, and preset solid
+chart colors resolve to concrete RGB. DrawingML tint, shade,
+luminance-modulation, and luminance-offset transforms apply in document order
+before normalization. Gradient fills normalize to their
 midpoint color with interpolated transparency; percentage patterns normalize
 through deterministic foreground/background blending. Generated output
 passes Microsoft Open XML SDK validation and a LibreOffice open/resave semantic
@@ -566,7 +567,8 @@ Implement OOXML drawings and relationships first, then add semantic objects:
   labels, and series references;
 - [x] direct-RGB chart fills, lines, markers, text styles, data-label formats,
   and detailed primary axes;
-- [x] theme-linked solid chart colors with tint/shade transforms;
+- [x] theme-linked, system, and preset solid chart colors with tint, shade,
+  luminance-modulation, and luminance-offset transforms;
 - [x] deterministic gradient and pattern chart-fill normalization to the
   existing durable solid-color model;
 - native durable gradient and pattern chart styling;

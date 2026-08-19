@@ -164,8 +164,9 @@ Domain foundation implemented:
 - XLSX export regenerates formula-linked string/numeric chart caches from the
   current worksheet snapshot; import validates those caches but keeps formula
   references authoritative.
-- Workbook-theme-linked solid chart colors and DrawingML tint/shade transforms
-  normalize to the durable concrete-RGB chart styles with an explicit warning.
+- Workbook-theme-linked, system, and preset solid chart colors plus DrawingML
+  tint, shade, luminance-modulation, and luminance-offset transforms normalize
+  to durable concrete-RGB chart styles with an explicit warning.
 - DrawingML gradient fills normalize to midpoint RGB/transparency and percentage
   patterns normalize by deterministic foreground/background blending; both
   re-export as solid fills until native durable fill definitions are added.

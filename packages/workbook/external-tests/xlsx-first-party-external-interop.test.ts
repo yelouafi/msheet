@@ -551,17 +551,23 @@ beforeAll(async () => {
       /<a:solidFill\b[^>]*><a:srgbClr val="2563EB"\/><\/a:solidFill>/,
       '<a:gradFill xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:gsLst>'
         + '<a:gs pos="0"><a:schemeClr val="accent1"><a:tint val="20000"/></a:schemeClr></a:gs>'
-        + '<a:gs pos="100000"><a:srgbClr val="2563EB"/></a:gs>'
+        + '<a:gs pos="100000"><a:sysClr val="windowText" lastClr="2563EB">'
+        + '<a:lumMod val="80000"/></a:sysClr></a:gs>'
         + '</a:gsLst><a:lin ang="0" scaled="1"/></a:gradFill>',
     )
     .replace(
       /<a:solidFill\b[^>]*><a:srgbClr val="FFFFFF"\/><\/a:solidFill>/,
       '<a:pattFill xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" prst="pct25">'
-        + '<a:fgClr><a:srgbClr val="FFFFFF"/></a:fgClr>'
+        + '<a:fgClr><a:prstClr val="white"><a:lumMod val="90000"/>'
+        + '<a:lumOff val="5000"/></a:prstClr></a:fgClr>'
         + '<a:bgClr><a:srgbClr val="F8FAFC"/></a:bgClr>'
         + '</a:pattFill>',
     );
   expect(lineChartXml).toContain("<a:schemeClr");
+  expect(lineChartXml).toContain("<a:sysClr");
+  expect(lineChartXml).toContain("<a:prstClr");
+  expect(lineChartXml).toContain("<a:lumMod");
+  expect(lineChartXml).toContain("<a:lumOff");
   expect(lineChartXml).toContain("<a:gradFill");
   expect(lineChartXml).toContain("<a:pattFill");
   const workbookRelationshipsPart = "xl/_rels/workbook.xml.rels";

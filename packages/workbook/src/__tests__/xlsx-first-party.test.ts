@@ -662,6 +662,133 @@ describe("first-party XLSX core codec", () => {
     ]))).toThrowError(/chart color tint is invalid/i);
   });
 
+  it("resolves system and preset chart colors with luminance transforms", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "DrawingML Colors",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [
+          { row: 0, col: 0, value: { kind: "string", value: "Category" } },
+          { row: 0, col: 1, value: { kind: "string", value: "Value" } },
+          { row: 1, col: 0, value: { kind: "string", value: "A" } },
+          { row: 1, col: 1, value: { kind: "number", value: 10 } },
+        ],
+        merges: [],
+        charts: [{
+          name: "DrawingML colors",
+          zIndex: 1,
+          anchor: { row: 0, col: 3, offsetX: 0, offsetY: 0, width: 360, height: 240 },
+          type: "column",
+          source: {
+            sheetIndex: 0,
+            range: { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } },
+            orientation: "columns",
+          },
+          series: [{
+            nameSource: { sheetIndex: 0, row: 0, col: 1 },
+            categorySource: {
+              sheetIndex: 0,
+              range: { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } },
+            },
+            valuesSource: {
+              sheetIndex: 0,
+              range: { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } },
+            },
+            style: {
+              fill: { color: "#111111" },
+              line: { color: "#222222" },
+            },
+          }],
+          title: "Colors",
+          titleStyle: { color: "#333333" },
+          showTitle: true,
+          showLegend: false,
+          showCategoryAxis: true,
+          showValueAxis: true,
+          showGridlines: true,
+          chartAreaStyle: { fill: { color: "#444444" } },
+          blankCellMode: "gap",
+          includeHiddenRows: false,
+        }],
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(source);
+    const originalChartXml = new TextDecoder().decode(base.parts.get("xl/charts/chart1.xml"));
+    const drawingMlColorXml = originalChartXml
+      .replace(
+        '<a:srgbClr val="111111"/>',
+        '<a:sysClr val="windowText" lastClr="808080"><a:lumMod val="50000"/>'
+          + '<a:lumOff val="25000"/></a:sysClr>',
+      )
+      .replace(
+        '<a:srgbClr val="222222"/>',
+        '<a:prstClr val="red"><a:lumOff val="25000"/></a:prstClr>',
+      )
+      .split('<a:srgbClr val="333333"/>').join('<a:prstClr val="tomato"/>')
+      .replace(
+        '<a:srgbClr val="444444"/>',
+        '<a:sysClr val="windowText"><a:lumOff val="25%"/></a:sysClr>',
+      );
+    expect(drawingMlColorXml).not.toBe(originalChartXml);
+    expect(drawingMlColorXml).toContain('<a:sysClr val="windowText" lastClr="808080">');
+    expect(drawingMlColorXml).toContain('<a:prstClr val="tomato"/>');
+    const withChartXml = (xml: string) => createOoxmlPackage([
+      ...[...base.parts].filter(([name]) => name !== "xl/charts/chart1.xml"),
+      ["xl/charts/chart1.xml", new TextEncoder().encode(xml)],
+    ]);
+
+    const decoded = decodeXlsxCoreWorkbook(withChartXml(drawingMlColorXml));
+    expect(decoded.workbook.sheets[0]?.charts?.[0]).toMatchObject({
+      titleStyle: { color: "#ff6347" },
+      series: [{
+        style: {
+          fill: { color: "#808080" },
+          line: { color: "#ff8080" },
+        },
+      }],
+      chartAreaStyle: { fill: { color: "#404040" } },
+    });
+    expect(decoded.warnings).toContainEqual(expect.objectContaining({
+      code: "charts",
+      sheetName: "DrawingML Colors",
+    }));
+    const normalizedXml = new TextDecoder().decode(
+      encodeXlsxCoreWorkbook(decoded.workbook).parts.get("xl/charts/chart1.xml"),
+    );
+    expect(normalizedXml).not.toMatch(/<a:(?:sysClr|prstClr|lumMod|lumOff)\b/);
+    expect(normalizedXml).toContain('<a:srgbClr val="404040"/>');
+    expect(normalizedXml).toContain('<a:srgbClr val="808080"/>');
+    expect(normalizedXml).toContain('<a:srgbClr val="FF8080"/>');
+    expect(normalizedXml).toContain('<a:srgbClr val="FF6347"/>');
+    expect(() => decodeXlsxCoreWorkbook(withChartXml(
+      drawingMlColorXml.replace('a:lumMod val="50000"', 'a:lumMod val="not-a-percentage"'),
+    ))).toThrowError(/chart color lumMod is invalid/i);
+    expect(() => decodeXlsxCoreWorkbook(withChartXml(
+      drawingMlColorXml.replace('lastClr="808080"', 'lastClr="not-rgb"'),
+    ))).toThrowError(/chart color is invalid/i);
+    const overModulated = decodeXlsxCoreWorkbook(withChartXml(
+      drawingMlColorXml.split('<a:prstClr val="tomato"/>').join(
+        '<a:prstClr val="tomato"><a:lumMod val="200000"/></a:prstClr>',
+      ),
+    ));
+    expect(overModulated.workbook.sheets[0]?.charts?.[0]?.titleStyle?.color).toBe("#ffffff");
+    const unsupportedPreset = decodeXlsxCoreWorkbook(withChartXml(
+      drawingMlColorXml.split('<a:prstClr val="tomato"/>').join(
+        '<a:prstClr val="toString"/>',
+      ),
+    ));
+    expect(unsupportedPreset.workbook.sheets[0]?.charts?.[0]?.titleStyle?.color).toBeUndefined();
+  });
+
   it("normalizes chart gradients and patterns to representative durable fills", () => {
     const source: XlsxCoreWorkbookRecord = {
       dateSystem: "1900",

@@ -59,6 +59,180 @@ const CHART_SCHEME_COLOR_INDEX = new Map<string, number>([
   ["hlink", 10],
   ["folHlink", 11],
 ]);
+const CHART_SYSTEM_COLORS: Readonly<Record<string, string>> = {
+  "3dDkShadow": "#404040",
+  "3dLight": "#e3e3e3",
+  activeBorder: "#b4b4b4",
+  activeCaption: "#99b4d1",
+  appWorkspace: "#ababab",
+  background: "#000000",
+  btnFace: "#f0f0f0",
+  btnHighlight: "#ffffff",
+  btnShadow: "#a0a0a0",
+  btnText: "#000000",
+  captionText: "#000000",
+  gradientActiveCaption: "#b9d1ea",
+  gradientInactiveCaption: "#d7e4f2",
+  grayText: "#6d6d6d",
+  highlight: "#3399ff",
+  highlightText: "#ffffff",
+  hotLight: "#0066cc",
+  inactiveBorder: "#f4f7fc",
+  inactiveCaption: "#bfcddb",
+  inactiveCaptionText: "#000000",
+  infoBk: "#ffffe1",
+  infoText: "#000000",
+  menu: "#f0f0f0",
+  menuBar: "#f0f0f0",
+  menuHighlight: "#3399ff",
+  menuText: "#000000",
+  scrollBar: "#c8c8c8",
+  window: "#ffffff",
+  windowFrame: "#646464",
+  windowText: "#000000",
+};
+const CHART_PRESET_COLORS: Readonly<Record<string, string>> = {
+  aliceBlue: "#f0f8ff",
+  antiqueWhite: "#faebd7",
+  aqua: "#00ffff",
+  aquamarine: "#7fffd4",
+  azure: "#f0ffff",
+  beige: "#f5f5dc",
+  bisque: "#ffe4c4",
+  black: "#000000",
+  blanchedAlmond: "#ffebcd",
+  blue: "#0000ff",
+  blueViolet: "#8a2be2",
+  brown: "#a52a2a",
+  burlyWood: "#deb887",
+  cadetBlue: "#5f9ea0",
+  chartreuse: "#7fff00",
+  chocolate: "#d2691e",
+  coral: "#ff7f50",
+  cornflowerBlue: "#6495ed",
+  cornsilk: "#fff8dc",
+  crimson: "#dc143c",
+  cyan: "#00ffff",
+  dkBlue: "#00008b",
+  dkCyan: "#008b8b",
+  dkGoldenrod: "#b8860b",
+  dkGray: "#a9a9a9",
+  dkGreen: "#006400",
+  dkKhaki: "#bdb76b",
+  dkMagenta: "#8b008b",
+  dkOliveGreen: "#556b2f",
+  dkOrange: "#ff8c00",
+  dkOrchid: "#9932cc",
+  dkRed: "#8b0000",
+  dkSalmon: "#e9967a",
+  dkSeaGreen: "#8fbc8f",
+  dkSlateBlue: "#483d8b",
+  dkSlateGray: "#2f4f4f",
+  dkTurquoise: "#00ced1",
+  dkViolet: "#9400d3",
+  deepPink: "#ff1493",
+  deepSkyBlue: "#00bfff",
+  dimGray: "#696969",
+  dodgerBlue: "#1e90ff",
+  firebrick: "#b22222",
+  floralWhite: "#fffaf0",
+  forestGreen: "#228b22",
+  fuchsia: "#ff00ff",
+  gainsboro: "#dcdcdc",
+  ghostWhite: "#f8f8ff",
+  gold: "#ffd700",
+  goldenrod: "#daa520",
+  gray: "#808080",
+  green: "#008000",
+  greenYellow: "#adff2f",
+  honeydew: "#f0fff0",
+  hotPink: "#ff69b4",
+  indianRed: "#cd5c5c",
+  indigo: "#4b0082",
+  ivory: "#fffff0",
+  khaki: "#f0e68c",
+  lavender: "#e6e6fa",
+  lavenderBlush: "#fff0f5",
+  lawnGreen: "#7cfc00",
+  lemonChiffon: "#fffacd",
+  ltBlue: "#add8e6",
+  ltCoral: "#f08080",
+  ltCyan: "#e0ffff",
+  ltGoldenrodYellow: "#fafad2",
+  ltGray: "#d3d3d3",
+  ltGreen: "#90ee90",
+  ltPink: "#ffb6c1",
+  ltSalmon: "#ffa07a",
+  ltSeaGreen: "#20b2aa",
+  ltSkyBlue: "#87cefa",
+  ltSlateGray: "#778899",
+  ltSteelBlue: "#b0c4de",
+  ltYellow: "#ffffe0",
+  lime: "#00ff00",
+  limeGreen: "#32cd32",
+  linen: "#faf0e6",
+  magenta: "#ff00ff",
+  maroon: "#800000",
+  medAquamarine: "#66cdaa",
+  medBlue: "#0000cd",
+  medOrchid: "#ba55d3",
+  medPurple: "#9370db",
+  medSeaGreen: "#3cb371",
+  medSlateBlue: "#7b68ee",
+  medSpringGreen: "#00fa9a",
+  medTurquoise: "#48d1cc",
+  medVioletRed: "#c71585",
+  midnightBlue: "#191970",
+  mintCream: "#f5fffa",
+  mistyRose: "#ffe4e1",
+  moccasin: "#ffe4b5",
+  navajoWhite: "#ffdead",
+  navy: "#000080",
+  oldLace: "#fdf5e6",
+  olive: "#808000",
+  oliveDrab: "#6b8e23",
+  orange: "#ffa500",
+  orangeRed: "#ff4500",
+  orchid: "#da70d6",
+  paleGoldenrod: "#eee8aa",
+  paleGreen: "#98fb98",
+  paleTurquoise: "#afeeee",
+  paleVioletRed: "#db7093",
+  papayaWhip: "#ffefd5",
+  peachPuff: "#ffdab9",
+  peru: "#cd853f",
+  pink: "#ffc0cb",
+  plum: "#dda0dd",
+  powderBlue: "#b0e0e6",
+  purple: "#800080",
+  red: "#ff0000",
+  rosyBrown: "#bc8f8f",
+  royalBlue: "#4169e1",
+  saddleBrown: "#8b4513",
+  salmon: "#fa8072",
+  sandyBrown: "#f4a460",
+  seaGreen: "#2e8b57",
+  seaShell: "#fff5ee",
+  sienna: "#a0522d",
+  silver: "#c0c0c0",
+  skyBlue: "#87ceeb",
+  slateBlue: "#6a5acd",
+  slateGray: "#708090",
+  snow: "#fffafa",
+  springGreen: "#00ff7f",
+  steelBlue: "#4682b4",
+  tan: "#d2b48c",
+  teal: "#008080",
+  thistle: "#d8bfd8",
+  tomato: "#ff6347",
+  turquoise: "#40e0d0",
+  violet: "#ee82ee",
+  wheat: "#f5deb3",
+  white: "#ffffff",
+  whiteSmoke: "#f5f5f5",
+  yellow: "#ffff00",
+  yellowGreen: "#9acd32",
+};
 const CHART_TYPES = new Set<XlsxCoreChartType>([
   "column",
   "bar",
@@ -307,6 +481,94 @@ function resolveChartSchemeColor(
   if (!value) invalidFile("A chart scheme color is missing its value.");
   const index = CHART_SCHEME_COLOR_INDEX.get(value);
   return index === undefined ? undefined : theme?.colors[index];
+}
+
+function resolveChartSystemColor(token: XmlStartElementToken): string | undefined {
+  const value = plainAttribute(token, "val");
+  if (!value) invalidFile("A chart system color is missing its value.");
+  const fallback = plainAttribute(token, "lastClr");
+  if (fallback !== undefined) return parseSrgbColor(fallback);
+  return Object.prototype.hasOwnProperty.call(CHART_SYSTEM_COLORS, value)
+    ? CHART_SYSTEM_COLORS[value]
+    : undefined;
+}
+
+function resolveChartPresetColor(value: string | undefined): string | undefined {
+  if (!value) invalidFile("A chart preset color is missing its value.");
+  return Object.prototype.hasOwnProperty.call(CHART_PRESET_COLORS, value)
+    ? CHART_PRESET_COLORS[value]
+    : undefined;
+}
+
+function parseDrawingMlPercentage(value: string | undefined, label: string): number {
+  if (value === undefined || value.trim() === "") invalidFile(`${label} is missing.`);
+  const normalized = value.trim();
+  const percentSyntax = normalized.endsWith("%");
+  const parsed = Number(percentSyntax ? normalized.slice(0, -1) : normalized);
+  const scaled = percentSyntax ? parsed * 1_000 : parsed;
+  if (
+    !Number.isFinite(scaled)
+    || !Number.isInteger(scaled)
+    || scaled < -2_147_483_648
+    || scaled > 2_147_483_647
+  ) invalidFile(`${label} is invalid.`);
+  return scaled / 100_000;
+}
+
+function drawingMlHueToRgb(p: number, q: number, hue: number): number {
+  let normalized = hue;
+  if (normalized < 0) normalized += 1;
+  if (normalized > 1) normalized -= 1;
+  if (normalized < 1 / 6) return p + (q - p) * 6 * normalized;
+  if (normalized < 1 / 2) return q;
+  if (normalized < 2 / 3) return p + (q - p) * (2 / 3 - normalized) * 6;
+  return p;
+}
+
+function applyDrawingMlLuminanceTransform(
+  color: string,
+  kind: "lumMod" | "lumOff",
+  amount: number,
+): string {
+  const match = color.match(/^#([0-9a-f]{6})$/i);
+  if (!match) invalidFile("A resolved chart color is invalid.");
+  const red = Number.parseInt(match[1]!.slice(0, 2), 16) / 255;
+  const green = Number.parseInt(match[1]!.slice(2, 4), 16) / 255;
+  const blue = Number.parseInt(match[1]!.slice(4, 6), 16) / 255;
+  const maximum = Math.max(red, green, blue);
+  const minimum = Math.min(red, green, blue);
+  let hue = 0;
+  let saturation = 0;
+  let luminance = (maximum + minimum) / 2;
+  if (maximum !== minimum) {
+    const delta = maximum - minimum;
+    saturation = luminance > 0.5
+      ? delta / (2 - maximum - minimum)
+      : delta / (maximum + minimum);
+    if (maximum === red) hue = (green - blue) / delta + (green < blue ? 6 : 0);
+    else if (maximum === green) hue = (blue - red) / delta + 2;
+    else hue = (red - green) / delta + 4;
+    hue /= 6;
+  }
+  luminance = Math.min(1, Math.max(0, kind === "lumMod"
+    ? luminance * amount
+    : luminance + amount));
+  let resolvedRed = luminance;
+  let resolvedGreen = luminance;
+  let resolvedBlue = luminance;
+  if (saturation !== 0) {
+    const q = luminance < 0.5
+      ? luminance * (1 + saturation)
+      : luminance + saturation - luminance * saturation;
+    const p = 2 * luminance - q;
+    resolvedRed = drawingMlHueToRgb(p, q, hue + 1 / 3);
+    resolvedGreen = drawingMlHueToRgb(p, q, hue);
+    resolvedBlue = drawingMlHueToRgb(p, q, hue - 1 / 3);
+  }
+  const channel = (component: number) => Math.round(Math.min(1, Math.max(0, component)) * 255)
+    .toString(16)
+    .padStart(2, "0");
+  return `#${channel(resolvedRed)}${channel(resolvedGreen)}${channel(resolvedBlue)}`;
 }
 
 function applyDrawingMlTintOrShade(
@@ -1347,10 +1609,49 @@ export function parseSpreadsheetMlChart(
           );
         }
       }
+      if (localName === "sysClr" && activeColorTarget) {
+        const color = resolveChartSystemColor(token);
+        if (color) {
+          setActiveChartColor(activeColorTarget, color);
+          warnings.add(
+            "charts",
+            "A system-linked chart color was imported as concrete RGB.",
+            hostSheetName,
+          );
+        } else {
+          warnings.add(
+            "charts",
+            "A system-linked chart color could not be resolved and uses the msheet default.",
+            hostSheetName,
+          );
+        }
+      }
+      if (localName === "prstClr" && activeColorTarget) {
+        const color = resolveChartPresetColor(plainAttribute(token, "val"));
+        if (color) {
+          setActiveChartColor(activeColorTarget, color);
+          warnings.add(
+            "charts",
+            "A preset chart color was imported as concrete RGB.",
+            hostSheetName,
+          );
+        } else {
+          warnings.add(
+            "charts",
+            "An unsupported preset chart color uses the msheet default.",
+            hostSheetName,
+          );
+        }
+      }
       if (
         (localName === "tint" || localName === "shade")
         && activeColorTarget
-        && (isFrame(parent, "schemeClr", DRAWING_NAMESPACE) || isFrame(parent, "srgbClr", DRAWING_NAMESPACE))
+        && (
+          isFrame(parent, "schemeClr", DRAWING_NAMESPACE)
+          || isFrame(parent, "srgbClr", DRAWING_NAMESPACE)
+          || isFrame(parent, "sysClr", DRAWING_NAMESPACE)
+          || isFrame(parent, "prstClr", DRAWING_NAMESPACE)
+        )
       ) {
         const color = activeChartColor(activeColorTarget);
         const amount = parseFiniteNumber(
@@ -1359,6 +1660,28 @@ export function parseSpreadsheetMlChart(
           { minimum: 0, maximum: 100_000 },
         );
         if (color) setActiveChartColor(activeColorTarget, applyDrawingMlTintOrShade(color, localName, amount));
+      }
+      if (
+        (localName === "lumMod" || localName === "lumOff")
+        && activeColorTarget
+        && (
+          isFrame(parent, "schemeClr", DRAWING_NAMESPACE)
+          || isFrame(parent, "srgbClr", DRAWING_NAMESPACE)
+          || isFrame(parent, "sysClr", DRAWING_NAMESPACE)
+          || isFrame(parent, "prstClr", DRAWING_NAMESPACE)
+        )
+      ) {
+        const color = activeChartColor(activeColorTarget);
+        const amount = parseDrawingMlPercentage(
+          plainAttribute(token, "val"),
+          `A chart color ${localName}`,
+        );
+        if (color) {
+          setActiveChartColor(
+            activeColorTarget,
+            applyDrawingMlLuminanceTransform(color, localName, amount),
+          );
+        }
       }
       if (localName === "alpha" && activeColorTarget?.fill) {
         const opacity = parseFiniteNumber(plainAttribute(token, "val"), "A chart color alpha", {
@@ -1373,12 +1696,6 @@ export function parseSpreadsheetMlChart(
         const dash = parseDash(plainAttribute(token, "val"));
         if (dash) activeShape.line.dash = dash;
         else warnings.add("charts", "An unsupported chart line dash was normalized.", hostSheetName);
-      }
-      if (
-        localName === "sysClr"
-        || localName === "prstClr"
-      ) {
-        warnings.add("charts", "A non-RGB chart color or fill was normalized.", hostSheetName);
       }
     }
     stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
