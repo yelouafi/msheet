@@ -126,8 +126,8 @@ export type XlsxCoreConditionalFormatCondition =
     }
   | {
       readonly type: "text";
-      readonly operator: "contains" | "notContains" | "beginsWith" | "endsWith";
-      readonly value: string;
+      readonly operator: "contains" | "notContains" | "beginsWith" | "endsWith" | "equalTo";
+      readonly value: string | XlsxCoreConditionalFormatFormulaOperand;
     }
   | {
       readonly type: "blank";
@@ -168,6 +168,16 @@ export type XlsxCoreConditionalFormatCondition =
         | "lastMonth"
         | "thisMonth"
         | "nextMonth";
+    }
+  | {
+      readonly type: "date";
+      readonly operator:
+        | "dateIs"
+        | "dateBefore"
+        | "dateOnOrBefore"
+        | "dateAfter"
+        | "dateOnOrAfter";
+      readonly value: XlsxCoreConditionalFormatOperand;
     }
   | {
       readonly type: "colorScale";

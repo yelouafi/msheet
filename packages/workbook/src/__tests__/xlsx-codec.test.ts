@@ -2478,6 +2478,12 @@ describe("XLSX core codec", () => {
               showValue: false,
             },
           },
+          {
+            ranges: [range],
+            priority: 12,
+            stopIfTrue: false,
+            condition: { type: "text", operator: "equalTo", value: 'Late "again"' },
+          },
         ],
       }],
     };
@@ -2490,7 +2496,7 @@ describe("XLSX core codec", () => {
     expect(stylesXml).toContain('<dxfs count="1">');
     expect(stylesXml).toContain('<u val="single"/>');
     expect(stylesXml).not.toContain('<u val="1"/>');
-    expect(worksheetXml.match(/<conditionalFormatting\b/g)).toHaveLength(11);
+    expect(worksheetXml.match(/<conditionalFormatting\b/g)).toHaveLength(12);
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
   });
@@ -3086,6 +3092,13 @@ describe("XLSX core codec", () => {
         },
         format: {},
       },
+      {
+        id: "exact-text",
+        ranges,
+        priority: 7,
+        condition: { type: "text", operator: "equalTo", value: "On hold" },
+        format: { italic: true },
+      },
     ];
 
     const serialized = await serializeXlsxWorkbook(state);
@@ -3094,7 +3107,7 @@ describe("XLSX core codec", () => {
 
     expect(serialized.warnings).toEqual([]);
     expect(parsed.warnings).toEqual([]);
-    expect(restored.conditionalFormats).toHaveLength(7);
+    expect(restored.conditionalFormats).toHaveLength(8);
     expect(restored.conditionalFormats?.map((rule) => rule.condition)).toEqual(
       sheet.conditionalFormats.map((rule) => rule.condition),
     );
@@ -3111,6 +3124,77 @@ describe("XLSX core codec", () => {
         displayFormat: "0.00",
       },
     });
+  });
+
+  it("normalizes formula-text and absolute-date rules to equivalent XLSX expressions", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const state = engine.createPersistedState();
+    const sheet = state.sheets[state.sheetOrder[0]!]!;
+    const ranges = [{ start: { row: 0, col: 0 }, end: { row: 4, col: 0 } }];
+    sheet.conditionalFormats = [
+      {
+        id: "formula-text",
+        ranges,
+        priority: 0,
+        condition: {
+          type: "text",
+          operator: "contains",
+          value: { kind: "formula", formula: "=$B$1" },
+        },
+        format: { bgColor: "#fee2e2" },
+      },
+      {
+        id: "formula-exact-text",
+        ranges,
+        priority: 1,
+        condition: {
+          type: "text",
+          operator: "equalTo",
+          value: { kind: "formula", formula: "=$B$2" },
+        },
+        format: { textColor: "#991b1b" },
+      },
+      {
+        id: "date-is",
+        ranges,
+        priority: 2,
+        condition: { type: "date", operator: "dateIs", value: 45_300 },
+        format: { bold: true },
+      },
+      {
+        id: "date-before-formula",
+        ranges,
+        priority: 3,
+        condition: {
+          type: "date",
+          operator: "dateBefore",
+          value: { kind: "formula", formula: "=MAX($B$1:$B$2)" },
+        },
+        format: { italic: true },
+      },
+    ];
+
+    const serialized = await serializeXlsxWorkbook(state);
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const worksheetXml = new TextDecoder().decode(
+      archive.parts.get("xl/worksheets/sheet1.xml"),
+    );
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+
+    expect(serialized.warnings).toEqual([{
+      code: "conditional-formats",
+      message: "Conditional formats without a matching standard XLSX rule type are exported as equivalent formula rules.",
+      sheetName: "Sheet1",
+    }]);
+    expect(parsed.warnings).toEqual([]);
+    expect(worksheetXml).toContain("NOT(ISERROR(SEARCH(($B$1),A1)))");
+    expect(worksheetXml).toContain("LOWER(A1)=LOWER(($B$2))");
+    expect(worksheetXml).toContain("INT(A1)=INT(45300)");
+    expect(worksheetXml).toContain("INT(A1)&lt;INT((MAX($B$1:$B$2)))");
+    expect(restored.conditionalFormats).toHaveLength(4);
+    expect(restored.conditionalFormats?.every((rule) => rule.condition.type === "formula"))
+      .toBe(true);
   });
 
   it("round-trips supported data-validation semantics through PersistedState", async () => {

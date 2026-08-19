@@ -150,6 +150,12 @@ beforeAll(async () => {
       max: { type: "max" },
     },
     format: {},
+  }, {
+    id: "exact-status",
+    ranges: [{ start: { row: 1, col: 1 }, end: { row: 2, col: 1 } }],
+    priority: 2,
+    condition: { type: "text", operator: "equalTo", value: "Tea" },
+    format: { bold: true, textColor: "#7c3aed" },
   }];
   const serialized = await serializeXlsxWorkbook(state);
   expect(serialized.warnings.map((warning) => warning.code)).toEqual(["dimensions-approximated"]);
@@ -1375,6 +1381,7 @@ describe("XLSX feature external consumers", () => {
           midColor: "#ffeb84",
           maxColor: "#63be7b",
         }),
+        { type: "text", operator: "equalTo", value: "Tea" },
       ]),
     );
     expect(Object.values(parsed.state.tables ?? {})).toContainEqual(expect.objectContaining({

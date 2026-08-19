@@ -53,6 +53,7 @@ import type {
   ConditionalFormatDataBarStop,
   ConditionalFormatNumberOperand,
   ConditionalFormatRule,
+  ConditionalFormatTextOperand,
   DataValidationComparisonOperator,
   DataValidationListSource,
   DataValidationNumericMode,
@@ -105,6 +106,7 @@ import type {
   XlsxCoreBorderRecord,
   XlsxCoreBorderSideRecord,
   XlsxCoreConditionalFormatCondition,
+  XlsxCoreConditionalFormatFormulaOperand,
   XlsxCoreConditionalFormatOperand,
   XlsxCoreConditionalFormatRuleRecord,
   XlsxCoreConditionalFormatStop,
@@ -345,6 +347,19 @@ function coreConditionalOperandToState(
       };
 }
 
+function coreConditionalTextOperandToState(
+  operand: string | XlsxCoreConditionalFormatFormulaOperand,
+): ConditionalFormatTextOperand {
+  return typeof operand === "string"
+    ? operand
+    : {
+        kind: "formula",
+        formula: operand.expression.startsWith("=")
+          ? operand.expression
+          : `=${operand.expression}`,
+      };
+}
+
 function coreConditionalStopToState(
   stop: XlsxCoreConditionalFormatStop,
 ): ConditionalFormatColorScaleStop {
@@ -395,6 +410,10 @@ function coreConditionalConditionToState(
           : `=${condition.expression}`,
       };
     case "text":
+      return {
+        ...condition,
+        value: coreConditionalTextOperandToState(condition.value),
+      };
     case "blank":
     case "error":
     case "duplicateValues":
@@ -403,6 +422,12 @@ function coreConditionalConditionToState(
       return { ...condition };
     case "relativeDate":
       return { type: "date", operator: condition.operator };
+    case "date":
+      return {
+        type: "date",
+        operator: condition.operator,
+        value: coreConditionalOperandToState(condition.value),
+      };
     case "colorScale":
       return {
         type: "colorScale",
@@ -3002,6 +3027,14 @@ function stateConditionalOperandToCore(
     : { kind: "formula", expression: operand.formula.replace(/^=/, "") };
 }
 
+function stateConditionalTextOperandToCore(
+  operand: ConditionalFormatTextOperand,
+): string | XlsxCoreConditionalFormatFormulaOperand {
+  return typeof operand === "string"
+    ? operand
+    : { kind: "formula", expression: operand.formula.replace(/^=/, "") };
+}
+
 function stateConditionalStopToCore(
   stop: ConditionalFormatColorScaleStop,
 ): XlsxCoreConditionalFormatStop {
@@ -3022,10 +3055,8 @@ function stateConditionalStopToCore(
   }
 }
 
-const RELATIVE_DATE_CONDITIONS = new Set([
-  "today", "yesterday", "tomorrow", "last7Days", "lastWeek", "thisWeek",
-  "nextWeek", "lastMonth", "thisMonth", "nextMonth",
-]);
+const CONDITIONAL_FORMULA_NORMALIZATION_WARNING =
+  "Conditional formats without a matching standard XLSX rule type are exported as equivalent formula rules.";
 
 function stateConditionalConditionToCore(
   condition: ConditionalFormatCondition,
@@ -3049,15 +3080,18 @@ function stateConditionalConditionToCore(
     case "formula":
       return { type: "formula", expression: condition.formula.replace(/^=/, "") };
     case "text":
-      if (typeof condition.value === "string" && condition.operator !== "equalTo") {
-        return { type: "text", operator: condition.operator, value: condition.value };
+      if (typeof condition.value !== "string") {
+        warnings.add(
+          "conditional-formats",
+          CONDITIONAL_FORMULA_NORMALIZATION_WARNING,
+          sheetName,
+        );
       }
-      warnings.add(
-        "conditional-formats",
-        "Formula-based and exact-match text conditional formats are not exported yet.",
-        sheetName,
-      );
-      return null;
+      return {
+        type: "text",
+        operator: condition.operator,
+        value: stateConditionalTextOperandToCore(condition.value),
+      };
     case "blank":
     case "error":
     case "duplicateValues":
@@ -3065,21 +3099,22 @@ function stateConditionalConditionToCore(
     case "averageValues":
       return { ...condition };
     case "date":
-      if (RELATIVE_DATE_CONDITIONS.has(condition.operator)) {
+      if (!("value" in condition)) {
         return {
           type: "relativeDate",
-          operator: condition.operator as Extract<
-            XlsxCoreConditionalFormatCondition,
-            { readonly type: "relativeDate" }
-          >["operator"],
+          operator: condition.operator,
         };
       }
       warnings.add(
         "conditional-formats",
-        "Absolute date-comparison conditional formats are not exported yet.",
+        CONDITIONAL_FORMULA_NORMALIZATION_WARNING,
         sheetName,
       );
-      return null;
+      return {
+        type: "date",
+        operator: condition.operator,
+        value: stateConditionalOperandToCore(condition.value),
+      };
     case "colorScale":
       return {
         type: "colorScale",

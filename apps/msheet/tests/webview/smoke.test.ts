@@ -2361,6 +2361,11 @@ test("downloads and safely reopens the XLSX workbook-semantics baseline", async 
         condition: { type: 'cellValue', operator: 'greaterThan', value: 2 },
         format: { bgColor: '#dcfce7' },
       });
+      engine.addConditionalFormatRule(sheetId, {
+        ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+        condition: { type: 'text', operator: 'equalTo', value: 'Browser XLSX' },
+        format: { bold: true },
+      });
       engine.setWorksheetPrintSettings(sheetId, {
         orientation: 'landscape',
         scaling: { kind: 'fit-width' },
@@ -2470,7 +2475,7 @@ test("downloads and safely reopens the XLSX workbook-semantics baseline", async 
         });
       })()`,
       JSON.stringify({
-        conditionalFormats: 1,
+        conditionalFormats: 2,
         formula: "=1+2",
         input: "Browser XLSX",
         name: "Browser roundtrip",

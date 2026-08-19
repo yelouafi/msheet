@@ -92,6 +92,8 @@ could not promise fidelity. The simpler contract is testable and honest.
   outline groups, conditional formats, validation, hyperlinks, legacy notes,
   threaded comments, print settings, protection, worksheet tab colors, and
   workbook custom colors.
+- Completed standard-rule export for exact text and preserve formula-driven
+  text and absolute-date conditional semantics as equivalent expression rules.
 - Made every unsupported subset explicit through warning or rejection.
 
 ### 5. Drawings and analysis

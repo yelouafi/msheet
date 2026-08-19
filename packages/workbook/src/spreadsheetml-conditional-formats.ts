@@ -8,6 +8,7 @@ import {
 } from "@msheet/ooxml";
 import type {
   XlsxCoreConditionalFormatCondition,
+  XlsxCoreConditionalFormatFormulaOperand,
   XlsxCoreConditionalFormatOperand,
   XlsxCoreConditionalFormatRuleRecord,
   XlsxCoreConditionalFormatStop,
@@ -202,6 +203,12 @@ function parseOperand(value: string | undefined): XlsxCoreConditionalFormatOpera
   return { kind: "formula", expression: normalizeSpreadsheetFormula(trimmed) };
 }
 
+function parseFormulaTextLiteral(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed || !/^"(?:[^"]|"")*"$/.test(trimmed)) return undefined;
+  return trimmed.slice(1, -1).replace(/""/g, '"');
+}
+
 function parseStop(
   source: MutableConditionalValueObject | undefined,
   fallback: "min" | "mid" | "max",
@@ -289,6 +296,12 @@ function buildCondition(
       const expectedCount = operator === "between" || operator === "notBetween" ? 2 : 1;
       if (rule.formulas.length !== expectedCount) {
         invalidFile(`A cell-value conditional-format rule requires ${expectedCount} formula operand(s).`);
+      }
+      const textValue = operator === "equalTo"
+        ? parseFormulaTextLiteral(rule.formulas[0])
+        : undefined;
+      if (textValue !== undefined) {
+        return { type: "text", operator: "equalTo", value: textValue };
       }
       const value = parseOperand(rule.formulas[0]);
       return operator === "between" || operator === "notBetween"
@@ -713,6 +726,41 @@ function quoteFormulaText(value: string): string {
   return `"${value.replace(/"/g, '""')}"`;
 }
 
+function formulaTextOperand(value: XlsxCoreConditionalFormatFormulaOperand): string {
+  if (!value.expression.trim()) invalidFile("A conditional-format text formula is empty.");
+  return `(${value.expression.replace(/^=/, "")})`;
+}
+
+function textExpressionFormula(
+  operator: Extract<XlsxCoreConditionalFormatCondition, { readonly type: "text" }>["operator"],
+  operand: string,
+  anchor: string,
+): string {
+  switch (operator) {
+    case "contains":
+      return `NOT(ISERROR(SEARCH(${operand},${anchor})))`;
+    case "notContains":
+      return `ISERROR(SEARCH(${operand},${anchor}))`;
+    case "beginsWith":
+      return `LEFT(${anchor},LEN(${operand}))=${operand}`;
+    case "endsWith":
+      return `RIGHT(${anchor},LEN(${operand}))=${operand}`;
+    case "equalTo":
+      return `LOWER(${anchor})=LOWER(${operand})`;
+  }
+}
+
+const DATE_COMPARISON_OPERATORS: Readonly<Record<
+  Extract<XlsxCoreConditionalFormatCondition, { readonly type: "date" }>["operator"],
+  string
+>> = {
+  dateIs: "=",
+  dateBefore: "<",
+  dateOnOrBefore: "<=",
+  dateAfter: ">",
+  dateOnOrAfter: ">=",
+};
+
 function conditionNodes(
   condition: XlsxCoreConditionalFormatCondition,
   anchor: string,
@@ -737,6 +785,25 @@ function conditionNodes(
         children: [formulaElement(condition.expression)],
       };
     case "text": {
+      if (typeof condition.value !== "string") {
+        return {
+          attributes: [plainAttribute("type", "expression")],
+          children: [formulaElement(textExpressionFormula(
+            condition.operator,
+            formulaTextOperand(condition.value),
+            anchor,
+          ))],
+        };
+      }
+      if (condition.operator === "equalTo") {
+        return {
+          attributes: [
+            plainAttribute("type", "cellIs"),
+            plainAttribute("operator", "equal"),
+          ],
+          children: [formulaElement(quoteFormulaText(condition.value))],
+        };
+      }
       const text = quoteFormulaText(condition.value);
       const formula = condition.operator === "contains"
         ? `NOT(ISERROR(SEARCH(${text},${anchor})))`
@@ -814,6 +881,17 @@ function conditionNodes(
         ],
         children: [],
       };
+    case "date": {
+      const operand = typeof condition.value === "number"
+        ? operandText(condition.value)
+        : `(${operandText(condition.value)})`;
+      return {
+        attributes: [plainAttribute("type", "expression")],
+        children: [formulaElement(
+          `INT(${anchor})${DATE_COMPARISON_OPERATORS[condition.operator]}INT(${operand})`,
+        )],
+      };
+    }
     case "colorScale": {
       const hasMid = condition.midColor !== undefined;
       if (hasMid !== (condition.mid !== undefined)) {

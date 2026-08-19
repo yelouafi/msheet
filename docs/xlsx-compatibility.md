@@ -55,7 +55,7 @@ adding a second hidden document model and invalidation rules to every edit.
 | Merges, dimensions, hidden axes, outline groups, frozen panes | preserved | preserved | Row/column outline depth and collapsed state survive; depth beyond Excel's seven levels flattens and warns. Unit conversion can approximate widths/heights; split panes are unsupported. |
 | Named ranges and defined names | preserved | preserved | External, generated, hidden, or unusual definitions may normalize or warn. |
 | Tables and filter regions | preserved | preserved | Structure, formulas, totals, active value/text/number/date/color criteria, and value/color sorts survive. Dynamic, ranking, icon, grouped-calendar, and multi-column subsets normalize or warn. |
-| Conditional formats | preserved | preserved | Supported rules/styles survive; icon sets and advanced x14 data-bar details do not. |
+| Conditional formats | preserved | preserved | Supported rules/styles survive. Formula-driven text and absolute-date comparisons normalize to equivalent expression rules and warn; icon sets and advanced x14 data-bar details do not. |
 | Data validation | preserved | preserved | Standard/x14 numeric, list, date/time, length, and custom rules are supported; dynamic list formulas may flatten or be omitted. |
 | Print settings | preserved | preserved | Practical page, margin, scaling, area/title, break, and simple header/footer settings survive. |
 | Worksheet/cell protection metadata | preserved | preserved | Verifiers are compatibility metadata, not encryption; edit enforcement is outside this codec. |
