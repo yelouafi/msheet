@@ -156,6 +156,18 @@ beforeAll(async () => {
     priority: 2,
     condition: { type: "text", operator: "equalTo", value: "Tea" },
     format: { bold: true, textColor: "#7c3aed" },
+  }, {
+    id: "revenue-bars",
+    ranges: [{ start: { row: 1, col: 0 }, end: { row: 2, col: 0 } }],
+    priority: 3,
+    condition: {
+      type: "dataBar",
+      color: "#2563eb",
+      negativeColor: "#dc2626",
+      axisColor: "#111827",
+      showValue: false,
+    },
+    format: {},
   }];
   const serialized = await serializeXlsxWorkbook(state);
   expect(serialized.warnings.map((warning) => warning.code)).toEqual(["dimensions-approximated"]);
@@ -1384,6 +1396,13 @@ describe("XLSX feature external consumers", () => {
         { type: "text", operator: "equalTo", value: "Tea" },
       ]),
     );
+    // LibreOffice drops the Office 2010 color extension but retains the
+    // deliberately emitted standard data-bar fallback.
+    expect(sheet.conditionalFormats?.map((rule) => rule.condition)).toContainEqual({
+      type: "dataBar",
+      color: "#2563eb",
+      showValue: false,
+    });
     expect(Object.values(parsed.state.tables ?? {})).toContainEqual(expect.objectContaining({
       name: "CoreSales",
       sheetId: "sheet-1",

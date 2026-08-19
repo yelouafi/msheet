@@ -2366,6 +2366,17 @@ test("downloads and safely reopens the XLSX workbook-semantics baseline", async 
         condition: { type: 'text', operator: 'equalTo', value: 'Browser XLSX' },
         format: { bold: true },
       });
+      engine.addConditionalFormatRule(sheetId, {
+        ranges: [{ start: { row: 1, col: 1 }, end: { row: 1, col: 1 } }],
+        condition: {
+          type: 'dataBar',
+          color: '#2563eb',
+          negativeColor: '#dc2626',
+          axisColor: '#111827',
+          showValue: false,
+        },
+        format: {},
+      });
       engine.setWorksheetPrintSettings(sheetId, {
         orientation: 'landscape',
         scaling: { kind: 'fit-width' },
@@ -2455,8 +2466,11 @@ test("downloads and safely reopens the XLSX workbook-semantics baseline", async 
         const engine = runtime.getSpreadsheetRuntime().engine;
         const sheetId = engine.getState().sheetOrder[0];
         const state = engine.getState();
+        const dataBar = state.sheets[sheetId]?.conditionalFormats
+          ?.find((rule) => rule.condition.type === 'dataBar')?.condition ?? null;
         return JSON.stringify({
           conditionalFormats: state.sheets[sheetId]?.conditionalFormats?.length ?? 0,
+          dataBar,
           formula: engine.getCellData(sheetId, 1, 1)?.input ?? null,
           input: engine.getCellData(sheetId, 1, 0)?.input ?? null,
           name: document.querySelector('[data-testid="workbook-name"]')?.textContent ?? '',
@@ -2475,7 +2489,14 @@ test("downloads and safely reopens the XLSX workbook-semantics baseline", async 
         });
       })()`,
       JSON.stringify({
-        conditionalFormats: 2,
+        conditionalFormats: 3,
+        dataBar: {
+          type: "dataBar",
+          color: "#2563eb",
+          negativeColor: "#dc2626",
+          axisColor: "#111827",
+          showValue: false,
+        },
         formula: "=1+2",
         input: "Browser XLSX",
         name: "Browser roundtrip",

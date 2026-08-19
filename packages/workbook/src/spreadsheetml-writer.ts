@@ -857,7 +857,7 @@ function writeWorksheet(
   const mergeNodes = sheet.merges.map((merge) => (
     element("mergeCell", [plainAttribute("ref", mergeReference(merge))])
   ));
-  const conditionalFormatNodes = writeSpreadsheetMlConditionalFormats(
+  const conditionalFormats = writeSpreadsheetMlConditionalFormats(
     sheet.conditionalFormats ?? [],
     differentialStyleCount,
   );
@@ -905,7 +905,7 @@ function writeWorksheet(
     ...(mergeNodes.length > 0
       ? [element("mergeCells", [plainAttribute("count", String(mergeNodes.length))], mergeNodes)]
       : []),
-    ...conditionalFormatNodes,
+    ...conditionalFormats.standard,
     ...(dataValidations.standard ? [dataValidations.standard] : []),
     ...(hyperlinks ? [hyperlinks] : []),
     ...(print
@@ -930,7 +930,12 @@ function writeWorksheet(
             relationshipAttribute("id", assignment.relationshipId),
           ])))]
       : []),
-    ...(dataValidations.extension ? [dataValidations.extension] : []),
+    ...(conditionalFormats.extension || dataValidations.extension
+      ? [element("extLst", [], [
+          ...(conditionalFormats.extension?.children ?? []),
+          ...(dataValidations.extension?.children ?? []),
+        ])]
+      : []),
   ]));
 }
 

@@ -27,7 +27,11 @@ import {
   normalizeDocumentCustomColors,
 } from "@msheet/core/document-colors";
 import { normalizeChartSpec } from "@msheet/core/charts";
-import { normalizeConditionalFormatRules } from "@msheet/conditional-formatting";
+import {
+  DEFAULT_DATA_BAR_AXIS_COLOR,
+  DEFAULT_DATA_BAR_NEGATIVE_COLOR,
+  normalizeConditionalFormatRules,
+} from "@msheet/conditional-formatting";
 import {
   isValidSpreadsheetTableName,
   normalizeSpreadsheetTableStyleOptions,
@@ -454,6 +458,8 @@ function coreConditionalConditionToState(
       return {
         type: "dataBar",
         color: condition.color,
+        ...(condition.negativeColor ? { negativeColor: condition.negativeColor } : {}),
+        ...(condition.axisColor ? { axisColor: condition.axisColor } : {}),
         min: min as ConditionalFormatDataBarStop,
         max: max as ConditionalFormatDataBarStop,
         showValue: condition.showValue,
@@ -3130,13 +3136,6 @@ function stateConditionalConditionToCore(
         max: stateConditionalStopToCore(condition.max ?? { type: "max" }),
       };
     case "dataBar": {
-      if (condition.negativeColor || condition.axisColor) {
-        warnings.add(
-          "conditional-formats",
-          "Custom data-bar negative and axis colors require x14 extensions and are not exported.",
-          sheetName,
-        );
-      }
       const min = stateConditionalStopToCore(condition.min ?? { type: "min" });
       const max = stateConditionalStopToCore(condition.max ?? { type: "max" });
       if (min.type === "mid" || max.type === "mid") {
@@ -3148,6 +3147,12 @@ function stateConditionalConditionToCore(
       return {
         type: "dataBar",
         color: condition.color,
+        ...(condition.negativeColor || condition.axisColor
+          ? {
+              negativeColor: condition.negativeColor ?? DEFAULT_DATA_BAR_NEGATIVE_COLOR,
+              axisColor: condition.axisColor ?? DEFAULT_DATA_BAR_AXIS_COLOR,
+            }
+          : {}),
         min,
         max,
         showValue: condition.showValue !== false,

@@ -94,6 +94,8 @@ could not promise fidelity. The simpler contract is testable and honest.
   workbook custom colors.
 - Completed standard-rule export for exact text and preserve formula-driven
   text and absolute-date conditional semantics as equivalent expression rules.
+- Added linked x14 data-bar metadata for durable negative and axis colors while
+  retaining a standard fallback for older consumers.
 - Made every unsupported subset explicit through warning or rejection.
 
 ### 5. Drawings and analysis

@@ -6,6 +6,10 @@ export type {
 } from "./types";
 export { createConditionalFormatEvaluationCache } from "./evaluation-cache";
 export {
+  DEFAULT_DATA_BAR_AXIS_COLOR,
+  DEFAULT_DATA_BAR_NEGATIVE_COLOR,
+} from "./constants";
+export {
   cloneConditionalFormatRule,
   cloneConditionalFormatRules,
   isCoordInConditionalFormatRule,

@@ -191,6 +191,9 @@ export type XlsxCoreConditionalFormatCondition =
   | {
       readonly type: "dataBar";
       readonly color: string;
+      /** x14 data-bar colors are emitted and imported as a linked pair. */
+      readonly negativeColor?: string;
+      readonly axisColor?: string;
       readonly min: Exclude<XlsxCoreConditionalFormatStop, { readonly type: "mid" }>;
       readonly max: Exclude<XlsxCoreConditionalFormatStop, { readonly type: "mid" }>;
       readonly showValue: boolean;

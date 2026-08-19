@@ -32,6 +32,14 @@ const SPREADSHEETML_NAMESPACE =
   "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const STRICT_SPREADSHEETML_NAMESPACE =
   "http://purl.oclc.org/ooxml/spreadsheetml/main";
+const X14_NAMESPACE =
+  "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
+const XM_NAMESPACE =
+  "http://schemas.microsoft.com/office/excel/2006/main";
+const X14_CONDITIONAL_FORMATS_EXTENSION_URI =
+  "{78C0D931-6437-407D-A8EE-F0AAD7539E65}";
+const X14_CONDITIONAL_FORMAT_RULE_ID_EXTENSION_URI =
+  "{B025F937-C7B1-47D3-B67F-A62EFF666E3E}";
 const MAX_XLSX_ROWS = 1_048_576;
 const MAX_XLSX_COLUMNS = 16_384;
 
@@ -42,6 +50,7 @@ export interface SpreadsheetMlConditionalFormatWarningSink {
 interface ElementFrame {
   localName: string;
   namespaceUri: string | null;
+  extensionUri?: string;
 }
 
 interface MutableConditionalValueObject {
@@ -70,8 +79,41 @@ interface MutableConditionalRule {
   dataBarShowValue: boolean;
   dataBarHasUnsupportedOptions: boolean;
   hasIconSet: boolean;
-  hasExtension: boolean;
+  hasUnsupportedExtension: boolean;
+  extensionId?: string;
   hasUnsupportedAverageOptions: boolean;
+}
+
+interface MutableX14DataBarRule {
+  id?: string;
+  type?: string;
+  priority?: number;
+  dataBarSeen: boolean;
+  values: MutableConditionalValueObject[];
+  showValue: boolean;
+  negativeColorSameAsPositive: boolean;
+  negativeBorderColorSameAsPositive: boolean;
+  axisPosition: string;
+  border: boolean;
+  gradient: boolean;
+  direction: string;
+  minLength: number;
+  maxLength: number;
+  fillColor?: SpreadsheetMlColorSpec;
+  borderColor?: SpreadsheetMlColorSpec;
+  negativeColor?: SpreadsheetMlColorSpec;
+  negativeBorderColor?: SpreadsheetMlColorSpec;
+  axisColor?: SpreadsheetMlColorSpec;
+}
+
+interface X14DataBarExtension {
+  readonly id: string;
+  readonly ranges: readonly XlsxCoreMergeRecord[];
+  readonly negativeColorSameAsPositive: boolean;
+  readonly negativeColor?: SpreadsheetMlColorSpec;
+  readonly axisColor?: SpreadsheetMlColorSpec;
+  readonly showValue: boolean;
+  readonly hasUnsupportedOptions: boolean;
 }
 
 function invalidFile(message: string): never {
@@ -191,6 +233,34 @@ function parseRanges(value: string | undefined): XlsxCoreMergeRecord[] {
   return references.map(parseRange);
 }
 
+function parseGuid(value: string | undefined, label: string): string {
+  const trimmed = value?.trim() ?? "";
+  if (!/^\{[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\}$/i.test(trimmed)) {
+    invalidFile(`${label} is not a valid GUID.`);
+  }
+  return trimmed.toUpperCase();
+}
+
+function rangesEqual(
+  left: readonly XlsxCoreMergeRecord[],
+  right: readonly XlsxCoreMergeRecord[],
+): boolean {
+  if (left.length !== right.length) return false;
+  const counts = new Map<string, number>();
+  const key = (range: XlsxCoreMergeRecord) => (
+    `${range.start.row},${range.start.col}:${range.end.row},${range.end.col}`
+  );
+  for (const range of left) counts.set(key(range), (counts.get(key(range)) ?? 0) + 1);
+  for (const range of right) {
+    const rangeKey = key(range);
+    const count = counts.get(rangeKey) ?? 0;
+    if (count === 0) return false;
+    if (count === 1) counts.delete(rangeKey);
+    else counts.set(rangeKey, count - 1);
+  }
+  return counts.size === 0;
+}
+
 function parseOperand(value: string | undefined): XlsxCoreConditionalFormatOperand {
   if (value === undefined || value.trim() === "") {
     return invalidFile("A conditional-format operand is missing.");
@@ -288,6 +358,7 @@ function buildCondition(
   theme: SpreadsheetMlTheme | undefined,
   warnings: SpreadsheetMlConditionalFormatWarningSink,
   sheetName: string,
+  extension?: X14DataBarExtension,
 ): XlsxCoreConditionalFormatCondition | null {
   switch (rule.type) {
     case "cellIs": {
@@ -407,10 +478,14 @@ function buildCondition(
       if (rule.dataBarValues.length !== 2 || rule.dataBarColors.length !== 1) {
         invalidFile("A data-bar conditional format must contain two stops and one color.");
       }
-      if (rule.dataBarHasUnsupportedOptions || rule.hasExtension) {
+      if (
+        rule.dataBarHasUnsupportedOptions
+        || rule.hasUnsupportedExtension
+        || extension?.hasUnsupportedOptions
+      ) {
         warnings.add(
           "conditional-formats",
-          "Advanced data-bar lengths, axes, gradients, and negative colors are not preserved.",
+          "Advanced data-bar lengths, borders, gradients, directions, and axis positions are not preserved.",
           sheetName,
         );
       }
@@ -419,12 +494,23 @@ function buildCondition(
       if (min.type === "mid" || max.type === "mid") {
         invalidFile("A data-bar conditional format cannot use a middle stop.");
       }
+      const color = resolveRuleColor(rule.dataBarColors[0], theme, warnings, sheetName);
+      const negativeColor = extension?.negativeColorSameAsPositive
+        ? color
+        : extension?.negativeColor
+          ? resolveRuleColor(extension.negativeColor, theme, warnings, sheetName)
+          : undefined;
+      const axisColor = extension?.axisColor
+        ? resolveRuleColor(extension.axisColor, theme, warnings, sheetName)
+        : undefined;
       return {
         type: "dataBar",
-        color: resolveRuleColor(rule.dataBarColors[0], theme, warnings, sheetName),
+        color,
+        ...(negativeColor ? { negativeColor } : {}),
+        ...(axisColor ? { axisColor } : {}),
         min,
         max,
-        showValue: rule.dataBarShowValue,
+        showValue: extension?.showValue ?? rule.dataBarShowValue,
       };
     }
     case "iconSet":
@@ -473,7 +559,7 @@ function createMutableRule(token: XmlStartElementToken): MutableConditionalRule 
       (minLength !== undefined && minLength !== 10)
       || (maxLength !== undefined && maxLength !== 90),
     hasIconSet: false,
-    hasExtension: false,
+    hasUnsupportedExtension: false,
     hasUnsupportedAverageOptions: (
       parseUnsignedInteger(
         attribute(token, "stdDev"),
@@ -483,6 +569,328 @@ function createMutableRule(token: XmlStartElementToken): MutableConditionalRule 
   };
 }
 
+function finishX14DataBarRule(
+  rule: MutableX14DataBarRule,
+  ranges: readonly XlsxCoreMergeRecord[],
+  warnings: SpreadsheetMlConditionalFormatWarningSink,
+  sheetName: string,
+): X14DataBarExtension | null {
+  if (rule.priority !== undefined) {
+    warnings.add(
+      "conditional-formats",
+      "A standalone x14 conditional-format rule is not imported.",
+      sheetName,
+    );
+    return null;
+  }
+  if (rule.type !== "dataBar") return null;
+  if (!rule.id) {
+    warnings.add(
+      "conditional-formats",
+      "An unlinked x14 data-bar extension was ignored.",
+      sheetName,
+    );
+    return null;
+  }
+  if (!rule.dataBarSeen || rule.values.length !== 2) {
+    invalidFile("An x14 data-bar extension must contain exactly two value objects.");
+  }
+  if (rule.values[0]?.type === "max" || rule.values[0]?.type === "autoMax") {
+    invalidFile("An x14 data-bar minimum uses an invalid value-object type.");
+  }
+  if (rule.values[1]?.type === "min" || rule.values[1]?.type === "autoMin") {
+    invalidFile("An x14 data-bar maximum uses an invalid value-object type.");
+  }
+  const min = parseStop(rule.values[0], "min");
+  const max = parseStop(rule.values[1], "max");
+  if (min.type === "mid" || max.type === "mid") {
+    invalidFile("An x14 data-bar extension cannot use a middle stop.");
+  }
+  if (rule.fillColor) {
+    invalidFile("A linked x14 data-bar extension must not contain a fill color.");
+  }
+  if (rule.border !== !!rule.borderColor) {
+    invalidFile("An x14 data-bar border color does not match its border setting.");
+  }
+  if (rule.negativeColorSameAsPositive === !!rule.negativeColor) {
+    invalidFile("An x14 data-bar negative color does not match its color setting.");
+  }
+  const needsNegativeBorder = rule.border && !rule.negativeBorderColorSameAsPositive;
+  if (needsNegativeBorder !== !!rule.negativeBorderColor) {
+    invalidFile("An x14 data-bar negative border color does not match its border setting.");
+  }
+  const needsAxisColor = rule.axisPosition !== "none";
+  if (needsAxisColor !== !!rule.axisColor) {
+    invalidFile("An x14 data-bar axis color does not match its axis position.");
+  }
+  return {
+    id: rule.id,
+    ranges: ranges.map((range) => ({
+      start: { ...range.start },
+      end: { ...range.end },
+    })),
+    negativeColorSameAsPositive: rule.negativeColorSameAsPositive,
+    ...(rule.negativeColor ? { negativeColor: rule.negativeColor } : {}),
+    ...(rule.axisColor ? { axisColor: rule.axisColor } : {}),
+    showValue: rule.showValue,
+    hasUnsupportedOptions:
+      rule.minLength !== 0
+      || rule.maxLength !== 100
+      || rule.border
+      || rule.gradient
+      || rule.direction !== "context"
+      || rule.axisPosition !== "automatic",
+  };
+}
+
+function parseX14DataBarExtensions(
+  bytes: Uint8Array,
+  warnings: SpreadsheetMlConditionalFormatWarningSink,
+  sheetName: string,
+): Map<string, X14DataBarExtension> {
+  const result = new Map<string, X14DataBarExtension>();
+  const stack: ElementFrame[] = [];
+  let rootSeen = false;
+  let collectionSeen = false;
+  let currentGroup: {
+    ranges?: XlsxCoreMergeRecord[];
+    rules: MutableX14DataBarRule[];
+  } | null = null;
+  let currentRule: MutableX14DataBarRule | null = null;
+  let currentValue: MutableConditionalValueObject | null = null;
+  let capture: "formula" | "sqref" | null = null;
+  let captureText = "";
+
+  for (const token of tokenizeXml(bytes)) {
+    if (token.type === "text" || token.type === "cdata") {
+      if (capture) captureText += token.value;
+      continue;
+    }
+    if (token.type === "end-element") {
+      const ended = stack.pop();
+      if (
+        capture === "formula"
+        && ended?.localName === "f"
+        && ended.namespaceUri === XM_NAMESPACE
+      ) {
+        if (!currentValue) invalidFile("An x14 data-bar formula is outside a value object.");
+        currentValue.value = captureText;
+        capture = null;
+        captureText = "";
+      } else if (
+        capture === "sqref"
+        && ended?.localName === "sqref"
+        && ended.namespaceUri === XM_NAMESPACE
+      ) {
+        if (!currentGroup || currentGroup.ranges) {
+          invalidFile("An x14 conditional-format range is duplicated or misplaced.");
+        }
+        currentGroup.ranges = parseRanges(captureText);
+        capture = null;
+        captureText = "";
+      } else if (
+        ended?.localName === "cfvo"
+        && ended.namespaceUri === X14_NAMESPACE
+      ) {
+        currentValue = null;
+      } else if (
+        ended?.localName === "cfRule"
+        && ended.namespaceUri === X14_NAMESPACE
+        && currentRule
+      ) {
+        if (!currentGroup) {
+          invalidFile("An x14 conditional-format rule is outside its range group.");
+        }
+        currentGroup.rules.push(currentRule);
+        currentRule = null;
+      } else if (
+        ended?.localName === "conditionalFormatting"
+        && ended.namespaceUri === X14_NAMESPACE
+        && currentGroup
+      ) {
+        if (!currentGroup.ranges) {
+          invalidFile("An x14 conditional-format group is missing its sqref range.");
+        }
+        for (const rule of currentGroup.rules) {
+          const extension = finishX14DataBarRule(rule, currentGroup.ranges, warnings, sheetName);
+          if (!extension) continue;
+          if (result.has(extension.id)) {
+            invalidFile("A worksheet contains duplicate x14 conditional-format GUIDs.");
+          }
+          result.set(extension.id, extension);
+        }
+        currentGroup = null;
+      }
+      continue;
+    }
+    if (token.type !== "start-element") continue;
+    const parent = stack[stack.length - 1];
+    const extensionUri = (
+      isSpreadsheetMlNamespace(token.name.namespaceUri)
+      && token.name.localName === "ext"
+    ) ? attribute(token, "uri") : undefined;
+    const insideConditionalFormatsExtension = stack.some((frame) => (
+      frame.extensionUri === X14_CONDITIONAL_FORMATS_EXTENSION_URI
+    ));
+
+    if (stack.length === 0) {
+      if (
+        rootSeen
+        || token.name.localName !== "worksheet"
+        || !isSpreadsheetMlNamespace(token.name.namespaceUri)
+      ) {
+        invalidFile("The worksheet part has an invalid root element.");
+      }
+      rootSeen = true;
+    } else if (
+      token.name.localName === "conditionalFormattings"
+      && token.name.namespaceUri === X14_NAMESPACE
+      && parent?.extensionUri === X14_CONDITIONAL_FORMATS_EXTENSION_URI
+    ) {
+      if (collectionSeen) {
+        invalidFile("A worksheet contains duplicate x14 conditional-format collections.");
+      }
+      collectionSeen = true;
+    } else if (
+      token.name.localName === "conditionalFormatting"
+      && token.name.namespaceUri === X14_NAMESPACE
+      && parent?.localName === "conditionalFormattings"
+      && parent.namespaceUri === X14_NAMESPACE
+      && insideConditionalFormatsExtension
+    ) {
+      if (currentGroup) invalidFile("x14 conditional-format groups must not be nested.");
+      currentGroup = { rules: [] };
+    } else if (
+      token.name.localName === "cfRule"
+      && token.name.namespaceUri === X14_NAMESPACE
+      && parent?.localName === "conditionalFormatting"
+      && parent.namespaceUri === X14_NAMESPACE
+      && currentGroup
+    ) {
+      if (currentRule) invalidFile("x14 conditional-format rules must not be nested.");
+      const idText = attribute(token, "id");
+      currentRule = {
+        ...(idText ? { id: parseGuid(idText, "An x14 conditional-format rule id") } : {}),
+        type: attribute(token, "type"),
+        priority: parseUnsignedInteger(
+          attribute(token, "priority"),
+          "An x14 conditional-format priority",
+          1,
+        ),
+        dataBarSeen: false,
+        values: [],
+        showValue: true,
+        negativeColorSameAsPositive: false,
+        negativeBorderColorSameAsPositive: true,
+        axisPosition: "automatic",
+        border: false,
+        gradient: true,
+        direction: "context",
+        minLength: 10,
+        maxLength: 90,
+      };
+    } else if (
+      token.name.localName === "dataBar"
+      && token.name.namespaceUri === X14_NAMESPACE
+      && parent?.localName === "cfRule"
+      && parent.namespaceUri === X14_NAMESPACE
+      && currentRule
+    ) {
+      if (currentRule.dataBarSeen) invalidFile("An x14 conditional-format rule has duplicate data bars.");
+      const minLength = parseUnsignedInteger(attribute(token, "minLength"), "An x14 data-bar minimum length") ?? 10;
+      const maxLength = parseUnsignedInteger(attribute(token, "maxLength"), "An x14 data-bar maximum length") ?? 90;
+      if (minLength > maxLength || maxLength > 100) {
+        invalidFile("An x14 data-bar length is outside the supported range.");
+      }
+      const direction = attribute(token, "direction") ?? "context";
+      if (!new Set(["context", "leftToRight", "rightToLeft"]).has(direction)) {
+        invalidFile("An x14 data-bar direction is invalid.");
+      }
+      const axisPosition = attribute(token, "axisPosition") ?? "automatic";
+      if (!new Set(["automatic", "middle", "none"]).has(axisPosition)) {
+        invalidFile("An x14 data-bar axis position is invalid.");
+      }
+      Object.assign(currentRule, {
+        dataBarSeen: true,
+        showValue: parseBoolean(attribute(token, "showValue"), true),
+        negativeColorSameAsPositive: parseBoolean(
+          attribute(token, "negativeBarColorSameAsPositive"),
+          false,
+        ),
+        negativeBorderColorSameAsPositive: parseBoolean(
+          attribute(token, "negativeBarBorderColorSameAsPositive"),
+          true,
+        ),
+        axisPosition,
+        border: parseBoolean(attribute(token, "border"), false),
+        gradient: parseBoolean(attribute(token, "gradient"), true),
+        direction,
+        minLength,
+        maxLength,
+      });
+    } else if (
+      token.name.localName === "cfvo"
+      && token.name.namespaceUri === X14_NAMESPACE
+      && parent?.localName === "dataBar"
+      && parent.namespaceUri === X14_NAMESPACE
+      && currentRule
+    ) {
+      if (currentValue) invalidFile("x14 data-bar value objects must not be nested.");
+      currentValue = { type: attribute(token, "type") };
+      currentRule.values.push(currentValue);
+    } else if (
+      token.name.localName === "f"
+      && token.name.namespaceUri === XM_NAMESPACE
+      && parent?.localName === "cfvo"
+      && parent.namespaceUri === X14_NAMESPACE
+      && currentValue
+    ) {
+      if (capture) invalidFile("An x14 data-bar formula is nested incorrectly.");
+      capture = "formula";
+      captureText = "";
+    } else if (
+      token.name.namespaceUri === X14_NAMESPACE
+      && parent?.localName === "dataBar"
+      && parent.namespaceUri === X14_NAMESPACE
+      && currentRule
+      && new Set([
+        "fillColor",
+        "borderColor",
+        "negativeFillColor",
+        "negativeBorderColor",
+        "axisColor",
+      ]).has(token.name.localName)
+    ) {
+      const property = token.name.localName === "negativeFillColor"
+        ? "negativeColor"
+        : token.name.localName;
+      if (currentRule[property as keyof MutableX14DataBarRule] !== undefined) {
+        invalidFile(`An x14 data bar contains a duplicate ${token.name.localName}.`);
+      }
+      Object.assign(currentRule, { [property]: parseColor(token) });
+    } else if (
+      token.name.localName === "sqref"
+      && token.name.namespaceUri === XM_NAMESPACE
+      && parent?.localName === "conditionalFormatting"
+      && parent.namespaceUri === X14_NAMESPACE
+      && currentGroup
+    ) {
+      if (capture || currentGroup.ranges) {
+        invalidFile("An x14 conditional-format range is duplicated or nested incorrectly.");
+      }
+      capture = "sqref";
+      captureText = "";
+    }
+    stack.push({
+      localName: token.name.localName,
+      namespaceUri: token.name.namespaceUri,
+      ...(extensionUri ? { extensionUri } : {}),
+    });
+  }
+  if (!rootSeen) invalidFile("The worksheet part is empty.");
+  return result;
+}
+
 export function parseSpreadsheetMlConditionalFormats(
   bytes: Uint8Array,
   differentialStyleCount: number,
@@ -490,16 +898,20 @@ export function parseSpreadsheetMlConditionalFormats(
   sheetName: string,
   theme?: SpreadsheetMlTheme,
 ): XlsxCoreConditionalFormatRuleRecord[] {
+  const extensions = parseX14DataBarExtensions(bytes, warnings, sheetName);
+  const matchedExtensionIds = new Set<string>();
   const result: XlsxCoreConditionalFormatRuleRecord[] = [];
   const stack: ElementFrame[] = [];
   let rootSeen = false;
   let ranges: XlsxCoreMergeRecord[] | null = null;
   let currentRule: MutableConditionalRule | null = null;
   let formulaText: string | null = null;
+  let extensionIdText: string | null = null;
 
   for (const token of tokenizeXml(bytes)) {
     if (token.type === "text" || token.type === "cdata") {
       if (formulaText !== null) formulaText += token.value;
+      if (extensionIdText !== null) extensionIdText += token.value;
       continue;
     }
     if (token.type === "end-element") {
@@ -507,6 +919,20 @@ export function parseSpreadsheetMlConditionalFormats(
       if (isParent(ended, "formula") && formulaText !== null && currentRule) {
         currentRule.formulas.push(formulaText);
         formulaText = null;
+      } else if (
+        ended?.localName === "id"
+        && ended.namespaceUri === X14_NAMESPACE
+        && extensionIdText !== null
+        && currentRule
+      ) {
+        if (currentRule.extensionId) {
+          invalidFile("A conditional-format rule contains duplicate x14 extension ids.");
+        }
+        currentRule.extensionId = parseGuid(
+          extensionIdText,
+          "A conditional-format x14 extension id",
+        );
+        extensionIdText = null;
       } else if (isParent(ended, "cfRule") && currentRule && ranges) {
         if (currentRule.priority === undefined) {
           invalidFile("A conditional-format rule is missing its priority.");
@@ -524,14 +950,41 @@ export function parseSpreadsheetMlConditionalFormats(
             sheetName,
           );
         }
-        if (currentRule.hasExtension && currentRule.type !== "dataBar") {
+        if (currentRule.hasUnsupportedExtension && currentRule.type !== "dataBar") {
           warnings.add(
             "conditional-formats",
             "Conditional-format extension metadata is not preserved.",
             sheetName,
           );
         }
-        const condition = buildCondition(currentRule, theme, warnings, sheetName);
+        let extension: X14DataBarExtension | undefined;
+        if (currentRule.extensionId) {
+          if (currentRule.type !== "dataBar") {
+            warnings.add(
+              "conditional-formats",
+              "An x14 data-bar link on a non-data-bar rule was ignored.",
+              sheetName,
+            );
+          } else {
+            extension = extensions.get(currentRule.extensionId);
+            if (!extension) {
+              warnings.add(
+                "conditional-formats",
+                "A linked x14 data-bar extension is missing; the standard fallback was imported.",
+                sheetName,
+              );
+            } else {
+              if (matchedExtensionIds.has(currentRule.extensionId)) {
+                invalidFile("Multiple conditional-format rules reference the same x14 GUID.");
+              }
+              if (!rangesEqual(ranges, extension.ranges)) {
+                invalidFile("A linked x14 data-bar extension targets a different range.");
+              }
+              matchedExtensionIds.add(currentRule.extensionId);
+            }
+          }
+        }
+        const condition = buildCondition(currentRule, theme, warnings, sheetName, extension);
         if (condition) {
           result.push({
             ranges: ranges.map((range) => ({
@@ -598,13 +1051,45 @@ export function parseSpreadsheetMlConditionalFormats(
           || (maxLength !== undefined && maxLength !== 90);
       } else if (currentRule && token.name.localName === "iconSet" && isParent(parent, "cfRule")) {
         currentRule.hasIconSet = true;
-      } else if (currentRule && token.name.localName === "extLst") {
-        currentRule.hasExtension = true;
+      } else if (
+        currentRule
+        && token.name.localName === "ext"
+        && isParent(parent, "extLst")
+      ) {
+        if (attribute(token, "uri") !== X14_CONDITIONAL_FORMAT_RULE_ID_EXTENSION_URI) {
+          currentRule.hasUnsupportedExtension = true;
+        }
       }
+    } else if (
+      currentRule
+      && token.name.localName === "id"
+      && token.name.namespaceUri === X14_NAMESPACE
+      && parent?.extensionUri === X14_CONDITIONAL_FORMAT_RULE_ID_EXTENSION_URI
+    ) {
+      if (extensionIdText !== null || currentRule.extensionId) {
+        invalidFile("A conditional-format rule contains duplicate x14 extension ids.");
+      }
+      extensionIdText = "";
     }
-    stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
+    const extensionUri = (
+      isSpreadsheetMlNamespace(token.name.namespaceUri)
+      && token.name.localName === "ext"
+    ) ? attribute(token, "uri") : undefined;
+    stack.push({
+      localName: token.name.localName,
+      namespaceUri: token.name.namespaceUri,
+      ...(extensionUri ? { extensionUri } : {}),
+    });
   }
   if (!rootSeen) invalidFile("The worksheet part is empty.");
+  for (const id of extensions.keys()) {
+    if (matchedExtensionIds.has(id)) continue;
+    warnings.add(
+      "conditional-formats",
+      "An unlinked x14 data-bar extension was ignored.",
+      sheetName,
+    );
+  }
   return result;
 }
 
@@ -612,10 +1097,12 @@ function element(
   localName: string,
   attributes: readonly XmlWriteAttribute[] = [],
   children: readonly XmlWriteNode[] = [],
+  namespaceUri = SPREADSHEETML_NAMESPACE,
+  prefix: string | null = null,
 ): XmlElementNode {
   return {
     type: "element",
-    name: { localName, namespaceUri: SPREADSHEETML_NAMESPACE },
+    name: { localName, namespaceUri, ...(prefix ? { prefix } : {}) },
     ...(attributes.length > 0 ? { attributes } : {}),
     ...(children.length > 0 ? { children } : {}),
   };
@@ -629,6 +1116,22 @@ function colorElement(color: string): XmlElementNode {
   const match = color.trim().match(/^#?([0-9a-f]{6})$/i);
   if (!match) invalidFile(`A conditional-format color is invalid: ${JSON.stringify(color)}.`);
   return element("color", [plainAttribute("rgb", `FF${match[1]!.toUpperCase()}`)]);
+}
+
+function x14ColorElement(localName: string, color: string): XmlElementNode {
+  const match = color.trim().match(/^#?([0-9a-f]{6})$/i);
+  if (!match) invalidFile(`A conditional-format color is invalid: ${JSON.stringify(color)}.`);
+  return element(
+    localName,
+    [plainAttribute("rgb", `FF${match[1]!.toUpperCase()}`)],
+    [],
+    X14_NAMESPACE,
+    "x14",
+  );
+}
+
+function textNode(value: string): XmlWriteNode {
+  return { type: "text", value };
 }
 
 function cellReference(row: number, col: number): string {
@@ -706,6 +1209,107 @@ function stopElement(stop: XlsxCoreConditionalFormatStop): XmlElementNode {
         plainAttribute("val", serializeSpreadsheetFormula(stop.expression.replace(/^=/, ""))),
       ]);
   }
+}
+
+function x14StopElement(
+  stop: Exclude<XlsxCoreConditionalFormatStop, { readonly type: "mid" }>,
+  position: "min" | "max",
+): XmlElementNode {
+  let type: string;
+  let formula: string | undefined;
+  switch (stop.type) {
+    case "min":
+      if (position !== "min") invalidFile("An x14 data-bar maximum cannot use a minimum stop.");
+      type = "autoMin";
+      break;
+    case "max":
+      if (position !== "max") invalidFile("An x14 data-bar minimum cannot use a maximum stop.");
+      type = "autoMax";
+      break;
+    case "number":
+      if (!Number.isFinite(stop.value)) {
+        invalidFile("A conditional-format number stop must be finite.");
+      }
+      type = "num";
+      formula = String(stop.value);
+      break;
+    case "percent":
+    case "percentile":
+      if (!Number.isFinite(stop.value) || stop.value < 0 || stop.value > 100) {
+        invalidFile("Conditional-format percent and percentile stops must be between 0 and 100.");
+      }
+      type = stop.type;
+      formula = String(stop.value);
+      break;
+    case "formula":
+      if (!stop.expression.trim()) invalidFile("A conditional-format formula stop is empty.");
+      type = "formula";
+      formula = serializeSpreadsheetFormula(stop.expression.replace(/^=/, ""));
+      break;
+  }
+  return element("cfvo", [plainAttribute("type", type)], [
+    ...(formula === undefined
+      ? []
+      : [element("f", [], [textNode(formula)], XM_NAMESPACE, "xm")]),
+  ], X14_NAMESPACE, "x14");
+}
+
+function conditionalFormatExtensionId(index: number): string {
+  const suffix = (index + 1).toString(16).toUpperCase().padStart(12, "0");
+  if (suffix.length > 12) invalidFile("A worksheet contains too many conditional-format rules.");
+  return `{00000000-0000-4000-8000-${suffix}}`;
+}
+
+function standardDataBarExtensionId(id: string): XmlElementNode {
+  return element("extLst", [], [
+    element("ext", [
+      plainAttribute("uri", X14_CONDITIONAL_FORMAT_RULE_ID_EXTENSION_URI),
+    ], [
+      element("id", [], [textNode(id)], X14_NAMESPACE, "x14"),
+    ]),
+  ]);
+}
+
+function x14DataBarConditionalFormatting(
+  rule: XlsxCoreConditionalFormatRuleRecord & {
+    readonly condition: Extract<XlsxCoreConditionalFormatCondition, { readonly type: "dataBar" }>;
+  },
+  id: string,
+): XmlElementNode {
+  const { condition } = rule;
+  if (!condition.negativeColor || !condition.axisColor) {
+    invalidFile("x14 data-bar negative and axis colors must be defined together.");
+  }
+  return element("conditionalFormatting", [], [
+    element("cfRule", [
+      plainAttribute("type", "dataBar"),
+      plainAttribute("id", id),
+    ], [
+      element("dataBar", [
+        plainAttribute("minLength", "0"),
+        plainAttribute("maxLength", "100"),
+        plainAttribute("showValue", condition.showValue ? "1" : "0"),
+        plainAttribute("border", "0"),
+        plainAttribute("gradient", "0"),
+        plainAttribute("direction", "context"),
+        plainAttribute("negativeBarColorSameAsPositive", "0"),
+        plainAttribute("negativeBarBorderColorSameAsPositive", "1"),
+        plainAttribute("axisPosition", "automatic"),
+      ], [
+        x14StopElement(condition.min, "min"),
+        x14StopElement(condition.max, "max"),
+        x14ColorElement("negativeFillColor", condition.negativeColor),
+        x14ColorElement("axisColor", condition.axisColor),
+      ], X14_NAMESPACE, "x14"),
+    ], X14_NAMESPACE, "x14"),
+    element(
+      "sqref",
+      [],
+      [textNode(rule.ranges.map(rangeReference).join(" "))],
+      XM_NAMESPACE,
+      "xm",
+    ),
+  ], X14_NAMESPACE, "x14");
 }
 
 const WRITE_CELL_OPERATORS: Readonly<Record<
@@ -923,11 +1527,17 @@ function conditionNodes(
   }
 }
 
+export interface WrittenSpreadsheetMlConditionalFormats {
+  readonly standard: readonly XmlElementNode[];
+  readonly extension?: XmlElementNode;
+}
+
 export function writeSpreadsheetMlConditionalFormats(
   rules: readonly XlsxCoreConditionalFormatRuleRecord[],
   differentialStyleCount: number,
-): XmlElementNode[] {
-  return rules.map((rule) => {
+): WrittenSpreadsheetMlConditionalFormats {
+  const x14Rules: XmlElementNode[] = [];
+  const standard = rules.map((rule, index) => {
     if (!Number.isInteger(rule.priority) || rule.priority < 1) {
       invalidFile("A conditional-format priority must be a positive integer.");
     }
@@ -945,6 +1555,22 @@ export function writeSpreadsheetMlConditionalFormats(
     const ranges = rule.ranges.map(rangeReference);
     const anchor = cellReference(rule.ranges[0]!.start.row, rule.ranges[0]!.start.col);
     const condition = conditionNodes(rule.condition, anchor);
+    const hasNegativeColor = rule.condition.type === "dataBar"
+      && rule.condition.negativeColor !== undefined;
+    const hasAxisColor = rule.condition.type === "dataBar"
+      && rule.condition.axisColor !== undefined;
+    if (hasNegativeColor !== hasAxisColor) {
+      invalidFile("x14 data-bar negative and axis colors must be defined together.");
+    }
+    const extensionId = hasNegativeColor && rule.condition.type === "dataBar"
+      ? conditionalFormatExtensionId(index)
+      : undefined;
+    if (extensionId && rule.condition.type === "dataBar") {
+      x14Rules.push(x14DataBarConditionalFormatting({
+        ...rule,
+        condition: rule.condition,
+      }, extensionId));
+    }
     return element("conditionalFormatting", [
       plainAttribute("sqref", ranges.join(" ")),
     ], [element("cfRule", [
@@ -954,6 +1580,28 @@ export function writeSpreadsheetMlConditionalFormats(
         : []),
       plainAttribute("priority", String(rule.priority)),
       ...(rule.stopIfTrue ? [plainAttribute("stopIfTrue", "1")] : []),
-    ], condition.children)]);
+    ], [
+      ...condition.children,
+      ...(extensionId ? [standardDataBarExtensionId(extensionId)] : []),
+    ])]);
   });
+  const extension = x14Rules.length > 0
+    ? element("extLst", [], [
+        element("ext", [
+          plainAttribute("uri", X14_CONDITIONAL_FORMATS_EXTENSION_URI),
+        ], [
+          element(
+            "conditionalFormattings",
+            [],
+            x14Rules,
+            X14_NAMESPACE,
+            "x14",
+          ),
+        ]),
+      ])
+    : undefined;
+  return {
+    standard,
+    ...(extension ? { extension } : {}),
+  };
 }

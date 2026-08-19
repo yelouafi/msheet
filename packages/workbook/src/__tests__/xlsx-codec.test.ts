@@ -2473,6 +2473,8 @@ describe("XLSX core codec", () => {
             condition: {
               type: "dataBar",
               color: "#5a8ac6",
+              negativeColor: "#dc2626",
+              axisColor: "#111827",
               min: { type: "number", value: -10 },
               max: { type: "percentile", value: 90 },
               showValue: false,
@@ -2497,11 +2499,15 @@ describe("XLSX core codec", () => {
     expect(stylesXml).toContain('<u val="single"/>');
     expect(stylesXml).not.toContain('<u val="1"/>');
     expect(worksheetXml.match(/<conditionalFormatting\b/g)).toHaveLength(12);
+    expect(worksheetXml).toContain('uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}"');
+    expect(worksheetXml).toContain('uri="{78C0D931-6437-407D-A8EE-F0AAD7539E65}"');
+    expect(worksheetXml).toContain('<x14:negativeFillColor rgb="FFDC2626"/>');
+    expect(worksheetXml).toContain('<x14:axisColor rgb="FF111827"/>');
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
   });
 
-  it("round-trips standard and x14 data-validation records", () => {
+  it("round-trips data validations while composing worksheet x14 extensions", () => {
     const range = { start: { row: 0, col: 0 }, end: { row: 9, col: 0 } };
     const base = {
       ranges: [range],
@@ -2527,6 +2533,20 @@ describe("XLSX core codec", () => {
         rows: [],
         cells: [],
         merges: [],
+        conditionalFormats: [{
+          ranges: [range],
+          priority: 1,
+          stopIfTrue: false,
+          condition: {
+            type: "dataBar",
+            color: "#2563eb",
+            negativeColor: "#dc2626",
+            axisColor: "#111827",
+            min: { type: "min" },
+            max: { type: "max" },
+            showValue: true,
+          },
+        }],
         dataValidations: [
           {
             ...base,
@@ -2593,6 +2613,11 @@ describe("XLSX core codec", () => {
     expect(worksheetXml).toContain('<dataValidations count="7">');
     expect(worksheetXml).toContain("<x14:dataValidations");
     expect(worksheetXml).toContain("<xm:sqref");
+    expect(worksheetXml.match(/<extLst>/g)).toHaveLength(2);
+    expect(worksheetXml.match(/uri="\{78C0D931-6437-407D-A8EE-F0AAD7539E65\}"/g))
+      .toHaveLength(1);
+    expect(worksheetXml.match(/uri="\{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF\}"/g))
+      .toHaveLength(1);
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
   });
@@ -3087,6 +3112,8 @@ describe("XLSX core codec", () => {
         condition: {
           type: "dataBar",
           color: "#5a8ac6",
+          negativeColor: "#dc2626",
+          axisColor: "#111827",
           max: { type: "percent", value: 90 },
           showValue: false,
         },
@@ -3517,37 +3544,107 @@ describe("XLSX core codec", () => {
       }]);
   });
 
-  it("warns while retaining the base rule for extension-only data-bar options", async () => {
+  it("round-trips x14 data-bar negative and axis colors", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const state = engine.createPersistedState();
     const sheet = state.sheets[state.sheetOrder[0]!]!;
-    sheet.conditionalFormats = [{
-      id: "advanced-bar",
-      ranges: [{ start: { row: 0, col: 0 }, end: { row: 9, col: 0 } }],
-      priority: 0,
-      condition: {
-        type: "dataBar",
-        color: "#5a8ac6",
-        negativeColor: "#dc2626",
-        axisColor: "#111827",
-        showValue: false,
+    const ranges = [{ start: { row: 0, col: 0 }, end: { row: 9, col: 0 } }];
+    sheet.conditionalFormats = [
+      {
+        id: "advanced-bar",
+        ranges,
+        priority: 0,
+        condition: {
+          type: "dataBar",
+          color: "#5a8ac6",
+          negativeColor: "#dc2626",
+          axisColor: "#111827",
+          showValue: false,
+        },
+        format: {},
       },
-      format: {},
-    }];
+      {
+        id: "negative-only",
+        ranges,
+        priority: 1,
+        condition: {
+          type: "dataBar",
+          color: "#2563eb",
+          negativeColor: "#f97316",
+        },
+        format: {},
+      },
+      {
+        id: "axis-only",
+        ranges,
+        priority: 2,
+        condition: {
+          type: "dataBar",
+          color: "#16a34a",
+          axisColor: "#334155",
+        },
+        format: {},
+      },
+    ];
 
     const serialized = await serializeXlsxWorkbook(state);
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const worksheetXml = new TextDecoder().decode(
+      archive.parts.get("xl/worksheets/sheet1.xml"),
+    );
     const parsed = await parseXlsxWorkbook(serialized.bytes);
 
-    expect(serialized.warnings).toEqual([expect.objectContaining({
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(worksheetXml.match(/<extLst>/g)).toHaveLength(4);
+    expect(worksheetXml).toContain('<x14:negativeFillColor rgb="FFDC2626"/>');
+    expect(worksheetXml).toContain('<x14:axisColor rgb="FF111827"/>');
+    expect(parsed.state.sheets["sheet-1"]?.conditionalFormats?.map((rule) => rule.condition))
+      .toEqual(sheet.conditionalFormats.map((rule) => rule.condition));
+
+    const replaceWorksheet = (mutate: (xml: string) => string) => {
+      const changed = mutate(worksheetXml);
+      expect(changed).not.toBe(worksheetXml);
+      return createOoxmlPackage([
+        ...[...archive.parts].filter(([name]) => name !== "xl/worksheets/sheet1.xml"),
+        ["xl/worksheets/sheet1.xml", new TextEncoder().encode(changed)],
+      ]);
+    };
+    expect(() => decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace(
+        "{00000000-0000-4000-8000-000000000001}",
+        "{not-a-guid}",
+      ),
+    ))).toThrowError(/valid GUID/i);
+    expect(() => decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace(
+        /(<x14:conditionalFormatting>[\s\S]*?<\/x14:conditionalFormatting>)/,
+        "$1$1",
+      ),
+    ))).toThrowError(/duplicate x14 conditional-format GUIDs/i);
+    expect(() => decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace(
+        /(<xm:sqref\b[^>]*>)A1:A10(<\/xm:sqref>)/,
+        "$1A1:A9$2",
+      ),
+    ))).toThrowError(/targets a different range/i);
+    expect(() => decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace('rgb="FFDC2626"', 'rgb="not-rgb"'),
+    ))).toThrowError(/invalid RGB color/i);
+
+    const gradient = decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace('gradient="0"', 'gradient="1"'),
+    ));
+    expect(gradient.workbook.sheets[0]?.conditionalFormats?.[0]?.condition)
+      .toMatchObject({
+        type: "dataBar",
+        negativeColor: "#dc2626",
+        axisColor: "#111827",
+      });
+    expect(gradient.warnings).toContainEqual(expect.objectContaining({
       code: "conditional-formats",
       sheetName: "Sheet1",
-    })]);
-    expect(parsed.state.sheets["sheet-1"]?.conditionalFormats?.[0]?.condition)
-      .toEqual({
-        type: "dataBar",
-        color: "#5a8ac6",
-        showValue: false,
-      });
+    }));
   });
 
   it("validates defined-name scope, uniqueness, names, and expressions", async () => {
