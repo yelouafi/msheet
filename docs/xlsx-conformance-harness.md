@@ -78,7 +78,8 @@ Apache POI differential-style rules, and LibreOffice two/three-color scales.
 It also promotes the LibreOffice Office-2010 x14 validation fixture, preserving
 all four list rules while warning when static `INDIRECT` expressions are
 flattened to their currently resolved named ranges. The Apache POI various-data
-fixture additionally ratchets its relationship-backed cell hyperlink target.
+fixture additionally ratchets its relationship-backed cell hyperlink target
+and two legacy notes with their original authors and exact multiline text.
 
 The generated first-party package has a separate local external gate:
 
@@ -95,6 +96,9 @@ The same gate validates a separate workbook containing standard numeric and
 cross-sheet x14 list validation, then checks the LibreOffice-resaved rules.
 Another generated workbook covers external relationship targets plus internal
 worksheet-range and named-range hyperlink locations through both validators.
+A generated legacy-notes workbook likewise passes SDK validation and preserves
+distinct authors and multiline Unicode text through LibreOffice resave,
+including a note attached to an otherwise empty cell.
 Active filter predicates and sort definitions are intentionally outside this
 slice and are covered by focused warning tests instead.
 

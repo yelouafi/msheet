@@ -17,6 +17,7 @@ export function cloneCellData(cell: CellData | undefined): CellData | undefined 
     format: cloneCellFormat(cell.format),
     spill: cloneSpillState(cell.spill),
     hyperlink: cloneCellHyperlink(cell.hyperlink),
+    note: cell.note ? { ...cell.note } : undefined,
   };
 }
 
@@ -55,7 +56,9 @@ export function areCellDataEqual(left: CellData | undefined, right: CellData | u
     areCellSourcesEqual(left.source, right.source) &&
     areCellFormatsEqual(left.format, right.format) &&
     areSpillStatesEqual(left.spill, right.spill) &&
-    areCellHyperlinksEqual(left.hyperlink, right.hyperlink)
+    areCellHyperlinksEqual(left.hyperlink, right.hyperlink) &&
+    left.note?.author === right.note?.author &&
+    left.note?.text === right.note?.text
   );
 }
 

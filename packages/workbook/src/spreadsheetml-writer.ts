@@ -33,6 +33,10 @@ import { writeSpreadsheetMlStyles } from "./spreadsheetml-styles";
 import { writeSpreadsheetMlConditionalFormats } from "./spreadsheetml-conditional-formats";
 import { writeSpreadsheetMlDataValidations } from "./spreadsheetml-data-validations";
 import { writeSpreadsheetMlHyperlinks } from "./spreadsheetml-hyperlinks";
+import {
+  writeLegacyNoteVml,
+  writeSpreadsheetMlComments,
+} from "./spreadsheetml-comments";
 import { writeDynamicArrayMetadata } from "./spreadsheetml-metadata";
 import { XlsxWorkbookFormatError } from "./xlsx-workbook";
 
@@ -48,6 +52,8 @@ const STYLES_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/styles`;
 const SHEET_METADATA_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/sheetMetadata`;
 const TABLE_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/table`;
 const HYPERLINK_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/hyperlink`;
+const COMMENTS_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/comments`;
+const VML_DRAWING_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/vmlDrawing`;
 const WORKBOOK_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml";
 const WORKSHEET_CONTENT_TYPE =
@@ -60,6 +66,10 @@ const SHEET_METADATA_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml";
 const TABLE_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml";
+const COMMENTS_CONTENT_TYPE =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml";
+const VML_DRAWING_CONTENT_TYPE =
+  "application/vnd.openxmlformats-officedocument.vmlDrawing";
 const MAX_XLSX_ROWS = 1_048_576;
 const MAX_XLSX_COLUMNS = 16_384;
 const MAX_XLSX_CELL_TEXT_LENGTH = 32_767;
@@ -83,6 +93,13 @@ interface HyperlinkRelationshipAssignment {
   readonly recordIndex: number;
   readonly relationshipId: string;
   readonly target: string;
+}
+
+interface NotePartAssignment {
+  readonly commentsPartName: string;
+  readonly commentsRelationshipId: string;
+  readonly vmlPartName: string;
+  readonly vmlRelationshipId: string;
 }
 
 function invalidFile(message: string): never {
@@ -385,6 +402,14 @@ function worksheetDimension(sheet: XlsxCoreWorksheetRecord): string {
     maxRow = Math.max(maxRow, table.range.end.row);
     maxCol = Math.max(maxCol, table.range.end.col);
   }
+  for (const hyperlink of sheet.hyperlinks ?? []) {
+    maxRow = Math.max(maxRow, hyperlink.range.end.row);
+    maxCol = Math.max(maxCol, hyperlink.range.end.col);
+  }
+  for (const note of sheet.notes ?? []) {
+    maxRow = Math.max(maxRow, note.row);
+    maxCol = Math.max(maxCol, note.col);
+  }
   const end = cellReference(maxRow, maxCol);
   return end === "A1" ? "A1" : `A1:${end}`;
 }
@@ -565,6 +590,7 @@ function writeWorksheet(
   differentialStyleCount: number,
   tableAssignments: readonly TablePartAssignment[],
   hyperlinkAssignments: readonly HyperlinkRelationshipAssignment[],
+  noteAssignment: NotePartAssignment | undefined,
 ): Uint8Array {
   validateFormulaFamilies(sheet);
   const seenCells = new Set<string>();
@@ -632,6 +658,9 @@ function writeWorksheet(
     ...conditionalFormatNodes,
     ...(dataValidations.standard ? [dataValidations.standard] : []),
     ...(hyperlinks ? [hyperlinks] : []),
+    ...(noteAssignment
+      ? [element("legacyDrawing", [relationshipAttribute("id", noteAssignment.vmlRelationshipId)])]
+      : []),
     ...(tableAssignments.length > 0
       ? [element("tableParts", [plainAttribute("count", String(tableAssignments.length))],
           tableAssignments.map((assignment) => element("tablePart", [
@@ -790,6 +819,20 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       } satisfies HyperlinkRelationshipAssignment];
     });
   });
+  let nextNotePart = 1;
+  const noteAssignmentsBySheet = workbook.sheets.map((sheet, sheetIndex): NotePartAssignment | undefined => {
+    if ((sheet.notes?.length ?? 0) === 0) return undefined;
+    const relationshipIndex = (tableAssignmentsBySheet[sheetIndex]?.length ?? 0)
+      + (hyperlinkAssignmentsBySheet[sheetIndex]?.length ?? 0);
+    const partIndex = nextNotePart++;
+    return {
+      commentsPartName: `xl/comments${partIndex}.xml`,
+      commentsRelationshipId: `rId${relationshipIndex + 1}`,
+      vmlPartName: `xl/drawings/vmlDrawing${partIndex}.vml`,
+      vmlRelationshipId: `rId${relationshipIndex + 2}`,
+    };
+  });
+  const noteAssignments = noteAssignmentsBySheet.filter((assignment) => assignment !== undefined);
 
   const sharedStrings = collectSharedStrings(workbook);
   const hasSharedStrings = sharedStrings.entries.length > 0;
@@ -800,6 +843,9 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
     defaults: [
       ["rels", RELATIONSHIPS_CONTENT_TYPE],
       ["xml", "application/xml"],
+      ...(noteAssignments.length > 0
+        ? [["vml", VML_DRAWING_CONTENT_TYPE] as const]
+        : []),
     ],
     overrides: [
       ["xl/workbook.xml", WORKBOOK_CONTENT_TYPE],
@@ -815,6 +861,9 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
         : []),
       ...tableAssignments.map((assignment) => (
         [assignment.partName, TABLE_CONTENT_TYPE] as const
+      )),
+      ...noteAssignments.map((assignment) => (
+        [assignment.commentsPartName, COMMENTS_CONTENT_TYPE] as const
       )),
     ],
   });
@@ -864,12 +913,14 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
           workbook.differentialStyles?.length ?? 0,
           tableAssignmentsBySheet[index] ?? [],
           hyperlinkAssignmentsBySheet[index] ?? [],
+          noteAssignmentsBySheet[index],
         ),
       ] as const
     )),
     ...tableAssignmentsBySheet.flatMap((assignments, sheetIndex) => {
       const hyperlinkAssignments = hyperlinkAssignmentsBySheet[sheetIndex] ?? [];
-      if (assignments.length === 0 && hyperlinkAssignments.length === 0) return [];
+      const noteAssignment = noteAssignmentsBySheet[sheetIndex];
+      if (assignments.length === 0 && hyperlinkAssignments.length === 0 && !noteAssignment) return [];
       const sourcePartName = `xl/worksheets/sheet${sheetIndex + 1}.xml`;
       const relationshipSet = createRelationshipSet(
         sourcePartName,
@@ -885,6 +936,17 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
             target: assignment.target,
             targetMode: "external" as const,
           })),
+          ...(noteAssignment
+            ? [{
+                id: noteAssignment.commentsRelationshipId,
+                type: COMMENTS_RELATIONSHIP,
+                target: `../${noteAssignment.commentsPartName.slice("xl/".length)}`,
+              }, {
+                id: noteAssignment.vmlRelationshipId,
+                type: VML_DRAWING_RELATIONSHIP,
+                target: `../${noteAssignment.vmlPartName.slice("xl/".length)}`,
+              }]
+            : []),
         ],
       );
       return [[
@@ -895,6 +957,14 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
     ...tableAssignments.map((assignment) => (
       [assignment.partName, writeTable(assignment.table)] as const
     )),
+    ...noteAssignments.flatMap((assignment) => {
+      const sheetIndex = noteAssignmentsBySheet.indexOf(assignment);
+      const notes = workbook.sheets[sheetIndex]?.notes ?? [];
+      return [
+        [assignment.commentsPartName, writeSpreadsheetMlComments(notes)] as const,
+        [assignment.vmlPartName, writeLegacyNoteVml(notes)] as const,
+      ];
+    }),
     ...(hasSharedStrings
       ? [["xl/sharedStrings.xml", writeSharedStrings(sharedStrings)] as const]
       : []),

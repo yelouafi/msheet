@@ -122,6 +122,20 @@ function validateCellHyperlink(value: unknown, label: string): void {
   );
 }
 
+function validateCellNote(value: unknown, label: string): void {
+  if (
+    !isRecord(value)
+    || typeof value.author !== "string"
+    || value.author.trim().length === 0
+    || typeof value.text !== "string"
+  ) {
+    throw new NativeWorkbookFormatError(
+      "invalid-document",
+      `${label} must contain a non-empty author and plain text.`,
+    );
+  }
+}
+
 function validatePersistedState(value: unknown): asserts value is PersistedState {
   assertRecord(value, "Workbook document");
   assertRecord(value.sheets, "Workbook sheets");
@@ -224,6 +238,9 @@ function validatePersistedState(value: unknown): asserts value is PersistedState
             `Worksheet ${sheetId} cell ${cellKey} hyperlink targets a missing worksheet.`,
           );
         }
+      }
+      if (cellValue.note !== undefined) {
+        validateCellNote(cellValue.note, `Worksheet ${sheetId} cell ${cellKey} note`);
       }
     }
     assertRecord(sheetValue.columnWidths, `Worksheet ${sheetId} columnWidths`);

@@ -144,6 +144,7 @@ describe("first-party XLSX core codec", () => {
           range: { start: { row: 0, col: 4 }, end: { row: 0, col: 4 } },
           externalTarget: "https://example.com/table-help",
         }],
+        notes: [{ row: 0, col: 5, author: "Ada", text: "Table note" }],
       }],
     };
 
@@ -163,6 +164,14 @@ describe("first-party XLSX core codec", () => {
           id: "rId2",
           type: expect.stringMatching(/\/hyperlink$/),
           targetMode: "external",
+        }),
+        expect.objectContaining({
+          id: "rId3",
+          type: expect.stringMatching(/\/comments$/),
+        }),
+        expect.objectContaining({
+          id: "rId4",
+          type: expect.stringMatching(/\/vmlDrawing$/),
         }),
       ]);
     expect(decoded.workbook).toEqual(source);
@@ -300,6 +309,117 @@ describe("first-party XLSX core codec", () => {
         ],
       }],
     })).toThrowError(/overlapping hyperlink ranges/i);
+  });
+
+  it("round-trips plain single-author notes through comments and legacy VML parts", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Notes",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [{ row: 0, col: 0, value: { kind: "string", value: "Cell text" } }],
+        merges: [],
+        notes: [{
+          row: 0,
+          col: 0,
+          author: "Ada",
+          text: "First line\nSecond line",
+        }, {
+          row: 3,
+          col: 2,
+          author: "Lin",
+          text: "",
+        }],
+      }],
+    };
+
+    const pkg = encodeXlsxCoreWorkbook(source);
+    const graph = readOoxmlPackageGraph(pkg);
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+    const worksheetXml = new TextDecoder().decode(pkg.parts.get("xl/worksheets/sheet1.xml"));
+    const commentsXml = new TextDecoder().decode(pkg.parts.get("xl/comments1.xml"));
+
+    expect(pkg.parts.has("xl/drawings/vmlDrawing1.vml")).toBe(true);
+    expect(worksheetXml).toMatch(/<legacyDrawing\b[^>]*r:id="rId2"\/>/);
+    expect(commentsXml).toContain("<author>Ada</author><author>Lin</author>");
+    expect(graph.relationshipsBySource.get("xl/worksheets/sheet1.xml")?.relationships)
+      .toEqual([
+        expect.objectContaining({ id: "rId1", type: expect.stringMatching(/\/comments$/) }),
+        expect.objectContaining({ id: "rId2", type: expect.stringMatching(/\/vmlDrawing$/) }),
+      ]);
+    expect(decoded.workbook).toEqual(source);
+    expect(decoded.warnings).toEqual([]);
+  });
+
+  it("rejects malformed note authors and relationships while flattening rich text", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Notes",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        notes: [{ row: 0, col: 0, author: "Ada", text: "Plain" }],
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(source);
+    const replacePart = (partName: string, mutate: (xml: string) => string) => {
+      const original = new TextDecoder().decode(base.parts.get(partName));
+      const changed = mutate(original);
+      expect(changed).not.toBe(original);
+      return createOoxmlPackage([
+        ...[...base.parts].filter(([name]) => name !== partName),
+        [partName, new TextEncoder().encode(changed)],
+      ]);
+    };
+
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/comments1.xml",
+      (xml) => xml.replace('authorId="0"', 'authorId="9"'),
+    ))).toThrowError(/missing author/i);
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/worksheets/sheet1.xml",
+      (xml) => xml.replace('r:id="rId2"', 'r:id="rId404"'),
+    ))).toThrowError(/invalid legacy drawing relationship/i);
+
+    const rich = decodeXlsxCoreWorkbook(replacePart(
+      "xl/comments1.xml",
+      (xml) => xml.replace(
+        '<t xml:space="preserve">Plain</t>',
+        '<r><rPr><b/></rPr><t xml:space="preserve">Plain</t></r>',
+      ),
+    ));
+    expect(rich.workbook.sheets[0]!.notes).toEqual([
+      { row: 0, col: 0, author: "Ada", text: "Plain" },
+    ]);
+    expect(rich.warnings).toContainEqual(expect.objectContaining({
+      code: "notes",
+      sheetName: "Notes",
+    }));
+
+    expect(() => encodeXlsxCoreWorkbook({
+      ...source,
+      sheets: [{
+        ...source.sheets[0]!,
+        notes: [{ row: 0, col: 0, author: "", text: "Invalid" }],
+      }],
+    })).toThrowError(/empty author/i);
   });
 
   it("round-trips conditional-format rules and differential styles", () => {
@@ -1135,6 +1255,41 @@ describe("first-party XLSX core codec", () => {
     expect(restored.cells["2,0"]?.hyperlink).toEqual({
       kind: "namedRange",
       name: "NamedTarget",
+    });
+  });
+
+  it("round-trips durable note authors and text without changing cell content", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "Visible value");
+    const source = engine.createPersistedState();
+    source.sheets[sheetId]!.cells["0,0"]!.note = {
+      author: "Ada Lovelace",
+      text: "Review this value.\nKeep the formula unchanged.",
+    };
+    source.sheets[sheetId]!.cells["4,2"] = {
+      input: "",
+      value: null,
+      note: { author: "Grace Hopper", text: "Note on an otherwise empty cell" },
+    };
+
+    const serialized = await serializeXlsxWorkbookFirstParty(source);
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(restored.cells["0,0"]).toMatchObject({
+      input: "Visible value",
+      note: {
+        author: "Ada Lovelace",
+        text: "Review this value.\nKeep the formula unchanged.",
+      },
+    });
+    expect(restored.cells["4,2"]).toEqual({
+      input: "",
+      value: null,
+      note: { author: "Grace Hopper", text: "Note on an otherwise empty cell" },
     });
   });
 

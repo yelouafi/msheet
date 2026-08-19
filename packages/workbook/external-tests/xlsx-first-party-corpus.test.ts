@@ -54,6 +54,18 @@ describe("first-party XLSX core corpus ratchet", () => {
           kind: "external",
           target: "http://poi.apache.org/",
         });
+        expect(sheet.cells["4,2"]?.note).toEqual({
+          author: "Nick Burch",
+          text: "Nick Burch:\nThis is a comment",
+        });
+        expect(sheet.cells["6,2"]?.note).toEqual({
+          author: "Nick Burch",
+          text: "Nick Burch:\nComment #1\n",
+        });
+        expect(parsed.warnings).toContainEqual(expect.objectContaining({
+          code: "notes",
+          sheetName: "Sheet1",
+        }));
       }
       if (fixture.id === "libreoffice-global-named-ranges") {
         expect(parsed.state.namedRanges).toMatchObject({

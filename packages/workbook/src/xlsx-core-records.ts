@@ -243,6 +243,14 @@ export interface XlsxCoreHyperlinkRecord {
   readonly display?: string;
 }
 
+export interface XlsxCoreNoteRecord {
+  readonly row: number;
+  readonly col: number;
+  readonly author: string;
+  /** Plain concatenated SpreadsheetML comment text. */
+  readonly text: string;
+}
+
 export interface XlsxCoreColumnDimensionRecord {
   readonly min: number;
   readonly max: number;
@@ -311,6 +319,7 @@ export interface XlsxCoreWorksheetRecord {
   readonly conditionalFormats?: readonly XlsxCoreConditionalFormatRuleRecord[];
   readonly dataValidations?: readonly XlsxCoreDataValidationRecord[];
   readonly hyperlinks?: readonly XlsxCoreHyperlinkRecord[];
+  readonly notes?: readonly XlsxCoreNoteRecord[];
 }
 
 /** A workbook-defined name expression, stored without the leading `=` used by msheet formulas. */

@@ -650,7 +650,13 @@ function importCellData(
   sheetName: string,
 ): CellData | null {
   const format = importCellFormat(cell, warnings, sheetName);
-  if (cell.note) warnings.add("notes", "Cell notes are flattened to cell content only when needed.", sheetName);
+  if (cell.note) {
+    warnings.add(
+      "notes",
+      "Cell note metadata is not preserved by the ExcelJS codec; ordinary cell content is retained.",
+      sheetName,
+    );
+  }
 
   if (cell.formula) {
     return {
@@ -2270,6 +2276,13 @@ function exportWorksheet(
         warnings.add(
           "hyperlinks",
           "Durable hyperlinks are exported as plain cell content by the ExcelJS codec.",
+          source.name,
+        );
+      }
+      if (data.note) {
+        warnings.add(
+          "notes",
+          "Durable cell note metadata is not exported by the ExcelJS codec; ordinary cell content is retained.",
           source.name,
         );
       }

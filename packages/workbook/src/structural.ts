@@ -182,6 +182,7 @@ function cloneCell(cell: CellData): CellData {
           },
         }
       : cell.hyperlink ? { ...cell.hyperlink } : undefined,
+    note: cell.note ? { ...cell.note } : undefined,
   };
 }
 

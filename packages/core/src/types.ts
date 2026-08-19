@@ -791,6 +791,13 @@ export type CellHyperlink =
       display?: string;
     };
 
+export interface CellNote {
+  /** Legacy single-author note author; threaded collaboration is modeled separately. */
+  author: string;
+  /** Plain note text. Rich comment runs are flattened on interchange. */
+  text: string;
+}
+
 export interface CellData {
   input: string;
   value: CellValue;
@@ -798,6 +805,7 @@ export interface CellData {
   format?: CellFormat;
   spill?: SpillState;
   hyperlink?: CellHyperlink;
+  note?: CellNote;
 }
 
 export interface MergeRegion {

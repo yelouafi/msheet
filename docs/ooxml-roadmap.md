@@ -436,10 +436,23 @@ Progress as of 2026-08-19:
   overlapping source ranges. A dedicated generated hyperlink workbook passes
   Microsoft Open XML SDK validation and a LibreOffice open/resave semantic
   check for external, worksheet-range, and named-range links.
+- Added workbook-owned legacy cell-note metadata and neutral worksheet note
+  records. The direct reader/writer preserves single-author plain text through
+  SpreadsheetML comments parts and their worksheet/VML relationship graph;
+  rich-text and VML presentation details are explicit normalization warnings.
+- Native persistence and structural row/column edits now retain or move notes
+  with their owning cells. Threaded comments, collaboration metadata, session
+  commands, and note indicators remain outside this codec slice.
+- The Apache POI various-data fixture now ratchets its two original authors and
+  exact multiline note text. Focused malformed tests cover author ids,
+  worksheet relationships, rich-text normalization, and invalid exports. A
+  dedicated generated notes workbook passes Microsoft Open XML SDK validation
+  and a LibreOffice open/resave semantic check, including a note on an otherwise
+  empty cell.
 
 Named ranges, tables, filter regions, conditional formats, data validation, and
-cell hyperlinks are complete for the documented first-party boundary. Notes
-and comments are the next Milestone 4 slice.
+cell hyperlinks and legacy single-author notes are complete for the documented
+first-party boundary. Practical print settings are the next Milestone 4 slice.
 
 Add the features currently mapped by Slice 2B.2a:
 
@@ -449,8 +462,9 @@ Add the features currently mapped by Slice 2B.2a:
 - [x] conditional formats, including supported relative-date rules;
 - [x] data validation;
 - [x] hyperlinks;
+- [x] legacy single-author notes/comments;
 - practical print setup, print areas, titles, breaks, and headers/footers;
-- notes/comments, sheet protection, and custom colors where the model allows.
+- threaded comments, sheet protection, and custom colors where the model allows.
 
 Each feature must reuse the existing core/session/workbook models rather than
 introducing OOXML-shaped state into the runtime.

@@ -1248,6 +1248,12 @@ URL safety remain in this milestone.
   as a later collaborative-service track.
 - Enable Comments in Go To Special when the durable note/comment model exists.
 
+Durable single-author `{ author, text }` note metadata, native persistence,
+structural row/column behavior, and first-party legacy XLSX comments/VML
+interchange are now complete. Session authoring and history, note indicators
+and hover/read models, copy/paste, print behavior, and Go To Special remain in
+this milestone. Threaded comments remain a separate collaboration track.
+
 ### Protection
 
 - Add locked/unlocked cell metadata and protected sheet/range policies.

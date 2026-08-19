@@ -29,6 +29,10 @@ import { parseSpreadsheetMlConditionalFormats } from "./spreadsheetml-conditiona
 import { parseSpreadsheetMlDataValidations } from "./spreadsheetml-data-validations";
 import { parseSpreadsheetMlHyperlinks } from "./spreadsheetml-hyperlinks";
 import {
+  inspectLegacyNoteVml,
+  parseSpreadsheetMlComments,
+} from "./spreadsheetml-comments";
+import {
   parseSpreadsheetMlDifferentialStyles,
   parseSpreadsheetMlStyles,
 } from "./spreadsheetml-styles";
@@ -107,6 +111,7 @@ interface MutableCell {
 interface ParsedWorksheetPart {
   worksheet: XlsxCoreWorksheetRecord;
   tableRelationshipIds: string[];
+  legacyDrawingRelationshipId?: string;
 }
 
 interface MutableTableColumn {
@@ -759,6 +764,7 @@ function parseWorksheetPart(
   let autoFilter: XlsxCoreMergeRecord | undefined;
   let tablePartsCount: number | undefined;
   let tablePartsSeen = false;
+  let legacyDrawingRelationshipId: string | undefined;
   let nextRow = 0;
   let currentRow = -1;
   let nextColumn = 0;
@@ -871,6 +877,20 @@ function parseWorksheetPart(
         }
         seenTableRelationshipIds.add(relationshipId);
         tableRelationshipIds.push(relationshipId);
+      } else if (
+        token.name.localName === "legacyDrawing"
+        && isSpreadsheetParent(parent, "worksheet")
+      ) {
+        if (legacyDrawingRelationshipId) {
+          invalidFile("A worksheet contains more than one legacy drawing reference.");
+        }
+        legacyDrawingRelationshipId = token.attributes.find((candidate) => (
+          candidate.name.localName === "id"
+          && isDocumentRelationshipsNamespace(candidate.name.namespaceUri)
+        ))?.value;
+        if (!legacyDrawingRelationshipId) {
+          invalidFile("A worksheet legacy drawing is missing its relationship id.");
+        }
       } else if (token.name.localName === "row" && isSpreadsheetParent(parent, "sheetData")) {
         const serializedRow = parseUnsignedInteger(attribute(token, "r"), "The row index", {
           minimum: 1,
@@ -1014,6 +1034,7 @@ function parseWorksheetPart(
       ...(autoFilter ? { autoFilter } : {}),
     },
     tableRelationshipIds,
+    ...(legacyDrawingRelationshipId ? { legacyDrawingRelationshipId } : {}),
   };
 }
 
@@ -1323,8 +1344,10 @@ function addWorksheetRelationshipWarnings(
 ): void {
   for (const type of relationshipTypes) {
     const kind = relationshipKind(type);
-    if (kind === "comments" || kind === "threadedComment" || kind === "legacyDrawing") {
-      warnings.add("notes", "Cell notes and comments are not imported by the first-party core codec yet.", sheetName);
+    if (kind === "threadedComment") {
+      warnings.add("notes", "Threaded comments are not imported as legacy cell notes.", sheetName);
+    } else if (kind === "legacyDrawing") {
+      warnings.add("notes", "An unsupported legacy comment relationship was not imported.", sheetName);
     } else if (kind === "drawing" || kind === "image") {
       warnings.add("sheet-objects", "Drawings are not imported by the first-party core codec yet.", sheetName);
     } else if (kind === "printerSettings") {
@@ -1437,6 +1460,8 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   const sheets: XlsxCoreWorksheetRecord[] = [];
   const usedTargets = new Set<string>();
   const usedTableTargets = new Set<string>();
+  const usedCommentTargets = new Set<string>();
+  const usedLegacyDrawingTargets = new Set<string>();
   const usedTableIds = new Set<number>();
   const usedTableNames = new Set(
     parsedWorkbook.definedNames.map((definedName) => definedName.name.normalize("NFC").toLowerCase()),
@@ -1490,6 +1515,64 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       warnings,
       descriptor.name,
     );
+    const commentRelationships = worksheetRelationships.filter((candidate) => (
+      relationshipKind(candidate.type) === "comments"
+    ));
+    if (commentRelationships.length > 1) {
+      invalidFile(`Worksheet ${JSON.stringify(descriptor.name)} has multiple comments relationships.`);
+    }
+    let notes: ReturnType<typeof parseSpreadsheetMlComments> = [];
+    const commentRelationship = commentRelationships[0];
+    if (commentRelationship) {
+      if (
+        commentRelationship.targetMode !== "internal"
+        || !commentRelationship.resolvedTarget
+        || commentRelationship.resolvedTarget.fragment !== null
+      ) {
+        invalidFile(`Worksheet ${JSON.stringify(descriptor.name)} has an invalid comments relationship.`);
+      }
+      const commentTarget = commentRelationship.resolvedTarget.partName;
+      if (usedCommentTargets.has(commentTarget)) {
+        invalidFile("Multiple worksheets target the same SpreadsheetML comments part.");
+      }
+      usedCommentTargets.add(commentTarget);
+      const commentBytes = pkg.parts.get(commentTarget);
+      if (!commentBytes) {
+        invalidFile(`A comments part on worksheet ${JSON.stringify(descriptor.name)} is missing.`);
+      }
+      notes = parseSpreadsheetMlComments(commentBytes, warnings, descriptor.name);
+    }
+    const legacyDrawingRelationshipId = parsedWorksheet.legacyDrawingRelationshipId;
+    if (legacyDrawingRelationshipId) {
+      const legacyDrawingRelationship = worksheetRelationships.find((candidate) => (
+        candidate.id === legacyDrawingRelationshipId
+      ));
+      if (
+        !legacyDrawingRelationship
+        || relationshipKind(legacyDrawingRelationship.type) !== "vmlDrawing"
+        || legacyDrawingRelationship.targetMode !== "internal"
+        || !legacyDrawingRelationship.resolvedTarget
+        || legacyDrawingRelationship.resolvedTarget.fragment !== null
+      ) {
+        invalidFile(`Worksheet ${JSON.stringify(descriptor.name)} has an invalid legacy drawing relationship.`);
+      }
+      const legacyDrawingTarget = legacyDrawingRelationship.resolvedTarget.partName;
+      if (usedLegacyDrawingTargets.has(legacyDrawingTarget)) {
+        invalidFile("Multiple worksheets target the same legacy VML drawing part.");
+      }
+      usedLegacyDrawingTargets.add(legacyDrawingTarget);
+      const legacyDrawingBytes = pkg.parts.get(legacyDrawingTarget);
+      if (!legacyDrawingBytes) {
+        invalidFile(`A legacy drawing on worksheet ${JSON.stringify(descriptor.name)} is missing.`);
+      }
+      inspectLegacyNoteVml(legacyDrawingBytes, notes, warnings, descriptor.name);
+    } else if (notes.length > 0) {
+      warnings.add(
+        "notes",
+        "Cell notes were imported without their legacy VML presentation shapes.",
+        descriptor.name,
+      );
+    }
     const tables = parsedWorksheet.tableRelationshipIds.map((relationshipId) => {
       const tableRelationship = worksheetRelationships.find((candidate) => candidate.id === relationshipId);
       if (
@@ -1529,6 +1612,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       ...(conditionalFormats.length > 0 ? { conditionalFormats } : {}),
       ...(dataValidations.length > 0 ? { dataValidations } : {}),
       ...(hyperlinks.length > 0 ? { hyperlinks } : {}),
+      ...(notes.length > 0 ? { notes } : {}),
     });
   }
 

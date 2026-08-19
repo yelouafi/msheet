@@ -24,6 +24,7 @@ let workbookPath = "";
 let themedWorkbookPath = "";
 let validationWorkbookPath = "";
 let hyperlinkWorkbookPath = "";
+let noteWorkbookPath = "";
 
 beforeAll(async () => {
   scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-first-party-xlsx-"));
@@ -191,6 +192,25 @@ beforeAll(async () => {
   hyperlinkWorkbookPath = join(scratchDirectory, "first-party-hyperlinks.xlsx");
   writeFileSync(hyperlinkWorkbookPath, hyperlinkSerialized.bytes);
 
+  const noteEngine = new SpreadsheetEngine({ persistence: null });
+  const noteSheetId = noteEngine.getState().sheetOrder[0]!;
+  noteEngine.renameSheet(noteSheetId, "Notes");
+  noteEngine.setCellInput(noteSheetId, 0, 0, "Reviewed value");
+  const noteState = noteEngine.createPersistedState();
+  noteState.sheets[noteSheetId]!.cells["0,0"]!.note = {
+    author: "Ada Lovelace",
+    text: "First line\nSecond line — preserved",
+  };
+  noteState.sheets[noteSheetId]!.cells["3,2"] = {
+    input: "",
+    value: null,
+    note: { author: "Grace Hopper", text: "Note on an empty cell" },
+  };
+  const noteSerialized = await serializeXlsxWorkbookFirstParty(noteState);
+  expect(noteSerialized.warnings).toEqual([]);
+  noteWorkbookPath = join(scratchDirectory, "first-party-notes.xlsx");
+  writeFileSync(noteWorkbookPath, noteSerialized.bytes);
+
   const themedSourcePath = join(
     repoRoot,
     "packages/workbook/src/__tests__/fixtures/xlsx-corpus/apache-poi/WithVariousData.xlsx",
@@ -225,6 +245,7 @@ describe("first-party XLSX external consumers", () => {
       themedWorkbookPath,
       validationWorkbookPath,
       hyperlinkWorkbookPath,
+      noteWorkbookPath,
     ], {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
@@ -265,6 +286,38 @@ describe("first-party XLSX external consumers", () => {
     expect(links.cells["2,0"]?.hyperlink).toMatchObject({
       kind: "namedRange",
       name: "NamedDestination",
+    });
+  }, 60_000);
+
+  it("opens and resaves single-author cell notes in LibreOffice", async () => {
+    const outputDirectory = join(scratchDirectory, "libreoffice-note-output");
+    const profileDirectory = join(scratchDirectory, "libreoffice-note-profile");
+    mkdirSync(outputDirectory);
+    mkdirSync(profileDirectory);
+    await run(process.env.SOFFICE_BIN ?? "soffice", [
+      "--headless",
+      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
+      "--convert-to",
+      "xlsx",
+      "--outdir",
+      outputDirectory,
+      noteWorkbookPath,
+    ], {
+      cwd: repoRoot,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const outputPath = join(outputDirectory, "first-party-notes.xlsx");
+    expect(existsSync(outputPath)).toBe(true);
+    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const notes = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+    expect(notes.cells["0,0"]?.note).toEqual({
+      author: "Ada Lovelace",
+      text: "First line\nSecond line — preserved",
+    });
+    expect(notes.cells["3,2"]?.note).toEqual({
+      author: "Grace Hopper",
+      text: "Note on an empty cell",
     });
   }, 60_000);
 

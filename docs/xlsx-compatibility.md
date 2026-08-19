@@ -66,6 +66,15 @@ Drawing/object hyperlinks and unusual internal-location expressions remain
 explicit unsupported boundaries. The ExcelJS app codec still flattens links to
 plain cell content and warns on import or export.
 
+Legacy single-author cell notes now map through workbook-owned `{ author, text
+}` metadata. The first-party codec reads and writes the SpreadsheetML comments
+part together with its worksheet relationship and required VML note carrier,
+while keeping multiline note text distinct from cell content. Rich-text runs
+flatten to plain text with a warning; note shape placement, visibility, and
+other VML presentation details are normalized on export. Threaded comments are
+a separate unsupported collaboration feature. The ExcelJS app codec retains
+ordinary cell content but drops note metadata and warns on import or export.
+
 ## Baseline matrix
 
 | Feature | Import | Export | Notes |
@@ -96,7 +105,7 @@ plain cell content and warns on import or export.
 | Print settings | preserved | preserved | Orientation, preset paper, preset/custom margins, actual/percentage/fit scaling, gridlines, headings, print areas, repeating titles, and supported header/footer fields round-trip. Custom paper exports as A4; advanced Excel page options and manual column breaks warn. Manual row breaks export, but are not imported by the current codec. |
 | Data validation | preserved | preserved | The first-party codec preserves list, whole-number, decimal, date, time, text-length, and custom-formula rules in standard and x14 forms, including multiple ranges, formulas, messages, blank handling, and stop/warning/information behavior. Literal, same/cross-sheet range, and named-range list sources round-trip. Narrow static `INDIRECT` sources are flattened to their currently resolved named range with a warning; arbitrary dynamic list formulas are unsupported. Checkbox presentation is approximated as hidden-dropdown `TRUE/FALSE` validation and warns because Excel has no equivalent cell control. Literal list items containing commas/newlines and lists over Excel's 255-character limit are not exported. IME mode, prompt placement, and explicit dropdown presentation are not retained. The ExcelJS app codec remains unsupported for validation. |
 | Hyperlinks | preserved | preserved | The first-party codec preserves external URL/email targets plus internal worksheet ranges and named-range locations. Tooltip and display metadata remain distinct from cell text; structural edits update range targets and named-range renames update name targets. Multi-cell source ranges normalize to per-cell links on export. Drawing/object links and unsupported internal-location expressions warn. The ExcelJS app codec still flattens links to plain text with a warning. Link activation and URL safety remain app-host responsibilities. |
-| Notes/comments | unsupported | unsupported | Recognized notes produce a warning. |
+| Notes/comments | preserved | preserved | The first-party codec preserves legacy single-author note authors and multiline plain text, including notes on otherwise empty cells, through SpreadsheetML comments and VML relationships. Rich formatting and VML presentation details normalize with a warning. Threaded comments remain unsupported. The ExcelJS app codec retains ordinary cell content but drops note metadata with a warning. |
 | Charts and sheet images | unsupported | unsupported | Recognized archive parts and msheet sheet objects produce warnings. ExcelJS does not expose chart read/write APIs, so charts require a dedicated OOXML drawing adapter. |
 | PivotTables, slicers, timelines | flattened | flattened | Existing materialized grid cells remain; semantic definitions are not mapped. |
 | Macros and external links | unsupported | unsupported | Recognized archive parts produce warnings. |
@@ -112,8 +121,8 @@ current codec to expand more than 100,000 cells also fail before ExcelJS loads
 the archive; equally large msheet names are skipped on export with a warning.
 The first-party reader applies the same 100,000-cell ceiling to projected
 array-formula ranges before creating spill children, worksheet hyperlink
-ranges, and concrete named
-ranges before exposing them to dependency consumers.
+ranges, worksheet note collections, and concrete named ranges before exposing
+them to dependency consumers.
 
 The headless adapter returns structured warning codes for recognized semantic
 loss. The app reports warning counts after open and download instead of
@@ -133,7 +142,8 @@ lossless portable format while this matrix contains non-preserved outcomes.
   paths document concrete import or export gaps without being skipped.
 - The first-party reader independently opens all 19 files and ratchets sheet,
   cell, frozen-pane, visibility, dimension, hidden-axis, border-edge, and
-  defined-name, worksheet-filter, table, conditional-format, and data-validation expectations
+  defined-name, worksheet-filter, table, conditional-format, data-validation,
+  hyperlink, and legacy-note expectations
   with no expected failures in that supported slice. Conditional-format checks
   promote the Apache POI differential-style fixture and both LibreOffice color-
   scale worksheets. Table checks include LibreOffice standard and custom totals;
@@ -149,7 +159,10 @@ lossless portable format while this matrix contains non-preserved outcomes.
   open/resave cycle. The same gate round-trips a themed Excel corpus workbook
   and rechecks its resolved hyperlink color after SDK validation and
   LibreOffice resave. A dedicated generated workbook exercises standard numeric
-  and cross-sheet x14 list validation through both external consumers.
+  and cross-sheet x14 list validation through both external consumers. Another
+  generated workbook preserves two legacy notes with distinct authors and
+  multiline Unicode text, including a note on an otherwise empty cell, through
+  SDK validation and LibreOffice resave.
 - Focused theme/style tests cover theme RGB/system colors, standard and custom
   indexed palettes, positive and negative tint, linked-color warnings, base-XF
   inheritance, direct overrides, and malformed references.
@@ -158,8 +171,9 @@ lossless portable format while this matrix contains non-preserved outcomes.
   cached spill values, data-table flattening, workbook/local defined-name
   shadowing, formula names, relative-name handling, table/filter package graphs,
   calculated and total formulas, conditional-format/differential-style records,
-  durable data-validation families, standard/x14 validation records, and
-  malformed formula/name/table/conditional-format/data-validation families.
+  durable data-validation families, standard/x14 validation records, durable
+  legacy notes, comments/VML relationship graphs, and malformed
+  formula/name/table/conditional-format/data-validation/comment families.
 - Export tests assert SpreadsheetML font children remain in schema order. This
   guards a serializer defect first exposed by the independent Open XML gate.
 - Session tests cover the asynchronous XLSX export facet.

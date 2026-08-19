@@ -33,6 +33,7 @@ import type {
   CellData,
   CellFormat,
   CellHyperlink,
+  CellNote,
   CellValue,
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
@@ -86,6 +87,7 @@ import type {
   XlsxCoreDataValidationType,
   XlsxCoreDefinedNameRecord,
   XlsxCoreHyperlinkRecord,
+  XlsxCoreNoteRecord,
   XlsxCoreStyleRecord,
   XlsxCoreTableRecord,
   XlsxCoreWorkbookRecord,
@@ -109,6 +111,7 @@ const MAX_XLSX_ROWS = 1_048_576;
 const MAX_XLSX_COLUMNS = 16_384;
 const MAX_XLSX_NAMED_RANGE_CELLS = 100_000;
 const MAX_XLSX_HYPERLINK_CELLS = 100_000;
+const MAX_XLSX_NOTES_PER_SHEET = 100_000;
 const MAX_XLSX_DATA_VALIDATION_LITERAL_LIST_LENGTH = 255;
 const MAX_XLSX_DATA_VALIDATION_TITLE_LENGTH = 32;
 const MAX_XLSX_DATA_VALIDATION_PROMPT_LENGTH = 255;
@@ -812,6 +815,21 @@ function applyCoreHyperlinksToState(
   }
 }
 
+function applyCoreNotesToState(
+  records: readonly XlsxCoreNoteRecord[],
+  sheet: Worksheet,
+): void {
+  for (const record of records) {
+    const key = cellKey(record.row, record.col);
+    const existing = sheet.cells[key];
+    const note: CellNote = { author: record.author, text: record.text };
+    sheet.cells[key] = {
+      ...(existing ?? { input: "", value: null }),
+      note,
+    };
+  }
+}
+
 function coreValueToCellValue(
   value: XlsxCoreCellValue | undefined,
   warnings: WarningBag,
@@ -1054,6 +1072,10 @@ function coreWorksheetToWorksheet(
   for (const hyperlink of source.hyperlinks ?? []) {
     maxRow = Math.max(maxRow, hyperlink.range.end.row + 1);
     maxCol = Math.max(maxCol, hyperlink.range.end.col + 1);
+  }
+  for (const note of source.notes ?? []) {
+    maxRow = Math.max(maxRow, note.row + 1);
+    maxCol = Math.max(maxCol, note.col + 1);
   }
   if (source.visibility === "very-hidden") {
     warnings.add(
@@ -1461,6 +1483,9 @@ function coreWorkbookToState(
         warnings,
         sourceSheet.name,
       );
+    }
+    if (sourceSheet.notes?.length) {
+      applyCoreNotesToState(sourceSheet.notes, sheet);
     }
   });
   const tables = coreTablesToState(source, sheetOrder);
@@ -2249,6 +2274,40 @@ function stateHyperlinksToCore(
   return result;
 }
 
+function stateNotesToCore(sheet: Worksheet): XlsxCoreNoteRecord[] {
+  const result = Object.entries(sheet.cells).flatMap(([key, cell]) => {
+    if (!cell.note) return [];
+    const coord = parseKey(key);
+    if (
+      !Number.isInteger(coord.row)
+      || !Number.isInteger(coord.col)
+      || coord.row < 0
+      || coord.col < 0
+      || coord.row >= MAX_XLSX_ROWS
+      || coord.col >= MAX_XLSX_COLUMNS
+    ) {
+      throw new XlsxWorkbookFormatError(
+        "invalid-file",
+        "A cell note is attached to an invalid coordinate.",
+      );
+    }
+    if (!cell.note.author || cell.note.author.trim().length === 0) {
+      throw new XlsxWorkbookFormatError("invalid-file", "A cell note has an empty author.");
+    }
+    if (typeof cell.note.text !== "string") {
+      throw new XlsxWorkbookFormatError("invalid-file", "A cell note has invalid text.");
+    }
+    return [{ row: coord.row, col: coord.col, ...cell.note } satisfies XlsxCoreNoteRecord];
+  }).sort((left, right) => left.row - right.row || left.col - right.col);
+  if (result.length > MAX_XLSX_NOTES_PER_SHEET) {
+    throw new XlsxWorkbookFormatError(
+      "file-too-large",
+      "A worksheet contains too many cell notes.",
+    );
+  }
+  return result;
+}
+
 function stateDataValidationOperandToCore(
   operand: DataValidationOperand,
   formulaAnchor: { row: number; col: number } | undefined,
@@ -2538,6 +2597,7 @@ function stateWorksheetToCore(
   );
   const dataValidations = stateDataValidationsToCore(sheet, state, warnings);
   const hyperlinks = stateHyperlinksToCore(sheet, state, warnings);
+  const notes = stateNotesToCore(sheet);
   if (
     sheet.printSettings
     && JSON.stringify(normalizeWorksheetPrintSettings(sheet.printSettings))
@@ -2560,6 +2620,7 @@ function stateWorksheetToCore(
     ...(conditionalFormats.length > 0 ? { conditionalFormats } : {}),
     ...(dataValidations.length > 0 ? { dataValidations } : {}),
     ...(hyperlinks.length > 0 ? { hyperlinks } : {}),
+    ...(notes.length > 0 ? { notes } : {}),
   };
 }
 

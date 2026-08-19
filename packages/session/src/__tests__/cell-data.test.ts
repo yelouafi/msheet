@@ -30,6 +30,7 @@ describe("cell data stability helpers", () => {
         sheetId: "sheet-2",
         range: { start: { row: 3, col: 4 }, end: { row: 5, col: 6 } },
       },
+      note: { author: "Ada", text: "Review" },
     };
 
     const clone = cloneCellData(cell);
@@ -41,6 +42,7 @@ describe("cell data stability helpers", () => {
     expect(clone?.format?.dataBar).not.toBe(cell.format?.dataBar);
     expect(clone?.spill).not.toBe(cell.spill);
     expect(clone?.hyperlink).not.toBe(cell.hyperlink);
+    expect(clone?.note).not.toBe(cell.note);
     if (clone?.hyperlink?.kind === "range" && cell.hyperlink?.kind === "range") {
       expect(clone.hyperlink.range).not.toBe(cell.hyperlink.range);
       expect(clone.hyperlink.range.start).not.toBe(cell.hyperlink.range.start);
@@ -97,6 +99,11 @@ describe("cell data stability helpers", () => {
     expect(getStableCellData(previous, {
       ...previous,
       hyperlink: { kind: "external", target: "https://example.com" },
+    })).not.toBe(previous);
+
+    expect(getStableCellData(previous, {
+      ...previous,
+      note: { author: "Ada", text: "Review" },
     })).not.toBe(previous);
   });
 });

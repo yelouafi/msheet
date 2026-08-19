@@ -181,7 +181,7 @@ describe("XLSX workbook interchange", () => {
     expect(warningCodes).not.toContain("named-ranges");
   });
 
-  it("warns when the ExcelJS export path flattens a durable hyperlink", async () => {
+  it("warns when ExcelJS drops durable link and note metadata but retains cell content", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
     engine.setCellInput(sheetId, 0, 0, "Open example");
@@ -191,12 +191,20 @@ describe("XLSX workbook interchange", () => {
       target: "https://example.com",
       display: "Separate metadata",
     };
+    state.sheets[sheetId]!.cells["0,0"]!.note = {
+      author: "Ada",
+      text: "Separate note metadata",
+    };
 
     const exported = await serializeXlsxWorkbook(state);
     const parsed = await parseXlsxWorkbook(exported.bytes);
 
     expect(exported.warnings).toContainEqual(expect.objectContaining({
       code: "hyperlinks",
+      sheetName: "Sheet1",
+    }));
+    expect(exported.warnings).toContainEqual(expect.objectContaining({
+      code: "notes",
       sheetName: "Sheet1",
     }));
     expect(parsed.state.sheets[parsed.state.sheetOrder[0]!]!.cells["0,0"]?.input)
