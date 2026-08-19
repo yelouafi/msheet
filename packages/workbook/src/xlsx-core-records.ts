@@ -187,6 +187,52 @@ export interface XlsxCoreConditionalFormatRuleRecord {
   readonly condition: XlsxCoreConditionalFormatCondition;
 }
 
+export type XlsxCoreDataValidationType =
+  | "whole"
+  | "decimal"
+  | "list"
+  | "date"
+  | "time"
+  | "textLength"
+  | "custom";
+
+export type XlsxCoreDataValidationOperator =
+  | "between"
+  | "notBetween"
+  | "equal"
+  | "notEqual"
+  | "lessThan"
+  | "lessThanOrEqual"
+  | "greaterThan"
+  | "greaterThanOrEqual";
+
+export type XlsxCoreDataValidationErrorStyle =
+  | "stop"
+  | "warning"
+  | "information";
+
+export interface XlsxCoreDataValidationRecord {
+  readonly ranges: readonly XlsxCoreMergeRecord[];
+  /** The source schema family. x14 is required for some cross-sheet list formulas. */
+  readonly dialect: "standard" | "x14";
+  readonly type: XlsxCoreDataValidationType;
+  readonly operator?: XlsxCoreDataValidationOperator;
+  /** SpreadsheetML formula text without a leading `=`. */
+  readonly formula1?: string;
+  /** SpreadsheetML formula text without a leading `=`. */
+  readonly formula2?: string;
+  readonly allowBlank: boolean;
+  /** SpreadsheetML's inverted flag: true suppresses the list dropdown. */
+  readonly showDropDown: boolean;
+  readonly showInputMessage: boolean;
+  readonly showErrorMessage: boolean;
+  readonly errorStyle: XlsxCoreDataValidationErrorStyle;
+  readonly promptTitle?: string;
+  readonly prompt?: string;
+  readonly errorTitle?: string;
+  readonly error?: string;
+}
+
 export interface XlsxCoreColumnDimensionRecord {
   readonly min: number;
   readonly max: number;
@@ -253,6 +299,7 @@ export interface XlsxCoreWorksheetRecord {
   readonly autoFilter?: XlsxCoreMergeRecord;
   readonly tables?: readonly XlsxCoreTableRecord[];
   readonly conditionalFormats?: readonly XlsxCoreConditionalFormatRuleRecord[];
+  readonly dataValidations?: readonly XlsxCoreDataValidationRecord[];
 }
 
 /** A workbook-defined name expression, stored without the leading `=` used by msheet formulas. */

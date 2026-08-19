@@ -31,6 +31,7 @@ import type {
 import { serializeSpreadsheetFormula } from "./spreadsheetml-formulas";
 import { writeSpreadsheetMlStyles } from "./spreadsheetml-styles";
 import { writeSpreadsheetMlConditionalFormats } from "./spreadsheetml-conditional-formats";
+import { writeSpreadsheetMlDataValidations } from "./spreadsheetml-data-validations";
 import { writeDynamicArrayMetadata } from "./spreadsheetml-metadata";
 import { XlsxWorkbookFormatError } from "./xlsx-workbook";
 
@@ -600,6 +601,7 @@ function writeWorksheet(
     sheet.conditionalFormats ?? [],
     differentialStyleCount,
   );
+  const dataValidations = writeSpreadsheetMlDataValidations(sheet.dataValidations ?? []);
   const columns = writeColumns(sheet);
   return writeXml(element("worksheet", [], [
     element("dimension", [plainAttribute("ref", worksheetDimension(sheet))]),
@@ -613,12 +615,14 @@ function writeWorksheet(
       ? [element("mergeCells", [plainAttribute("count", String(mergeNodes.length))], mergeNodes)]
       : []),
     ...conditionalFormatNodes,
+    ...(dataValidations.standard ? [dataValidations.standard] : []),
     ...(tableAssignments.length > 0
       ? [element("tableParts", [plainAttribute("count", String(tableAssignments.length))],
           tableAssignments.map((assignment) => element("tablePart", [
             relationshipAttribute("id", assignment.relationshipId),
           ])))]
       : []),
+    ...(dataValidations.extension ? [dataValidations.extension] : []),
   ]));
 }
 

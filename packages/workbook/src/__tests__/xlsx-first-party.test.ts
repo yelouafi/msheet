@@ -289,6 +289,208 @@ describe("first-party XLSX core codec", () => {
     expect(decoded.warnings).toEqual([]);
   });
 
+  it("round-trips standard and x14 data-validation records", () => {
+    const range = { start: { row: 0, col: 0 }, end: { row: 9, col: 0 } };
+    const base = {
+      ranges: [range],
+      dialect: "standard" as const,
+      allowBlank: true,
+      showDropDown: false,
+      showInputMessage: false,
+      showErrorMessage: true,
+      errorStyle: "stop" as const,
+    };
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Rules",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        dataValidations: [
+          {
+            ...base,
+            type: "list",
+            formula1: '"Red,Green,Blue"',
+            showInputMessage: true,
+            promptTitle: "Choose",
+            prompt: "Pick a color",
+            errorTitle: "Invalid",
+            error: "Choose a listed value",
+          },
+          {
+            ...base,
+            type: "whole",
+            operator: "between",
+            formula1: "1",
+            formula2: "10",
+          },
+          {
+            ...base,
+            type: "decimal",
+            operator: "greaterThan",
+            formula1: "AVERAGE($B$1:$B$10)",
+            errorStyle: "warning",
+          },
+          {
+            ...base,
+            type: "date",
+            operator: "greaterThanOrEqual",
+            formula1: "45000",
+          },
+          {
+            ...base,
+            type: "time",
+            operator: "lessThan",
+            formula1: "0.5",
+          },
+          {
+            ...base,
+            type: "textLength",
+            operator: "notBetween",
+            formula1: "2",
+            formula2: "20",
+          },
+          {
+            ...base,
+            type: "custom",
+            formula1: "MOD(A1,2)=0",
+          },
+          {
+            ...base,
+            dialect: "x14",
+            type: "list",
+            formula1: "'Lookup'!$A$1:$A$3",
+          },
+        ],
+      }],
+    };
+
+    const pkg = encodeXlsxCoreWorkbook(source);
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+    const worksheetXml = new TextDecoder().decode(pkg.parts.get("xl/worksheets/sheet1.xml"));
+
+    expect(worksheetXml).toContain('<dataValidations count="7">');
+    expect(worksheetXml).toContain("<x14:dataValidations");
+    expect(worksheetXml).toContain("<xm:sqref");
+    expect(decoded.workbook).toEqual(source);
+    expect(decoded.warnings).toEqual([]);
+  });
+
+  it("rejects malformed standard and x14 data-validation records", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Rules",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        dataValidations: [{
+          ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+          dialect: "standard",
+          type: "whole",
+          operator: "between",
+          formula1: "1",
+          formula2: "10",
+          allowBlank: true,
+          showDropDown: false,
+          showInputMessage: false,
+          showErrorMessage: true,
+          errorStyle: "stop",
+        }],
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(source);
+    const replaceWorksheet = (mutate: (xml: string) => string) => {
+      const partName = "xl/worksheets/sheet1.xml";
+      const original = new TextDecoder().decode(base.parts.get(partName));
+      const changed = mutate(original);
+      expect(changed).not.toBe(original);
+      return createOoxmlPackage([
+        ...[...base.parts].filter(([name]) => name !== partName),
+        [partName, new TextEncoder().encode(changed)],
+      ]);
+    };
+
+    expect(() => decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace('<dataValidations count="1">', '<dataValidations count="2">'),
+    ))).toThrowError(/count does not match/i);
+    expect(() => decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace('sqref="A1"', 'sqref="A0"'),
+    ))).toThrowError(/range is invalid/i);
+    expect(() => decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace("<formula2>10</formula2>", ""),
+    ))).toThrowError(/missing formula2/i);
+    const unusedFormula2 = decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace('operator="between"', 'operator="greaterThan"'),
+    ));
+    expect(unusedFormula2.workbook.sheets[0]?.dataValidations?.[0]?.formula2)
+      .toBeUndefined();
+    expect(unusedFormula2.warnings).toContainEqual(expect.objectContaining({
+      code: "data-validation",
+      sheetName: "Rules",
+    }));
+
+    const x14Base = encodeXlsxCoreWorkbook({
+      ...source,
+      sheets: [{
+        ...source.sheets[0]!,
+        dataValidations: [{
+          ...source.sheets[0]!.dataValidations![0]!,
+          dialect: "x14",
+        }],
+      }],
+    });
+    const replaceX14Worksheet = (mutate: (xml: string) => string) => {
+      const partName = "xl/worksheets/sheet1.xml";
+      const original = new TextDecoder().decode(x14Base.parts.get(partName));
+      const changed = mutate(original);
+      expect(changed).not.toBe(original);
+      return createOoxmlPackage([
+        ...[...x14Base.parts].filter(([name]) => name !== partName),
+        [partName, new TextEncoder().encode(changed)],
+      ]);
+    };
+    expect(() => decodeXlsxCoreWorkbook(replaceX14Worksheet(
+      (xml) => xml.replace(
+        /(<xm:sqref\b[^>]*>)A1(<\/xm:sqref>)/,
+        "$1A0$2",
+      ),
+    ))).toThrowError(/range is invalid/i);
+    expect(() => decodeXlsxCoreWorkbook(replaceX14Worksheet(
+      (xml) => xml.replace(
+        /(<x14:dataValidations\b[^>]*\bcount=")1(")/,
+        (_match, before: string, after: string) => `${before}2${after}`,
+      ),
+    ))).toThrowError(/count does not match/i);
+    expect(() => encodeXlsxCoreWorkbook({
+      ...source,
+      sheets: [{
+        ...source.sheets[0]!,
+        dataValidations: [{
+          ...source.sheets[0]!.dataValidations![0]!,
+          formula2: undefined,
+        }],
+      }],
+    })).toThrowError(/missing formula2/i);
+  });
+
   it("rejects malformed conditional formats and reports unsupported rule extensions", () => {
     const source: XlsxCoreWorkbookRecord = {
       dateSystem: "1900",
@@ -608,6 +810,157 @@ describe("first-party XLSX core codec", () => {
         displayFormat: "0.00",
       },
     });
+  });
+
+  it("round-trips supported data-validation semantics through PersistedState", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 30, cols: 8 });
+    const rulesSheetId = engine.getState().sheetOrder[0]!;
+    engine.renameSheet(rulesSheetId, "Rules");
+    const lookupSheetId = engine.addSheet();
+    engine.renameSheet(lookupSheetId, "Lookup Values");
+    ["Red", "Green", "Blue"].forEach((value, row) => {
+      engine.setCellInput(rulesSheetId, row, 3, value);
+      engine.setCellInput(lookupSheetId, row, 0, value);
+    });
+    expect(engine.defineNamedRange("AllowedColors", {
+      sheetId: lookupSheetId,
+      start: { row: 0, col: 0 },
+      end: { row: 2, col: 0 },
+    })).toBe(true);
+    const cellRange = (row: number, col = 0) => [{
+      start: { row, col },
+      end: { row, col },
+    }];
+
+    expect(engine.addListDataValidationRule(rulesSheetId, {
+      ranges: cellRange(0),
+      source: { kind: "literal", values: ["North", "South"] },
+      invalidBehavior: "reject",
+      allowBlank: false,
+      inputMessage: { title: "Region", message: "Choose a region" },
+      errorMessage: { title: "Invalid", message: "Use a listed region" },
+    })).not.toBeNull();
+    expect(engine.addListDataValidationRule(rulesSheetId, {
+      ranges: cellRange(1),
+      source: {
+        kind: "range",
+        sheetId: rulesSheetId,
+        range: { start: { row: 0, col: 3 }, end: { row: 2, col: 3 } },
+      },
+      invalidBehavior: "warn",
+    })).not.toBeNull();
+    expect(engine.addListDataValidationRule(rulesSheetId, {
+      ranges: cellRange(2),
+      source: {
+        kind: "range",
+        sheetId: lookupSheetId,
+        range: { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } },
+      },
+    })).not.toBeNull();
+    expect(engine.addListDataValidationRule(rulesSheetId, {
+      ranges: cellRange(3),
+      source: { kind: "namedRange", name: "AllowedColors" },
+    })).not.toBeNull();
+    expect(engine.addNumericDataValidationRule(rulesSheetId, {
+      ranges: cellRange(4),
+      mode: "wholeNumber",
+      operator: "between",
+      operand: 1,
+      operand2: 10,
+    })).not.toBeNull();
+    expect(engine.addNumericDataValidationRule(rulesSheetId, {
+      ranges: cellRange(5),
+      mode: "decimal",
+      operator: "greaterThan",
+      operand: "=AVERAGE($D$1:$D$3)",
+      invalidBehavior: "warn",
+    })).not.toBeNull();
+    expect(engine.addNumericDataValidationRule(rulesSheetId, {
+      ranges: cellRange(6),
+      mode: "date",
+      operator: "greaterThanOrEqual",
+      operand: 45000,
+    })).not.toBeNull();
+    expect(engine.addNumericDataValidationRule(rulesSheetId, {
+      ranges: cellRange(7),
+      mode: "time",
+      operator: "lessThan",
+      operand: 0.5,
+    })).not.toBeNull();
+    expect(engine.addNumericDataValidationRule(rulesSheetId, {
+      ranges: cellRange(8),
+      mode: "textLength",
+      operator: "notBetween",
+      operand: 2,
+      operand2: 20,
+    })).not.toBeNull();
+    expect(engine.addCustomFormulaDataValidationRule(rulesSheetId, {
+      ranges: cellRange(9),
+      formula: "=MOD(A10,2)=0",
+    })).not.toBeNull();
+
+    const sourceRules = engine.createPersistedState().sheets[rulesSheetId]!
+      .dataValidationRules!;
+    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const restoredRules = parsed.state.sheets[parsed.state.sheetOrder[0]!]!
+      .dataValidationRules!;
+    const projectRules = (
+      rules: typeof sourceRules,
+      sheets: typeof parsed.state.sheets,
+    ) => rules.map((rule) => ({
+      ranges: rule.ranges,
+      condition: rule.condition.kind === "list" && rule.condition.source.kind === "range"
+        ? {
+            ...rule.condition,
+            source: {
+              ...rule.condition.source,
+              sheetId: sheets[rule.condition.source.sheetId]?.name,
+            },
+          }
+        : rule.condition,
+      invalidBehavior: rule.invalidBehavior,
+      allowBlank: rule.allowBlank,
+      inputMessage: rule.inputMessage,
+      errorMessage: rule.errorMessage,
+    })).sort((left, right) => (
+      left.ranges[0]!.start.row - right.ranges[0]!.start.row
+      || left.ranges[0]!.start.col - right.ranges[0]!.start.col
+    ));
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(restoredRules).toHaveLength(sourceRules.length);
+    expect(projectRules(restoredRules, parsed.state.sheets))
+      .toEqual(projectRules(sourceRules, engine.createPersistedState().sheets));
+  });
+
+  it("round-trips checkbox validation through its explicit XLSX approximation", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    expect(engine.addBooleanDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 2, col: 0 } }],
+      presentation: { kind: "checkbox" },
+      invalidBehavior: "reject",
+      allowBlank: true,
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+
+    expect(serialized.warnings).toEqual([expect.objectContaining({
+      code: "data-validation",
+      sheetName: "Sheet1",
+    })]);
+    expect(parsed.warnings).toEqual([]);
+    expect(parsed.state.sheets[parsed.state.sheetOrder[0]!]?.dataValidationRules)
+      .toMatchObject([{
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 2, col: 0 } }],
+        condition: { kind: "boolean" },
+        presentation: { kind: "checkbox" },
+        invalidBehavior: "reject",
+        allowBlank: true,
+      }]);
   });
 
   it("warns while retaining the base rule for extension-only data-bar options", async () => {

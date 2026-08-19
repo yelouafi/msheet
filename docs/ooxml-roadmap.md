@@ -408,10 +408,25 @@ Progress as of 2026-08-19:
 - Microsoft Open XML SDK validation and LibreOffice open/resave now exercise a
   differential-style cell-value rule and a three-color scale in the external
   gate.
+- Added workbook-owned data-validation records and direct standard
+  SpreadsheetML plus Office 2010 x14 reader/writer support. Durable list,
+  boolean, whole-number, decimal, date, time, text-length, and custom-formula
+  rules map without OOXML-shaped state leaking into the workbook model.
+- Literal, same/cross-sheet range, and named-range list sources, multiple target
+  ranges, formula operands/anchors, blank handling, messages, and
+  allow/warn/reject behavior round-trip. Narrow static `INDIRECT` list sources
+  flatten to their currently resolved named range with a warning; arbitrary dynamic
+  list formulas remain outside the durable model.
+- The LibreOffice x14 validation fixture now ratchets all four rules. Focused
+  tests cover both dialects, every durable validation family, malformed ranges,
+  counts and formula shapes, checkbox approximation, and LibreOffice's unused
+  `formula2` output.
+- Microsoft Open XML SDK validation and LibreOffice open/resave now exercise a
+  generated standard numeric rule and a cross-sheet x14 list rule.
 
-Named ranges, tables, filter regions, and conditional formats are complete for
-the documented first-party boundary. Data validation is the next Milestone 4
-slice.
+Named ranges, tables, filter regions, conditional formats, and data validation
+are complete for the documented first-party boundary. Hyperlinks are the next
+Milestone 4 slice.
 
 Add the features currently mapped by Slice 2B.2a:
 
@@ -419,7 +434,8 @@ Add the features currently mapped by Slice 2B.2a:
 - [x] tables, table styles, totals, and filter regions;
 - [x] worksheet/table filter criteria with explicit unsupported outcomes;
 - [x] conditional formats, including supported relative-date rules;
-- data validation and hyperlinks;
+- [x] data validation;
+- hyperlinks;
 - practical print setup, print areas, titles, breaks, and headers/footers;
 - notes/comments, sheet protection, and custom colors where the model allows.
 

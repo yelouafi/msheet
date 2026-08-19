@@ -22,6 +22,7 @@ const validatorProject = join(
 let scratchDirectory = "";
 let workbookPath = "";
 let themedWorkbookPath = "";
+let validationWorkbookPath = "";
 
 beforeAll(async () => {
   scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-first-party-xlsx-"));
@@ -122,6 +123,37 @@ beforeAll(async () => {
   expect(serialized.warnings.map((warning) => warning.code)).toEqual(["dimensions-approximated"]);
   writeFileSync(workbookPath, serialized.bytes);
 
+  const validationEngine = new SpreadsheetEngine({ persistence: null });
+  const rulesSheetId = validationEngine.getState().sheetOrder[0]!;
+  validationEngine.renameSheet(rulesSheetId, "Rules");
+  const valuesSheetId = validationEngine.addSheet();
+  validationEngine.renameSheet(valuesSheetId, "Lookup Values");
+  ["Draft", "Approved", "Rejected"].forEach((value, row) => {
+    validationEngine.setCellInput(valuesSheetId, row, 0, value);
+  });
+  expect(validationEngine.addNumericDataValidationRule(rulesSheetId, {
+    ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+    mode: "wholeNumber",
+    operator: "greaterThan",
+    operand: 0,
+    invalidBehavior: "reject",
+  })).not.toBeNull();
+  expect(validationEngine.addListDataValidationRule(rulesSheetId, {
+    ranges: [{ start: { row: 2, col: 0 }, end: { row: 2, col: 0 } }],
+    source: {
+      kind: "range",
+      sheetId: valuesSheetId,
+      range: { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } },
+    },
+    invalidBehavior: "reject",
+  })).not.toBeNull();
+  const validationSerialized = await serializeXlsxWorkbookFirstParty(
+    validationEngine.createPersistedState(),
+  );
+  expect(validationSerialized.warnings).toEqual([]);
+  validationWorkbookPath = join(scratchDirectory, "first-party-validation.xlsx");
+  writeFileSync(validationWorkbookPath, validationSerialized.bytes);
+
   const themedSourcePath = join(
     repoRoot,
     "packages/workbook/src/__tests__/fixtures/xlsx-corpus/apache-poi/WithVariousData.xlsx",
@@ -154,10 +186,53 @@ describe("first-party XLSX external consumers", () => {
       "--",
       workbookPath,
       themedWorkbookPath,
+      validationWorkbookPath,
     ], {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
     });
+  }, 60_000);
+
+  it("opens and resaves standard and x14 validations in LibreOffice", async () => {
+    const outputDirectory = join(scratchDirectory, "libreoffice-validation-output");
+    const profileDirectory = join(scratchDirectory, "libreoffice-validation-profile");
+    mkdirSync(outputDirectory);
+    mkdirSync(profileDirectory);
+    await run(process.env.SOFFICE_BIN ?? "soffice", [
+      "--headless",
+      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
+      "--convert-to",
+      "xlsx",
+      "--outdir",
+      outputDirectory,
+      validationWorkbookPath,
+    ], {
+      cwd: repoRoot,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const outputPath = join(outputDirectory, "first-party-validation.xlsx");
+    expect(existsSync(outputPath)).toBe(true);
+    const validation = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const validationSheet = validation.state.sheets[validation.state.sheetOrder[0]!]!;
+    expect(validationSheet.dataValidationRules?.map((rule) => rule.condition)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "number",
+          mode: "wholeNumber",
+          operator: "greaterThan",
+          operand: { kind: "literal", value: 0 },
+        }),
+        {
+          kind: "list",
+          source: {
+            kind: "range",
+            sheetId: "sheet-2",
+            range: { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } },
+          },
+        },
+      ]),
+    );
   }, 60_000);
 
   it("opens and resaves in LibreOffice without losing the core slice", async () => {

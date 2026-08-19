@@ -26,6 +26,7 @@ import type {
 } from "./xlsx-core-records";
 import { normalizeSpreadsheetFormula } from "./spreadsheetml-formulas";
 import { parseSpreadsheetMlConditionalFormats } from "./spreadsheetml-conditional-formats";
+import { parseSpreadsheetMlDataValidations } from "./spreadsheetml-data-validations";
 import {
   parseSpreadsheetMlDifferentialStyles,
   parseSpreadsheetMlStyles,
@@ -715,9 +716,7 @@ function addWorksheetFeatureWarning(
   warnings: WarningBag,
   sheetName: string,
 ): void {
-  if (localName === "dataValidations") {
-    warnings.add("data-validation", "Data validation is not imported by the first-party core codec yet.", sheetName);
-  } else if (localName === "hyperlinks") {
+  if (localName === "hyperlinks") {
     warnings.add("hyperlinks", "Hyperlinks are imported as plain cell values in the first-party core codec.", sheetName);
   } else if (localName === "drawing" || localName === "picture") {
     warnings.add("sheet-objects", "Drawings are not imported by the first-party core codec yet.", sheetName);
@@ -1482,6 +1481,11 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       descriptor.name,
       theme,
     );
+    const dataValidations = parseSpreadsheetMlDataValidations(
+      bytes,
+      warnings,
+      descriptor.name,
+    );
     const tables = parsedWorksheet.tableRelationshipIds.map((relationshipId) => {
       const tableRelationship = worksheetRelationships.find((candidate) => candidate.id === relationshipId);
       if (
@@ -1519,6 +1523,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       ...parsedWorksheet.worksheet,
       ...(tables.length > 0 ? { tables } : {}),
       ...(conditionalFormats.length > 0 ? { conditionalFormats } : {}),
+      ...(dataValidations.length > 0 ? { dataValidations } : {}),
     });
   }
 

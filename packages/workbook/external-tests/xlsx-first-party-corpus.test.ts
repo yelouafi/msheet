@@ -21,6 +21,7 @@ const CORE_CHECK_PREFIXES = [
   "filter:",
   "table:",
   "conditionalFormats:",
+  "dataValidation:",
 ] as const;
 
 const EXPECTED_CORE_GAPS: Readonly<Record<string, readonly string[]>> = {};
@@ -81,6 +82,33 @@ describe("first-party XLSX core corpus ratchet", () => {
             scope: { kind: "worksheet", sheetId: "sheet-2" },
           },
         });
+      }
+      if (fixture.id === "libreoffice-x14-data-validation") {
+        const sheet = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+        expect(sheet.dataValidationRules?.map((rule) => rule.condition)).toEqual([
+          {
+            kind: "list",
+            source: {
+              kind: "range",
+              sheetId: "sheet-2",
+              range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+            },
+          },
+          {
+            kind: "list",
+            source: {
+              kind: "range",
+              sheetId: "sheet-2",
+              range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+            },
+          },
+          { kind: "list", source: { kind: "namedRange", name: "col1name" } },
+          { kind: "list", source: { kind: "namedRange", name: "col2name" } },
+        ]);
+        expect(parsed.warnings).toContainEqual(expect.objectContaining({
+          code: "data-validation",
+          sheetName: "Sheet1",
+        }));
       }
     });
   }

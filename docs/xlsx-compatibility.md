@@ -50,6 +50,13 @@ literal text rules, duplicate/unique rules, all four average variants,
 relative dates, color scales, basic data bars, and the supported differential
 font/fill/alignment/number-format surface without routing through ExcelJS.
 
+Data-validation rules now follow the same first-party path. Standard
+SpreadsheetML and Office 2010 `x14:dataValidations` records map to the durable
+list, boolean, numeric/date/time/text-length, and custom-formula model. Literal,
+same-sheet, cross-sheet, and named-range list sources round-trip; cross-sheet
+sources use x14 on export. Input/error messages, blank handling, and
+allow/warn/reject behavior are retained.
+
 ## Baseline matrix
 
 | Feature | Import | Export | Notes |
@@ -78,7 +85,7 @@ font/fill/alignment/number-format surface without routing through ExcelJS.
 | Filter regions | preserved | preserved | Worksheet filter ranges and table filter affordances round-trip. Active criteria and sort state flatten to the current hidden-row presentation and warn. |
 | Conditional formats | preserved | preserved | The first-party codec round-trips cell-value comparisons, formulas, literal contains/not-contains/begins-with/ends-with rules, blank/error, duplicate/unique, top/bottom, all four average variants, relative dates, two/three-color scales, basic data bars (including hidden values), priorities, stop-if-true, and supported differential styles. Exact/formula-based text rules and absolute date comparisons are not exported yet. Icon sets and x14 data-bar axes/negative colors remain unsupported; PivotTable scope flattens to its concrete ranges and warns. Conditional-format borders are recognized but not applied by the durable model. The ExcelJS app codec retains its narrower prior subset. |
 | Print settings | preserved | preserved | Orientation, preset paper, preset/custom margins, actual/percentage/fit scaling, gridlines, headings, print areas, repeating titles, and supported header/footer fields round-trip. Custom paper exports as A4; advanced Excel page options and manual column breaks warn. Manual row breaks export, but are not imported by the current codec. |
-| Data validation | unsupported | unsupported | Planned with Milestone 3's durable validation model. |
+| Data validation | preserved | preserved | The first-party codec preserves list, whole-number, decimal, date, time, text-length, and custom-formula rules in standard and x14 forms, including multiple ranges, formulas, messages, blank handling, and stop/warning/information behavior. Literal, same/cross-sheet range, and named-range list sources round-trip. Narrow static `INDIRECT` sources are flattened to their currently resolved named range with a warning; arbitrary dynamic list formulas are unsupported. Checkbox presentation is approximated as hidden-dropdown `TRUE/FALSE` validation and warns because Excel has no equivalent cell control. Literal list items containing commas/newlines and lists over Excel's 255-character limit are not exported. IME mode, prompt placement, and explicit dropdown presentation are not retained. The ExcelJS app codec remains unsupported for validation. |
 | Hyperlinks | flattened | unsupported | Imported as display text with a warning. |
 | Notes/comments | unsupported | unsupported | Recognized notes produce a warning. |
 | Charts and sheet images | unsupported | unsupported | Recognized archive parts and msheet sheet objects produce warnings. ExcelJS does not expose chart read/write APIs, so charts require a dedicated OOXML drawing adapter. |
@@ -116,10 +123,11 @@ lossless portable format while this matrix contains non-preserved outcomes.
   paths document concrete import or export gaps without being skipped.
 - The first-party reader independently opens all 19 files and ratchets sheet,
   cell, frozen-pane, visibility, dimension, hidden-axis, border-edge, and
-  defined-name, worksheet-filter, table, and conditional-format expectations
+  defined-name, worksheet-filter, table, conditional-format, and data-validation expectations
   with no expected failures in that supported slice. Conditional-format checks
   promote the Apache POI differential-style fixture and both LibreOffice color-
-  scale worksheets. Table checks include LibreOffice standard and custom totals.
+  scale worksheets. Table checks include LibreOffice standard and custom totals;
+  the LibreOffice x14 fixture ratchets all four validation rules.
 - The external interoperability lane validates passing msheet exports with
   Microsoft Open XML SDK 3.5.1, then opens/resaves them through LibreOffice and
   rechecks their normalized semantics. See `docs/xlsx-conformance-harness.md`.
@@ -130,7 +138,8 @@ lossless portable format while this matrix contains non-preserved outcomes.
   with Microsoft Open XML SDK and a LibreOffice
   open/resave cycle. The same gate round-trips a themed Excel corpus workbook
   and rechecks its resolved hyperlink color after SDK validation and
-  LibreOffice resave.
+  LibreOffice resave. A dedicated generated workbook exercises standard numeric
+  and cross-sheet x14 list validation through both external consumers.
 - Focused theme/style tests cover theme RGB/system colors, standard and custom
   indexed palettes, positive and negative tint, linked-color warnings, base-XF
   inheritance, direct overrides, and malformed references.
@@ -139,7 +148,8 @@ lossless portable format while this matrix contains non-preserved outcomes.
   cached spill values, data-table flattening, workbook/local defined-name
   shadowing, formula names, relative-name handling, table/filter package graphs,
   calculated and total formulas, conditional-format/differential-style records,
-  and malformed formula/name/table/conditional-format families.
+  durable data-validation families, standard/x14 validation records, and
+  malformed formula/name/table/conditional-format/data-validation families.
 - Export tests assert SpreadsheetML font children remain in schema order. This
   guards a serializer defect first exposed by the independent Open XML gate.
 - Session tests cover the asynchronous XLSX export facet.
