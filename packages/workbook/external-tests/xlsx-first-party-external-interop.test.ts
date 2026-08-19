@@ -374,6 +374,79 @@ beforeAll(async () => {
             orientation: "columns",
           },
           legend: { position: "bottom" },
+          ...(type === "column"
+            ? {
+                series: [
+                  { sourceIndex: 0 },
+                  {
+                    axisGroup: "secondary" as const,
+                    chartType: "line" as const,
+                    sourceIndex: 1,
+                    style: {
+                      line: { color: "#7c3aed", dash: "dash" as const, width: 2 },
+                      marker: { shape: "circle" as const, size: 8 },
+                    },
+                  },
+                ],
+                axes: {
+                  primaryValue: { maximum: 20, minimum: 0 },
+                  secondaryCategory: { labelRotation: -30, reverse: true },
+                  secondaryValue: {
+                    majorUnit: 2,
+                    maximum: 10,
+                    minimum: 0,
+                    numberFormat: "0.0",
+                    title: { text: "Secondary values" },
+                  },
+                },
+              }
+            : {}),
+          ...(type === "bar"
+            ? {
+                series: [
+                  { sourceIndex: 0 },
+                  {
+                    axisGroup: "secondary" as const,
+                    chartType: "line" as const,
+                    sourceIndex: 1,
+                  },
+                ],
+                axes: {
+                  secondaryCategory: { position: "right" as const, reverse: true },
+                  secondaryValue: { maximum: 10, minimum: 0, position: "top" as const },
+                },
+              }
+            : {}),
+          ...(type === "area"
+            ? {
+                series: [
+                  { sourceIndex: 0 },
+                  {
+                    axisGroup: "secondary" as const,
+                    chartType: "scatter" as const,
+                    sourceIndex: 1,
+                  },
+                ],
+                axes: {
+                  secondaryCategory: { maximum: 4, minimum: 0 },
+                  secondaryValue: { maximum: 10, minimum: 0 },
+                },
+              }
+            : {}),
+          ...(type === "scatter"
+            ? {
+                series: [
+                  { sourceIndex: 0 },
+                  { axisGroup: "secondary" as const, sourceIndex: 1 },
+                ],
+                axes: {
+                  primaryCategory: { maximum: 4, minimum: 0 },
+                  primaryValue: { maximum: 20, minimum: 0 },
+                  secondaryCategory: { maximum: 4, minimum: 0 },
+                  secondaryValue: { maximum: 10, minimum: 0 },
+                },
+              }
+            : {}),
           ...(type === "line"
             ? {
                 titleOptions: {
@@ -539,6 +612,65 @@ describe("first-party XLSX external consumers", () => {
         },
       },
     });
+    const comboChart = Object.values(parsed.state.sheetObjects ?? {}).find(
+      (object) => object.chart?.type === "column",
+    );
+    expect(comboChart?.chart).toMatchObject({
+      axes: {
+        secondaryCategory: { labelRotation: -30, reverse: true },
+        secondaryValue: { maximum: 10, minimum: 0, numberFormat: "0.0" },
+      },
+    });
+    expect(comboChart?.chart?.series?.map((series) => ({
+      axisGroup: series.axisGroup ?? "primary",
+      chartType: series.chartType ?? "column",
+    }))).toEqual([
+      { axisGroup: "primary", chartType: "column" },
+      { axisGroup: "secondary", chartType: "line" },
+    ]);
+    const horizontalComboChart = Object.values(parsed.state.sheetObjects ?? {}).find(
+      (object) => object.chart?.type === "bar",
+    );
+    expect(horizontalComboChart?.chart).toMatchObject({
+      axes: {
+        secondaryCategory: { reverse: true },
+        secondaryValue: { maximum: 10, minimum: 0 },
+      },
+    });
+    expect(horizontalComboChart?.chart?.series?.map((series) => ({
+      axisGroup: series.axisGroup ?? "primary",
+      chartType: series.chartType ?? "bar",
+    }))).toEqual([
+      { axisGroup: "primary", chartType: "bar" },
+      { axisGroup: "secondary", chartType: "line" },
+    ]);
+    const scatterOverlayChart = Object.values(parsed.state.sheetObjects ?? {}).find(
+      (object) => object.chart?.type === "area",
+    );
+    expect(scatterOverlayChart?.chart).toMatchObject({
+      axes: {
+        secondaryCategory: { maximum: 4, minimum: 0 },
+        secondaryValue: { maximum: 10, minimum: 0 },
+      },
+    });
+    expect(scatterOverlayChart?.chart?.series?.map((series) => ({
+      axisGroup: series.axisGroup ?? "primary",
+      chartType: series.chartType ?? "area",
+    }))).toEqual([
+      { axisGroup: "primary", chartType: "area" },
+      { axisGroup: "secondary", chartType: "scatter" },
+    ]);
+    const scatterChart = Object.values(parsed.state.sheetObjects ?? {}).find(
+      (object) => object.chart?.type === "scatter",
+    );
+    expect(scatterChart?.chart).toMatchObject({
+      axes: {
+        secondaryCategory: { maximum: 4, minimum: 0 },
+        secondaryValue: { maximum: 10, minimum: 0 },
+      },
+    });
+    expect(scatterChart?.chart?.series?.map((series) => series.axisGroup ?? "primary"))
+      .toEqual(["primary", "secondary"]);
   }, 60_000);
 
   it("opens and resaves external, range, and named-range hyperlinks in LibreOffice", async () => {

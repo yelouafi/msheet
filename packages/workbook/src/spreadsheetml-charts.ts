@@ -48,6 +48,8 @@ interface ElementFrame {
 }
 
 interface MutableSeries {
+  index?: number;
+  order?: number;
   name?: string;
   nameSource?: XlsxCoreChartCellReferenceRecord;
   categorySource?: XlsxCoreChartRangeReferenceRecord;
@@ -121,6 +123,8 @@ interface MutableGridlineStyle extends MutableShapeStyle {}
 
 interface MutableAxis {
   elementName: "catAx" | "dateAx" | "valAx";
+  id?: number;
+  crossAxisId?: number;
   deleted: boolean;
   axisType?: XlsxCoreChartAxisRecord["axisType"];
   crossesAt?: XlsxCoreChartAxisRecord["crossesAt"];
@@ -137,6 +141,32 @@ interface MutableAxis {
   position?: XlsxCoreChartAxisRecord["position"];
   reverse?: boolean;
   title?: MutableChartText;
+}
+
+interface ParsedSeries {
+  readonly record: XlsxCoreChartSeriesRecord;
+  readonly index?: number;
+  readonly order?: number;
+  readonly sequence: number;
+}
+
+interface MutableChartGroup {
+  readonly localName:
+    | "barChart"
+    | "lineChart"
+    | "areaChart"
+    | "pieChart"
+    | "doughnutChart"
+    | "scatterChart";
+  readonly axisIds: number[];
+  readonly series: ParsedSeries[];
+  barDirection?: string;
+}
+
+interface ResolvedChartGroup {
+  readonly group: MutableChartGroup;
+  readonly type: XlsxCoreChartType;
+  readonly axisGroup: "primary" | "secondary";
 }
 
 interface MutableDataPoint {
@@ -216,13 +246,25 @@ function chartAxisPosition(value: string | undefined): XlsxCoreChartAxisRecord["
         : value === "t" ? "top" : undefined;
 }
 
+function finishChartText(text: MutableChartText | undefined): XlsxCoreChartTextRecord | undefined {
+  if (!text) return undefined;
+  const record: XlsxCoreChartTextRecord = {
+    ...(text.text ? { text: text.text } : {}),
+    ...(text.source ? { source: text.source } : {}),
+    ...(hasProperties(text.style) ? { style: text.style } : {}),
+  };
+  return hasProperties(record) ? record : undefined;
+}
+
 function finishAxis(
   axis: MutableAxis,
   defaultPosition: XlsxCoreChartAxisRecord["position"],
+  defaultCrossing: XlsxCoreChartAxisRecord["crossesAt"] = "zero",
 ): XlsxCoreChartAxisRecord | undefined {
+  const title = finishChartText(axis.title);
   const record: XlsxCoreChartAxisRecord = {
     ...(axis.axisType === "date" ? { axisType: "date" as const } : {}),
-    ...(axis.crossesAt !== undefined && axis.crossesAt !== "zero"
+    ...(axis.crossesAt !== undefined && axis.crossesAt !== defaultCrossing
       ? { crossesAt: axis.crossesAt }
       : {}),
     ...(axis.labelRotation !== undefined && axis.labelRotation !== 0
@@ -239,7 +281,7 @@ function finishAxis(
     ...(axis.numberFormat && axis.numberFormat !== "General" ? { numberFormat: axis.numberFormat } : {}),
     ...(axis.position && axis.position !== defaultPosition ? { position: axis.position } : {}),
     ...(axis.reverse ? { reverse: true } : {}),
-    ...(axis.title ? { title: axis.title } : {}),
+    ...(title ? { title } : {}),
   };
   return Object.keys(record).length > 0 ? record : undefined;
 }
@@ -358,14 +400,54 @@ function deriveChartSource(
   };
 }
 
-function chartTypeFromGroup(localName: string, barDirection: string | undefined): XlsxCoreChartType | undefined {
+function chartTypeFromGroup(
+  localName: MutableChartGroup["localName"],
+  barDirection: string | undefined,
+): XlsxCoreChartType {
   if (localName === "barChart") return barDirection === "bar" ? "bar" : "column";
   if (localName === "lineChart") return "line";
   if (localName === "areaChart") return "area";
   if (localName === "pieChart") return "pie";
   if (localName === "doughnutChart") return "doughnut";
-  if (localName === "scatterChart") return "scatter";
-  return undefined;
+  return "scatter";
+}
+
+function isAxialChartType(type: XlsxCoreChartType): boolean {
+  return type !== "pie" && type !== "doughnut";
+}
+
+function comboTypeIsCompatible(
+  baseType: XlsxCoreChartType,
+  seriesType: XlsxCoreChartType,
+): boolean {
+  if (baseType === "pie" || baseType === "doughnut") return seriesType === baseType;
+  if (baseType === "bar") return seriesType === "bar" || seriesType === "line";
+  if (baseType === "scatter") return seriesType === "scatter";
+  return seriesType === "column"
+    || seriesType === "line"
+    || seriesType === "area"
+    || seriesType === "scatter";
+}
+
+function inferComboBaseType(types: readonly XlsxCoreChartType[]): XlsxCoreChartType | undefined {
+  if (types.length === 0) return undefined;
+  if (types.includes("pie") || types.includes("doughnut")) {
+    return types.every((type) => type === types[0]) ? types[0] : undefined;
+  }
+  if (types.includes("bar")) return types.every((type) => type === "bar" || type === "line")
+    ? "bar"
+    : undefined;
+  return types.find((type) => type !== "scatter") ?? "scatter";
+}
+
+function parseAxisId(value: string | undefined, label: string): number {
+  const parsed = parseFiniteNumber(value, label, { minimum: 0, maximum: 4_294_967_295 });
+  if (!Number.isInteger(parsed)) invalidFile(`${label} is invalid.`);
+  return parsed;
+}
+
+function axisPairKey(axisIds: readonly number[]): string {
+  return axisIds.join(":");
 }
 
 export function parseSpreadsheetMlChart(
@@ -378,19 +460,18 @@ export function parseSpreadsheetMlChart(
   hostSheetName: string,
 ): XlsxCoreChartRecord | undefined {
   const stack: ElementFrame[] = [];
-  const series: XlsxCoreChartSeriesRecord[] = [];
+  const groups: MutableChartGroup[] = [];
   let rootSeen = false;
   let chartSeen = false;
+  let currentGroup: MutableChartGroup | null = null;
   let currentSeries: MutableSeries | null = null;
+  let seriesSequence = 0;
   let formulaCapture: FormulaCapture | null = null;
   let textCapture: TextCapture | null = null;
   let title = "";
   let titleSource: XlsxCoreChartCellReferenceRecord | undefined;
   let titleSeen = false;
   let autoTitleDeleted = false;
-  let groupLocalName: string | undefined;
-  let barDirection: string | undefined;
-  let groupCount = 0;
   let showLegend = false;
   let legendPosition: XlsxCoreChartRecord["legendPosition"];
   let legendOverlay: boolean | undefined;
@@ -468,19 +549,34 @@ export function parseSpreadsheetMlChart(
         currentPoint = null;
       }
       if (currentSeries && isFrame(ended, "ser")) {
+        if (!currentGroup) invalidFile("A chart series is outside a chart group.");
         if (!currentSeries.valuesSource) invalidFile("A chart series is missing its values formula.");
-        series.push({
-          ...(currentSeries.name?.trim() ? { name: currentSeries.name.trim() } : {}),
-          ...(currentSeries.nameSource ? { nameSource: currentSeries.nameSource } : {}),
-          ...(currentSeries.categorySource ? { categorySource: currentSeries.categorySource } : {}),
-          valuesSource: currentSeries.valuesSource,
-          ...(currentSeries.xValuesSource ? { xValuesSource: currentSeries.xValuesSource } : {}),
-          ...(currentSeries.style ? { style: currentSeries.style } : {}),
+        currentGroup.series.push({
+          record: {
+            ...(currentSeries.name?.trim() ? { name: currentSeries.name.trim() } : {}),
+            ...(currentSeries.nameSource ? { nameSource: currentSeries.nameSource } : {}),
+            ...(currentSeries.categorySource ? { categorySource: currentSeries.categorySource } : {}),
+            valuesSource: currentSeries.valuesSource,
+            ...(currentSeries.xValuesSource ? { xValuesSource: currentSeries.xValuesSource } : {}),
+            ...(currentSeries.style ? { style: currentSeries.style } : {}),
+          },
+          ...(currentSeries.index !== undefined ? { index: currentSeries.index } : {}),
+          ...(currentSeries.order !== undefined ? { order: currentSeries.order } : {}),
+          sequence: seriesSequence,
         });
-        if (series.length > MAX_CHART_SERIES) {
+        seriesSequence += 1;
+        if (seriesSequence > MAX_CHART_SERIES) {
           throw new XlsxWorkbookFormatError("file-too-large", "A chart contains too many series.");
         }
         currentSeries = null;
+      }
+      if (
+        currentGroup
+        && ended?.namespaceUri === CHART_NAMESPACE
+        && ended.localName === currentGroup.localName
+      ) {
+        groups.push(currentGroup);
+        currentGroup = null;
       }
       if (
         currentAxis
@@ -529,18 +625,28 @@ export function parseSpreadsheetMlChart(
           || localName === "scatterChart"
         )
       ) {
-        groupCount += 1;
-        groupLocalName = localName;
+        if (currentGroup) invalidFile("Chart groups cannot be nested.");
+        currentGroup = {
+          localName,
+          axisIds: [],
+          series: [],
+        };
       } else if (isFrame(parent, "plotArea") && /Chart$/.test(localName)) {
         warnings.add("charts", "An unsupported chart family was not imported.", hostSheetName);
         return undefined;
       }
-      if (localName === "barDir" && hasAncestor(stack, "barChart")) {
-        barDirection = plainAttribute(token, "val");
+      if (localName === "barDir" && currentGroup?.localName === "barChart") {
+        currentGroup.barDirection = plainAttribute(token, "val");
       }
-      if (localName === "ser" && groupLocalName && hasAncestor(stack, groupLocalName)) {
+      if (localName === "ser" && currentGroup && isFrame(parent, currentGroup.localName)) {
         if (currentSeries) invalidFile("Chart series cannot be nested.");
         currentSeries = {};
+      }
+      if (localName === "idx" && currentSeries && isFrame(parent, "ser")) {
+        currentSeries.index = parseAxisId(plainAttribute(token, "val"), "A chart series index");
+      }
+      if (localName === "order" && currentSeries && isFrame(parent, "ser")) {
+        currentSeries.order = parseAxisId(plainAttribute(token, "val"), "A chart series order");
       }
       if (localName === "dPt" && currentSeries && hasAncestor(stack, "ser")) {
         if (currentPoint) invalidFile("Chart data points cannot be nested.");
@@ -607,6 +713,24 @@ export function parseSpreadsheetMlChart(
           deleted: false,
         };
       }
+      if (localName === "axId" && currentGroup && isFrame(parent, currentGroup.localName)) {
+        currentGroup.axisIds.push(parseAxisId(
+          plainAttribute(token, "val"),
+          "A chart-group axis identifier",
+        ));
+      }
+      if (currentAxis && localName === "axId" && isFrame(parent, currentAxis.elementName)) {
+        currentAxis.id = parseAxisId(
+          plainAttribute(token, "val"),
+          "A chart axis identifier",
+        );
+      }
+      if (currentAxis && localName === "crossAx" && isFrame(parent, currentAxis.elementName)) {
+        currentAxis.crossAxisId = parseAxisId(
+          plainAttribute(token, "val"),
+          "A chart crossing-axis identifier",
+        );
+      }
       if (currentAxis && localName === "delete") {
         currentAxis.deleted = parseBoolean(plainAttribute(token, "val"), false);
       }
@@ -672,7 +796,11 @@ export function parseSpreadsheetMlChart(
         const value = plainAttribute(token, "val");
         blankCellMode = value === "zero" ? "zero" : value === "span" ? "connect" : "gap";
       }
-      if (localName === "dLbls" && groupLocalName && hasAncestor(stack, groupLocalName)) {
+      if (
+        localName === "dLbls"
+        && currentGroup
+        && hasAncestor(stack, currentGroup.localName)
+      ) {
         dataLabelsSeen = true;
       }
       if (hasAncestor(stack, "dLbls")) {
@@ -858,17 +986,117 @@ export function parseSpreadsheetMlChart(
   }
 
   if (!rootSeen || !chartSeen) invalidFile("A chart part is incomplete.");
-  if (groupCount !== 1 || !groupLocalName) {
-    warnings.add("charts", "Combo charts are not imported by this chart slice yet.", hostSheetName);
+  if (groups.length === 0) {
+    warnings.add("charts", "An empty chart was not imported.", hostSheetName);
     return undefined;
   }
-  const type = chartTypeFromGroup(groupLocalName, barDirection);
-  if (!type || !CHART_TYPES.has(type) || series.length === 0) {
+  const groupTypes = groups.map((group) => chartTypeFromGroup(
+    group.localName,
+    group.barDirection,
+  ));
+  const type = inferComboBaseType(groupTypes);
+  if (!type || !CHART_TYPES.has(type) || seriesSequence === 0) {
     warnings.add("charts", "An unsupported or empty chart was not imported.", hostSheetName);
     return undefined;
   }
-  const sharedCategory = series[0]?.categorySource;
-  if (type !== "scatter" && series.some((item) => !rangeEquals(item.categorySource, sharedCategory))) {
+  if (groupTypes.some((groupType) => !comboTypeIsCompatible(type, groupType))) {
+    warnings.add("charts", "An incompatible chart combination was not imported.", hostSheetName);
+    return undefined;
+  }
+
+  const allAxes = [...categoryAxes, ...valueAxes];
+  const axesById = new Map<number, MutableAxis>();
+  for (const axis of allAxes) {
+    if (axis.id === undefined || axis.crossAxisId === undefined) {
+      invalidFile("A chart axis is missing its identifier or crossing axis.");
+    }
+    if (axesById.has(axis.id)) invalidFile("A chart contains duplicate axis identifiers.");
+    axesById.set(axis.id, axis);
+  }
+  const axialGroups = groups.filter((_, index) => isAxialChartType(groupTypes[index]!));
+  for (const group of groups) {
+    const groupType = chartTypeFromGroup(group.localName, group.barDirection);
+    if (isAxialChartType(groupType)) {
+      if (group.axisIds.length !== 2 || group.axisIds[0] === group.axisIds[1]) {
+        invalidFile("A chart group must reference two distinct axes.");
+      }
+      for (const axisId of group.axisIds) {
+        if (!axesById.has(axisId)) invalidFile("A chart group references a missing axis.");
+      }
+    } else if (group.axisIds.length > 0) {
+      invalidFile("A circular chart group cannot reference axes.");
+    }
+  }
+  const primaryGroup = type === "scatter"
+    ? axialGroups[0]
+    : axialGroups.find((group) => (
+        chartTypeFromGroup(group.localName, group.barDirection) !== "scatter"
+      ));
+  const primaryPairKey = primaryGroup ? axisPairKey(primaryGroup.axisIds) : undefined;
+  const pairKeys = new Set(axialGroups.map((group) => axisPairKey(group.axisIds)));
+  if (pairKeys.size > 2) {
+    warnings.add("charts", "A chart using more than two axis groups was not imported.", hostSheetName);
+    return undefined;
+  }
+  const resolvedGroups: ResolvedChartGroup[] = groups.map((group, index) => {
+    const groupType = groupTypes[index]!;
+    return {
+      group,
+      type: groupType,
+      axisGroup: isAxialChartType(groupType)
+        && primaryPairKey !== undefined
+        && axisPairKey(group.axisIds) !== primaryPairKey
+        ? "secondary"
+        : "primary",
+    };
+  });
+  for (const resolved of resolvedGroups) {
+    if (!isAxialChartType(resolved.type)) continue;
+    if (resolved.type === "scatter" && type !== "scatter" && resolved.axisGroup !== "secondary") {
+      warnings.add(
+        "charts",
+        "A scatter overlay that does not use secondary axes was not imported.",
+        hostSheetName,
+      );
+      return undefined;
+    }
+    const firstAxis = axesById.get(resolved.group.axisIds[0]!)!;
+    const secondAxis = axesById.get(resolved.group.axisIds[1]!)!;
+    if (
+      (resolved.type === "scatter"
+        && (firstAxis.elementName !== "valAx" || secondAxis.elementName !== "valAx"))
+      || (resolved.type !== "scatter"
+        && (
+          (firstAxis.elementName !== "catAx" && firstAxis.elementName !== "dateAx")
+          || secondAxis.elementName !== "valAx"
+        ))
+    ) {
+      warnings.add("charts", "A chart group uses incompatible axis types.", hostSheetName);
+      return undefined;
+    }
+    if (
+      firstAxis.crossAxisId !== secondAxis.id
+      || secondAxis.crossAxisId !== firstAxis.id
+    ) invalidFile("A chart axis pair has inconsistent crossing references.");
+  }
+
+  const series = resolvedGroups.flatMap((resolved) => (
+    resolved.group.series.map((entry) => ({
+      entry,
+      record: {
+        ...entry.record,
+        ...(resolved.axisGroup === "secondary" ? { axisGroup: "secondary" as const } : {}),
+        ...(resolved.type !== type ? { chartType: resolved.type } : {}),
+      } satisfies XlsxCoreChartSeriesRecord,
+    }))
+  )).sort((left, right) => (
+    (left.entry.order ?? left.entry.index ?? left.entry.sequence)
+    - (right.entry.order ?? right.entry.index ?? right.entry.sequence)
+    || left.entry.sequence - right.entry.sequence
+  )).map((item) => item.record);
+  const categoricalSeries = series.filter((item) => (item.chartType ?? type) !== "scatter");
+  const sharedCategory = categoricalSeries[0]?.categorySource;
+  if (categoricalSeries.some((item) => !rangeEquals(item.categorySource, sharedCategory))) {
     warnings.add("charts", "A chart with per-series category ranges was not imported.", hostSheetName);
     return undefined;
   }
@@ -881,13 +1109,43 @@ export function parseSpreadsheetMlChart(
     );
     return undefined;
   }
-  const primaryCategoryAxis = type === "scatter" ? valueAxes[0] : categoryAxes[0];
-  const primaryValueAxis = type === "scatter" ? valueAxes[1] : valueAxes[0];
+  const primaryResolvedGroup = resolvedGroups.find((group) => (
+    group.axisGroup === "primary" && isAxialChartType(group.type)
+  ));
+  const secondaryResolvedGroup = resolvedGroups.find((group) => (
+    group.axisGroup === "secondary" && isAxialChartType(group.type)
+  ));
+  const primaryCategoryAxis = primaryResolvedGroup
+    ? axesById.get(primaryResolvedGroup.group.axisIds[0]!)
+    : undefined;
+  const primaryValueAxis = primaryResolvedGroup
+    ? axesById.get(primaryResolvedGroup.group.axisIds[1]!)
+    : undefined;
+  const secondaryCategoryAxis = secondaryResolvedGroup
+    ? axesById.get(secondaryResolvedGroup.group.axisIds[0]!)
+    : undefined;
+  const secondaryValueAxis = secondaryResolvedGroup
+    ? axesById.get(secondaryResolvedGroup.group.axisIds[1]!)
+    : undefined;
   const primaryCategoryAxisRecord = primaryCategoryAxis
     ? finishAxis(primaryCategoryAxis, type === "bar" ? "left" : "bottom")
     : undefined;
   const primaryValueAxisRecord = primaryValueAxis
     ? finishAxis(primaryValueAxis, type === "bar" ? "bottom" : "left")
+    : undefined;
+  const secondaryCategoryAxisRecord = secondaryCategoryAxis
+    ? finishAxis(
+        secondaryCategoryAxis,
+        type === "bar" ? "right" : "top",
+        "maximum",
+      )
+    : undefined;
+  const secondaryValueAxisRecord = secondaryValueAxis
+    ? finishAxis(
+        secondaryValueAxis,
+        type === "bar" ? "top" : "right",
+        "maximum",
+      )
     : undefined;
   showGridlines = !!primaryValueAxis?.majorGridlines;
   return {
@@ -910,11 +1168,19 @@ export function parseSpreadsheetMlChart(
     showValueAxis: !!primaryValueAxis && !primaryValueAxis.deleted,
     showGridlines,
     ...(dataLabelsSeen ? { dataLabels } : {}),
-    ...(primaryCategoryAxisRecord || primaryValueAxisRecord
+    ...(
+      primaryCategoryAxisRecord
+      || primaryValueAxisRecord
+      || secondaryCategoryAxisRecord
+      || secondaryValueAxisRecord
       ? {
           axes: {
             ...(primaryCategoryAxisRecord ? { primaryCategory: primaryCategoryAxisRecord } : {}),
             ...(primaryValueAxisRecord ? { primaryValue: primaryValueAxisRecord } : {}),
+            ...(secondaryCategoryAxisRecord
+              ? { secondaryCategory: secondaryCategoryAxisRecord }
+              : {}),
+            ...(secondaryValueAxisRecord ? { secondaryValue: secondaryValueAxisRecord } : {}),
           },
         }
       : {}),
@@ -1199,26 +1465,37 @@ function writeDataLabels(dataLabels: NonNullable<XlsxCoreChartRecord["dataLabels
   ]);
 }
 
+interface ChartWriteSeriesEntry {
+  readonly index: number;
+  readonly series: XlsxCoreChartSeriesRecord;
+}
+
+interface ChartWriteGroup {
+  readonly axisGroup: "primary" | "secondary";
+  readonly type: XlsxCoreChartType;
+  readonly series: ChartWriteSeriesEntry[];
+}
+
 function writeChartGroup(
   chart: XlsxCoreChartRecord,
+  group: ChartWriteGroup,
   sheetNames: readonly string[],
-  categoryAxisId: number,
-  valueAxisId: number,
+  axisIds: readonly [number, number] | undefined,
 ): XmlElementNode {
-  const series = chart.series.map((item, index) => writeSeries(
-    item,
-    index,
-    chart.type,
+  const series = group.series.map((entry) => writeSeries(
+    entry.series,
+    entry.index,
+    group.type,
     sheetNames,
-    index === 0 ? chart.categoryStyles : undefined,
+    entry.index === 0 ? chart.categoryStyles : undefined,
   ));
   const labels = chart.dataLabels ? [writeDataLabels(chart.dataLabels)] : [];
-  const axes = chart.type === "pie" || chart.type === "doughnut"
-    ? []
-    : [valueNode("axId", categoryAxisId), valueNode("axId", valueAxisId)];
-  if (chart.type === "column" || chart.type === "bar") {
+  const axes = axisIds
+    ? [valueNode("axId", axisIds[0]), valueNode("axId", axisIds[1])]
+    : [];
+  if (group.type === "column" || group.type === "bar") {
     return c("barChart", [], [
-      valueNode("barDir", chart.type === "bar" ? "bar" : "col"),
+      valueNode("barDir", group.type === "bar" ? "bar" : "col"),
       valueNode("grouping", "clustered"),
       valueNode("varyColors", false),
       ...series,
@@ -1228,7 +1505,7 @@ function writeChartGroup(
       ...axes,
     ]);
   }
-  if (chart.type === "line") {
+  if (group.type === "line") {
     return c("lineChart", [], [
       valueNode("grouping", "standard"),
       valueNode("varyColors", false),
@@ -1239,7 +1516,7 @@ function writeChartGroup(
       ...axes,
     ]);
   }
-  if (chart.type === "area") {
+  if (group.type === "area") {
     return c("areaChart", [], [
       valueNode("grouping", "standard"),
       valueNode("varyColors", false),
@@ -1248,10 +1525,10 @@ function writeChartGroup(
       ...axes,
     ]);
   }
-  if (chart.type === "pie") {
+  if (group.type === "pie") {
     return c("pieChart", [], [valueNode("varyColors", true), ...series, ...labels, valueNode("firstSliceAng", 0)]);
   }
-  if (chart.type === "doughnut") {
+  if (group.type === "doughnut") {
     return c("doughnutChart", [], [
       valueNode("varyColors", true),
       ...series,
@@ -1288,10 +1565,15 @@ function writeGridlines(
   return c(localName, [], shape ? [shape] : []);
 }
 
-function writeCrossing(axis: XlsxCoreChartAxisRecord | undefined): XmlElementNode {
+function writeCrossing(
+  axis: XlsxCoreChartAxisRecord | undefined,
+  defaultCrossing: "zero" | "maximum" = "zero",
+): XmlElementNode {
   if (typeof axis?.crossesAt === "number") return valueNode("crossesAt", axis.crossesAt);
   const value = axis?.crossesAt === "maximum" ? "max"
-    : axis?.crossesAt === "minimum" ? "min" : "autoZero";
+    : axis?.crossesAt === "minimum" ? "min"
+      : axis?.crossesAt === "zero" ? "autoZero"
+        : defaultCrossing === "maximum" ? "max" : "autoZero";
   return valueNode("crosses", value);
 }
 
@@ -1324,24 +1606,26 @@ function writeAxisTitle(
 }
 
 function writeCategoryAxis(
-  chart: XlsxCoreChartRecord,
   categoryAxisId: number,
   valueAxisId: number,
+  defaultPosition: "b" | "l" | "r" | "t",
+  defaultCrossing: "zero" | "maximum",
+  axis: XlsxCoreChartAxisRecord | undefined,
+  visible: boolean,
   sheetNames: readonly string[],
 ): XmlElementNode {
-  const axis = chart.axes?.primaryCategory;
   const title = writeAxisTitle(axis?.title, sheetNames);
   const textProperties = writeTextProperties(undefined, axis?.labelRotation);
   const position = axis?.position === "top" ? "t"
     : axis?.position === "right" ? "r"
       : axis?.position === "left" ? "l"
         : axis?.position === "bottom" ? "b"
-          : chart.type === "bar" ? "l" : "b";
+          : defaultPosition;
   const localName = axis?.axisType === "date" ? "dateAx" : "catAx";
   return c(localName, [], [
     valueNode("axId", categoryAxisId),
     writeScaling(axis),
-    valueNode("delete", !chart.showCategoryAxis),
+    valueNode("delete", !visible),
     valueNode("axPos", position),
     ...(axis?.majorGridlines ? [writeGridlines("majorGridlines", axis.majorGridlines)] : []),
     ...(axis?.minorGridlines ? [writeGridlines("minorGridlines", axis.minorGridlines)] : []),
@@ -1354,7 +1638,7 @@ function writeCategoryAxis(
     valueNode("tickLblPos", "nextTo"),
     ...(textProperties ? [textProperties] : []),
     valueNode("crossAx", valueAxisId),
-    writeCrossing(axis),
+    writeCrossing(axis, defaultCrossing),
     valueNode("auto", true),
     ...(localName === "catAx"
       ? [
@@ -1374,7 +1658,8 @@ function writeCategoryAxis(
 function writeValueAxis(
   axisId: number,
   crossingAxisId: number,
-  position: "b" | "l",
+  position: "b" | "l" | "r" | "t",
+  defaultCrossing: "zero" | "maximum",
   axis: XlsxCoreChartAxisRecord | undefined,
   visible: boolean,
   showDefaultGridlines: boolean,
@@ -1404,7 +1689,7 @@ function writeValueAxis(
     valueNode("tickLblPos", "nextTo"),
     ...(textProperties ? [textProperties] : []),
     valueNode("crossAx", crossingAxisId),
-    writeCrossing(axis),
+    writeCrossing(axis, defaultCrossing),
     valueNode("crossBetween", "between"),
     ...(axis?.majorUnit !== undefined ? [valueNode("majorUnit", axis.majorUnit)] : []),
     ...(axis?.minorUnit !== undefined ? [valueNode("minorUnit", axis.minorUnit)] : []),
@@ -1440,6 +1725,48 @@ function writeLegend(chart: XlsxCoreChartRecord): XmlElementNode | undefined {
   ]);
 }
 
+function createChartWriteGroups(chart: XlsxCoreChartRecord): ChartWriteGroup[] {
+  const byKey = new Map<string, ChartWriteGroup>();
+  chart.series.forEach((series, index) => {
+    const type = series.chartType ?? chart.type;
+    const axisGroup = series.axisGroup ?? "primary";
+    if (!CHART_TYPES.has(type) || !comboTypeIsCompatible(chart.type, type)) {
+      invalidFile("A chart contains an incompatible series type.");
+    }
+    if (!isAxialChartType(type) && axisGroup === "secondary") {
+      invalidFile("A circular chart series cannot use secondary axes.");
+    }
+    if (type === "scatter" && chart.type !== "scatter" && axisGroup !== "secondary") {
+      invalidFile("A scatter overlay must use secondary axes.");
+    }
+    const key = `${axisGroup}:${type}`;
+    let group = byKey.get(key);
+    if (!group) {
+      group = { axisGroup, type, series: [] };
+      byKey.set(key, group);
+    }
+    group.series.push({ index, series });
+  });
+  const groups = [...byKey.values()].sort((left, right) => (
+    (left.axisGroup === "primary" ? 0 : 1) - (right.axisGroup === "primary" ? 0 : 1)
+    || (left.type === chart.type ? 0 : 1) - (right.type === chart.type ? 0 : 1)
+    || left.series[0]!.index - right.series[0]!.index
+  ));
+  if (
+    groups.some((group) => group.axisGroup === "secondary" && isAxialChartType(group.type))
+    && !groups.some((group) => group.axisGroup === "primary" && isAxialChartType(group.type))
+  ) invalidFile("A chart with secondary-axis series must also contain a primary-axis series.");
+  for (const axisGroup of ["primary", "secondary"] as const) {
+    const axialTypes = groups
+      .filter((group) => group.axisGroup === axisGroup && isAxialChartType(group.type))
+      .map((group) => group.type);
+    if (axialTypes.includes("scatter") && axialTypes.some((type) => type !== "scatter")) {
+      invalidFile("Scatter and categorical series cannot share one chart axis group.");
+    }
+  }
+  return groups;
+}
+
 export function writeSpreadsheetMlChart(
   chart: XlsxCoreChartRecord,
   sheetNames: readonly string[],
@@ -1448,44 +1775,98 @@ export function writeSpreadsheetMlChart(
   if (!CHART_TYPES.has(chart.type) || chart.series.length === 0 || chart.series.length > MAX_CHART_SERIES) {
     invalidFile("A chart has an invalid type or series count.");
   }
-  const categoryAxisId = 100_000 + chartIndex * 10;
-  const valueAxisId = categoryAxisId + 1;
-  const group = writeChartGroup(chart, sheetNames, categoryAxisId, valueAxisId);
-  const axes = chart.type === "pie" || chart.type === "doughnut"
-    ? []
-    : chart.type === "scatter"
-      ? [
-          writeValueAxis(
-            categoryAxisId,
-            valueAxisId,
+  const primaryCategoryAxisId = 100_000 + chartIndex * 10;
+  const primaryValueAxisId = primaryCategoryAxisId + 1;
+  const secondaryCategoryAxisId = primaryCategoryAxisId + 2;
+  const secondaryValueAxisId = primaryCategoryAxisId + 3;
+  const primaryAxisIds = [primaryCategoryAxisId, primaryValueAxisId] as const;
+  const secondaryAxisIds = [secondaryCategoryAxisId, secondaryValueAxisId] as const;
+  const groups = createChartWriteGroups(chart);
+  const groupNodes = groups.map((group) => writeChartGroup(
+    chart,
+    group,
+    sheetNames,
+    isAxialChartType(group.type)
+      ? group.axisGroup === "secondary" ? secondaryAxisIds : primaryAxisIds
+      : undefined,
+  ));
+  const primaryGroups = groups.filter((group) => (
+    group.axisGroup === "primary" && isAxialChartType(group.type)
+  ));
+  const secondaryGroups = groups.filter((group) => (
+    group.axisGroup === "secondary" && isAxialChartType(group.type)
+  ));
+  const primaryIsScatter = primaryGroups[0]?.type === "scatter";
+  const secondaryIsScatter = secondaryGroups[0]?.type === "scatter";
+  const axes: XmlElementNode[] = [];
+  if (primaryGroups.length > 0) {
+    axes.push(
+      primaryIsScatter
+        ? writeValueAxis(
+            primaryCategoryAxisId,
+            primaryValueAxisId,
             "b",
+            "zero",
             chart.axes?.primaryCategory,
             chart.showCategoryAxis,
             false,
             sheetNames,
-          ),
-          writeValueAxis(
-            valueAxisId,
-            categoryAxisId,
-            "l",
-            chart.axes?.primaryValue,
-            chart.showValueAxis,
-            chart.showGridlines,
+          )
+        : writeCategoryAxis(
+            primaryCategoryAxisId,
+            primaryValueAxisId,
+            chart.type === "bar" ? "l" : "b",
+            "zero",
+            chart.axes?.primaryCategory,
+            chart.showCategoryAxis,
             sheetNames,
           ),
-        ]
-      : [
-          writeCategoryAxis(chart, categoryAxisId, valueAxisId, sheetNames),
-          writeValueAxis(
-            valueAxisId,
-            categoryAxisId,
-            chart.type === "bar" ? "b" : "l",
-            chart.axes?.primaryValue,
-            chart.showValueAxis,
-            chart.showGridlines,
+      writeValueAxis(
+        primaryValueAxisId,
+        primaryCategoryAxisId,
+        chart.type === "bar" ? "b" : "l",
+        "zero",
+        chart.axes?.primaryValue,
+        chart.showValueAxis,
+        chart.showGridlines,
+        sheetNames,
+      ),
+    );
+  }
+  if (secondaryGroups.length > 0) {
+    axes.push(
+      secondaryIsScatter
+        ? writeValueAxis(
+            secondaryCategoryAxisId,
+            secondaryValueAxisId,
+            "t",
+            "maximum",
+            chart.axes?.secondaryCategory,
+            true,
+            false,
+            sheetNames,
+          )
+        : writeCategoryAxis(
+            secondaryCategoryAxisId,
+            secondaryValueAxisId,
+            chart.type === "bar" ? "r" : "t",
+            "maximum",
+            chart.axes?.secondaryCategory,
+            true,
             sheetNames,
           ),
-        ];
+      writeValueAxis(
+        secondaryValueAxisId,
+        secondaryCategoryAxisId,
+        chart.type === "bar" ? "t" : "r",
+        "maximum",
+        chart.axes?.secondaryValue,
+        true,
+        primaryGroups.length === 0 && chart.showGridlines,
+        sheetNames,
+      ),
+    );
+  }
   const title = writeTitle(chart, sheetNames);
   const legend = writeLegend(chart);
   const plotAreaShape = writeShapeProperties(chart.plotAreaStyle);
@@ -1497,7 +1878,7 @@ export function writeSpreadsheetMlChart(
     c("chart", [], [
       ...(title ? [title] : []),
       valueNode("autoTitleDeleted", !title),
-      c("plotArea", [], [c("layout"), group, ...axes, ...(plotAreaShape ? [plotAreaShape] : [])]),
+      c("plotArea", [], [c("layout"), ...groupNodes, ...axes, ...(plotAreaShape ? [plotAreaShape] : [])]),
       ...(legend ? [legend] : []),
       valueNode("plotVisOnly", !(chart.includeHiddenRows ?? false)),
       valueNode("dispBlanksAs", chart.blankCellMode === "zero"

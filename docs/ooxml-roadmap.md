@@ -531,7 +531,7 @@ Exit criteria:
 
 ### Milestone 5: Drawings, charts, and PivotTables
 
-Progress (2026-08-19): the drawing-package foundation and the first two
+Progress (2026-08-19): the drawing-package foundation and the first three
 ordinary-chart slices are operational. Worksheet drawing relationships, chart relationships,
 one-cell/two-cell/absolute anchor import, deterministic one-cell anchor export,
 and all seven durable base chart families now round-trip. Range and explicit
@@ -539,10 +539,14 @@ series references, titles, legends, axis visibility, major gridlines, basic
 data labels, blank/hidden-data flags, names, and z-order map to durable chart
 objects. Direct-RGB chart/plot/series/point fills and lines, transparency,
 width/dash, markers, styled titles/legends/data labels, label formats, and
-detailed primary category/date/value axes now map as well. Generated output
+detailed primary/secondary category/date/value axes now map as well. Multiple
+OOXML chart groups preserve per-series chart types, primary/secondary axis
+assignment, and global series order for vertical column/line/area combinations,
+same-type secondary series, horizontal bar/line combinations, secondary scatter
+overlays, and dual-axis scatter charts. Generated output
 passes Microsoft Open XML SDK validation and a LibreOffice open/resave semantic
-check. Theme-linked and advanced fills, combo and secondary-axis charts,
-PivotCharts, image/shape preservation, caches, and unsupported-family opaque
+check. Theme-linked and advanced fills, PivotCharts, image/shape preservation,
+caches, and unsupported-family opaque
 preservation remain open.
 
 Implement OOXML drawings and relationships first, then add semantic objects:
@@ -555,7 +559,8 @@ Implement OOXML drawings and relationships first, then add semantic objects:
 - [x] direct-RGB chart fills, lines, markers, text styles, data-label formats,
   and detailed primary axes;
 - theme-linked, gradient, and pattern chart styling;
-- combo charts and secondary axes using the existing chart model;
+- [x] supported combo charts and primary/secondary axes using the existing
+  per-series chart model;
 - PivotTable parts and PivotChart relationships where the workbook model
   supports them;
 - chart and PivotTable cache parts with explicit recalculation behavior.

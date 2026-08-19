@@ -1609,11 +1609,21 @@ function coreChartsToState(
         chart.axes?.primaryValue,
         sheetOrder,
       );
+      const secondaryCategoryAxis = coreChartAxisToState(
+        chart.axes?.secondaryCategory,
+        sheetOrder,
+      );
+      const secondaryValueAxis = coreChartAxisToState(
+        chart.axes?.secondaryValue,
+        sheetOrder,
+      );
       const series = chart.series.map((candidate): ChartSeriesSpec => {
         const nameSource = coreChartCellToState(candidate.nameSource, sheetOrder);
         const valuesSource = coreChartRangeToState(candidate.valuesSource, sheetOrder);
         const xValuesSource = coreChartRangeToState(candidate.xValuesSource, sheetOrder);
         return {
+          ...(candidate.axisGroup === "secondary" ? { axisGroup: "secondary" as const } : {}),
+          ...(candidate.chartType ? { chartType: candidate.chartType } : {}),
           ...(candidate.name ? { name: candidate.name } : {}),
           ...(nameSource ? { nameSource } : {}),
           ...(valuesSource ? { valuesSource } : {}),
@@ -1674,11 +1684,19 @@ function coreChartsToState(
           showGridlines: chart.showGridlines,
           dataLabels: !!chart.dataLabels,
           ...(chart.dataLabels ? { dataLabelOptions: { ...chart.dataLabels } } : {}),
-          ...(primaryCategoryAxis || primaryValueAxis
+          ...(
+            primaryCategoryAxis
+            || primaryValueAxis
+            || secondaryCategoryAxis
+            || secondaryValueAxis
             ? {
                 axes: {
                   ...(primaryCategoryAxis ? { primaryCategory: primaryCategoryAxis } : {}),
                   ...(primaryValueAxis ? { primaryValue: primaryValueAxis } : {}),
+                  ...(secondaryCategoryAxis
+                    ? { secondaryCategory: secondaryCategoryAxis }
+                    : {}),
+                  ...(secondaryValueAxis ? { secondaryValue: secondaryValueAxis } : {}),
                 },
               }
             : {}),
@@ -2364,6 +2382,29 @@ function mergeChartSeriesStyles(
   };
 }
 
+function xlsxChartSeriesCombination(
+  baseType: NonNullable<ChartSeriesSpec["chartType"]>,
+  series: ChartSeriesSpec,
+): { axisGroup: "primary" | "secondary"; type: NonNullable<ChartSeriesSpec["chartType"]> } | undefined {
+  const type = series.chartType ?? baseType;
+  const compatible = baseType === "pie" || baseType === "doughnut"
+    ? type === baseType
+    : baseType === "bar"
+      ? type === "bar" || type === "line"
+      : baseType === "scatter"
+        ? type === "scatter"
+        : type === "column" || type === "line" || type === "area" || type === "scatter";
+  if (!compatible) return undefined;
+  const requestedAxisGroup = series.axisGroup ?? "primary";
+  if (baseType === "pie" || baseType === "doughnut") {
+    return requestedAxisGroup === "primary" ? { axisGroup: "primary", type } : undefined;
+  }
+  if (type === "scatter" && baseType !== "scatter") {
+    return requestedAxisGroup === "secondary" ? { axisGroup: "secondary", type } : undefined;
+  }
+  return { axisGroup: requestedAxisGroup, type };
+}
+
 function chartCellsToCoreRange(
   cells: readonly { row: number; col: number }[],
   sheetIndex: number,
@@ -2414,22 +2455,8 @@ function stateChartsToCore(
       );
       return [];
     }
-    if (chart.series?.some((series) => (
-      series.axisGroup === "secondary"
-      || (series.chartType !== undefined && series.chartType !== chartType)
-    ))) {
-      warnings.add(
-        "charts",
-        "Combo charts and secondary-axis series are not exported by this chart slice yet.",
-        hostSheet.name,
-      );
-      return [];
-    }
     if (chart.style?.palette?.length) {
       warnings.add("charts", "Custom chart palettes are not exported by this chart slice yet.", hostSheet.name);
-    }
-    if (chart.axes?.secondaryCategory || chart.axes?.secondaryValue) {
-      warnings.add("charts", "Unused secondary-axis settings were not exported.", hostSheet.name);
     }
     if (
       chartType !== "scatter"
@@ -2472,17 +2499,61 @@ function stateChartsToCore(
     const specs: readonly ChartSeriesSpec[] = chart.series ?? resolved.series.map((_, index) => ({
       sourceIndex: index,
     }));
+    const combinations = specs.map((spec) => xlsxChartSeriesCombination(chartType, spec));
+    if (combinations.some((combination) => !combination)) {
+      warnings.add(
+        "charts",
+        "A chart with an incompatible series type or axis assignment was not exported.",
+        hostSheet.name,
+      );
+      return [];
+    }
+    if (
+      combinations.some((combination) => combination?.axisGroup === "secondary")
+      && !combinations.some((combination) => combination?.axisGroup === "primary")
+    ) {
+      warnings.add(
+        "charts",
+        "A chart with only secondary-axis series was normalized to the primary axes during export.",
+        hostSheet.name,
+      );
+      combinations.forEach((combination) => {
+        if (combination) combination.axisGroup = "primary";
+      });
+    }
+    for (const axisGroup of ["primary", "secondary"] as const) {
+      const groupTypes = combinations.flatMap((combination) => (
+        combination?.axisGroup === axisGroup ? [combination.type] : []
+      ));
+      if (groupTypes.includes("scatter") && groupTypes.some((type) => type !== "scatter")) {
+        warnings.add(
+          "charts",
+          "Scatter and categorical series cannot share one XLSX axis group; the chart was not exported.",
+          hostSheet.name,
+        );
+        return [];
+      }
+    }
+    const hasSecondarySeries = combinations.some((combination) => (
+      combination?.axisGroup === "secondary"
+    ));
+    if (!hasSecondarySeries && (chart.axes?.secondaryCategory || chart.axes?.secondaryValue)) {
+      warnings.add("charts", "Unused secondary-axis settings were not exported.", hostSheet.name);
+    }
     const series: XlsxCoreChartSeriesRecord[] = [];
     for (let index = 0; index < specs.length; index += 1) {
       const spec = specs[index]!;
+      const combination = combinations[index]!;
       const sourceIndex = spec.sourceIndex ?? index;
       const valuesSource = spec.valuesSource
         ? stateChartRangeToCore(spec.valuesSource, state)
         : chartCellsToCoreRange(mapping.valueCells[sourceIndex] ?? [], sourceSheetIndex);
-      const xValuesSource = spec.xValuesSource
-        ? stateChartRangeToCore(spec.xValuesSource, state)
-        : chartType === "scatter" ? categorySource : undefined;
-      if (!valuesSource || (chartType === "scatter" && !xValuesSource)) {
+      const xValuesSource = combination.type === "scatter"
+        ? spec.xValuesSource
+          ? stateChartRangeToCore(spec.xValuesSource, state)
+          : categorySource
+        : undefined;
+      if (!valuesSource || (combination.type === "scatter" && !xValuesSource)) {
         warnings.add("charts", "A chart series with non-contiguous data was not exported.", hostSheet.name);
         return [];
       }
@@ -2501,9 +2572,11 @@ function stateChartsToCore(
         spec.color,
       );
       series.push({
+        ...(combination.axisGroup === "secondary" ? { axisGroup: "secondary" } : {}),
+        ...(combination.type !== chartType ? { chartType: combination.type } : {}),
         ...(spec.name ? { name: spec.name } : !nameSource && inferredName ? { name: inferredName } : {}),
         ...(nameSource ? { nameSource } : {}),
-        ...(chartType !== "scatter" && categorySource ? { categorySource } : {}),
+        ...(combination.type !== "scatter" && categorySource ? { categorySource } : {}),
         valuesSource,
         ...(xValuesSource ? { xValuesSource } : {}),
         ...(style ? { style } : {}),
@@ -2538,6 +2611,12 @@ function stateChartsToCore(
       chart.axes?.primaryValue,
       state,
     );
+    const secondaryCategoryAxis = hasSecondarySeries
+      ? stateChartAxisToCore(chart.axes?.secondaryCategory, state)
+      : undefined;
+    const secondaryValueAxis = hasSecondarySeries
+      ? stateChartAxisToCore(chart.axes?.secondaryValue, state)
+      : undefined;
     return [{
       name: object.name,
       zIndex: object.zIndex,
@@ -2602,11 +2681,19 @@ function stateChartsToCore(
             },
           }
         : {}),
-      ...(primaryCategoryAxis || primaryValueAxis
+      ...(
+        primaryCategoryAxis
+        || primaryValueAxis
+        || secondaryCategoryAxis
+        || secondaryValueAxis
         ? {
             axes: {
               ...(primaryCategoryAxis ? { primaryCategory: primaryCategoryAxis } : {}),
               ...(primaryValueAxis ? { primaryValue: primaryValueAxis } : {}),
+              ...(secondaryCategoryAxis
+                ? { secondaryCategory: secondaryCategoryAxis }
+                : {}),
+              ...(secondaryValueAxis ? { secondaryValue: secondaryValueAxis } : {}),
             },
           }
         : {}),

@@ -384,6 +384,8 @@ export interface XlsxCoreChartAreaStyleRecord {
 }
 
 export interface XlsxCoreChartSeriesRecord {
+  readonly axisGroup?: "primary" | "secondary";
+  readonly chartType?: XlsxCoreChartType;
   readonly name?: string;
   readonly nameSource?: XlsxCoreChartCellReferenceRecord;
   readonly categorySource?: XlsxCoreChartRangeReferenceRecord;
@@ -439,6 +441,8 @@ export interface XlsxCoreChartRecord {
   readonly axes?: {
     readonly primaryCategory?: XlsxCoreChartAxisRecord;
     readonly primaryValue?: XlsxCoreChartAxisRecord;
+    readonly secondaryCategory?: XlsxCoreChartAxisRecord;
+    readonly secondaryValue?: XlsxCoreChartAxisRecord;
   };
   readonly categoryStyles?: readonly XlsxCoreChartSeriesStyleRecord[];
   readonly chartAreaStyle?: XlsxCoreChartAreaStyleRecord;

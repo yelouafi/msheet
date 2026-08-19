@@ -126,12 +126,15 @@ scatter chart parts; worksheet/drawing/chart relationship graphs; range and
 series formulas; titles, legends, axes, and cell-relative anchors. Its line
 chart additionally exercises direct-RGB chart/plot/series/point styling,
 line width and dash, markers, styled and formatted data labels, title/legend
-typography, and detailed date/logarithmic primary axes. Microsoft Open XML SDK
-validates all generated parts, and LibreOffice opens and resaves the workbook
-while the first-party reader recovers all seven base chart families plus the
-supported normalized line-chart axis and style semantics. LibreOffice
-normalizes the explicit title-overlay placement flag, which remains pinned by
-the exact first-party codec test instead.
+typography, and detailed date/logarithmic primary axes. Its column, bar, area,
+and scatter charts cover vertical and horizontal combinations, same-type
+secondary series, a secondary scatter overlay, dual-axis scatter, global
+series ordering, and detailed secondary axes. Microsoft Open XML SDK validates
+all generated parts, and LibreOffice opens and resaves the workbook while the
+first-party reader recovers all seven base chart families plus the supported
+normalized combo, axis, and style semantics. LibreOffice normalizes the
+explicit title-overlay placement flag and horizontal bar/line secondary-axis
+placement; the exact first-party codec tests pin msheet's durable forms.
 Active filter predicates and sort definitions are intentionally outside this
 slice and are covered by focused warning tests instead.
 

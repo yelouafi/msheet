@@ -346,6 +346,206 @@ describe("first-party XLSX core codec", () => {
     expect(decoded.warnings).toEqual([]);
   });
 
+  it("round-trips combo series and detailed secondary axes without reordering series", () => {
+    const categorySource = {
+      sheetIndex: 0,
+      range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+    } as const;
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Combo Data",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        charts: [{
+          name: "Revenue mix",
+          zIndex: 1,
+          anchor: { row: 1, col: 6, offsetX: 8, offsetY: 10, width: 520, height: 320 },
+          type: "column",
+          source: {
+            sheetIndex: 0,
+            range: { start: { row: 0, col: 0 }, end: { row: 3, col: 4 } },
+            orientation: "columns",
+          },
+          series: [
+            {
+              nameSource: { sheetIndex: 0, row: 0, col: 1 },
+              categorySource,
+              valuesSource: {
+                sheetIndex: 0,
+                range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+              },
+            },
+            {
+              chartType: "area",
+              nameSource: { sheetIndex: 0, row: 0, col: 2 },
+              categorySource,
+              valuesSource: {
+                sheetIndex: 0,
+                range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+              },
+              style: { fill: { color: "#bfdbfe", transparency: 0.25 } },
+            },
+            {
+              axisGroup: "secondary",
+              chartType: "line",
+              nameSource: { sheetIndex: 0, row: 0, col: 3 },
+              categorySource,
+              valuesSource: {
+                sheetIndex: 0,
+                range: { start: { row: 1, col: 3 }, end: { row: 3, col: 3 } },
+              },
+              style: {
+                line: { color: "#7c3aed", dash: "dash", width: 2 },
+                marker: { shape: "circle", size: 8 },
+              },
+            },
+            {
+              axisGroup: "secondary",
+              nameSource: { sheetIndex: 0, row: 0, col: 4 },
+              categorySource,
+              valuesSource: {
+                sheetIndex: 0,
+                range: { start: { row: 1, col: 4 }, end: { row: 3, col: 4 } },
+              },
+            },
+          ],
+          title: "Revenue and margin",
+          showTitle: true,
+          showLegend: true,
+          legendPosition: "bottom",
+          legendOverlay: false,
+          showCategoryAxis: true,
+          showValueAxis: true,
+          showGridlines: true,
+          axes: {
+            primaryValue: { maximum: 500, minimum: 0, numberFormat: "$0" },
+            secondaryCategory: {
+              labelRotation: -45,
+              reverse: true,
+              title: { text: "Secondary periods" },
+            },
+            secondaryValue: {
+              majorGridlines: {
+                line: { color: "#d1d5db", dash: "dot", width: 0.5 },
+              },
+              majorUnit: 0.25,
+              maximum: 1,
+              minimum: 0,
+              numberFormat: "0%",
+              title: { text: "Margin and target" },
+            },
+          },
+          blankCellMode: "gap",
+          includeHiddenRows: false,
+        }],
+      }],
+    };
+
+    const pkg = encodeXlsxCoreWorkbook(source);
+    const chartXml = new TextDecoder().decode(pkg.parts.get("xl/charts/chart1.xml"));
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+
+    expect(chartXml.match(/<c:(?:bar|area|line)Chart>/g)).toEqual([
+      "<c:barChart>",
+      "<c:areaChart>",
+      "<c:barChart>",
+      "<c:lineChart>",
+    ]);
+    expect(chartXml.match(/<c:(?:cat|date|val)Ax>/g)).toHaveLength(4);
+    expect(decoded.workbook).toEqual(source);
+    expect(decoded.warnings).toEqual([]);
+  });
+
+  it("round-trips dual-axis scatter series with independent numeric axes", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Scatter Data",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        charts: [{
+          name: "Dual scatter",
+          zIndex: 1,
+          anchor: { row: 1, col: 5, offsetX: 4, offsetY: 6, width: 480, height: 300 },
+          type: "scatter",
+          source: {
+            sheetIndex: 0,
+            range: { start: { row: 0, col: 0 }, end: { row: 3, col: 2 } },
+            orientation: "columns",
+          },
+          series: [
+            {
+              nameSource: { sheetIndex: 0, row: 0, col: 1 },
+              xValuesSource: {
+                sheetIndex: 0,
+                range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+              },
+              valuesSource: {
+                sheetIndex: 0,
+                range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+              },
+            },
+            {
+              axisGroup: "secondary",
+              nameSource: { sheetIndex: 0, row: 0, col: 2 },
+              xValuesSource: {
+                sheetIndex: 0,
+                range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+              },
+              valuesSource: {
+                sheetIndex: 0,
+                range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+              },
+            },
+          ],
+          showTitle: false,
+          showLegend: true,
+          legendPosition: "right",
+          legendOverlay: false,
+          showCategoryAxis: true,
+          showValueAxis: true,
+          showGridlines: true,
+          axes: {
+            primaryCategory: { majorUnit: 5, maximum: 10, minimum: 0 },
+            primaryValue: { majorUnit: 50, maximum: 100, minimum: 0 },
+            secondaryCategory: { majorUnit: 100, maximum: 300, minimum: 100 },
+            secondaryValue: { majorUnit: 0.5, maximum: 1, minimum: 0 },
+          },
+          blankCellMode: "gap",
+          includeHiddenRows: false,
+        }],
+      }],
+    };
+
+    const pkg = encodeXlsxCoreWorkbook(source);
+    const chartXml = new TextDecoder().decode(pkg.parts.get("xl/charts/chart1.xml"));
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+
+    expect(chartXml.match(/<c:scatterChart>/g)).toHaveLength(2);
+    expect(chartXml.match(/<c:valAx>/g)).toHaveLength(4);
+    expect(decoded.workbook).toEqual(source);
+    expect(decoded.warnings).toEqual([]);
+  });
+
   it("rejects malformed drawing relationships, anchors, and chart formulas", () => {
     const source: XlsxCoreWorkbookRecord = {
       dateSystem: "1900",
@@ -439,6 +639,35 @@ describe("first-party XLSX core codec", () => {
         '<c:orientation val="minMax"/><c:logBase val="1"/>',
       ),
     ))).toThrowError(/chart logarithm base is invalid/i);
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/charts/chart1.xml",
+      (xml) => xml.replace(
+        /(<c:barChart>[\s\S]*?<c:axId val=")(\d+)("\/>[\s\S]*?<c:axId val=")(\d+)("\/>)/,
+        (_match, first, firstId, middle, _secondId, last) => (
+          `${first}${firstId}${middle}4294967295${last}`
+        ),
+      ),
+    ))).toThrowError(/chart group references a missing axis/i);
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/charts/chart1.xml",
+      (xml) => xml.replace(
+        /(<c:catAx>[\s\S]*?<c:axId val=")(\d+)("[\s\S]*?<c:crossAx val=")(\d+)(")/,
+        (_match, first, axisId, middle, _crossAxisId, last) => (
+          `${first}${axisId}${middle}${axisId}${last}`
+        ),
+      ),
+    ))).toThrowError(/inconsistent crossing references/i);
+    const chart = source.sheets[0]!.charts![0]!;
+    expect(() => encodeXlsxCoreWorkbook({
+      ...source,
+      sheets: [{
+        ...source.sheets[0]!,
+        charts: [{
+          ...chart,
+          series: [{ ...chart.series[0]!, chartType: "scatter" }],
+        }],
+      }],
+    })).toThrowError(/scatter overlay must use secondary axes/i);
   });
 
   it("round-trips the durable custom-color palette through first-party XLSX", async () => {
@@ -2541,6 +2770,100 @@ describe("first-party XLSX core codec", () => {
         },
       },
     });
+  });
+
+  it("round-trips durable combo and secondary-axis chart semantics", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [0, 0, "Month"],
+      [0, 1, "Revenue"],
+      [0, 2, "Margin"],
+      [1, 0, "1"],
+      [1, 1, "10"],
+      [1, 2, "0.25"],
+      [2, 0, "2"],
+      [2, 1, "15"],
+      [2, 2, "0.4"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    expect(engine.createChartSheetObject(sheetId, {
+      name: "Revenue combo",
+      anchor: {
+        cell: { row: 1, col: 4 },
+        offsetX: 8,
+        offsetY: 12,
+        width: 440,
+        height: 280,
+      },
+      chart: {
+        type: "column",
+        source: {
+          kind: "range",
+          sheetId,
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 2 } },
+          orientation: "columns",
+        },
+        series: [
+          { sourceIndex: 0 },
+          {
+            axisGroup: "secondary",
+            chartType: "line",
+            sourceIndex: 1,
+            style: {
+              line: { color: "#7c3aed", dash: "dash", width: 2 },
+              marker: { shape: "circle", size: 8 },
+            },
+          },
+        ],
+        axes: {
+          primaryValue: { maximum: 20, minimum: 0 },
+          secondaryCategory: { labelRotation: -30, reverse: true },
+          secondaryValue: {
+            majorUnit: 0.25,
+            maximum: 1,
+            minimum: 0,
+            numberFormat: "0%",
+            title: { text: "Margin" },
+          },
+        },
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0]?.chart;
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(restored).toMatchObject({
+      type: "column",
+      axes: {
+        primaryValue: { maximum: 20, minimum: 0 },
+        secondaryCategory: { labelRotation: -30, reverse: true },
+        secondaryValue: {
+          majorUnit: 0.25,
+          maximum: 1,
+          minimum: 0,
+          numberFormat: "0%",
+          title: { text: "Margin" },
+        },
+      },
+    });
+    expect(restored?.series?.map((series) => ({
+      axisGroup: series.axisGroup ?? "primary",
+      chartType: series.chartType ?? "column",
+      style: series.style,
+    }))).toEqual([
+      { axisGroup: "primary", chartType: "column", style: undefined },
+      {
+        axisGroup: "secondary",
+        chartType: "line",
+        style: {
+          line: { color: "#7c3aed", dash: "dash", width: 2 },
+          marker: { shape: "circle", size: 8 },
+        },
+      },
+    ]);
   });
 
   it("round-trips the supported PersistedState slice deterministically", async () => {
