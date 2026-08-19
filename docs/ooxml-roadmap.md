@@ -2,7 +2,7 @@
 
 Updated: 2026-08-19
 
-Status: Core XLSX milestone operational; opt-in first-party codec covers defined names, tables, filters, and conditional formats
+Status: Core XLSX milestone operational; Milestone 5 has ordinary range-chart read/write
 
 ## North Star
 
@@ -531,12 +531,25 @@ Exit criteria:
 
 ### Milestone 5: Drawings, charts, and PivotTables
 
+Progress (2026-08-19): the drawing-package foundation and first ordinary-chart
+slice are operational. Worksheet drawing relationships, chart relationships,
+one-cell/two-cell/absolute anchor import, deterministic one-cell anchor export,
+and all seven durable base chart families now round-trip. Range and explicit
+series references, titles, legends, axis visibility, major gridlines, basic
+data labels, blank/hidden-data flags, names, and z-order map to durable chart
+objects. Generated output passes Microsoft Open XML SDK validation and a
+LibreOffice open/resave semantic check. Advanced styling and axes, combo and
+secondary-axis charts, PivotCharts, image/shape preservation, caches, and
+unsupported-family opaque preservation remain open.
+
 Implement OOXML drawings and relationships first, then add semantic objects:
 
-- image and sheet-object anchors;
-- ordinary chart read/write for the seven current base types;
-- chart titles, legends, axes, data labels, series references, fills, lines,
-  markers, and anchors;
+- [x] drawing relationships and sheet-object anchors (chart anchors complete;
+  image payloads remain open);
+- [x] ordinary range chart read/write for the seven current base types;
+- [x] chart titles, legends, axis visibility, major gridlines, basic data
+  labels, and series references;
+- chart fills, lines, and markers;
 - combo charts and secondary axes using the existing chart model;
 - PivotTable parts and PivotChart relationships where the workbook model
   supports them;

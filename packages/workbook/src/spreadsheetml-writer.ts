@@ -33,6 +33,8 @@ import { writeSpreadsheetMlStyles } from "./spreadsheetml-styles";
 import { writeSpreadsheetMlConditionalFormats } from "./spreadsheetml-conditional-formats";
 import { writeSpreadsheetMlDataValidations } from "./spreadsheetml-data-validations";
 import { writeSpreadsheetMlHyperlinks } from "./spreadsheetml-hyperlinks";
+import { writeSpreadsheetMlDrawing } from "./spreadsheetml-drawings";
+import { writeSpreadsheetMlChart } from "./spreadsheetml-charts";
 import {
   writeLegacyNoteVml,
   writeSpreadsheetMlComments,
@@ -63,6 +65,8 @@ const TABLE_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/table`;
 const HYPERLINK_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/hyperlink`;
 const COMMENTS_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/comments`;
 const VML_DRAWING_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/vmlDrawing`;
+const DRAWING_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/drawing`;
+const CHART_RELATIONSHIP = `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/chart`;
 const THREADED_COMMENT_RELATIONSHIP =
   "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment";
 const COMMENT_PERSON_RELATIONSHIP =
@@ -83,6 +87,10 @@ const COMMENTS_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml";
 const VML_DRAWING_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.vmlDrawing";
+const DRAWING_CONTENT_TYPE =
+  "application/vnd.openxmlformats-officedocument.drawing+xml";
+const CHART_CONTENT_TYPE =
+  "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
 const THREADED_COMMENTS_CONTENT_TYPE = "application/vnd.ms-excel.threadedcomments+xml";
 const COMMENT_PERSON_CONTENT_TYPE = "application/vnd.ms-excel.person+xml";
 const MAX_XLSX_ROWS = 1_048_576;
@@ -120,6 +128,19 @@ interface NotePartAssignment {
 interface ThreadedCommentPartAssignment {
   readonly partName: string;
   readonly relationshipId: string;
+}
+
+interface ChartPartAssignment {
+  readonly chart: NonNullable<XlsxCoreWorksheetRecord["charts"]>[number];
+  readonly partName: string;
+  readonly relationshipId: string;
+  readonly chartIndex: number;
+}
+
+interface DrawingPartAssignment {
+  readonly partName: string;
+  readonly relationshipId: string;
+  readonly charts: readonly ChartPartAssignment[];
 }
 
 function invalidFile(message: string): never {
@@ -615,6 +636,7 @@ function writeWorksheet(
   tableAssignments: readonly TablePartAssignment[],
   hyperlinkAssignments: readonly HyperlinkRelationshipAssignment[],
   noteAssignment: NotePartAssignment | undefined,
+  drawingAssignment: DrawingPartAssignment | undefined,
 ): Uint8Array {
   validateFormulaFamilies(sheet);
   const seenCells = new Set<string>();
@@ -700,6 +722,9 @@ function writeWorksheet(
           ...(print.rowBreaks ? [print.rowBreaks] : []),
           ...(print.columnBreaks ? [print.columnBreaks] : []),
         ]
+      : []),
+    ...(drawingAssignment
+      ? [element("drawing", [relationshipAttribute("id", drawingAssignment.relationshipId)])]
       : []),
     ...(noteAssignment
       ? [element("legacyDrawing", [relationshipAttribute("id", noteAssignment.vmlRelationshipId)])]
@@ -895,6 +920,36 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
   const threadedCommentAssignments = threadedCommentAssignmentsBySheet.filter(
     (assignment) => assignment !== undefined,
   );
+  let nextDrawingPart = 1;
+  let nextChartPart = 1;
+  const drawingAssignmentsBySheet = workbook.sheets.map(
+    (sheet, sheetIndex): DrawingPartAssignment | undefined => {
+      const charts = sheet.charts ?? [];
+      if (charts.length === 0) return undefined;
+      const relationshipIndex = (tableAssignmentsBySheet[sheetIndex]?.length ?? 0)
+        + (hyperlinkAssignmentsBySheet[sheetIndex]?.length ?? 0)
+        + (noteAssignmentsBySheet[sheetIndex] ? 2 : 0)
+        + (threadedCommentAssignmentsBySheet[sheetIndex] ? 1 : 0);
+      const drawingIndex = nextDrawingPart++;
+      return {
+        partName: `xl/drawings/drawing${drawingIndex}.xml`,
+        relationshipId: `rId${relationshipIndex + 1}`,
+        charts: charts.map((chart, index) => {
+          const chartIndex = nextChartPart++;
+          return {
+            chart,
+            partName: `xl/charts/chart${chartIndex}.xml`,
+            relationshipId: `rId${index + 1}`,
+            chartIndex,
+          };
+        }),
+      };
+    },
+  );
+  const drawingAssignments = drawingAssignmentsBySheet.filter(
+    (assignment) => assignment !== undefined,
+  );
+  const chartAssignments = drawingAssignments.flatMap((assignment) => assignment.charts);
   const hasThreadedComments = threadedCommentAssignments.length > 0;
   const threadedCommentIds = new Set<string>();
   const threadedMentionIds = new Set<string>();
@@ -946,6 +1001,12 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       )),
       ...threadedCommentAssignments.map((assignment) => (
         [assignment.partName, THREADED_COMMENTS_CONTENT_TYPE] as const
+      )),
+      ...drawingAssignments.map((assignment) => (
+        [assignment.partName, DRAWING_CONTENT_TYPE] as const
+      )),
+      ...chartAssignments.map((assignment) => (
+        [assignment.partName, CHART_CONTENT_TYPE] as const
       )),
       ...(hasThreadedComments
         ? [["xl/persons/person.xml", COMMENT_PERSON_CONTENT_TYPE] as const]
@@ -1006,6 +1067,7 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
           tableAssignmentsBySheet[index] ?? [],
           hyperlinkAssignmentsBySheet[index] ?? [],
           noteAssignmentsBySheet[index],
+          drawingAssignmentsBySheet[index],
         ),
       ] as const
     )),
@@ -1013,11 +1075,13 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       const hyperlinkAssignments = hyperlinkAssignmentsBySheet[sheetIndex] ?? [];
       const noteAssignment = noteAssignmentsBySheet[sheetIndex];
       const threadedCommentAssignment = threadedCommentAssignmentsBySheet[sheetIndex];
+      const drawingAssignment = drawingAssignmentsBySheet[sheetIndex];
       if (
         assignments.length === 0
         && hyperlinkAssignments.length === 0
         && !noteAssignment
         && !threadedCommentAssignment
+        && !drawingAssignment
       ) return [];
       const sourcePartName = `xl/worksheets/sheet${sheetIndex + 1}.xml`;
       const relationshipSet = createRelationshipSet(
@@ -1052,6 +1116,13 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
                 target: `../${threadedCommentAssignment.partName.slice("xl/".length)}`,
               }]
             : []),
+          ...(drawingAssignment
+            ? [{
+                id: drawingAssignment.relationshipId,
+                type: DRAWING_RELATIONSHIP,
+                target: `../${drawingAssignment.partName.slice("xl/".length)}`,
+              }]
+            : []),
         ],
       );
       return [[
@@ -1080,6 +1151,36 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
         ),
       ] as const;
     }),
+    ...drawingAssignments.flatMap((assignment) => [
+      [
+        assignment.partName,
+        writeSpreadsheetMlDrawing(
+          assignment.charts.map((candidate) => candidate.chart),
+          assignment.charts.map((candidate) => candidate.relationshipId),
+        ),
+      ] as const,
+      [
+        relationshipPartNameForSource(assignment.partName),
+        writeRelationships(createRelationshipSet(
+          assignment.partName,
+          assignment.charts.map((candidate) => ({
+            id: candidate.relationshipId,
+            type: CHART_RELATIONSHIP,
+            target: `../charts/${candidate.partName.slice(candidate.partName.lastIndexOf("/") + 1)}`,
+          })),
+        )),
+      ] as const,
+    ]),
+    ...chartAssignments.map((assignment) => (
+      [
+        assignment.partName,
+        writeSpreadsheetMlChart(
+          assignment.chart,
+          workbook.sheets.map((sheet) => sheet.name),
+          assignment.chartIndex,
+        ),
+      ] as const
+    )),
     ...(hasThreadedComments
       ? [[
           "xl/persons/person.xml",

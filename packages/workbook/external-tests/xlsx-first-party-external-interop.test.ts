@@ -28,6 +28,7 @@ let noteWorkbookPath = "";
 let threadedCommentWorkbookPath = "";
 let printWorkbookPath = "";
 let protectionWorkbookPath = "";
+let chartWorkbookPath = "";
 
 beforeAll(async () => {
   scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-first-party-xlsx-"));
@@ -335,6 +336,54 @@ beforeAll(async () => {
   protectionWorkbookPath = join(scratchDirectory, "first-party-protection.xlsx");
   writeFileSync(protectionWorkbookPath, protectionSerialized.bytes);
 
+  const chartEngine = new SpreadsheetEngine({ persistence: null });
+  const chartSheetId = chartEngine.getState().sheetOrder[0]!;
+  chartEngine.renameSheet(chartSheetId, "Chart Data");
+  for (const [row, col, input] of [
+    [0, 0, "Month"],
+    [0, 1, "Revenue"],
+    [0, 2, "Cost"],
+    [1, 0, "1"],
+    [1, 1, "10"],
+    [1, 2, "4"],
+    [2, 0, "2"],
+    [2, 1, "15"],
+    [2, 2, "6"],
+    [3, 0, "3"],
+    [3, 1, "12"],
+    [3, 2, "5"],
+  ] as const) chartEngine.setCellInput(chartSheetId, row, col, input);
+  (["column", "bar", "line", "area", "pie", "doughnut", "scatter"] as const)
+    .forEach((type, index) => {
+      expect(chartEngine.createChartSheetObject(chartSheetId, {
+        name: `${type} chart`,
+        anchor: {
+          cell: { row: index * 13, col: 4 },
+          offsetX: 6,
+          offsetY: 8,
+          width: 420,
+          height: 240,
+        },
+        chart: {
+          type,
+          title: `${type} title`,
+          source: {
+            kind: "range",
+            sheetId: chartSheetId,
+            range: { start: { row: 0, col: 0 }, end: { row: 3, col: 2 } },
+            orientation: "columns",
+          },
+          legend: { position: "bottom" },
+        },
+      })).not.toBeNull();
+    });
+  const chartSerialized = await serializeXlsxWorkbookFirstParty(
+    chartEngine.createPersistedState(),
+  );
+  expect(chartSerialized.warnings).toEqual([]);
+  chartWorkbookPath = join(scratchDirectory, "first-party-charts.xlsx");
+  writeFileSync(chartWorkbookPath, chartSerialized.bytes);
+
   const themedSourcePath = join(
     repoRoot,
     "packages/workbook/src/__tests__/fixtures/xlsx-corpus/apache-poi/WithVariousData.xlsx",
@@ -375,10 +424,36 @@ describe("first-party XLSX external consumers", () => {
       threadedCommentWorkbookPath,
       printWorkbookPath,
       protectionWorkbookPath,
+      chartWorkbookPath,
     ], {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
     });
+  }, 60_000);
+
+  it("opens and resaves all seven base chart families in LibreOffice", async () => {
+    const outputDirectory = join(scratchDirectory, "libreoffice-chart-output");
+    const profileDirectory = join(scratchDirectory, "libreoffice-chart-profile");
+    mkdirSync(outputDirectory);
+    mkdirSync(profileDirectory);
+    await run(process.env.SOFFICE_BIN ?? "soffice", [
+      "--headless",
+      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
+      "--convert-to",
+      "xlsx",
+      "--outdir",
+      outputDirectory,
+      chartWorkbookPath,
+    ], {
+      cwd: repoRoot,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const outputPath = join(outputDirectory, "first-party-charts.xlsx");
+    expect(existsSync(outputPath)).toBe(true);
+    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    expect(Object.values(parsed.state.sheetObjects ?? {}).map((object) => object.chart?.type))
+      .toEqual(["column", "bar", "line", "area", "pie", "doughnut", "scatter"]);
   }, 60_000);
 
   it("opens and resaves external, range, and named-range hyperlinks in LibreOffice", async () => {

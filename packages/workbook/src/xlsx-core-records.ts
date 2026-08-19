@@ -285,6 +285,76 @@ export interface XlsxCoreThreadedCommentRecord {
   readonly mentions?: readonly XlsxCoreThreadedCommentMentionRecord[];
 }
 
+export type XlsxCoreChartType =
+  | "column"
+  | "bar"
+  | "line"
+  | "area"
+  | "pie"
+  | "doughnut"
+  | "scatter";
+
+export interface XlsxCoreChartRangeReferenceRecord {
+  readonly sheetIndex: number;
+  readonly range: XlsxCoreMergeRecord;
+}
+
+export interface XlsxCoreChartCellReferenceRecord {
+  readonly sheetIndex: number;
+  readonly row: number;
+  readonly col: number;
+}
+
+export interface XlsxCoreChartSeriesRecord {
+  readonly name?: string;
+  readonly nameSource?: XlsxCoreChartCellReferenceRecord;
+  readonly categorySource?: XlsxCoreChartRangeReferenceRecord;
+  readonly valuesSource: XlsxCoreChartRangeReferenceRecord;
+  readonly xValuesSource?: XlsxCoreChartRangeReferenceRecord;
+}
+
+export interface XlsxCoreChartRecord {
+  readonly name: string;
+  readonly zIndex: number;
+  readonly anchor: {
+    readonly row: number;
+    readonly col: number;
+    readonly offsetX: number;
+    readonly offsetY: number;
+    readonly width: number;
+    readonly height: number;
+  };
+  readonly type: XlsxCoreChartType;
+  readonly source?: XlsxCoreChartRangeReferenceRecord & {
+    readonly orientation: "columns" | "rows";
+  };
+  readonly series: readonly XlsxCoreChartSeriesRecord[];
+  readonly title?: string;
+  readonly titleSource?: XlsxCoreChartCellReferenceRecord;
+  readonly showTitle: boolean;
+  readonly showLegend: boolean;
+  readonly legendPosition?: "bottom" | "left" | "right" | "top" | "topRight";
+  readonly legendOverlay?: boolean;
+  readonly showCategoryAxis: boolean;
+  readonly showValueAxis: boolean;
+  readonly showGridlines: boolean;
+  readonly dataLabels?: {
+    readonly position?:
+      | "bestFit"
+      | "center"
+      | "insideBase"
+      | "insideEnd"
+      | "outsideEnd";
+    readonly showCategoryName?: boolean;
+    readonly showLegendKey?: boolean;
+    readonly showPercentage?: boolean;
+    readonly showSeriesName?: boolean;
+    readonly showValue?: boolean;
+  };
+  readonly blankCellMode?: "gap" | "zero" | "connect";
+  readonly includeHiddenRows?: boolean;
+}
+
 /**
  * Codec-neutral worksheet print semantics. This deliberately reuses the
  * workbook-owned durable model rather than exposing SpreadsheetML element or
@@ -363,6 +433,7 @@ export interface XlsxCoreWorksheetRecord {
   readonly hyperlinks?: readonly XlsxCoreHyperlinkRecord[];
   readonly notes?: readonly XlsxCoreNoteRecord[];
   readonly threadedComments?: readonly XlsxCoreThreadedCommentRecord[];
+  readonly charts?: readonly XlsxCoreChartRecord[];
   readonly printSettings?: XlsxCorePrintSettingsRecord;
   readonly protection?: XlsxCoreProtectionRecord;
 }

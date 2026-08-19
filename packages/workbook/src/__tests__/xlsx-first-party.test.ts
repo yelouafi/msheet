@@ -94,6 +94,198 @@ describe("first-party XLSX core codec", () => {
     expect(decoded.warnings).toEqual([]);
   });
 
+  it("round-trips the seven base chart families through drawing and chart parts", () => {
+    const chartTypes = [
+      "column",
+      "bar",
+      "line",
+      "area",
+      "pie",
+      "doughnut",
+      "scatter",
+    ] as const;
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Charts",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [
+          { row: 0, col: 0, value: { kind: "string", value: "Month" } },
+          { row: 0, col: 1, value: { kind: "string", value: "Sales" } },
+          { row: 1, col: 0, value: { kind: "number", value: 1 } },
+          { row: 1, col: 1, value: { kind: "number", value: 10 } },
+          { row: 2, col: 0, value: { kind: "number", value: 2 } },
+          { row: 2, col: 1, value: { kind: "number", value: 20 } },
+          { row: 3, col: 0, value: { kind: "number", value: 3 } },
+          { row: 3, col: 1, value: { kind: "number", value: 15 } },
+        ],
+        merges: [],
+        charts: chartTypes.map((type, index) => ({
+          name: `${type} chart`,
+          zIndex: index + 1,
+          anchor: {
+            row: index * 2,
+            col: 3,
+            offsetX: 4,
+            offsetY: 6,
+            width: 360,
+            height: 240,
+          },
+          type,
+          source: {
+            sheetIndex: 0,
+            range: { start: { row: 0, col: 0 }, end: { row: 3, col: 1 } },
+            orientation: "columns",
+          },
+          series: [{
+            nameSource: { sheetIndex: 0, row: 0, col: 1 },
+            ...(type === "scatter"
+              ? {
+                  xValuesSource: {
+                    sheetIndex: 0,
+                    range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+                  },
+                }
+              : {
+                  categorySource: {
+                    sheetIndex: 0,
+                    range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+                  },
+                }),
+            valuesSource: {
+              sheetIndex: 0,
+              range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+            },
+          }],
+          title: `${type} title`,
+          showTitle: true,
+          showLegend: true,
+          legendPosition: "bottom",
+          legendOverlay: false,
+          showCategoryAxis: type !== "pie" && type !== "doughnut",
+          showValueAxis: type !== "pie" && type !== "doughnut",
+          showGridlines: type !== "pie" && type !== "doughnut",
+          ...(index === 0
+            ? {
+                dataLabels: {
+                  position: "outsideEnd" as const,
+                  showCategoryName: true,
+                  showLegendKey: false,
+                  showPercentage: false,
+                  showSeriesName: false,
+                  showValue: true,
+                },
+              }
+            : {}),
+          blankCellMode: "gap",
+          includeHiddenRows: false,
+        })),
+      }],
+    };
+
+    const pkg = encodeXlsxCoreWorkbook(source);
+    const graph = readOoxmlPackageGraph(pkg);
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+
+    expect(pkg.parts.has("xl/drawings/drawing1.xml")).toBe(true);
+    expect(pkg.parts.has("xl/charts/chart7.xml")).toBe(true);
+    expect(graph.relationshipsBySource.get("xl/worksheets/sheet1.xml")?.relationships)
+      .toEqual([expect.objectContaining({ type: expect.stringMatching(/\/drawing$/) })]);
+    expect(graph.relationshipsBySource.get("xl/drawings/drawing1.xml")?.relationships)
+      .toHaveLength(7);
+    expect(decoded.workbook).toEqual(source);
+    expect(decoded.warnings).toEqual([]);
+  });
+
+  it("rejects malformed drawing relationships, anchors, and chart formulas", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Charts",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        charts: [{
+          name: "Chart 1",
+          zIndex: 1,
+          anchor: { row: 0, col: 3, offsetX: 0, offsetY: 0, width: 360, height: 240 },
+          type: "column",
+          source: {
+            sheetIndex: 0,
+            range: { start: { row: 0, col: 0 }, end: { row: 3, col: 1 } },
+            orientation: "columns",
+          },
+          series: [{
+            categorySource: {
+              sheetIndex: 0,
+              range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+            },
+            valuesSource: {
+              sheetIndex: 0,
+              range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+            },
+          }],
+          showTitle: false,
+          showLegend: false,
+          showCategoryAxis: true,
+          showValueAxis: true,
+          showGridlines: true,
+        }],
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(source);
+    const replacePart = (partName: string, mutate: (xml: string) => string) => {
+      const original = new TextDecoder().decode(base.parts.get(partName));
+      const changed = mutate(original);
+      expect(changed).not.toBe(original);
+      return createOoxmlPackage([
+        ...[...base.parts].filter(([name]) => name !== partName),
+        [partName, new TextEncoder().encode(changed)],
+      ]);
+    };
+
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/drawings/drawing1.xml",
+      (xml) => xml.replace('r:id="rId1"', 'r:id="rId404"'),
+    ))).toThrowError(/invalid relationship/i);
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/drawings/drawing1.xml",
+      (xml) => xml.replace("<xdr:col>3</xdr:col>", "<xdr:col>16384</xdr:col>"),
+    ))).toThrowError(/outside the worksheet grid/i);
+    const unsupportedFormula = decodeXlsxCoreWorkbook(replacePart(
+      "xl/charts/chart1.xml",
+      (xml) => xml.replace(/(<c:f>)[^<]+(<\/c:f>)/, "$1SUM(Charts!A1:A3)$2"),
+    ));
+    expect(unsupportedFormula.workbook.sheets[0]?.charts).toBeUndefined();
+    expect(unsupportedFormula.warnings).toContainEqual(expect.objectContaining({
+      code: "charts",
+      sheetName: "Charts",
+    }));
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/charts/chart1.xml",
+      (xml) => xml.replace(
+        /(<c:f>)[^<]+(<\/c:f>)/,
+        (_match, open, close) => `${open}'Charts'!$XFE$1${close}`,
+      ),
+    ))).toThrowError(/invalid worksheet range/i);
+  });
+
   it("round-trips the durable custom-color palette through first-party XLSX", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     engine.rememberCustomColor("#123456");
@@ -2087,6 +2279,113 @@ describe("first-party XLSX core codec", () => {
       ...emptyWorkbook,
       definedNames: [{ name: "Rate", expression: "=0.2" }],
     })).toThrowError(/invalid expression/i);
+  });
+
+  it("round-trips durable range charts through the first-party XLSX path", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [0, 0, "Month"],
+      [0, 1, "Revenue"],
+      [0, 2, "Cost"],
+      [1, 0, "Jan"],
+      [1, 1, "10"],
+      [1, 2, "4"],
+      [2, 0, "Feb"],
+      [2, 1, "15"],
+      [2, 2, "6"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    const object = engine.createChartSheetObject(sheetId, {
+      name: "Revenue chart",
+      anchor: {
+        cell: { row: 1, col: 4 },
+        offsetX: 8,
+        offsetY: 12,
+        width: 420,
+        height: 260,
+      },
+      chart: {
+        type: "line",
+        title: "Revenue and cost",
+        source: {
+          kind: "range",
+          sheetId,
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 2 } },
+          orientation: "columns",
+        },
+        legend: { position: "bottom", overlay: false },
+        dataLabels: true,
+        dataLabelOptions: { showValue: true, position: "center" },
+        dataOptions: {
+          blankCellMode: "connect",
+          includeFilteredRows: false,
+          includeHiddenColumns: false,
+          includeHiddenRows: false,
+        },
+      },
+    });
+    expect(object).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(restored).toMatchObject({
+      kind: "chart",
+      name: "Revenue chart",
+      sheetId: "sheet-1",
+      anchor: {
+        cell: { row: 1, col: 4 },
+        offsetX: 8,
+        offsetY: 12,
+        width: 420,
+        height: 260,
+      },
+      chart: {
+        type: "line",
+        title: "Revenue and cost",
+        source: {
+          kind: "range",
+          sheetId: "sheet-1",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 2 } },
+          orientation: "columns",
+        },
+        categorySource: {
+          sheetId: "sheet-1",
+          range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
+        },
+        series: [{
+          nameSource: { sheetId: "sheet-1", cell: { row: 0, col: 1 } },
+          valuesSource: {
+            sheetId: "sheet-1",
+            range: { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+          },
+        }, {
+          nameSource: { sheetId: "sheet-1", cell: { row: 0, col: 2 } },
+          valuesSource: {
+            sheetId: "sheet-1",
+            range: { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+          },
+        }],
+        legend: { position: "bottom", overlay: false },
+        dataLabels: true,
+        dataLabelOptions: {
+          position: "center",
+          showCategoryName: false,
+          showLegendKey: false,
+          showPercentage: false,
+          showSeriesName: false,
+          showValue: true,
+        },
+        dataOptions: {
+          blankCellMode: "connect",
+          includeHiddenColumns: false,
+          includeHiddenRows: false,
+        },
+      },
+    });
   });
 
   it("round-trips the supported PersistedState slice deterministically", async () => {

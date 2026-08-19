@@ -23,6 +23,7 @@ import {
 import { numericToApproxNumber } from "@msheet/core/numeric";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
 import { normalizeDocumentCustomColors } from "@msheet/core/document-colors";
+import { normalizeChartSpec } from "@msheet/core/charts";
 import { normalizeConditionalFormatRules } from "@msheet/conditional-formatting";
 import {
   isValidSpreadsheetTableName,
@@ -36,6 +37,10 @@ import type {
   CellHyperlink,
   CellNote,
   CellValue,
+  ChartCellReference,
+  ChartRangeReference,
+  ChartSeriesSpec,
+  ChartSheetObject,
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
   ConditionalFormatDataBarStop,
@@ -76,6 +81,10 @@ import { encodeXlsxCoreWorkbook } from "./spreadsheetml-writer";
 import type {
   XlsxCoreCellRecord,
   XlsxCoreCellValue,
+  XlsxCoreChartCellReferenceRecord,
+  XlsxCoreChartRangeReferenceRecord,
+  XlsxCoreChartRecord,
+  XlsxCoreChartSeriesRecord,
   XlsxCoreCommentPersonRecord,
   XlsxCoreBorderRecord,
   XlsxCoreBorderSideRecord,
@@ -95,6 +104,7 @@ import type {
   XlsxCoreWorkbookRecord,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
+import { resolveRangeChartData } from "./chart-data-resolver";
 import {
   XlsxWorkbookFormatError,
   type ParsedXlsxWorkbook,
@@ -1510,6 +1520,124 @@ function coreTablesToState(
   return result;
 }
 
+function coreChartRangeToState(
+  reference: XlsxCoreChartRangeReferenceRecord | undefined,
+  sheetOrder: readonly string[],
+): ChartRangeReference | undefined {
+  if (!reference) return undefined;
+  const sheetId = sheetOrder[reference.sheetIndex];
+  return sheetId ? {
+    sheetId,
+    range: {
+      start: { ...reference.range.start },
+      end: { ...reference.range.end },
+    },
+  } : undefined;
+}
+
+function coreChartCellToState(
+  reference: XlsxCoreChartCellReferenceRecord | undefined,
+  sheetOrder: readonly string[],
+): ChartCellReference | undefined {
+  if (!reference) return undefined;
+  const sheetId = sheetOrder[reference.sheetIndex];
+  return sheetId ? {
+    sheetId,
+    cell: { row: reference.row, col: reference.col },
+  } : undefined;
+}
+
+function coreChartsToState(
+  source: XlsxCoreWorkbookRecord,
+  sheetOrder: readonly string[],
+): Record<string, ChartSheetObject> {
+  const result: Record<string, ChartSheetObject> = {};
+  source.sheets.forEach((sheet, sheetIndex) => {
+    const sheetId = sheetOrder[sheetIndex];
+    if (!sheetId) return;
+    (sheet.charts ?? []).forEach((chart, chartIndex) => {
+      const id = `xlsx-chart-${sheetIndex + 1}-${chartIndex + 1}`;
+      const sourceReference = coreChartRangeToState(chart.source, sheetOrder);
+      const categorySource = coreChartRangeToState(
+        chart.series[0]?.categorySource,
+        sheetOrder,
+      );
+      const titleSource = coreChartCellToState(chart.titleSource, sheetOrder);
+      const series = chart.series.map((candidate): ChartSeriesSpec => {
+        const nameSource = coreChartCellToState(candidate.nameSource, sheetOrder);
+        const valuesSource = coreChartRangeToState(candidate.valuesSource, sheetOrder);
+        const xValuesSource = coreChartRangeToState(candidate.xValuesSource, sheetOrder);
+        return {
+          ...(candidate.name ? { name: candidate.name } : {}),
+          ...(nameSource ? { nameSource } : {}),
+          ...(valuesSource ? { valuesSource } : {}),
+          ...(xValuesSource ? { xValuesSource } : {}),
+        };
+      });
+      result[id] = {
+        id,
+        kind: "chart",
+        name: chart.name,
+        sheetId,
+        anchor: {
+          cell: { row: chart.anchor.row, col: chart.anchor.col },
+          offsetX: chart.anchor.offsetX,
+          offsetY: chart.anchor.offsetY,
+          width: chart.anchor.width,
+          height: chart.anchor.height,
+        },
+        zIndex: chart.zIndex,
+        chart: normalizeChartSpec({
+          type: chart.type,
+          ...(sourceReference && chart.source
+            ? {
+                source: {
+                  kind: "range",
+                  sheetId: sourceReference.sheetId,
+                  range: sourceReference.range,
+                  orientation: chart.source.orientation,
+                },
+              }
+            : {}),
+          ...(categorySource ? { categorySource } : {}),
+          series,
+          ...(chart.title ? { title: chart.title } : {}),
+          ...(titleSource ? { titleOptions: { source: titleSource } } : {}),
+          showTitle: chart.showTitle,
+          showLegend: chart.showLegend,
+          ...(chart.legendPosition || chart.legendOverlay !== undefined
+            ? {
+                legend: {
+                  ...(chart.legendPosition ? { position: chart.legendPosition } : {}),
+                  ...(chart.legendOverlay !== undefined ? { overlay: chart.legendOverlay } : {}),
+                },
+              }
+            : {}),
+          showCategoryAxis: chart.showCategoryAxis,
+          showValueAxis: chart.showValueAxis,
+          showGridlines: chart.showGridlines,
+          dataLabels: !!chart.dataLabels,
+          ...(chart.dataLabels ? { dataLabelOptions: { ...chart.dataLabels } } : {}),
+          ...(chart.blankCellMode || chart.includeHiddenRows !== undefined
+            ? {
+                dataOptions: {
+                  ...(chart.blankCellMode ? { blankCellMode: chart.blankCellMode } : {}),
+                  ...(chart.includeHiddenRows !== undefined
+                    ? {
+                        includeHiddenColumns: chart.includeHiddenRows,
+                        includeHiddenRows: chart.includeHiddenRows,
+                      }
+                    : {}),
+                },
+              }
+            : {}),
+        }),
+      };
+    });
+  });
+  return result;
+}
+
 function coreWorkbookToState(
   source: XlsxCoreWorkbookRecord,
   warnings: WarningBag,
@@ -1576,6 +1704,7 @@ function coreWorkbookToState(
     }
   });
   const tables = coreTablesToState(source, sheetOrder);
+  const sheetObjects = coreChartsToState(source, sheetOrder);
   return {
     sheets,
     sheetOrder,
@@ -1584,7 +1713,7 @@ function coreWorkbookToState(
     tables,
     pivotSources: {},
     pivotTables: {},
-    sheetObjects: {},
+    sheetObjects,
     customColors: [...(source.customColors ?? [])],
   };
 }
@@ -2060,9 +2189,253 @@ function addUnsupportedExportWarnings(
   if (Object.keys(state.pivotSources ?? {}).length > 0 || Object.keys(state.pivotTables ?? {}).length > 0) {
     warnings.add("pivot-tables", "PivotTables are not exported by the first-party core codec yet.");
   }
-  if (Object.keys(state.sheetObjects ?? {}).length > 0) {
-    warnings.add("sheet-objects", "Sheet objects are not exported by the first-party core codec yet.");
+  for (const object of Object.values(state.sheetObjects ?? {})) {
+    if (object.kind !== "chart") {
+      warnings.add(
+        "sheet-objects",
+        "Non-chart sheet objects are not exported by the first-party core codec yet.",
+        state.sheets[object.sheetId]?.name,
+      );
+    }
   }
+}
+
+function stateChartRangeToCore(
+  reference: ChartRangeReference,
+  state: PersistedState,
+): XlsxCoreChartRangeReferenceRecord {
+  const sheetIndex = state.sheetOrder.indexOf(reference.sheetId);
+  if (sheetIndex < 0) {
+    throw new XlsxWorkbookFormatError("invalid-file", "A chart range targets a missing worksheet.");
+  }
+  return {
+    sheetIndex,
+    range: {
+      start: { ...reference.range.start },
+      end: { ...reference.range.end },
+    },
+  };
+}
+
+function stateChartCellToCore(
+  reference: ChartCellReference,
+  state: PersistedState,
+): XlsxCoreChartCellReferenceRecord {
+  const sheetIndex = state.sheetOrder.indexOf(reference.sheetId);
+  if (sheetIndex < 0) {
+    throw new XlsxWorkbookFormatError("invalid-file", "A chart text reference targets a missing worksheet.");
+  }
+  return { sheetIndex, row: reference.cell.row, col: reference.cell.col };
+}
+
+function chartCellsToCoreRange(
+  cells: readonly { row: number; col: number }[],
+  sheetIndex: number,
+): XlsxCoreChartRangeReferenceRecord | undefined {
+  if (cells.length === 0) return undefined;
+  const first = cells[0]!;
+  const last = cells[cells.length - 1]!;
+  const vertical = cells.every((cell, index) => (
+    cell.col === first.col && cell.row === first.row + index
+  ));
+  const horizontal = cells.every((cell, index) => (
+    cell.row === first.row && cell.col === first.col + index
+  ));
+  if (!vertical && !horizontal) return undefined;
+  return {
+    sheetIndex,
+    range: {
+      start: { ...first },
+      end: { ...last },
+    },
+  };
+}
+
+function stateChartsToCore(
+  hostSheetId: string,
+  state: PersistedState,
+  warnings: WarningBag,
+): XlsxCoreChartRecord[] {
+  const hostSheet = state.sheets[hostSheetId];
+  if (!hostSheet) return [];
+  const objects = Object.values(state.sheetObjects ?? {})
+    .filter((object): object is ChartSheetObject => (
+      object.kind === "chart" && object.sheetId === hostSheetId
+    ))
+    .sort((left, right) => left.zIndex - right.zIndex || left.id.localeCompare(right.id));
+  return objects.flatMap((object) => {
+    const chart = normalizeChartSpec(object.chart);
+    const chartType = chart.type ?? "column";
+    if (chart.pivotChart || chart.source?.kind === "pivotTableResult") {
+      warnings.add("charts", "PivotCharts are not exported by this chart slice yet.", hostSheet.name);
+      return [];
+    }
+    if (!chart.source || chart.source.kind !== "range") {
+      warnings.add(
+        "charts",
+        "Charts without an ordinary range source are not exported by this chart slice yet.",
+        hostSheet.name,
+      );
+      return [];
+    }
+    if (chart.series?.some((series) => (
+      series.axisGroup === "secondary"
+      || (series.chartType !== undefined && series.chartType !== chartType)
+    ))) {
+      warnings.add(
+        "charts",
+        "Combo charts and secondary-axis series are not exported by this chart slice yet.",
+        hostSheet.name,
+      );
+      return [];
+    }
+    if (
+      chart.style
+      || chart.seriesStyles?.some((style) => Object.keys(style).length > 0)
+      || chart.categoryStyles?.some((style) => Object.keys(style).length > 0)
+      || chart.series?.some((series) => series.style || series.color)
+      || chart.legend?.style
+      || chart.titleOptions?.style
+      || chart.dataLabelOptions?.style
+      || chart.axes
+    ) {
+      warnings.add("charts", "Some chart styling and axis details were normalized during export.", hostSheet.name);
+    }
+    const sourceSheet = state.sheets[chart.source.sheetId];
+    const sourceSheetIndex = state.sheetOrder.indexOf(chart.source.sheetId);
+    if (!sourceSheet || sourceSheetIndex < 0) {
+      throw new XlsxWorkbookFormatError("invalid-file", "A chart source targets a missing worksheet.");
+    }
+    const resolved = resolveRangeChartData(chart.source, {
+      getCellData: (row, col) => sourceSheet.cells[cellKey(row, col)],
+    });
+    if (!resolved?.mapping || resolved.series.length === 0) {
+      warnings.add("charts", "A chart with an empty source range was not exported.", hostSheet.name);
+      return [];
+    }
+    const mapping = resolved.mapping;
+    const inferredCategory = mapping.hasCategoryLabels
+      ? chartCellsToCoreRange(
+          mapping.categoryLabels.flatMap((label) => label.cell ? [label.cell] : []),
+          sourceSheetIndex,
+        )
+      : undefined;
+    const categorySource = chart.categorySource
+      ? stateChartRangeToCore(chart.categorySource, state)
+      : inferredCategory;
+    const specs: readonly ChartSeriesSpec[] = chart.series ?? resolved.series.map((_, index) => ({
+      sourceIndex: index,
+    }));
+    const series: XlsxCoreChartSeriesRecord[] = [];
+    for (let index = 0; index < specs.length; index += 1) {
+      const spec = specs[index]!;
+      const sourceIndex = spec.sourceIndex ?? index;
+      const valuesSource = spec.valuesSource
+        ? stateChartRangeToCore(spec.valuesSource, state)
+        : chartCellsToCoreRange(mapping.valueCells[sourceIndex] ?? [], sourceSheetIndex);
+      const xValuesSource = spec.xValuesSource
+        ? stateChartRangeToCore(spec.xValuesSource, state)
+        : chartType === "scatter" ? categorySource : undefined;
+      if (!valuesSource || (chartType === "scatter" && !xValuesSource)) {
+        warnings.add("charts", "A chart series with non-contiguous data was not exported.", hostSheet.name);
+        return [];
+      }
+      const inferredNameSource = mapping.hasSeriesLabels
+        ? mapping.seriesLabels[sourceIndex]?.cell
+        : undefined;
+      const nameSource = spec.nameSource
+        ? stateChartCellToCore(spec.nameSource, state)
+        : inferredNameSource
+          ? { sheetIndex: sourceSheetIndex, ...inferredNameSource }
+          : undefined;
+      const inferredName = resolved.series[sourceIndex]?.name;
+      series.push({
+        ...(spec.name ? { name: spec.name } : !nameSource && inferredName ? { name: inferredName } : {}),
+        ...(nameSource ? { nameSource } : {}),
+        ...(chartType !== "scatter" && categorySource ? { categorySource } : {}),
+        valuesSource,
+        ...(xValuesSource ? { xValuesSource } : {}),
+      });
+    }
+    if (series.length === 0) {
+      warnings.add("charts", "An empty chart was not exported.", hostSheet.name);
+      return [];
+    }
+    const labelPosition = chart.dataLabelOptions?.position;
+    if (labelPosition === "auto" || labelPosition === "callout") {
+      warnings.add("charts", "An unsupported data-label position was normalized during export.", hostSheet.name);
+    }
+    const includeHiddenRows = chart.dataOptions?.includeHiddenRows ?? true;
+    const includeHiddenColumns = chart.dataOptions?.includeHiddenColumns ?? true;
+    const includeFilteredRows = chart.dataOptions?.includeFilteredRows ?? true;
+    if (
+      includeHiddenRows !== includeHiddenColumns
+      || includeHiddenRows !== includeFilteredRows
+    ) {
+      warnings.add(
+        "charts",
+        "Excel uses one chart visibility flag for hidden and filtered data; the strictest setting was exported.",
+        hostSheet.name,
+      );
+    }
+    return [{
+      name: object.name,
+      zIndex: object.zIndex,
+      anchor: {
+        row: object.anchor.cell.row,
+        col: object.anchor.cell.col,
+        offsetX: object.anchor.offsetX,
+        offsetY: object.anchor.offsetY,
+        width: object.anchor.width,
+        height: object.anchor.height,
+      },
+      type: chartType,
+      source: {
+        ...stateChartRangeToCore(chart.source, state),
+        orientation: chart.source.orientation,
+      },
+      series,
+      ...(chart.title ? { title: chart.title } : {}),
+      ...(chart.titleOptions?.source
+        ? { titleSource: stateChartCellToCore(chart.titleOptions.source, state) }
+        : {}),
+      showTitle: chart.showTitle ?? true,
+      showLegend: chart.showLegend ?? true,
+      ...(chart.legend?.position ? { legendPosition: chart.legend.position } : {}),
+      ...(chart.legend?.overlay !== undefined ? { legendOverlay: chart.legend.overlay } : {}),
+      showCategoryAxis: chart.showCategoryAxis ?? true,
+      showValueAxis: chart.showValueAxis ?? true,
+      showGridlines: chart.showGridlines ?? true,
+      ...(chart.dataLabels
+        ? {
+            dataLabels: {
+              ...(labelPosition && labelPosition !== "auto" && labelPosition !== "callout"
+                ? { position: labelPosition }
+                : {}),
+              ...(chart.dataLabelOptions?.showCategoryName !== undefined
+                ? { showCategoryName: chart.dataLabelOptions.showCategoryName }
+                : {}),
+              ...(chart.dataLabelOptions?.showLegendKey !== undefined
+                ? { showLegendKey: chart.dataLabelOptions.showLegendKey }
+                : {}),
+              ...(chart.dataLabelOptions?.showPercentage !== undefined
+                ? { showPercentage: chart.dataLabelOptions.showPercentage }
+                : {}),
+              ...(chart.dataLabelOptions?.showSeriesName !== undefined
+                ? { showSeriesName: chart.dataLabelOptions.showSeriesName }
+                : {}),
+              ...(chart.dataLabelOptions?.showValue !== undefined
+                ? { showValue: chart.dataLabelOptions.showValue }
+                : {}),
+            },
+          }
+        : {}),
+      ...(chart.dataOptions?.blankCellMode
+        ? { blankCellMode: chart.dataOptions.blankCellMode }
+        : {}),
+      includeHiddenRows: includeHiddenRows && includeHiddenColumns && includeFilteredRows,
+    }];
+  });
 }
 
 function stateTableFormulaToCore(formula: string, tableName: string): string {
@@ -2675,6 +3048,7 @@ function stateDataValidationsToCore(
 }
 
 function stateWorksheetToCore(
+  sheetId: string,
   sheet: Worksheet,
   tables: readonly XlsxCoreTableRecord[],
   state: PersistedState,
@@ -2766,6 +3140,7 @@ function stateWorksheetToCore(
   const hyperlinks = stateHyperlinksToCore(sheet, state, warnings);
   const notes = stateNotesToCore(sheet);
   const threadedComments = stateThreadedCommentsToCore(sheet, commentPersonRegistry);
+  const charts = stateChartsToCore(sheetId, state, warnings);
   return {
     name: sheet.name,
     visibility: sheet.visibility === "hidden" ? "hidden" : "visible",
@@ -2783,6 +3158,7 @@ function stateWorksheetToCore(
     ...(hyperlinks.length > 0 ? { hyperlinks } : {}),
     ...(notes.length > 0 ? { notes } : {}),
     ...(threadedComments.length > 0 ? { threadedComments } : {}),
+    ...(charts.length > 0 ? { charts } : {}),
     printSettings: normalizeWorksheetPrintSettings(sheet.printSettings),
     protection: normalizeWorksheetProtection(sheet.protection),
   };
@@ -2837,6 +3213,7 @@ function stateToCoreWorkbook(
         sheet.name,
       ));
     return stateWorksheetToCore(
+      sheetId,
       sheet,
       tables,
       state,

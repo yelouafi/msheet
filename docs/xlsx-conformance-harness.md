@@ -121,6 +121,12 @@ positive worksheet permissions, an open multi-cell editable range, an unlocked
 input cell, and a locked hidden-formula cell. Password verifiers have focused
 round-trip tests; the external workbook stays passwordless so the gate never
 confuses edit protection with file security.
+A generated chart workbook covers column, bar, line, area, pie, doughnut, and
+scatter chart parts; worksheet/drawing/chart relationship graphs; range and
+series formulas; titles, legends, axes, and cell-relative anchors. Microsoft
+Open XML SDK validates all generated parts, and LibreOffice opens and resaves
+the workbook while the first-party reader recovers the same seven base chart
+families.
 Active filter predicates and sort definitions are intentionally outside this
 slice and are covered by focused warning tests instead.
 
