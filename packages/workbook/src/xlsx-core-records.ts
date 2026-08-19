@@ -738,4 +738,10 @@ export interface XlsxCoreWorkbookRecord {
 export interface DecodedXlsxCoreWorkbook {
   readonly workbook: XlsxCoreWorkbookRecord;
   readonly warnings: readonly XlsxCompatibilityWarning[];
+  /** Transport metadata for unsupported drawing parts; never durable workbook state. */
+  readonly opaqueDrawings?: readonly {
+    readonly drawingPartName: string;
+    readonly hasSemanticFrames: boolean;
+    readonly sheetIndex: number;
+  }[];
 }

@@ -171,6 +171,13 @@ transforms, source-link warnings, percent-sign syntax, and malformed values.
 Focused advanced-fill tests cover gradient midpoint interpolation, alpha
 interpolation, percentage-pattern blending, deterministic solid re-export, and
 malformed gradient-stop bounds.
+The same external lane validates a generated shape-only worksheet drawing with
+Microsoft Open XML SDK. LibreOffice opens and resaves that workbook; the
+first-party reader then returns a fresh transient round-trip envelope, and an
+exact package assertion proves the normalized drawing XML remains byte-identical
+through the following first-party export. Focused tests separately pin exact
+drawing, relationship, and reachable-media bytes, explicit envelope opt-out,
+forged-token rejection, and same-sheet semantic chart/image invalidation.
 Active worksheet/table filter predicates and sort definitions remain outside
 this slice and are covered by focused warning tests instead.
 

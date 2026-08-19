@@ -1634,7 +1634,8 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   const usedTableNames = new Set(
     parsedWorkbook.definedNames.map((definedName) => definedName.name.normalize("NFC").toLowerCase()),
   );
-  for (const descriptor of parsedWorkbook.sheets) {
+  const opaqueDrawings: NonNullable<DecodedXlsxCoreWorkbook["opaqueDrawings"]>[number][] = [];
+  for (const [sheetIndex, descriptor] of parsedWorkbook.sheets.entries()) {
     const relationship = relationshipById.get(descriptor.relationshipId);
     if (
       !relationship
@@ -1719,12 +1720,20 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
         invalidFile(`A drawing on worksheet ${JSON.stringify(descriptor.name)} is missing.`);
       }
       const drawingRelationships = graph.relationshipsBySource.get(drawingTarget)?.relationships ?? [];
-      const frames = parseSpreadsheetMlDrawing(
+      const parsedDrawing = parseSpreadsheetMlDrawing(
         drawingBytes,
         parsedWorksheet.worksheet,
         warnings,
         descriptor.name,
       );
+      const { frames } = parsedDrawing;
+      if (parsedDrawing.hasUnsupportedObjects) {
+        opaqueDrawings.push({
+          drawingPartName: drawingTarget,
+          hasSemanticFrames: frames.length > 0,
+          sheetIndex,
+        });
+      }
       const referencedChartRelationshipIds = new Set<string>();
       const referencedImageRelationshipIds = new Set<string>();
       for (const frame of frames) {
@@ -1808,13 +1817,13 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
           ...(frame.title ? { title: frame.title } : {}),
         });
       }
-      if (drawingRelationships.some((candidate) => (
+      if (!parsedDrawing.hasUnsupportedObjects && drawingRelationships.some((candidate) => (
         relationshipKind(candidate.type) === "chart"
         && !referencedChartRelationshipIds.has(candidate.id)
       ))) {
         invalidFile(`A drawing on worksheet ${JSON.stringify(descriptor.name)} has an unreferenced chart relationship.`);
       }
-      if (drawingRelationships.some((candidate) => (
+      if (!parsedDrawing.hasUnsupportedObjects && drawingRelationships.some((candidate) => (
         relationshipKind(candidate.type) === "image"
         && !referencedImageRelationshipIds.has(candidate.id)
       ))) {
@@ -2058,5 +2067,6 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
         : {}),
     },
     warnings: warnings.values(),
+    ...(opaqueDrawings.length > 0 ? { opaqueDrawings } : {}),
   };
 }

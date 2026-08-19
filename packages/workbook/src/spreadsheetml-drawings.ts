@@ -95,6 +95,11 @@ export type ParsedSpreadsheetMlDrawingFrame =
   | ParsedSpreadsheetMlChartFrame
   | ParsedSpreadsheetMlImageFrame;
 
+export interface ParsedSpreadsheetMlDrawing {
+  frames: ParsedSpreadsheetMlDrawingFrame[];
+  hasUnsupportedObjects: boolean;
+}
+
 function invalidFile(message: string): never {
   throw new XlsxWorkbookFormatError("invalid-file", message);
 }
@@ -233,13 +238,14 @@ export function parseSpreadsheetMlDrawing(
   sheet: XlsxCoreWorksheetRecord,
   warnings: SpreadsheetMlDrawingWarningSink,
   sheetName: string,
-): ParsedSpreadsheetMlDrawingFrame[] {
+): ParsedSpreadsheetMlDrawing {
   const frames: ParsedSpreadsheetMlDrawingFrame[] = [];
   const stack: ElementFrame[] = [];
   let rootSeen = false;
   let current: MutableDrawingAnchor | null = null;
   let capture: TextCapture | null = null;
   let nextZIndex = 1;
+  let hasUnsupportedObjects = false;
 
   for (const token of tokenizeXml(bytes)) {
     if (token.type === "text" || token.type === "cdata") {
@@ -299,11 +305,12 @@ export function parseSpreadsheetMlDrawing(
             ...(current.frameTitle ? { title: current.frameTitle } : {}),
           });
         } else if (current.objectKind) {
+          hasUnsupportedObjects = true;
           warnings.add(
             "sheet-objects",
             current.linkedImage
-              ? "A linked worksheet image was not imported; only embedded images are supported."
-              : "An unsupported spreadsheet drawing object was not imported.",
+              ? "A linked worksheet image was not mapped semantically; shape-only drawing parts can use opaque round-trip preservation."
+              : "An unsupported spreadsheet drawing object was not mapped semantically; shape-only drawing parts can use opaque round-trip preservation.",
             sheetName,
           );
         }
@@ -461,7 +468,7 @@ export function parseSpreadsheetMlDrawing(
   }
   if (!rootSeen) invalidFile("A worksheet drawing part is empty.");
   if (current || capture) invalidFile("A worksheet drawing part ended unexpectedly.");
-  return frames;
+  return { frames, hasUnsupportedObjects };
 }
 
 function node(

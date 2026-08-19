@@ -7,9 +7,16 @@ import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
 import {
+  CONTENT_TYPES_PART_NAME,
   createOoxmlPackage,
+  createRelationshipSet,
+  parseContentTypes,
   readOoxmlArchive,
+  registerOverrideContentType,
+  relationshipPartNameForSource,
+  writeContentTypes,
   writeOoxmlArchive,
+  writeRelationships,
 } from "@msheet/ooxml";
 import { SpreadsheetEngine } from "../src/SpreadsheetEngine";
 import {
@@ -36,11 +43,73 @@ let printWorkbookPath = "";
 let protectionWorkbookPath = "";
 let chartWorkbookPath = "";
 let imageWorkbookPath = "";
+let opaqueShapeWorkbookPath = "";
 let pivotWorkbookPath = "";
 let pivotRoundTripWorkbookPath = "";
 let pivotChartWorkbookPath = "";
 let pivotAdvancedWorkbookPath = "";
 let pivotGroupingWorkbookPaths: string[] = [];
+
+const SPREADSHEETML_NAMESPACE =
+  "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const DOCUMENT_RELATIONSHIPS_NAMESPACE =
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+async function createOpaqueShapeWorkbookBytes(): Promise<Uint8Array> {
+  const engine = new SpreadsheetEngine({ persistence: null });
+  engine.setCellInput(engine.getState().sheetOrder[0]!, 0, 0, "Before");
+  const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
+  const pkg = await readOoxmlArchive(serialized.bytes);
+  const parts = new Map(pkg.parts);
+  const worksheetPartName = "xl/worksheets/sheet1.xml";
+  const drawingPartName = "xl/drawings/shapeDrawing7.xml";
+  const mediaPartName = "xl/media/shape-fill.png";
+  const worksheetXml = new TextDecoder().decode(parts.get(worksheetPartName));
+  const nextWorksheetXml = worksheetXml.replace(
+    "</worksheet>",
+    `<drawing xmlns="${SPREADSHEETML_NAMESPACE}" xmlns:r="${DOCUMENT_RELATIONSHIPS_NAMESPACE}" r:id="rId1"/></worksheet>`,
+  );
+  if (nextWorksheetXml === worksheetXml) throw new Error("Worksheet fixture injection failed.");
+  parts.set(worksheetPartName, new TextEncoder().encode(nextWorksheetXml));
+  parts.set(relationshipPartNameForSource(worksheetPartName), writeRelationships(
+    createRelationshipSet(worksheetPartName, [{
+      id: "rId1",
+      type: `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/drawing`,
+      target: "../drawings/shapeDrawing7.xml",
+    }]),
+  ));
+  parts.set(drawingPartName, new TextEncoder().encode(
+    `<?xml version="1.0" encoding="UTF-8"?>\
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${DOCUMENT_RELATIONSHIPS_NAMESPACE}">\
+<xdr:oneCellAnchor><xdr:from><xdr:col>2</xdr:col><xdr:colOff>95250</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>190500</xdr:rowOff></xdr:from><xdr:ext cx="1905000" cy="952500"/>\
+<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Opaque rectangle" descr="Preserved shape"/><xdr:cNvSpPr/></xdr:nvSpPr>\
+<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1905000" cy="952500"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst/></a:prstGeom><a:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:ln><a:solidFill><a:srgbClr val="2563EB"/></a:solidFill></a:ln></xdr:spPr>\
+<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Opaque shape</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`,
+  ));
+  parts.set(relationshipPartNameForSource(drawingPartName), writeRelationships(
+    createRelationshipSet(drawingPartName, [{
+      id: "rId1",
+      type: `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/image`,
+      target: "../media/shape-fill.png",
+    }]),
+  ));
+  parts.set(
+    mediaPartName,
+    Uint8Array.from(Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      "base64",
+    )),
+  );
+  let contentTypes = parseContentTypes(parts.get(CONTENT_TYPES_PART_NAME)!);
+  contentTypes = registerOverrideContentType(
+    contentTypes,
+    drawingPartName,
+    "application/vnd.openxmlformats-officedocument.drawing+xml",
+  );
+  contentTypes = registerOverrideContentType(contentTypes, mediaPartName, "image/png");
+  parts.set(CONTENT_TYPES_PART_NAME, writeContentTypes(contentTypes));
+  return writeOoxmlArchive(createOoxmlPackage(parts));
+}
 
 beforeAll(async () => {
   scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-first-party-xlsx-"));
@@ -800,6 +869,21 @@ beforeAll(async () => {
     imageWorkbookPath,
     (await serializeXlsxWorkbookFirstParty(imageState)).bytes,
   );
+
+  const opaqueShapeSource = await createOpaqueShapeWorkbookBytes();
+  const opaqueShapeParsed = await parseXlsxWorkbookFirstParty(opaqueShapeSource);
+  expect(opaqueShapeParsed.roundTripEnvelope).toBeDefined();
+  const opaqueShapeEngine = new SpreadsheetEngine({
+    persistence: { load: () => opaqueShapeParsed.state, save: () => undefined },
+  });
+  opaqueShapeEngine.setCellInput(opaqueShapeEngine.getState().sheetOrder[0]!, 0, 0, "After");
+  opaqueShapeWorkbookPath = join(scratchDirectory, "first-party-opaque-shape.xlsx");
+  writeFileSync(
+    opaqueShapeWorkbookPath,
+    (await serializeXlsxWorkbookFirstParty(opaqueShapeEngine.createPersistedState(), {
+      roundTripEnvelope: opaqueShapeParsed.roundTripEnvelope,
+    })).bytes,
+  );
 });
 
 afterAll(() => {
@@ -825,6 +909,7 @@ describe("first-party XLSX external consumers", () => {
       protectionWorkbookPath,
       chartWorkbookPath,
       imageWorkbookPath,
+      opaqueShapeWorkbookPath,
       pivotWorkbookPath,
       pivotRoundTripWorkbookPath,
       pivotChartWorkbookPath,
@@ -834,6 +919,44 @@ describe("first-party XLSX external consumers", () => {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
     });
+  }, 60_000);
+
+  it("opens, resaves, and re-envelopes an opaque worksheet shape in LibreOffice", async () => {
+    const outputDirectory = join(scratchDirectory, "libreoffice-opaque-shape-output");
+    const profileDirectory = join(scratchDirectory, "libreoffice-opaque-shape-profile");
+    mkdirSync(outputDirectory);
+    mkdirSync(profileDirectory);
+    await run(process.env.SOFFICE_BIN ?? "soffice", [
+      "--headless",
+      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
+      "--convert-to",
+      "xlsx",
+      "--outdir",
+      outputDirectory,
+      opaqueShapeWorkbookPath,
+    ], {
+      cwd: repoRoot,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const outputPath = join(outputDirectory, "first-party-opaque-shape.xlsx");
+    expect(existsSync(outputPath)).toBe(true);
+    const libreOfficeBytes = readFileSync(outputPath);
+    const libreOfficePackage = await readOoxmlArchive(libreOfficeBytes);
+    const drawingEntry = [...libreOfficePackage.parts.entries()].find(([partName, bytes]) => (
+      partName.startsWith("xl/drawings/")
+      && partName.endsWith(".xml")
+      && new TextDecoder().decode(bytes).includes("<xdr:sp")
+    ));
+    expect(drawingEntry).toBeDefined();
+
+    const parsed = await parseXlsxWorkbookFirstParty(libreOfficeBytes);
+    expect(parsed.roundTripEnvelope).toBeDefined();
+    const reserialized = await serializeXlsxWorkbookFirstParty(parsed.state, {
+      roundTripEnvelope: parsed.roundTripEnvelope,
+    });
+    const reserializedPackage = await readOoxmlArchive(reserialized.bytes);
+    expect(reserializedPackage.parts.get(drawingEntry![0])).toEqual(drawingEntry![1]);
   }, 60_000);
 
   it("opens, resaves, and reimports an embedded worksheet image in LibreOffice", async () => {

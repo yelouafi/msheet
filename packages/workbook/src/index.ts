@@ -42,6 +42,11 @@ export {
   serializeXlsxWorkbookFirstParty,
 } from "./xlsx-first-party";
 export type {
+  ParsedFirstPartyXlsxWorkbook,
+  SerializeFirstPartyXlsxWorkbookOptions,
+  XlsxFirstPartyRoundTripEnvelope,
+} from "./xlsx-first-party";
+export type {
   DecodedXlsxCoreWorkbook,
   XlsxCoreCalculationMode,
   XlsxCoreAlignmentRecord,

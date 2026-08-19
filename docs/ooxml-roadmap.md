@@ -580,9 +580,15 @@ relationships to a durable base64 image sheet object. Their payload, name,
 title/alternative description, z-order, and normalized anchor survive the
 first-party round trip, render in the grid and print preview, pass Microsoft
 Open XML SDK validation, and survive a LibreOffice resave. Native durable
-gradient/pattern definitions, arbitrary shape/control preservation, advanced PivotTable
-cache semantics, and unsupported-family opaque
-preservation remain open.
+gradient/pattern definitions, editable shape/control semantics, advanced PivotTable
+cache semantics, and broad unsupported-family opaque preservation remain open.
+The first opaque slice now retains shape-only worksheet drawing parts plus
+their recursive relationship/media subgraph byte-for-byte in a transient
+first-party round-trip envelope. The envelope deliberately stays outside
+`PersistedState`; callers opt in by passing it back to export. Omitting it drops
+the opaque drawing, while adding a semantic chart/image to the same sheet
+invalidates that layer with a structured warning. Mixed semantic/unsupported
+drawing parts remain open.
 
 Implement OOXML drawings and relationships first, then add semantic objects:
 
@@ -627,12 +633,24 @@ Exit criteria:
 
 ### Milestone 6: Opaque preservation and codec cutover
 
+Progress (2026-08-19): the first bounded opaque-preservation slice is
+operational for shape-only worksheet drawings. Exact tests pin byte identity
+for the drawing, its `.rels`, and reachable media while still allowing ordinary
+cell edits. Tests also pin explicit opt-out, forged-envelope rejection, and
+semantic chart/image invalidation. Microsoft Open XML SDK validates the
+generated package and LibreOffice open/resave output can be captured into a new
+envelope and preserved again.
+
 Deliverables:
 
+- [x] Preserve shape-only worksheet drawing parts and their recursive
+  relationship/media subgraph when the user edits unrelated workbook data.
+- [x] Invalidate a preserved drawing layer when a semantic chart/image is
+  authored on the same worksheet.
 - Preserve macros, themes, external links, slicers, timelines, custom XML,
-  and unsupported drawing parts when the user edits supported workbook data.
-- Define when an opaque part must be invalidated because a known relationship
-  or source range changed.
+  mixed drawing parts, and other unsupported drawing families.
+- Define invalidation rules for each additional opaque family when a known
+  relationship or source range changes.
 - Add a dual-codec test harness comparing ExcelJS and first-party output.
 - Switch workbook persistence to the first-party codec for the passing feature
   set.

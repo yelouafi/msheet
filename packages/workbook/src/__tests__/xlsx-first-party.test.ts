@@ -1,10 +1,17 @@
 import ExcelJS from "exceljs";
 import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
 import {
+  CONTENT_TYPES_PART_NAME,
   createOoxmlPackage,
+  createRelationshipSet,
+  parseContentTypes,
   readOoxmlArchive,
   readOoxmlPackageGraph,
+  registerOverrideContentType,
+  relationshipPartNameForSource,
+  writeContentTypes,
   writeOoxmlArchive,
+  writeRelationships,
 } from "@msheet/ooxml";
 import { describe, expect, it } from "vitest";
 import {
@@ -16,9 +23,67 @@ import {
 } from "../index";
 import { decodeXlsxCoreWorkbook } from "../spreadsheetml-reader";
 import { encodeXlsxCoreWorkbook } from "../spreadsheetml-writer";
+import { decodeBase64 } from "../binary-base64";
 
 const SPREADSHEETML_NAMESPACE =
   "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const DOCUMENT_RELATIONSHIPS_NAMESPACE =
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+async function createOpaqueShapeWorkbookBytes(): Promise<Uint8Array> {
+  const engine = new SpreadsheetEngine({ persistence: null });
+  engine.setCellInput(engine.getState().sheetOrder[0]!, 0, 0, "Before");
+  const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
+  const pkg = await readOoxmlArchive(serialized.bytes);
+  const parts = new Map(pkg.parts);
+  const worksheetPartName = "xl/worksheets/sheet1.xml";
+  const drawingPartName = "xl/drawings/shapeDrawing7.xml";
+  const mediaPartName = "xl/media/shape-fill.png";
+  const worksheetXml = new TextDecoder().decode(parts.get(worksheetPartName));
+  const nextWorksheetXml = worksheetXml.replace(
+    "</worksheet>",
+    `<drawing xmlns="${SPREADSHEETML_NAMESPACE}" xmlns:r="${DOCUMENT_RELATIONSHIPS_NAMESPACE}" r:id="rId1"/></worksheet>`,
+  );
+  if (nextWorksheetXml === worksheetXml) throw new Error("Worksheet fixture injection failed.");
+  parts.set(worksheetPartName, new TextEncoder().encode(nextWorksheetXml));
+  parts.set(relationshipPartNameForSource(worksheetPartName), writeRelationships(
+    createRelationshipSet(worksheetPartName, [{
+      id: "rId1",
+      type: `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/drawing`,
+      target: "../drawings/shapeDrawing7.xml",
+    }]),
+  ));
+
+  const drawingXml = `<?xml version="1.0" encoding="UTF-8"?>\
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${DOCUMENT_RELATIONSHIPS_NAMESPACE}">\
+<xdr:oneCellAnchor><xdr:from><xdr:col>2</xdr:col><xdr:colOff>95250</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>190500</xdr:rowOff></xdr:from><xdr:ext cx="1905000" cy="952500"/>\
+<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Opaque rectangle" descr="Preserved shape"/><xdr:cNvSpPr/></xdr:nvSpPr>\
+<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1905000" cy="952500"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst/></a:prstGeom><a:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:ln><a:solidFill><a:srgbClr val="2563EB"/></a:solidFill></a:ln></xdr:spPr>\
+<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Opaque shape</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`;
+  parts.set(drawingPartName, new TextEncoder().encode(drawingXml));
+  parts.set(relationshipPartNameForSource(drawingPartName), writeRelationships(
+    createRelationshipSet(drawingPartName, [{
+      id: "rId1",
+      type: `${DOCUMENT_RELATIONSHIPS_NAMESPACE}/image`,
+      target: "../media/shape-fill.png",
+    }]),
+  ));
+  parts.set(
+    mediaPartName,
+    decodeBase64(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    )!,
+  );
+  let contentTypes = parseContentTypes(parts.get(CONTENT_TYPES_PART_NAME)!);
+  contentTypes = registerOverrideContentType(
+    contentTypes,
+    drawingPartName,
+    "application/vnd.openxmlformats-officedocument.drawing+xml",
+  );
+  contentTypes = registerOverrideContentType(contentTypes, mediaPartName, "image/png");
+  parts.set(CONTENT_TYPES_PART_NAME, writeContentTypes(contentTypes));
+  return writeOoxmlArchive(createOoxmlPackage(parts));
+}
 
 describe("first-party XLSX core codec", () => {
   it("round-trips neutral workbook records through a valid OPC graph", () => {
@@ -247,6 +312,100 @@ describe("first-party XLSX core codec", () => {
     await expect(serializeXlsxWorkbookFirstParty(state)).rejects.toMatchObject({
       code: "invalid-file",
       message: expect.stringContaining("invalid base64 payload"),
+    });
+  });
+
+  it("byte-preserves shape-only drawing subgraphs through an explicit round-trip envelope", async () => {
+    const sourceBytes = await createOpaqueShapeWorkbookBytes();
+    const sourcePackage = await readOoxmlArchive(sourceBytes);
+    const parsed = await parseXlsxWorkbookFirstParty(sourceBytes);
+    const engine = new SpreadsheetEngine({
+      persistence: { load: () => parsed.state, save: () => undefined },
+    });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "After");
+
+    expect(parsed.roundTripEnvelope).toEqual({ kind: "xlsx-first-party-round-trip" });
+    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState(), {
+      roundTripEnvelope: parsed.roundTripEnvelope,
+    });
+    const outputPackage = await readOoxmlArchive(serialized.bytes);
+    for (const partName of [
+      "xl/drawings/shapeDrawing7.xml",
+      "xl/drawings/_rels/shapeDrawing7.xml.rels",
+      "xl/media/shape-fill.png",
+    ]) {
+      expect(outputPackage.parts.get(partName)).toEqual(sourcePackage.parts.get(partName));
+    }
+
+    const reparsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const restored = new SpreadsheetEngine({
+      persistence: { load: () => reparsed.state, save: () => undefined },
+    });
+    expect(restored.getCellData(restored.getState().sheetOrder[0]!, 0, 0)?.input).toBe("After");
+    expect(reparsed.roundTripEnvelope).toEqual({ kind: "xlsx-first-party-round-trip" });
+  });
+
+  it("drops opaque drawings when their round-trip envelope is not supplied", async () => {
+    const parsed = await parseXlsxWorkbookFirstParty(await createOpaqueShapeWorkbookBytes());
+    const serialized = await serializeXlsxWorkbookFirstParty(parsed.state);
+    const outputPackage = await readOoxmlArchive(serialized.bytes);
+
+    expect(parsed.roundTripEnvelope).toBeDefined();
+    expect(outputPackage.parts.has("xl/drawings/shapeDrawing7.xml")).toBe(false);
+    expect(outputPackage.parts.has("xl/media/shape-fill.png")).toBe(false);
+    expect(outputPackage.parts.has("xl/worksheets/_rels/sheet1.xml.rels")).toBe(false);
+  });
+
+  it("invalidates opaque drawings when a semantic image is added to the same sheet", async () => {
+    const parsed = await parseXlsxWorkbookFirstParty(await createOpaqueShapeWorkbookBytes());
+    const sheetId = parsed.state.sheetOrder[0]!;
+    parsed.state.sheetObjects = {
+      "replacement-image": {
+        id: "replacement-image",
+        kind: "image",
+        name: "Replacement image",
+        sheetId,
+        anchor: {
+          cell: { row: 1, col: 1 },
+          offsetX: 0,
+          offsetY: 0,
+          width: 80,
+          height: 60,
+        },
+        zIndex: 1,
+        image: {
+          contentType: "image/png",
+          data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        },
+      },
+    };
+
+    const serialized = await serializeXlsxWorkbookFirstParty(parsed.state, {
+      roundTripEnvelope: parsed.roundTripEnvelope,
+    });
+    const outputPackage = await readOoxmlArchive(serialized.bytes);
+
+    expect(serialized.warnings).toContainEqual(expect.objectContaining({
+      code: "sheet-objects",
+      message: expect.stringContaining("semantic charts or images"),
+    }));
+    expect(outputPackage.parts.has("xl/drawings/shapeDrawing7.xml")).toBe(false);
+    expect(outputPackage.parts.has("xl/drawings/drawing1.xml")).toBe(true);
+    expect(Object.values(
+      (await parseXlsxWorkbookFirstParty(serialized.bytes)).state.sheetObjects ?? {},
+    )).toEqual([
+      expect.objectContaining({ kind: "image", name: "Replacement image" }),
+    ]);
+  });
+
+  it("rejects forged first-party round-trip envelopes", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    await expect(serializeXlsxWorkbookFirstParty(engine.createPersistedState(), {
+      roundTripEnvelope: { kind: "xlsx-first-party-round-trip" },
+    })).rejects.toMatchObject({
+      code: "invalid-file",
+      message: expect.stringContaining("invalid or no longer available"),
     });
   });
 
