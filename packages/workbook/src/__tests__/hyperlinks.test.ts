@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { parseNativeWorkbook, serializeNativeWorkbook, SpreadsheetEngine } from "../index";
+import { SpreadsheetEngine } from "../index";
+import { roundTripWorkbookDocument } from "./helpers/workbook-document";
 
 describe("durable cell hyperlinks", () => {
-  it("round-trips target and display metadata through the native format", () => {
+  it("round-trips target and display metadata through a detached workbook document", () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
     engine.setCellInput(sheetId, 0, 0, "Cell text");
@@ -15,9 +16,9 @@ describe("durable cell hyperlinks", () => {
       display: "Separate display metadata",
     };
 
-    const parsed = parseNativeWorkbook(serializeNativeWorkbook(state));
+    const restored = roundTripWorkbookDocument(state);
 
-    expect(parsed.state.sheets[sheetId]!.cells["0,0"]).toMatchObject({
+    expect(restored.sheets[sheetId]!.cells["0,0"]).toMatchObject({
       input: "Cell text",
       hyperlink: {
         kind: "external",

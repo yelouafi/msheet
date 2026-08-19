@@ -84,6 +84,48 @@ const sourceRules = [
     forbiddenText: browserGlobalPatterns,
   },
   {
+    name: "@msheet/xlsx",
+    root: "packages/xlsx/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/xlsx", [
+      "@msheet/core",
+      "@msheet/formula-language",
+      "@msheet/ooxml",
+    ]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
+    name: "@msheet/workbook-io",
+    root: "packages/workbook-io/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook-io", [
+      "@msheet/workbook",
+    ]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
+    name: "@msheet/msheet-format",
+    root: "packages/msheet-format/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/msheet-format", [
+      "@msheet/core",
+      "@msheet/workbook",
+      "@msheet/workbook-io",
+    ]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
+    name: "@msheet/workbook-xlsx",
+    root: "packages/workbook-xlsx/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook-xlsx", [
+      "@msheet/conditional-formatting",
+      "@msheet/core",
+      "@msheet/formula",
+      "@msheet/formula-language",
+      "@msheet/workbook",
+      "@msheet/workbook-io",
+      "@msheet/xlsx",
+    ]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
     name: "@msheet/formula",
     root: "packages/formula/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/formula", [
@@ -136,7 +178,6 @@ const sourceRules = [
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
-      "@msheet/ooxml",
     ]),
     forbiddenText: browserGlobalPatterns,
   },
@@ -197,6 +238,48 @@ const manifestRules = [
     allowedExports: [".", "./package.json"],
   },
   {
+    name: "@msheet/xlsx",
+    manifest: "packages/xlsx/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/xlsx", [
+      "@msheet/core",
+      "@msheet/formula-language",
+      "@msheet/ooxml",
+    ]),
+    allowedExports: [".", "./package.json"],
+  },
+  {
+    name: "@msheet/workbook-io",
+    manifest: "packages/workbook-io/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook-io", [
+      "@msheet/workbook",
+    ]),
+    allowedExports: [".", "./package.json"],
+  },
+  {
+    name: "@msheet/msheet-format",
+    manifest: "packages/msheet-format/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/msheet-format", [
+      "@msheet/core",
+      "@msheet/workbook",
+      "@msheet/workbook-io",
+    ]),
+    allowedExports: [".", "./package.json"],
+  },
+  {
+    name: "@msheet/workbook-xlsx",
+    manifest: "packages/workbook-xlsx/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook-xlsx", [
+      "@msheet/conditional-formatting",
+      "@msheet/core",
+      "@msheet/formula",
+      "@msheet/formula-language",
+      "@msheet/workbook",
+      "@msheet/workbook-io",
+      "@msheet/xlsx",
+    ]),
+    allowedExports: [".", "./package.json"],
+  },
+  {
     name: "@msheet/formula",
     manifest: "packages/formula/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/formula", [
@@ -248,7 +331,6 @@ const manifestRules = [
       "@msheet/core",
       "@msheet/formula",
       "@msheet/formula-language",
-      "@msheet/ooxml",
     ]),
     allowedExports: [".", "./package.json"],
   },
@@ -319,6 +401,22 @@ const importSurfaceRules = [
   {
     packageName: "@msheet/ooxml",
     allowedSpecifiers: ["@msheet/ooxml"],
+  },
+  {
+    packageName: "@msheet/xlsx",
+    allowedSpecifiers: ["@msheet/xlsx"],
+  },
+  {
+    packageName: "@msheet/workbook-io",
+    allowedSpecifiers: ["@msheet/workbook-io"],
+  },
+  {
+    packageName: "@msheet/msheet-format",
+    allowedSpecifiers: ["@msheet/msheet-format"],
+  },
+  {
+    packageName: "@msheet/workbook-xlsx",
+    allowedSpecifiers: ["@msheet/workbook-xlsx"],
   },
   {
     packageName: "@msheet/formula-language",

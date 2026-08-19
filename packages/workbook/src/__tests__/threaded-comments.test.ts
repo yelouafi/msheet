@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   normalizeCellCommentThread,
-  parseNativeWorkbook,
-  serializeNativeWorkbook,
   SpreadsheetEngine,
 } from "../index";
+import { roundTripWorkbookDocument } from "./helpers/workbook-document";
 
 const ADA_ID = "11111111-1111-4111-8111-111111111111";
 const LIN_ID = "22222222-2222-4222-8222-222222222222";
@@ -97,7 +96,7 @@ describe("durable threaded comments", () => {
     const state = source.createPersistedState();
     state.sheets[sheetId]!.cells["2,1"]!.commentThread = normalizeCellCommentThread(commentThread());
 
-    const restored = parseNativeWorkbook(serializeNativeWorkbook(state)).state;
+    const restored = roundTripWorkbookDocument(state);
     expect(restored.sheets[sheetId]!.cells["2,1"]!.commentThread)
       .toEqual(normalizeCellCommentThread(commentThread()));
 
@@ -111,21 +110,4 @@ describe("durable threaded comments", () => {
     expect(engine.getCellData(sheetId, 3, 1)).toBeUndefined();
   });
 
-  it("rejects invalid native threaded-comment data", () => {
-    const engine = new SpreadsheetEngine({ persistence: null });
-    const sheetId = engine.getState().sheetOrder[0]!;
-    engine.setCellInput(sheetId, 0, 0, "Target");
-    const state = engine.createPersistedState();
-    state.sheets[sheetId]!.cells["0,0"]!.commentThread = {
-      persons: [{ id: ADA_ID, displayName: "Ada" }],
-      comments: [{
-        id: REPLY_ID,
-        parentId: ROOT_ID,
-        personId: ADA_ID,
-        createdAt: "2026-08-19T10:00:00.000Z",
-        text: "Orphan reply",
-      }],
-    };
-    expect(() => serializeNativeWorkbook(state)).toThrowError(/comment thread/i);
-  });
 });

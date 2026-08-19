@@ -65,35 +65,9 @@ export type {
   SpreadsheetPrintSheetReadModel,
 } from "./print-session";
 export type {
-  SpreadsheetNativeWorkbookExport,
-  SpreadsheetNativeWorkbookSessionApi,
-} from "./native-workbook-session";
-export type {
-  SpreadsheetXlsxWorkbookExport,
-  SpreadsheetXlsxWorkbookSessionApi,
-} from "./xlsx-workbook-session";
-export {
-  NativeWorkbookFormatError,
-  NATIVE_WORKBOOK_EXTENSION,
-  NATIVE_WORKBOOK_FORMAT,
-  NATIVE_WORKBOOK_MIME_TYPE,
-  NATIVE_WORKBOOK_VERSION,
-  parseNativeWorkbook,
-  parseXlsxWorkbook,
-  XlsxWorkbookFormatError,
-  XLSX_WORKBOOK_EXTENSION,
-  XLSX_WORKBOOK_MIME_TYPE,
-} from "@msheet/workbook";
-export type {
-  NativeWorkbookEnvelopeV1,
-  NativeWorkbookFormatErrorCode,
-  ParsedNativeWorkbook,
-  ParsedXlsxWorkbook,
   PersistedState,
+  WorkbookDocument,
   CellWriteResult,
-  XlsxCompatibilityWarning,
-  XlsxCompatibilityWarningCode,
-  XlsxWorkbookFormatErrorCode,
 } from "@msheet/workbook";
 export type {
   PrintMargins,

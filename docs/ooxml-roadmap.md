@@ -1,6 +1,6 @@
 # OOXML I/O Roadmap
 
-Updated: 2026-08-19
+Updated: 2026-08-20
 
 Status: production cutover and intentional scope complete; JSZip retained
 
@@ -12,11 +12,13 @@ durable workbook meaning and portable `.xlsx` files:
 ```text
 .xlsx bytes
   -> @msheet/ooxml archive, XML, and relationship validation
-  -> @msheet/workbook canonical XLSX codec
-  -> PersistedState + structured warnings
+  -> @msheet/xlsx SpreadsheetML model
+  -> @msheet/workbook-xlsx semantic adapter
+  -> WorkbookDocument + structured warnings
 
-PersistedState
-  -> @msheet/workbook canonical XLSX codec
+WorkbookDocument
+  -> @msheet/workbook-xlsx semantic adapter
+  -> @msheet/xlsx SpreadsheetML writer
   -> @msheet/ooxml deterministic package writer
   -> new .xlsx bytes + structured warnings
 ```
@@ -33,12 +35,21 @@ format; XLSX is a documented, lossy interchange format.
 - content-type and OPC relationship parsing/writing;
 - package-graph validation and archive/XML safety limits.
 
-`@msheet/workbook` owns:
+`@msheet/xlsx` owns:
 
-- XLSX-to-`PersistedState` semantic mapping;
-- supported spreadsheet feature records and codecs;
+- the format-native `XlsxWorkbook` model;
+- SpreadsheetML parts, records, and codecs;
+- `readXlsx` and `writeXlsx` without an msheet workbook dependency.
+
+`@msheet/workbook-xlsx` owns:
+
+- `XlsxWorkbook`-to-`WorkbookDocument` semantic mapping;
 - compatibility warnings, normalization, and omission policy;
 - canonical `parseXlsxWorkbook` and `serializeXlsxWorkbook` APIs.
+
+`@msheet/workbook` owns only the format-neutral durable document and engine.
+Session and renderer do not reference any storage format. The app registers
+adapters and owns File/Blob/download behavior.
 
 The OOXML package is schema-neutral and has no workbook, session, React, DOM,
 browser, or Zustand dependency. Workbook semantics never move into it.
@@ -108,8 +119,8 @@ could not promise fidelity. The simpler contract is testable and honest.
 
 ### 6. Production cutover
 
-- Replaced the ExcelJS adapter with the workbook-owned codec.
-- Made the canonical public API the session and app production path.
+- Replaced the ExcelJS adapter with the owned XLSX reader/writer and workbook adapter.
+- Made the app-hosted adapter registry the production path.
 - Removed ExcelJS, its fallback path, and dual-codec test terminology.
 - Consolidated local corpus and external-consumer commands.
 - Chose warning-and-omit semantics instead of opaque preservation.
@@ -140,7 +151,7 @@ Every future XLSX slice must maintain:
 - opaque preservation of unsupported content;
 - `.xls`, `.xlsb`, or `.xlsm` support;
 - macro execution or external-data refresh;
-- formula evaluation in `@msheet/ooxml`;
+- formula evaluation in `@msheet/ooxml` or `@msheet/xlsx`;
 - authoring every Excel extension, chart family, or collaboration service;
 - moving browser file effects below `apps/msheet`.
 

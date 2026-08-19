@@ -10,8 +10,8 @@ import { buildDateSerial, buildTimeSerial } from "@msheet/core/temporal";
 import { resolveCurrencySymbol } from "../settings";
 import { FORMULA_FUNCTION_PACKS as FULL_PRESET_FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import { TEST_DOUBLEUP_FUNCTION_PACK } from "../formula/__tests__/helpers/custom-function-pack";
-import { parseNativeWorkbook, serializeNativeWorkbook } from "../native-workbook";
 import { createPivotRangeSource } from "../pivot/source";
+import { roundTripWorkbookDocument } from "./helpers/workbook-document";
 
 function createEngine(options: Partial<EngineOptions> = {}) {
   return new SpreadsheetEngine({
@@ -5271,9 +5271,7 @@ describe("SpreadsheetEngine cross-sheet references", () => {
     expect(engine.moveSheet(sheet3Id, 3)).toBe(false);
     expect(engine.moveSheet("missing-sheet", 1)).toBe(false);
 
-    const restored = parseNativeWorkbook(
-      serializeNativeWorkbook(engine.createPersistedState()),
-    ).state;
+    const restored = roundTripWorkbookDocument(engine.createWorkbookDocument());
     expect(restored.sheetOrder).toEqual([sheet3Id, sheet1Id, sheet2Id]);
   });
 
@@ -5290,9 +5288,7 @@ describe("SpreadsheetEngine cross-sheet references", () => {
     expect(engine.setSheetVisibility(sheet2Id, "hidden")).toBe(false);
     expect(engine.removeSheet(sheet2Id)).toBe(false);
 
-    const restored = parseNativeWorkbook(
-      serializeNativeWorkbook(engine.createPersistedState()),
-    ).state;
+    const restored = roundTripWorkbookDocument(engine.createWorkbookDocument());
     expect(restored.sheets[sheet1Id]?.visibility).toBe("hidden");
     expect(restored.sheets[sheet2Id]?.visibility).toBe("visible");
 
@@ -5317,9 +5313,7 @@ describe("SpreadsheetEngine cross-sheet references", () => {
     expect(copiedSheetId).not.toBeNull();
     expect(engine.getSheetTabColor(copiedSheetId!)).toBe("#aabbcc");
 
-    const restored = parseNativeWorkbook(
-      serializeNativeWorkbook(engine.createPersistedState()),
-    ).state;
+    const restored = roundTripWorkbookDocument(engine.createWorkbookDocument());
     expect(restored.sheets[sheet1Id]?.tabColor).toBe("#aabbcc");
     expect(restored.sheets[copiedSheetId!]?.tabColor).toBe("#aabbcc");
 
@@ -5448,9 +5442,7 @@ describe("SpreadsheetEngine cross-sheet references", () => {
     expect(engine.duplicateSheet(sheet1Id, -1)).toBeNull();
     expect(engine.createDocumentSnapshot()).toEqual(beforeInvalidCopy);
 
-    const restored = parseNativeWorkbook(
-      serializeNativeWorkbook(engine.createPersistedState()),
-    ).state;
+    const restored = roundTripWorkbookDocument(engine.createWorkbookDocument());
     expect(restored.sheetOrder).toEqual(engine.getState().sheetOrder);
     expect(restored.sheets[copiedSheetId!]?.name).toBe("Data (2)");
     expect(restored.tables?.[copiedTable!.id]?.sheetId).toBe(copiedSheetId);

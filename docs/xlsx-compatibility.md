@@ -1,10 +1,10 @@
 # XLSX Compatibility Contract
 
-Updated: 2026-08-19
+Updated: 2026-08-20
 
-Status: canonical workbook-owned codec in production
+Status: standalone XLSX package plus workbook adapter in production
 
-`msheet` treats `.xlsx` as a lossy interchange format. The workbook package
+`msheet` treats `.xlsx` as a lossy interchange format. The workbook adapter
 imports spreadsheet meaning that the application supports and exports a new,
 deterministic OOXML package from the durable workbook state. It does not retain
 the source archive, unknown parts, or unsupported XML for later replay.
@@ -73,17 +73,26 @@ adding a second hidden document model and invalidation rules to every edit.
 
 ## Public API and ownership
 
-`@msheet/workbook` exposes the only production XLSX boundary:
+`@msheet/xlsx` is the application-independent XLSX library:
+
+```ts
+const decoded = await readXlsx(bytes);          // XlsxWorkbook
+const bytes = await writeXlsx(decoded.workbook);
+```
+
+`@msheet/workbook-xlsx` owns the msheet semantic bridge:
 
 ```ts
 const imported = await parseXlsxWorkbook(bytes);
-const exported = await serializeXlsxWorkbook(state);
+const exported = await serializeXlsxWorkbook(document);
 ```
 
-Both return structured warnings. The session export facet and the app's file
-commands call these same functions; there is no fallback or alternate codec.
-`@msheet/ooxml` owns ZIP, XML, content types, and relationship mechanics, while
-`@msheet/workbook` owns spreadsheet semantics and compatibility policy.
+The bridge returns structured warnings and implements the generic
+`@msheet/workbook-io` adapter contract. `apps/msheet` registers that adapter and
+owns browser file effects; session and workbook do not reference XLSX.
+`@msheet/ooxml` owns ZIP, XML, content types, and relationship mechanics,
+`@msheet/xlsx` owns SpreadsheetML records and package I/O, and
+`@msheet/workbook-xlsx` owns msheet compatibility policy.
 
 ## Safety limits
 
@@ -102,7 +111,7 @@ until dismissal instead of presenting XLSX as lossless.
 
 ## Regression coverage
 
-- The normal workbook suite covers the canonical reader/writer, malformed
+- The standalone XLSX and workbook-adapter suites cover the reader/writer, malformed
   package behavior, deterministic output, and supported semantic families.
 - A SHA-256-pinned 19-file corpus from LibreOffice, Apache POI's Excel files,
   and Google's Sheets sample passes all declared import expectations. All 19
@@ -113,7 +122,7 @@ until dismissal instead of presenting XLSX as lossless.
   other feature-specific semantics.
 - The external lane validates generated packages with Microsoft Open XML SDK,
   then opens/resaves them with LibreOffice and rechecks normalized meaning.
-- Session, DOM, and Bun.WebView tests cover download, atomic open, expandable
+- App DOM and Bun.WebView tests cover download, atomic open, expandable
   warning details, browser Blob/File handling, outlines, active filters/sorts,
   and real-browser round trips.
 

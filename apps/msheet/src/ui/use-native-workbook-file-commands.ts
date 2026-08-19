@@ -9,15 +9,13 @@ import {
   NativeWorkbookFormatError,
   NATIVE_WORKBOOK_EXTENSION,
   NATIVE_WORKBOOK_MIME_TYPE,
-  parseNativeWorkbook,
-  parseXlsxWorkbook,
   XlsxWorkbookFormatError,
   XLSX_WORKBOOK_EXTENSION,
   XLSX_WORKBOOK_MIME_TYPE,
   type NativeWorkbookFormatErrorCode,
-  type XlsxCompatibilityWarning,
   type XlsxWorkbookFormatErrorCode,
 } from "./spreadsheet-ui-session";
+import { workbookFormatAdapters } from "../workbook-format-registry";
 import { getSpreadsheetSessionRuntimeBinding } from "../store/spreadsheet-session-runtime-binding";
 import {
   createNewSpreadsheetStoreDocument,
@@ -72,8 +70,10 @@ function getDownloadFileName(extension: string): string {
   return `${sanitizeDownloadFileName(getDownloadBaseName())}${extension}`;
 }
 
-function downloadNativeWorkbook(fileName: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: NATIVE_WORKBOOK_MIME_TYPE }));
+function downloadNativeWorkbook(fileName: string, bytes: Uint8Array): void {
+  const url = URL.createObjectURL(new Blob([bytes.slice().buffer], {
+    type: NATIVE_WORKBOOK_MIME_TYPE,
+  }));
   const link = document.createElement("a");
   link.href = url;
   link.download = fileName;
@@ -104,7 +104,7 @@ function isXlsxFile(file: File): boolean {
 
 function getWarningDetail(
   fileName: string,
-  warnings: readonly XlsxCompatibilityWarning[],
+  warnings: readonly { message: string; sheetName?: string }[],
   t: ReturnType<typeof useUiStrings>["t"],
 ): string {
   return t("file.xlsx.compatibilityWarningDetail", {
@@ -114,7 +114,7 @@ function getWarningDetail(
 }
 
 function getWarningDetails(
-  warnings: readonly XlsxCompatibilityWarning[],
+  warnings: readonly { message: string; sheetName?: string }[],
 ): readonly string[] {
   return warnings.map((warning) => warning.sheetName
     ? `${warning.sheetName}: ${warning.message}`
@@ -133,15 +133,15 @@ export function useNativeWorkbookFileCommands(): NativeWorkbookFileCommands {
 
     const requestId = ++openRequestIdRef.current;
     const xlsx = isXlsxFile(file);
-    const parsed = xlsx
-      ? file.arrayBuffer().then((bytes) => parseXlsxWorkbook(bytes))
-      : file.text().then((text) => parseNativeWorkbook(text));
+    const adapter = xlsx ? workbookFormatAdapters.xlsx : workbookFormatAdapters.msheet;
+    const parsed = file.arrayBuffer()
+      .then((bytes) => adapter.import(new Uint8Array(bytes)));
     parsed
       .then((result) => {
         if (requestId !== openRequestIdRef.current) return;
-        replaceSpreadsheetStoreDocument(result.state);
+        replaceSpreadsheetStoreDocument(result.document);
         setOpenedWorkbookIdentity(file.name);
-        const warnings = "warnings" in result ? result.warnings : [];
+        const warnings = result.diagnostics;
         publishUiFeedback(xlsx
           ? warnings.length > 0
             ? {
@@ -180,22 +180,29 @@ export function useNativeWorkbookFileCommands(): NativeWorkbookFileCommands {
   }, []);
 
   const saveCopy = useCallback(() => {
-    const exported = getSpreadsheetSessionRuntimeBinding().session.nativeWorkbook.createExport();
     const fileName = getDownloadFileName(NATIVE_WORKBOOK_EXTENSION);
-    downloadNativeWorkbook(fileName, exported.text);
-    publishUiFeedback({ code: "nativeSaved", detail: fileName });
+    const document = getSpreadsheetSessionRuntimeBinding().session.createWorkbookDocument();
+    workbookFormatAdapters.msheet.export(document)
+      .then((exported) => {
+        downloadNativeWorkbook(fileName, exported.bytes);
+        publishUiFeedback({ code: "nativeSaved", detail: fileName });
+      })
+      .catch(() => {
+        publishUiFeedback({ code: "saveFailed" });
+      });
   }, []);
 
   const exportXlsx = useCallback(() => {
-    getSpreadsheetSessionRuntimeBinding().session.xlsxWorkbook.createExport()
+    const document = getSpreadsheetSessionRuntimeBinding().session.createWorkbookDocument();
+    workbookFormatAdapters.xlsx.export(document)
       .then((exported) => {
-        const fileName = getDownloadFileName(exported.extension);
+        const fileName = getDownloadFileName(XLSX_WORKBOOK_EXTENSION);
         downloadXlsxWorkbook(fileName, exported.bytes);
-        publishUiFeedback(exported.warnings.length > 0
+        publishUiFeedback(exported.diagnostics.length > 0
           ? {
               code: "xlsxSavedWithWarnings",
-              detail: getWarningDetail(fileName, exported.warnings, t),
-              details: getWarningDetails(exported.warnings),
+              detail: getWarningDetail(fileName, exported.diagnostics, t),
+              details: getWarningDetails(exported.diagnostics),
             }
           : { code: "xlsxSaved", detail: fileName });
       })

@@ -336,17 +336,23 @@ import {
 } from "./data-validation-formula";
 
 export interface PersistenceAdapter {
-  load(): PersistedState | null;
-  save(state: PersistedState): void;
+  load(): WorkbookDocument | null;
+  save(state: WorkbookDocument): void;
   /**
    * Optionally defers creation of a detached persistence snapshot until the
    * adapter is ready to save it. Adapters that debounce writes can use this to
    * avoid cloning the whole workbook for superseded saves.
    */
-  scheduleSave?(createState: () => PersistedState): void;
+  scheduleSave?(createState: () => WorkbookDocument): void;
 }
 
-export interface PersistedState {
+/**
+ * Canonical, format-neutral durable representation of a workbook.
+ *
+ * File-format packages translate to and from this document. The workbook
+ * engine deliberately does not know which external format supplied it.
+ */
+export interface WorkbookDocument {
   sheets: Record<string, Worksheet>;
   sheetOrder: string[];
   config?: { rows?: number; cols?: number };
@@ -363,6 +369,9 @@ export interface PersistedState {
   currencySymbol?: string;
   customColors?: string[];
 }
+
+/** @deprecated Use WorkbookDocument. */
+export type PersistedState = WorkbookDocument;
 
 export interface EngineOptions {
   persistence?: PersistenceAdapter | null;
@@ -1660,7 +1669,7 @@ export class SpreadsheetEngine {
   /**
    * Returns a detached, persistence-ready representation of the whole workbook.
    */
-  createPersistedState(): PersistedState {
+  createWorkbookDocument(): WorkbookDocument {
     const snapshot = cloneDocument(this.state);
     return {
       sheets: snapshot.sheets,
@@ -1679,6 +1688,11 @@ export class SpreadsheetEngine {
       currencySymbol: this.currencySymbol,
       customColors: [...this.customColors],
     };
+  }
+
+  /** @deprecated Use createWorkbookDocument. */
+  createPersistedState(): PersistedState {
+    return this.createWorkbookDocument();
   }
 
   /**

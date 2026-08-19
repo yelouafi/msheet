@@ -48,15 +48,20 @@ export {
   stepDisplayFormatDecimalPlaces,
   DelimitedTextParseError,
   SpreadsheetTextToColumnsParseError,
+} from "@msheet/session";
+
+export {
   NativeWorkbookFormatError,
   NATIVE_WORKBOOK_EXTENSION,
   NATIVE_WORKBOOK_MIME_TYPE,
   parseNativeWorkbook,
+} from "@msheet/msheet-format";
+export {
   parseXlsxWorkbook,
   XlsxWorkbookFormatError,
   XLSX_WORKBOOK_EXTENSION,
   XLSX_WORKBOOK_MIME_TYPE,
-} from "@msheet/session";
+} from "@msheet/workbook-xlsx";
 
 export type {
   AutofillPlan,
@@ -112,18 +117,8 @@ export type {
   DelimitedTextParseErrorCode,
   DelimitedTextParseOptions,
   DelimitedTextSerializeOptions,
-  NativeWorkbookFormatErrorCode,
-  ParsedNativeWorkbook,
-  ParsedXlsxWorkbook,
   PersistedState,
-  SpreadsheetNativeWorkbookExport,
-  SpreadsheetNativeWorkbookSessionApi,
   SpreadsheetTextPasteResult,
-  SpreadsheetXlsxWorkbookExport,
-  SpreadsheetXlsxWorkbookSessionApi,
-  XlsxCompatibilityWarning,
-  XlsxCompatibilityWarningCode,
-  XlsxWorkbookFormatErrorCode,
   SpreadsheetConditionalFormatPanelFormatSettings,
   SpreadsheetConditionalFormatPanelViewModel,
   SpreadsheetConditionalFormatPivotScopeReadModel,
@@ -438,3 +433,14 @@ export type {
   WorksheetFilterSort,
   WorksheetFilterTarget,
 } from "@msheet/session";
+
+export type {
+  NativeWorkbookFormatErrorCode,
+  ParsedNativeWorkbook,
+} from "@msheet/msheet-format";
+export type {
+  ParsedXlsxWorkbook,
+  XlsxCompatibilityWarning,
+  XlsxCompatibilityWarningCode,
+  XlsxWorkbookFormatErrorCode,
+} from "@msheet/workbook-xlsx";

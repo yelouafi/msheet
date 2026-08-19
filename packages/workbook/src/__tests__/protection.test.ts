@@ -2,11 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS,
   normalizeWorksheetProtection,
-  parseNativeWorkbook,
-  serializeNativeWorkbook,
   SpreadsheetEngine,
   type PersistedState,
 } from "../index";
+import { roundTripWorkbookDocument } from "./helpers/workbook-document";
 
 describe("worksheet protection", () => {
   it("normalizes permissions, verifiers, editable ranges, and grid limits", () => {
@@ -63,12 +62,12 @@ describe("worksheet protection", () => {
     });
   });
 
-  it("persists worksheet and cell protection through native storage", () => {
+  it("persists worksheet and cell protection through the document boundary", () => {
     let saved: PersistedState | null = null;
     const persistence = {
       load: () => saved,
       save: (state: PersistedState) => {
-        saved = parseNativeWorkbook(serializeNativeWorkbook(state)).state;
+        saved = roundTripWorkbookDocument(state);
       },
     };
     const engine = new SpreadsheetEngine({ persistence });
@@ -94,15 +93,6 @@ describe("worksheet protection", () => {
       hiddenFormula: true,
     });
 
-    const invalidPermission = engine.createPersistedState();
-    (invalidPermission.sheets[sheetId]!.protection!.permissions as unknown as Record<string, unknown>)
-      .formatCells = "yes";
-    expect(() => serializeNativeWorkbook(invalidPermission)).toThrowError(/permissions must be booleans/i);
-
-    const invalidCell = engine.createPersistedState();
-    (invalidCell.sheets[sheetId]!.cells["0,0"]!.format as unknown as Record<string, unknown>)
-      .locked = "yes";
-    expect(() => serializeNativeWorkbook(invalidCell)).toThrowError(/invalid protection formatting/i);
   });
 
   it("moves and removes editable ranges during structural edits", () => {

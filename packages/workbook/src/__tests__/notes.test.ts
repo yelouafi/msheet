@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  parseNativeWorkbook,
-  serializeNativeWorkbook,
   SpreadsheetEngine,
 } from "../index";
+import { roundTripWorkbookDocument } from "./helpers/workbook-document";
 
 describe("durable cell notes", () => {
-  it("round-trips author and text through the native workbook format", () => {
+  it("round-trips author and text through a detached workbook document", () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
     engine.setCellInput(sheetId, 1, 2, "Cell content");
@@ -16,7 +15,7 @@ describe("durable cell notes", () => {
       text: "A plain note",
     };
 
-    const restored = parseNativeWorkbook(serializeNativeWorkbook(state)).state;
+    const restored = roundTripWorkbookDocument(state);
 
     expect(restored.sheets[sheetId]!.cells["1,2"]).toMatchObject({
       input: "Cell content",

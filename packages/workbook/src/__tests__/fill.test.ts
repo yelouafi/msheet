@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
 import { buildDateSerial } from "@msheet/core/temporal";
 import { SpreadsheetEngine } from "../SpreadsheetEngine";
-import { parseNativeWorkbook, serializeNativeWorkbook } from "../native-workbook";
 import { unwrapCellValue } from "./helpers/cell-values";
+import { roundTripWorkbookDocument } from "./helpers/workbook-document";
 
 function createEngine() {
   return new SpreadsheetEngine({ persistence: null, rows: 30, cols: 12 });
@@ -209,9 +209,7 @@ describe("SpreadsheetEngine fill commands", () => {
 
     const restored = new SpreadsheetEngine({
       persistence: {
-        load: () => parseNativeWorkbook(
-          serializeNativeWorkbook(engine.createPersistedState()),
-        ).state,
+        load: () => roundTripWorkbookDocument(engine.createWorkbookDocument()),
         save: () => {},
       },
     });
@@ -262,9 +260,7 @@ describe("SpreadsheetEngine fill commands", () => {
 
     const restored = new SpreadsheetEngine({
       persistence: {
-        load: () => parseNativeWorkbook(
-          serializeNativeWorkbook(engine.createPersistedState()),
-        ).state,
+        load: () => roundTripWorkbookDocument(engine.createWorkbookDocument()),
         save: () => {},
       },
     });

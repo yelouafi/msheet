@@ -448,10 +448,11 @@ feature families extend the same canonical codec.
   subsets remain explicit structured warnings, with workbook and real-browser
   round-trip coverage.
 - [x] Slice 2B.2b maps supported images, chart families, combinations,
-  secondary axes, PivotTables, and PivotCharts through workbook-owned OOXML
+  secondary axes, PivotTables, and PivotCharts through owned OOXML/XLSX
   records and externally validated package parts.
-- [x] The canonical workbook-owned codec is the session/app production path;
-  the previous library adapter and fallback have been removed.
+- [x] Standalone `@msheet/xlsx`, `@msheet/workbook-xlsx`, and
+  `@msheet/msheet-format` packages keep workbook/session format-agnostic; the
+  app-hosted adapter registry is the production path.
 - [x] Slice 2C PDF delivery is complete through the print pipeline; ODS remains
   explicitly deferred until the XLSX mapping is stable.
 
@@ -476,7 +477,7 @@ a workbook.
 
 Compatibility status: [XLSX Compatibility Baseline](./xlsx-compatibility.md)
 
-The production OOXML package and workbook-owned codec are tracked in the
+The production OOXML/XLSX packages and workbook adapter are tracked in the
 [OOXML I/O Roadmap](./ooxml-roadmap.md).
 
 - Import and export common cells, formulas, formats, merged cells, dimensions,

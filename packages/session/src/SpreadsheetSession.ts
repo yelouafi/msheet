@@ -15,6 +15,7 @@ import type {
   DataValidationSourceError,
   DocumentSnapshot,
   SpreadsheetEngine,
+  WorkbookDocument,
 } from "@msheet/workbook";
 import {
   type HistoryEntry,
@@ -118,14 +119,6 @@ import {
   type SpreadsheetPrintSessionApi,
 } from "./print-session";
 import {
-  NativeWorkbookSessionFacet,
-  type SpreadsheetNativeWorkbookSessionApi,
-} from "./native-workbook-session";
-import {
-  XlsxWorkbookSessionFacet,
-  type SpreadsheetXlsxWorkbookSessionApi,
-} from "./xlsx-workbook-session";
-import {
   DataValidationSessionFacet,
   type SpreadsheetDataValidationSessionApi,
   type SpreadsheetDataValidationFeedbackReadModel,
@@ -207,7 +200,6 @@ interface SessionFacets {
   namedRanges: SpreadsheetNamedRangeSessionApi;
   grid: SpreadsheetGridReadSessionApi;
   gridContextMenu: SpreadsheetGridContextMenuSessionApi;
-  nativeWorkbook: SpreadsheetNativeWorkbookSessionApi;
   pivotTables: SpreadsheetPivotTableSessionApi;
   printing: SpreadsheetPrintSessionApi;
   referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
@@ -221,7 +213,6 @@ interface SessionFacets {
   textToColumns: SpreadsheetTextToColumnsSessionApi;
   trimWhitespace: SpreadsheetTrimWhitespaceSessionApi;
   toolbar: SpreadsheetToolbarSessionApi;
-  xlsxWorkbook: SpreadsheetXlsxWorkbookSessionApi;
 }
 
 export interface SpreadsheetSessionOptions {
@@ -254,7 +245,6 @@ export class SpreadsheetSession {
   readonly namedRanges: SpreadsheetNamedRangeSessionApi;
   readonly grid: SpreadsheetGridReadSessionApi;
   readonly gridContextMenu: SpreadsheetGridContextMenuSessionApi;
-  readonly nativeWorkbook: SpreadsheetNativeWorkbookSessionApi;
   readonly pivotTables: SpreadsheetPivotTableSessionApi;
   readonly printing: SpreadsheetPrintSessionApi;
   readonly referenceHighlights: SpreadsheetReferenceHighlightSessionApi;
@@ -269,7 +259,6 @@ export class SpreadsheetSession {
   readonly textToColumns: SpreadsheetTextToColumnsSessionApi;
   readonly trimWhitespace: SpreadsheetTrimWhitespaceSessionApi;
   readonly toolbar: SpreadsheetToolbarSessionApi;
-  readonly xlsxWorkbook: SpreadsheetXlsxWorkbookSessionApi;
 
   /**
    * Creates a session bound to a spreadsheet engine instance.
@@ -335,7 +324,6 @@ export class SpreadsheetSession {
     this.namedRanges = facets.namedRanges;
     this.grid = facets.grid;
     this.gridContextMenu = facets.gridContextMenu;
-    this.nativeWorkbook = facets.nativeWorkbook;
     this.pivotTables = facets.pivotTables;
     this.printing = facets.printing;
     this.referenceHighlights = facets.referenceHighlights;
@@ -350,7 +338,6 @@ export class SpreadsheetSession {
     this.textToColumns = facets.textToColumns;
     this.trimWhitespace = facets.trimWhitespace;
     this.toolbar = facets.toolbar;
-    this.xlsxWorkbook = facets.xlsxWorkbook;
 
     this.engine.subscribe(() => this.syncWithEngine());
     this.syncWithEngine();
@@ -621,8 +608,6 @@ export class SpreadsheetSession {
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
     });
-    const nativeWorkbook = new NativeWorkbookSessionFacet(this.engine);
-    const xlsxWorkbook = new XlsxWorkbookSessionFacet(this.engine);
     const delimitedText = new DelimitedTextSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent, sheetId) =>
@@ -786,7 +771,6 @@ export class SpreadsheetSession {
       namedRanges,
       grid,
       gridContextMenu,
-      nativeWorkbook,
       pivotTables,
       printing,
       referenceHighlights,
@@ -800,7 +784,6 @@ export class SpreadsheetSession {
       textToColumns,
       trimWhitespace,
       toolbar,
-      xlsxWorkbook,
     };
   }
 
@@ -817,6 +800,11 @@ export class SpreadsheetSession {
   subscribe(listener: SessionListener): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  /** Returns a detached, format-neutral document for a host-owned adapter. */
+  createWorkbookDocument(): WorkbookDocument {
+    return this.engine.createWorkbookDocument();
   }
 
   private notify(): void {

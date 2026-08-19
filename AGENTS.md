@@ -4,18 +4,25 @@
 
 The repo is split into headless packages plus a React app shell. Keep ownership clear:
 
-- `packages/workbook`: durable workbook/document engine. Owns sheets, cells, formulas/recalc, tables, filters, formatting, conditional formats, named ranges, workbook settings, persistence adapters, and custom colors. It is DOM-free and React-free.
+- `packages/workbook`: durable workbook/document engine. Owns sheets, cells, formulas/recalc, tables, filters, formatting, conditional formats, named ranges, workbook settings, the canonical format-neutral `WorkbookDocument`, and custom colors. It is DOM-free, React-free, and unaware of external file formats.
+- `packages/workbook-io`: generic byte-oriented import/export adapter contracts over `WorkbookDocument`. It contains no format implementation or browser effects.
+- `packages/ooxml`: generic ZIP/XML/OPC infrastructure with no spreadsheet or workbook dependency.
+- `packages/xlsx`: standalone SpreadsheetML/XLSX model, reader, and writer. It may depend on OOXML and focused leaf-domain helpers, but never on workbook, session, renderer, interaction, or the app.
+- `packages/workbook-xlsx`: msheet-specific bridge between `XlsxWorkbook` and `WorkbookDocument`. It owns supported-feature mapping and compatibility diagnostics.
+- `packages/msheet-format`: lossless native `.msheet` envelope, versioning, migrations, validation, and the native `WorkbookDocument` adapter.
 - `packages/session`: semantic spreadsheet session on top of workbook. Owns active sheet, selection, editing state, formula assist, clipboard state/overlay visibility, undo/redo session history, reference highlights, spreadsheet commands, and app/renderer read models that describe spreadsheet meaning. It is the preferred home for behavior currently being derived by the app store.
 - `packages/interaction`: headless input-intent controller. Converts semantic key/pointer/editor inputs into session commands and owns interaction state such as keyboard target and pointer mode. It does not know about DOM nodes or React events directly.
 - `packages/renderer`: canvas grid runtime and view-model layer. Owns frame transactions, grid/window/scroll state, layout and hit testing, canvas drawing, drag previews, renderer-owned placement, and semantic overlay view models derived from session. React should render these view models mechanically rather than recomputing sheet geometry or spreadsheet meaning.
 - `packages/formula*`, `packages/formula-language`, `packages/conditional-formatting`, `packages/grid-layout`, and `packages/core`: shared headless domain libraries used by workbook/session/renderer. Keep them focused and independently testable.
-- `apps/msheet`: React, DOM, and app chrome. Owns mounting, panels, toolbar presentation, browser clipboard access, browser/local persistence, DOM focus, transient form state, and `displayLanguage`. Zustand is a subscription/snapshot bridge for React, not the source of spreadsheet behavior.
+- `apps/msheet`: React, DOM, and app chrome. Owns mounting, panels, toolbar presentation, browser clipboard access, browser/local persistence, file-format adapter registration, file selection/download, import/export warning presentation, DOM focus, transient form state, and `displayLanguage`. Zustand is a subscription/snapshot bridge for React, not the source of spreadsheet behavior.
 
 `SpreadsheetEngine` still exists, but it is the workbook engine. New app-facing spreadsheet behavior should usually be exposed through `SpreadsheetSession` instead of having app code reach into the engine and derive meaning itself.
 
 ### Boundary rules
 
 - No DOM, React, browser APIs, or Zustand below `apps/msheet`.
+- Workbook, session, interaction, and renderer must not import XLSX, OOXML, `.msheet`, or other storage-format packages.
+- Format adapters may depend on workbook; workbook must never depend on an adapter. Standalone format packages such as `xlsx` must never depend on workbook.
 - App code should not assemble renderer-specific models such as cell sources, table models, border keys, reference highlight arrays, overlay placements, or filter/table overlay view models.
 - React may report DOM events and focus changes, but session/interaction/renderer should decide spreadsheet meaning.
 - Browser-only effects stay app-side: clipboard read/write, DOM focus restoration, local UI persistence, and presentation labels.
@@ -63,6 +70,15 @@ React app
   -> session + interaction own spreadsheet state and commands
   -> renderer derives frame and overlay view models from session
   -> React renders DOM/canvas hosts mechanically
+
+File I/O is a separate host-owned flow:
+
+```text
+browser File/Blob
+  -> app-selected workbook format adapter
+  -> WorkbookDocument
+  -> atomically replace the app runtime
+```
 ```
 
 ### Validation
@@ -70,6 +86,9 @@ React app
 Match tests to the layer you changed:
 
 - Workbook, formula, conditional-formatting, grid-layout, or core logic: add/update tests in that package and run its workspace test.
+- Standalone OOXML/XLSX parsing or writing: add/update tests in `packages/ooxml` or `packages/xlsx` and run that workspace test.
+- XLSX-to-workbook mapping: add/update `packages/workbook-xlsx/src/__tests__/` and run `npm --workspace @msheet/workbook-xlsx run test`.
+- Native `.msheet` format/versioning: add/update `packages/msheet-format/src/__tests__/` and run `npm --workspace @msheet/msheet-format run test`.
 - Session behavior or semantic read models: add/update `packages/session/src/__tests__/` and run `npm --workspace @msheet/session run test`.
 - Interaction behavior: add/update `packages/interaction/src/__tests__/` and run `npm --workspace @msheet/interaction run test`.
 - Renderer derivation, placement, hit testing, or frame/view-model work: add/update `packages/renderer/src/__tests__/` and run `npm --workspace @msheet/renderer run test`.

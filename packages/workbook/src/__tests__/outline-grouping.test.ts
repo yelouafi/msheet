@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SpreadsheetEngine } from "../SpreadsheetEngine";
-import { parseNativeWorkbook, serializeNativeWorkbook } from "../native-workbook";
+import { roundTripWorkbookDocument } from "./helpers/workbook-document";
 
 function createEngine() {
   return new SpreadsheetEngine({ persistence: null, rows: 12, cols: 8 });
@@ -102,18 +102,16 @@ describe("worksheet outline grouping", () => {
     expect(engine.setOutlineLevel(sheetId, "row", 4)).toBe(false);
   });
 
-  it("round-trips outline metadata through the native workbook envelope", () => {
+  it("round-trips outline metadata through a detached workbook document", () => {
     const engine = createEngine();
     const sheetId = engine.getState().sheetOrder[0]!;
     expect(engine.groupRows(sheetId, 1, 3)).toBe(true);
     const group = engine.getOutlineGroups(sheetId, "row")[0]!;
     expect(engine.setOutlineGroupCollapsed(sheetId, "row", group.id, true)).toBe(true);
 
-    const parsed = parseNativeWorkbook(
-      serializeNativeWorkbook(engine.createPersistedState()),
-    );
+    const restoredDocument = roundTripWorkbookDocument(engine.createWorkbookDocument());
     const restored = new SpreadsheetEngine({
-      persistence: { load: () => parsed.state, save: () => {} },
+      persistence: { load: () => restoredDocument, save: () => {} },
     });
     expect(restored.getOutlineGroups(sheetId, "row")).toEqual([{
       ...group,

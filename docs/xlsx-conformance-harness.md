@@ -1,8 +1,8 @@
 # XLSX Conformance Harness
 
-Updated: 2026-08-19
+Updated: 2026-08-20
 
-The harness tests the canonical workbook-owned XLSX codec against independent
+The harness tests the standalone XLSX package and workbook adapter against independent
 files, an independent OOXML validator, and a second spreadsheet application.
 Reader/writer agreement alone is not treated as proof of interoperability.
 
@@ -11,12 +11,13 @@ Reader/writer agreement alone is not treated as proof of interoperability.
 ### Canonical package and semantic suite
 
 ```sh
-npm --workspace @msheet/workbook run test
+npm --workspace @msheet/xlsx run test
+npm --workspace @msheet/workbook-xlsx run test
 ```
 
-This runs the focused codec tests, all workbook tests, the pinned corpus lane,
-and the detailed corpus assertions. It is offline and is part of the normal
-repository test command.
+These run the format-native reader/writer tests, semantic adapter tests, pinned
+corpus lane, and detailed corpus assertions. They are offline and part of the
+normal repository test command.
 
 ### Pinned corpus
 
@@ -41,7 +42,7 @@ ratchet.
 Known gaps are exact check-key lists, never skipped tests. A regression, a gap
 whose behavior changes, and a fixed gap all fail until the manifest is reviewed
 and intentionally updated. The manifest lives at
-`packages/workbook/src/__tests__/xlsx-corpus-manifest.ts`; each source directory
+`packages/workbook-xlsx/src/__tests__/xlsx-corpus-manifest.ts`; each source directory
 contains provenance beside its binaries.
 
 ### External consumers

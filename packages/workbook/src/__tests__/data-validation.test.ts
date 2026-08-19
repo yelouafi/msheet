@@ -2,10 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   SpreadsheetEngine,
   normalizeDataValidationRule,
-  parseNativeWorkbook,
-  serializeNativeWorkbook,
 } from "@msheet/workbook";
 import { buildDateSerial, buildTimeSerial } from "@msheet/core/temporal";
+import { roundTripWorkbookDocument } from "./helpers/workbook-document";
 
 function createEngine(): SpreadsheetEngine {
   return new SpreadsheetEngine({ persistence: null, rows: 20, cols: 8 });
@@ -327,7 +326,7 @@ describe("data validation", () => {
       { start: { row: 3, col: 0 }, end: { row: 5, col: 0 } },
     ]);
 
-    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    const restored = roundTripWorkbookDocument(engine.createPersistedState());
     expect(restored.sheets[sheetId]?.dataValidationRules).toMatchObject([
       {
         id: "dv-1",
@@ -442,7 +441,7 @@ describe("data validation", () => {
     expect(engine.resolveDataValidationSource(
       getListCondition(engine.getDataValidationRule(sheetId, { row: 7, col: 0 })).source,
     )).toEqual({ values: ["One", "Two"] });
-    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    const restored = roundTripWorkbookDocument(engine.createPersistedState());
     expect(restored.sheets[sheetId]?.dataValidationRules).toMatchObject([
       { condition: { source: { kind: "range", sheetId } } },
       { condition: { source: { kind: "namedRange", name: "RenamedChoices" } } },
@@ -511,7 +510,7 @@ describe("data validation", () => {
       },
     });
 
-    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    const restored = roundTripWorkbookDocument(engine.createPersistedState());
     expect(getListCondition(restored.sheets[targetSheetId]?.dataValidationRules?.[0])).toMatchObject({
       source: {
         kind: "range",
@@ -562,7 +561,7 @@ describe("data validation", () => {
     expect(engine.getDataValidationRule(sheetId, { row: 1, col: 1 })?.ranges).toEqual([
       { start: { row: 1, col: 1 }, end: { row: 4, col: 1 } },
     ]);
-    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    const restored = roundTripWorkbookDocument(engine.createPersistedState());
     expect(restored.sheets[sheetId]?.dataValidationRules).toMatchObject([{
       id: ruleId,
       condition: { kind: "boolean" },
@@ -664,7 +663,7 @@ describe("data validation", () => {
       ok: false,
       error: { code: "dataValidation", messageCode: "textLengthError" },
     });
-    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    const restored = roundTripWorkbookDocument(engine.createPersistedState());
     expect(restored.sheets[sheetId]?.dataValidationRules?.[0]?.condition).toMatchObject({
       kind: "number",
       mode: "textLength",
@@ -749,7 +748,7 @@ describe("data validation", () => {
       error: { code: "dataValidation", messageCode: "textLengthError" },
     });
 
-    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    const restored = roundTripWorkbookDocument(engine.createPersistedState());
     expect(restored.sheets[sheetId]?.dataValidationRules).toMatchObject([
       { condition: { kind: "number", mode: "textLength", operator: "equal", operand: { kind: "literal", value: 2 } } },
       { condition: { kind: "number", mode: "textLength", operator: "equal", operand: { kind: "literal", value: 2 } } },
@@ -855,7 +854,7 @@ describe("data validation", () => {
       operand: "12:00:00",
     })).toBeNull();
 
-    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    const restored = roundTripWorkbookDocument(engine.createPersistedState());
     expect(restored.sheets[sheetId]?.dataValidationRules?.[0]?.condition).toMatchObject({
       kind: "number",
       mode: "date",
@@ -1015,7 +1014,7 @@ describe("data validation", () => {
       error: { code: "dataValidation" },
     });
 
-    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    const restored = roundTripWorkbookDocument(engine.createPersistedState());
     expect(restored.sheets[sheetId]?.dataValidationRules).toMatchObject([
       {
         condition: {
@@ -1180,7 +1179,7 @@ describe("data validation", () => {
     expect(engine.setCellInput(sheetId, 2, 0, "6")).toEqual({ ok: true });
     expect(engine.setCellInput(sheetId, 2, 0, "13")).toMatchObject({ ok: false });
 
-    const restored = parseNativeWorkbook(serializeNativeWorkbook(engine.createPersistedState())).state;
+    const restored = roundTripWorkbookDocument(engine.createPersistedState());
     expect(restored.sheets[sheetId]?.dataValidationRules?.[0]?.condition).toMatchObject({
       operand: { kind: "formula", formula: "=B3" },
       operand2: { kind: "formula", formula: "=RenamedLimit+Inputs!A1" },
@@ -1645,9 +1644,7 @@ describe("data validation", () => {
         formulaAnchor: { row: 2, col: 0 },
       });
 
-    const restored = parseNativeWorkbook(
-      serializeNativeWorkbook(engine.createPersistedState()),
-    ).state;
+    const restored = roundTripWorkbookDocument(engine.createWorkbookDocument());
     expect(restored.sheets[sheetId]?.dataValidationRules?.[0]?.condition).toEqual({
       kind: "customFormula",
       formula: "=AND(A3<B3,RenamedLimit=Inputs!A2)",
