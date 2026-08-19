@@ -2,7 +2,7 @@
 
 Updated: 2026-08-19
 
-Status: production cutover complete; ZIP backend replacement remains optional
+Status: production cutover and intentional scope complete; JSZip retained
 
 ## North star
 
@@ -114,12 +114,13 @@ could not promise fidelity. The simpler contract is testable and honest.
 - Consolidated local corpus and external-consumer commands.
 - Chose warning-and-omit semantics instead of opaque preservation.
 
-## Optional milestone: archive backend replacement
+## Archive backend decision
 
-JSZip remains an internal implementation detail of `@msheet/ooxml`. Replace it
-only if measured bundle size, platform support, performance, or security review
-justifies the work. Any replacement must stay behind the existing archive API
-and pass differential archive, fixture, safety, and external-consumer tests.
+JSZip remains the intentional internal archive backend of `@msheet/ooxml`; no
+replacement is planned. Reconsider that decision only if measured bundle size,
+platform support, performance, or a security review establishes a concrete
+need. Any future replacement must stay behind the existing archive API and pass
+differential archive, fixture, safety, and external-consumer tests.
 
 ## Compatibility gates
 

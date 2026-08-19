@@ -60,7 +60,7 @@ are true:
   preview with practical page setup controls.
 - [x] Users can download and reopen a portable native workbook without relying
   on one browser's local storage.
-- [ ] XLSX import/export has a documented compatibility baseline and preserves
+- [x] XLSX import/export has a documented compatibility baseline and preserves
   the common workbook features that `msheet` supports.
 - [x] Data validation supports useful dropdown and checkbox workflows.
 - [ ] Sheets can be duplicated, reordered, moved, hidden, and unhidden.
