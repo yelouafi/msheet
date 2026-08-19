@@ -1,6 +1,6 @@
 # XLSX Conformance Harness
 
-Updated: 2026-08-18
+Updated: 2026-08-19
 
 The workbook package now tests XLSX interchange against workbooks and
 consumers that are independent of msheet's ExcelJS-based codec. This closes the
@@ -73,7 +73,8 @@ ordering even when the external tools are unavailable.
 The normal workbook test command also runs a first-party corpus ratchet over
 the same pinned files. It independently checks the currently supported core
 and everyday slice, including workbook/local names, worksheet filter ranges,
-table relationships and bounds, standard totals, and custom total formulas.
+table relationships and bounds, standard totals, custom total formulas,
+Apache POI differential-style rules, and LibreOffice two/three-color scales.
 
 The generated first-party package has a separate local external gate:
 
@@ -84,7 +85,8 @@ npm --workspace @msheet/workbook run test:xlsx:first-party-external
 Microsoft Open XML SDK validates the generated schema and relationship graph.
 LibreOffice then opens and resaves a workbook containing styles, formulas,
 dynamic arrays, defined names, a table with a totals row, and a standalone
-filter region; the first-party reader rechecks those normalized semantics.
+filter region plus conditional-format differential styles and a color scale;
+the first-party reader rechecks those normalized semantics.
 Active filter predicates and sort definitions are intentionally outside this
 slice and are covered by focused warning tests instead.
 

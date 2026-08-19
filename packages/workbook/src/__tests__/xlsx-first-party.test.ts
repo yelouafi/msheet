@@ -158,6 +158,213 @@ describe("first-party XLSX core codec", () => {
     expect(decoded.warnings).toEqual([]);
   });
 
+  it("round-trips conditional-format rules and differential styles", () => {
+    const range = { start: { row: 0, col: 0 }, end: { row: 9, col: 1 } };
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      differentialStyles: [{
+        numberFormat: "0.00",
+        font: {
+          bold: true,
+          italic: false,
+          underline: true,
+          color: "#123456",
+        },
+        fillColor: "#abcdef",
+        alignment: { horizontal: "center", vertical: "middle", wrapText: true },
+        border: { bottom: { style: "double", color: "#654321" } },
+      }],
+      sheets: [{
+        name: "Rules",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        conditionalFormats: [
+          {
+            ranges: [range],
+            priority: 1,
+            stopIfTrue: true,
+            differentialStyleIndex: 0,
+            condition: {
+              type: "cellValue",
+              operator: "between",
+              value: 1,
+              value2: { kind: "formula", expression: "MAX($C$1:$C$3)" },
+            },
+          },
+          {
+            ranges: [range],
+            priority: 2,
+            stopIfTrue: false,
+            condition: { type: "formula", expression: "$A1>AVERAGE($A$1:$A$10)" },
+          },
+          {
+            ranges: [range],
+            priority: 3,
+            stopIfTrue: false,
+            condition: { type: "text", operator: "notContains", value: "late" },
+          },
+          {
+            ranges: [range],
+            priority: 4,
+            stopIfTrue: false,
+            condition: { type: "blank", operator: "nonBlank" },
+          },
+          {
+            ranges: [range],
+            priority: 5,
+            stopIfTrue: false,
+            condition: { type: "error", operator: "error" },
+          },
+          {
+            ranges: [range],
+            priority: 6,
+            stopIfTrue: false,
+            condition: { type: "duplicateValues", operator: "unique" },
+          },
+          {
+            ranges: [range],
+            priority: 7,
+            stopIfTrue: false,
+            condition: { type: "rankedValues", direction: "bottom", mode: "percent", value: 20 },
+          },
+          {
+            ranges: [range],
+            priority: 8,
+            stopIfTrue: false,
+            condition: { type: "averageValues", operator: "atOrBelowAverage" },
+          },
+          {
+            ranges: [range],
+            priority: 9,
+            stopIfTrue: false,
+            condition: { type: "relativeDate", operator: "last7Days" },
+          },
+          {
+            ranges: [range],
+            priority: 10,
+            stopIfTrue: false,
+            condition: {
+              type: "colorScale",
+              minColor: "#f8696b",
+              min: { type: "min" },
+              midColor: "#ffeb84",
+              mid: { type: "percentile", value: 50 },
+              maxColor: "#63be7b",
+              max: { type: "formula", expression: "MAX($A$1:$A$10)" },
+            },
+          },
+          {
+            ranges: [range],
+            priority: 11,
+            stopIfTrue: false,
+            condition: {
+              type: "dataBar",
+              color: "#5a8ac6",
+              min: { type: "number", value: -10 },
+              max: { type: "percentile", value: 90 },
+              showValue: false,
+            },
+          },
+        ],
+      }],
+    };
+
+    const pkg = encodeXlsxCoreWorkbook(source);
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+    const stylesXml = new TextDecoder().decode(pkg.parts.get("xl/styles.xml"));
+    const worksheetXml = new TextDecoder().decode(pkg.parts.get("xl/worksheets/sheet1.xml"));
+
+    expect(stylesXml).toContain('<dxfs count="1">');
+    expect(worksheetXml.match(/<conditionalFormatting\b/g)).toHaveLength(11);
+    expect(decoded.workbook).toEqual(source);
+    expect(decoded.warnings).toEqual([]);
+  });
+
+  it("rejects malformed conditional formats and reports unsupported rule extensions", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      differentialStyles: [{ fillColor: "#fee2e2" }],
+      sheets: [{
+        name: "Rules",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        conditionalFormats: [{
+          ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+          priority: 1,
+          stopIfTrue: false,
+          differentialStyleIndex: 0,
+          condition: { type: "cellValue", operator: "greaterThan", value: 1 },
+        }],
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(source);
+    const replacePart = (partName: string, mutate: (xml: string) => string) => {
+      const original = new TextDecoder().decode(base.parts.get(partName));
+      const changed = mutate(original);
+      expect(changed).not.toBe(original);
+      return createOoxmlPackage([
+        ...[...base.parts].filter(([name]) => name !== partName),
+        [partName, new TextEncoder().encode(changed)],
+      ]);
+    };
+
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/worksheets/sheet1.xml",
+      (xml) => xml.replace(' priority="1"', ""),
+    ))).toThrowError(/missing its priority/i);
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/worksheets/sheet1.xml",
+      (xml) => xml.replace('dxfId="0"', 'dxfId="9"'),
+    ))).toThrowError(/missing differential style/i);
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/worksheets/sheet1.xml",
+      (xml) => xml.replace('sqref="A1"', 'sqref="A0"'),
+    ))).toThrowError(/range is invalid/i);
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/styles.xml",
+      (xml) => xml.replace('<dxfs count="1">', '<dxfs count="2">'),
+    ))).toThrowError(/differential-style count/i);
+
+    const iconSet = decodeXlsxCoreWorkbook(replacePart(
+      "xl/worksheets/sheet1.xml",
+      (xml) => xml.replace('type="cellIs"', 'type="iconSet"'),
+    ));
+    expect(iconSet.workbook.sheets[0]?.conditionalFormats).toBeUndefined();
+    expect(iconSet.warnings).toContainEqual(expect.objectContaining({
+      code: "conditional-formats",
+      sheetName: "Rules",
+    }));
+
+    expect(() => encodeXlsxCoreWorkbook({
+      ...source,
+      sheets: [{
+        ...source.sheets[0]!,
+        conditionalFormats: [{
+          ...source.sheets[0]!.conditionalFormats![0]!,
+          ranges: [],
+        }],
+      }],
+    })).toThrowError(/has no ranges/i);
+  });
+
   it("rejects malformed table parts and reports active table predicates", () => {
     const source: XlsxCoreWorkbookRecord = {
       dateSystem: "1900",
@@ -290,6 +497,150 @@ describe("first-party XLSX core codec", () => {
       code: "tables-and-filters",
       sheetName: "Sheet1",
     })]);
+  });
+
+  it("round-trips supported conditional-format semantics through PersistedState", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const state = engine.createPersistedState();
+    const sheet = state.sheets[state.sheetOrder[0]!]!;
+    const ranges = [{ start: { row: 0, col: 0 }, end: { row: 9, col: 0 } }];
+    sheet.conditionalFormats = [
+      {
+        id: "value",
+        ranges,
+        priority: 0,
+        stopIfTrue: true,
+        condition: {
+          type: "cellValue",
+          operator: "greaterThan",
+          value: { kind: "formula", formula: "=AVERAGE($A$1:$A$10)" },
+        },
+        format: {
+          bold: true,
+          italic: false,
+          textColor: "#123456",
+          bgColor: "#abcdef",
+          align: "center",
+          wrapStyle: "wrap",
+          displayFormat: "0.00",
+        },
+      },
+      {
+        id: "text",
+        ranges,
+        priority: 1,
+        condition: { type: "text", operator: "beginsWith", value: "Late" },
+        format: { underline: true },
+      },
+      {
+        id: "unique",
+        ranges,
+        priority: 2,
+        condition: { type: "duplicateValues", operator: "unique" },
+        format: { bgColor: "#fee2e2" },
+      },
+      {
+        id: "average",
+        ranges,
+        priority: 3,
+        condition: { type: "averageValues", operator: "atOrAboveAverage" },
+        format: { textColor: "#166534" },
+      },
+      {
+        id: "date",
+        ranges,
+        priority: 4,
+        condition: { type: "date", operator: "thisMonth" },
+        format: { bold: true },
+      },
+      {
+        id: "scale",
+        ranges,
+        priority: 5,
+        condition: {
+          type: "colorScale",
+          minColor: "#f8696b",
+          min: { type: "number", value: 0 },
+          midColor: "#ffeb84",
+          mid: { type: "percentile", value: 50 },
+          maxColor: "#63be7b",
+          max: {
+            type: "formula",
+            value: { kind: "formula", formula: "=MAX($A$1:$A$10)" },
+          },
+        },
+        format: {},
+      },
+      {
+        id: "bar",
+        ranges,
+        priority: 6,
+        condition: {
+          type: "dataBar",
+          color: "#5a8ac6",
+          max: { type: "percent", value: 90 },
+          showValue: false,
+        },
+        format: {},
+      },
+    ];
+
+    const serialized = await serializeXlsxWorkbookFirstParty(state);
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(restored.conditionalFormats).toHaveLength(7);
+    expect(restored.conditionalFormats?.map((rule) => rule.condition)).toEqual(
+      sheet.conditionalFormats.map((rule) => rule.condition),
+    );
+    expect(restored.conditionalFormats?.[0]).toMatchObject({
+      priority: 0,
+      stopIfTrue: true,
+      format: {
+        bold: true,
+        italic: false,
+        textColor: "#123456",
+        bgColor: "#abcdef",
+        align: "center",
+        wrapStyle: "wrap",
+        displayFormat: "0.00",
+      },
+    });
+  });
+
+  it("warns while retaining the base rule for extension-only data-bar options", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const state = engine.createPersistedState();
+    const sheet = state.sheets[state.sheetOrder[0]!]!;
+    sheet.conditionalFormats = [{
+      id: "advanced-bar",
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 9, col: 0 } }],
+      priority: 0,
+      condition: {
+        type: "dataBar",
+        color: "#5a8ac6",
+        negativeColor: "#dc2626",
+        axisColor: "#111827",
+        showValue: false,
+      },
+      format: {},
+    }];
+
+    const serialized = await serializeXlsxWorkbookFirstParty(state);
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+
+    expect(serialized.warnings).toEqual([expect.objectContaining({
+      code: "conditional-formats",
+      sheetName: "Sheet1",
+    })]);
+    expect(parsed.state.sheets["sheet-1"]?.conditionalFormats?.[0]?.condition)
+      .toEqual({
+        type: "dataBar",
+        color: "#5a8ac6",
+        showValue: false,
+      });
   });
 
   it("validates defined-name scope, uniqueness, names, and expressions", async () => {

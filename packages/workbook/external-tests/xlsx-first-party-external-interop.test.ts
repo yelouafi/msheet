@@ -95,7 +95,30 @@ beforeAll(async () => {
   const archiveSheetId = engine.addSheet();
   engine.renameSheet(archiveSheetId, "Archive");
   engine.setSheetVisibility(archiveSheetId, "hidden");
-  const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
+  const state = engine.createPersistedState();
+  state.sheets[sheetId]!.conditionalFormats = [{
+    id: "greater-than-ten",
+    ranges: [{ start: { row: 1, col: 0 }, end: { row: 2, col: 0 } }],
+    priority: 0,
+    stopIfTrue: true,
+    condition: { type: "cellValue", operator: "greaterThan", value: 10 },
+    format: { bold: true, bgColor: "#fee2e2", textColor: "#991b1b" },
+  }, {
+    id: "revenue-scale",
+    ranges: [{ start: { row: 1, col: 0 }, end: { row: 2, col: 0 } }],
+    priority: 1,
+    condition: {
+      type: "colorScale",
+      minColor: "#f8696b",
+      min: { type: "min" },
+      midColor: "#ffeb84",
+      mid: { type: "percentile", value: 50 },
+      maxColor: "#63be7b",
+      max: { type: "max" },
+    },
+    format: {},
+  }];
+  const serialized = await serializeXlsxWorkbookFirstParty(state);
   expect(serialized.warnings.map((warning) => warning.code)).toEqual(["dimensions-approximated"]);
   writeFileSync(workbookPath, serialized.bytes);
 
@@ -172,6 +195,21 @@ describe("first-party XLSX external consumers", () => {
       range: { start: { row: 0, col: 4 }, end: { row: 2, col: 5 } },
       criteria: {},
     });
+    expect(sheet.conditionalFormats?.map((rule) => rule.condition)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "cellValue",
+          operator: "greaterThan",
+          value: 10,
+        }),
+        expect.objectContaining({
+          type: "colorScale",
+          minColor: "#f8696b",
+          midColor: "#ffeb84",
+          maxColor: "#63be7b",
+        }),
+      ]),
+    );
     expect(Object.values(parsed.state.tables ?? {})).toContainEqual(expect.objectContaining({
       name: "CoreSales",
       sheetId: "sheet-1",

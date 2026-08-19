@@ -21,6 +21,7 @@ import {
 } from "@msheet/core/named-ranges";
 import { numericToApproxNumber } from "@msheet/core/numeric";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
+import { normalizeConditionalFormatRules } from "@msheet/conditional-formatting";
 import {
   isValidSpreadsheetTableName,
   normalizeSpreadsheetTableStyleOptions,
@@ -31,6 +32,11 @@ import type {
   CellData,
   CellFormat,
   CellValue,
+  ConditionalFormatColorScaleStop,
+  ConditionalFormatCondition,
+  ConditionalFormatDataBarStop,
+  ConditionalFormatNumberOperand,
+  ConditionalFormatRule,
   NamedRange,
   SpreadsheetTable,
   SpreadsheetTableColumn,
@@ -60,6 +66,10 @@ import type {
   XlsxCoreCellValue,
   XlsxCoreBorderRecord,
   XlsxCoreBorderSideRecord,
+  XlsxCoreConditionalFormatCondition,
+  XlsxCoreConditionalFormatOperand,
+  XlsxCoreConditionalFormatRuleRecord,
+  XlsxCoreConditionalFormatStop,
   XlsxCoreDateSystem,
   XlsxCoreDefinedNameRecord,
   XlsxCoreStyleRecord,
@@ -188,6 +198,173 @@ function coreStyleToCellFormat(style: XlsxCoreStyleRecord): CellFormat | undefin
     format.displayFormat = style.numberFormat;
   }
   return Object.keys(format).length > 0 ? format : undefined;
+}
+
+function coreDifferentialStyleToCellFormat(
+  style: XlsxCoreStyleRecord | undefined,
+  warnings: WarningBag,
+  sheetName: string,
+): CellFormat {
+  if (!style) return {};
+  const format: CellFormat = {};
+  const font = style.font;
+  if (font?.bold !== undefined) format.bold = font.bold;
+  if (font?.italic !== undefined) format.italic = font.italic;
+  if (font?.underline !== undefined) format.underline = font.underline;
+  if (font?.strikethrough !== undefined) format.strikethrough = font.strikethrough;
+  if (font?.family) format.fontFamily = font.family;
+  if (font?.size !== undefined) format.fontSize = font.size;
+  if (font?.color) format.textColor = font.color;
+  if (style.fillColor) format.bgColor = style.fillColor;
+  if (style.alignment?.horizontal) format.align = style.alignment.horizontal;
+  if (style.alignment?.vertical) format.verticalAlign = style.alignment.vertical;
+  if (style.alignment?.wrapText !== undefined) {
+    format.wrapStyle = style.alignment.wrapText ? "wrap" : "overflow";
+  }
+  if (style.alignment?.indent !== undefined) format.indent = style.alignment.indent;
+  if (style.numberFormat && style.numberFormat !== "General") {
+    format.displayFormat = style.numberFormat;
+  }
+  if (style.border) {
+    warnings.add(
+      "conditional-formats",
+      "Conditional-format borders are retained by the OOXML layer but are not applied by msheet yet.",
+      sheetName,
+    );
+  }
+  return format;
+}
+
+function coreConditionalOperandToState(
+  operand: XlsxCoreConditionalFormatOperand,
+): ConditionalFormatNumberOperand {
+  return typeof operand === "number"
+    ? operand
+    : {
+        kind: "formula",
+        formula: operand.expression.startsWith("=")
+          ? operand.expression
+          : `=${operand.expression}`,
+      };
+}
+
+function coreConditionalStopToState(
+  stop: XlsxCoreConditionalFormatStop,
+): ConditionalFormatColorScaleStop {
+  switch (stop.type) {
+    case "min":
+    case "mid":
+    case "max":
+      return { type: stop.type };
+    case "number":
+    case "percent":
+    case "percentile":
+      return { type: stop.type, value: stop.value };
+    case "formula":
+      return {
+        type: "formula",
+        value: {
+          kind: "formula",
+          formula: stop.expression.startsWith("=")
+            ? stop.expression
+            : `=${stop.expression}`,
+        },
+      };
+  }
+}
+
+function coreConditionalConditionToState(
+  condition: XlsxCoreConditionalFormatCondition,
+): ConditionalFormatCondition {
+  switch (condition.type) {
+    case "cellValue":
+      return condition.operator === "between" || condition.operator === "notBetween"
+        ? {
+            type: "cellValue",
+            operator: condition.operator,
+            value: coreConditionalOperandToState(condition.value),
+            value2: coreConditionalOperandToState(condition.value2),
+          }
+        : {
+            type: "cellValue",
+            operator: condition.operator,
+            value: coreConditionalOperandToState(condition.value),
+          };
+    case "formula":
+      return {
+        type: "formula",
+        formula: condition.expression.startsWith("=")
+          ? condition.expression
+          : `=${condition.expression}`,
+      };
+    case "text":
+    case "blank":
+    case "error":
+    case "duplicateValues":
+    case "rankedValues":
+    case "averageValues":
+      return { ...condition };
+    case "relativeDate":
+      return { type: "date", operator: condition.operator };
+    case "colorScale":
+      return {
+        type: "colorScale",
+        minColor: condition.minColor,
+        min: coreConditionalStopToState(condition.min),
+        ...(condition.midColor && condition.mid
+          ? {
+              midColor: condition.midColor,
+              mid: coreConditionalStopToState(condition.mid),
+            }
+          : {}),
+        maxColor: condition.maxColor,
+        max: coreConditionalStopToState(condition.max),
+      };
+    case "dataBar": {
+      const min = coreConditionalStopToState(condition.min);
+      const max = coreConditionalStopToState(condition.max);
+      if (min.type === "mid" || max.type === "mid") {
+        throw new XlsxWorkbookFormatError(
+          "invalid-file",
+          "A data-bar conditional format contains an invalid middle stop.",
+        );
+      }
+      return {
+        type: "dataBar",
+        color: condition.color,
+        min: min as ConditionalFormatDataBarStop,
+        max: max as ConditionalFormatDataBarStop,
+        showValue: condition.showValue,
+      };
+    }
+  }
+}
+
+function coreConditionalFormatsToState(
+  rules: readonly XlsxCoreConditionalFormatRuleRecord[],
+  differentialStyles: readonly XlsxCoreStyleRecord[],
+  warnings: WarningBag,
+  sheetName: string,
+): ConditionalFormatRule[] | undefined {
+  if (rules.length === 0) return undefined;
+  const mapped = rules.map((rule, index): ConditionalFormatRule => ({
+    id: `xlsx-cf-${index + 1}`,
+    ranges: rule.ranges.map((range) => ({
+      start: { ...range.start },
+      end: { ...range.end },
+    })),
+    priority: rule.priority,
+    ...(rule.stopIfTrue ? { stopIfTrue: true } : {}),
+    condition: coreConditionalConditionToState(rule.condition),
+    format: coreDifferentialStyleToCellFormat(
+      rule.differentialStyleIndex === undefined
+        ? undefined
+        : differentialStyles[rule.differentialStyleIndex],
+      warnings,
+      sheetName,
+    ),
+  }));
+  return normalizeConditionalFormatRules(mapped);
 }
 
 function coreValueToCellValue(
@@ -389,6 +566,7 @@ function coreWorksheetToWorksheet(
   sheetId: string,
   warnings: WarningBag,
   styles: readonly XlsxCoreStyleRecord[],
+  differentialStyles: readonly XlsxCoreStyleRecord[],
   dateSystem: XlsxCoreDateSystem,
 ): Worksheet {
   const cells: Record<string, CellData> = {};
@@ -416,6 +594,12 @@ function coreWorksheetToWorksheet(
     maxRow = Math.max(maxRow, table.range.end.row + 1);
     maxCol = Math.max(maxCol, table.range.end.col + 1);
   }
+  for (const rule of source.conditionalFormats ?? []) {
+    for (const range of rule.ranges) {
+      maxRow = Math.max(maxRow, range.end.row + 1);
+      maxCol = Math.max(maxCol, range.end.col + 1);
+    }
+  }
   if (source.visibility === "very-hidden") {
     warnings.add(
       "sheet-visibility",
@@ -442,6 +626,16 @@ function coreWorksheetToWorksheet(
     frozenColumns: source.frozenColumns,
     ...(source.autoFilter
       ? { filters: { range: source.autoFilter, criteria: {} } }
+      : {}),
+    ...(source.conditionalFormats?.length
+      ? {
+          conditionalFormats: coreConditionalFormatsToState(
+            source.conditionalFormats,
+            differentialStyles,
+            warnings,
+            source.name,
+          ),
+        }
       : {}),
   };
   for (const cell of source.cells) {
@@ -774,6 +968,7 @@ function coreWorkbookToState(
       sheetId,
       warnings,
       source.styles,
+      source.differentialStyles ?? [],
       source.dateSystem,
     );
     sheets[sheetId] = mapped;
@@ -918,6 +1113,257 @@ class CoreStyleRegistry {
     this.indexByKey.set(key, index);
     return index;
   }
+}
+
+class CoreDifferentialStyleRegistry {
+  readonly styles: XlsxCoreStyleRecord[] = [];
+  private readonly indexByKey = new Map<string, number>();
+
+  add(style: XlsxCoreStyleRecord): number | undefined {
+    if (Object.keys(style).length === 0) return undefined;
+    const key = JSON.stringify(style);
+    const existing = this.indexByKey.get(key);
+    if (existing !== undefined) return existing;
+    const index = this.styles.length;
+    this.styles.push(style);
+    this.indexByKey.set(key, index);
+    return index;
+  }
+}
+
+function conditionalFormatStyleToCore(
+  format: CellFormat,
+  warnings: WarningBag,
+  sheetName: string,
+): XlsxCoreStyleRecord {
+  const hasFont = format.bold !== undefined
+    || format.italic !== undefined
+    || format.underline !== undefined
+    || format.strikethrough !== undefined
+    || !!format.fontFamily
+    || format.fontSize !== undefined
+    || !!format.textColor;
+  const font = hasFont
+    ? {
+        ...(format.bold !== undefined ? { bold: format.bold } : {}),
+        ...(format.italic !== undefined ? { italic: format.italic } : {}),
+        ...(format.underline !== undefined ? { underline: format.underline } : {}),
+        ...(format.strikethrough !== undefined
+          ? { strikethrough: format.strikethrough }
+          : {}),
+        ...(format.fontFamily ? { family: format.fontFamily } : {}),
+        ...(format.fontSize !== undefined ? { size: format.fontSize } : {}),
+        ...(format.textColor ? { color: format.textColor } : {}),
+      }
+    : undefined;
+  const hasAlignment = !!format.align
+    || !!format.verticalAlign
+    || format.wrapStyle !== undefined
+    || format.indent !== undefined;
+  const alignment = hasAlignment
+    ? {
+        ...(format.align ? { horizontal: format.align } : {}),
+        ...(format.verticalAlign ? { vertical: format.verticalAlign } : {}),
+        ...(format.wrapStyle !== undefined
+          ? { wrapText: format.wrapStyle === "wrap" }
+          : {}),
+        ...(format.indent !== undefined ? { indent: format.indent } : {}),
+      }
+    : undefined;
+  if (format.wrapStyle === "clip") {
+    warnings.add(
+      "conditional-formats",
+      "Conditional-format clip wrapping is exported as ordinary unwrapped text.",
+      sheetName,
+    );
+  }
+  if (format.dataBar) {
+    warnings.add(
+      "conditional-formats",
+      "Resolved data-bar presentation is not exported as differential formatting.",
+      sheetName,
+    );
+  }
+  return {
+    ...(format.displayFormat ? { numberFormat: format.displayFormat } : {}),
+    ...(font ? { font } : {}),
+    ...(format.bgColor ? { fillColor: format.bgColor } : {}),
+    ...(alignment ? { alignment } : {}),
+  };
+}
+
+function stateConditionalOperandToCore(
+  operand: ConditionalFormatNumberOperand,
+): XlsxCoreConditionalFormatOperand {
+  return typeof operand === "number"
+    ? operand
+    : { kind: "formula", expression: operand.formula.replace(/^=/, "") };
+}
+
+function stateConditionalStopToCore(
+  stop: ConditionalFormatColorScaleStop,
+): XlsxCoreConditionalFormatStop {
+  switch (stop.type) {
+    case "min":
+    case "mid":
+    case "max":
+      return { type: stop.type };
+    case "number":
+    case "percent":
+    case "percentile":
+      return { type: stop.type, value: stop.value };
+    case "formula":
+      return {
+        type: "formula",
+        expression: stop.value.formula.replace(/^=/, ""),
+      };
+  }
+}
+
+const RELATIVE_DATE_CONDITIONS = new Set([
+  "today", "yesterday", "tomorrow", "last7Days", "lastWeek", "thisWeek",
+  "nextWeek", "lastMonth", "thisMonth", "nextMonth",
+]);
+
+function stateConditionalConditionToCore(
+  condition: ConditionalFormatCondition,
+  warnings: WarningBag,
+  sheetName: string,
+): XlsxCoreConditionalFormatCondition | null {
+  switch (condition.type) {
+    case "cellValue":
+      return condition.operator === "between" || condition.operator === "notBetween"
+        ? {
+            type: "cellValue",
+            operator: condition.operator,
+            value: stateConditionalOperandToCore(condition.value),
+            value2: stateConditionalOperandToCore(condition.value2),
+          }
+        : {
+            type: "cellValue",
+            operator: condition.operator,
+            value: stateConditionalOperandToCore(condition.value),
+          };
+    case "formula":
+      return { type: "formula", expression: condition.formula.replace(/^=/, "") };
+    case "text":
+      if (typeof condition.value === "string" && condition.operator !== "equalTo") {
+        return { type: "text", operator: condition.operator, value: condition.value };
+      }
+      warnings.add(
+        "conditional-formats",
+        "Formula-based and exact-match text conditional formats are not exported yet.",
+        sheetName,
+      );
+      return null;
+    case "blank":
+    case "error":
+    case "duplicateValues":
+    case "rankedValues":
+    case "averageValues":
+      return { ...condition };
+    case "date":
+      if (RELATIVE_DATE_CONDITIONS.has(condition.operator)) {
+        return {
+          type: "relativeDate",
+          operator: condition.operator as Extract<
+            XlsxCoreConditionalFormatCondition,
+            { readonly type: "relativeDate" }
+          >["operator"],
+        };
+      }
+      warnings.add(
+        "conditional-formats",
+        "Absolute date-comparison conditional formats are not exported yet.",
+        sheetName,
+      );
+      return null;
+    case "colorScale":
+      return {
+        type: "colorScale",
+        minColor: condition.minColor,
+        min: stateConditionalStopToCore(condition.min ?? { type: "min" }),
+        ...(condition.midColor
+          ? {
+              midColor: condition.midColor,
+              mid: stateConditionalStopToCore(condition.mid ?? { type: "mid" }),
+            }
+          : {}),
+        maxColor: condition.maxColor,
+        max: stateConditionalStopToCore(condition.max ?? { type: "max" }),
+      };
+    case "dataBar": {
+      if (condition.negativeColor || condition.axisColor) {
+        warnings.add(
+          "conditional-formats",
+          "Custom data-bar negative and axis colors require x14 extensions and are not exported.",
+          sheetName,
+        );
+      }
+      const min = stateConditionalStopToCore(condition.min ?? { type: "min" });
+      const max = stateConditionalStopToCore(condition.max ?? { type: "max" });
+      if (min.type === "mid" || max.type === "mid") {
+        throw new XlsxWorkbookFormatError(
+          "invalid-file",
+          "A data-bar conditional format contains an invalid middle stop.",
+        );
+      }
+      return {
+        type: "dataBar",
+        color: condition.color,
+        min,
+        max,
+        showValue: condition.showValue !== false,
+      };
+    }
+  }
+}
+
+function stateConditionalFormatsToCore(
+  sheet: Worksheet,
+  warnings: WarningBag,
+  styleRegistry: CoreDifferentialStyleRegistry,
+): XlsxCoreConditionalFormatRuleRecord[] {
+  const ordered = (sheet.conditionalFormats ?? [])
+    .map((rule, sourceIndex) => ({ rule, sourceIndex }))
+    .sort((left, right) => (
+      left.rule.priority - right.rule.priority
+      || left.sourceIndex - right.sourceIndex
+    ));
+  const result: XlsxCoreConditionalFormatRuleRecord[] = [];
+  for (const { rule } of ordered) {
+    const condition = stateConditionalConditionToCore(rule.condition, warnings, sheet.name);
+    if (!condition) continue;
+    if (rule.scope) {
+      warnings.add(
+        "conditional-formats",
+        "Pivot-scoped conditional formats are exported as ordinary range rules.",
+        sheet.name,
+      );
+    }
+    if (rule.ranges.length === 0) {
+      warnings.add(
+        "conditional-formats",
+        "A conditional format without concrete worksheet ranges was not exported.",
+        sheet.name,
+      );
+      continue;
+    }
+    const differentialStyleIndex = styleRegistry.add(
+      conditionalFormatStyleToCore(rule.format, warnings, sheet.name),
+    );
+    result.push({
+      ranges: rule.ranges.map((range) => ({
+        start: { ...range.start },
+        end: { ...range.end },
+      })),
+      priority: result.length + 1,
+      stopIfTrue: rule.stopIfTrue === true,
+      ...(differentialStyleIndex !== undefined ? { differentialStyleIndex } : {}),
+      condition,
+    });
+  }
+  return result;
 }
 
 function stateCellToCore(
@@ -1198,6 +1644,7 @@ function stateWorksheetToCore(
   tables: readonly XlsxCoreTableRecord[],
   warnings: WarningBag,
   styleRegistry: CoreStyleRegistry,
+  differentialStyleRegistry: CoreDifferentialStyleRegistry,
 ): XlsxCoreWorksheetRecord {
   const cells: XlsxCoreCellRecord[] = [];
   const cellKeys = new Set(Object.keys(sheet.cells));
@@ -1273,9 +1720,11 @@ function stateWorksheetToCore(
       sheet.name,
     );
   }
-  if ((sheet.conditionalFormats?.length ?? 0) > 0) {
-    warnings.add("conditional-formats", "Conditional formats are not exported by the first-party core codec yet.", sheet.name);
-  }
+  const conditionalFormats = stateConditionalFormatsToCore(
+    sheet,
+    warnings,
+    differentialStyleRegistry,
+  );
   if ((sheet.dataValidationRules?.length ?? 0) > 0) {
     warnings.add("data-validation", "Data validation is not exported by the first-party core codec yet.", sheet.name);
   }
@@ -1298,6 +1747,7 @@ function stateWorksheetToCore(
     merges: Object.values(sheet.merges),
     ...(sheet.filters ? { autoFilter: sheet.filters.range } : {}),
     ...(tables.length > 0 ? { tables } : {}),
+    ...(conditionalFormats.length > 0 ? { conditionalFormats } : {}),
   };
 }
 
@@ -1323,6 +1773,7 @@ function stateToCoreWorkbook(
     );
   }
   const styleRegistry = new CoreStyleRegistry();
+  const differentialStyleRegistry = new CoreDifferentialStyleRegistry();
   const definedNames = stateDefinedNamesToCore(state, warnings);
   let nextTableId = 1;
   const sheets = state.sheetOrder.map((sheetId) => {
@@ -1346,13 +1797,22 @@ function stateToCoreWorkbook(
         warnings,
         sheet.name,
       ));
-    return stateWorksheetToCore(sheet, tables, warnings, styleRegistry);
+    return stateWorksheetToCore(
+      sheet,
+      tables,
+      warnings,
+      styleRegistry,
+      differentialStyleRegistry,
+    );
   });
   return {
     dateSystem: "1900",
     calculationMode: "automatic",
     fullCalculationOnLoad: true,
     styles: styleRegistry.styles,
+    ...(differentialStyleRegistry.styles.length > 0
+      ? { differentialStyles: differentialStyleRegistry.styles }
+      : {}),
     sheets,
     ...(definedNames.length > 0 ? { definedNames } : {}),
   };

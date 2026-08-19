@@ -43,6 +43,13 @@ and style flags read and write without routing through ExcelJS. Active filter
 criteria and sort state remain an explicit lossy boundary: current hidden rows
 survive and the codec returns a compatibility warning.
 
+Conditional-format rules now use workbook-owned neutral records and direct
+SpreadsheetML `conditionalFormatting`/`cfRule` plus `styles.xml` `dxf`
+read/write. The first-party path preserves rule priorities, stop-if-true,
+literal text rules, duplicate/unique rules, all four average variants,
+relative dates, color scales, basic data bars, and the supported differential
+font/fill/alignment/number-format surface without routing through ExcelJS.
+
 ## Baseline matrix
 
 | Feature | Import | Export | Notes |
@@ -69,7 +76,7 @@ survive and the codec returns a compatibility warning.
 | Named ranges and defined names | preserved | preserved | The first-party codec preserves workbook/worksheet scope, absolute rectangular ranges, formula/constant/multi-area expressions, and comments up to 255 characters. Hidden names become visible and warn; reserved `_xl*`, generated, orphaned, and special procedure/publishing metadata are not mapped. Non-A1 formula base contexts and external-link parts warn. The ExcelJS app codec remains limited to simple workbook-scoped, single-area ranges. |
 | Tables | approximated | approximated | Bounds, names, headers, totals, standard total functions, filter buttons, banding, and first/last-column emphasis round-trip. The first-party codec also preserves calculated-column formulas and custom total formulas; the ExcelJS codec flattens that metadata to materialized cell formulas. Exact table theme colors are approximated. |
 | Filter regions | preserved | preserved | Worksheet filter ranges and table filter affordances round-trip. Active criteria and sort state flatten to the current hidden-row presentation and warn. |
-| Conditional formats | preserved | preserved | Cell-value comparisons, formulas, contains-text, blank/error, top/bottom, above/below-average, relative-date, two/three-color scales, and basic data bars round-trip. Duplicate/unique, advanced text/date rules, icon sets, stop-if-true, PivotTable scope, and custom data-bar negative/axis colors or hidden values warn. |
+| Conditional formats | preserved | preserved | The first-party codec round-trips cell-value comparisons, formulas, literal contains/not-contains/begins-with/ends-with rules, blank/error, duplicate/unique, top/bottom, all four average variants, relative dates, two/three-color scales, basic data bars (including hidden values), priorities, stop-if-true, and supported differential styles. Exact/formula-based text rules and absolute date comparisons are not exported yet. Icon sets and x14 data-bar axes/negative colors remain unsupported; PivotTable scope flattens to its concrete ranges and warns. Conditional-format borders are recognized but not applied by the durable model. The ExcelJS app codec retains its narrower prior subset. |
 | Print settings | preserved | preserved | Orientation, preset paper, preset/custom margins, actual/percentage/fit scaling, gridlines, headings, print areas, repeating titles, and supported header/footer fields round-trip. Custom paper exports as A4; advanced Excel page options and manual column breaks warn. Manual row breaks export, but are not imported by the current codec. |
 | Data validation | unsupported | unsupported | Planned with Milestone 3's durable validation model. |
 | Hyperlinks | flattened | unsupported | Imported as display text with a warning. |
@@ -109,17 +116,18 @@ lossless portable format while this matrix contains non-preserved outcomes.
   paths document concrete import or export gaps without being skipped.
 - The first-party reader independently opens all 19 files and ratchets sheet,
   cell, frozen-pane, visibility, dimension, hidden-axis, border-edge, and
-  defined-name, worksheet-filter, and table expectations with no expected
-  failures in that supported slice. Table checks include LibreOffice standard
-  and custom totals.
+  defined-name, worksheet-filter, table, and conditional-format expectations
+  with no expected failures in that supported slice. Conditional-format checks
+  promote the Apache POI differential-style fixture and both LibreOffice color-
+  scale worksheets. Table checks include LibreOffice standard and custom totals.
 - The external interoperability lane validates passing msheet exports with
   Microsoft Open XML SDK 3.5.1, then opens/resaves them through LibreOffice and
   rechecks their normalized semantics. See `docs/xlsx-conformance-harness.md`.
 - A separate first-party interoperability test validates a generated package
   containing styles, number formats, dates, dimensions, hidden axes, borders,
   workbook/local ranges, a formula-defined name, a dynamic-array spill, a
-  worksheet filter, and a table with a totals row with Microsoft Open XML SDK
-  and a LibreOffice
+  worksheet filter, a table with a totals row, and conditional-format rules
+  with Microsoft Open XML SDK and a LibreOffice
   open/resave cycle. The same gate round-trips a themed Excel corpus workbook
   and rechecks its resolved hyperlink color after SDK validation and
   LibreOffice resave.
@@ -130,7 +138,8 @@ lossless portable format while this matrix contains non-preserved outcomes.
   normalization, Office dynamic-array metadata, modern-function vocabulary,
   cached spill values, data-table flattening, workbook/local defined-name
   shadowing, formula names, relative-name handling, table/filter package graphs,
-  calculated and total formulas, and malformed formula/name/table families.
+  calculated and total formulas, conditional-format/differential-style records,
+  and malformed formula/name/table/conditional-format families.
 - Export tests assert SpreadsheetML font children remain in schema order. This
   guards a serializer defect first exposed by the independent Open XML gate.
 - Session tests cover the asynchronous XLSX export facet.

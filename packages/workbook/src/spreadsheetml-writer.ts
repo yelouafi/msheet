@@ -30,6 +30,7 @@ import type {
 } from "./xlsx-core-records";
 import { serializeSpreadsheetFormula } from "./spreadsheetml-formulas";
 import { writeSpreadsheetMlStyles } from "./spreadsheetml-styles";
+import { writeSpreadsheetMlConditionalFormats } from "./spreadsheetml-conditional-formats";
 import { writeDynamicArrayMetadata } from "./spreadsheetml-metadata";
 import { XlsxWorkbookFormatError } from "./xlsx-workbook";
 
@@ -552,6 +553,7 @@ function writeWorksheet(
   sheet: XlsxCoreWorksheetRecord,
   sharedStrings: SharedStringTable,
   styleCount: number,
+  differentialStyleCount: number,
   tableAssignments: readonly TablePartAssignment[],
 ): Uint8Array {
   validateFormulaFamilies(sheet);
@@ -594,6 +596,10 @@ function writeWorksheet(
   const mergeNodes = sheet.merges.map((merge) => (
     element("mergeCell", [plainAttribute("ref", mergeReference(merge))])
   ));
+  const conditionalFormatNodes = writeSpreadsheetMlConditionalFormats(
+    sheet.conditionalFormats ?? [],
+    differentialStyleCount,
+  );
   const columns = writeColumns(sheet);
   return writeXml(element("worksheet", [], [
     element("dimension", [plainAttribute("ref", worksheetDimension(sheet))]),
@@ -606,6 +612,7 @@ function writeWorksheet(
     ...(mergeNodes.length > 0
       ? [element("mergeCells", [plainAttribute("count", String(mergeNodes.length))], mergeNodes)]
       : []),
+    ...conditionalFormatNodes,
     ...(tableAssignments.length > 0
       ? [element("tableParts", [plainAttribute("count", String(tableAssignments.length))],
           tableAssignments.map((assignment) => element("tablePart", [
@@ -822,6 +829,7 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
           sheet,
           sharedStrings,
           workbook.styles.length,
+          workbook.differentialStyles?.length ?? 0,
           tableAssignmentsBySheet[index] ?? [],
         ),
       ] as const
@@ -848,7 +856,10 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
     ...(hasSharedStrings
       ? [["xl/sharedStrings.xml", writeSharedStrings(sharedStrings)] as const]
       : []),
-    ["xl/styles.xml", writeSpreadsheetMlStyles(workbook.styles)],
+    ["xl/styles.xml", writeSpreadsheetMlStyles(
+      workbook.styles,
+      workbook.differentialStyles ?? [],
+    )],
     ...(hasDynamicArrays
       ? [["xl/metadata.xml", writeDynamicArrayMetadata()] as const]
       : []),

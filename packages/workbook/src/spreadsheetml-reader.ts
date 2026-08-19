@@ -25,7 +25,11 @@ import type {
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
 import { normalizeSpreadsheetFormula } from "./spreadsheetml-formulas";
-import { parseSpreadsheetMlStyles } from "./spreadsheetml-styles";
+import { parseSpreadsheetMlConditionalFormats } from "./spreadsheetml-conditional-formats";
+import {
+  parseSpreadsheetMlDifferentialStyles,
+  parseSpreadsheetMlStyles,
+} from "./spreadsheetml-styles";
 import { parseDynamicArrayMetadata } from "./spreadsheetml-metadata";
 import { parseSpreadsheetMlTheme } from "./spreadsheetml-theme";
 import {
@@ -711,9 +715,7 @@ function addWorksheetFeatureWarning(
   warnings: WarningBag,
   sheetName: string,
 ): void {
-  if (localName === "conditionalFormatting") {
-    warnings.add("conditional-formats", "Conditional formats are not imported by the first-party core codec yet.", sheetName);
-  } else if (localName === "dataValidations") {
+  if (localName === "dataValidations") {
     warnings.add("data-validation", "Data validation is not imported by the first-party core codec yet.", sheetName);
   } else if (localName === "hyperlinks") {
     warnings.add("hyperlinks", "Hyperlinks are imported as plain cell values in the first-party core codec.", sheetName);
@@ -1404,6 +1406,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     dynamicArrayMetadataIndexes = parseDynamicArrayMetadata(bytes);
   }
   let styles: XlsxCoreStyleRecord[] = [{}];
+  let differentialStyles: XlsxCoreStyleRecord[] = [];
   const themeTarget = themeRelationships[0]?.resolvedTarget;
   if (themeRelationships.length === 1 && !themeTarget) {
     invalidFile("The workbook theme relationship must target an internal part.");
@@ -1424,6 +1427,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     const bytes = pkg.parts.get(stylesTarget.partName);
     if (!bytes) invalidFile("The styles part is missing.");
     styles = parseSpreadsheetMlStyles(bytes, warnings, theme);
+    differentialStyles = parseSpreadsheetMlDifferentialStyles(bytes, warnings, theme);
   }
   let sharedStrings: SharedStringEntry[] = [];
   const sharedStringsTarget = sharedStringRelationships[0]?.resolvedTarget;
@@ -1471,6 +1475,13 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       dynamicArrayMetadataIndexes,
       warnings,
     );
+    const conditionalFormats = parseSpreadsheetMlConditionalFormats(
+      bytes,
+      differentialStyles.length,
+      warnings,
+      descriptor.name,
+      theme,
+    );
     const tables = parsedWorksheet.tableRelationshipIds.map((relationshipId) => {
       const tableRelationship = worksheetRelationships.find((candidate) => candidate.id === relationshipId);
       if (
@@ -1507,6 +1518,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     sheets.push({
       ...parsedWorksheet.worksheet,
       ...(tables.length > 0 ? { tables } : {}),
+      ...(conditionalFormats.length > 0 ? { conditionalFormats } : {}),
     });
   }
 
@@ -1516,6 +1528,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       calculationMode: parsedWorkbook.calculationMode,
       fullCalculationOnLoad: parsedWorkbook.fullCalculationOnLoad,
       styles,
+      ...(differentialStyles.length > 0 ? { differentialStyles } : {}),
       sheets,
       ...(parsedWorkbook.definedNames.length > 0
         ? { definedNames: parsedWorkbook.definedNames }

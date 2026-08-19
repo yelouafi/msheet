@@ -20,6 +20,7 @@ const CORE_CHECK_PREFIXES = [
   "namedRange:",
   "filter:",
   "table:",
+  "conditionalFormats:",
 ] as const;
 
 const EXPECTED_CORE_GAPS: Readonly<Record<string, readonly string[]>> = {};

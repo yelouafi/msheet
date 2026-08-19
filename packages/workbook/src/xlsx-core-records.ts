@@ -75,6 +75,118 @@ export interface XlsxCoreStyleRecord {
   readonly border?: XlsxCoreBorderRecord;
 }
 
+/** A formula operand stored without the leading `=` used by msheet formulas. */
+export interface XlsxCoreConditionalFormatFormulaOperand {
+  readonly kind: "formula";
+  readonly expression: string;
+}
+
+export type XlsxCoreConditionalFormatOperand =
+  | number
+  | XlsxCoreConditionalFormatFormulaOperand;
+
+export type XlsxCoreConditionalFormatStop =
+  | { readonly type: "min" }
+  | { readonly type: "mid" }
+  | { readonly type: "max" }
+  | { readonly type: "number"; readonly value: number }
+  | { readonly type: "percent"; readonly value: number }
+  | { readonly type: "percentile"; readonly value: number }
+  | { readonly type: "formula"; readonly expression: string };
+
+export type XlsxCoreConditionalFormatCondition =
+  | {
+      readonly type: "cellValue";
+      readonly operator:
+        | "greaterThan"
+        | "greaterThanOrEqual"
+        | "lessThan"
+        | "lessThanOrEqual"
+        | "equalTo"
+        | "notEqualTo";
+      readonly value: XlsxCoreConditionalFormatOperand;
+    }
+  | {
+      readonly type: "cellValue";
+      readonly operator: "between" | "notBetween";
+      readonly value: XlsxCoreConditionalFormatOperand;
+      readonly value2: XlsxCoreConditionalFormatOperand;
+    }
+  | {
+      readonly type: "formula";
+      readonly expression: string;
+    }
+  | {
+      readonly type: "text";
+      readonly operator: "contains" | "notContains" | "beginsWith" | "endsWith";
+      readonly value: string;
+    }
+  | {
+      readonly type: "blank";
+      readonly operator: "blank" | "nonBlank";
+    }
+  | {
+      readonly type: "error";
+      readonly operator: "error" | "nonError";
+    }
+  | {
+      readonly type: "duplicateValues";
+      readonly operator: "duplicate" | "unique";
+    }
+  | {
+      readonly type: "rankedValues";
+      readonly direction: "top" | "bottom";
+      readonly mode: "count" | "percent";
+      readonly value: number;
+    }
+  | {
+      readonly type: "averageValues";
+      readonly operator:
+        | "aboveAverage"
+        | "belowAverage"
+        | "atOrAboveAverage"
+        | "atOrBelowAverage";
+    }
+  | {
+      readonly type: "relativeDate";
+      readonly operator:
+        | "today"
+        | "yesterday"
+        | "tomorrow"
+        | "last7Days"
+        | "lastWeek"
+        | "thisWeek"
+        | "nextWeek"
+        | "lastMonth"
+        | "thisMonth"
+        | "nextMonth";
+    }
+  | {
+      readonly type: "colorScale";
+      readonly minColor: string;
+      readonly min: XlsxCoreConditionalFormatStop;
+      readonly midColor?: string;
+      readonly mid?: XlsxCoreConditionalFormatStop;
+      readonly maxColor: string;
+      readonly max: XlsxCoreConditionalFormatStop;
+    }
+  | {
+      readonly type: "dataBar";
+      readonly color: string;
+      readonly min: Exclude<XlsxCoreConditionalFormatStop, { readonly type: "mid" }>;
+      readonly max: Exclude<XlsxCoreConditionalFormatStop, { readonly type: "mid" }>;
+      readonly showValue: boolean;
+    };
+
+export interface XlsxCoreConditionalFormatRuleRecord {
+  readonly ranges: readonly XlsxCoreMergeRecord[];
+  /** Positive SpreadsheetML evaluation priority. */
+  readonly priority: number;
+  readonly stopIfTrue: boolean;
+  readonly differentialStyleIndex?: number;
+  readonly condition: XlsxCoreConditionalFormatCondition;
+}
+
 export interface XlsxCoreColumnDimensionRecord {
   readonly min: number;
   readonly max: number;
@@ -140,6 +252,7 @@ export interface XlsxCoreWorksheetRecord {
   readonly merges: readonly XlsxCoreMergeRecord[];
   readonly autoFilter?: XlsxCoreMergeRecord;
   readonly tables?: readonly XlsxCoreTableRecord[];
+  readonly conditionalFormats?: readonly XlsxCoreConditionalFormatRuleRecord[];
 }
 
 /** A workbook-defined name expression, stored without the leading `=` used by msheet formulas. */
@@ -157,6 +270,7 @@ export interface XlsxCoreWorkbookRecord {
   readonly calculationMode: XlsxCoreCalculationMode;
   readonly fullCalculationOnLoad: boolean;
   readonly styles: readonly XlsxCoreStyleRecord[];
+  readonly differentialStyles?: readonly XlsxCoreStyleRecord[];
   readonly sheets: readonly XlsxCoreWorksheetRecord[];
   readonly definedNames?: readonly XlsxCoreDefinedNameRecord[];
 }

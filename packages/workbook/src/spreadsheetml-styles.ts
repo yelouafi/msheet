@@ -89,6 +89,7 @@ interface ElementFrame {
 interface MutableFill {
   patternType?: string;
   color?: SpreadsheetMlColorSpec;
+  backgroundColor?: SpreadsheetMlColorSpec;
 }
 
 interface MutableBorderSide {
@@ -125,6 +126,14 @@ interface MutableXf {
   applyBorder?: boolean;
   applyAlignment?: boolean;
   alignment?: XlsxCoreAlignmentRecord;
+}
+
+interface MutableDifferentialStyle {
+  font?: MutableFont;
+  fill?: MutableFill;
+  border?: MutableBorder;
+  alignment?: XlsxCoreAlignmentRecord;
+  numberFormat?: string;
 }
 
 interface ResolvedXf {
@@ -218,9 +227,24 @@ function parseColor(token: XmlStartElementToken): SpreadsheetMlColorSpec | undef
       };
 }
 
+function parseUnderline(
+  value: string | undefined,
+  warnings: SpreadsheetMlStyleWarningSink,
+  warningCode: XlsxCompatibilityWarningCode,
+  message: string,
+): boolean {
+  if (value === undefined || value === "single" || value === "1" || value === "true") {
+    return true;
+  }
+  if (value === "none" || value === "0" || value === "false") return false;
+  warnings.add(warningCode, message);
+  return true;
+}
+
 function parseAlignment(
   token: XmlStartElementToken,
   warnings: SpreadsheetMlStyleWarningSink,
+  warningCode: XlsxCompatibilityWarningCode = "unsupported-cell-style",
 ): XlsxCoreAlignmentRecord | undefined {
   const alignment: {
     horizontal?: "left" | "center" | "right";
@@ -232,25 +256,26 @@ function parseAlignment(
   if (horizontal === "left" || horizontal === "center" || horizontal === "right") {
     alignment.horizontal = horizontal;
   } else if (horizontal) {
-    warnings.add("unsupported-cell-style", "Special horizontal alignment modes are approximated.");
+    warnings.add(warningCode, "Special horizontal alignment modes are approximated.");
   }
   const vertical = attribute(token, "vertical");
   if (vertical === "top" || vertical === "bottom") alignment.vertical = vertical;
   else if (vertical === "center" || vertical === "middle") alignment.vertical = "middle";
   else if (vertical) {
-    warnings.add("unsupported-cell-style", "Special vertical alignment modes are approximated.");
+    warnings.add(warningCode, "Special vertical alignment modes are approximated.");
   }
-  if (parseBoolean(attribute(token, "wrapText"), false)) alignment.wrapText = true;
+  const wrapText = attribute(token, "wrapText");
+  if (wrapText !== undefined) alignment.wrapText = parseBoolean(wrapText, false);
   const indentText = attribute(token, "indent");
   if (indentText !== undefined) {
     const indent = parseUnsignedInteger(indentText, "A cell alignment indent");
-    if (indent > 0) alignment.indent = indent;
+    alignment.indent = indent;
   }
   if (
     attribute(token, "textRotation") !== undefined
     || parseBoolean(attribute(token, "shrinkToFit"), false)
   ) {
-    warnings.add("unsupported-cell-style", "Text rotation and shrink-to-fit are not preserved.");
+    warnings.add(warningCode, "Text rotation and shrink-to-fit are not preserved.");
   }
   return Object.keys(alignment).length > 0 ? alignment : undefined;
 }
@@ -408,10 +433,12 @@ export function parseSpreadsheetMlStyles(
         else if (token.name.localName === "strike") currentFont.strikethrough = parseBoolean(attribute(token, "val"), true);
         else if (token.name.localName === "u") {
           const value = attribute(token, "val");
-          currentFont.underline = value !== "none" && parseBoolean(value === undefined ? undefined : value === "0" || value === "false" ? value : undefined, true);
-          if (value && value !== "single" && value !== "none") {
-            warnings.add("unsupported-cell-style", "Special underline variants are imported as a single underline.");
-          }
+          currentFont.underline = parseUnderline(
+            value,
+            warnings,
+            "unsupported-cell-style",
+            "Special underline variants are imported as a single underline.",
+          );
         } else if (token.name.localName === "name") currentFont.family = attribute(token, "val");
         else if (token.name.localName === "sz") currentFont.size = parsePositiveNumber(attribute(token, "val"), "A font size");
         else if (token.name.localName === "color") {
@@ -563,6 +590,239 @@ export function parseSpreadsheetMlStyles(
   ));
 }
 
+/**
+ * Parses the direct formatting components in `styleSheet/dxfs`. Differential
+ * styles deliberately do not inherit from cell style XFs, so keeping this as a
+ * focused second pass makes that distinction explicit and keeps the ordinary
+ * cell-style parser stable.
+ */
+export function parseSpreadsheetMlDifferentialStyles(
+  bytes: Uint8Array,
+  warnings: SpreadsheetMlStyleWarningSink,
+  theme?: SpreadsheetMlTheme,
+): XlsxCoreStyleRecord[] {
+  const stack: ElementFrame[] = [];
+  const mutableStyles: MutableDifferentialStyle[] = [];
+  const indexedColors: Array<string | undefined> = [];
+  let rootSeen = false;
+  let declaredCount: number | undefined;
+  let currentStyle: MutableDifferentialStyle | null = null;
+  let currentFont: MutableFont | null = null;
+  let currentFill: MutableFill | null = null;
+  let currentBorder: MutableBorder | null = null;
+  let currentBorderSide: keyof MutableBorder | null = null;
+
+  for (const token of tokenizeXml(bytes)) {
+    if (token.type === "end-element") {
+      const ended = stack.pop();
+      if (isParent(ended, "font") && currentStyle && currentFont) {
+        currentStyle.font = currentFont;
+        currentFont = null;
+      } else if (isParent(ended, "fill") && currentStyle && currentFill) {
+        if (
+          currentFill.patternType
+          && currentFill.patternType !== "none"
+          && currentFill.patternType !== "solid"
+        ) {
+          warnings.add(
+            "conditional-formats",
+            "Patterned conditional-format fills are not preserved.",
+          );
+        }
+        currentStyle.fill = currentFill;
+        currentFill = null;
+      } else if (isParent(ended, "border") && currentStyle && currentBorder) {
+        currentStyle.border = currentBorder;
+        currentBorder = null;
+      } else if (
+        ended
+        && (ended.localName === "top" || ended.localName === "right" || ended.localName === "bottom" || ended.localName === "left")
+        && isSpreadsheetMlNamespace(ended.namespaceUri)
+      ) {
+        currentBorderSide = null;
+      } else if (isParent(ended, "dxf") && currentStyle) {
+        mutableStyles.push(currentStyle);
+        currentStyle = null;
+      }
+      continue;
+    }
+    if (token.type !== "start-element") continue;
+    const parent = stack[stack.length - 1];
+    if (stack.length === 0) {
+      if (
+        rootSeen
+        || token.name.localName !== "styleSheet"
+        || !isSpreadsheetMlNamespace(token.name.namespaceUri)
+      ) {
+        invalidFile("The styles part has an invalid root element.");
+      }
+      rootSeen = true;
+    } else if (isSpreadsheetMlNamespace(token.name.namespaceUri)) {
+      if (token.name.localName === "dxfs" && isParent(parent, "styleSheet")) {
+        declaredCount = attribute(token, "count") === undefined
+          ? undefined
+          : parseUnsignedInteger(attribute(token, "count"), "The differential-style count");
+      } else if (token.name.localName === "dxf" && isParent(parent, "dxfs")) {
+        if (currentStyle) invalidFile("Differential styles must not be nested.");
+        currentStyle = {};
+      } else if (currentStyle && token.name.localName === "font" && isParent(parent, "dxf")) {
+        currentFont = {};
+      } else if (currentFont && isParent(parent, "font")) {
+        if (token.name.localName === "b") currentFont.bold = parseBoolean(attribute(token, "val"), true);
+        else if (token.name.localName === "i") currentFont.italic = parseBoolean(attribute(token, "val"), true);
+        else if (token.name.localName === "strike") currentFont.strikethrough = parseBoolean(attribute(token, "val"), true);
+        else if (token.name.localName === "u") {
+          const value = attribute(token, "val");
+          currentFont.underline = parseUnderline(
+            value,
+            warnings,
+            "conditional-formats",
+            "Special conditional-format underline variants are imported as a single underline.",
+          );
+        } else if (token.name.localName === "name") currentFont.family = attribute(token, "val");
+        else if (token.name.localName === "sz") currentFont.size = parsePositiveNumber(attribute(token, "val"), "A differential font size");
+        else if (token.name.localName === "color") currentFont.color = parseColor(token);
+        else if (token.name.localName === "vertAlign") {
+          warnings.add("conditional-formats", "Conditional-format superscript and subscript are not preserved.");
+        }
+      } else if (currentStyle && token.name.localName === "numFmt" && isParent(parent, "dxf")) {
+        parseUnsignedInteger(attribute(token, "numFmtId"), "A differential number-format ID");
+        const formatCode = attribute(token, "formatCode");
+        if (!formatCode) invalidFile("A differential number format is missing its format code.");
+        currentStyle.numberFormat = formatCode;
+      } else if (currentStyle && token.name.localName === "fill" && isParent(parent, "dxf")) {
+        currentFill = {};
+      } else if (currentFill && token.name.localName === "patternFill" && isParent(parent, "fill")) {
+        currentFill.patternType = attribute(token, "patternType");
+      } else if (currentFill && token.name.localName === "fgColor" && isParent(parent, "patternFill")) {
+        currentFill.color = parseColor(token);
+      } else if (currentFill && token.name.localName === "bgColor" && isParent(parent, "patternFill")) {
+        currentFill.backgroundColor = parseColor(token);
+      } else if (currentFill && token.name.localName === "gradientFill") {
+        warnings.add("conditional-formats", "Gradient conditional-format fills are not preserved.");
+      } else if (currentStyle && token.name.localName === "alignment" && isParent(parent, "dxf")) {
+        currentStyle.alignment = parseAlignment(token, warnings, "conditional-formats");
+      } else if (currentStyle && token.name.localName === "border" && isParent(parent, "dxf")) {
+        currentBorder = {};
+        if (
+          parseBoolean(attribute(token, "diagonalUp"), false)
+          || parseBoolean(attribute(token, "diagonalDown"), false)
+        ) {
+          warnings.add("conditional-formats", "Diagonal conditional-format borders are not preserved.");
+        }
+      } else if (
+        currentBorder
+        && (token.name.localName === "top" || token.name.localName === "right" || token.name.localName === "bottom" || token.name.localName === "left")
+        && isParent(parent, "border")
+      ) {
+        currentBorderSide = token.name.localName;
+        const style = attribute(token, "style");
+        if (style) {
+          if (!BORDER_STYLES.has(style)) {
+            warnings.add("conditional-formats", "An unknown conditional-format border style is approximated.");
+          }
+          currentBorder[currentBorderSide] = { style };
+        }
+      } else if (
+        currentBorder
+        && currentBorderSide
+        && token.name.localName === "color"
+        && isParent(parent, currentBorderSide)
+      ) {
+        const side = currentBorder[currentBorderSide];
+        if (side) {
+          const color = parseColor(token);
+          if (color) currentBorder[currentBorderSide] = { ...side, color };
+        }
+      } else if (currentStyle && token.name.localName === "protection" && isParent(parent, "dxf")) {
+        warnings.add("conditional-formats", "Conditional-format protection settings are not preserved.");
+      } else if (token.name.localName === "rgbColor" && isParent(parent, "indexedColors")) {
+        const color = parseColor(token);
+        if (!color?.rgb || color.theme !== undefined || color.indexed !== undefined || color.automatic) {
+          invalidFile("A custom indexed palette entry must define an RGB color.");
+        }
+        indexedColors.push(color.rgb);
+      }
+    }
+    stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
+  }
+
+  if (!rootSeen) invalidFile("The styles part is empty.");
+  if (declaredCount !== undefined && declaredCount !== mutableStyles.length) {
+    invalidFile("The differential-style count does not match the number of dxf records.");
+  }
+  const colorWarnings: SpreadsheetMlStyleWarningSink = {
+    add(_code, message) {
+      warnings.add(
+        "conditional-formats",
+        message.replace(/cell colors?/gi, "conditional-format colors"),
+      );
+    },
+  };
+  const resolveColor = (color: SpreadsheetMlColorSpec | undefined) => (
+    resolveSpreadsheetMlColor(color, theme, indexedColors, colorWarnings)
+  );
+  const resolveBorder = (border: MutableBorder | undefined): XlsxCoreBorderRecord | undefined => {
+    if (!border) return undefined;
+    const side = (value: MutableBorderSide | undefined): XlsxCoreBorderSideRecord | undefined => {
+      if (!value) return undefined;
+      const color = resolveColor(value.color);
+      return { style: value.style, ...(color ? { color } : {}) };
+    };
+    const top = side(border.top);
+    const right = side(border.right);
+    const bottom = side(border.bottom);
+    const left = side(border.left);
+    const result: XlsxCoreBorderRecord = {
+      ...(top ? { top } : {}),
+      ...(right ? { right } : {}),
+      ...(bottom ? { bottom } : {}),
+      ...(left ? { left } : {}),
+    };
+    return Object.keys(result).length > 0 ? result : undefined;
+  };
+  return mutableStyles.map((style) => {
+    const fontColor = resolveColor(style.font?.color);
+    const font: XlsxCoreFontRecord | undefined = style.font
+      ? {
+          ...(style.font.bold !== undefined ? { bold: style.font.bold } : {}),
+          ...(style.font.italic !== undefined ? { italic: style.font.italic } : {}),
+          ...(style.font.underline !== undefined ? { underline: style.font.underline } : {}),
+          ...(style.font.strikethrough !== undefined
+            ? { strikethrough: style.font.strikethrough }
+            : {}),
+          ...(style.font.family ? { family: style.font.family } : {}),
+          ...(style.font.size !== undefined ? { size: style.font.size } : {}),
+          ...(fontColor ? { color: fontColor } : {}),
+        }
+      : undefined;
+    const fillSource = style.fill?.patternType === "solid"
+      ? style.fill.color ?? style.fill.backgroundColor
+      : undefined;
+    if (
+      style.fill
+      && style.fill.patternType === undefined
+      && (style.fill.color || style.fill.backgroundColor)
+    ) {
+      warnings.add(
+        "conditional-formats",
+        "A conditional-format fill without a solid pattern is not preserved.",
+      );
+    }
+    const fillColor = resolveColor(fillSource);
+    const border = resolveBorder(style.border);
+    return {
+      ...(style.numberFormat && style.numberFormat !== "General"
+        ? { numberFormat: style.numberFormat }
+        : {}),
+      ...(font && Object.keys(font).length > 0 ? { font } : {}),
+      ...(fillColor ? { fillColor } : {}),
+      ...(style.alignment ? { alignment: style.alignment } : {}),
+      ...(border ? { border } : {}),
+    };
+  });
+}
+
 function element(
   localName: string,
   attributes: readonly XmlWriteAttribute[] = [],
@@ -621,6 +881,27 @@ function writeFont(font: XlsxCoreFontRecord, isDefault: boolean): XmlElementNode
   ]);
 }
 
+function writeDifferentialBoolean(
+  localName: string,
+  value: boolean | undefined,
+): XmlElementNode[] {
+  return value === undefined
+    ? []
+    : [element(localName, [plainAttribute("val", value ? "1" : "0")])];
+}
+
+function writeDifferentialFont(font: XlsxCoreFontRecord): XmlElementNode {
+  return element("font", [], [
+    ...writeDifferentialBoolean("b", font.bold),
+    ...writeDifferentialBoolean("i", font.italic),
+    ...writeDifferentialBoolean("strike", font.strikethrough),
+    ...writeDifferentialBoolean("u", font.underline),
+    ...(font.size !== undefined ? [element("sz", [plainAttribute("val", String(font.size))])] : []),
+    ...(font.color ? [colorElement("color", font.color)] : []),
+    ...(font.family ? [element("name", [plainAttribute("val", font.family)])] : []),
+  ]);
+}
+
 function writeBorderSide(
   localName: string,
   side: XlsxCoreBorderSideRecord | undefined,
@@ -650,12 +931,46 @@ function writeAlignment(alignment: XlsxCoreAlignmentRecord): XmlElementNode {
     ...(alignment.vertical
       ? [plainAttribute("vertical", alignment.vertical === "middle" ? "center" : alignment.vertical)]
       : []),
-    ...(alignment.wrapText ? [plainAttribute("wrapText", "1")] : []),
+    ...(alignment.wrapText !== undefined
+      ? [plainAttribute("wrapText", alignment.wrapText ? "1" : "0")]
+      : []),
     ...(alignment.indent !== undefined ? [plainAttribute("indent", String(alignment.indent))] : []),
   ]);
 }
 
-export function writeSpreadsheetMlStyles(styles: readonly XlsxCoreStyleRecord[]): Uint8Array {
+function writeDifferentialStyle(
+  style: XlsxCoreStyleRecord,
+  index: number,
+  customNumberFormatCount: number,
+): XmlElementNode {
+  let numberFormatId: number | undefined;
+  if (style.numberFormat && style.numberFormat !== "General") {
+    numberFormatId = BUILT_IN_NUMBER_FORMAT_IDS.get(style.numberFormat)
+      ?? 164 + customNumberFormatCount + index;
+  }
+  return element("dxf", [], [
+    ...(style.font ? [writeDifferentialFont(style.font)] : []),
+    ...(numberFormatId !== undefined && style.numberFormat
+      ? [element("numFmt", [
+          plainAttribute("numFmtId", String(numberFormatId)),
+          plainAttribute("formatCode", style.numberFormat),
+        ])]
+      : []),
+    ...(style.fillColor
+      ? [element("fill", [], [element("patternFill", [plainAttribute("patternType", "solid")], [
+          colorElement("fgColor", style.fillColor),
+          colorElement("bgColor", style.fillColor),
+        ])])]
+      : []),
+    ...(style.alignment ? [writeAlignment(style.alignment)] : []),
+    ...(style.border ? [writeBorder(style.border)] : []),
+  ]);
+}
+
+export function writeSpreadsheetMlStyles(
+  styles: readonly XlsxCoreStyleRecord[],
+  differentialStyles: readonly XlsxCoreStyleRecord[] = [],
+): Uint8Array {
   if (styles.length === 0) invalidFile("The core workbook must define at least one cell style.");
 
   const fonts: XlsxCoreFontRecord[] = [{}];
@@ -745,7 +1060,10 @@ export function writeSpreadsheetMlStyles(styles: readonly XlsxCoreStyleRecord[])
         plainAttribute("builtinId", "0"),
       ]),
     ]),
-    element("dxfs", [plainAttribute("count", "0")]),
+    element("dxfs", [plainAttribute("count", String(differentialStyles.length))],
+      differentialStyles.map((style, index) => (
+        writeDifferentialStyle(style, index, customNumberFormats.length)
+      ))),
     element("tableStyles", [
       plainAttribute("count", "0"),
       plainAttribute("defaultTableStyle", "TableStyleMedium2"),

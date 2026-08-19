@@ -2,7 +2,7 @@
 
 Updated: 2026-08-19
 
-Status: Core XLSX milestone operational; opt-in first-party codec covers defined names, tables, and filter regions
+Status: Core XLSX milestone operational; opt-in first-party codec covers defined names, tables, filters, and conditional formats
 
 ## North Star
 
@@ -391,16 +391,34 @@ Progress as of 2026-08-19:
   child counts, column metadata, and active-predicate warnings.
 - Microsoft Open XML SDK validation and LibreOffice open/resave now also cover
   a table totals row and standalone filter range in the external gate.
+- Added workbook-owned conditional-format rule records plus workbook-level
+  differential-style records corresponding to SpreadsheetML `cfRule` and
+  `dxfId` links.
+- The reader and writer now preserve cell-value and formula rules, literal text
+  variants, blank/error, duplicate/unique, ranked and average rules, relative
+  dates, two/three-color scales, basic data bars, priorities, stop-if-true, and
+  supported differential font/fill/alignment/number-format fields.
+- Icon sets, absolute date comparisons, exact/formula-based text operands,
+  PivotTable scope, conditional-format borders in durable state, and x14 data-
+  bar axis/negative-color options remain explicit warning boundaries.
+- The first-party corpus ratchet now includes Apache POI conditional formatting
+  and LibreOffice color-scale expectations. Focused tests cover all supported
+  rule families, malformed priorities/ranges/dxf links/counts, deterministic
+  output, and unsupported icon-set warnings.
+- Microsoft Open XML SDK validation and LibreOffice open/resave now exercise a
+  differential-style cell-value rule and a three-color scale in the external
+  gate.
 
-Named ranges, tables, and filter regions are complete for the documented
-first-party boundary. Conditional formats are the next Milestone 4 slice.
+Named ranges, tables, filter regions, and conditional formats are complete for
+the documented first-party boundary. Data validation is the next Milestone 4
+slice.
 
 Add the features currently mapped by Slice 2B.2a:
 
 - [x] workbook and worksheet named ranges;
 - [x] tables, table styles, totals, and filter regions;
 - [x] worksheet/table filter criteria with explicit unsupported outcomes;
-- conditional formats, including supported relative-date rules;
+- [x] conditional formats, including supported relative-date rules;
 - data validation and hyperlinks;
 - practical print setup, print areas, titles, breaks, and headers/footers;
 - notes/comments, sheet protection, and custom colors where the model allows.
