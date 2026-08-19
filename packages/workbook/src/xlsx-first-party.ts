@@ -104,12 +104,18 @@ import type {
   XlsxCoreDefinedNameRecord,
   XlsxCoreHyperlinkRecord,
   XlsxCoreNoteRecord,
+  XlsxCorePivotCacheRecord,
+  XlsxCorePivotTableRecord,
   XlsxCoreStyleRecord,
   XlsxCoreTableRecord,
   XlsxCoreThreadedCommentRecord,
   XlsxCoreWorkbookRecord,
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
+import { createPersistedPivotDefinition } from "./pivot/definition";
+import type { PersistedSpreadsheetPivotTableV6 } from "./pivot/persistence";
+import type { PivotSource } from "./pivot/source";
+import type { PivotFilter, PivotMeasure } from "./pivot/types";
 import { resolveRangeChartData } from "./chart-data-resolver";
 import {
   XlsxWorkbookFormatError,
@@ -1526,6 +1532,231 @@ function coreTablesToState(
   return result;
 }
 
+function corePivotsToState(
+  source: XlsxCoreWorkbookRecord,
+  sheetOrder: readonly string[],
+  sheets: Record<string, Worksheet>,
+  tables: Record<string, SpreadsheetTable>,
+  warnings: WarningBag,
+): {
+  pivotSources: Record<string, PivotSource>;
+  pivotTables: Record<string, PersistedSpreadsheetPivotTableV6>;
+} {
+  const pivotSources: Record<string, PivotSource> = {};
+  const pivotTables: Record<string, PersistedSpreadsheetPivotTableV6> = {};
+  const sourceFieldIdsByCacheId = new Map<number, readonly string[]>();
+  const cachesById = new Map<number, XlsxCorePivotCacheRecord>();
+  const tablesByName = new Map(
+    Object.values(tables).map((table) => [table.name.normalize("NFC").toLowerCase(), table]),
+  );
+
+  for (const cache of source.pivotCaches ?? []) {
+    cachesById.set(cache.cacheId, cache);
+    if (!cache.source) continue;
+    const sourceId = `xlsx-pivot-source-${cache.cacheId}`;
+    if (cache.source.kind === "range") {
+      const sheetId = sheetOrder[cache.source.sheetIndex];
+      const width = cache.source.range.end.col - cache.source.range.start.col + 1;
+      if (!sheetId || width !== cache.fields.length) {
+        throw new XlsxWorkbookFormatError(
+          "invalid-file",
+          `PivotCache ${cache.cacheId} field metadata does not match its worksheet source.`,
+        );
+      }
+      const fieldIds = cache.fields.map((_, index) => `${sourceId}:field:${index + 1}`);
+      pivotSources[sourceId] = {
+        id: sourceId,
+        kind: "range",
+        revision: 1,
+        refreshPolicy: "manual",
+        sheetId,
+        range: cache.source.range,
+        fieldIds,
+      };
+      sourceFieldIdsByCacheId.set(cache.cacheId, fieldIds);
+      continue;
+    }
+
+    const table = tablesByName.get(cache.source.tableName.normalize("NFC").toLowerCase());
+    if (!table) {
+      warnings.add(
+        "pivot-tables",
+        `PivotCache ${cache.cacheId} uses a named source that is not an imported worksheet table.`,
+      );
+      continue;
+    }
+    if (table.columns.length !== cache.fields.length) {
+      throw new XlsxWorkbookFormatError(
+        "invalid-file",
+        `PivotCache ${cache.cacheId} field metadata does not match its table source.`,
+      );
+    }
+    pivotSources[sourceId] = {
+      id: sourceId,
+      kind: "table",
+      revision: 1,
+      refreshPolicy: "manual",
+      tableId: table.id,
+    };
+    sourceFieldIdsByCacheId.set(cache.cacheId, table.columns.map((column) => column.id));
+  }
+
+  const fieldIdAt = (
+    pivot: XlsxCorePivotTableRecord,
+    fieldIds: readonly string[],
+    index: number,
+  ): string => {
+    const fieldId = fieldIds[index];
+    if (!fieldId) {
+      throw new XlsxWorkbookFormatError(
+        "invalid-file",
+        `PivotTable ${JSON.stringify(pivot.name)} references a missing source field.`,
+      );
+    }
+    return fieldId;
+  };
+
+  source.sheets.forEach((sourceSheet, sheetIndex) => {
+    const sheetId = sheetOrder[sheetIndex];
+    const sheet = sheetId ? sheets[sheetId] : undefined;
+    if (!sheetId || !sheet) return;
+    (sourceSheet.pivotTables ?? []).forEach((pivot, pivotIndex) => {
+      const cache = cachesById.get(pivot.cacheId);
+      const sourceId = `xlsx-pivot-source-${pivot.cacheId}`;
+      const fieldIds = sourceFieldIdsByCacheId.get(pivot.cacheId);
+      if (!cache || !pivotSources[sourceId] || !fieldIds) {
+        warnings.add(
+          "pivot-tables",
+          `PivotTable ${JSON.stringify(pivot.name)} uses an unsupported PivotCache source and was not imported.`,
+          sourceSheet.name,
+        );
+        return;
+      }
+      if (pivot.fieldCount !== cache.fields.length) {
+        throw new XlsxWorkbookFormatError(
+          "invalid-file",
+          `PivotTable ${JSON.stringify(pivot.name)} field metadata does not match its PivotCache.`,
+        );
+      }
+      if (pivot.unsupportedSemantics || pivot.dataFields.length !== pivot.dataFieldCount) {
+        warnings.add(
+          "pivot-tables",
+          `PivotTable ${JSON.stringify(pivot.name)} contains unsupported semantic filters or measures and was not imported.`,
+          sourceSheet.name,
+        );
+        return;
+      }
+
+      const filters: PivotFilter[] = pivot.filters.map((filter, filterIndex) => {
+        const cacheField = cache.fields[filter.fieldIndex];
+        if (!cacheField) {
+          throw new XlsxWorkbookFormatError(
+            "invalid-file",
+            `PivotTable ${JSON.stringify(pivot.name)} filter references a missing cache field.`,
+          );
+        }
+        const items = filter.sharedItemIndexes.map((itemIndex) => {
+          const item = cacheField.sharedItems[itemIndex];
+          if (!item) {
+            throw new XlsxWorkbookFormatError(
+              "invalid-file",
+              `PivotTable ${JSON.stringify(pivot.name)} filter references a missing shared item.`,
+            );
+          }
+          return coreValueToCellValue(
+            item.value,
+            warnings,
+            sourceSheet.name,
+            source.dateSystem,
+            false,
+          );
+        });
+        return {
+          id: `xlsx-pivot-table-${sheetIndex + 1}-${pivotIndex + 1}:filter:${filterIndex + 1}`,
+          kind: filter.kind === "report" ? "items" : "axisItems",
+          fieldId: fieldIdAt(pivot, fieldIds, filter.fieldIndex),
+          mode: filter.mode,
+          items,
+        };
+      });
+      const pivotTableId = `xlsx-pivot-table-${sheetIndex + 1}-${pivotIndex + 1}`;
+      const measures: PivotMeasure[] = pivot.dataFields.map((dataField, measureIndex) => ({
+        id: `${pivotTableId}:measure:${measureIndex + 1}`,
+        sourceFieldId: fieldIdAt(pivot, fieldIds, dataField.fieldIndex),
+        caption: dataField.name,
+        summarizeBy: dataField.aggregation,
+        ...(dataField.displayFormat ? { displayFormat: dataField.displayFormat } : {}),
+        valueCalculation: { kind: dataField.valueCalculation ?? "normal" },
+      }));
+      if (measures.length === 0) {
+        warnings.add(
+          "pivot-tables",
+          `PivotTable ${JSON.stringify(pivot.name)} has no supported measures and was not imported.`,
+          sourceSheet.name,
+        );
+        return;
+      }
+
+      const definition = createPersistedPivotDefinition({
+        rowFieldIds: pivot.rowFieldIndexes.map((index) => fieldIdAt(pivot, fieldIds, index)),
+        columnFieldIds: pivot.columnFieldIndexes.map((index) => fieldIdAt(pivot, fieldIds, index)),
+        filters,
+        measures,
+        grandTotalMode: pivot.grandTotalMode,
+        subtotals: pivot.subtotalFieldIndexes.map((index) => ({
+          fieldId: fieldIdAt(pivot, fieldIds, index),
+          mode: "automatic" as const,
+        })),
+        reportLayout: pivot.reportLayout,
+        repeatItemLabels: false,
+        showItemsWithNoDataFieldIds: pivot.showItemsWithNoDataFieldIndexes.map((index) => (
+          fieldIdAt(pivot, fieldIds, index)
+        )),
+        sort: pivot.sort.map((rule) => ({
+          fieldId: fieldIdAt(pivot, fieldIds, rule.fieldIndex),
+          direction: rule.direction,
+          by: { kind: "label" as const },
+        })),
+        style: pivot.style,
+      });
+      pivotTables[pivotTableId] = {
+        id: pivotTableId,
+        name: pivot.name,
+        sourceId,
+        sheetId,
+        anchor: { ...pivot.location.start },
+        definition,
+        resultRevision: 1,
+      };
+
+      for (const key of Object.keys(sheet.cells)) {
+        const cell = parseKey(key);
+        if (
+          cell.row >= pivot.location.start.row
+          && cell.row <= pivot.location.end.row
+          && cell.col >= pivot.location.start.col
+          && cell.col <= pivot.location.end.col
+        ) delete sheet.cells[key];
+      }
+      for (const [key, merge] of Object.entries(sheet.merges)) {
+        if (
+          merge.start.row <= pivot.location.end.row
+          && merge.end.row >= pivot.location.start.row
+          && merge.start.col <= pivot.location.end.col
+          && merge.end.col >= pivot.location.start.col
+        ) delete sheet.merges[key];
+      }
+    });
+  });
+  const usedSourceIds = new Set(
+    Object.values(pivotTables).map((pivotTable) => pivotTable.sourceId),
+  );
+  for (const sourceId of Object.keys(pivotSources)) {
+    if (!usedSourceIds.has(sourceId)) delete pivotSources[sourceId];
+  }
+  return { pivotSources, pivotTables };
+}
+
 function coreChartRangeToState(
   reference: XlsxCoreChartRangeReferenceRecord | undefined,
   sheetOrder: readonly string[],
@@ -1797,6 +2028,7 @@ function coreWorkbookToState(
     }
   });
   const tables = coreTablesToState(source, sheetOrder);
+  const pivots = corePivotsToState(source, sheetOrder, sheets, tables, warnings);
   const sheetObjects = coreChartsToState(source, sheetOrder);
   return {
     sheets,
@@ -1804,8 +2036,8 @@ function coreWorkbookToState(
     config: { rows, cols },
     namedRanges,
     tables,
-    pivotSources: {},
-    pivotTables: {},
+    pivotSources: pivots.pivotSources,
+    pivotTables: pivots.pivotTables,
     sheetObjects,
     customColors: [...(source.customColors ?? [])],
   };

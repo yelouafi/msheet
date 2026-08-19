@@ -47,8 +47,15 @@ import { parseSpreadsheetMlWorksheetProtection } from "./spreadsheetml-protectio
 import {
   parseSpreadsheetMlCustomColors,
   parseSpreadsheetMlDifferentialStyles,
+  parseSpreadsheetMlNumberFormats,
   parseSpreadsheetMlStyles,
 } from "./spreadsheetml-styles";
+import {
+  parseSpreadsheetMlPivotCacheDefinition,
+  parseSpreadsheetMlPivotCacheRecords,
+  parseSpreadsheetMlPivotTableDefinition,
+  type ParsedSpreadsheetMlPivotCache,
+} from "./spreadsheetml-pivot-tables";
 import { parseDynamicArrayMetadata } from "./spreadsheetml-metadata";
 import { parseSpreadsheetMlTheme } from "./spreadsheetml-theme";
 import {
@@ -71,6 +78,7 @@ const MAX_PROJECTED_FORMULA_CELLS = 100_000;
 const MAX_XLSX_DEFINED_NAME_LENGTH = 255;
 const MAX_XLSX_DEFINED_NAME_EXPRESSION_LENGTH = 8_192;
 const MAX_UNSIGNED_INT = 4_294_967_295;
+const MAX_PIVOT_CACHES = 16_384;
 
 interface WorkbookSheetDescriptor {
   name: string;
@@ -78,11 +86,17 @@ interface WorkbookSheetDescriptor {
   visibility: XlsxCoreSheetVisibility;
 }
 
+interface WorkbookPivotCacheDescriptor {
+  cacheId: number;
+  relationshipId: string;
+}
+
 interface ParsedWorkbookPart {
   calculationMode: XlsxCoreCalculationMode;
   dateSystem: "1900" | "1904";
   definedNames: XlsxCoreDefinedNameRecord[];
   fullCalculationOnLoad: boolean;
+  pivotCaches: WorkbookPivotCacheDescriptor[];
   sheets: WorkbookSheetDescriptor[];
 }
 
@@ -271,6 +285,9 @@ function parseWorkbookPart(bytes: Uint8Array, warnings: WarningBag): ParsedWorkb
   let dateSystem: "1900" | "1904" = "1900";
   let calculationMode: XlsxCoreCalculationMode = "automatic";
   let fullCalculationOnLoad = false;
+  const pivotCaches: WorkbookPivotCacheDescriptor[] = [];
+  const pivotCacheIds = new Set<number>();
+  let pivotCachesSeen = false;
 
   for (const token of tokenizeXml(bytes)) {
     if (token.type === "text" || token.type === "cdata") {
@@ -379,13 +396,32 @@ function parseWorkbookPart(bytes: Uint8Array, warnings: WarningBag): ParsedWorkb
             ? { comment: attribute(token, "comment") }
             : {}),
         };
+      } else if (isSpreadsheetParent(parent, "workbook") && token.name.localName === "pivotCaches") {
+        if (pivotCachesSeen) invalidFile("The workbook contains duplicate PivotCache collections.");
+        pivotCachesSeen = true;
+      } else if (isSpreadsheetParent(parent, "pivotCaches") && token.name.localName === "pivotCache") {
+        const cacheId = parseUnsignedInteger(attribute(token, "cacheId"), "A PivotCache id", {
+          maximum: MAX_UNSIGNED_INT,
+        });
+        const relationshipId = token.attributes.find((candidate) => (
+          candidate.name.localName === "id"
+          && isDocumentRelationshipsNamespace(candidate.name.namespaceUri)
+        ))?.value;
+        if (cacheId === undefined || !relationshipId) {
+          invalidFile("A workbook PivotCache is missing its cache id or relationship id.");
+        }
+        if (pivotCacheIds.has(cacheId)) invalidFile("The workbook contains duplicate PivotCache ids.");
+        pivotCacheIds.add(cacheId);
+        pivotCaches.push({ cacheId, relationshipId });
+        if (pivotCaches.length > MAX_PIVOT_CACHES) {
+          throw new XlsxWorkbookFormatError("file-too-large", "The workbook contains too many PivotCaches.");
+        }
       } else if (isSpreadsheetParent(parent, "workbook") && (
         token.name.localName === "externalReferences"
-        || token.name.localName === "pivotCaches"
       )) {
         warnings.add(
-          token.name.localName === "externalReferences" ? "external-links" : "pivot-tables",
-          `${token.name.localName === "externalReferences" ? "External links" : "PivotTables"} are not imported by the first-party core codec yet.`,
+          "external-links",
+          "External links are not imported by the first-party core codec yet.",
         );
       }
     }
@@ -425,7 +461,7 @@ function parseWorkbookPart(bytes: Uint8Array, warnings: WarningBag): ParsedWorkb
     }
     definedNameKeys.add(key);
   }
-  return { calculationMode, dateSystem, definedNames, fullCalculationOnLoad, sheets };
+  return { calculationMode, dateSystem, definedNames, fullCalculationOnLoad, pivotCaches, sheets };
 }
 
 function parseSharedStrings(bytes: Uint8Array): SharedStringEntry[] {
@@ -1351,8 +1387,6 @@ function addWorkbookRelationshipWarnings(
     const kind = relationshipKind(type);
     if (kind === "externalLink" || kind === "connections") {
       warnings.add("external-links", "External workbook links are not imported by the first-party core codec yet.");
-    } else if (kind === "pivotCacheDefinition") {
-      warnings.add("pivot-tables", "PivotTables are not imported by the first-party core codec yet.");
     } else if (kind === "vbaProject") {
       warnings.add("macros", "Macros are not imported by the first-party core codec.");
     }
@@ -1465,6 +1499,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   let styles: XlsxCoreStyleRecord[] = [{}];
   let differentialStyles: XlsxCoreStyleRecord[] = [];
   let customColors: string[] = [];
+  let numberFormats = parseSpreadsheetMlNumberFormats();
   const themeTarget = themeRelationships[0]?.resolvedTarget;
   if (themeRelationships.length === 1 && !themeTarget) {
     invalidFile("The workbook theme relationship must target an internal part.");
@@ -1485,6 +1520,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     const bytes = pkg.parts.get(stylesTarget.partName);
     if (!bytes) invalidFile("The styles part is missing.");
     styles = parseSpreadsheetMlStyles(bytes, warnings, theme);
+    numberFormats = parseSpreadsheetMlNumberFormats(bytes);
     differentialStyles = parseSpreadsheetMlDifferentialStyles(bytes, warnings, theme);
     customColors = parseSpreadsheetMlCustomColors(bytes, warnings, theme);
   }
@@ -1497,6 +1533,68 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     sharedStrings = parseSharedStrings(bytes);
   }
 
+  const pivotCaches: ParsedSpreadsheetMlPivotCache[] = [];
+  const pivotCacheByTarget = new Map<string, ParsedSpreadsheetMlPivotCache>();
+  const referencedPivotCacheRelationshipIds = new Set<string>();
+  for (const descriptor of parsedWorkbook.pivotCaches) {
+    const relationship = relationshipById.get(descriptor.relationshipId);
+    if (
+      !relationship
+      || relationshipKind(relationship.type) !== "pivotCacheDefinition"
+      || relationship.targetMode !== "internal"
+      || !relationship.resolvedTarget
+      || relationship.resolvedTarget.fragment !== null
+    ) invalidFile(`PivotCache ${descriptor.cacheId} has an invalid relationship.`);
+    referencedPivotCacheRelationshipIds.add(descriptor.relationshipId);
+    const target = relationship.resolvedTarget.partName;
+    if (pivotCacheByTarget.has(target)) {
+      invalidFile("Multiple workbook PivotCaches target the same definition part.");
+    }
+    const cacheBytes = pkg.parts.get(target);
+    if (!cacheBytes) invalidFile(`PivotCache ${descriptor.cacheId} is missing its definition part.`);
+    const parsedCache = parseSpreadsheetMlPivotCacheDefinition(
+      cacheBytes,
+      descriptor.cacheId,
+      parsedWorkbook.sheets.map((sheet) => sheet.name),
+      warnings,
+    );
+    const cacheRelationships = graph.relationshipsBySource.get(target)?.relationships ?? [];
+    const recordRelationships = cacheRelationships.filter((candidate) => (
+      relationshipKind(candidate.type) === "pivotCacheRecords"
+    ));
+    if (parsedCache.recordsRelationshipId) {
+      const recordsRelationship = cacheRelationships.find((candidate) => (
+        candidate.id === parsedCache.recordsRelationshipId
+      ));
+      if (
+        !recordsRelationship
+        || relationshipKind(recordsRelationship.type) !== "pivotCacheRecords"
+        || recordsRelationship.targetMode !== "internal"
+        || !recordsRelationship.resolvedTarget
+        || recordsRelationship.resolvedTarget.fragment !== null
+      ) invalidFile(`PivotCache ${descriptor.cacheId} has an invalid records relationship.`);
+      if (
+        recordRelationships.length !== 1
+        || recordRelationships[0]?.id !== parsedCache.recordsRelationshipId
+      ) invalidFile(`PivotCache ${descriptor.cacheId} has an unreferenced records relationship.`);
+      const recordsBytes = pkg.parts.get(recordsRelationship.resolvedTarget.partName);
+      if (!recordsBytes) invalidFile(`PivotCache ${descriptor.cacheId} is missing its records part.`);
+      const recordCount = parseSpreadsheetMlPivotCacheRecords(recordsBytes, parsedCache);
+      if (
+        parsedCache.declaredRecordCount !== undefined
+        && parsedCache.declaredRecordCount !== recordCount
+      ) invalidFile(`PivotCache ${descriptor.cacheId} has inconsistent record counts.`);
+    } else if (recordRelationships.length > 0) {
+      invalidFile(`PivotCache ${descriptor.cacheId} has an unreferenced records relationship.`);
+    }
+    pivotCaches.push(parsedCache);
+    pivotCacheByTarget.set(target, parsedCache);
+  }
+  if (workbookRelationships.relationships.some((candidate) => (
+    relationshipKind(candidate.type) === "pivotCacheDefinition"
+    && !referencedPivotCacheRelationshipIds.has(candidate.id)
+  ))) invalidFile("The workbook has an unreferenced PivotCache definition relationship.");
+
   const sheets: XlsxCoreWorksheetRecord[] = [];
   const usedTargets = new Set<string>();
   const usedTableTargets = new Set<string>();
@@ -1507,6 +1605,8 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
   const usedDrawingTargets = new Set<string>();
   const usedChartTargets = new Set<string>();
   const usedLegacyDrawingTargets = new Set<string>();
+  const usedPivotTableTargets = new Set<string>();
+  const usedPivotTableNames = new Set<string>();
   const usedTableIds = new Set<number>();
   const usedTableNames = new Set(
     parsedWorkbook.definedNames.map((definedName) => definedName.name.normalize("NFC").toLowerCase()),
@@ -1791,6 +1891,53 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
     ))) {
       invalidFile(`Worksheet ${JSON.stringify(descriptor.name)} has an unreferenced table relationship.`);
     }
+    const pivotTables = worksheetRelationships
+      .filter((candidate) => relationshipKind(candidate.type) === "pivotTable")
+      .map((pivotRelationship) => {
+        if (
+          pivotRelationship.targetMode !== "internal"
+          || !pivotRelationship.resolvedTarget
+          || pivotRelationship.resolvedTarget.fragment !== null
+        ) invalidFile(`Worksheet ${JSON.stringify(descriptor.name)} has an invalid PivotTable relationship.`);
+        const pivotTarget = pivotRelationship.resolvedTarget.partName;
+        if (usedPivotTableTargets.has(pivotTarget)) {
+          invalidFile("Multiple worksheets target the same PivotTable definition part.");
+        }
+        usedPivotTableTargets.add(pivotTarget);
+        const pivotBytes = pkg.parts.get(pivotTarget);
+        if (!pivotBytes) {
+          invalidFile(`A PivotTable on worksheet ${JSON.stringify(descriptor.name)} is missing its definition part.`);
+        }
+        const pivot = parseSpreadsheetMlPivotTableDefinition(
+          pivotBytes,
+          numberFormats,
+          warnings,
+          descriptor.name,
+        );
+        const pivotRelationships = graph.relationshipsBySource.get(pivotTarget)?.relationships ?? [];
+        const cacheRelationships = pivotRelationships.filter((candidate) => (
+          relationshipKind(candidate.type) === "pivotCacheDefinition"
+        ));
+        if (cacheRelationships.length !== 1) {
+          invalidFile(`PivotTable ${JSON.stringify(pivot.name)} must reference exactly one PivotCache definition.`);
+        }
+        const cacheRelationship = cacheRelationships[0]!;
+        if (
+          cacheRelationship.targetMode !== "internal"
+          || !cacheRelationship.resolvedTarget
+          || cacheRelationship.resolvedTarget.fragment !== null
+        ) invalidFile(`PivotTable ${JSON.stringify(pivot.name)} has an invalid PivotCache relationship.`);
+        const cache = pivotCacheByTarget.get(cacheRelationship.resolvedTarget.partName);
+        if (!cache || cache.cacheId !== pivot.cacheId) {
+          invalidFile(`PivotTable ${JSON.stringify(pivot.name)} references a mismatched PivotCache.`);
+        }
+        const normalizedName = pivot.name.normalize("NFC").toLowerCase();
+        if (usedPivotTableNames.has(normalizedName)) {
+          invalidFile("PivotTable names must be unique across the workbook.");
+        }
+        usedPivotTableNames.add(normalizedName);
+        return pivot;
+      });
     sheets.push({
       ...parsedWorksheet.worksheet,
       ...(tables.length > 0 ? { tables } : {}),
@@ -1800,6 +1947,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       ...(notes.length > 0 ? { notes } : {}),
       ...(threadedComments.length > 0 ? { threadedComments } : {}),
       ...(charts.length > 0 ? { charts } : {}),
+      ...(pivotTables.length > 0 ? { pivotTables } : {}),
       ...(printSettings ? { printSettings } : {}),
       ...(protection ? { protection } : {}),
     });
@@ -1823,6 +1971,15 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       sheets: withPrintDefinedNames.sheets,
       ...(withPrintDefinedNames.definedNames.length > 0
         ? { definedNames: withPrintDefinedNames.definedNames }
+        : {}),
+      ...(pivotCaches.length > 0
+        ? {
+            pivotCaches: pivotCaches.map(({
+              recordsRelationshipId: _recordsRelationshipId,
+              declaredRecordCount: _declaredRecordCount,
+              ...cache
+            }) => cache),
+          }
         : {}),
     },
     warnings: warnings.values(),

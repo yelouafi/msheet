@@ -16,6 +16,7 @@ import {
   parseXlsxWorkbookFirstParty,
   serializeXlsxWorkbookFirstParty,
 } from "../src/xlsx-first-party";
+import { createPivotTableImportFixture } from "./xlsx-pivot-import-fixture";
 
 const run = promisify(execFile);
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
@@ -34,6 +35,7 @@ let threadedCommentWorkbookPath = "";
 let printWorkbookPath = "";
 let protectionWorkbookPath = "";
 let chartWorkbookPath = "";
+let pivotWorkbookPath = "";
 
 beforeAll(async () => {
   scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-first-party-xlsx-"));
@@ -616,6 +618,11 @@ beforeAll(async () => {
   themedWorkbookPath = join(scratchDirectory, "first-party-themed.xlsx");
   const themedSerialized = await serializeXlsxWorkbookFirstParty(themedSource.state);
   writeFileSync(themedWorkbookPath, themedSerialized.bytes);
+  pivotWorkbookPath = join(scratchDirectory, "first-party-pivot-import.xlsx");
+  writeFileSync(
+    pivotWorkbookPath,
+    await writeOoxmlArchive(createPivotTableImportFixture()),
+  );
 });
 
 afterAll(() => {
@@ -640,10 +647,41 @@ describe("first-party XLSX external consumers", () => {
       printWorkbookPath,
       protectionWorkbookPath,
       chartWorkbookPath,
+      pivotWorkbookPath,
     ], {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
     });
+  }, 60_000);
+
+  it("opens, resaves, and reimports a PivotTable in LibreOffice", async () => {
+    const outputDirectory = join(scratchDirectory, "libreoffice-pivot-output");
+    const profileDirectory = join(scratchDirectory, "libreoffice-pivot-profile");
+    mkdirSync(outputDirectory);
+    mkdirSync(profileDirectory);
+    await run(process.env.SOFFICE_BIN ?? "soffice", [
+      "--headless",
+      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
+      "--convert-to",
+      "xlsx",
+      "--outdir",
+      outputDirectory,
+      pivotWorkbookPath,
+    ], {
+      cwd: repoRoot,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const outputPath = join(outputDirectory, "first-party-pivot-import.xlsx");
+    expect(existsSync(outputPath)).toBe(true);
+    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    expect(Object.values(parsed.state.pivotTables ?? {})).toEqual([
+      expect.objectContaining({ name: "Sales Pivot", sourceId: "xlsx-pivot-source-1" }),
+    ]);
+    const engine = new SpreadsheetEngine({
+      persistence: { load: () => parsed.state, save: () => undefined },
+    });
+    expect(engine.getPivotTableResultState("Sales Pivot")?.region).not.toBeNull();
   }, 60_000);
 
   it("opens and resaves all seven base chart families in LibreOffice", async () => {

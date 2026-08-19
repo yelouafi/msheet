@@ -86,6 +86,33 @@ export interface SpreadsheetMlStyleWarningSink {
   add(code: XlsxCompatibilityWarningCode, message: string, sheetName?: string): void;
 }
 
+/** Number formats referenced by parts such as PivotTable definitions. */
+export function parseSpreadsheetMlNumberFormats(
+  bytes?: Uint8Array,
+): ReadonlyMap<number, string> {
+  const result = new Map(BUILT_IN_NUMBER_FORMATS);
+  if (!bytes) return result;
+  const stack: ElementFrame[] = [];
+  for (const token of tokenizeXml(bytes)) {
+    if (token.type === "end-element") {
+      stack.pop();
+      continue;
+    }
+    if (token.type !== "start-element") continue;
+    const parent = stack[stack.length - 1];
+    if (token.name.localName === "numFmt" && isParent(parent, "numFmts")) {
+      const id = parseUnsignedInteger(attribute(token, "numFmtId"), "A number-format ID");
+      const formatCode = attribute(token, "formatCode");
+      if (id === undefined || formatCode === undefined) {
+        return invalidFile("A custom number format is missing its ID or format code.");
+      }
+      result.set(id, formatCode);
+    }
+    stack.push({ localName: token.name.localName, namespaceUri: token.name.namespaceUri });
+  }
+  return result;
+}
+
 interface ElementFrame {
   localName: string;
   namespaceUri: string | null;

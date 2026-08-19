@@ -531,8 +531,8 @@ Exit criteria:
 
 ### Milestone 5: Drawings, charts, and PivotTables
 
-Progress (2026-08-19): the drawing-package foundation and the first four
-ordinary-chart slices are operational. Worksheet drawing relationships, chart relationships,
+Progress (2026-08-19): the drawing-package foundation, the first four
+ordinary-chart slices, and the first semantic PivotTable-import slice are operational. Worksheet drawing relationships, chart relationships,
 one-cell/two-cell/absolute anchor import, deterministic one-cell anchor export,
 and all seven durable base chart families now round-trip. Range and explicit
 series references, titles, legends, axis visibility, major gridlines, basic
@@ -554,8 +554,14 @@ before normalization. Gradient fills normalize to their
 midpoint color with interpolated transparency; percentage patterns normalize
 through deterministic foreground/background blending. Generated output
 passes Microsoft Open XML SDK validation and a LibreOffice open/resave semantic
-check. Native durable gradient/pattern definitions, PivotCharts, image/shape preservation,
-PivotTable caches, and unsupported-family opaque
+check. The reader now discovers worksheet PivotTable parts and workbook
+PivotCache definitions, validates their relationship graph and optional cache
+records, maps supported local range/table reports to the durable PivotTable
+model, and regenerates results from current worksheet cells instead of trusting
+cached output. Microsoft Open XML SDK and LibreOffice open/resave coverage pin
+that import path. Native durable gradient/pattern definitions, PivotCharts,
+image/shape preservation, PivotTable export, advanced PivotTable cache
+semantics, and unsupported-family opaque
 preservation remain open.
 
 Implement OOXML drawings and relationships first, then add semantic objects:
@@ -576,8 +582,10 @@ Implement OOXML drawings and relationships first, then add semantic objects:
   per-series chart model;
 - [x] formula-linked chart string/numeric caches with explicit stale-cache
   regeneration and formulas retained as the durable source;
-- PivotTable parts and PivotChart relationships where the workbook model
-  supports them;
+- [x] semantic import of local range/table PivotTable definitions and caches,
+  with cache records treated as non-authoritative snapshots;
+- PivotTable export plus grouped/calculated/OLAP caches, advanced filters, and
+  PivotChart relationships where the workbook model supports them;
 - PivotTable cache parts with explicit recalculation behavior.
 
 Do not flatten charts into cell data. Do not treat a chart's cached values as

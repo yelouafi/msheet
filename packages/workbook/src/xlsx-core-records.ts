@@ -512,6 +512,82 @@ export interface XlsxCoreTableRecord {
   readonly style: XlsxCoreTableStyleRecord;
 }
 
+export type XlsxCorePivotCacheSourceRecord =
+  | {
+      readonly kind: "range";
+      readonly sheetIndex: number;
+      readonly range: XlsxCoreMergeRecord;
+    }
+  | {
+      readonly kind: "table";
+      readonly tableName: string;
+    };
+
+export interface XlsxCorePivotSharedItemRecord {
+  /** Missing means the PivotCache's semantic blank member. */
+  readonly value?: XlsxCoreCellValue;
+}
+
+export interface XlsxCorePivotCacheFieldRecord {
+  readonly name: string;
+  readonly sharedItems: readonly XlsxCorePivotSharedItemRecord[];
+}
+
+export interface XlsxCorePivotCacheRecord {
+  readonly cacheId: number;
+  readonly source?: XlsxCorePivotCacheSourceRecord;
+  readonly fields: readonly XlsxCorePivotCacheFieldRecord[];
+  readonly refreshOnLoad: boolean;
+}
+
+export interface XlsxCorePivotFilterRecord {
+  readonly kind: "report" | "axis";
+  readonly fieldIndex: number;
+  readonly mode: "include" | "exclude";
+  readonly sharedItemIndexes: readonly number[];
+}
+
+export interface XlsxCorePivotDataFieldRecord {
+  readonly fieldIndex: number;
+  readonly name: string;
+  readonly aggregation: "sum" | "count" | "countNumbers" | "average" | "min" | "max";
+  readonly displayFormat?: string;
+  readonly valueCalculation?:
+    | "normal"
+    | "percentOfGrandTotal"
+    | "percentOfRowTotal"
+    | "percentOfColumnTotal";
+}
+
+export interface XlsxCorePivotTableRecord {
+  readonly name: string;
+  readonly cacheId: number;
+  readonly fieldCount: number;
+  readonly dataFieldCount: number;
+  readonly unsupportedSemantics?: true;
+  /** Complete materialized PivotTable output range in its destination worksheet. */
+  readonly location: XlsxCoreMergeRecord;
+  readonly rowFieldIndexes: readonly number[];
+  readonly columnFieldIndexes: readonly number[];
+  readonly filters: readonly XlsxCorePivotFilterRecord[];
+  readonly dataFields: readonly XlsxCorePivotDataFieldRecord[];
+  readonly grandTotalMode: "rowsAndColumns" | "rowsOnly" | "columnsOnly" | "off";
+  readonly subtotalFieldIndexes: readonly number[];
+  readonly reportLayout: "compact" | "outline" | "tabular";
+  readonly showItemsWithNoDataFieldIndexes: readonly number[];
+  readonly sort: readonly {
+    readonly fieldIndex: number;
+    readonly direction: "ascending" | "descending";
+  }[];
+  readonly style: {
+    readonly styleId: "none" | "lightGreen" | "mediumGreen";
+    readonly showRowHeaders: boolean;
+    readonly showColumnHeaders: boolean;
+    readonly bandedRows: boolean;
+    readonly bandedColumns: boolean;
+  };
+}
+
 export interface XlsxCoreWorksheetRecord {
   readonly name: string;
   readonly visibility: XlsxCoreSheetVisibility;
@@ -530,6 +606,7 @@ export interface XlsxCoreWorksheetRecord {
   readonly notes?: readonly XlsxCoreNoteRecord[];
   readonly threadedComments?: readonly XlsxCoreThreadedCommentRecord[];
   readonly charts?: readonly XlsxCoreChartRecord[];
+  readonly pivotTables?: readonly XlsxCorePivotTableRecord[];
   readonly printSettings?: XlsxCorePrintSettingsRecord;
   readonly protection?: XlsxCoreProtectionRecord;
 }
@@ -555,6 +632,7 @@ export interface XlsxCoreWorkbookRecord {
   readonly differentialStyles?: readonly XlsxCoreStyleRecord[];
   readonly sheets: readonly XlsxCoreWorksheetRecord[];
   readonly definedNames?: readonly XlsxCoreDefinedNameRecord[];
+  readonly pivotCaches?: readonly XlsxCorePivotCacheRecord[];
 }
 
 export interface DecodedXlsxCoreWorkbook {
