@@ -132,7 +132,8 @@ secondary series, a secondary scatter overlay, dual-axis scatter, global
 series ordering, and detailed secondary axes. Microsoft Open XML SDK validates
 all generated parts, including formula-linked `strCache` and `numCache`
 snapshots and a workbook-theme-linked series color with a DrawingML tint
-transform. LibreOffice opens and resaves the workbook while the
+transform, plus gradient and percentage-pattern fills. LibreOffice opens and
+resaves the workbook while the
 first-party reader recovers all seven base chart families plus the supported
 normalized combo, axis, and style semantics. LibreOffice normalizes the
 explicit title-overlay placement flag and horizontal bar/line secondary-axis
@@ -141,6 +142,9 @@ Focused cache tests cover sparse points, number formats, cached formula results,
 stale-cache regeneration, and atomic rejection of malformed cache structures.
 Focused chart-theme tests cover scheme aliases, concrete RGB normalization,
 tint/shade transforms, theme-link warnings, and invalid transform bounds.
+Focused advanced-fill tests cover gradient midpoint interpolation, alpha
+interpolation, percentage-pattern blending, deterministic solid re-export, and
+malformed gradient-stop bounds.
 Active filter predicates and sort definitions are intentionally outside this
 slice and are covered by focused warning tests instead.
 

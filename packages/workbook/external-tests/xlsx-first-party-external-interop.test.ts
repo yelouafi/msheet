@@ -546,11 +546,24 @@ beforeAll(async () => {
     && new TextDecoder().decode(bytes).includes('val="2563EB"')
   ));
   expect(lineChartPart).toBeDefined();
-  const lineChartXml = new TextDecoder().decode(lineChartPart![1]).replace(
-    '<a:srgbClr val="2563EB"/>',
-    '<a:schemeClr val="accent1"><a:tint val="20000"/></a:schemeClr>',
-  );
+  const lineChartXml = new TextDecoder().decode(lineChartPart![1])
+    .replace(
+      /<a:solidFill\b[^>]*><a:srgbClr val="2563EB"\/><\/a:solidFill>/,
+      '<a:gradFill xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:gsLst>'
+        + '<a:gs pos="0"><a:schemeClr val="accent1"><a:tint val="20000"/></a:schemeClr></a:gs>'
+        + '<a:gs pos="100000"><a:srgbClr val="2563EB"/></a:gs>'
+        + '</a:gsLst><a:lin ang="0" scaled="1"/></a:gradFill>',
+    )
+    .replace(
+      /<a:solidFill\b[^>]*><a:srgbClr val="FFFFFF"\/><\/a:solidFill>/,
+      '<a:pattFill xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" prst="pct25">'
+        + '<a:fgClr><a:srgbClr val="FFFFFF"/></a:fgClr>'
+        + '<a:bgClr><a:srgbClr val="F8FAFC"/></a:bgClr>'
+        + '</a:pattFill>',
+    );
   expect(lineChartXml).toContain("<a:schemeClr");
+  expect(lineChartXml).toContain("<a:gradFill");
+  expect(lineChartXml).toContain("<a:pattFill");
   const workbookRelationshipsPart = "xl/_rels/workbook.xml.rels";
   const contentTypesPart = "[Content_Types].xml";
   const workbookRelationshipsXml = new TextDecoder().decode(

@@ -37,6 +37,7 @@ const MAX_XLSX_ROWS = 1_048_576;
 const MAX_XLSX_COLUMNS = 16_384;
 const MAX_CHART_SERIES = 1_000;
 const MAX_CHART_CACHE_POINTS = 1_048_576;
+const MAX_CHART_GRADIENT_STOPS = 256;
 const DAY_MILLISECONDS = 24 * 60 * 60 * 1_000;
 const EXCEL_1900_EPOCH_MILLISECONDS = Date.UTC(1899, 11, 31);
 const EXCEL_1904_EPOCH_MILLISECONDS = Date.UTC(1904, 0, 1);
@@ -230,6 +231,24 @@ interface ActiveColorTarget {
   text?: MutableTextStyle;
 }
 
+interface MutableGradientStop {
+  readonly fill: MutableFillStyle;
+  readonly position: number;
+}
+
+interface ActiveGradientFill {
+  readonly target: ActiveColorTarget;
+  readonly stops: MutableGradientStop[];
+  currentStop: MutableGradientStop | null;
+}
+
+interface ActivePatternFill {
+  readonly target: ActiveColorTarget;
+  readonly foreground: MutableFillStyle;
+  readonly background: MutableFillStyle;
+  readonly preset?: string;
+}
+
 export interface SpreadsheetMlChartWarningSink {
   add(code: XlsxCompatibilityWarningCode, message: string, sheetName?: string): void;
 }
@@ -303,6 +322,91 @@ function applyDrawingMlTintOrShade(
   ).toString(16).padStart(2, "0");
   const value = match[1]!;
   return `#${channel(Number.parseInt(value.slice(0, 2), 16))}${channel(Number.parseInt(value.slice(2, 4), 16))}${channel(Number.parseInt(value.slice(4, 6), 16))}`;
+}
+
+function chartFillTarget(
+  activeShape: MutableShapeStyle | null,
+  activeTextStyle: MutableTextStyle | null,
+  stack: readonly ElementFrame[],
+): ActiveColorTarget | undefined {
+  if (activeShape) {
+    if (hasAncestor(stack, "ln", DRAWING_NAMESPACE)) {
+      activeShape.line ??= {};
+      return { fill: activeShape.line };
+    }
+    activeShape.fill ??= {};
+    return { fill: activeShape.fill };
+  }
+  return activeTextStyle ? { text: activeTextStyle } : undefined;
+}
+
+function mixChartColors(left: string, right: string, ratio: number): string {
+  const leftMatch = left.match(/^#([0-9a-f]{6})$/i);
+  const rightMatch = right.match(/^#([0-9a-f]{6})$/i);
+  if (!leftMatch || !rightMatch) invalidFile("A chart fill contains an invalid resolved color.");
+  const channel = (offset: number) => Math.round(
+    Number.parseInt(leftMatch[1]!.slice(offset, offset + 2), 16) * (1 - ratio)
+    + Number.parseInt(rightMatch[1]!.slice(offset, offset + 2), 16) * ratio,
+  ).toString(16).padStart(2, "0");
+  return `#${channel(0)}${channel(2)}${channel(4)}`;
+}
+
+function mixChartFills(
+  left: MutableFillStyle,
+  right: MutableFillStyle,
+  ratio: number,
+): MutableFillStyle | undefined {
+  if (!left.color && !right.color) return undefined;
+  if (!left.color) return { ...right };
+  if (!right.color) return { ...left };
+  const transparency = (left.transparency ?? 0) * (1 - ratio)
+    + (right.transparency ?? 0) * ratio;
+  return {
+    color: mixChartColors(left.color, right.color, ratio),
+    ...(transparency > 0 ? { transparency } : {}),
+  };
+}
+
+function representativeGradientFill(
+  stops: readonly MutableGradientStop[],
+): MutableFillStyle | undefined {
+  const resolved = stops
+    .filter((stop) => stop.fill.color)
+    .sort((left, right) => left.position - right.position);
+  if (resolved.length === 0) return undefined;
+  const midpoint = 50_000;
+  const rightIndex = resolved.findIndex((stop) => stop.position >= midpoint);
+  if (rightIndex < 0) return { ...resolved[resolved.length - 1]!.fill };
+  if (rightIndex === 0) return { ...resolved[0]!.fill };
+  const left = resolved[rightIndex - 1]!;
+  const right = resolved[rightIndex]!;
+  const width = right.position - left.position;
+  return mixChartFills(left.fill, right.fill, width === 0 ? 1 : (midpoint - left.position) / width);
+}
+
+function patternForegroundRatio(preset: string | undefined): number {
+  const percentage = preset?.match(/^pct(5|10|20|25|30|40|50|60|70|75|80|90)$/)?.[1];
+  return percentage ? Number(percentage) / 100 : 0.5;
+}
+
+function representativePatternFill(pattern: ActivePatternFill): MutableFillStyle | undefined {
+  if (!pattern.foreground.color && !pattern.background.color) return undefined;
+  return mixChartFills(
+    pattern.background.color ? pattern.background : { color: "#ffffff" },
+    pattern.foreground.color ? pattern.foreground : { color: "#000000" },
+    patternForegroundRatio(pattern.preset),
+  );
+}
+
+function applyRepresentativeFill(
+  target: ActiveColorTarget,
+  fill: MutableFillStyle | undefined,
+): void {
+  if (!fill?.color) return;
+  setActiveChartColor(target, fill.color);
+  if (target.fill && fill.transparency !== undefined) {
+    target.fill.transparency = fill.transparency;
+  }
 }
 
 function parseMarkerShape(value: string | undefined): XlsxCoreChartMarkerStyleRecord["shape"] | undefined {
@@ -692,6 +796,8 @@ export function parseSpreadsheetMlChart(
   let activeShape: MutableShapeStyle | null = null;
   let activeTextStyle: MutableTextStyle | null = null;
   let activeColorTarget: ActiveColorTarget | null = null;
+  let activeGradientFill: ActiveGradientFill | null = null;
+  let activePatternFill: ActivePatternFill | null = null;
 
   for (const token of tokenizeXml(bytes)) {
     if (token.type === "text" || token.type === "cdata") {
@@ -785,6 +891,40 @@ export function parseSpreadsheetMlChart(
         if (currentAxis.elementName === "valAx") valueAxes.push(currentAxis);
         else categoryAxes.push(currentAxis);
         currentAxis = null;
+      }
+      if (activeGradientFill && isFrame(ended, "gs", DRAWING_NAMESPACE)) {
+        activeGradientFill.currentStop = null;
+        activeColorTarget = null;
+      }
+      if (activeGradientFill && isFrame(ended, "gradFill", DRAWING_NAMESPACE)) {
+        const fill = representativeGradientFill(activeGradientFill.stops);
+        applyRepresentativeFill(activeGradientFill.target, fill);
+        warnings.add(
+          "charts",
+          fill
+            ? "A chart gradient or pattern fill was normalized to a representative solid RGB color."
+            : "A chart gradient or pattern fill could not be resolved and uses the msheet default.",
+          hostSheetName,
+        );
+        activeGradientFill = null;
+        activeColorTarget = null;
+      }
+      if (
+        activePatternFill
+        && (isFrame(ended, "fgClr", DRAWING_NAMESPACE) || isFrame(ended, "bgClr", DRAWING_NAMESPACE))
+      ) activeColorTarget = null;
+      if (activePatternFill && isFrame(ended, "pattFill", DRAWING_NAMESPACE)) {
+        const fill = representativePatternFill(activePatternFill);
+        applyRepresentativeFill(activePatternFill.target, fill);
+        warnings.add(
+          "charts",
+          fill
+            ? "A chart gradient or pattern fill was normalized to a representative solid RGB color."
+            : "A chart gradient or pattern fill could not be resolved and uses the msheet default.",
+          hostSheetName,
+        );
+        activePatternFill = null;
+        activeColorTarget = null;
       }
       if (ended?.namespaceUri === CHART_NAMESPACE && ended.localName === "spPr") {
         activeShape = null;
@@ -1140,17 +1280,51 @@ export function parseSpreadsheetMlChart(
         }
       }
       if (localName === "solidFill") {
-        if (activeShape) {
-          if (hasAncestor(stack, "ln", DRAWING_NAMESPACE)) {
-            activeShape.line ??= {};
-            activeColorTarget = { fill: activeShape.line };
-          } else {
-            activeShape.fill ??= {};
-            activeColorTarget = { fill: activeShape.fill };
-          }
-        } else if (activeTextStyle) {
-          activeColorTarget = { text: activeTextStyle };
+        activeColorTarget = chartFillTarget(activeShape, activeTextStyle, stack) ?? null;
+      }
+      if (localName === "gradFill") {
+        if (activeGradientFill || activePatternFill) invalidFile("Chart fills cannot be nested.");
+        const target = chartFillTarget(activeShape, activeTextStyle, stack);
+        if (target) {
+          activeGradientFill = { target, stops: [], currentStop: null };
+        } else {
+          warnings.add("charts", "A chart gradient fill was normalized.", hostSheetName);
         }
+      }
+      if (localName === "gs" && activeGradientFill && isFrame(parent, "gsLst", DRAWING_NAMESPACE)) {
+        const position = parseFiniteNumber(
+          plainAttribute(token, "pos"),
+          "A chart gradient-stop position",
+          { minimum: 0, maximum: 100_000 },
+        );
+        if (!Number.isInteger(position)) invalidFile("A chart gradient-stop position is invalid.");
+        if (activeGradientFill.stops.length >= MAX_CHART_GRADIENT_STOPS) {
+          throw new XlsxWorkbookFormatError("file-too-large", "A chart gradient contains too many stops.");
+        }
+        const stop: MutableGradientStop = { fill: {}, position };
+        activeGradientFill.stops.push(stop);
+        activeGradientFill.currentStop = stop;
+        activeColorTarget = { fill: stop.fill };
+      }
+      if (localName === "pattFill") {
+        if (activeGradientFill || activePatternFill) invalidFile("Chart fills cannot be nested.");
+        const target = chartFillTarget(activeShape, activeTextStyle, stack);
+        if (target) {
+          activePatternFill = {
+            target,
+            foreground: {},
+            background: {},
+            ...(plainAttribute(token, "prst") ? { preset: plainAttribute(token, "prst") } : {}),
+          };
+        } else {
+          warnings.add("charts", "A chart pattern fill was normalized.", hostSheetName);
+        }
+      }
+      if (activePatternFill && localName === "fgClr" && isFrame(parent, "pattFill", DRAWING_NAMESPACE)) {
+        activeColorTarget = { fill: activePatternFill.foreground };
+      }
+      if (activePatternFill && localName === "bgClr" && isFrame(parent, "pattFill", DRAWING_NAMESPACE)) {
+        activeColorTarget = { fill: activePatternFill.background };
       }
       if (localName === "srgbClr" && activeColorTarget) {
         const color = parseSrgbColor(plainAttribute(token, "val"));
@@ -1203,8 +1377,6 @@ export function parseSpreadsheetMlChart(
       if (
         localName === "sysClr"
         || localName === "prstClr"
-        || localName === "gradFill"
-        || localName === "pattFill"
       ) {
         warnings.add("charts", "A non-RGB chart color or fill was normalized.", hostSheetName);
       }

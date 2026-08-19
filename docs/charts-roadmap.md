@@ -166,6 +166,9 @@ Domain foundation implemented:
   references authoritative.
 - Workbook-theme-linked solid chart colors and DrawingML tint/shade transforms
   normalize to the durable concrete-RGB chart styles with an explicit warning.
+- DrawingML gradient fills normalize to midpoint RGB/transparency and percentage
+  patterns normalize by deterministic foreground/background blending; both
+  re-export as solid fills until native durable fill definitions are added.
 
 Deliverables:
 

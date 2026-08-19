@@ -549,9 +549,11 @@ series names, categories, and values. Cache points are regenerated from current
 worksheet cells on every export; imported cache structures are validated but
 never become the durable chart source. Theme-linked solid chart colors,
 including DrawingML tint and shade transforms, resolve through the workbook
-theme and normalize to concrete RGB. Generated output
+theme and normalize to concrete RGB. Gradient fills normalize to their
+midpoint color with interpolated transparency; percentage patterns normalize
+through deterministic foreground/background blending. Generated output
 passes Microsoft Open XML SDK validation and a LibreOffice open/resave semantic
-check. Gradient/pattern fills, PivotCharts, image/shape preservation,
+check. Native durable gradient/pattern definitions, PivotCharts, image/shape preservation,
 PivotTable caches, and unsupported-family opaque
 preservation remain open.
 
@@ -565,7 +567,9 @@ Implement OOXML drawings and relationships first, then add semantic objects:
 - [x] direct-RGB chart fills, lines, markers, text styles, data-label formats,
   and detailed primary axes;
 - [x] theme-linked solid chart colors with tint/shade transforms;
-- gradient and pattern chart styling;
+- [x] deterministic gradient and pattern chart-fill normalization to the
+  existing durable solid-color model;
+- native durable gradient and pattern chart styling;
 - [x] supported combo charts and primary/secondary axes using the existing
   per-series chart model;
 - [x] formula-linked chart string/numeric caches with explicit stale-cache

@@ -662,6 +662,107 @@ describe("first-party XLSX core codec", () => {
     ]))).toThrowError(/chart color tint is invalid/i);
   });
 
+  it("normalizes chart gradients and patterns to representative durable fills", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Advanced Fills",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [
+          { row: 0, col: 0, value: { kind: "string", value: "Category" } },
+          { row: 0, col: 1, value: { kind: "string", value: "Value" } },
+          { row: 1, col: 0, value: { kind: "string", value: "A" } },
+          { row: 1, col: 1, value: { kind: "number", value: 10 } },
+        ],
+        merges: [],
+        charts: [{
+          name: "Advanced fills",
+          zIndex: 1,
+          anchor: { row: 0, col: 3, offsetX: 0, offsetY: 0, width: 360, height: 240 },
+          type: "column",
+          source: {
+            sheetIndex: 0,
+            range: { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } },
+            orientation: "columns",
+          },
+          series: [{
+            nameSource: { sheetIndex: 0, row: 0, col: 1 },
+            categorySource: {
+              sheetIndex: 0,
+              range: { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } },
+            },
+            valuesSource: {
+              sheetIndex: 0,
+              range: { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } },
+            },
+            style: { fill: { color: "#111111" } },
+          }],
+          showTitle: false,
+          showLegend: false,
+          showCategoryAxis: true,
+          showValueAxis: true,
+          showGridlines: true,
+          chartAreaStyle: { fill: { color: "#444444" } },
+          blankCellMode: "gap",
+          includeHiddenRows: false,
+        }],
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(source);
+    const originalChartXml = new TextDecoder().decode(base.parts.get("xl/charts/chart1.xml"));
+    const advancedChartXml = originalChartXml
+      .replace(
+        /<a:solidFill\b[^>]*><a:srgbClr val="111111"\/><\/a:solidFill>/,
+        '<a:gradFill xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:gsLst>'
+          + '<a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs>'
+          + '<a:gs pos="100000"><a:srgbClr val="0000FF"><a:alpha val="50000"/></a:srgbClr></a:gs>'
+          + '</a:gsLst><a:lin ang="0" scaled="1"/></a:gradFill>',
+      )
+      .replace(
+        /<a:solidFill\b[^>]*><a:srgbClr val="444444"\/><\/a:solidFill>/,
+        '<a:pattFill xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" prst="pct25">'
+          + '<a:fgClr><a:srgbClr val="000000"/></a:fgClr>'
+          + '<a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr>'
+          + '</a:pattFill>',
+    );
+    expect(advancedChartXml).not.toBe(originalChartXml);
+    expect(advancedChartXml).toMatch(/<a:gradFill\b/);
+    expect(advancedChartXml).toMatch(/<a:pattFill\b[^>]*\bprst="pct25"/);
+    const withChartXml = (xml: string) => createOoxmlPackage([
+      ...[...base.parts].filter(([name]) => name !== "xl/charts/chart1.xml"),
+      ["xl/charts/chart1.xml", new TextEncoder().encode(xml)],
+    ]);
+
+    const decoded = decodeXlsxCoreWorkbook(withChartXml(advancedChartXml));
+    expect(decoded.workbook.sheets[0]?.charts?.[0]).toMatchObject({
+      series: [{ style: { fill: { color: "#800080", transparency: 0.25 } } }],
+      chartAreaStyle: { fill: { color: "#bfbfbf" } },
+    });
+    expect(decoded.warnings).toContainEqual(expect.objectContaining({
+      code: "charts",
+      message: expect.stringMatching(/gradient or pattern fill.*representative solid RGB/i),
+    }));
+    const normalizedXml = new TextDecoder().decode(
+      encodeXlsxCoreWorkbook(decoded.workbook).parts.get("xl/charts/chart1.xml"),
+    );
+    expect(normalizedXml).not.toMatch(/<(?:a:gradFill|a:pattFill)\b/);
+    expect(normalizedXml).toContain(
+      '<a:srgbClr val="800080"><a:alpha val="75000"/></a:srgbClr>',
+    );
+    expect(normalizedXml).toContain('<a:srgbClr val="BFBFBF"/>');
+    expect(() => decodeXlsxCoreWorkbook(withChartXml(
+      advancedChartXml.replace('a:gs pos="100000"', 'a:gs pos="100001"'),
+    ))).toThrowError(/gradient-stop position is invalid/i);
+  });
+
   it("round-trips combo series and detailed secondary axes without reordering series", () => {
     const categorySource = {
       sheetIndex: 0,
