@@ -33,6 +33,10 @@ import {
   parseSpreadsheetMlComments,
 } from "./spreadsheetml-comments";
 import {
+  applySpreadsheetMlPrintDefinedNames,
+  parseSpreadsheetMlPrintSettings,
+} from "./spreadsheetml-print-settings";
+import {
   parseSpreadsheetMlDifferentialStyles,
   parseSpreadsheetMlStyles,
 } from "./spreadsheetml-styles";
@@ -404,7 +408,10 @@ function parseWorkbookPart(bytes: Uint8Array, warnings: WarningBag): ParsedWorkb
     }
     const key = `${definedName.localSheetIndex ?? "workbook"}:${definedName.name.normalize("NFC").toLowerCase()}`;
     if (definedNameKeys.has(key)) {
-      invalidFile("The workbook contains duplicate defined names in the same scope.");
+      const normalizedName = definedName.name.normalize("NFC").toLowerCase();
+      if (normalizedName !== "_xlnm.print_area" && normalizedName !== "_xlnm.print_titles") {
+        invalidFile("The workbook contains duplicate defined names in the same scope.");
+      }
     }
     definedNameKeys.add(key);
   }
@@ -724,15 +731,6 @@ function addWorksheetFeatureWarning(
 ): void {
   if (localName === "drawing" || localName === "picture") {
     warnings.add("sheet-objects", "Drawings are not imported by the first-party core codec yet.", sheetName);
-  } else if (
-    localName === "printOptions"
-    || localName === "pageMargins"
-    || localName === "pageSetup"
-    || localName === "headerFooter"
-    || localName === "rowBreaks"
-    || localName === "colBreaks"
-  ) {
-    warnings.add("print-settings", "Print settings are not imported by the first-party core codec yet.", sheetName);
   } else if (localName === "sheetProtection") {
     warnings.add("unsupported-content", "Worksheet protection is not imported by the first-party core codec yet.", sheetName);
   }
@@ -1508,6 +1506,11 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       warnings,
       descriptor.name,
     );
+    const printSettings = parseSpreadsheetMlPrintSettings(
+      bytes,
+      warnings,
+      descriptor.name,
+    );
     const hyperlinks = parseSpreadsheetMlHyperlinks(
       bytes,
       worksheetRelationships,
@@ -1613,8 +1616,15 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       ...(dataValidations.length > 0 ? { dataValidations } : {}),
       ...(hyperlinks.length > 0 ? { hyperlinks } : {}),
       ...(notes.length > 0 ? { notes } : {}),
+      ...(printSettings ? { printSettings } : {}),
     });
   }
+
+  const withPrintDefinedNames = applySpreadsheetMlPrintDefinedNames(
+    parsedWorkbook.definedNames,
+    sheets,
+    warnings,
+  );
 
   return {
     workbook: {
@@ -1623,9 +1633,9 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       fullCalculationOnLoad: parsedWorkbook.fullCalculationOnLoad,
       styles,
       ...(differentialStyles.length > 0 ? { differentialStyles } : {}),
-      sheets,
-      ...(parsedWorkbook.definedNames.length > 0
-        ? { definedNames: parsedWorkbook.definedNames }
+      sheets: withPrintDefinedNames.sheets,
+      ...(withPrintDefinedNames.definedNames.length > 0
+        ? { definedNames: withPrintDefinedNames.definedNames }
         : {}),
     },
     warnings: warnings.values(),

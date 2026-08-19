@@ -359,6 +359,166 @@ describe("first-party XLSX core codec", () => {
     expect(decoded.warnings).toEqual([]);
   });
 
+  it("round-trips practical print setup and local print defined names", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Print & Review",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        printSettings: {
+          orientation: "landscape",
+          paperSize: { kind: "custom", widthMm: 210.5, heightMm: 297.5 },
+          margins: {
+            kind: "custom",
+            topMm: 12.7,
+            rightMm: 6.35,
+            bottomMm: 19.05,
+            leftMm: 25.4,
+          },
+          scaling: { kind: "fit-page" },
+          printGridlines: true,
+          printHeadings: true,
+          printArea: [
+            { start: { row: 0, col: 0 }, end: { row: 8, col: 3 } },
+            { start: { row: 10, col: 5 }, end: { row: 12, col: 6 } },
+          ],
+          manualRowBreaks: [5, 9],
+          manualColumnBreaks: [2],
+          repeatRows: { start: 0, end: 1 },
+          repeatColumns: { start: 0, end: 2 },
+          headerFooter: {
+            header: {
+              left: { kind: "text", text: "Quarter & year" },
+              center: { kind: "page-number" },
+              right: { kind: "date" },
+            },
+            footer: {
+              left: { kind: "workbook-name" },
+              center: { kind: "page-count" },
+              right: { kind: "sheet-name" },
+            },
+          },
+        },
+      }],
+    };
+
+    const pkg = encodeXlsxCoreWorkbook(source);
+    const worksheetXml = new TextDecoder().decode(pkg.parts.get("xl/worksheets/sheet1.xml"));
+    const workbookXml = new TextDecoder().decode(pkg.parts.get("xl/workbook.xml"));
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+
+    expect(worksheetXml).toMatch(/<sheetPr><pageSetUpPr fitToPage="1"\/><\/sheetPr>/);
+    expect(worksheetXml).toMatch(/<printOptions\b[^>]*headings="1"/);
+    expect(worksheetXml).toMatch(/<printOptions\b[^>]*gridLines="1"/);
+    expect(worksheetXml).toMatch(/<pageSetup\b[^>]*orientation="landscape"/);
+    expect(worksheetXml).toMatch(/<pageSetup\b[^>]*paperWidth="210.5mm"/);
+    expect(worksheetXml).toMatch(/<pageSetup\b[^>]*paperHeight="297.5mm"/);
+    expect(worksheetXml).toMatch(/<pageSetup\b[^>]*fitToWidth="1"/);
+    expect(worksheetXml).toMatch(/<pageSetup\b[^>]*fitToHeight="1"/);
+    expect(worksheetXml).toContain('<rowBreaks count="2" manualBreakCount="2">');
+    expect(worksheetXml).toContain('<colBreaks count="1" manualBreakCount="1">');
+    expect(workbookXml).toContain('name="_xlnm.Print_Area"');
+    expect(workbookXml).toContain("'Print &amp; Review'!$A$1:$D$9,'Print &amp; Review'!$F$11:$G$13");
+    expect(workbookXml).toContain('name="_xlnm.Print_Titles"');
+    expect(decoded.workbook).toEqual(source);
+    expect(decoded.warnings).toEqual([]);
+  });
+
+  it("rejects malformed print structures and warns on unsupported print expressions", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Print",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        printSettings: {
+          orientation: "portrait",
+          paperSize: { kind: "preset", id: "a4" },
+          margins: { kind: "preset", id: "normal" },
+          scaling: { kind: "percentage", percentage: 85 },
+          printGridlines: false,
+          printHeadings: false,
+          printArea: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } }],
+          manualRowBreaks: [4],
+        },
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(source);
+    const replacePart = (partName: string, mutate: (xml: string) => string) => {
+      const original = new TextDecoder().decode(base.parts.get(partName));
+      const changed = mutate(original);
+      expect(changed).not.toBe(original);
+      return createOoxmlPackage([
+        ...[...base.parts].filter(([name]) => name !== partName),
+        [partName, new TextEncoder().encode(changed)],
+      ]);
+    };
+
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/worksheets/sheet1.xml",
+      (xml) => xml.replace(/(<pageSetup\b[^>]*\/>)/, "$1$1"),
+    ))).toThrowError(/duplicate pageSetup/i);
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/worksheets/sheet1.xml",
+      (xml) => xml.replace('manualBreakCount="1"', 'manualBreakCount="2"'),
+    ))).toThrowError(/manual row-break count/i);
+    const unsupportedArea = decodeXlsxCoreWorkbook(replacePart(
+      "xl/workbook.xml",
+      (xml) => xml.replace("'Print'!$A$1:$B$2", "#REF!"),
+    ));
+    expect(unsupportedArea.workbook.sheets[0]?.printSettings?.printArea).toBeUndefined();
+    expect(unsupportedArea.warnings).toContainEqual(expect.objectContaining({
+      code: "print-settings",
+      sheetName: "Print",
+    }));
+    expect(() => decodeXlsxCoreWorkbook(replacePart(
+      "xl/workbook.xml",
+      (xml) => xml.replace(
+        "</definedNames>",
+        '<definedName name="_xlnm.Print_Area" localSheetId="0">\'Print\'!$C$1:$D$2</definedName></definedNames>',
+      ),
+    ))).toThrowError(/conflicting duplicate print-area/i);
+    expect(() => encodeXlsxCoreWorkbook({
+      ...source,
+      sheets: [{
+        ...source.sheets[0]!,
+        printSettings: {
+          ...source.sheets[0]!.printSettings!,
+          manualRowBreaks: [0],
+        },
+      }],
+    })).toThrowError(/invalid or duplicate manual row break/i);
+    expect(() => encodeXlsxCoreWorkbook({
+      ...source,
+      sheets: [{
+        ...source.sheets[0]!,
+        printSettings: {
+          ...source.sheets[0]!.printSettings!,
+          printArea: [{ start: { row: 4, col: 0 }, end: { row: 2, col: 1 } }],
+        },
+      }],
+    })).toThrowError(/print area is outside/i);
+  });
+
   it("rejects malformed note authors and relationships while flattening rich text", () => {
     const source: XlsxCoreWorkbookRecord = {
       dateSystem: "1900",
@@ -1291,6 +1451,41 @@ describe("first-party XLSX core codec", () => {
       value: null,
       note: { author: "Grace Hopper", text: "Note on an otherwise empty cell" },
     });
+  });
+
+  it("round-trips durable worksheet print settings through the first-party path", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    expect(engine.setWorksheetPrintSettings(sheetId, {
+      orientation: "landscape",
+      paperSize: { kind: "preset", id: "legal" },
+      margins: { kind: "preset", id: "narrow" },
+      scaling: { kind: "fit-width" },
+      printGridlines: true,
+      printHeadings: true,
+      printArea: [{ start: { row: 1, col: 1 }, end: { row: 20, col: 7 } }],
+      manualRowBreaks: [8, 16],
+      manualColumnBreaks: [4],
+      repeatRows: { start: 0, end: 1 },
+      repeatColumns: { start: 0, end: 0 },
+      headerFooter: {
+        header: { center: { kind: "sheet-name" } },
+        footer: {
+          left: { kind: "text", text: "Internal & reviewed" },
+          right: { kind: "page-number" },
+        },
+      },
+    })).toBe(true);
+
+    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(restored.printSettings).toEqual(engine.getWorksheetPrintSettings(sheetId));
+    expect(parsed.state.namedRanges?.["_XLNM.PRINT_AREA"]).toBeUndefined();
+    expect(parsed.state.namedRanges?.["_XLNM.PRINT_TITLES"]).toBeUndefined();
   });
 
   it("round-trips checkbox validation through its explicit XLSX approximation", async () => {

@@ -339,6 +339,12 @@ Status: Complete
 - [x] Slice 1C is complete for workbook content currently supported by the
   engine. Icon-set printing remains coupled to future icon-set conditional-
   format support rather than blocking the print milestone.
+- [x] The first-party OOXML codec now maps the complete durable Slice 1A/1B
+  print model: page setup and margins, actual/percentage/fit scaling,
+  gridlines/headings, multiple print areas, repeating rows/columns, manual row
+  and column breaks, and supported simple header/footer fields. A real
+  LibreOffice fixture plus generated Microsoft SDK/LibreOffice gates cover the
+  exchange boundary.
 
 Ship a useful print workflow before adding advanced desktop page-layout depth.
 

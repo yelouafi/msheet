@@ -25,6 +25,7 @@ let themedWorkbookPath = "";
 let validationWorkbookPath = "";
 let hyperlinkWorkbookPath = "";
 let noteWorkbookPath = "";
+let printWorkbookPath = "";
 
 beforeAll(async () => {
   scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-first-party-xlsx-"));
@@ -211,6 +212,44 @@ beforeAll(async () => {
   noteWorkbookPath = join(scratchDirectory, "first-party-notes.xlsx");
   writeFileSync(noteWorkbookPath, noteSerialized.bytes);
 
+  const printEngine = new SpreadsheetEngine({ persistence: null });
+  const printSheetId = printEngine.getState().sheetOrder[0]!;
+  printEngine.renameSheet(printSheetId, "Print Layout");
+  printEngine.setCellInput(printSheetId, 0, 0, "Report");
+  printEngine.setCellInput(printSheetId, 20, 7, "End");
+  expect(printEngine.setWorksheetPrintSettings(printSheetId, {
+    orientation: "landscape",
+    paperSize: { kind: "preset", id: "a3" },
+    margins: { kind: "preset", id: "narrow" },
+    scaling: { kind: "fit-width" },
+    printGridlines: true,
+    printHeadings: true,
+    printArea: [
+      { start: { row: 0, col: 0 }, end: { row: 10, col: 4 } },
+      { start: { row: 12, col: 5 }, end: { row: 20, col: 7 } },
+    ],
+    manualRowBreaks: [8, 16],
+    manualColumnBreaks: [4],
+    repeatRows: { start: 0, end: 1 },
+    repeatColumns: { start: 0, end: 0 },
+    headerFooter: {
+      header: {
+        left: { kind: "text", text: "Internal report" },
+        center: { kind: "sheet-name" },
+      },
+      footer: {
+        center: { kind: "page-number" },
+        right: { kind: "page-count" },
+      },
+    },
+  })).toBe(true);
+  const printSerialized = await serializeXlsxWorkbookFirstParty(
+    printEngine.createPersistedState(),
+  );
+  expect(printSerialized.warnings).toEqual([]);
+  printWorkbookPath = join(scratchDirectory, "first-party-print-settings.xlsx");
+  writeFileSync(printWorkbookPath, printSerialized.bytes);
+
   const themedSourcePath = join(
     repoRoot,
     "packages/workbook/src/__tests__/fixtures/xlsx-corpus/apache-poi/WithVariousData.xlsx",
@@ -231,7 +270,9 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  if (scratchDirectory) rmSync(scratchDirectory, { recursive: true, force: true });
+  if (scratchDirectory && process.env.MSHEET_KEEP_FIRST_PARTY_INTEROP !== "1") {
+    rmSync(scratchDirectory, { recursive: true, force: true });
+  }
 });
 
 describe("first-party XLSX external consumers", () => {
@@ -246,6 +287,7 @@ describe("first-party XLSX external consumers", () => {
       validationWorkbookPath,
       hyperlinkWorkbookPath,
       noteWorkbookPath,
+      printWorkbookPath,
     ], {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
@@ -318,6 +360,56 @@ describe("first-party XLSX external consumers", () => {
     expect(notes.cells["3,2"]?.note).toEqual({
       author: "Grace Hopper",
       text: "Note on an empty cell",
+    });
+  }, 60_000);
+
+  it("opens and resaves practical print settings in LibreOffice", async () => {
+    const outputDirectory = join(scratchDirectory, "libreoffice-print-output");
+    const profileDirectory = join(scratchDirectory, "libreoffice-print-profile");
+    mkdirSync(outputDirectory);
+    mkdirSync(profileDirectory);
+    await run(process.env.SOFFICE_BIN ?? "soffice", [
+      "--headless",
+      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
+      "--convert-to",
+      "xlsx",
+      "--outdir",
+      outputDirectory,
+      printWorkbookPath,
+    ], {
+      cwd: repoRoot,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const outputPath = join(outputDirectory, "first-party-print-settings.xlsx");
+    expect(existsSync(outputPath)).toBe(true);
+    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const settings = parsed.state.sheets[parsed.state.sheetOrder[0]!]!.printSettings!;
+    expect(settings).toMatchObject({
+      orientation: "landscape",
+      paperSize: { kind: "preset", id: "a3" },
+      margins: { kind: "preset", id: "narrow" },
+      scaling: { kind: "fit-width" },
+      printGridlines: true,
+      printHeadings: true,
+      printArea: [
+        { start: { row: 0, col: 0 }, end: { row: 10, col: 4 } },
+        { start: { row: 12, col: 5 }, end: { row: 20, col: 7 } },
+      ],
+      manualRowBreaks: [8, 16],
+      manualColumnBreaks: [4],
+      repeatRows: { start: 0, end: 1 },
+      repeatColumns: { start: 0, end: 0 },
+      headerFooter: {
+        header: {
+          left: { kind: "text", text: "Internal report" },
+          center: { kind: "sheet-name" },
+        },
+        footer: {
+          center: { kind: "page-number" },
+          right: { kind: "page-count" },
+        },
+      },
     });
   }, 60_000);
 

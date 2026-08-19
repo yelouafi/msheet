@@ -60,10 +60,7 @@ import {
   writeOoxmlArchive,
 } from "@msheet/ooxml";
 import type { PersistedState } from "./SpreadsheetEngine";
-import {
-  DEFAULT_WORKSHEET_PRINT_SETTINGS,
-  normalizeWorksheetPrintSettings,
-} from "./print-settings";
+import { normalizeWorksheetPrintSettings } from "./print-settings";
 import {
   normalizeDataValidationRules,
 } from "./data-validation";
@@ -1077,6 +1074,22 @@ function coreWorksheetToWorksheet(
     maxRow = Math.max(maxRow, note.row + 1);
     maxCol = Math.max(maxCol, note.col + 1);
   }
+  for (const range of source.printSettings?.printArea ?? []) {
+    maxRow = Math.max(maxRow, range.end.row + 1);
+    maxCol = Math.max(maxCol, range.end.col + 1);
+  }
+  for (const row of source.printSettings?.manualRowBreaks ?? []) {
+    maxRow = Math.max(maxRow, row + 1);
+  }
+  for (const col of source.printSettings?.manualColumnBreaks ?? []) {
+    maxCol = Math.max(maxCol, col + 1);
+  }
+  if (source.printSettings?.repeatRows) {
+    maxRow = Math.max(maxRow, source.printSettings.repeatRows.end + 1);
+  }
+  if (source.printSettings?.repeatColumns) {
+    maxCol = Math.max(maxCol, source.printSettings.repeatColumns.end + 1);
+  }
   if (source.visibility === "very-hidden") {
     warnings.add(
       "sheet-visibility",
@@ -1101,6 +1114,7 @@ function coreWorksheetToWorksheet(
     filteredRows: {},
     frozenRows: source.frozenRows,
     frozenColumns: source.frozenColumns,
+    printSettings: normalizeWorksheetPrintSettings(source.printSettings),
     ...(source.autoFilter
       ? { filters: { range: source.autoFilter, criteria: {} } }
       : {}),
@@ -2598,13 +2612,6 @@ function stateWorksheetToCore(
   const dataValidations = stateDataValidationsToCore(sheet, state, warnings);
   const hyperlinks = stateHyperlinksToCore(sheet, state, warnings);
   const notes = stateNotesToCore(sheet);
-  if (
-    sheet.printSettings
-    && JSON.stringify(normalizeWorksheetPrintSettings(sheet.printSettings))
-      !== JSON.stringify(DEFAULT_WORKSHEET_PRINT_SETTINGS)
-  ) {
-    warnings.add("print-settings", "Print settings are not exported by the first-party core codec yet.", sheet.name);
-  }
   return {
     name: sheet.name,
     visibility: sheet.visibility === "hidden" ? "hidden" : "visible",
@@ -2621,6 +2628,7 @@ function stateWorksheetToCore(
     ...(dataValidations.length > 0 ? { dataValidations } : {}),
     ...(hyperlinks.length > 0 ? { hyperlinks } : {}),
     ...(notes.length > 0 ? { notes } : {}),
+    printSettings: normalizeWorksheetPrintSettings(sheet.printSettings),
   };
 }
 

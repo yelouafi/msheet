@@ -1,3 +1,4 @@
+import type { WorksheetPrintSettings } from "@msheet/core/types";
 import type { XlsxCompatibilityWarning } from "./xlsx-workbook";
 
 export type XlsxCoreDateSystem = "1900" | "1904";
@@ -251,6 +252,13 @@ export interface XlsxCoreNoteRecord {
   readonly text: string;
 }
 
+/**
+ * Codec-neutral worksheet print semantics. This deliberately reuses the
+ * workbook-owned durable model rather than exposing SpreadsheetML element or
+ * attribute names to callers.
+ */
+export type XlsxCorePrintSettingsRecord = WorksheetPrintSettings;
+
 export interface XlsxCoreColumnDimensionRecord {
   readonly min: number;
   readonly max: number;
@@ -320,6 +328,7 @@ export interface XlsxCoreWorksheetRecord {
   readonly dataValidations?: readonly XlsxCoreDataValidationRecord[];
   readonly hyperlinks?: readonly XlsxCoreHyperlinkRecord[];
   readonly notes?: readonly XlsxCoreNoteRecord[];
+  readonly printSettings?: XlsxCorePrintSettingsRecord;
 }
 
 /** A workbook-defined name expression, stored without the leading `=` used by msheet formulas. */

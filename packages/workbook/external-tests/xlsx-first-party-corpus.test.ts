@@ -22,6 +22,7 @@ const CORE_CHECK_PREFIXES = [
   "table:",
   "conditionalFormats:",
   "dataValidation:",
+  "printScaling:",
 ] as const;
 
 const EXPECTED_CORE_GAPS: Readonly<Record<string, readonly string[]>> = {};

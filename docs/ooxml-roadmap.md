@@ -449,10 +449,25 @@ Progress as of 2026-08-19:
   dedicated generated notes workbook passes Microsoft Open XML SDK validation
   and a LibreOffice open/resave semantic check, including a note on an otherwise
   empty cell.
+- Added codec-neutral worksheet print records by reusing the workbook-owned
+  durable model. The direct reader/writer maps print options, preset/custom
+  paper and margins, actual/percentage/fit scaling, simple headers/footers, and
+  manual row/column breaks without introducing SpreadsheetML-shaped state.
+- Multiple print areas and repeating rows/columns round-trip through local
+  `_xlnm.Print_Area` and `_xlnm.Print_Titles` definitions. Focused tests cover
+  malformed elements, invalid ranges/breaks, unsupported expressions, and
+  conflicting duplicate built-ins. Identical built-in duplicates are accepted
+  because LibreOffice emits reordered duplicate print-title unions on resave.
+- The LibreOffice page-scale fixture now ratchets first-party percentage
+  scaling. A dedicated generated print workbook passes Microsoft Open XML SDK
+  validation and a LibreOffice open/resave semantic check for page setup,
+  margins, fit scaling, print options, areas/titles, both break axes, and simple
+  headers/footers.
 
 Named ranges, tables, filter regions, conditional formats, data validation, and
-cell hyperlinks and legacy single-author notes are complete for the documented
-first-party boundary. Practical print settings are the next Milestone 4 slice.
+cell hyperlinks, legacy single-author notes, and practical print settings are
+complete for the documented first-party boundary. Worksheet protection is the
+next Milestone 4 slice.
 
 Add the features currently mapped by Slice 2B.2a:
 
@@ -463,7 +478,7 @@ Add the features currently mapped by Slice 2B.2a:
 - [x] data validation;
 - [x] hyperlinks;
 - [x] legacy single-author notes/comments;
-- practical print setup, print areas, titles, breaks, and headers/footers;
+- [x] practical print setup, print areas, titles, breaks, and headers/footers;
 - threaded comments, sheet protection, and custom colors where the model allows.
 
 Each feature must reuse the existing core/session/workbook models rather than

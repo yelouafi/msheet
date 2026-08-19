@@ -62,6 +62,7 @@ export type {
   XlsxCoreDataValidationType,
   XlsxCoreHyperlinkRecord,
   XlsxCoreNoteRecord,
+  XlsxCorePrintSettingsRecord,
   XlsxCoreDefinedNameRecord,
   XlsxCoreFontRecord,
   XlsxCoreFormulaKind,

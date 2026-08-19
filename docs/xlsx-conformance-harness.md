@@ -79,7 +79,9 @@ It also promotes the LibreOffice Office-2010 x14 validation fixture, preserving
 all four list rules while warning when static `INDIRECT` expressions are
 flattened to their currently resolved named ranges. The Apache POI various-data
 fixture additionally ratchets its relationship-backed cell hyperlink target
-and two legacy notes with their original authors and exact multiline text.
+and two legacy notes with their original authors and exact multiline text. The
+LibreOffice page-scale fixture now ratchets its original 90% worksheet scaling
+through the first-party reader.
 
 The generated first-party package has a separate local external gate:
 
@@ -99,6 +101,11 @@ worksheet-range and named-range hyperlink locations through both validators.
 A generated legacy-notes workbook likewise passes SDK validation and preserves
 distinct authors and multiline Unicode text through LibreOffice resave,
 including a note attached to an otherwise empty cell.
+A generated print workbook passes both consumers while preserving orientation,
+paper and margins, fit scaling, gridlines/headings, multiple print areas,
+repeating rows/columns, manual row/column breaks, and supported header/footer
+fields. The reader explicitly tolerates LibreOffice's semantically identical,
+reordered duplicate `_xlnm.Print_Titles` records while rejecting conflicts.
 Active filter predicates and sort definitions are intentionally outside this
 slice and are covered by focused warning tests instead.
 

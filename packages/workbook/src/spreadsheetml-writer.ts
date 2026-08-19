@@ -37,6 +37,10 @@ import {
   writeLegacyNoteVml,
   writeSpreadsheetMlComments,
 } from "./spreadsheetml-comments";
+import {
+  createSpreadsheetMlPrintDefinedNames,
+  writeSpreadsheetMlPrintElements,
+} from "./spreadsheetml-print-settings";
 import { writeDynamicArrayMetadata } from "./spreadsheetml-metadata";
 import { XlsxWorkbookFormatError } from "./xlsx-workbook";
 
@@ -644,7 +648,11 @@ function writeWorksheet(
     ))),
   );
   const columns = writeColumns(sheet);
+  const print = sheet.printSettings
+    ? writeSpreadsheetMlPrintElements(sheet.printSettings)
+    : undefined;
   return writeXml(element("worksheet", [], [
+    ...(print?.sheetProperties ? [print.sheetProperties] : []),
     element("dimension", [plainAttribute("ref", worksheetDimension(sheet))]),
     writeSheetViews(sheet),
     ...(columns ? [columns] : []),
@@ -658,6 +666,16 @@ function writeWorksheet(
     ...conditionalFormatNodes,
     ...(dataValidations.standard ? [dataValidations.standard] : []),
     ...(hyperlinks ? [hyperlinks] : []),
+    ...(print
+      ? [
+          print.printOptions,
+          print.pageMargins,
+          print.pageSetup,
+          ...(print.headerFooter ? [print.headerFooter] : []),
+          ...(print.rowBreaks ? [print.rowBreaks] : []),
+          ...(print.columnBreaks ? [print.columnBreaks] : []),
+        ]
+      : []),
     ...(noteAssignment
       ? [element("legacyDrawing", [relationshipAttribute("id", noteAssignment.vmlRelationshipId)])]
       : []),
@@ -683,7 +701,10 @@ function writeWorkbook(workbook: XlsxCoreWorkbookRecord): Uint8Array {
       ? []
       : [plainAttribute("state", sheet.visibility === "very-hidden" ? "veryHidden" : "hidden")]),
   ]));
-  const definedNames = writeDefinedNames(workbook.definedNames ?? [], workbook.sheets.length);
+  const definedNames = writeDefinedNames([
+    ...(workbook.definedNames ?? []),
+    ...createSpreadsheetMlPrintDefinedNames(workbook.sheets),
+  ], workbook.sheets.length);
   return writeXml(element("workbook", [], [
     element("workbookPr", [
       plainAttribute("date1904", workbook.dateSystem === "1904" ? "1" : "0"),
