@@ -1175,9 +1175,11 @@ Potential deliverables:
   first-party import/export now covers relationship-validated local range/table
   caches and the everyday durable definition subset, including deterministic
   source-based cache/report regeneration, grouping-signature-aware shared
-  caches, and native date/numeric/manual `fieldGroup` metadata. Calculated or
-  OLAP sources, grouped-field filters, explicit date bounds, sub-day grouping,
-  and advanced format metadata remain deferred.
+  caches, native date/numeric/manual `fieldGroup` metadata, label/value/top-or-
+  bottom-count filters, generated-group-field targeting, and label/value axis
+  sorts. Calculated or OLAP sources, grouped item-selection filters, explicit
+  date bounds, sub-day grouping, unsupported advanced filter families, and
+  advanced format metadata remain deferred.
 - OLAP-like hierarchies, if explicitly chosen.
 
 Explicitly deferred pending a separate product decision:

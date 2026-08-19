@@ -565,12 +565,50 @@ export interface XlsxCorePivotCacheRecord {
   readonly records?: readonly (readonly (XlsxCoreCellValue | undefined)[])[];
 }
 
-export interface XlsxCorePivotFilterRecord {
-  readonly kind: "report" | "axis";
-  readonly fieldIndex: number;
-  readonly mode: "include" | "exclude";
-  readonly sharedItemIndexes: readonly number[];
-}
+export type XlsxCorePivotFilterRecord =
+  | {
+      readonly kind: "report" | "axis";
+      readonly fieldIndex: number;
+      readonly mode: "include" | "exclude";
+      readonly sharedItemIndexes: readonly number[];
+    }
+  | {
+      readonly kind: "label";
+      readonly fieldIndex: number;
+      readonly operator:
+        | "equals"
+        | "notEquals"
+        | "beginsWith"
+        | "endsWith"
+        | "contains"
+        | "doesNotContain";
+      readonly value: string;
+    }
+  | {
+      readonly kind: "value";
+      readonly fieldIndex: number;
+      /** Zero-based index into the PivotTable's dataFields collection. */
+      readonly measureIndex: number;
+      readonly operator:
+        | "equals"
+        | "notEquals"
+        | "greaterThan"
+        | "greaterThanOrEqual"
+        | "lessThan"
+        | "lessThanOrEqual"
+        | "between"
+        | "notBetween";
+      readonly value: number;
+      readonly secondValue?: number;
+    }
+  | {
+      readonly kind: "rank";
+      readonly fieldIndex: number;
+      /** Zero-based index into the PivotTable's dataFields collection. */
+      readonly measureIndex: number;
+      readonly direction: "top" | "bottom";
+      readonly count: number;
+    };
 
 export interface XlsxCorePivotDataFieldRecord {
   readonly fieldIndex: number;
@@ -604,6 +642,13 @@ export interface XlsxCorePivotTableRecord {
   readonly sort: readonly {
     readonly fieldIndex: number;
     readonly direction: "ascending" | "descending";
+    readonly by:
+      | { readonly kind: "label" }
+      | {
+          readonly kind: "value";
+          /** Zero-based index into the PivotTable's dataFields collection. */
+          readonly measureIndex: number;
+        };
   }[];
   readonly style: {
     readonly styleId: "none" | "lightGreen" | "mediumGreen";

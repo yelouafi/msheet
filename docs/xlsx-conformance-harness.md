@@ -147,22 +147,27 @@ validation. This covers workbook/worksheet/PivotTable/PivotCache/cache-record
 relationships plus regenerated shared items, records, and materialized report
 cells. The SDK gate also validates first-party manual, numeric, and multi-level
 date-grouping workbooks, including source/generated cache fields, parent/base
-links, range properties, group items, and discrete maps. LibreOffice opens and
+links, range properties, group items, and discrete maps. A separate advanced
+report validates label, measure-value, and top/bottom count filters plus a
+measure-bound `autoSortScope`. LibreOffice opens and
 resaves the ordinary and manually grouped outputs; the reader restores the
 durable report and manual group membership before recomputing from source
 cells. Its generated grouping-field caption normalization is pinned explicitly.
+LibreOffice also opens the advanced report but drops its advanced filters and
+value sort on resave; that consumer-specific normalization is pinned explicitly.
 Focused tests cover range/table sources, shared caches, multiple measures,
 report/axis filters, deterministic archives, all three grouping kinds, and
-unsupported-semantic flattening; malformed relationship, record-count, and
-discrete-map structures fail atomically.
+advanced filters and value sorts on ordinary or grouped axes. Unsupported
+filter families flatten safely; malformed relationship, filter/measure
+reference, record-count, and discrete-map structures fail atomically.
 Focused chart-color tests cover scheme aliases, system fallbacks, the standard
 preset-color vocabulary, concrete RGB normalization, tint/shade and luminance
 transforms, source-link warnings, percent-sign syntax, and malformed values.
 Focused advanced-fill tests cover gradient midpoint interpolation, alpha
 interpolation, percentage-pattern blending, deterministic solid re-export, and
 malformed gradient-stop bounds.
-Active filter predicates and sort definitions are intentionally outside this
-slice and are covered by focused warning tests instead.
+Active worksheet/table filter predicates and sort definitions remain outside
+this slice and are covered by focused warning tests instead.
 
 ## Adding or promoting a fixture
 

@@ -68,7 +68,48 @@ interface MutablePivotField {
   itemsCount?: number;
   showAll: boolean;
   sortType?: "ascending" | "descending";
+  autoSortScopeSeen: boolean;
+  autoSortMeasureIndexes: number[];
 }
+
+interface MutableAdvancedPivotFilter {
+  fieldIndex: number;
+  type: string;
+  measureIndex?: number;
+  stringValue1?: string;
+  customValues: string[];
+  top10?: {
+    top: boolean;
+    percent: boolean;
+    value: number;
+  };
+}
+
+const LABEL_FILTER_OPERATORS: Readonly<Record<
+  string,
+  Extract<XlsxCorePivotFilterRecord, { kind: "label" }>["operator"]
+>> = {
+  captionEqual: "equals",
+  captionNotEqual: "notEquals",
+  captionBeginsWith: "beginsWith",
+  captionEndsWith: "endsWith",
+  captionContains: "contains",
+  captionNotContains: "doesNotContain",
+};
+
+const VALUE_FILTER_OPERATORS: Readonly<Record<
+  string,
+  Extract<XlsxCorePivotFilterRecord, { kind: "value" }>["operator"]
+>> = {
+  valueEqual: "equals",
+  valueNotEqual: "notEquals",
+  valueGreaterThan: "greaterThan",
+  valueGreaterThanOrEqual: "greaterThanOrEqual",
+  valueLessThan: "lessThan",
+  valueLessThanOrEqual: "lessThanOrEqual",
+  valueBetween: "between",
+  valueNotBetween: "notBetween",
+};
 
 export interface SpreadsheetMlPivotWarningSink {
   add(code: XlsxCompatibilityWarningCode, message: string, sheetName?: string): void;
@@ -141,6 +182,60 @@ function parseFiniteNumber(value: string | undefined, label: string): number | u
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) invalidFile(`${label} is invalid.`);
   return parsed;
+}
+
+function finishAdvancedPivotFilter(
+  filter: MutableAdvancedPivotFilter,
+): Exclude<XlsxCorePivotFilterRecord, { kind: "report" | "axis" }> | undefined {
+  const labelOperator = LABEL_FILTER_OPERATORS[filter.type];
+  if (labelOperator) {
+    if (filter.stringValue1 === undefined) {
+      invalidFile("A PivotTable label filter is missing its comparison value.");
+    }
+    return {
+      kind: "label",
+      fieldIndex: filter.fieldIndex,
+      operator: labelOperator,
+      value: filter.stringValue1,
+    };
+  }
+  const valueOperator = VALUE_FILTER_OPERATORS[filter.type];
+  if (valueOperator) {
+    if (filter.measureIndex === undefined) {
+      invalidFile("A PivotTable value filter is missing its measure field.");
+    }
+    const expectedValues = valueOperator === "between" || valueOperator === "notBetween" ? 2 : 1;
+    if (filter.customValues.length !== expectedValues) {
+      invalidFile("A PivotTable value filter has invalid comparison criteria.");
+    }
+    const values = filter.customValues.map((value) => (
+      parseFiniteNumber(value, "A PivotTable value-filter comparison")!
+    ));
+    return {
+      kind: "value",
+      fieldIndex: filter.fieldIndex,
+      measureIndex: filter.measureIndex,
+      operator: valueOperator,
+      value: values[0]!,
+      ...(values[1] !== undefined ? { secondValue: values[1] } : {}),
+    };
+  }
+  if (filter.type === "count") {
+    if (filter.measureIndex === undefined || !filter.top10 || filter.top10.percent) {
+      invalidFile("A PivotTable rank filter has invalid criteria.");
+    }
+    if (!Number.isSafeInteger(filter.top10.value) || filter.top10.value <= 0) {
+      invalidFile("A PivotTable rank-filter count is invalid.");
+    }
+    return {
+      kind: "rank",
+      fieldIndex: filter.fieldIndex,
+      measureIndex: filter.measureIndex,
+      direction: filter.top10.top ? "top" : "bottom",
+      count: filter.top10.value,
+    };
+  }
+  return undefined;
 }
 
 function parseDateTime(value: string | undefined, label: string): string | undefined {
@@ -719,10 +814,18 @@ export function parseSpreadsheetMlPivotTableDefinition(
   let columnFieldsCount: number | undefined;
   let pageFieldsCount: number | undefined;
   let dataFieldsCount: number | undefined;
+  let filtersCount: number | undefined;
+  let advancedFilterChildCount = 0;
   let rowFieldChildCount = 0;
   let columnFieldChildCount = 0;
   let dataFieldChildCount = 0;
   let currentPivotField: MutablePivotField | null = null;
+  let currentAdvancedFilter: MutableAdvancedPivotFilter | null = null;
+  let currentAutoSortReferenceField: number | undefined;
+  const advancedFilters: Array<Exclude<
+    XlsxCorePivotFilterRecord,
+    { kind: "report" | "axis" }
+  >> = [];
   let rowGrandTotals = true;
   let columnGrandTotals = true;
   let reportLayout: XlsxCorePivotTableRecord["reportLayout"] = "compact";
@@ -738,6 +841,12 @@ export function parseSpreadsheetMlPivotTableDefinition(
   for (const token of tokenizeXml(bytes)) {
     if (token.type === "end-element") {
       const ended = stack.pop();
+      if (isParent(ended, "reference")) currentAutoSortReferenceField = undefined;
+      if (currentAdvancedFilter && isParent(ended, "filter")) {
+        const filter = finishAdvancedPivotFilter(currentAdvancedFilter);
+        if (filter) advancedFilters.push(filter);
+        currentAdvancedFilter = null;
+      }
       if (currentPivotField && isParent(ended, "pivotField")) {
         if (
           currentPivotField.itemsCount !== undefined
@@ -791,6 +900,8 @@ export function parseSpreadsheetMlPivotTableDefinition(
           defaultSubtotal: parseBoolean(attribute(token, "defaultSubtotal"), true),
           items: [],
           showAll: parseBoolean(attribute(token, "showAll"), true),
+          autoSortScopeSeen: false,
+          autoSortMeasureIndexes: [],
           ...(sortType === "ascending" || sortType === "descending" ? { sortType } : {}),
         };
       } else if (currentPivotField && localName === "items" && isParent(parent, "pivotField")) {
@@ -816,6 +927,36 @@ export function parseSpreadsheetMlPivotTableDefinition(
           hidden: parseBoolean(attribute(token, "h"), false),
           ...(attribute(token, "t") ? { type: attribute(token, "t") } : {}),
         });
+      } else if (
+        currentPivotField
+        && localName === "autoSortScope"
+        && isParent(parent, "pivotField")
+      ) {
+        if (currentPivotField.autoSortScopeSeen) {
+          invalidFile("A PivotTable field contains duplicate auto-sort scopes.");
+        }
+        currentPivotField.autoSortScopeSeen = true;
+      } else if (
+        currentPivotField?.autoSortScopeSeen
+        && localName === "reference"
+        && isParent(parent, "references")
+      ) {
+        currentAutoSortReferenceField = parseInteger(
+          attribute(token, "field"),
+          "A PivotTable auto-sort reference field",
+          { minimum: 0, maximum: MAX_UNSIGNED_INT, required: true },
+        );
+      } else if (
+        currentPivotField?.autoSortScopeSeen
+        && localName === "x"
+        && isParent(parent, "reference")
+        && currentAutoSortReferenceField === MAX_UNSIGNED_INT - 1
+      ) {
+        currentPivotField.autoSortMeasureIndexes.push(parseInteger(
+          attribute(token, "v"),
+          "A PivotTable auto-sort measure index",
+          { minimum: 0, maximum: MAX_PIVOT_FIELDS - 1, required: true },
+        )!);
       } else if (localName === "rowFields" && isParent(parent, "pivotTableDefinition")) {
         if (rowFieldsCount !== undefined) invalidFile("A PivotTable contains duplicate row fields.");
         rowFieldsCount = parseInteger(attribute(token, "count"), "A PivotTable row-field count", {
@@ -927,6 +1068,78 @@ export function parseSpreadsheetMlPivotTableDefinition(
             ...(valueCalculation ? { valueCalculation } : { valueCalculation: "normal" }),
           });
         }
+      } else if (localName === "filters" && isParent(parent, "pivotTableDefinition")) {
+        if (filtersCount !== undefined) {
+          invalidFile("A PivotTable contains duplicate advanced-filter collections.");
+        }
+        filtersCount = parseInteger(attribute(token, "count"), "A PivotTable filter count", {
+          minimum: 0,
+          maximum: MAX_PIVOT_FIELDS,
+          required: true,
+        });
+      } else if (localName === "filter" && isParent(parent, "filters")) {
+        if (currentAdvancedFilter) invalidFile("PivotTable filters cannot be nested.");
+        advancedFilterChildCount += 1;
+        const type = attribute(token, "type") ?? "unknown";
+        currentAdvancedFilter = {
+          fieldIndex: parseInteger(attribute(token, "fld"), "A PivotTable filter field", {
+            minimum: 0,
+            maximum: MAX_PIVOT_FIELDS - 1,
+            required: true,
+          })!,
+          type,
+          ...(attribute(token, "iMeasureFld") !== undefined
+            ? {
+                measureIndex: parseInteger(
+                  attribute(token, "iMeasureFld"),
+                  "A PivotTable filter measure index",
+                  { minimum: 0, maximum: MAX_PIVOT_FIELDS - 1, required: true },
+                ),
+              }
+            : {}),
+          ...(attribute(token, "stringValue1") !== undefined
+            ? { stringValue1: attribute(token, "stringValue1") }
+            : {}),
+          customValues: [],
+        };
+        parseInteger(attribute(token, "id"), "A PivotTable filter id", {
+          minimum: 0,
+          maximum: MAX_UNSIGNED_INT,
+          required: true,
+        });
+        if (
+          !LABEL_FILTER_OPERATORS[type]
+          && !VALUE_FILTER_OPERATORS[type]
+          && type !== "count"
+        ) {
+          unsupportedSemantics = true;
+          warnings.add(
+            "pivot-tables",
+            `PivotTable filter type ${JSON.stringify(type)} is not imported yet.`,
+            sheetName,
+          );
+        }
+      } else if (
+        currentAdvancedFilter
+        && localName === "customFilter"
+        && isParent(parent, "customFilters")
+      ) {
+        const value = attribute(token, "val");
+        if (value === undefined) invalidFile("A PivotTable custom filter is missing its value.");
+        currentAdvancedFilter.customValues.push(value);
+      } else if (
+        currentAdvancedFilter
+        && localName === "top10"
+        && isParent(parent, "filterColumn")
+      ) {
+        if (currentAdvancedFilter.top10) {
+          invalidFile("A PivotTable rank filter contains duplicate criteria.");
+        }
+        currentAdvancedFilter.top10 = {
+          top: parseBoolean(attribute(token, "top"), true),
+          percent: parseBoolean(attribute(token, "percent"), false),
+          value: parseFiniteNumber(attribute(token, "val"), "A PivotTable rank-filter value") ?? 10,
+        };
       } else if (localName === "pivotTableStyleInfo" && isParent(parent, "pivotTableDefinition")) {
         const styleName = attribute(token, "name")?.trim();
         if (styleName && styleName !== "PivotStyleLight16") {
@@ -944,16 +1157,14 @@ export function parseSpreadsheetMlPivotTableDefinition(
           bandedColumns: parseBoolean(attribute(token, "showColStripes"), false),
         };
       } else if (
-        localName === "filters"
-        || localName === "formats"
+        localName === "formats"
         || localName === "conditionalFormats"
         || localName === "chartFormats"
         || localName === "pivotHierarchies"
       ) {
-        if (localName === "filters") unsupportedSemantics = true;
         warnings.add(
           "pivot-tables",
-          "Advanced PivotTable filters and formatting metadata are not imported yet.",
+          "Advanced PivotTable formatting metadata is not imported yet.",
           sheetName,
         );
       }
@@ -979,6 +1190,9 @@ export function parseSpreadsheetMlPivotTableDefinition(
   if (dataFieldsCount !== undefined && dataFieldsCount !== dataFieldChildCount) {
     invalidFile("A PivotTable data-field count does not match its children.");
   }
+  if (filtersCount !== undefined && filtersCount !== advancedFilterChildCount) {
+    invalidFile("A PivotTable advanced-filter count does not match its children.");
+  }
   const allPlacedFields = [...rowFieldIndexes, ...columnFieldIndexes, ...pageFields.map((field) => field.fieldIndex)];
   if (allPlacedFields.some((fieldIndex) => fieldIndex >= pivotFields.length)) {
     invalidFile("A PivotTable axis references a missing field.");
@@ -989,6 +1203,12 @@ export function parseSpreadsheetMlPivotTableDefinition(
   if (dataFields.some((field) => field.fieldIndex >= pivotFields.length)) {
     invalidFile("A PivotTable measure references a missing field.");
   }
+  if (advancedFilters.some((filter) => (
+    filter.fieldIndex >= pivotFields.length
+    || !rowFieldIndexes.includes(filter.fieldIndex) && !columnFieldIndexes.includes(filter.fieldIndex)
+    || ((filter.kind === "value" || filter.kind === "rank")
+      && filter.measureIndex >= dataFields.length)
+  ))) invalidFile("A PivotTable advanced filter contains an invalid field reference.");
 
   const filters: XlsxCorePivotFilterRecord[] = [];
   const pageFieldIndexes = new Set(pageFields.map((field) => field.fieldIndex));
@@ -1027,15 +1247,37 @@ export function parseSpreadsheetMlPivotTableDefinition(
       filters.push({ kind: "axis", fieldIndex, mode: "exclude", sharedItemIndexes: hidden });
     }
   }
+  filters.push(...advancedFilters);
 
   const subtotalFieldIndexes = [...rowFieldIndexes, ...columnFieldIndexes]
     .filter((fieldIndex) => pivotFields[fieldIndex]!.defaultSubtotal);
   const showItemsWithNoDataFieldIndexes = allPlacedFields
     .filter((fieldIndex) => pivotFields[fieldIndex]!.showAll);
   const sort = allPlacedFields.flatMap((fieldIndex) => {
-    const direction = pivotFields[fieldIndex]!.sortType;
-    return direction ? [{ fieldIndex, direction }] : [];
+    const field = pivotFields[fieldIndex]!;
+    const direction = field.sortType;
+    if (!direction) return [];
+    const measureIndexes = [...new Set(field.autoSortMeasureIndexes)];
+    if (field.autoSortScopeSeen && measureIndexes.length !== 1) {
+      unsupportedSemantics = true;
+      warnings.add(
+        "pivot-tables",
+        "A PivotTable value sort has an unsupported auto-sort scope.",
+        sheetName,
+      );
+      return [];
+    }
+    return [{
+      fieldIndex,
+      direction,
+      by: field.autoSortScopeSeen
+        ? { kind: "value" as const, measureIndex: measureIndexes[0]! }
+        : { kind: "label" as const },
+    }];
   });
+  if (sort.some((rule) => rule.by.kind === "value" && rule.by.measureIndex >= dataFields.length)) {
+    invalidFile("A PivotTable value sort references a missing measure.");
+  }
   const grandTotalMode = rowGrandTotals
     ? columnGrandTotals ? "rowsAndColumns" : "rowsOnly"
     : columnGrandTotals ? "columnsOnly" : "off";

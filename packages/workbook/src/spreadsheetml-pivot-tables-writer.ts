@@ -253,20 +253,150 @@ const BUILT_IN_NUMBER_FORMAT_IDS = new Map<string, number>([
   ["@", 49],
 ]);
 
-function filterForField(
+function itemFilterForField(
   filters: readonly XlsxCorePivotFilterRecord[],
   fieldIndex: number,
-): XlsxCorePivotFilterRecord | undefined {
-  return filters.find((filter) => filter.fieldIndex === fieldIndex);
+): Extract<XlsxCorePivotFilterRecord, { kind: "report" | "axis" }> | undefined {
+  return filters.find((filter): filter is Extract<
+    XlsxCorePivotFilterRecord,
+    { kind: "report" | "axis" }
+  > => (
+    (filter.kind === "report" || filter.kind === "axis")
+    && filter.fieldIndex === fieldIndex
+  ));
 }
 
 function isItemHidden(
-  filter: XlsxCorePivotFilterRecord | undefined,
+  filter: Extract<XlsxCorePivotFilterRecord, { kind: "report" | "axis" }> | undefined,
   itemIndex: number,
 ): boolean {
   if (!filter) return false;
   const selected = filter.sharedItemIndexes.includes(itemIndex);
   return filter.mode === "include" ? !selected : selected;
+}
+
+const LABEL_FILTER_TYPES: Readonly<Record<
+  Extract<XlsxCorePivotFilterRecord, { kind: "label" }>["operator"],
+  string
+>> = {
+  equals: "captionEqual",
+  notEquals: "captionNotEqual",
+  beginsWith: "captionBeginsWith",
+  endsWith: "captionEndsWith",
+  contains: "captionContains",
+  doesNotContain: "captionNotContains",
+};
+
+const VALUE_FILTER_TYPES: Readonly<Record<
+  Extract<XlsxCorePivotFilterRecord, { kind: "value" }>["operator"],
+  string
+>> = {
+  equals: "valueEqual",
+  notEquals: "valueNotEqual",
+  greaterThan: "valueGreaterThan",
+  greaterThanOrEqual: "valueGreaterThanOrEqual",
+  lessThan: "valueLessThan",
+  lessThanOrEqual: "valueLessThanOrEqual",
+  between: "valueBetween",
+  notBetween: "valueNotBetween",
+};
+
+const VALUE_FILTER_OPERATORS: Readonly<Record<
+  Exclude<Extract<XlsxCorePivotFilterRecord, { kind: "value" }>["operator"], "between" | "notBetween">,
+  string
+>> = {
+  equals: "equal",
+  notEquals: "notEqual",
+  greaterThan: "greaterThan",
+  greaterThanOrEqual: "greaterThanOrEqual",
+  lessThan: "lessThan",
+  lessThanOrEqual: "lessThanOrEqual",
+};
+
+function escapeAutoFilterPattern(value: string): string {
+  return value.replace(/[~*?]/g, (character) => `~${character}`);
+}
+
+function labelAutoFilterPattern(
+  filter: Extract<XlsxCorePivotFilterRecord, { kind: "label" }>,
+): { operator: "equal" | "notEqual"; value: string } {
+  const escaped = escapeAutoFilterPattern(filter.value);
+  switch (filter.operator) {
+    case "equals": return { operator: "equal", value: escaped };
+    case "notEquals": return { operator: "notEqual", value: escaped };
+    case "beginsWith": return { operator: "equal", value: `${escaped}*` };
+    case "endsWith": return { operator: "equal", value: `*${escaped}` };
+    case "contains": return { operator: "equal", value: `*${escaped}*` };
+    case "doesNotContain": return { operator: "notEqual", value: `*${escaped}*` };
+  }
+}
+
+function writeAdvancedPivotFilter(
+  filter: Exclude<XlsxCorePivotFilterRecord, { kind: "report" | "axis" }>,
+  id: number,
+): XmlElementNode {
+  const attributes: XmlWriteAttribute[] = [
+    plainAttribute("fld", String(filter.fieldIndex)),
+    plainAttribute("type", filter.kind === "label"
+      ? LABEL_FILTER_TYPES[filter.operator]
+      : filter.kind === "value" ? VALUE_FILTER_TYPES[filter.operator] : "count"),
+    plainAttribute("id", String(id)),
+    ...(filter.kind === "label"
+      ? [plainAttribute("stringValue1", filter.value)]
+      : [plainAttribute("iMeasureFld", String(filter.measureIndex))]),
+  ];
+  let criterion: XmlElementNode;
+  if (filter.kind === "label") {
+    const pattern = labelAutoFilterPattern(filter);
+    criterion = element("customFilters", [], [element("customFilter", [
+      ...(pattern.operator === "equal" ? [] : [plainAttribute("operator", pattern.operator)]),
+      plainAttribute("val", pattern.value),
+    ])]);
+  } else if (filter.kind === "rank") {
+    criterion = element("top10", [
+      ...(filter.direction === "bottom" ? [plainAttribute("top", "0")] : []),
+      plainAttribute("percent", "0"),
+      plainAttribute("val", String(filter.count)),
+    ]);
+  } else if (filter.operator === "between" || filter.operator === "notBetween") {
+    criterion = element("customFilters", [
+      plainAttribute("and", filter.operator === "between" ? "1" : "0"),
+    ], [
+      element("customFilter", [
+        plainAttribute("operator", filter.operator === "between" ? "greaterThanOrEqual" : "lessThan"),
+        plainAttribute("val", String(filter.value)),
+      ]),
+      element("customFilter", [
+        plainAttribute("operator", filter.operator === "between" ? "lessThanOrEqual" : "greaterThan"),
+        plainAttribute("val", String(filter.secondValue)),
+      ]),
+    ]);
+  } else {
+    const operator = VALUE_FILTER_OPERATORS[filter.operator];
+    criterion = element("customFilters", [], [element("customFilter", [
+      ...(operator === "equal" ? [] : [plainAttribute("operator", operator)]),
+      plainAttribute("val", String(filter.value)),
+    ])]);
+  }
+  return element("filter", attributes, [
+    element("autoFilter", [plainAttribute("ref", "A1")], [
+      element("filterColumn", [plainAttribute("colId", "0")], [criterion]),
+    ]),
+  ]);
+}
+
+function writeValueSortScope(measureIndex: number): XmlElementNode {
+  return element("autoSortScope", [], [element("pivotArea", [
+    plainAttribute("dataOnly", "0"),
+    plainAttribute("outline", "0"),
+    plainAttribute("fieldPosition", "0"),
+  ], [element("references", [plainAttribute("count", "1")], [
+    element("reference", [
+      plainAttribute("field", String(4_294_967_294)),
+      plainAttribute("count", "1"),
+      plainAttribute("selected", "0"),
+    ], [element("x", [plainAttribute("v", String(measureIndex))])]),
+  ])])]);
 }
 
 export function writeSpreadsheetMlPivotTableDefinition(
@@ -296,17 +426,52 @@ export function writeSpreadsheetMlPivotTableDefinition(
       : rowFields.has(filter.fieldIndex) || columnFields.has(filter.fieldIndex);
     if (
       !correctlyPlaced
-      || filter.sharedItemIndexes.some((itemIndex) => (
-        !cache.fields[filter.fieldIndex]?.sharedItems[itemIndex]
+      || !cache.fields[filter.fieldIndex]
+      || (
+        (filter.kind === "report" || filter.kind === "axis")
+        && filter.sharedItemIndexes.some((itemIndex) => (
+          !cache.fields[filter.fieldIndex]?.sharedItems[itemIndex]
+        ))
+      )
+      || (
+        (filter.kind === "value" || filter.kind === "rank")
+        && (
+          !Number.isInteger(filter.measureIndex)
+          || filter.measureIndex < 0
+          || filter.measureIndex >= pivot.dataFields.length
+        )
+      )
+      || (filter.kind === "value" && (
+        !Number.isFinite(filter.value)
+        || ((filter.operator === "between" || filter.operator === "notBetween")
+          && !Number.isFinite(filter.secondValue))
       ))
-    ) invalidFile(`PivotTable ${JSON.stringify(pivot.name)} has an invalid item filter.`);
+      || (filter.kind === "rank" && (!Number.isInteger(filter.count) || filter.count <= 0))
+    ) invalidFile(`PivotTable ${JSON.stringify(pivot.name)} has an invalid filter.`);
   }
   const dataFields = new Set(pivot.dataFields.map((field) => field.fieldIndex));
   const subtotalFields = new Set(pivot.subtotalFieldIndexes);
   const showNoDataFields = new Set(pivot.showItemsWithNoDataFieldIndexes);
-  const sortByField = new Map(pivot.sort.map((sort) => [sort.fieldIndex, sort.direction]));
+  for (const sort of pivot.sort) {
+    if (
+      !rowFields.has(sort.fieldIndex)
+      && !columnFields.has(sort.fieldIndex)
+      || (sort.by.kind === "value" && (
+        !Number.isInteger(sort.by.measureIndex)
+        || sort.by.measureIndex < 0
+        || sort.by.measureIndex >= pivot.dataFields.length
+      ))
+    ) invalidFile(`PivotTable ${JSON.stringify(pivot.name)} has an invalid sort.`);
+  }
+  const sortByField = new Map(pivot.sort.map((sort) => [sort.fieldIndex, sort]));
   const pivotFields = cache.fields.map((field, fieldIndex) => {
-    const filter = filterForField(pivot.filters, fieldIndex);
+    const filter = itemFilterForField(pivot.filters, fieldIndex);
+    const advancedFilters = pivot.filters.filter((candidate) => (
+      candidate.fieldIndex === fieldIndex
+      && candidate.kind !== "report"
+      && candidate.kind !== "axis"
+    ));
+    const sort = sortByField.get(fieldIndex);
     const axis = rowFields.has(fieldIndex)
       ? "axisRow"
       : columnFields.has(fieldIndex) ? "axisCol" : reportFields.has(fieldIndex) ? "axisPage" : undefined;
@@ -322,14 +487,20 @@ export function writeSpreadsheetMlPivotTableDefinition(
     return element("pivotField", [
       ...(axis ? [plainAttribute("axis", axis)] : []),
       ...(dataFields.has(fieldIndex) ? [plainAttribute("dataField", "1")] : []),
+      ...(advancedFilters.some((candidate) => candidate.kind === "value" || candidate.kind === "rank")
+        ? [plainAttribute("measureFilter", "1")]
+        : []),
       plainAttribute("defaultSubtotal", subtotalFields.has(fieldIndex) ? "1" : "0"),
       plainAttribute("showAll", showNoDataFields.has(fieldIndex) ? "1" : "0"),
-      ...(sortByField.has(fieldIndex)
-        ? [plainAttribute("sortType", sortByField.get(fieldIndex)!)]
+      ...(sort
+        ? [plainAttribute("sortType", sort.direction)]
         : []),
-    ], itemNodes.length > 0
-      ? [element("items", [plainAttribute("count", String(itemNodes.length))], itemNodes)]
-      : []);
+    ], [
+      ...(itemNodes.length > 0
+        ? [element("items", [plainAttribute("count", String(itemNodes.length))], itemNodes)]
+        : []),
+      ...(sort?.by.kind === "value" ? [writeValueSortScope(sort.by.measureIndex)] : []),
+    ]);
   });
   const rowFieldNodes = pivot.rowFieldIndexes.map((fieldIndex) => (
     element("field", [plainAttribute("x", String(fieldIndex))])
@@ -342,10 +513,10 @@ export function writeSpreadsheetMlPivotTableDefinition(
     element("field", [plainAttribute("x", String(fieldIndex))])
   ));
   const pageFieldNodes = [...reportFields].map((fieldIndex) => {
-    const filter = pivot.filters.find((candidate) => (
-      candidate.kind === "report" && candidate.fieldIndex === fieldIndex
-    ));
-    const item = filter?.mode === "include" && filter.sharedItemIndexes.length === 1
+    const filter = itemFilterForField(pivot.filters, fieldIndex);
+    const item = filter?.kind === "report"
+      && filter.mode === "include"
+      && filter.sharedItemIndexes.length === 1
       ? filter.sharedItemIndexes[0]!
       : MULTIPLE_PAGE_ITEMS_INDEX;
     return element("pageField", [
@@ -370,6 +541,12 @@ export function writeSpreadsheetMlPivotTableDefinition(
   const rowHeaderColumnCount = pivot.reportLayout === "compact"
     ? 1
     : Math.max(1, pivot.rowFieldIndexes.length);
+  const advancedFilterNodes = pivot.filters
+    .filter((filter): filter is Exclude<
+      XlsxCorePivotFilterRecord,
+      { kind: "report" | "axis" }
+    > => filter.kind !== "report" && filter.kind !== "axis")
+    .map((filter, index) => writeAdvancedPivotFilter(filter, index + 1));
   return writeXml(element("pivotTableDefinition", [
     plainAttribute("name", pivot.name),
     plainAttribute("cacheId", String(pivot.cacheId)),
@@ -410,5 +587,8 @@ export function writeSpreadsheetMlPivotTableDefinition(
       plainAttribute("showColStripes", pivot.style.bandedColumns ? "1" : "0"),
       plainAttribute("showLastColumn", "0"),
     ]),
+    ...(advancedFilterNodes.length > 0
+      ? [element("filters", [plainAttribute("count", String(advancedFilterNodes.length))], advancedFilterNodes)]
+      : []),
   ]));
 }

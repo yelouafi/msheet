@@ -37,6 +37,7 @@ let protectionWorkbookPath = "";
 let chartWorkbookPath = "";
 let pivotWorkbookPath = "";
 let pivotRoundTripWorkbookPath = "";
+let pivotAdvancedWorkbookPath = "";
 let pivotGroupingWorkbookPaths: string[] = [];
 
 beforeAll(async () => {
@@ -630,6 +631,47 @@ beforeAll(async () => {
     (await serializeXlsxWorkbookFirstParty(pivotImported.state)).bytes,
   );
 
+  const advancedPivotState = structuredClone(pivotImported.state);
+  const advancedPivot = advancedPivotState.pivotTables?.["xlsx-pivot-table-2-1"]!;
+  const advancedMeasureId = advancedPivot.definition.measures[0]!.id;
+  advancedPivotState.pivotTables![advancedPivot.id] = {
+    ...advancedPivot,
+    definition: {
+      ...advancedPivot.definition,
+      filters: [{
+        id: "advanced-label",
+        kind: "label",
+        fieldId: "xlsx-pivot-source-1:field:1",
+        operator: "beginsWith",
+        value: "E",
+      }, {
+        id: "advanced-value",
+        kind: "value",
+        fieldId: "xlsx-pivot-source-1:field:2",
+        measureId: advancedMeasureId,
+        operator: "greaterThanOrEqual",
+        value: { kind: "number", value: 10 },
+      }, {
+        id: "advanced-rank",
+        kind: "rank",
+        fieldId: "xlsx-pivot-source-1:field:1",
+        measureId: advancedMeasureId,
+        direction: "top",
+        count: 2,
+      }],
+      sort: [{
+        fieldId: "xlsx-pivot-source-1:field:2",
+        direction: "descending",
+        by: { kind: "value", measureId: advancedMeasureId },
+      }],
+    },
+  };
+  pivotAdvancedWorkbookPath = join(scratchDirectory, "first-party-pivot-advanced.xlsx");
+  writeFileSync(
+    pivotAdvancedWorkbookPath,
+    (await serializeXlsxWorkbookFirstParty(advancedPivotState)).bytes,
+  );
+
   const manualGroupingState = structuredClone(pivotImported.state);
   const manualPivot = manualGroupingState.pivotTables?.["xlsx-pivot-table-2-1"]!;
   manualGroupingState.pivotTables![manualPivot.id] = {
@@ -720,6 +762,7 @@ describe("first-party XLSX external consumers", () => {
       chartWorkbookPath,
       pivotWorkbookPath,
       pivotRoundTripWorkbookPath,
+      pivotAdvancedWorkbookPath,
       ...pivotGroupingWorkbookPaths,
     ], {
       cwd: repoRoot,
@@ -755,6 +798,32 @@ describe("first-party XLSX external consumers", () => {
       persistence: { load: () => parsed.state, save: () => undefined },
     });
     expect(engine.getPivotTableResultState("Sales Pivot")?.region).not.toBeNull();
+  }, 60_000);
+
+  it("pins LibreOffice normalization of advanced PivotTable filters", async () => {
+    const outputDirectory = join(scratchDirectory, "libreoffice-pivot-advanced-output");
+    const profileDirectory = join(scratchDirectory, "libreoffice-pivot-advanced-profile");
+    mkdirSync(outputDirectory);
+    mkdirSync(profileDirectory);
+    await run(process.env.SOFFICE_BIN ?? "soffice", [
+      "--headless",
+      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
+      "--convert-to",
+      "xlsx",
+      "--outdir",
+      outputDirectory,
+      pivotAdvancedWorkbookPath,
+    ], {
+      cwd: repoRoot,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const outputPath = join(outputDirectory, "first-party-pivot-advanced.xlsx");
+    expect(existsSync(outputPath)).toBe(true);
+    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const definition = parsed.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition;
+    expect(definition?.filters).toEqual([]);
+    expect(definition?.sort).toEqual([]);
   }, 60_000);
 
   it("opens, resaves, and reimports a manually grouped PivotTable in LibreOffice", async () => {

@@ -14,6 +14,8 @@ import {
   type XlsxCoreWorkbookRecord,
 } from "../index";
 import { decodeXlsxCoreWorkbook } from "../spreadsheetml-reader";
+import { parseSpreadsheetMlPivotTableDefinition } from "../spreadsheetml-pivot-tables";
+import { writeSpreadsheetMlPivotTableDefinition } from "../spreadsheetml-pivot-tables-writer";
 import { encodeXlsxCoreWorkbook } from "../spreadsheetml-writer";
 
 const encoder = new TextEncoder();
@@ -431,6 +433,192 @@ describe("SpreadsheetML PivotTables", () => {
       .toEqual([expect.objectContaining({ kind: "items", mode: "exclude", items: [] })]);
   });
 
+  it("round-trips advanced label, value, rank filters and value sorting", async () => {
+    const imported = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(pivotPackage()),
+    );
+    const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
+    const measureId = pivotTable.definition.measures[0]!.id;
+    imported.state.pivotTables![pivotTable.id] = {
+      ...pivotTable,
+      definition: {
+        ...pivotTable.definition,
+        filters: [{
+          id: "label-filter",
+          kind: "label",
+          fieldId: "xlsx-pivot-source-1:field:1",
+          operator: "contains",
+          value: "eas*",
+        }, {
+          id: "value-filter",
+          kind: "value",
+          fieldId: "xlsx-pivot-source-1:field:2",
+          measureId,
+          operator: "between",
+          value: { kind: "number", value: 10 },
+          secondValue: { kind: "number", value: 40 },
+        }, {
+          id: "rank-filter",
+          kind: "rank",
+          fieldId: "xlsx-pivot-source-1:field:1",
+          measureId,
+          direction: "bottom",
+          count: 2,
+        }],
+        sort: [{
+          fieldId: "xlsx-pivot-source-1:field:2",
+          direction: "descending",
+          by: { kind: "value", measureId },
+        }],
+      },
+    };
+
+    const serialized = await serializeXlsxWorkbookFirstParty(imported.state);
+    const pkg = await readOoxmlArchive(serialized.bytes);
+    const pivotXml = decoder.decode(pkg.parts.get("xl/pivotTables/pivotTable1.xml"));
+    expect(serialized.warnings).toEqual([]);
+    expect(pivotXml).toMatch(/<filter(?=[^>]*fld="0")(?=[^>]*type="captionContains")(?=[^>]*id="1")(?=[^>]*stringValue1="eas\*")[^>]*>/);
+    expect(pivotXml).toContain('val="*eas~**"');
+    expect(pivotXml).toMatch(/<filter(?=[^>]*fld="1")(?=[^>]*type="valueBetween")(?=[^>]*id="2")(?=[^>]*iMeasureFld="0")[^>]*>/);
+    expect(pivotXml).toContain('<customFilters and="1"><customFilter operator="greaterThanOrEqual" val="10"/><customFilter operator="lessThanOrEqual" val="40"/></customFilters>');
+    expect(pivotXml).toMatch(/<filter(?=[^>]*fld="0")(?=[^>]*type="count")(?=[^>]*id="3")(?=[^>]*iMeasureFld="0")[^>]*>/);
+    expect(pivotXml).toMatch(/<top10(?=[^>]*top="0")(?=[^>]*percent="0")(?=[^>]*val="2")[^>]*\/>/);
+    expect(pivotXml).toContain("<autoSortScope>");
+    expect(pivotXml).toMatch(/<reference(?=[^>]*field="4294967294")(?=[^>]*count="1")(?=[^>]*selected="0")[^>]*><x v="0"\/><\/reference>/);
+
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+    expect(decoded.workbook.sheets[1]?.pivotTables?.[0]).toMatchObject({
+      filters: [{
+        kind: "label",
+        fieldIndex: 0,
+        operator: "contains",
+        value: "eas*",
+      }, {
+        kind: "value",
+        fieldIndex: 1,
+        measureIndex: 0,
+        operator: "between",
+        value: 10,
+        secondValue: 40,
+      }, {
+        kind: "rank",
+        fieldIndex: 0,
+        measureIndex: 0,
+        direction: "bottom",
+        count: 2,
+      }],
+      sort: [{
+        fieldIndex: 1,
+        direction: "descending",
+        by: { kind: "value", measureIndex: 0 },
+      }],
+    });
+
+    const reimported = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const definition = reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition;
+    expect(definition?.filters).toMatchObject([{
+      kind: "label",
+      fieldId: "xlsx-pivot-source-1:field:1",
+      operator: "contains",
+      value: "eas*",
+    }, {
+      kind: "value",
+      fieldId: "xlsx-pivot-source-1:field:2",
+      measureId: "xlsx-pivot-table-2-1:measure:1",
+      operator: "between",
+      value: { kind: "number", value: 10 },
+      secondValue: { kind: "number", value: 40 },
+    }, {
+      kind: "rank",
+      fieldId: "xlsx-pivot-source-1:field:1",
+      measureId: "xlsx-pivot-table-2-1:measure:1",
+      direction: "bottom",
+      count: 2,
+    }]);
+    expect(definition?.sort).toEqual([{
+      fieldId: "xlsx-pivot-source-1:field:2",
+      direction: "descending",
+      by: { kind: "value", measureId: "xlsx-pivot-table-2-1:measure:1" },
+    }]);
+  });
+
+  it("maps every durable label and value filter operator symmetrically", () => {
+    const decoded = decodeXlsxCoreWorkbook(pivotPackage()).workbook;
+    const cache = decoded.pivotCaches?.[0]!;
+    const pivot = decoded.sheets[1]!.pivotTables?.[0]!;
+    const warnings = { add: () => undefined };
+    const labelOperators = [
+      "equals",
+      "notEquals",
+      "beginsWith",
+      "endsWith",
+      "contains",
+      "doesNotContain",
+    ] as const;
+    for (const operator of labelOperators) {
+      const filter = {
+        kind: "label" as const,
+        fieldIndex: 0,
+        operator,
+        value: "A*?~Z",
+      };
+      const parsed = parseSpreadsheetMlPivotTableDefinition(
+        writeSpreadsheetMlPivotTableDefinition({ ...pivot, filters: [filter] }, cache),
+        new Map(),
+        warnings,
+        "Pivot",
+      );
+      expect(parsed.filters).toEqual([filter]);
+    }
+
+    const valueOperators = [
+      "equals",
+      "notEquals",
+      "greaterThan",
+      "greaterThanOrEqual",
+      "lessThan",
+      "lessThanOrEqual",
+      "between",
+      "notBetween",
+    ] as const;
+    for (const operator of valueOperators) {
+      const filter = {
+        kind: "value" as const,
+        fieldIndex: 0,
+        measureIndex: 0,
+        operator,
+        value: 10,
+        ...(operator === "between" || operator === "notBetween"
+          ? { secondValue: 20 }
+          : {}),
+      };
+      const parsed = parseSpreadsheetMlPivotTableDefinition(
+        writeSpreadsheetMlPivotTableDefinition({ ...pivot, filters: [filter] }, cache),
+        new Map(),
+        warnings,
+        "Pivot",
+      );
+      expect(parsed.filters).toEqual([filter]);
+    }
+
+    for (const direction of ["top", "bottom"] as const) {
+      const filter = {
+        kind: "rank" as const,
+        fieldIndex: 0,
+        measureIndex: 0,
+        direction,
+        count: 3,
+      };
+      const parsed = parseSpreadsheetMlPivotTableDefinition(
+        writeSpreadsheetMlPivotTableDefinition({ ...pivot, filters: [filter] }, cache),
+        new Map(),
+        warnings,
+        "Pivot",
+      );
+      expect(parsed.filters).toEqual([filter]);
+    }
+  });
+
   it("round-trips numeric interval grouping through a generated cache field", async () => {
     const imported = await parseXlsxWorkbookFirstParty(
       await writeOoxmlArchive(pivotPackage()),
@@ -533,6 +721,7 @@ describe("SpreadsheetML PivotTables", () => {
       await writeOoxmlArchive(pivotPackage()),
     );
     const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
+    const measureId = pivotTable.definition.measures[0]!.id;
     imported.state.pivotTables![pivotTable.id] = {
       ...pivotTable,
       definition: {
@@ -546,6 +735,21 @@ describe("SpreadsheetML PivotTables", () => {
             name: "All Regions",
             items: ["East", "West"],
           }],
+        }],
+        filters: [
+          ...pivotTable.definition.filters,
+          {
+            id: "group-label-filter",
+            kind: "label",
+            fieldId: "xlsx-pivot-source-1:field:1",
+            operator: "contains",
+            value: "All",
+          },
+        ],
+        sort: [{
+          fieldId: "xlsx-pivot-source-1:field:1",
+          direction: "descending",
+          by: { kind: "value", measureId },
         }],
       },
     };
@@ -572,6 +776,20 @@ describe("SpreadsheetML PivotTables", () => {
           fieldName: "Region Groups",
           groups: [{ name: "All Regions", items: ["East", "West"] }],
         }],
+        filters: expect.arrayContaining([expect.objectContaining({
+          kind: "label",
+          fieldId: "xlsx-pivot-source-1:field:1",
+          operator: "contains",
+          value: "All",
+        })]),
+        sort: [{
+          fieldId: "xlsx-pivot-source-1:field:1",
+          direction: "descending",
+          by: {
+            kind: "value",
+            measureId: "xlsx-pivot-table-2-1:measure:1",
+          },
+        }],
       });
 
     const malformedParts = new Map(pkg.parts);
@@ -587,6 +805,38 @@ describe("SpreadsheetML PivotTables", () => {
   it("rejects PivotCache record-count mismatches", () => {
     expect(() => decodeXlsxCoreWorkbook(pivotPackage({ recordCount: 3 })))
       .toThrowError(/records count does not match/i);
+  });
+
+  it("rejects malformed supported filters and safely flattens unsupported filter types", async () => {
+    const malformedParts = new Map(pivotPackage().parts);
+    replaceXml(malformedParts, "xl/pivotTables/pivotTable1.xml", (xml) => xml.replace(
+      "</pivotTableDefinition>",
+      '<filters count="1"><filter fld="0" type="valueGreaterThan" id="1" iMeasureFld="0"/></filters></pivotTableDefinition>',
+    ));
+    expect(() => decodeXlsxCoreWorkbook(createOoxmlPackage(malformedParts)))
+      .toThrowError(/invalid comparison criteria/i);
+
+    const badReferenceParts = new Map(pivotPackage().parts);
+    replaceXml(badReferenceParts, "xl/pivotTables/pivotTable1.xml", (xml) => xml.replace(
+      "</pivotTableDefinition>",
+      '<filters count="1"><filter fld="0" type="valueGreaterThan" id="1" iMeasureFld="9"><autoFilter ref="A1"><filterColumn colId="0"><customFilters><customFilter operator="greaterThan" val="10"/></customFilters></filterColumn></autoFilter></filter></filters></pivotTableDefinition>',
+    ));
+    expect(() => decodeXlsxCoreWorkbook(createOoxmlPackage(badReferenceParts)))
+      .toThrowError(/invalid field reference/i);
+
+    const unsupportedParts = new Map(pivotPackage().parts);
+    replaceXml(unsupportedParts, "xl/pivotTables/pivotTable1.xml", (xml) => xml.replace(
+      "</pivotTableDefinition>",
+      '<filters count="1"><filter fld="0" type="percent" id="1" iMeasureFld="0"/></filters></pivotTableDefinition>',
+    ));
+    const parsed = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(createOoxmlPackage(unsupportedParts)),
+    );
+    expect(parsed.state.pivotTables).toEqual({});
+    expect(parsed.state.sheets["sheet-2"]?.cells["2,4"]?.value).toBe("STALE CACHE OUTPUT");
+    expect(parsed.warnings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: "pivot-tables", sheetName: "Pivot" }),
+    ]));
   });
 
   it("keeps materialized output when a PivotTable measure is unsupported", async () => {
@@ -610,13 +860,7 @@ describe("SpreadsheetML PivotTables", () => {
       ...pivotTable,
       definition: {
         ...pivotTable.definition,
-        filters: [{
-          id: "unsupported-label-filter",
-          kind: "label",
-          fieldId: "xlsx-pivot-source-1:field:1",
-          operator: "contains",
-          value: "East",
-        }],
+        collapsedRowMemberIds: ["unsupported-collapsed-member"],
       },
     };
 

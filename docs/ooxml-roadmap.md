@@ -564,6 +564,11 @@ subset. Native `fieldGroup` metadata now round-trips supported year, quarter,
 month, and day hierarchies, numeric intervals, and manual item groups. Reports
 share one package cache when both their durable source and grouping signature
 match; incompatible report-owned groupings receive separate caches.
+Standard PivotTable `filters` metadata now round-trips the durable label,
+measure-value, and top/bottom item-count filter families, including filters on
+generated grouping fields. Measure-based axis ordering uses validated
+`autoSortScope` references and collapses back to the durable source field on
+import.
 Microsoft Open XML SDK and LibreOffice open/resave coverage pin the full
 first-party round trip. Native durable gradient/pattern definitions,
 PivotCharts, image/shape preservation, advanced PivotTable cache semantics, and
@@ -593,9 +598,11 @@ Implement OOXML drawings and relationships first, then add semantic objects:
   regenerated from worksheet data rather than treated as authoritative;
 - [x] native date, numeric, and manual PivotCache field grouping for the durable
   grouping subset;
-- calculated/OLAP caches, advanced grouped-field filters, custom semantic
-  number formats, and PivotChart relationships where the workbook model
-  supports them;
+- [x] label, measure-value, top/bottom item-count filters, and label/value axis
+  sorts, including supported generated grouping fields;
+- calculated/OLAP caches, unsupported advanced filter families, custom semantic
+  number formats, and PivotChart relationships where the workbook model supports
+  them;
 - advanced PivotCache refresh/version lifecycle behavior.
 
 Do not flatten charts into cell data. Do not treat a chart's cached values as

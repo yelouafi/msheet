@@ -1705,7 +1705,10 @@ function corePivotsToState(
       ].filter((fieldIndex) => groupingBody(fieldIndex)));
       if (
         pivot.reportFieldIndexes.some((fieldIndex) => groupingBody(fieldIndex))
-        || pivot.filters.some((filter) => groupedFieldIndexes.has(filter.fieldIndex))
+        || pivot.filters.some((filter) => (
+          (filter.kind === "report" || filter.kind === "axis")
+          && groupedFieldIndexes.has(filter.fieldIndex)
+        ))
         || pivot.dataFields.some((field) => (
           cache.fields[field.fieldIndex]?.databaseField === false
         ))
@@ -1837,14 +1840,80 @@ function corePivotsToState(
         return;
       }
 
+      const pivotTableId = `xlsx-pivot-table-${sheetIndex + 1}-${pivotIndex + 1}`;
+      const measures: PivotMeasure[] = pivot.dataFields.map((dataField, measureIndex) => ({
+        id: `${pivotTableId}:measure:${measureIndex + 1}`,
+        sourceFieldId: fieldIdAt(pivot, fieldIds, dataField.fieldIndex),
+        caption: dataField.name,
+        summarizeBy: dataField.aggregation,
+        ...(dataField.displayFormat ? { displayFormat: dataField.displayFormat } : {}),
+        valueCalculation: { kind: dataField.valueCalculation ?? "normal" },
+      }));
+      if (measures.length === 0) {
+        warnings.add(
+          "pivot-tables",
+          `PivotTable ${JSON.stringify(pivot.name)} has no supported measures and was not imported.`,
+          sourceSheet.name,
+        );
+        return;
+      }
+
       const coreFilters = [
         ...pivot.reportFieldIndexes.map((fieldIndex) => (
           pivot.filters.find((filter) => filter.kind === "report" && filter.fieldIndex === fieldIndex)
           ?? { kind: "report" as const, fieldIndex, mode: "exclude" as const, sharedItemIndexes: [] }
         )),
-        ...pivot.filters.filter((filter) => filter.kind === "axis"),
+        ...pivot.filters.filter((filter) => filter.kind !== "report"),
       ];
       const filters: PivotFilter[] = coreFilters.map((filter, filterIndex) => {
+        const id = `${pivotTableId}:filter:${filterIndex + 1}`;
+        const fieldId = fieldIdAt(pivot, fieldIds, filter.fieldIndex);
+        if (filter.kind === "label") {
+          return {
+            id,
+            kind: "label",
+            fieldId,
+            operator: filter.operator,
+            value: filter.value,
+          };
+        }
+        if (filter.kind === "value") {
+          const measure = measures[filter.measureIndex];
+          if (!measure) {
+            throw new XlsxWorkbookFormatError(
+              "invalid-file",
+              `PivotTable ${JSON.stringify(pivot.name)} value filter references a missing measure.`,
+            );
+          }
+          return {
+            id,
+            kind: "value",
+            fieldId,
+            measureId: measure.id,
+            operator: filter.operator,
+            value: { kind: "number", value: filter.value },
+            ...(filter.secondValue !== undefined
+              ? { secondValue: { kind: "number" as const, value: filter.secondValue } }
+              : {}),
+          };
+        }
+        if (filter.kind === "rank") {
+          const measure = measures[filter.measureIndex];
+          if (!measure) {
+            throw new XlsxWorkbookFormatError(
+              "invalid-file",
+              `PivotTable ${JSON.stringify(pivot.name)} rank filter references a missing measure.`,
+            );
+          }
+          return {
+            id,
+            kind: "rank",
+            fieldId,
+            measureId: measure.id,
+            direction: filter.direction,
+            count: filter.count,
+          };
+        }
         const cacheField = cache.fields[filter.fieldIndex];
         if (!cacheField) {
           throw new XlsxWorkbookFormatError(
@@ -1868,31 +1937,22 @@ function corePivotsToState(
             false,
           );
         });
-        return {
-          id: `xlsx-pivot-table-${sheetIndex + 1}-${pivotIndex + 1}:filter:${filterIndex + 1}`,
-          kind: filter.kind === "report" ? "items" : "axisItems",
-          fieldId: fieldIdAt(pivot, fieldIds, filter.fieldIndex),
-          mode: filter.mode,
-          items,
-        };
+        return filter.kind === "report"
+          ? {
+              id,
+              kind: "items" as const,
+              fieldId,
+              mode: filter.mode,
+              items,
+            }
+          : {
+              id,
+              kind: "axisItems" as const,
+              fieldId,
+              mode: filter.mode,
+              items,
+            };
       });
-      const pivotTableId = `xlsx-pivot-table-${sheetIndex + 1}-${pivotIndex + 1}`;
-      const measures: PivotMeasure[] = pivot.dataFields.map((dataField, measureIndex) => ({
-        id: `${pivotTableId}:measure:${measureIndex + 1}`,
-        sourceFieldId: fieldIdAt(pivot, fieldIds, dataField.fieldIndex),
-        caption: dataField.name,
-        summarizeBy: dataField.aggregation,
-        ...(dataField.displayFormat ? { displayFormat: dataField.displayFormat } : {}),
-        valueCalculation: { kind: dataField.valueCalculation ?? "normal" },
-      }));
-      if (measures.length === 0) {
-        warnings.add(
-          "pivot-tables",
-          `PivotTable ${JSON.stringify(pivot.name)} has no supported measures and was not imported.`,
-          sourceSheet.name,
-        );
-        return;
-      }
 
       const definition = createPersistedPivotDefinition({
         rowFieldIds,
@@ -1916,7 +1976,12 @@ function corePivotsToState(
           {
             fieldId: fieldIdAt(pivot, fieldIds, rule.fieldIndex),
             direction: rule.direction,
-            by: { kind: "label" as const },
+            by: rule.by.kind === "value"
+              ? {
+                  kind: "value" as const,
+                  measureId: measures[rule.by.measureIndex]!.id,
+                }
+              : { kind: "label" as const },
           },
         ])).values()],
         style: pivot.style,
@@ -3832,6 +3897,7 @@ function isSemanticPivotExportSupported(
   const rowFieldIds = new Set(definition.rowFieldIds);
   const columnFieldIds = new Set(definition.columnFieldIds);
   const axisFieldIds = new Set([...rowFieldIds, ...columnFieldIds]);
+  const measureIds = new Set(definition.measures.map((measure) => measure.id));
   const groupedFieldIds = new Set([
     ...definition.dateGroupings.map((rule) => rule.fieldId),
     ...definition.numericGroupings.map((rule) => rule.fieldId),
@@ -3869,12 +3935,19 @@ function isSemanticPivotExportSupported(
           && axisFieldIds.has(filter.fieldId)
           && !groupedFieldIds.has(filter.fieldId)
         )
+        || (filter.kind === "label" && axisFieldIds.has(filter.fieldId))
+        || (
+          (filter.kind === "value" || filter.kind === "rank")
+          && axisFieldIds.has(filter.fieldId)
+          && measureIds.has(filter.measureId)
+        )
       )
     ))
     && definition.subtotals.every((subtotal) => axisFieldIds.has(subtotal.fieldId))
     && definition.showItemsWithNoDataFieldIds.every((fieldId) => axisFieldIds.has(fieldId))
     && definition.sort.every((sort) => (
-      axisFieldIds.has(sort.fieldId) && sort.by.kind === "label"
+      axisFieldIds.has(sort.fieldId)
+      && (sort.by.kind === "label" || measureIds.has(sort.by.measureId))
     ));
 }
 
@@ -4247,6 +4320,9 @@ function statePivotsToCore(
     if (!candidate.semanticExportSupported) continue;
     const projection = cacheByKey.get(candidate.cacheKey)!;
     const definition = candidate.effectiveDefinition;
+    const measureIndexById = new Map(
+      definition.measures.map((measure, index) => [measure.id, index]),
+    );
     const fieldIndex = (fieldId: string): number => {
       const index = projection.fieldIndexById.get(fieldId);
       if (index === undefined) {
@@ -4255,10 +4331,45 @@ function statePivotsToCore(
       return index;
     };
     const filters = definition.filters.map((filter) => {
+      const index = fieldIndex(filter.fieldId);
+      if (filter.kind === "label") {
+        return {
+          kind: "label" as const,
+          fieldIndex: index,
+          operator: filter.operator,
+          value: filter.value,
+        };
+      }
+      if (filter.kind === "value" || filter.kind === "rank") {
+        const measureIndex = measureIndexById.get(filter.measureId);
+        if (measureIndex === undefined) {
+          throw new XlsxWorkbookFormatError(
+            "invalid-file",
+            "A PivotTable filter references a missing measure.",
+          );
+        }
+        return filter.kind === "value"
+          ? {
+              kind: "value" as const,
+              fieldIndex: index,
+              measureIndex,
+              operator: filter.operator,
+              value: numericToApproxNumber(filter.value),
+              ...(filter.secondValue !== undefined
+                ? { secondValue: numericToApproxNumber(filter.secondValue) }
+                : {}),
+            }
+          : {
+              kind: "rank" as const,
+              fieldIndex: index,
+              measureIndex,
+              direction: filter.direction,
+              count: filter.count,
+            };
+      }
       if (filter.kind !== "items" && filter.kind !== "axisItems") {
         throw new XlsxWorkbookFormatError("invalid-file", "An unsupported PivotTable filter reached export.");
       }
-      const index = fieldIndex(filter.fieldId);
       const sharedItems = projection.sharedItemIndexByField[index]!;
       return {
         kind: filter.kind === "items" ? "report" as const : "axis" as const,
@@ -4326,6 +4437,12 @@ function statePivotsToCore(
       sort: definition.sort.map((sort) => ({
         fieldIndex: fieldIndex(sort.fieldId),
         direction: sort.direction,
+        by: sort.by.kind === "value"
+          ? {
+              kind: "value" as const,
+              measureIndex: measureIndexById.get(sort.by.measureId)!,
+            }
+          : { kind: "label" as const },
       })),
       style: { ...definition.style },
     });
