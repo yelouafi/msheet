@@ -1174,9 +1174,10 @@ Potential deliverables:
 - Advanced compatibility with Excel PivotTable definitions and caches;
   first-party import/export now covers relationship-validated local range/table
   caches and the everyday durable definition subset, including deterministic
-  source-based cache/report regeneration and shared caches. Grouped,
-  calculated, or OLAP sources plus advanced filter/format metadata remain
-  deferred.
+  source-based cache/report regeneration, grouping-signature-aware shared
+  caches, and native date/numeric/manual `fieldGroup` metadata. Calculated or
+  OLAP sources, grouped-field filters, explicit date bounds, sub-day grouping,
+  and advanced format metadata remain deferred.
 - OLAP-like hierarchies, if explicitly chosen.
 
 Explicitly deferred pending a separate product decision:

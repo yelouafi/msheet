@@ -145,11 +145,16 @@ The external gate also imports a generated local-range PivotTable fixture and
 exports it through the first-party writer before Microsoft Open XML SDK
 validation. This covers workbook/worksheet/PivotTable/PivotCache/cache-record
 relationships plus regenerated shared items, records, and materialized report
-cells. LibreOffice opens and resaves the first-party output, then the reader
-restores the durable report and the engine recomputes it from source cells.
+cells. The SDK gate also validates first-party manual, numeric, and multi-level
+date-grouping workbooks, including source/generated cache fields, parent/base
+links, range properties, group items, and discrete maps. LibreOffice opens and
+resaves the ordinary and manually grouped outputs; the reader restores the
+durable report and manual group membership before recomputing from source
+cells. Its generated grouping-field caption normalization is pinned explicitly.
 Focused tests cover range/table sources, shared caches, multiple measures,
-report/axis filters, deterministic archives and unsupported-semantic
-flattening; malformed relationship and record-count structures fail atomically.
+report/axis filters, deterministic archives, all three grouping kinds, and
+unsupported-semantic flattening; malformed relationship, record-count, and
+discrete-map structures fail atomically.
 Focused chart-color tests cover scheme aliases, system fallbacks, the standard
 preset-color vocabulary, concrete RGB normalization, tint/shade and luminance
 transforms, source-link warnings, percent-sign syntax, and malformed values.

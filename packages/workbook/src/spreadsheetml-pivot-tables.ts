@@ -6,6 +6,7 @@ import {
 import type {
   XlsxCoreCellValue,
   XlsxCoreMergeRecord,
+  XlsxCorePivotCacheFieldGroupRecord,
   XlsxCorePivotCacheRecord,
   XlsxCorePivotDataFieldRecord,
   XlsxCorePivotFilterRecord,
@@ -38,8 +39,21 @@ interface ElementFrame {
 
 interface MutableCacheField {
   name: string;
+  databaseField: boolean;
   sharedItems: Array<{ value?: XlsxCoreCellValue }>;
   sharedItemsCount?: number;
+  grouping?: {
+    baseFieldIndex?: number;
+    parentFieldIndex?: number;
+    range?: XlsxCorePivotCacheFieldGroupRecord["range"];
+    rangeSeen: boolean;
+    discreteItemIndexes?: number[];
+    discreteItemsCount?: number;
+    discreteSeen: boolean;
+    groupItems: Array<{ value?: XlsxCoreCellValue }>;
+    groupItemsCount?: number;
+    groupItemsSeen: boolean;
+  };
 }
 
 interface MutablePivotItem {
@@ -122,6 +136,19 @@ function parseInteger(
   return parsed;
 }
 
+function parseFiniteNumber(value: string | undefined, label: string): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) invalidFile(`${label} is invalid.`);
+  return parsed;
+}
+
+function parseDateTime(value: string | undefined, label: string): string | undefined {
+  if (value === undefined) return undefined;
+  if (!Number.isFinite(Date.parse(value))) invalidFile(`${label} is invalid.`);
+  return value;
+}
+
 function parseRange(value: string | undefined, label: string): XlsxCoreMergeRecord {
   if (!value) invalidFile(`${label} is missing.`);
   const [startText, endText = startText, extra] = value.replace(/\$/g, "").split(":");
@@ -201,6 +228,17 @@ export function parseSpreadsheetMlPivotCacheDefinition(
           currentField.sharedItemsCount !== undefined
           && currentField.sharedItemsCount !== currentField.sharedItems.length
         ) invalidFile("A PivotCache shared-items count does not match its children.");
+        if (currentField.grouping) {
+          const grouping = currentField.grouping;
+          if (
+            grouping.discreteSeen
+            && grouping.discreteItemsCount !== grouping.discreteItemIndexes?.length
+          ) invalidFile("A PivotCache discrete-grouping count does not match its children.");
+          if (
+            grouping.groupItemsSeen
+            && grouping.groupItemsCount !== grouping.groupItems.length
+          ) invalidFile("A PivotCache group-items count does not match its children.");
+        }
         fields.push(currentField);
         currentField = null;
       }
@@ -279,7 +317,11 @@ export function parseSpreadsheetMlPivotCacheDefinition(
         if (currentField) invalidFile("PivotCache fields cannot be nested.");
         const fieldName = attribute(token, "name")?.trim();
         if (!fieldName) invalidFile("A PivotCache field is missing its name.");
-        currentField = { name: fieldName, sharedItems: [] };
+        currentField = {
+          name: fieldName,
+          databaseField: parseBoolean(attribute(token, "databaseField"), true),
+          sharedItems: [],
+        };
       } else if (currentField && localName === "sharedItems" && isParent(parent, "cacheField")) {
         if (currentField.sharedItemsCount !== undefined) {
           invalidFile("A PivotCache field contains duplicate shared-items collections.");
@@ -302,9 +344,135 @@ export function parseSpreadsheetMlPivotCacheDefinition(
           );
         }
         currentField.sharedItems.push(parseSharedItem(token));
+      } else if (currentField && localName === "fieldGroup" && isParent(parent, "cacheField")) {
+        if (currentField.grouping) {
+          invalidFile("A PivotCache field contains duplicate grouping properties.");
+        }
+        currentField.grouping = {
+          baseFieldIndex: parseInteger(attribute(token, "base"), "A PivotCache grouping base field", {
+            minimum: 0,
+            maximum: MAX_PIVOT_FIELDS - 1,
+          }),
+          parentFieldIndex: parseInteger(attribute(token, "par"), "A PivotCache grouping parent field", {
+            minimum: 0,
+            maximum: MAX_PIVOT_FIELDS - 1,
+          }),
+          rangeSeen: false,
+          discreteSeen: false,
+          groupItems: [],
+          groupItemsSeen: false,
+        };
       } else if (
-        localName === "fieldGroup"
-        || localName === "calculatedItems"
+        currentField?.grouping
+        && localName === "rangePr"
+        && isParent(parent, "fieldGroup")
+      ) {
+        const grouping = currentField.grouping;
+        if (grouping.rangeSeen || grouping.discreteSeen) {
+          invalidFile("A PivotCache field contains incompatible or duplicate grouping properties.");
+        }
+        grouping.rangeSeen = true;
+        const groupBy = attribute(token, "groupBy") ?? "range";
+        if (
+          groupBy !== "range"
+          && groupBy !== "days"
+          && groupBy !== "months"
+          && groupBy !== "quarters"
+          && groupBy !== "years"
+        ) {
+          unsupportedSourceSemantics = true;
+          warnings.add(
+            "pivot-tables",
+            "Second, minute, and hour PivotTable date groupings are not imported.",
+          );
+        } else {
+          const startNumber = parseFiniteNumber(
+            attribute(token, "startNum"),
+            "A PivotCache grouping start number",
+          );
+          const endNumber = parseFiniteNumber(
+            attribute(token, "endNum"),
+            "A PivotCache grouping end number",
+          );
+          const startDate = parseDateTime(
+            attribute(token, "startDate"),
+            "A PivotCache grouping start date",
+          );
+          const endDate = parseDateTime(
+            attribute(token, "endDate"),
+            "A PivotCache grouping end date",
+          );
+          const interval = parseFiniteNumber(
+            attribute(token, "groupInterval"),
+            "A PivotCache grouping interval",
+          );
+          grouping.range = {
+            groupBy,
+            autoStart: parseBoolean(attribute(token, "autoStart"), true),
+            autoEnd: parseBoolean(attribute(token, "autoEnd"), true),
+            ...(startNumber !== undefined ? { startNumber } : {}),
+            ...(endNumber !== undefined ? { endNumber } : {}),
+            ...(startDate !== undefined ? { startDate } : {}),
+            ...(endDate !== undefined ? { endDate } : {}),
+            ...(interval !== undefined ? { interval } : {}),
+          };
+        }
+      } else if (
+        currentField?.grouping
+        && localName === "discretePr"
+        && isParent(parent, "fieldGroup")
+      ) {
+        const grouping = currentField.grouping;
+        if (grouping.discreteSeen || grouping.rangeSeen) {
+          invalidFile("A PivotCache field contains incompatible or duplicate grouping properties.");
+        }
+        grouping.discreteSeen = true;
+        grouping.discreteItemsCount = parseInteger(
+          attribute(token, "count"),
+          "A PivotCache discrete-grouping count",
+          { minimum: 0, maximum: MAX_PIVOT_SHARED_ITEMS, required: true },
+        );
+        grouping.discreteItemIndexes = [];
+      } else if (
+        currentField?.grouping?.discreteItemIndexes
+        && localName === "x"
+        && isParent(parent, "discretePr")
+      ) {
+        currentField.grouping.discreteItemIndexes.push(parseInteger(
+          attribute(token, "v"),
+          "A PivotCache discrete-grouping item index",
+          { minimum: 0, maximum: MAX_PIVOT_SHARED_ITEMS - 1, required: true },
+        )!);
+      } else if (
+        currentField?.grouping
+        && localName === "groupItems"
+        && isParent(parent, "fieldGroup")
+      ) {
+        const grouping = currentField.grouping;
+        if (grouping.groupItemsSeen) {
+          invalidFile("A PivotCache field contains duplicate group-item collections.");
+        }
+        grouping.groupItemsSeen = true;
+        grouping.groupItemsCount = parseInteger(
+          attribute(token, "count"),
+          "A PivotCache group-items count",
+          { minimum: 0, maximum: MAX_PIVOT_SHARED_ITEMS, required: true },
+        );
+      } else if (
+        currentField?.grouping
+        && isParent(parent, "groupItems")
+        && (localName === "m" || localName === "s" || localName === "n" || localName === "b" || localName === "d" || localName === "e")
+      ) {
+        sharedItemCount += 1;
+        if (sharedItemCount > MAX_PIVOT_SHARED_ITEMS) {
+          throw new XlsxWorkbookFormatError(
+            "file-too-large",
+            "PivotCache shared and grouped items exceed the supported limit.",
+          );
+        }
+        currentField.grouping.groupItems.push(parseSharedItem(token));
+      } else if (
+        localName === "calculatedItems"
         || localName === "calculatedMembers"
         || localName === "cacheHierarchies"
         || localName === "tupleCache"
@@ -312,7 +480,7 @@ export function parseSpreadsheetMlPivotCacheDefinition(
         unsupportedSourceSemantics = true;
         warnings.add(
           "pivot-tables",
-          "Grouped, calculated, and OLAP PivotCache metadata is not imported yet.",
+          "Calculated and OLAP PivotCache metadata is not imported.",
         );
       }
     }
@@ -325,10 +493,94 @@ export function parseSpreadsheetMlPivotCacheDefinition(
   if (cacheFieldsCount !== fields.length) {
     invalidFile("A PivotCache field count does not match its children.");
   }
+  let generatedFieldSeen = false;
+  fields.forEach((field, fieldIndex) => {
+    if (!field.databaseField) generatedFieldSeen = true;
+    else if (generatedFieldSeen) {
+      invalidFile("PivotCache source fields must precede application-created fields.");
+    }
+    const grouping = field.grouping;
+    if (!grouping) return;
+    for (const [label, index] of [
+      ["base", grouping.baseFieldIndex],
+      ["parent", grouping.parentFieldIndex],
+    ] as const) {
+      if (index !== undefined && !fields[index]) {
+        invalidFile(`A PivotCache grouping ${label} field is missing.`);
+      }
+    }
+    if (
+      (grouping.rangeSeen || grouping.discreteSeen || grouping.groupItemsSeen)
+      && grouping.baseFieldIndex === undefined
+    ) invalidFile("A PivotCache grouping is missing its base field.");
+    if (grouping.rangeSeen && !grouping.range) return;
+    if (grouping.range) {
+      const range = grouping.range;
+      if (!grouping.groupItemsSeen || grouping.groupItems.length === 0) {
+        invalidFile("A PivotCache range grouping is missing its group items.");
+      }
+      if (range.interval !== undefined && range.interval <= 0) {
+        invalidFile("A PivotCache grouping interval must be positive.");
+      }
+      if (range.groupBy === "range") {
+        if (
+          range.startNumber === undefined
+          || range.endNumber === undefined
+          || range.interval === undefined
+          || range.startNumber >= range.endNumber
+        ) invalidFile("A PivotCache numeric grouping range is incomplete.");
+      } else if (
+        !range.autoStart
+        || !range.autoEnd
+        || (range.groupBy === "days" && (range.interval ?? 1) !== 1)
+      ) {
+        unsupportedSourceSemantics = true;
+        warnings.add(
+          "pivot-tables",
+          "Explicit date bounds and multi-day PivotTable group intervals are not imported.",
+        );
+      }
+    }
+    if (grouping.discreteSeen) {
+      const baseIndex = grouping.baseFieldIndex!;
+      const baseItems = fields[baseIndex]!.sharedItems;
+      const indexes = grouping.discreteItemIndexes ?? [];
+      if (!grouping.groupItemsSeen || indexes.length !== baseItems.length) {
+        invalidFile("A PivotCache manual grouping does not map every base item.");
+      }
+      if (indexes.some((index) => !grouping.groupItems[index])) {
+        invalidFile("A PivotCache manual grouping references a missing group item.");
+      }
+    }
+    if (!field.databaseField && grouping.baseFieldIndex === fieldIndex) {
+      invalidFile("An application-created PivotCache field cannot group itself.");
+    }
+  });
   return {
     cacheId,
     ...(source && !unsupportedSourceSemantics ? { source } : {}),
-    fields: fields.map((field) => ({ name: field.name, sharedItems: field.sharedItems })),
+    fields: fields.map((field) => ({
+      name: field.name,
+      ...(!field.databaseField ? { databaseField: false } : {}),
+      sharedItems: field.sharedItems,
+      ...(field.grouping
+        ? {
+            grouping: {
+              ...(field.grouping.baseFieldIndex !== undefined
+                ? { baseFieldIndex: field.grouping.baseFieldIndex }
+                : {}),
+              ...(field.grouping.parentFieldIndex !== undefined
+                ? { parentFieldIndex: field.grouping.parentFieldIndex }
+                : {}),
+              ...(field.grouping.range ? { range: field.grouping.range } : {}),
+              ...(field.grouping.discreteItemIndexes
+                ? { discreteItemIndexes: field.grouping.discreteItemIndexes }
+                : {}),
+              groupItems: field.grouping.groupItems,
+            },
+          }
+        : {}),
+    })),
     refreshOnLoad,
     ...(recordsRelationshipId ? { recordsRelationshipId } : {}),
     ...(declaredRecordCount !== undefined ? { declaredRecordCount } : {}),
@@ -339,6 +591,7 @@ export function parseSpreadsheetMlPivotCacheRecords(
   bytes: Uint8Array,
   cache: XlsxCorePivotCacheRecord,
 ): number {
+  const recordFields = cache.fields.filter((field) => field.databaseField !== false);
   const stack: ElementFrame[] = [];
   let rootSeen = false;
   let declaredCount: number | undefined;
@@ -348,7 +601,7 @@ export function parseSpreadsheetMlPivotCacheRecords(
     if (token.type === "end-element") {
       const ended = stack.pop();
       if (isParent(ended, "r")) {
-        if (currentRecordValueCount !== cache.fields.length) {
+        if (currentRecordValueCount !== recordFields.length) {
           invalidFile("A PivotCache record does not match its cache-field count.");
         }
         currentRecordValueCount = null;
@@ -383,7 +636,7 @@ export function parseSpreadsheetMlPivotCacheRecords(
       }
       const raw = attribute(token, "v");
       if (localName === "x") {
-        const field = cache.fields[currentRecordValueCount];
+        const field = recordFields[currentRecordValueCount];
         const sharedItemIndex = parseInteger(raw, "A PivotCache record shared-item index", {
           minimum: 0,
           maximum: MAX_PIVOT_SHARED_ITEMS - 1,
@@ -411,7 +664,7 @@ export function parseSpreadsheetMlPivotCacheRecords(
         invalidFile("A PivotCache record contains an unsupported value type.");
       }
       currentRecordValueCount += 1;
-      if (currentRecordValueCount > cache.fields.length) {
+      if (currentRecordValueCount > recordFields.length) {
         invalidFile("A PivotCache record contains too many field values.");
       }
     }

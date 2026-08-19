@@ -528,9 +528,32 @@ export interface XlsxCorePivotSharedItemRecord {
   readonly value?: XlsxCoreCellValue;
 }
 
+export interface XlsxCorePivotCacheFieldGroupRecord {
+  /** Zero-based cache-field index that supplies the ungrouped values. */
+  readonly baseFieldIndex?: number;
+  /** Optional zero-based parent grouping field in an OOXML grouping hierarchy. */
+  readonly parentFieldIndex?: number;
+  readonly range?: {
+    readonly groupBy: "range" | "days" | "months" | "quarters" | "years";
+    readonly autoStart: boolean;
+    readonly autoEnd: boolean;
+    readonly startNumber?: number;
+    readonly endNumber?: number;
+    readonly startDate?: string;
+    readonly endDate?: string;
+    readonly interval?: number;
+  };
+  /** One group-item index per shared item in the base field. */
+  readonly discreteItemIndexes?: readonly number[];
+  readonly groupItems: readonly XlsxCorePivotSharedItemRecord[];
+}
+
 export interface XlsxCorePivotCacheFieldRecord {
   readonly name: string;
+  /** Defaults to true. False identifies an application-created grouping field. */
+  readonly databaseField?: boolean;
   readonly sharedItems: readonly XlsxCorePivotSharedItemRecord[];
+  readonly grouping?: XlsxCorePivotCacheFieldGroupRecord;
 }
 
 export interface XlsxCorePivotCacheRecord {

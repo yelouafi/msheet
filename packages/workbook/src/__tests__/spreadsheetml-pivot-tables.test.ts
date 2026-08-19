@@ -328,6 +328,42 @@ describe("SpreadsheetML PivotTables", () => {
     ]);
   });
 
+  it("uses separate PivotCaches for incompatible grouping shapes over one source", async () => {
+    const imported = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(pivotPackage()),
+    );
+    const original = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
+    imported.state.pivotTables!["pivot-grouped-copy"] = {
+      ...original,
+      id: "pivot-grouped-copy",
+      name: "Grouped Copy",
+      anchor: { row: 10, col: 4 },
+      definition: {
+        ...original.definition,
+        columnFieldIds: [],
+        manualGroupings: [{
+          fieldId: "xlsx-pivot-source-1:field:1",
+          fieldName: "Region Groups",
+          groups: [{
+            id: "all-regions",
+            name: "All Regions",
+            items: ["East", "West"],
+          }],
+        }],
+      },
+    };
+
+    const pkg = await readOoxmlArchive(
+      (await serializeXlsxWorkbookFirstParty(imported.state)).bytes,
+    );
+    expect([...pkg.parts.keys()].filter((name) => (
+      /^xl\/pivotCache\/pivotCacheDefinition\d+\.xml$/.test(name)
+    ))).toEqual([
+      "xl/pivotCache/pivotCacheDefinition1.xml",
+      "xl/pivotCache/pivotCacheDefinition2.xml",
+    ]);
+  });
+
   it("round-trips multiple measures and axis-item filters", async () => {
     const imported = await parseXlsxWorkbookFirstParty(
       await writeOoxmlArchive(pivotPackage()),
@@ -393,6 +429,159 @@ describe("SpreadsheetML PivotTables", () => {
     );
     expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition.filters)
       .toEqual([expect.objectContaining({ kind: "items", mode: "exclude", items: [] })]);
+  });
+
+  it("round-trips numeric interval grouping through a generated cache field", async () => {
+    const imported = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(pivotPackage()),
+    );
+    const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
+    imported.state.pivotTables![pivotTable.id] = {
+      ...pivotTable,
+      definition: {
+        ...pivotTable.definition,
+        rowFieldIds: ["xlsx-pivot-source-1:field:4"],
+        columnFieldIds: [],
+        numericGroupings: [{
+          fieldId: "xlsx-pivot-source-1:field:4",
+          start: { kind: "number", value: 10 },
+          end: { kind: "number", value: 40 },
+          step: { kind: "number", value: 10 },
+        }],
+      },
+    };
+
+    const serialized = await serializeXlsxWorkbookFirstParty(imported.state);
+    const decoded = decodeXlsxCoreWorkbook(await readOoxmlArchive(serialized.bytes));
+    expect(serialized.warnings).toEqual([]);
+    expect(decoded.workbook.pivotCaches?.[0]?.fields).toHaveLength(5);
+    expect(decoded.workbook.pivotCaches?.[0]?.fields[4]).toMatchObject({
+      name: "Sales Groups",
+      databaseField: false,
+      grouping: {
+        baseFieldIndex: 3,
+        range: { groupBy: "range", startNumber: 10, endNumber: 40, interval: 10 },
+      },
+    });
+    const reimported = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition)
+      .toMatchObject({
+        rowFieldIds: ["xlsx-pivot-source-1:field:4"],
+        numericGroupings: [{
+          fieldId: "xlsx-pivot-source-1:field:4",
+          start: { kind: "number", value: 10 },
+          end: { kind: "number", value: 40 },
+          step: { kind: "number", value: 10 },
+        }],
+      });
+  });
+
+  it("round-trips year and quarter date grouping through native range properties", async () => {
+    const imported = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(pivotPackage()),
+    );
+    const engine = new SpreadsheetEngine({
+      persistence: { load: () => imported.state, save: () => undefined },
+    });
+    engine.setCellInput("sheet-1", 1, 1, "2025-01-15");
+    engine.setCellInput("sheet-1", 2, 1, "2025-04-15");
+    engine.setCellInput("sheet-1", 3, 1, "2026-01-15");
+    engine.setCellInput("sheet-1", 4, 1, "2026-04-15");
+    const state = engine.createPersistedState();
+    const pivotTable = state.pivotTables?.["xlsx-pivot-table-2-1"]!;
+    state.pivotTables![pivotTable.id] = {
+      ...pivotTable,
+      definition: {
+        ...pivotTable.definition,
+        rowFieldIds: ["xlsx-pivot-source-1:field:2"],
+        columnFieldIds: [],
+        dateGroupings: [{
+          fieldId: "xlsx-pivot-source-1:field:2",
+          levels: ["year", "quarter"],
+        }],
+      },
+    };
+
+    const serialized = await serializeXlsxWorkbookFirstParty(state);
+    const decoded = decodeXlsxCoreWorkbook(await readOoxmlArchive(serialized.bytes));
+    expect(serialized.warnings).toEqual([]);
+    expect(decoded.workbook.pivotCaches?.[0]?.fields.slice(4)).toMatchObject([
+      {
+        name: "Years",
+        databaseField: false,
+        grouping: { baseFieldIndex: 1, range: { groupBy: "years" } },
+      },
+      {
+        name: "Quarters",
+        databaseField: false,
+        grouping: { baseFieldIndex: 1, range: { groupBy: "quarters" } },
+      },
+    ]);
+    const reimported = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition)
+      .toMatchObject({
+        rowFieldIds: ["xlsx-pivot-source-1:field:2"],
+        dateGroupings: [{
+          fieldId: "xlsx-pivot-source-1:field:2",
+          levels: ["year", "quarter"],
+        }],
+      });
+  });
+
+  it("round-trips manual groups and rejects a truncated discrete mapping", async () => {
+    const imported = await parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(pivotPackage()),
+    );
+    const pivotTable = imported.state.pivotTables?.["xlsx-pivot-table-2-1"]!;
+    imported.state.pivotTables![pivotTable.id] = {
+      ...pivotTable,
+      definition: {
+        ...pivotTable.definition,
+        columnFieldIds: [],
+        manualGroupings: [{
+          fieldId: "xlsx-pivot-source-1:field:1",
+          fieldName: "Region Groups",
+          groups: [{
+            id: "all-regions",
+            name: "All Regions",
+            items: ["East", "West"],
+          }],
+        }],
+      },
+    };
+
+    const serialized = await serializeXlsxWorkbookFirstParty(imported.state);
+    const pkg = await readOoxmlArchive(serialized.bytes);
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+    expect(serialized.warnings).toEqual([]);
+    expect(decoded.workbook.pivotCaches?.[0]?.fields[4]).toMatchObject({
+      name: "Region Groups",
+      databaseField: false,
+      grouping: {
+        baseFieldIndex: 0,
+        discreteItemIndexes: [0, 0],
+        groupItems: [{ value: { kind: "string", value: "All Regions" } }],
+      },
+    });
+    const reimported = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    expect(reimported.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition)
+      .toMatchObject({
+        rowFieldIds: ["xlsx-pivot-source-1:field:1"],
+        manualGroupings: [{
+          fieldId: "xlsx-pivot-source-1:field:1",
+          fieldName: "Region Groups",
+          groups: [{ name: "All Regions", items: ["East", "West"] }],
+        }],
+      });
+
+    const malformedParts = new Map(pkg.parts);
+    replaceXml(malformedParts, "xl/pivotCache/pivotCacheDefinition1.xml", (xml) => (
+      xml.replace('<discretePr count="2">', '<discretePr count="1">')
+    ));
+    await expect(parseXlsxWorkbookFirstParty(
+      await writeOoxmlArchive(createOoxmlPackage(malformedParts)),
+    ))
+      .rejects.toThrowError(/discrete-grouping count/i);
   });
 
   it("rejects PivotCache record-count mismatches", () => {

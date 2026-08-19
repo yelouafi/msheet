@@ -76,6 +76,39 @@ function writeCacheValue(value: XlsxCoreCellValue | undefined): XmlElementNode {
   return element("e", [plainAttribute("v", value.value)]);
 }
 
+function writeSharedItems(
+  localName: "sharedItems" | "groupItems",
+  items: XlsxCorePivotCacheRecord["fields"][number]["sharedItems"],
+): XmlElementNode {
+  const kinds = new Set(items.map((item) => item.value?.kind ?? "blank"));
+  const nonBlankKinds = new Set([...kinds].filter((kind) => kind !== "blank"));
+  return element(
+    localName,
+    [
+      plainAttribute("count", String(items.length)),
+      ...(localName === "sharedItems" && kinds.has("blank")
+        ? [plainAttribute("containsBlank", "1")]
+        : []),
+      ...(localName === "sharedItems" && [...nonBlankKinds].some((kind) => kind !== "date")
+        ? [plainAttribute("containsNonDate", "1")]
+        : []),
+      ...(localName === "sharedItems" && kinds.has("string")
+        ? [plainAttribute("containsString", "1")]
+        : []),
+      ...(localName === "sharedItems" && kinds.has("number")
+        ? [plainAttribute("containsNumber", "1")]
+        : []),
+      ...(localName === "sharedItems" && kinds.has("date")
+        ? [plainAttribute("containsDate", "1")]
+        : []),
+      ...(localName === "sharedItems" && nonBlankKinds.size > 1
+        ? [plainAttribute("containsMixedTypes", "1")]
+        : []),
+    ],
+    items.map((item) => writeCacheValue(item.value)),
+  );
+}
+
 export function writeSpreadsheetMlPivotCacheDefinition(
   cache: XlsxCorePivotCacheRecord,
   sheetNames: readonly string[],
@@ -94,27 +127,59 @@ export function writeSpreadsheetMlPivotCacheDefinition(
         ]);
       })();
   const cacheFields = cache.fields.map((field) => {
-    const kinds = new Set(field.sharedItems.map((item) => item.value?.kind ?? "blank"));
-    const nonBlankKinds = new Set([...kinds].filter((kind) => kind !== "blank"));
-    const sharedItems = element(
-      "sharedItems",
-      [
-        plainAttribute("count", String(field.sharedItems.length)),
-        ...(kinds.has("blank") ? [plainAttribute("containsBlank", "1")] : []),
-        ...([...nonBlankKinds].some((kind) => kind !== "date")
-          ? [plainAttribute("containsNonDate", "1")]
-          : []),
-        ...(kinds.has("string") ? [plainAttribute("containsString", "1")] : []),
-        ...(kinds.has("number") ? [plainAttribute("containsNumber", "1")] : []),
-        ...(kinds.has("date") ? [plainAttribute("containsDate", "1")] : []),
-        ...(nonBlankKinds.size > 1 ? [plainAttribute("containsMixedTypes", "1")] : []),
-      ],
-      field.sharedItems.map((item) => writeCacheValue(item.value)),
-    );
+    const grouping = field.grouping;
+    const range = grouping?.range;
+    const fieldGroup = grouping
+      ? element("fieldGroup", [
+          ...(grouping.parentFieldIndex !== undefined
+            ? [plainAttribute("par", String(grouping.parentFieldIndex))]
+            : []),
+          ...(grouping.baseFieldIndex !== undefined
+            ? [plainAttribute("base", String(grouping.baseFieldIndex))]
+            : []),
+        ], [
+          ...(range
+            ? [element("rangePr", [
+                plainAttribute("autoStart", range.autoStart ? "1" : "0"),
+                plainAttribute("autoEnd", range.autoEnd ? "1" : "0"),
+                plainAttribute("groupBy", range.groupBy),
+                ...(range.startNumber !== undefined
+                  ? [plainAttribute("startNum", String(range.startNumber))]
+                  : []),
+                ...(range.endNumber !== undefined
+                  ? [plainAttribute("endNum", String(range.endNumber))]
+                  : []),
+                ...(range.startDate !== undefined
+                  ? [plainAttribute("startDate", range.startDate)]
+                  : []),
+                ...(range.endDate !== undefined
+                  ? [plainAttribute("endDate", range.endDate)]
+                  : []),
+                ...(range.interval !== undefined
+                  ? [plainAttribute("groupInterval", String(range.interval))]
+                  : []),
+              ])]
+            : []),
+          ...(grouping.discreteItemIndexes
+            ? [element("discretePr", [
+                plainAttribute("count", String(grouping.discreteItemIndexes.length)),
+              ], grouping.discreteItemIndexes.map((index) => (
+                element("x", [plainAttribute("v", String(index))])
+              )))]
+            : []),
+          ...(grouping.groupItems.length > 0
+            ? [writeSharedItems("groupItems", grouping.groupItems)]
+            : []),
+        ])
+      : undefined;
     return element("cacheField", [
       plainAttribute("name", field.name),
       plainAttribute("numFmtId", "0"),
-    ], [sharedItems]);
+      ...(field.databaseField === false ? [plainAttribute("databaseField", "0")] : []),
+    ], [
+      ...(field.databaseField === false ? [] : [writeSharedItems("sharedItems", field.sharedItems)]),
+      ...(fieldGroup ? [fieldGroup] : []),
+    ]);
   });
   return writeXml(element("pivotCacheDefinition", [
     relationshipAttribute("id", recordsRelationshipId),
@@ -133,11 +198,12 @@ export function writeSpreadsheetMlPivotCacheDefinition(
 export function writeSpreadsheetMlPivotCacheRecords(
   cache: XlsxCorePivotCacheRecord,
 ): Uint8Array {
-  const sharedIndexes = cache.fields.map((field) => new Map(
+  const recordFields = cache.fields.filter((field) => field.databaseField !== false);
+  const sharedIndexes = recordFields.map((field) => new Map(
     field.sharedItems.map((item, index) => [coreValueKey(item.value), index]),
   ));
   const records = (cache.records ?? []).map((record) => {
-    if (record.length !== cache.fields.length) {
+    if (record.length !== recordFields.length) {
       invalidFile(`PivotCache ${cache.cacheId} record width does not match its fields.`);
     }
     return element("r", [], record.map((value, fieldIndex) => {

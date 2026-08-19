@@ -560,7 +560,10 @@ records, maps supported local range/table reports to the durable PivotTable
 model, and regenerates results from current worksheet cells instead of trusting
 cached output. The writer now emits deterministic local range/table caches,
 cache records, materialized report cells, and definitions for the same everyday
-subset; PivotTables sharing one durable source share one package cache.
+subset. Native `fieldGroup` metadata now round-trips supported year, quarter,
+month, and day hierarchies, numeric intervals, and manual item groups. Reports
+share one package cache when both their durable source and grouping signature
+match; incompatible report-owned groupings receive separate caches.
 Microsoft Open XML SDK and LibreOffice open/resave coverage pin the full
 first-party round trip. Native durable gradient/pattern definitions,
 PivotCharts, image/shape preservation, advanced PivotTable cache semantics, and
@@ -588,8 +591,11 @@ Implement OOXML drawings and relationships first, then add semantic objects:
 - [x] semantic import/export of local range/table PivotTable definitions and
   deterministic shared caches, with cache records and materialized cells
   regenerated from worksheet data rather than treated as authoritative;
-- grouped/calculated/OLAP caches, advanced filters, custom semantic number
-  formats, and PivotChart relationships where the workbook model supports them;
+- [x] native date, numeric, and manual PivotCache field grouping for the durable
+  grouping subset;
+- calculated/OLAP caches, advanced grouped-field filters, custom semantic
+  number formats, and PivotChart relationships where the workbook model
+  supports them;
 - advanced PivotCache refresh/version lifecycle behavior.
 
 Do not flatten charts into cell data. Do not treat a chart's cached values as

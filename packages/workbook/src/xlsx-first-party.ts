@@ -20,7 +20,7 @@ import {
   isValidNamedRangeName,
   resolveNamedRange,
 } from "@msheet/core/named-ranges";
-import { numericToApproxNumber } from "@msheet/core/numeric";
+import { numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
 import { normalizeDocumentCustomColors } from "@msheet/core/document-colors";
 import { normalizeChartSpec } from "@msheet/core/charts";
@@ -113,6 +113,16 @@ import type {
   XlsxCoreWorksheetRecord,
 } from "./xlsx-core-records";
 import { computePivotResult } from "./pivot/aggregate";
+import {
+  getPivotDateGroupingMemberDisplayValue,
+  isSupportedPivotDateGroupingLevels,
+  materializePivotDateGroupings,
+} from "./pivot/date-grouping";
+import {
+  getPivotManualGroupingMemberId,
+  materializePivotManualGroupings,
+} from "./pivot/manual-grouping";
+import { materializePivotNumericGroupings } from "./pivot/numeric-grouping";
 import { createPersistedPivotDefinition } from "./pivot/definition";
 import {
   computePivotTabularLayout,
@@ -129,8 +139,11 @@ import {
 } from "./pivot/source";
 import type {
   NormalizedPivotDefinition,
+  PivotDateGroupingLevel,
   PivotFilter,
+  PivotManualGroupingRule,
   PivotMeasure,
+  PivotNumericGroupingRule,
 } from "./pivot/types";
 import { resolveRangeChartData } from "./chart-data-resolver";
 import {
@@ -1560,7 +1573,7 @@ function corePivotsToState(
 } {
   const pivotSources: Record<string, PivotSource> = {};
   const pivotTables: Record<string, PersistedSpreadsheetPivotTableV6> = {};
-  const sourceFieldIdsByCacheId = new Map<number, readonly string[]>();
+  const fieldIdsByCacheId = new Map<number, readonly (string | undefined)[]>();
   const cachesById = new Map<number, XlsxCorePivotCacheRecord>();
   const tablesByName = new Map(
     Object.values(tables).map((table) => [table.name.normalize("NFC").toLowerCase(), table]),
@@ -1570,16 +1583,25 @@ function corePivotsToState(
     cachesById.set(cache.cacheId, cache);
     if (!cache.source) continue;
     const sourceId = `xlsx-pivot-source-${cache.cacheId}`;
+    const sourceFields = cache.fields.filter((field) => field.databaseField !== false);
     if (cache.source.kind === "range") {
       const sheetId = sheetOrder[cache.source.sheetIndex];
       const width = cache.source.range.end.col - cache.source.range.start.col + 1;
-      if (!sheetId || width !== cache.fields.length) {
+      if (!sheetId || width !== sourceFields.length) {
         throw new XlsxWorkbookFormatError(
           "invalid-file",
           `PivotCache ${cache.cacheId} field metadata does not match its worksheet source.`,
         );
       }
-      const fieldIds = cache.fields.map((_, index) => `${sourceId}:field:${index + 1}`);
+      const sourceFieldIds = sourceFields.map((_, index) => `${sourceId}:field:${index + 1}`);
+      let sourceFieldIndex = 0;
+      const fieldIds: Array<string | undefined> = cache.fields.map((field) => (
+        field.databaseField === false ? undefined : sourceFieldIds[sourceFieldIndex++]
+      ));
+      cache.fields.forEach((field, index) => {
+        if (fieldIds[index] || field.grouping?.baseFieldIndex === undefined) return;
+        fieldIds[index] = fieldIds[field.grouping.baseFieldIndex];
+      });
       pivotSources[sourceId] = {
         id: sourceId,
         kind: "range",
@@ -1587,9 +1609,9 @@ function corePivotsToState(
         refreshPolicy: "manual",
         sheetId,
         range: cache.source.range,
-        fieldIds,
+        fieldIds: sourceFieldIds,
       };
-      sourceFieldIdsByCacheId.set(cache.cacheId, fieldIds);
+      fieldIdsByCacheId.set(cache.cacheId, fieldIds);
       continue;
     }
 
@@ -1601,7 +1623,7 @@ function corePivotsToState(
       );
       continue;
     }
-    if (table.columns.length !== cache.fields.length) {
+    if (table.columns.length !== sourceFields.length) {
       throw new XlsxWorkbookFormatError(
         "invalid-file",
         `PivotCache ${cache.cacheId} field metadata does not match its table source.`,
@@ -1614,12 +1636,22 @@ function corePivotsToState(
       refreshPolicy: "manual",
       tableId: table.id,
     };
-    sourceFieldIdsByCacheId.set(cache.cacheId, table.columns.map((column) => column.id));
+    let sourceFieldIndex = 0;
+    const fieldIds: Array<string | undefined> = cache.fields.map((field) => (
+      field.databaseField === false
+        ? undefined
+        : table.columns[sourceFieldIndex++]?.id
+    ));
+    cache.fields.forEach((field, index) => {
+      if (fieldIds[index] || field.grouping?.baseFieldIndex === undefined) return;
+      fieldIds[index] = fieldIds[field.grouping.baseFieldIndex];
+    });
+    fieldIdsByCacheId.set(cache.cacheId, fieldIds);
   }
 
   const fieldIdAt = (
     pivot: XlsxCorePivotTableRecord,
-    fieldIds: readonly string[],
+    fieldIds: readonly (string | undefined)[],
     index: number,
   ): string => {
     const fieldId = fieldIds[index];
@@ -1639,7 +1671,7 @@ function corePivotsToState(
     (sourceSheet.pivotTables ?? []).forEach((pivot, pivotIndex) => {
       const cache = cachesById.get(pivot.cacheId);
       const sourceId = `xlsx-pivot-source-${pivot.cacheId}`;
-      const fieldIds = sourceFieldIdsByCacheId.get(pivot.cacheId);
+      const fieldIds = fieldIdsByCacheId.get(pivot.cacheId);
       if (!cache || !pivotSources[sourceId] || !fieldIds) {
         warnings.add(
           "pivot-tables",
@@ -1658,6 +1690,148 @@ function corePivotsToState(
         warnings.add(
           "pivot-tables",
           `PivotTable ${JSON.stringify(pivot.name)} contains unsupported semantic filters or measures and was not imported.`,
+          sourceSheet.name,
+        );
+        return;
+      }
+
+      const groupingBody = (fieldIndex: number) => {
+        const grouping = cache.fields[fieldIndex]?.grouping;
+        return grouping?.range || grouping?.discreteItemIndexes ? grouping : undefined;
+      };
+      const groupedFieldIndexes = new Set([
+        ...pivot.rowFieldIndexes,
+        ...pivot.columnFieldIndexes,
+      ].filter((fieldIndex) => groupingBody(fieldIndex)));
+      if (
+        pivot.reportFieldIndexes.some((fieldIndex) => groupingBody(fieldIndex))
+        || pivot.filters.some((filter) => groupedFieldIndexes.has(filter.fieldIndex))
+        || pivot.dataFields.some((field) => (
+          cache.fields[field.fieldIndex]?.databaseField === false
+        ))
+      ) {
+        warnings.add(
+          "pivot-tables",
+          `PivotTable ${JSON.stringify(pivot.name)} filters or aggregates a grouped cache field in a form that is not imported yet.`,
+          sourceSheet.name,
+        );
+        return;
+      }
+
+      const dateLevelsByFieldId = new Map<string, PivotDateGroupingLevel[]>();
+      const numericGroupings: PivotNumericGroupingRule[] = [];
+      const manualGroupings: PivotManualGroupingRule[] = [];
+      let groupingUnsupported = false;
+      for (const fieldIndex of groupedFieldIndexes) {
+        const field = cache.fields[fieldIndex]!;
+        const grouping = groupingBody(fieldIndex)!;
+        const baseFieldIndex = grouping.baseFieldIndex;
+        if (baseFieldIndex === undefined) {
+          groupingUnsupported = true;
+          break;
+        }
+        const baseFieldId = fieldIdAt(pivot, fieldIds, baseFieldIndex);
+        if (grouping.range?.groupBy === "range") {
+          if (numericGroupings.some((rule) => rule.fieldId === baseFieldId)) {
+            groupingUnsupported = true;
+            break;
+          }
+          numericGroupings.push({
+            fieldId: baseFieldId,
+            start: { kind: "number", value: grouping.range.startNumber! },
+            end: { kind: "number", value: grouping.range.endNumber! },
+            step: { kind: "number", value: grouping.range.interval! },
+          });
+          continue;
+        }
+        if (grouping.range) {
+          const level: PivotDateGroupingLevel = grouping.range.groupBy === "years"
+            ? "year"
+            : grouping.range.groupBy === "quarters"
+              ? "quarter"
+              : grouping.range.groupBy === "months" ? "month" : "day";
+          const levels = dateLevelsByFieldId.get(baseFieldId) ?? [];
+          levels.push(level);
+          dateLevelsByFieldId.set(baseFieldId, levels);
+          continue;
+        }
+
+        const baseField = cache.fields[baseFieldIndex];
+        const mapping = grouping.discreteItemIndexes;
+        if (!baseField || !mapping) {
+          groupingUnsupported = true;
+          break;
+        }
+        const itemsByGroupIndex = new Map<number, CellValue[]>();
+        mapping.forEach((groupItemIndex, baseItemIndex) => {
+          const item = baseField.sharedItems[baseItemIndex];
+          if (!item) return;
+          const items = itemsByGroupIndex.get(groupItemIndex) ?? [];
+          items.push(coreValueToCellValue(
+            item.value,
+            warnings,
+            sourceSheet.name,
+            source.dateSystem,
+            false,
+          ));
+          itemsByGroupIndex.set(groupItemIndex, items);
+        });
+        const groups = [...itemsByGroupIndex]
+          .filter(([, items]) => items.length >= 2)
+          .map(([groupItemIndex, items], groupIndex) => {
+            const nameValue = coreValueToCellValue(
+              grouping.groupItems[groupItemIndex]?.value,
+              warnings,
+              sourceSheet.name,
+              source.dateSystem,
+              false,
+            );
+            return typeof nameValue === "string" && nameValue.trim()
+              ? {
+                  id: `xlsx-pivot-table-${sheetIndex + 1}-${pivotIndex + 1}:manual-group:${groupIndex + 1}`,
+                  name: nameValue,
+                  items,
+                }
+              : null;
+          });
+        if (groups.length === 0 || groups.some((group) => group === null)) {
+          groupingUnsupported = true;
+          break;
+        }
+        manualGroupings.push({
+          fieldId: baseFieldId,
+          fieldName: field.name,
+          groups: groups.filter((group) => group !== null),
+        });
+      }
+      const dateGroupings = [...dateLevelsByFieldId].map(([fieldId, levels]) => ({
+        fieldId,
+        levels,
+      }));
+      if (
+        dateGroupings.some((rule) => !isSupportedPivotDateGroupingLevels(rule.levels))
+        || new Set([
+          ...dateGroupings.map((rule) => rule.fieldId),
+          ...numericGroupings.map((rule) => rule.fieldId),
+          ...manualGroupings.map((rule) => rule.fieldId),
+        ]).size !== dateGroupings.length + numericGroupings.length + manualGroupings.length
+      ) groupingUnsupported = true;
+
+      const collapseAxisFields = (indexes: readonly number[]): string[] => {
+        const result: string[] = [];
+        for (const index of indexes) {
+          const fieldId = fieldIdAt(pivot, fieldIds, index);
+          if (result[result.length - 1] !== fieldId) result.push(fieldId);
+        }
+        if (new Set(result).size !== result.length) groupingUnsupported = true;
+        return result;
+      };
+      const rowFieldIds = collapseAxisFields(pivot.rowFieldIndexes);
+      const columnFieldIds = collapseAxisFields(pivot.columnFieldIndexes);
+      if (groupingUnsupported) {
+        warnings.add(
+          "pivot-tables",
+          `PivotTable ${JSON.stringify(pivot.name)} uses a grouped-field hierarchy outside the supported date, numeric, and manual subset.`,
           sourceSheet.name,
         );
         return;
@@ -1721,25 +1895,30 @@ function corePivotsToState(
       }
 
       const definition = createPersistedPivotDefinition({
-        rowFieldIds: pivot.rowFieldIndexes.map((index) => fieldIdAt(pivot, fieldIds, index)),
-        columnFieldIds: pivot.columnFieldIndexes.map((index) => fieldIdAt(pivot, fieldIds, index)),
+        rowFieldIds,
+        columnFieldIds,
         filters,
         measures,
         grandTotalMode: pivot.grandTotalMode,
-        subtotals: pivot.subtotalFieldIndexes.map((index) => ({
-          fieldId: fieldIdAt(pivot, fieldIds, index),
-          mode: "automatic" as const,
-        })),
+        subtotals: [...new Set(pivot.subtotalFieldIndexes.map((index) => (
+          fieldIdAt(pivot, fieldIds, index)
+        )))].map((fieldId) => ({ fieldId, mode: "automatic" as const })),
         reportLayout: pivot.reportLayout,
         repeatItemLabels: false,
-        showItemsWithNoDataFieldIds: pivot.showItemsWithNoDataFieldIndexes.map((index) => (
+        dateGroupings,
+        numericGroupings,
+        manualGroupings,
+        showItemsWithNoDataFieldIds: [...new Set(pivot.showItemsWithNoDataFieldIndexes.map((index) => (
           fieldIdAt(pivot, fieldIds, index)
-        )),
-        sort: pivot.sort.map((rule) => ({
-          fieldId: fieldIdAt(pivot, fieldIds, rule.fieldIndex),
-          direction: rule.direction,
-          by: { kind: "label" as const },
-        })),
+        )))],
+        sort: [...new Map(pivot.sort.map((rule) => [
+          fieldIdAt(pivot, fieldIds, rule.fieldIndex),
+          {
+            fieldId: fieldIdAt(pivot, fieldIds, rule.fieldIndex),
+            direction: rule.direction,
+            by: { kind: "label" as const },
+          },
+        ])).values()],
         style: pivot.style,
       });
       pivotTables[pivotTableId] = {
@@ -3592,6 +3771,10 @@ interface PreparedPivotExport {
   id: string;
   pivotTable: ReturnType<typeof restorePersistedSpreadsheetPivotTable>;
   resolvedSource: ResolvedPivotSource;
+  effectiveFields: ResolvedPivotSource["fields"];
+  effectiveRecords: ResolvedPivotSource["records"];
+  effectiveDefinition: NormalizedPivotDefinition;
+  cacheKey: string;
   layout: PivotTabularLayout;
   semanticExportSupported: boolean;
 }
@@ -3622,6 +3805,25 @@ function pivotCoreValueKey(value: XlsxCoreCellValue | undefined): string {
   return value ? `${value.kind}:${JSON.stringify(value.value)}` : "blank";
 }
 
+function pivotGroupingCacheKey(
+  sourceId: string,
+  definition: NormalizedPivotDefinition,
+): string {
+  return `${sourceId}\u0000${JSON.stringify({
+    date: definition.dateGroupings,
+    numeric: definition.numericGroupings,
+    manual: definition.manualGroupings.map((rule) => ({
+      fieldId: rule.fieldId,
+      fieldName: rule.fieldName,
+      groups: rule.groups.map((group) => ({
+        id: group.id,
+        name: group.name,
+        items: group.items.map((item) => pivotCoreValueKey(pivotCoreValue(item))),
+      })),
+    })),
+  })}`;
+}
+
 function isSemanticPivotExportSupported(
   definition: NormalizedPivotDefinition,
   resolvedSource: ResolvedPivotSource,
@@ -3630,12 +3832,20 @@ function isSemanticPivotExportSupported(
   const rowFieldIds = new Set(definition.rowFieldIds);
   const columnFieldIds = new Set(definition.columnFieldIds);
   const axisFieldIds = new Set([...rowFieldIds, ...columnFieldIds]);
+  const groupedFieldIds = new Set([
+    ...definition.dateGroupings.map((rule) => rule.fieldId),
+    ...definition.numericGroupings.map((rule) => rule.fieldId),
+    ...definition.manualGroupings.map((rule) => rule.fieldId),
+  ]);
   return definition.measures.length > 0
-    && definition.dateGroupings.length === 0
-    && definition.numericGroupings.length === 0
-    && definition.manualGroupings.length === 0
     && definition.collapsedRowMemberIds.length === 0
     && definition.collapsedColumnMemberIds.length === 0
+    && definition.dateGroupings.every((rule) => (
+      axisFieldIds.has(rule.fieldId)
+      && isSupportedPivotDateGroupingLevels(rule.levels)
+    ))
+    && definition.numericGroupings.every((rule) => axisFieldIds.has(rule.fieldId))
+    && definition.manualGroupings.every((rule) => axisFieldIds.has(rule.fieldId))
     && definition.rowFieldIds.every((fieldId) => sourceFieldIds.has(fieldId))
     && definition.columnFieldIds.every((fieldId) => (
       sourceFieldIds.has(fieldId) && !rowFieldIds.has(fieldId)
@@ -3654,7 +3864,11 @@ function isSemanticPivotExportSupported(
       sourceFieldIds.has(filter.fieldId)
       && (
         (filter.kind === "items" && !axisFieldIds.has(filter.fieldId))
-        || (filter.kind === "axisItems" && axisFieldIds.has(filter.fieldId))
+        || (
+          filter.kind === "axisItems"
+          && axisFieldIds.has(filter.fieldId)
+          && !groupedFieldIds.has(filter.fieldId)
+        )
       )
     ))
     && definition.subtotals.every((subtotal) => axisFieldIds.has(subtotal.fieldId))
@@ -3727,17 +3941,40 @@ function statePivotsToCore(
       continue;
     }
     let layout: PivotTabularLayout;
+    let effectiveFields: ResolvedPivotSource["fields"];
+    let effectiveRecords: ResolvedPivotSource["records"];
+    let effectiveDefinition: NormalizedPivotDefinition;
     try {
       const result = computePivotResult({
         fields: resolvedSource.fields,
         records: resolvedSource.records,
         definition: candidate.pivotTable.definition,
+        ...(state.locale ? { locale: state.locale } : {}),
       });
       layout = computePivotTabularLayout({
         fields: resolvedSource.fields,
         definition: candidate.pivotTable.definition,
         result,
       });
+      let grouped = materializePivotDateGroupings(
+        resolvedSource,
+        candidate.pivotTable.definition,
+        numberBackend,
+        state.locale,
+      );
+      grouped = materializePivotNumericGroupings(
+        grouped,
+        grouped.definition,
+        numberBackend,
+      );
+      grouped = materializePivotManualGroupings(
+        grouped,
+        grouped.definition,
+        numberBackend,
+      );
+      effectiveFields = grouped.fields;
+      effectiveRecords = grouped.records;
+      effectiveDefinition = grouped.definition;
     } catch {
       warnings.add(
         "pivot-tables",
@@ -3779,7 +4016,7 @@ function statePivotsToCore(
     if (!semanticExportSupported) {
       warnings.add(
         "pivot-tables",
-        `PivotTable ${JSON.stringify(candidate.pivotTable.name)} uses semantics outside the first export slice and was exported as materialized cells.`,
+        `PivotTable ${JSON.stringify(candidate.pivotTable.name)} uses semantics outside the supported export subset and was exported as materialized cells.`,
         destinationSheet.name,
       );
     } else if (candidate.pivotTable.definition.repeatItemLabels) {
@@ -3792,52 +4029,194 @@ function statePivotsToCore(
     prepared.push({
       ...candidate,
       resolvedSource,
+      effectiveFields,
+      effectiveRecords,
+      effectiveDefinition,
+      cacheKey: pivotGroupingCacheKey(
+        candidate.pivotTable.sourceId,
+        candidate.pivotTable.definition,
+      ),
       layout,
       semanticExportSupported,
     });
   }
 
-  const supportedSourceIds = [...new Set(
+  const supportedCacheKeys = [...new Set(
     prepared
       .filter((candidate) => candidate.semanticExportSupported)
-      .map((candidate) => candidate.pivotTable.sourceId),
+      .map((candidate) => candidate.cacheKey),
   )].sort();
-  const cacheBySourceId = new Map<string, {
+  const cacheByKey = new Map<string, {
     cache: XlsxCorePivotCacheRecord;
     fieldIndexById: Map<string, number>;
     sharedItemIndexByField: readonly ReadonlyMap<string, number>[];
   }>();
-  const pivotCaches = supportedSourceIds.map((sourceId, cacheIndex) => {
+  const pivotCaches = supportedCacheKeys.map((cacheKey, cacheIndex) => {
+    const representative = prepared.find((candidate) => (
+      candidate.semanticExportSupported && candidate.cacheKey === cacheKey
+    ))!;
+    const sourceId = representative.pivotTable.sourceId;
     const source = state.pivotSources![sourceId]!;
-    const resolved = resolvedSources.get(sourceId)!;
     const connected = prepared.filter((candidate) => (
-      candidate.semanticExportSupported && candidate.pivotTable.sourceId === sourceId
+      candidate.semanticExportSupported && candidate.cacheKey === cacheKey
     ));
     const extraItemsByField = new Map<string, CellValue[]>();
     for (const candidate of connected) {
-      for (const filter of candidate.pivotTable.definition.filters) {
+      for (const filter of candidate.effectiveDefinition.filters) {
         if (filter.kind !== "items" && filter.kind !== "axisItems") continue;
         const extras = extraItemsByField.get(filter.fieldId) ?? [];
         extras.push(...filter.items);
         extraItemsByField.set(filter.fieldId, extras);
       }
     }
+    const resolved = representative.resolvedSource;
+    const effectiveFields = representative.effectiveFields;
+    const effectiveRecords = representative.effectiveRecords;
+    const fieldIndexById = new Map(effectiveFields.map((field, index) => [field.id, index]));
+    const coreValueForField = (
+      field: ResolvedPivotSource["fields"][number],
+      value: CellValue | undefined,
+    ): XlsxCoreCellValue | undefined => {
+      let normalized = value;
+      if (field.dateGrouping) {
+        normalized = getPivotDateGroupingMemberDisplayValue(field, value ?? null);
+      }
+      if (field.manualGrouping) {
+        const groupId = getPivotManualGroupingMemberId(value ?? null);
+        const group = groupId
+          ? field.manualGrouping.groups.find((candidate) => candidate.id === groupId)
+          : undefined;
+        if (group) normalized = group.name;
+      }
+      if (
+        (field.kind === "date" || field.kind === "date-time")
+        && normalized
+        && typeof normalized === "object"
+        && "kind" in normalized
+        && normalized.kind === "number"
+      ) {
+        return { kind: "date", value: serialToIso(numericToApproxNumber(normalized)) };
+      }
+      return pivotCoreValue(normalized);
+    };
     const sharedItemIndexByField: Array<Map<string, number>> = [];
-    const fields = resolved.fields.map((field) => {
+    const fields: XlsxCorePivotCacheRecord["fields"][number][] = [];
+    for (const [effectiveFieldIndex, field] of effectiveFields.entries()) {
       const byKey = new Map<string, number>();
       const sharedItems: Array<{ value?: XlsxCoreCellValue }> = [];
       const add = (value: CellValue | undefined) => {
-        const core = pivotCoreValue(value);
+        const core = coreValueForField(field, value);
         const key = pivotCoreValueKey(core);
         if (byKey.has(key)) return;
         byKey.set(key, sharedItems.length);
         sharedItems.push(core ? { value: core } : {});
       };
-      for (const record of resolved.records) add(record[field.id]);
+      for (const record of effectiveRecords) add(record[field.id]);
       for (const value of extraItemsByField.get(field.id) ?? []) add(value);
       sharedItemIndexByField.push(byKey);
-      return { name: field.name, sharedItems };
-    });
+      const generated = effectiveFieldIndex >= resolved.fields.length;
+      let grouping: XlsxCorePivotCacheRecord["fields"][number]["grouping"];
+      if (field.dateGrouping) {
+        const baseFieldIndex = fieldIndexById.get(field.dateGrouping.sourceFieldId)!;
+        const siblingIndexes = effectiveFields.flatMap((candidate, index) => (
+          candidate.dateGrouping?.sourceFieldId === field.dateGrouping!.sourceFieldId
+            ? [index]
+            : []
+        ));
+        const siblingPosition = siblingIndexes.indexOf(effectiveFieldIndex);
+        const sourceValues = resolved.records
+          .map((record) => record[field.dateGrouping!.sourceFieldId])
+          .filter((value): value is Extract<CellValue, { kind: "number" }> => (
+            !!value && typeof value === "object" && "kind" in value && value.kind === "number"
+          ))
+          .map((value) => numericToApproxNumber(value));
+        const groupBy = field.dateGrouping.level === "year"
+          ? "years" as const
+          : field.dateGrouping.level === "quarter"
+            ? "quarters" as const
+            : field.dateGrouping.level === "month" ? "months" as const : "days" as const;
+        grouping = {
+          baseFieldIndex,
+          ...(siblingPosition > 0
+            ? { parentFieldIndex: siblingIndexes[siblingPosition - 1] }
+            : {}),
+          range: {
+            groupBy,
+            autoStart: true,
+            autoEnd: true,
+            ...(sourceValues.length > 0
+              ? {
+                  startDate: serialToIso(Math.min(...sourceValues)),
+                  endDate: serialToIso(Math.max(...sourceValues)),
+                }
+              : {}),
+            ...(groupBy === "days" ? { interval: 1 } : {}),
+          },
+          groupItems: sharedItems,
+        };
+      } else if (field.numericGrouping) {
+        grouping = {
+          baseFieldIndex: fieldIndexById.get(field.numericGrouping.sourceFieldId)!,
+          range: {
+            groupBy: "range",
+            autoStart: false,
+            autoEnd: false,
+            startNumber: numericToApproxNumber(field.numericGrouping.start),
+            endNumber: numericToApproxNumber(field.numericGrouping.end),
+            interval: numericToApproxNumber(field.numericGrouping.step),
+          },
+          groupItems: sharedItems,
+        };
+      } else if (field.manualGrouping) {
+        const baseFieldIndex = fieldIndexById.get(field.manualGrouping.sourceFieldId)!;
+        const baseField = effectiveFields[baseFieldIndex]!;
+        const baseSharedItems = fields[baseFieldIndex]!.sharedItems;
+        const manualRule = representative.pivotTable.definition.manualGroupings.find((rule) => (
+          rule.fieldId === field.manualGrouping!.sourceFieldId
+        ))!;
+        const groupNameByBaseItemKey = new Map(manualRule.groups.flatMap((group) => (
+          group.items.map((item) => [
+            pivotCoreValueKey(coreValueForField(baseField, item)),
+            group.name,
+          ] as const)
+        )));
+        grouping = {
+          baseFieldIndex,
+          discreteItemIndexes: baseSharedItems.map((item) => {
+            const itemKey = pivotCoreValueKey(item.value);
+            const groupedName = groupNameByBaseItemKey.get(itemKey);
+            const targetKey = groupedName === undefined
+              ? itemKey
+              : pivotCoreValueKey({ kind: "string", value: groupedName });
+            const targetIndex = byKey.get(targetKey);
+            if (targetIndex === undefined) {
+              throw new XlsxWorkbookFormatError(
+                "invalid-file",
+                "A manual PivotTable grouping item is missing from its grouped cache field.",
+              );
+            }
+            return targetIndex;
+          }),
+          groupItems: sharedItems,
+        };
+      }
+      fields.push({
+        name: field.name,
+        ...(generated ? { databaseField: false } : {}),
+        sharedItems,
+        ...(grouping ? { grouping } : {}),
+      });
+      if (generated && grouping?.baseFieldIndex !== undefined) {
+        const baseField = fields[grouping.baseFieldIndex]!;
+        fields[grouping.baseFieldIndex] = {
+          ...baseField,
+          grouping: {
+            parentFieldIndex: effectiveFieldIndex,
+            groupItems: [],
+          },
+        };
+      }
+    }
     const cache: XlsxCorePivotCacheRecord = {
       cacheId: cacheIndex + 1,
       source: source.kind === "range"
@@ -3853,12 +4232,12 @@ function statePivotsToCore(
       fields,
       refreshOnLoad: true,
       records: resolved.records.map((record) => (
-        resolved.fields.map((field) => pivotCoreValue(record[field.id]))
+        resolved.fields.map((field) => coreValueForField(field, record[field.id]))
       )),
     };
-    cacheBySourceId.set(sourceId, {
+    cacheByKey.set(cacheKey, {
       cache,
-      fieldIndexById: new Map(resolved.fields.map((field, index) => [field.id, index])),
+      fieldIndexById,
       sharedItemIndexByField,
     });
     return cache;
@@ -3866,8 +4245,8 @@ function statePivotsToCore(
 
   for (const candidate of prepared) {
     if (!candidate.semanticExportSupported) continue;
-    const projection = cacheBySourceId.get(candidate.pivotTable.sourceId)!;
-    const definition = candidate.pivotTable.definition;
+    const projection = cacheByKey.get(candidate.cacheKey)!;
+    const definition = candidate.effectiveDefinition;
     const fieldIndex = (fieldId: string): number => {
       const index = projection.fieldIndexById.get(fieldId);
       if (index === undefined) {
@@ -3898,7 +4277,7 @@ function statePivotsToCore(
     sheetPivotTables.push({
       name: candidate.pivotTable.name,
       cacheId: projection.cache.cacheId,
-      fieldCount: candidate.resolvedSource.fields.length,
+      fieldCount: candidate.effectiveFields.length,
       dataFieldCount: definition.measures.length,
       location: {
         start: { ...candidate.pivotTable.anchor },

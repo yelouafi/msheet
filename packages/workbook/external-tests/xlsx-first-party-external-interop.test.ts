@@ -37,6 +37,7 @@ let protectionWorkbookPath = "";
 let chartWorkbookPath = "";
 let pivotWorkbookPath = "";
 let pivotRoundTripWorkbookPath = "";
+let pivotGroupingWorkbookPaths: string[] = [];
 
 beforeAll(async () => {
   scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-first-party-xlsx-"));
@@ -628,6 +629,71 @@ beforeAll(async () => {
     pivotRoundTripWorkbookPath,
     (await serializeXlsxWorkbookFirstParty(pivotImported.state)).bytes,
   );
+
+  const manualGroupingState = structuredClone(pivotImported.state);
+  const manualPivot = manualGroupingState.pivotTables?.["xlsx-pivot-table-2-1"]!;
+  manualGroupingState.pivotTables![manualPivot.id] = {
+    ...manualPivot,
+    definition: {
+      ...manualPivot.definition,
+      columnFieldIds: [],
+      manualGroupings: [{
+        fieldId: "xlsx-pivot-source-1:field:1",
+        fieldName: "Region Groups",
+        groups: [{
+          id: "all-regions",
+          name: "All Regions",
+          items: ["East", "West"],
+        }],
+      }],
+    },
+  };
+  const numericGroupingState = structuredClone(pivotImported.state);
+  const numericPivot = numericGroupingState.pivotTables?.["xlsx-pivot-table-2-1"]!;
+  numericGroupingState.pivotTables![numericPivot.id] = {
+    ...numericPivot,
+    definition: {
+      ...numericPivot.definition,
+      rowFieldIds: ["xlsx-pivot-source-1:field:4"],
+      columnFieldIds: [],
+      numericGroupings: [{
+        fieldId: "xlsx-pivot-source-1:field:4",
+        start: { kind: "number", value: 10 },
+        end: { kind: "number", value: 40 },
+        step: { kind: "number", value: 10 },
+      }],
+    },
+  };
+  const dateEngine = new SpreadsheetEngine({
+    persistence: { load: () => structuredClone(pivotImported.state), save: () => undefined },
+  });
+  dateEngine.setCellInput("sheet-1", 1, 1, "2025-01-15");
+  dateEngine.setCellInput("sheet-1", 2, 1, "2025-04-15");
+  dateEngine.setCellInput("sheet-1", 3, 1, "2026-01-15");
+  dateEngine.setCellInput("sheet-1", 4, 1, "2026-04-15");
+  const dateGroupingState = dateEngine.createPersistedState();
+  const datePivot = dateGroupingState.pivotTables?.["xlsx-pivot-table-2-1"]!;
+  dateGroupingState.pivotTables![datePivot.id] = {
+    ...datePivot,
+    definition: {
+      ...datePivot.definition,
+      rowFieldIds: ["xlsx-pivot-source-1:field:2"],
+      columnFieldIds: [],
+      dateGroupings: [{
+        fieldId: "xlsx-pivot-source-1:field:2",
+        levels: ["year", "quarter"],
+      }],
+    },
+  };
+  pivotGroupingWorkbookPaths = await Promise.all([
+    ["manual", manualGroupingState],
+    ["numeric", numericGroupingState],
+    ["date", dateGroupingState],
+  ].map(async ([name, state]) => {
+    const path = join(scratchDirectory, `first-party-pivot-${name}-grouping.xlsx`);
+    writeFileSync(path, (await serializeXlsxWorkbookFirstParty(state)).bytes);
+    return path;
+  }));
 });
 
 afterAll(() => {
@@ -654,6 +720,7 @@ describe("first-party XLSX external consumers", () => {
       chartWorkbookPath,
       pivotWorkbookPath,
       pivotRoundTripWorkbookPath,
+      ...pivotGroupingWorkbookPaths,
     ], {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
@@ -688,6 +755,35 @@ describe("first-party XLSX external consumers", () => {
       persistence: { load: () => parsed.state, save: () => undefined },
     });
     expect(engine.getPivotTableResultState("Sales Pivot")?.region).not.toBeNull();
+  }, 60_000);
+
+  it("opens, resaves, and reimports a manually grouped PivotTable in LibreOffice", async () => {
+    const outputDirectory = join(scratchDirectory, "libreoffice-pivot-grouping-output");
+    const profileDirectory = join(scratchDirectory, "libreoffice-pivot-grouping-profile");
+    mkdirSync(outputDirectory);
+    mkdirSync(profileDirectory);
+    await run(process.env.SOFFICE_BIN ?? "soffice", [
+      "--headless",
+      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
+      "--convert-to",
+      "xlsx",
+      "--outdir",
+      outputDirectory,
+      pivotGroupingWorkbookPaths[0]!,
+    ], {
+      cwd: repoRoot,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const outputPath = join(outputDirectory, "first-party-pivot-manual-grouping.xlsx");
+    expect(existsSync(outputPath)).toBe(true);
+    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    expect(parsed.state.pivotTables?.["xlsx-pivot-table-2-1"]?.definition.manualGroupings)
+      .toEqual([expect.objectContaining({
+        fieldId: "xlsx-pivot-source-1:field:1",
+        fieldName: "Region2",
+        groups: [expect.objectContaining({ name: "All Regions", items: ["East", "West"] })],
+      })]);
   }, 60_000);
 
   it("opens and resaves all seven base chart families in LibreOffice", async () => {
