@@ -18004,12 +18004,32 @@ describe("Spreadsheet DOM interactions", () => {
       act(() => {
         setCellInput(0, 0, "XLSX value");
         setCellInput(0, 1, "=1+2");
+        setCellInput(1, 0, "Keep");
+        setCellInput(2, 0, "Drop");
         const { engine, session } = getSpreadsheetRuntime();
+        const sheetId = session.getState().activeSheetId;
         engine.defineNamedRange("ExportedName", {
-          sheetId: session.getState().activeSheetId,
+          sheetId,
           start: { row: 0, col: 0 },
           end: { row: 0, col: 1 },
         });
+        engine.formatCells(
+          sheetId,
+          [{ row: 0, col: 0 }],
+          { wrapStyle: "clip" },
+        );
+        engine.applyRangeFilter(sheetId, {
+          topLeft: { row: 0, col: 0 },
+          bottomRight: { row: 2, col: 1 },
+        }, { 0: { type: "equals", value: "Keep" } });
+        engine.groupRows(sheetId, 3, 2);
+        engine.groupColumns(sheetId, 2, 2);
+        engine.setOutlineGroupCollapsed(
+          sheetId,
+          "row",
+          engine.getOutlineGroups(sheetId, "row")[0]!.id,
+          true,
+        );
       });
 
       const downloadMenu = openAppSubmenu(container, "File", "Download");
@@ -18019,9 +18039,14 @@ describe("Spreadsheet DOM interactions", () => {
       ]));
       await waitFor(() => {
         expect(within(container).getByText(
-          "Downloaded Untitled spreadsheet.xlsx",
+          "Downloaded Untitled spreadsheet.xlsx (1 compatibility warning(s))",
         )).toBeTruthy();
       });
+      const warningDetails = within(container).getByTestId("xlsx-warning-details");
+      await user.click(within(warningDetails).getByText("Compatibility details (1)"));
+      expect(within(warningDetails).getByText(
+        "Sheet1: Clip text behavior is exported as ordinary unwrapped text.",
+      )).toBeTruthy();
 
       const exportedBlob = objectUrls.get("blob:xlsx-0")!;
       expect(exportedBlob.type).toBe(
@@ -18034,6 +18059,15 @@ describe("Spreadsheet DOM interactions", () => {
         name: "ExportedName",
         sheetId: exportedSheetId,
       });
+      expect(parsed.state.sheets[exportedSheetId]!.filters).toMatchObject({
+        criteria: { 0: { type: "equals", value: "Keep" } },
+      });
+      expect(parsed.state.sheets[exportedSheetId]!.rowGroups).toMatchObject([
+        { start: 3, end: 4, collapsed: true },
+      ]);
+      expect(parsed.state.sheets[exportedSheetId]!.columnGroups).toMatchObject([
+        { start: 2, end: 3, collapsed: false },
+      ]);
 
       await user.click(within(container).getByRole("menuitem", { name: "File" }));
       await user.click(within(container).getByRole("menuitem", { name: /^New workbook/ }));
@@ -18049,6 +18083,12 @@ describe("Spreadsheet DOM interactions", () => {
         const snapshot = getSpreadsheetStoreDebugSnapshot();
         expect(getCellData(snapshot.activeSheetId, 0, 0)?.input).toBe("XLSX value");
         expect(getCellData(snapshot.activeSheetId, 0, 1)?.input).toBe("=1+2");
+        expect(snapshot.sheets[snapshot.activeSheetId]!.filters).toMatchObject({
+          criteria: { 0: { type: "equals", value: "Keep" } },
+        });
+        expect(snapshot.sheets[snapshot.activeSheetId]!.rowGroups).toMatchObject([
+          { start: 3, end: 4, collapsed: true },
+        ]);
         expect(within(container).getByTestId("workbook-name").textContent).toBe("Quarterly plan");
       });
       expect(localStorage.getItem("msheet-workbook-file-name")).toBe("Quarterly plan.xlsx");

@@ -1431,7 +1431,10 @@ describe("XLSX core codec", () => {
         rows: [],
         cells: [],
         merges: [],
-        autoFilter: { start: { row: 0, col: 4 }, end: { row: 3, col: 5 } },
+        autoFilter: {
+          range: { start: { row: 0, col: 4 }, end: { row: 3, col: 5 } },
+          columns: [],
+        },
         tables: [{
           id: 7,
           name: "SalesData",
@@ -1439,6 +1442,10 @@ describe("XLSX core codec", () => {
           hasHeaders: true,
           showTotals: true,
           showFilterButtons: true,
+          autoFilter: {
+            range: { start: { row: 0, col: 0 }, end: { row: 3, col: 2 } },
+            columns: [],
+          },
           columns: [
             { id: 1, name: "Item" },
             {
@@ -2710,7 +2717,7 @@ describe("XLSX core codec", () => {
     })).toThrowError(/has no ranges/i);
   });
 
-  it("rejects malformed table parts and reports active table predicates", () => {
+  it("rejects malformed table parts and imports active table predicates", () => {
     const source: XlsxCoreWorkbookRecord = {
       dateSystem: "1900",
       calculationMode: "automatic",
@@ -2771,10 +2778,12 @@ describe("XLSX core codec", () => {
         '<autoFilter$1><filterColumn colId="1"><filters><filter val="Tea"/></filters></filterColumn></autoFilter>',
       ),
     ));
-    expect(activeFilter.warnings).toContainEqual(expect.objectContaining({
-      code: "tables-and-filters",
-      sheetName: "Sheet1",
-    }));
+    expect(activeFilter.workbook.sheets[0]?.tables?.[0]?.autoFilter?.columns)
+      .toEqual([{
+        col: 1,
+        criterion: { kind: "values", values: ["Tea"], includeBlank: false },
+      }]);
+    expect(activeFilter.warnings).toEqual([]);
   });
 
   it("round-trips table semantics through PersistedState and warns only for active filters", async () => {
@@ -2834,14 +2843,107 @@ describe("XLSX core codec", () => {
     expect(parsed.warnings).toEqual([]);
 
     state.sheets[sheetId]!.filters!.criteria[4] = { type: "equals", value: "Tea" };
+    state.sheets[sheetId]!.filters!.sort = { kind: "value", col: 5, order: "desc" };
     sourceTable.filter = {
       criteria: { 0: { type: "equals", value: "Tea" } },
+      sort: { kind: "value", col: 2, order: "asc" },
     };
     const filtered = await serializeXlsxWorkbook(state);
-    expect(filtered.warnings).toEqual([expect.objectContaining({
-      code: "tables-and-filters",
-      sheetName: "Sheet1",
-    })]);
+    const reparsed = await parseXlsxWorkbook(filtered.bytes);
+    const reparsedSheet = reparsed.state.sheets[reparsed.state.sheetOrder[0]!]!;
+    const reparsedTable = Object.values(reparsed.state.tables ?? {})[0]!;
+    expect(filtered.warnings).toEqual([]);
+    expect(reparsed.warnings).toEqual([]);
+    expect(reparsedSheet.filters).toMatchObject({
+      criteria: { 4: { type: "equals", value: "Tea" } },
+      sort: { kind: "value", col: 5, order: "desc" },
+    });
+    expect(reparsedTable.filter).toEqual({
+      criteria: { 0: { type: "equals", value: "Tea" } },
+      sort: { kind: "value", col: 2, order: "asc" },
+    });
+  });
+
+  it("round-trips nested row and column outlines with collapsed state", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 20, cols: 10 });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    expect(engine.groupRows(sheetId, 1, 6)).toBe(true);
+    expect(engine.groupRows(sheetId, 2, 2)).toBe(true);
+    expect(engine.groupColumns(sheetId, 1, 3)).toBe(true);
+    const rowGroups = engine.getOutlineGroups(sheetId, "row");
+    const columnGroup = engine.getOutlineGroups(sheetId, "column")[0]!;
+    expect(engine.setOutlineGroupCollapsed(sheetId, "row", rowGroups[1]!.id, true))
+      .toBe(true);
+    expect(engine.setOutlineGroupCollapsed(sheetId, "column", columnGroup.id, true))
+      .toBe(true);
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const worksheetXml = new TextDecoder().decode(archive.parts.get("xl/worksheets/sheet1.xml"));
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(worksheetXml).toContain('outlineLevel="2"');
+    expect(worksheetXml).toContain('collapsed="1"');
+    expect(restored.rowGroups).toMatchObject([
+      { start: 1, end: 6, collapsed: false },
+      { start: 2, end: 3, collapsed: true },
+    ]);
+    expect(restored.columnGroups).toMatchObject([
+      { start: 1, end: 3, collapsed: true },
+    ]);
+    expect(restored.hiddenRows).toEqual({});
+    expect(restored.hiddenColumns).toEqual({});
+  });
+
+  it("round-trips value, wildcard, compound, date, and color filters and color sorts", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 12, cols: 8 });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    [
+      ["Choice", "Text", "Amount", "Date", "Fill", "Font"],
+      ["Tea", "a*b?", "2", "45292", "red", "blue"],
+      ["2", "other", "7", "45300", "green", "black"],
+      ["TRUE", "none", "12", "45310", "red", "blue"],
+    ].forEach((values, row) => values.forEach((value, col) => (
+      engine.setCellInput(sheetId, row, col, value)
+    )));
+    engine.formatCells(sheetId, [
+      { row: 1, col: 3 },
+      { row: 2, col: 3 },
+      { row: 3, col: 3 },
+    ], { displayFormat: "yyyy-mm-dd" });
+    const state = engine.createPersistedState();
+    state.sheets[sheetId]!.filters = {
+      range: { start: { row: 0, col: 0 }, end: { row: 3, col: 5 } },
+      criteria: {
+        0: { type: "oneOf", values: ["Tea", 2, true], includeBlank: true },
+        1: { type: "contains", value: "a*b?" },
+        2: {
+          type: "compound",
+          operator: "and",
+          criteria: [
+            { type: "greaterThan", value: 1 },
+            { type: "lessThanOrEqual", value: 10 },
+          ],
+        },
+        3: { type: "dateAfter", value: 45290 },
+        4: { type: "color", target: "bgColor", color: "#ff0000" },
+      },
+      sort: { kind: "color", col: 5, target: "textColor", color: "#0000ff" },
+    };
+    state.sheets[sheetId]!.filteredRows = { 2: true };
+
+    const serialized = await serializeXlsxWorkbook(state);
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!.filters;
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(restored).toEqual(state.sheets[sheetId]!.filters);
+    expect(parsed.state.sheets[parsed.state.sheetOrder[0]!]!.filteredRows).toEqual({ 2: true });
+    expect(parsed.state.sheets[parsed.state.sheetOrder[0]!]!.hiddenRows).toEqual({});
   });
 
   it("round-trips supported conditional-format semantics through PersistedState", async () => {

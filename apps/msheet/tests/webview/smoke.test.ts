@@ -2338,10 +2338,23 @@ test("downloads and safely reopens the XLSX workbook-semantics baseline", async 
         start: { row: 0, col: 0 },
         end: { row: 1, col: 1 },
       });
-      engine.createTableFromRange(sheetId, {
+      const table = engine.createTableFromRange(sheetId, {
         topLeft: { row: 0, col: 0 },
         bottomRight: { row: 1, col: 1 },
       }, { name: 'BrowserTable' });
+      if (!table) throw new Error('Expected BrowserTable creation');
+      const filterTarget = { kind: 'table', sheetId, tableId: table.id };
+      engine.setFilterTargetColumnCriterion(
+        filterTarget,
+        0,
+        { type: 'equals', value: 'Browser XLSX' },
+      );
+      engine.sortFilterTargetByColumn(filterTarget, 1, 'desc');
+      engine.groupRows(sheetId, 2, 2);
+      engine.groupColumns(sheetId, 2, 2);
+      const rowGroup = engine.getOutlineGroups(sheetId, 'row')[0];
+      if (!rowGroup) throw new Error('Expected row outline group');
+      engine.setOutlineGroupCollapsed(sheetId, 'row', rowGroup.id, true);
       engine.addConditionalFormatRule(sheetId, {
         ranges: [{ start: { row: 1, col: 1 }, end: { row: 1, col: 1 } }],
         condition: { type: 'cellValue', operator: 'greaterThan', value: 2 },
@@ -2353,6 +2366,7 @@ test("downloads and safely reopens the XLSX workbook-semantics baseline", async 
         printGridlines: true,
         printArea: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } }],
       });
+      engine.formatCells(sheetId, [{ row: 1, col: 0 }], { wrapStyle: 'clip' });
     })()`);
     await view.evaluate(`(() => {
       globalThis.__xlsxDownloads = [];
@@ -2402,6 +2416,18 @@ test("downloads and safely reopens the XLSX workbook-semantics baseline", async 
         zip: "PK",
       }),
     );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="xlsx-warning-details"] summary')?.textContent?.trim() ?? ''`,
+      "Compatibility details (1)",
+    );
+    await view.click('[data-testid="xlsx-warning-details"] summary');
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="xlsx-warning-details"] li')?.textContent?.trim() ?? ''`,
+      "Sheet1: Clip text behavior is exported as ordinary unwrapped text.",
+    );
+    await captureFailure(view, "webview-xlsx-warning-details");
 
     await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {
       key: 'n', ctrlKey: true, bubbles: true, cancelable: true,
@@ -2430,7 +2456,15 @@ test("downloads and safely reopens the XLSX workbook-semantics baseline", async 
           name: document.querySelector('[data-testid="workbook-name"]')?.textContent ?? '',
           namedRange: state.namedRanges?.BROWSERDATA?.name ?? null,
           orientation: state.sheets[sheetId]?.printSettings?.orientation ?? null,
+          rowGroup: state.sheets[sheetId]?.rowGroups?.[0]
+            ? {
+                start: state.sheets[sheetId].rowGroups[0].start,
+                end: state.sheets[sheetId].rowGroups[0].end,
+                collapsed: state.sheets[sheetId].rowGroups[0].collapsed,
+              }
+            : null,
           table: Object.values(state.tables ?? {})[0]?.name ?? null,
+          tableFilter: Object.values(state.tables ?? {})[0]?.filter ?? null,
         });
       })()`,
       JSON.stringify({
@@ -2440,7 +2474,12 @@ test("downloads and safely reopens the XLSX workbook-semantics baseline", async 
         name: "Browser roundtrip",
         namedRange: "BrowserData",
         orientation: "landscape",
+        rowGroup: { start: 2, end: 3, collapsed: true },
         table: "BrowserTable",
+        tableFilter: {
+          criteria: { 0: { type: "equals", value: "Browser XLSX" } },
+          sort: { kind: "value", col: 1, order: "desc" },
+        },
       }),
       10_000,
     );

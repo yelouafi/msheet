@@ -717,8 +717,8 @@ Make multi-sheet workbooks and large worksheets manageable.
   independent from manual hide and filter state. Renderer-owned accessible
   controls are placed in row/column headers across scroll and frozen panes;
   context-menu, print, DOM, renderer, native round-trip, and Bun.WebView coverage
-  pin the foundation. XLSX outline round trips remain deferred with the parser
-  baseline.
+  pin the foundation. The canonical XLSX codec now preserves outline depth and
+  collapsed state for both axes.
 - [x] Slice 4F adds durable per-sheet worksheet gridline visibility with a
   visible-by-default legacy fallback, copy inheritance, native validation and
   round trips, and a workbook mutation exposed as a serializable session
@@ -845,9 +845,8 @@ Make multi-sheet workbooks and large worksheets manageable.
 - Reconcile a fully collapsed row or column selection onto one visible axis
   entry. Undo expands the group without moving that now-visible selection, and
   redo preserves it while collapsing the group again.
-- Preserve outlines through native save/reopen and reject malformed native
-  metadata. Keep XLSX outline import/export deferred until the parser baseline
-  is resolved.
+- Preserve outlines through native and XLSX save/reopen and reject malformed
+  native or SpreadsheetML outline metadata.
 
 ### Slice 4F: Worksheet gridline visibility
 

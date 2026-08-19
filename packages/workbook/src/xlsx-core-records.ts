@@ -492,12 +492,75 @@ export interface XlsxCoreColumnDimensionRecord {
   readonly max: number;
   readonly width?: number;
   readonly hidden?: boolean;
+  /** SpreadsheetML outline depth. Excel supports levels 0 through 7. */
+  readonly outlineLevel?: number;
+  /** Marks the summary column for a collapsed outline group. */
+  readonly collapsed?: boolean;
 }
 
 export interface XlsxCoreRowDimensionRecord {
   readonly index: number;
   readonly height?: number;
   readonly hidden?: boolean;
+  /** SpreadsheetML outline depth. Excel supports levels 0 through 7. */
+  readonly outlineLevel?: number;
+  /** Marks the summary row for a collapsed outline group. */
+  readonly collapsed?: boolean;
+}
+
+export type XlsxCoreCustomFilterOperator =
+  | "equal"
+  | "notEqual"
+  | "greaterThan"
+  | "greaterThanOrEqual"
+  | "lessThan"
+  | "lessThanOrEqual";
+
+export interface XlsxCoreCustomFilterRecord {
+  readonly operator: XlsxCoreCustomFilterOperator;
+  readonly value: string;
+}
+
+export type XlsxCoreFilterCriterionRecord =
+  | {
+      readonly kind: "values";
+      readonly values: readonly string[];
+      readonly includeBlank: boolean;
+    }
+  | {
+      readonly kind: "custom";
+      readonly join: "and" | "or";
+      readonly criteria: readonly XlsxCoreCustomFilterRecord[];
+    }
+  | {
+      readonly kind: "color";
+      readonly target: "fill" | "font";
+      readonly differentialStyleIndex: number;
+    };
+
+export interface XlsxCoreFilterColumnRecord {
+  /** Absolute zero-based worksheet column index. */
+  readonly col: number;
+  readonly criterion: XlsxCoreFilterCriterionRecord;
+}
+
+export type XlsxCoreFilterSortRecord =
+  | {
+      readonly kind: "value";
+      readonly col: number;
+      readonly order: "asc" | "desc";
+    }
+  | {
+      readonly kind: "color";
+      readonly col: number;
+      readonly target: "fill" | "font";
+      readonly differentialStyleIndex: number;
+    };
+
+export interface XlsxCoreAutoFilterRecord {
+  readonly range: XlsxCoreMergeRecord;
+  readonly columns: readonly XlsxCoreFilterColumnRecord[];
+  readonly sort?: XlsxCoreFilterSortRecord;
 }
 
 export type XlsxCoreTableTotalFunction =
@@ -536,6 +599,7 @@ export interface XlsxCoreTableRecord {
   readonly hasHeaders: boolean;
   readonly showTotals: boolean;
   readonly showFilterButtons: boolean;
+  readonly autoFilter?: XlsxCoreAutoFilterRecord;
   readonly columns: readonly XlsxCoreTableColumnRecord[];
   readonly style: XlsxCoreTableStyleRecord;
 }
@@ -697,7 +761,7 @@ export interface XlsxCoreWorksheetRecord {
   readonly rows: readonly XlsxCoreRowDimensionRecord[];
   readonly cells: readonly XlsxCoreCellRecord[];
   readonly merges: readonly XlsxCoreMergeRecord[];
-  readonly autoFilter?: XlsxCoreMergeRecord;
+  readonly autoFilter?: XlsxCoreAutoFilterRecord;
   readonly tables?: readonly XlsxCoreTableRecord[];
   readonly conditionalFormats?: readonly XlsxCoreConditionalFormatRuleRecord[];
   readonly dataValidations?: readonly XlsxCoreDataValidationRecord[];

@@ -33,6 +33,7 @@ export type WorkbookSaveState = "error" | "saved" | "saving";
 export interface UiFeedbackEvent {
   code: UiFeedbackCode;
   detail?: string;
+  details?: readonly string[];
   id: number;
 }
 

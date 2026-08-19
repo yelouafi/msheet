@@ -155,7 +155,6 @@ export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
     ],
     expectation: {
       filterRanges: [{ sheet: "Sheet1", range: "A1:C5" }],
-      sourceWarningCodes: ["tables-and-filters"],
     },
     expectedFailingChecks: [],
   },

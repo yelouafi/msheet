@@ -20,6 +20,7 @@ import {
 import type {
   XlsxCoreCellRecord,
   XlsxCoreCellValue,
+  XlsxCoreAutoFilterRecord,
   XlsxCoreColumnDimensionRecord,
   XlsxCoreDefinedNameRecord,
   XlsxCoreMergeRecord,
@@ -505,8 +506,8 @@ function worksheetDimension(sheet: XlsxCoreWorksheetRecord): string {
   for (const column of sheet.columns) maxCol = Math.max(maxCol, column.max);
   for (const row of sheet.rows) maxRow = Math.max(maxRow, row.index);
   if (sheet.autoFilter) {
-    maxRow = Math.max(maxRow, sheet.autoFilter.end.row);
-    maxCol = Math.max(maxCol, sheet.autoFilter.end.col);
+    maxRow = Math.max(maxRow, sheet.autoFilter.range.end.row);
+    maxCol = Math.max(maxCol, sheet.autoFilter.range.end.col);
   }
   for (const table of sheet.tables ?? []) {
     maxRow = Math.max(maxRow, table.range.end.row);
@@ -526,6 +527,86 @@ function worksheetDimension(sheet: XlsxCoreWorksheetRecord): string {
   }
   const end = cellReference(maxRow, maxCol);
   return end === "A1" ? "A1" : `A1:${end}`;
+}
+
+function writeAutoFilter(
+  filter: XlsxCoreAutoFilterRecord,
+  differentialStyleCount: number,
+): XmlElementNode {
+  const range = filter.range;
+  const seenColumns = new Set<number>();
+  const columns = filter.columns.map((column) => {
+    if (
+      !Number.isInteger(column.col)
+      || column.col < range.start.col
+      || column.col > range.end.col
+      || seenColumns.has(column.col)
+    ) invalidFile("An auto-filter contains an invalid or duplicate column.");
+    seenColumns.add(column.col);
+    const criterion = column.criterion;
+    let child: XmlElementNode;
+    if (criterion.kind === "values") {
+      child = element("filters", [
+        ...(criterion.includeBlank ? [plainAttribute("blank", "1")] : []),
+      ], criterion.values.map((value) => element("filter", [plainAttribute("val", value)])));
+    } else if (criterion.kind === "custom") {
+      if (criterion.criteria.length < 1 || criterion.criteria.length > 2) {
+        invalidFile("A custom auto-filter must contain one or two criteria.");
+      }
+      child = element("customFilters", [
+        ...(criterion.join === "and" ? [plainAttribute("and", "1")] : []),
+      ], criterion.criteria.map((entry) => element("customFilter", [
+        ...(entry.operator === "equal"
+          ? []
+          : [plainAttribute("operator", entry.operator)]),
+        plainAttribute("val", entry.value),
+      ])));
+    } else {
+      if (
+        !Number.isInteger(criterion.differentialStyleIndex)
+        || criterion.differentialStyleIndex < 0
+        || criterion.differentialStyleIndex >= differentialStyleCount
+      ) invalidFile("A color auto-filter references a missing differential style.");
+      child = element("colorFilter", [
+        plainAttribute("dxfId", String(criterion.differentialStyleIndex)),
+        plainAttribute("cellColor", criterion.target === "fill" ? "1" : "0"),
+      ]);
+    }
+    return element("filterColumn", [
+      plainAttribute("colId", String(column.col - range.start.col)),
+    ], [child]);
+  });
+  const sort = filter.sort;
+  if (sort) {
+    if (!Number.isInteger(sort.col) || sort.col < range.start.col || sort.col > range.end.col) {
+      invalidFile("An auto-filter sort references a column outside its range.");
+    }
+    if (
+      sort.kind === "color"
+      && (
+        !Number.isInteger(sort.differentialStyleIndex)
+        || sort.differentialStyleIndex < 0
+        || sort.differentialStyleIndex >= differentialStyleCount
+      )
+    ) invalidFile("A color sort references a missing differential style.");
+    const firstDataRow = Math.min(range.start.row + 1, range.end.row);
+    const sortReference = `${cellReference(firstDataRow, sort.col)}:${cellReference(range.end.row, sort.col)}`;
+    columns.push(element("sortState", [plainAttribute("ref", mergeReference(range))], [
+      element("sortCondition", [
+        plainAttribute("ref", sortReference),
+        ...(sort.kind === "value" && sort.order === "desc"
+          ? [plainAttribute("descending", "1")]
+          : []),
+        ...(sort.kind === "color"
+          ? [
+              plainAttribute("sortBy", sort.target === "fill" ? "cellColor" : "fontColor"),
+              plainAttribute("dxfId", String(sort.differentialStyleIndex)),
+            ]
+          : []),
+      ]),
+    ]));
+  }
+  return element("autoFilter", [plainAttribute("ref", mergeReference(range))], columns);
 }
 
 function writeSheetViews(sheet: XlsxCoreWorksheetRecord): XmlElementNode {
@@ -570,6 +651,12 @@ function assertColumnDimension(dimension: XlsxCoreColumnDimensionRecord): void {
   if (dimension.width !== undefined && (!Number.isFinite(dimension.width) || dimension.width < 0)) {
     invalidFile("A column width must be a non-negative number.");
   }
+  if (
+    dimension.outlineLevel !== undefined
+    && (!Number.isInteger(dimension.outlineLevel)
+      || dimension.outlineLevel < 1
+      || dimension.outlineLevel > 7)
+  ) invalidFile("A column outline level must be between 1 and 7.");
 }
 
 function assertRowDimension(dimension: XlsxCoreRowDimensionRecord): void {
@@ -579,6 +666,12 @@ function assertRowDimension(dimension: XlsxCoreRowDimensionRecord): void {
   if (dimension.height !== undefined && (!Number.isFinite(dimension.height) || dimension.height < 0)) {
     invalidFile("A row height must be a non-negative number.");
   }
+  if (
+    dimension.outlineLevel !== undefined
+    && (!Number.isInteger(dimension.outlineLevel)
+      || dimension.outlineLevel < 1
+      || dimension.outlineLevel > 7)
+  ) invalidFile("A row outline level must be between 1 and 7.");
 }
 
 function writeColumns(sheet: XlsxCoreWorksheetRecord): XmlElementNode | null {
@@ -592,6 +685,10 @@ function writeColumns(sheet: XlsxCoreWorksheetRecord): XmlElementNode | null {
         ? [plainAttribute("width", String(dimension.width)), plainAttribute("customWidth", "1")]
         : []),
       ...(dimension.hidden ? [plainAttribute("hidden", "1")] : []),
+      ...(dimension.outlineLevel !== undefined
+        ? [plainAttribute("outlineLevel", String(dimension.outlineLevel))]
+        : []),
+      ...(dimension.collapsed ? [plainAttribute("collapsed", "1")] : []),
     ]);
   }));
 }
@@ -607,7 +704,7 @@ function writeTableFormula(localName: string, formula: string): XmlElementNode {
   return textElement(localName, serialized);
 }
 
-function writeTable(table: XlsxCoreTableRecord): Uint8Array {
+function writeTable(table: XlsxCoreTableRecord, differentialStyleCount: number): Uint8Array {
   if (!Number.isInteger(table.id) || table.id < 1 || table.id > MAX_UNSIGNED_INT) {
     invalidFile("A table id must be a positive unsigned integer.");
   }
@@ -675,6 +772,12 @@ function writeTable(table: XlsxCoreTableRecord): Uint8Array {
     start: table.range.start,
     end: { row: filterEndRow, col: table.range.end.col },
   };
+  if (table.autoFilter && !table.showFilterButtons) {
+    invalidFile(`Table ${JSON.stringify(table.name)} cannot contain an auto-filter when filter buttons are hidden.`);
+  }
+  if (table.autoFilter && mergeReference(table.autoFilter.range) !== mergeReference(filterRange)) {
+    invalidFile(`Table ${JSON.stringify(table.name)} has an auto-filter range outside its data bounds.`);
+  }
   return writeXml(element("table", [
     plainAttribute("id", String(table.id)),
     plainAttribute("name", table.name),
@@ -684,7 +787,10 @@ function writeTable(table: XlsxCoreTableRecord): Uint8Array {
     plainAttribute("totalsRowCount", table.showTotals ? "1" : "0"),
   ], [
     ...(table.showFilterButtons
-      ? [element("autoFilter", [plainAttribute("ref", mergeReference(filterRange))])]
+      ? [writeAutoFilter(
+          table.autoFilter ?? { range: filterRange, columns: [] },
+          differentialStyleCount,
+        )]
       : []),
     element("tableColumns", [plainAttribute("count", String(columnNodes.length))], columnNodes),
     element("tableStyleInfo", [
@@ -738,6 +844,10 @@ function writeWorksheet(
             ? [plainAttribute("ht", String(dimension.height)), plainAttribute("customHeight", "1")]
             : []),
           ...(dimension?.hidden ? [plainAttribute("hidden", "1")] : []),
+          ...(dimension?.outlineLevel !== undefined
+            ? [plainAttribute("outlineLevel", String(dimension.outlineLevel))]
+            : []),
+          ...(dimension?.collapsed ? [plainAttribute("collapsed", "1")] : []),
         ],
         cells
           .sort((left, right) => left.col - right.col)
@@ -774,7 +884,7 @@ function writeWorksheet(
     ...(protection ? [protection.sheetProtection] : []),
     ...(protection?.protectedRanges ? [protection.protectedRanges] : []),
     ...(sheet.autoFilter
-      ? [element("autoFilter", [plainAttribute("ref", mergeReference(sheet.autoFilter))])]
+      ? [writeAutoFilter(sheet.autoFilter, differentialStyleCount)]
       : []),
     ...(mergeNodes.length > 0
       ? [element("mergeCells", [plainAttribute("count", String(mergeNodes.length))], mergeNodes)]
@@ -1335,7 +1445,10 @@ export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlP
       ] as const];
     }),
     ...tableAssignments.map((assignment) => (
-      [assignment.partName, writeTable(assignment.table)] as const
+      [assignment.partName, writeTable(
+        assignment.table,
+        workbook.differentialStyles?.length ?? 0,
+      )] as const
     )),
     ...pivotCacheAssignments.flatMap((assignment) => [
       [

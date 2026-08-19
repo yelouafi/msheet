@@ -97,7 +97,18 @@ beforeAll(async () => {
   expect(engine.applyRangeFilter(sheetId, {
     topLeft: { row: 0, col: 4 },
     bottomRight: { row: 2, col: 5 },
-  }, {})).toBe(true);
+  }, { 4: { type: "equals", value: "East" } })).toBe(true);
+  const tableFilterTarget = { kind: "table" as const, sheetId, tableId: table!.id };
+  expect(engine.setFilterTargetColumnCriterion(
+    tableFilterTarget,
+    1,
+    { type: "equals", value: "Tea" },
+  )).toBe(true);
+  expect(engine.sortFilterTargetByColumn(tableFilterTarget, 2, "desc")).toBe(true);
+  expect(engine.groupRows(sheetId, 10, 2)).toBe(true);
+  expect(engine.groupColumns(sheetId, 6, 2)).toBe(true);
+  const rowGroup = engine.getOutlineGroups(sheetId, "row")[0]!;
+  expect(engine.setOutlineGroupCollapsed(sheetId, "row", rowGroup.id, true)).toBe(true);
   expect(engine.defineNamedRange("RevenueValues", {
     sheetId,
     start: { row: 1, col: 0 },
@@ -1343,10 +1354,12 @@ describe("XLSX feature external consumers", () => {
     });
     expect(sheet.frozenRows).toBe(1);
     expect(sheet.frozenColumns).toBe(1);
-    expect(sheet.filters).toEqual({
+    expect(sheet.filters).toMatchObject({
       range: { start: { row: 0, col: 4 }, end: { row: 2, col: 5 } },
-      criteria: {},
     });
+    expect(sheet.filters?.criteria[4]).toEqual({ type: "oneOf", values: ["East"] });
+    expect(sheet.rowGroups).toMatchObject([{ start: 10, end: 11, collapsed: true }]);
+    expect(sheet.columnGroups).toMatchObject([{ start: 6, end: 7, collapsed: false }]);
     expect(sheet.conditionalFormats?.map((rule) => rule.condition)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -1371,6 +1384,9 @@ describe("XLSX feature external consumers", () => {
         expect.objectContaining({ name: "Product" }),
         expect.objectContaining({ name: "Amount", total: { function: "sum" } }),
       ],
+      filter: {
+        criteria: { 1: { type: "oneOf", values: ["Tea"] } },
+      },
     }));
     expect(sheet.cells["0,0"]?.format).toMatchObject({
       bold: true,

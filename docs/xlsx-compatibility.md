@@ -52,9 +52,9 @@ adding a second hidden document model and invalidation rules to every edit.
 | Core fonts, fills, alignment, wrapping, number formats | preserved | preserved | Rich cell text and unsupported style details flatten or warn. |
 | Theme/indexed/tinted colors | approximated | preserved | Resolved to concrete RGB; the source theme link is not retained. |
 | Borders | approximated | approximated | Common line styles map; diagonal borders do not. |
-| Merges, dimensions, hidden axes, frozen panes | preserved | preserved | Unit conversion can approximate widths/heights; split panes are unsupported. |
+| Merges, dimensions, hidden axes, outline groups, frozen panes | preserved | preserved | Row/column outline depth and collapsed state survive; depth beyond Excel's seven levels flattens and warns. Unit conversion can approximate widths/heights; split panes are unsupported. |
 | Named ranges and defined names | preserved | preserved | External, generated, hidden, or unusual definitions may normalize or warn. |
-| Tables and filter regions | approximated | approximated | Structure, formulas, totals, and affordances survive; active criteria/sorts flatten to current row visibility. |
+| Tables and filter regions | preserved | preserved | Structure, formulas, totals, active value/text/number/date/color criteria, and value/color sorts survive. Dynamic, ranking, icon, grouped-calendar, and multi-column subsets normalize or warn. |
 | Conditional formats | preserved | preserved | Supported rules/styles survive; icon sets and advanced x14 data-bar details do not. |
 | Data validation | preserved | preserved | Standard/x14 numeric, list, date/time, length, and custom rules are supported; dynamic list formulas may flatten or be omitted. |
 | Print settings | preserved | preserved | Practical page, margin, scaling, area/title, break, and simple header/footer settings survive. |
@@ -96,8 +96,9 @@ protection, drawing, comment, and PivotTable structures have additional local
 limits.
 
 Failures are atomic and use `XlsxWorkbookFormatError`; compatibility loss uses
-`XlsxCompatibilityWarning`. The app reports warning counts after open and
-download instead of presenting XLSX as lossless.
+`XlsxCompatibilityWarning`. After open and download, the app reports the
+warning count and keeps an expandable, sheet-qualified detail list available
+until dismissal instead of presenting XLSX as lossless.
 
 ## Regression coverage
 
@@ -112,8 +113,9 @@ download instead of presenting XLSX as lossless.
   other feature-specific semantics.
 - The external lane validates generated packages with Microsoft Open XML SDK,
   then opens/resaves them with LibreOffice and rechecks normalized meaning.
-- Session, DOM, and Bun.WebView tests cover download, atomic open, warning
-  presentation, browser Blob/File handling, and real-browser round trips.
+- Session, DOM, and Bun.WebView tests cover download, atomic open, expandable
+  warning details, browser Blob/File handling, outlines, active filters/sorts,
+  and real-browser round trips.
 
 See [XLSX Conformance Harness](./xlsx-conformance-harness.md) for commands and
 fixture policy.

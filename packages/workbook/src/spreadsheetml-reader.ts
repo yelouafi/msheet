@@ -9,11 +9,14 @@ import {
 } from "@msheet/ooxml";
 import type {
   DecodedXlsxCoreWorkbook,
+  XlsxCoreAutoFilterRecord,
   XlsxCoreCalculationMode,
   XlsxCoreCellRecord,
   XlsxCoreCellValue,
   XlsxCoreCommentPersonRecord,
   XlsxCoreColumnDimensionRecord,
+  XlsxCoreCustomFilterOperator,
+  XlsxCoreFilterCriterionRecord,
   XlsxCoreDefinedNameRecord,
   XlsxCoreFormulaKind,
   XlsxCoreImageContentType,
@@ -153,6 +156,16 @@ interface MutableTableColumn {
   totalFormulaSeen: boolean;
 }
 
+interface MutableAutoFilter {
+  range: XlsxCoreAutoFilterRecord["range"];
+  columns: Array<{ col: number; criterion: XlsxCoreFilterCriterionRecord }>;
+  sort?: XlsxCoreAutoFilterRecord["sort"];
+  currentColumn?: {
+    col: number;
+    criterion?: XlsxCoreFilterCriterionRecord;
+  };
+}
+
 class WarningBag {
   private readonly warnings = new Map<string, XlsxCompatibilityWarning>();
 
@@ -234,6 +247,221 @@ function parseUnsignedInteger(
     return invalidFile(`${label} is outside the supported range.`);
   }
   return parsed;
+}
+
+const CUSTOM_FILTER_OPERATORS = new Set<XlsxCoreCustomFilterOperator>([
+  "equal",
+  "notEqual",
+  "greaterThan",
+  "greaterThanOrEqual",
+  "lessThan",
+  "lessThanOrEqual",
+]);
+
+function setMutableFilterCriterion(
+  filter: MutableAutoFilter,
+  criterion: XlsxCoreFilterCriterionRecord,
+  warnings: WarningBag,
+  sheetName: string,
+): void {
+  const column = filter.currentColumn;
+  if (!column) invalidFile("An auto-filter criterion appears outside a filter column.");
+  if (column.criterion) {
+    warnings.add(
+      "tables-and-filters",
+      "A filter column with multiple criterion types was reduced to its first supported criterion.",
+      sheetName,
+    );
+    return;
+  }
+  column.criterion = criterion;
+}
+
+function parseAutoFilterChild(
+  token: XmlStartElementToken,
+  parent: ElementFrame | undefined,
+  filter: MutableAutoFilter,
+  warnings: WarningBag,
+  sheetName: string,
+): boolean {
+  const localName = token.name.localName;
+  if (localName === "filterColumn" && isSpreadsheetParent(parent, "autoFilter")) {
+    if (filter.currentColumn) invalidFile("An auto-filter column cannot contain another column.");
+    const colId = parseUnsignedInteger(attribute(token, "colId"), "An auto-filter column id");
+    if (colId === undefined || colId > filter.range.end.col - filter.range.start.col) {
+      invalidFile("An auto-filter column id is outside its range.");
+    }
+    filter.currentColumn = { col: filter.range.start.col + colId };
+    if (
+      parseBoolean(attribute(token, "hiddenButton"), false)
+      || attribute(token, "showButton") === "0"
+      || attribute(token, "showButton") === "false"
+    ) {
+      warnings.add(
+        "tables-and-filters",
+        "Per-column filter-button visibility was normalized.",
+        sheetName,
+      );
+    }
+    return true;
+  }
+  if (localName === "filters" && isSpreadsheetParent(parent, "filterColumn")) {
+    setMutableFilterCriterion(filter, {
+      kind: "values",
+      values: [],
+      includeBlank: parseBoolean(attribute(token, "blank"), false),
+    }, warnings, sheetName);
+    return true;
+  }
+  if (localName === "filter" && isSpreadsheetParent(parent, "filters")) {
+    const criterion = filter.currentColumn?.criterion;
+    const value = attribute(token, "val");
+    if (criterion?.kind !== "values" || value === undefined) {
+      invalidFile("A value filter is missing its filter value.");
+    }
+    (criterion.values as string[]).push(value);
+    return true;
+  }
+  if (localName === "customFilters" && isSpreadsheetParent(parent, "filterColumn")) {
+    setMutableFilterCriterion(filter, {
+      kind: "custom",
+      join: parseBoolean(attribute(token, "and"), false) ? "and" : "or",
+      criteria: [],
+    }, warnings, sheetName);
+    return true;
+  }
+  if (localName === "customFilter" && isSpreadsheetParent(parent, "customFilters")) {
+    const criterion = filter.currentColumn?.criterion;
+    const operatorText = attribute(token, "operator") ?? "equal";
+    const value = attribute(token, "val");
+    if (
+      criterion?.kind !== "custom"
+      || !CUSTOM_FILTER_OPERATORS.has(operatorText as XlsxCoreCustomFilterOperator)
+      || value === undefined
+    ) invalidFile("A custom filter contains an invalid operator or value.");
+    if (criterion.criteria.length >= 2) {
+      warnings.add(
+        "tables-and-filters",
+        "A custom filter with more than two comparisons was reduced to its first two.",
+        sheetName,
+      );
+      return true;
+    }
+    (criterion.criteria as Array<{ operator: XlsxCoreCustomFilterOperator; value: string }>).push({
+      operator: operatorText as XlsxCoreCustomFilterOperator,
+      value,
+    });
+    return true;
+  }
+  if (localName === "colorFilter" && isSpreadsheetParent(parent, "filterColumn")) {
+    const differentialStyleIndex = parseUnsignedInteger(
+      attribute(token, "dxfId"),
+      "A color filter differential-style index",
+    );
+    if (differentialStyleIndex === undefined) {
+      invalidFile("A color filter is missing its differential-style index.");
+    }
+    setMutableFilterCriterion(filter, {
+      kind: "color",
+      target: parseBoolean(attribute(token, "cellColor"), true) ? "fill" : "font",
+      differentialStyleIndex,
+    }, warnings, sheetName);
+    return true;
+  }
+  if (localName === "sortCondition" && isSpreadsheetParent(parent, "sortState")) {
+    if (filter.sort) {
+      warnings.add(
+        "tables-and-filters",
+        "A multi-column sort was reduced to its first sort condition.",
+        sheetName,
+      );
+      return true;
+    }
+    const reference = attribute(token, "ref");
+    if (!reference) invalidFile("An auto-filter sort condition is missing its range.");
+    const sortRange = parseCellOrRangeReference(reference);
+    if (sortRange.start.col !== sortRange.end.col) {
+      invalidFile("An auto-filter sort condition must target one column.");
+    }
+    const col = sortRange.start.col;
+    if (col < filter.range.start.col || col > filter.range.end.col) {
+      invalidFile("An auto-filter sort condition targets a column outside its range.");
+    }
+    const sortBy = attribute(token, "sortBy") ?? "value";
+    if (sortBy === "value") {
+      filter.sort = {
+        kind: "value",
+        col,
+        order: parseBoolean(attribute(token, "descending"), false) ? "desc" : "asc",
+      };
+    } else if (sortBy === "cellColor" || sortBy === "fontColor") {
+      const differentialStyleIndex = parseUnsignedInteger(
+        attribute(token, "dxfId"),
+        "A color sort differential-style index",
+      );
+      if (differentialStyleIndex === undefined) {
+        invalidFile("A color sort is missing its differential-style index.");
+      }
+      filter.sort = {
+        kind: "color",
+        col,
+        target: sortBy === "cellColor" ? "fill" : "font",
+        differentialStyleIndex,
+      };
+    } else {
+      warnings.add(
+        "tables-and-filters",
+        "An unsupported auto-filter sort mode was not imported.",
+        sheetName,
+      );
+    }
+    return true;
+  }
+  if (
+    (localName === "dynamicFilter"
+      || localName === "top10"
+      || localName === "iconFilter")
+    && isSpreadsheetParent(parent, "filterColumn")
+  ) {
+    warnings.add(
+      "tables-and-filters",
+      "An unsupported dynamic, ranking, or icon filter was not imported.",
+      sheetName,
+    );
+    return true;
+  }
+  if (localName === "dateGroupItem" && isSpreadsheetParent(parent, "filters")) {
+    warnings.add(
+      "tables-and-filters",
+      "A grouped calendar filter was not imported.",
+      sheetName,
+    );
+    return true;
+  }
+  return false;
+}
+
+function finishAutoFilterElement(
+  ended: ElementFrame | undefined,
+  filter: MutableAutoFilter | undefined,
+): void {
+  if (!filter || !isSpreadsheetParent(ended, "filterColumn")) return;
+  const column = filter.currentColumn;
+  if (column?.criterion) {
+    if (filter.columns.some((candidate) => candidate.col === column.col)) {
+      invalidFile("An auto-filter contains duplicate filter-column metadata.");
+    }
+    filter.columns.push({ col: column.col, criterion: column.criterion });
+  }
+  filter.currentColumn = undefined;
+}
+
+function finalizeAutoFilter(filter: MutableAutoFilter): XlsxCoreAutoFilterRecord {
+  return {
+    range: filter.range,
+    columns: filter.columns,
+    ...(filter.sort ? { sort: filter.sort } : {}),
+  };
 }
 
 function parsePaneSplit(
@@ -804,7 +1032,7 @@ function parseWorksheetPart(
   let showGridlines = true;
   let frozenRows = 0;
   let frozenColumns = 0;
-  let autoFilter: XlsxCoreMergeRecord | undefined;
+  let autoFilter: MutableAutoFilter | undefined;
   let tablePartsCount: number | undefined;
   let tablePartsSeen = false;
   let drawingRelationshipId: string | undefined;
@@ -824,6 +1052,7 @@ function parseWorksheetPart(
     }
     if (token.type === "end-element") {
       const ended = stack.pop();
+      finishAutoFilterElement(ended, autoFilter);
       if (
         isSpreadsheetParent(ended, "f")
         || isSpreadsheetParent(ended, "v")
@@ -890,16 +1119,12 @@ function parseWorksheetPart(
         if (autoFilter) invalidFile("A worksheet contains more than one autoFilter element.");
         const reference = attribute(token, "ref");
         if (!reference) invalidFile("A worksheet autoFilter is missing its range.");
-        autoFilter = parseCellOrRangeReference(reference);
-      } else if (
-        (token.name.localName === "filterColumn" || token.name.localName === "sortState")
-        && isSpreadsheetParent(parent, "autoFilter")
-      ) {
-        warnings.add(
-          "tables-and-filters",
-          "Active worksheet filter criteria and sort state are imported as the current visible-row state.",
-          name,
-        );
+        autoFilter = {
+          range: parseCellOrRangeReference(reference),
+          columns: [],
+        };
+      } else if (autoFilter && parseAutoFilterChild(token, parent, autoFilter, warnings, name)) {
+        // Parsed by the shared worksheet/table auto-filter reader.
       } else if (
         token.name.localName === "tableParts"
         && isSpreadsheetParent(parent, "worksheet")
@@ -961,15 +1186,20 @@ function parseWorksheetPart(
         nextColumn = 0;
         const height = parseNonNegativeNumber(attribute(token, "ht"), "A row height");
         const hidden = parseBoolean(attribute(token, "hidden"), false);
-        if (height !== undefined || hidden) {
+        const outlineLevel = parseUnsignedInteger(
+          attribute(token, "outlineLevel"),
+          "A row outline level",
+          { maximum: 7 },
+        );
+        const collapsed = parseBoolean(attribute(token, "collapsed"), false);
+        if (height !== undefined || hidden || (outlineLevel ?? 0) > 0 || collapsed) {
           rows.push({
             index: currentRow,
             ...(height !== undefined ? { height } : {}),
             ...(hidden ? { hidden: true } : {}),
+            ...((outlineLevel ?? 0) > 0 ? { outlineLevel } : {}),
+            ...(collapsed ? { collapsed: true } : {}),
           });
-        }
-        if (attribute(token, "outlineLevel") !== undefined) {
-          warnings.add("dimensions-approximated", "Worksheet row groups are not imported by the XLSX codec yet.", name);
         }
       } else if (token.name.localName === "c" && isSpreadsheetParent(parent, "row")) {
         if (currentRow < 0) invalidFile("A worksheet cell appears outside a row.");
@@ -1048,16 +1278,21 @@ function parseWorksheetPart(
         }
         const width = parseNonNegativeNumber(attribute(token, "width"), "A column width");
         const hidden = parseBoolean(attribute(token, "hidden"), false);
-        if (width !== undefined || hidden) {
+        const outlineLevel = parseUnsignedInteger(
+          attribute(token, "outlineLevel"),
+          "A column outline level",
+          { maximum: 7 },
+        );
+        const collapsed = parseBoolean(attribute(token, "collapsed"), false);
+        if (width !== undefined || hidden || (outlineLevel ?? 0) > 0 || collapsed) {
           columns.push({
             min: min - 1,
             max: max - 1,
             ...(width !== undefined ? { width } : {}),
             ...(hidden ? { hidden: true } : {}),
+            ...((outlineLevel ?? 0) > 0 ? { outlineLevel } : {}),
+            ...(collapsed ? { collapsed: true } : {}),
           });
-        }
-        if (attribute(token, "outlineLevel") !== undefined) {
-          warnings.add("dimensions-approximated", "Worksheet column groups are not imported by the XLSX codec yet.", name);
         }
       }
       addWorksheetFeatureWarning(token.name.localName, warnings, name);
@@ -1089,7 +1324,7 @@ function parseWorksheetPart(
       rows,
       cells: resolvedCells,
       merges,
-      ...(autoFilter ? { autoFilter } : {}),
+      ...(autoFilter ? { autoFilter: finalizeAutoFilter(autoFilter) } : {}),
     },
     tableRelationshipIds,
     ...(drawingRelationshipId ? { drawingRelationshipId } : {}),
@@ -1129,6 +1364,7 @@ function parseTablePart(
   let tableColumnsSeen = false;
   let tableColumnsCount: number | undefined;
   let autoFilterSeen = false;
+  let autoFilter: MutableAutoFilter | undefined;
   let tableStyleSeen = false;
   let currentColumn: MutableTableColumn | null = null;
   let capture: "calculated" | "total" | null = null;
@@ -1147,6 +1383,7 @@ function parseTablePart(
     }
     if (token.type === "end-element") {
       const ended = stack.pop();
+      finishAutoFilterElement(ended, autoFilter);
       if (
         isSpreadsheetParent(ended, "calculatedColumnFormula")
         || isSpreadsheetParent(ended, "totalsRowFormula")
@@ -1245,6 +1482,7 @@ function parseTablePart(
         const reference = attribute(token, "ref");
         if (!reference) invalidFile(`Table ${JSON.stringify(tableName)} has an autoFilter without a range.`);
         const filterRange = parseCellOrRangeReference(reference);
+        autoFilter = { range: filterRange, columns: [] };
         if (
           tableRange
           && (
@@ -1261,14 +1499,10 @@ function parseTablePart(
           );
         }
       } else if (
-        (token.name.localName === "filterColumn" || token.name.localName === "sortState")
-        && (isSpreadsheetParent(parent, "autoFilter") || isSpreadsheetParent(parent, "table"))
+        autoFilter
+        && parseAutoFilterChild(token, parent, autoFilter, warnings, sheetName)
       ) {
-        warnings.add(
-          "tables-and-filters",
-          "Active table filter criteria and sort state are imported as the current visible-row state.",
-          sheetName,
-        );
+        // Parsed by the shared worksheet/table auto-filter reader.
       } else if (token.name.localName === "tableColumns" && isSpreadsheetParent(parent, "table")) {
         if (tableColumnsSeen) invalidFile(`Table ${JSON.stringify(tableName)} has duplicate tableColumns elements.`);
         tableColumnsSeen = true;
@@ -1371,6 +1605,7 @@ function parseTablePart(
     hasHeaders,
     showTotals,
     showFilterButtons: hasHeaders && showFilterButtons,
+    ...(autoFilter ? { autoFilter: finalizeAutoFilter(autoFilter) } : {}),
     columns,
     style,
   };

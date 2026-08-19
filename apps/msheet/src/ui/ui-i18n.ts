@@ -345,6 +345,7 @@ export type UiMessageKey =
   | "feedback.xlsxOpenFailed"
   | "feedback.xlsxSaved"
   | "feedback.xlsxSavedWithWarnings"
+  | "feedback.compatibilityDetails"
   | "feedback.dismiss"
   | "createTable.dialogLabel"
   | "createTable.title"
@@ -1912,6 +1913,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.xlsxOpenFailed": "Could not open XLSX workbook: {{detail}}",
     "feedback.xlsxSaved": "Downloaded {{detail}}",
     "feedback.xlsxSavedWithWarnings": "Downloaded {{detail}}",
+    "feedback.compatibilityDetails": "Compatibility details ({{count}})",
     "feedback.dismiss": "Dismiss notification",
     "createTable.dialogLabel": "Create Table",
     "createTable.title": "Create Table",
@@ -3476,6 +3478,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.xlsxOpenFailed": "Impossible d’ouvrir le classeur XLSX : {{detail}}",
     "feedback.xlsxSaved": "{{detail}} téléchargé",
     "feedback.xlsxSavedWithWarnings": "{{detail}} téléchargé",
+    "feedback.compatibilityDetails": "Détails de compatibilité ({{count}})",
     "feedback.dismiss": "Fermer la notification",
     "createTable.dialogLabel": "Créer un tableau",
     "createTable.title": "Créer un tableau",

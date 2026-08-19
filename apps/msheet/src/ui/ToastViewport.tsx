@@ -81,11 +81,13 @@ export function ToastViewport() {
         latest,
       ].slice(-3);
     });
-    const timer = window.setTimeout(() => {
-      setToasts((current) => current.filter((toast) => toast.id !== latest.id));
-      timersRef.current.delete(latest.id);
-    }, isErrorFeedback(latest.code) || isWarningFeedback(latest.code) ? 5200 : 2800);
-    timersRef.current.set(latest.id, timer);
+    if (!latest.details?.length) {
+      const timer = window.setTimeout(() => {
+        setToasts((current) => current.filter((toast) => toast.id !== latest.id));
+        timersRef.current.delete(latest.id);
+      }, isErrorFeedback(latest.code) || isWarningFeedback(latest.code) ? 5200 : 2800);
+      timersRef.current.set(latest.id, timer);
+    }
     return undefined;
   }, [latest]);
 
@@ -108,7 +110,7 @@ export function ToastViewport() {
           <div
             key={toast.id}
             role={error ? "alert" : "status"}
-            className={`pointer-events-auto flex min-h-10 w-fit max-w-full items-center gap-2 rounded-lg border px-3 py-2 text-[12px] shadow-[0_12px_32px_rgba(15,23,42,0.18)] ${
+            className={`pointer-events-auto flex min-h-10 w-fit max-w-full items-start gap-2 rounded-lg border px-3 py-2 text-[12px] shadow-[0_12px_32px_rgba(15,23,42,0.18)] ${
               error
                 ? "border-red-200 bg-red-50 text-red-800"
                 : warning
@@ -116,8 +118,22 @@ export function ToastViewport() {
                   : "border-gray-200 bg-gray-900 text-white"
             }`}
           >
-            <span aria-hidden>{error || warning ? "!" : "✓"}</span>
-            <span>{t(FEEDBACK_KEYS[toast.code], { detail: toast.detail ?? "" })}</span>
+            <span className="pt-0.5" aria-hidden>{error || warning ? "!" : "✓"}</span>
+            <div className="min-w-0 flex-1">
+              <div>{t(FEEDBACK_KEYS[toast.code], { detail: toast.detail ?? "" })}</div>
+              {toast.details?.length ? (
+                <details className="mt-1.5" data-testid="xlsx-warning-details">
+                  <summary className="cursor-pointer select-none font-medium">
+                    {t("feedback.compatibilityDetails", { count: toast.details.length })}
+                  </summary>
+                  <ul className="mt-1.5 max-h-40 list-disc space-y-1 overflow-y-auto pl-4 pr-1">
+                    {toast.details.map((detail, index) => (
+                      <li key={`${index}:${detail}`} className="break-words">{detail}</li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+            </div>
             <button
               type="button"
               className="pointer-events-auto ml-1 rounded px-1 opacity-70 hover:opacity-100"

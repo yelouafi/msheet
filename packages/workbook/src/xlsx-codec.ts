@@ -59,6 +59,12 @@ import type {
   SpreadsheetTable,
   SpreadsheetTableColumn,
   Worksheet,
+  WorksheetFilter,
+  WorksheetFilterCriterion,
+  WorksheetFilterLeafCriterion,
+  WorksheetFilterSort,
+  WorksheetFilterValue,
+  WorksheetOutlineGroup,
 } from "@msheet/core/types";
 import { inferTemporalInputKindFromDisplayFormat } from "@msheet/formula";
 import { translateFormulaReferences } from "@msheet/formula-language";
@@ -99,6 +105,9 @@ import type {
   XlsxCoreConditionalFormatOperand,
   XlsxCoreConditionalFormatRuleRecord,
   XlsxCoreConditionalFormatStop,
+  XlsxCoreAutoFilterRecord,
+  XlsxCoreCustomFilterRecord,
+  XlsxCoreFilterCriterionRecord,
   XlsxCoreDateSystem,
   XlsxCoreDataValidationRecord,
   XlsxCoreDataValidationType,
@@ -1133,6 +1142,231 @@ function importCellBorders(
   importBorderSide(sheet, cell.row, cell.col, "left", border.left, order);
 }
 
+function inferWorksheetFilterValue(
+  raw: string,
+  sheet: Worksheet,
+  range: XlsxCoreAutoFilterRecord["range"],
+  col: number,
+): WorksheetFilterValue {
+  for (let row = range.start.row + 1; row <= range.end.row; row += 1) {
+    const cell = sheet.cells[cellKey(row, col)];
+    if (!cell) continue;
+    if (typeof cell.value === "string" && cell.value === raw) return cell.value;
+    if (typeof cell.value === "number" && (cell.input === raw || String(cell.value) === raw)) {
+      return cell.value;
+    }
+    if (typeof cell.value === "boolean" && (
+      cell.input.toUpperCase() === raw.toUpperCase()
+      || String(cell.value).toUpperCase() === raw.toUpperCase()
+    )) return cell.value;
+  }
+  if (/^(?:true|false)$/i.test(raw)) return raw.toLowerCase() === "true";
+  const numeric = Number(raw);
+  return raw.trim() !== "" && Number.isFinite(numeric) ? numeric : raw;
+}
+
+function worksheetFilterColumnIsDate(
+  sheet: Worksheet,
+  range: XlsxCoreAutoFilterRecord["range"],
+  col: number,
+): boolean {
+  for (let row = range.start.row + 1; row <= range.end.row; row += 1) {
+    const cell = sheet.cells[cellKey(row, col)];
+    const displayFormat = cell?.format?.displayFormat;
+    const numericValue = typeof cell?.value === "number" ? cell.value : Number(cell?.input ?? 0);
+    if (
+      displayFormat
+      && inferTemporalInputKindFromDisplayFormat(
+        displayFormat,
+        Number.isFinite(numericValue) ? numericValue : 0,
+      ) === "date"
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function parseExcelWildcardPattern(raw: string): {
+  value: string;
+  leading: boolean;
+  trailing: boolean;
+} | null {
+  let value = "";
+  let escaped = false;
+  const stars: number[] = [];
+  for (let index = 0; index < raw.length; index += 1) {
+    const character = raw[index]!;
+    if (escaped) {
+      value += character;
+      escaped = false;
+      continue;
+    }
+    if (character === "~") {
+      escaped = true;
+      continue;
+    }
+    if (character === "?") return null;
+    if (character === "*") {
+      stars.push(value.length);
+      continue;
+    }
+    value += character;
+  }
+  if (escaped) value += "~";
+  const leading = stars[0] === 0;
+  const trailing = stars[stars.length - 1] === value.length;
+  if (stars.some((position) => position !== 0 && position !== value.length)) return null;
+  return { value, leading, trailing };
+}
+
+function coreCustomFilterToState(
+  filter: XlsxCoreCustomFilterRecord,
+  sheet: Worksheet,
+  range: XlsxCoreAutoFilterRecord["range"],
+  col: number,
+): WorksheetFilterLeafCriterion | null {
+  const { operator, value: raw } = filter;
+  if (operator === "equal" || operator === "notEqual") {
+    if (raw === "") return { type: operator === "equal" ? "blank" : "nonBlank" };
+    const wildcard = parseExcelWildcardPattern(raw);
+    if (!wildcard) return null;
+    const type = wildcard.leading && wildcard.trailing
+      ? operator === "equal" ? "contains" : "notContains"
+      : wildcard.leading
+        ? operator === "equal" ? "endsWith" : "notEndsWith"
+        : wildcard.trailing
+          ? operator === "equal" ? "beginsWith" : "notBeginsWith"
+          : operator === "equal" ? "equals" : "notEquals";
+    const inferredValue = wildcard.leading || wildcard.trailing
+      ? wildcard.value
+      : inferWorksheetFilterValue(wildcard.value, sheet, range, col);
+    if (
+      !wildcard.leading
+      && !wildcard.trailing
+      && typeof inferredValue === "number"
+      && worksheetFilterColumnIsDate(sheet, range, col)
+    ) {
+      return {
+        type: operator === "equal" ? "dateEquals" : "dateNotEquals",
+        value: inferredValue,
+      };
+    }
+    return {
+      type,
+      value: inferredValue,
+    };
+  }
+  const value = Number(raw);
+  if (!Number.isFinite(value)) return null;
+  const date = worksheetFilterColumnIsDate(sheet, range, col);
+  const type = date
+    ? ({
+        greaterThan: "dateAfter",
+        greaterThanOrEqual: "dateOnOrAfter",
+        lessThan: "dateBefore",
+        lessThanOrEqual: "dateOnOrBefore",
+      } as const)[operator]
+    : ({
+        greaterThan: "greaterThan",
+        greaterThanOrEqual: "greaterThanOrEqual",
+        lessThan: "lessThan",
+        lessThanOrEqual: "lessThanOrEqual",
+      } as const)[operator];
+  return type ? { type, value } : null;
+}
+
+function coreFilterCriterionToState(
+  criterion: XlsxCoreFilterCriterionRecord,
+  sheet: Worksheet,
+  range: XlsxCoreAutoFilterRecord["range"],
+  col: number,
+  differentialStyles: readonly XlsxCoreStyleRecord[],
+  warnings: WarningBag,
+  sheetName: string,
+): WorksheetFilterCriterion | null {
+  if (criterion.kind === "values") {
+    return {
+      type: "oneOf",
+      values: criterion.values.map((value) => inferWorksheetFilterValue(value, sheet, range, col)),
+      ...(criterion.includeBlank ? { includeBlank: true } : {}),
+    };
+  }
+  if (criterion.kind === "color") {
+    const style = differentialStyles[criterion.differentialStyleIndex];
+    if (!style) {
+      warnings.add("tables-and-filters", "A color filter referencing a missing style was not imported.", sheetName);
+      return null;
+    }
+    const color = criterion.target === "fill" ? style.fillColor : style.font?.color;
+    return {
+      type: "color",
+      target: criterion.target === "fill" ? "bgColor" : "textColor",
+      ...(color ? { color } : {}),
+    };
+  }
+  const leaves = criterion.criteria.map((entry) => (
+    coreCustomFilterToState(entry, sheet, range, col)
+  ));
+  if (leaves.some((leaf) => !leaf)) {
+    warnings.add("tables-and-filters", "An unsupported wildcard filter was not imported.", sheetName);
+    return null;
+  }
+  if (leaves.length === 1) return leaves[0]!;
+  if (leaves.length === 2) {
+    return {
+      type: "compound",
+      operator: criterion.join,
+      criteria: [leaves[0]!, leaves[1]!],
+    };
+  }
+  return null;
+}
+
+function coreAutoFilterToState(
+  source: XlsxCoreAutoFilterRecord,
+  sheet: Worksheet,
+  differentialStyles: readonly XlsxCoreStyleRecord[],
+  warnings: WarningBag,
+  sheetName: string,
+): WorksheetFilter {
+  const criteria: Record<number, WorksheetFilterCriterion> = {};
+  for (const column of source.columns) {
+    const mapped = coreFilterCriterionToState(
+      column.criterion,
+      sheet,
+      source.range,
+      column.col,
+      differentialStyles,
+      warnings,
+      sheetName,
+    );
+    if (mapped) criteria[column.col] = mapped;
+  }
+  let sort: WorksheetFilterSort | undefined;
+  if (source.sort?.kind === "value") {
+    sort = { kind: "value", col: source.sort.col, order: source.sort.order };
+  } else if (source.sort) {
+    const style = differentialStyles[source.sort.differentialStyleIndex];
+    if (!style) {
+      warnings.add("tables-and-filters", "A color sort referencing a missing style was not imported.", sheetName);
+    } else {
+      const color = source.sort.target === "fill" ? style.fillColor : style.font?.color;
+      sort = {
+        kind: "color",
+        col: source.sort.col,
+        target: source.sort.target === "fill" ? "bgColor" : "textColor",
+        ...(color ? { color } : {}),
+      };
+    }
+  }
+  return {
+    range: source.range,
+    criteria,
+    ...(sort ? { sort } : {}),
+  };
+}
+
 function coreWorksheetToWorksheet(
   source: XlsxCoreWorksheetRecord,
   sheetId: string,
@@ -1159,8 +1393,8 @@ function coreWorksheetToWorksheet(
     return [cellKey(merge.start.row, merge.start.col), merge];
   }));
   if (source.autoFilter) {
-    maxRow = Math.max(maxRow, source.autoFilter.end.row + 1);
-    maxCol = Math.max(maxCol, source.autoFilter.end.col + 1);
+    maxRow = Math.max(maxRow, source.autoFilter.range.end.row + 1);
+    maxCol = Math.max(maxCol, source.autoFilter.range.end.col + 1);
   }
   for (const table of source.tables ?? []) {
     maxRow = Math.max(maxRow, table.range.end.row + 1);
@@ -1219,6 +1453,26 @@ function coreWorksheetToWorksheet(
       source.name,
     );
   }
+  const rowGroups = coreDimensionsToOutlineGroups(
+    source.rows.map((dimension) => ({
+      start: dimension.index,
+      end: dimension.index,
+      hidden: dimension.hidden,
+      outlineLevel: dimension.outlineLevel,
+      collapsed: dimension.collapsed,
+    })),
+    "row",
+  );
+  const columnGroups = coreDimensionsToOutlineGroups(
+    source.columns.map((dimension) => ({
+      start: dimension.min,
+      end: dimension.max,
+      hidden: dimension.hidden,
+      outlineLevel: dimension.outlineLevel,
+      collapsed: dimension.collapsed,
+    })),
+    "column",
+  );
   const worksheet: Worksheet = {
     id: sheetId,
     name: source.name,
@@ -1238,9 +1492,8 @@ function coreWorksheetToWorksheet(
     frozenColumns: source.frozenColumns,
     printSettings: normalizeWorksheetPrintSettings(source.printSettings),
     protection: normalizeWorksheetProtection(source.protection),
-    ...(source.autoFilter
-      ? { filters: { range: source.autoFilter, criteria: {} } }
-      : {}),
+    ...(rowGroups.length > 0 ? { rowGroups } : {}),
+    ...(columnGroups.length > 0 ? { columnGroups } : {}),
     ...(source.conditionalFormats?.length
       ? {
           conditionalFormats: coreConditionalFormatsToState(
@@ -1317,7 +1570,12 @@ function coreWorksheetToWorksheet(
           source.name,
         );
       }
-      if (dimension.hidden) worksheet.hiddenColumns![col] = true;
+      if (
+        dimension.hidden
+        && !columnGroups.some((group) => (
+          group.collapsed && col >= group.start && col <= group.end
+        ))
+      ) worksheet.hiddenColumns![col] = true;
       maxCol = Math.max(maxCol, col + 1);
     }
   }
@@ -1330,13 +1588,112 @@ function coreWorksheetToWorksheet(
         source.name,
       );
     }
-    if (dimension.hidden) worksheet.hiddenRows![dimension.index] = true;
+    if (
+      dimension.hidden
+      && !rowGroups.some((group) => (
+        group.collapsed
+        && dimension.index >= group.start
+        && dimension.index <= group.end
+      ))
+    ) worksheet.hiddenRows![dimension.index] = true;
     maxRow = Math.max(maxRow, dimension.index + 1);
   }
   worksheet.gridRows = Math.max(DEFAULT_ROWS, maxRow);
   worksheet.gridCols = Math.max(DEFAULT_COLS, maxCol);
+  if (source.autoFilter) {
+    worksheet.filters = coreAutoFilterToState(
+      source.autoFilter,
+      worksheet,
+      differentialStyles,
+      warnings,
+      source.name,
+    );
+  }
+  const activeFilterRanges = [
+    ...(source.autoFilter?.columns.length ? [source.autoFilter.range] : []),
+    ...(source.tables ?? []).flatMap((table) => (
+      table.autoFilter?.columns.length ? [table.autoFilter.range] : []
+    )),
+  ];
+  for (const key of Object.keys(worksheet.hiddenRows ?? {})) {
+    const row = Number(key);
+    if (activeFilterRanges.some((range) => row > range.start.row && row <= range.end.row)) {
+      delete worksheet.hiddenRows![row];
+      worksheet.filteredRows![row] = true;
+    }
+  }
   borderRecords.forEach(([cell, border], index) => importCellBorders(worksheet, cell, border, index));
   return worksheet;
+}
+
+interface CoreOutlineDimension {
+  readonly start: number;
+  readonly end: number;
+  readonly hidden?: boolean;
+  readonly outlineLevel?: number;
+  readonly collapsed?: boolean;
+}
+
+function coreDimensionsToOutlineGroups(
+  dimensions: readonly CoreOutlineDimension[],
+  axis: "row" | "column",
+): WorksheetOutlineGroup[] {
+  const byIndex = new Map<number, {
+    hidden: boolean;
+    outlineLevel: number;
+    collapsed: boolean;
+  }>();
+  let maximumLevel = 0;
+  for (const dimension of dimensions) {
+    for (let index = dimension.start; index <= dimension.end; index += 1) {
+      const outlineLevel = dimension.outlineLevel ?? 0;
+      maximumLevel = Math.max(maximumLevel, outlineLevel);
+      byIndex.set(index, {
+        hidden: dimension.hidden === true,
+        outlineLevel,
+        collapsed: dimension.collapsed === true,
+      });
+    }
+  }
+  const indexes = [...byIndex.keys()].sort((left, right) => left - right);
+  const groups: WorksheetOutlineGroup[] = [];
+  const seenRanges = new Set<string>();
+  for (let level = 1; level <= maximumLevel; level += 1) {
+    let start: number | null = null;
+    let end = -1;
+    const finish = () => {
+      if (start === null) return;
+      const key = `${start}:${end}`;
+      if (!seenRanges.has(key)) {
+        const collapsed = byIndex.get(end + 1)?.collapsed === true
+          || byIndex.get(start - 1)?.collapsed === true
+          || byIndex.get(end)?.collapsed === true
+          || Array.from({ length: end - start + 1 }, (_, offset) => start! + offset)
+            .every((index) => byIndex.get(index)?.hidden === true);
+        groups.push({
+          id: `xlsx-outline-${axis}-${level}-${start + 1}-${end + 1}`,
+          start,
+          end,
+          collapsed,
+        });
+        seenRanges.add(key);
+      }
+      start = null;
+      end = -1;
+    };
+    for (const index of indexes) {
+      const included = (byIndex.get(index)?.outlineLevel ?? 0) >= level;
+      if (!included || (start !== null && index !== end + 1)) finish();
+      if (included) {
+        if (start === null) start = index;
+        end = index;
+      }
+    }
+    finish();
+  }
+  return groups.sort((left, right) => (
+    left.start - right.start || right.end - left.end || left.id.localeCompare(right.id)
+  ));
 }
 
 function parseCoreFormulaRange(reference: string): {
@@ -1538,13 +1895,25 @@ function coreTableColumnToState(
 function coreTablesToState(
   source: XlsxCoreWorkbookRecord,
   sheetOrder: readonly string[],
+  sheets: Record<string, Worksheet>,
+  warnings: WarningBag,
 ): Record<string, SpreadsheetTable> {
   const result: Record<string, SpreadsheetTable> = {};
   source.sheets.forEach((sheet, sheetIndex) => {
     const sheetId = sheetOrder[sheetIndex];
-    if (!sheetId) return;
+    const stateSheet = sheetId ? sheets[sheetId] : undefined;
+    if (!sheetId || !stateSheet) return;
     (sheet.tables ?? []).forEach((table, tableIndex) => {
       const id = `xlsx-table-${sheetIndex + 1}-${tableIndex + 1}`;
+      const filter = table.autoFilter
+        ? coreAutoFilterToState(
+            table.autoFilter,
+            stateSheet,
+            source.differentialStyles ?? [],
+            warnings,
+            sheet.name,
+          )
+        : undefined;
       result[id] = {
         id,
         name: table.name,
@@ -1561,6 +1930,14 @@ function coreTablesToState(
           lastColumn: table.style.lastColumn,
         },
         columns: table.columns.map(coreTableColumnToState),
+        ...(filter && (Object.keys(filter.criteria).length > 0 || filter.sort)
+          ? {
+              filter: {
+                criteria: filter.criteria,
+                ...(filter.sort ? { sort: filter.sort } : {}),
+              },
+            }
+          : {}),
       };
     });
   });
@@ -2374,7 +2751,7 @@ function coreWorkbookToState(
       );
     }
   });
-  const tables = coreTablesToState(source, sheetOrder);
+  const tables = coreTablesToState(source, sheetOrder, sheets, warnings);
   const pivots = corePivotsToState(source, sheetOrder, sheets, tables, warnings);
   const sheetObjects = {
     ...coreChartsToState(
@@ -2531,6 +2908,16 @@ class CoreDifferentialStyleRegistry {
 
   add(style: XlsxCoreStyleRecord): number | undefined {
     if (Object.keys(style).length === 0) return undefined;
+    const key = JSON.stringify(style);
+    const existing = this.indexByKey.get(key);
+    if (existing !== undefined) return existing;
+    const index = this.styles.length;
+    this.styles.push(style);
+    this.indexByKey.set(key, index);
+    return index;
+  }
+
+  addRequired(style: XlsxCoreStyleRecord): number {
     const key = JSON.stringify(style);
     const existing = this.indexByKey.get(key);
     if (existing !== undefined) return existing;
@@ -3488,11 +3875,163 @@ function stateTableFormulaToCore(formula: string, tableName: string): string {
   return expression;
 }
 
+function serializeWorksheetFilterValue(value: WorksheetFilterValue): string {
+  return typeof value === "boolean" ? (value ? "TRUE" : "FALSE") : String(value);
+}
+
+function escapeExcelFilterPattern(value: WorksheetFilterValue): string {
+  return serializeWorksheetFilterValue(value).replace(/[~*?]/g, (character) => `~${character}`);
+}
+
+function stateFilterLeafToCoreCustom(
+  criterion: WorksheetFilterLeafCriterion,
+): XlsxCoreCustomFilterRecord | null {
+  switch (criterion.type) {
+    case "blank":
+      return { operator: "equal", value: "" };
+    case "nonBlank":
+      return { operator: "notEqual", value: "" };
+    case "equals":
+    case "notEquals":
+      return {
+        operator: criterion.type === "equals" ? "equal" : "notEqual",
+        value: escapeExcelFilterPattern(criterion.value),
+      };
+    case "contains":
+    case "notContains":
+      return {
+        operator: criterion.type === "contains" ? "equal" : "notEqual",
+        value: `*${escapeExcelFilterPattern(criterion.value)}*`,
+      };
+    case "beginsWith":
+    case "notBeginsWith":
+      return {
+        operator: criterion.type === "beginsWith" ? "equal" : "notEqual",
+        value: `${escapeExcelFilterPattern(criterion.value)}*`,
+      };
+    case "endsWith":
+    case "notEndsWith":
+      return {
+        operator: criterion.type === "endsWith" ? "equal" : "notEqual",
+        value: `*${escapeExcelFilterPattern(criterion.value)}`,
+      };
+    case "greaterThan":
+    case "dateAfter":
+      return { operator: "greaterThan", value: String(criterion.value) };
+    case "greaterThanOrEqual":
+    case "dateOnOrAfter":
+      return { operator: "greaterThanOrEqual", value: String(criterion.value) };
+    case "lessThan":
+    case "dateBefore":
+      return { operator: "lessThan", value: String(criterion.value) };
+    case "lessThanOrEqual":
+    case "dateOnOrBefore":
+      return { operator: "lessThanOrEqual", value: String(criterion.value) };
+    case "dateEquals":
+      return { operator: "equal", value: String(criterion.value) };
+    case "dateNotEquals":
+      return { operator: "notEqual", value: String(criterion.value) };
+    case "color":
+      return null;
+  }
+}
+
+function stateFilterColorStyle(
+  target: "bgColor" | "textColor",
+  color: string | undefined,
+): XlsxCoreStyleRecord {
+  if (!color) return {};
+  return target === "bgColor"
+    ? { fillColor: color }
+    : { font: { color } };
+}
+
+function stateFilterCriterionToCore(
+  criterion: WorksheetFilterCriterion,
+  styleRegistry: CoreDifferentialStyleRegistry,
+  warnings: WarningBag,
+  sheetName: string,
+): XlsxCoreFilterCriterionRecord | null {
+  if (criterion.type === "oneOf") {
+    return {
+      kind: "values",
+      values: criterion.values.map(serializeWorksheetFilterValue),
+      includeBlank: criterion.includeBlank === true,
+    };
+  }
+  if (criterion.type === "color") {
+    return {
+      kind: "color",
+      target: criterion.target === "bgColor" ? "fill" : "font",
+      differentialStyleIndex: styleRegistry.addRequired(
+        stateFilterColorStyle(criterion.target, criterion.color),
+      ),
+    };
+  }
+  if (criterion.type === "compound") {
+    const criteria = criterion.criteria.map(stateFilterLeafToCoreCustom);
+    if (criteria.some((entry) => !entry)) {
+      warnings.add(
+        "tables-and-filters",
+        "A compound color filter was not exported because SpreadsheetML cannot combine it with custom comparisons.",
+        sheetName,
+      );
+      return null;
+    }
+    return {
+      kind: "custom",
+      join: criterion.operator,
+      criteria: criteria as [XlsxCoreCustomFilterRecord, XlsxCoreCustomFilterRecord],
+    };
+  }
+  const custom = stateFilterLeafToCoreCustom(criterion);
+  return custom ? { kind: "custom", join: "and", criteria: [custom] } : null;
+}
+
+function stateAutoFilterToCore(
+  filter: WorksheetFilter | NonNullable<SpreadsheetTable["filter"]>,
+  range: XlsxCoreAutoFilterRecord["range"],
+  styleRegistry: CoreDifferentialStyleRegistry,
+  warnings: WarningBag,
+  sheetName: string,
+): XlsxCoreAutoFilterRecord {
+  const columns = Object.entries(filter.criteria)
+    .map(([key, criterion]) => ({ col: Number(key), criterion }))
+    .filter(({ col }) => (
+      Number.isInteger(col) && col >= range.start.col && col <= range.end.col
+    ))
+    .sort((left, right) => left.col - right.col)
+    .flatMap(({ col, criterion }) => {
+      const mapped = stateFilterCriterionToCore(
+        criterion,
+        styleRegistry,
+        warnings,
+        sheetName,
+      );
+      return mapped ? [{ col, criterion: mapped }] : [];
+    });
+  let sort: XlsxCoreAutoFilterRecord["sort"];
+  if (filter.sort?.kind === "value") {
+    sort = { kind: "value", col: filter.sort.col, order: filter.sort.order };
+  } else if (filter.sort) {
+    sort = {
+      kind: "color",
+      col: filter.sort.col,
+      target: filter.sort.target === "bgColor" ? "fill" : "font",
+      differentialStyleIndex: styleRegistry.addRequired(
+        stateFilterColorStyle(filter.sort.target, filter.sort.color),
+      ),
+    };
+  }
+  return { range, columns, ...(sort ? { sort } : {}) };
+}
+
 function stateTableToCore(
   table: SpreadsheetTable,
   tableId: number,
   warnings: WarningBag,
   sheetName: string,
+  differentialStyleRegistry: CoreDifferentialStyleRegistry,
 ): XlsxCoreTableRecord {
   if (!isValidSpreadsheetTableName(table.name) || table.name !== table.name.trim()) {
     throw new XlsxWorkbookFormatError(
@@ -3508,16 +4047,13 @@ function stateTableToCore(
       sheetName,
     );
   }
-  if (table.filter && (
-    Object.keys(table.filter.criteria).length > 0
-    || table.filter.sort
-  )) {
-    warnings.add(
-      "tables-and-filters",
-      "Table filter criteria and sort state are exported as the current visible-row state.",
-      sheetName,
-    );
-  }
+  const filterRange = {
+    start: table.range.start,
+    end: {
+      row: table.range.end.row - (table.showTotals ? 1 : 0),
+      col: table.range.end.col,
+    },
+  };
   return {
     id: tableId,
     name: table.name,
@@ -3525,6 +4061,19 @@ function stateTableToCore(
     hasHeaders: table.hasHeaders,
     showTotals: table.showTotals === true,
     showFilterButtons: table.hasHeaders && style.showFilterButtons,
+    ...(table.hasHeaders && style.showFilterButtons
+      ? {
+          autoFilter: table.filter
+            ? stateAutoFilterToCore(
+                table.filter,
+                filterRange,
+                differentialStyleRegistry,
+                warnings,
+                sheetName,
+              )
+            : { range: filterRange, columns: [] },
+        }
+      : {}),
     columns: table.columns.map((column, index) => {
       const customFormula = column.total?.customFormula;
       return {
@@ -4726,6 +5275,48 @@ function statePivotsToCore(
   };
 }
 
+interface CoreOutlineExportDimension {
+  outlineLevel?: number;
+  hidden?: boolean;
+  collapsed?: boolean;
+}
+
+function stateOutlineDimensionsToCore(
+  groups: readonly WorksheetOutlineGroup[],
+  axisLimit: number,
+  warnings: WarningBag,
+  sheetName: string,
+): Map<number, CoreOutlineExportDimension> {
+  const dimensions = new Map<number, CoreOutlineExportDimension>();
+  let depthApproximated = false;
+  for (const group of groups) {
+    for (let index = group.start; index <= group.end; index += 1) {
+      const dimension = dimensions.get(index) ?? {};
+      const nextLevel = (dimension.outlineLevel ?? 0) + 1;
+      if (nextLevel > 7) depthApproximated = true;
+      dimension.outlineLevel = Math.min(7, nextLevel);
+      if (group.collapsed) dimension.hidden = true;
+      dimensions.set(index, dimension);
+    }
+    if (group.collapsed) {
+      const summaryIndex = group.end + 1 < axisLimit
+        ? group.end + 1
+        : group.start > 0 ? group.start - 1 : group.end;
+      const summary = dimensions.get(summaryIndex) ?? {};
+      summary.collapsed = true;
+      dimensions.set(summaryIndex, summary);
+    }
+  }
+  if (depthApproximated) {
+    warnings.add(
+      "dimensions-approximated",
+      "Worksheet outline depth beyond Excel's seven levels was flattened at level seven.",
+      sheetName,
+    );
+  }
+  return dimensions;
+}
+
 function stateWorksheetToCore(
   sheetId: string,
   sheet: Worksheet,
@@ -4816,36 +5407,62 @@ function stateWorksheetToCore(
     coreCellByKey.set(key, record);
   }
   cells.sort((left, right) => left.row - right.row || left.col - right.col);
+  const columnOutline = stateOutlineDimensionsToCore(
+    sheet.columnGroups ?? [],
+    MAX_XLSX_COLUMNS,
+    warnings,
+    sheet.name,
+  );
   const columnIndexes = new Set([
     ...Object.keys(sheet.columnWidths),
     ...Object.keys(sheet.hiddenColumns ?? {}),
+    ...columnOutline.keys(),
   ].map(Number));
   const columns = [...columnIndexes]
     .filter((col) => Number.isInteger(col) && col >= 0)
     .sort((left, right) => left - right)
-    .map((col) => ({
-      min: col,
-      max: col,
-      ...(sheet.columnWidths[col] !== undefined
-        ? { width: pixelsToExcelColumnWidth(sheet.columnWidths[col]!) }
-        : {}),
-      ...(sheet.hiddenColumns?.[col] ? { hidden: true } : {}),
-    }));
+    .map((col) => {
+      const outline = columnOutline.get(col);
+      return {
+        min: col,
+        max: col,
+        ...(sheet.columnWidths[col] !== undefined
+          ? { width: pixelsToExcelColumnWidth(sheet.columnWidths[col]!) }
+          : {}),
+        ...(sheet.hiddenColumns?.[col] || outline?.hidden ? { hidden: true } : {}),
+        ...(outline?.outlineLevel ? { outlineLevel: outline.outlineLevel } : {}),
+        ...(outline?.collapsed ? { collapsed: true } : {}),
+      };
+    });
+  const rowOutline = stateOutlineDimensionsToCore(
+    sheet.rowGroups ?? [],
+    MAX_XLSX_ROWS,
+    warnings,
+    sheet.name,
+  );
   const rowIndexes = new Set([
     ...Object.keys(sheet.rowHeights),
     ...Object.keys(sheet.hiddenRows ?? {}),
     ...Object.keys(sheet.filteredRows ?? {}),
+    ...rowOutline.keys(),
   ].map(Number));
   const rows = [...rowIndexes]
     .filter((row) => Number.isInteger(row) && row >= 0)
     .sort((left, right) => left - right)
-    .map((row) => ({
-      index: row,
-      ...(sheet.rowHeights[row] !== undefined
-        ? { height: pixelsToExcelRowHeight(sheet.rowHeights[row]!) }
-        : {}),
-      ...(sheet.hiddenRows?.[row] || sheet.filteredRows?.[row] ? { hidden: true } : {}),
-    }));
+    .map((row) => {
+      const outline = rowOutline.get(row);
+      return {
+        index: row,
+        ...(sheet.rowHeights[row] !== undefined
+          ? { height: pixelsToExcelRowHeight(sheet.rowHeights[row]!) }
+          : {}),
+        ...(sheet.hiddenRows?.[row] || sheet.filteredRows?.[row] || outline?.hidden
+          ? { hidden: true }
+          : {}),
+        ...(outline?.outlineLevel ? { outlineLevel: outline.outlineLevel } : {}),
+        ...(outline?.collapsed ? { collapsed: true } : {}),
+      };
+    });
   if (Object.keys(sheet.columnWidths).length > 0 || Object.keys(sheet.rowHeights).length > 0) {
     warnings.add(
       "dimensions-approximated",
@@ -4853,19 +5470,15 @@ function stateWorksheetToCore(
       sheet.name,
     );
   }
-  if ((sheet.rowGroups?.length ?? 0) > 0 || (sheet.columnGroups?.length ?? 0) > 0) {
-    warnings.add("dimensions-approximated", "Worksheet row and column groups are not exported yet.", sheet.name);
-  }
-  if (sheet.filters && (
-    Object.keys(sheet.filters.criteria).length > 0
-    || sheet.filters.sort
-  )) {
-    warnings.add(
-      "tables-and-filters",
-      "Worksheet filter criteria and sort state are exported as the current visible-row state.",
-      sheet.name,
-    );
-  }
+  const autoFilter = sheet.filters
+    ? stateAutoFilterToCore(
+        sheet.filters,
+        sheet.filters.range,
+        differentialStyleRegistry,
+        warnings,
+        sheet.name,
+      )
+    : undefined;
   const conditionalFormats = stateConditionalFormatsToCore(
     sheet,
     warnings,
@@ -4887,7 +5500,7 @@ function stateWorksheetToCore(
     rows,
     cells,
     merges: Object.values(sheet.merges),
-    ...(sheet.filters ? { autoFilter: sheet.filters.range } : {}),
+    ...(autoFilter ? { autoFilter } : {}),
     ...(tables.length > 0 ? { tables } : {}),
     ...(conditionalFormats.length > 0 ? { conditionalFormats } : {}),
     ...(dataValidations.length > 0 ? { dataValidations } : {}),
@@ -4950,6 +5563,7 @@ function stateToCoreWorkbook(
         nextTableId++,
         warnings,
         sheet.name,
+        differentialStyleRegistry,
       ));
     return stateWorksheetToCore(
       sheetId,

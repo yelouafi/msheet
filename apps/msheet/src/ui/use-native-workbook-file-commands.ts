@@ -113,6 +113,14 @@ function getWarningDetail(
   });
 }
 
+function getWarningDetails(
+  warnings: readonly XlsxCompatibilityWarning[],
+): readonly string[] {
+  return warnings.map((warning) => warning.sheetName
+    ? `${warning.sheetName}: ${warning.message}`
+    : warning.message);
+}
+
 export function useNativeWorkbookFileCommands(): NativeWorkbookFileCommands {
   const { t } = useUiStrings();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -139,6 +147,7 @@ export function useNativeWorkbookFileCommands(): NativeWorkbookFileCommands {
             ? {
                 code: "xlsxOpenedWithWarnings",
                 detail: getWarningDetail(file.name, warnings, t),
+                details: getWarningDetails(warnings),
               }
             : { code: "xlsxOpened", detail: file.name }
           : { code: "nativeOpened", detail: file.name });
@@ -186,6 +195,7 @@ export function useNativeWorkbookFileCommands(): NativeWorkbookFileCommands {
           ? {
               code: "xlsxSavedWithWarnings",
               detail: getWarningDetail(fileName, exported.warnings, t),
+              details: getWarningDetails(exported.warnings),
             }
           : { code: "xlsxSaved", detail: fileName });
       })

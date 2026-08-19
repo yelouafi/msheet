@@ -88,9 +88,9 @@ could not promise fidelity. The simpler contract is testable and honest.
 
 ### 4. Everyday semantics
 
-- Implemented tables, filters, conditional formats, validation, hyperlinks,
-  legacy notes, threaded comments, print settings, protection, and workbook
-  custom colors.
+- Implemented tables, worksheet/table filter predicates and sorts, row/column
+  outline groups, conditional formats, validation, hyperlinks, legacy notes,
+  threaded comments, print settings, protection, and workbook custom colors.
 - Made every unsupported subset explicit through warning or rejection.
 
 ### 5. Drawings and analysis
