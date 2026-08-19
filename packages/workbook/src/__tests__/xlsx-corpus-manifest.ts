@@ -280,12 +280,7 @@ export const XLSX_CORPUS_FIXTURES: readonly XlsxCorpusFixture[] = [
         { name: "Global6", sheet: "Sheet2", range: "B1:B1" },
       ],
     },
-    expectedFailingChecks: [
-      "namedRange:Global1",
-      "namedRange:Global2",
-      "namedRange:Global3",
-      "namedRange:Global6",
-    ],
+    expectedFailingChecks: [],
   },
   {
     id: "libreoffice-x14-data-validation",

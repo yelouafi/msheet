@@ -27,6 +27,10 @@ describe("named ranges", () => {
     expect(isValidNamedRangeName("Budget\\Plan")).toBe(false);
     expect(isValidNamedRangeName("A1")).toBe(false);
     expect(isValidNamedRangeName("$B$2")).toBe(false);
+    expect(isValidNamedRangeName("XFD1048576")).toBe(false);
+    expect(isValidNamedRangeName("Global1")).toBe(true);
+    expect(isValidNamedRangeName("XFE1")).toBe(true);
+    expect(isValidNamedRangeName("XFD1048577")).toBe(true);
     expect(isValidNamedRangeName("TRUE")).toBe(false);
     expect(isValidNamedRangeName("FALSE")).toBe(false);
     expect(isValidNamedRangeName("R1C1")).toBe(false);

@@ -51,6 +51,7 @@ export type {
   XlsxCoreCellValue,
   XlsxCoreColumnDimensionRecord,
   XlsxCoreDateSystem,
+  XlsxCoreDefinedNameRecord,
   XlsxCoreFontRecord,
   XlsxCoreFormulaKind,
   XlsxCoreFormulaRecord,

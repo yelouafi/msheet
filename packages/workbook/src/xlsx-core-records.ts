@@ -100,12 +100,23 @@ export interface XlsxCoreWorksheetRecord {
   readonly merges: readonly XlsxCoreMergeRecord[];
 }
 
+/** A workbook-defined name expression, stored without the leading `=` used by msheet formulas. */
+export interface XlsxCoreDefinedNameRecord {
+  readonly name: string;
+  readonly expression: string;
+  /** Zero-based workbook sheet index when the name is worksheet-local. */
+  readonly localSheetIndex?: number;
+  readonly hidden?: boolean;
+  readonly comment?: string;
+}
+
 export interface XlsxCoreWorkbookRecord {
   readonly dateSystem: XlsxCoreDateSystem;
   readonly calculationMode: XlsxCoreCalculationMode;
   readonly fullCalculationOnLoad: boolean;
   readonly styles: readonly XlsxCoreStyleRecord[];
   readonly sheets: readonly XlsxCoreWorksheetRecord[];
+  readonly definedNames?: readonly XlsxCoreDefinedNameRecord[];
 }
 
 export interface DecodedXlsxCoreWorkbook {

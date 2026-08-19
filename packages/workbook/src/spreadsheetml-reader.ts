@@ -12,6 +12,7 @@ import type {
   XlsxCoreCellRecord,
   XlsxCoreCellValue,
   XlsxCoreColumnDimensionRecord,
+  XlsxCoreDefinedNameRecord,
   XlsxCoreFormulaKind,
   XlsxCoreMergeRecord,
   XlsxCoreRowDimensionRecord,
@@ -40,6 +41,8 @@ const STRICT_DOCUMENT_RELATIONSHIPS_NAMESPACE =
 const MAX_XLSX_ROWS = 1_048_576;
 const MAX_XLSX_COLUMNS = 16_384;
 const MAX_PROJECTED_FORMULA_CELLS = 100_000;
+const MAX_XLSX_DEFINED_NAME_LENGTH = 255;
+const MAX_XLSX_DEFINED_NAME_EXPRESSION_LENGTH = 8_192;
 
 interface WorkbookSheetDescriptor {
   name: string;
@@ -50,8 +53,17 @@ interface WorkbookSheetDescriptor {
 interface ParsedWorkbookPart {
   calculationMode: XlsxCoreCalculationMode;
   dateSystem: "1900" | "1904";
+  definedNames: XlsxCoreDefinedNameRecord[];
   fullCalculationOnLoad: boolean;
   sheets: WorkbookSheetDescriptor[];
+}
+
+interface MutableDefinedName {
+  name: string;
+  expression: string;
+  localSheetIndex?: number;
+  hidden?: boolean;
+  comment?: string;
 }
 
 interface SharedStringEntry {
@@ -205,21 +217,53 @@ function parseCalculationMode(value: string | undefined): XlsxCoreCalculationMod
 
 function parseWorkbookPart(bytes: Uint8Array, warnings: WarningBag): ParsedWorkbookPart {
   const sheets: WorkbookSheetDescriptor[] = [];
+  const definedNames: XlsxCoreDefinedNameRecord[] = [];
   const sheetIds = new Set<number>();
   const elementStack: ElementFrame[] = [];
   let rootSeen = false;
+  let definedNamesSeen = false;
+  let currentDefinedName: MutableDefinedName | null = null;
   let dateSystem: "1900" | "1904" = "1900";
   let calculationMode: XlsxCoreCalculationMode = "automatic";
   let fullCalculationOnLoad = false;
 
   for (const token of tokenizeXml(bytes)) {
+    if (token.type === "text" || token.type === "cdata") {
+      if (currentDefinedName) currentDefinedName.expression += token.value;
+      continue;
+    }
     if (token.type === "end-element") {
-      elementStack.pop();
+      const ended = elementStack.pop();
+      if (isSpreadsheetParent(ended, "definedName")) {
+        if (!currentDefinedName) invalidFile("A workbook defined name is malformed.");
+        const expression = currentDefinedName.expression.trim();
+        if (!expression) invalidFile("A workbook defined name has no expression.");
+        if (expression.length > MAX_XLSX_DEFINED_NAME_EXPRESSION_LENGTH) {
+          invalidFile("A workbook defined-name expression exceeds Excel's supported length.");
+        }
+        const normalizedExpression = expression.startsWith("=") ? expression.slice(1) : expression;
+        if (!normalizedExpression) invalidFile("A workbook defined name has no expression.");
+        definedNames.push({
+          name: currentDefinedName.name,
+          expression: normalizedExpression,
+          ...(currentDefinedName.localSheetIndex !== undefined
+            ? { localSheetIndex: currentDefinedName.localSheetIndex }
+            : {}),
+          ...(currentDefinedName.hidden ? { hidden: true } : {}),
+          ...(currentDefinedName.comment !== undefined
+            ? { comment: currentDefinedName.comment }
+            : {}),
+        });
+        currentDefinedName = null;
+      }
       continue;
     }
     if (token.type !== "start-element") continue;
 
     const parent = elementStack[elementStack.length - 1];
+    if (currentDefinedName) {
+      invalidFile("A workbook defined name must contain text only.");
+    }
     if (elementStack.length === 0) {
       if (
         rootSeen
@@ -255,7 +299,41 @@ function parseWorkbookPart(bytes: Uint8Array, warnings: WarningBag): ParsedWorkb
           visibility: parseSheetVisibility(attribute(token, "state")),
         });
       } else if (isSpreadsheetParent(parent, "workbook") && token.name.localName === "definedNames") {
-        warnings.add("named-ranges", "Defined names are not imported by the first-party core codec yet.");
+        if (definedNamesSeen) invalidFile("The workbook contains duplicate defined-name collections.");
+        definedNamesSeen = true;
+      } else if (isSpreadsheetParent(parent, "definedNames") && token.name.localName === "definedName") {
+        const name = attribute(token, "name")?.trim();
+        if (!name || name.length > MAX_XLSX_DEFINED_NAME_LENGTH) {
+          invalidFile("A workbook defined name has an invalid name length.");
+        }
+        const localSheetIndex = parseUnsignedInteger(
+          attribute(token, "localSheetId"),
+          "A workbook defined name's local sheet index",
+        );
+        const hidden = parseBoolean(attribute(token, "hidden"), false);
+        const specialFlags = ["function", "vbProcedure", "workbookParameter", "publishToServer"]
+          .some((name) => parseBoolean(attribute(token, name), false));
+        const xlm = parseBoolean(attribute(token, "xlm"), false);
+        if (specialFlags) {
+          warnings.add(
+            "named-ranges",
+            "Defined-name function, procedure, parameter, and publishing metadata is not preserved.",
+          );
+        }
+        if (xlm) warnings.add("macros", "XLM defined-name metadata is not preserved.");
+        if (["customMenu", "description", "help", "statusBar", "shortcutKey", "functionGroupId"]
+          .some((name) => attribute(token, name) !== undefined)) {
+          warnings.add("named-ranges", "Defined-name presentation metadata is not preserved.");
+        }
+        currentDefinedName = {
+          name,
+          expression: "",
+          ...(localSheetIndex !== undefined ? { localSheetIndex } : {}),
+          ...(hidden ? { hidden: true } : {}),
+          ...(attribute(token, "comment") !== undefined
+            ? { comment: attribute(token, "comment") }
+            : {}),
+        };
       } else if (isSpreadsheetParent(parent, "workbook") && (
         token.name.localName === "externalReferences"
         || token.name.localName === "pivotCaches"
@@ -285,7 +363,21 @@ function parseWorkbookPart(bytes: Uint8Array, warnings: WarningBag): ParsedWorkb
     if (foldedNames.has(folded)) invalidFile("The workbook contains duplicate worksheet names.");
     foldedNames.add(folded);
   }
-  return { calculationMode, dateSystem, fullCalculationOnLoad, sheets };
+  const definedNameKeys = new Set<string>();
+  for (const definedName of definedNames) {
+    if (
+      definedName.localSheetIndex !== undefined
+      && definedName.localSheetIndex >= sheets.length
+    ) {
+      invalidFile("A workbook defined name targets a missing local worksheet.");
+    }
+    const key = `${definedName.localSheetIndex ?? "workbook"}:${definedName.name.normalize("NFC").toLowerCase()}`;
+    if (definedNameKeys.has(key)) {
+      invalidFile("The workbook contains duplicate defined names in the same scope.");
+    }
+    definedNameKeys.add(key);
+  }
+  return { calculationMode, dateSystem, definedNames, fullCalculationOnLoad, sheets };
 }
 
 function parseSharedStrings(bytes: Uint8Array): SharedStringEntry[] {
@@ -1035,6 +1127,9 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       fullCalculationOnLoad: parsedWorkbook.fullCalculationOnLoad,
       styles,
       sheets,
+      ...(parsedWorkbook.definedNames.length > 0
+        ? { definedNames: parsedWorkbook.definedNames }
+        : {}),
     },
     warnings: warnings.values(),
   };

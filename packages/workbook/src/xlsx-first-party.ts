@@ -14,6 +14,11 @@ import {
   parseKey,
 } from "@msheet/core/cell-address";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
+import {
+  getNamedRangeScope,
+  getNamedRangeStorageKey,
+  isValidNamedRangeName,
+} from "@msheet/core/named-ranges";
 import { numericToApproxNumber } from "@msheet/core/numeric";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
 import type {
@@ -22,6 +27,7 @@ import type {
   CellData,
   CellFormat,
   CellValue,
+  NamedRange,
   Worksheet,
 } from "@msheet/core/types";
 import { inferTemporalInputKindFromDisplayFormat } from "@msheet/formula";
@@ -38,6 +44,10 @@ import {
   normalizeWorksheetPrintSettings,
 } from "./print-settings";
 import { decodeXlsxCoreWorkbook } from "./spreadsheetml-reader";
+import {
+  normalizeSpreadsheetFormula,
+  serializeSpreadsheetFormula,
+} from "./spreadsheetml-formulas";
 import { encodeXlsxCoreWorkbook } from "./spreadsheetml-writer";
 import type {
   XlsxCoreCellRecord,
@@ -45,6 +55,7 @@ import type {
   XlsxCoreBorderRecord,
   XlsxCoreBorderSideRecord,
   XlsxCoreDateSystem,
+  XlsxCoreDefinedNameRecord,
   XlsxCoreStyleRecord,
   XlsxCoreWorkbookRecord,
   XlsxCoreWorksheetRecord,
@@ -65,6 +76,7 @@ const EXCEL_EPOCH_MILLISECONDS = Date.UTC(1899, 11, 30);
 const DAY_MILLISECONDS = 24 * 60 * 60 * 1_000;
 const MAX_XLSX_ROWS = 1_048_576;
 const MAX_XLSX_COLUMNS = 16_384;
+const MAX_XLSX_NAMED_RANGE_CELLS = 100_000;
 
 class WarningBag {
   private readonly warnings = new Map<string, XlsxCompatibilityWarning>();
@@ -527,6 +539,127 @@ function parseCoreFormulaRange(reference: string): {
   return { start, end };
 }
 
+function parseDefinedNameRange(
+  expression: string,
+  sheets: Record<string, Worksheet>,
+  fallbackSheetId?: string,
+): { sheetId: string; start: { row: number; col: number }; end: { row: number; col: number } } | null {
+  const separator = expression.lastIndexOf("!");
+  let sheetId = fallbackSheetId;
+  let rangeText = expression;
+  if (separator >= 0) {
+    const rawSheetName = expression.slice(0, separator).trim();
+    const sheetName = rawSheetName.startsWith("'") && rawSheetName.endsWith("'")
+      ? rawSheetName.slice(1, -1).replace(/''/g, "'")
+      : rawSheetName;
+    const normalizedSheetName = sheetName.normalize("NFC").toLowerCase();
+    sheetId = Object.values(sheets).find(
+      (sheet) => sheet.name.normalize("NFC").toLowerCase() === normalizedSheetName,
+    )?.id;
+    rangeText = expression.slice(separator + 1);
+  }
+  if (!sheetId) return null;
+  const [startText, endText = startText, extra] = rangeText.split(":");
+  if (extra !== undefined || !startText || !endText) return null;
+  if (!/^\$[A-Z]+\$[1-9]\d*$/i.test(startText) || !/^\$[A-Z]+\$[1-9]\d*$/i.test(endText)) {
+    return null;
+  }
+  const start = labelToCoord(startText.replace(/\$/g, ""));
+  const end = labelToCoord(endText.replace(/\$/g, ""));
+  if (
+    !start
+    || !end
+    || start.row < 0
+    || start.col < 0
+    || end.row < start.row
+    || end.col < start.col
+    || end.row >= MAX_XLSX_ROWS
+    || end.col >= MAX_XLSX_COLUMNS
+  ) {
+    throw new XlsxWorkbookFormatError(
+      "invalid-file",
+      `Defined-name range ${JSON.stringify(expression)} has invalid or reversed bounds.`,
+    );
+  }
+  return { sheetId, start, end };
+}
+
+function coreDefinedNamesToState(
+  definedNames: readonly XlsxCoreDefinedNameRecord[],
+  sheets: Record<string, Worksheet>,
+  sheetOrder: readonly string[],
+  warnings: WarningBag,
+): Record<string, NamedRange> {
+  const namedRanges: Record<string, NamedRange> = {};
+  for (const definedName of definedNames) {
+    if (definedName.name.toLowerCase().startsWith("_xl")) {
+      warnings.add("named-ranges", "Reserved SpreadsheetML defined names are not imported as user names.");
+      continue;
+    }
+    if (!isValidNamedRangeName(definedName.name)) {
+      warnings.add("named-ranges", "An invalid workbook defined name was not imported.");
+      continue;
+    }
+    const localSheetId = definedName.localSheetIndex === undefined
+      ? undefined
+      : sheetOrder[definedName.localSheetIndex];
+    if (definedName.localSheetIndex !== undefined && !localSheetId) {
+      throw new XlsxWorkbookFormatError(
+        "invalid-file",
+        `Defined name ${JSON.stringify(definedName.name)} targets a missing local worksheet.`,
+      );
+    }
+    const scope = localSheetId
+      ? { kind: "worksheet" as const, sheetId: localSheetId }
+      : { kind: "workbook" as const };
+    const comment = definedName.comment?.trim();
+    if ((comment?.length ?? 0) > 255) {
+      warnings.add("named-ranges", "An overlong defined-name comment was not imported.");
+    }
+    if (definedName.hidden) {
+      warnings.add("named-ranges", "Hidden defined names are imported as visible names.");
+    }
+    const parsedRange = parseDefinedNameRange(definedName.expression, sheets, localSheetId);
+    const key = getNamedRangeStorageKey(definedName.name, scope);
+    if (parsedRange) {
+      const cellCount = (parsedRange.end.row - parsedRange.start.row + 1)
+        * (parsedRange.end.col - parsedRange.start.col + 1);
+      if (cellCount > MAX_XLSX_NAMED_RANGE_CELLS) {
+        throw new XlsxWorkbookFormatError(
+          "file-too-large",
+          "An XLSX named range exceeds the supported expansion limit.",
+        );
+      }
+      namedRanges[key] = {
+        name: definedName.name,
+        sheetId: parsedRange.sheetId,
+        start: parsedRange.start,
+        end: parsedRange.end,
+        scope,
+        ...(comment && comment.length <= 255 ? { comment } : {}),
+      };
+      continue;
+    }
+    const baseSheetId = localSheetId ?? sheetOrder[0];
+    if (!baseSheetId) continue;
+    if (/\[[^\]]+\]/.test(definedName.expression)) {
+      warnings.add("external-links", "External references in defined names are preserved but remain unresolved.");
+    }
+    const baseCell = { row: 0, col: 0 };
+    namedRanges[key] = {
+      name: definedName.name,
+      sheetId: baseSheetId,
+      start: baseCell,
+      end: baseCell,
+      scope,
+      refersTo: `=${normalizeSpreadsheetFormula(definedName.expression)}`,
+      baseCell,
+      ...(comment && comment.length <= 255 ? { comment } : {}),
+    };
+  }
+  return namedRanges;
+}
+
 function coreWorkbookToState(
   source: XlsxCoreWorkbookRecord,
   warnings: WarningBag,
@@ -549,11 +682,17 @@ function coreWorkbookToState(
     rows = Math.max(rows, mapped.gridRows ?? DEFAULT_ROWS);
     cols = Math.max(cols, mapped.gridCols ?? DEFAULT_COLS);
   });
+  const namedRanges = coreDefinedNamesToState(
+    source.definedNames ?? [],
+    sheets,
+    sheetOrder,
+    warnings,
+  );
   return {
     sheets,
     sheetOrder,
     config: { rows, cols },
-    namedRanges: {},
+    namedRanges,
     tables: {},
     pivotSources: {},
     pivotTables: {},
@@ -771,9 +910,6 @@ function addUnsupportedExportWarnings(
   state: PersistedState,
   warnings: WarningBag,
 ): void {
-  if (Object.keys(state.namedRanges ?? {}).length > 0) {
-    warnings.add("named-ranges", "Named ranges are not exported by the first-party core codec yet.");
-  }
   if (Object.keys(state.tables ?? {}).length > 0) {
     warnings.add("tables-and-filters", "Tables are not exported by the first-party core codec yet.");
   }
@@ -786,6 +922,101 @@ function addUnsupportedExportWarnings(
   if ((state.customColors?.length ?? 0) > 0) {
     warnings.add("custom-colors", "Custom colors are not exported by the first-party core codec yet.");
   }
+}
+
+function quoteExcelSheetName(name: string): string {
+  return `'${name.replace(/'/g, "''")}'`;
+}
+
+function absoluteRangeReference(namedRange: NamedRange): string {
+  const start = `$${colToLetter(namedRange.start.col)}$${namedRange.start.row + 1}`;
+  const end = `$${colToLetter(namedRange.end.col)}$${namedRange.end.row + 1}`;
+  return start === end ? start : `${start}:${end}`;
+}
+
+function stateDefinedNamesToCore(
+  state: PersistedState,
+  warnings: WarningBag,
+): XlsxCoreDefinedNameRecord[] {
+  const sheetIndexById = new Map(state.sheetOrder.map((sheetId, index) => [sheetId, index]));
+  const result: XlsxCoreDefinedNameRecord[] = [];
+  for (const [, namedRange] of Object.entries(state.namedRanges ?? {})
+    .sort(([left], [right]) => left.localeCompare(right))) {
+    const scope = getNamedRangeScope(namedRange);
+    const localSheetIndex = scope.kind === "worksheet"
+      ? sheetIndexById.get(scope.sheetId)
+      : undefined;
+    if (
+      !isValidNamedRangeName(namedRange.name)
+      || namedRange.name.toLowerCase().startsWith("_xl")
+      || namedRange.source
+      || (scope.kind === "worksheet" && localSheetIndex === undefined)
+      || (namedRange.comment?.length ?? 0) > 255
+    ) {
+      warnings.add(
+        "named-ranges",
+        "Invalid, generated, orphaned, and overlong-comment defined names are not exported.",
+      );
+      continue;
+    }
+    let expression: string;
+    if (namedRange.refersTo !== undefined) {
+      const formula = namedRange.refersTo.trim();
+      expression = serializeSpreadsheetFormula(formula.startsWith("=") ? formula.slice(1) : formula);
+      if (!expression) {
+        warnings.add("named-ranges", "An empty defined-name formula was not exported.");
+        continue;
+      }
+      if ((namedRange.baseCell?.row ?? 0) !== 0 || (namedRange.baseCell?.col ?? 0) !== 0) {
+        warnings.add(
+          "named-ranges",
+          "A relative defined-name formula is exported using SpreadsheetML's A1 base context.",
+        );
+      }
+      if (/\[[^\]]+\]/.test(expression)) {
+        warnings.add("external-links", "External references in defined names are exported without linked workbook parts.");
+      }
+    } else if (namedRange.referenceError) {
+      expression = "#REF!";
+    } else {
+      const sheet = state.sheets[namedRange.sheetId];
+      if (!sheet) {
+        warnings.add("named-ranges", "A named range targeting a missing worksheet was not exported.");
+        continue;
+      }
+      if (
+        !Number.isInteger(namedRange.start.row)
+        || !Number.isInteger(namedRange.start.col)
+        || !Number.isInteger(namedRange.end.row)
+        || !Number.isInteger(namedRange.end.col)
+        || namedRange.start.row < 0
+        || namedRange.start.col < 0
+        || namedRange.end.row < namedRange.start.row
+        || namedRange.end.col < namedRange.start.col
+        || namedRange.end.row >= MAX_XLSX_ROWS
+        || namedRange.end.col >= MAX_XLSX_COLUMNS
+      ) {
+        throw new XlsxWorkbookFormatError(
+          "invalid-file",
+          `Named range ${JSON.stringify(namedRange.name)} has invalid bounds.`,
+        );
+      }
+      const cellCount = (namedRange.end.row - namedRange.start.row + 1)
+        * (namedRange.end.col - namedRange.start.col + 1);
+      if (cellCount > MAX_XLSX_NAMED_RANGE_CELLS) {
+        warnings.add("named-ranges", "A very large named range was not exported.");
+        continue;
+      }
+      expression = `${quoteExcelSheetName(sheet.name)}!${absoluteRangeReference(namedRange)}`;
+    }
+    result.push({
+      name: namedRange.name,
+      expression,
+      ...(localSheetIndex !== undefined ? { localSheetIndex } : {}),
+      ...(namedRange.comment ? { comment: namedRange.comment } : {}),
+    });
+  }
+  return result;
 }
 
 function stateWorksheetToCore(
@@ -898,6 +1129,7 @@ function stateToCoreWorkbook(
   }
   addUnsupportedExportWarnings(state, warnings);
   const styleRegistry = new CoreStyleRegistry();
+  const definedNames = stateDefinedNamesToCore(state, warnings);
   const sheets = state.sheetOrder.map((sheetId) => {
     const sheet = state.sheets[sheetId];
     if (!sheet) {
@@ -914,6 +1146,7 @@ function stateToCoreWorkbook(
     fullCalculationOnLoad: true,
     styles: styleRegistry.styles,
     sheets,
+    ...(definedNames.length > 0 ? { definedNames } : {}),
   };
 }
 

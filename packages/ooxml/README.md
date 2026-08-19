@@ -103,5 +103,6 @@ coverage expands. That adapter now owns core cells, formulas, styles, number
 formats, dimensions, hidden axes, borders, and 1900/1904 date conversion. It
 also resolves shared formulas, maps array formulas to workbook spill state,
 reads/writes Office dynamic-array metadata, resolves workbook themes/indexed
-palettes to concrete colors, and applies cell-style inheritance. Those remain
-workbook semantics; they do not move into `@msheet/ooxml`.
+palettes to concrete colors, applies cell-style inheritance, and maps workbook
+defined names to durable workbook/worksheet-scoped range or formula semantics.
+Those remain workbook semantics; they do not move into `@msheet/ooxml`.

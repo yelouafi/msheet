@@ -1,4 +1,5 @@
 import { colToLetter, labelToCoord } from "@msheet/core/cell-address";
+import { isValidNamedRangeName } from "@msheet/core/named-ranges";
 import {
   CONTENT_TYPES_PART_NAME,
   RELATIONSHIPS_CONTENT_TYPE,
@@ -18,6 +19,7 @@ import type {
   XlsxCoreCellRecord,
   XlsxCoreCellValue,
   XlsxCoreColumnDimensionRecord,
+  XlsxCoreDefinedNameRecord,
   XlsxCoreMergeRecord,
   XlsxCoreRowDimensionRecord,
   XlsxCoreWorkbookRecord,
@@ -52,6 +54,7 @@ const MAX_XLSX_ROWS = 1_048_576;
 const MAX_XLSX_COLUMNS = 16_384;
 const MAX_XLSX_CELL_TEXT_LENGTH = 32_767;
 const MAX_XLSX_FORMULA_LENGTH = 8_192;
+const MAX_XLSX_DEFINED_NAME_COMMENT_LENGTH = 255;
 
 interface SharedStringTable {
   count: number;
@@ -492,16 +495,66 @@ function writeWorkbook(workbook: XlsxCoreWorkbookRecord): Uint8Array {
       ? []
       : [plainAttribute("state", sheet.visibility === "very-hidden" ? "veryHidden" : "hidden")]),
   ]));
+  const definedNames = writeDefinedNames(workbook.definedNames ?? [], workbook.sheets.length);
   return writeXml(element("workbook", [], [
     element("workbookPr", [
       plainAttribute("date1904", workbook.dateSystem === "1904" ? "1" : "0"),
     ]),
     element("sheets", [], sheetNodes),
+    ...(definedNames ? [definedNames] : []),
     element("calcPr", [
       plainAttribute("calcMode", calculationMode),
       plainAttribute("fullCalcOnLoad", workbook.fullCalculationOnLoad ? "1" : "0"),
     ]),
   ]));
+}
+
+function writeDefinedNames(
+  definedNames: readonly XlsxCoreDefinedNameRecord[],
+  sheetCount: number,
+): XmlElementNode | undefined {
+  if (definedNames.length === 0) return undefined;
+  const seen = new Set<string>();
+  const nodes = definedNames.map((definedName) => {
+    if (!isValidNamedRangeName(definedName.name) || definedName.name !== definedName.name.trim()) {
+      invalidFile(`A workbook defined name is invalid: ${JSON.stringify(definedName.name)}.`);
+    }
+    if (
+      !definedName.expression
+      || definedName.expression !== definedName.expression.trim()
+      || definedName.expression.startsWith("=")
+      || definedName.expression.length > MAX_XLSX_FORMULA_LENGTH
+    ) {
+      invalidFile(`Workbook defined name ${JSON.stringify(definedName.name)} has an invalid expression.`);
+    }
+    if (
+      definedName.localSheetIndex !== undefined
+      && (
+        !Number.isInteger(definedName.localSheetIndex)
+        || definedName.localSheetIndex < 0
+        || definedName.localSheetIndex >= sheetCount
+      )
+    ) {
+      invalidFile(`Workbook defined name ${JSON.stringify(definedName.name)} has an invalid local sheet index.`);
+    }
+    if ((definedName.comment?.length ?? 0) > MAX_XLSX_DEFINED_NAME_COMMENT_LENGTH) {
+      invalidFile(`Workbook defined name ${JSON.stringify(definedName.name)} has an overlong comment.`);
+    }
+    const key = `${definedName.localSheetIndex ?? "workbook"}:${definedName.name.normalize("NFC").toLowerCase()}`;
+    if (seen.has(key)) invalidFile("A workbook contains duplicate defined names in the same scope.");
+    seen.add(key);
+    return element("definedName", [
+      plainAttribute("name", definedName.name),
+      ...(definedName.localSheetIndex !== undefined
+        ? [plainAttribute("localSheetId", String(definedName.localSheetIndex))]
+        : []),
+      ...(definedName.hidden ? [plainAttribute("hidden", "1")] : []),
+      ...(definedName.comment !== undefined
+        ? [plainAttribute("comment", definedName.comment)]
+        : []),
+    ], [{ type: "text", value: definedName.expression }]);
+  });
+  return element("definedNames", [], nodes);
 }
 
 function writeSharedStrings(table: SharedStringTable): Uint8Array {

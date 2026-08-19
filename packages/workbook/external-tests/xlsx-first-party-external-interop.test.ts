@@ -54,6 +54,21 @@ beforeAll(async () => {
     style: { color: "#ff0000", width: 3, lineStyle: "solid" },
   }]);
   engine.setFreezePanes(sheetId, 1, 1);
+  expect(engine.defineNamedRange("RevenueValues", {
+    sheetId,
+    start: { row: 1, col: 0 },
+    end: { row: 2, col: 0 },
+  })).toBe(true);
+  expect(engine.defineNamedRange("LocalRevenue", {
+    sheetId,
+    start: { row: 1, col: 0 },
+    end: { row: 2, col: 0 },
+    scope: { kind: "worksheet", sheetId },
+  })).toBe(true);
+  expect(engine.defineNamedFormula("TaxRate", {
+    refersTo: "=0.2",
+    baseSheetId: sheetId,
+  })).toBe(true);
   const archiveSheetId = engine.addSheet();
   engine.renameSheet(archiveSheetId, "Archive");
   engine.setSheetVisibility(archiveSheetId, "hidden");
@@ -70,6 +85,10 @@ beforeAll(async () => {
   expect(themedSheet.cells["3,2"]?.format).toMatchObject({
     underline: true,
     textColor: "#0000ff",
+  });
+  expect(themedSource.state.namedRanges?.ALLANUMBERS).toMatchObject({
+    name: "AllANumbers",
+    comment: "All the numbers in A",
   });
   themedWorkbookPath = join(scratchDirectory, "first-party-themed.xlsx");
   const themedSerialized = await serializeXlsxWorkbookFirstParty(themedSource.state);
@@ -158,6 +177,23 @@ describe("first-party XLSX external consumers", () => {
       lineStyle: "solid",
     });
     expect(parsed.state.sheets["sheet-2"]?.visibility).toBe("hidden");
+    expect(parsed.state.namedRanges?.REVENUEVALUES).toMatchObject({
+      name: "RevenueValues",
+      sheetId: "sheet-1",
+      start: { row: 1, col: 0 },
+      end: { row: 2, col: 0 },
+      scope: { kind: "workbook" },
+    });
+    expect(parsed.state.namedRanges?.["worksheet:sheet-1:LOCALREVENUE"]).toMatchObject({
+      name: "LocalRevenue",
+      sheetId: "sheet-1",
+      scope: { kind: "worksheet", sheetId: "sheet-1" },
+    });
+    expect(parsed.state.namedRanges?.TAXRATE).toMatchObject({
+      name: "TaxRate",
+      refersTo: "=0.2",
+      baseCell: { row: 0, col: 0 },
+    });
 
     const themedOutputPath = join(outputDirectory, "first-party-themed.xlsx");
     expect(existsSync(themedOutputPath)).toBe(true);
@@ -166,6 +202,12 @@ describe("first-party XLSX external consumers", () => {
     expect(themedSheet.cells["3,2"]).toMatchObject({
       input: "Link to http://poi.apache.org/",
       format: { underline: true, textColor: "#0000ff" },
+    });
+    expect(themed.state.namedRanges?.ALLANUMBERS).toMatchObject({
+      name: "AllANumbers",
+      sheetId: "sheet-1",
+      start: { row: 1, col: 0 },
+      end: { row: 6, col: 0 },
     });
   }, 60_000);
 });

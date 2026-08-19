@@ -33,6 +33,19 @@ describe("first-party XLSX core codec", () => {
         alignment: { horizontal: "center", vertical: "middle", wrapText: true, indent: 1 },
         border: { bottom: { style: "double", color: "#654321" } },
       }],
+      definedNames: [
+        {
+          name: "CoreValues",
+          expression: "Core!$A$1:$A$5",
+          comment: "Core input values",
+        },
+        {
+          name: "LocalRate",
+          expression: "0.2",
+          localSheetIndex: 1,
+          hidden: true,
+        },
+      ],
       sheets: [{
         name: "Core",
         visibility: "visible",
@@ -80,6 +93,91 @@ describe("first-party XLSX core codec", () => {
     expect(decoded.warnings).toEqual([]);
   });
 
+  it("validates defined-name scope, uniqueness, names, and expressions", async () => {
+    const emptyWorkbook: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Sheet1",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(emptyWorkbook);
+    const workbookXml = new TextDecoder().decode(base.parts.get("xl/workbook.xml"));
+    const withWorkbookXml = (definedNamesXml: string) => createOoxmlPackage([
+      ...[...base.parts].filter(([name]) => name !== "xl/workbook.xml"),
+      [
+        "xl/workbook.xml",
+        new TextEncoder().encode(workbookXml.replace(
+          "<calcPr",
+          `<definedNames>${definedNamesXml}</definedNames><calcPr`,
+        )),
+      ],
+    ]);
+
+    expect(() => decodeXlsxCoreWorkbook(withWorkbookXml(
+      `<definedName name="Local" localSheetId="1">Sheet1!$A$1</definedName>`,
+    ))).toThrowError(/missing local worksheet/i);
+    expect(() => decodeXlsxCoreWorkbook(withWorkbookXml(
+      `<definedName name="Rate"></definedName>`,
+    ))).toThrowError(/no expression/i);
+    const relative = await parseXlsxWorkbookFirstParty(await writeOoxmlArchive(withWorkbookXml(
+      `<definedName name="Relative" localSheetId="0">Sheet1!A1</definedName>`,
+    )));
+    expect(relative.state.namedRanges?.["worksheet:sheet-1:RELATIVE"]).toMatchObject({
+      refersTo: "=Sheet1!A1",
+      baseCell: { row: 0, col: 0 },
+    });
+    await expect(parseXlsxWorkbookFirstParty(await writeOoxmlArchive(withWorkbookXml(
+      `<definedName name="Backwards">Sheet1!$B$2:$A$1</definedName>`,
+    )))).rejects.toMatchObject({ code: "invalid-file" });
+    const linkedMetadata = await parseXlsxWorkbookFirstParty(await writeOoxmlArchive(
+      encodeXlsxCoreWorkbook({
+        ...emptyWorkbook,
+        definedNames: [
+          { name: "HiddenRate", expression: "0.2", hidden: true },
+          { name: "_xlnm.Print_Area", expression: "Sheet1!$A$1" },
+        ],
+      }),
+    ));
+    expect(linkedMetadata.state.namedRanges?.HIDDENRATE).toMatchObject({
+      name: "HiddenRate",
+      refersTo: "=0.2",
+    });
+    expect(linkedMetadata.state.namedRanges?.["_XLNM.PRINT_AREA"]).toBeUndefined();
+    expect(linkedMetadata.warnings).toContainEqual(expect.objectContaining({ code: "named-ranges" }));
+    await expect(parseXlsxWorkbookFirstParty(await writeOoxmlArchive(
+      encodeXlsxCoreWorkbook({
+        ...emptyWorkbook,
+        definedNames: [{ name: "Huge", expression: "Sheet1!$A$1:$XFD$1048576" }],
+      }),
+    ))).rejects.toMatchObject({ code: "file-too-large" });
+    expect(() => encodeXlsxCoreWorkbook({
+      ...emptyWorkbook,
+      definedNames: [
+        { name: "Rate", expression: "0.2" },
+        { name: "rate", expression: "0.3" },
+      ],
+    })).toThrowError(/duplicate defined names/i);
+    expect(() => encodeXlsxCoreWorkbook({
+      ...emptyWorkbook,
+      definedNames: [{ name: "A1", expression: "=0.2" }],
+    })).toThrowError(/defined name is invalid/i);
+    expect(() => encodeXlsxCoreWorkbook({
+      ...emptyWorkbook,
+      definedNames: [{ name: "Rate", expression: "=0.2" }],
+    })).toThrowError(/invalid expression/i);
+  });
+
   it("round-trips the supported PersistedState slice deterministically", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
@@ -123,6 +221,28 @@ describe("first-party XLSX core codec", () => {
       topLeft: { row: 7, col: 0 },
       bottomRight: { row: 7, col: 2 },
     });
+    expect(engine.defineNamedRange("RevenueValues", {
+      sheetId,
+      start: { row: 1, col: 0 },
+      end: { row: 2, col: 0 },
+      comment: "Workbook revenue",
+    })).toBe(true);
+    expect(engine.defineNamedRange("RevenueValues", {
+      sheetId,
+      start: { row: 1, col: 0 },
+      end: { row: 2, col: 0 },
+      scope: { kind: "worksheet", sheetId },
+      comment: "Local revenue",
+    })).toBe(true);
+    expect(engine.defineNamedFormula("TaxRate", {
+      refersTo: "=0.2",
+      baseSheetId: sheetId,
+      comment: "Sales tax",
+    })).toBe(true);
+    expect(engine.defineNamedFormula("RevenueAreas", {
+      refersTo: "=$A$2:$A$3,$E$1:$E$2",
+      baseSheetId: sheetId,
+    })).toBe(true);
     const hiddenSheetId = engine.addSheet();
     engine.renameSheet(hiddenSheetId, "Archive");
     engine.setSheetVisibility(hiddenSheetId, "hidden");
@@ -148,6 +268,32 @@ describe("first-party XLSX core codec", () => {
     expect(parsed.state.sheets["sheet-2"]).toMatchObject({
       name: "Archive",
       visibility: "hidden",
+    });
+    expect(parsed.state.namedRanges?.REVENUEVALUES).toMatchObject({
+      name: "RevenueValues",
+      sheetId: "sheet-1",
+      start: { row: 1, col: 0 },
+      end: { row: 2, col: 0 },
+      scope: { kind: "workbook" },
+      comment: "Workbook revenue",
+    });
+    expect(parsed.state.namedRanges?.["worksheet:sheet-1:REVENUEVALUES"]).toMatchObject({
+      name: "RevenueValues",
+      sheetId: "sheet-1",
+      scope: { kind: "worksheet", sheetId: "sheet-1" },
+      comment: "Local revenue",
+    });
+    expect(parsed.state.namedRanges?.TAXRATE).toMatchObject({
+      name: "TaxRate",
+      sheetId: "sheet-1",
+      refersTo: "=0.2",
+      baseCell: { row: 0, col: 0 },
+      comment: "Sales tax",
+    });
+    expect(parsed.state.namedRanges?.REVENUEAREAS).toMatchObject({
+      name: "RevenueAreas",
+      refersTo: "=$A$2:$A$3,$E$1:$E$2",
+      baseCell: { row: 0, col: 0 },
     });
     expect(restored.cells["0,0"]).toMatchObject({ input: "Revenue", value: "Revenue" });
     expect(restored.cells["0,0"]?.format).toMatchObject({

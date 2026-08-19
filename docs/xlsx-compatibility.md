@@ -2,7 +2,7 @@
 
 Updated: 2026-08-19
 
-Status: ExcelJS baseline plus an opt-in first-party core formula/style codec with external gates
+Status: ExcelJS baseline plus an opt-in first-party core/defined-name codec with external gates
 
 This matrix describes the safe XLSX interchange baseline. It covers
 `.xlsx` workbooks only; legacy `.xls`, macro-enabled `.xlsm`, and binary
@@ -34,8 +34,9 @@ map to the durable spill model, and dynamic export includes Office workbook
 metadata. Data-table formulas flatten to cached values with a warning. It emits
 structured warnings for richer features that are not mapped yet. Theme/system
 colors, indexed palettes, tint/shade, and relevant `xf` inheritance now resolve
-to concrete cell styles. Everyday workbook objects are the next cutover
-boundary.
+to concrete cell styles. Workbook/worksheet-scoped rectangular names and
+formula/constant defined names now map to the durable named-range model.
+Tables and filter regions are the next first-party cutover boundary.
 
 ## Baseline matrix
 
@@ -60,7 +61,7 @@ boundary.
 | Column widths and row heights | approximated | approximated | Excel character/point units are converted to and from grid pixels. |
 | Hidden rows and columns | preserved | preserved | Filter-hidden rows also retain their current hidden-row presentation. |
 | Frozen panes | preserved | preserved | Split panes are unsupported. |
-| Named ranges | preserved | preserved | Simple workbook-scoped, single-area cell ranges round-trip. Formula-based, multi-area, invalid, generated, and worksheet-scoped names warn. |
+| Named ranges and defined names | preserved | preserved | The first-party codec preserves workbook/worksheet scope, absolute rectangular ranges, formula/constant/multi-area expressions, and comments up to 255 characters. Hidden names become visible and warn; reserved `_xl*`, generated, orphaned, and special procedure/publishing metadata are not mapped. Non-A1 formula base contexts and external-link parts warn. The ExcelJS app codec remains limited to simple workbook-scoped, single-area ranges. |
 | Tables | approximated | approximated | Bounds, names, headers, totals, standard total functions, filter buttons, banding, and first/last-column emphasis round-trip. Exact Excel theme colors are approximated; calculated-column metadata and custom total metadata flatten to their materialized cell formulas and warn. |
 | Filter regions | preserved | preserved | Worksheet filter ranges and table filter affordances round-trip. Active criteria and sort state flatten to the current hidden-row presentation and warn. |
 | Conditional formats | preserved | preserved | Cell-value comparisons, formulas, contains-text, blank/error, top/bottom, above/below-average, relative-date, two/three-color scales, and basic data bars round-trip. Duplicate/unique, advanced text/date rules, icon sets, stop-if-true, PivotTable scope, and custom data-bar negative/axis colors or hidden values warn. |
@@ -82,7 +83,8 @@ without changing the current workbook. Named ranges that would force the
 current codec to expand more than 100,000 cells also fail before ExcelJS loads
 the archive; equally large msheet names are skipped on export with a warning.
 The first-party reader applies the same 100,000-cell ceiling to projected
-array-formula ranges before creating spill children.
+array-formula ranges before creating spill children and to concrete named
+ranges before exposing them to dependency consumers.
 
 The headless adapter returns structured warning codes for recognized semantic
 loss. The app reports warning counts after open and download instead of
@@ -97,18 +99,19 @@ lossless portable format while this matrix contains non-preserved outcomes.
   formats.
 - A pinned 19-file corpus checks independent semantic expectations across
   LibreOffice Calc, Microsoft Excel/Excel Online files from Apache POI, and a
-  direct export of Google's official Sheets API sample workbook. Eleven
-  fixtures pass import and ten also pass msheet export/reimport. Nine fixture
+  direct export of Google's official Sheets API sample workbook. Twelve
+  fixtures pass import and eleven also pass msheet export/reimport. Eight fixture
   paths document concrete import or export gaps without being skipped.
 - The first-party reader independently opens all 19 files and ratchets sheet,
-  cell, frozen-pane, visibility, dimension, hidden-axis, and border-edge
-  expectations with no expected failures in that supported slice.
+  cell, frozen-pane, visibility, dimension, hidden-axis, border-edge, and
+  defined-name expectations with no expected failures in that supported slice.
 - The external interoperability lane validates passing msheet exports with
   Microsoft Open XML SDK 3.5.1, then opens/resaves them through LibreOffice and
   rechecks their normalized semantics. See `docs/xlsx-conformance-harness.md`.
 - A separate first-party interoperability test validates a generated package
   containing styles, number formats, dates, dimensions, hidden axes, borders,
-  and a dynamic-array spill with Microsoft Open XML SDK and a LibreOffice
+  workbook/local ranges, a formula-defined name, and a dynamic-array spill
+  with Microsoft Open XML SDK and a LibreOffice
   open/resave cycle. The same gate round-trips a themed Excel corpus workbook
   and rechecks its resolved hyperlink color after SDK validation and
   LibreOffice resave.
@@ -117,7 +120,9 @@ lossless portable format while this matrix contains non-preserved outcomes.
   inheritance, direct overrides, and malformed references.
 - Focused first-party tests cover shared-reference translation, legacy-array
   normalization, Office dynamic-array metadata, modern-function vocabulary,
-  cached spill values, data-table flattening, and malformed formula families.
+  cached spill values, data-table flattening, workbook/local defined-name
+  shadowing, formula names, relative-name handling, and malformed formula/name
+  families.
 - Export tests assert SpreadsheetML font children remain in schema order. This
   guards a serializer defect first exposed by the independent Open XML gate.
 - Session tests cover the asynchronous XLSX export facet.

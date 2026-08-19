@@ -1,4 +1,4 @@
-import { sheetCellKey } from "./cell-address";
+import { labelToCoord, sheetCellKey } from "./cell-address";
 import type {
   CellCoord,
   NamedRange,
@@ -8,9 +8,22 @@ import type {
 } from "./types";
 
 const IDENTIFIER_RE = /^[\p{L}_\\][\p{L}\p{N}_.]*$/u;
-const A1_CELL_REF_RE = /^\$?[A-Z]+\$?\d+$/i;
+const A1_CELL_REF_RE = /^\$?([A-Z]+)\$?(\d+)$/i;
 const R1C1_CELL_REF_RE = /^R(?:\[-?\d+\]|\d+)?C(?:\[-?\d+\]|\d+)?$/i;
 const MAX_NAMED_RANGE_NAME_LENGTH = 255;
+const MAX_XLSX_ROWS = 1_048_576;
+const MAX_XLSX_COLUMNS = 16_384;
+
+function isA1CellReference(name: string): boolean {
+  const match = name.match(A1_CELL_REF_RE);
+  if (!match || match[1]!.length > 3) return false;
+  const coord = labelToCoord(`${match[1]}${match[2]}`);
+  return !!coord
+    && coord.row >= 0
+    && coord.row < MAX_XLSX_ROWS
+    && coord.col >= 0
+    && coord.col < MAX_XLSX_COLUMNS;
+}
 
 export interface NamedRangeInput {
   sheetId: string;
@@ -129,7 +142,7 @@ export function isValidNamedRangeName(name: string): boolean {
     trimmed.length > 0
     && trimmed.length <= MAX_NAMED_RANGE_NAME_LENGTH
     && IDENTIFIER_RE.test(trimmed)
-    && !A1_CELL_REF_RE.test(trimmed)
+    && !isA1CellReference(trimmed)
     && !R1C1_CELL_REF_RE.test(trimmed)
     && trimmed.toUpperCase() !== "R"
     && trimmed.toUpperCase() !== "C"

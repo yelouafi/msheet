@@ -329,12 +329,14 @@ First vertical-slice progress as of 2026-08-19:
   1904-date fixture.
 - The first-party reader opens all 19 pinned XLSX fixtures. Its expanded core
   ratchet now covers cells, panes, visibility, dimensions, hidden axes, and
-  border edges with no expected failures.
+  border edges with no expected failures. The Milestone 4 ratchet now also
+  covers workbook/local and formula-defined names.
 - The external gate now exercises styles, dates, dimensions, hidden axes,
-  borders, and a dynamic `SEQUENCE` spill while passing Microsoft Open XML SDK
-  validation and a LibreOffice open/resave semantic check. A themed Excel 2007
-  corpus workbook also survives first-party import/export, SDK validation, and
-  LibreOffice resave with its resolved hyperlink color intact.
+  borders, workbook/local and formula-defined names, and a dynamic `SEQUENCE`
+  spill while passing Microsoft Open XML SDK validation and a LibreOffice
+  open/resave semantic check. A themed Excel 2007 corpus workbook also survives
+  first-party import/export, SDK validation, and LibreOffice resave with its
+  resolved hyperlink color and named ranges intact.
 - The core Milestone 3 formula, style, dimension, and date-system slices are
   complete within the documented compatibility boundary. Milestone 4 everyday
   workbook semantics are the next implementation target.
@@ -358,9 +360,29 @@ Exit criteria:
 
 ### Milestone 4: Everyday workbook semantics
 
+Progress as of 2026-08-19:
+
+- Added workbook-owned defined-name records and deterministic
+  `<definedNames>` read/write in the workbook part.
+- Workbook and worksheet scope, same-name local shadowing, absolute rectangular
+  ranges, formula/constant/multi-area expressions, and comments map to the
+  existing durable named-range model.
+- The LibreOffice named-range fixture now ratchets four workbook ranges, two
+  formula names, and four local names. The broader ExcelJS corpus path also
+  closed its `Global1`-style name gap by validating A1 ambiguity against the
+  actual XFD/1,048,576 grid bounds.
+- Generated/orphaned or reserved `_xl*` names remain explicit warning cases.
+  Hidden-name visibility and special procedure/publishing metadata flatten;
+  non-A1 formula base contexts warn.
+- Microsoft Open XML SDK validation and LibreOffice open/resave now exercise
+  workbook/local ranges and a formula-defined name in the external gate.
+
+Named ranges are complete for the documented first-party boundary. Tables and
+filter regions are the next Milestone 4 slice.
+
 Add the features currently mapped by Slice 2B.2a:
 
-- workbook and worksheet named ranges;
+- [x] workbook and worksheet named ranges;
 - tables, table styles, totals, and filter regions;
 - worksheet/table filter criteria with explicit unsupported outcomes;
 - conditional formats, including supported relative-date rules;

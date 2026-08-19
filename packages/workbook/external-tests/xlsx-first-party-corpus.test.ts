@@ -17,6 +17,7 @@ const CORE_CHECK_PREFIXES = [
   "hiddenColumn:",
   "hiddenRow:",
   "borderEdges:",
+  "namedRange:",
 ] as const;
 
 const EXPECTED_CORE_GAPS: Readonly<Record<string, readonly string[]>> = {};
@@ -44,6 +45,38 @@ describe("first-party XLSX core corpus ratchet", () => {
         expect(sheet.cells["3,2"]?.format).toMatchObject({
           underline: true,
           textColor: "#0000ff",
+        });
+      }
+      if (fixture.id === "libreoffice-global-named-ranges") {
+        expect(parsed.state.namedRanges).toMatchObject({
+          GLOBAL4: {
+            name: "Global4",
+            refersTo: "={1,2,3;4,5,6}",
+            scope: { kind: "workbook" },
+          },
+          GLOBAL5: {
+            name: "Global5",
+            refersTo: "=global6",
+            scope: { kind: "workbook" },
+          },
+          "worksheet:sheet-1:LOCAL1": {
+            name: "Local1",
+            sheetId: "sheet-1",
+            start: { row: 2, col: 0 },
+            scope: { kind: "worksheet", sheetId: "sheet-1" },
+          },
+          "worksheet:sheet-2:LOCAL1": {
+            name: "Local1",
+            sheetId: "sheet-1",
+            start: { row: 4, col: 0 },
+            scope: { kind: "worksheet", sheetId: "sheet-2" },
+          },
+          "worksheet:sheet-2:LOCAL2": {
+            name: "Local2",
+            sheetId: "sheet-2",
+            start: { row: 1, col: 0 },
+            scope: { kind: "worksheet", sheetId: "sheet-2" },
+          },
         });
       }
     });
