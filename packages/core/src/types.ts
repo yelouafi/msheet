@@ -574,6 +574,10 @@ export interface CellFormat {
   indent?: number;
   displayFormat?: string;
   displayFormatSource?: "auto";
+  /** Cells are locked by default; this flag only takes effect while worksheet protection is active. */
+  locked?: boolean;
+  /** Hides the cell formula from formula UI while worksheet protection is active. */
+  hiddenFormula?: boolean;
   dataBar?: CellFormatDataBar;
 }
 
@@ -893,6 +897,59 @@ export interface WorksheetPrintSettings {
   headerFooter?: WorksheetHeaderFooter;
 }
 
+export interface WorksheetProtectionPermissions {
+  selectLockedCells: boolean;
+  selectUnlockedCells: boolean;
+  formatCells: boolean;
+  formatColumns: boolean;
+  formatRows: boolean;
+  insertColumns: boolean;
+  insertRows: boolean;
+  insertHyperlinks: boolean;
+  deleteColumns: boolean;
+  deleteRows: boolean;
+  sort: boolean;
+  autoFilter: boolean;
+  pivotTables: boolean;
+  editObjects: boolean;
+  editScenarios: boolean;
+}
+
+/** Compatibility verifier metadata. It is edit-safety metadata, not workbook encryption. */
+export type WorksheetProtectionVerifier =
+  | {
+      kind: "legacy";
+      /** Producer-supplied 16-bit verifier, represented as hexadecimal. */
+      hash: string;
+    }
+  | {
+      kind: "modern";
+      algorithm: string;
+      hashValue: string;
+      saltValue: string;
+      spinCount: number;
+    };
+
+export type WorksheetEditableRangeAccess =
+  | { kind: "open" }
+  | { kind: "password"; verifier: WorksheetProtectionVerifier };
+
+export interface WorksheetEditableRange {
+  name: string;
+  ranges: SelectionRange[];
+  access: WorksheetEditableRangeAccess;
+}
+
+/**
+ * Durable worksheet edit-safety policy. Hosts decide whether restrictions are
+ * warning-only or enforced; this record never represents file encryption.
+ */
+export interface WorksheetProtection {
+  permissions: WorksheetProtectionPermissions;
+  verifier?: WorksheetProtectionVerifier;
+  editableRanges?: WorksheetEditableRange[];
+}
+
 export type DataValidationInvalidBehavior = "allow" | "warn" | "reject";
 
 export type DataValidationNumericMode = "wholeNumber" | "decimal" | "date" | "time" | "textLength";
@@ -1029,6 +1086,7 @@ export interface Worksheet {
   conditionalFormats?: ConditionalFormatRule[];
   dataValidationRules?: DataValidationRule[];
   printSettings?: WorksheetPrintSettings;
+  protection?: WorksheetProtection;
 }
 
 export interface SelectionRange {

@@ -41,6 +41,7 @@ import {
   createSpreadsheetMlPrintDefinedNames,
   writeSpreadsheetMlPrintElements,
 } from "./spreadsheetml-print-settings";
+import { writeSpreadsheetMlWorksheetProtection } from "./spreadsheetml-protection";
 import { writeDynamicArrayMetadata } from "./spreadsheetml-metadata";
 import { XlsxWorkbookFormatError } from "./xlsx-workbook";
 
@@ -651,12 +652,17 @@ function writeWorksheet(
   const print = sheet.printSettings
     ? writeSpreadsheetMlPrintElements(sheet.printSettings)
     : undefined;
+  const protection = sheet.protection
+    ? writeSpreadsheetMlWorksheetProtection(sheet.protection)
+    : undefined;
   return writeXml(element("worksheet", [], [
     ...(print?.sheetProperties ? [print.sheetProperties] : []),
     element("dimension", [plainAttribute("ref", worksheetDimension(sheet))]),
     writeSheetViews(sheet),
     ...(columns ? [columns] : []),
     element("sheetData", [], rowNodes),
+    ...(protection ? [protection.sheetProtection] : []),
+    ...(protection?.protectedRanges ? [protection.protectedRanges] : []),
     ...(sheet.autoFilter
       ? [element("autoFilter", [plainAttribute("ref", mergeReference(sheet.autoFilter))])]
       : []),

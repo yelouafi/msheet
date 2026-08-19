@@ -16,6 +16,7 @@ import { cloneSpreadsheetTables } from "@msheet/core/tables";
 import { cloneSheetObjects } from "@msheet/core/sheet-objects";
 import { cloneWorksheetOutlineGroups } from "@msheet/core/worksheet-outline";
 import { cloneWorksheetPrintSettings } from "./print-settings";
+import { cloneWorksheetProtection } from "./protection";
 import { cloneDataValidationRules } from "./data-validation";
 import {
   clonePivotSources,
@@ -68,6 +69,7 @@ export function cloneWorksheet(sheet: Worksheet): Worksheet {
     conditionalFormats: cloneConditionalFormatRules(sheet.conditionalFormats),
     dataValidationRules: cloneDataValidationRules(sheet.dataValidationRules),
     printSettings: cloneWorksheetPrintSettings(sheet.printSettings),
+    protection: cloneWorksheetProtection(sheet.protection),
   };
   for (const [key, cell] of Object.entries(clone.cells)) {
     clone.cells[key] = cloneDocumentCell(cell);

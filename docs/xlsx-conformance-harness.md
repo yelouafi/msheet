@@ -106,6 +106,11 @@ paper and margins, fit scaling, gridlines/headings, multiple print areas,
 repeating rows/columns, manual row/column breaks, and supported header/footer
 fields. The reader explicitly tolerates LibreOffice's semantically identical,
 reordered duplicate `_xlnm.Print_Titles` records while rejecting conflicts.
+A generated protection workbook also passes both consumers while preserving
+positive worksheet permissions, an open multi-cell editable range, an unlocked
+input cell, and a locked hidden-formula cell. Password verifiers have focused
+round-trip tests; the external workbook stays passwordless so the gate never
+confuses edit protection with file security.
 Active filter predicates and sort definitions are intentionally outside this
 slice and are covered by focused warning tests instead.
 

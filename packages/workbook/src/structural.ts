@@ -61,6 +61,10 @@ import {
   normalizeWorksheetPrintSettings,
 } from "./print-settings";
 import {
+  cloneWorksheetProtection,
+  normalizeWorksheetProtection,
+} from "./protection";
+import {
   transformDataValidationRanges,
   transformDataValidationSourceRanges,
 } from "./data-validation";
@@ -1186,6 +1190,7 @@ function cloneSheet(sheet: Worksheet): Worksheet {
       (bounds) => bounds,
     ),
     printSettings: cloneWorksheetPrintSettings(sheet.printSettings),
+    protection: cloneWorksheetProtection(sheet.protection),
   };
 }
 
@@ -1218,6 +1223,29 @@ function transformWorksheetPrintSettings(
     ),
     repeatRows: transformPrintTitleRange(normalized.repeatRows, "row", edit),
     repeatColumns: transformPrintTitleRange(normalized.repeatColumns, "column", edit),
+  });
+}
+
+function transformWorksheetProtection(
+  protection: Worksheet["protection"],
+  edit: StructuralEdit,
+): Worksheet["protection"] {
+  const normalized = cloneWorksheetProtection(protection);
+  if (!normalized) return undefined;
+  const editableRanges = normalized.editableRanges?.flatMap((editableRange) => {
+    const ranges = editableRange.ranges.flatMap((range) => {
+      const bounds = transformBounds(normalizeBounds(range), edit);
+      return bounds
+        ? [{ start: { ...bounds.topLeft }, end: { ...bounds.bottomRight } }]
+        : [];
+    });
+    return ranges.length > 0 ? [{ ...editableRange, ranges }] : [];
+  });
+  return normalizeWorksheetProtection({
+    ...normalized,
+    editableRanges: editableRanges && editableRanges.length > 0
+      ? editableRanges
+      : undefined,
   });
 }
 
@@ -1397,6 +1425,7 @@ export function applyStructuralEditToSheet(
         : bounds,
     ),
     printSettings: transformWorksheetPrintSettings(sheet.printSettings, edit),
+    protection: transformWorksheetProtection(sheet.protection, edit),
   };
 }
 

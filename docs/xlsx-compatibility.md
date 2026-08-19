@@ -86,6 +86,18 @@ fields round-trip. Page order, centering, printer/DPI/copy settings,
 first/even-page variants, rich/composite header/footer fields, and partial-axis
 breaks remain explicit warning boundaries.
 
+Worksheet edit-safety metadata now follows the first-party path as well.
+Passwordless or verifier-backed `sheetProtection` policies map to positive
+durable permissions, while cell `locked` and hidden-formula flags travel
+through ordinary style records. Passwordless editable ranges and ranges with
+legacy or modern password verifiers round-trip. Verifier values are preserved
+for compatibility only: worksheet protection is not encryption, and msheet
+does not yet prompt for or validate passwords. Identity-based security
+descriptors warn and are dropped because the workbook has no user/permission
+service. The current workbook engine preserves and authors these policies but
+does not yet enforce them during editing; command-level warning/enforcement is
+a later session slice.
+
 ## Baseline matrix
 
 | Feature | Import | Export | Notes |
@@ -105,6 +117,7 @@ breaks remain explicit warning boundaries.
 | Number formats | preserved | preserved | Excel format codes are retained as display-format strings. |
 | Cell borders | approximated | approximated | Common solid, dotted, dashed, double, and width variants are mapped. Diagonal borders are unsupported. |
 | Cell-style inheritance | approximated | preserved | `cellXfs` inherit relevant components and alignment from `cellStyleXfs`, including explicit `apply*=false`. Export writes self-contained cell formats rather than retaining named-style linkage. |
+| Cell lock and hidden-formula styles | preserved | preserved | The first-party codec preserves resolved `locked` and `hidden` style semantics; cells are locked and formulas visible by default. These flags take effect in compatible consumers only while worksheet protection is active. The ExcelJS app codec warns and drops them. |
 | Merged cells | preserved | preserved | Merge anchors and ranges round-trip. |
 | Column widths and row heights | approximated | approximated | Excel character/point units are converted to and from grid pixels. |
 | Hidden rows and columns | preserved | preserved | Filter-hidden rows also retain their current hidden-row presentation. |
@@ -114,6 +127,7 @@ breaks remain explicit warning boundaries.
 | Filter regions | preserved | preserved | Worksheet filter ranges and table filter affordances round-trip. Active criteria and sort state flatten to the current hidden-row presentation and warn. |
 | Conditional formats | preserved | preserved | The first-party codec round-trips cell-value comparisons, formulas, literal contains/not-contains/begins-with/ends-with rules, blank/error, duplicate/unique, top/bottom, all four average variants, relative dates, two/three-color scales, basic data bars (including hidden values), priorities, stop-if-true, and supported differential styles. Exact/formula-based text rules and absolute date comparisons are not exported yet. Icon sets and x14 data-bar axes/negative colors remain unsupported; PivotTable scope flattens to its concrete ranges and warns. Conditional-format borders are recognized but not applied by the durable model. The ExcelJS app codec retains its narrower prior subset. |
 | Print settings | preserved | preserved | The first-party codec preserves orientation, preset/custom paper, preset/custom margins, actual/percentage/fit scaling, gridlines, headings, multiple print areas, repeating rows/columns, manual row/column breaks, and supported simple header/footer fields. Advanced page order, centering, rendering/printer options, first/even-page header/footer variants, rich/composite fields, and partial-axis breaks warn. The ExcelJS app codec retains its prior limits: custom paper exports as A4, manual column breaks are not exported, and manual row breaks are not imported. |
+| Worksheet protection | preserved | preserved | The first-party codec preserves positive operation permissions, passwordless policies, legacy/modern password verifiers, and open or verifier-backed multi-area editable ranges. Identity security descriptors warn and are dropped. Verifiers are compatibility metadata, not encryption; msheet does not yet validate passwords or enforce policy during workbook edits. The ExcelJS app codec warns and drops worksheet protection. |
 | Data validation | preserved | preserved | The first-party codec preserves list, whole-number, decimal, date, time, text-length, and custom-formula rules in standard and x14 forms, including multiple ranges, formulas, messages, blank handling, and stop/warning/information behavior. Literal, same/cross-sheet range, and named-range list sources round-trip. Narrow static `INDIRECT` sources are flattened to their currently resolved named range with a warning; arbitrary dynamic list formulas are unsupported. Checkbox presentation is approximated as hidden-dropdown `TRUE/FALSE` validation and warns because Excel has no equivalent cell control. Literal list items containing commas/newlines and lists over Excel's 255-character limit are not exported. IME mode, prompt placement, and explicit dropdown presentation are not retained. The ExcelJS app codec remains unsupported for validation. |
 | Hyperlinks | preserved | preserved | The first-party codec preserves external URL/email targets plus internal worksheet ranges and named-range locations. Tooltip and display metadata remain distinct from cell text; structural edits update range targets and named-range renames update name targets. Multi-cell source ranges normalize to per-cell links on export. Drawing/object links and unsupported internal-location expressions warn. The ExcelJS app codec still flattens links to plain text with a warning. Link activation and URL safety remain app-host responsibilities. |
 | Notes/comments | preserved | preserved | The first-party codec preserves legacy single-author note authors and multiline plain text, including notes on otherwise empty cells, through SpreadsheetML comments and VML relationships. Rich formatting and VML presentation details normalize with a warning. Threaded comments remain unsupported. The ExcelJS app codec retains ordinary cell content but drops note metadata with a warning. |
@@ -135,6 +149,9 @@ array-formula ranges before creating spill children, worksheet hyperlink
 ranges, worksheet note collections, and concrete named ranges before exposing
 them to dependency consumers. Print import/export additionally limits each
 worksheet to 1,000 print areas and 10,000 manual breaks per axis.
+Worksheet protection additionally limits a sheet to 1,000 editable-range
+records and each record to 1,000 worksheet areas; malformed booleans,
+references, duplicate names, and incomplete verifier tuples fail atomically.
 
 The headless adapter returns structured warning codes for recognized semantic
 loss. The app reports warning counts after open and download instead of
@@ -176,7 +193,10 @@ lossless portable format while this matrix contains non-preserved outcomes.
   multiline Unicode text, including a note on an otherwise empty cell, through
   SDK validation and LibreOffice resave. A dedicated print workbook preserves
   page setup, margins, scaling, print options, areas/titles, row/column breaks,
-  and simple headers/footers through the same two consumers.
+  and simple headers/footers through the same two consumers. A dedicated
+  protection workbook preserves worksheet permissions, open editable ranges,
+  unlocked cells, and hidden-formula styles through Microsoft SDK validation
+  and LibreOffice resave.
 - Focused theme/style tests cover theme RGB/system colors, standard and custom
   indexed palettes, positive and negative tint, linked-color warnings, base-XF
   inheritance, direct overrides, and malformed references.
@@ -187,8 +207,9 @@ lossless portable format while this matrix contains non-preserved outcomes.
   calculated and total formulas, conditional-format/differential-style records,
   durable data-validation families, standard/x14 validation records, durable
   legacy notes, comments/VML relationship graphs, durable print settings,
-  local print names and worksheet print elements, and malformed
-  formula/name/table/conditional-format/data-validation/comment/print families.
+  local print names and worksheet print elements, worksheet/cell protection,
+  editable ranges, verifier records, and malformed formula/name/table/
+  conditional-format/data-validation/comment/print/protection families.
 - Export tests assert SpreadsheetML font children remain in schema order. This
   guards a serializer defect first exposed by the independent Open XML gate.
 - Session tests cover the asynchronous XLSX export facet.

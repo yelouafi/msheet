@@ -63,6 +63,7 @@ export type {
   XlsxCoreHyperlinkRecord,
   XlsxCoreNoteRecord,
   XlsxCorePrintSettingsRecord,
+  XlsxCoreProtectionRecord,
   XlsxCoreDefinedNameRecord,
   XlsxCoreFontRecord,
   XlsxCoreFormulaKind,
@@ -79,6 +80,18 @@ export {
   DEFAULT_WORKSHEET_PRINT_SETTINGS,
   normalizeWorksheetPrintSettings,
 } from "./print-settings";
+export {
+  cloneWorksheetProtection,
+  DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS,
+  normalizeWorksheetProtection,
+} from "./protection";
+export type {
+  WorksheetEditableRange,
+  WorksheetEditableRangeAccess,
+  WorksheetProtection,
+  WorksheetProtectionPermissions,
+  WorksheetProtectionVerifier,
+} from "./protection";
 export type {
   PrintMargins,
   PrintOrientation,

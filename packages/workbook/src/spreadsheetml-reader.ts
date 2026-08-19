@@ -36,6 +36,7 @@ import {
   applySpreadsheetMlPrintDefinedNames,
   parseSpreadsheetMlPrintSettings,
 } from "./spreadsheetml-print-settings";
+import { parseSpreadsheetMlWorksheetProtection } from "./spreadsheetml-protection";
 import {
   parseSpreadsheetMlDifferentialStyles,
   parseSpreadsheetMlStyles,
@@ -731,8 +732,6 @@ function addWorksheetFeatureWarning(
 ): void {
   if (localName === "drawing" || localName === "picture") {
     warnings.add("sheet-objects", "Drawings are not imported by the first-party core codec yet.", sheetName);
-  } else if (localName === "sheetProtection") {
-    warnings.add("unsupported-content", "Worksheet protection is not imported by the first-party core codec yet.", sheetName);
   }
 }
 
@@ -1511,6 +1510,11 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       warnings,
       descriptor.name,
     );
+    const protection = parseSpreadsheetMlWorksheetProtection(
+      bytes,
+      warnings,
+      descriptor.name,
+    );
     const hyperlinks = parseSpreadsheetMlHyperlinks(
       bytes,
       worksheetRelationships,
@@ -1617,6 +1621,7 @@ export function decodeXlsxCoreWorkbook(pkg: OoxmlPackage): DecodedXlsxCoreWorkbo
       ...(hyperlinks.length > 0 ? { hyperlinks } : {}),
       ...(notes.length > 0 ? { notes } : {}),
       ...(printSettings ? { printSettings } : {}),
+      ...(protection ? { protection } : {}),
     });
   }
 

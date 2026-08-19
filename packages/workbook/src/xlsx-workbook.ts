@@ -140,6 +140,7 @@ export type XlsxCompatibilityWarningCode =
   | "notes"
   | "pivot-tables"
   | "print-settings"
+  | "protection"
   | "rich-text"
   | "sheet-objects"
   | "sheet-visibility"
@@ -472,6 +473,13 @@ function importCellFormat(
   }
 
   if (cell.numFmt && cell.numFmt !== "General") format.displayFormat = cell.numFmt;
+  if (cell.protection?.locked === false || cell.protection?.hidden === true) {
+    warnings.add(
+      "protection",
+      "Cell lock and hidden-formula styles are not imported by the ExcelJS codec.",
+      sheetName,
+    );
+  }
   return Object.keys(format).length > 0 ? format : undefined;
 }
 
@@ -1969,7 +1977,7 @@ function inspectWorksheetFeatures(
     warnings.add("data-validation", "Data validation is not imported yet.", worksheet.name);
   }
   if (internals.sheetProtection) {
-    warnings.add("unsupported-content", "Worksheet protection is not imported.", worksheet.name);
+    warnings.add("protection", "Worksheet protection is not imported by the ExcelJS codec.", worksheet.name);
   }
   if ((worksheet.columns ?? []).some((column) => (column.outlineLevel ?? 0) > 0)) {
     warnings.add("worksheet-groups", "Column groups are not imported.", worksheet.name);
@@ -2207,6 +2215,22 @@ function addExportWarnings(state: PersistedState, warnings: WarningCollector): v
     warnings.add("custom-colors", "The msheet custom-color palette is not exported.");
   }
   for (const sheet of Object.values(state.sheets)) {
+    if (sheet.protection) {
+      warnings.add(
+        "protection",
+        "Worksheet protection is not exported by the ExcelJS codec.",
+        sheet.name,
+      );
+    }
+    if (Object.values(sheet.cells).some((cell) => (
+      cell.format?.locked !== undefined || cell.format?.hiddenFormula !== undefined
+    ))) {
+      warnings.add(
+        "protection",
+        "Cell lock and hidden-formula styles are not exported by the ExcelJS codec.",
+        sheet.name,
+      );
+    }
     if (sheet.filters && (
       Object.keys(sheet.filters.criteria).length > 0
       || sheet.filters.sort

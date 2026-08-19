@@ -61,6 +61,7 @@ import {
 } from "@msheet/ooxml";
 import type { PersistedState } from "./SpreadsheetEngine";
 import { normalizeWorksheetPrintSettings } from "./print-settings";
+import { normalizeWorksheetProtection } from "./protection";
 import {
   normalizeDataValidationRules,
 } from "./data-validation";
@@ -215,6 +216,10 @@ function coreStyleToCellFormat(style: XlsxCoreStyleRecord): CellFormat | undefin
   if (style.alignment?.indent !== undefined) format.indent = style.alignment.indent;
   if (style.numberFormat && style.numberFormat !== "General") {
     format.displayFormat = style.numberFormat;
+  }
+  if (style.protection) {
+    format.locked = style.protection.locked;
+    format.hiddenFormula = style.protection.hiddenFormula;
   }
   return Object.keys(format).length > 0 ? format : undefined;
 }
@@ -1090,6 +1095,12 @@ function coreWorksheetToWorksheet(
   if (source.printSettings?.repeatColumns) {
     maxCol = Math.max(maxCol, source.printSettings.repeatColumns.end + 1);
   }
+  for (const editableRange of source.protection?.editableRanges ?? []) {
+    for (const range of editableRange.ranges) {
+      maxRow = Math.max(maxRow, range.end.row + 1);
+      maxCol = Math.max(maxCol, range.end.col + 1);
+    }
+  }
   if (source.visibility === "very-hidden") {
     warnings.add(
       "sheet-visibility",
@@ -1115,6 +1126,7 @@ function coreWorksheetToWorksheet(
     frozenRows: source.frozenRows,
     frozenColumns: source.frozenColumns,
     printSettings: normalizeWorksheetPrintSettings(source.printSettings),
+    protection: normalizeWorksheetProtection(source.protection),
     ...(source.autoFilter
       ? { filters: { range: source.autoFilter, criteria: {} } }
       : {}),
@@ -1611,12 +1623,20 @@ function cellToCoreStyle(
       : "0%"
     : undefined;
   const numberFormat = format?.displayFormat ?? (cell ? getDefaultTemporalFormat(cell) : undefined) ?? percentFormat;
+  const protection = format && (
+    format.locked !== undefined
+    || format.hiddenFormula !== undefined
+  ) ? {
+      locked: format.locked !== false,
+      hiddenFormula: format.hiddenFormula === true,
+    } : undefined;
   return {
     ...(numberFormat ? { numberFormat } : {}),
     ...(font ? { font } : {}),
     ...(format?.bgColor ? { fillColor: format.bgColor } : {}),
     ...(alignment ? { alignment } : {}),
     ...(border ? { border } : {}),
+    ...(protection ? { protection } : {}),
   };
 }
 
@@ -2629,6 +2649,7 @@ function stateWorksheetToCore(
     ...(hyperlinks.length > 0 ? { hyperlinks } : {}),
     ...(notes.length > 0 ? { notes } : {}),
     printSettings: normalizeWorksheetPrintSettings(sheet.printSettings),
+    protection: normalizeWorksheetProtection(sheet.protection),
   };
 }
 

@@ -463,11 +463,26 @@ Progress as of 2026-08-19:
   validation and a LibreOffice open/resave semantic check for page setup,
   margins, fit scaling, print options, areas/titles, both break axes, and simple
   headers/footers.
+- Added package-neutral worksheet protection policies with positive operation
+  permissions plus durable cell locked/hidden-formula style flags. The direct
+  reader/writer inverts SpreadsheetML lock flags only at the codec boundary and
+  preserves legacy/modern password verifiers as compatibility metadata.
+- Passwordless and verifier-backed multi-area editable ranges round-trip through
+  `protectedRanges`. Identity security descriptors warn and are dropped because
+  msheet has no identity service; protection remains edit-safety rather than
+  encryption, and workbook edits are not yet policy-enforced.
+- Focused tests cover OOXML schema defaults, malformed booleans/references,
+  incomplete verifiers, duplicate range names, native persistence, and
+  structural edits. A dedicated generated protection workbook passes Microsoft
+  Open XML SDK validation and a LibreOffice open/resave semantic check for
+  permissions, editable ranges, unlocked cells, and hidden formulas.
 
 Named ranges, tables, filter regions, conditional formats, data validation, and
 cell hyperlinks, legacy single-author notes, and practical print settings are
-complete for the documented first-party boundary. Worksheet protection is the
-next Milestone 4 slice.
+complete for the documented first-party boundary. Worksheet protection metadata
+and direct interchange are now complete for this milestone boundary; command-
+level warning/enforcement remains in the later product/session milestone. The
+custom-color palette is the next Milestone 4 slice.
 
 Add the features currently mapped by Slice 2B.2a:
 
@@ -479,7 +494,8 @@ Add the features currently mapped by Slice 2B.2a:
 - [x] hyperlinks;
 - [x] legacy single-author notes/comments;
 - [x] practical print setup, print areas, titles, breaks, and headers/footers;
-- threaded comments, sheet protection, and custom colors where the model allows.
+- [x] worksheet/cell protection metadata and editable ranges;
+- threaded comments and custom colors where the model allows.
 
 Each feature must reuse the existing core/session/workbook models rather than
 introducing OOXML-shaped state into the runtime.

@@ -136,6 +136,120 @@ function validateCellNote(value: unknown, label: string): void {
   }
 }
 
+const WORKSHEET_PROTECTION_PERMISSION_KEYS = [
+  "selectLockedCells",
+  "selectUnlockedCells",
+  "formatCells",
+  "formatColumns",
+  "formatRows",
+  "insertColumns",
+  "insertRows",
+  "insertHyperlinks",
+  "deleteColumns",
+  "deleteRows",
+  "sort",
+  "autoFilter",
+  "pivotTables",
+  "editObjects",
+  "editScenarios",
+] as const;
+
+function validateProtectionVerifier(value: unknown, label: string): void {
+  assertRecord(value, label);
+  if (value.kind === "legacy") {
+    if (typeof value.hash !== "string" || !/^[0-9A-F]{4}$/i.test(value.hash)) {
+      throw new NativeWorkbookFormatError("invalid-document", `${label} is invalid.`);
+    }
+    return;
+  }
+  const validBase64 = (candidate: unknown): candidate is string => (
+    typeof candidate === "string"
+    && candidate.length > 0
+    && candidate.length <= 4_096
+    && candidate.length % 4 === 0
+    && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(candidate)
+  );
+  if (
+    value.kind !== "modern"
+    || typeof value.algorithm !== "string"
+    || value.algorithm.trim().length === 0
+    || !validBase64(value.hashValue)
+    || !validBase64(value.saltValue)
+    || !Number.isSafeInteger(value.spinCount)
+    || (value.spinCount as number) < 0
+    || (value.spinCount as number) > 4_294_967_295
+  ) {
+    throw new NativeWorkbookFormatError("invalid-document", `${label} is invalid.`);
+  }
+}
+
+function validateWorksheetProtection(
+  value: unknown,
+  label: string,
+  rowLimit: number,
+  columnLimit: number,
+): void {
+  assertRecord(value, label);
+  assertRecord(value.permissions, `${label} permissions`);
+  if (WORKSHEET_PROTECTION_PERMISSION_KEYS.some((key) => (
+    typeof (value.permissions as Record<string, unknown>)[key] !== "boolean"
+  ))) {
+    throw new NativeWorkbookFormatError(
+      "invalid-document",
+      `${label} permissions must be booleans.`,
+    );
+  }
+  if (value.verifier !== undefined) {
+    validateProtectionVerifier(value.verifier, `${label} verifier`);
+  }
+  if (value.editableRanges === undefined) return;
+  if (!Array.isArray(value.editableRanges) || value.editableRanges.length > 1_000) {
+    throw new NativeWorkbookFormatError("invalid-document", `${label} has invalid editable ranges.`);
+  }
+  const names = new Set<string>();
+  for (const [index, editableRange] of value.editableRanges.entries()) {
+    assertRecord(editableRange, `${label} editable range ${index}`);
+    if (
+      typeof editableRange.name !== "string"
+      || editableRange.name.trim() !== editableRange.name
+      || editableRange.name.length === 0
+      || editableRange.name.length > 255
+    ) {
+      throw new NativeWorkbookFormatError("invalid-document", `${label} has an invalid editable-range name.`);
+    }
+    const normalizedName = editableRange.name.normalize("NFC").toLowerCase();
+    if (names.has(normalizedName)) {
+      throw new NativeWorkbookFormatError("invalid-document", `${label} has duplicate editable-range names.`);
+    }
+    names.add(normalizedName);
+    if (
+      !Array.isArray(editableRange.ranges)
+      || editableRange.ranges.length === 0
+      || editableRange.ranges.length > 1_000
+      || editableRange.ranges.some((range) => (
+        !isRecord(range)
+        || !isValidCellCoord(range.start)
+        || !isValidCellCoord(range.end)
+        || (range.start as { row: number }).row > (range.end as { row: number }).row
+        || (range.start as { col: number }).col > (range.end as { col: number }).col
+        || (range.end as { row: number }).row >= rowLimit
+        || (range.end as { col: number }).col >= columnLimit
+      ))
+    ) {
+      throw new NativeWorkbookFormatError("invalid-document", `${label} has invalid editable-range areas.`);
+    }
+    assertRecord(editableRange.access, `${label} editable range ${index} access`);
+    if (editableRange.access.kind === "password") {
+      validateProtectionVerifier(
+        editableRange.access.verifier,
+        `${label} editable range ${index} verifier`,
+      );
+    } else if (editableRange.access.kind !== "open") {
+      throw new NativeWorkbookFormatError("invalid-document", `${label} has invalid editable-range access.`);
+    }
+  }
+}
+
 function validatePersistedState(value: unknown): asserts value is PersistedState {
   assertRecord(value, "Workbook document");
   assertRecord(value.sheets, "Workbook sheets");
@@ -242,6 +356,21 @@ function validatePersistedState(value: unknown): asserts value is PersistedState
       if (cellValue.note !== undefined) {
         validateCellNote(cellValue.note, `Worksheet ${sheetId} cell ${cellKey} note`);
       }
+      if (
+        isRecord(cellValue.format)
+        && (
+          (cellValue.format.locked !== undefined && typeof cellValue.format.locked !== "boolean")
+          || (
+            cellValue.format.hiddenFormula !== undefined
+            && typeof cellValue.format.hiddenFormula !== "boolean"
+          )
+        )
+      ) {
+        throw new NativeWorkbookFormatError(
+          "invalid-document",
+          `Worksheet ${sheetId} cell ${cellKey} has invalid protection formatting.`,
+        );
+      }
     }
     assertRecord(sheetValue.columnWidths, `Worksheet ${sheetId} columnWidths`);
     assertRecord(sheetValue.rowHeights, `Worksheet ${sheetId} rowHeights`);
@@ -268,6 +397,14 @@ function validatePersistedState(value: unknown): asserts value is PersistedState
       && sheetValue.gridCols >= 1
       ? Math.floor(sheetValue.gridCols)
       : defaultCols;
+    if (sheetValue.protection !== undefined) {
+      validateWorksheetProtection(
+        sheetValue.protection,
+        `Worksheet ${sheetId} protection`,
+        rowLimit,
+        columnLimit,
+      );
+    }
     if (
       sheetValue.rowGroups !== undefined
       && !areWorksheetOutlineGroupsValid(sheetValue.rowGroups, rowLimit)

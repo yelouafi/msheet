@@ -85,6 +85,12 @@ export function normalizeCellFormat(
   setFormatValue(normalized, "wrapStyle", format.wrapStyle);
   setFormatValue(normalized, "indent", normalizeCellIndent(format.indent));
   setFormatValue(normalized, "displayFormat", displayFormat);
+  setFormatValue(normalized, "locked", typeof format.locked === "boolean" ? format.locked : undefined);
+  setFormatValue(
+    normalized,
+    "hiddenFormula",
+    typeof format.hiddenFormula === "boolean" ? format.hiddenFormula : undefined,
+  );
   setFormatValue(normalized, "dataBar", normalizeDataBarFormat(format.dataBar));
   if (displayFormat) {
     setFormatValue(normalized, "displayFormatSource", normalizeDisplayFormatSource(format));

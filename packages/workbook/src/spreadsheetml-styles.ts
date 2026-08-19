@@ -125,7 +125,12 @@ interface MutableXf {
   applyFill?: boolean;
   applyBorder?: boolean;
   applyAlignment?: boolean;
+  applyProtection?: boolean;
   alignment?: XlsxCoreAlignmentRecord;
+  protection?: {
+    locked: boolean;
+    hiddenFormula: boolean;
+  };
 }
 
 interface MutableDifferentialStyle {
@@ -142,6 +147,10 @@ interface ResolvedXf {
   fillId: number;
   borderId: number;
   alignment?: XlsxCoreAlignmentRecord;
+  protection: {
+    locked: boolean;
+    hiddenFormula: boolean;
+  };
 }
 
 function invalidFile(message: string): never {
@@ -310,6 +319,9 @@ function resolveStyle(
     ...(fillColor ? { fillColor } : {}),
     ...(border && Object.keys(border).length > 0 ? { border } : {}),
     ...(xf.alignment ? { alignment: xf.alignment } : {}),
+    ...(xf.protection.locked !== true || xf.protection.hiddenFormula
+      ? { protection: xf.protection }
+      : {}),
   };
 }
 
@@ -330,6 +342,7 @@ function resolveBaseXf(xf: MutableXf): ResolvedXf {
     fillId: xf.fillId ?? 0,
     borderId: xf.borderId ?? 0,
     ...(xf.alignment ? { alignment: xf.alignment } : {}),
+    protection: xf.protection ?? { locked: true, hiddenFormula: false },
   };
 }
 
@@ -343,12 +356,19 @@ function resolveCellXf(
   const alignment = xf.applyAlignment === false
     ? inherited.alignment
     : xf.alignment ?? inherited.alignment;
+  const protection = xf.applyProtection === false
+    ? inherited.protection
+    : xf.protection
+      ?? (xf.applyProtection === true
+        ? { locked: true, hiddenFormula: false }
+        : inherited.protection);
   return {
     numFmtId: componentId(xf.numFmtId, xf.applyNumberFormat, inherited.numFmtId),
     fontId: componentId(xf.fontId, xf.applyFont, inherited.fontId),
     fillId: componentId(xf.fillId, xf.applyFill, inherited.fillId),
     borderId: componentId(xf.borderId, xf.applyBorder, inherited.borderId),
     ...(alignment ? { alignment } : {}),
+    protection,
   };
 }
 
@@ -517,12 +537,22 @@ export function parseSpreadsheetMlStyles(
           ...(attribute(token, "applyAlignment") !== undefined
             ? { applyAlignment: parseBoolean(attribute(token, "applyAlignment"), false) }
             : {}),
+          ...(attribute(token, "applyProtection") !== undefined
+            ? { applyProtection: parseBoolean(attribute(token, "applyProtection"), false) }
+            : {}),
         };
         currentXfKind = isParent(parent, "cellStyleXfs") ? "style" : "cell";
       } else if (currentXf && token.name.localName === "alignment" && isParent(parent, "xf")) {
         currentXf.alignment = parseAlignment(token, warnings);
-      } else if (currentXf && token.name.localName === "protection") {
-        warnings.add("unsupported-cell-style", "Cell protection styles are not preserved.");
+      } else if (
+        currentXf
+        && token.name.localName === "protection"
+        && isParent(parent, "xf")
+      ) {
+        currentXf.protection = {
+          locked: parseBoolean(attribute(token, "locked"), true),
+          hiddenFormula: parseBoolean(attribute(token, "hidden"), false),
+        };
       } else if (
         token.name.localName === "rgbColor"
         && isParent(parent, "indexedColors")
@@ -938,6 +968,19 @@ function writeAlignment(alignment: XlsxCoreAlignmentRecord): XmlElementNode {
   ]);
 }
 
+function writeProtection(
+  protection: NonNullable<XlsxCoreStyleRecord["protection"]>,
+): XmlElementNode {
+  if (
+    typeof protection.locked !== "boolean"
+    || typeof protection.hiddenFormula !== "boolean"
+  ) invalidFile("A cell-protection style is invalid.");
+  return element("protection", [
+    plainAttribute("locked", protection.locked ? "1" : "0"),
+    plainAttribute("hidden", protection.hiddenFormula ? "1" : "0"),
+  ]);
+}
+
 function writeDifferentialStyle(
   style: XlsxCoreStyleRecord,
   index: number,
@@ -972,6 +1015,9 @@ export function writeSpreadsheetMlStyles(
   differentialStyles: readonly XlsxCoreStyleRecord[] = [],
 ): Uint8Array {
   if (styles.length === 0) invalidFile("The core workbook must define at least one cell style.");
+  if (differentialStyles.some((style) => style.protection !== undefined)) {
+    invalidFile("Conditional-format protection styles are not supported by the core codec.");
+  }
 
   const fonts: XlsxCoreFontRecord[] = [{}];
   const fontIndexes = new Map([[JSON.stringify({}), 0]]);
@@ -1025,7 +1071,11 @@ export function writeSpreadsheetMlStyles(
       ...(fillId !== 0 ? [plainAttribute("applyFill", "1")] : []),
       ...(borderId !== 0 ? [plainAttribute("applyBorder", "1")] : []),
       ...(style.alignment ? [plainAttribute("applyAlignment", "1")] : []),
-    ], style.alignment ? [writeAlignment(style.alignment)] : []);
+      ...(style.protection ? [plainAttribute("applyProtection", "1")] : []),
+    ], [
+      ...(style.alignment ? [writeAlignment(style.alignment)] : []),
+      ...(style.protection ? [writeProtection(style.protection)] : []),
+    ]);
   });
 
   return writeXml(element("styleSheet", [], [

@@ -1271,6 +1271,15 @@ this milestone. Threaded comments remain a separate collaboration track.
 - Add password-based compatibility only if it can be implemented without
   pretending to provide file security.
 
+Workbook-owned worksheet policies, positive operation permissions, cell
+locked/hidden-formula styles, passwordless editable ranges, and compatibility
+verifier metadata now survive native persistence, worksheet duplication,
+structural edits, and first-party XLSX round trips. Generated output passes the
+Microsoft Open XML SDK and LibreOffice resave gates. Identity security
+descriptors remain unsupported, and session command availability plus actual
+warning/enforcement behavior are still pending; the current engine preserves
+the policy without claiming that it blocks edits or secures the file.
+
 ### Formula auditing
 
 - Add direct precedents and dependents from the dependency graph.

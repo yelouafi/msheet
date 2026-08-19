@@ -1,4 +1,7 @@
-import type { WorksheetPrintSettings } from "@msheet/core/types";
+import type {
+  WorksheetPrintSettings,
+  WorksheetProtection,
+} from "@msheet/core/types";
 import type { XlsxCompatibilityWarning } from "./xlsx-workbook";
 
 export type XlsxCoreDateSystem = "1900" | "1904";
@@ -74,6 +77,10 @@ export interface XlsxCoreStyleRecord {
   readonly fillColor?: string;
   readonly alignment?: XlsxCoreAlignmentRecord;
   readonly border?: XlsxCoreBorderRecord;
+  readonly protection?: {
+    readonly locked: boolean;
+    readonly hiddenFormula: boolean;
+  };
 }
 
 /** A formula operand stored without the leading `=` used by msheet formulas. */
@@ -258,6 +265,7 @@ export interface XlsxCoreNoteRecord {
  * attribute names to callers.
  */
 export type XlsxCorePrintSettingsRecord = WorksheetPrintSettings;
+export type XlsxCoreProtectionRecord = WorksheetProtection;
 
 export interface XlsxCoreColumnDimensionRecord {
   readonly min: number;
@@ -329,6 +337,7 @@ export interface XlsxCoreWorksheetRecord {
   readonly hyperlinks?: readonly XlsxCoreHyperlinkRecord[];
   readonly notes?: readonly XlsxCoreNoteRecord[];
   readonly printSettings?: XlsxCorePrintSettingsRecord;
+  readonly protection?: XlsxCoreProtectionRecord;
 }
 
 /** A workbook-defined name expression, stored without the leading `=` used by msheet formulas. */

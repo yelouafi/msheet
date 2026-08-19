@@ -41,6 +41,7 @@ import type {
   WorksheetOutlineAxis,
   WorksheetOutlineGroup,
   WorksheetPrintSettings,
+  WorksheetProtection,
   WorksheetVisibility,
 } from "@msheet/core/types";
 import {
@@ -311,6 +312,10 @@ import {
   DEFAULT_WORKSHEET_PRINT_SETTINGS,
   normalizeWorksheetPrintSettings,
 } from "./print-settings";
+import {
+  cloneWorksheetProtection,
+  normalizeWorksheetProtection,
+} from "./protection";
 import {
   getDataValidationRuleForCoord,
   isValidDataValidationLiteralOperandValue,
@@ -7977,6 +7982,71 @@ export class SpreadsheetEngine {
     return true;
   }
 
+  getWorksheetProtection(sheetId: string): WorksheetProtection | null {
+    const sheet = this.state.sheets[sheetId];
+    return sheet ? cloneWorksheetProtection(sheet.protection) ?? null : null;
+  }
+
+  setWorksheetProtection(
+    sheetId: string,
+    protection: (
+      Omit<Partial<WorksheetProtection>, "permissions">
+      & { permissions?: Partial<WorksheetProtection["permissions"]> }
+    ) | null,
+  ): boolean {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return false;
+    const current = normalizeWorksheetProtection(sheet.protection, this.state.config);
+    const next = protection === null
+      ? undefined
+      : normalizeWorksheetProtection({
+          ...current,
+          ...protection,
+          permissions: {
+            ...current?.permissions,
+            ...protection.permissions,
+          } as WorksheetProtection["permissions"],
+        }, this.state.config);
+    if (JSON.stringify(current) === JSON.stringify(next)) return false;
+
+    this.updateDocument((document) => {
+      const target = document.sheets[sheetId];
+      if (!target) return;
+      if (next) target.protection = next;
+      else delete target.protection;
+    }, { recalc: false, reapplyFilters: false });
+    return true;
+  }
+
+  getCellProtection(
+    sheetId: string,
+    coord: CellCoord,
+  ): { locked: boolean; hiddenFormula: boolean } | null {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return null;
+    const target = this.resolveSheetCoord(sheet, coord);
+    const format = sheet.cells[cellKey(target.row, target.col)]?.format;
+    return {
+      locked: format?.locked !== false,
+      hiddenFormula: format?.hiddenFormula === true,
+    };
+  }
+
+  setCellProtection(
+    sheetId: string,
+    coords: Iterable<CellCoord>,
+    protection: Partial<{ locked: boolean; hiddenFormula: boolean }> | null,
+  ): CellWriteResult {
+    return this.formatCells(sheetId, coords, protection
+      ? {
+          ...(typeof protection.locked === "boolean" ? { locked: protection.locked } : {}),
+          ...(typeof protection.hiddenFormula === "boolean"
+            ? { hiddenFormula: protection.hiddenFormula }
+            : {}),
+        }
+      : { locked: undefined, hiddenFormula: undefined });
+  }
+
   getResolvedCoord(sheetId: string, coord: CellCoord): CellCoord {
     const sheet = this.state.sheets[sheetId];
     return this.resolveSheetCoord(sheet, coord);
@@ -11103,6 +11173,10 @@ export class SpreadsheetEngine {
         sheet.columnGroups ??= [];
         sheet.printSettings = normalizeWorksheetPrintSettings(
           sheet.printSettings,
+          persistedPrintLimits,
+        );
+        sheet.protection = normalizeWorksheetProtection(
+          sheet.protection,
           persistedPrintLimits,
         );
         normalizeSheetCellFormats(sheet as Worksheet);

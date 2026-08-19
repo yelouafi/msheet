@@ -434,6 +434,232 @@ describe("first-party XLSX core codec", () => {
     expect(decoded.warnings).toEqual([]);
   });
 
+  it("round-trips worksheet policies, editable ranges, and cell protection styles", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}, {
+        protection: { locked: false, hiddenFormula: true },
+      }],
+      sheets: [{
+        name: "Protected",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [{
+          row: 1,
+          col: 1,
+          formula: { kind: "ordinary", expression: "1+1" },
+          value: { kind: "number", value: 2 },
+          styleIndex: 1,
+        }],
+        merges: [],
+        protection: {
+          permissions: {
+            selectLockedCells: false,
+            selectUnlockedCells: true,
+            formatCells: true,
+            formatColumns: false,
+            formatRows: false,
+            insertColumns: false,
+            insertRows: true,
+            insertHyperlinks: false,
+            deleteColumns: false,
+            deleteRows: true,
+            sort: true,
+            autoFilter: true,
+            pivotTables: false,
+            editObjects: false,
+            editScenarios: true,
+          },
+          verifier: { kind: "legacy", hash: "BEEF" },
+          editableRanges: [{
+            name: "OpenInputs",
+            ranges: [
+              { start: { row: 1, col: 1 }, end: { row: 4, col: 2 } },
+              { start: { row: 6, col: 0 }, end: { row: 6, col: 0 } },
+            ],
+            access: { kind: "open" },
+          }, {
+            name: "ManagerOnly",
+            ranges: [{ start: { row: 8, col: 3 }, end: { row: 9, col: 4 } }],
+            access: {
+              kind: "password",
+              verifier: {
+                kind: "modern",
+                algorithm: "SHA-512",
+                hashValue: "AQIDBA==",
+                saltValue: "BQYHCA==",
+                spinCount: 100_000,
+              },
+            },
+          }],
+        },
+      }],
+    };
+
+    const pkg = encodeXlsxCoreWorkbook(source);
+    const worksheetXml = new TextDecoder().decode(pkg.parts.get("xl/worksheets/sheet1.xml"));
+    const stylesXml = new TextDecoder().decode(pkg.parts.get("xl/styles.xml"));
+    const decoded = decodeXlsxCoreWorkbook(pkg);
+
+    expect(worksheetXml).toMatch(/<sheetProtection\b[^>]*sheet="1"/);
+    expect(worksheetXml).toMatch(/<sheetProtection\b[^>]*password="BEEF"/);
+    expect(worksheetXml).toMatch(/selectLockedCells="1"/);
+    expect(worksheetXml).toMatch(/formatCells="0"/);
+    expect(worksheetXml).toContain('name="OpenInputs" sqref="B2:C5 A7"');
+    expect(worksheetXml).toMatch(/<protectedRange\b[^>]*name="ManagerOnly"[^>]*sqref="D9:E10"/);
+    expect(stylesXml).toMatch(/<xf\b[^>]*applyProtection="1"[^>]*><protection\b[^>]*hidden="1"[^>]*locked="0"\/><\/xf>/);
+    expect(decoded.workbook).toEqual(source);
+    expect(decoded.warnings).toEqual([]);
+  });
+
+  it("rejects malformed worksheet protection and warns on identity descriptors", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Protected",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        protection: {
+          permissions: {
+            selectLockedCells: true,
+            selectUnlockedCells: true,
+            formatCells: false,
+            formatColumns: false,
+            formatRows: false,
+            insertColumns: false,
+            insertRows: false,
+            insertHyperlinks: false,
+            deleteColumns: false,
+            deleteRows: false,
+            sort: false,
+            autoFilter: false,
+            pivotTables: false,
+            editObjects: false,
+            editScenarios: false,
+          },
+          verifier: { kind: "legacy", hash: "CAFE" },
+          editableRanges: [{
+            name: "Inputs",
+            ranges: [{ start: { row: 0, col: 0 }, end: { row: 2, col: 1 } }],
+            access: { kind: "open" },
+          }],
+        },
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(source);
+    const replaceWorksheet = (mutate: (xml: string) => string) => {
+      const original = new TextDecoder().decode(base.parts.get("xl/worksheets/sheet1.xml"));
+      const changed = mutate(original);
+      expect(changed).not.toBe(original);
+      return createOoxmlPackage([
+        ...[...base.parts].filter(([name]) => name !== "xl/worksheets/sheet1.xml"),
+        ["xl/worksheets/sheet1.xml", new TextEncoder().encode(changed)],
+      ]);
+    };
+
+    expect(() => decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace(/(<sheetProtection\b[^>]*\/>)/, "$1$1"),
+    ))).toThrowError(/duplicate sheetProtection/i);
+    expect(() => decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace('sheet="1"', 'sheet="maybe"'),
+    ))).toThrowError(/boolean is invalid/i);
+    expect(() => decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace('password="CAFE"', 'algorithmName="SHA-512"'),
+    ))).toThrowError(/verifier is incomplete/i);
+    expect(() => decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace('sqref="A1:B3"', 'sqref="B3:A1"'),
+    ))).toThrowError(/reference is invalid/i);
+
+    const descriptor = decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace('name="Inputs"', 'name="Inputs" securityDescriptor="S-1-5-32"'),
+    ));
+    expect(descriptor.workbook.sheets[0]?.protection?.editableRanges).toHaveLength(1);
+    expect(descriptor.warnings).toContainEqual(expect.objectContaining({
+      code: "protection",
+      sheetName: "Protected",
+    }));
+
+    const schemaDefaults = decodeXlsxCoreWorkbook(replaceWorksheet(
+      (xml) => xml.replace(/<sheetProtection\b[^>]*\/>/, '<sheetProtection sheet="1"/>'),
+    )).workbook.sheets[0]?.protection?.permissions;
+    expect(schemaDefaults).toMatchObject({
+      selectLockedCells: true,
+      selectUnlockedCells: true,
+      formatCells: false,
+      insertRows: false,
+      editObjects: true,
+      editScenarios: true,
+    });
+
+    expect(() => encodeXlsxCoreWorkbook({
+      ...source,
+      sheets: [{
+        ...source.sheets[0]!,
+        protection: {
+          ...source.sheets[0]!.protection!,
+          permissions: {
+            ...source.sheets[0]!.protection!.permissions,
+            formatCells: "yes" as unknown as boolean,
+          },
+        },
+      }],
+    })).toThrowError(/invalid formatCells permission/i);
+  });
+
+  it("resolves inherited cell protection and explicit applyProtection=false", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Styles",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [{ row: 0, col: 0, value: { kind: "string", value: "input" } }],
+        merges: [],
+      }],
+    };
+    const base = encodeXlsxCoreWorkbook(source);
+    const styles = new TextDecoder().decode(base.parts.get("xl/styles.xml"))
+      .replace(
+        /(<cellStyleXfs count="1"><xf\b)([^>]*)(\/>)/,
+        '$1$2><protection locked="0" hidden="0"/></xf>',
+      )
+      .replace(
+        /(<cellXfs count="1"><xf\b)([^>]*)(\/>)/,
+        '$1 applyProtection="0"$2><protection locked="1" hidden="1"/></xf>',
+      );
+    const pkg = createOoxmlPackage([
+      ...[...base.parts].filter(([name]) => name !== "xl/styles.xml"),
+      ["xl/styles.xml", new TextEncoder().encode(styles)],
+    ]);
+
+    expect(decodeXlsxCoreWorkbook(pkg).workbook.styles[0]?.protection).toEqual({
+      locked: false,
+      hiddenFormula: false,
+    });
+  });
+
   it("rejects malformed print structures and warns on unsupported print expressions", () => {
     const source: XlsxCoreWorkbookRecord = {
       dateSystem: "1900",
@@ -1486,6 +1712,46 @@ describe("first-party XLSX core codec", () => {
     expect(restored.printSettings).toEqual(engine.getWorksheetPrintSettings(sheetId));
     expect(parsed.state.namedRanges?.["_XLNM.PRINT_AREA"]).toBeUndefined();
     expect(parsed.state.namedRanges?.["_XLNM.PRINT_TITLES"]).toBeUndefined();
+  });
+
+  it("round-trips durable worksheet and cell protection through the first-party path", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "Editable input");
+    engine.setCellInput(sheetId, 1, 0, "=A1&\" reviewed\"");
+    expect(engine.setCellProtection(sheetId, [{ row: 0, col: 0 }], {
+      locked: false,
+    })).toMatchObject({ ok: true });
+    expect(engine.setCellProtection(sheetId, [{ row: 1, col: 0 }], {
+      locked: true,
+      hiddenFormula: true,
+    })).toMatchObject({ ok: true });
+    expect(engine.setWorksheetProtection(sheetId, {
+      permissions: {
+        selectLockedCells: false,
+        formatCells: true,
+        sort: true,
+        autoFilter: true,
+      },
+      editableRanges: [{
+        name: "OpenInput",
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+        access: { kind: "open" },
+      }],
+    })).toBe(true);
+
+    const serialized = await serializeXlsxWorkbookFirstParty(engine.createPersistedState());
+    const parsed = await parseXlsxWorkbookFirstParty(serialized.bytes);
+    const restored = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(restored.protection).toEqual(engine.getWorksheetProtection(sheetId));
+    expect(restored.cells["0,0"]?.format).toMatchObject({ locked: false });
+    expect(restored.cells["1,0"]?.format).toMatchObject({
+      locked: true,
+      hiddenFormula: true,
+    });
   });
 
   it("round-trips checkbox validation through its explicit XLSX approximation", async () => {

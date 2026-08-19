@@ -26,6 +26,7 @@ let validationWorkbookPath = "";
 let hyperlinkWorkbookPath = "";
 let noteWorkbookPath = "";
 let printWorkbookPath = "";
+let protectionWorkbookPath = "";
 
 beforeAll(async () => {
   scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-first-party-xlsx-"));
@@ -250,6 +251,42 @@ beforeAll(async () => {
   printWorkbookPath = join(scratchDirectory, "first-party-print-settings.xlsx");
   writeFileSync(printWorkbookPath, printSerialized.bytes);
 
+  const protectionEngine = new SpreadsheetEngine({ persistence: null });
+  const protectionSheetId = protectionEngine.getState().sheetOrder[0]!;
+  protectionEngine.renameSheet(protectionSheetId, "Protected Inputs");
+  protectionEngine.setCellInput(protectionSheetId, 0, 0, "Editable");
+  protectionEngine.setCellInput(protectionSheetId, 1, 0, "=1+1");
+  expect(protectionEngine.setCellProtection(
+    protectionSheetId,
+    [{ row: 0, col: 0 }],
+    { locked: false },
+  )).toMatchObject({ ok: true });
+  expect(protectionEngine.setCellProtection(
+    protectionSheetId,
+    [{ row: 1, col: 0 }],
+    { locked: true, hiddenFormula: true },
+  )).toMatchObject({ ok: true });
+  expect(protectionEngine.setWorksheetProtection(protectionSheetId, {
+    permissions: {
+      selectLockedCells: false,
+      selectUnlockedCells: true,
+      formatCells: true,
+      sort: true,
+      autoFilter: true,
+    },
+    editableRanges: [{
+      name: "OpenInputs",
+      ranges: [{ start: { row: 0, col: 1 }, end: { row: 2, col: 2 } }],
+      access: { kind: "open" },
+    }],
+  })).toBe(true);
+  const protectionSerialized = await serializeXlsxWorkbookFirstParty(
+    protectionEngine.createPersistedState(),
+  );
+  expect(protectionSerialized.warnings).toEqual([]);
+  protectionWorkbookPath = join(scratchDirectory, "first-party-protection.xlsx");
+  writeFileSync(protectionWorkbookPath, protectionSerialized.bytes);
+
   const themedSourcePath = join(
     repoRoot,
     "packages/workbook/src/__tests__/fixtures/xlsx-corpus/apache-poi/WithVariousData.xlsx",
@@ -288,6 +325,7 @@ describe("first-party XLSX external consumers", () => {
       hyperlinkWorkbookPath,
       noteWorkbookPath,
       printWorkbookPath,
+      protectionWorkbookPath,
     ], {
       cwd: repoRoot,
       maxBuffer: 4 * 1024 * 1024,
@@ -410,6 +448,47 @@ describe("first-party XLSX external consumers", () => {
           right: { kind: "page-count" },
         },
       },
+    });
+  }, 60_000);
+
+  it("opens and resaves worksheet and cell protection in LibreOffice", async () => {
+    const outputDirectory = join(scratchDirectory, "libreoffice-protection-output");
+    const profileDirectory = join(scratchDirectory, "libreoffice-protection-profile");
+    mkdirSync(outputDirectory);
+    mkdirSync(profileDirectory);
+    await run(process.env.SOFFICE_BIN ?? "soffice", [
+      "--headless",
+      `-env:UserInstallation=${pathToFileURL(profileDirectory).href}`,
+      "--convert-to",
+      "xlsx",
+      "--outdir",
+      outputDirectory,
+      protectionWorkbookPath,
+    ], {
+      cwd: repoRoot,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+
+    const outputPath = join(outputDirectory, "first-party-protection.xlsx");
+    expect(existsSync(outputPath)).toBe(true);
+    const parsed = await parseXlsxWorkbookFirstParty(readFileSync(outputPath));
+    const sheet = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+    expect(sheet.protection?.permissions).toMatchObject({
+      selectLockedCells: false,
+      selectUnlockedCells: true,
+      formatCells: true,
+      sort: true,
+      autoFilter: true,
+    });
+    expect(sheet.protection?.editableRanges).toEqual([{
+      name: "OpenInputs",
+      ranges: [{ start: { row: 0, col: 1 }, end: { row: 2, col: 2 } }],
+      access: { kind: "open" },
+    }]);
+    expect(sheet.cells["0,0"]?.format).toMatchObject({ locked: false });
+    expect(sheet.cells["1,0"]?.format).toMatchObject({
+      locked: true,
+      hiddenFormula: true,
     });
   }, 60_000);
 
