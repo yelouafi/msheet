@@ -116,6 +116,112 @@ function corruptDeclaredCrc32(archive: Uint8Array): Uint8Array {
   return corrupted;
 }
 
+function addDataDescriptor(
+  archive: Uint8Array,
+  options: { signature?: boolean } = {},
+): Uint8Array {
+  const sourceView = new DataView(
+    archive.buffer,
+    archive.byteOffset,
+    archive.byteLength,
+  );
+  const localOffset = signatureOffsets(archive, 0x04034b50)[0] ?? 0;
+  const centralOffset = signatureOffsets(archive, 0x02014b50)[0] ?? 0;
+  const endOffset = signatureOffsets(archive, 0x06054b50)[0] ?? 0;
+  const crc32 = sourceView.getUint32(centralOffset + 16, true);
+  const compressedSize = sourceView.getUint32(centralOffset + 20, true);
+  const uncompressedSize = sourceView.getUint32(centralOffset + 24, true);
+  const hasSignature = options.signature ?? true;
+  const descriptor = new Uint8Array(hasSignature ? 16 : 12);
+  const descriptorView = new DataView(descriptor.buffer);
+  let descriptorOffset = 0;
+  if (hasSignature) {
+    descriptorView.setUint32(descriptorOffset, 0x08074b50, true);
+    descriptorOffset += 4;
+  }
+  descriptorView.setUint32(descriptorOffset, crc32, true);
+  descriptorView.setUint32(descriptorOffset + 4, compressedSize, true);
+  descriptorView.setUint32(descriptorOffset + 8, uncompressedSize, true);
+
+  const output = concatBytes([
+    archive.subarray(0, centralOffset),
+    descriptor,
+    archive.subarray(centralOffset),
+  ]);
+  const outputView = new DataView(output.buffer);
+  const movedCentralOffset = centralOffset + descriptor.byteLength;
+  const movedEndOffset = endOffset + descriptor.byteLength;
+  outputView.setUint16(
+    localOffset + 6,
+    sourceView.getUint16(localOffset + 6, true) | 0x0008,
+    true,
+  );
+  outputView.setUint32(localOffset + 14, 0, true);
+  outputView.setUint32(localOffset + 18, 0, true);
+  outputView.setUint32(localOffset + 22, 0, true);
+  outputView.setUint16(
+    movedCentralOffset + 8,
+    sourceView.getUint16(centralOffset + 8, true) | 0x0008,
+    true,
+  );
+  outputView.setUint32(movedEndOffset + 16, movedCentralOffset, true);
+  return output;
+}
+
+function createDescriptorOverlapZip(): Uint8Array {
+  const encoder = new TextEncoder();
+  const firstName = encoder.encode("a");
+  const secondName = encoder.encode("b");
+  const secondLocalOffset = 35;
+  const localBytes = new Uint8Array(66);
+  const localView = new DataView(localBytes.buffer);
+
+  localView.setUint32(0, 0x04034b50, true);
+  localView.setUint16(4, 20, true);
+  localView.setUint16(6, 0x0008, true);
+  localView.setUint16(8, 0, true);
+  localView.setUint16(26, firstName.byteLength, true);
+  localBytes.set(firstName, 30);
+
+  // The first entry's descriptor is valid, but its CRC field also masquerades
+  // as the second entry's local-header signature.
+  localView.setUint32(31, 0x08074b50, true);
+  localView.setUint32(secondLocalOffset, 0x04034b50, true);
+  localView.setUint32(39, 0, true);
+  localView.setUint32(43, 0, true);
+  localView.setUint16(secondLocalOffset + 26, secondName.byteLength, true);
+  localBytes.set(secondName, secondLocalOffset + 30);
+
+  const centralRecords: Uint8Array[] = [];
+  for (const [name, flags, crc32, localOffset] of [
+    [firstName, 0x0008, 0x04034b50, 0],
+    [secondName, 0, 0, secondLocalOffset],
+  ] as const) {
+    const central = new Uint8Array(46 + name.byteLength);
+    const centralView = new DataView(central.buffer);
+    centralView.setUint32(0, 0x02014b50, true);
+    centralView.setUint16(4, 20, true);
+    centralView.setUint16(6, 20, true);
+    centralView.setUint16(8, flags, true);
+    centralView.setUint16(10, 0, true);
+    centralView.setUint32(16, crc32, true);
+    centralView.setUint16(28, name.byteLength, true);
+    centralView.setUint32(42, localOffset, true);
+    central.set(name, 46);
+    centralRecords.push(central);
+  }
+
+  const centralBytes = concatBytes(centralRecords);
+  const end = new Uint8Array(22);
+  const endView = new DataView(end.buffer);
+  endView.setUint32(0, 0x06054b50, true);
+  endView.setUint16(8, centralRecords.length, true);
+  endView.setUint16(10, centralRecords.length, true);
+  endView.setUint32(12, centralBytes.byteLength, true);
+  endView.setUint32(16, localBytes.byteLength, true);
+  return concatBytes([localBytes, centralBytes, end]);
+}
+
 describe("OOXML archive transport", () => {
   it("round-trips part bytes in stable name order", async () => {
     const first = createOoxmlPackage([
@@ -300,6 +406,73 @@ describe("OOXML archive transport", () => {
       code: "invalid-archive",
       partName: "xl/workbook.xml",
       message: expect.stringContaining("CRC-32"),
+    });
+  });
+
+  it.each([true, false])(
+    "accepts a required data descriptor (signature: %s)",
+    async (signature) => {
+      const archive = await writeOoxmlArchive(createOoxmlPackage([
+        ["xl/workbook.xml", new TextEncoder().encode("descriptor")],
+      ]));
+
+      const restored = await readOoxmlArchive(
+        addDataDescriptor(archive, { signature }),
+      );
+
+      expect(new TextDecoder().decode(restored.parts.get("xl/workbook.xml")))
+        .toBe("descriptor");
+    },
+  );
+
+  it("rejects an entry whose data-descriptor flag has no descriptor", async () => {
+    const archive = await writeOoxmlArchive(createOoxmlPackage([
+      ["xl/workbook.xml", new TextEncoder().encode("descriptor")],
+    ]));
+    const malformed = Uint8Array.from(archive);
+    const view = new DataView(malformed.buffer);
+    const localOffset = signatureOffsets(malformed, 0x04034b50)[0] ?? 0;
+    const centralOffset = signatureOffsets(malformed, 0x02014b50)[0] ?? 0;
+    view.setUint16(
+      localOffset + 6,
+      view.getUint16(localOffset + 6, true) | 0x0008,
+      true,
+    );
+    view.setUint32(localOffset + 14, 0, true);
+    view.setUint32(localOffset + 18, 0, true);
+    view.setUint32(localOffset + 22, 0, true);
+    view.setUint16(
+      centralOffset + 8,
+      view.getUint16(centralOffset + 8, true) | 0x0008,
+      true,
+    );
+
+    await expect(readOoxmlArchive(malformed)).rejects.toMatchObject({
+      code: "invalid-archive",
+      partName: undefined,
+      message: expect.stringContaining("data descriptor"),
+    });
+  });
+
+  it("rejects data-descriptor metadata that differs from the central directory", async () => {
+    const archive = await writeOoxmlArchive(createOoxmlPackage([
+      ["xl/workbook.xml", new TextEncoder().encode("descriptor")],
+    ]));
+    const malformed = addDataDescriptor(archive);
+    const view = new DataView(malformed.buffer);
+    const centralOffset = signatureOffsets(malformed, 0x02014b50)[0] ?? 0;
+    view.setUint32(centralOffset - 12, 0xffffffff, true);
+
+    await expect(readOoxmlArchive(malformed)).rejects.toMatchObject({
+      code: "invalid-archive",
+      message: expect.stringContaining("data descriptor"),
+    });
+  });
+
+  it("counts data-descriptor bytes when detecting overlapping local records", async () => {
+    await expect(readOoxmlArchive(createDescriptorOverlapZip())).rejects.toMatchObject({
+      code: "invalid-archive",
+      message: expect.stringContaining("overlap"),
     });
   });
 

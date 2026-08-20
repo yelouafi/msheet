@@ -7,8 +7,11 @@ import { decodeText } from "./text-encoding";
 const END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054b50;
 const CENTRAL_DIRECTORY_ENTRY_SIGNATURE = 0x02014b50;
 const LOCAL_FILE_HEADER_SIGNATURE = 0x04034b50;
+const DATA_DESCRIPTOR_SIGNATURE = 0x08074b50;
 const MIN_END_OF_CENTRAL_DIRECTORY_BYTES = 22;
 const MIN_LOCAL_FILE_HEADER_BYTES = 30;
+const DATA_DESCRIPTOR_BYTES = 12;
+const SIGNED_DATA_DESCRIPTOR_BYTES = 16;
 const MAX_ZIP_COMMENT_BYTES = 0xffff;
 const ZIP64_U16_SENTINEL = 0xffff;
 const ZIP64_U32_SENTINEL = 0xffffffff;
@@ -130,6 +133,38 @@ function assertUniqueEntryName(
   }
   exactNames.add(name);
   foldedNames.set(folded, name);
+}
+
+function inspectDataDescriptor(
+  view: DataView,
+  offset: number,
+  limit: number,
+  entry: ZipDirectoryEntry,
+): number {
+  const signedDescriptorFits = SIGNED_DATA_DESCRIPTOR_BYTES <= limit - offset;
+  if (
+    signedDescriptorFits
+    && view.getUint32(offset, true) === DATA_DESCRIPTOR_SIGNATURE
+    && view.getUint32(offset + 4, true) === entry.crc32
+    && view.getUint32(offset + 8, true) === entry.compressedSize
+    && view.getUint32(offset + 12, true) === entry.uncompressedSize
+  ) {
+    return offset + SIGNED_DATA_DESCRIPTOR_BYTES;
+  }
+
+  const descriptorFits = DATA_DESCRIPTOR_BYTES <= limit - offset;
+  if (
+    descriptorFits
+    && view.getUint32(offset, true) === entry.crc32
+    && view.getUint32(offset + 4, true) === entry.compressedSize
+    && view.getUint32(offset + 8, true) === entry.uncompressedSize
+  ) {
+    return offset + DATA_DESCRIPTOR_BYTES;
+  }
+
+  return invalidArchive(
+    `The ZIP data descriptor is missing or inconsistent for ${JSON.stringify(entry.name)}.`,
+  );
 }
 
 export function inspectZipCentralDirectory(
@@ -358,7 +393,10 @@ export function inspectZipCentralDirectory(
     }
 
     const dataEnd = dataOffset + entry.compressedSize;
-    occupiedRanges.push({ start: localHeaderOffset, end: dataEnd, name: entry.name });
+    const recordEnd = (entry.flags & DATA_DESCRIPTOR_FLAG) !== 0
+      ? inspectDataDescriptor(view, dataEnd, centralDirectoryOffset, entry)
+      : dataEnd;
+    occupiedRanges.push({ start: localHeaderOffset, end: recordEnd, name: entry.name });
     entry.dataOffset = dataOffset;
   }
 
