@@ -32,6 +32,7 @@
     "bench:persistence": "npm --workspace @msheet/app run bench:persistence",
     "test:webview": "npm --workspace @msheet/app run test:webview",
     "test:webview:release": "npm --workspace @msheet/app run test:webview:release",
+    "test:webview:smoke": "npm --workspace @msheet/app run test:webview:smoke",
     "test:release": "npm test && npm run test:webview:release && npm run check:bundle-size"
   }
 }

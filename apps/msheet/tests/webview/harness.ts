@@ -909,20 +909,46 @@ export async function doubleClickCell(view: Bun.WebView, row: number, col: numbe
 }
 
 export async function clickSettingsButton(view: Bun.WebView): Promise<void> {
-  await waitForExpression(
-    view,
-    `String(!!document.querySelector('button[aria-label="Settings"]'))`,
-    "true",
-  );
-
-  await view.evaluate(`(() => {
-      const button = document.querySelector('button[aria-label="Settings"]');
-      if (!(button instanceof HTMLButtonElement)) {
-        throw new Error("Missing settings button");
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const result = await evaluateString(view, `(() => {
+      const visibleButton = Array.from(
+        document.querySelectorAll('button[aria-label="Settings"]'),
+      ).find((entry) => (
+        entry instanceof HTMLButtonElement
+        && !entry.disabled
+        && entry.getBoundingClientRect().width > 0
+      ));
+      if (visibleButton instanceof HTMLButtonElement) {
+        visibleButton.click();
+        return 'clicked';
       }
 
-      button.click();
+      const compactButton = document.querySelector(
+        '[data-testid="toolbar-more-tools-menu"] [data-command-id="settings"]',
+      );
+      if (compactButton instanceof HTMLButtonElement && !compactButton.disabled) {
+        compactButton.click();
+        return 'clicked';
+      }
+
+      const moreTools = Array.from(
+        document.querySelectorAll('button[aria-label="More tools"]'),
+      ).find((entry) => (
+        entry instanceof HTMLButtonElement
+        && !entry.disabled
+        && entry.getBoundingClientRect().width > 0
+      ));
+      if (moreTools instanceof HTMLButtonElement
+        && moreTools.getAttribute('aria-expanded') !== 'true') {
+        moreTools.click();
+      }
+      return 'waiting';
     })()`);
+    if (result === "clicked") return;
+    await Bun.sleep(50);
+  }
+
+  throw new Error("Missing visible settings command");
 }
 
 export async function captureFailure(view: Bun.WebView, name: string): Promise<string> {

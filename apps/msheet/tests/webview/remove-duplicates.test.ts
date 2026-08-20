@@ -5,6 +5,7 @@ import {
   navigateEnglishSpreadsheet,
   waitForExpression,
 } from "./harness";
+import { clickToolbarCommand } from "./smoke-test-helpers";
 
 test("removes duplicates from an ordinary range in a real browser", async () => {
   await ensureWebviewTmpDir();
@@ -38,15 +39,7 @@ test("removes duplicates from an ordinary range in a real browser", async () => 
       setSelection({ row: 0, col: 0 }, { row: 4, col: 2 });
     })()`);
 
-    await waitForExpression(
-      view,
-      `(() => {
-        const button = document.querySelector('[data-testid="toolbar-main"] [data-command-id="remove-duplicates"]');
-        return button instanceof HTMLButtonElement ? String(!button.disabled) : '';
-      })()`,
-      "true",
-    );
-    await view.click('[data-testid="toolbar-main"] [data-command-id="remove-duplicates"]');
+    await clickToolbarCommand(view, "remove-duplicates");
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="remove-duplicates-dialog"]'))`,

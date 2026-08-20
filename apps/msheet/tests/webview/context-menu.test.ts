@@ -6,7 +6,6 @@ import {
   ensureWebviewTmpDir,
   openSubmenuTrigger,
   origin,
-  rightClickActiveSelection,
   rightClickCell,
   rightClickColumnHeader,
   rightClickRowHeader,
@@ -14,6 +13,13 @@ import {
   waitForClipboardMode,
   waitForExpression,
 } from "./harness";
+
+async function copySelection(view: Bun.WebView): Promise<void> {
+  await view.evaluate(`(async () => {
+    const { copy } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+    copy();
+  })()`);
+}
 
 test("shows a grid context menu with clipboard and structural actions", async () => {
   await ensureWebviewTmpDir();
@@ -69,11 +75,11 @@ test("shows a grid context menu with clipboard and structural actions", async ()
     );
 
     await selectCellFromNameBox(view, "A1");
-    await view.click('button[aria-label="Copy"]');
+    await copySelection(view);
     await waitForClipboardMode(view, "copy");
 
     await selectCellFromNameBox(view, "B1");
-    await rightClickActiveSelection(view);
+    await rightClickCell(view, 0, 1);
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="grid-context-menu"]'))`,
@@ -153,7 +159,7 @@ test("shows row and column scoped menus when right-clicking inside selected axes
     );
 
     await selectCellFromNameBox(view, "A1");
-    await view.click('button[aria-label="Copy"]');
+    await copySelection(view);
     await waitForClipboardMode(view, "copy");
 
     await clickColumnHeader(view, 1);

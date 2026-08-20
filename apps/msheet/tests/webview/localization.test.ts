@@ -1,15 +1,16 @@
 import { test } from "bun:test";
 import {
   captureFailure,
-  clickCell,
   clickSettingsButton,
   ensureWebviewTmpDir,
   origin,
   pressKey,
+  selectCellFromNameBox,
   waitForActiveCellLabel,
   waitForExpression,
   waitForFormulaBarValue,
 } from "./harness";
+import { clickButtonByLabel } from "./smoke-test-helpers";
 
 test("shows semicolon autocomplete parameter previews in decimal-comma mode", async () => {
   await ensureWebviewTmpDir();
@@ -365,7 +366,10 @@ test("pastes formula results as localized frozen values in decimal-comma mode", 
     })()`);
     await pressKey(view, "ArrowDown");
     await waitForActiveCellLabel(view, "A2");
-    await view.click('button[aria-label="Copy"]');
+    await view.evaluate(`(async () => {
+      const { copy } = await import('/src/test-utils/spreadsheet-test-commands.ts');
+      copy();
+    })()`);
 
     await view.evaluate(`(() => {
       const grid = document.querySelector('[data-testid="grid-root"]');
@@ -377,7 +381,7 @@ test("pastes formula results as localized frozen values in decimal-comma mode", 
     await pressKey(view, "ArrowDown");
     await pressKey(view, "ArrowDown");
     await waitForActiveCellLabel(view, "A4");
-    await view.click('button[title="Paste special"]');
+    await clickButtonByLabel(view, "Paste special");
     await view.click('button[aria-label="Values"]');
 
     await waitForExpression(
@@ -516,7 +520,7 @@ test("updates locale from settings and localizes formula display", async () => {
       "false",
     );
 
-    await clickCell(view, 0, 2);
+    await selectCellFromNameBox(view, "C1");
     await waitForActiveCellLabel(view, "C1");
     await waitForExpression(
       view,
@@ -661,7 +665,7 @@ test("allows splitting function language from spreadsheet locale in settings", a
       "false",
     );
 
-    await clickCell(view, 0, 1);
+    await selectCellFromNameBox(view, "B1");
     await waitForActiveCellLabel(view, "B1");
     await waitForExpression(
       view,
@@ -672,7 +676,7 @@ test("allows splitting function language from spreadsheet locale in settings", a
       "TRUE",
     );
 
-    await clickCell(view, 0, 2);
+    await selectCellFromNameBox(view, "C1");
     await waitForActiveCellLabel(view, "C1");
     await waitForExpression(
       view,
@@ -751,13 +755,13 @@ test("updates display language from settings and localizes toolbar chrome", asyn
 
     await waitForExpression(
       view,
-      `String(!!document.querySelector('button[aria-label="Paramètres"]'))`,
+      `String(document.querySelector('[role="menuitem"][aria-controls="app-menu-file"]')?.textContent?.trim() === 'Fichier')`,
       "true",
     );
     await waitForExpression(
       view,
       `(() => {
-        return String(!!document.querySelector('button[aria-label="Copier"]'));
+        return String(!!document.querySelector('button[aria-label^="Annuler"]'));
       })()`,
       "true",
     );

@@ -44,13 +44,19 @@ test("sorts a table with multiple keys from the toolbar dialog in a real browser
     await waitForExpression(
       view,
       `(() => {
-        const button = document.querySelector('[data-testid="toolbar-table-options"]');
-        return button instanceof HTMLButtonElement ? String(!button.disabled) : '';
+        const button = Array.from(document.querySelectorAll('[data-testid="toolbar-table-options"]'))
+          .find((candidate) => candidate instanceof HTMLButtonElement
+            && !candidate.disabled
+            && candidate.getBoundingClientRect().width > 0);
+        return String(button instanceof HTMLButtonElement);
       })()`,
       "true",
     );
     await view.evaluate(`(() => {
-      const button = document.querySelector('[data-testid="toolbar-table-options"]');
+      const button = Array.from(document.querySelectorAll('[data-testid="toolbar-table-options"]'))
+        .find((candidate) => candidate instanceof HTMLButtonElement
+          && !candidate.disabled
+          && candidate.getBoundingClientRect().width > 0);
       if (!(button instanceof HTMLButtonElement)) {
         throw new Error('Missing table options button');
       }

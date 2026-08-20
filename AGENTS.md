@@ -98,7 +98,7 @@ For broad or boundary-touching changes, also run `npm run check` and the relevan
 
 ### Visual feedback
 
-For local UI screenshots, visual feedback, or real-browser validation in this repo, prefer the repo-local `msheet-bun-webview` skill under `.codex/skills/msheet-bun-webview/` instead of MCP browser tooling. Use `Bun.WebView`, `apps/msheet/tests/webview/smoke.test.ts`, and the bundled capture helper for repo-local browser checks.
+For local UI screenshots, visual feedback, or real-browser validation in this repo, prefer the repo-local `msheet-bun-webview` skill under `.codex/skills/msheet-bun-webview/` instead of MCP browser tooling. Use `Bun.WebView`, the product-domain suites under `apps/msheet/tests/webview/smoke-*.test.ts`, and the bundled capture helper for repo-local browser checks.
 
 ### Localization
 

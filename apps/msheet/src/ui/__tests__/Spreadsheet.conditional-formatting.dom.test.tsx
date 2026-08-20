@@ -1,0 +1,1948 @@
+// @vitest-environment jsdom
+
+import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Profiler } from "react";
+import { Spreadsheet } from "../Spreadsheet";
+import { ConditionalFormatPanel } from "../ConditionalFormatPanel";
+import { getSpreadsheetSessionRuntimeBinding } from "../../store/spreadsheet-session-runtime-binding";
+import { getSpreadsheetStoreDebugSnapshot } from "../../../tests/spreadsheet-store-debug";
+import { addConditionalFormatRule, addGreaterThanConditionalFormatRule, addSelectionRange, getActiveSheet, setActiveCell, setCellInput, setSettings, setSelection } from "../../test-utils/spreadsheet-test-commands";
+import { getEffectiveCellFormat } from "@msheet/conditional-formatting";
+import { DISPLAY_FORMAT_PERCENT_VALUE } from "@msheet/session";
+import { buildDateSerial, buildDateSerialFromDate } from "@msheet/core/temporal";
+import {
+  chooseConditionalFormatDisplayFormat,
+  chooseConditionalFormatFontFamily,
+  chooseConditionalFormatRule,
+  chooseConditionalFormatTextWrapping,
+  clickCell,
+  defineNamedRange,
+  dragCells,
+  expectFormulaReferenceCanvas,
+  findLastCanvasFillRectIndex,
+  findLastCanvasTextOperation,
+  getGridCanvas,
+  installSpreadsheetDomTestSetup,
+  resetConditionalFormatColor,
+  setConditionalFormatColor,
+} from "./spreadsheet-dom-test-harness";
+
+describe("Spreadsheet DOM interactions: conditional formatting", () => {
+  installSpreadsheetDomTestSetup();
+it("keeps color and border controls next to font styling", () => {
+    const { container } = render(<Spreadsheet />);
+    const buttons = within(container).getAllByRole("button");
+    const labels = buttons.map((button) => button.getAttribute("aria-label") ?? "");
+
+    expect(labels.indexOf("Text color")).toBe(labels.indexOf("Strikethrough") + 1);
+    expect(labels.indexOf("Background color")).toBe(labels.indexOf("Text color") + 1);
+    expect(labels.indexOf("Conditional formatting")).toBe(labels.indexOf("Background color") + 1);
+    expect(labels.indexOf("Borders")).toBe(labels.indexOf("Conditional formatting") + 1);
+    expect(labels.indexOf("Align Left")).toBe(labels.indexOf("Borders") + 1);
+  });
+
+  it("creates a greater-than conditional format from the toolbar", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      setCellInput(0, 0, "4");
+      setCellInput(1, 0, "8");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    expect(within(panel).queryByRole("textbox", { name: "Apply to range" })).toBeNull();
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    expect(applyRange.value).toBe("A1:A2");
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    await user.clear(threshold);
+    await user.type(threshold, "5");
+    await setConditionalFormatColor(
+      user,
+      panel,
+      "Fill color",
+      "conditional-format-fill-color-more-input",
+      "#d7f4df",
+    );
+    await setConditionalFormatColor(
+      user,
+      panel,
+      "Text color",
+      "conditional-format-text-color-more-input",
+      "#0b8043",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Bold" }));
+    await user.click(within(panel).getByRole("button", { name: "Underline" }));
+    await user.click(within(panel).getByRole("checkbox", { name: "Stop if true" }));
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats).toHaveLength(1);
+      expect(sheet.conditionalFormats?.[0]?.stopIfTrue).toBe(true);
+      expect(sheet.conditionalFormats?.[0]?.format).toMatchObject({
+        bgColor: "#d7f4df",
+        textColor: "#0b8043",
+        bold: true,
+        underline: true,
+      });
+      expect(within(panel).getByText("Greater than 5")).toBeTruthy();
+      expect(sheet.cells["1,0"]?.format).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)).toMatchObject({
+        bgColor: "#d7f4df",
+        textColor: "#0b8043",
+        bold: true,
+        underline: true,
+      });
+      expect(findLastCanvasFillRectIndex(canvas, "#d7f4df")).toBeGreaterThanOrEqual(0);
+      expect(findLastCanvasTextOperation(canvas, "8")?.fillStyle).toBe("#0b8043");
+      expect(within(panel).queryByRole("textbox", { name: "Apply to range" })).toBeNull();
+    });
+  });
+
+  it("creates a semantic conditional format for all values of a Pivot measure", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    let pivotTableId = "";
+
+    act(() => {
+      [
+        ["Region", "Units", "Sales"],
+        ["East", "2", "20"],
+        ["West", "3", "30"],
+      ].forEach((row, rowIndex) => {
+        row.forEach((value, colIndex) => setCellInput(rowIndex, colIndex, value));
+      });
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 2 });
+      const created = getSpreadsheetSessionRuntimeBinding()
+        .session.pivotTables.dispatchCreateCommand({
+          kind: "createPivotTableFromSelection",
+          destination: { kind: "newSheet" },
+          initialFieldPlacement: "automatic",
+        });
+      if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
+      pivotTableId = created.pivotTable.id;
+      setActiveCell({ row: 1, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    const scope = within(panel).getByRole("combobox", { name: "Apply rule to" });
+    await user.selectOptions(scope, "pivotTableValues");
+    expect((within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement).disabled)
+      .toBe(true);
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const rule = getActiveSheet().conditionalFormats?.[0];
+      expect(rule?.scope).toEqual({
+        kind: "pivotTableValues",
+        pivotTableId,
+        measureId: "pivot-source-1:measure:2",
+      });
+      expect(rule?.ranges.length).toBeGreaterThan(0);
+      expect(within(panel).getByText(/all Sum of Sales values/)).toBeTruthy();
+    });
+  });
+
+  it("uses the active argument separator for conditional format multi-ranges", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setSettings({ locale: "fr-FR", decimalSeparator: "," });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      addSelectionRange({ row: 0, col: 2 }, { row: 0, col: 2 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    expect(applyRange.value).toBe("A1; C1");
+
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    await user.clear(threshold);
+    await user.type(threshold, "5");
+    await user.click(within(panel).getByRole("button", { name: "Bold" }));
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      expect(getActiveSheet().conditionalFormats?.[0]?.ranges).toEqual([
+        { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } },
+        { start: { row: 0, col: 2 }, end: { row: 0, col: 2 } },
+      ]);
+      expect(within(panel).getByText("Range A1; C1")).toBeTruthy();
+    });
+  });
+
+  it("creates a bold-only conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "4");
+      setCellInput(1, 0, "8");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    await user.clear(threshold);
+    await user.type(threshold, "5");
+
+    await resetConditionalFormatColor(user, panel, "Fill color");
+    await resetConditionalFormatColor(user, panel, "Text color");
+    const addRule = within(panel).getByRole("button", { name: "Add rule" }) as HTMLButtonElement;
+    expect(addRule.disabled).toBe(true);
+    expect(within(panel).getByText("Choose at least one style.")).toBeTruthy();
+
+    await user.click(within(panel).getByRole("button", { name: "Bold" }));
+    expect(addRule.disabled).toBe(false);
+    await user.click(addRule);
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.format).toEqual({ bold: true });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bold).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)).toMatchObject({
+        bold: true,
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.textColor).toBeUndefined();
+    });
+  });
+
+  it("creates conditional format number format and alignment output from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "4");
+      setCellInput(1, 0, "8");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    await user.clear(threshold);
+    await user.type(threshold, "5");
+
+    await resetConditionalFormatColor(user, panel, "Fill color");
+    await resetConditionalFormatColor(user, panel, "Text color");
+    expect((within(panel).getByRole("button", { name: "Add rule" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await chooseConditionalFormatDisplayFormat(user, panel, "Percent");
+    await user.click(within(panel).getByRole("button", { name: "Align Right" }));
+    await user.click(within(panel).getByRole("button", { name: "Align Bottom" }));
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.format).toEqual({
+        displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
+        align: "right",
+        verticalAlign: "bottom",
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.displayFormat).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)).toMatchObject({
+        displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
+        align: "right",
+        verticalAlign: "bottom",
+      });
+    });
+  });
+
+  it("creates conditional format font and wrapping output from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "4");
+      setCellInput(1, 0, "8");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    await user.clear(threshold);
+    await user.type(threshold, "5");
+
+    await resetConditionalFormatColor(user, panel, "Fill color");
+    await resetConditionalFormatColor(user, panel, "Text color");
+    expect((within(panel).getByRole("button", { name: "Add rule" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await chooseConditionalFormatFontFamily(user, panel, "Georgia");
+    const fontSize = within(panel).getByLabelText("Font size") as HTMLInputElement;
+    await user.clear(fontSize);
+    await user.type(fontSize, "18{enter}");
+    await chooseConditionalFormatTextWrapping(user, panel, "Wrap");
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.format).toEqual({
+        fontFamily: "Georgia, serif",
+        fontSize: 18,
+        wrapStyle: "wrap",
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.fontFamily).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)).toMatchObject({
+        fontFamily: "Georgia, serif",
+        fontSize: 18,
+        wrapStyle: "wrap",
+      });
+    });
+  });
+
+  it("creates a comparison conditional format with a formula operand", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "3");
+      setCellInput(1, 0, "7");
+      setCellInput(0, 1, "4");
+      setCellInput(1, 1, "6");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    fireEvent.change(threshold, {
+      target: { value: "=$B1" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=$B1" },
+      });
+      expect(within(panel).getByText("Greater than =$B1")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
+  it("validates formula operands before adding a conditional format rule", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "7");
+      setCellInput(0, 1, "5");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    const addButton = within(panel).getByRole("button", { name: "Add rule" }) as HTMLButtonElement;
+
+    fireEvent.change(threshold, {
+      target: { value: "=B1+" },
+    });
+    expect(addButton.disabled).toBe(true);
+    expect(threshold.getAttribute("aria-invalid")).toBe("true");
+    expect(within(panel).getByText("Enter a number or valid formula")).toBeTruthy();
+
+    fireEvent.change(threshold, {
+      target: { value: "=B1" },
+    });
+    await waitFor(() => {
+      expect(addButton.disabled).toBe(false);
+      expect(within(panel).queryByText("Enter a number or valid formula")).toBeNull();
+    });
+    await user.click(addButton);
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=B1" },
+      });
+      expect(within(panel).getByText("Greater than =B1")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
+  it("creates and edits a between conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "7");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Between");
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    const threshold2 = within(panel).getByRole("textbox", { name: "Second threshold" }) as HTMLInputElement;
+    await user.clear(threshold);
+    await user.type(threshold, "5");
+    await user.clear(threshold2);
+    await user.type(threshold2, "10");
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "cellValue",
+        operator: "between",
+        value: 5,
+        value2: 10,
+      });
+      expect(within(panel).getByText("Between 5 and 10")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Between 5 and 10" }));
+    await chooseConditionalFormatRule(user, panel, "Less than or equal to");
+    expect(within(panel).queryByRole("textbox", { name: "Second threshold" })).toBeNull();
+    const editThreshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    await user.clear(editThreshold);
+    await user.type(editThreshold, "6");
+    await user.click(within(panel).getByRole("button", { name: "Save rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "cellValue",
+        operator: "lessThanOrEqual",
+        value: 6,
+      });
+      expect(within(panel).getByText("Less than or equal to 6")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+    });
+  });
+
+  it("shows conditional format rule families inline and scopes visible variants to the selected family", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+
+    const chooser = within(panel).getByTestId("conditional-format-rule-chooser");
+    const familyButton = within(chooser).getByTestId("conditional-format-rule-family-select");
+    const optionButton = within(chooser).getByTestId("conditional-format-rule-option-select");
+
+    await user.click(familyButton);
+    const familyMenu = await within(document.body).findByTestId("conditional-format-rule-family-menu");
+    expect(
+      within(familyMenu).getAllByRole("menuitemradio").map((option) => option.textContent),
+    ).toEqual([
+      "Cell state",
+      "Visual",
+      "Top / bottom & average",
+      "Numbers",
+      "Text",
+      "Dates",
+      "Formula",
+    ]);
+    await user.click(within(familyMenu).getByRole("menuitemradio", { name: "Numbers" }));
+
+    await user.click(optionButton);
+    let optionMenu = await within(document.body).findByTestId("conditional-format-rule-option-menu");
+    expect(within(optionMenu).getAllByRole("menuitemradio").map((option) => option.textContent)).toContain("Greater than");
+    expect(within(optionMenu).queryByRole("menuitemradio", { name: "Date is" })).toBeNull();
+
+    await user.click(familyButton);
+    await user.click(within(await within(document.body).findByTestId("conditional-format-rule-family-menu")).getByRole("menuitemradio", { name: "Dates" }));
+    await user.click(optionButton);
+    optionMenu = await within(document.body).findByTestId("conditional-format-rule-option-menu");
+    expect(within(optionMenu).getAllByRole("menuitemradio").map((option) => option.textContent)).toContain("Date is");
+    expect(within(optionMenu).queryByRole("menuitemradio", { name: "Greater than" })).toBeNull();
+
+    await user.click(familyButton);
+    await user.click(within(await within(document.body).findByTestId("conditional-format-rule-family-menu")).getByRole("menuitemradio", { name: "Top / bottom & average" }));
+    await user.click(optionButton);
+    optionMenu = await within(document.body).findByTestId("conditional-format-rule-option-menu");
+    expect(within(optionMenu).getAllByRole("menuitemradio").map((option) => option.textContent)).toContain("Above average");
+    expect(within(optionMenu).getAllByRole("menuitemradio").map((option) => option.textContent)).toContain("Top values");
+    expect(within(optionMenu).queryByRole("menuitemradio", { name: "Date is" })).toBeNull();
+
+    await user.click(familyButton);
+    await user.click(within(await within(document.body).findByTestId("conditional-format-rule-family-menu")).getByRole("menuitemradio", { name: "Formula" }));
+    await user.click(optionButton);
+    optionMenu = await within(document.body).findByTestId("conditional-format-rule-option-menu");
+    expect(within(optionMenu).getAllByRole("menuitemradio").map((option) => option.textContent)).toEqual(["Custom formula is"]);
+  });
+
+  it("creates text and blank conditional formats from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Project Alpha");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Text contains");
+    const textValue = within(panel).getByRole("textbox", { name: "Text" }) as HTMLInputElement;
+    await user.type(textValue, "alpha");
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "text",
+        operator: "contains",
+        value: "alpha",
+      });
+      expect(within(panel).getByText("Text contains alpha")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBeUndefined();
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Is empty");
+    expect(within(panel).queryByRole("textbox", { name: "Text" })).toBeNull();
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "blank",
+        operator: "blank",
+      });
+      expect(within(panel).getByText("Is empty")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
+  it("uses grid-picked references for text conditional format operands", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Project Alpha");
+      setCellInput(0, 1, "Alpha");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Text contains");
+
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    const textValue = within(panel).getByRole("textbox", { name: "Text" }) as HTMLInputElement;
+    await user.click(textValue);
+    clickCell(container, 0, 1);
+
+    await waitFor(() => {
+      expect(textValue.value).toBe("=B1");
+      expectFormulaReferenceCanvas(container);
+    });
+    expect(applyRange.value).toBe("A1");
+
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "text",
+        operator: "contains",
+        value: { kind: "formula", formula: "=B1" },
+      });
+      expect(within(panel).getByText("Text contains =B1")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
+  it("uses named ranges when grid-picking conditional format operands", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      setCellInput(0, 0, "Project Alpha");
+      setCellInput(0, 1, "Alpha");
+      setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+      expect(defineNamedRange("Needle")).toBe(true);
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Text contains");
+
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    const textValue = within(panel).getByRole("textbox", { name: "Text" }) as HTMLInputElement;
+    await user.click(textValue);
+    clickCell(container, 0, 1);
+
+    await waitFor(() => {
+      expect(textValue.value).toBe("=Needle");
+      expectFormulaReferenceCanvas(container);
+    });
+    expect(applyRange.value).toBe("A1");
+
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "text",
+        operator: "contains",
+        value: { kind: "formula", formula: "=Needle" },
+      });
+      expect(findLastCanvasFillRectIndex(canvas, "#fce8e6")).toBeGreaterThanOrEqual(0);
+    });
+  });
+
+  it("creates a between conditional format with formula operands", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "5");
+      setCellInput(1, 0, "9");
+      setCellInput(0, 1, "4");
+      setCellInput(1, 1, "6");
+      setCellInput(0, 2, "10");
+      setCellInput(1, 2, "8");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Between");
+
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    const threshold2 = within(panel).getByRole("textbox", { name: "Second threshold" }) as HTMLInputElement;
+    fireEvent.change(threshold, {
+      target: { value: "=B1" },
+    });
+    fireEvent.change(threshold2, {
+      target: { value: "=C1" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "cellValue",
+        operator: "between",
+        value: { kind: "formula", formula: "=B1" },
+        value2: { kind: "formula", formula: "=C1" },
+      });
+    });
+  });
+
+  it("creates duplicate and unique value conditional formats from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Alpha");
+      setCellInput(1, 0, "alpha");
+      setCellInput(2, 0, "Beta");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Duplicate values");
+    expect(within(panel).queryByRole("textbox", { name: "Threshold" })).toBeNull();
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "duplicateValues",
+        operator: "duplicate",
+      });
+      expect(within(panel).getByText("Duplicate values")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 3, col: 0 }, sheet.cells["3,0"]?.format)?.bgColor).toBeUndefined();
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Unique values");
+    await setConditionalFormatColor(
+      user,
+      panel,
+      "Fill color",
+      "conditional-format-fill-color-more-input",
+      "#d7f4df",
+    );
+    await setConditionalFormatColor(
+      user,
+      panel,
+      "Text color",
+      "conditional-format-text-color-more-input",
+      "#0b8043",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "duplicateValues",
+        operator: "unique",
+      });
+      expect(within(panel).getByText("Unique values")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.textColor).toBe("#0b8043");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBe("#d7f4df");
+      expect(getEffectiveCellFormat(sheet, { row: 3, col: 0 }, sheet.cells["3,0"]?.format)?.textColor).toBeUndefined();
+    });
+  });
+
+  it("creates error and no-error conditional formats from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "=1/0");
+      setCellInput(1, 0, "Done");
+      setCellInput(2, 0, "=2+2");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Errors");
+    expect(within(panel).queryByRole("textbox", { name: "Threshold" })).toBeNull();
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "error",
+        operator: "error",
+      });
+      expect(within(panel).getByText("Errors")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBeUndefined();
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "No errors");
+    await setConditionalFormatColor(
+      user,
+      panel,
+      "Fill color",
+      "conditional-format-fill-color-more-input",
+      "#d7f4df",
+    );
+    await setConditionalFormatColor(
+      user,
+      panel,
+      "Text color",
+      "conditional-format-text-color-more-input",
+      "#0b8043",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "error",
+        operator: "nonError",
+      });
+      expect(within(panel).getByText("No errors")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.textColor).toBe("#a50e0e");
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.textColor).toBe("#0b8043");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#d7f4df");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.textColor).toBe("#0b8043");
+    });
+  });
+
+  it("creates a two-color scale conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "0");
+      setCellInput(1, 0, "50");
+      setCellInput(2, 0, "100");
+      setCellInput(3, 0, "Text");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Color scale");
+    expect(within(panel).queryByLabelText("Fill color")).toBeNull();
+    fireEvent.change(within(panel).getByLabelText("Min color"), {
+      target: { value: "#000000" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max color"), {
+      target: { value: "#ffffff" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "colorScale",
+        minColor: "#000000",
+        maxColor: "#ffffff",
+      });
+      expect(within(panel).getByText("Color scale")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#000000");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#808080");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBe("#ffffff");
+      expect(getEffectiveCellFormat(sheet, { row: 3, col: 0 }, sheet.cells["3,0"]?.format)?.bgColor).toBeUndefined();
+    });
+  });
+
+  it("creates a two-color scale conditional format with formula stop values from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "0");
+      setCellInput(1, 0, "50");
+      setCellInput(2, 0, "100");
+      setCellInput(0, 1, "25");
+      setCellInput(0, 2, "75");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Color scale");
+    fireEvent.change(within(panel).getByLabelText("Min value type"), {
+      target: { value: "formula" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max value type"), {
+      target: { value: "formula" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Min value"), {
+      target: { value: "=B1" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max value"), {
+      target: { value: "=C1" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Min color"), {
+      target: { value: "#000000" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max color"), {
+      target: { value: "#ffffff" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "colorScale",
+        minColor: "#000000",
+        min: { type: "formula", value: { kind: "formula", formula: "=B1" } },
+        maxColor: "#ffffff",
+        max: { type: "formula", value: { kind: "formula", formula: "=C1" } },
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#000000");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#808080");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBe("#ffffff");
+    });
+  });
+
+  it("creates a two-color scale conditional format with percent stop values from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "0");
+      setCellInput(1, 0, "25");
+      setCellInput(2, 0, "50");
+      setCellInput(3, 0, "75");
+      setCellInput(4, 0, "100");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Color scale");
+    fireEvent.change(within(panel).getByLabelText("Min value type"), {
+      target: { value: "percent" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max value type"), {
+      target: { value: "percentile" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Min value"), {
+      target: { value: "25" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max value"), {
+      target: { value: "75" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Min color"), {
+      target: { value: "#000000" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max color"), {
+      target: { value: "#ffffff" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "colorScale",
+        minColor: "#000000",
+        min: { type: "percent", value: 25 },
+        maxColor: "#ffffff",
+        max: { type: "percentile", value: 75 },
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#000000");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBe("#808080");
+      expect(getEffectiveCellFormat(sheet, { row: 4, col: 0 }, sheet.cells["4,0"]?.format)?.bgColor).toBe("#ffffff");
+    });
+  });
+
+  it("creates a three-color scale conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "0");
+      setCellInput(1, 0, "25");
+      setCellInput(2, 0, "50");
+      setCellInput(3, 0, "75");
+      setCellInput(4, 0, "100");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Color scale");
+    await user.click(within(panel).getByRole("button", { name: "3-color" }));
+    fireEvent.change(within(panel).getByLabelText("Min color"), {
+      target: { value: "#000000" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Mid color"), {
+      target: { value: "#ff0000" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max color"), {
+      target: { value: "#ffffff" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "colorScale",
+        minColor: "#000000",
+        midColor: "#ff0000",
+        maxColor: "#ffffff",
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#000000");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#800000");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBe("#ff0000");
+      expect(getEffectiveCellFormat(sheet, { row: 3, col: 0 }, sheet.cells["3,0"]?.format)?.bgColor).toBe("#ff8080");
+      expect(getEffectiveCellFormat(sheet, { row: 4, col: 0 }, sheet.cells["4,0"]?.format)?.bgColor).toBe("#ffffff");
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Color scale" }));
+    expect(within(panel).getByRole("button", { name: "3-color" }).getAttribute("aria-pressed")).toBe("true");
+    expect((within(panel).getByLabelText("Mid color") as HTMLInputElement).value).toBe("#ff0000");
+  });
+
+  it("creates a three-color scale conditional format with a formula midpoint from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "0");
+      setCellInput(1, 0, "25");
+      setCellInput(2, 0, "50");
+      setCellInput(3, 0, "75");
+      setCellInput(4, 0, "100");
+      setCellInput(0, 1, "25");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Color scale");
+    await user.click(within(panel).getByRole("button", { name: "3-color" }));
+    fireEvent.change(within(panel).getByLabelText("Midpoint value type"), {
+      target: { value: "formula" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Midpoint value"), {
+      target: { value: "=B1" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Min color"), {
+      target: { value: "#000000" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Mid color"), {
+      target: { value: "#ff0000" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max color"), {
+      target: { value: "#ffffff" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "colorScale",
+        minColor: "#000000",
+        midColor: "#ff0000",
+        mid: { type: "formula", value: { kind: "formula", formula: "=B1" } },
+        maxColor: "#ffffff",
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#000000");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#ff0000");
+      expect(getEffectiveCellFormat(sheet, { row: 4, col: 0 }, sheet.cells["4,0"]?.format)?.bgColor).toBe("#ffffff");
+    });
+  });
+
+  it("creates a data bar conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "0");
+      setCellInput(1, 0, "50");
+      setCellInput(2, 0, "100");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Data bar");
+    fireEvent.change(within(panel).getByLabelText("Min value type"), {
+      target: { value: "number" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max value type"), {
+      target: { value: "number" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Min value"), {
+      target: { value: "0" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Max value"), {
+      target: { value: "100" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Bar color"), {
+      target: { value: "#4f86f7" },
+    });
+    await user.click(within(panel).getByLabelText("Show value"));
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      const canvas = getGridCanvas(container);
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "dataBar",
+        color: "#4f86f7",
+        min: { type: "number", value: 0 },
+        max: { type: "number", value: 100 },
+        showValue: false,
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.dataBar).toEqual({
+        color: "#4f86f7",
+        ratio: 0.5,
+        axisRatio: 0,
+        axisColor: "#6b7280",
+        direction: "positive",
+        showValue: false,
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.dataBar).toEqual({
+        color: "#4f86f7",
+        ratio: 1,
+        axisRatio: 0,
+        axisColor: "#6b7280",
+        direction: "positive",
+        showValue: false,
+      });
+      expect(findLastCanvasFillRectIndex(canvas, "#4f86f7")).toBeGreaterThanOrEqual(0);
+      expect(findLastCanvasTextOperation(canvas, "50")).toBeUndefined();
+    });
+  });
+
+  it("creates a mixed-sign data bar conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "-100");
+      setCellInput(1, 0, "-50");
+      setCellInput(2, 0, "0");
+      setCellInput(3, 0, "50");
+      setCellInput(4, 0, "100");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Data bar");
+    fireEvent.change(within(panel).getByLabelText("Bar color"), {
+      target: { value: "#4f86f7" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Negative color"), {
+      target: { value: "#fbbc04" },
+    });
+    fireEvent.change(within(panel).getByLabelText("Axis color"), {
+      target: { value: "#111827" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      const canvas = getGridCanvas(container);
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "dataBar",
+        color: "#4f86f7",
+        negativeColor: "#fbbc04",
+        axisColor: "#111827",
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.dataBar).toEqual({
+        color: "#fbbc04",
+        ratio: 0.5,
+        axisRatio: 0.5,
+        axisColor: "#111827",
+        direction: "negative",
+        showValue: true,
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 3, col: 0 }, sheet.cells["3,0"]?.format)?.dataBar).toEqual({
+        color: "#4f86f7",
+        ratio: 0.5,
+        axisRatio: 0.5,
+        axisColor: "#111827",
+        direction: "positive",
+        showValue: true,
+      });
+      expect(findLastCanvasFillRectIndex(canvas, "#fbbc04")).toBeGreaterThanOrEqual(0);
+      expect(findLastCanvasFillRectIndex(canvas, "#4f86f7")).toBeGreaterThanOrEqual(0);
+      expect(findLastCanvasFillRectIndex(canvas, "#111827")).toBeGreaterThanOrEqual(0);
+    });
+  });
+
+  it("creates ranked value conditional formats from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "1");
+      setCellInput(1, 0, "2");
+      setCellInput(2, 0, "2");
+      setCellInput(3, 0, "3");
+      setCellInput(4, 0, "4");
+      setCellInput(5, 0, "Text");
+      setSelection({ row: 0, col: 0 }, { row: 5, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Bottom values");
+    await user.click(within(panel).getByRole("button", { name: "%" }));
+    const valueInput = within(panel).getByRole("spinbutton", { name: "Value" });
+    await user.clear(valueInput);
+    await user.type(valueInput, "40");
+    await setConditionalFormatColor(
+      user,
+      panel,
+      "Fill color",
+      "conditional-format-fill-color-more-input",
+      "#d7f4df",
+    );
+    await setConditionalFormatColor(
+      user,
+      panel,
+      "Text color",
+      "conditional-format-text-color-more-input",
+      "#0b8043",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "rankedValues",
+        direction: "bottom",
+        mode: "percent",
+        value: 40,
+      });
+      expect(within(panel).getByText("Bottom 40%")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#d7f4df");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#d7f4df");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.textColor).toBe("#0b8043");
+      expect(getEffectiveCellFormat(sheet, { row: 3, col: 0 }, sheet.cells["3,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 5, col: 0 }, sheet.cells["5,0"]?.format)?.bgColor).toBeUndefined();
+    });
+  });
+
+  it("creates average value conditional formats from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "1");
+      setCellInput(1, 0, "2");
+      setCellInput(2, 0, "3");
+      setCellInput(3, 0, "4");
+      setCellInput(4, 0, "Text");
+      setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Above average");
+    expect(within(panel).queryByRole("spinbutton", { name: "Value" })).toBeNull();
+    await setConditionalFormatColor(
+      user,
+      panel,
+      "Fill color",
+      "conditional-format-fill-color-more-input",
+      "#fff4cc",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "averageValues",
+        operator: "aboveAverage",
+      });
+      expect(within(panel).getByText("Above average")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBe("#fff4cc");
+      expect(getEffectiveCellFormat(sheet, { row: 3, col: 0 }, sheet.cells["3,0"]?.format)?.bgColor).toBe("#fff4cc");
+      expect(getEffectiveCellFormat(sheet, { row: 4, col: 0 }, sheet.cells["4,0"]?.format)?.bgColor).toBeUndefined();
+    });
+  });
+
+  it("creates a custom formula conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "4");
+      setCellInput(1, 0, "8");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Custom formula is");
+    const formula = within(panel).getByRole("textbox", { name: "Formula" }) as HTMLInputElement;
+    const addButton = within(panel).getByRole("button", { name: "Add rule" }) as HTMLButtonElement;
+    fireEvent.change(formula, {
+      target: { value: "=A1>" },
+    });
+    expect(addButton.disabled).toBe(true);
+    expect(formula.getAttribute("aria-invalid")).toBe("true");
+    expect(within(panel).getByText("Enter a valid formula")).toBeTruthy();
+
+    await user.clear(formula);
+    await user.type(formula, "=A1>5");
+    await user.click(addButton);
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "formula",
+        formula: "=A1>5",
+      });
+      expect(within(panel).getByText("Formula =A1>5")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
+  it("localizes stored conditional format formula operands in the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      addConditionalFormatRule(
+        {
+          type: "cellValue",
+          operator: "greaterThan",
+          value: { kind: "formula", formula: "=SUM(B1,C1)" },
+        },
+        { bgColor: "#fce8e6" },
+      );
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    expect(within(panel).getByText("Greater than =SUM(B1;C1)")).toBeTruthy();
+
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Greater than =SUM(B1;C1)" }));
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    expect(threshold.value).toBe("=SUM(B1;C1)");
+
+    await user.click(within(panel).getByRole("button", { name: "Save rule" }));
+
+    await waitFor(() => {
+      expect(getActiveSheet().conditionalFormats?.[0]?.condition).toEqual({
+        type: "cellValue",
+        operator: "greaterThan",
+        value: { kind: "formula", formula: "=SUM(B1,C1)" },
+      });
+    });
+  });
+
+  it("localizes stored custom conditional formulas in the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setSettings({ locale: "fr-FR", functionLanguage: "en", decimalSeparator: "," });
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+      addConditionalFormatRule(
+        {
+          type: "formula",
+          formula: "=SUM(A1,B1)>1.5",
+        },
+        { bgColor: "#fce8e6" },
+      );
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    expect(within(panel).getByText("Formula =SUM(A1;B1)>1,5")).toBeTruthy();
+
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Formula =SUM(A1;B1)>1,5" }));
+    const formula = within(panel).getByRole("textbox", { name: "Formula" }) as HTMLInputElement;
+    expect(formula.value).toBe("=SUM(A1;B1)>1,5");
+
+    await user.click(within(panel).getByRole("button", { name: "Save rule" }));
+
+    await waitFor(() => {
+      expect(getActiveSheet().conditionalFormats?.[0]?.condition).toEqual({
+        type: "formula",
+        formula: "=SUM(A1,B1)>1.5",
+      });
+    });
+  });
+
+  it("replaces the active custom formula reference while grid-picking ranges", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Custom formula is");
+
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    const formula = within(panel).getByRole("textbox", { name: "Formula" }) as HTMLInputElement;
+    await user.click(formula);
+    formula.setSelectionRange(0, 0);
+    fireEvent.select(formula);
+
+    dragCells(container, 0, 1, 1, 2);
+    await waitFor(() => {
+      expect(formula.value).toBe("=B1:C2");
+      expectFormulaReferenceCanvas(container);
+    });
+    expect(applyRange.value).toBe("A1");
+
+    dragCells(container, 0, 0, 1, 0);
+    await waitFor(() => {
+      expect(formula.value).toBe("=A1:A2");
+    });
+    expect(applyRange.value).toBe("A1");
+  });
+
+  it("creates a date conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "2026-04-28");
+      setCellInput(1, 0, "2026-04-29");
+      setSelection({ row: 0, col: 0 }, { row: 1, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Date is");
+    fireEvent.change(within(panel).getByLabelText("Date"), {
+      target: { value: "2026-04-28" },
+    });
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "date",
+        operator: "dateIs",
+        value: buildDateSerial(2026, 4, 28),
+      });
+      expect(within(panel).getByText(/Date is/)).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBeUndefined();
+    });
+  });
+
+  it("creates a relative date preset conditional format from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const today = new Date();
+    const eightDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 8);
+    const sixDaysAgo = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6);
+
+    act(() => {
+      setCellInput(0, 0, String(buildDateSerialFromDate(eightDaysAgo)));
+      setCellInput(1, 0, String(buildDateSerialFromDate(sixDaysAgo)));
+      setCellInput(2, 0, String(buildDateSerialFromDate(today)));
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "In the last 7 days");
+    expect(within(panel).queryByRole("textbox", { name: "Date" })).toBeNull();
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "date",
+        operator: "last7Days",
+      });
+      expect(within(panel).getByText("In the last 7 days")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 1, col: 0 }, sheet.cells["1,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 }, sheet.cells["2,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
+  it("uses grid-picked references for date conditional format operands", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "2026-04-28");
+      setCellInput(0, 1, "2026-04-28");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Date is");
+
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    const dateValue = within(panel).getByRole("textbox", { name: "Date" }) as HTMLInputElement;
+    await user.click(dateValue);
+    clickCell(container, 0, 1);
+
+    await waitFor(() => {
+      expect(dateValue.value).toBe("=B1");
+      expectFormulaReferenceCanvas(container);
+    });
+    expect(applyRange.value).toBe("A1");
+
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "date",
+        operator: "dateIs",
+        value: { kind: "formula", formula: "=B1" },
+      });
+      expect(within(panel).getByText("Date is =B1")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
+  it("keeps the conditional format panel passive during unrelated selection changes", () => {
+    let renderCount = 0;
+    render(
+      <Profiler
+        id="conditional-format-panel"
+        onRender={() => {
+          renderCount += 1;
+        }}
+      >
+        <ConditionalFormatPanel onClose={() => {}} />
+      </Profiler>,
+    );
+
+    const renderCountAfterMount = renderCount;
+    act(() => {
+      setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+    });
+
+    expect(renderCount).toBe(renderCountAfterMount);
+  });
+
+  it("filters conditional format rules by current selection or worksheet", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "9");
+      setCellInput(0, 1, "9");
+      addGreaterThanConditionalFormatRule(
+        5,
+        { bgColor: "#fce8e6" },
+        [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      );
+      addGreaterThanConditionalFormatRule(
+        7,
+        { bgColor: "#d7f4df" },
+        [{ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } }],
+      );
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    const scope = within(panel).getByRole("combobox", { name: "Show formatting rules for" });
+
+    expect(within(panel).getByText("Greater than 5")).toBeTruthy();
+    expect(within(panel).getByText("Greater than 7")).toBeTruthy();
+
+    await user.selectOptions(scope, "selection");
+    expect(within(panel).getByText("Greater than 5")).toBeTruthy();
+    expect(within(panel).queryByText("Greater than 7")).toBeNull();
+
+    act(() => {
+      setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+    });
+
+    await waitFor(() => {
+      expect(within(panel).queryByText("Greater than 5")).toBeNull();
+      expect(within(panel).getByText("Greater than 7")).toBeTruthy();
+    });
+
+    await user.selectOptions(scope, "worksheet");
+    expect(within(panel).getByText("Greater than 5")).toBeTruthy();
+    expect(within(panel).getByText("Greater than 7")).toBeTruthy();
+  });
+
+  it("routes grid selection to the focused conditional format field", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "9");
+      setCellInput(0, 1, "4");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      addGreaterThanConditionalFormatRule(5, {
+        bgColor: "#fce8e6",
+        textColor: "#a50e0e",
+      });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Greater than 5" }));
+
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    expect(applyRange.value).toBe("A1");
+    expect(threshold.value).toBe("5");
+
+    clickCell(container, 0, 1);
+    await waitFor(() => {
+      expect(getSpreadsheetStoreDebugSnapshot().selection.activeCell).toEqual({ row: 0, col: 1 });
+    });
+    expect(applyRange.value).toBe("A1");
+    expect(threshold.value).toBe("5");
+
+    await user.click(threshold);
+    clickCell(container, 0, 0);
+
+    await waitFor(() => {
+      expect(threshold.value).toBe("=A1");
+      expectFormulaReferenceCanvas(container);
+    });
+    expect(applyRange.value).toBe("A1");
+
+    clickCell(container, 0, 1);
+    await waitFor(() => {
+      expect(threshold.value).toBe("=B1");
+    });
+    expect(applyRange.value).toBe("A1");
+  });
+
+  it("edits the apply range for a conditional format rule", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "9");
+      setCellInput(0, 1, "9");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      addGreaterThanConditionalFormatRule(5, {
+        bgColor: "#fce8e6",
+        textColor: "#a50e0e",
+      });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Greater than 5" }));
+
+    const applyRange = within(panel).getByRole("textbox", { name: "Apply to range" }) as HTMLInputElement;
+    expect(applyRange.value).toBe("A1");
+    await user.click(applyRange);
+    clickCell(container, 0, 1);
+    await waitFor(() => {
+      expect(applyRange.value).toBe("B1");
+    });
+    clickCell(container, 0, 0);
+    await waitFor(() => {
+      expect(applyRange.value).toBe("A1");
+    });
+    await user.clear(applyRange);
+    await user.type(applyRange, "A0");
+    const saveButton = within(panel).getByRole("button", { name: "Save rule" }) as HTMLButtonElement;
+    expect(saveButton.disabled).toBe(true);
+    expect(within(panel).getByText("Enter a valid range")).toBeTruthy();
+
+    await user.clear(applyRange);
+    await user.type(applyRange, "B1");
+    expect(saveButton.disabled).toBe(false);
+    await user.click(saveButton);
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.ranges).toEqual([
+        { start: { row: 0, col: 1 }, end: { row: 0, col: 1 } },
+      ]);
+      expect(within(panel).getByText("Range B1")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 1 }, sheet.cells["0,1"]?.format)?.bgColor).toBe("#fce8e6");
+    });
+  });
+
+  it("edits, deletes, and reorders conditional format rules from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+    const canvas = getGridCanvas(container);
+
+    act(() => {
+      setCellInput(0, 0, "9");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      addGreaterThanConditionalFormatRule(5, {
+        bgColor: "#fce8e6",
+        textColor: "#a50e0e",
+        italic: true,
+        fontFamily: "Georgia, serif",
+        fontSize: 18,
+        wrapStyle: "wrap",
+      });
+      addGreaterThanConditionalFormatRule(3, {
+        bgColor: "#d7f4df",
+        textColor: "#0b8043",
+      });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+
+    expect(within(panel).getByText("Greater than 3")).toBeTruthy();
+    expect(within(panel).getByText("Greater than 5")).toBeTruthy();
+    expect(findLastCanvasFillRectIndex(canvas, "#d7f4df")).toBeGreaterThanOrEqual(0);
+
+    await user.click(within(panel).getByRole("button", { name: "Move rule down Greater than 3" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.map((rule) => (
+        rule.condition.type === "cellValue" ? rule.condition.value : null
+      ))).toEqual([5, 3]);
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#fce8e6");
+      expect(findLastCanvasFillRectIndex(canvas, "#fce8e6")).toBeGreaterThanOrEqual(0);
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Greater than 5" }));
+    const threshold = within(panel).getByRole("textbox", { name: "Threshold" }) as HTMLInputElement;
+    await user.clear(threshold);
+    await user.type(threshold, "10");
+    await setConditionalFormatColor(
+      user,
+      panel,
+      "Fill color",
+      "conditional-format-fill-color-more-input",
+      "#fff4cc",
+    );
+    await user.click(within(panel).getByRole("button", { name: "Underline" }));
+    await user.click(within(panel).getByRole("button", { name: "Save rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.map((rule) => (
+        rule.condition.type === "cellValue" ? rule.condition.value : null
+      ))).toEqual([10, 3]);
+      expect(sheet.conditionalFormats?.[0]?.format).toMatchObject({
+        bgColor: "#fff4cc",
+        textColor: "#a50e0e",
+        italic: true,
+        underline: true,
+        fontFamily: "Georgia, serif",
+        fontSize: 18,
+        wrapStyle: "wrap",
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBe("#d7f4df");
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "Delete rule Greater than 3" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.map((rule) => (
+        rule.condition.type === "cellValue" ? rule.condition.value : null
+      ))).toEqual([10]);
+      expect(within(panel).queryByText("Greater than 3")).toBeNull();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+    });
+  });
+
+  it("clears conditional format rules from the selected range in the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "9");
+      setCellInput(0, 1, "9");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      addGreaterThanConditionalFormatRule(5, {
+        bgColor: "#fce8e6",
+      });
+      setSelection({ row: 0, col: 1 }, { row: 0, col: 1 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    expect(within(panel).getByText("Greater than 5")).toBeTruthy();
+
+    await user.click(within(panel).getByRole("button", { name: "Rule actions" }));
+    expect((within(panel).getByRole("menuitem", {
+      name: "Clear rules from selected range",
+    }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    act(() => {
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+    });
+    await user.click(within(panel).getByRole("button", { name: "Rule actions" }));
+    await user.click(within(panel).getByRole("menuitem", { name: "Clear rules from selected range" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats ?? []).toEqual([]);
+      expect(within(panel).getByText("No conditional format rules")).toBeTruthy();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+    });
+  });
+
+  it("confirms before clearing all conditional format rules from the side panel", async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, "confirm")
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "9");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      addGreaterThanConditionalFormatRule(5, {
+        bgColor: "#fce8e6",
+      });
+      addGreaterThanConditionalFormatRule(3, {
+        textColor: "#0b8043",
+      });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    expect(within(panel).getByText("Greater than 5")).toBeTruthy();
+    expect(within(panel).getByText("Greater than 3")).toBeTruthy();
+
+    await user.click(within(panel).getByRole("button", { name: "Rule actions" }));
+    await user.click(within(panel).getByRole("menuitem", { name: "Clear all rules on this sheet" }));
+    expect(confirm).toHaveBeenCalledWith("Clear all conditional format rules on this sheet?");
+    expect(getActiveSheet().conditionalFormats).toHaveLength(2);
+
+    await user.click(within(panel).getByRole("button", { name: "Rule actions" }));
+    await user.click(within(panel).getByRole("menuitem", { name: "Clear all rules on this sheet" }));
+
+    await waitFor(() => {
+      expect(getActiveSheet().conditionalFormats ?? []).toEqual([]);
+      expect(within(panel).getByText("No conditional format rules")).toBeTruthy();
+    });
+  });
+
+  it("preserves regular conditional format fields that the side panel does not edit", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "9");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      addGreaterThanConditionalFormatRule(5, {
+        bold: true,
+        fontFamily: "Georgia, serif",
+        fontSize: 18,
+        wrapStyle: "wrap",
+        displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
+        align: "right",
+        verticalAlign: "bottom",
+      });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Greater than 5" }));
+    await user.click(within(panel).getByRole("button", { name: "Save rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.format).toEqual({
+        bold: true,
+        fontFamily: "Georgia, serif",
+        fontSize: 18,
+        wrapStyle: "wrap",
+        displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
+        align: "right",
+        verticalAlign: "bottom",
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)).toMatchObject({
+        bold: true,
+        fontFamily: "Georgia, serif",
+        fontSize: 18,
+        wrapStyle: "wrap",
+        displayFormat: DISPLAY_FORMAT_PERCENT_VALUE,
+        align: "right",
+        verticalAlign: "bottom",
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.bgColor).toBeUndefined();
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format)?.textColor).toBeUndefined();
+    });
+  });
+
+  it("clears conditional format fill and text colors from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "9");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      addGreaterThanConditionalFormatRule(5, {
+        bgColor: "#fce8e6",
+        textColor: "#a50e0e",
+        bold: true,
+      });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Greater than 5" }));
+
+    await resetConditionalFormatColor(user, panel, "Fill color");
+    await resetConditionalFormatColor(user, panel, "Text color");
+    await user.click(within(panel).getByRole("button", { name: "Save rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.format).toEqual({ bold: true });
+      const effective = getEffectiveCellFormat(sheet, { row: 0, col: 0 }, sheet.cells["0,0"]?.format);
+      expect(effective?.bold).toBe(true);
+      expect(effective?.bgColor).toBeUndefined();
+      expect(effective?.textColor).toBeUndefined();
+    });
+  });
+
+  it("duplicates conditional format rules and edits stop-if-true from the side panel", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "9");
+      setSelection({ row: 0, col: 0 }, { row: 0, col: 0 });
+      addGreaterThanConditionalFormatRule(5, {
+        bgColor: "#fce8e6",
+        textColor: "#a50e0e",
+      }, undefined, true);
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+
+    await user.click(within(panel).getByRole("button", { name: "Edit rule Greater than 5" }));
+    const stopIfTrue = within(panel).getByRole("checkbox", { name: "Stop if true" }) as HTMLInputElement;
+    expect(stopIfTrue.checked).toBe(true);
+    await user.click(stopIfTrue);
+    await user.click(within(panel).getByRole("button", { name: "Save rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats?.[0]?.stopIfTrue).toBeUndefined();
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "Duplicate rule Greater than 5" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      expect(sheet.conditionalFormats).toHaveLength(2);
+      expect(sheet.conditionalFormats?.[0]?.id).not.toBe(sheet.conditionalFormats?.[1]?.id);
+      expect(sheet.conditionalFormats?.[1]?.condition).toEqual(sheet.conditionalFormats?.[0]?.condition);
+      expect(sheet.conditionalFormats?.[1]?.format).toEqual(sheet.conditionalFormats?.[0]?.format);
+      expect(sheet.conditionalFormats?.[1]?.stopIfTrue).toBeUndefined();
+    });
+  });
+});

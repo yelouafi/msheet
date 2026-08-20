@@ -17,6 +17,7 @@ import {
   ROW_HEADER_WIDTH,
 } from "./harness";
 import type { GridViewportScrollTarget } from "./harness";
+import { clickButtonByLabel } from "./smoke-test-helpers";
 
 async function clickCellThroughGridPointerHandler(
   view: Bun.WebView,
@@ -210,7 +211,7 @@ test("selects horizontally scrolled cells while the conditional format panel is 
       "true",
     );
 
-    await view.click('button[aria-label="Conditional formatting"]');
+    await clickButtonByLabel(view, "Conditional formatting");
     await waitForExpression(
       view,
       `String(!!document.querySelector('[role="complementary"][aria-label="Conditional formatting"]'))`,

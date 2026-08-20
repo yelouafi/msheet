@@ -18,6 +18,7 @@
     "bench:pivot:worker": "bun test ./tests/webview/pivot-performance.test.ts",
     "bench:persistence": "bun test ./tests/webview/persistence-performance.test.ts",
     "test:webview:release": "bun test ./tests/webview/release-lifecycle.test.ts",
+    "test:webview:smoke": "for test_file in tests/webview/smoke-*.test.ts; do bun test \"$test_file\" || exit 1; done",
     "test:webview": "for test_file in tests/webview/*.test.ts; do bun test \"$test_file\" || exit 1; done"
   },
   "dependencies": {
