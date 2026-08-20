@@ -1,4 +1,13 @@
-import { colToLetter, labelToCoord } from "@msheet/core/cell-address";
+import {
+  colToLetter,
+  labelToCoord,
+  MAX_XLSX_THREADED_COMMENT_MENTIONS as MAX_THREADED_COMMENT_MENTIONS,
+  MAX_XLSX_THREADED_COMMENT_PERSONS as MAX_THREADED_COMMENT_PERSONS,
+  MAX_XLSX_THREADED_COMMENTS_PER_SHEET as MAX_THREADED_COMMENTS_PER_SHEET,
+  MAX_XLSX_THREADED_COMMENT_TEXT_LENGTH as MAX_THREADED_COMMENT_TEXT_LENGTH,
+  normalizeXlsxTimestamp as normalizeThreadedCommentTimestamp,
+  normalizeXlsxUuid as normalizeThreadedCommentUuid,
+} from "./spreadsheet-primitives";
 import {
   tokenizeXml,
   writeXml,
@@ -12,14 +21,6 @@ import type {
   XlsxCoreThreadedCommentMentionRecord,
   XlsxCoreThreadedCommentRecord,
 } from "./xlsx-core-records";
-import {
-  MAX_THREADED_COMMENT_MENTIONS,
-  MAX_THREADED_COMMENT_PERSONS,
-  MAX_THREADED_COMMENTS_PER_SHEET,
-  MAX_THREADED_COMMENT_TEXT_LENGTH,
-  normalizeThreadedCommentTimestamp,
-  normalizeThreadedCommentUuid,
-} from "@msheet/core/threaded-comments";
 import {
   XlsxWorkbookFormatError,
   type XlsxCompatibilityWarningCode,

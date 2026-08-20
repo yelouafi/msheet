@@ -1,4 +1,4 @@
-import { colToLetter, labelToCoord } from "@msheet/core/cell-address";
+import { colToLetter, labelToCoord } from "./spreadsheet-primitives";
 import {
   tokenizeXml,
   type OoxmlRelationship,

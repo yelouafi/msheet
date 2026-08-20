@@ -14,8 +14,6 @@
     "test:xlsx:external": "vitest run external-tests/xlsx-external-interop.test.ts"
   },
   "dependencies": {
-    "@msheet/core": "1.0.0",
-    "@msheet/formula-language": "1.0.0",
     "@msheet/ooxml": "1.0.0"
   },
   "devDependencies": {

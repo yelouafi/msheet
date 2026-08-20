@@ -1,6 +1,8 @@
-import { labelToCoord } from "@msheet/core/cell-address";
-import { isValidSpreadsheetTableName } from "@msheet/core/tables";
-import { translateFormulaReferences } from "@msheet/formula-language";
+import {
+  isValidXlsxTableName as isValidSpreadsheetTableName,
+  labelToCoord,
+  translateXlsxFormulaReferences as translateFormulaReferences,
+} from "./spreadsheet-primitives";
 import {
   readOoxmlPackageGraph,
   tokenizeXml,

@@ -1,14 +1,16 @@
-import { colToLetter, labelToCoord } from "@msheet/core/cell-address";
+import { colToLetter, labelToCoord } from "./spreadsheet-primitives";
 import type {
-  PrintMargins,
-  PrintPaperSize,
-  PrintScaling,
-  SelectionRange,
-  WorksheetHeaderFooterField,
-  WorksheetHeaderFooterSections,
-  WorksheetPrintSettings,
-  WorksheetPrintTitleRange,
-} from "@msheet/core/types";
+  XlsxCoreDefinedNameRecord,
+  XlsxCoreHeaderFooterField as WorksheetHeaderFooterField,
+  XlsxCoreHeaderFooterSections as WorksheetHeaderFooterSections,
+  XlsxCoreMergeRecord as SelectionRange,
+  XlsxCorePrintMargins as PrintMargins,
+  XlsxCorePrintPaperSize as PrintPaperSize,
+  XlsxCorePrintScaling as PrintScaling,
+  XlsxCorePrintSettingsRecord as WorksheetPrintSettings,
+  XlsxCorePrintTitleRange as WorksheetPrintTitleRange,
+  XlsxCoreWorksheetRecord,
+} from "./xlsx-core-records";
 import {
   tokenizeXml,
   type XmlElementNode,
@@ -17,13 +19,9 @@ import {
   type XmlWriteNode,
 } from "@msheet/ooxml";
 import {
-  DEFAULT_WORKSHEET_PRINT_SETTINGS,
-  normalizeWorksheetPrintSettings,
-} from "@msheet/core/print-settings";
-import type {
-  XlsxCoreDefinedNameRecord,
-  XlsxCoreWorksheetRecord,
-} from "./xlsx-core-records";
+  DEFAULT_XLSX_PRINT_SETTINGS as DEFAULT_WORKSHEET_PRINT_SETTINGS,
+  normalizeXlsxPrintSettings as normalizeWorksheetPrintSettings,
+} from "./xlsx-record-normalization";
 import {
   XlsxWorkbookFormatError,
   type XlsxCompatibilityWarningCode,
@@ -249,7 +247,7 @@ function parseHeaderFooterSections(
       raw[key] = encoded.slice(start, end);
     });
   }
-  const result: WorksheetHeaderFooterSections = {};
+  const result: Partial<Record<"left" | "center" | "right", WorksheetHeaderFooterField>> = {};
   for (const key of ["left", "center", "right"] as const) {
     if (!raw[key]) continue;
     const field = parseHeaderFooterField(raw[key].replace(/\u0000/g, "&&"));

@@ -1,4 +1,4 @@
-import { labelToCoord } from "@msheet/core/cell-address";
+import { labelToCoord } from "./spreadsheet-primitives";
 import {
   tokenizeXml,
   type XmlStartElementToken,

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { coordToLabel, labelToCoord } from "@msheet/core/cell-address";
+import { coordToLabel, labelToCoord } from "../src/spreadsheet-primitives";
 import {
   readXlsx,
   type DecodedXlsxWorkbook,

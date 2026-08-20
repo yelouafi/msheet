@@ -7,10 +7,10 @@ import {
   type XmlWriteNode,
 } from "@msheet/ooxml";
 import {
-  MAX_DOCUMENT_CUSTOM_COLORS,
-  normalizeDocumentColor,
-  normalizeDocumentCustomColors,
-} from "@msheet/core/document-colors";
+  MAX_XLSX_CUSTOM_COLORS as MAX_DOCUMENT_CUSTOM_COLORS,
+  normalizeXlsxColor as normalizeDocumentColor,
+  normalizeXlsxCustomColors as normalizeDocumentCustomColors,
+} from "./spreadsheet-primitives";
 import type {
   XlsxCoreAlignmentRecord,
   XlsxCoreBorderRecord,

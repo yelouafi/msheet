@@ -2,7 +2,9 @@
 
 Standalone, headless XLSX reader and writer. It owns the format-native
 `XlsxWorkbook` model and SpreadsheetML package parts; it has no dependency on
-the msheet workbook engine, session, renderer, app, or browser APIs.
+the msheet core, formula-language, workbook engine, session, renderer, app, or
+browser APIs. Its only workspace dependency is the schema-neutral
+`@msheet/ooxml` transport package.
 
 ```ts
 import { readXlsx, writeXlsx } from "@msheet/xlsx";

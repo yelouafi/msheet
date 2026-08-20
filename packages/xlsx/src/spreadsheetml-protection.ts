@@ -1,11 +1,11 @@
-import { colToLetter, labelToCoord } from "@msheet/core/cell-address";
+import { colToLetter, labelToCoord } from "./spreadsheet-primitives";
 import type {
-  SelectionRange,
-  WorksheetEditableRange,
-  WorksheetProtection,
-  WorksheetProtectionPermissions,
-  WorksheetProtectionVerifier,
-} from "@msheet/core/types";
+  XlsxCoreEditableRange as WorksheetEditableRange,
+  XlsxCoreMergeRecord as SelectionRange,
+  XlsxCoreProtectionPermissions as WorksheetProtectionPermissions,
+  XlsxCoreProtectionRecord as WorksheetProtection,
+  XlsxCoreProtectionVerifier as WorksheetProtectionVerifier,
+} from "./xlsx-core-records";
 import {
   tokenizeXml,
   type XmlElementNode,
@@ -13,9 +13,9 @@ import {
   type XmlWriteAttribute,
 } from "@msheet/ooxml";
 import {
-  DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS,
-  normalizeWorksheetProtection,
-} from "@msheet/core/protection";
+  DEFAULT_XLSX_PROTECTION_PERMISSIONS as DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS,
+  normalizeXlsxProtection as normalizeWorksheetProtection,
+} from "./xlsx-record-normalization";
 import {
   XlsxWorkbookFormatError,
   type XlsxCompatibilityWarningCode,

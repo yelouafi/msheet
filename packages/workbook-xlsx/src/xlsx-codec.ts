@@ -144,6 +144,8 @@ import type {
   XlsxCoreNoteRecord,
   XlsxCorePivotCacheRecord,
   XlsxCorePivotTableRecord,
+  XlsxCorePrintSettingsRecord,
+  XlsxCoreProtectionRecord,
   XlsxCoreStyleRecord,
   XlsxCoreTableRecord,
   XlsxCoreThreadedCommentRecord,
@@ -208,6 +210,55 @@ class WarningBag {
   values(): XlsxCompatibilityWarning[] {
     return [...this.warnings.values()];
   }
+}
+
+function xlsxPrintSettingsToWorkbook(
+  source: XlsxCorePrintSettingsRecord | undefined,
+) {
+  return normalizeWorksheetPrintSettings(source
+    ? {
+        ...source,
+        printArea: source.printArea?.map((range) => ({
+          start: { ...range.start },
+          end: { ...range.end },
+        })),
+        manualRowBreaks: source.manualRowBreaks ? [...source.manualRowBreaks] : undefined,
+        manualColumnBreaks: source.manualColumnBreaks
+          ? [...source.manualColumnBreaks]
+          : undefined,
+        headerFooter: source.headerFooter
+          ? {
+              header: source.headerFooter.header
+                ? { ...source.headerFooter.header }
+                : undefined,
+              footer: source.headerFooter.footer
+                ? { ...source.headerFooter.footer }
+                : undefined,
+            }
+          : undefined,
+      }
+    : undefined);
+}
+
+function xlsxProtectionToWorkbook(
+  source: XlsxCoreProtectionRecord | undefined,
+) {
+  return normalizeWorksheetProtection(source
+    ? {
+        permissions: { ...source.permissions },
+        verifier: source.verifier ? { ...source.verifier } : undefined,
+        editableRanges: source.editableRanges?.map((range) => ({
+          name: range.name,
+          ranges: range.ranges.map((area) => ({
+            start: { ...area.start },
+            end: { ...area.end },
+          })),
+          access: range.access.kind === "password"
+            ? { kind: "password", verifier: { ...range.access.verifier } }
+            : { kind: "open" },
+        })),
+      }
+    : undefined);
 }
 
 function countFractionDigits(value: number): number {
@@ -1499,8 +1550,8 @@ function coreWorksheetToWorksheet(
     filteredRows: {},
     frozenRows: source.frozenRows,
     frozenColumns: source.frozenColumns,
-    printSettings: normalizeWorksheetPrintSettings(source.printSettings),
-    protection: normalizeWorksheetProtection(source.protection),
+    printSettings: xlsxPrintSettingsToWorkbook(source.printSettings),
+    protection: xlsxProtectionToWorkbook(source.protection),
     ...(rowGroups.length > 0 ? { rowGroups } : {}),
     ...(columnGroups.length > 0 ? { columnGroups } : {}),
     ...(source.conditionalFormats?.length

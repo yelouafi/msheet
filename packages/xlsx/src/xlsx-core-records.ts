@@ -1,7 +1,3 @@
-import type {
-  WorksheetPrintSettings,
-  WorksheetProtection,
-} from "@msheet/core/types";
 import type { XlsxCompatibilityWarning } from "./xlsx-workbook";
 
 export type XlsxCoreDateSystem = "1900" | "1904";
@@ -492,13 +488,122 @@ export interface XlsxCoreImageRecord {
   readonly title?: string;
 }
 
-/**
- * Codec-neutral worksheet print semantics. This deliberately reuses the
- * workbook-owned durable model rather than exposing SpreadsheetML element or
- * attribute names to callers.
- */
-export type XlsxCorePrintSettingsRecord = WorksheetPrintSettings;
-export type XlsxCoreProtectionRecord = WorksheetProtection;
+export type XlsxCorePrintPaperSize =
+  | {
+      readonly kind: "preset";
+      readonly id: "letter" | "legal" | "tabloid" | "a3" | "a4" | "a5";
+    }
+  | {
+      readonly kind: "custom";
+      readonly widthMm: number;
+      readonly heightMm: number;
+    };
+
+export type XlsxCorePrintMargins =
+  | {
+      readonly kind: "preset";
+      readonly id: "normal" | "narrow" | "wide";
+    }
+  | {
+      readonly kind: "custom";
+      readonly topMm: number;
+      readonly rightMm: number;
+      readonly bottomMm: number;
+      readonly leftMm: number;
+    };
+
+export type XlsxCorePrintScaling =
+  | { readonly kind: "actual" }
+  | { readonly kind: "percentage"; readonly percentage: number }
+  | { readonly kind: "fit-width" }
+  | { readonly kind: "fit-height" }
+  | { readonly kind: "fit-page" };
+
+export interface XlsxCorePrintTitleRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+export type XlsxCoreHeaderFooterField =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "page-number" }
+  | { readonly kind: "page-count" }
+  | { readonly kind: "workbook-name" }
+  | { readonly kind: "sheet-name" }
+  | { readonly kind: "date" }
+  | { readonly kind: "time" };
+
+export interface XlsxCoreHeaderFooterSections {
+  readonly left?: XlsxCoreHeaderFooterField;
+  readonly center?: XlsxCoreHeaderFooterField;
+  readonly right?: XlsxCoreHeaderFooterField;
+}
+
+export interface XlsxCoreHeaderFooter {
+  readonly header?: XlsxCoreHeaderFooterSections;
+  readonly footer?: XlsxCoreHeaderFooterSections;
+}
+
+/** Format-native worksheet print semantics without an application-model dependency. */
+export interface XlsxCorePrintSettingsRecord {
+  readonly orientation: "portrait" | "landscape";
+  readonly paperSize: XlsxCorePrintPaperSize;
+  readonly margins: XlsxCorePrintMargins;
+  readonly scaling: XlsxCorePrintScaling;
+  readonly printGridlines: boolean;
+  readonly printHeadings: boolean;
+  readonly printArea?: readonly XlsxCoreMergeRecord[];
+  readonly manualRowBreaks?: readonly number[];
+  readonly manualColumnBreaks?: readonly number[];
+  readonly repeatRows?: XlsxCorePrintTitleRange;
+  readonly repeatColumns?: XlsxCorePrintTitleRange;
+  readonly headerFooter?: XlsxCoreHeaderFooter;
+}
+
+export interface XlsxCoreProtectionPermissions {
+  readonly selectLockedCells: boolean;
+  readonly selectUnlockedCells: boolean;
+  readonly formatCells: boolean;
+  readonly formatColumns: boolean;
+  readonly formatRows: boolean;
+  readonly insertColumns: boolean;
+  readonly insertRows: boolean;
+  readonly insertHyperlinks: boolean;
+  readonly deleteColumns: boolean;
+  readonly deleteRows: boolean;
+  readonly sort: boolean;
+  readonly autoFilter: boolean;
+  readonly pivotTables: boolean;
+  readonly editObjects: boolean;
+  readonly editScenarios: boolean;
+}
+
+export type XlsxCoreProtectionVerifier =
+  | { readonly kind: "legacy"; readonly hash: string }
+  | {
+      readonly kind: "modern";
+      readonly algorithm: string;
+      readonly hashValue: string;
+      readonly saltValue: string;
+      readonly spinCount: number;
+    };
+
+export type XlsxCoreEditableRangeAccess =
+  | { readonly kind: "open" }
+  | { readonly kind: "password"; readonly verifier: XlsxCoreProtectionVerifier };
+
+export interface XlsxCoreEditableRange {
+  readonly name: string;
+  readonly ranges: readonly XlsxCoreMergeRecord[];
+  readonly access: XlsxCoreEditableRangeAccess;
+}
+
+/** Format-native worksheet protection metadata; it never represents encryption. */
+export interface XlsxCoreProtectionRecord {
+  readonly permissions: XlsxCoreProtectionPermissions;
+  readonly verifier?: XlsxCoreProtectionVerifier;
+  readonly editableRanges?: readonly XlsxCoreEditableRange[];
+}
 
 export interface XlsxCoreColumnDimensionRecord {
   readonly min: number;

@@ -1,6 +1,9 @@
-import { colToLetter, labelToCoord } from "@msheet/core/cell-address";
-import { isValidNamedRangeName } from "@msheet/core/named-ranges";
-import { isValidSpreadsheetTableName } from "@msheet/core/tables";
+import {
+  colToLetter,
+  isValidXlsxDefinedName as isValidNamedRangeName,
+  isValidXlsxTableName as isValidSpreadsheetTableName,
+  labelToCoord,
+} from "./spreadsheet-primitives";
 import {
   CONTENT_TYPES_PART_NAME,
   RELATIONSHIPS_CONTENT_TYPE,

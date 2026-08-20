@@ -87,8 +87,6 @@ const sourceRules = [
     name: "@msheet/xlsx",
     root: "packages/xlsx/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/xlsx", [
-      "@msheet/core",
-      "@msheet/formula-language",
       "@msheet/ooxml",
     ]),
     forbiddenText: browserGlobalPatterns,
@@ -241,8 +239,6 @@ const manifestRules = [
     name: "@msheet/xlsx",
     manifest: "packages/xlsx/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/xlsx", [
-      "@msheet/core",
-      "@msheet/formula-language",
       "@msheet/ooxml",
     ]),
     allowedExports: [".", "./package.json"],

@@ -94,6 +94,12 @@ owns browser file effects; session and workbook do not reference XLSX.
 `@msheet/xlsx` owns SpreadsheetML records and package I/O, and
 `@msheet/workbook-xlsx` owns msheet compatibility policy.
 
+`@msheet/xlsx` depends only on `@msheet/ooxml`. Address/name validation,
+shared-formula translation, colors, threaded-comment identifiers, print
+records, and protection records are XLSX-owned and do not import
+`@msheet/core` or `@msheet/formula-language`. Conversion to the corresponding
+msheet domain types happens only in `@msheet/workbook-xlsx`.
+
 ## Safety limits
 
 Import rejects malformed packages, missing worksheets, unsafe paths,

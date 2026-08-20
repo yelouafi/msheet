@@ -40,6 +40,8 @@ format; XLSX is a documented, lossy interchange format.
 - the format-native `XlsxWorkbook` model;
 - SpreadsheetML parts, records, and codecs;
 - `readXlsx` and `writeXlsx` without an msheet workbook dependency.
+- its own format-level address/name, formula-reference, color, comment, print,
+  and protection primitives; its only workspace dependency is `@msheet/ooxml`.
 - the pinned vendor corpus and direct Microsoft Open XML SDK/LibreOffice
   interoperability guarantee for standalone output.
 
