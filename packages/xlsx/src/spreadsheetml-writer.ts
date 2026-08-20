@@ -3,6 +3,7 @@ import {
   isValidXlsxDefinedName as isValidNamedRangeName,
   isValidXlsxTableName as isValidSpreadsheetTableName,
   labelToCoord,
+  normalizeXlsxTimestamp,
 } from "./spreadsheet-primitives";
 import {
   CONTENT_TYPES_PART_NAME,
@@ -61,6 +62,7 @@ import {
   writeSpreadsheetMlPivotTableDefinition,
 } from "./spreadsheetml-pivot-tables-writer";
 import { XlsxWorkbookFormatError } from "./xlsx-workbook";
+import { validateXlsxCoreWorkbookModel } from "./xlsx-model-validation";
 
 const SPREADSHEETML_NAMESPACE =
   "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -445,8 +447,11 @@ function serializedCellValue(
     case "boolean":
       return { type: "b", text: value.value ? "1" : "0" };
     case "date":
-      if (!Number.isFinite(Date.parse(value.value))) invalidFile("A date cell is invalid.");
-      return { type: "d", text: value.value };
+      return {
+        type: "d",
+        text: normalizeXlsxTimestamp(value.value)
+          ?? invalidFile("A date cell must contain a valid ISO-8601 date-time."),
+      };
     case "error":
       if (!/^#[A-Z0-9/?!]+$/.test(value.value)) invalidFile("A cell error value is invalid.");
       return { type: "e", text: value.value };
@@ -1053,6 +1058,7 @@ function writeSharedStrings(table: SharedStringTable): Uint8Array {
 }
 
 export function encodeXlsxCoreWorkbook(workbook: XlsxCoreWorkbookRecord): OoxmlPackage {
+  validateXlsxCoreWorkbookModel(workbook);
   if (workbook.sheets.length === 0) {
     throw new XlsxWorkbookFormatError(
       "empty-workbook",

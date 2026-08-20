@@ -16,6 +16,19 @@ import { XlsxWorkbookFormatError } from "./xlsx-workbook";
 export type XlsxWorkbook = XlsxCoreWorkbookRecord;
 export type DecodedXlsxWorkbook = DecodedXlsxCoreWorkbook;
 
+const XML_RESOURCE_LIMIT_CODES = new Set<OoxmlXmlError["code"]>([
+  "xml-too-large",
+  "xml-too-deep",
+  "too-many-attributes",
+  "too-many-tokens",
+]);
+
+function isResourceLimitError(cause: OoxmlArchiveError | OoxmlXmlError): boolean {
+  return cause instanceof OoxmlArchiveError
+    ? cause.code === "file-too-large"
+    : XML_RESOURCE_LIMIT_CODES.has(cause.code);
+}
+
 function mapFormatError(cause: unknown): XlsxWorkbookFormatError {
   if (cause instanceof XlsxWorkbookFormatError) return cause;
   if (
@@ -24,7 +37,8 @@ function mapFormatError(cause: unknown): XlsxWorkbookFormatError {
     || cause instanceof OoxmlXmlError
   ) {
     return new XlsxWorkbookFormatError(
-      cause instanceof OoxmlArchiveError && cause.code === "file-too-large"
+      (cause instanceof OoxmlArchiveError || cause instanceof OoxmlXmlError)
+        && isResourceLimitError(cause)
         ? "file-too-large"
         : "invalid-file",
       cause.message,

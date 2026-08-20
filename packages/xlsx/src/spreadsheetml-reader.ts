@@ -1,6 +1,7 @@
 import {
   isValidXlsxTableName as isValidSpreadsheetTableName,
   labelToCoord,
+  normalizeXlsxTimestamp,
   translateXlsxFormulaReferences as translateFormulaReferences,
 } from "./spreadsheet-primitives";
 import {
@@ -854,9 +855,11 @@ function parseCellValue(
     case "e":
       return parseErrorValue(cell.valueText);
     case "d": {
-      const timestamp = Date.parse(cell.valueText);
-      if (!Number.isFinite(timestamp)) return invalidFile("A date cell contains an invalid value.");
-      return { kind: "date", value: new Date(timestamp).toISOString() };
+      const timestamp = normalizeXlsxTimestamp(cell.valueText);
+      if (!timestamp) {
+        return invalidFile("A date cell must contain a valid ISO-8601 date-time.");
+      }
+      return { kind: "date", value: timestamp };
     }
     case "n":
     case "": {
@@ -1172,12 +1175,12 @@ function parseWorksheetPart(
           frozenColumns = parsePaneSplit(
             attribute(token, "xSplit"),
             "The frozen-column count",
-            MAX_XLSX_COLUMNS,
+            MAX_XLSX_COLUMNS - 1,
           );
           frozenRows = parsePaneSplit(
             attribute(token, "ySplit"),
             "The frozen-row count",
-            MAX_XLSX_ROWS,
+            MAX_XLSX_ROWS - 1,
           );
         } else if (state === "split") {
           warnings.add("unsupported-content", "Split panes are not imported.", name);
