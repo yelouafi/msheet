@@ -1508,6 +1508,25 @@ test("creates and live-updates a bubble chart in a real browser", async () => {
         .join(',')`,
       "0.5,1",
     );
+
+    await clickCheckboxByTestId(view, "chart-editor-include-hidden-rows");
+    await view.evaluate(`(async () => {
+      const { engine, session } = await import("/src/store/spreadsheet-runtime.ts");
+      engine.hideRows(session.getState().activeSheetId, 2);
+    })()`);
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid^="chart-bubble-point-sheet-object-1-0-"]'))
+        .map((point) => point.getAttribute('data-x-value'))
+        .join(',')`,
+      "1",
+    );
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid^="chart-bubble-point-sheet-object-1-0-"]')
+        ?.getAttribute('data-radius-ratio') ?? ''`,
+      "1",
+    );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-bubble-chart-failure");
     throw new Error(

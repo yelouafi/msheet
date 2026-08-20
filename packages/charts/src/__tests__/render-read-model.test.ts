@@ -1126,6 +1126,27 @@ describe("chart render read model", () => {
     });
   });
 
+  it("normalizes fractional bubble sizes against the largest rendered bubble", () => {
+    const model = createChartRenderViewModel({
+      chart: { type: "bubble" },
+      data: {
+        categories: ["A", "B"],
+        series: [{
+          bubbleSizes: [0.25, 0.0625],
+          name: "Population",
+          values: [10, 20],
+          xValues: [1, 2],
+        }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    if (model.kind !== "bubble") throw new Error("Expected bubble chart render model");
+    expect(model.bubbleSeries[0]?.points.map((point) => point.radiusRatio))
+      .toEqual([1, 0.5]);
+  });
+
   it("uses per-series color overrides across render variants and legends", () => {
     const data: ResolvedChartData = {
       categories: ["Jan", "Feb"],

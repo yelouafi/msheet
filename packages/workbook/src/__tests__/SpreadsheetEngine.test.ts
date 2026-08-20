@@ -744,6 +744,103 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it("keeps explicit Bubble ranges aligned when hidden or filtered rows are omitted", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 0, "Bank"],
+      [0, 1, "Base"],
+      [0, 3, "X"],
+      [0, 4, "Y"],
+      [0, 5, "Size"],
+      [1, 0, "BP"],
+      [1, 1, "1"],
+      [1, 3, "10"],
+      [1, 4, "100"],
+      [1, 5, "0.25"],
+      [2, 0, "AWB"],
+      [2, 1, "2"],
+      [2, 3, "20"],
+      [2, 4, "200"],
+      [2, 5, "0.5"],
+      [3, 0, "Deel"],
+      [3, 1, "3"],
+      [3, 3, "30"],
+      [3, 4, "300"],
+      [3, 5, "0.75"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 7 } },
+      chart: {
+        categorySource: {
+          range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+          sheetId,
+        },
+        dataOptions: { includeHiddenRows: false },
+        series: [{
+          bubbleSizeSource: {
+            range: { start: { row: 1, col: 5 }, end: { row: 3, col: 5 } },
+            sheetId,
+          },
+          valuesSource: {
+            range: { start: { row: 1, col: 4 }, end: { row: 3, col: 4 } },
+            sheetId,
+          },
+          xValuesSource: {
+            range: { start: { row: 1, col: 3 }, end: { row: 3, col: 3 } },
+            sheetId,
+          },
+        }],
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 3, col: 1 } },
+          sheetId,
+        },
+        type: "bubble",
+      },
+    });
+
+    expect(engine.hideRows(sheetId, 2)).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["BP", "Deel"],
+      series: [{
+        bubbleSizeCells: [{ row: 1, col: 5 }, { row: 3, col: 5 }],
+        bubbleSizes: [0.25, 0.75],
+        valueCells: [{ row: 1, col: 4 }, { row: 3, col: 4 }],
+        values: [100, 300],
+        xValueCells: [{ row: 1, col: 3 }, { row: 3, col: 3 }],
+        xValues: [10, 30],
+      }],
+    });
+
+    expect(engine.showRows(sheetId, 2)).toBe(true);
+    expect(engine.applyRangeFilter(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 5 },
+      },
+      { 0: { type: "oneOf", values: ["BP", "Deel"] } },
+    )).toBe(true);
+    expect(engine.updateChartSpec(object!.id, {
+      dataOptions: { includeFilteredRows: false },
+    })).not.toBeNull();
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["BP", "Deel"],
+      series: [{
+        bubbleSizeCells: [{ row: 1, col: 5 }, { row: 3, col: 5 }],
+        bubbleSizes: [0.25, 0.75],
+        valueCells: [{ row: 1, col: 4 }, { row: 3, col: 4 }],
+        values: [100, 300],
+        xValueCells: [{ row: 1, col: 3 }, { row: 3, col: 3 }],
+        xValues: [10, 30],
+      }],
+    });
+  });
+
   it("infers one Bubble series from label, X, Y, and size columns", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

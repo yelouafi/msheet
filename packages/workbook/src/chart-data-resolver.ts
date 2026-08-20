@@ -130,13 +130,12 @@ export function resolveChartRangeLabels(
   const colCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
   if (rowCount > 1 && colCount > 1) return null;
 
-  const count = Math.max(rowCount, colCount);
-  return Array.from({ length: count }, (_, index) => {
-    const cell = rowCount > 1
+  const cells = Array.from({ length: Math.max(rowCount, colCount) }, (_, index) => (
+    rowCount > 1
       ? { row: bounds.topLeft.row + index, col: bounds.topLeft.col }
-      : { row: bounds.topLeft.row, col: bounds.topLeft.col + index };
-    return resolveChartLabel(cell, `${index + 1}`, options);
-  });
+      : { row: bounds.topLeft.row, col: bounds.topLeft.col + index }
+  )).filter((cell) => isChartRangeCellIncluded(cell, options));
+  return cells.map((cell, index) => resolveChartLabel(cell, `${index + 1}`, options));
 }
 
 export function resolveChartCellLabel(
@@ -156,16 +155,23 @@ export function resolveChartRangeValues(
   const colCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
   if (rowCount > 1 && colCount > 1) return null;
 
-  const count = Math.max(rowCount, colCount);
-  const valueCells = Array.from({ length: count }, (_, index): CellCoord => (
+  const valueCells = Array.from({ length: Math.max(rowCount, colCount) }, (_, index): CellCoord => (
     rowCount > 1
       ? { row: bounds.topLeft.row + index, col: bounds.topLeft.col }
       : { row: bounds.topLeft.row, col: bounds.topLeft.col + index }
-  ));
+  )).filter((cell) => isChartRangeCellIncluded(cell, options));
   return {
     valueCells,
     values: valueCells.map((cell) => getChartCellNumericValue(cell, options)),
   };
+}
+
+function isChartRangeCellIncluded(
+  cell: CellCoord,
+  options: ResolveRangeChartDataOptions,
+): boolean {
+  return (options.includeColumn?.(cell.col) ?? true)
+    && (options.includeRow?.(cell.row) ?? true);
 }
 
 /**

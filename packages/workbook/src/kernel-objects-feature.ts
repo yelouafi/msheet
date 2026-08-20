@@ -833,11 +833,14 @@ export const objectsMethods = {
       : null;
   },
 
-  resolveChartSeriesRangeValues(this: WorkbookKernelContext, reference: ChartRangeReference | undefined): Pick<ResolvedChartSeries, "valueCells" | "values"> | null {
-    if (!reference || !this.state.sheets[reference.sheetId]) return null;
-    return resolveChartRangeValues(reference, {
-      getCellData: (row, col) => this.getCellData(reference.sheetId, row, col),
-    });
+  resolveChartSeriesRangeValues(
+    this: WorkbookKernelContext,
+    reference: ChartRangeReference | undefined,
+    dataOptions: ChartDataOptions | undefined,
+  ): Pick<ResolvedChartSeries, "valueCells" | "values"> | null {
+    if (!reference) return null;
+    const options = this.createChartDataResolverOptions(reference.sheetId, dataOptions);
+    return options ? resolveChartRangeValues(reference, options) : null;
   },
 
   applyChartConfiguration(this: WorkbookKernelContext, data: ResolvedChartData, chart: ChartSheetObjectSpec): ResolvedChartData {
@@ -876,7 +879,7 @@ export const objectsMethods = {
           if (spec.sourceIndex !== undefined) {
             source = sourceSeries[spec.sourceIndex];
           } else if (spec.valuesSource) {
-            const values = this.resolveChartSeriesRangeValues(spec.valuesSource);
+            const values = this.resolveChartSeriesRangeValues(spec.valuesSource, chart.dataOptions);
             if (values) {
               source = {
                 name: `Series ${seriesIndex + 1}`,
@@ -890,8 +893,8 @@ export const objectsMethods = {
                 getCellData: (row, col) => this.getCellData(spec.nameSource!.sheetId, row, col),
               })
             : source.label;
-          const xValues = this.resolveChartSeriesRangeValues(spec.xValuesSource);
-          const bubbleSizes = this.resolveChartSeriesRangeValues(spec.bubbleSizeSource);
+          const xValues = this.resolveChartSeriesRangeValues(spec.xValuesSource, chart.dataOptions);
+          const bubbleSizes = this.resolveChartSeriesRangeValues(spec.bubbleSizeSource, chart.dataOptions);
           const color = spec.color
             ?? spec.style?.color
             ?? spec.style?.fill?.color
@@ -934,9 +937,13 @@ export const objectsMethods = {
       && chart.categorySource
       && this.state.sheets[chart.categorySource.sheetId]
     ) {
-      const resolvedLabels = resolveChartRangeLabels(chart.categorySource, {
-        getCellData: (row, col) => this.getCellData(chart.categorySource!.sheetId, row, col),
-      });
+      const categoryOptions = this.createChartDataResolverOptions(
+        chart.categorySource.sheetId,
+        chart.dataOptions,
+      );
+      const resolvedLabels = categoryOptions
+        ? resolveChartRangeLabels(chart.categorySource, categoryOptions)
+        : null;
       if (resolvedLabels && resolvedLabels.length > 0) {
         // Truncate or pad the override to the category count so a label range
         // of any 1-D length is usable.

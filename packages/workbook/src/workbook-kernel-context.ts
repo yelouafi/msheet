@@ -442,7 +442,10 @@ export interface WorkbookKernelContext {
   resolveTableChartData(source: Extract<ChartDataSource, { kind: "table" }>, dataOptions: ChartDataOptions | undefined): ResolvedChartData | null;
   resolveNamedRangeChartData(source: Extract<ChartDataSource, { kind: "namedRange" }>, dataOptions: ChartDataOptions | undefined, worksheetId?: string): ResolvedChartData | null;
   resolvePivotTableResultChartData(source: Extract<ChartDataSource, { kind: "pivotTableResult" }>, dataOptions: ChartDataOptions | undefined): ResolvedChartData | null;
-  resolveChartSeriesRangeValues(reference: ChartRangeReference | undefined): Pick<ResolvedChartSeries, "valueCells" | "values"> | null;
+  resolveChartSeriesRangeValues(
+    reference: ChartRangeReference | undefined,
+    dataOptions: ChartDataOptions | undefined,
+  ): Pick<ResolvedChartSeries, "valueCells" | "values"> | null;
   applyChartConfiguration(data: ResolvedChartData, chart: ChartSheetObjectSpec): ResolvedChartData;
   getPivotMemberDisplayOptions(): {
   dateOrderPreference: DateOrderPreference;

@@ -1748,7 +1748,7 @@ function createBubbleSeries(
       ? [size]
       : [];
   }));
-  const maxSize = Math.max(...renderableSizes, 1);
+  const maxSize = renderableSizes.length > 0 ? Math.max(...renderableSizes) : 1;
   return {
     series: series.map((item): ChartBubbleSeriesReadModel => ({
       axisGroup: "primary",
