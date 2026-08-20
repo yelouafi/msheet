@@ -1121,6 +1121,8 @@ export const EN_UI_MESSAGES = {
     "chartEditor.useAutomaticCategories": "Reset to automatic",
     "chartEditor.pickSourceRange": "Select data range from the sheet",
     "chartEditor.pickSourceHint": "Select the cells you want to chart, then choose Done.",
+    "chartEditor.pickBubbleMapping": "Choose X values, Y values, and bubble sizes",
+    "chartEditor.pickBubbleMappingHint": "Expand a series below to select its Values, X values, and Bubble sizes ranges.",
     "chartEditor.pickCategoryRange": "Select X-axis labels from the sheet",
     "chartEditor.pickSeriesValues": "Select {{series}} values from the sheet",
     "chartEditor.pickSeriesXValues": "Select {{series}} X values from the sheet",

@@ -1280,6 +1280,16 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
               end: valueCells[valueCells.length - 1]!,
             })
           : null;
+        const inferredBubbleSizeRange = getContiguousCellRange(
+          resolvedSeries?.bubbleSizeCells,
+        );
+        const inferredXValuesRange = getContiguousCellRange(
+          resolvedSeries?.xValueCells,
+        );
+        const bubbleSizeRange = spec?.bubbleSizeSource?.range
+          ?? inferredBubbleSizeRange;
+        const xValuesRange = spec?.xValuesSource?.range
+          ?? inferredXValuesRange;
         const combination = normalizeChartSeriesCombination(chartType, {
           ...spec,
           ...(resolvedSeries.chartType
@@ -1294,8 +1304,8 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         return {
           allowedAxisGroups: capabilities.allowedAxisGroups,
           axisGroup: combination.axisGroup ?? "primary",
-          bubbleSizeRangeText: spec?.bubbleSizeSource
-            ? this.formatChartSourceRange(spec.bubbleSizeSource.range)
+          bubbleSizeRangeText: bubbleSizeRange
+            ? this.formatChartSourceRange(bubbleSizeRange)
             : "",
           bubbleSizeSheetId: spec?.bubbleSizeSource?.sheetId ?? sourceSheetId,
           chartTypeOverride: combination.chartType ?? null,
@@ -1315,8 +1325,8 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
           valuesRangeText: valuesRange ? this.formatChartSourceRange(valuesRange) : "",
           valuesSheetId: spec?.valuesSource?.sheetId ?? sourceSheetId,
           valuesSourceOverridden: Boolean(spec?.valuesSource),
-          xValuesRangeText: spec?.xValuesSource
-            ? this.formatChartSourceRange(spec.xValuesSource.range)
+          xValuesRangeText: xValuesRange
+            ? this.formatChartSourceRange(xValuesRange)
             : "",
           xValuesSheetId: spec?.xValuesSource?.sheetId ?? sourceSheetId,
         };
@@ -2676,6 +2686,24 @@ function setsHaveSameStrings(
 function boundsAreSingleCell(bounds: { topLeft: CellCoord; bottomRight: CellCoord }): boolean {
   return bounds.topLeft.row === bounds.bottomRight.row
     && bounds.topLeft.col === bounds.bottomRight.col;
+}
+
+function getContiguousCellRange(
+  cells: readonly CellCoord[] | undefined,
+): SelectionRange | null {
+  if (!cells || cells.length === 0) return null;
+  const first = cells[0]!;
+  const isContiguousColumn = cells.every((cell, index) => (
+    cell.col === first.col && cell.row === first.row + index
+  ));
+  const isContiguousRow = cells.every((cell, index) => (
+    cell.row === first.row && cell.col === first.col + index
+  ));
+  if (!isContiguousColumn && !isContiguousRow) return null;
+  return {
+    start: { ...first },
+    end: { ...cells[cells.length - 1]! },
+  };
 }
 
 /**

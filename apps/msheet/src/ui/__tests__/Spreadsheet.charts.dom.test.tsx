@@ -453,6 +453,10 @@ it("applies preset text and background colors from the toolbar and can reset the
     expect(within(panel).queryByTestId("chart-editor-series-bubble-sizes-0")).toBeNull();
 
     await user.selectOptions(within(panel).getByTestId("chart-editor-type-select"), "bubble");
+    await waitFor(() => {
+      expect(within(container).getByTestId("chart-empty-state").textContent)
+        .toContain("Choose X values, Y values, and bubble sizes");
+    });
     expect(
       (within(panel).getByTestId("chart-editor-series-axis-0") as HTMLSelectElement).disabled,
     ).toBe(true);
@@ -495,6 +499,57 @@ it("applies preset text and background colors from the toolbar and can reset the
       expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-1")
         .getAttribute("data-radius-ratio")).toBe("1");
     });
+  });
+
+  it("infers Bubble roles from label, X, Y, and size columns", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "Bank");
+      setCellInput(0, 1, "Balance");
+      setCellInput(0, 2, "Cost");
+      setCellInput(0, 3, "Unique");
+      setCellInput(1, 0, "BP");
+      setCellInput(1, 1, "200000");
+      setCellInput(1, 2, "167000");
+      setCellInput(1, 3, "200");
+      setCellInput(2, 0, "AWB");
+      setCellInput(2, 1, "300000");
+      setCellInput(2, 2, "267000");
+      setCellInput(2, 3, "400");
+      setCellInput(3, 0, "Deel");
+      setCellInput(3, 1, "262500");
+      setCellInput(3, 2, "229500");
+      setCellInput(3, 3, "556");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 3 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    await user.selectOptions(within(panel).getByTestId("chart-editor-type-select"), "bubble");
+
+    await waitFor(() => {
+      expect(within(container).getByTestId("chart-render-sheet-object-1")
+        .getAttribute("data-chart-kind")).toBe("bubble");
+      expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-0"))
+        .not.toBeNull();
+      expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-1"))
+        .not.toBeNull();
+      expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-2"))
+        .not.toBeNull();
+      expect(within(panel).queryByTestId("chart-editor-series-row-1")).toBeNull();
+    });
+
+    await user.click(within(panel).getByTestId("chart-editor-series-toggle-0"));
+    expect((within(panel).getByTestId("chart-editor-series-values-0") as HTMLInputElement).value)
+      .toBe("C2:C4");
+    expect((within(panel).getByTestId("chart-editor-series-x-values-0") as HTMLInputElement).value)
+      .toBe("B2:B4");
+    expect((within(panel).getByTestId("chart-editor-series-bubble-sizes-0") as HTMLInputElement).value)
+      .toBe("D2:D4");
+    expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series)
+      .toBeUndefined();
   });
 
   it("applies pie slice colors from the chart editor", async () => {

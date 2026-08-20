@@ -744,6 +744,60 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it("infers one Bubble series from label, X, Y, and size columns", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 0, "Bank"],
+      [0, 1, "Balance"],
+      [0, 2, "Cost"],
+      [0, 3, "Unique"],
+      [1, 0, "BP"],
+      [1, 1, "200000"],
+      [1, 2, "167000"],
+      [1, 3, "200"],
+      [2, 0, "AWB"],
+      [2, 1, "300000"],
+      [2, 2, "267000"],
+      [2, 3, "400"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 6 } },
+      chart: {
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 3 } },
+          sheetId,
+        },
+        type: "bubble",
+      },
+    });
+
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["BP", "AWB"],
+      mapping: {
+        bubbleSizeCells: [[{ row: 1, col: 3 }, { row: 2, col: 3 }]],
+        valueCells: [[{ row: 1, col: 2 }, { row: 2, col: 2 }]],
+        xValueCells: [[{ row: 1, col: 1 }, { row: 2, col: 1 }]],
+      },
+      series: [{
+        bubbleSizes: [200, 400],
+        name: "Cost",
+        sourceIndex: 1,
+        values: [167000, 267000],
+        xValues: [200000, 300000],
+      }],
+    });
+
+    expect(engine.updateChartSpec(object!.id, { type: "column" })?.chart?.series)
+      .toBeUndefined();
+    expect(engine.getResolvedChartData(object!.id)?.series.map((series) => series.name))
+      .toEqual(["Balance", "Cost", "Unique"]);
+  });
+
   it("can omit manually hidden rows from chart source resolution", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

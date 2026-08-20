@@ -1100,6 +1100,26 @@ describe("chart render read model", () => {
       fallbackTitle: "Chart 1",
     });
     expect(missingRanges).toMatchObject({
+      emptyReason: "missingBubbleMapping",
+      kind: "bubble",
+      status: "empty",
+    });
+
+    const nonPositiveSizes = createChartRenderViewModel({
+      chart: { type: "bubble" },
+      data: {
+        categories: ["A"],
+        series: [{
+          bubbleSizes: [0],
+          name: "Population",
+          values: [10],
+          xValues: [1],
+        }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+    expect(nonPositiveSizes).toMatchObject({
       emptyReason: "missingValues",
       kind: "bubble",
       status: "empty",

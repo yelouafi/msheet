@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SpreadsheetEngine } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 
-function createChartSession() {
+function createChartSession(endCol = 2) {
   const engine = new SpreadsheetEngine({
     cols: 8,
     persistence: null,
@@ -19,7 +19,7 @@ function createChartSession() {
       engine.setCellInput(sheetId, rowIndex, colIndex, input);
     });
   });
-  session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 2 });
+  session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: endCol });
   const object = session.sheetObjects.createChartFromSelection();
   if (!object) throw new Error("Expected chart object");
   return { engine, object, session, sheetId };
@@ -183,5 +183,40 @@ describe("sheet object chart session", () => {
         values: [10, 15],
         xValues: [4, 6],
       });
+  });
+
+  it("infers and exposes Bubble roles for label, X, Y, and size columns", () => {
+    const { engine, object, session } = createChartSession(3);
+
+    expect(session.sheetObjects.setChartSourceOrientation(object.id, "columns"))
+      .not.toBeNull();
+    expect(session.sheetObjects.setChartType(object.id, "bubble")).not.toBeNull();
+    expect(engine.getSheetObject(object.id)?.chart).toMatchObject({
+      type: "bubble",
+    });
+    expect(engine.getSheetObject(object.id)?.chart?.series).toBeUndefined();
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id])
+      .toMatchObject({
+        categories: ["Jan", "Feb"],
+        series: [{
+          bubbleSizes: [12, 18],
+          name: "Cost",
+          values: [4, 6],
+          xValues: [10, 15],
+        }],
+      });
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      series: [{
+        bubbleSizeRangeText: "D2:D3",
+        name: "Cost",
+        valuesRangeText: "C2:C3",
+        xValuesRangeText: "B2:B3",
+      }],
+      seriesCount: 1,
+    });
+
+    expect(session.sheetObjects.setChartType(object.id, "column")).not.toBeNull();
+    expect(session.sheetObjects.getChartEditorReadModel()?.series.map((series) => series.name))
+      .toEqual(["Revenue", "Cost", "Plan"]);
   });
 });

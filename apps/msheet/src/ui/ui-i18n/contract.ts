@@ -1119,6 +1119,8 @@ export type UiMessageKey =
   | "chartEditor.useAutomaticCategories"
   | "chartEditor.pickSourceRange"
   | "chartEditor.pickSourceHint"
+  | "chartEditor.pickBubbleMapping"
+  | "chartEditor.pickBubbleMappingHint"
   | "chartEditor.pickCategoryRange"
   | "chartEditor.pickSeriesValues"
   | "chartEditor.pickSeriesXValues"

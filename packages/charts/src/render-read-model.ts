@@ -45,6 +45,7 @@ export type ChartRenderStatus = "ready" | "empty";
 
 export type ChartEmptyReason =
   | "missingData"
+  | "missingBubbleMapping"
   | "missingCategories"
   | "missingSeries"
   | "missingValues"
@@ -551,6 +552,9 @@ export function createChartRenderViewModel({
         formatDataLabel,
       )
     : null;
+  const hasMissingBubbleMapping = chartType === "bubble" && series.some((item) => (
+    !item.xValues || !item.bubbleSizes
+  ));
   const commonEmptyReason = getEmptyReason(data, categories, series);
   const emptyReason = commonEmptyReason ?? (
     (chartType === "pie" || chartType === "doughnut") && circularSlices.length === 0
@@ -558,7 +562,9 @@ export function createChartRenderViewModel({
       : undefined
   ) ?? (
     bubble && bubble.series.every((item) => item.points.length === 0)
-      ? "missingValues"
+      ? hasMissingBubbleMapping
+        ? "missingBubbleMapping"
+        : "missingValues"
       : undefined
   );
   const renderEmptyReason = isSupportedChartRenderType(chartType)

@@ -1121,6 +1121,8 @@ export const FR_UI_MESSAGES = {
     "chartEditor.useAutomaticCategories": "Rétablir automatique",
     "chartEditor.pickSourceRange": "Sélectionner la plage de données dans la feuille",
     "chartEditor.pickSourceHint": "Sélectionnez les cellules à représenter, puis choisissez Terminé.",
+    "chartEditor.pickBubbleMapping": "Choisir les valeurs X, Y et la taille des bulles",
+    "chartEditor.pickBubbleMappingHint": "Développez une série ci-dessous pour sélectionner ses plages Valeurs, Valeurs X et Tailles des bulles.",
     "chartEditor.pickCategoryRange": "Sélectionner les étiquettes de l’axe X dans la feuille",
     "chartEditor.pickSeriesValues": "Sélectionner les valeurs de {{series}} dans la feuille",
     "chartEditor.pickSeriesXValues": "Sélectionner les valeurs X de {{series}} dans la feuille",

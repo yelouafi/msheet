@@ -40,7 +40,7 @@ export function ChartSheetObjectContent({
 }) {
   const chart = object.chartViewModel;
   if (!chart || chart.status !== "ready") {
-    return <PlaceholderChartContent />;
+    return <PlaceholderChartContent chart={chart} />;
   }
   const content = <ChartRenderContent chart={chart} objectId={object.id} />;
   return object.pivotChartReadModel ? (
@@ -109,8 +109,13 @@ function PivotChartFieldButtons({
   );
 }
 
-function PlaceholderChartContent() {
+function PlaceholderChartContent({
+  chart,
+}: {
+  chart?: GridSheetObjectViewModel["chartViewModel"] | null;
+}) {
   const { t } = useUiStrings();
+  const needsBubbleMapping = chart?.emptyReason === "missingBubbleMapping";
   return (
     <div
       className="flex min-h-0 flex-1 items-center justify-center bg-gradient-to-br from-slate-50 to-white p-4"
@@ -121,10 +126,14 @@ function PlaceholderChartContent() {
           +
         </div>
         <p className="text-[12px] font-semibold text-gray-800">
-          {t("chartEditor.pickSourceRange")}
+          {t(needsBubbleMapping
+            ? "chartEditor.pickBubbleMapping"
+            : "chartEditor.pickSourceRange")}
         </p>
         <p className="mt-1 text-[10px] leading-4 text-gray-500">
-          {t("chartEditor.pickSourceHint")}
+          {t(needsBubbleMapping
+            ? "chartEditor.pickBubbleMappingHint"
+            : "chartEditor.pickSourceHint")}
         </p>
       </div>
     </div>
@@ -257,7 +266,7 @@ export function ChartRenderContent({
     case "bubble":
       return <BubbleChartContent chart={chart} objectId={objectId} />;
     case "unsupported":
-      return <PlaceholderChartContent />;
+      return <PlaceholderChartContent chart={chart} />;
   }
 }
 

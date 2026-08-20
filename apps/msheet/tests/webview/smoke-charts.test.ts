@@ -1515,3 +1515,91 @@ test("creates and live-updates a bubble chart in a real browser", async () => {
     );
   }
 }, 20_000);
+
+test("infers Bubble roles from label, X, Y, and size columns in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1200,
+    height: 800,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    for (const [row, col, input] of [
+      [0, 0, "Bank"],
+      [0, 1, "Balance"],
+      [0, 2, "Cost"],
+      [0, 3, "Unique"],
+      [1, 0, "BP"],
+      [1, 1, "200000"],
+      [1, 2, "167000"],
+      [1, 3, "200"],
+      [2, 0, "AWB"],
+      [2, 1, "300000"],
+      [2, 2, "267000"],
+      [2, 3, "400"],
+      [3, 0, "Deel"],
+      [3, 1, "262500"],
+      [3, 2, "229500"],
+      [3, 3, "556"],
+    ] as const) {
+      await setCellInputFromStore(view, row, col, input);
+    }
+    await setSelection(view, 0, 0, 3, 3);
+
+    await clickButtonByLabel(view, "Insert chart");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-editor-panel"]'))`,
+      "true",
+    );
+    await setSelectValueByTestId(view, "chart-editor-type-select", "bubble");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "bubble",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid^="chart-bubble-point-sheet-object-1-0-"]').length)`,
+      "3",
+    );
+
+    await clickByTestId(view, "chart-editor-series-toggle-0");
+    await waitForExpression(
+      view,
+      `JSON.stringify({
+        values: document.querySelector('[data-testid="chart-editor-series-values-0"]')?.value,
+        x: document.querySelector('[data-testid="chart-editor-series-x-values-0"]')?.value,
+        size: document.querySelector('[data-testid="chart-editor-series-bubble-sizes-0"]')?.value,
+        extraSeries: !!document.querySelector('[data-testid="chart-editor-series-row-1"]'),
+        empty: !!document.querySelector('[data-testid="chart-empty-state"]'),
+      })`,
+      JSON.stringify({
+        values: "C2:C4",
+        x: "B2:B4",
+        size: "D2:D4",
+        extraSeries: false,
+        empty: false,
+      }),
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+        const chart = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart;
+        return JSON.stringify({ type: chart?.type, series: chart?.series ?? null });
+      })()`,
+      JSON.stringify({ type: "bubble", series: null }),
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-bubble-inference-failure");
+    throw new Error(
+      `Bun WebView Bubble inference test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);

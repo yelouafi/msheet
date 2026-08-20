@@ -5,6 +5,7 @@ import {
 } from "@msheet/core/charts";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import type {
+  CellCoord,
   ChartAxisGroup,
   ChartAxisSpec,
   ChartDataSource,
@@ -611,6 +612,10 @@ export class ChartEditorCommandSession {
     chartData: ResolvedChartData,
     materializeEffectiveColors = true,
   ): ChartSeriesSpec[] {
+    const sourceSheetId = this.getChartSourceSheetId(
+      object.chart?.source,
+      object.sheetId,
+    );
     return chartData.series.map((item, index): ChartSeriesSpec => {
       const existing = object.chart?.pivotChart
         ? object.chart.series?.find((series) => series.sourceIndex === index)
@@ -636,12 +641,22 @@ export class ChartEditorCommandSession {
           })
         : undefined;
       const sourceIndex = editableExisting?.sourceIndex ?? item.sourceIndex;
+      const inferredBubbleSizeSource = createChartRangeReferenceFromCells(
+        item.bubbleSizeCells,
+        sourceSheetId,
+      );
+      const inferredXValuesSource = createChartRangeReferenceFromCells(
+        item.xValueCells,
+        sourceSheetId,
+      );
       return {
         ...(materializeEffectiveColors
           ? { color: getChartSeriesColor(object.chart, item, index) }
           : {}),
         ...(legacy?.color ? { color: legacy.color } : {}),
         ...(legacyStyle ? { style: legacyStyle } : {}),
+        ...(inferredBubbleSizeSource ? { bubbleSizeSource: inferredBubbleSizeSource } : {}),
+        ...(inferredXValuesSource ? { xValuesSource: inferredXValuesSource } : {}),
         ...editableExisting,
         ...(sourceIndex !== null && sourceIndex !== undefined
           ? { sourceIndex }
@@ -684,6 +699,29 @@ function normalizeSelectionRange(
   return {
     start: { ...bounds.topLeft },
     end: { ...bounds.bottomRight },
+  };
+}
+
+function createChartRangeReferenceFromCells(
+  cells: readonly CellCoord[] | undefined,
+  sheetId: string,
+): ChartRangeReference | undefined {
+  if (!cells || cells.length === 0) return undefined;
+  const first = cells[0]!;
+  const isContiguousColumn = cells.every((cell, index) => (
+    cell.col === first.col && cell.row === first.row + index
+  ));
+  const isContiguousRow = cells.every((cell, index) => (
+    cell.row === first.row && cell.col === first.col + index
+  ));
+  if (!isContiguousColumn && !isContiguousRow) return undefined;
+
+  return {
+    range: {
+      start: { ...first },
+      end: { ...cells[cells.length - 1]! },
+    },
+    sheetId,
   };
 }
 
