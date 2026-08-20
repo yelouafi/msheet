@@ -2,6 +2,10 @@
 
 Updated: 2026-07-27
 
+Status: Core milestones 0-3 and the PivotChart path are substantially
+implemented; advanced chart types, analysis features, and sparklines remain
+open.
+
 ## Scope
 
 This roadmap describes the path from no chart support to an Excel-parity-oriented chart platform in `msheet`.

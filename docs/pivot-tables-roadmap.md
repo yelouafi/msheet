@@ -2,7 +2,7 @@
 
 Updated: 2026-08-01
 
-Status: Proposed
+Status: Milestones 0-6 complete; Milestone 7 not started
 
 ## Scope
 

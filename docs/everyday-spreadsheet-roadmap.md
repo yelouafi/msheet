@@ -2,7 +2,7 @@
 
 Updated: 2026-08-20
 
-Status: In Progress
+Status: Foundation complete; remaining Milestones 6-7 scope intentionally deferred
 
 ## North Star
 
@@ -1367,12 +1367,18 @@ the policy without claiming that it blocks edits or secures the file.
 
 ## Milestone 7: Interoperability and Product Hardening
 
-Status: Intentionally Deferred
+Status: Intentionally Deferred, except for the bounded release gate
 
 Turn the implemented feature set into a dependable product baseline.
 
 This milestone is intentionally deferred. The deliverables below remain the
 intended hardening boundary, but they are not active delivery work.
+
+A bounded release gate now protects the completed everyday foundation without
+reactivating this broader milestone. It covers the full build and test suite,
+package boundaries, production bundle ceilings, a native-format golden file,
+and a real-browser create/open/edit/validate/print/save/reopen workflow. See
+the [Release Hardening Gate](./release-hardening-gate.md).
 
 ### Deliverables
 
@@ -1412,12 +1418,13 @@ intended hardening boundary, but they are not active delivery work.
 8. Milestone 5: Everyday Editing and Data Cleanup
 9. Milestone 6, Slice 6A: Hyperlink Authoring and Safe Activation (remaining
    Milestone 6 scope intentionally deferred)
-10. Milestone 7: Interoperability and Product Hardening (intentionally
+10. Bounded release-hardening gate (complete; broader Milestone 7 intentionally
     deferred)
 
 Current state as of 2026-08-20: Milestones 0-5, the Foundation Gate, and Slice
-6A are complete. The rest of Milestone 6 and all of Milestone 7 are
-intentionally deferred. No subsequent milestone is currently scheduled.
+6A are complete. A bounded release gate protects that baseline. The rest of
+Milestone 6 and the broader Milestone 7 backlog are intentionally deferred. No
+subsequent milestone is currently scheduled.
 
 Printing and native files may progress in parallel after their shared durable
 settings model is agreed, but each slice should remain independently shippable.

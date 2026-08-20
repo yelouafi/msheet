@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import everydayWorkbookFixture from "../../test-data/golden/everyday-workbook.msheet?raw";
 import {
   NativeWorkbookFormatError,
   NATIVE_WORKBOOK_FORMAT,
@@ -112,6 +113,38 @@ function createRichWorkbook(): SpreadsheetEngine {
 }
 
 describe("native workbook format", () => {
+  it("keeps the everyday-workbook golden fixture readable and canonically serializable", () => {
+    const parsed = parseNativeWorkbook(everydayWorkbookFixture);
+    const sheet = parsed.state.sheets[parsed.state.sheetOrder[0]!]!;
+
+    expect(parsed.envelope).toMatchObject({
+      format: NATIVE_WORKBOOK_FORMAT,
+      version: NATIVE_WORKBOOK_VERSION,
+    });
+    expect(sheet.cells["2,1"]).toMatchObject({
+      input: "=B2*2",
+      source: { kind: "formula" },
+    });
+    expect(sheet.dataValidationRules).toEqual([
+      expect.objectContaining({
+        ranges: [{ start: { row: 1, col: 0 }, end: { row: 2, col: 0 } }],
+        condition: expect.objectContaining({
+          kind: "list",
+          source: { kind: "literal", values: ["North", "South"] },
+        }),
+      }),
+    ]);
+    expect(sheet.printSettings).toMatchObject({
+      orientation: "landscape",
+      paperSize: { kind: "preset", id: "a4" },
+      printArea: [{ start: { row: 0, col: 0 }, end: { row: 2, col: 1 } }],
+      printGridlines: true,
+    });
+
+    const reparsed = parseNativeWorkbook(serializeNativeWorkbook(parsed.state));
+    expect(reparsed.state).toEqual(parsed.state);
+  });
+
   it("round-trips durable embedded image objects", () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const state = engine.createPersistedState();
