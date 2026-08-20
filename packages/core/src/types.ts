@@ -705,9 +705,9 @@ export type ConditionalFormatDataBarStop = Exclude<
   { type: "mid" }
 >;
 export type ConditionalFormatIconSetThreshold =
-  | { type: "number"; value: number; inclusive?: boolean }
-  | { type: "percent"; value: number; inclusive?: boolean }
-  | { type: "percentile"; value: number; inclusive?: boolean }
+  | { type: "number"; value: ConditionalFormatNumberOperand; inclusive?: boolean }
+  | { type: "percent"; value: ConditionalFormatNumberOperand; inclusive?: boolean }
+  | { type: "percentile"; value: ConditionalFormatNumberOperand; inclusive?: boolean }
   | {
       type: "formula";
       value: ConditionalFormatFormulaOperand;

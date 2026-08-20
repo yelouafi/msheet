@@ -251,7 +251,11 @@ function coreConditionalIconSetThresholdToState(
       ...inclusive,
     };
   }
-  return { type: threshold.type, value: threshold.value, ...inclusive };
+  return {
+    type: threshold.type,
+    value: coreConditionalOperandToState(threshold.value),
+    ...inclusive,
+  };
 }
 
 
@@ -919,7 +923,11 @@ function stateConditionalIconSetThresholdToCore(
         expression: threshold.value.formula.replace(/^=/, ""),
         inclusive,
       }
-    : { type: threshold.type, value: threshold.value, inclusive };
+    : {
+        type: threshold.type,
+        value: stateConditionalOperandToCore(threshold.value),
+        inclusive,
+      };
 }
 
 

@@ -1889,7 +1889,7 @@ describe("conditional formatting", () => {
         iconSet: "3Arrows",
         thresholds: [
           { type: "formula", value: { kind: "formula", formula: "=A1" } },
-          { type: "formula", value: { kind: "formula", formula: "=B1" }, inclusive: false },
+          { type: "percent", value: { kind: "formula", formula: "=B1" }, inclusive: false },
         ],
       },
       {},
@@ -1938,7 +1938,7 @@ describe("conditional formatting", () => {
       iconSet: "3Arrows",
       thresholds: [
         { type: "formula", value: { kind: "formula", formula: "=B1" } },
-        { type: "formula", value: { kind: "formula", formula: "=C1" }, inclusive: false },
+        { type: "percent", value: { kind: "formula", formula: "=C1" }, inclusive: false },
       ],
     });
   });

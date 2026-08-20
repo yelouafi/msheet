@@ -68,7 +68,9 @@ export function formatColorScaleStopValue(
     case "number":
     case "percent":
     case "percentile":
-      return String(stop.value);
+      return typeof stop.value === "number"
+        ? String(stop.value)
+        : localizeConditionalFormulaForUi(stop.value.formula, formulaInput);
     case "formula":
       return localizeConditionalFormulaForUi(stop.value.formula, formulaInput);
   }
@@ -79,8 +81,14 @@ export function isValidIconSetThresholdInput(
   value: string,
   formulaInput: ConditionalFormatFormulaInputService,
 ): boolean {
-  return ICON_SET_THRESHOLD_OPTIONS.includes(stopType)
-    && isValidColorScaleStopInput(stopType, value, formulaInput);
+  if (!ICON_SET_THRESHOLD_OPTIONS.includes(stopType)) return false;
+  const trimmed = value.trim();
+  if (isValidFormulaOperandInput(trimmed, formulaInput)) return true;
+  if (stopType === "formula") return false;
+
+  const numeric = Number(trimmed);
+  if (trimmed.length === 0 || !Number.isFinite(numeric)) return false;
+  return stopType === "number" || (numeric >= 0 && numeric <= 100);
 }
 
 export function colorScaleStopNeedsValue(stopType: ColorScaleStopType): boolean {

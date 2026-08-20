@@ -368,6 +368,35 @@ describe("conditional formatting evaluator", () => {
     expect(effectiveFormat(sheet, 2, 0)?.iconSet?.iconIndex).toBe(2);
   });
 
+  it("interprets a formula-backed percent threshold without changing its type", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 20);
+    setCell(sheet, 1, 0, 60);
+    setCell(sheet, 2, 0, 120);
+    setCell(sheet, 0, 1, 50);
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [columnRange],
+        condition: {
+          type: "iconSet",
+          iconSet: "3Arrows",
+          thresholds: [
+            { type: "number", value: 30 },
+            {
+              type: "percent",
+              value: { kind: "formula", formula: "=$B$1" },
+            },
+          ],
+        },
+        format: {},
+      }),
+    ];
+
+    expect(effectiveFormat(sheet, 0, 0)?.iconSet?.iconIndex).toBe(0);
+    expect(effectiveFormat(sheet, 1, 0)?.iconSet?.iconIndex).toBe(1);
+    expect(effectiveFormat(sheet, 2, 0)?.iconSet?.iconIndex).toBe(2);
+  });
+
   it("honors exclusive cutoffs and reverse order for icon sets", () => {
     const sheet = createSheet();
     setCell(sheet, 0, 0, 10);

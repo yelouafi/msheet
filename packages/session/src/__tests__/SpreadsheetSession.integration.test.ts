@@ -5039,7 +5039,7 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
         iconSet: "3Arrows",
         thresholds: [
           { type: "formula", value: { kind: "formula", formula: "=A1" } },
-          { type: "formula", value: { kind: "formula", formula: "=A1+1" }, inclusive: false },
+          { type: "percent", value: { kind: "formula", formula: "=A1+1" }, inclusive: false },
         ],
       },
       {},
@@ -5091,7 +5091,7 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
       iconSet: "3Arrows",
       thresholds: [
         { type: "formula", value: { kind: "formula", formula: "=D5" } },
-        { type: "formula", value: { kind: "formula", formula: "=D5+1" }, inclusive: false },
+        { type: "percent", value: { kind: "formula", formula: "=D5+1" }, inclusive: false },
       ],
     });
     expect(effectiveCell(engine, session, 4, 3)?.format?.bgColor).toBe("#fce8e6");

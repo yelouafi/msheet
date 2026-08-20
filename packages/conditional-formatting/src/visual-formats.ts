@@ -398,21 +398,28 @@ function evaluateIconSetThresholdValue(
   sheet: Worksheet,
   options: ConditionalFormatEvaluationOptions,
 ): number | null {
+  const value = evaluateNumberOperand(
+    threshold.value,
+    rule,
+    sheet,
+    getFormulaRuleAnchor(rule),
+    options,
+  );
+  if (value === null) return null;
+
   switch (threshold.type) {
     case "number":
-      return Number.isFinite(threshold.value) ? threshold.value : null;
+      return value;
     case "percent":
-      return valueAtPercent(dataMin, dataMax, threshold.value);
+      return value >= 0 && value <= 100
+        ? valueAtPercent(dataMin, dataMax, value)
+        : null;
     case "percentile":
-      return valueAtPercentile(sortedValues, threshold.value);
+      return value >= 0 && value <= 100
+        ? valueAtPercentile(sortedValues, value)
+        : null;
     case "formula":
-      return evaluateNumberOperand(
-        threshold.value,
-        rule,
-        sheet,
-        getFormulaRuleAnchor(rule),
-        options,
-      );
+      return value;
   }
 }
 

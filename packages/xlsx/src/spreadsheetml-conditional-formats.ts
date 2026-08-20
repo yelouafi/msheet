@@ -336,13 +336,13 @@ function parseIconSetThreshold(
     case "num":
       return {
         type: "number",
-        value: parseFiniteNumber(source.value, "An icon-set number threshold"),
+        value: parseOperand(source.value),
         inclusive,
       };
     case "percent":
     case "percentile": {
-      const value = parseFiniteNumber(source.value, `An icon-set ${source.type} threshold`);
-      if (value < 0 || value > 100) {
+      const value = parseOperand(source.value);
+      if (typeof value === "number" && (value < 0 || value > 100)) {
         invalidFile("Icon-set percent and percentile thresholds must be between 0 and 100.");
       }
       return { type: source.type, value, inclusive };
@@ -1315,17 +1315,22 @@ function iconSetThresholdElement(
   const attributes: XmlWriteAttribute[] = [];
   switch (threshold.type) {
     case "number":
-      if (!Number.isFinite(threshold.value)) invalidFile("An icon-set number threshold must be finite.");
-      attributes.push(plainAttribute("type", "num"), plainAttribute("val", String(threshold.value)));
+      attributes.push(
+        plainAttribute("type", "num"),
+        plainAttribute("val", conditionalValueObjectOperandText(threshold.value)),
+      );
       break;
     case "percent":
     case "percentile":
-      if (!Number.isFinite(threshold.value) || threshold.value < 0 || threshold.value > 100) {
+      if (
+        typeof threshold.value === "number"
+        && (threshold.value < 0 || threshold.value > 100)
+      ) {
         invalidFile("Icon-set percent and percentile thresholds must be between 0 and 100.");
       }
       attributes.push(
         plainAttribute("type", threshold.type),
-        plainAttribute("val", String(threshold.value)),
+        plainAttribute("val", conditionalValueObjectOperandText(threshold.value)),
       );
       break;
     case "formula":
@@ -1338,6 +1343,21 @@ function iconSetThresholdElement(
   }
   if (!threshold.inclusive) attributes.push(plainAttribute("gte", "0"));
   return element("cfvo", attributes);
+}
+
+function conditionalValueObjectOperandText(
+  operand: XlsxCoreConditionalFormatOperand,
+): string {
+  if (typeof operand === "number") {
+    if (!Number.isFinite(operand)) {
+      invalidFile("A conditional-format value-object operand must be finite.");
+    }
+    return String(operand);
+  }
+  if (!operand.expression.trim()) {
+    return invalidFile("A conditional-format value-object formula is empty.");
+  }
+  return serializeSpreadsheetFormula(operand.expression.replace(/^=/, ""));
 }
 
 function x14StopElement(

@@ -104,10 +104,12 @@ function isValidConditionalFormatIconSetThreshold(
 ): boolean {
   switch (threshold.type) {
     case "number":
-      return Number.isFinite(threshold.value);
+      return isValidConditionalFormatNumberOperand(threshold.value, functionRegistry);
     case "percent":
     case "percentile":
-      return Number.isFinite(threshold.value) && threshold.value >= 0 && threshold.value <= 100;
+      return isValidConditionalFormatNumberOperand(threshold.value, functionRegistry)
+        && (typeof threshold.value !== "number"
+          || (threshold.value >= 0 && threshold.value <= 100));
     case "formula":
       return isValidConditionalFormatFormulaOperand(threshold.value, functionRegistry);
   }

@@ -1156,7 +1156,7 @@ it("keeps color and border controls next to font styling", () => {
     });
   });
 
-  it("promotes an icon-set threshold to a formula through its reference selector", async () => {
+  it("keeps an icon-set threshold type when its value comes from a formula reference", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
 
@@ -1187,7 +1187,9 @@ it("keeps color and border controls next to font styling", () => {
 
     await waitFor(() => {
       expect(highValue.value).toBe("=B1");
-      expect(highType.value).toBe("formula");
+      expect(highType.value).toBe("percent");
+      expect(within(panel).getByTestId("conditional-format-icon-condition-middle").textContent)
+        .toContain("when < Formula and ≥");
       expectFormulaReferenceCanvas(container);
     });
 
@@ -1198,7 +1200,7 @@ it("keeps color and border controls next to font styling", () => {
         iconSet: "3Arrows",
         thresholds: [
           { type: "percent", value: 33 },
-          { type: "formula", value: { kind: "formula", formula: "=B1" } },
+          { type: "percent", value: { kind: "formula", formula: "=B1" } },
         ],
       });
     });

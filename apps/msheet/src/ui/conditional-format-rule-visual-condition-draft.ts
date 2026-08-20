@@ -10,7 +10,10 @@ import {
   DEFAULT_DATA_BAR_NEGATIVE_COLOR,
   type ColorScaleStopType,
 } from "./conditional-format-visual-model";
-import { buildFormulaOperand } from "./conditional-format-rule-operands-draft";
+import {
+  buildFormulaOperand,
+  buildNumberOperand,
+} from "./conditional-format-rule-operands-draft";
 import type { ConditionalFormatRuleDraftValues } from "./conditional-format-rule-draft-types";
 
 type ConditionalFormatColorScaleCondition = Extract<
@@ -73,10 +76,21 @@ function buildIconSetThreshold(
   formulaInput: ConditionalFormatFormulaInputService,
 ): ConditionalFormatIconSetThreshold | null {
   if (stopType === "min" || stopType === "mid" || stopType === "max") return null;
-  const stop = buildColorScaleStop(stopType, value, formulaInput);
-  return stop && stop.type !== "min" && stop.type !== "mid" && stop.type !== "max"
-    ? stop
-    : null;
+  if (stopType === "formula") {
+    const formula = buildFormulaOperand(value, formulaInput);
+    return formula ? { type: "formula", value: formula } : null;
+  }
+
+  const operand = buildNumberOperand(value, formulaInput);
+  if (operand === null) return null;
+  if (
+    typeof operand === "number"
+    && stopType !== "number"
+    && (operand < 0 || operand > 100)
+  ) {
+    return null;
+  }
+  return { type: stopType, value: operand };
 }
 
 export function buildColorScaleCondition(

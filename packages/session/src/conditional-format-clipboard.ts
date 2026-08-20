@@ -242,11 +242,11 @@ function translateConditionalFormatIconSetThreshold(
   rowOffset: number,
   colOffset: number,
 ): ConditionalFormatIconSetThreshold {
-  if (threshold.type !== "formula") return threshold;
+  if (typeof threshold.value === "number") return threshold;
   return {
     ...threshold,
     value: translateConditionalFormatFormulaOperand(threshold.value, rowOffset, colOffset),
-  };
+  } as ConditionalFormatIconSetThreshold;
 }
 
 function translateConditionalFormatCondition(

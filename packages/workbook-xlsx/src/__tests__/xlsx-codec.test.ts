@@ -516,7 +516,10 @@ describe("XLSX workbook mapping", () => {
           type: "iconSet",
           iconSet: "3ArrowsGray",
           thresholds: [
-            { type: "percentile", value: 33 },
+            {
+              type: "percentile",
+              value: { kind: "formula", formula: "=$B$1" },
+            },
             {
               type: "formula",
               value: { kind: "formula", formula: "=PERCENTILE($A$1:$A$10,0.67)" },

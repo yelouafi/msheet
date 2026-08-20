@@ -41,8 +41,14 @@ export function ConditionalFormatIconSetFields(props: Props) {
   const displayIconIndices: Array<0 | 1 | 2> = props.iconSetReverse
     ? [0, 1, 2]
     : [2, 1, 0];
-  const highValueLabel = props.highValue.trim() || "—";
-  const lowValueLabel = props.lowValue.trim() || "—";
+  const formatThresholdLabel = (value: string) => {
+    const trimmed = value.trim();
+    return /^[=+]/.test(trimmed)
+      ? t("conditionalFormat.stopFormula")
+      : trimmed || "—";
+  };
+  const highValueLabel = formatThresholdLabel(props.highValue);
+  const lowValueLabel = formatThresholdLabel(props.lowValue);
 
   return (
     <>

@@ -993,14 +993,13 @@ function rewriteConditionalFormatColorScaleStop<T extends ConditionalFormatColor
   stop: T | undefined,
   options: StructuralFormulaOptions,
 ): T | undefined {
-  if (!stop || stop.type !== "formula") return stop;
+  if (!stop || !("value" in stop) || typeof stop.value === "number") return stop;
   const value = rewriteConditionalFormatFormulaOperand(stop.value, options);
   return value === stop.value
     ? stop
     : {
-        type: "formula",
+        ...stop,
         value,
-        ...("inclusive" in stop && stop.inclusive === false ? { inclusive: false } : {}),
       } as T;
 }
 

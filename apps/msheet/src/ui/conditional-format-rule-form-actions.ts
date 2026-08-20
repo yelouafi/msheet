@@ -146,19 +146,28 @@ export function createConditionalFormatRuleFormActions({
         setFormulaValue(value);
         return;
       case "minStopValue":
-        if (isFormulaOperandInput(value.trim(), formulaInput)) {
+        if (
+          values.operator !== "iconSet"
+          && isFormulaOperandInput(value.trim(), formulaInput)
+        ) {
           setMinStopType("formula");
         }
         setMinStopValue(value);
         return;
       case "midStopValue":
-        if (isFormulaOperandInput(value.trim(), formulaInput)) {
+        if (
+          values.operator !== "iconSet"
+          && isFormulaOperandInput(value.trim(), formulaInput)
+        ) {
           setMidStopType("formula");
         }
         setMidStopValue(value);
         return;
       case "maxStopValue":
-        if (isFormulaOperandInput(value.trim(), formulaInput)) {
+        if (
+          values.operator !== "iconSet"
+          && isFormulaOperandInput(value.trim(), formulaInput)
+        ) {
           setMaxStopType("formula");
         }
         setMaxStopValue(value);
@@ -186,11 +195,26 @@ export function createConditionalFormatRuleFormActions({
       return;
     }
     if (stopType === "number") {
-      setValue((value) => Number.isFinite(Number(value.trim())) ? value : "0");
+      setValue((value) => {
+        const trimmed = value.trim();
+        if (
+          values.operator === "iconSet"
+          && isFormulaOperandInput(trimmed, formulaInput)
+        ) {
+          return value;
+        }
+        return Number.isFinite(Number(trimmed)) ? value : "0";
+      });
       return;
     }
     if (stopType === "percent" || stopType === "percentile") {
       setValue((value) => {
+        if (
+          values.operator === "iconSet"
+          && isFormulaOperandInput(value.trim(), formulaInput)
+        ) {
+          return value;
+        }
         const numericValue = Number(value.trim());
         if (Number.isFinite(numericValue) && numericValue >= 0 && numericValue <= 100) {
           return value;

@@ -2251,7 +2251,11 @@ describe("XLSX core codec", () => {
               type: "iconSet",
               iconSet: "3TrafficLights2",
               thresholds: [
-                { type: "percent", value: 33, inclusive: true },
+                {
+                  type: "percent",
+                  value: { kind: "formula", expression: "$B$1" },
+                  inclusive: true,
+                },
                 { type: "formula", expression: "PERCENTILE($A$1:$A$10,0.67)", inclusive: false },
               ],
               reverse: true,
@@ -2278,6 +2282,7 @@ describe("XLSX core codec", () => {
     expect(stylesXml).not.toContain('<u val="1"/>');
     expect(worksheetXml.match(/<conditionalFormatting\b/g)).toHaveLength(13);
     expect(worksheetXml).toContain('<iconSet iconSet="3TrafficLights2" reverse="1" showValue="0">');
+    expect(worksheetXml).toContain('type="percent" val="$B$1"');
     expect(worksheetXml).toContain('gte="0" type="formula" val="PERCENTILE($A$1:$A$10,0.67)"');
     expect(worksheetXml).toContain('uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}"');
     expect(worksheetXml).toContain('uri="{78C0D931-6437-407D-A8EE-F0AAD7539E65}"');

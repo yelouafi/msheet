@@ -105,9 +105,9 @@ export type XlsxCoreConditionalFormatIconSetId =
   | "3TrafficLights2";
 
 export type XlsxCoreConditionalFormatIconSetThreshold =
-  | { readonly type: "number"; readonly value: number; readonly inclusive: boolean }
-  | { readonly type: "percent"; readonly value: number; readonly inclusive: boolean }
-  | { readonly type: "percentile"; readonly value: number; readonly inclusive: boolean }
+  | { readonly type: "number"; readonly value: XlsxCoreConditionalFormatOperand; readonly inclusive: boolean }
+  | { readonly type: "percent"; readonly value: XlsxCoreConditionalFormatOperand; readonly inclusive: boolean }
+  | { readonly type: "percentile"; readonly value: XlsxCoreConditionalFormatOperand; readonly inclusive: boolean }
   | { readonly type: "formula"; readonly expression: string; readonly inclusive: boolean };
 
 export type XlsxCoreConditionalFormatCondition =

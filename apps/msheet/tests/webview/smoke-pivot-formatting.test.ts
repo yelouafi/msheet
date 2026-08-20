@@ -93,7 +93,7 @@ test("authors and evaluates conditional-format icon sets in a real browser", asy
           type: type instanceof HTMLSelectElement ? type.value : null,
         });
       })()`,
-      JSON.stringify({ value: "=B1", type: "formula" }),
+      JSON.stringify({ value: "=B1", type: "percent" }),
     );
     await captureFailure(view, "conditional-format-icon-set-editor");
     await clickButtonByText(view, "Add rule");

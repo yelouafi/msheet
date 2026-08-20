@@ -134,10 +134,11 @@ function cloneIconSetThreshold(
   threshold: ConditionalFormatIconSetThreshold,
 ): ConditionalFormatIconSetThreshold {
   const inclusive = threshold.inclusive === false ? { inclusive: false as const } : {};
-  if (threshold.type === "formula") {
-    return { type: "formula", value: { ...threshold.value }, ...inclusive };
-  }
-  return { type: threshold.type, value: threshold.value, ...inclusive };
+  return {
+    type: threshold.type,
+    value: cloneNumberOperand(threshold.value),
+    ...inclusive,
+  } as ConditionalFormatIconSetThreshold;
 }
 
 function normalizeNumberOperand(
@@ -232,15 +233,18 @@ function normalizeIconSetThreshold(
   if (!threshold) return null;
   const inclusive = threshold.inclusive === false ? { inclusive: false as const } : {};
   switch (threshold.type) {
-    case "number":
-      return Number.isFinite(threshold.value)
-        ? { type: "number", value: threshold.value, ...inclusive }
-        : null;
+    case "number": {
+      const value = normalizeNumberOperand(threshold.value, options);
+      return value === null ? null : { type: "number", value, ...inclusive };
+    }
     case "percent":
-    case "percentile":
-      return Number.isFinite(threshold.value) && threshold.value >= 0 && threshold.value <= 100
-        ? { type: threshold.type, value: threshold.value, ...inclusive }
+    case "percentile": {
+      const value = normalizeNumberOperand(threshold.value, options);
+      if (value === null) return null;
+      return typeof value !== "number" || (value >= 0 && value <= 100)
+        ? { type: threshold.type, value, ...inclusive }
         : null;
+    }
     case "formula": {
       const value = normalizeFormulaOperand(threshold.value, options);
       return value ? { type: "formula", value, ...inclusive } : null;
