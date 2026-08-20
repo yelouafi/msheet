@@ -3,6 +3,7 @@ import {
   SpreadsheetEngine,
   normalizeDataValidationRule,
 } from "@msheet/workbook";
+import { WorkbookKernel } from "../WorkbookKernel";
 import { buildDateSerial, buildTimeSerial } from "@msheet/core/temporal";
 import { roundTripWorkbookDocument } from "./helpers/workbook-document";
 
@@ -1348,10 +1349,7 @@ describe("data validation", () => {
   it("does not preparse batch writes when no numeric validation targets are present", () => {
     const engine = createEngine();
     const sheetId = engine.getState().sheetOrder[0]!;
-    const parseSpy = vi.spyOn(
-      engine as unknown as { parseCellInput(input: string): unknown },
-      "parseCellInput",
-    );
+    const parseSpy = vi.spyOn(WorkbookKernel.prototype, "parseCellInput");
 
     expect(engine.writeCells([
       { kind: "input", sheetId, row: 0, col: 0, input: "1" },
@@ -1359,6 +1357,7 @@ describe("data validation", () => {
       { kind: "input", sheetId, row: 0, col: 2, input: "3" },
     ])).toEqual({ ok: true });
     expect(parseSpy).toHaveBeenCalledTimes(3);
+    parseSpy.mockRestore();
   });
 
   it("preparses only numeric targets when a mixed batch does not need formula previewing", () => {
@@ -1370,10 +1369,7 @@ describe("data validation", () => {
       operator: "equal",
       operand: 1,
     });
-    const parseSpy = vi.spyOn(
-      engine as unknown as { parseCellInput(input: string): unknown },
-      "parseCellInput",
-    );
+    const parseSpy = vi.spyOn(WorkbookKernel.prototype, "parseCellInput");
 
     expect(engine.writeCells(Array.from({ length: 10 }, (_, row) => ({
       kind: "input" as const,
@@ -1383,6 +1379,7 @@ describe("data validation", () => {
       input: String(row + 1),
     })))).toEqual({ ok: true });
     expect(parseSpy).toHaveBeenCalledTimes(11);
+    parseSpy.mockRestore();
   });
 
   it("evaluates custom formulas relative to each validated cell against the proposed value", () => {

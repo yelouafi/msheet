@@ -26,7 +26,7 @@ import type {
   Worksheet,
 } from "@msheet/core/types";
 import { translateFormulaReferences } from "@msheet/formula-language";
-import type { BorderEdgePatch, CellWrite } from "./SpreadsheetEngine";
+import type { BorderEdgePatch, CellWrite } from "./workbook-kernel-shared";
 import { cloneDataValidationRule } from "./data-validation";
 
 export type WorkbookFillDirection = "down" | "up" | "left" | "right";

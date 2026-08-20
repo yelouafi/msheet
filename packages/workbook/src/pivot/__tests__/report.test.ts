@@ -16,6 +16,7 @@ import {
   type PivotDefinition,
   type PivotTableResultState,
 } from "../../index";
+import { WorkbookKernel } from "../../WorkbookKernel";
 
 const sourceId = "sales-source";
 const regionFieldId = `${sourceId}:field:1`;
@@ -504,7 +505,7 @@ describe("durable PivotTable lifecycle", () => {
     const sheetId = firstSheetId(engine);
     setSalesSource(engine, sheetId);
     addSalesSource(engine, sheetId);
-    const resolveSource = vi.spyOn(engine, "resolvePivotSource");
+    const resolveSource = vi.spyOn(WorkbookKernel.prototype, "resolvePivotSource");
 
     const first = engine.createPivotTable({
       name: "Cached Sum",

@@ -1,4 +1,5 @@
 export { SpreadsheetEngine } from "./SpreadsheetEngine";
+export type { SpreadsheetEngineApi } from "./SpreadsheetEngine";
 export {
   createCellDataFromInput,
   type CellInputDataOptions,
@@ -91,7 +92,7 @@ export type {
   PivotProtectedCellError,
   PreparedCellInputBatchTask,
   WriteCellsOptions,
-} from "./SpreadsheetEngine";
+} from "./workbook-kernel-shared";
 export type {
   WorkbookFillDirection,
   WorkbookFillOptions,

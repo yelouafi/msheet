@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { SpreadsheetEngine } from "../SpreadsheetEngine";
+import { WorkbookKernel } from "../WorkbookKernel";
 import {
   PREPARED_CELL_INPUT_KIND,
   type PreparedCellInputBatch,
@@ -37,10 +38,7 @@ describe("batch cell-write parsing", () => {
   it("parses repeated unformatted inputs once per large transaction", () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
-    const parseSpy = vi.spyOn(
-      engine as unknown as { parseCellInput(input: string): unknown },
-      "parseCellInput",
-    );
+    const parseSpy = vi.spyOn(WorkbookKernel.prototype, "parseCellInput");
 
     expect(engine.writeCells(Array.from({ length: 128 }, (_, row) => ({
       kind: "input" as const,
@@ -61,15 +59,13 @@ describe("batch cell-write parsing", () => {
       source: { kind: "number", isPercent: true },
       value: { kind: "number", value: 0.25 },
     });
+    parseSpy.mockRestore();
   });
 
   it("keeps user and canonical formula parsing in separate cache lanes", () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
-    const parseSpy = vi.spyOn(
-      engine as unknown as { parseCellInput(input: string): unknown },
-      "parseCellInput",
-    );
+    const parseSpy = vi.spyOn(WorkbookKernel.prototype, "parseCellInput");
 
     expect(engine.writeCells(Array.from({ length: 64 }, (_, row) => ({
       kind: "input" as const,
@@ -85,6 +81,7 @@ describe("batch cell-write parsing", () => {
       .toMatchObject({ kind: "number", value: 3 });
     expect(engine.getCellData(sheetId, 1, 0)?.value)
       .toMatchObject({ kind: "number", value: 3 });
+    parseSpy.mockRestore();
   });
 
   it("removes unformatted cells and rebuilds formulas once for a large clear", () => {
@@ -98,16 +95,7 @@ describe("batch cell-write parsing", () => {
       col,
       input: "Repeated value",
     })), { formulaPlan: "rebuild" });
-    const formulaSyncSpy = vi.spyOn(
-      engine as unknown as {
-        syncFormulaPlanCell(
-          document: unknown,
-          targetSheetId: string,
-          key: string,
-        ): void;
-      },
-      "syncFormulaPlanCell",
-    );
+    const formulaSyncSpy = vi.spyOn(WorkbookKernel.prototype, "syncFormulaPlanCell");
     let notifications = 0;
     engine.subscribe(() => {
       notifications += 1;
@@ -180,10 +168,7 @@ describe("batch cell-write parsing", () => {
   it("skips formula rebuilding for a formula-free prepared batch", () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
-    const rebuildSpy = vi.spyOn(
-      engine as unknown as { rebuildFormulaPlan(document: unknown): void },
-      "rebuildFormulaPlan",
-    );
+    const rebuildSpy = vi.spyOn(WorkbookKernel.prototype, "rebuildFormulaPlan");
     const batch = createPreparedBatch(
       ["North", "South"],
       [PREPARED_CELL_INPUT_KIND.text, PREPARED_CELL_INPUT_KIND.text],

@@ -1,0 +1,1111 @@
+import { type CellValue, type ChartDataOptions, type ChartDataSource, type ChartRangeReference, type ChartSheetObjectSpec, type CreateChartSheetObjectOptions, type CreatePivotChartSheetObjectOptions, type CreatePivotSlicerSheetObjectOptions, type DateOrderPreference, type PivotDefinition, type PivotFilter, type PivotSlicerItemFilter, type PivotSlicerMutationResult, type PivotSlicerMutationTask, type PivotSlicerSheetObjectSpec, type PivotSourceFieldKind, type PivotTimelineLevel, type ResolveRangeChartDataOptions, type ResolvedChartData, type ResolvedChartSeries, type SheetObject, type SheetObjectAnchor, type SheetObjectAnchorInput, type SpreadsheetDocumentState, type SpreadsheetPivotTable, cloneChartDataSource, clonePivotCellValue, cloneSheetObject, createPivotCellValueKey, isCurrentPivotSlicerMutationTarget, isPivotSlicerConnectionCompatible, isPivotTimelineFieldKind, isPivotTimelineLevel, isWorksheetOutlineIndexHidden, normalizeChartDataSource, normalizeChartSpec, normalizeSheetObjectAnchor, resolveChartCellLabel, resolveChartRangeLabels, resolveChartRangeValues, resolveNamedRange, resolveNamedRangeChartData, resolvePivotChartData, resolvePivotTableResultChartData, resolveRangeChartData, resolveTableChartData, stringArraysEqual } from "./workbook-kernel-shared";
+import type { WorkbookKernelContext } from "./workbook-kernel-context";
+export const objectsMethods = {
+  getSheetObject(this: WorkbookKernelContext, objectId: string): SheetObject | undefined {
+    const object = this.state.sheetObjects[objectId];
+    return object ? cloneSheetObject(object) : undefined;
+  },
+
+  getSheetObjects(this: WorkbookKernelContext, sheetId?: string): SheetObject[] {
+    return Object.values(this.state.sheetObjects)
+      .filter((object) => sheetId === undefined || object.sheetId === sheetId)
+      .sort((a, b) => a.zIndex - b.zIndex || a.id.localeCompare(b.id))
+      .map((object) => cloneSheetObject(object));
+  },
+
+  createPivotSlicerSheetObject(this: WorkbookKernelContext, sheetId: string, options: CreatePivotSlicerSheetObjectOptions): SheetObject | null {
+    if (!this.state.sheets[sheetId]) return null;
+
+    const pivotTable = this.state.pivotTables[options.pivotTableId];
+    if (!pivotTable) return null;
+    const sourceMembers = this.getPivotSlicerFieldMembers(
+      pivotTable.id,
+      options.fieldId,
+    );
+    if (!sourceMembers) return null;
+    if (
+      options.presentation === "timeline"
+      && !isPivotTimelineFieldKind(sourceMembers.fieldKind)
+    ) {
+      return null;
+    }
+
+    const anchor = normalizeSheetObjectAnchor(options.anchor);
+    if (!anchor) return null;
+
+    const id = this.nextSheetObjectId();
+    const object: SheetObject = {
+      id,
+      kind: "slicer",
+      name: options.name?.trim() || sourceMembers.fieldName,
+      sheetId,
+      anchor,
+      zIndex: this.getNextSheetObjectZIndex(sheetId),
+      slicer: {
+        sourceId: pivotTable.sourceId,
+        fieldId: options.fieldId,
+        pivotTableIds: [pivotTable.id],
+        ...(options.presentation === "timeline"
+          ? {
+              presentation: "timeline" as const,
+              timelineLevel: isPivotTimelineLevel(options.timelineLevel)
+                ? options.timelineLevel
+                : "month",
+            }
+          : {}),
+      },
+    };
+
+    this.updateDocument((document) => {
+      if (!document.sheets[sheetId]) return;
+      document.sheetObjects[id] = cloneSheetObject(object);
+    }, { recalc: false, reapplyFilters: false });
+
+    return cloneSheetObject(object);
+  },
+
+  createPivotTimelineSheetObject(this: WorkbookKernelContext, sheetId: string, options: Omit<CreatePivotSlicerSheetObjectOptions, "presentation">): SheetObject | null {
+    return this.createPivotSlicerSheetObject(sheetId, {
+      ...options,
+      presentation: "timeline",
+    });
+  },
+
+  setPivotTimelineLevel(this: WorkbookKernelContext, objectId: string, level: PivotTimelineLevel): SheetObject | null {
+    if (!isPivotTimelineLevel(level)) return null;
+    const object = this.state.sheetObjects[objectId];
+    if (
+      !object
+      || object.kind !== "slicer"
+      || object.slicer.presentation !== "timeline"
+    ) {
+      return null;
+    }
+    if (object.slicer.timelineLevel === level) return cloneSheetObject(object);
+
+    let updated: SheetObject | null = null;
+    this.updateDocument((document) => {
+      const current = document.sheetObjects[objectId];
+      if (
+        !current
+        || current.kind !== "slicer"
+        || current.slicer.presentation !== "timeline"
+      ) {
+        return;
+      }
+      updated = {
+        ...current,
+        slicer: {
+          ...current.slicer,
+          pivotTableIds: [...current.slicer.pivotTableIds],
+          timelineLevel: level,
+          ...(current.slicer.selectedMemberKeys
+            ? { selectedMemberKeys: [...current.slicer.selectedMemberKeys] }
+            : {}),
+        },
+      };
+      document.sheetObjects[objectId] = cloneSheetObject(updated);
+    }, { recalc: false, reapplyFilters: false });
+    return updated ? cloneSheetObject(updated) : null;
+  },
+
+  setPivotSlicerSelection(this: WorkbookKernelContext, objectId: string, selectedMemberKeys: readonly string[] | null): SheetObject | null {
+    const object = this.state.sheetObjects[objectId];
+    if (!object || object.kind !== "slicer") return null;
+    const pivotTables = object.slicer.pivotTableIds.map(
+      (pivotTableId) => this.state.pivotTables[pivotTableId],
+    );
+    if (
+      pivotTables.length === 0
+      || pivotTables.some((pivotTable) => (
+        !pivotTable || pivotTable.sourceId !== object.slicer.sourceId
+      ))
+    ) {
+      return null;
+    }
+    const primaryPivotTable = pivotTables[0]!;
+
+    const sourceMembers = this.getPivotSlicerFieldMembers(
+      primaryPivotTable.id,
+      object.slicer.fieldId,
+    );
+    if (!sourceMembers) return null;
+
+    const memberByKey = new Map(
+      sourceMembers.members.map((member) => [member.key, member] as const),
+    );
+    const requestedKeys = selectedMemberKeys === null
+      ? sourceMembers.members.map((member) => member.key)
+      : [...new Set(selectedMemberKeys)];
+    if (
+      requestedKeys.length === 0
+      || requestedKeys.some((key) => !memberByKey.has(key))
+    ) {
+      return null;
+    }
+    const requestedKeySet = new Set(requestedKeys);
+    const canonicalKeys = sourceMembers.members
+      .filter((member) => requestedKeySet.has(member.key))
+      .map((member) => member.key);
+    const normalizedKeys = canonicalKeys.length === sourceMembers.members.length
+      ? undefined
+      : canonicalKeys;
+    if (
+      stringArraysEqual(
+        object.slicer.selectedMemberKeys,
+        normalizedKeys,
+      )
+    ) {
+      return cloneSheetObject(object);
+    }
+
+    const definitions = new Map(
+      pivotTables.map((pivotTable) => [
+        pivotTable!.id,
+        this.withPivotSlicerFilter(
+          pivotTable!.definition,
+          object,
+          normalizedKeys,
+          sourceMembers.members,
+        ),
+      ] as const),
+    );
+    let updated: SheetObject | null = null;
+    const refresh = this.pivotOrchestrator.updateDefinitionsAtomically(
+      definitions,
+      (document) => {
+        const current = document.sheetObjects[objectId];
+        if (!current || current.kind !== "slicer") return;
+        const slicer: PivotSlicerSheetObjectSpec = {
+          ...current.slicer,
+          pivotTableIds: [...current.slicer.pivotTableIds],
+          ...(normalizedKeys ? { selectedMemberKeys: [...normalizedKeys] } : {}),
+        };
+        if (!normalizedKeys) delete slicer.selectedMemberKeys;
+        updated = {
+          ...current,
+          slicer,
+        };
+        document.sheetObjects[objectId] = cloneSheetObject(updated);
+      },
+    );
+    if (!refresh.ok) return null;
+
+    return updated ? cloneSheetObject(updated) : null;
+  },
+
+  setPivotSlicerSelectionAsync(this: WorkbookKernelContext, objectId: string, selectedMemberKeys: readonly string[] | null): PivotSlicerMutationTask {
+    const object = this.state.sheetObjects[objectId];
+    if (!object || object.kind !== "slicer") {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: false,
+        code: "invalidSlicerMutation",
+      });
+    }
+    const pivotTables = object.slicer.pivotTableIds.map(
+      (pivotTableId) => this.state.pivotTables[pivotTableId],
+    );
+    if (
+      pivotTables.length === 0
+      || pivotTables.some((pivotTable) => (
+        !pivotTable || pivotTable.sourceId !== object.slicer.sourceId
+      ))
+    ) {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: false,
+        code: "invalidSlicerMutation",
+      });
+    }
+    const primaryPivotTable = pivotTables[0]!;
+    const sourceMembers = this.getPivotSlicerFieldMembers(
+      primaryPivotTable.id,
+      object.slicer.fieldId,
+    );
+    if (!sourceMembers) {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: false,
+        code: "invalidSlicerMutation",
+      });
+    }
+    const memberByKey = new Map(
+      sourceMembers.members.map((member) => [member.key, member] as const),
+    );
+    const requestedKeys = selectedMemberKeys === null
+      ? sourceMembers.members.map((member) => member.key)
+      : [...new Set(selectedMemberKeys)];
+    if (
+      requestedKeys.length === 0
+      || requestedKeys.some((key) => !memberByKey.has(key))
+    ) {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: false,
+        code: "invalidSlicerMutation",
+      });
+    }
+    const requestedKeySet = new Set(requestedKeys);
+    const canonicalKeys = sourceMembers.members
+      .filter((member) => requestedKeySet.has(member.key))
+      .map((member) => member.key);
+    const normalizedKeys = canonicalKeys.length === sourceMembers.members.length
+      ? undefined
+      : canonicalKeys;
+    if (stringArraysEqual(object.slicer.selectedMemberKeys, normalizedKeys)) {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: true,
+        changed: false,
+        object: cloneSheetObject(object),
+      });
+    }
+    const mutationTarget = cloneSheetObject(object) as Extract<
+      SheetObject,
+      { kind: "slicer" }
+    >;
+
+    const definitions = new Map(
+      pivotTables.map((pivotTable) => [
+        pivotTable!.id,
+        this.withPivotSlicerFilter(
+          pivotTable!.definition,
+          object,
+          normalizedKeys,
+          sourceMembers.members,
+        ),
+      ] as const),
+    );
+    let updated: SheetObject | null = null;
+    const refresh = this.pivotOrchestrator.updateDefinitionsAtomicallyAsync(
+      definitions,
+      this.pivotComputationExecutor,
+      (document) => {
+        const current = document.sheetObjects[objectId];
+        if (!current || current.kind !== "slicer") return;
+        const slicer: PivotSlicerSheetObjectSpec = {
+          ...current.slicer,
+          pivotTableIds: [...current.slicer.pivotTableIds],
+          ...(normalizedKeys ? { selectedMemberKeys: [...normalizedKeys] } : {}),
+        };
+        if (!normalizedKeys) delete slicer.selectedMemberKeys;
+        updated = { ...current, slicer };
+        document.sheetObjects[objectId] = cloneSheetObject(updated);
+      },
+      (document) => isCurrentPivotSlicerMutationTarget(
+        document.sheetObjects[objectId],
+        mutationTarget,
+      ),
+    );
+    return {
+      cancel: () => refresh.cancel(),
+      result: refresh.result.then((result): PivotSlicerMutationResult => {
+        if (!result.ok) {
+          return {
+            ok: false,
+            code: "pivotRefreshFailed",
+            error: result.error,
+          };
+        }
+        return updated
+          ? { ok: true, changed: true, object: cloneSheetObject(updated) }
+          : { ok: false, code: "invalidSlicerMutation" };
+      }),
+    };
+  },
+
+  setPivotSlicerConnections(this: WorkbookKernelContext, objectId: string, pivotTableIds: readonly string[]): SheetObject | null {
+    const object = this.state.sheetObjects[objectId];
+    if (!object || object.kind !== "slicer") return null;
+    const canonicalPivotTableIds = [...new Set(pivotTableIds)].sort((left, right) => (
+      left.localeCompare(right)
+    ));
+    if (canonicalPivotTableIds.length === 0) return null;
+
+    const nextPivotTables = canonicalPivotTableIds.map(
+      (pivotTableId) => this.state.pivotTables[pivotTableId],
+    );
+    if (nextPivotTables.some((pivotTable) => (
+      !pivotTable
+      || pivotTable.sourceId !== object.slicer.sourceId
+      || !isPivotSlicerConnectionCompatible(
+        this.getPivotSlicerFieldMembers(
+          pivotTable.id,
+          object.slicer.fieldId,
+        ),
+        object.slicer.presentation,
+      )
+    ))) {
+      return null;
+    }
+    if (stringArraysEqual(
+      [...object.slicer.pivotTableIds].sort((left, right) => left.localeCompare(right)),
+      canonicalPivotTableIds,
+    )) {
+      return cloneSheetObject(object);
+    }
+
+    const updateObject = (document: SpreadsheetDocumentState): void => {
+      const current = document.sheetObjects[objectId];
+      if (!current || current.kind !== "slicer") return;
+      current.slicer = {
+        ...current.slicer,
+        pivotTableIds: canonicalPivotTableIds,
+        ...(current.slicer.selectedMemberKeys
+          ? { selectedMemberKeys: [...current.slicer.selectedMemberKeys] }
+          : {}),
+      };
+    };
+    if (!object.slicer.selectedMemberKeys) {
+      this.updateDocument(updateObject, { recalc: false, reapplyFilters: false });
+      return this.getSheetObject(objectId) ?? null;
+    }
+
+    const nextConnectionIds = new Set(canonicalPivotTableIds);
+    const affectedPivotTableIds = new Set([
+      ...object.slicer.pivotTableIds,
+      ...canonicalPivotTableIds,
+    ]);
+    const definitions = new Map<string, PivotDefinition>();
+    for (const pivotTableId of [...affectedPivotTableIds].sort()) {
+      const pivotTable = this.state.pivotTables[pivotTableId];
+      if (!pivotTable) continue;
+      if (!nextConnectionIds.has(pivotTableId)) {
+        definitions.set(pivotTableId, {
+          ...pivotTable.definition,
+          filters: pivotTable.definition.filters.filter((filter) => (
+            filter.kind !== "slicerItems" || filter.slicerId !== object.id
+          )),
+        });
+        continue;
+      }
+      const sourceMembers = this.getPivotSlicerFieldMembers(
+        pivotTableId,
+        object.slicer.fieldId,
+      );
+      if (!sourceMembers) return null;
+      definitions.set(
+        pivotTableId,
+        this.withPivotSlicerFilter(
+          pivotTable.definition,
+          object,
+          object.slicer.selectedMemberKeys,
+          sourceMembers.members,
+        ),
+      );
+    }
+    const updated = this.pivotOrchestrator.updateDefinitionsAtomically(
+      definitions,
+      updateObject,
+    );
+    return updated.ok ? this.getSheetObject(objectId) ?? null : null;
+  },
+
+  setPivotSlicerConnectionsAsync(this: WorkbookKernelContext, objectId: string, pivotTableIds: readonly string[]): PivotSlicerMutationTask {
+    const object = this.state.sheetObjects[objectId];
+    if (!object || object.kind !== "slicer") {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: false,
+        code: "invalidSlicerMutation",
+      });
+    }
+    const canonicalPivotTableIds = [...new Set(pivotTableIds)].sort(
+      (left, right) => left.localeCompare(right),
+    );
+    if (canonicalPivotTableIds.length === 0) {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: false,
+        code: "invalidSlicerMutation",
+      });
+    }
+    const nextPivotTables = canonicalPivotTableIds.map(
+      (pivotTableId) => this.state.pivotTables[pivotTableId],
+    );
+    if (nextPivotTables.some((pivotTable) => (
+      !pivotTable
+      || pivotTable.sourceId !== object.slicer.sourceId
+      || !isPivotSlicerConnectionCompatible(
+        this.getPivotSlicerFieldMembers(pivotTable.id, object.slicer.fieldId),
+        object.slicer.presentation,
+      )
+    ))) {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: false,
+        code: "invalidSlicerMutation",
+      });
+    }
+    if (stringArraysEqual(
+      [...object.slicer.pivotTableIds].sort((left, right) => left.localeCompare(right)),
+      canonicalPivotTableIds,
+    )) {
+      return this.createCompletedPivotSlicerMutationTask({
+        ok: true,
+        changed: false,
+        object: cloneSheetObject(object),
+      });
+    }
+    const mutationTarget = cloneSheetObject(object) as Extract<
+      SheetObject,
+      { kind: "slicer" }
+    >;
+
+    const updateObject = (document: SpreadsheetDocumentState): void => {
+      const current = document.sheetObjects[objectId];
+      if (!current || current.kind !== "slicer") return;
+      current.slicer = {
+        ...current.slicer,
+        pivotTableIds: canonicalPivotTableIds,
+        ...(current.slicer.selectedMemberKeys
+          ? { selectedMemberKeys: [...current.slicer.selectedMemberKeys] }
+          : {}),
+      };
+    };
+    if (!object.slicer.selectedMemberKeys) {
+      this.updateDocument(updateObject, { recalc: false, reapplyFilters: false });
+      const updated = this.getSheetObject(objectId);
+      return this.createCompletedPivotSlicerMutationTask(updated
+        ? { ok: true, changed: true, object: updated }
+        : { ok: false, code: "invalidSlicerMutation" });
+    }
+
+    const nextConnectionIds = new Set(canonicalPivotTableIds);
+    const affectedPivotTableIds = new Set([
+      ...object.slicer.pivotTableIds,
+      ...canonicalPivotTableIds,
+    ]);
+    const definitions = new Map<string, PivotDefinition>();
+    for (const pivotTableId of [...affectedPivotTableIds].sort()) {
+      const pivotTable = this.state.pivotTables[pivotTableId];
+      if (!pivotTable) continue;
+      if (!nextConnectionIds.has(pivotTableId)) {
+        definitions.set(pivotTableId, {
+          ...pivotTable.definition,
+          filters: pivotTable.definition.filters.filter((filter) => (
+            filter.kind !== "slicerItems" || filter.slicerId !== object.id
+          )),
+        });
+        continue;
+      }
+      const sourceMembers = this.getPivotSlicerFieldMembers(
+        pivotTableId,
+        object.slicer.fieldId,
+      );
+      if (!sourceMembers) {
+        return this.createCompletedPivotSlicerMutationTask({
+          ok: false,
+          code: "invalidSlicerMutation",
+        });
+      }
+      definitions.set(
+        pivotTableId,
+        this.withPivotSlicerFilter(
+          pivotTable.definition,
+          object,
+          object.slicer.selectedMemberKeys,
+          sourceMembers.members,
+        ),
+      );
+    }
+    const refresh = this.pivotOrchestrator.updateDefinitionsAtomicallyAsync(
+      definitions,
+      this.pivotComputationExecutor,
+      updateObject,
+      (document) => isCurrentPivotSlicerMutationTarget(
+        document.sheetObjects[objectId],
+        mutationTarget,
+      ),
+    );
+    return {
+      cancel: () => refresh.cancel(),
+      result: refresh.result.then((result): PivotSlicerMutationResult => {
+        if (!result.ok) {
+          return {
+            ok: false,
+            code: "pivotRefreshFailed",
+            error: result.error,
+          };
+        }
+        const updated = this.getSheetObject(objectId);
+        return updated
+          ? { ok: true, changed: true, object: updated }
+          : { ok: false, code: "invalidSlicerMutation" };
+      }),
+    };
+  },
+
+  createCompletedPivotSlicerMutationTask(this: WorkbookKernelContext, result: PivotSlicerMutationResult): PivotSlicerMutationTask {
+    return {
+      cancel(): void {},
+      result: Promise.resolve(result),
+    };
+  },
+
+  createChartSheetObject(this: WorkbookKernelContext, sheetId: string, options: CreateChartSheetObjectOptions): SheetObject | null {
+    if (!this.state.sheets[sheetId]) return null;
+
+    const anchor = normalizeSheetObjectAnchor(options.anchor);
+    if (!anchor) return null;
+
+    const id = this.nextSheetObjectId();
+    const chart = normalizeChartSpec({
+      ...(options.chart ?? {}),
+      ...(options.title?.trim() ? { title: options.title.trim() } : {}),
+    });
+    const object: SheetObject = {
+      id,
+      kind: "chart",
+      name: options.name?.trim() || `Chart ${this.sheetObjectCounter}`,
+      sheetId,
+      anchor,
+      zIndex: this.getNextSheetObjectZIndex(sheetId),
+      chart,
+    };
+
+    this.updateDocument((document) => {
+      if (!document.sheets[sheetId]) return;
+      document.sheetObjects[id] = cloneSheetObject(object);
+    }, { recalc: false, reapplyFilters: false });
+
+    return cloneSheetObject(object);
+  },
+
+  createPivotChartSheetObject(this: WorkbookKernelContext, sheetId: string, options: CreatePivotChartSheetObjectOptions): SheetObject | null {
+    const pivotTable = this.state.pivotTables[options.pivotTableId];
+    const resultState = this.pivotOrchestrator.getResultState(
+      options.pivotTableId,
+    );
+    const source = {
+      kind: "pivotTableResult" as const,
+      orientation: "columns" as const,
+      pivotTableId: options.pivotTableId,
+    };
+    if (
+      !pivotTable
+      || !resultState
+      || !resolvePivotChartData(
+        source,
+        resultState,
+        this.numericBackend,
+        this.getPivotMemberDisplayOptions(),
+      )
+    ) {
+      return null;
+    }
+    return this.createChartSheetObject(sheetId, {
+      anchor: options.anchor,
+      chart: {
+        pivotChart: true,
+        source,
+        title: options.title?.trim() || pivotTable.name,
+        type: options.type ?? "column",
+      },
+      name: options.name?.trim()
+        || `PivotChart ${this.sheetObjectCounter + 1}`,
+    });
+  },
+
+  updateChartSpec(this: WorkbookKernelContext, objectId: string, spec: ChartSheetObjectSpec): SheetObject | null {
+    const current = this.state.sheetObjects[objectId];
+    if (!current || current.kind !== "chart") return null;
+    const chart = normalizeChartSpec({
+      ...(current.chart ?? {}),
+      ...spec,
+    });
+    if (
+      (current.chart?.pivotChart && !chart.pivotChart && spec.pivotChart !== false)
+      || (chart.pivotChart && !this.isValidPivotChartConfiguration(current, chart))
+    ) {
+      return null;
+    }
+
+    let updated: SheetObject | null = null;
+    this.updateDocument((document) => {
+      const object = document.sheetObjects[objectId];
+      if (!object || object.kind !== "chart") return;
+
+      updated = {
+        ...object,
+        chart,
+      };
+      document.sheetObjects[objectId] = cloneSheetObject(updated);
+    }, { recalc: false, reapplyFilters: false });
+
+    return updated ? cloneSheetObject(updated) : null;
+  },
+
+  updateChartSource(this: WorkbookKernelContext, objectId: string, source: ChartDataSource | undefined): SheetObject | null {
+    return this.updateChartSpec(objectId, {
+      source: cloneChartDataSource(source),
+    });
+  },
+
+  getResolvedChartData(this: WorkbookKernelContext, objectId: string): ResolvedChartData | null {
+    const object = this.state.sheetObjects[objectId];
+    if (!object || object.kind !== "chart") return null;
+    const chart = normalizeChartSpec(object.chart);
+    const source = normalizeChartDataSource(chart.source);
+    if (!source) return null;
+
+    let data: ResolvedChartData | null = null;
+    switch (source.kind) {
+      case "range":
+        data = this.resolveRangeChartData(source, chart.dataOptions);
+        break;
+      case "table":
+        data = this.resolveTableChartData(source, chart.dataOptions);
+        break;
+      case "namedRange":
+        data = this.resolveNamedRangeChartData(source, chart.dataOptions, object.sheetId);
+        break;
+      case "pivotTableResult":
+        data = chart.pivotChart
+          ? (() => {
+              const state = this.pivotOrchestrator.getResultState(
+                source.pivotTableId,
+              );
+              return state
+                ? resolvePivotChartData(
+                    source,
+                    state,
+                    this.numericBackend,
+                    this.getPivotMemberDisplayOptions(),
+                  )
+                : null;
+            })()
+          : this.resolvePivotTableResultChartData(source, chart.dataOptions);
+        break;
+    }
+    return data ? this.applyChartConfiguration(data, chart) : null;
+  },
+
+  updateSheetObjectAnchor(this: WorkbookKernelContext, objectId: string, anchor: SheetObjectAnchor | SheetObjectAnchorInput): SheetObject | null {
+    const normalizedAnchor = normalizeSheetObjectAnchor(anchor);
+    if (!normalizedAnchor) return null;
+
+    let updated: SheetObject | null = null;
+    this.updateDocument((document) => {
+      const object = document.sheetObjects[objectId];
+      if (!object || !document.sheets[object.sheetId]) return;
+
+      updated = {
+        ...object,
+        anchor: normalizedAnchor,
+      };
+      document.sheetObjects[objectId] = cloneSheetObject(updated);
+    }, { recalc: false, reapplyFilters: false });
+
+    return updated ? cloneSheetObject(updated) : null;
+  },
+
+  updateSheetObjectZIndex(this: WorkbookKernelContext, objectId: string, zIndex: number): SheetObject | null {
+    if (!Number.isFinite(zIndex)) return null;
+
+    let updated: SheetObject | null = null;
+    this.updateDocument((document) => {
+      const object = document.sheetObjects[objectId];
+      if (!object) return;
+
+      updated = {
+        ...object,
+        zIndex: Math.max(0, Math.floor(zIndex)),
+      };
+      document.sheetObjects[objectId] = cloneSheetObject(updated);
+    }, { recalc: false, reapplyFilters: false });
+
+    return updated ? cloneSheetObject(updated) : null;
+  },
+
+  duplicateSheetObject(this: WorkbookKernelContext, objectId: string): SheetObject | null {
+    const source = this.state.sheetObjects[objectId];
+    if (!source || !this.state.sheets[source.sheetId]) return null;
+
+    const id = this.nextSheetObjectId();
+    const duplicate: SheetObject = {
+      ...cloneSheetObject(source),
+      id,
+      name: `${source.name} Copy`,
+      anchor: {
+        ...source.anchor,
+        offsetX: source.anchor.offsetX + 24,
+        offsetY: source.anchor.offsetY + 24,
+      },
+      zIndex: this.getNextSheetObjectZIndex(source.sheetId),
+    };
+    if (duplicate.kind === "slicer") {
+      duplicate.slicer = {
+        ...duplicate.slicer,
+        pivotTableIds: [...duplicate.slicer.pivotTableIds],
+      };
+      delete duplicate.slicer.selectedMemberKeys;
+    }
+
+    this.updateDocument((document) => {
+      if (!document.sheets[source.sheetId]) return;
+      document.sheetObjects[id] = cloneSheetObject(duplicate);
+    }, { recalc: false, reapplyFilters: false });
+
+    return cloneSheetObject(duplicate);
+  },
+
+  removeSheetObject(this: WorkbookKernelContext, objectId: string): boolean {
+    const object = this.state.sheetObjects[objectId];
+    if (!object) return false;
+
+    if (object.kind === "slicer" && object.slicer.selectedMemberKeys) {
+      const definitions = new Map<string, PivotDefinition>();
+      for (const pivotTableId of object.slicer.pivotTableIds) {
+        const pivotTable = this.state.pivotTables[pivotTableId];
+        if (!pivotTable) continue;
+        definitions.set(pivotTable.id, {
+          ...pivotTable.definition,
+          filters: pivotTable.definition.filters.filter((filter) => (
+            filter.kind !== "slicerItems" || filter.slicerId !== object.id
+          )),
+        });
+      }
+      if (definitions.size > 0) {
+        return this.pivotOrchestrator.updateDefinitionsAtomically(
+          definitions,
+          (document) => {
+            delete document.sheetObjects[objectId];
+          },
+        ).ok;
+      }
+    }
+
+    this.updateDocument((document) => {
+      delete document.sheetObjects[objectId];
+    }, { recalc: false, reapplyFilters: false });
+
+    return true;
+  },
+
+  createChartDataResolverOptions(this: WorkbookKernelContext, sheetId: string, dataOptions: ChartDataOptions | undefined): ResolveRangeChartDataOptions | null {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return null;
+
+    return {
+      getCellData: (row, col) => this.getCellData(sheetId, row, col),
+      includeColumn: (col) => (
+        dataOptions?.includeHiddenColumns !== false
+        || (
+          !sheet.hiddenColumns?.[col]
+          && !isWorksheetOutlineIndexHidden(sheet.columnGroups, col)
+        )
+      ),
+      includeRow: (row) => (
+        (dataOptions?.includeFilteredRows !== false || !sheet.filteredRows?.[row])
+        && (
+          dataOptions?.includeHiddenRows !== false
+          || (
+            !sheet.hiddenRows?.[row]
+            && !isWorksheetOutlineIndexHidden(sheet.rowGroups, row)
+          )
+        )
+      ),
+    };
+  },
+
+  resolveRangeChartData(this: WorkbookKernelContext, source: Extract<ChartDataSource, { kind: "range" }>, dataOptions: ChartDataOptions | undefined): ResolvedChartData | null {
+    const options = this.createChartDataResolverOptions(source.sheetId, dataOptions);
+    return options ? resolveRangeChartData(source, options) : null;
+  },
+
+  resolveTableChartData(this: WorkbookKernelContext, source: Extract<ChartDataSource, { kind: "table" }>, dataOptions: ChartDataOptions | undefined): ResolvedChartData | null {
+    const table = this.state.tables[source.tableId];
+    if (!table) return null;
+    const options = this.createChartDataResolverOptions(table.sheetId, dataOptions);
+    return options ? resolveTableChartData(source, table, options) : null;
+  },
+
+  resolveNamedRangeChartData(this: WorkbookKernelContext, source: Extract<ChartDataSource, { kind: "namedRange" }>, dataOptions: ChartDataOptions | undefined, worksheetId?: string): ResolvedChartData | null {
+    const namedRange = resolveNamedRange(this.state.namedRanges, source.name, worksheetId);
+    if (!namedRange || namedRange.referenceError || namedRange.refersTo) return null;
+    const options = this.createChartDataResolverOptions(namedRange.sheetId, dataOptions);
+    return options ? resolveNamedRangeChartData(source, namedRange, options) : null;
+  },
+
+  resolvePivotTableResultChartData(this: WorkbookKernelContext, source: Extract<ChartDataSource, { kind: "pivotTableResult" }>, dataOptions: ChartDataOptions | undefined): ResolvedChartData | null {
+    const state = this.pivotOrchestrator.getResultState(source.pivotTableId);
+    if (!state?.region) return null;
+    const options = this.createChartDataResolverOptions(
+      state.region.sheetId,
+      dataOptions,
+    );
+    return options
+      ? resolvePivotTableResultChartData(source, state.region.range, options)
+      : null;
+  },
+
+  resolveChartSeriesRangeValues(this: WorkbookKernelContext, reference: ChartRangeReference | undefined): Pick<ResolvedChartSeries, "valueCells" | "values"> | null {
+    if (!reference || !this.state.sheets[reference.sheetId]) return null;
+    return resolveChartRangeValues(reference, {
+      getCellData: (row, col) => this.getCellData(reference.sheetId, row, col),
+    });
+  },
+
+  applyChartConfiguration(this: WorkbookKernelContext, data: ResolvedChartData, chart: ChartSheetObjectSpec): ResolvedChartData {
+    const sourceSeries = data.series.map((series, sourceIndex) => ({
+      ...series,
+      sourceIndex,
+    }));
+    const series = chart.pivotChart
+      ? sourceSeries.map((source, sourceIndex) => {
+          const spec = chart.series?.find((candidate) => (
+            candidate.sourceIndex === sourceIndex
+            && !candidate.valuesSource
+            && !candidate.xValuesSource
+            && !candidate.bubbleSizeSource
+            && !candidate.nameSource
+          ));
+          const legacyStyle = chart.seriesStyles?.[sourceIndex];
+          const color = spec?.color
+            ?? spec?.style?.color
+            ?? spec?.style?.fill?.color
+            ?? spec?.style?.line?.color
+            ?? legacyStyle?.color
+            ?? legacyStyle?.fill?.color
+            ?? legacyStyle?.line?.color;
+          return {
+            ...source,
+            ...(spec?.axisGroup ? { axisGroup: spec.axisGroup } : {}),
+            ...(spec?.chartType ? { chartType: spec.chartType } : {}),
+            ...(color ? { color } : {}),
+            ...(spec?.name ? { name: spec.name } : {}),
+          };
+        })
+      : chart.series
+      ? chart.series.flatMap((spec, seriesIndex) => {
+          let source: ResolvedChartSeries | undefined;
+          if (spec.sourceIndex !== undefined) {
+            source = sourceSeries[spec.sourceIndex];
+          } else if (spec.valuesSource) {
+            const values = this.resolveChartSeriesRangeValues(spec.valuesSource);
+            if (values) {
+              source = {
+                name: `Series ${seriesIndex + 1}`,
+                ...values,
+              };
+            }
+          }
+          if (!source) return [];
+          const label = spec.nameSource && this.state.sheets[spec.nameSource.sheetId]
+            ? resolveChartCellLabel(spec.nameSource, source.name, {
+                getCellData: (row, col) => this.getCellData(spec.nameSource!.sheetId, row, col),
+              })
+            : source.label;
+          const xValues = this.resolveChartSeriesRangeValues(spec.xValuesSource);
+          const bubbleSizes = this.resolveChartSeriesRangeValues(spec.bubbleSizeSource);
+          const color = spec.color
+            ?? spec.style?.color
+            ?? spec.style?.fill?.color
+            ?? spec.style?.line?.color;
+          return [{
+            ...source,
+            ...(spec.axisGroup ? { axisGroup: spec.axisGroup } : {}),
+            ...(bubbleSizes
+              ? {
+                  bubbleSizeCells: bubbleSizes.valueCells,
+                  bubbleSizes: bubbleSizes.values,
+                }
+              : {}),
+            ...(spec.chartType ? { chartType: spec.chartType } : {}),
+            ...(color ? { color } : {}),
+            ...(label ? { label } : {}),
+            name: spec.name ?? label?.text ?? source.name,
+            ...(xValues
+              ? {
+                  xValueCells: xValues.valueCells,
+                  xValues: xValues.values,
+                }
+              : {}),
+          }];
+        })
+      : sourceSeries.map((source, sourceIndex) => {
+          const style = chart.seriesStyles?.[sourceIndex];
+          const color = style?.color ?? style?.fill?.color ?? style?.line?.color;
+          return {
+            ...source,
+            ...(color ? { color } : {}),
+          };
+        });
+
+    let categoryLabels = data.categoryLabels ?? [];
+    if (
+      !chart.pivotChart
+      && chart.categorySource
+      && this.state.sheets[chart.categorySource.sheetId]
+    ) {
+      const resolvedLabels = resolveChartRangeLabels(chart.categorySource, {
+        getCellData: (row, col) => this.getCellData(chart.categorySource!.sheetId, row, col),
+      });
+      if (resolvedLabels && resolvedLabels.length > 0) {
+        // Truncate or pad the override to the category count so a label range
+        // of any 1-D length is usable.
+        categoryLabels = Array.from({ length: data.categories.length }, (_, index) => (
+          resolvedLabels[index] ?? {
+            fallback: `${index + 1}`,
+            kind: "fallback" as const,
+            text: `${index + 1}`,
+          }
+        ));
+      }
+    }
+
+    return {
+      ...data,
+      categories: categoryLabels.length > 0
+        ? categoryLabels.map((label) => label.text)
+        : data.categories,
+      categoryLabels,
+      mapping: data.mapping
+        ? {
+            ...data.mapping,
+            categoryLabels,
+            bubbleSizeCells: series.map((item) => item.bubbleSizeCells ?? []),
+            seriesLabels: series.flatMap((item) => item.label ? [item.label] : []),
+            valueCells: series.map((item) => item.valueCells ?? []),
+            xValueCells: series.map((item) => item.xValueCells ?? []),
+          }
+        : undefined,
+      series,
+    };
+  },
+
+  getPivotMemberDisplayOptions(this: WorkbookKernelContext): {
+    dateOrderPreference: DateOrderPreference;
+    decimalSeparator: string;
+    locale: string | undefined;
+    thousandsSeparator: string;
+  } {
+    return {
+      dateOrderPreference: this.dateOrderPreference,
+      decimalSeparator: this.decimalSeparator,
+      locale: this.locale,
+      thousandsSeparator: this.thousandsSeparator,
+    };
+  },
+
+  isValidPivotChartConfiguration(this: WorkbookKernelContext, current: SheetObject, chart: ChartSheetObjectSpec): boolean {
+    if (current.kind !== "chart") return false;
+    const source = chart.source;
+    if (!source || source.kind !== "pivotTableResult" || chart.categorySource) {
+      return false;
+    }
+    const currentSource = current.chart?.source;
+    if (
+      current.chart?.pivotChart
+      && (
+        currentSource?.kind !== "pivotTableResult"
+        || currentSource.pivotTableId !== source.pivotTableId
+        || currentSource.orientation !== source.orientation
+      )
+    ) {
+      return false;
+    }
+    if (!chart.series) return true;
+    const series = chart.series;
+    return series.every((item, index) => (
+      item.sourceIndex !== undefined
+      && (index === 0 || item.sourceIndex > series[index - 1]!.sourceIndex!)
+      && !item.valuesSource
+      && !item.xValuesSource
+      && !item.bubbleSizeSource
+      && !item.nameSource
+    ));
+  },
+
+  getPivotSlicerFieldMembers(this: WorkbookKernelContext, pivotTableId: string, fieldId: string): {
+    fieldKind: PivotSourceFieldKind;
+    fieldName: string;
+    members: Array<{ count: number; key: string; value: CellValue }>;
+  } | null {
+    const state = this.pivotOrchestrator.getResultState(pivotTableId);
+    const field = state?.sourceFields?.find((candidate) => (
+      candidate.id === fieldId
+      && !candidate.dateGrouping
+      && !candidate.numericGrouping
+      && !candidate.manualGrouping
+    ));
+    if (!field || !state?.sourceMembers) return null;
+
+    return {
+      fieldKind: field.kind ?? "blank",
+      fieldName: field.name,
+      members: state.sourceMembers
+        .filter((member) => member.fieldId === fieldId)
+        .map((member) => ({
+          count: member.count,
+          key: createPivotCellValueKey(member.value, this.numericBackend),
+          value: clonePivotCellValue(member.value),
+        })),
+    };
+  },
+
+  withPivotSlicerFilter(this: WorkbookKernelContext, definition: PivotDefinition, object: Extract<SheetObject, { kind: "slicer" }>, selectedMemberKeys: readonly string[] | undefined, members: readonly { key: string; value: CellValue }[]): PivotDefinition {
+    const filters = definition.filters.filter((filter) => (
+      filter.kind !== "slicerItems" || filter.slicerId !== object.id
+    ));
+    if (!selectedMemberKeys) return { ...definition, filters };
+
+    const selectedKeySet = new Set(selectedMemberKeys);
+    const filter: PivotSlicerItemFilter = {
+      id: `pivot-slicer-filter:${object.id}`,
+      kind: "slicerItems",
+      slicerId: object.id,
+      fieldId: object.slicer.fieldId,
+      mode: "include",
+      items: members
+        .filter((member) => selectedKeySet.has(member.key))
+        .map((member) => clonePivotCellValue(member.value)),
+    };
+    return {
+      ...definition,
+      filters: [...filters, filter],
+    };
+  },
+
+  withConnectedPivotSlicerFilters(this: WorkbookKernelContext, pivotTable: SpreadsheetPivotTable, definition: PivotDefinition): PivotDefinition {
+    let filters: PivotFilter[] = definition.filters.filter((filter) => (
+      filter.kind !== "slicerItems"
+    ));
+    const slicers = Object.values(this.state.sheetObjects)
+      .filter((object): object is Extract<SheetObject, { kind: "slicer" }> => (
+        object.kind === "slicer"
+        && object.slicer.sourceId === pivotTable.sourceId
+        && object.slicer.pivotTableIds.includes(pivotTable.id)
+      ))
+      .sort((left, right) => left.id.localeCompare(right.id));
+
+    for (const slicer of slicers) {
+      const selectedMemberKeys = slicer.slicer.selectedMemberKeys;
+      if (!selectedMemberKeys) continue;
+      const sourceMembers = this.getPivotSlicerFieldMembers(
+        pivotTable.id,
+        slicer.slicer.fieldId,
+      );
+      const selectedKeySet = new Set(selectedMemberKeys);
+      let items = sourceMembers?.members
+        .filter((member) => selectedKeySet.has(member.key))
+        .map((member) => clonePivotCellValue(member.value));
+      if (items?.length !== selectedMemberKeys.length) {
+        const current = pivotTable.definition.filters.find(
+          (filter): filter is PivotSlicerItemFilter => (
+            filter.kind === "slicerItems" && filter.slicerId === slicer.id
+          ),
+        );
+        items = current?.items.map(clonePivotCellValue);
+      }
+      if (!items || items.length === 0) continue;
+      filters = [
+        ...filters,
+        {
+          id: `pivot-slicer-filter:${slicer.id}`,
+          kind: "slicerItems",
+          slicerId: slicer.id,
+          fieldId: slicer.slicer.fieldId,
+          mode: "include",
+          items,
+        },
+      ];
+    }
+    return { ...definition, filters };
+  },
+};
+export type ObjectsMethods = typeof objectsMethods;

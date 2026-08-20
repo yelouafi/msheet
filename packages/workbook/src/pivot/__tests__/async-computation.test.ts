@@ -25,6 +25,7 @@ import {
   type PivotComputationTransportDatasetCache,
   type PivotTableResultState,
 } from "../../index";
+import { WorkbookKernel } from "../../WorkbookKernel";
 
 interface DeferredExecution {
   canceled: boolean;
@@ -420,7 +421,7 @@ describe("asynchronous PivotTable computation", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(deferred.executions).toHaveLength(0);
-    const resolveSource = vi.spyOn(fixture.engine, "resolvePivotSource");
+    const resolveSource = vi.spyOn(WorkbookKernel.prototype, "resolvePivotSource");
 
     fixture.engine.setCellInput(fixture.sheetId, 20, 10, "unrelated");
     expect(deferred.executions).toHaveLength(0);
