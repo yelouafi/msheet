@@ -191,7 +191,7 @@ class WarningBag {
   private readonly warnings = new Map<string, XlsxCompatibilityWarning>();
 
   add(code: XlsxCompatibilityWarningCode, message: string, sheetName?: string): void {
-    const key = `${code}:${sheetName ?? "workbook"}`;
+    const key = JSON.stringify([code, sheetName ?? null, message]);
     if (!this.warnings.has(key)) {
       this.warnings.set(key, {
         code,
@@ -284,6 +284,11 @@ function normalizeExcelSerial(value: number, dateSystem: XlsxCoreDateSystem): nu
 
 function serialToIso(value: number): string {
   return new Date(EXCEL_EPOCH_MILLISECONDS + value * DAY_MILLISECONDS).toISOString();
+}
+
+function isIsoRepresentableSerial(value: number): boolean {
+  const time = new Date(EXCEL_EPOCH_MILLISECONDS + value * DAY_MILLISECONDS).getTime();
+  return !Number.isNaN(time);
 }
 
 function excelColumnWidthToPixels(width: number): number {
@@ -1050,9 +1055,14 @@ function coreCellToCellData(
   dateSystem: XlsxCoreDateSystem,
 ): CellData | null {
   const rawNumber = cell.value?.kind === "number" ? cell.value.value : undefined;
-  const temporalKind = rawNumber === undefined
+  const inferredTemporalKind = rawNumber === undefined
     ? undefined
     : inferTemporalInputKindFromDisplayFormat(style.numberFormat, rawNumber);
+  const temporalKind = inferredTemporalKind !== undefined
+    && rawNumber !== undefined
+    && isIsoRepresentableSerial(normalizeExcelSerial(rawNumber, dateSystem))
+    ? inferredTemporalKind
+    : undefined;
   const value = coreValueToCellValue(
     cell.value,
     warnings,
@@ -2698,6 +2708,7 @@ function coreChartsToState(
                   ...(chart.includeHiddenRows !== undefined
                     ? {
                         includeHiddenColumns: chart.includeHiddenRows,
+                        includeFilteredRows: chart.includeHiddenRows,
                         includeHiddenRows: chart.includeHiddenRows,
                       }
                     : {}),

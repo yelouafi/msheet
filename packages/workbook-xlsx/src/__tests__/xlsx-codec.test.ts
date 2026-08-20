@@ -908,20 +908,28 @@ describe("XLSX workbook mapping", () => {
   it("round-trips checkbox validation through its explicit XLSX approximation", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
+    const overlongTitle = "T".repeat(33);
+    const overlongMessage = "M".repeat(256);
     expect(engine.addBooleanDataValidationRule(sheetId, {
       ranges: [{ start: { row: 0, col: 0 }, end: { row: 2, col: 0 } }],
       presentation: { kind: "checkbox" },
       invalidBehavior: "reject",
       allowBlank: true,
+      inputMessage: { title: overlongTitle, message: overlongMessage },
     })).not.toBeNull();
 
     const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
     const parsed = await parseXlsxWorkbook(serialized.bytes);
 
-    expect(serialized.warnings).toEqual([expect.objectContaining({
+    expect(serialized.warnings).toEqual([{
       code: "data-validation",
+      message: "Checkbox presentation is exported as TRUE/FALSE validation without an Excel cell control.",
       sheetName: "Sheet1",
-    })]);
+    }, {
+      code: "data-validation",
+      message: "An overlong data-validation title or message was truncated for XLSX.",
+      sheetName: "Sheet1",
+    }]);
     expect(parsed.warnings).toEqual([]);
     expect(parsed.state.sheets[parsed.state.sheetOrder[0]!]?.dataValidationRules)
       .toMatchObject([{
@@ -930,7 +938,50 @@ describe("XLSX workbook mapping", () => {
         presentation: { kind: "checkbox" },
         invalidBehavior: "reject",
         allowBlank: true,
+        inputMessage: {
+          title: "T".repeat(32),
+          message: "M".repeat(255),
+        },
       }]);
+  });
+
+  it("preserves an out-of-range date-formatted number as a numeric cell", async () => {
+    for (const dateSystem of ["1900", "1904"] as const) {
+      const workbook: XlsxCoreWorkbookRecord = {
+        dateSystem,
+        calculationMode: "automatic",
+        fullCalculationOnLoad: true,
+        styles: [{}, { numberFormat: "m/d/yyyy" }],
+        sheets: [{
+          name: "Large serial",
+          visibility: "visible",
+          showGridlines: true,
+          frozenRows: 0,
+          frozenColumns: 0,
+          columns: [],
+          rows: [],
+          cells: [{
+            row: 0,
+            col: 0,
+            styleIndex: 1,
+            value: { kind: "number", value: 1e9 },
+          }],
+          merges: [],
+        }],
+      };
+
+      const parsed = await parseXlsxWorkbook(
+        await writeOoxmlArchive(encodeXlsxCoreWorkbook(workbook)),
+      );
+
+      expect(parsed.warnings).toEqual([]);
+      expect(parsed.state.sheets["sheet-1"]?.cells["0,0"]).toMatchObject({
+        input: "1000000000",
+        value: { kind: "number", value: 1e9 },
+        source: { kind: "number" },
+        format: { displayFormat: "m/d/yyyy" },
+      });
+    }
   });
 
   it("round-trips x14 data-bar negative and axis colors", async () => {
@@ -1221,6 +1272,7 @@ describe("XLSX workbook mapping", () => {
         },
         dataOptions: {
           blankCellMode: "connect",
+          includeFilteredRows: false,
           includeHiddenColumns: false,
           includeHiddenRows: false,
         },
