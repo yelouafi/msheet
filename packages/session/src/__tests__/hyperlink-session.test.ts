@@ -10,6 +10,36 @@ function createHarness() {
 }
 
 describe("hyperlink session", () => {
+  it("normalizes bare host ports and rejects malformed or unsafe URL targets", () => {
+    const { session } = createHarness();
+    const valid = session.hyperlinks.getAuthoringReadModel({
+      displayText: "Local service",
+      targetKind: "url",
+      targetText: "example.com:8080/path",
+    });
+    expect(valid.command).toMatchObject({
+      target: { kind: "url", url: "example.com:8080/path" },
+    });
+    expect(session.hyperlinks.dispatch(valid.command)).toEqual({
+      ok: true,
+      mode: "created",
+    });
+    expect(session.hyperlinks.getAuthoringReadModel().draft.targetText)
+      .toBe("https://example.com:8080/path");
+
+    session.hyperlinks.dispatch(
+      session.hyperlinks.getAuthoringReadModel().removeCommand,
+    );
+    expect(session.hyperlinks.getAuthoringReadModel({
+      targetKind: "url",
+      targetText: "https://%",
+    })).toMatchObject({ command: null, errorCode: "invalidUrl" });
+    expect(session.hyperlinks.getAuthoringReadModel({
+      targetKind: "url",
+      targetText: "javascript:alert(1)",
+    })).toMatchObject({ command: null, errorCode: "unsafeProtocol" });
+  });
+
   it("authors distinct display text and targets with one history entry per change", () => {
     const { engine, session, sheetId } = createHarness();
     const createModel = session.hyperlinks.getAuthoringReadModel({

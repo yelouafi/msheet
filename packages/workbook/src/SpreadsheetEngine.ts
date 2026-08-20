@@ -3392,6 +3392,7 @@ export class SpreadsheetEngine {
               row,
               col,
               input: getPreparedCellInput(batch, index),
+              hyperlink: null,
             });
             continue;
           }
@@ -3404,6 +3405,7 @@ export class SpreadsheetEngine {
             col,
             input: cell.input,
             value: cell.value,
+            hyperlink: null,
             ...(source ? { source } : {}),
             ...(cell.format ? { format: cell.format } : {}),
           });

@@ -199,6 +199,36 @@ describe("batch cell-write parsing", () => {
     expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("South");
   });
 
+  it("clears destination hyperlinks on the semantic prepared-paste fallback", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "Repeated value");
+    engine.setCellHyperlink(sheetId, 0, 0, {
+      kind: "external",
+      target: "https://stale.example",
+    });
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 5, col: 5 }, end: { row: 5, col: 5 } }],
+      source: { kind: "literal", values: ["unrelated"] },
+    });
+    const batch = createPreparedBatch(
+      ["Repeated value"],
+      [PREPARED_CELL_INPUT_KIND.text],
+    );
+
+    expect(engine.writePreparedCellInputBatch(
+      sheetId,
+      { row: 0, col: 0 },
+      batch,
+    )).toEqual({ ok: true });
+
+    expect(engine.getCellData(sheetId, 0, 0)).toMatchObject({
+      input: "Repeated value",
+      value: "Repeated value",
+    });
+    expect(engine.getCellData(sheetId, 0, 0)?.hyperlink).toBeUndefined();
+  });
+
   it("preserves cells outside the staged range and recalculates their formulas", () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
