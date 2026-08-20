@@ -28,8 +28,15 @@ export {
   createSpreadsheetPrintPreviewViewModel,
 } from "./print-preview-view-model";
 export {
+  CONDITIONAL_FORMAT_ICON_VIEW_BOX_SIZE,
   getConditionalFormatIconPresentation,
+  getConditionalFormatIconViewModel,
+  type ConditionalFormatIconCirclePrimitive,
+  type ConditionalFormatIconPolygonPrimitive,
   type ConditionalFormatIconPresentation,
+  type ConditionalFormatIconPrimitive,
+  type ConditionalFormatIconRoundedRectPrimitive,
+  type ConditionalFormatIconViewModel,
 } from "./conditional-format-icon";
 export type {
   SpreadsheetPrintPreviewBorderViewModel,

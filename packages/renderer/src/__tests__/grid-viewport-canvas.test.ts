@@ -716,6 +716,8 @@ class FakeCanvasContext implements GridCanvasContext2D {
   textAlign: GridCanvasTextAlign = "left";
   textBaseline: GridCanvasTextBaseline = "alphabetic";
 
+  arc(): void {}
+
   beginPath(): void {
     this.operations.push({ type: "beginPath" });
   }
@@ -757,6 +759,8 @@ class FakeCanvasContext implements GridCanvasContext2D {
   }
 
   moveTo(): void {}
+
+  quadraticCurveTo(): void {}
 
   rect(x: number, y: number, width: number, height: number): void {
     this.operations.push({ type: "rect", height, width, x, y });

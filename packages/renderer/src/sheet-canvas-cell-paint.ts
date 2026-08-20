@@ -16,7 +16,10 @@ import {
   getTextWidth,
   type FontVerticalMetrics,
 } from "./sheet-canvas-text";
-import { getConditionalFormatIconPresentation } from "./conditional-format-icon";
+import {
+  getConditionalFormatIconViewModel,
+  type ConditionalFormatIconPrimitive,
+} from "./conditional-format-icon";
 
 const GRID_STROKE_COLOR = "#e5e7eb";
 const GRID_STROKE_WIDTH = 1;
@@ -101,84 +104,80 @@ export function drawCellIconSet(
   scrollTop: number,
 ) {
   if (!cell.iconSet) return;
-  const presentation = getConditionalFormatIconPresentation(cell.iconSet);
+  const viewModel = getConditionalFormatIconViewModel(cell.iconSet);
   const size = Math.min(14, Math.max(10, cell.rect.height - 6));
   const left = cell.rect.left - scrollLeft + 3;
   const top = cell.rect.top - scrollTop + ((cell.rect.height - size) / 2);
+  const scale = size / viewModel.viewBoxSize;
 
   ctx.save();
-  ctx.fillStyle = presentation.color;
-  if (presentation.kind === "trafficLight") {
-    if (presentation.variant === "rimmed") {
-      ctx.fillStyle = presentation.outlineColor ?? "#334155";
-      ctx.fillRect(left, top, size, size);
-      ctx.fillStyle = presentation.color;
-      ctx.fillRect(left + 2, top + 4, size - 4, size - 8);
-      ctx.fillRect(left + 4, top + 2, size - 8, size - 4);
-      ctx.fillRect(left + 3, top + 3, size - 6, size - 6);
-    } else {
-      ctx.fillRect(left, top + 3, size, size - 6);
-      ctx.fillRect(left + 3, top, size - 6, size);
-      ctx.fillRect(left + 1, top + 1, size - 2, size - 2);
-    }
-    ctx.restore();
-    return;
+  for (const primitive of viewModel.primitives) {
+    drawConditionalFormatIconPrimitive(ctx, primitive, left, top, scale);
   }
+  ctx.restore();
+}
 
-  const inset = 0.5;
-  const minX = left + inset;
-  const maxX = left + size - inset;
-  const minY = top + inset;
-  const maxY = top + size - inset;
-  const centerX = left + (size / 2);
-  const centerY = top + (size / 2);
-  const headDepth = size * 0.44;
-  const stemHalfWidth = Math.max(1.5, size * 0.14);
-  let points: ReadonlyArray<readonly [number, number]>;
-
-  if (presentation.direction === "up") {
-    const headBaseY = minY + headDepth;
-    points = [
-      [centerX, minY],
-      [maxX, headBaseY],
-      [centerX + stemHalfWidth, headBaseY],
-      [centerX + stemHalfWidth, maxY],
-      [centerX - stemHalfWidth, maxY],
-      [centerX - stemHalfWidth, headBaseY],
-      [minX, headBaseY],
-    ];
-  } else if (presentation.direction === "down") {
-    const headBaseY = maxY - headDepth;
-    points = [
-      [centerX, maxY],
-      [maxX, headBaseY],
-      [centerX + stemHalfWidth, headBaseY],
-      [centerX + stemHalfWidth, minY],
-      [centerX - stemHalfWidth, minY],
-      [centerX - stemHalfWidth, headBaseY],
-      [minX, headBaseY],
-    ];
-  } else {
-    const headBaseX = maxX - headDepth;
-    points = [
-      [maxX, centerY],
-      [headBaseX, maxY],
-      [headBaseX, centerY + stemHalfWidth],
-      [minX, centerY + stemHalfWidth],
-      [minX, centerY - stemHalfWidth],
-      [headBaseX, centerY - stemHalfWidth],
-      [headBaseX, minY],
-    ];
-  }
+function drawConditionalFormatIconPrimitive(
+  ctx: GridCanvasContext2D,
+  primitive: ConditionalFormatIconPrimitive,
+  left: number,
+  top: number,
+  scale: number,
+) {
+  const x = (value: number) => left + (value * scale);
+  const y = (value: number) => top + (value * scale);
 
   ctx.beginPath();
-  ctx.moveTo(points[0]![0], points[0]![1]);
-  for (const [x, y] of points.slice(1)) {
-    ctx.lineTo(x, y);
+  if (primitive.kind === "polygon") {
+    ctx.moveTo(x(primitive.points[0]![0]), y(primitive.points[0]![1]));
+    for (const [pointX, pointY] of primitive.points.slice(1)) {
+      ctx.lineTo(x(pointX), y(pointY));
+    }
+  } else if (primitive.kind === "circle") {
+    ctx.arc(
+      x(primitive.centerX),
+      y(primitive.centerY),
+      primitive.radius * scale,
+      0,
+      Math.PI * 2,
+    );
+  } else {
+    drawRoundedRectPath(ctx, {
+      height: primitive.height * scale,
+      radius: primitive.cornerRadius * scale,
+      width: primitive.width * scale,
+      x: x(primitive.x),
+      y: y(primitive.y),
+    });
   }
   ctx.closePath();
+
+  ctx.fillStyle = primitive.fill;
   ctx.fill();
-  ctx.restore();
+  if (primitive.stroke && primitive.strokeWidth) {
+    ctx.strokeStyle = primitive.stroke;
+    ctx.lineWidth = primitive.strokeWidth * scale;
+    ctx.stroke();
+  }
+}
+
+function drawRoundedRectPath(
+  ctx: GridCanvasContext2D,
+  rect: { height: number; radius: number; width: number; x: number; y: number },
+) {
+  const right = rect.x + rect.width;
+  const bottom = rect.y + rect.height;
+  const radius = Math.min(rect.radius, rect.width / 2, rect.height / 2);
+
+  ctx.moveTo(rect.x + radius, rect.y);
+  ctx.lineTo(right - radius, rect.y);
+  ctx.quadraticCurveTo(right, rect.y, right, rect.y + radius);
+  ctx.lineTo(right, bottom - radius);
+  ctx.quadraticCurveTo(right, bottom, right - radius, bottom);
+  ctx.lineTo(rect.x + radius, bottom);
+  ctx.quadraticCurveTo(rect.x, bottom, rect.x, bottom - radius);
+  ctx.lineTo(rect.x, rect.y + radius);
+  ctx.quadraticCurveTo(rect.x, rect.y, rect.x + radius, rect.y);
 }
 
 export function drawCellGrid(

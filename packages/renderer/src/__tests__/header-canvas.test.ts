@@ -213,6 +213,8 @@ class FakeCanvasContext implements GridCanvasContext2D {
   textAlign: GridCanvasTextAlign = "left";
   textBaseline: GridCanvasTextBaseline = "alphabetic";
 
+  arc(): void {}
+
   beginPath(): void {}
 
   clearRect(x: number, y: number, width: number, height: number): void {
@@ -240,6 +242,8 @@ class FakeCanvasContext implements GridCanvasContext2D {
   }
 
   moveTo(): void {}
+
+  quadraticCurveTo(): void {}
 
   rect(): void {}
 

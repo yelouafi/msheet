@@ -477,6 +477,8 @@ class FakeCanvasContext implements GridCanvasContext2D {
   textBaseline: GridCanvasTextBaseline = "alphabetic";
   private currentPath: Array<readonly [number, number]> = [];
 
+  arc(): void {}
+
   beginPath(): void {
     this.currentPath = [];
   }
@@ -523,6 +525,8 @@ class FakeCanvasContext implements GridCanvasContext2D {
   moveTo(x: number, y: number): void {
     this.currentPath.push([x, y]);
   }
+
+  quadraticCurveTo(): void {}
 
   rect(x: number, y: number, width: number, height: number): void {
     this.operations.push({ type: "rect", height, width, x, y });

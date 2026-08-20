@@ -28,8 +28,8 @@ import { getCanvasPivotTableCellStyle } from "./sheet-canvas-pivot-table-style";
 import { getCanvasTableCellStyle } from "./sheet-canvas-table-style";
 import type { CanvasTableCellStyle } from "./sheet-canvas-types";
 import {
-  getConditionalFormatIconPresentation,
-  type ConditionalFormatIconPresentation,
+  getConditionalFormatIconViewModel,
+  type ConditionalFormatIconViewModel,
 } from "./conditional-format-icon";
 
 export const MM_PER_CSS_PIXEL = 25.4 / 96;
@@ -111,7 +111,7 @@ export interface SpreadsheetPrintPreviewCellViewModel {
 }
 
 export interface SpreadsheetPrintPreviewIconSetViewModel
-  extends ConditionalFormatIconPresentation {
+  extends ConditionalFormatIconViewModel {
   offsetLeftMm: number;
   offsetTopMm: number;
   sizeMm: number;
@@ -520,12 +520,12 @@ function createIconSetViewModel(
   scale: number,
 ): SpreadsheetPrintPreviewIconSetViewModel | undefined {
   if (!format.iconSet) return undefined;
-  const presentation = getConditionalFormatIconPresentation(format.iconSet);
+  const iconViewModel = getConditionalFormatIconViewModel(format.iconSet);
   const insetMm = 3 * scale * MM_PER_CSS_PIXEL;
   const sizeMm = Math.min(14 * scale * MM_PER_CSS_PIXEL, Math.max(0, heightMm - (insetMm * 2)));
   if (sizeMm <= 0) return undefined;
   return {
-    ...presentation,
+    ...iconViewModel,
     offsetLeftMm: insetMm,
     offsetTopMm: (heightMm - sizeMm) / 2,
     sizeMm,

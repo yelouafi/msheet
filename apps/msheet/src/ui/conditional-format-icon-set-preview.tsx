@@ -1,4 +1,8 @@
-import { getConditionalFormatIconPresentation } from "@msheet/renderer";
+import {
+  getConditionalFormatIconViewModel,
+  type ConditionalFormatIconViewModel,
+} from "@msheet/renderer";
+import type { SVGProps } from "react";
 import type {
   ConditionalFormatIconSetId,
   CellFormatIconSet,
@@ -15,33 +19,60 @@ export function ConditionalFormatIconGlyph({
   iconIndex,
   className = "h-4 w-4",
 }: ConditionalFormatIconGlyphProps) {
-  const presentation = getConditionalFormatIconPresentation({
+  const iconViewModel = getConditionalFormatIconViewModel({
     iconSet,
     iconIndex,
     showValue: true,
   } satisfies CellFormatIconSet);
   return (
-    <svg className={className} viewBox="0 0 16 16" aria-hidden="true">
-      {presentation.kind === "trafficLight" ? (
-        presentation.variant === "rimmed" ? (
-          <>
-            <rect x="1" y="1" width="14" height="14" rx="1" fill="#fff" stroke={presentation.outlineColor} strokeWidth="2" />
-            <circle cx="8" cy="8" r="4.5" fill={presentation.color} />
-          </>
-        ) : (
-          <circle cx="8" cy="8" r="7" fill={presentation.color} stroke={presentation.outlineColor} strokeWidth="1" />
-        )
-      ) : (
-        <path
-          d="M6 15V7H2L8 1l6 6h-4v8z"
-          fill={presentation.color}
-          transform={presentation.direction === "down"
-            ? "rotate(180 8 8)"
-            : presentation.direction === "right"
-              ? "rotate(90 8 8)"
-              : undefined}
+    <ConditionalFormatIconSvg
+      aria-hidden="true"
+      className={className}
+      iconViewModel={iconViewModel}
+    />
+  );
+}
+
+export function ConditionalFormatIconSvg({
+  iconViewModel,
+  ...svgProps
+}: SVGProps<SVGSVGElement> & { iconViewModel: ConditionalFormatIconViewModel }) {
+  return (
+    <svg
+      {...svgProps}
+      viewBox={`0 0 ${iconViewModel.viewBoxSize} ${iconViewModel.viewBoxSize}`}
+    >
+      {iconViewModel.primitives.map((primitive, index) => primitive.kind === "polygon" ? (
+        <polygon
+          key={index}
+          fill={primitive.fill}
+          points={primitive.points.map(([x, y]) => `${x},${y}`).join(" ")}
+          stroke={primitive.stroke}
+          strokeWidth={primitive.strokeWidth}
         />
-      )}
+      ) : primitive.kind === "circle" ? (
+        <circle
+          key={index}
+          cx={primitive.centerX}
+          cy={primitive.centerY}
+          fill={primitive.fill}
+          r={primitive.radius}
+          stroke={primitive.stroke}
+          strokeWidth={primitive.strokeWidth}
+        />
+      ) : (
+        <rect
+          key={index}
+          fill={primitive.fill}
+          height={primitive.height}
+          rx={primitive.cornerRadius}
+          stroke={primitive.stroke}
+          strokeWidth={primitive.strokeWidth}
+          width={primitive.width}
+          x={primitive.x}
+          y={primitive.y}
+        />
+      ))}
     </svg>
   );
 }
