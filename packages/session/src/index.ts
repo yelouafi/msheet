@@ -122,6 +122,19 @@ export type {
   SpreadsheetFormatPainterReadModel,
   SpreadsheetFormatPainterSessionApi,
 } from "./format-painter-session";
+export { isSupportedExternalHyperlinkUrl } from "./hyperlink-session";
+export type {
+  SpreadsheetHyperlinkAuthoringDraft,
+  SpreadsheetHyperlinkAuthoringReadModel,
+  SpreadsheetHyperlinkCommand,
+  SpreadsheetHyperlinkCommandResult,
+  SpreadsheetHyperlinkErrorCode,
+  SpreadsheetHyperlinkHostEvent,
+  SpreadsheetHyperlinkSessionApi,
+  SpreadsheetHyperlinkSheetReadModel,
+  SpreadsheetHyperlinkTargetInput,
+  SpreadsheetHyperlinkTargetKind,
+} from "./hyperlink-session";
 export type { MergeSelectionMode } from "@msheet/core/merges";
 export type {
   SpreadsheetClipboardCommand,

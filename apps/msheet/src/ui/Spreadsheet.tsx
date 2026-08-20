@@ -42,6 +42,8 @@ import { PasteSpecialDialog } from "./PasteSpecialDialog";
 import { TextToColumnsDialog } from "./TextToColumnsDialog";
 import { RemoveDuplicatesDialog } from "./RemoveDuplicatesDialog";
 import { NamedRangeManagerDialog } from "./NamedRangeManagerDialog";
+import { HyperlinkDialog } from "./HyperlinkDialog";
+import { useHyperlinkHostEffects } from "./hyperlink-host";
 
 type FindDialogMode = "find" | "replace";
 
@@ -64,6 +66,7 @@ export function Spreadsheet() {
   const [findDialogOpen, setFindDialogOpen] = useState(false);
   const [fillSeriesDialogOpen, setFillSeriesDialogOpen] = useState(false);
   const [insertCellsDialogOpen, setInsertCellsDialogOpen] = useState(false);
+  const [hyperlinkDialogOpen, setHyperlinkDialogOpen] = useState(false);
   const [namedRangeManagerOpen, setNamedRangeManagerOpen] = useState(false);
   const [pasteSpecialDialogOpen, setPasteSpecialDialogOpen] = useState(false);
   const [removeDuplicatesDialogOpen, setRemoveDuplicatesDialogOpen] = useState(false);
@@ -81,6 +84,7 @@ export function Spreadsheet() {
   const chartEditorModel = useChartEditorModel();
   const delimitedText = useDelimitedTextFileCommands();
   const nativeWorkbook = useNativeWorkbookFileCommands();
+  useHyperlinkHostEffects();
   const inspectorKind = conditionalFormatPanelOpen
     ? "conditionalFormat"
     : chartEditorModel.viewModel
@@ -108,6 +112,7 @@ export function Spreadsheet() {
   }, []);
   const openFillSeries = useCallback(() => setFillSeriesDialogOpen(true), []);
   const openInsertCells = useCallback(() => setInsertCellsDialogOpen(true), []);
+  const openHyperlink = useCallback(() => setHyperlinkDialogOpen(true), []);
   const openNamedRangeManager = useCallback(() => setNamedRangeManagerOpen(true), []);
   const openPasteSpecial = useCallback(() => setPasteSpecialDialogOpen(true), []);
   const openRemoveDuplicates = useCallback(() => setRemoveDuplicatesDialogOpen(true), []);
@@ -143,6 +148,7 @@ export function Spreadsheet() {
     onInsertPivotTable: openPivotTable,
     onOpenFillSeries: openFillSeries,
     onOpenInsertCells: openInsertCells,
+    onOpenHyperlink: openHyperlink,
     onOpenNamedRangeManager: openNamedRangeManager,
     onOpenPasteSpecial: openPasteSpecial,
     onOpenRemoveDuplicates: openRemoveDuplicates,
@@ -178,6 +184,7 @@ export function Spreadsheet() {
         && !deleteCellsDialogOpen
         && !fillSeriesDialogOpen
         && !insertCellsDialogOpen
+        && !hyperlinkDialogOpen
         && !namedRangeManagerOpen
         && !pasteSpecialDialogOpen
         && !removeDuplicatesDialogOpen
@@ -195,6 +202,7 @@ export function Spreadsheet() {
         || findDialogOpen
         || fillSeriesDialogOpen
         || insertCellsDialogOpen
+        || hyperlinkDialogOpen
         || namedRangeManagerOpen
         || pasteSpecialDialogOpen
         || removeDuplicatesDialogOpen
@@ -226,6 +234,7 @@ export function Spreadsheet() {
     findDialogOpen,
     fillSeriesDialogOpen,
     insertCellsDialogOpen,
+    hyperlinkDialogOpen,
     namedRangeManagerOpen,
     pasteSpecialDialogOpen,
     removeDuplicatesDialogOpen,
@@ -272,6 +281,7 @@ export function Spreadsheet() {
           onSplitPaneRatioChange={changeSplitPaneRatio}
           onOpenPasteSpecial={openPasteSpecial}
           onOpenRemoveDuplicates={openRemoveDuplicates}
+          onOpenHyperlink={openHyperlink}
           zoom={zoom / 100}
           viewportRevision={showFormulaBar ? 1 : 0}
         />
@@ -322,6 +332,9 @@ export function Spreadsheet() {
       ) : null}
       {insertCellsDialogOpen ? (
         <CellShiftDialog mode="insert" onClose={() => setInsertCellsDialogOpen(false)} />
+      ) : null}
+      {hyperlinkDialogOpen ? (
+        <HyperlinkDialog onClose={() => setHyperlinkDialogOpen(false)} />
       ) : null}
       {deleteCellsDialogOpen ? (
         <CellShiftDialog mode="delete" onClose={() => setDeleteCellsDialogOpen(false)} />

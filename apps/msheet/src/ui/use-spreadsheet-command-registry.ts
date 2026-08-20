@@ -27,6 +27,7 @@ import type {
   SpreadsheetTextToColumnsReadModel,
   SpreadsheetTrimWhitespaceReadModel,
   SpreadsheetToolbarCommand,
+  SpreadsheetHyperlinkAuthoringReadModel,
 } from "./spreadsheet-ui-session";
 import { getDisplayFormatMenuSections } from "./spreadsheet-ui-session";
 import type {
@@ -100,6 +101,7 @@ interface UseSpreadsheetCommandRegistryOptions {
   onInsertPivotTable: () => void;
   onOpenFillSeries: () => void;
   onOpenInsertCells: () => void;
+  onOpenHyperlink: () => void;
   onOpenNamedRangeManager: () => void;
   onOpenPasteSpecial: () => void;
   onOpenRemoveDuplicates: () => void;
@@ -202,6 +204,10 @@ function getTrimWhitespaceReadModel(): SpreadsheetTrimWhitespaceReadModel {
   return getSpreadsheetSessionRuntimeBinding().session.trimWhitespace.getReadModel();
 }
 
+function getHyperlinkAuthoringReadModel(): SpreadsheetHyperlinkAuthoringReadModel {
+  return getSpreadsheetSessionRuntimeBinding().session.hyperlinks.getAuthoringReadModel();
+}
+
 export function restoreWorksheetViewFocus(returnFocusToGrid: () => void): void {
   const { interaction, session } = getSpreadsheetSessionRuntimeBinding();
   const state = session.getState();
@@ -255,6 +261,7 @@ export function useSpreadsheetCommandRegistry({
   onInsertPivotTable,
   onOpenFillSeries,
   onOpenInsertCells,
+  onOpenHyperlink,
   onOpenNamedRangeManager,
   onOpenPasteSpecial,
   onOpenRemoveDuplicates,
@@ -304,6 +311,10 @@ export function useSpreadsheetCommandRegistry({
   const cellShifts = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getSpreadsheetCellShiftReadModel,
+  );
+  const hyperlink = useFocusedExternalModel(
+    subscribeSpreadsheetSessionRuntimeInvalidation,
+    getHyperlinkAuthoringReadModel,
   );
   const insertCellsDialogEnabled = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
@@ -1052,6 +1063,52 @@ export function useSpreadsheetCommandRegistry({
       {
         category: "insert",
         categoryLabel: categoryLabels.insert,
+        enabled: hyperlink.errorCode !== "editing",
+        globalShortcuts: [{ key: "k", primary: true }],
+        id: "insert-hyperlink",
+        keywords: "link hyperlink url email cell range named range",
+        label: t("hyperlink.insert"),
+        menuGroup: 0,
+        run: onOpenHyperlink,
+        shortcut: "Ctrl+K",
+      },
+      ...(hyperlink.activateCommand ? [{
+        category: "insert" as const,
+        categoryLabel: categoryLabels.insert,
+        descriptor: hyperlink.activateCommand,
+        enabled: true,
+        id: getSpreadsheetSemanticCommandId(hyperlink.activateCommand),
+        keywords: "open follow activate link hyperlink",
+        label: t("hyperlink.open"),
+        menuGroup: 0,
+        menuVisible: false,
+        run: () => {
+          getSpreadsheetSessionRuntimeBinding().session.hyperlinks.execute(
+            hyperlink.activateCommand!,
+          );
+          returnFocusToGrid();
+        },
+      }] : []),
+      ...(hyperlink.removeCommand ? [{
+        category: "insert" as const,
+        categoryLabel: categoryLabels.insert,
+        descriptor: hyperlink.removeCommand,
+        enabled: true,
+        id: getSpreadsheetSemanticCommandId(hyperlink.removeCommand),
+        keywords: "remove delete unlink hyperlink",
+        label: t("hyperlink.remove"),
+        menuGroup: 0,
+        menuVisible: false,
+        run: () => {
+          getSpreadsheetSessionRuntimeBinding().session.hyperlinks.execute(
+            hyperlink.removeCommand!,
+          );
+          returnFocusToGrid();
+        },
+      }] : []),
+      {
+        category: "insert",
+        categoryLabel: categoryLabels.insert,
         enabled: !toolbarActions.viewModel.isEditing,
         globalShortcuts: [{ key: "t", primary: true }],
         id: "create-table",
@@ -1343,6 +1400,7 @@ export function useSpreadsheetCommandRegistry({
     fill,
     formulaSuggestions,
     gridContextMenu,
+    hyperlink,
     headerFooter,
     historyClipboard,
     insertCellsDialogEnabled,
@@ -1357,6 +1415,7 @@ export function useSpreadsheetCommandRegistry({
     onInsertPivotTable,
     onOpenFillSeries,
     onOpenInsertCells,
+    onOpenHyperlink,
     onOpenPasteSpecial,
     onOpenRemoveDuplicates,
     onOpenTextToColumns,

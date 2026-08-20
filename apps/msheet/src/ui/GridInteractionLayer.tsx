@@ -35,6 +35,7 @@ interface GridInteractionLayerProps {
   onCloseContextMenu: () => void;
   onOpenPasteSpecial: () => void;
   onOpenRemoveDuplicates: () => void;
+  onOpenHyperlink: () => void;
 }
 
 export const GridInteractionLayer = memo(function GridInteractionLayer({
@@ -44,6 +45,7 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
   onCloseContextMenu,
   onOpenPasteSpecial,
   onOpenRemoveDuplicates,
+  onOpenHyperlink,
 }: GridInteractionLayerProps) {
   const overlayHostRef = useRef<HTMLDivElement | null>(null);
 
@@ -79,6 +81,7 @@ export const GridInteractionLayer = memo(function GridInteractionLayer({
         onClose={onCloseContextMenu}
         onOpenPasteSpecial={onOpenPasteSpecial}
         onOpenRemoveDuplicates={onOpenRemoveDuplicates}
+        onOpenHyperlink={onOpenHyperlink}
       />
     </div>
   );

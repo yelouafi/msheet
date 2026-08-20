@@ -47,6 +47,18 @@ describe("print session", () => {
     expect(session.printing.getPageLayoutReadModel()?.sheetId).toBe(secondSheetId);
   });
 
+  it("keeps hyperlink display semantics in print cells without activation metadata", () => {
+    engine.setCellHyperlink(sheetId, 0, 0, {
+      kind: "external",
+      target: "https://example.com",
+    });
+    const cell = session.printing.getReadModel().sheets[0]?.cells.find(
+      (candidate) => candidate.row === 0 && candidate.col === 0,
+    );
+    expect(cell).toMatchObject({ text: "Heading", hyperlink: true });
+    expect(cell).not.toHaveProperty("target");
+  });
+
   it("updates durable settings through one undoable session command", () => {
     expect(session.printing.dispatch({
       kind: "setActiveSheetPrintSettings",

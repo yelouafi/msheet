@@ -488,6 +488,27 @@ describe("SpreadsheetInteractionController pointer policy", () => {
     expect(controller.getState().pointerMode).toBe("idle");
   });
 
+  it("keeps ordinary hyperlink clicks selectable and activates only on modifier-click", () => {
+    const sheetId = session.getState().activeSheetId;
+    engine.setCellInput(sheetId, 2, 2, "Docs");
+    engine.setCellHyperlink(sheetId, 2, 2, {
+      kind: "external",
+      target: "https://example.com/docs",
+    });
+
+    expect(controller.pointerDownOnCell({ row: 2, col: 2 })).toBe(true);
+    expect(session.getState().selection.activeCell).toEqual({ row: 2, col: 2 });
+    expect(session.hyperlinks.takeHostEvent()).toBeNull();
+    controller.pointerUp();
+
+    expect(controller.pointerDownOnCell({ row: 2, col: 2 }, false, true)).toBe(true);
+    expect(controller.getState().pointerMode).toBe("idle");
+    expect(session.hyperlinks.takeHostEvent()).toMatchObject({
+      kind: "external",
+      url: "https://example.com/docs",
+    });
+  });
+
   it("keeps keyboard input routed to the editor after formula ref clicks", () => {
     session.editor.startEditing("=");
 

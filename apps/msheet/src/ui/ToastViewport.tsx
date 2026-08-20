@@ -14,6 +14,7 @@ const FEEDBACK_KEYS: Record<UiFeedbackCode, UiMessageKey> = {
   exported: "feedback.exported",
   imported: "feedback.imported",
   importFailed: "feedback.importFailed",
+  hyperlinkBlocked: "feedback.hyperlinkBlocked",
   nativeOpened: "feedback.nativeOpened",
   nativeOpenFailed: "feedback.nativeOpenFailed",
   nativeSaved: "feedback.nativeSaved",
@@ -41,6 +42,7 @@ const FEEDBACK_KEYS: Record<UiFeedbackCode, UiMessageKey> = {
 function isErrorFeedback(code: UiFeedbackCode): boolean {
   return code === "calculationFailed"
     || code === "importFailed"
+    || code === "hyperlinkBlocked"
     || code === "nativeOpenFailed"
     || code === "pasteFailed"
     || code === "saveFailed"

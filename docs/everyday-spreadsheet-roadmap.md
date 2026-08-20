@@ -1271,7 +1271,7 @@ committing to a full cloud-collaboration model.
 - [x] Durable hyperlink, legacy-note, threaded-comment, and worksheet/cell
   protection metadata now survive structural edits, native persistence, and
   the documented canonical XLSX interchange boundary.
-- [ ] Slice 6A will productize hyperlinks through session commands, rendering,
+- [x] Slice 6A productizes hyperlinks through session commands, rendering,
   authoring, explicit activation, clipboard behavior, and safe app-host effects.
 
 ### Slice 6A: Hyperlink Authoring and Safe Activation
@@ -1404,9 +1404,9 @@ Turn the implemented feature set into a dependable product baseline.
 9. Milestone 6: Links, Notes, Protection, and Auditing
 10. Milestone 7: Interoperability and Product Hardening
 
-Current state as of 2026-08-20: Milestones 0-5 and the Foundation Gate are
-complete. The next planned product slice is Milestone 6A, Hyperlink Authoring
-and Safe Activation.
+Current state as of 2026-08-20: Milestones 0-5, the Foundation Gate, and Slice
+6A are complete. The next planned Milestone 6 work is local note/comment
+productization, followed by protection enforcement and formula-auditing UI.
 
 Printing and native files may progress in parallel after their shared durable
 settings model is agreed, but each slice should remain independently shippable.

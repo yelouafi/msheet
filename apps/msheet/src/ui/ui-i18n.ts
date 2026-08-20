@@ -114,6 +114,36 @@ export type UiMessageKey =
   | "namedRanges.error.scopeChangeNotAllowed"
   | "namedRanges.error.tableNameConflict"
   | "namedRanges.error.unknownSheet"
+  | "hyperlink.insert"
+  | "hyperlink.createTitle"
+  | "hyperlink.editTitle"
+  | "hyperlink.open"
+  | "hyperlink.remove"
+  | "hyperlink.targetType"
+  | "hyperlink.target.url"
+  | "hyperlink.target.email"
+  | "hyperlink.target.sheet"
+  | "hyperlink.target.range"
+  | "hyperlink.target.namedRange"
+  | "hyperlink.displayText"
+  | "hyperlink.url"
+  | "hyperlink.address"
+  | "hyperlink.sheet"
+  | "hyperlink.reference"
+  | "hyperlink.namedRange"
+  | "hyperlink.tooltip"
+  | "hyperlink.save"
+  | "hyperlink.cancel"
+  | "hyperlink.error.editing"
+  | "hyperlink.error.invalidEmail"
+  | "hyperlink.error.invalidReference"
+  | "hyperlink.error.invalidUrl"
+  | "hyperlink.error.missingTarget"
+  | "hyperlink.error.noHyperlink"
+  | "hyperlink.error.unknownName"
+  | "hyperlink.error.unknownSheet"
+  | "hyperlink.error.unsafeProtocol"
+  | "hyperlink.error.writeRejected"
   | "find.dialogLabel"
   | "find.replaceDialogLabel"
   | "find.title"
@@ -323,6 +353,7 @@ export type UiMessageKey =
   | "feedback.exported"
   | "feedback.imported"
   | "feedback.importFailed"
+  | "feedback.hyperlinkBlocked"
   | "feedback.nativeOpened"
   | "feedback.nativeOpenFailed"
   | "feedback.nativeSaved"
@@ -1682,6 +1713,36 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "namedRanges.error.scopeChangeNotAllowed": "Scope cannot be changed after a name is created.",
     "namedRanges.error.tableNameConflict": "That name is already used by a table.",
     "namedRanges.error.unknownSheet": "The referenced worksheet does not exist.",
+    "hyperlink.insert": "Link",
+    "hyperlink.createTitle": "Insert link",
+    "hyperlink.editTitle": "Edit link",
+    "hyperlink.open": "Open link",
+    "hyperlink.remove": "Remove link",
+    "hyperlink.targetType": "Link to",
+    "hyperlink.target.url": "Web page",
+    "hyperlink.target.email": "Email address",
+    "hyperlink.target.sheet": "Worksheet",
+    "hyperlink.target.range": "Cell range",
+    "hyperlink.target.namedRange": "Named range",
+    "hyperlink.displayText": "Text to display",
+    "hyperlink.url": "URL",
+    "hyperlink.address": "Email address",
+    "hyperlink.sheet": "Worksheet",
+    "hyperlink.reference": "Cell reference",
+    "hyperlink.namedRange": "Named range",
+    "hyperlink.tooltip": "Screen tip (optional)",
+    "hyperlink.save": "Save",
+    "hyperlink.cancel": "Cancel",
+    "hyperlink.error.editing": "Finish editing the active cell first.",
+    "hyperlink.error.invalidEmail": "Enter a valid email address.",
+    "hyperlink.error.invalidReference": "Enter a valid cell or range reference.",
+    "hyperlink.error.invalidUrl": "Enter a valid web address.",
+    "hyperlink.error.missingTarget": "Choose a link target.",
+    "hyperlink.error.noHyperlink": "This cell no longer contains a link.",
+    "hyperlink.error.unknownName": "The named range does not exist.",
+    "hyperlink.error.unknownSheet": "The referenced worksheet does not exist.",
+    "hyperlink.error.unsafeProtocol": "Only HTTP, HTTPS, and email links can be opened.",
+    "hyperlink.error.writeRejected": "The link could not be saved in this cell.",
     "find.dialogLabel": "Find",
     "find.replaceDialogLabel": "Replace",
     "find.title": "Find",
@@ -1891,6 +1952,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.exported": "Exported {{detail}}",
     "feedback.imported": "Imported {{detail}}",
     "feedback.importFailed": "Import failed",
+    "feedback.hyperlinkBlocked": "This link was blocked because its destination is unsafe.",
     "feedback.nativeOpened": "Opened {{detail}}",
     "feedback.nativeOpenFailed": "Could not open workbook: {{detail}}",
     "feedback.nativeSaved": "Saved a copy as {{detail}}",
@@ -3247,6 +3309,36 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "namedRanges.error.scopeChangeNotAllowed": "La portée ne peut pas être modifiée après la création d’un nom.",
     "namedRanges.error.tableNameConflict": "Ce nom est déjà utilisé par un tableau.",
     "namedRanges.error.unknownSheet": "La feuille référencée n’existe pas.",
+    "hyperlink.insert": "Lien",
+    "hyperlink.createTitle": "Insérer un lien",
+    "hyperlink.editTitle": "Modifier le lien",
+    "hyperlink.open": "Ouvrir le lien",
+    "hyperlink.remove": "Supprimer le lien",
+    "hyperlink.targetType": "Créer un lien vers",
+    "hyperlink.target.url": "Page web",
+    "hyperlink.target.email": "Adresse e-mail",
+    "hyperlink.target.sheet": "Feuille de calcul",
+    "hyperlink.target.range": "Plage de cellules",
+    "hyperlink.target.namedRange": "Plage nommée",
+    "hyperlink.displayText": "Texte à afficher",
+    "hyperlink.url": "URL",
+    "hyperlink.address": "Adresse e-mail",
+    "hyperlink.sheet": "Feuille de calcul",
+    "hyperlink.reference": "Référence de cellule",
+    "hyperlink.namedRange": "Plage nommée",
+    "hyperlink.tooltip": "Info-bulle (facultatif)",
+    "hyperlink.save": "Enregistrer",
+    "hyperlink.cancel": "Annuler",
+    "hyperlink.error.editing": "Terminez d’abord la modification de la cellule active.",
+    "hyperlink.error.invalidEmail": "Saisissez une adresse e-mail valide.",
+    "hyperlink.error.invalidReference": "Saisissez une référence de cellule ou de plage valide.",
+    "hyperlink.error.invalidUrl": "Saisissez une adresse web valide.",
+    "hyperlink.error.missingTarget": "Choisissez une destination pour le lien.",
+    "hyperlink.error.noHyperlink": "Cette cellule ne contient plus de lien.",
+    "hyperlink.error.unknownName": "La plage nommée n’existe pas.",
+    "hyperlink.error.unknownSheet": "La feuille référencée n’existe pas.",
+    "hyperlink.error.unsafeProtocol": "Seuls les liens HTTP, HTTPS et e-mail peuvent être ouverts.",
+    "hyperlink.error.writeRejected": "Le lien n’a pas pu être enregistré dans cette cellule.",
     "find.dialogLabel": "Rechercher",
     "find.replaceDialogLabel": "Remplacer",
     "find.title": "Rechercher",
@@ -3456,6 +3548,7 @@ const UI_MESSAGES: Record<SupportedDisplayLanguage, Record<UiMessageKey, string>
     "feedback.exported": "{{detail}} exporté",
     "feedback.imported": "{{detail}} importé",
     "feedback.importFailed": "Échec de l’importation",
+    "feedback.hyperlinkBlocked": "Ce lien a été bloqué, car sa destination n’est pas sûre.",
     "feedback.nativeOpened": "{{detail}} ouvert",
     "feedback.nativeOpenFailed": "Impossible d’ouvrir le classeur : {{detail}}",
     "feedback.nativeSaved": "Copie enregistrée sous {{detail}}",

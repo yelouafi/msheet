@@ -3,6 +3,78 @@ import { SpreadsheetEngine } from "../index";
 import { roundTripWorkbookDocument } from "./helpers/workbook-document";
 
 describe("durable cell hyperlinks", () => {
+  it("sets, updates, and removes links through workbook-owned mutations", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    const targetSheetId = engine.addSheet();
+    engine.setCellInput(sheetId, 0, 0, "Documentation");
+
+    expect(engine.setCellHyperlink(sheetId, 0, 0, {
+      kind: "external",
+      target: "https://example.com/docs",
+      tooltip: "Open docs",
+    })).toBe(true);
+    expect(engine.setCellHyperlink(sheetId, 0, 0, {
+      kind: "range",
+      sheetId: targetSheetId,
+      range: { start: { row: 2, col: 1 }, end: { row: 3, col: 2 } },
+    })).toBe(true);
+    expect(engine.getCellData(sheetId, 0, 0)?.hyperlink).toEqual({
+      kind: "range",
+      sheetId: targetSheetId,
+      range: { start: { row: 2, col: 1 }, end: { row: 3, col: 2 } },
+    });
+
+    expect(engine.removeCellHyperlink(sheetId, 0, 0)).toBe(true);
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("Documentation");
+    expect(engine.getCellData(sheetId, 0, 0)?.hyperlink).toBeUndefined();
+    expect(engine.removeCellHyperlink(sheetId, 0, 0)).toBe(false);
+  });
+
+  it("preserves omitted links in batch writes and honors explicit replace or clear metadata", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "Original");
+    engine.setCellHyperlink(sheetId, 0, 0, {
+      kind: "external",
+      target: "https://example.com/original",
+    });
+
+    engine.writeCells([{
+      kind: "input",
+      sheetId,
+      row: 0,
+      col: 0,
+      input: "Edited",
+    }]);
+    expect(engine.getCellData(sheetId, 0, 0)?.hyperlink).toMatchObject({
+      target: "https://example.com/original",
+    });
+
+    engine.writeCells([{
+      kind: "input",
+      sheetId,
+      row: 0,
+      col: 0,
+      input: "Replaced",
+      hyperlink: { kind: "external", target: "mailto:team@example.com" },
+    }]);
+    expect(engine.getCellData(sheetId, 0, 0)?.hyperlink).toEqual({
+      kind: "external",
+      target: "mailto:team@example.com",
+    });
+
+    engine.writeCells([{
+      kind: "input",
+      sheetId,
+      row: 0,
+      col: 0,
+      input: "Unlinked",
+      hyperlink: null,
+    }]);
+    expect(engine.getCellData(sheetId, 0, 0)?.hyperlink).toBeUndefined();
+  });
+
   it("round-trips target and display metadata through a detached workbook document", () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;

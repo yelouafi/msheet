@@ -3,6 +3,7 @@ import type {
   CellCoord,
   CellData,
   CellFormat,
+  CellHyperlink,
   CellRange,
   CellSource,
   CellValue,
@@ -428,6 +429,30 @@ function normalizeGridDimension(value: number | undefined, fallback: number): nu
   return Math.max(1, Math.floor(value));
 }
 
+function cloneCellHyperlink(hyperlink: CellHyperlink): CellHyperlink {
+  return hyperlink.kind === "range"
+    ? {
+        ...hyperlink,
+        range: {
+          start: { ...hyperlink.range.start },
+          end: { ...hyperlink.range.end },
+        },
+      }
+    : { ...hyperlink };
+}
+
+function applyCellWriteHyperlink(
+  cell: CellData,
+  previous: CellData | undefined,
+  write: CellContentWriteBase,
+): CellData {
+  const hyperlink = Object.prototype.hasOwnProperty.call(write, "hyperlink")
+    ? write.hyperlink
+    : previous?.hyperlink;
+  if (hyperlink) cell.hyperlink = cloneCellHyperlink(hyperlink);
+  return cell;
+}
+
 interface ParseCellInputOptions {
   format?: CellFormat | undefined;
   formulaMode?: "user" | "canonical";
@@ -439,21 +464,26 @@ interface CellWriteBase {
   col: number;
 }
 
+interface CellContentWriteBase extends CellWriteBase {
+  /** Omitted preserves the destination link; null explicitly clears it. */
+  hyperlink?: CellHyperlink | null;
+}
+
 export type CellWrite =
-  | (CellWriteBase & {
+  | (CellContentWriteBase & {
       kind: "input";
       input: string;
       format?: CellFormat | undefined;
       formulaMode?: "user" | "canonical";
     })
-  | (CellWriteBase & {
+  | (CellContentWriteBase & {
       kind: "literal-value";
       input: string;
       value: CellValue;
       source?: Exclude<CellSource, { kind: "formula" }> | undefined;
       format?: CellFormat | undefined;
     })
-  | (CellWriteBase & {
+  | (CellContentWriteBase & {
       kind: "value-input";
       displayText: string;
       fallback?: {
@@ -2500,6 +2530,101 @@ export class SpreadsheetEngine {
     return warning ? { ok: true, warning } : { ok: true };
   }
 
+  /** Sets durable hyperlink metadata without changing the cell's visible input. */
+  setCellHyperlink(
+    sheetId: string,
+    row: number,
+    col: number,
+    hyperlink: CellHyperlink,
+  ): boolean {
+    const hostSheet = this.state.sheets[sheetId];
+    if (
+      !hostSheet
+      || !Number.isInteger(row)
+      || !Number.isInteger(col)
+      || row < 0
+      || col < 0
+      || row >= this.state.config.rows
+      || col >= this.state.config.cols
+    ) return false;
+    if (this.rejectProtectedPivotCellWrites([{ sheetId, row, col }])) return false;
+
+    let normalized: CellHyperlink;
+    if (hyperlink.kind === "external") {
+      const target = hyperlink.target.trim();
+      if (!target) return false;
+      normalized = {
+        ...hyperlink,
+        target,
+        ...(hyperlink.location?.trim() ? { location: hyperlink.location.trim() } : {}),
+      };
+    } else if (hyperlink.kind === "range") {
+      if (!this.state.sheets[hyperlink.sheetId]) return false;
+      const bounds = normalizeBounds(hyperlink.range);
+      if (
+        bounds.topLeft.row < 0
+        || bounds.topLeft.col < 0
+        || bounds.bottomRight.row >= this.state.config.rows
+        || bounds.bottomRight.col >= this.state.config.cols
+      ) return false;
+      normalized = {
+        ...hyperlink,
+        range: {
+          start: { ...bounds.topLeft },
+          end: { ...bounds.bottomRight },
+        },
+      };
+    } else {
+      const namedRange = this.getNamedRange(hyperlink.name, sheetId);
+      if (!namedRange || namedRange.refersTo || namedRange.referenceError) return false;
+      normalized = { ...hyperlink, name: namedRange.name };
+    }
+
+    const key = cellKey(row, col);
+    const current = hostSheet.cells[key]?.hyperlink;
+    if (JSON.stringify(current) === JSON.stringify(normalized)) return false;
+    this.updateDocument((document) => {
+      const sheet = document.sheets[sheetId];
+      if (!sheet) return;
+      const cell = sheet.cells[key]
+        ? { ...sheet.cells[key]! }
+        : { input: "", value: null } satisfies CellData;
+      cell.hyperlink = cloneCellHyperlink(normalized);
+      sheet.cells[key] = cell;
+    }, { recalc: false, reapplyFilters: false });
+    return true;
+  }
+
+  /** Removes durable hyperlink metadata without clearing the cell's visible value. */
+  removeCellHyperlink(sheetId: string, row: number, col: number): boolean {
+    const sheet = this.state.sheets[sheetId];
+    const key = cellKey(row, col);
+    if (!sheet?.cells[key]?.hyperlink) return false;
+    if (this.rejectProtectedPivotCellWrites([{ sheetId, row, col }])) return false;
+
+    this.updateDocument((document) => {
+      const targetSheet = document.sheets[sheetId];
+      const current = targetSheet?.cells[key];
+      if (!targetSheet || !current) return;
+      const next = { ...current };
+      delete next.hyperlink;
+      if (
+        next.input === ""
+        && next.value === null
+        && !next.source
+        && !next.format
+        && !next.spill
+        && !next.note
+        && !next.commentThread
+      ) {
+        delete targetSheet.cells[key];
+      } else {
+        targetSheet.cells[key] = next;
+      }
+    }, { recalc: false, reapplyFilters: false });
+    return true;
+  }
+
   /**
    * Builds parsed cell data using this workbook instance's runtime settings.
    */
@@ -2963,44 +3088,15 @@ export class SpreadsheetEngine {
         }
 
         switch (write.kind) {
-          case "input":
-            sheet.cells[key] = parseBatchCellInput(write.input, {
-              format: write.format,
-              formulaMode: write.formulaMode,
-            });
-            if (!rebuildFormulaPlan) {
-              this.syncFormulaPlanCell(document, write.sheetId, key);
-            }
-            if (hasTables) {
-              headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
-              autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
-            }
-            break;
-          case "literal-value": {
-            const format = cloneCellFormat(write.format);
-            const input = write.source?.kind === "text"
-              && isFormulaInput(write.input)
-              ? `'${write.input}`
-              : write.input;
-            sheet.cells[key] = {
-              input,
-              value: clonePivotCellValue(write.value),
-              ...(write.source ? { source: { ...write.source } } : {}),
-              ...(format ? { format } : {}),
-            };
-            if (!rebuildFormulaPlan) {
-              this.syncFormulaPlanCell(document, write.sheetId, key);
-            }
-            if (hasTables) {
-              headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
-              autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
-            }
-            break;
-          }
-          case "value-input":
-            sheet.cells[key] = parseBatchCellInput(
-              this.resolveValuePasteInput(write.displayText, write.fallback),
-              { format: write.format },
+          case "input": {
+            const previous = sheet.cells[key];
+            sheet.cells[key] = applyCellWriteHyperlink(
+              parseBatchCellInput(write.input, {
+                format: write.format,
+                formulaMode: write.formulaMode,
+              }),
+              previous,
+              write,
             );
             if (!rebuildFormulaPlan) {
               this.syncFormulaPlanCell(document, write.sheetId, key);
@@ -3010,6 +3106,52 @@ export class SpreadsheetEngine {
               autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
             }
             break;
+          }
+          case "literal-value": {
+            const previous = sheet.cells[key];
+            const format = cloneCellFormat(write.format);
+            const input = write.source?.kind === "text"
+              && isFormulaInput(write.input)
+              ? `'${write.input}`
+              : write.input;
+            sheet.cells[key] = applyCellWriteHyperlink(
+              {
+                input,
+                value: clonePivotCellValue(write.value),
+                ...(write.source ? { source: { ...write.source } } : {}),
+                ...(format ? { format } : {}),
+              },
+              previous,
+              write,
+            );
+            if (!rebuildFormulaPlan) {
+              this.syncFormulaPlanCell(document, write.sheetId, key);
+            }
+            if (hasTables) {
+              headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+              autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
+            }
+            break;
+          }
+          case "value-input": {
+            const previous = sheet.cells[key];
+            sheet.cells[key] = applyCellWriteHyperlink(
+              parseBatchCellInput(
+                this.resolveValuePasteInput(write.displayText, write.fallback),
+                { format: write.format },
+              ),
+              previous,
+              write,
+            );
+            if (!rebuildFormulaPlan) {
+              this.syncFormulaPlanCell(document, write.sheetId, key);
+            }
+            if (hasTables) {
+              headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+              autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
+            }
+            break;
+          }
           case "clear-input": {
             const existing = sheet.cells[key];
             if (!existing) break;

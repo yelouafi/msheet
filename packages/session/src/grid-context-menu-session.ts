@@ -17,6 +17,7 @@ import type { SpreadsheetToolbarSessionApi } from "./toolbar-session";
 import type { SpreadsheetFillSessionApi } from "./fill-session";
 import type { SpreadsheetRemoveDuplicatesSessionApi } from "./remove-duplicates-session";
 import type { SpreadsheetTrimWhitespaceSessionApi } from "./trim-whitespace-session";
+import type { SpreadsheetHyperlinkSessionApi } from "./hyperlink-session";
 
 export interface GridContextMenuSessionState {
   activeSheetId: string;
@@ -33,6 +34,7 @@ export interface GridContextMenuSessionContext
   clipboard: SpreadsheetClipboardSessionApi;
   filters: SpreadsheetFilterSessionApi;
   fill: SpreadsheetFillSessionApi;
+  hyperlinks: SpreadsheetHyperlinkSessionApi;
   pivotTables: SpreadsheetPivotTableSessionApi;
   removeDuplicates: SpreadsheetRemoveDuplicatesSessionApi;
   trimWhitespace: SpreadsheetTrimWhitespaceSessionApi;
@@ -117,6 +119,9 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
       manuallyHiddenColumns: activeSheet?.hiddenColumns ?? {},
       manuallyHiddenRows: activeSheet?.hiddenRows ?? {},
       kind,
+      hyperlink: kind === "cell"
+        ? this.context.hyperlinks.getAuthoringReadModel()
+        : undefined,
       ...(pivotGrouping?.groupCommand
         ? { pivotGroupCommand: pivotGrouping.groupCommand }
         : {}),
@@ -187,6 +192,14 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
         void this.context.pivotTables.dispatchCommandAsync(command);
         this.context.dismissClipboardOverlay();
         return true;
+      case "activateHyperlink": {
+        const result = this.context.hyperlinks.execute(command);
+        return result.ok || result.code === "unsafeProtocol";
+      }
+      case "removeHyperlink":
+        return this.context.hyperlinks.execute(command).ok;
+      case "editHyperlink":
+        return false;
       case "showPivotTableDetails": {
         const result = this.context.pivotTables.dispatchCommand(command);
         if (!result.ok) return false;
@@ -291,6 +304,9 @@ function isGridContextMenuCommand(command: unknown): command is GridContextMenuC
     || command.kind === "hideRows"
     || command.kind === "groupColumns"
     || command.kind === "groupRows"
+    || command.kind === "editHyperlink"
+    || command.kind === "activateHyperlink"
+    || command.kind === "removeHyperlink"
     || command.kind === "groupPivotTableItems"
     || command.kind === "insertClipboardCells"
     || command.kind === "insertCells"

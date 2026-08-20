@@ -147,6 +147,10 @@ import {
   TrimWhitespaceSessionFacet,
   type SpreadsheetTrimWhitespaceSessionApi,
 } from "./trim-whitespace-session";
+import {
+  HyperlinkSessionFacet,
+  type SpreadsheetHyperlinkSessionApi,
+} from "./hyperlink-session";
 
 export interface SessionState {
   activeSheetId: string;
@@ -197,6 +201,7 @@ interface SessionFacets {
   formatPainter: SpreadsheetFormatPainterSessionApi;
   formulaSuggestions: SpreadsheetFormulaSuggestionSessionApi;
   goTo: SpreadsheetGoToSessionApi;
+  hyperlinks: SpreadsheetHyperlinkSessionApi;
   namedRanges: SpreadsheetNamedRangeSessionApi;
   grid: SpreadsheetGridReadSessionApi;
   gridContextMenu: SpreadsheetGridContextMenuSessionApi;
@@ -242,6 +247,7 @@ export class SpreadsheetSession {
   readonly formatPainter: SpreadsheetFormatPainterSessionApi;
   readonly formulaSuggestions: SpreadsheetFormulaSuggestionSessionApi;
   readonly goTo: SpreadsheetGoToSessionApi;
+  readonly hyperlinks: SpreadsheetHyperlinkSessionApi;
   readonly namedRanges: SpreadsheetNamedRangeSessionApi;
   readonly grid: SpreadsheetGridReadSessionApi;
   readonly gridContextMenu: SpreadsheetGridContextMenuSessionApi;
@@ -321,6 +327,7 @@ export class SpreadsheetSession {
     this.formatPainter = facets.formatPainter;
     this.formulaSuggestions = facets.formulaSuggestions;
     this.goTo = facets.goTo;
+    this.hyperlinks = facets.hyperlinks;
     this.namedRanges = facets.namedRanges;
     this.grid = facets.grid;
     this.gridContextMenu = facets.gridContextMenu;
@@ -563,6 +570,14 @@ export class SpreadsheetSession {
       withDocumentHistoryResult: (action, shouldRecord) =>
         this.withDocumentHistoryResult(action, shouldRecord),
     });
+    const hyperlinks = new HyperlinkSessionFacet({
+      engine: this.engine,
+      getState: () => this.state,
+      navigateTo: (target) => goTo.goTo(target),
+      notify: () => this.notify(),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.withDocumentHistoryResult(action, shouldRecord),
+    });
     const namedRanges = new NamedRangeSessionFacet({
       engine: this.engine,
       buildSelectionState: (anchor, extent, sheetId) =>
@@ -748,6 +763,7 @@ export class SpreadsheetSession {
       dismissClipboardOverlay: () => this.dismissClipboardOverlay(),
       filters,
       fill,
+      hyperlinks,
       getState: () => this.state,
       pivotTables,
       removeDuplicates,
@@ -768,6 +784,7 @@ export class SpreadsheetSession {
       formatPainter,
       formulaSuggestions,
       goTo,
+      hyperlinks,
       namedRanges,
       grid,
       gridContextMenu,

@@ -2163,6 +2163,99 @@ test("downloads, edits, and safely reopens portable native workbooks", async () 
   }
 }, 25_000);
 
+test("authors and safely activates hyperlinks in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1280,
+    height: 800,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await clickCell(view, 0, 0);
+    await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true, cancelable: true,
+    }))`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="hyperlink-dialog"]'))`,
+      "true",
+    );
+    await setTextInputByTestId(view, "hyperlink-display-text", "Documentation");
+    await setTextInputByTestId(view, "hyperlink-target", "example.com/guide");
+    await setTextInputByTestId(view, "hyperlink-tooltip", "Open the guide");
+    await view.click('[data-testid="hyperlink-save"]');
+    await waitForExpression(
+      view,
+      `(async () => {
+        const runtime = await import('/src/store/spreadsheet-runtime.ts');
+        const { engine, session } = runtime.getSpreadsheetRuntime();
+        const cell = engine.getCellData(session.getState().activeSheetId, 0, 0);
+        return JSON.stringify({ input: cell?.input, hyperlink: cell?.hyperlink });
+      })()`,
+      JSON.stringify({
+        input: "Documentation",
+        hyperlink: {
+          kind: "external",
+          target: "https://example.com/guide",
+          display: "Documentation",
+          tooltip: "Open the guide",
+        },
+      }),
+    );
+
+    await view.evaluate(`(() => {
+      window.__msheetOpenedLinks = [];
+      window.open = (url, target, features) => {
+        window.__msheetOpenedLinks.push({ url: String(url), target, features });
+        return null;
+      };
+    })()`);
+    await clickCell(view, 0, 0);
+    await waitForExpression(view, `JSON.stringify(window.__msheetOpenedLinks)`, "[]");
+    await rightClickCell(view, 0, 0);
+    await view.click('[data-testid="grid-context-menu-activate-hyperlink"]');
+    const openedLinks = JSON.stringify([{
+      url: "https://example.com/guide",
+      target: "_blank",
+      features: "noopener,noreferrer",
+    }]);
+    await waitForExpression(
+      view,
+      `JSON.stringify(window.__msheetOpenedLinks)`,
+      openedLinks,
+    );
+
+    await view.evaluate(`(async () => {
+      const runtime = await import('/src/store/spreadsheet-runtime.ts');
+      const { engine, session } = runtime.getSpreadsheetRuntime();
+      engine.setCellHyperlink(session.getState().activeSheetId, 0, 0, {
+        kind: 'external', target: 'javascript:alert(1)',
+      });
+    })()`);
+    await rightClickCell(view, 0, 0);
+    await view.click('[data-testid="grid-context-menu-activate-hyperlink"]');
+    await waitForExpression(
+      view,
+      `String(Array.from(document.querySelectorAll('[role="alert"]'))
+        .some((element) => element.textContent?.includes('blocked')))`,
+      "true",
+    );
+    expect(String(await view.evaluate(`JSON.stringify(window.__msheetOpenedLinks)`)))
+      .toBe(openedLinks);
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-hyperlink-failure");
+    throw new Error(
+      `Bun WebView hyperlink test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 25_000);
+
 test("manages and navigates a worksheet-scoped named range in a real browser", async () => {
   await ensureWebviewTmpDir();
   await using view = new Bun.WebView({

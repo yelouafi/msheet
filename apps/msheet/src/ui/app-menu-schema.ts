@@ -166,6 +166,7 @@ export const APP_MENU_DEFINITIONS: readonly AppMenuDefinition[] = [
         command("insert-columns-right"),
       ]),
       separator(),
+      command("insert-hyperlink"),
       command("create-table"),
       command("insert-chart"),
       command("insert-pivot-table"),

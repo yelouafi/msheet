@@ -7,6 +7,12 @@ describe("MsheetFormatAdapter", () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
     engine.setCellInput(sheetId, 0, 0, "native adapter");
+    engine.setCellHyperlink(sheetId, 0, 0, {
+      kind: "external",
+      target: "https://example.com/docs",
+      display: "Documentation",
+      tooltip: "Open docs",
+    });
     const source = engine.createWorkbookDocument();
 
     const exported = await msheetFormatAdapter.export(source);

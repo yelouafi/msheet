@@ -16,6 +16,7 @@ import type {
   CanvasCellSourceReadModel,
 } from "./sheet-canvas-cell-model";
 import { getCanvasPivotTableCellStyle } from "./sheet-canvas-pivot-table-style";
+import { DEFAULT_HYPERLINK_TEXT_COLOR } from "./hyperlink-style";
 import type {
   GridRendererSessionCellDisplay,
   GridRendererSessionCellsSource,
@@ -68,7 +69,8 @@ export function createGridRendererCellSource<
         wrapStyle: getCanvasCellWrapStyle(model.cell),
       }),
     resolveTextColorOverride: (model) =>
-      cells.resolveCellTextColor(model.cell, resolveModelDisplay(model)) || null,
+      cells.resolveCellTextColor(model.cell, resolveModelDisplay(model))
+      || (model.cell?.hyperlink ? DEFAULT_HYPERLINK_TEXT_COLOR : null),
   };
 }
 

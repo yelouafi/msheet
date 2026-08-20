@@ -26,6 +26,8 @@ import {
 import type {
   CanvasCellSourceReadModel,
 } from "../sheet-canvas-cell-model";
+import { getCanvasCellTextDecorations } from "../sheet-canvas-cell-style";
+import { DEFAULT_HYPERLINK_TEXT_COLOR } from "../hyperlink-style";
 
 const selection: SelectionState = {
   activeCell: { row: 0, col: 0 },
@@ -170,6 +172,39 @@ describe("grid renderer cell source", () => {
     expect(valuesSource.resolveDisplayText(readModel)).toBe("3");
     expect(formulasSource.resolveDisplayText(readModel)).toBe("=1+2");
     expect(formulasSource.renderKey).not.toBe(valuesSource.renderKey);
+  });
+
+  it("applies conventional default hyperlink color and underline styling", () => {
+    const layout = buildGridLayoutMetrics({
+      cols: 2,
+      rows: 2,
+      defaultColumnWidth: 100,
+      defaultRowHeight: 24,
+    });
+    const linkedCell: CellData = {
+      input: "Docs",
+      value: "Docs",
+      hyperlink: { kind: "external", target: "https://example.com" },
+    };
+    const readModel = createReadModel(linkedCell);
+    const cells: GridRendererSessionCellsSource<CanvasCellSourceReadModel, object> = {
+      reader: {
+        createReadContext: () => ({}),
+        getCellReadModel: () => readModel,
+        getCellReadModels: () => [readModel],
+      },
+      renderKey: "hyperlink-cells-v1",
+      resolveCellDisplay: () => ({ text: "Docs" }),
+      resolveCellTextAlign: () => "left",
+      resolveCellTextColor: () => "",
+    };
+
+    const source = createGridRendererCellSource(layout, cells);
+    expect(source.resolveTextColorOverride(readModel)).toBe(DEFAULT_HYPERLINK_TEXT_COLOR);
+    expect(getCanvasCellTextDecorations(linkedCell)).toEqual({
+      underline: true,
+      strikethrough: false,
+    });
   });
 });
 

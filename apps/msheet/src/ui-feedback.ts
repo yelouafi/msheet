@@ -5,6 +5,7 @@ export type UiFeedbackCode =
   | "exported"
   | "imported"
   | "importFailed"
+  | "hyperlinkBlocked"
   | "nativeOpened"
   | "nativeOpenFailed"
   | "nativeSaved"

@@ -16,6 +16,7 @@ import {
   GridContextMenuDataCleanupSection,
   GridContextMenuFilterSection,
   GridContextMenuFillSection,
+  GridContextMenuHyperlinkSection,
   GridContextMenuPivotSection,
   GridContextMenuRowStructuralSection,
   GridContextMenuRowOutlineSection,
@@ -46,6 +47,7 @@ interface GridContextMenuProps extends GridContextMenuCommandRegistry {
   onClose: () => void;
   onOpenPasteSpecial: () => void;
   onOpenRemoveDuplicates: () => void;
+  onOpenHyperlink: () => void;
 }
 
 export function GridContextMenu({
@@ -56,6 +58,7 @@ export function GridContextMenu({
   onClose,
   onOpenPasteSpecial,
   onOpenRemoveDuplicates,
+  onOpenHyperlink,
   dispatchCommand,
 }: GridContextMenuProps) {
   const { t } = useUiStrings();
@@ -90,6 +93,15 @@ export function GridContextMenu({
           <GridContextMenuClearSection
             section={section}
             onClose={onClose}
+            dispatchCommand={dispatchCommand}
+          />
+        );
+      case "hyperlink":
+        return (
+          <GridContextMenuHyperlinkSection
+            section={section}
+            onClose={onClose}
+            onOpenHyperlink={onOpenHyperlink}
             dispatchCommand={dispatchCommand}
           />
         );

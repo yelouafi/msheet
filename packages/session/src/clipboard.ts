@@ -3,6 +3,7 @@ import type {
   BorderEdge,
   CellCoord,
   CellFormat,
+  CellHyperlink,
   CellSource,
   CellValue,
   ConditionalFormatRule,
@@ -48,6 +49,7 @@ export type SpreadsheetClipboardInsertShift = "down" | "right";
 
 export interface SpreadsheetClipboardCell {
   calculatedValue?: CellValue;
+  hyperlink?: CellHyperlink;
   input: string;
   format?: CellFormat;
   materializedValue?: SpreadsheetClipboardMaterializedValue;
@@ -85,6 +87,7 @@ export function cloneClipboardCell(
       : cloneClipboardCellValue(cell.calculatedValue),
     input: cell.input,
     format: cloneCellFormat(cell.format),
+    hyperlink: cloneClipboardCellHyperlink(cell.hyperlink),
     ...(cell.materializedValue
       ? {
           materializedValue: {
@@ -97,6 +100,21 @@ export function cloneClipboardCell(
       : {}),
     valueText: cell.valueText,
   };
+}
+
+export function cloneClipboardCellHyperlink(
+  hyperlink: CellHyperlink | undefined,
+): CellHyperlink | undefined {
+  if (!hyperlink) return undefined;
+  return hyperlink.kind === "range"
+    ? {
+        ...hyperlink,
+        range: {
+          start: { ...hyperlink.range.start },
+          end: { ...hyperlink.range.end },
+        },
+      }
+    : { ...hyperlink };
 }
 
 export function isSpreadsheetPasteSpecialMode(

@@ -47,6 +47,7 @@ export interface SpreadsheetPrintCellReadModel {
   col: number;
   text: string;
   textAlign: "left" | "center" | "right";
+  hyperlink?: boolean;
   format?: CellFormat;
   pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
 }
@@ -732,6 +733,7 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
           col,
           text,
           textAlign: getCellDisplayTextAlign(effectiveCell),
+          ...(effectiveCell.hyperlink ? { hyperlink: true } : {}),
           ...(effectiveCell.format ? { format: { ...effectiveCell.format } } : {}),
           ...(pivotTableStyle ? { pivotTableStyle } : {}),
         });
@@ -775,6 +777,7 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
             col,
             text: resolveDisplay(effectiveCell).text,
             textAlign: getCellDisplayTextAlign(effectiveCell),
+            ...(effectiveCell.hyperlink ? { hyperlink: true } : {}),
             ...(effectiveCell.format ? { format: { ...effectiveCell.format } } : {}),
             ...(pivotTableStyle ? { pivotTableStyle } : {}),
           });

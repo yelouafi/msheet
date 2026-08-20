@@ -17,12 +17,17 @@ import type {
   SpreadsheetPasteSpecialMode,
 } from "./clipboard";
 import type { SpreadsheetTrimWhitespaceCommand } from "./trim-whitespace-session";
+import type {
+  SpreadsheetHyperlinkAuthoringReadModel,
+  SpreadsheetHyperlinkCommand,
+} from "./hyperlink-session";
 
 export type GridContextMenuKind = "cell" | "row" | "column";
 
 export type GridContextMenuCommand =
   | SpreadsheetFillSelectionCommand
   | SpreadsheetTrimWhitespaceCommand
+  | Extract<SpreadsheetHyperlinkCommand, { kind: "activateHyperlink" | "removeHyperlink" }>
   | Extract<SpreadsheetStructuralCommand, { kind: "deleteCells" | "insertCells" }>
   | { kind: "clearAll" }
   | { kind: "clearContent" }
@@ -40,6 +45,7 @@ export type GridContextMenuCommand =
   | { kind: "hideRows" }
   | { kind: "groupColumns" }
   | { kind: "groupRows" }
+  | { kind: "editHyperlink" }
   | {
       kind: "selectPivotTableRegion";
       pivotTableId: string;
@@ -144,6 +150,9 @@ export type GridContextMenuCommandItemKind =
   | "hideRows"
   | "groupColumns"
   | "groupRows"
+  | "editHyperlink"
+  | "activateHyperlink"
+  | "removeHyperlink"
   | "groupPivotTableItems"
   | "insertClipboardCells"
   | "insertCellsDown"
@@ -212,6 +221,7 @@ export type GridContextMenuItem =
 
 export type GridContextMenuSectionKind =
   | "clipboard"
+  | "hyperlink"
   | "cellStructural"
   | "clear"
   | "dataCleanup"
@@ -268,6 +278,7 @@ export interface GridContextMenuModelInput {
   manuallyHiddenColumns?: Record<number, boolean>;
   manuallyHiddenRows?: Record<number, boolean>;
   kind: GridContextMenuKind;
+  hyperlink?: SpreadsheetHyperlinkAuthoringReadModel;
   pivotGroupCommand?: Extract<
     GridContextMenuCommand,
     { kind: "groupPivotTableItems" }
@@ -521,6 +532,7 @@ interface GridContextMenuSectionsInput {
   commands: GridContextMenuCommandModel;
   fillDirections: readonly SpreadsheetFillDirectionReadModel[];
   kind: GridContextMenuKind;
+  hyperlink?: SpreadsheetHyperlinkAuthoringReadModel;
   pivotGroupCommand?: Extract<
     GridContextMenuCommand,
     { kind: "groupPivotTableItems" }
@@ -564,6 +576,7 @@ function createGridContextMenuSections({
   commands,
   fillDirections,
   kind,
+  hyperlink,
   pivotGroupCommand,
   pivotShowDetailsCommand,
   pivotSelectionCommands,
@@ -595,6 +608,25 @@ function createGridContextMenuSections({
       ],
     },
   ];
+
+  if (kind === "cell" && hyperlink) {
+    sections.push({
+      kind: "hyperlink",
+      items: [
+        createCommandItem(
+          "editHyperlink",
+          { kind: "editHyperlink" },
+          hyperlink.errorCode !== "editing",
+        ),
+        ...(hyperlink.activateCommand
+          ? [createCommandItem("activateHyperlink", hyperlink.activateCommand)]
+          : []),
+        ...(hyperlink.removeCommand
+          ? [createCommandItem("removeHyperlink", hyperlink.removeCommand)]
+          : []),
+      ],
+    });
+  }
 
   if (kind === "cell" && fillDirections.length > 0) {
     sections.push({
@@ -832,6 +864,7 @@ export function createGridContextMenuModel({
   manuallyHiddenColumns = hiddenColumns,
   manuallyHiddenRows = hiddenRows,
   kind,
+  hyperlink,
   pivotGroupCommand,
   pivotShowDetailsCommand,
   pivotSelectionCommands,
@@ -915,6 +948,7 @@ export function createGridContextMenuModel({
       commands,
       fillDirections,
       kind,
+      hyperlink,
       pivotGroupCommand,
       pivotShowDetailsCommand,
       pivotSelectionCommands,

@@ -178,6 +178,68 @@ export function GridContextMenuClearSection({
   );
 }
 
+export function GridContextMenuHyperlinkSection({
+  onClose,
+  onOpenHyperlink,
+  section,
+  dispatchCommand,
+}: {
+  onClose: () => void;
+  onOpenHyperlink: () => void;
+  section: GridContextMenuSection;
+  dispatchCommand: GridContextMenuCommandDispatcher;
+}) {
+  const { t } = useUiStrings();
+  const editItem = getCommandItem(section, "editHyperlink");
+  const activateItem = getCommandItem(section, "activateHyperlink");
+  const removeItem = getCommandItem(section, "removeHyperlink");
+  const icon = <span aria-hidden className="text-[13px]">🔗</span>;
+
+  return (
+    <>
+      {editItem ? (
+        <GridContextMenuButton
+          commandId={getSpreadsheetSemanticCommandId(editItem.command)}
+          disabled={!editItem.enabled}
+          icon={icon}
+          testId="grid-context-menu-edit-hyperlink"
+          onClick={() => {
+            if (!editItem.enabled) return;
+            onClose();
+            onOpenHyperlink();
+          }}
+        >
+          {t(activateItem ? "hyperlink.editTitle" : "hyperlink.insert")}
+        </GridContextMenuButton>
+      ) : null}
+      {activateItem ? (
+        <GridContextMenuCommandButton
+          icon={icon}
+          item={activateItem}
+          testId="grid-context-menu-activate-hyperlink"
+          onClose={onClose}
+          restoreGridFocus
+          dispatchCommand={dispatchCommand}
+        >
+          {t("hyperlink.open")}
+        </GridContextMenuCommandButton>
+      ) : null}
+      {removeItem ? (
+        <GridContextMenuCommandButton
+          icon={icon}
+          item={removeItem}
+          testId="grid-context-menu-remove-hyperlink"
+          onClose={onClose}
+          restoreGridFocus
+          dispatchCommand={dispatchCommand}
+        >
+          {t("hyperlink.remove")}
+        </GridContextMenuCommandButton>
+      ) : null}
+    </>
+  );
+}
+
 export function GridContextMenuDataCleanupSection({
   onClose,
   onOpenRemoveDuplicates,

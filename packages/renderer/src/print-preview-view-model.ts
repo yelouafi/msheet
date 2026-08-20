@@ -22,6 +22,7 @@ import type {
   SpreadsheetPrintReadModel,
   SpreadsheetPrintSheetReadModel,
 } from "@msheet/session";
+import { DEFAULT_HYPERLINK_TEXT_COLOR } from "./hyperlink-style";
 import { getVisibleBorderEdgesForGrid } from "./border-overlay";
 import { getCanvasPivotTableCellStyle } from "./sheet-canvas-pivot-table-style";
 import { getCanvasTableCellStyle } from "./sheet-canvas-table-style";
@@ -469,13 +470,15 @@ function createCellViewModel(
         ?? (isMerged ? "#ffffff" : "transparent"),
     textColor: hidden
       ? "#111827"
-      : format.textColor ?? structuredStyle?.textColor ?? "#111827",
+      : format.textColor
+        ?? structuredStyle?.textColor
+        ?? (cell.hyperlink ? DEFAULT_HYPERLINK_TEXT_COLOR : "#111827"),
     ...(format.fontFamily ? { fontFamily: format.fontFamily } : {}),
     fontSizePt: (format.fontSize ?? 13) * 0.75 * scale,
     fontWeight: format.bold || structuredStyle?.bold ? "bold" : "normal",
     fontStyle: format.italic ? "italic" : "normal",
     textDecoration: [
-      format.underline ? "underline" : "",
+      format.underline || cell.hyperlink ? "underline" : "",
       format.strikethrough ? "line-through" : "",
     ].filter(Boolean).join(" ") || "none",
     textAlign: format.align ?? cell.textAlign,

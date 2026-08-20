@@ -426,6 +426,24 @@ export class SpreadsheetInteractionController {
       }
     }
 
+    if (!shift && additive) {
+      const hyperlink = this.session.grid.getStoredCellData(
+        coord.row,
+        coord.col,
+        sessionState.activeSheetId,
+      )?.hyperlink;
+      if (hyperlink) {
+        const result = this.session.hyperlinks.execute({
+          kind: "activateHyperlink",
+          sheetId: sessionState.activeSheetId,
+          row: coord.row,
+          col: coord.col,
+        });
+        this.set({ keyboardTarget: "grid", pointerMode: "idle" });
+        return result.ok || result.code === "unsafeProtocol";
+      }
+    }
+
     if (shift) {
       this.session.selection.extend(coord);
     } else if (additive) {

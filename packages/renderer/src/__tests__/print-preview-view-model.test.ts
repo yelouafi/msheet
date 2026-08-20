@@ -117,6 +117,23 @@ const baseSettings = {
 } as const;
 
 describe("print preview view model", () => {
+  it("prints hyperlink text with conventional visual styling only", () => {
+    const readModel = createReadModel(baseSettings);
+    readModel.sheets[0]!.cells[1] = {
+      ...readModel.sheets[0]!.cells[1]!,
+      hyperlink: true,
+    };
+    const cell = createSpreadsheetPrintPreviewViewModel(readModel).pages
+      .flatMap((page) => page.cells)
+      .find((candidate) => candidate.row === 1 && candidate.col === 1);
+    expect(cell).toMatchObject({
+      text: "100",
+      textColor: "#0563c1",
+      textDecoration: "underline",
+    });
+    expect(cell).not.toHaveProperty("url");
+  });
+
   it("paginates deterministic page boundaries and cell placement", () => {
     const model = createSpreadsheetPrintPreviewViewModel(createReadModel(baseSettings));
     expect(model.pageCount).toBe(2);

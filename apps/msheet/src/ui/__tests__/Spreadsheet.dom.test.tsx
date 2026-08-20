@@ -18327,4 +18327,69 @@ describe("Spreadsheet DOM interactions", () => {
     expect(engine.getWorksheetPrintSettings(session.getState().activeSheetId)?.headerFooter)
       .toBeUndefined();
   });
+
+  it("authors, edits, localizes, and safely activates hyperlinks from shared UI entry points", async () => {
+    const user = userEvent.setup();
+    const openWindow = vi.spyOn(window, "open").mockReturnValue(null);
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByRole("menuitem", { name: "Insert" }));
+    const insertMenu = within(container).getByRole("menu", { name: "Insert" });
+    const insertLink = within(insertMenu).getByRole("menuitem", { name: /^Link/ });
+    expect(insertLink.getAttribute("data-command-id")).toBe("insert-hyperlink");
+    await user.click(insertLink);
+    const dialog = await within(document.body).findByTestId("hyperlink-dialog");
+    expect(within(dialog).getByRole("heading", { name: "Insert link" })).toBeTruthy();
+    await user.type(within(dialog).getByTestId("hyperlink-display-text"), "Docs");
+    await user.type(within(dialog).getByTestId("hyperlink-target"), "example.com/guide");
+    await user.type(within(dialog).getByTestId("hyperlink-tooltip"), "Open guide");
+    await user.click(within(dialog).getByTestId("hyperlink-save"));
+
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    expect(engine.getCellData(sheetId, 0, 0)).toMatchObject({
+      input: "Docs",
+      hyperlink: {
+        kind: "external",
+        target: "https://example.com/guide",
+        display: "Docs",
+        tooltip: "Open guide",
+      },
+    });
+
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    const shortcutDialog = await within(document.body).findByTestId("hyperlink-dialog");
+    expect(within(shortcutDialog).getByRole("heading", { name: "Edit link" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    fireEvent.keyDown(document, { key: "/", altKey: true });
+    const finder = within(document.body).getByRole("dialog", { name: "Command finder" });
+    await user.type(within(finder).getByTestId("command-finder-input"), "open link");
+    const openLinkCommand = within(finder).getByRole("option", { name: /Open link/ });
+    expect(openLinkCommand.getAttribute("data-command-id")).toBe("activate-hyperlink");
+    fireEvent.keyDown(within(finder).getByTestId("command-finder-input"), { key: "Escape" });
+
+    rightClickCell(container, 0, 0);
+    const contextMenu = within(document.body).getByTestId("grid-context-menu");
+    await user.click(within(contextMenu).getByTestId("grid-context-menu-activate-hyperlink"));
+    expect(openWindow).toHaveBeenCalledWith(
+      "https://example.com/guide",
+      "_blank",
+      "noopener,noreferrer",
+    );
+
+    act(() => setDisplayLanguage("fr"));
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    const frenchDialog = await within(document.body).findByTestId("hyperlink-dialog");
+    expect(within(frenchDialog).getByRole("heading", { name: "Modifier le lien" })).toBeTruthy();
+    await user.selectOptions(within(frenchDialog).getByTestId("hyperlink-target-kind"), "email");
+    await user.clear(within(frenchDialog).getByTestId("hyperlink-display-text"));
+    await user.type(within(frenchDialog).getByTestId("hyperlink-display-text"), "Assistance");
+    await user.type(within(frenchDialog).getByTestId("hyperlink-target"), "help@example.com");
+    await user.click(within(frenchDialog).getByTestId("hyperlink-save"));
+    expect(engine.getCellData(sheetId, 0, 0)).toMatchObject({
+      input: "Assistance",
+      hyperlink: { kind: "external", target: "mailto:help@example.com" },
+    });
+  });
 });

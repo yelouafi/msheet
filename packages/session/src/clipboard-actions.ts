@@ -43,6 +43,7 @@ import {
 import {
   cellValueToClipboardText,
   cloneClipboard,
+  cloneClipboardCellHyperlink,
   cloneClipboardPayload,
   isSpreadsheetClipboardCellBlank,
   normalizeSpreadsheetPasteSpecialOptions,
@@ -108,6 +109,7 @@ function createMaterializedClipboardCell(
   const source = getMaterializedCellSource(cell);
   return {
     calculatedValue: cell.value,
+    hyperlink: cloneClipboardCellHyperlink(cell.hyperlink),
     input: valueText,
     format: cloneCellFormat(cell.format),
     materializedValue: {
@@ -124,6 +126,7 @@ function createMaterializedValueWrite(
   row: number,
   col: number,
   format = srcCell.format,
+  includeHyperlink = false,
 ): CellWrite {
   const materialized = srcCell.materializedValue;
   if (!materialized) {
@@ -138,6 +141,9 @@ function createMaterializedValueWrite(
     value: materialized.value,
     ...(materialized.source ? { source: materialized.source } : {}),
     format,
+    ...(includeHyperlink
+      ? { hyperlink: cloneClipboardCellHyperlink(srcCell.hyperlink) ?? null }
+      : {}),
   };
 }
 
@@ -774,6 +780,7 @@ function getShiftedCellWrites(
       col,
       input,
       format: cell.format,
+      hyperlink: cloneClipboardCellHyperlink(cell.hyperlink) ?? null,
       ...(isFormulaInput(cell.input) ? { formulaMode: "canonical" as const } : {}),
     });
   }
@@ -835,6 +842,8 @@ function getClipboardPasteAllWrites(
           context.activeSheetId,
           row,
           col,
+          srcCell.format,
+          true,
         ));
         continue;
       }
@@ -859,6 +868,7 @@ function getClipboardPasteAllWrites(
         col,
         input,
         format: srcCell.format,
+        hyperlink: cloneClipboardCellHyperlink(srcCell.hyperlink) ?? null,
         ...(isFormulaInput(srcCell.input) ? { formulaMode: "canonical" as const } : {}),
       });
     }
@@ -1235,6 +1245,8 @@ function applyClipboardPaste(
             context.activeSheetId,
             row,
             col,
+            srcCell.format,
+            true,
           ));
           continue;
         }
@@ -1258,6 +1270,7 @@ function applyClipboardPaste(
                 })
               : srcCell.input,
           format: srcCell.format,
+          hyperlink: cloneClipboardCellHyperlink(srcCell.hyperlink) ?? null,
           ...(isFormulaInput(srcCell.input) ? { formulaMode: "canonical" as const } : {}),
         });
       }
@@ -1554,6 +1567,7 @@ function captureSelectionClipboard(
       : storedCell
       ? {
           calculatedValue: storedCell.value,
+          hyperlink: cloneClipboardCellHyperlink(storedCell.hyperlink),
           input: storedCell.input,
           format: cloneCellFormat(storedCell.format),
           valueText: cellValueToClipboardText(storedCell.value),
