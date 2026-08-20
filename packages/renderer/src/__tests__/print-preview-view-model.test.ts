@@ -396,6 +396,36 @@ describe("print preview view model", () => {
     );
   });
 
+  it("derives printable icon-set geometry and icon-only text behavior", () => {
+    const readModel = createReadModel(baseSettings);
+    readModel.sheets[0]!.regions = [{
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 0, col: 0 },
+    }];
+    readModel.sheets[0]!.cells = [{
+      row: 0,
+      col: 0,
+      text: "90",
+      textAlign: "right",
+      format: {
+        iconSet: {
+          iconSet: "3TrafficLights2",
+          iconIndex: 2,
+          showValue: false,
+        },
+      },
+    }];
+
+    const cell = createSpreadsheetPrintPreviewViewModel(readModel).pages[0]!.cells[0]!;
+    expect(cell.text).toBe("");
+    expect(cell.textInsetLeftMm).toBeGreaterThan(0);
+    expect(cell.iconSet).toMatchObject({
+      kind: "trafficLight",
+      color: "#16a34a",
+      variant: "rimmed",
+    });
+  });
+
   it("places chart view models and unsupported-object warnings on their anchor page", () => {
     const readModel = createReadModel(baseSettings);
     readModel.sheets[0]!.sheetObjects = [

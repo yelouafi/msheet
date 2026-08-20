@@ -67,6 +67,7 @@ export function useConditionalFormatRuleForm({
     && editingRule
     && editingRule.condition.type !== "colorScale"
     && editingRule.condition.type !== "dataBar"
+    && editingRule.condition.type !== "iconSet"
     ? editingRule.format
     : undefined;
   const {

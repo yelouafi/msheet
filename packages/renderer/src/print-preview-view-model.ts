@@ -27,6 +27,10 @@ import { getVisibleBorderEdgesForGrid } from "./border-overlay";
 import { getCanvasPivotTableCellStyle } from "./sheet-canvas-pivot-table-style";
 import { getCanvasTableCellStyle } from "./sheet-canvas-table-style";
 import type { CanvasTableCellStyle } from "./sheet-canvas-types";
+import {
+  getConditionalFormatIconPresentation,
+  type ConditionalFormatIconPresentation,
+} from "./conditional-format-icon";
 
 export const MM_PER_CSS_PIXEL = 25.4 / 96;
 export const ROW_HEADING_WIDTH_PX = 42;
@@ -98,10 +102,19 @@ export interface SpreadsheetPrintPreviewCellViewModel {
   wrapStyle: CellWrapStyle;
   textClipLeftMm: number;
   textClipWidthMm: number;
+  textInsetLeftMm: number;
   isMerged: boolean;
   mergeClipped: boolean;
   dataBar?: SpreadsheetPrintPreviewDataBarViewModel;
+  iconSet?: SpreadsheetPrintPreviewIconSetViewModel;
   structuredStyleKind?: "table" | "pivot-table";
+}
+
+export interface SpreadsheetPrintPreviewIconSetViewModel
+  extends ConditionalFormatIconPresentation {
+  offsetLeftMm: number;
+  offsetTopMm: number;
+  sizeMm: number;
 }
 
 export interface SpreadsheetPrintPreviewDataBarViewModel {
@@ -452,11 +465,15 @@ function createCellViewModel(
   const dataBar = hidden
     ? undefined
     : createDataBarViewModel(format, widthMm, heightMm, scale);
+  const iconSet = hidden
+    ? undefined
+    : createIconSetViewModel(format, heightMm, scale);
+  const textInsetLeftMm = iconSet ? iconSet.offsetLeftMm + iconSet.sizeMm : 0;
   return {
     key: options.key ?? `${cell.row},${cell.col}`,
     row: cell.row,
     col: cell.col,
-    text: hidden || format.dataBar?.showValue === false
+    text: hidden || format.dataBar?.showValue === false || format.iconSet?.showValue === false
       ? ""
       : options.text ?? cell.text,
     leftMm,
@@ -484,14 +501,34 @@ function createCellViewModel(
     textAlign: format.align ?? cell.textAlign,
     verticalAlign: format.verticalAlign ?? "middle",
     wrapStyle: format.wrapStyle ?? (isMerged ? "clip" : "overflow"),
-    textClipLeftMm: leftMm,
-    textClipWidthMm: widthMm,
+    textClipLeftMm: leftMm + textInsetLeftMm,
+    textClipWidthMm: Math.max(0, widthMm - textInsetLeftMm),
+    textInsetLeftMm,
     isMerged,
     mergeClipped: options.mergeClipped === true,
     ...(dataBar ? { dataBar } : {}),
+    ...(iconSet ? { iconSet } : {}),
     ...(options.structuredStyle
       ? { structuredStyleKind: options.structuredStyle.kind }
       : {}),
+  };
+}
+
+function createIconSetViewModel(
+  format: CellFormat,
+  heightMm: number,
+  scale: number,
+): SpreadsheetPrintPreviewIconSetViewModel | undefined {
+  if (!format.iconSet) return undefined;
+  const presentation = getConditionalFormatIconPresentation(format.iconSet);
+  const insetMm = 3 * scale * MM_PER_CSS_PIXEL;
+  const sizeMm = Math.min(14 * scale * MM_PER_CSS_PIXEL, Math.max(0, heightMm - (insetMm * 2)));
+  if (sizeMm <= 0) return undefined;
+  return {
+    ...presentation,
+    offsetLeftMm: insetMm,
+    offsetTopMm: (heightMm - sizeMm) / 2,
+    sizeMm,
   };
 }
 
@@ -827,7 +864,8 @@ function resolvePrintCellTextClipGeometry(
     if (!neighbor) return false;
     return neighbor.backgroundColor !== "transparent"
       || neighbor.text !== ""
-      || neighbor.dataBar !== undefined;
+      || neighbor.dataBar !== undefined
+      || neighbor.iconSet !== undefined;
   };
 
   return cells.map((cell) => {
@@ -858,8 +896,11 @@ function resolvePrintCellTextClipGeometry(
 
     return {
       ...cell,
-      textClipLeftMm: left,
-      textClipWidthMm: Math.max(cell.widthMm, right - left),
+      textClipLeftMm: Math.max(left, cell.leftMm + cell.textInsetLeftMm),
+      textClipWidthMm: Math.max(
+        cell.widthMm - cell.textInsetLeftMm,
+        right - Math.max(left, cell.leftMm + cell.textInsetLeftMm),
+      ),
     };
   });
 }

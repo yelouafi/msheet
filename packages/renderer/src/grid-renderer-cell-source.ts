@@ -59,6 +59,7 @@ export function createGridRendererCellSource<
             readModel.pivotTableStyle,
           ),
         resolveCellDataBar: (readModel) => readModel.cell?.format?.dataBar,
+        resolveCellIconSet: (readModel) => readModel.cell?.format?.iconSet,
         resolveCellDisplayText: (readModel) => resolveModelDisplay(readModel).text,
         resolveCellIsBlank: (readModel) =>
           Boolean(readModel.checkbox && readModel.checkbox.state !== "invalid")

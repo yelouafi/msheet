@@ -2,6 +2,7 @@ import type {
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
   ConditionalFormatDataBarStop,
+  ConditionalFormatIconSetThreshold,
 } from "./spreadsheet-ui-session";
 import type { ConditionalFormatFormulaInputService } from "./conditional-format-session-bridge";
 import {
@@ -20,6 +21,11 @@ type ConditionalFormatColorScaleCondition = Extract<
 type ConditionalFormatDataBarCondition = Extract<
   ConditionalFormatCondition,
   { type: "dataBar" }
+>;
+
+type ConditionalFormatIconSetCondition = Extract<
+  ConditionalFormatCondition,
+  { type: "iconSet" }
 >;
 
 function buildColorScaleStop(
@@ -59,6 +65,18 @@ function buildDataBarStop(
   if (stopType === "mid") return null;
   const stop = buildColorScaleStop(stopType, value, formulaInput);
   return stop && stop.type !== "mid" ? stop : null;
+}
+
+function buildIconSetThreshold(
+  stopType: ColorScaleStopType,
+  value: string,
+  formulaInput: ConditionalFormatFormulaInputService,
+): ConditionalFormatIconSetThreshold | null {
+  if (stopType === "min" || stopType === "mid" || stopType === "max") return null;
+  const stop = buildColorScaleStop(stopType, value, formulaInput);
+  return stop && stop.type !== "min" && stop.type !== "mid" && stop.type !== "max"
+    ? stop
+    : null;
 }
 
 export function buildColorScaleCondition(
@@ -123,5 +141,21 @@ export function buildDataBarCondition(
     ...(min.type === "min" ? {} : { min }),
     ...(max.type === "max" ? {} : { max }),
     ...(dataBarShowValue ? {} : { showValue: false }),
+  };
+}
+
+export function buildIconSetCondition(
+  values: ConditionalFormatRuleDraftValues,
+  formulaInput: ConditionalFormatFormulaInputService,
+): ConditionalFormatIconSetCondition | null {
+  const low = buildIconSetThreshold(values.minStopType, values.minStopValue, formulaInput);
+  const high = buildIconSetThreshold(values.maxStopType, values.maxStopValue, formulaInput);
+  if (!low || !high) return null;
+  return {
+    type: "iconSet",
+    iconSet: values.iconSet,
+    thresholds: [low, high],
+    ...(values.iconSetReverse ? { reverse: true } : {}),
+    ...(values.iconSetShowValue ? {} : { showValue: false }),
   };
 }

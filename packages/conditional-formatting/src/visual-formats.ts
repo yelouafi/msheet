@@ -4,6 +4,7 @@ import type {
   CellCoord,
   CellFormat,
   ConditionalFormatColorScaleStop,
+  ConditionalFormatIconSetThreshold,
   ConditionalFormatRule,
   Worksheet,
 } from "@msheet/core/types";
@@ -20,6 +21,7 @@ import type {
   ConditionalFormatColorScaleStats,
   ConditionalFormatDataBarStats,
   ConditionalFormatEvaluationOptions,
+  ConditionalFormatIconSetStats,
 } from "./types";
 import { cellValueToComparableNumber } from "./value-helpers";
 
@@ -382,6 +384,108 @@ export function getDataBarPatch(
       axisRatio: stats.axisRatio,
       axisColor: rule.condition.axisColor ?? DEFAULT_DATA_BAR_AXIS_COLOR,
       direction,
+      showValue: rule.condition.showValue !== false,
+    },
+  };
+}
+
+function evaluateIconSetThresholdValue(
+  threshold: ConditionalFormatIconSetThreshold,
+  dataMin: number,
+  dataMax: number,
+  sortedValues: number[],
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  options: ConditionalFormatEvaluationOptions,
+): number | null {
+  switch (threshold.type) {
+    case "number":
+      return Number.isFinite(threshold.value) ? threshold.value : null;
+    case "percent":
+      return valueAtPercent(dataMin, dataMax, threshold.value);
+    case "percentile":
+      return valueAtPercentile(sortedValues, threshold.value);
+    case "formula":
+      return evaluateNumberOperand(
+        threshold.value,
+        rule,
+        sheet,
+        getFormulaRuleAnchor(rule),
+        options,
+      );
+  }
+}
+
+function getIconSetStats(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  options: ConditionalFormatEvaluationOptions,
+): ConditionalFormatIconSetStats | null {
+  if (rule.condition.type !== "iconSet") return null;
+  if (options.cache?.iconSetStats.has(rule)) {
+    return options.cache.iconSetStats.get(rule) ?? null;
+  }
+
+  const visited = new Set<string>();
+  const values: number[] = [];
+  for (const range of rule.ranges) {
+    const bounds = normalizeBounds(range);
+    for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+        const key = cellKey(row, col);
+        if (visited.has(key)) continue;
+        visited.add(key);
+        const numeric = cellValueToComparableNumber(sheet.cells[key]);
+        if (numeric !== null) values.push(numeric);
+      }
+    }
+  }
+
+  values.sort((left, right) => left - right);
+  const dataMin = values[0];
+  const dataMax = values[values.length - 1];
+  let stats: ConditionalFormatIconSetStats | null = null;
+  if (dataMin !== undefined && dataMax !== undefined) {
+    const low = evaluateIconSetThresholdValue(
+      rule.condition.thresholds[0], dataMin, dataMax, values, rule, sheet, options,
+    );
+    const high = evaluateIconSetThresholdValue(
+      rule.condition.thresholds[1], dataMin, dataMax, values, rule, sheet, options,
+    );
+    if (low !== null && high !== null && low <= high) stats = { low, high };
+  }
+
+  options.cache?.iconSetStats.set(rule, stats);
+  return stats;
+}
+
+export function getIconSetPatch(
+  rule: ConditionalFormatRule,
+  sheet: Worksheet,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions,
+): CellFormat | undefined {
+  if (rule.condition.type !== "iconSet") return undefined;
+  if (!isCoordInConditionalFormatRule(rule, coord)) return undefined;
+
+  const numeric = cellValueToComparableNumber(sheet.cells[cellKey(coord.row, coord.col)]);
+  if (numeric === null) return undefined;
+  const stats = getIconSetStats(rule, sheet, options);
+  if (!stats) return undefined;
+
+  const [lowThreshold, highThreshold] = rule.condition.thresholds;
+  const meetsHigh = numeric > stats.high
+    || (highThreshold.inclusive !== false && numeric === stats.high);
+  const meetsLow = numeric > stats.low
+    || (lowThreshold.inclusive !== false && numeric === stats.low);
+  const semanticIndex: 0 | 1 | 2 = meetsHigh ? 2 : meetsLow ? 1 : 0;
+  const iconIndex = rule.condition.reverse
+    ? (2 - semanticIndex) as 0 | 1 | 2
+    : semanticIndex;
+  return {
+    iconSet: {
+      iconSet: rule.condition.iconSet,
+      iconIndex,
       showValue: rule.condition.showValue !== false,
     },
   };

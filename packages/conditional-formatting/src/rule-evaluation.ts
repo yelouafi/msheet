@@ -33,6 +33,7 @@ import {
 import {
   getColorScalePatch,
   getDataBarPatch,
+  getIconSetPatch,
 } from "./visual-formats";
 
 function conditionalDuplicateValueKey(cell: CellData | undefined): string | null {
@@ -456,6 +457,8 @@ export function evaluateConditionalFormatRule(
       return getColorScalePatch(rule, sheet, coord, options) !== undefined;
     case "dataBar":
       return getDataBarPatch(rule, sheet, coord, options) !== undefined;
+    case "iconSet":
+      return getIconSetPatch(rule, sheet, coord, options) !== undefined;
     case "rankedValues":
       return evaluateRankedValueCondition(rule, sheet, coord, options);
     case "averageValues":

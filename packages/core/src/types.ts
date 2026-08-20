@@ -607,6 +607,7 @@ export interface CellFormat {
   /** Hides the cell formula from formula UI while worksheet protection is active. */
   hiddenFormula?: boolean;
   dataBar?: CellFormatDataBar;
+  iconSet?: CellFormatIconSet;
 }
 
 export interface CellFormatDataBar {
@@ -615,6 +616,20 @@ export interface CellFormatDataBar {
   axisRatio: number;
   axisColor: string;
   direction: "positive" | "negative";
+  showValue: boolean;
+}
+
+export type ConditionalFormatIconSetId =
+  | "3Arrows"
+  | "3ArrowsGray"
+  | "3TrafficLights1"
+  | "3TrafficLights2";
+
+/** Derived icon presentation attached to an effective cell format. */
+export interface CellFormatIconSet {
+  iconSet: ConditionalFormatIconSetId;
+  /** Zero-based icon index in the set, ordered from lowest to highest. */
+  iconIndex: 0 | 1 | 2;
   showValue: boolean;
 }
 
@@ -689,6 +704,15 @@ export type ConditionalFormatDataBarStop = Exclude<
   ConditionalFormatColorScaleStop,
   { type: "mid" }
 >;
+export type ConditionalFormatIconSetThreshold =
+  | { type: "number"; value: number; inclusive?: boolean }
+  | { type: "percent"; value: number; inclusive?: boolean }
+  | { type: "percentile"; value: number; inclusive?: boolean }
+  | {
+      type: "formula";
+      value: ConditionalFormatFormulaOperand;
+      inclusive?: boolean;
+    };
 
 export type ConditionalFormatCondition =
   | {
@@ -735,6 +759,14 @@ export type ConditionalFormatCondition =
       axisColor?: string;
       min?: ConditionalFormatDataBarStop;
       max?: ConditionalFormatDataBarStop;
+      showValue?: boolean;
+    }
+  | {
+      type: "iconSet";
+      iconSet: ConditionalFormatIconSetId;
+      /** Low/middle and middle/high cutoffs, in ascending semantic order. */
+      thresholds: [ConditionalFormatIconSetThreshold, ConditionalFormatIconSetThreshold];
+      reverse?: boolean;
       showValue?: boolean;
     }
   | {

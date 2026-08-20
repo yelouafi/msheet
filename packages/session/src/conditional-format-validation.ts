@@ -6,6 +6,7 @@ import type {
   ConditionalFormatCondition,
   ConditionalFormatDataBarStop,
   ConditionalFormatFormulaOperand,
+  ConditionalFormatIconSetThreshold,
   ConditionalFormatNumberOperand,
   ConditionalFormatTextOperand,
 } from "@msheet/core/types";
@@ -97,13 +98,28 @@ function isValidConditionalFormatDataBarStop(
   }
 }
 
+function isValidConditionalFormatIconSetThreshold(
+  threshold: ConditionalFormatIconSetThreshold,
+  functionRegistry?: FormulaFunctionRegistry,
+): boolean {
+  switch (threshold.type) {
+    case "number":
+      return Number.isFinite(threshold.value);
+    case "percent":
+    case "percentile":
+      return Number.isFinite(threshold.value) && threshold.value >= 0 && threshold.value <= 100;
+    case "formula":
+      return isValidConditionalFormatFormulaOperand(threshold.value, functionRegistry);
+  }
+}
+
 export function normalizeConditionalFormatRuleFormat(
   condition: ConditionalFormatCondition,
   format: Partial<CellFormat>,
 ): CellFormat | undefined {
   const normalizedFormat = normalizeCellFormat(format);
   if (normalizedFormat) return normalizedFormat;
-  if (condition.type === "dataBar") return {};
+  if (condition.type === "dataBar" || condition.type === "iconSet") return {};
   if (condition.type !== "colorScale") return undefined;
 
   const minColor = normalizeDocumentColor(condition.minColor);
@@ -144,6 +160,15 @@ export function isValidConditionalFormatCondition(
         && (condition.axisColor === undefined || !!normalizeDocumentColor(condition.axisColor))
         && isValidConditionalFormatDataBarStop(condition.min, new Set(["min"]), functionRegistry)
         && isValidConditionalFormatDataBarStop(condition.max, new Set(["max"]), functionRegistry);
+    case "iconSet":
+      return (condition.iconSet === "3Arrows"
+          || condition.iconSet === "3ArrowsGray"
+          || condition.iconSet === "3TrafficLights1"
+          || condition.iconSet === "3TrafficLights2")
+        && Array.isArray(condition.thresholds)
+        && condition.thresholds.length === 2
+        && isValidConditionalFormatIconSetThreshold(condition.thresholds[0], functionRegistry)
+        && isValidConditionalFormatIconSetThreshold(condition.thresholds[1], functionRegistry);
     case "rankedValues":
       if (condition.direction !== "top" && condition.direction !== "bottom") return false;
       if (condition.mode === "count") {

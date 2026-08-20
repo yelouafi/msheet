@@ -8,6 +8,7 @@ import type {
   ConditionalFormatCondition,
   ConditionalFormatDataBarStop,
   ConditionalFormatFormulaOperand,
+  ConditionalFormatIconSetThreshold,
   ConditionalFormatNumberOperand,
   ConditionalFormatRule,
   ConditionalFormatTextOperand,
@@ -236,6 +237,18 @@ function translateConditionalFormatColorScaleStop<T extends ConditionalFormatCol
   } as T;
 }
 
+function translateConditionalFormatIconSetThreshold(
+  threshold: ConditionalFormatIconSetThreshold,
+  rowOffset: number,
+  colOffset: number,
+): ConditionalFormatIconSetThreshold {
+  if (threshold.type !== "formula") return threshold;
+  return {
+    ...threshold,
+    value: translateConditionalFormatFormulaOperand(threshold.value, rowOffset, colOffset),
+  };
+}
+
 function translateConditionalFormatCondition(
   condition: ConditionalFormatCondition,
   rowOffset: number,
@@ -296,6 +309,17 @@ function translateConditionalFormatCondition(
         ...(condition.max
           ? { max: translateConditionalFormatColorScaleStop(condition.max, rowOffset, colOffset) }
           : {}),
+        ...(condition.showValue === false ? { showValue: false } : {}),
+      };
+    case "iconSet":
+      return {
+        type: "iconSet",
+        iconSet: condition.iconSet,
+        thresholds: [
+          translateConditionalFormatIconSetThreshold(condition.thresholds[0], rowOffset, colOffset),
+          translateConditionalFormatIconSetThreshold(condition.thresholds[1], rowOffset, colOffset),
+        ],
+        ...(condition.reverse ? { reverse: true } : {}),
         ...(condition.showValue === false ? { showValue: false } : {}),
       };
     case "formula":

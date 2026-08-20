@@ -1101,6 +1101,54 @@ it("keeps color and border controls next to font styling", () => {
     });
   });
 
+  it("creates, evaluates, and paints an icon-set conditional format", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "0");
+      setCellInput(1, 0, "50");
+      setCellInput(2, 0, "100");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Icon set");
+    await user.selectOptions(
+      within(panel).getByLabelText("Icon style"),
+      "3TrafficLights2",
+    );
+    await user.click(within(panel).getByRole("checkbox", { name: "Reverse icon order" }));
+    await user.click(within(panel).getByRole("checkbox", { name: "Show value" }));
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+
+    await waitFor(() => {
+      const sheet = getActiveSheet();
+      const canvas = getGridCanvas(container);
+      expect(sheet.conditionalFormats?.[0]?.condition).toEqual({
+        type: "iconSet",
+        iconSet: "3TrafficLights2",
+        thresholds: [
+          { type: "percent", value: 33 },
+          { type: "percent", value: 67 },
+        ],
+        reverse: true,
+        showValue: false,
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 })?.iconSet).toEqual({
+        iconSet: "3TrafficLights2",
+        iconIndex: 2,
+        showValue: false,
+      });
+      expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 })?.iconSet?.iconIndex).toBe(0);
+      expect(findLastCanvasFillRectIndex(canvas, "#16a34a")).toBeGreaterThanOrEqual(0);
+      expect(findLastCanvasTextOperation(canvas, "100")).toBeUndefined();
+      expect(within(panel).getByText("Icon set: 3 traffic lights (rimmed)")).toBeTruthy();
+    });
+  });
+
   it("creates a mixed-sign data bar conditional format from the side panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

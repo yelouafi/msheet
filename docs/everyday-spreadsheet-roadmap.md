@@ -337,8 +337,12 @@ Status: Complete
   a visible warning; slicers and timelines render named warning placeholders
   instead of disappearing silently.
 - [x] Slice 1C is complete for workbook content currently supported by the
-  engine. Icon-set printing remains coupled to future icon-set conditional-
-  format support rather than blocking the print milestone.
+  engine.
+- [x] The icon-set follow-up is complete end to end for colored/gray three-arrow
+  sets and unrimmed/rimmed three-traffic-light sets. Durable numeric, percent,
+  percentile, and formula cutoffs support reverse order and icon-only display;
+  canvas and print share renderer-owned icon presentation, native files are
+  lossless, and standard XLSX import/export preserves the supported families.
 - [x] The canonical OOXML codec now maps the complete durable Slice 1A/1B
   print model: page setup and margins, actual/percentage/fit scaling,
   gridlines/headings, multiple print areas, repeating rows/columns, manual row

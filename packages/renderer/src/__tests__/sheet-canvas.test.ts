@@ -323,6 +323,46 @@ describe("sheet canvas renderer", () => {
     )).toBe(true);
   });
 
+  it("paints icon sets and reserves their leading text slot", () => {
+    const { canvas, ctx } = createCanvasHarness();
+    const cell: CanvasCell = {
+      backgroundColor: null,
+      backgroundPaintLayer: "under-grid",
+      bounds: { topLeft: { col: 0, row: 0 }, bottomRight: { col: 0, row: 0 } },
+      displayValue: "High",
+      font: "400 12px sans-serif",
+      fontSize: 12,
+      iconSet: { iconSet: "3Arrows", iconIndex: 2, showValue: true },
+      lineHeight: 20,
+      rect: { height: 20, left: 0, top: 0, width: 100 },
+      strikethrough: false,
+      textAlign: "left",
+      textClipRect: { left: 0, width: 100 },
+      textColor: "#000",
+      underline: false,
+      verticalAlign: "middle",
+      wrapStyle: "overflow",
+    };
+
+    paintSheetCanvas({
+      caches: createSheetCanvasPaintCaches(),
+      canvas,
+      cells: [cell],
+      layout,
+      tables: [],
+      viewport: { height: 40, scrollLeft: 0, scrollTop: 0, width: 200 },
+    });
+
+    expect(ctx.operations.some((operation) =>
+      operation.type === "fillRect" && operation.fillStyle === "#16a34a"
+    )).toBe(true);
+    expect(ctx.operations).toContainEqual(expect.objectContaining({
+      type: "fillText",
+      text: "High",
+      x: 22,
+    }));
+  });
+
   it("reuses measured text widths across paints", () => {
     const { canvas, ctx } = createCanvasHarness();
     const caches = createSheetCanvasPaintCaches();

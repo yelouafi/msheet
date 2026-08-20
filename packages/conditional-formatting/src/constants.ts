@@ -6,6 +6,7 @@ import type {
   ConditionalFormatDateOperator,
   ConditionalFormatDuplicateValueOperator,
   ConditionalFormatErrorOperator,
+  ConditionalFormatIconSetId,
   ConditionalFormatRankedValueDirection,
   ConditionalFormatRankedValueMode,
   ConditionalFormatTextOperator,
@@ -13,6 +14,13 @@ import type {
 
 export const DEFAULT_DATA_BAR_NEGATIVE_COLOR = "#ea4335";
 export const DEFAULT_DATA_BAR_AXIS_COLOR = "#6b7280";
+
+export const CONDITIONAL_FORMAT_ICON_SET_IDS = new Set<ConditionalFormatIconSetId>([
+  "3Arrows",
+  "3ArrowsGray",
+  "3TrafficLights1",
+  "3TrafficLights2",
+]);
 
 export const CONDITIONAL_FORMAT_KEYS: Array<keyof CellFormat> = [
   "bold",
@@ -29,6 +37,7 @@ export const CONDITIONAL_FORMAT_KEYS: Array<keyof CellFormat> = [
   "displayFormat",
   "displayFormatSource",
   "dataBar",
+  "iconSet",
 ];
 
 export const CELL_VALUE_OPERATORS = new Set<ConditionalFormatCellValueOperator>([

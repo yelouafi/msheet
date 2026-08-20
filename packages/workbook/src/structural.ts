@@ -19,6 +19,7 @@ import type {
   ConditionalFormatCondition,
   ConditionalFormatDataBarStop,
   ConditionalFormatFormulaOperand,
+  ConditionalFormatIconSetThreshold,
   ConditionalFormatNumberOperand,
   NamedRange,
   SheetObject,
@@ -988,7 +989,7 @@ function rewriteConditionalFormatTextOperand(
     : rewriteConditionalFormatFormulaOperand(operand, options);
 }
 
-function rewriteConditionalFormatColorScaleStop<T extends ConditionalFormatColorScaleStop | ConditionalFormatDataBarStop>(
+function rewriteConditionalFormatColorScaleStop<T extends ConditionalFormatColorScaleStop | ConditionalFormatDataBarStop | ConditionalFormatIconSetThreshold>(
   stop: T | undefined,
   options: StructuralFormulaOptions,
 ): T | undefined {
@@ -999,6 +1000,7 @@ function rewriteConditionalFormatColorScaleStop<T extends ConditionalFormatColor
     : {
         type: "formula",
         value,
+        ...("inclusive" in stop && stop.inclusive === false ? { inclusive: false } : {}),
       } as T;
 }
 
@@ -1077,6 +1079,19 @@ function rewriteConditionalFormatCondition(
             ...(condition.axisColor ? { axisColor: condition.axisColor } : {}),
             ...(min ? { min } : {}),
             ...(max ? { max } : {}),
+            ...(condition.showValue === false ? { showValue: false } : {}),
+          };
+    }
+    case "iconSet": {
+      const low = rewriteConditionalFormatColorScaleStop(condition.thresholds[0], options)!;
+      const high = rewriteConditionalFormatColorScaleStop(condition.thresholds[1], options)!;
+      return low === condition.thresholds[0] && high === condition.thresholds[1]
+        ? condition
+        : {
+            type: "iconSet",
+            iconSet: condition.iconSet,
+            thresholds: [low, high],
+            ...(condition.reverse ? { reverse: true } : {}),
             ...(condition.showValue === false ? { showValue: false } : {}),
           };
     }

@@ -5,6 +5,7 @@ export function createConditionalFormatEvaluationCache(): ConditionalFormatEvalu
     duplicateValueCounts: new WeakMap(),
     colorScaleStats: new WeakMap(),
     dataBarStats: new WeakMap(),
+    iconSetStats: new WeakMap(),
     rankedValueCutoffs: new WeakMap(),
     averageValues: new WeakMap(),
   };

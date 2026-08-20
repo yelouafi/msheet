@@ -32,7 +32,7 @@ export function buildConditionalFormatRuleDraft({
   if (!condition) return null;
   const format: Partial<CellFormat> = condition.type === "colorScale"
     ? { bgColor: values.minColor }
-    : condition.type === "dataBar"
+    : condition.type === "dataBar" || condition.type === "iconSet"
       ? {}
       : buildConditionalFormatRegularRuleFormat(values, editingRegularFormat);
 

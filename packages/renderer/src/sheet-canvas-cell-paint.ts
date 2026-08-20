@@ -16,6 +16,7 @@ import {
   getTextWidth,
   type FontVerticalMetrics,
 } from "./sheet-canvas-text";
+import { getConditionalFormatIconPresentation } from "./conditional-format-icon";
 
 const GRID_STROKE_COLOR = "#e5e7eb";
 const GRID_STROKE_WIDTH = 1;
@@ -87,6 +88,58 @@ export function drawCellDataBar(
     ctx.fillStyle = dataBar.axisColor;
     ctx.fillRect(axisX, top, 1, availableHeight);
   }
+}
+
+export function getCanvasCellIconSlotWidth(cell: CanvasCell): number {
+  return cell.iconSet ? Math.min(20, Math.max(14, cell.rect.height - 2)) : 0;
+}
+
+export function drawCellIconSet(
+  ctx: GridCanvasContext2D,
+  cell: CanvasCell,
+  scrollLeft: number,
+  scrollTop: number,
+) {
+  if (!cell.iconSet) return;
+  const presentation = getConditionalFormatIconPresentation(cell.iconSet);
+  const size = Math.min(14, Math.max(10, cell.rect.height - 6));
+  const left = cell.rect.left - scrollLeft + 3;
+  const top = cell.rect.top - scrollTop + ((cell.rect.height - size) / 2);
+
+  ctx.save();
+  ctx.fillStyle = presentation.color;
+  if (presentation.kind === "trafficLight") {
+    if (presentation.variant === "rimmed") {
+      ctx.fillStyle = presentation.outlineColor ?? "#334155";
+      ctx.fillRect(left, top, size, size);
+      ctx.fillStyle = presentation.color;
+      ctx.fillRect(left + 2, top + 4, size - 4, size - 8);
+      ctx.fillRect(left + 4, top + 2, size - 8, size - 4);
+      ctx.fillRect(left + 3, top + 3, size - 6, size - 6);
+    } else {
+      ctx.fillRect(left, top + 3, size, size - 6);
+      ctx.fillRect(left + 3, top, size - 6, size);
+      ctx.fillRect(left + 1, top + 1, size - 2, size - 2);
+    }
+    ctx.restore();
+    return;
+  }
+
+  const unit = Math.max(2, Math.floor(size / 4));
+  if (presentation.direction === "up") {
+    ctx.fillRect(left + unit, top + unit, size - (unit * 2), size - unit);
+    ctx.fillRect(left, top + unit, size, unit);
+    ctx.fillRect(left + unit, top, size - (unit * 2), unit);
+  } else if (presentation.direction === "down") {
+    ctx.fillRect(left + unit, top, size - (unit * 2), size - unit);
+    ctx.fillRect(left, top + size - (unit * 2), size, unit);
+    ctx.fillRect(left + unit, top + size - unit, size - (unit * 2), unit);
+  } else {
+    ctx.fillRect(left, top + unit, size - unit, size - (unit * 2));
+    ctx.fillRect(left + size - (unit * 2), top, unit, size);
+    ctx.fillRect(left + size - unit, top + unit, unit, size - (unit * 2));
+  }
+  ctx.restore();
 }
 
 export function drawCellGrid(
@@ -191,15 +244,18 @@ export function drawCellText(
   const indentWidth = cell.textAlign === "left"
     ? (cell.indentLevel ?? 0) * SHEET_CELL_INDENT_WIDTH
     : 0;
+  const iconSlotWidth = getCanvasCellIconSlotWidth(cell);
   const maxTextWidth = Math.max(
     0,
-    cell.rect.width - (SHEET_CELL_PADDING_X * 2) - indentWidth,
+    cell.rect.width - (SHEET_CELL_PADDING_X * 2) - indentWidth - iconSlotWidth,
   );
-  const clipLeft = cell.textClipRect.left - scrollLeft;
+  const unclippedLeft = cell.textClipRect.left - scrollLeft;
+  const clipLeft = Math.max(unclippedLeft, left + iconSlotWidth);
+  const clipRight = cell.textClipRect.left - scrollLeft + cell.textClipRect.width;
 
   ctx.save();
   ctx.beginPath();
-  ctx.rect(clipLeft, top, cell.textClipRect.width, cell.rect.height);
+  ctx.rect(clipLeft, top, Math.max(0, clipRight - clipLeft), cell.rect.height);
   ctx.clip();
 
   ctx.font = cell.font;
@@ -237,6 +293,7 @@ export function drawCellText(
       left,
       cell.rect.width,
       indentWidth,
+      iconSlotWidth,
     );
 
     ctx.textAlign = textAlign;
@@ -317,10 +374,11 @@ function getTextLineAnchorX(
   left: number,
   width: number,
   indentWidth: number,
+  iconSlotWidth: number,
 ) {
-  if (textAlign === "center") return left + (width / 2);
+  if (textAlign === "center") return left + iconSlotWidth + ((width - iconSlotWidth) / 2);
   if (textAlign === "right") return left + width - SHEET_CELL_PADDING_X;
-  return left + SHEET_CELL_PADDING_X + indentWidth;
+  return left + SHEET_CELL_PADDING_X + indentWidth + iconSlotWidth;
 }
 
 function getPaintTextAlign(

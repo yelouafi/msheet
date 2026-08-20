@@ -176,6 +176,34 @@ describe("native workbook format", () => {
     expect(parsed.state.sheetObjects).toEqual(state.sheetObjects);
   });
 
+  it("round-trips conditional-format icon sets without loss", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const state = engine.createPersistedState();
+    const sheet = state.sheets[state.sheetOrder[0]!]!;
+    sheet.conditionalFormats = [{
+      id: "icon-set",
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 9, col: 0 } }],
+      priority: 0,
+      condition: {
+        type: "iconSet",
+        iconSet: "3TrafficLights1",
+        thresholds: [
+          { type: "percent", value: 33 },
+          {
+            type: "formula",
+            value: { kind: "formula", formula: "=PERCENTILE(A1:A10,0.67)" },
+            inclusive: false,
+          },
+        ],
+        reverse: true,
+        showValue: false,
+      },
+      format: {},
+    }];
+
+    expect(parseNativeWorkbook(serializeNativeWorkbook(state)).state).toEqual(state);
+  });
+
   it("round-trips the complete persistence document through a versioned envelope", () => {
     const engine = createRichWorkbook();
     const text = serializeNativeWorkbook(engine.createPersistedState());

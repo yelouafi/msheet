@@ -390,7 +390,7 @@ test("prints table styles and explicit overflow, clip, and wrap text lanes", asy
   }
 }, 20_000);
 
-test("prints conditional-format data bars with direction, axes, and hidden values", async () => {
+test("prints conditional-format data bars and icon sets with hidden values", async () => {
   await ensureWebviewTmpDir();
 
   await using view = new Bun.WebView({
@@ -416,6 +416,20 @@ test("prints conditional-format data bars with direction, axes, and hidden value
       }, {})) {
         throw new Error('Expected print data-bar rule creation to succeed');
       }
+      commands.setCellInput(1, 0, '10');
+      commands.setCellInput(1, 1, '90');
+      commands.setSelection({ row: 1, col: 0 }, { row: 1, col: 1 });
+      if (!commands.addConditionalFormatRule({
+        type: 'iconSet',
+        iconSet: '3TrafficLights2',
+        thresholds: [
+          { type: 'number', value: 33 },
+          { type: 'number', value: 67 },
+        ],
+        showValue: false,
+      }, {})) {
+        throw new Error('Expected print icon-set rule creation to succeed');
+      }
       document.dispatchEvent(new KeyboardEvent('keydown', {
         key: 'p', ctrlKey: true, bubbles: true, cancelable: true,
       }));
@@ -437,6 +451,17 @@ test("prints conditional-format data bars with direction, axes, and hidden value
     );
     await waitForExpression(
       view,
+      `String(document.querySelectorAll('[data-testid="print-icon-set"]').length)`,
+      "2",
+    );
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid="print-icon-set"]'))
+        .map((icon) => icon.getAttribute('data-icon-direction')).sort().join(',')`,
+      "down,up",
+    );
+    await waitForExpression(
+      view,
       `Array.from(document.querySelectorAll('[data-testid="print-data-bar"]'))
         .map((bar) => bar.getAttribute('data-direction')).sort().join(',')`,
       "negative,positive",
@@ -449,8 +474,11 @@ test("prints conditional-format data bars with direction, axes, and hidden value
     );
     await waitForExpression(
       view,
-      `String(!document.querySelector('[data-testid="print-preview"]')?.textContent?.includes('-100')
-        && !document.querySelector('[data-testid="print-preview"]')?.textContent?.includes('200'))`,
+      `(() => {
+        const cellTexts = Array.from(document.querySelectorAll('[data-testid="print-cell-text"]'))
+          .map((entry) => entry.textContent?.trim() ?? '');
+        return String(['-100', '200', '10', '90'].every((value) => !cellTexts.includes(value)));
+      })()`,
       "true",
     );
     await captureFailure(view, "conditional-format-print-preview");

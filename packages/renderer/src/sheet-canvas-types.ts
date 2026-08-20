@@ -1,5 +1,5 @@
 import type { RectBounds } from "@msheet/core/bounds";
-import type { CellFormatDataBar, CellWrapStyle } from "@msheet/core/types";
+import type { CellFormatDataBar, CellFormatIconSet, CellWrapStyle } from "@msheet/core/types";
 import type { LayoutRect } from "@msheet/grid-layout";
 import type { SpreadsheetCheckboxReadModel } from "@msheet/session";
 
@@ -31,6 +31,7 @@ export interface CanvasCell {
   bounds: RectBounds;
   checkbox?: SpreadsheetCheckboxReadModel;
   dataBar?: CellFormatDataBar;
+  iconSet?: CellFormatIconSet;
   displayValue: string;
   font: string;
   fontSize: number;

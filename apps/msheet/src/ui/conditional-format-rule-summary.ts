@@ -127,6 +127,16 @@ export function createConditionalFormatRuleSummaryFormatter({
         return t("conditionalFormat.ruleSummary.colorScale");
       case "dataBar":
         return t("conditionalFormat.ruleSummary.dataBar");
+      case "iconSet": {
+        const set = rule.condition.iconSet === "3Arrows"
+          ? t("conditionalFormat.iconSet3Arrows")
+          : rule.condition.iconSet === "3ArrowsGray"
+            ? t("conditionalFormat.iconSet3ArrowsGray")
+            : rule.condition.iconSet === "3TrafficLights1"
+              ? t("conditionalFormat.iconSet3TrafficLights1")
+              : t("conditionalFormat.iconSet3TrafficLights2");
+        return t("conditionalFormat.ruleSummary.iconSet", { set });
+      }
       case "rankedValues":
         if (rule.condition.direction === "top") {
           return rule.condition.mode === "count"

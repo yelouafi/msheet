@@ -2247,6 +2247,21 @@ describe("XLSX core codec", () => {
             ranges: [range],
             priority: 12,
             stopIfTrue: false,
+            condition: {
+              type: "iconSet",
+              iconSet: "3TrafficLights2",
+              thresholds: [
+                { type: "percent", value: 33, inclusive: true },
+                { type: "formula", expression: "PERCENTILE($A$1:$A$10,0.67)", inclusive: false },
+              ],
+              reverse: true,
+              showValue: false,
+            },
+          },
+          {
+            ranges: [range],
+            priority: 13,
+            stopIfTrue: false,
             condition: { type: "text", operator: "equalTo", value: 'Late "again"' },
           },
         ],
@@ -2261,13 +2276,65 @@ describe("XLSX core codec", () => {
     expect(stylesXml).toContain('<dxfs count="1">');
     expect(stylesXml).toContain('<u val="single"/>');
     expect(stylesXml).not.toContain('<u val="1"/>');
-    expect(worksheetXml.match(/<conditionalFormatting\b/g)).toHaveLength(12);
+    expect(worksheetXml.match(/<conditionalFormatting\b/g)).toHaveLength(13);
+    expect(worksheetXml).toContain('<iconSet iconSet="3TrafficLights2" reverse="1" showValue="0">');
+    expect(worksheetXml).toContain('gte="0" type="formula" val="PERCENTILE($A$1:$A$10,0.67)"');
     expect(worksheetXml).toContain('uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}"');
     expect(worksheetXml).toContain('uri="{78C0D931-6437-407D-A8EE-F0AAD7539E65}"');
     expect(worksheetXml).toContain('<x14:negativeFillColor rgb="FFDC2626"/>');
     expect(worksheetXml).toContain('<x14:axisColor rgb="FF111827"/>');
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
+  });
+
+  it("warns and omits unsupported icon-set families", () => {
+    const source: XlsxCoreWorkbookRecord = {
+      dateSystem: "1900",
+      calculationMode: "automatic",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        name: "Rules",
+        visibility: "visible",
+        showGridlines: true,
+        frozenRows: 0,
+        frozenColumns: 0,
+        columns: [],
+        rows: [],
+        cells: [],
+        merges: [],
+        conditionalFormats: [{
+          ranges: [{ start: { row: 0, col: 0 }, end: { row: 2, col: 0 } }],
+          priority: 1,
+          stopIfTrue: false,
+          condition: {
+            type: "iconSet",
+            iconSet: "3Arrows",
+            thresholds: [
+              { type: "percent", value: 33, inclusive: true },
+              { type: "percent", value: 67, inclusive: true },
+            ],
+            reverse: false,
+            showValue: true,
+          },
+        }],
+      }],
+    };
+    const encoded = encodeXlsxCoreWorkbook(source);
+    const partName = "xl/worksheets/sheet1.xml";
+    const worksheetXml = new TextDecoder().decode(encoded.parts.get(partName));
+    const unsupported = worksheetXml.replace('iconSet="3Arrows"', 'iconSet="4Arrows"');
+    const decoded = decodeXlsxCoreWorkbook(createOoxmlPackage([
+      ...[...encoded.parts].filter(([name]) => name !== partName),
+      [partName, new TextEncoder().encode(unsupported)],
+    ]));
+
+    expect(decoded.workbook.sheets[0]?.conditionalFormats).toBeUndefined();
+    expect(decoded.warnings).toContainEqual(expect.objectContaining({
+      code: "conditional-formats",
+      sheetName: "Rules",
+      message: expect.stringContaining("4Arrows"),
+    }));
   });
 
   it("round-trips data validations while composing worksheet x14 extensions", () => {

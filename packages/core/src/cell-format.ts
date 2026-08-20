@@ -1,4 +1,9 @@
-import type { CellFormat, CellFormatDataBar, Worksheet } from "./types";
+import type {
+  CellFormat,
+  CellFormatDataBar,
+  CellFormatIconSet,
+  Worksheet,
+} from "./types";
 
 export const DEFAULT_CELL_FONT_SIZE = 13;
 export const MIN_CELL_FONT_SIZE = 6;
@@ -55,6 +60,29 @@ function normalizeDataBarFormat(
   };
 }
 
+const ICON_SET_IDS = new Set<CellFormatIconSet["iconSet"]>([
+  "3Arrows",
+  "3ArrowsGray",
+  "3TrafficLights1",
+  "3TrafficLights2",
+]);
+
+function normalizeIconSetFormat(
+  iconSet: Partial<CellFormatIconSet> | undefined,
+): CellFormatIconSet | undefined {
+  if (!iconSet || !ICON_SET_IDS.has(iconSet.iconSet as CellFormatIconSet["iconSet"])) {
+    return undefined;
+  }
+  if (iconSet.iconIndex !== 0 && iconSet.iconIndex !== 1 && iconSet.iconIndex !== 2) {
+    return undefined;
+  }
+  return {
+    iconSet: iconSet.iconSet as CellFormatIconSet["iconSet"],
+    iconIndex: iconSet.iconIndex,
+    showValue: iconSet.showValue !== false,
+  };
+}
+
 export function normalizeCellFontSize(fontSize: number | undefined): number | undefined {
   if (fontSize === undefined || !Number.isFinite(fontSize)) return undefined;
   return Math.min(MAX_CELL_FONT_SIZE, Math.max(MIN_CELL_FONT_SIZE, Math.round(fontSize)));
@@ -92,6 +120,7 @@ export function normalizeCellFormat(
     typeof format.hiddenFormula === "boolean" ? format.hiddenFormula : undefined,
   );
   setFormatValue(normalized, "dataBar", normalizeDataBarFormat(format.dataBar));
+  setFormatValue(normalized, "iconSet", normalizeIconSetFormat(format.iconSet));
   if (displayFormat) {
     setFormatValue(normalized, "displayFormatSource", normalizeDisplayFormatSource(format));
   }

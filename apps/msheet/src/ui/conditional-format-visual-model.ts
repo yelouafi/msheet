@@ -1,4 +1,7 @@
-import type { ConditionalFormatColorScaleStop } from "./spreadsheet-ui-session";
+import type {
+  ConditionalFormatColorScaleStop,
+  ConditionalFormatIconSetThreshold,
+} from "./spreadsheet-ui-session";
 import type { ConditionalFormatFormulaInputService } from "./conditional-format-session-bridge";
 import {
   isValidFormulaOperandInput,
@@ -38,6 +41,13 @@ export const MAX_COLOR_SCALE_STOP_OPTIONS: ColorScaleStopType[] = [
   "formula",
 ];
 
+export const ICON_SET_THRESHOLD_OPTIONS: ColorScaleStopType[] = [
+  "number",
+  "percent",
+  "percentile",
+  "formula",
+];
+
 export function getColorScaleStopType(
   stop: ConditionalFormatColorScaleStop | undefined,
   fallback: Extract<ColorScaleStopType, "min" | "mid" | "max">,
@@ -46,7 +56,7 @@ export function getColorScaleStopType(
 }
 
 export function formatColorScaleStopValue(
-  stop: ConditionalFormatColorScaleStop | undefined,
+  stop: ConditionalFormatColorScaleStop | ConditionalFormatIconSetThreshold | undefined,
   formulaInput: ConditionalFormatFormulaInputService,
 ): string {
   if (!stop) return "";
@@ -62,6 +72,15 @@ export function formatColorScaleStopValue(
     case "formula":
       return localizeConditionalFormulaForUi(stop.value.formula, formulaInput);
   }
+}
+
+export function isValidIconSetThresholdInput(
+  stopType: ColorScaleStopType,
+  value: string,
+  formulaInput: ConditionalFormatFormulaInputService,
+): boolean {
+  return ICON_SET_THRESHOLD_OPTIONS.includes(stopType)
+    && isValidColorScaleStopInput(stopType, value, formulaInput);
 }
 
 export function colorScaleStopNeedsValue(stopType: ColorScaleStopType): boolean {

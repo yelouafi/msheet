@@ -5033,8 +5033,19 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
       },
       { textColor: "#123456" },
     )).toBe(true);
+    expect(session.conditionalFormats.addRule(
+      {
+        type: "iconSet",
+        iconSet: "3Arrows",
+        thresholds: [
+          { type: "formula", value: { kind: "formula", formula: "=A1" } },
+          { type: "formula", value: { kind: "formula", formula: "=A1+1" }, inclusive: false },
+        ],
+      },
+      {},
+    )).toBe(true);
     session.clipboard.copy();
-    expect(session.clipboard.getPayload()?.clipboard.conditionalFormats).toHaveLength(2);
+    expect(session.clipboard.getPayload()?.clipboard.conditionalFormats).toHaveLength(3);
 
     engine.setCellInput(sheetId, 4, 3, "2");
     engine.setCellInput(sheetId, 5, 3, "0");
@@ -5060,6 +5071,10 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
       rule.condition.type === "cellValue"
       && rule.ranges.some((range) => range.start.row === 4 && range.start.col === 3)
     ));
+    const pastedIconSetRule = rules.find((rule) => (
+      rule.condition.type === "iconSet"
+      && rule.ranges.some((range) => range.start.row === 4 && range.start.col === 3)
+    ));
 
     expect(sourceFormulaRule?.condition).toEqual({ type: "formula", formula: "=A1>1" });
     expect(pastedFormulaRule?.condition).toEqual({ type: "formula", formula: "=D5>1" });
@@ -5071,12 +5086,20 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
       operator: "greaterThan",
       value: { kind: "formula", formula: "=D5-1" },
     });
+    expect(pastedIconSetRule?.condition).toEqual({
+      type: "iconSet",
+      iconSet: "3Arrows",
+      thresholds: [
+        { type: "formula", value: { kind: "formula", formula: "=D5" } },
+        { type: "formula", value: { kind: "formula", formula: "=D5+1" }, inclusive: false },
+      ],
+    });
     expect(effectiveCell(engine, session, 4, 3)?.format?.bgColor).toBe("#fce8e6");
     expect(effectiveCell(engine, session, 4, 3)?.format?.textColor).toBe("#123456");
     expect(effectiveCell(engine, session, 5, 3)?.format?.bgColor).toBeUndefined();
 
     session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
-    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(3);
+    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(4);
     expect(effectiveCell(engine, session, 4, 3)?.format?.textColor).toBe("#0b8043");
   });
 

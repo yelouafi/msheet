@@ -9,6 +9,7 @@ import {
   drawCellDataBar,
   drawCellCheckbox,
   drawCellGrid,
+  drawCellIconSet,
   drawCellLeadingGrid,
   drawCellText,
   type SheetCanvasCellPaintCaches,
@@ -190,6 +191,7 @@ export function paintSheetCanvasForegroundContext(
 
   for (const cell of cells) {
     drawCellDataBar(ctx, cell, scrollLeft, scrollTop);
+    drawCellIconSet(ctx, cell, scrollLeft, scrollTop);
   }
 
   for (const cell of cells) {

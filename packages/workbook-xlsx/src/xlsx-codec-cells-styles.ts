@@ -18,6 +18,7 @@ import type {
   ConditionalFormatColorScaleStop,
   ConditionalFormatCondition,
   ConditionalFormatDataBarStop,
+  ConditionalFormatIconSetThreshold,
   ConditionalFormatNumberOperand,
   ConditionalFormatRule,
   ConditionalFormatTextOperand,
@@ -42,6 +43,7 @@ import {
   type XlsxCoreCommentPersonRecord,
   type XlsxCoreConditionalFormatCondition,
   type XlsxCoreConditionalFormatFormulaOperand,
+  type XlsxCoreConditionalFormatIconSetThreshold,
   type XlsxCoreConditionalFormatOperand,
   type XlsxCoreConditionalFormatRuleRecord,
   type XlsxCoreConditionalFormatStop,
@@ -233,6 +235,25 @@ function coreConditionalStopToState(
   }
 }
 
+function coreConditionalIconSetThresholdToState(
+  threshold: XlsxCoreConditionalFormatIconSetThreshold,
+): ConditionalFormatIconSetThreshold {
+  const inclusive = threshold.inclusive ? {} : { inclusive: false as const };
+  if (threshold.type === "formula") {
+    return {
+      type: "formula",
+      value: {
+        kind: "formula",
+        formula: threshold.expression.startsWith("=")
+          ? threshold.expression
+          : `=${threshold.expression}`,
+      },
+      ...inclusive,
+    };
+  }
+  return { type: threshold.type, value: threshold.value, ...inclusive };
+}
+
 
 function coreConditionalConditionToState(
   condition: XlsxCoreConditionalFormatCondition,
@@ -310,6 +331,17 @@ function coreConditionalConditionToState(
         showValue: condition.showValue,
       };
     }
+    case "iconSet":
+      return {
+        type: "iconSet",
+        iconSet: condition.iconSet,
+        thresholds: [
+          coreConditionalIconSetThresholdToState(condition.thresholds[0]),
+          coreConditionalIconSetThresholdToState(condition.thresholds[1]),
+        ],
+        ...(condition.reverse ? { reverse: true } : {}),
+        ...(condition.showValue ? {} : { showValue: false }),
+      };
   }
 }
 
@@ -823,6 +855,13 @@ function conditionalFormatStyleToCore(
       sheetName,
     );
   }
+  if (format.iconSet) {
+    warnings.add(
+      "conditional-formats",
+      "Resolved icon-set presentation is not exported as differential formatting.",
+      sheetName,
+    );
+  }
   return {
     ...(format.displayFormat ? { numberFormat: format.displayFormat } : {}),
     ...(font ? { font } : {}),
@@ -868,6 +907,19 @@ function stateConditionalStopToCore(
         expression: stop.value.formula.replace(/^=/, ""),
       };
   }
+}
+
+function stateConditionalIconSetThresholdToCore(
+  threshold: ConditionalFormatIconSetThreshold,
+): XlsxCoreConditionalFormatIconSetThreshold {
+  const inclusive = threshold.inclusive !== false;
+  return threshold.type === "formula"
+    ? {
+        type: "formula",
+        expression: threshold.value.formula.replace(/^=/, ""),
+        inclusive,
+      }
+    : { type: threshold.type, value: threshold.value, inclusive };
 }
 
 
@@ -969,6 +1021,17 @@ function stateConditionalConditionToCore(
         showValue: condition.showValue !== false,
       };
     }
+    case "iconSet":
+      return {
+        type: "iconSet",
+        iconSet: condition.iconSet,
+        thresholds: [
+          stateConditionalIconSetThresholdToCore(condition.thresholds[0]),
+          stateConditionalIconSetThresholdToCore(condition.thresholds[1]),
+        ],
+        reverse: condition.reverse === true,
+        showValue: condition.showValue !== false,
+      };
   }
 }
 

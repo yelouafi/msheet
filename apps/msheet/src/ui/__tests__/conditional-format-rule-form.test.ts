@@ -185,6 +185,27 @@ describe("conditional format rule form derivation", () => {
     expect(dataBar.derived.needsDataBar).toBe(true);
     expect(dataBar.validation.maxStopInvalid).toBe(true);
   });
+
+  it("requires concrete icon-set thresholds", () => {
+    const invalid = derive({
+      operator: "iconSet",
+      minStopType: "min",
+      maxStopType: "percent",
+      maxStopValue: "67",
+    });
+    const valid = derive({
+      operator: "iconSet",
+      minStopType: "percent",
+      minStopValue: "33",
+      maxStopType: "formula",
+      maxStopValue: "=A1",
+    });
+
+    expect(invalid.canApply).toBe(false);
+    expect(invalid.validation.minStopInvalid).toBe(true);
+    expect(valid.canApply).toBe(true);
+    expect(valid.derived.needsIconSet).toBe(true);
+  });
 });
 
 describe("conditional format rule form actions", () => {
@@ -307,6 +328,24 @@ describe("conditional format rule form hydration", () => {
       }),
       sessionBridge: conditionalFormatSession,
     });
+    const iconSet = hydrateConditionalFormatRuleForm({
+      fallbackDateValue: "2026-04-28",
+      rangeSeparator: ",",
+      rule: rule({
+        condition: {
+          type: "iconSet",
+          iconSet: "3TrafficLights2",
+          thresholds: [
+            { type: "percent", value: 33 },
+            { type: "formula", value: { kind: "formula", formula: "=A1" } },
+          ],
+          reverse: true,
+          showValue: false,
+        },
+        format: {},
+      }),
+      sessionBridge: conditionalFormatSession,
+    });
     const formula = hydrateConditionalFormatRuleForm({
       fallbackDateValue: "2026-04-28",
       rangeSeparator: ",",
@@ -344,6 +383,16 @@ describe("conditional format rule form hydration", () => {
       dataBarShowValue: false,
       minStopType: "number",
       maxStopValue: "10",
+    });
+    expect(iconSet).toMatchObject({
+      operator: "iconSet",
+      iconSet: "3TrafficLights2",
+      iconSetReverse: true,
+      iconSetShowValue: false,
+      minStopType: "percent",
+      minStopValue: "33",
+      maxStopType: "formula",
+      maxStopValue: "=A1",
     });
     expect(formula).toMatchObject({
       operator: "customFormula",
@@ -473,6 +522,41 @@ describe("conditional format rule draft building", () => {
         max: { type: "formula", value: { kind: "formula", formula: "=A1" } },
       },
       format: {},
+    });
+  });
+
+  it("builds an icon-set rule draft", () => {
+    const draft = buildConditionalFormatRuleDraft({
+      canApply: true,
+      editingRegularFormat: undefined,
+      formulaInput: conditionalFormatSession,
+      parsedRanges: [range],
+      values: values({
+        operator: "iconSet",
+        iconSet: "3ArrowsGray",
+        iconSetReverse: true,
+        iconSetShowValue: false,
+        minStopType: "percentile",
+        minStopValue: "33",
+        maxStopType: "formula",
+        maxStopValue: "=A1",
+      }),
+    });
+
+    expect(draft).toEqual({
+      condition: {
+        type: "iconSet",
+        iconSet: "3ArrowsGray",
+        thresholds: [
+          { type: "percentile", value: 33 },
+          { type: "formula", value: { kind: "formula", formula: "=A1" } },
+        ],
+        reverse: true,
+        showValue: false,
+      },
+      format: {},
+      ranges: [range],
+      stopIfTrue: false,
     });
   });
 });

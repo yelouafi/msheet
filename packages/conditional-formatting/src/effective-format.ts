@@ -16,6 +16,7 @@ import type { ConditionalFormatEvaluationOptions } from "./types";
 import {
   getColorScalePatch,
   getDataBarPatch,
+  getIconSetPatch,
 } from "./visual-formats";
 
 export function getConditionalFormatPatch(
@@ -33,6 +34,8 @@ export function getConditionalFormatPatch(
       ? getColorScalePatch(rule, sheet, coord, options)
       : rule.condition.type === "dataBar"
         ? getDataBarPatch(rule, sheet, coord, options)
+        : rule.condition.type === "iconSet"
+          ? getIconSetPatch(rule, sheet, coord, options)
         : evaluateConditionalFormatRule(rule, sheet, coord, options)
           ? rule.format
           : undefined;

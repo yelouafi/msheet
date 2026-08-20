@@ -10,6 +10,7 @@ import type {
   ConditionalFormatCondition,
   ConditionalFormatDataBarStop,
   ConditionalFormatFormulaOperand,
+  ConditionalFormatIconSetThreshold,
   ConditionalFormatNumberOperand,
   ConditionalFormatRule,
   ConditionalFormatTextOperand,
@@ -21,6 +22,7 @@ import {
   AVERAGE_VALUE_OPERATORS,
   BLANK_OPERATORS,
   CELL_VALUE_OPERATORS,
+  CONDITIONAL_FORMAT_ICON_SET_IDS,
   DATE_OPERATORS,
   DEFAULT_DATA_BAR_AXIS_COLOR,
   DEFAULT_DATA_BAR_NEGATIVE_COLOR,
@@ -128,6 +130,16 @@ function cloneDataBarStop(
   return cloneColorScaleStop(stop) as ConditionalFormatDataBarStop | undefined;
 }
 
+function cloneIconSetThreshold(
+  threshold: ConditionalFormatIconSetThreshold,
+): ConditionalFormatIconSetThreshold {
+  const inclusive = threshold.inclusive === false ? { inclusive: false as const } : {};
+  if (threshold.type === "formula") {
+    return { type: "formula", value: { ...threshold.value }, ...inclusive };
+  }
+  return { type: threshold.type, value: threshold.value, ...inclusive };
+}
+
 function normalizeNumberOperand(
   operand: ConditionalFormatNumberOperand,
   options: ConditionalFormatNormalizationOptions = {},
@@ -213,6 +225,29 @@ function normalizeDataBarStop(
     : null;
 }
 
+function normalizeIconSetThreshold(
+  threshold: ConditionalFormatIconSetThreshold | undefined,
+  options: ConditionalFormatNormalizationOptions = {},
+): ConditionalFormatIconSetThreshold | null {
+  if (!threshold) return null;
+  const inclusive = threshold.inclusive === false ? { inclusive: false as const } : {};
+  switch (threshold.type) {
+    case "number":
+      return Number.isFinite(threshold.value)
+        ? { type: "number", value: threshold.value, ...inclusive }
+        : null;
+    case "percent":
+    case "percentile":
+      return Number.isFinite(threshold.value) && threshold.value >= 0 && threshold.value <= 100
+        ? { type: threshold.type, value: threshold.value, ...inclusive }
+        : null;
+    case "formula": {
+      const value = normalizeFormulaOperand(threshold.value, options);
+      return value ? { type: "formula", value, ...inclusive } : null;
+    }
+  }
+}
+
 function cloneCondition(condition: ConditionalFormatCondition): ConditionalFormatCondition {
   switch (condition.type) {
     case "cellValue": {
@@ -272,6 +307,17 @@ function cloneCondition(condition: ConditionalFormatCondition): ConditionalForma
         ...(condition.axisColor ? { axisColor: condition.axisColor } : {}),
         ...(condition.min ? { min: cloneDataBarStop(condition.min) } : {}),
         ...(condition.max ? { max: cloneDataBarStop(condition.max) } : {}),
+        ...(condition.showValue === false ? { showValue: false } : {}),
+      };
+    case "iconSet":
+      return {
+        type: "iconSet",
+        iconSet: condition.iconSet,
+        thresholds: [
+          cloneIconSetThreshold(condition.thresholds[0]),
+          cloneIconSetThreshold(condition.thresholds[1]),
+        ],
+        ...(condition.reverse ? { reverse: true } : {}),
         ...(condition.showValue === false ? { showValue: false } : {}),
       };
     case "rankedValues":
@@ -425,6 +471,26 @@ function normalizeCondition(
         ...(condition.showValue === false ? { showValue: false } : {}),
       };
     }
+    case "iconSet": {
+      if (!CONDITIONAL_FORMAT_ICON_SET_IDS.has(condition.iconSet)) return null;
+      if (!Array.isArray(condition.thresholds) || condition.thresholds.length !== 2) return null;
+      const low = normalizeIconSetThreshold(condition.thresholds[0], options);
+      const high = normalizeIconSetThreshold(condition.thresholds[1], options);
+      if (!low || !high) return null;
+      if (
+        low.type !== "formula"
+        && high.type !== "formula"
+        && low.type === high.type
+        && low.value > high.value
+      ) return null;
+      return {
+        type: "iconSet",
+        iconSet: condition.iconSet,
+        thresholds: [low, high],
+        ...(condition.reverse ? { reverse: true } : {}),
+        ...(condition.showValue === false ? { showValue: false } : {}),
+      };
+    }
     case "rankedValues": {
       if (!RANKED_VALUE_DIRECTIONS.has(condition.direction)) return null;
       if (!RANKED_VALUE_MODES.has(condition.mode)) return null;
@@ -557,7 +623,7 @@ export function normalizeConditionalFormatRule(
   const format = normalizeCellFormat(input.format)
     ?? (condition.type === "colorScale"
       ? normalizeCellFormat({ bgColor: condition.minColor })
-      : condition.type === "dataBar"
+      : condition.type === "dataBar" || condition.type === "iconSet"
         ? {}
         : undefined);
   if (!format) return null;

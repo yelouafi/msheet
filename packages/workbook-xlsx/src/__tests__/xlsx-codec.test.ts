@@ -509,9 +509,29 @@ describe("XLSX workbook mapping", () => {
         format: {},
       },
       {
-        id: "exact-text",
+        id: "icons",
         ranges,
         priority: 7,
+        condition: {
+          type: "iconSet",
+          iconSet: "3ArrowsGray",
+          thresholds: [
+            { type: "percentile", value: 33 },
+            {
+              type: "formula",
+              value: { kind: "formula", formula: "=PERCENTILE($A$1:$A$10,0.67)" },
+              inclusive: false,
+            },
+          ],
+          reverse: true,
+          showValue: false,
+        },
+        format: {},
+      },
+      {
+        id: "exact-text",
+        ranges,
+        priority: 8,
         condition: { type: "text", operator: "equalTo", value: "On hold" },
         format: { italic: true },
       },
@@ -523,7 +543,7 @@ describe("XLSX workbook mapping", () => {
 
     expect(serialized.warnings).toEqual([]);
     expect(parsed.warnings).toEqual([]);
-    expect(restored.conditionalFormats).toHaveLength(8);
+    expect(restored.conditionalFormats).toHaveLength(9);
     expect(restored.conditionalFormats?.map((rule) => rule.condition)).toEqual(
       sheet.conditionalFormats.map((rule) => rule.condition),
     );

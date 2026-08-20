@@ -692,6 +692,11 @@ export function renameNamedRangeInConditionalFormatCondition(
         }
       }
       return renamed;
+    case "iconSet":
+      renamed.thresholds = renamed.thresholds.map((threshold) => threshold.type === "formula"
+        ? { ...threshold, value: renameNamedRangeFormulaOperand(threshold.value, rewriteFormula) }
+        : threshold) as typeof renamed.thresholds;
+      return renamed;
     case "formula":
       renamed.formula = rewriteFormula(renamed.formula);
       return renamed;
@@ -760,6 +765,11 @@ export function rewriteConditionalFormatConditionFormulas(
           };
         }
       }
+      return rewritten;
+    case "iconSet":
+      rewritten.thresholds = rewritten.thresholds.map((threshold) => threshold.type === "formula"
+        ? { ...threshold, value: rewriteFormulaOperand(threshold.value, rewriteFormula) }
+        : threshold) as typeof rewritten.thresholds;
       return rewritten;
     case "formula":
       rewritten.formula = rewriteFormula(rewritten.formula);

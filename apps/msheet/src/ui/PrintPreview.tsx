@@ -443,6 +443,43 @@ function PrintPage({ page }: { page: SpreadsheetPrintPreviewPageViewModel }) {
               data-testid="print-data-bar-axis"
             />
           ) : null}
+          {cell.iconSet ? (
+            <svg
+              aria-hidden
+              className="pointer-events-none absolute"
+              style={{
+                left: `${cell.iconSet.offsetLeftMm}mm`,
+                top: `${cell.iconSet.offsetTopMm}mm`,
+                width: `${cell.iconSet.sizeMm}mm`,
+                height: `${cell.iconSet.sizeMm}mm`,
+              }}
+              viewBox="0 0 16 16"
+              data-testid="print-icon-set"
+              data-icon-kind={cell.iconSet.kind}
+              data-icon-direction={cell.iconSet.direction}
+            >
+              {cell.iconSet.kind === "trafficLight" ? (
+                cell.iconSet.variant === "rimmed" ? (
+                  <>
+                    <rect x="1" y="1" width="14" height="14" rx="1" fill="#fff" stroke={cell.iconSet.outlineColor} strokeWidth="2" />
+                    <circle cx="8" cy="8" r="4.5" fill={cell.iconSet.color} />
+                  </>
+                ) : (
+                  <circle cx="8" cy="8" r="7" fill={cell.iconSet.color} stroke={cell.iconSet.outlineColor} strokeWidth="1" />
+                )
+              ) : (
+                <path
+                  d="M6 15V7H2L8 1l6 6h-4v8z"
+                  fill={cell.iconSet.color}
+                  transform={cell.iconSet.direction === "down"
+                    ? "rotate(180 8 8)"
+                    : cell.iconSet.direction === "right"
+                      ? "rotate(90 8 8)"
+                      : undefined}
+                />
+              )}
+            </svg>
+          ) : null}
           <div
             className="absolute overflow-hidden"
             style={{
@@ -457,9 +494,9 @@ function PrintPage({ page }: { page: SpreadsheetPrintPreviewPageViewModel }) {
             <div
               className="absolute flex px-[1mm] leading-tight"
               style={{
-                left: `${cell.leftMm - cell.textClipLeftMm}mm`,
+                left: `${cell.leftMm - cell.textClipLeftMm + cell.textInsetLeftMm}mm`,
                 top: 0,
-                width: `${cell.widthMm}mm`,
+                width: `${Math.max(0, cell.widthMm - cell.textInsetLeftMm)}mm`,
                 height: `${cell.heightMm}mm`,
                 color: cell.textColor,
                 fontFamily: cell.fontFamily,

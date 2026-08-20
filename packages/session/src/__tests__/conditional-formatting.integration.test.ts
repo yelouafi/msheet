@@ -1867,7 +1867,7 @@ describe("conditional formatting", () => {
     expect(effectiveFormat(engine, session, 2, 0)?.textColor).toBeUndefined();
   });
 
-  it("rewrites formula stops in color scales and data bars during structural column inserts", () => {
+  it("rewrites visual-rule formulas during structural column inserts", () => {
     const { engine, session } = createHarness();
     const sheetId = activeSheetId(session);
 
@@ -1880,6 +1880,17 @@ describe("conditional formatting", () => {
         min: { type: "formula", value: { kind: "formula", formula: "=A1" } },
         maxColor: "#63be7b",
         max: { type: "formula", value: { kind: "formula", formula: "=B1" } },
+      },
+      {},
+    )).toBe(true);
+    expect(session.conditionalFormats.addRule(
+      {
+        type: "iconSet",
+        iconSet: "3Arrows",
+        thresholds: [
+          { type: "formula", value: { kind: "formula", formula: "=A1" } },
+          { type: "formula", value: { kind: "formula", formula: "=B1" }, inclusive: false },
+        ],
       },
       {},
     )).toBe(true);
@@ -1898,6 +1909,7 @@ describe("conditional formatting", () => {
     const rules = engine.getState().sheets[sheetId].conditionalFormats ?? [];
     const colorScaleRule = rules.find((rule) => rule.condition.type === "colorScale");
     const dataBarRule = rules.find((rule) => rule.condition.type === "dataBar");
+    const iconSetRule = rules.find((rule) => rule.condition.type === "iconSet");
 
     expect(colorScaleRule?.ranges).toEqual([
       { start: { row: 0, col: 1 }, end: { row: 1, col: 1 } },
@@ -1917,6 +1929,17 @@ describe("conditional formatting", () => {
       color: "#4f86f7",
       min: { type: "formula", value: { kind: "formula", formula: "=B1-1" } },
       max: { type: "formula", value: { kind: "formula", formula: "=C1+1" } },
+    });
+    expect(iconSetRule?.ranges).toEqual([
+      { start: { row: 0, col: 1 }, end: { row: 1, col: 1 } },
+    ]);
+    expect(iconSetRule?.condition).toEqual({
+      type: "iconSet",
+      iconSet: "3Arrows",
+      thresholds: [
+        { type: "formula", value: { kind: "formula", formula: "=B1" } },
+        { type: "formula", value: { kind: "formula", formula: "=C1" }, inclusive: false },
+      ],
     });
   });
 

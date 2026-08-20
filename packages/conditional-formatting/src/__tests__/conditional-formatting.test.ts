@@ -338,6 +338,62 @@ describe("conditional formatting evaluator", () => {
     });
   });
 
+  it("assigns icon sets from numeric, percentile, and formula thresholds", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 10);
+    setCell(sheet, 1, 0, 20);
+    setCell(sheet, 2, 0, 30);
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [columnRange],
+        condition: {
+          type: "iconSet",
+          iconSet: "3Arrows",
+          thresholds: [
+            { type: "percentile", value: 50 },
+            { type: "formula", value: { kind: "formula", formula: "=25" } },
+          ],
+          showValue: false,
+        },
+        format: {},
+      }),
+    ];
+
+    expect(effectiveFormat(sheet, 0, 0)?.iconSet).toEqual({
+      iconSet: "3Arrows",
+      iconIndex: 0,
+      showValue: false,
+    });
+    expect(effectiveFormat(sheet, 1, 0)?.iconSet?.iconIndex).toBe(1);
+    expect(effectiveFormat(sheet, 2, 0)?.iconSet?.iconIndex).toBe(2);
+  });
+
+  it("honors exclusive cutoffs and reverse order for icon sets", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 10);
+    setCell(sheet, 1, 0, 20);
+    setCell(sheet, 2, 0, 30);
+    sheet.conditionalFormats = [
+      createRule({
+        ranges: [columnRange],
+        condition: {
+          type: "iconSet",
+          iconSet: "3TrafficLights1",
+          thresholds: [
+            { type: "number", value: 10, inclusive: false },
+            { type: "number", value: 20, inclusive: false },
+          ],
+          reverse: true,
+        },
+        format: {},
+      }),
+    ];
+
+    expect(effectiveFormat(sheet, 0, 0)?.iconSet?.iconIndex).toBe(2);
+    expect(effectiveFormat(sheet, 1, 0)?.iconSet?.iconIndex).toBe(1);
+    expect(effectiveFormat(sheet, 2, 0)?.iconSet?.iconIndex).toBe(0);
+  });
+
   it("evaluates ranked, average, and relative date rules", () => {
     const rankSheet = createSheet();
     setCell(rankSheet, 0, 0, 1);

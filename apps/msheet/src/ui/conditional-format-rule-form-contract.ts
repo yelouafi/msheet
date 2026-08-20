@@ -3,6 +3,7 @@ import {
   type CellFormat,
   type CellWrapStyle,
   type ConditionalFormatPivotScope,
+  type ConditionalFormatIconSetId,
   type SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
 import {
@@ -28,6 +29,9 @@ export interface ConditionalFormatRuleFormValues {
   fontSize: number | undefined;
   formulaValue: string;
   horizontalAlign: CellFormat["align"] | undefined;
+  iconSet: ConditionalFormatIconSetId;
+  iconSetReverse: boolean;
+  iconSetShowValue: boolean;
   maxColor: string;
   maxStopType: ColorScaleStopType;
   maxStopValue: string;
@@ -71,6 +75,7 @@ export interface ConditionalFormatRuleFormValidation {
 export interface ConditionalFormatRuleFormDerived {
   needsColorScale: boolean;
   needsDataBar: boolean;
+  needsIconSet: boolean;
   needsDateValue: boolean;
   needsFormulaValue: boolean;
   needsNumericValue: boolean;
@@ -136,6 +141,9 @@ export interface ConditionalFormatRuleFormActions {
   setFontFamily: (value: string | undefined) => void;
   setFontSize: (value: number | undefined) => void;
   setFormulaValue: (value: string) => void;
+  setIconSet: (value: ConditionalFormatIconSetId) => void;
+  setIconSetReverse: (value: boolean) => void;
+  setIconSetShowValue: (value: boolean) => void;
   setMaxColor: (value: string) => void;
   setMaxStopValue: (value: string) => void;
   setMidColor: (value: string) => void;

@@ -9,6 +9,7 @@ import type {
 export interface CanvasOverflowClipCellModel {
   backgroundColor: string | null;
   dataBar?: CanvasCell["dataBar"];
+  iconSet?: CanvasCell["iconSet"];
   displayText: string;
   isBlank: boolean;
   isMerged: boolean;
@@ -27,6 +28,7 @@ export interface CanvasOverflowTextClipRectForReaderInput<TReadModel>
   extends Omit<CanvasOverflowTextClipRectInput, "resolveCell"> {
   resolveCellBackgroundColor: (model: TReadModel) => string | null;
   resolveCellDataBar?: (model: TReadModel) => CanvasCell["dataBar"] | undefined;
+  resolveCellIconSet?: (model: TReadModel) => CanvasCell["iconSet"] | undefined;
   resolveCellDisplayText: (model: TReadModel) => string;
   resolveCellIsBlank: (model: TReadModel) => boolean;
   resolveCellIsMerged: (model: TReadModel) => boolean;
@@ -59,6 +61,7 @@ export function getCanvasOverflowTextClipRect({
     if (neighbor.isMerged) return true;
     if (neighbor.backgroundColor !== null) return true;
     if (neighbor.dataBar) return true;
+    if (neighbor.iconSet) return true;
     if (neighbor.isBlank) return false;
     return neighbor.displayText !== "";
   };
@@ -86,6 +89,7 @@ export function getCanvasOverflowTextClipRect({
 export function getCanvasOverflowTextClipRectForReader<TReadModel>({
   resolveCellBackgroundColor,
   resolveCellDataBar,
+  resolveCellIconSet,
   resolveCellDisplayText,
   resolveCellIsBlank,
   resolveCellIsMerged,
@@ -101,6 +105,7 @@ export function getCanvasOverflowTextClipRectForReader<TReadModel>({
       return {
         backgroundColor: resolveCellBackgroundColor(model),
         dataBar: resolveCellDataBar?.(model),
+        iconSet: resolveCellIconSet?.(model),
         displayText: isBlank ? "" : resolveCellDisplayText(model),
         isBlank,
         isMerged: resolveCellIsMerged(model),

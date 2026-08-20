@@ -259,6 +259,35 @@ describe("print preview", () => {
     expect(preview.queryByText("200")).toBeNull();
   });
 
+  it("renders renderer-owned conditional-format icons and hides icon-only values", () => {
+    const { engine, session } = getSpreadsheetRuntime();
+    const sheetId = session.getState().activeSheetId;
+    act(() => {
+      engine.setCellInput(sheetId, 1, 0, "10");
+      engine.setCellInput(sheetId, 1, 1, "90");
+      session.selection.setRange({ row: 1, col: 0 }, { row: 1, col: 1 });
+      session.conditionalFormats.addRule({
+        type: "iconSet",
+        iconSet: "3TrafficLights2",
+        thresholds: [
+          { type: "number", value: 33 },
+          { type: "number", value: 67 },
+        ],
+        showValue: false,
+      }, {});
+    });
+
+    const { container } = render(<PrintPreview onClose={() => {}} />);
+    const preview = within(container);
+    const icons = preview.getAllByTestId("print-icon-set");
+
+    expect(icons).toHaveLength(2);
+    expect(icons.map((icon) => icon.getAttribute("data-icon-kind")))
+      .toEqual(["trafficLight", "trafficLight"]);
+    expect(preview.queryByText("10")).toBeNull();
+    expect(preview.queryByText("90")).toBeNull();
+  });
+
   it("renders table presentation and explicit overflow, clip, and wrap lanes", () => {
     const { engine, session } = getSpreadsheetRuntime();
     const sheetId = session.getState().activeSheetId;

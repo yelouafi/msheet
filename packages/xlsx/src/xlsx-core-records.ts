@@ -98,6 +98,18 @@ export type XlsxCoreConditionalFormatStop =
   | { readonly type: "percentile"; readonly value: number }
   | { readonly type: "formula"; readonly expression: string };
 
+export type XlsxCoreConditionalFormatIconSetId =
+  | "3Arrows"
+  | "3ArrowsGray"
+  | "3TrafficLights1"
+  | "3TrafficLights2";
+
+export type XlsxCoreConditionalFormatIconSetThreshold =
+  | { readonly type: "number"; readonly value: number; readonly inclusive: boolean }
+  | { readonly type: "percent"; readonly value: number; readonly inclusive: boolean }
+  | { readonly type: "percentile"; readonly value: number; readonly inclusive: boolean }
+  | { readonly type: "formula"; readonly expression: string; readonly inclusive: boolean };
+
 export type XlsxCoreConditionalFormatCondition =
   | {
       readonly type: "cellValue";
@@ -192,6 +204,16 @@ export type XlsxCoreConditionalFormatCondition =
       readonly axisColor?: string;
       readonly min: Exclude<XlsxCoreConditionalFormatStop, { readonly type: "mid" }>;
       readonly max: Exclude<XlsxCoreConditionalFormatStop, { readonly type: "mid" }>;
+      readonly showValue: boolean;
+    }
+  | {
+      readonly type: "iconSet";
+      readonly iconSet: XlsxCoreConditionalFormatIconSetId;
+      readonly thresholds: readonly [
+        XlsxCoreConditionalFormatIconSetThreshold,
+        XlsxCoreConditionalFormatIconSetThreshold,
+      ];
+      readonly reverse: boolean;
       readonly showValue: boolean;
     };
 

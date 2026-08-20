@@ -37,6 +37,7 @@ export interface ConditionalFormatEvaluationCache {
   duplicateValueCounts: WeakMap<ConditionalFormatRule, Map<string, number>>;
   colorScaleStats: WeakMap<ConditionalFormatRule, ConditionalFormatColorScaleStats | null>;
   dataBarStats: WeakMap<ConditionalFormatRule, ConditionalFormatDataBarStats | null>;
+  iconSetStats: WeakMap<ConditionalFormatRule, ConditionalFormatIconSetStats | null>;
   rankedValueCutoffs: WeakMap<ConditionalFormatRule, number | null>;
   averageValues: WeakMap<ConditionalFormatRule, number | null>;
 }
@@ -55,4 +56,9 @@ export interface ConditionalFormatDataBarStats {
   min: number;
   max: number;
   axisRatio: number;
+}
+
+export interface ConditionalFormatIconSetStats {
+  low: number;
+  high: number;
 }

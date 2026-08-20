@@ -8,6 +8,7 @@ import {
   DUPLICATE_OPERATOR_OPTIONS,
   ERROR_OPERATOR_OPTIONS,
   FORMULA_OPERATOR_OPTIONS,
+  ICON_SET_OPERATOR_OPTIONS,
   RANKED_OPERATOR_OPTIONS,
   TEXT_OPERATOR_OPTIONS,
   getRulePickerGroupIdForOperator,
@@ -78,6 +79,8 @@ function getOperatorLabel(
       return t("conditionalFormat.colorScale");
     case "dataBar":
       return t("conditionalFormat.dataBar");
+    case "iconSet":
+      return t("conditionalFormat.iconSet");
     case "topRankedValues":
       return t("conditionalFormat.topRankedValues");
     case "bottomRankedValues":
@@ -142,7 +145,7 @@ export function buildConditionalFormatRulePickerOptions({
     {
       id: "visual",
       label: t("conditionalFormat.visualRules"),
-      options: [...COLOR_SCALE_OPERATOR_OPTIONS, ...DATA_BAR_OPERATOR_OPTIONS],
+      options: [...COLOR_SCALE_OPERATOR_OPTIONS, ...DATA_BAR_OPERATOR_OPTIONS, ...ICON_SET_OPERATOR_OPTIONS],
     },
     {
       id: "rankedAverage",

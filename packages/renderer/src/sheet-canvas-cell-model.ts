@@ -36,6 +36,7 @@ export interface CanvasCellModelSource {
   bounds: RectBounds;
   checkbox?: SpreadsheetCheckboxReadModel;
   dataBar?: CanvasCell["dataBar"];
+  iconSet?: CanvasCell["iconSet"];
   displayText: string;
   explicitBackgroundColor: string | null;
   font: string;
@@ -169,6 +170,7 @@ export function createCanvasCellModelSource({
     bounds,
     ...(checkbox ? { checkbox } : {}),
     dataBar: cell?.format?.dataBar,
+    iconSet: cell?.format?.iconSet,
     displayText,
     explicitBackgroundColor: cell?.format?.bgColor ?? null,
     font: getCanvasCellFont(cell, false, scale),
@@ -311,7 +313,11 @@ export function createCanvasCellModel(
     bounds: source.bounds,
     ...(source.checkbox ? { checkbox: source.checkbox } : {}),
     ...(source.dataBar && !hiddenByTable ? { dataBar: source.dataBar } : {}),
-    displayValue: hiddenByTable || source.isEditing || source.dataBar?.showValue === false
+    ...(source.iconSet && !hiddenByTable ? { iconSet: source.iconSet } : {}),
+    displayValue: hiddenByTable
+      || source.isEditing
+      || source.dataBar?.showValue === false
+      || source.iconSet?.showValue === false
       ? ""
       : source.displayText,
     font: hiddenByTable

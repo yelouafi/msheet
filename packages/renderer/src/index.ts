@@ -27,12 +27,17 @@ import type { GridSplitPanePreference } from "./split-pane-view-model";
 export {
   createSpreadsheetPrintPreviewViewModel,
 } from "./print-preview-view-model";
+export {
+  getConditionalFormatIconPresentation,
+  type ConditionalFormatIconPresentation,
+} from "./conditional-format-icon";
 export type {
   SpreadsheetPrintPreviewBorderViewModel,
   SpreadsheetPrintPreviewCellViewModel,
   SpreadsheetPrintPreviewColumnViewModel,
   SpreadsheetPrintPreviewContext,
   SpreadsheetPrintPreviewHeaderFooterItemViewModel,
+  SpreadsheetPrintPreviewIconSetViewModel,
   SpreadsheetPrintPreviewPageViewModel,
   SpreadsheetPrintPreviewRowViewModel,
   SpreadsheetPrintPreviewSheetObjectViewModel,

@@ -2,12 +2,104 @@ import { test } from "bun:test";
 import { captureFailure, ensureWebviewTmpDir, navigateEnglishSpreadsheet, pressKey, rightClickCell, setCellInputFromStore, setSelection, waitForExpression, waitForGridKeyboardClipboardReady, waitForGridLayoutReady } from "./harness";
 import {
   clickButtonByLabel,
+  clickButtonByText,
   clickCheckboxByTestId,
   pointerDragPivotField,
   populateActivePivotWithAutomaticFields,
   setSelectValueByTestId,
   setTextInputByTestId,
 } from "./smoke-test-helpers";
+
+test("authors and evaluates conditional-format icon sets in a real browser", async () => {
+  await ensureWebviewTmpDir();
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setCellInputFromStore(view, 0, 0, "0");
+    await setCellInputFromStore(view, 1, 0, "50");
+    await setCellInputFromStore(view, 2, 0, "100");
+    await setSelection(view, 0, 0, 2, 0);
+    await clickButtonByLabel(view, "Conditional formatting");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[role="complementary"][aria-label="Conditional formatting"]'))`,
+      "true",
+    );
+    await clickButtonByText(view, "New rule");
+    await view.click('[data-testid="conditional-format-rule-family-select"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="conditional-format-rule-family-menu"]'))`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const button = Array.from(document.querySelectorAll(
+        '[data-testid="conditional-format-rule-family-menu"] button',
+      )).find((entry) => entry.textContent?.trim() === 'Visual');
+      if (!(button instanceof HTMLButtonElement)) throw new Error('Missing Visual rule family');
+      button.click();
+    })()`);
+    await view.click('[data-testid="conditional-format-rule-option-select"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="conditional-format-rule-option-menu"]'))`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const button = Array.from(document.querySelectorAll(
+        '[data-testid="conditional-format-rule-option-menu"] button',
+      )).find((entry) => entry.textContent?.trim() === 'Icon set');
+      if (!(button instanceof HTMLButtonElement)) throw new Error('Missing Icon set rule');
+      button.click();
+    })()`);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="conditional-format-icon-set-select"]'))`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const select = document.querySelector('[data-testid="conditional-format-icon-set-select"]');
+      if (!(select instanceof HTMLSelectElement)) throw new Error('Missing icon-set selector');
+      select.value = '3TrafficLights2';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      const reverse = document.querySelector('[data-testid="conditional-format-icon-set-reverse"]');
+      const showValue = document.querySelector('[data-testid="conditional-format-icon-set-show-value"]');
+      if (!(reverse instanceof HTMLInputElement) || !(showValue instanceof HTMLInputElement)) {
+        throw new Error('Missing icon-set options');
+      }
+      reverse.click();
+      showValue.click();
+    })()`);
+    await clickButtonByText(view, "Add rule");
+
+    await waitForExpression(
+      view,
+      `(async () => {
+        const binding = await import('/src/store/spreadsheet-session-runtime-binding.ts');
+        const session = binding.getSpreadsheetSessionRuntimeBinding().session;
+        const low = session.grid.getCellReadModel(0, 0).cell?.format?.iconSet ?? null;
+        const high = session.grid.getCellReadModel(2, 0).cell?.format?.iconSet ?? null;
+        return JSON.stringify({ low, high });
+      })()`,
+      JSON.stringify({
+        low: { iconSet: "3TrafficLights2", iconIndex: 2, showValue: false },
+        high: { iconSet: "3TrafficLights2", iconIndex: 0, showValue: false },
+      }),
+    );
+    await captureFailure(view, "conditional-format-icon-set");
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-conditional-format-icon-set-failure");
+    throw new Error(
+      `Conditional-format icon-set WebView test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 25_000);
 
 test("shows PivotTable source details from the grid menu in a real browser", async () => {
   await ensureWebviewTmpDir();

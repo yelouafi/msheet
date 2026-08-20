@@ -11,6 +11,8 @@ import type {
   XlsxCoreConditionalFormatFormulaOperand,
   XlsxCoreConditionalFormatOperand,
   XlsxCoreConditionalFormatRuleRecord,
+  XlsxCoreConditionalFormatIconSetId,
+  XlsxCoreConditionalFormatIconSetThreshold,
   XlsxCoreConditionalFormatStop,
   XlsxCoreMergeRecord,
 } from "./xlsx-core-records";
@@ -56,6 +58,7 @@ interface ElementFrame {
 interface MutableConditionalValueObject {
   type?: string;
   value?: string;
+  inclusive?: boolean;
 }
 
 interface MutableConditionalRule {
@@ -79,6 +82,11 @@ interface MutableConditionalRule {
   dataBarShowValue: boolean;
   dataBarHasUnsupportedOptions: boolean;
   hasIconSet: boolean;
+  iconSetType?: string;
+  iconSetValues: MutableConditionalValueObject[];
+  iconSetShowValue: boolean;
+  iconSetReverse: boolean;
+  iconSetHasCustomIcons: boolean;
   hasUnsupportedExtension: boolean;
   extensionId?: string;
   hasUnsupportedAverageOptions: boolean;
@@ -313,6 +321,44 @@ function parseStop(
   }
 }
 
+const SUPPORTED_ICON_SET_IDS = new Set<XlsxCoreConditionalFormatIconSetId>([
+  "3Arrows",
+  "3ArrowsGray",
+  "3TrafficLights1",
+  "3TrafficLights2",
+]);
+
+function parseIconSetThreshold(
+  source: MutableConditionalValueObject | undefined,
+): XlsxCoreConditionalFormatIconSetThreshold {
+  const inclusive = source?.inclusive !== false;
+  switch (source?.type) {
+    case "num":
+      return {
+        type: "number",
+        value: parseFiniteNumber(source.value, "An icon-set number threshold"),
+        inclusive,
+      };
+    case "percent":
+    case "percentile": {
+      const value = parseFiniteNumber(source.value, `An icon-set ${source.type} threshold`);
+      if (value < 0 || value > 100) {
+        invalidFile("Icon-set percent and percentile thresholds must be between 0 and 100.");
+      }
+      return { type: source.type, value, inclusive };
+    }
+    case "formula":
+      if (!source.value?.trim()) invalidFile("An icon-set formula threshold is empty.");
+      return {
+        type: "formula",
+        expression: normalizeSpreadsheetFormula(source.value.trim()),
+        inclusive,
+      };
+    default:
+      return invalidFile("An icon-set cutoff must be a number, percent, percentile, or formula.");
+  }
+}
+
 const CELL_OPERATORS: Readonly<Record<string, Extract<
   XlsxCoreConditionalFormatCondition,
   { readonly type: "cellValue" }
@@ -514,12 +560,49 @@ function buildCondition(
       };
     }
     case "iconSet":
-      warnings.add(
-        "conditional-formats",
-        "Icon-set conditional formats are not imported yet.",
-        sheetName,
-      );
-      return null;
+      if (rule.iconSetHasCustomIcons) {
+        warnings.add(
+          "conditional-formats",
+          "Custom icon-set images are not imported.",
+          sheetName,
+        );
+        return null;
+      }
+      if (!SUPPORTED_ICON_SET_IDS.has(rule.iconSetType as XlsxCoreConditionalFormatIconSetId)) {
+        warnings.add(
+          "conditional-formats",
+          `The ${rule.iconSetType ?? "unknown"} icon set is not supported and was not imported.`,
+          sheetName,
+        );
+        return null;
+      }
+      if (rule.iconSetValues.length !== 3) {
+        invalidFile("A three-icon conditional format must contain three value objects.");
+      }
+      const base = rule.iconSetValues[0];
+      const baseValue = Number(base?.value);
+      const baseIsRangeMinimum = base?.type === "min"
+        || base?.type === "autoMin"
+        || ((base?.type === "percent" || base?.type === "percentile")
+          && Number.isFinite(baseValue)
+          && baseValue === 0);
+      if (!baseIsRangeMinimum) {
+        warnings.add(
+          "conditional-formats",
+          "A custom lowest icon-set threshold was normalized to the range minimum.",
+          sheetName,
+        );
+      }
+      return {
+        type: "iconSet",
+        iconSet: rule.iconSetType as XlsxCoreConditionalFormatIconSetId,
+        thresholds: [
+          parseIconSetThreshold(rule.iconSetValues[1]),
+          parseIconSetThreshold(rule.iconSetValues[2]),
+        ],
+        reverse: rule.iconSetReverse,
+        showValue: rule.iconSetShowValue,
+      };
     default:
       warnings.add(
         "conditional-formats",
@@ -559,6 +642,10 @@ function createMutableRule(token: XmlStartElementToken): MutableConditionalRule 
       (minLength !== undefined && minLength !== 10)
       || (maxLength !== undefined && maxLength !== 90),
     hasIconSet: false,
+    iconSetValues: [],
+    iconSetShowValue: true,
+    iconSetReverse: false,
+    iconSetHasCustomIcons: false,
     hasUnsupportedExtension: false,
     hasUnsupportedAverageOptions: (
       parseUnsignedInteger(
@@ -1036,9 +1123,14 @@ export function parseSpreadsheetMlConditionalFormats(
       } else if (currentRule && token.name.localName === "formula" && isParent(parent, "cfRule")) {
         formulaText = "";
       } else if (currentRule && token.name.localName === "cfvo") {
-        const value = { type: attribute(token, "type"), value: attribute(token, "val") };
+        const value = {
+          type: attribute(token, "type"),
+          value: attribute(token, "val"),
+          inclusive: parseBoolean(attribute(token, "gte"), true),
+        };
         if (isParent(parent, "colorScale")) currentRule.colorScaleValues.push(value);
         else if (isParent(parent, "dataBar")) currentRule.dataBarValues.push(value);
+        else if (isParent(parent, "iconSet")) currentRule.iconSetValues.push(value);
       } else if (currentRule && token.name.localName === "color") {
         if (isParent(parent, "colorScale")) currentRule.colorScaleColors.push(parseColor(token));
         else if (isParent(parent, "dataBar")) currentRule.dataBarColors.push(parseColor(token));
@@ -1051,6 +1143,12 @@ export function parseSpreadsheetMlConditionalFormats(
           || (maxLength !== undefined && maxLength !== 90);
       } else if (currentRule && token.name.localName === "iconSet" && isParent(parent, "cfRule")) {
         currentRule.hasIconSet = true;
+        currentRule.iconSetType = attribute(token, "iconSet") ?? "3TrafficLights1";
+        currentRule.iconSetShowValue = parseBoolean(attribute(token, "showValue"), true);
+        currentRule.iconSetReverse = parseBoolean(attribute(token, "reverse"), false);
+        currentRule.iconSetHasCustomIcons = parseBoolean(attribute(token, "custom"), false);
+      } else if (currentRule && token.name.localName === "cf" && isParent(parent, "iconSet")) {
+        currentRule.iconSetHasCustomIcons = true;
       } else if (
         currentRule
         && token.name.localName === "ext"
@@ -1209,6 +1307,37 @@ function stopElement(stop: XlsxCoreConditionalFormatStop): XmlElementNode {
         plainAttribute("val", serializeSpreadsheetFormula(stop.expression.replace(/^=/, ""))),
       ]);
   }
+}
+
+function iconSetThresholdElement(
+  threshold: XlsxCoreConditionalFormatIconSetThreshold,
+): XmlElementNode {
+  const attributes: XmlWriteAttribute[] = [];
+  switch (threshold.type) {
+    case "number":
+      if (!Number.isFinite(threshold.value)) invalidFile("An icon-set number threshold must be finite.");
+      attributes.push(plainAttribute("type", "num"), plainAttribute("val", String(threshold.value)));
+      break;
+    case "percent":
+    case "percentile":
+      if (!Number.isFinite(threshold.value) || threshold.value < 0 || threshold.value > 100) {
+        invalidFile("Icon-set percent and percentile thresholds must be between 0 and 100.");
+      }
+      attributes.push(
+        plainAttribute("type", threshold.type),
+        plainAttribute("val", String(threshold.value)),
+      );
+      break;
+    case "formula":
+      if (!threshold.expression.trim()) invalidFile("An icon-set formula threshold is empty.");
+      attributes.push(
+        plainAttribute("type", "formula"),
+        plainAttribute("val", serializeSpreadsheetFormula(threshold.expression.replace(/^=/, ""))),
+      );
+      break;
+  }
+  if (!threshold.inclusive) attributes.push(plainAttribute("gte", "0"));
+  return element("cfvo", attributes);
 }
 
 function x14StopElement(
@@ -1522,6 +1651,22 @@ function conditionNodes(
           stopElement(condition.min),
           stopElement(condition.max),
           colorElement(condition.color),
+        ])],
+      };
+    case "iconSet":
+      if (!SUPPORTED_ICON_SET_IDS.has(condition.iconSet)) {
+        invalidFile(`The icon set ${JSON.stringify(condition.iconSet)} is not supported.`);
+      }
+      return {
+        attributes: [plainAttribute("type", "iconSet")],
+        children: [element("iconSet", [
+          plainAttribute("iconSet", condition.iconSet),
+          plainAttribute("showValue", condition.showValue ? "1" : "0"),
+          ...(condition.reverse ? [plainAttribute("reverse", "1")] : []),
+        ], [
+          element("cfvo", [plainAttribute("type", "percent"), plainAttribute("val", "0")]),
+          iconSetThresholdElement(condition.thresholds[0]),
+          iconSetThresholdElement(condition.thresholds[1]),
         ])],
       };
   }
