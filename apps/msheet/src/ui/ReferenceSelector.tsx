@@ -7,7 +7,7 @@ import {
 } from "react";
 import { CheckIcon, RangeSelectIcon } from "./icons";
 
-type ReferenceSelectorSize = "sm" | "md" | "lg";
+type ReferenceSelectorSize = "xs" | "sm" | "md" | "lg";
 type ReferenceSelectorTone = "blue" | "green";
 
 interface ReferenceSelectorProps {
@@ -58,6 +58,12 @@ const SIZE_STYLES: Record<ReferenceSelectorSize, {
   input: string;
   label: string;
 }> = {
+  xs: {
+    button: "h-5 w-5",
+    field: "h-7 rounded-md pl-2 pr-1",
+    input: "text-[12px]",
+    label: "text-[11px]",
+  },
   sm: {
     button: "h-6 w-6",
     field: "h-8 rounded-md pl-2 pr-1",

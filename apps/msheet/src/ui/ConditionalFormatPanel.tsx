@@ -91,6 +91,8 @@ export function ConditionalFormatPanel({
     handleReferenceInputChange,
     referenceInputClass,
     registerReferenceInput,
+    pickingReferenceTarget,
+    toggleReferencePicking,
   } = useConditionalFormatReferenceEditing({
     conditionalFormatSession,
     formMode: ruleForm.formMode,
@@ -124,6 +126,8 @@ export function ConditionalFormatPanel({
     handleReferenceInputActivity,
     handleReferenceInputChange,
     registerReferenceInput,
+    pickingReferenceTarget,
+    toggleReferencePicking,
   };
 
   return (

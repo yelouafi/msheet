@@ -56,7 +56,7 @@ export function ConditionalFormatIconSetPicker({
         ref={buttonRef}
         type="button"
         data-testid="conditional-format-icon-set-select"
-        className="flex min-h-[40px] w-full items-center justify-between gap-3 rounded-md border border-gray-300 bg-white px-3 text-left text-[13px] text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        className="flex h-8 w-full items-center justify-between gap-2 rounded-md border border-gray-300 bg-white px-2 text-left text-[12px] text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
         aria-label={t("conditionalFormat.iconSetStyle")}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -64,8 +64,8 @@ export function ConditionalFormatIconSetPicker({
         onFocus={onFocus}
         onClick={() => setOpen((current) => !current)}
       >
-        <span className="flex min-w-0 items-center gap-3">
-          <ConditionalFormatIconSetPreview iconSet={value} className="shrink-0 gap-1.5" />
+        <span className="flex min-w-0 items-center gap-2">
+          <ConditionalFormatIconSetPreview iconSet={value} className="shrink-0 gap-1" />
           <span className="min-w-0 truncate text-gray-600">{t(currentOption.label)}</span>
         </span>
         <ChevronDownIcon className={`shrink-0 text-gray-500 ${open ? "rotate-180" : ""}`} />
@@ -94,7 +94,7 @@ export function ConditionalFormatIconSetPicker({
                 role="menuitemradio"
                 aria-checked={selected}
                 data-testid={`conditional-format-icon-set-option-${option.value}`}
-                className={`relative flex min-h-[42px] w-full items-center gap-3 py-1.5 pl-8 pr-3 text-left text-[13px] ${
+                className={`relative flex min-h-[36px] w-full items-center gap-2 py-1 pl-8 pr-2 text-left text-[12px] ${
                   selected
                     ? "bg-blue-50 text-blue-700"
                     : "text-gray-800 hover:bg-gray-50"
@@ -108,7 +108,7 @@ export function ConditionalFormatIconSetPicker({
                 <span className="absolute left-2 flex h-4 w-4 items-center justify-center">
                   {selected ? <CheckIcon /> : null}
                 </span>
-                <ConditionalFormatIconSetPreview iconSet={option.value} className="shrink-0 gap-1.5" />
+                <ConditionalFormatIconSetPreview iconSet={option.value} className="shrink-0 gap-1" />
                 <span className="min-w-0 truncate">{t(option.label)}</span>
               </button>
             );

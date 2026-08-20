@@ -1352,6 +1352,8 @@ export type UiMessageKey =
   | "conditionalFormat.iconSetWhenAtLeast"
   | "conditionalFormat.iconSetWhenBelowAndAtLeast"
   | "conditionalFormat.iconSetWhenBelow"
+  | "conditionalFormat.pickFormulaReference"
+  | "conditionalFormat.donePickingReference"
   | "conditionalFormat.reverseIconOrder"
   | "conditionalFormat.minValue"
   | "conditionalFormat.midValue"

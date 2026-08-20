@@ -4,6 +4,7 @@ import {
   type ColorScaleStopType,
 } from "./conditional-format-visual-model";
 import type { ConditionalFormatReferenceTarget } from "./conditional-format-reference-target";
+import { ReferenceSelector } from "./ReferenceSelector";
 import { useUiStrings } from "./ui-i18n";
 
 type ReferenceInputTarget = ConditionalFormatReferenceTarget;
@@ -46,6 +47,8 @@ interface ConditionalFormatStopControlProps {
     stopType: ColorScaleStopType,
   ) => void;
   setValue: (value: string) => void;
+  pickingReferenceTarget?: ConditionalFormatReferenceTarget | null;
+  toggleReferencePicking?: (target: ConditionalFormatReferenceTarget) => void;
 }
 
 export function ConditionalFormatStopControl({
@@ -65,6 +68,8 @@ export function ConditionalFormatStopControl({
   registerReferenceInput,
   selectColorScaleStopType,
   setValue,
+  pickingReferenceTarget,
+  toggleReferencePicking,
 }: ConditionalFormatStopControlProps) {
   const { t } = useUiStrings();
   const inputTarget: StopReferenceInputTarget = target === "min"
@@ -94,7 +99,7 @@ export function ConditionalFormatStopControl({
   };
   const typeControl = (
     <select
-      className="h-[32px] w-full rounded-md border border-gray-300 bg-white px-2 text-[13px] text-gray-800"
+      className={`${layout === "inline" ? "h-7 px-1.5 text-[12px]" : "h-[32px] px-2 text-[13px]"} w-full rounded-md border border-gray-300 bg-white text-gray-800`}
       value={stopType}
       onFocus={clearReferenceTarget}
       onChange={(event) => selectColorScaleStopType(target, event.target.value as ColorScaleStopType)}
@@ -107,13 +112,13 @@ export function ConditionalFormatStopControl({
       ))}
     </select>
   );
-  const valueControl = colorScaleStopNeedsValue(stopType) ? (
+  const plainValueControl = (
     <input
       type="text"
       ref={registerReferenceInput(inputTarget)}
       className={getReferenceInputClass(
         inputTarget,
-        `${layout === "stacked" ? "mt-1 " : ""}h-[32px] w-full rounded-md border px-2 text-[13px] text-gray-800`,
+        `${layout === "stacked" ? "mt-1 h-[32px] px-2 text-[13px]" : "h-7 px-1.5 text-[12px]"} w-full rounded-md border text-gray-800`,
         { invalid },
       )}
       value={value}
@@ -126,7 +131,38 @@ export function ConditionalFormatStopControl({
       aria-invalid={invalid}
       aria-describedby={invalid ? errorId : undefined}
     />
+  );
+  const referenceValueControl = toggleReferencePicking ? (
+    <ReferenceSelector
+      ref={registerReferenceInput(inputTarget)}
+      ariaDescribedBy={invalid ? errorId : undefined}
+      ariaLabel={label}
+      className="min-w-0"
+      doneLabel={t("conditionalFormat.donePickingReference")}
+      inputTestId={`conditional-format-${target}-stop-value`}
+      invalid={invalid}
+      monospace={stopType === "formula" || value.trimStart().startsWith("=")}
+      pickLabel={t("conditionalFormat.pickFormulaReference")}
+      pickTestId={`conditional-format-${target}-stop-reference`}
+      picking={pickingReferenceTarget === inputTarget}
+      placeholder={stopType === "formula" ? "=" : undefined}
+      size="xs"
+      spellCheck={false}
+      tone="blue"
+      value={value}
+      onFocus={(event) => focusReferenceTarget(inputTarget, event)}
+      onKeyUp={handleReferenceInputActivity(inputTarget)}
+      onMouseUp={handleReferenceInputActivity(inputTarget)}
+      onPick={() => toggleReferencePicking(inputTarget)}
+      onSelect={handleReferenceInputActivity(inputTarget)}
+      onValueChange={(_nextValue, input) => {
+        handleReferenceInputChange(inputTarget, setValue)({ currentTarget: input });
+      }}
+    />
   ) : null;
+  const valueControl = colorScaleStopNeedsValue(stopType)
+    ? referenceValueControl ?? plainValueControl
+    : null;
 
   return (
     <div className="block">
@@ -135,7 +171,7 @@ export function ConditionalFormatStopControl({
           {label}
         </span>
       ) : null}
-      <div className={layout === "inline" ? "grid grid-cols-[minmax(0,1fr)_112px] gap-2" : ""}>
+      <div className={layout === "inline" ? "grid grid-cols-[minmax(0,1fr)_100px] gap-1.5" : ""}>
         {layout === "inline" ? valueControl : typeControl}
         {layout === "inline" ? typeControl : valueControl}
       </div>

@@ -86,6 +86,8 @@ export function ConditionalFormatRuleOutputFields({
     handleReferenceInputActivity,
     handleReferenceInputChange,
     registerReferenceInput,
+    pickingReferenceTarget,
+    toggleReferencePicking,
   } = referenceEditing;
   const {
     onRememberCustomColor,
@@ -199,6 +201,8 @@ export function ConditionalFormatRuleOutputFields({
           setIconSetShowValue={setIconSetShowValue}
           setLowValue={setMinStopValue}
           setHighValue={setMaxStopValue}
+          pickingReferenceTarget={pickingReferenceTarget}
+          toggleReferencePicking={toggleReferencePicking}
         />
       ) : (
         <ConditionalFormatRegularStyleFields

@@ -120,6 +120,8 @@ export interface ConditionalFormatRuleFormReferenceEditing {
   registerReferenceInput: (
     target: ReferenceInputTarget,
   ) => (node: HTMLInputElement | null) => void;
+  pickingReferenceTarget: ConditionalFormatReferenceTarget | null;
+  toggleReferencePicking: (target: ReferenceInputTarget) => void;
 }
 
 export interface ConditionalFormatRuleFormActions {

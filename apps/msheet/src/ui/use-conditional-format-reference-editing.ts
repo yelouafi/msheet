@@ -53,6 +53,8 @@ export function useConditionalFormatReferenceEditing({
 }: UseConditionalFormatReferenceEditingArgs) {
   const [activeReferenceTarget, setActiveReferenceTarget] =
     useState<ConditionalFormatReferenceTarget | null>(null);
+  const [pickingReferenceTarget, setPickingReferenceTarget] =
+    useState<ConditionalFormatReferenceTarget | null>(null);
   const inputRefs = useRef<Partial<Record<ConditionalFormatReferenceTarget, HTMLInputElement>>>({});
   const inputSelectionRef = useRef<Partial<Record<
     ConditionalFormatReferenceTarget,
@@ -62,7 +64,11 @@ export function useConditionalFormatReferenceEditing({
   const formulaReferenceEditRef = useRef<{
     target: ConditionalFormatReferenceTarget;
     state: FormulaReferenceEditState;
+    value: string;
   } | null>(null);
+  const replaceOnNextReferenceRef = useRef<Partial<
+    Record<ConditionalFormatReferenceTarget, boolean>
+  >>({});
   const referenceEditingSheetIdRef = useRef(getActiveSheetId());
 
   const rememberInputSelection = (
@@ -81,6 +87,9 @@ export function useConditionalFormatReferenceEditing({
   ) => {
     if (activeReferenceTarget !== target) {
       formulaReferenceEditRef.current = null;
+    }
+    if (pickingReferenceTarget && pickingReferenceTarget !== target) {
+      setPickingReferenceTarget(null);
     }
     referenceEditingSheetIdRef.current = getActiveSheetId();
     setActiveReferenceTarget(target);
@@ -107,6 +116,7 @@ export function useConditionalFormatReferenceEditing({
     setter: (value: string) => void,
   ) => (event: { currentTarget: HTMLInputElement }) => {
     formulaReferenceEditRef.current = null;
+    delete replaceOnNextReferenceRef.current[target];
     setter(event.currentTarget.value);
     rememberInputSelection(target, event.currentTarget);
   };
@@ -131,14 +141,16 @@ export function useConditionalFormatReferenceEditing({
     referenceCurrent: CellCoord,
     referenceSheetId: string,
   ) => {
-    const currentValue = getReferenceTargetValue(target);
-    const activeState = formulaReferenceEditRef.current?.target === target
-      ? formulaReferenceEditRef.current.state
+    const activeEdit = formulaReferenceEditRef.current?.target === target
+      ? formulaReferenceEditRef.current
       : null;
+    const currentValue = activeEdit?.value ?? getReferenceTargetValue(target);
+    const activeState = activeEdit?.state ?? null;
     const storedSelection = inputSelectionRef.current[target] ?? {
       start: currentValue.length,
       end: currentValue.length,
     };
+    const replaceOnNextReference = replaceOnNextReferenceRef.current[target] === true;
     const edit = conditionalFormatSession.startFormulaReferenceEdit({
       value: currentValue,
       label,
@@ -148,13 +160,17 @@ export function useConditionalFormatReferenceEditing({
       current: referenceCurrent,
       sheetId: referenceSheetId,
       activeState,
-      replaceNonFormulaValue: target !== "formulaValue"
-        && !isFormulaOperandInput(currentValue, conditionalFormatSession),
+      replaceNonFormulaValue: replaceOnNextReference || (
+        target !== "formulaValue"
+        && !isFormulaOperandInput(currentValue, conditionalFormatSession)
+      ),
     });
 
+    delete replaceOnNextReferenceRef.current[target];
     formulaReferenceEditRef.current = {
       target,
       state: edit.referenceState,
+      value: edit.value,
     };
     setReferenceTargetValue(target, edit.value);
     restoreReferenceInputFocus(target, edit.cursor);
@@ -175,8 +191,40 @@ export function useConditionalFormatReferenceEditing({
 
   const clearReferenceTarget = () => {
     setActiveReferenceTarget(null);
+    setPickingReferenceTarget(null);
     selectionCaptureBaselineRef.current = null;
     formulaReferenceEditRef.current = null;
+    replaceOnNextReferenceRef.current = {};
+  };
+
+  const toggleReferencePicking = (target: ConditionalFormatReferenceTarget) => {
+    if (pickingReferenceTarget === target) {
+      clearReferenceTarget();
+      return;
+    }
+
+    const input = inputRefs.current[target];
+    if (!input) return;
+    formulaReferenceEditRef.current = null;
+    referenceEditingSheetIdRef.current = getActiveSheetId();
+    selectionCaptureBaselineRef.current = getCurrentSelectionRanges();
+    setActiveReferenceTarget(target);
+    setPickingReferenceTarget(target);
+    const isStopValue = target === "minStopValue"
+      || target === "midStopValue"
+      || target === "maxStopValue";
+    const replaceLiteral = isStopValue && !/^[=+]/.test(input.value.trimStart());
+    replaceOnNextReferenceRef.current[target] = replaceLiteral;
+    const selection = replaceLiteral
+      ? { start: 0, end: input.value.length }
+      : inputSelectionRef.current[target] ?? {
+        start: input.value.length,
+        end: input.value.length,
+      };
+    input.setSelectionRange(selection.start, selection.end);
+    input.focus();
+    input.setSelectionRange(selection.start, selection.end);
+    rememberInputSelection(target, input);
   };
 
   const activeReferenceTargetValue = activeReferenceTarget
@@ -266,5 +314,7 @@ export function useConditionalFormatReferenceEditing({
     handleReferenceInputChange,
     referenceInputClass,
     registerReferenceInput,
+    pickingReferenceTarget,
+    toggleReferencePicking,
   };
 }

@@ -1156,6 +1156,54 @@ it("keeps color and border controls next to font styling", () => {
     });
   });
 
+  it("promotes an icon-set threshold to a formula through its reference selector", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "0");
+      setCellInput(1, 0, "50");
+      setCellInput(2, 0, "100");
+      setCellInput(0, 1, "67");
+      setSelection({ row: 0, col: 0 }, { row: 2, col: 0 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Icon set");
+
+    const highCondition = within(panel).getByTestId("conditional-format-icon-condition-high");
+    const highValue = within(highCondition).getByRole("textbox", {
+      name: "High icon starts at",
+    }) as HTMLInputElement;
+    const highType = within(highCondition).getByRole("combobox", {
+      name: "High threshold type",
+    }) as HTMLSelectElement;
+    await user.click(within(highCondition).getByRole("button", {
+      name: "Select a formula reference from the sheet",
+    }));
+    clickCell(container, 0, 1);
+
+    await waitFor(() => {
+      expect(highValue.value).toBe("=B1");
+      expect(highType.value).toBe("formula");
+      expectFormulaReferenceCanvas(container);
+    });
+
+    await user.click(within(panel).getByRole("button", { name: "Add rule" }));
+    await waitFor(() => {
+      expect(getActiveSheet().conditionalFormats?.[0]?.condition).toEqual({
+        type: "iconSet",
+        iconSet: "3Arrows",
+        thresholds: [
+          { type: "percent", value: 33 },
+          { type: "formula", value: { kind: "formula", formula: "=B1" } },
+        ],
+      });
+    });
+  });
+
   it("creates a mixed-sign data bar conditional format from the side panel", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);

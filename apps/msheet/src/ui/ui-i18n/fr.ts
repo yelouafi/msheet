@@ -1354,6 +1354,8 @@ export const FR_UI_MESSAGES = {
     "conditionalFormat.iconSetWhenAtLeast": "si la valeur est ≥",
     "conditionalFormat.iconSetWhenBelowAndAtLeast": "si < {{value}} et ≥",
     "conditionalFormat.iconSetWhenBelow": "si < {{value}}",
+    "conditionalFormat.pickFormulaReference": "Sélectionner une référence de formule dans la feuille",
+    "conditionalFormat.donePickingReference": "Terminer la sélection de la référence de formule",
     "conditionalFormat.reverseIconOrder": "Inverser l’ordre des icônes",
     "conditionalFormat.minValue": "Valeur min.",
     "conditionalFormat.midValue": "Valeur milieu",

@@ -1,5 +1,5 @@
 import { test } from "bun:test";
-import { captureFailure, ensureWebviewTmpDir, navigateEnglishSpreadsheet, pressKey, rightClickCell, setCellInputFromStore, setSelection, waitForExpression, waitForGridKeyboardClipboardReady, waitForGridLayoutReady } from "./harness";
+import { captureFailure, clickCell, ensureWebviewTmpDir, navigateEnglishSpreadsheet, pressKey, rightClickCell, setCellInputFromStore, setSelection, waitForExpression, waitForGridKeyboardClipboardReady, waitForGridLayoutReady } from "./harness";
 import {
   clickButtonByLabel,
   clickButtonByText,
@@ -24,6 +24,7 @@ test("authors and evaluates conditional-format icon sets in a real browser", asy
     await setCellInputFromStore(view, 0, 0, "0");
     await setCellInputFromStore(view, 1, 0, "50");
     await setCellInputFromStore(view, 2, 0, "100");
+    await setCellInputFromStore(view, 0, 1, "67");
     await setSelection(view, 0, 0, 2, 0);
     await clickButtonByLabel(view, "Conditional formatting");
     await waitForExpression(
@@ -80,6 +81,20 @@ test("authors and evaluates conditional-format icon sets in a real browser", asy
       reverse.click();
       showIconOnly.click();
     })()`);
+    await view.click('[data-testid="conditional-format-max-stop-reference"]');
+    await clickCell(view, 0, 1);
+    await waitForExpression(
+      view,
+      `(() => {
+        const input = document.querySelector('[data-testid="conditional-format-max-stop-value"]');
+        const type = document.querySelector('select[aria-label="High threshold type"]');
+        return JSON.stringify({
+          value: input instanceof HTMLInputElement ? input.value : null,
+          type: type instanceof HTMLSelectElement ? type.value : null,
+        });
+      })()`,
+      JSON.stringify({ value: "=B1", type: "formula" }),
+    );
     await captureFailure(view, "conditional-format-icon-set-editor");
     await clickButtonByText(view, "Add rule");
 
