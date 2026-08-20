@@ -10,6 +10,7 @@ import {
   assertSafePartName,
   inspectZipCentralDirectory,
 } from "./zip-directory";
+import { extractZipEntry } from "./zip-extraction";
 
 const DETERMINISTIC_ZIP_DATE = new Date(1980, 0, 1, 0, 0, 0, 0);
 
@@ -82,19 +83,9 @@ function validatePartEntries(
   return entries.sort(([left], [right]) => comparePartNames(left, right));
 }
 
-async function loadJsZip(bytes?: Uint8Array): Promise<JSZip> {
+async function loadJsZip(): Promise<JSZip> {
   const module = await import("jszip");
-  if (!bytes) return new module.default();
-  try {
-    return await module.default.loadAsync(bytes, { createFolders: false });
-  } catch (error) {
-    throw new OoxmlArchiveError(
-      "invalid-archive",
-      "The input is not a valid ZIP archive.",
-      undefined,
-      { cause: error },
-    );
-  }
+  return new module.default();
 }
 
 export function createOoxmlPackage(
@@ -114,59 +105,25 @@ export async function readOoxmlArchive(
   input: ArrayBuffer | Uint8Array,
   limits?: OoxmlLimits,
 ): Promise<OoxmlPackage> {
-  const bytes = cloneBytes(input);
   const resolvedLimits = resolveOoxmlLimits(limits);
+  const sourceBytes = asUint8Array(input);
+  if (sourceBytes.byteLength > resolvedLimits.maxCompressedBytes) {
+    throw new OoxmlArchiveError(
+      "file-too-large",
+      "The OOXML archive exceeds the compressed size limit.",
+    );
+  }
+  const bytes = Uint8Array.from(sourceBytes);
   const directory = inspectZipCentralDirectory(bytes, resolvedLimits);
-  const archive = await loadJsZip(bytes);
   const parts = new Map<string, Uint8Array>();
   let totalBytes = 0;
 
-  for (const entry of directory
-    .filter((candidate) => !candidate.isDirectory)
-    .sort((left, right) => comparePartNames(left.name, right.name))) {
-    const archiveEntry = archive.file(entry.name);
-    if (!archiveEntry) {
-      throw new OoxmlArchiveError(
-        "invalid-archive",
-        `The ZIP central directory references a missing part: ${JSON.stringify(entry.name)}.`,
-        entry.name,
-      );
-    }
-
-    let partBytes: Uint8Array;
-    try {
-      partBytes = await archiveEntry.async("uint8array");
-    } catch (error) {
-      throw new OoxmlArchiveError(
-        "invalid-archive",
-        `The OOXML part could not be expanded: ${JSON.stringify(entry.name)}.`,
-        entry.name,
-        { cause: error },
-      );
-    }
-    if (partBytes.byteLength !== entry.uncompressedSize) {
-      throw new OoxmlArchiveError(
-        "invalid-archive",
-        `The OOXML part size does not match the ZIP central directory: ${JSON.stringify(entry.name)}.`,
-        entry.name,
-      );
-    }
-    if (partBytes.byteLength > resolvedLimits.maxPartBytes) {
-      throw new OoxmlArchiveError(
-        "file-too-large",
-        `The OOXML part exceeds the per-part size limit: ${JSON.stringify(entry.name)}.`,
-        entry.name,
-      );
-    }
-
+  for (const entry of directory.sort(
+    (left, right) => comparePartNames(left.name, right.name),
+  )) {
+    const partBytes = extractZipEntry(bytes, entry, resolvedLimits, totalBytes);
     totalBytes += partBytes.byteLength;
-    if (totalBytes > resolvedLimits.maxUncompressedBytes) {
-      throw new OoxmlArchiveError(
-        "file-too-large",
-        "The OOXML archive exceeds the expanded size limit.",
-      );
-    }
-    parts.set(entry.name, Uint8Array.from(partBytes));
+    if (!entry.isDirectory) parts.set(entry.name, partBytes);
   }
 
   return { parts };

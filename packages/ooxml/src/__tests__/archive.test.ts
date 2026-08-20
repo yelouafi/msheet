@@ -79,6 +79,43 @@ function createRawZip(entries: readonly RawZipEntry[]): Uint8Array {
   return concatBytes([localBytes, centralBytes, end]);
 }
 
+function signatureOffsets(bytes: Uint8Array, signature: number): number[] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const offsets: number[] = [];
+  for (let offset = 0; offset <= bytes.byteLength - 4; offset += 1) {
+    if (view.getUint32(offset, true) === signature) offsets.push(offset);
+  }
+  return offsets;
+}
+
+function forgeDeclaredSizes(
+  archive: Uint8Array,
+  sizes: readonly number[],
+): Uint8Array {
+  const forged = Uint8Array.from(archive);
+  const view = new DataView(forged.buffer);
+  const localOffsets = signatureOffsets(forged, 0x04034b50);
+  const centralOffsets = signatureOffsets(forged, 0x02014b50);
+  expect(localOffsets).toHaveLength(sizes.length);
+  expect(centralOffsets).toHaveLength(sizes.length);
+  sizes.forEach((size, index) => {
+    view.setUint32((localOffsets[index] ?? 0) + 22, size, true);
+    view.setUint32((centralOffsets[index] ?? 0) + 24, size, true);
+  });
+  return forged;
+}
+
+function corruptDeclaredCrc32(archive: Uint8Array): Uint8Array {
+  const corrupted = Uint8Array.from(archive);
+  const view = new DataView(corrupted.buffer);
+  const localOffset = signatureOffsets(corrupted, 0x04034b50)[0] ?? 0;
+  const centralOffset = signatureOffsets(corrupted, 0x02014b50)[0] ?? 0;
+  const corruptedCrc = (view.getUint32(centralOffset + 16, true) ^ 0xffffffff) >>> 0;
+  view.setUint32(localOffset + 14, corruptedCrc, true);
+  view.setUint32(centralOffset + 16, corruptedCrc, true);
+  return corrupted;
+}
+
 describe("OOXML archive transport", () => {
   it("round-trips part bytes in stable name order", async () => {
     const first = createOoxmlPackage([
@@ -212,6 +249,58 @@ describe("OOXML archive transport", () => {
     await expect(writeOoxmlArchive(pkg, {
       maxPartBytes: 2,
     })).rejects.toMatchObject({ code: "file-too-large" });
+  });
+
+  it("checks the compressed limit before cloning caller bytes", async () => {
+    const oversized = Uint8Array.from([1, 2]);
+    Object.defineProperty(oversized, Symbol.iterator, {
+      value: () => {
+        throw new Error("archive bytes were cloned");
+      },
+    });
+
+    await expect(readOoxmlArchive(oversized, { maxCompressedBytes: 1 }))
+      .rejects.toMatchObject({ code: "file-too-large" });
+  });
+
+  it("bounds expansion even when ZIP headers forge a small expanded size", async () => {
+    const archive = await writeOoxmlArchive(createOoxmlPackage([
+      ["xl/workbook.xml", new Uint8Array(1024 * 1024)],
+    ]));
+    const forged = forgeDeclaredSizes(archive, [64]);
+
+    await expect(readOoxmlArchive(forged, { maxPartBytes: 64 })).rejects.toMatchObject({
+      code: "file-too-large",
+      partName: "xl/workbook.xml",
+    });
+  });
+
+  it("enforces the actual aggregate expansion limit against forged headers", async () => {
+    const archive = await writeOoxmlArchive(createOoxmlPackage([
+      ["xl/styles.xml", new Uint8Array(80)],
+      ["xl/workbook.xml", new Uint8Array(80)],
+    ]));
+    const forged = forgeDeclaredSizes(archive, [80, 48]);
+
+    await expect(readOoxmlArchive(forged, {
+      maxPartBytes: 128,
+      maxUncompressedBytes: 128,
+    })).rejects.toMatchObject({
+      code: "file-too-large",
+      message: expect.stringContaining("expanded size limit"),
+    });
+  });
+
+  it("validates CRC-32 while extracting each entry", async () => {
+    const archive = await writeOoxmlArchive(createOoxmlPackage([
+      ["xl/workbook.xml", new TextEncoder().encode("integrity")],
+    ]));
+
+    await expect(readOoxmlArchive(corruptDeclaredCrc32(archive))).rejects.toMatchObject({
+      code: "invalid-archive",
+      partName: "xl/workbook.xml",
+      message: expect.stringContaining("CRC-32"),
+    });
   });
 
   it("rejects invalid limit configuration", () => {

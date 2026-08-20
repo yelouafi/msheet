@@ -5,24 +5,52 @@ import {
   PACKAGE_RELATIONSHIPS_PART_NAME,
 } from "./opc-types";
 
+const OPC_PCHAR_PATTERN = /^(?:[A-Za-z0-9._~!$&'()*+,;=:@-]|%[0-9A-Fa-f]{2})+$/;
+const PERCENT_ENCODING_PATTERN = /%([0-9A-Fa-f]{2})/g;
+
+function isUnreservedAscii(value: number): boolean {
+  return (value >= 0x41 && value <= 0x5a)
+    || (value >= 0x61 && value <= 0x7a)
+    || (value >= 0x30 && value <= 0x39)
+    || value === 0x2d
+    || value === 0x2e
+    || value === 0x5f
+    || value === 0x7e;
+}
+
+function invalidOpcPartName(partName: string, cause?: unknown): never {
+  throw new OoxmlPackageError(
+    "invalid-part-name",
+    `The OPC part name is invalid: ${JSON.stringify(partName)}.`,
+    partName,
+    undefined,
+    cause === undefined ? undefined : { cause },
+  );
+}
+
 export function assertOpcPartName(partName: string): void {
+  if (partName === CONTENT_TYPES_PART_NAME) return;
   try {
     assertSafePartName(partName);
   } catch (cause) {
-    throw new OoxmlPackageError(
-      "invalid-part-name",
-      `The OPC part name is invalid: ${JSON.stringify(partName)}.`,
-      partName,
-      undefined,
-      { cause },
-    );
+    invalidOpcPartName(partName, cause);
   }
-  if (partName.includes("?") || partName.includes("#")) {
-    throw new OoxmlPackageError(
-      "invalid-part-name",
-      `OPC part names cannot contain a query or fragment: ${JSON.stringify(partName)}.`,
-      partName,
-    );
+
+  for (const segment of partName.split("/")) {
+    if (
+      !OPC_PCHAR_PATTERN.test(segment)
+      || segment.endsWith(".")
+      || [...segment].every((character) => character === ".")
+    ) {
+      invalidOpcPartName(partName);
+    }
+
+    for (const match of segment.matchAll(PERCENT_ENCODING_PATTERN)) {
+      const value = Number.parseInt(match[1] ?? "", 16);
+      if (isUnreservedAscii(value) || value === 0x2f || value === 0x5c) {
+        invalidOpcPartName(partName);
+      }
+    }
   }
 }
 

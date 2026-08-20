@@ -95,9 +95,9 @@ promise for them. Schema-aware code may generate a known part with the
 deterministic writer; it must not parse and reserialize unknown XML as though
 that were lossless preservation.
 
-The canonical XLSX codec lives in `@msheet/workbook`. It imports only supported
-durable workbook meaning and exports a new package from that meaning. Unknown
-or unsupported XLSX content is omitted, with structured warnings for recognized
-loss. Cells, formulas, styles, dimensions, drawings, charts, PivotTables, and
-all other spreadsheet semantics remain workbook responsibilities; they do not
-move into `@msheet/ooxml`.
+The standalone SpreadsheetML/XLSX codec lives in `@msheet/xlsx`. The
+`@msheet/workbook-xlsx` bridge maps its format model to and from the durable
+workbook meaning owned by `@msheet/workbook`, including structured diagnostics
+for recognized approximation or loss. Cells, formulas, styles, dimensions,
+drawings, charts, PivotTables, and all other spreadsheet semantics do not move
+into `@msheet/ooxml`.

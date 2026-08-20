@@ -6,21 +6,26 @@ import { decodeText } from "./text-encoding";
 
 const END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054b50;
 const CENTRAL_DIRECTORY_ENTRY_SIGNATURE = 0x02014b50;
+const LOCAL_FILE_HEADER_SIGNATURE = 0x04034b50;
 const MIN_END_OF_CENTRAL_DIRECTORY_BYTES = 22;
+const MIN_LOCAL_FILE_HEADER_BYTES = 30;
 const MAX_ZIP_COMMENT_BYTES = 0xffff;
 const ZIP64_U16_SENTINEL = 0xffff;
 const ZIP64_U32_SENTINEL = 0xffffffff;
 const UTF8_FILENAME_FLAG = 0x0800;
 const ENCRYPTED_ENTRY_FLAG = 0x0001;
+const DATA_DESCRIPTOR_FLAG = 0x0008;
 const STORED_COMPRESSION = 0;
 const DEFLATE_COMPRESSION = 8;
 
 export interface ZipDirectoryEntry {
   name: string;
+  crc32: number;
   compressedSize: number;
   uncompressedSize: number;
   compressionMethod: number;
   flags: number;
+  dataOffset: number;
   isDirectory: boolean;
 }
 
@@ -196,12 +201,14 @@ export function inspectZipCentralDirectory(
 
     const flags = view.getUint16(cursor + 8, true);
     const compressionMethod = view.getUint16(cursor + 10, true);
+    const crc32 = view.getUint32(cursor + 16, true);
     const compressedSize = view.getUint32(cursor + 20, true);
     const uncompressedSize = view.getUint32(cursor + 24, true);
     const nameLength = view.getUint16(cursor + 28, true);
     const extraLength = view.getUint16(cursor + 30, true);
     const commentLength = view.getUint16(cursor + 32, true);
     const entryDisk = view.getUint16(cursor + 34, true);
+    const localHeaderOffset = view.getUint32(cursor + 42, true);
     const recordLength = 46 + nameLength + extraLength + commentLength;
 
     if (nameLength === 0 || cursor + recordLength > centralDirectoryEnd) {
@@ -268,10 +275,12 @@ export function inspectZipCentralDirectory(
 
     entries.push({
       name,
+      crc32,
       compressedSize,
       uncompressedSize,
       compressionMethod,
       flags,
+      dataOffset: localHeaderOffset,
       isDirectory,
     });
     cursor += recordLength;
@@ -279,6 +288,89 @@ export function inspectZipCentralDirectory(
 
   if (cursor !== centralDirectoryEnd) {
     return invalidArchive("The ZIP central-directory size does not match its entries.");
+  }
+
+  const occupiedRanges: Array<{ start: number; end: number; name: string }> = [];
+  for (const entry of entries) {
+    const localHeaderOffset = entry.dataOffset;
+    if (
+      localHeaderOffset > centralDirectoryOffset
+      || MIN_LOCAL_FILE_HEADER_BYTES > centralDirectoryOffset - localHeaderOffset
+      || view.getUint32(localHeaderOffset, true) !== LOCAL_FILE_HEADER_SIGNATURE
+    ) {
+      return invalidArchive(
+        `The ZIP local header is missing or invalid for ${JSON.stringify(entry.name)}.`,
+      );
+    }
+
+    const localFlags = view.getUint16(localHeaderOffset + 6, true);
+    const localCompressionMethod = view.getUint16(localHeaderOffset + 8, true);
+    const localCrc32 = view.getUint32(localHeaderOffset + 14, true);
+    const localCompressedSize = view.getUint32(localHeaderOffset + 18, true);
+    const localUncompressedSize = view.getUint32(localHeaderOffset + 22, true);
+    const localNameLength = view.getUint16(localHeaderOffset + 26, true);
+    const localExtraLength = view.getUint16(localHeaderOffset + 28, true);
+    const localNameOffset = localHeaderOffset + MIN_LOCAL_FILE_HEADER_BYTES;
+    const dataOffset = localNameOffset + localNameLength + localExtraLength;
+
+    if (
+      localNameLength === 0
+      || dataOffset > centralDirectoryOffset
+      || entry.compressedSize > centralDirectoryOffset - dataOffset
+    ) {
+      return invalidArchive(
+        `The ZIP local record is malformed for ${JSON.stringify(entry.name)}.`,
+      );
+    }
+
+    const localName = decodeEntryName(
+      bytes.subarray(localNameOffset, localNameOffset + localNameLength),
+      localFlags,
+    );
+    if (
+      localName !== entry.name
+      || localFlags !== entry.flags
+      || localCompressionMethod !== entry.compressionMethod
+    ) {
+      return invalidArchive(
+        `The ZIP local record does not match the central directory for ${JSON.stringify(entry.name)}.`,
+      );
+    }
+
+    if ((entry.flags & DATA_DESCRIPTOR_FLAG) === 0) {
+      if (
+        localCrc32 !== entry.crc32
+        || localCompressedSize !== entry.compressedSize
+        || localUncompressedSize !== entry.uncompressedSize
+      ) {
+        return invalidArchive(
+          `The ZIP local sizes or CRC do not match the central directory for ${JSON.stringify(entry.name)}.`,
+        );
+      }
+    } else if (
+      (localCrc32 !== 0 && localCrc32 !== entry.crc32)
+      || (localCompressedSize !== 0 && localCompressedSize !== entry.compressedSize)
+      || (localUncompressedSize !== 0 && localUncompressedSize !== entry.uncompressedSize)
+    ) {
+      return invalidArchive(
+        `The ZIP local data-descriptor metadata is inconsistent for ${JSON.stringify(entry.name)}.`,
+      );
+    }
+
+    const dataEnd = dataOffset + entry.compressedSize;
+    occupiedRanges.push({ start: localHeaderOffset, end: dataEnd, name: entry.name });
+    entry.dataOffset = dataOffset;
+  }
+
+  occupiedRanges.sort((left, right) => left.start - right.start);
+  for (let index = 1; index < occupiedRanges.length; index += 1) {
+    const previous = occupiedRanges[index - 1];
+    const current = occupiedRanges[index];
+    if (previous && current && current.start < previous.end) {
+      return invalidArchive(
+        `ZIP local records overlap for ${JSON.stringify(previous.name)} and ${JSON.stringify(current.name)}.`,
+      );
+    }
   }
 
   return entries;

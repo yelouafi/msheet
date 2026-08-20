@@ -29,6 +29,27 @@ describe("OPC relationships", () => {
       .toBe("xl/workbook.xml");
   });
 
+  it.each([
+    "xl/work book.xml",
+    "xl/workbook.",
+    "xl/%77orkbook.xml",
+    "xl/.../workbook.xml",
+    "xl/workbook[1].xml",
+    "xl/café.xml",
+    "xl/bad%name.xml",
+  ])("rejects non-canonical OPC part name %s", (partName) => {
+    expect(() => relationshipPartNameForSource(partName)).toThrowError(
+      expect.objectContaining({ code: "invalid-part-name", partName }),
+    );
+  });
+
+  it("accepts canonical percent-encoding for reserved and UTF-8 characters", () => {
+    expect(relationshipPartNameForSource("xl/workbook%20copy.xml"))
+      .toBe("xl/_rels/workbook%20copy.xml.rels");
+    expect(relationshipPartNameForSource("xl/caf%C3%A9.xml"))
+      .toBe("xl/_rels/caf%C3%A9.xml.rels");
+  });
+
   it("resolves root, relative, absolute, parent, and fragment targets safely", () => {
     expect(resolveRelationshipTarget(null, "xl/workbook.xml")).toEqual({
       partName: "xl/workbook.xml",
