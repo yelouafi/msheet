@@ -798,6 +798,81 @@ describe("SpreadsheetEngine workbook package", () => {
       .toEqual(["Balance", "Cost", "Unique"]);
   });
 
+  it("keeps inferred Bubble roles aligned across hidden and filtered row gaps", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 0, "Bank"],
+      [0, 1, "Balance"],
+      [0, 2, "Cost"],
+      [0, 3, "Unique"],
+      [1, 0, "BP"],
+      [1, 1, "200000"],
+      [1, 2, "167000"],
+      [1, 3, "200"],
+      [2, 0, "AWB"],
+      [2, 1, "300000"],
+      [2, 2, "267000"],
+      [2, 3, "400"],
+      [3, 0, "Deel"],
+      [3, 1, "262500"],
+      [3, 2, "229500"],
+      [3, 3, "556"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 6 } },
+      chart: {
+        dataOptions: { includeHiddenRows: false },
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 3, col: 3 } },
+          sheetId,
+        },
+        type: "bubble",
+      },
+    });
+
+    expect(engine.hideRows(sheetId, 2)).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["BP", "Deel"],
+      series: [{
+        bubbleSizeCells: [{ row: 1, col: 3 }, { row: 3, col: 3 }],
+        bubbleSizes: [200, 556],
+        valueCells: [{ row: 1, col: 2 }, { row: 3, col: 2 }],
+        values: [167000, 229500],
+        xValueCells: [{ row: 1, col: 1 }, { row: 3, col: 1 }],
+        xValues: [200000, 262500],
+      }],
+    });
+
+    expect(engine.showRows(sheetId, 2)).toBe(true);
+    expect(engine.applyRangeFilter(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 3 },
+      },
+      { 0: { type: "oneOf", values: ["BP", "Deel"] } },
+    )).toBe(true);
+    expect(engine.updateChartSpec(object!.id, {
+      dataOptions: { includeFilteredRows: false },
+    })).not.toBeNull();
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["BP", "Deel"],
+      series: [{
+        bubbleSizeCells: [{ row: 1, col: 3 }, { row: 3, col: 3 }],
+        bubbleSizes: [200, 556],
+        valueCells: [{ row: 1, col: 2 }, { row: 3, col: 2 }],
+        values: [167000, 229500],
+        xValueCells: [{ row: 1, col: 1 }, { row: 3, col: 1 }],
+        xValues: [200000, 262500],
+      }],
+    });
+  });
+
   it("can omit manually hidden rows from chart source resolution", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

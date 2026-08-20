@@ -194,7 +194,7 @@ export function inferBubbleChartSeriesFromColumns(
     !xSeries
     || !ySeries
     || !sizeSeries
-    || !areAlignedContiguousColumnCells([
+    || !areAlignedColumnCells([
       xSeries.valueCells,
       ySeries.valueCells,
       sizeSeries.valueCells,
@@ -224,20 +224,20 @@ function hasImplicitBubbleSeriesConfiguration(
   ));
 }
 
-function areAlignedContiguousColumnCells(
+// Hidden and filtered rows can leave gaps. Bubble roles only require the same
+// worksheet row at each position; they do not require consecutive row numbers.
+function areAlignedColumnCells(
   seriesCells: readonly (readonly CellCoord[] | undefined)[],
 ): boolean {
   const [first, ...rest] = seriesCells;
   if (!first || first.length === 0 || rest.some((cells) => cells?.length !== first.length)) {
     return false;
   }
-  const firstRow = first[0]?.row;
-  if (firstRow === undefined) return false;
 
   return seriesCells.every((cells) => (
     cells?.every((cell, index) => (
       cell.col === cells[0]?.col
-      && cell.row === firstRow + index
+      && cell.row === first[index]?.row
     )) ?? false
   ));
 }

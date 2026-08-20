@@ -1610,6 +1610,24 @@ test("infers Bubble roles from label, X, Y, and size columns in a real browser",
         ],
       }),
     );
+
+    await clickCheckboxByTestId(view, "chart-editor-include-hidden-rows");
+    await view.evaluate(`(async () => {
+      const { engine, session } = await import("/src/store/spreadsheet-runtime.ts");
+      engine.hideRows(session.getState().activeSheetId, 2);
+    })()`);
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid^="chart-bubble-point-sheet-object-1-0-"]'))
+        .map((point) => point.getAttribute('data-x-value'))
+        .join(',')`,
+      "200000,262500",
+    );
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-empty-state"]'))`,
+      "false",
+    );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-bubble-inference-failure");
     throw new Error(
