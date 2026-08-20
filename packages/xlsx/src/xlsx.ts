@@ -25,7 +25,7 @@ const XML_RESOURCE_LIMIT_CODES = new Set<OoxmlXmlError["code"]>([
 
 function isResourceLimitError(cause: OoxmlArchiveError | OoxmlXmlError): boolean {
   return cause instanceof OoxmlArchiveError
-    ? cause.code === "file-too-large"
+    ? cause.code === "file-too-large" || cause.code === "too-many-entries"
     : XML_RESOURCE_LIMIT_CODES.has(cause.code);
 }
 

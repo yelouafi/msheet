@@ -446,12 +446,16 @@ function serializedCellValue(
       return { text: String(value.value) };
     case "boolean":
       return { type: "b", text: value.value ? "1" : "0" };
-    case "date":
+    case "date": {
+      const timestamp = normalizeXlsxTimestamp(value.value)
+        ?? invalidFile("A date cell must contain a valid ISO-8601 date-time.");
       return {
         type: "d",
-        text: normalizeXlsxTimestamp(value.value)
-          ?? invalidFile("A date cell must contain a valid ISO-8601 date-time."),
+        // SpreadsheetML's date cell lexical form does not permit a timezone suffix.
+        // The format-native model remains canonical UTC and the reader restores `Z`.
+        text: timestamp.slice(0, -1),
       };
+    }
     case "error":
       if (!/^#[A-Z0-9/?!]+$/.test(value.value)) invalidFile("A cell error value is invalid.");
       return { type: "e", text: value.value };

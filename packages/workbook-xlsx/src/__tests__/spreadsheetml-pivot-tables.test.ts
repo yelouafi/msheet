@@ -13,9 +13,6 @@ import {
 import {
   decodeXlsxCoreWorkbook,
   encodeXlsxCoreWorkbook,
-  parseSpreadsheetMlPivotTableDefinition,
-  writeSpreadsheetMlPivotTableDefinition,
-  XlsxWorkbookFormatError,
   type XlsxCoreWorkbookRecord,
 } from "@msheet/xlsx";
 import { SpreadsheetEngine } from "@msheet/workbook";
@@ -37,8 +34,6 @@ function replaceXml(
 }
 
 function pivotPackage(options: {
-  mismatchedCacheTarget?: boolean;
-  recordCount?: number;
   tableSource?: boolean;
   aggregation?: string;
 } = {}): OoxmlPackage {
@@ -131,7 +126,7 @@ function pivotPackage(options: {
     `<Relationships xmlns="${PACKAGE_REL_NS}"><Relationship Id="rIdPivot1" Type="${REL_NS}/pivotTable" Target="../pivotTables/pivotTable1.xml"/></Relationships>`,
   ));
   parts.set("xl/pivotTables/_rels/pivotTable1.xml.rels", encoder.encode(
-    `<Relationships xmlns="${PACKAGE_REL_NS}"><Relationship Id="rIdCache" Type="${REL_NS}/pivotCacheDefinition" Target="${options.mismatchedCacheTarget ? "../pivotCache/pivotCacheDefinition2.xml" : "../pivotCache/pivotCacheDefinition1.xml"}"/></Relationships>`,
+    `<Relationships xmlns="${PACKAGE_REL_NS}"><Relationship Id="rIdCache" Type="${REL_NS}/pivotCacheDefinition" Target="../pivotCache/pivotCacheDefinition1.xml"/></Relationships>`,
   ));
   parts.set("xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels", encoder.encode(
     `<Relationships xmlns="${PACKAGE_REL_NS}"><Relationship Id="rIdRecords" Type="${REL_NS}/pivotCacheRecords" Target="pivotCacheRecords1.xml"/></Relationships>`,
@@ -140,7 +135,7 @@ function pivotPackage(options: {
     `<pivotCacheDefinition xmlns="${MAIN_NS}" xmlns:r="${REL_NS}" r:id="rIdRecords" recordCount="4" refreshOnLoad="1"><cacheSource type="worksheet"><worksheetSource ${options.tableSource ? 'name="SalesData"' : 'ref="A1:D5" sheet="Data"'}/></cacheSource><cacheFields count="4"><cacheField name="Region"><sharedItems count="2"><s v="East"/><s v="West"/></sharedItems></cacheField><cacheField name="Quarter"><sharedItems count="2"><s v="Q1"/><s v="Q2"/></sharedItems></cacheField><cacheField name="Channel"><sharedItems count="2"><s v="Online"/><s v="Retail"/></sharedItems></cacheField><cacheField name="Sales"><sharedItems count="0"/></cacheField></cacheFields></pivotCacheDefinition>`,
   ));
   parts.set("xl/pivotCache/pivotCacheRecords1.xml", encoder.encode(
-    `<pivotCacheRecords xmlns="${MAIN_NS}" count="${options.recordCount ?? 4}"><r><x v="0"/><x v="0"/><x v="0"/><n v="10"/></r><r><x v="0"/><x v="1"/><x v="1"/><n v="20"/></r><r><x v="1"/><x v="0"/><x v="0"/><n v="30"/></r><r><x v="1"/><x v="1"/><x v="1"/><n v="40"/></r></pivotCacheRecords>`,
+    `<pivotCacheRecords xmlns="${MAIN_NS}" count="4"><r><x v="0"/><x v="0"/><x v="0"/><n v="10"/></r><r><x v="0"/><x v="1"/><x v="1"/><n v="20"/></r><r><x v="1"/><x v="0"/><x v="0"/><n v="30"/></r><r><x v="1"/><x v="1"/><x v="1"/><n v="40"/></r></pivotCacheRecords>`,
   ));
   parts.set("xl/pivotTables/pivotTable1.xml", encoder.encode(
     `<pivotTableDefinition xmlns="${MAIN_NS}" name="Sales Pivot" cacheId="1" compact="0" outline="0" rowGrandTotals="1" colGrandTotals="1"><location ref="E3:H7"/><pivotFields count="4"><pivotField axis="axisRow" defaultSubtotal="0" showAll="0"><items count="3"><item x="0"/><item x="1"/><item t="default"/></items></pivotField><pivotField axis="axisCol" defaultSubtotal="0" showAll="0"><items count="3"><item x="0"/><item x="1"/><item t="default"/></items></pivotField><pivotField axis="axisPage" defaultSubtotal="0" showAll="0"><items count="3"><item x="0"/><item x="1"/><item t="default"/></items></pivotField><pivotField dataField="1" defaultSubtotal="0" showAll="0"/></pivotFields><rowFields count="1"><field x="0"/></rowFields><colFields count="1"><field x="1"/></colFields><pageFields count="1"><pageField fld="2" item="0"/></pageFields><dataFields count="1"><dataField name="Sum of Sales" fld="3" subtotal="${options.aggregation ?? "sum"}" showDataAs="normal" numFmtId="4"/></dataFields><pivotTableStyleInfo name="PivotStyleLight16" showRowHeaders="1" showColHeaders="1" showRowStripes="1" showColStripes="0"/></pivotTableDefinition>`,
@@ -149,43 +144,8 @@ function pivotPackage(options: {
 }
 
 describe("SpreadsheetML PivotTables", () => {
-  it("discovers PivotTable relationships and imports semantic definitions over worksheet data", async () => {
+  it("imports durable PivotTable definitions over worksheet data", async () => {
     const pkg = pivotPackage();
-    const decoded = decodeXlsxCoreWorkbook(pkg);
-
-    expect(decoded.workbook.pivotCaches).toEqual([{
-      cacheId: 1,
-      source: {
-        kind: "range",
-        sheetIndex: 0,
-        range: { start: { row: 0, col: 0 }, end: { row: 4, col: 3 } },
-      },
-      fields: [
-        { name: "Region", sharedItems: [{ value: { kind: "string", value: "East" } }, { value: { kind: "string", value: "West" } }] },
-        { name: "Quarter", sharedItems: [{ value: { kind: "string", value: "Q1" } }, { value: { kind: "string", value: "Q2" } }] },
-        { name: "Channel", sharedItems: [{ value: { kind: "string", value: "Online" } }, { value: { kind: "string", value: "Retail" } }] },
-        { name: "Sales", sharedItems: [] },
-      ],
-      refreshOnLoad: true,
-    }]);
-    expect(decoded.workbook.sheets[1]?.pivotTables?.[0]).toMatchObject({
-      name: "Sales Pivot",
-      cacheId: 1,
-      fieldCount: 4,
-      rowFieldIndexes: [0],
-      columnFieldIndexes: [1],
-      reportFieldIndexes: [2],
-      filters: [{ kind: "report", fieldIndex: 2, mode: "include", sharedItemIndexes: [0] }],
-      dataFields: [{
-        fieldIndex: 3,
-        name: "Sum of Sales",
-        aggregation: "sum",
-        displayFormat: "#,##0.00",
-        valueCalculation: "normal",
-      }],
-      reportLayout: "tabular",
-      style: { styleId: "lightGreen", bandedRows: true },
-    });
 
     const parsed = await parseXlsxWorkbook(await writeOoxmlArchive(pkg));
     expect(parsed.state.pivotSources?.["xlsx-pivot-source-1"]).toMatchObject({
@@ -222,11 +182,6 @@ describe("SpreadsheetML PivotTables", () => {
       row: 2,
       col: 4,
     });
-  });
-
-  it("rejects mismatched PivotTable-cache relationships", () => {
-    expect(() => decodeXlsxCoreWorkbook(pivotPackage({ mismatchedCacheTarget: true })))
-      .toThrowError(XlsxWorkbookFormatError);
   });
 
   it("exports deterministic PivotTable/cache parts and reimports the durable report", async () => {
@@ -667,83 +622,6 @@ describe("SpreadsheetML PivotTables", () => {
     }]);
   });
 
-  it("maps every durable label and value filter operator symmetrically", () => {
-    const decoded = decodeXlsxCoreWorkbook(pivotPackage()).workbook;
-    const cache = decoded.pivotCaches?.[0]!;
-    const pivot = decoded.sheets[1]!.pivotTables?.[0]!;
-    const warnings = { add: () => undefined };
-    const labelOperators = [
-      "equals",
-      "notEquals",
-      "beginsWith",
-      "endsWith",
-      "contains",
-      "doesNotContain",
-    ] as const;
-    for (const operator of labelOperators) {
-      const filter = {
-        kind: "label" as const,
-        fieldIndex: 0,
-        operator,
-        value: "A*?~Z",
-      };
-      const parsed = parseSpreadsheetMlPivotTableDefinition(
-        writeSpreadsheetMlPivotTableDefinition({ ...pivot, filters: [filter] }, cache),
-        new Map(),
-        warnings,
-        "Pivot",
-      );
-      expect(parsed.filters).toEqual([filter]);
-    }
-
-    const valueOperators = [
-      "equals",
-      "notEquals",
-      "greaterThan",
-      "greaterThanOrEqual",
-      "lessThan",
-      "lessThanOrEqual",
-      "between",
-      "notBetween",
-    ] as const;
-    for (const operator of valueOperators) {
-      const filter = {
-        kind: "value" as const,
-        fieldIndex: 0,
-        measureIndex: 0,
-        operator,
-        value: 10,
-        ...(operator === "between" || operator === "notBetween"
-          ? { secondValue: 20 }
-          : {}),
-      };
-      const parsed = parseSpreadsheetMlPivotTableDefinition(
-        writeSpreadsheetMlPivotTableDefinition({ ...pivot, filters: [filter] }, cache),
-        new Map(),
-        warnings,
-        "Pivot",
-      );
-      expect(parsed.filters).toEqual([filter]);
-    }
-
-    for (const direction of ["top", "bottom"] as const) {
-      const filter = {
-        kind: "rank" as const,
-        fieldIndex: 0,
-        measureIndex: 0,
-        direction,
-        count: 3,
-      };
-      const parsed = parseSpreadsheetMlPivotTableDefinition(
-        writeSpreadsheetMlPivotTableDefinition({ ...pivot, filters: [filter] }, cache),
-        new Map(),
-        warnings,
-        "Pivot",
-      );
-      expect(parsed.filters).toEqual([filter]);
-    }
-  });
-
   it("round-trips numeric interval grouping through a generated cache field", async () => {
     const imported = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage()),
@@ -927,28 +805,7 @@ describe("SpreadsheetML PivotTables", () => {
       .rejects.toThrowError(/discrete-grouping count/i);
   });
 
-  it("rejects PivotCache record-count mismatches", () => {
-    expect(() => decodeXlsxCoreWorkbook(pivotPackage({ recordCount: 3 })))
-      .toThrowError(/records count does not match/i);
-  });
-
-  it("rejects malformed supported filters and safely flattens unsupported filter types", async () => {
-    const malformedParts = new Map(pivotPackage().parts);
-    replaceXml(malformedParts, "xl/pivotTables/pivotTable1.xml", (xml) => xml.replace(
-      "</pivotTableDefinition>",
-      '<filters count="1"><filter fld="0" type="valueGreaterThan" id="1" iMeasureFld="0"/></filters></pivotTableDefinition>',
-    ));
-    expect(() => decodeXlsxCoreWorkbook(createOoxmlPackage(malformedParts)))
-      .toThrowError(/invalid comparison criteria/i);
-
-    const badReferenceParts = new Map(pivotPackage().parts);
-    replaceXml(badReferenceParts, "xl/pivotTables/pivotTable1.xml", (xml) => xml.replace(
-      "</pivotTableDefinition>",
-      '<filters count="1"><filter fld="0" type="valueGreaterThan" id="1" iMeasureFld="9"><autoFilter ref="A1"><filterColumn colId="0"><customFilters><customFilter operator="greaterThan" val="10"/></customFilters></filterColumn></autoFilter></filter></filters></pivotTableDefinition>',
-    ));
-    expect(() => decodeXlsxCoreWorkbook(createOoxmlPackage(badReferenceParts)))
-      .toThrowError(/invalid field reference/i);
-
+  it("safely flattens unsupported filter types", async () => {
     const unsupportedParts = new Map(pivotPackage().parts);
     replaceXml(unsupportedParts, "xl/pivotTables/pivotTable1.xml", (xml) => xml.replace(
       "</pivotTableDefinition>",

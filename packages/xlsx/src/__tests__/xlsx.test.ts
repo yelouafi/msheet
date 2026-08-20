@@ -54,7 +54,7 @@ describe("standalone XLSX archive API", () => {
     }));
     const pkg = await readOoxmlArchive(bytes);
     expect(new TextDecoder().decode(pkg.parts.get("xl/worksheets/sheet1.xml")))
-      .toContain("2020-01-01T00:00:00.000Z");
+      .toContain('<c r="A1" t="d"><v>2020-01-01T00:00:00.000</v></c>');
     await expect(readXlsx(bytes)).resolves.toMatchObject({
       workbook: {
         sheets: [{
@@ -70,14 +70,15 @@ describe("standalone XLSX archive API", () => {
   });
 
   it("rejects non-ISO SpreadsheetML date cells on import", async () => {
-    const validValue = "2020-01-01T00:00:00.000Z";
-    const pkg = encodeXlsxCoreWorkbook(workbookWithCell({ kind: "date", value: validValue }));
+    const modelValue = "2020-01-01T00:00:00.000Z";
+    const serializedValue = "2020-01-01T00:00:00.000";
+    const pkg = encodeXlsxCoreWorkbook(workbookWithCell({ kind: "date", value: modelValue }));
     const worksheet = new TextDecoder().decode(pkg.parts.get("xl/worksheets/sheet1.xml"));
     const malformed = createOoxmlPackage([
       ...[...pkg.parts].filter(([name]) => name !== "xl/worksheets/sheet1.xml"),
       [
         "xl/worksheets/sheet1.xml",
-        new TextEncoder().encode(worksheet.replace(validValue, "January 1, 2020")),
+        new TextEncoder().encode(worksheet.replace(serializedValue, "January 1, 2020")),
       ],
     ]);
 
@@ -100,6 +101,20 @@ describe("standalone XLSX archive API", () => {
     ]);
 
     await expect(readXlsx(await writeOoxmlArchive(oversized))).rejects.toMatchObject({
+      code: "file-too-large",
+    });
+  });
+
+  it("classifies archive entry-count limits as file-too-large", async () => {
+    const empty = new Uint8Array();
+    const archive = await writeOoxmlArchive(createOoxmlPackage(
+      Array.from({ length: 10_001 }, (_, index) => [
+        `entries/part-${index}.xml`,
+        empty,
+      ]),
+    ), { maxEntries: 10_001 });
+
+    await expect(readXlsx(archive)).rejects.toMatchObject({
       code: "file-too-large",
     });
   });

@@ -12,7 +12,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { readXlsx, writeXlsx } from "../src/index";
+import { readXlsx, writeXlsx, type XlsxWorkbook } from "../src/index";
 import {
   evaluateXlsxCorpusExpectation,
   formatXlsxCorpusFailures,
@@ -35,6 +35,7 @@ interface PreparedExport {
 
 let scratchDirectory = "";
 let preparedExports: PreparedExport[] = [];
+let dateExportPath = "";
 
 beforeAll(async () => {
   scratchDirectory = mkdtempSync(join(tmpdir(), "msheet-xlsx-interop-"));
@@ -48,6 +49,30 @@ beforeAll(async () => {
     writeFileSync(path, exported);
     return { fixture, path };
   }));
+
+  const dateWorkbook: XlsxWorkbook = {
+    dateSystem: "1900",
+    calculationMode: "automatic",
+    fullCalculationOnLoad: true,
+    styles: [{}],
+    sheets: [{
+      name: "Dates",
+      visibility: "visible",
+      showGridlines: true,
+      frozenRows: 0,
+      frozenColumns: 0,
+      cells: [{
+        row: 0,
+        col: 0,
+        value: { kind: "date", value: "2020-01-01T00:00:00.000Z" },
+      }],
+      merges: [],
+      columns: [],
+      rows: [],
+    }],
+  };
+  dateExportPath = join(exportDirectory, "synthetic-date-cell.xlsx");
+  writeFileSync(dateExportPath, await writeXlsx(dateWorkbook));
 }, 30_000);
 
 afterAll(() => {
@@ -64,6 +89,7 @@ describe("external XLSX consumers", () => {
         validatorProject,
         "--",
         ...preparedExports.map((item) => item.path),
+        dateExportPath,
       ], {
         cwd: repoRoot,
         maxBuffer: 4 * 1024 * 1024,
