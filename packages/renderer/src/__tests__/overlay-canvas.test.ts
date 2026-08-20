@@ -109,6 +109,10 @@ class FakeCanvasContext implements GridCanvasContext2D {
 
   clip(): void {}
 
+  closePath(): void {}
+
+  fill(): void {}
+
   fillRect(x: number, y: number, width: number, height: number): void {
     this.operations.push({ type: "fillRect", fillStyle: this.fillStyle, height, width, x, y });
   }

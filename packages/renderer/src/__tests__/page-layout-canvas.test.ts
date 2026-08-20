@@ -325,7 +325,9 @@ class RecordingCanvasContext implements GridCanvasContext2D {
 
   clearRect(): void {}
   clip(): void {}
+  closePath(): void {}
   drawImage(): void {}
+  fill(): void {}
   fillRect(): void {}
 
   fillText(text: string): void {

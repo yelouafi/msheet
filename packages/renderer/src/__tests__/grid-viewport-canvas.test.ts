@@ -728,6 +728,8 @@ class FakeCanvasContext implements GridCanvasContext2D {
     this.operations.push({ type: "clip" });
   }
 
+  closePath(): void {}
+
   drawImage(
     _image: unknown,
     x: number,
@@ -737,6 +739,8 @@ class FakeCanvasContext implements GridCanvasContext2D {
   ): void {
     this.operations.push({ type: "drawImage", height, width, x, y });
   }
+
+  fill(): void {}
 
   fillRect(x: number, y: number, width: number, height: number): void {
     this.operations.push({ type: "fillRect", fillStyle: this.fillStyle, height, width, x, y });

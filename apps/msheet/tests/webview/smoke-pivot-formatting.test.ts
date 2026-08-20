@@ -66,7 +66,7 @@ test("authors and evaluates conditional-format icon sets in a real browser", asy
     await view.evaluate(`(() => {
       const select = document.querySelector('[data-testid="conditional-format-icon-set-select"]');
       if (!(select instanceof HTMLSelectElement)) throw new Error('Missing icon-set selector');
-      select.value = '3TrafficLights2';
+      select.value = '3Arrows';
       select.dispatchEvent(new Event('change', { bubbles: true }));
       const reverse = document.querySelector('[data-testid="conditional-format-icon-set-reverse"]');
       const showValue = document.querySelector('[data-testid="conditional-format-icon-set-show-value"]');
@@ -88,8 +88,8 @@ test("authors and evaluates conditional-format icon sets in a real browser", asy
         return JSON.stringify({ low, high });
       })()`,
       JSON.stringify({
-        low: { iconSet: "3TrafficLights2", iconIndex: 2, showValue: false },
-        high: { iconSet: "3TrafficLights2", iconIndex: 0, showValue: false },
+        low: { iconSet: "3Arrows", iconIndex: 2, showValue: false },
+        high: { iconSet: "3Arrows", iconIndex: 0, showValue: false },
       }),
     );
     await captureFailure(view, "conditional-format-icon-set");

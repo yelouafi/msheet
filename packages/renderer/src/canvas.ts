@@ -26,6 +26,7 @@ export interface GridCanvasContext2D {
   beginPath(): void;
   clearRect(x: number, y: number, width: number, height: number): void;
   clip(): void;
+  closePath(): void;
   drawImage?(
     image: unknown,
     dx: number,
@@ -33,6 +34,7 @@ export interface GridCanvasContext2D {
     dWidth?: number,
     dHeight?: number,
   ): void;
+  fill(): void;
   fillRect(x: number, y: number, width: number, height: number): void;
   fillText(text: string, x: number, y: number): void;
   lineTo(x: number, y: number): void;

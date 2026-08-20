@@ -125,20 +125,59 @@ export function drawCellIconSet(
     return;
   }
 
-  const unit = Math.max(2, Math.floor(size / 4));
+  const inset = 0.5;
+  const minX = left + inset;
+  const maxX = left + size - inset;
+  const minY = top + inset;
+  const maxY = top + size - inset;
+  const centerX = left + (size / 2);
+  const centerY = top + (size / 2);
+  const headDepth = size * 0.44;
+  const stemHalfWidth = Math.max(1.5, size * 0.14);
+  let points: ReadonlyArray<readonly [number, number]>;
+
   if (presentation.direction === "up") {
-    ctx.fillRect(left + unit, top + unit, size - (unit * 2), size - unit);
-    ctx.fillRect(left, top + unit, size, unit);
-    ctx.fillRect(left + unit, top, size - (unit * 2), unit);
+    const headBaseY = minY + headDepth;
+    points = [
+      [centerX, minY],
+      [maxX, headBaseY],
+      [centerX + stemHalfWidth, headBaseY],
+      [centerX + stemHalfWidth, maxY],
+      [centerX - stemHalfWidth, maxY],
+      [centerX - stemHalfWidth, headBaseY],
+      [minX, headBaseY],
+    ];
   } else if (presentation.direction === "down") {
-    ctx.fillRect(left + unit, top, size - (unit * 2), size - unit);
-    ctx.fillRect(left, top + size - (unit * 2), size, unit);
-    ctx.fillRect(left + unit, top + size - unit, size - (unit * 2), unit);
+    const headBaseY = maxY - headDepth;
+    points = [
+      [centerX, maxY],
+      [maxX, headBaseY],
+      [centerX + stemHalfWidth, headBaseY],
+      [centerX + stemHalfWidth, minY],
+      [centerX - stemHalfWidth, minY],
+      [centerX - stemHalfWidth, headBaseY],
+      [minX, headBaseY],
+    ];
   } else {
-    ctx.fillRect(left, top + unit, size - unit, size - (unit * 2));
-    ctx.fillRect(left + size - (unit * 2), top, unit, size);
-    ctx.fillRect(left + size - unit, top + unit, unit, size - (unit * 2));
+    const headBaseX = maxX - headDepth;
+    points = [
+      [maxX, centerY],
+      [headBaseX, maxY],
+      [headBaseX, centerY + stemHalfWidth],
+      [minX, centerY + stemHalfWidth],
+      [minX, centerY - stemHalfWidth],
+      [headBaseX, centerY - stemHalfWidth],
+      [headBaseX, minY],
+    ];
   }
+
+  ctx.beginPath();
+  ctx.moveTo(points[0]![0], points[0]![1]);
+  for (const [x, y] of points.slice(1)) {
+    ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
   ctx.restore();
 }
 
