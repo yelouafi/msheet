@@ -1261,10 +1261,16 @@ Notes/comments paste remains in Milestone 6 with the durable cell-note model.
 
 ## Milestone 6: Links, Notes, Protection, and Auditing
 
-Status: In Progress
+Status: Intentionally Deferred after Slice 6A
 
 Add safe workbook communication and inspection features without prematurely
 committing to a full cloud-collaboration model.
+
+Slice 6A is complete. The remaining Milestone 6 product scope—local note and
+comment productization, protection enforcement, and formula-auditing UI—is
+intentionally deferred. The sections below retain the intended boundaries and
+the durable foundation already implemented, but they are not active delivery
+work.
 
 ### Progress
 
@@ -1361,9 +1367,12 @@ the policy without claiming that it blocks edits or secures the file.
 
 ## Milestone 7: Interoperability and Product Hardening
 
-Status: Proposed
+Status: Intentionally Deferred
 
 Turn the implemented feature set into a dependable product baseline.
+
+This milestone is intentionally deferred. The deliverables below remain the
+intended hardening boundary, but they are not active delivery work.
 
 ### Deliverables
 
@@ -1401,12 +1410,14 @@ Turn the implemented feature set into a dependable product baseline.
 6. Milestone 3: Data Validation, Dropdowns, and Checkboxes
 7. Milestone 4: Sheet Organization and Worksheet Views
 8. Milestone 5: Everyday Editing and Data Cleanup
-9. Milestone 6: Links, Notes, Protection, and Auditing
-10. Milestone 7: Interoperability and Product Hardening
+9. Milestone 6, Slice 6A: Hyperlink Authoring and Safe Activation (remaining
+   Milestone 6 scope intentionally deferred)
+10. Milestone 7: Interoperability and Product Hardening (intentionally
+    deferred)
 
 Current state as of 2026-08-20: Milestones 0-5, the Foundation Gate, and Slice
-6A are complete. The next planned Milestone 6 work is local note/comment
-productization, followed by protection enforcement and formula-auditing UI.
+6A are complete. The rest of Milestone 6 and all of Milestone 7 are
+intentionally deferred. No subsequent milestone is currently scheduled.
 
 Printing and native files may progress in parallel after their shared durable
 settings model is agreed, but each slice should remain independently shippable.
@@ -1475,6 +1486,11 @@ questions before it is marked complete:
 
 These features are valuable but are not required for the Foundation Gate:
 
+- Remaining Milestone 6 productization after Slice 6A: local note/comment
+  authoring and inspection, protection enforcement, and formula-auditing UI.
+  Their existing durable metadata and interchange foundations remain
+  supported.
+- Milestone 7 interoperability and product hardening.
 - Real-time multi-user editing and presence.
 - Threaded-comment authoring UI/services, assignments, reactions,
   notifications, and presence. Durable thread metadata and XLSX interchange
