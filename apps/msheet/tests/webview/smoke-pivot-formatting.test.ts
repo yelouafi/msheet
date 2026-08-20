@@ -64,14 +64,57 @@ test("authors and evaluates conditional-format icon sets in a real browser", asy
       `String(!!document.querySelector('[data-testid="conditional-format-icon-set-select"]'))`,
       "true",
     );
-    await view.click('[data-testid="conditional-format-icon-set-select"]');
+    await view.evaluate(`document.querySelector('[data-testid="conditional-format-icon-set-select"]')?.focus()`);
+    await pressKey(view, "ArrowDown");
     await waitForExpression(
       view,
       `String(!!document.querySelector('[data-testid="conditional-format-icon-set-menu"]'))`,
       "true",
     );
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "conditional-format-icon-set-option-3Arrows",
+    );
     await captureFailure(view, "conditional-format-icon-set-picker");
-    await view.click('[data-testid="conditional-format-icon-set-option-3Arrows"]');
+    await pressKey(view, "ArrowDown");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "conditional-format-icon-set-option-3ArrowsGray",
+    );
+    await pressKey(view, "End");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "conditional-format-icon-set-option-3TrafficLights2",
+    );
+    await pressKey(view, "Home");
+    await pressKey(view, "t");
+    await pressKey(view, "r");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "conditional-format-icon-set-option-3TrafficLights1",
+    );
+    await pressKey(view, "Escape");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="conditional-format-icon-set-menu"]'))`,
+      "false",
+    );
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "conditional-format-icon-set-select",
+    );
+    await pressKey(view, "ArrowDown");
+    await waitForExpression(
+      view,
+      `document.activeElement?.getAttribute('data-testid') ?? ''`,
+      "conditional-format-icon-set-option-3Arrows",
+    );
+    await pressKey(view, "Enter");
     await view.evaluate(`(() => {
       const reverse = document.querySelector('[data-testid="conditional-format-icon-set-reverse"]');
       const showIconOnly = document.querySelector('[data-testid="conditional-format-icon-set-show-icon-only"]');

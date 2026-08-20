@@ -1156,6 +1156,63 @@ it("keeps color and border controls next to font styling", () => {
     });
   });
 
+  it("supports roving focus and typeahead in the icon-set picker", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    await user.click(within(container).getByRole("button", { name: "Conditional formatting" }));
+    const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
+    await user.click(within(panel).getByRole("button", { name: "New rule" }));
+    await chooseConditionalFormatRule(user, panel, "Icon set");
+
+    const trigger = within(panel).getByRole("button", { name: "Icon style" });
+    act(() => trigger.focus());
+    await user.keyboard("{ArrowDown}");
+    const menu = await within(panel).findByRole("menu", { name: "Icon style" });
+    const coloredArrows = within(menu).getByRole("menuitemradio", { name: "3 colored arrows" });
+    const grayArrows = within(menu).getByRole("menuitemradio", { name: "3 gray arrows" });
+    const trafficLights = within(menu).getByRole("menuitemradio", {
+      name: "3 traffic lights (unrimmed)",
+    });
+    const rimmedTrafficLights = within(menu).getByRole("menuitemradio", {
+      name: "3 traffic lights (rimmed)",
+    });
+
+    await waitFor(() => expect(document.activeElement).toBe(coloredArrows));
+    expect(coloredArrows.getAttribute("tabindex")).toBe("0");
+    expect(grayArrows.getAttribute("tabindex")).toBe("-1");
+
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(grayArrows);
+      expect(grayArrows.getAttribute("tabindex")).toBe("0");
+      expect(coloredArrows.getAttribute("tabindex")).toBe("-1");
+    });
+    await user.keyboard("{End}");
+    await waitFor(() => expect(document.activeElement).toBe(rimmedTrafficLights));
+    await user.keyboard("{Home}");
+    await waitFor(() => expect(document.activeElement).toBe(coloredArrows));
+    await user.keyboard("tr");
+    await waitFor(() => expect(document.activeElement).toBe(trafficLights));
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      expect(within(panel).queryByRole("menu", { name: "Icon style" })).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+      expect(trigger.textContent).toContain("3 traffic lights (unrimmed)");
+    });
+
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(document.activeElement).toBe(
+      within(panel).getByRole("menuitemradio", { name: "3 traffic lights (unrimmed)" }),
+    ));
+    await user.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(within(panel).queryByRole("menu", { name: "Icon style" })).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
+  });
+
   it("keeps an icon-set threshold type when its value comes from a formula reference", async () => {
     const user = userEvent.setup();
     const { container } = render(<Spreadsheet />);
