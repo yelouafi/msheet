@@ -13,6 +13,7 @@ import type {
 } from "@msheet/core/types";
 import {
   createPivotGeneratedRegion,
+  inferBubbleChartSeriesFromColumns,
   resolvePivotChartData,
   resolveRangeChartData,
   type PersistedSpreadsheetPivotTableV6,
@@ -797,6 +798,7 @@ export function stateChartsToCore(
       return [];
     }
     const mapping = resolved.mapping;
+    const inferredBubbleSeries = inferBubbleChartSeriesFromColumns(chart, resolved);
     const inferredCategory = mapping.hasCategoryLabels
       ? chartCellsToCoreRange(
           mapping.categoryLabels.flatMap((label) => label.cell ? [label.cell] : []),
@@ -806,9 +808,11 @@ export function stateChartsToCore(
     const categorySource = chart.categorySource
       ? stateChartRangeToCore(chart.categorySource, state)
       : inferredCategory;
-    const specs: readonly ChartSeriesSpec[] = chart.series ?? resolved.series.map((_, index) => ({
-      sourceIndex: index,
-    }));
+    const specs: readonly ChartSeriesSpec[] = inferredBubbleSeries
+      ? [chart.series?.[1] ?? { sourceIndex: 1 }]
+      : chart.series ?? resolved.series.map((_, index) => ({
+          sourceIndex: index,
+        }));
     const combinations = specs.map((spec) => xlsxChartSeriesCombination(chartType, spec));
     if (combinations.some((combination) => !combination)) {
       warnings.add(
@@ -849,19 +853,29 @@ export function stateChartsToCore(
     for (let index = 0; index < specs.length; index += 1) {
       const spec = specs[index]!;
       const combination = combinations[index]!;
-      const sourceIndex = spec.sourceIndex ?? index;
+      const inferredSeries = inferredBubbleSeries?.[index];
+      const sourceIndex = inferredSeries?.sourceIndex ?? spec.sourceIndex ?? index;
       const valuesSource = spec.valuesSource
         ? stateChartRangeToCore(spec.valuesSource, state)
-        : chartCellsToCoreRange(mapping.valueCells[sourceIndex] ?? [], sourceSheetIndex);
+        : chartCellsToCoreRange(
+            inferredSeries?.valueCells ?? mapping.valueCells[sourceIndex] ?? [],
+            sourceSheetIndex,
+          );
       const xValuesSource = combination.type === "scatter" || combination.type === "bubble"
         ? spec.xValuesSource
           ? stateChartRangeToCore(spec.xValuesSource, state)
-          : categorySource
+          : chartCellsToCoreRange(inferredSeries?.xValueCells ?? [], sourceSheetIndex)
+            ?? categorySource
         : undefined;
       const bubbleSizeSource = combination.type === "bubble"
         ? spec.bubbleSizeSource
           ? stateChartRangeToCore(spec.bubbleSizeSource, state)
-          : chartCellsToCoreRange(mapping.bubbleSizeCells?.[sourceIndex] ?? [], sourceSheetIndex)
+          : chartCellsToCoreRange(
+              inferredSeries?.bubbleSizeCells
+                ?? mapping.bubbleSizeCells?.[sourceIndex]
+                ?? [],
+              sourceSheetIndex,
+            )
         : undefined;
       if (
         !valuesSource

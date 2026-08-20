@@ -219,4 +219,34 @@ describe("sheet object chart session", () => {
     expect(session.sheetObjects.getChartEditorReadModel()?.series.map((series) => series.name))
       .toEqual(["Revenue", "Cost", "Plan"]);
   });
+
+  it("keeps presentation-only series customization when converting to Bubble", () => {
+    const { engine, object, session } = createChartSession(3);
+
+    expect(session.sheetObjects.setChartSourceOrientation(object.id, "columns"))
+      .not.toBeNull();
+    expect(session.sheetObjects.setChartSeriesColor(object.id, 1, "#123456"))
+      .not.toBeNull();
+    expect(engine.getSheetObject(object.id)?.chart?.series).toHaveLength(3);
+
+    expect(session.sheetObjects.setChartType(object.id, "bubble")).not.toBeNull();
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id])
+      .toMatchObject({
+        series: [{
+          bubbleSizes: [12, 18],
+          color: "#123456",
+          name: "Cost",
+          values: [4, 6],
+          xValues: [10, 15],
+        }],
+      });
+
+    expect(session.sheetObjects.setChartType(object.id, "column")).not.toBeNull();
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id]?.series)
+      .toMatchObject([
+        { name: "Revenue" },
+        { color: "#123456", name: "Cost" },
+        { name: "Plan" },
+      ]);
+  });
 });

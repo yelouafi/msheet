@@ -1382,6 +1382,75 @@ describe("XLSX workbook mapping", () => {
     });
   });
 
+  it("exports an implicitly mapped label, X, Y, and size Bubble range", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [0, 0, "Bank"],
+      [0, 1, "Balance"],
+      [0, 2, "Cost"],
+      [0, 3, "Unique"],
+      [1, 0, "BP"],
+      [1, 1, "200000"],
+      [1, 2, "167000"],
+      [1, 3, "200"],
+      [2, 0, "AWB"],
+      [2, 1, "300000"],
+      [2, 2, "267000"],
+      [2, 3, "400"],
+      [3, 0, "Deel"],
+      [3, 1, "262500"],
+      [3, 2, "229500"],
+      [3, 3, "556"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    expect(engine.createChartSheetObject(sheetId, {
+      name: "Inferred Bubble chart",
+      anchor: {
+        cell: { row: 1, col: 5 },
+        offsetX: 0,
+        offsetY: 0,
+        width: 420,
+        height: 260,
+      },
+      chart: {
+        type: "bubble",
+        source: {
+          kind: "range",
+          sheetId,
+          range: { start: { row: 0, col: 0 }, end: { row: 3, col: 3 } },
+          orientation: "columns",
+        },
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml")))
+      .toContain("<c:bubbleChart>");
+    expect(restored).toMatchObject({
+      kind: "chart",
+      chart: {
+        type: "bubble",
+        series: [{
+          valuesSource: {
+            range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+          },
+          xValuesSource: {
+            range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+          },
+          bubbleSizeSource: {
+            range: { start: { row: 1, col: 3 }, end: { row: 3, col: 3 } },
+          },
+        }],
+      },
+    });
+  });
+
   it("imports omitted chart visibility defaults and legend-only formatting", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;

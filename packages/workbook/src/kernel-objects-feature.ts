@@ -1,4 +1,4 @@
-import { type CellValue, type ChartDataOptions, type ChartDataSource, type ChartRangeReference, type ChartSheetObjectSpec, type CreateChartSheetObjectOptions, type CreatePivotChartSheetObjectOptions, type CreatePivotSlicerSheetObjectOptions, type DateOrderPreference, type PivotDefinition, type PivotFilter, type PivotSlicerItemFilter, type PivotSlicerMutationResult, type PivotSlicerMutationTask, type PivotSlicerSheetObjectSpec, type PivotSourceFieldKind, type PivotTimelineLevel, type ResolveRangeChartDataOptions, type ResolvedChartData, type ResolvedChartSeries, type SheetObject, type SheetObjectAnchor, type SheetObjectAnchorInput, type SpreadsheetDocumentState, type SpreadsheetPivotTable, cloneChartDataSource, clonePivotCellValue, cloneSheetObject, createPivotCellValueKey, isCurrentPivotSlicerMutationTarget, isPivotSlicerConnectionCompatible, isPivotTimelineFieldKind, isPivotTimelineLevel, isWorksheetOutlineIndexHidden, normalizeChartDataSource, normalizeChartSpec, normalizeSheetObjectAnchor, resolveChartCellLabel, resolveChartRangeLabels, resolveChartRangeValues, resolveNamedRange, resolveNamedRangeChartData, resolvePivotChartData, resolvePivotTableResultChartData, resolveRangeChartData, resolveTableChartData, stringArraysEqual } from "./workbook-kernel-shared";
+import { type CellValue, type ChartDataOptions, type ChartDataSource, type ChartRangeReference, type ChartSheetObjectSpec, type CreateChartSheetObjectOptions, type CreatePivotChartSheetObjectOptions, type CreatePivotSlicerSheetObjectOptions, type DateOrderPreference, type PivotDefinition, type PivotFilter, type PivotSlicerItemFilter, type PivotSlicerMutationResult, type PivotSlicerMutationTask, type PivotSlicerSheetObjectSpec, type PivotSourceFieldKind, type PivotTimelineLevel, type ResolveRangeChartDataOptions, type ResolvedChartData, type ResolvedChartSeries, type SheetObject, type SheetObjectAnchor, type SheetObjectAnchorInput, type SpreadsheetDocumentState, type SpreadsheetPivotTable, cloneChartDataSource, clonePivotCellValue, cloneSheetObject, createPivotCellValueKey, inferBubbleChartSeriesFromColumns, isCurrentPivotSlicerMutationTarget, isPivotSlicerConnectionCompatible, isPivotTimelineFieldKind, isPivotTimelineLevel, isWorksheetOutlineIndexHidden, normalizeChartDataSource, normalizeChartSpec, normalizeSheetObjectAnchor, resolveChartCellLabel, resolveChartRangeLabels, resolveChartRangeValues, resolveNamedRange, resolveNamedRangeChartData, resolvePivotChartData, resolvePivotTableResultChartData, resolveRangeChartData, resolveTableChartData, stringArraysEqual } from "./workbook-kernel-shared";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
 export const objectsMethods = {
   getSheetObject(this: WorkbookKernelContext, objectId: string): SheetObject | undefined {
@@ -845,12 +845,7 @@ export const objectsMethods = {
       ...series,
       sourceIndex,
     }));
-    const inferredBubbleSeries = chart.type === "bubble"
-      && !chart.series
-      && !chart.seriesStyles
-      ? inferBubbleSeriesFromColumns(data, sourceSeries)
-      : null;
-    const series = chart.pivotChart
+    const configuredSeries = chart.pivotChart
       ? sourceSeries.map((source, sourceIndex) => {
           const spec = chart.series?.find((candidate) => (
             candidate.sourceIndex === sourceIndex
@@ -922,7 +917,7 @@ export const objectsMethods = {
               : {}),
           }];
         })
-      : inferredBubbleSeries ?? sourceSeries.map((source, sourceIndex) => {
+      : sourceSeries.map((source, sourceIndex) => {
           const style = chart.seriesStyles?.[sourceIndex];
           const color = style?.color ?? style?.fill?.color ?? style?.line?.color;
           return {
@@ -930,6 +925,8 @@ export const objectsMethods = {
             ...(color ? { color } : {}),
           };
         });
+    const series = inferBubbleChartSeriesFromColumns(chart, data, configuredSeries)
+      ?? configuredSeries;
 
     let categoryLabels = data.categoryLabels ?? [];
     if (
@@ -1113,65 +1110,5 @@ export const objectsMethods = {
     return { ...definition, filters };
   },
 };
-
-/**
- * Treat the common `label | X | Y | size` range layout as one Bubble series.
- *
- * This remains a resolved-data inference rather than durable chart
- * configuration, so switching away from Bubble restores the original three
- * source series. Explicit series configuration always takes precedence.
- */
-function inferBubbleSeriesFromColumns(
-  data: ResolvedChartData,
-  sourceSeries: readonly ResolvedChartSeries[],
-): ResolvedChartSeries[] | null {
-  if (
-    data.source.kind !== "range"
-    || data.mapping?.orientation !== "columns"
-    || sourceSeries.length !== 3
-  ) {
-    return null;
-  }
-
-  const [xSeries, ySeries, sizeSeries] = sourceSeries;
-  if (
-    !xSeries
-    || !ySeries
-    || !sizeSeries
-    || !areAlignedContiguousColumnCells([
-      xSeries.valueCells,
-      ySeries.valueCells,
-      sizeSeries.valueCells,
-    ])
-  ) {
-    return null;
-  }
-
-  return [{
-    ...ySeries,
-    bubbleSizeCells: sizeSeries.valueCells?.map((cell) => ({ ...cell })),
-    bubbleSizes: [...sizeSeries.values],
-    xValueCells: xSeries.valueCells?.map((cell) => ({ ...cell })),
-    xValues: [...xSeries.values],
-  }];
-}
-
-function areAlignedContiguousColumnCells(
-  seriesCells: readonly (readonly { col: number; row: number }[] | undefined)[],
-): boolean {
-  const [first, ...rest] = seriesCells;
-  if (!first || first.length === 0 || rest.some((cells) => cells?.length !== first.length)) {
-    return false;
-  }
-  const firstRow = first[0]?.row;
-  if (firstRow === undefined) return false;
-
-  return seriesCells.every((cells) => (
-    cells?.every((cell, index) => (
-      cell.col === cells[0]?.col
-      && cell.row === firstRow + index
-    )) ?? false
-  ));
-}
 
 export type ObjectsMethods = typeof objectsMethods;

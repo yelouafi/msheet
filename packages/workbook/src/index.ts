@@ -372,6 +372,7 @@ export {
 } from "./pivot";
 export { resolvePivotChartData } from "./pivot/pivot-chart-data";
 export {
+  inferBubbleChartSeriesFromColumns,
   resolveRangeChartData,
   type ResolveRangeChartDataOptions,
 } from "./chart-data-resolver";

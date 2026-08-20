@@ -7,6 +7,8 @@ import type {
   ChartCellReference,
   ChartDataSource,
   ChartRangeReference,
+  ChartSeriesSpec,
+  ChartSheetObjectSpec,
   ChartSourceOrientation,
   NamedRange,
   ResolvedChartData,
@@ -164,6 +166,80 @@ export function resolveChartRangeValues(
     valueCells,
     values: valueCells.map((cell) => getChartCellNumericValue(cell, options)),
   };
+}
+
+/**
+ * Resolve the common `label | X | Y | size` column layout as one Bubble
+ * series. Presentation-only series configuration is allowed, while explicit
+ * data mappings and reordered/removed series take precedence over inference.
+ */
+export function inferBubbleChartSeriesFromColumns(
+  chart: ChartSheetObjectSpec,
+  data: ResolvedChartData,
+  sourceSeries: readonly ResolvedChartSeries[] = data.series,
+): ResolvedChartSeries[] | null {
+  if (
+    chart.type !== "bubble"
+    || chart.pivotChart
+    || data.source.kind !== "range"
+    || data.mapping?.orientation !== "columns"
+    || sourceSeries.length !== 3
+    || !hasImplicitBubbleSeriesConfiguration(chart.series)
+  ) {
+    return null;
+  }
+
+  const [xSeries, ySeries, sizeSeries] = sourceSeries;
+  if (
+    !xSeries
+    || !ySeries
+    || !sizeSeries
+    || !areAlignedContiguousColumnCells([
+      xSeries.valueCells,
+      ySeries.valueCells,
+      sizeSeries.valueCells,
+    ])
+  ) {
+    return null;
+  }
+
+  return [{
+    ...ySeries,
+    bubbleSizeCells: sizeSeries.valueCells?.map((cell) => ({ ...cell })),
+    bubbleSizes: [...sizeSeries.values],
+    xValueCells: xSeries.valueCells?.map((cell) => ({ ...cell })),
+    xValues: [...xSeries.values],
+  }];
+}
+
+function hasImplicitBubbleSeriesConfiguration(
+  series: readonly ChartSeriesSpec[] | undefined,
+): boolean {
+  if (!series) return true;
+  return series.length === 3 && series.every((item, index) => (
+    item.sourceIndex === index
+    && !item.valuesSource
+    && !item.xValuesSource
+    && !item.bubbleSizeSource
+  ));
+}
+
+function areAlignedContiguousColumnCells(
+  seriesCells: readonly (readonly CellCoord[] | undefined)[],
+): boolean {
+  const [first, ...rest] = seriesCells;
+  if (!first || first.length === 0 || rest.some((cells) => cells?.length !== first.length)) {
+    return false;
+  }
+  const firstRow = first[0]?.row;
+  if (firstRow === undefined) return false;
+
+  return seriesCells.every((cells) => (
+    cells?.every((cell, index) => (
+      cell.col === cells[0]?.col
+      && cell.row === firstRow + index
+    )) ?? false
+  ));
 }
 
 function resolveCellMatrixChartData(

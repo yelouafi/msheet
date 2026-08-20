@@ -1556,6 +1556,13 @@ test("infers Bubble roles from label, X, Y, and size columns in a real browser",
       `String(!!document.querySelector('[data-testid="chart-editor-panel"]'))`,
       "true",
     );
+    await clickButtonByLabel(view, "Cost color");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('button[aria-label="Use Cost color #ea4335"]'))`,
+      "true",
+    );
+    await view.click('button[aria-label="Use Cost color #ea4335"]');
     await setSelectValueByTestId(view, "chart-editor-type-select", "bubble");
     await waitForExpression(
       view,
@@ -1594,7 +1601,14 @@ test("infers Bubble roles from label, X, Y, and size columns in a real browser",
         const chart = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart;
         return JSON.stringify({ type: chart?.type, series: chart?.series ?? null });
       })()`,
-      JSON.stringify({ type: "bubble", series: null }),
+      JSON.stringify({
+        type: "bubble",
+        series: [
+          { sourceIndex: 0 },
+          { color: "#ea4335", sourceIndex: 1 },
+          { sourceIndex: 2 },
+        ],
+      }),
     );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-bubble-inference-failure");
