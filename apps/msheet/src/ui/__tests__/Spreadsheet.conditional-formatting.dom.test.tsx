@@ -21,6 +21,7 @@ import {
   defineNamedRange,
   dragCells,
   expectFormulaReferenceCanvas,
+  findLastCanvasFillIndex,
   findLastCanvasFillRectIndex,
   findLastCanvasTextOperation,
   getGridCanvas,
@@ -1116,12 +1117,18 @@ it("keeps color and border controls next to font styling", () => {
     const panel = within(container).getByRole("complementary", { name: "Conditional formatting" });
     await user.click(within(panel).getByRole("button", { name: "New rule" }));
     await chooseConditionalFormatRule(user, panel, "Icon set");
-    await user.selectOptions(
-      within(panel).getByLabelText("Icon style"),
-      "3TrafficLights2",
-    );
+    await user.click(within(panel).getByRole("button", { name: "Icon style" }));
+    await user.click(within(panel).getByRole("menuitemradio", {
+      name: "3 traffic lights (rimmed)",
+    }));
+    expect(within(panel).getByTestId("conditional-format-icon-condition-high").textContent)
+      .toContain("when value is ≥");
+    expect(within(panel).getByTestId("conditional-format-icon-condition-middle").textContent)
+      .toContain("when < 67 and ≥");
+    expect(within(panel).getByTestId("conditional-format-icon-condition-low").textContent)
+      .toContain("when < 33");
     await user.click(within(panel).getByRole("checkbox", { name: "Reverse icon order" }));
-    await user.click(within(panel).getByRole("checkbox", { name: "Show value" }));
+    await user.click(within(panel).getByRole("checkbox", { name: "Show icon only" }));
     await user.click(within(panel).getByRole("button", { name: "Add rule" }));
 
     await waitFor(() => {
@@ -1143,7 +1150,7 @@ it("keeps color and border controls next to font styling", () => {
         showValue: false,
       });
       expect(getEffectiveCellFormat(sheet, { row: 2, col: 0 })?.iconSet?.iconIndex).toBe(0);
-      expect(findLastCanvasFillRectIndex(canvas, "#16a34a")).toBeGreaterThanOrEqual(0);
+      expect(findLastCanvasFillIndex(canvas, "#16a34a")).toBeGreaterThanOrEqual(0);
       expect(findLastCanvasTextOperation(canvas, "100")).toBeUndefined();
       expect(within(panel).getByText("Icon set: 3 traffic lights (rimmed)")).toBeTruthy();
     });

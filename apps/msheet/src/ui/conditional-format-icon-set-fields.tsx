@@ -6,7 +6,8 @@ import {
   type ColorScaleStopType,
 } from "./conditional-format-visual-model";
 import { ConditionalFormatStopControl } from "./conditional-format-stop-control";
-import { ConditionalFormatIconSetPreview } from "./conditional-format-icon-set-preview";
+import { ConditionalFormatIconGlyph } from "./conditional-format-icon-set-preview";
+import { ConditionalFormatIconSetPicker } from "./conditional-format-icon-set-picker";
 import { useUiStrings } from "./ui-i18n";
 
 interface Props {
@@ -33,91 +34,115 @@ interface Props {
   setHighValue: (value: string) => void;
 }
 
-const ICON_SETS: ConditionalFormatIconSetId[] = [
-  "3Arrows",
-  "3ArrowsGray",
-  "3TrafficLights1",
-  "3TrafficLights2",
-];
-
 export function ConditionalFormatIconSetFields(props: Props) {
   const { t } = useUiStrings();
-  const iconSetLabel = (iconSet: ConditionalFormatIconSetId) => t(
-    iconSet === "3Arrows"
-      ? "conditionalFormat.iconSet3Arrows"
-      : iconSet === "3ArrowsGray"
-        ? "conditionalFormat.iconSet3ArrowsGray"
-        : iconSet === "3TrafficLights1"
-          ? "conditionalFormat.iconSet3TrafficLights1"
-          : "conditionalFormat.iconSet3TrafficLights2",
-  );
+  const displayIconIndices: Array<0 | 1 | 2> = props.iconSetReverse
+    ? [0, 1, 2]
+    : [2, 1, 0];
+  const highValueLabel = props.highValue.trim() || "—";
+  const lowValueLabel = props.lowValue.trim() || "—";
+
   return (
     <>
-      <label className="block">
+      <div className="block">
         <span className="mb-1 block text-[13px] font-medium text-gray-700">
           {t("conditionalFormat.iconSetStyle")}
         </span>
-        <select
-          data-testid="conditional-format-icon-set-select"
-          className="w-full rounded-md border border-gray-300 bg-white px-2 py-1.5 text-[13px]"
+        <ConditionalFormatIconSetPicker
           value={props.iconSet}
+          onChange={props.setIconSet}
           onFocus={props.clearReferenceTarget}
-          onChange={(event) => props.setIconSet(event.currentTarget.value as ConditionalFormatIconSetId)}
-        >
-          {ICON_SETS.map((iconSet) => (
-            <option key={iconSet} value={iconSet}>{iconSetLabel(iconSet)}</option>
-          ))}
-        </select>
-      </label>
-      <div className="grid grid-cols-2 gap-3">
-        <ConditionalFormatStopControl
-          target="min"
-          label={t("conditionalFormat.iconSetLowThreshold")}
-          typeLabel={t("conditionalFormat.iconSetLowThresholdType")}
-          stopType={props.lowType}
-          value={props.lowValue}
-          invalid={props.lowInvalid}
-          options={ICON_SET_THRESHOLD_OPTIONS}
-          setValue={props.setLowValue}
-          clearReferenceTarget={props.clearReferenceTarget}
-          focusReferenceTarget={props.focusReferenceTarget}
-          getReferenceInputClass={props.getReferenceInputClass}
-          handleReferenceInputActivity={props.handleReferenceInputActivity}
-          handleReferenceInputChange={props.handleReferenceInputChange}
-          registerReferenceInput={props.registerReferenceInput}
-          selectColorScaleStopType={props.selectColorScaleStopType}
-        />
-        <ConditionalFormatStopControl
-          target="max"
-          label={t("conditionalFormat.iconSetHighThreshold")}
-          typeLabel={t("conditionalFormat.iconSetHighThresholdType")}
-          stopType={props.highType}
-          value={props.highValue}
-          invalid={props.highInvalid}
-          options={ICON_SET_THRESHOLD_OPTIONS}
-          setValue={props.setHighValue}
-          clearReferenceTarget={props.clearReferenceTarget}
-          focusReferenceTarget={props.focusReferenceTarget}
-          getReferenceInputClass={props.getReferenceInputClass}
-          handleReferenceInputActivity={props.handleReferenceInputActivity}
-          handleReferenceInputChange={props.handleReferenceInputChange}
-          registerReferenceInput={props.registerReferenceInput}
-          selectColorScaleStopType={props.selectColorScaleStopType}
         />
       </div>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <label className="flex items-center gap-2 text-[13px] font-medium text-gray-700">
-          <input data-testid="conditional-format-icon-set-reverse" type="checkbox" checked={props.iconSetReverse} onFocus={props.clearReferenceTarget} onChange={(event) => props.setIconSetReverse(event.currentTarget.checked)} />
-          <span>{t("conditionalFormat.reverseIconOrder")}</span>
-        </label>
-        <label className="flex items-center gap-2 text-[13px] font-medium text-gray-700">
-          <input data-testid="conditional-format-icon-set-show-value" type="checkbox" checked={props.iconSetShowValue} onFocus={props.clearReferenceTarget} onChange={(event) => props.setIconSetShowValue(event.currentTarget.checked)} />
-          <span>{t("conditionalFormat.showValue")}</span>
-        </label>
+      <div>
+        <span className="mb-1.5 block text-[13px] font-medium text-gray-700">
+          {t("conditionalFormat.iconSetOptions")}
+        </span>
+        <div className="space-y-1.5">
+          <label className="flex items-center gap-2 text-[13px] text-gray-700">
+            <input data-testid="conditional-format-icon-set-reverse" type="checkbox" checked={props.iconSetReverse} onFocus={props.clearReferenceTarget} onChange={(event) => props.setIconSetReverse(event.currentTarget.checked)} />
+            <span>{t("conditionalFormat.reverseIconOrder")}</span>
+          </label>
+          <label className="flex items-center gap-2 text-[13px] text-gray-700">
+            <input data-testid="conditional-format-icon-set-show-icon-only" type="checkbox" checked={!props.iconSetShowValue} onFocus={props.clearReferenceTarget} onChange={(event) => props.setIconSetShowValue(!event.currentTarget.checked)} />
+            <span>{t("conditionalFormat.showIconOnly")}</span>
+          </label>
+        </div>
       </div>
-      <div className="flex min-h-9 items-center rounded-md border border-gray-200 bg-white px-3 py-2">
-        <ConditionalFormatIconSetPreview iconSet={props.iconSet} reverse={props.iconSetReverse} className="gap-3" />
-        {props.iconSetShowValue ? <span className="ml-3 text-[13px] text-gray-700">{t("conditionalFormat.preview")}</span> : null}
+      <div className="border-t border-blue-100 pt-3">
+        <div className="mb-1.5 grid grid-cols-[44px_minmax(0,1fr)] gap-2 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+          <span>{t("conditionalFormat.iconSetDisplay")}</span>
+          <span className="grid grid-cols-[minmax(0,1fr)_112px] gap-2">
+            <span>{t("conditionalFormat.iconSetValue")}</span>
+            <span>{t("conditionalFormat.iconSetType")}</span>
+          </span>
+        </div>
+        <div className="space-y-2">
+          <div data-testid="conditional-format-icon-condition-high" className="grid grid-cols-[44px_minmax(0,1fr)] gap-2 rounded-md border border-gray-200 bg-white p-2">
+            <span className="flex h-8 w-9 items-center justify-center rounded-md bg-gray-100">
+              <ConditionalFormatIconGlyph iconSet={props.iconSet} iconIndex={displayIconIndices[0]!} className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="mb-1.5 text-[12px] text-gray-600">
+                {t("conditionalFormat.iconSetWhenAtLeast")}
+              </div>
+              <ConditionalFormatStopControl
+                target="max"
+                layout="inline"
+                label={t("conditionalFormat.iconSetHighThreshold")}
+                typeLabel={t("conditionalFormat.iconSetHighThresholdType")}
+                stopType={props.highType}
+                value={props.highValue}
+                invalid={props.highInvalid}
+                options={ICON_SET_THRESHOLD_OPTIONS}
+                setValue={props.setHighValue}
+                clearReferenceTarget={props.clearReferenceTarget}
+                focusReferenceTarget={props.focusReferenceTarget}
+                getReferenceInputClass={props.getReferenceInputClass}
+                handleReferenceInputActivity={props.handleReferenceInputActivity}
+                handleReferenceInputChange={props.handleReferenceInputChange}
+                registerReferenceInput={props.registerReferenceInput}
+                selectColorScaleStopType={props.selectColorScaleStopType}
+              />
+            </div>
+          </div>
+          <div data-testid="conditional-format-icon-condition-middle" className="grid grid-cols-[44px_minmax(0,1fr)] gap-2 rounded-md border border-gray-200 bg-white p-2">
+            <span className="flex h-8 w-9 items-center justify-center rounded-md bg-gray-100">
+              <ConditionalFormatIconGlyph iconSet={props.iconSet} iconIndex={displayIconIndices[1]!} className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="mb-1.5 text-[12px] text-gray-600">
+                {t("conditionalFormat.iconSetWhenBelowAndAtLeast", { value: highValueLabel })}
+              </div>
+              <ConditionalFormatStopControl
+                target="min"
+                layout="inline"
+                label={t("conditionalFormat.iconSetLowThreshold")}
+                typeLabel={t("conditionalFormat.iconSetLowThresholdType")}
+                stopType={props.lowType}
+                value={props.lowValue}
+                invalid={props.lowInvalid}
+                options={ICON_SET_THRESHOLD_OPTIONS}
+                setValue={props.setLowValue}
+                clearReferenceTarget={props.clearReferenceTarget}
+                focusReferenceTarget={props.focusReferenceTarget}
+                getReferenceInputClass={props.getReferenceInputClass}
+                handleReferenceInputActivity={props.handleReferenceInputActivity}
+                handleReferenceInputChange={props.handleReferenceInputChange}
+                registerReferenceInput={props.registerReferenceInput}
+                selectColorScaleStopType={props.selectColorScaleStopType}
+              />
+            </div>
+          </div>
+          <div data-testid="conditional-format-icon-condition-low" className="grid min-h-[52px] grid-cols-[44px_minmax(0,1fr)] items-center gap-2 rounded-md border border-gray-200 bg-white p-2">
+            <span className="flex h-8 w-9 items-center justify-center rounded-md bg-gray-100">
+              <ConditionalFormatIconGlyph iconSet={props.iconSet} iconIndex={displayIconIndices[2]!} className="h-5 w-5" />
+            </span>
+            <span className="text-[12px] text-gray-600">
+              {t("conditionalFormat.iconSetWhenBelow", { value: lowValueLabel })}
+            </span>
+          </div>
+        </div>
       </div>
     </>
   );

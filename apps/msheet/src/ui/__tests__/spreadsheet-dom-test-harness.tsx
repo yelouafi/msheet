@@ -162,6 +162,12 @@ export type CanvasOperation =
       height: number;
     }
   | {
+      type: "fill";
+      fillStyle: string;
+      x: number;
+      y: number;
+    }
+  | {
       type: "fillRect";
       x: number;
       y: number;
@@ -362,6 +368,9 @@ export function mockGridLayout() {
     let textBaseline: CanvasTextBaseline = "alphabetic";
     let translateX = 0;
     let translateY = 0;
+    let pathX = 0;
+    let pathY = 0;
+    let pathStarted = false;
 
     const context = {
       canvas: this,
@@ -378,11 +387,39 @@ export function mockGridLayout() {
         translateX = next.translateX;
         translateY = next.translateY;
       }),
-      beginPath: vi.fn(),
-      moveTo: vi.fn(),
+      beginPath: vi.fn(() => {
+        pathX = 0;
+        pathY = 0;
+        pathStarted = false;
+      }),
+      closePath: vi.fn(),
+      arc: vi.fn((x: number, y: number, radius: number) => {
+        pathX = x - radius + translateX;
+        pathY = y - radius + translateY;
+        pathStarted = true;
+      }),
+      moveTo: vi.fn((x: number, y: number) => {
+        if (pathStarted) return;
+        pathX = x + translateX;
+        pathY = y + translateY;
+        pathStarted = true;
+      }),
       lineTo: vi.fn(),
-      rect: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      rect: vi.fn((x: number, y: number) => {
+        pathX = x + translateX;
+        pathY = y + translateY;
+        pathStarted = true;
+      }),
       stroke: vi.fn(),
+      fill: vi.fn(() => {
+        operations.push({
+          type: "fill",
+          fillStyle: String(fillStyle),
+          x: pathX,
+          y: pathY,
+        });
+      }),
       clip: vi.fn(),
       setTransform: vi.fn(() => {
         translateX = 0;
@@ -827,6 +864,20 @@ export function findLastCanvasFillRectIndex(canvas: HTMLCanvasElement, fillStyle
   for (let index = operations.length - 1; index >= 0; index--) {
     const operation = operations[index];
     if (operation?.type === "fillRect" && operation.fillStyle === fillStyle) {
+      return index;
+    }
+  }
+
+  return -1;
+}
+
+export function findLastCanvasFillIndex(canvas: HTMLCanvasElement, fillStyle: string) {
+  const operations = getCurrentCanvasOperations(canvas);
+
+  for (let index = operations.length - 1; index >= 0; index--) {
+    const operation = operations[index];
+    if ((operation?.type === "fill" || operation?.type === "fillRect")
+      && operation.fillStyle === fillStyle) {
       return index;
     }
   }

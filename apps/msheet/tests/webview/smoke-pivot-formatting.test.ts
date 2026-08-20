@@ -63,19 +63,24 @@ test("authors and evaluates conditional-format icon sets in a real browser", asy
       `String(!!document.querySelector('[data-testid="conditional-format-icon-set-select"]'))`,
       "true",
     );
+    await view.click('[data-testid="conditional-format-icon-set-select"]');
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="conditional-format-icon-set-menu"]'))`,
+      "true",
+    );
+    await captureFailure(view, "conditional-format-icon-set-picker");
+    await view.click('[data-testid="conditional-format-icon-set-option-3Arrows"]');
     await view.evaluate(`(() => {
-      const select = document.querySelector('[data-testid="conditional-format-icon-set-select"]');
-      if (!(select instanceof HTMLSelectElement)) throw new Error('Missing icon-set selector');
-      select.value = '3Arrows';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
       const reverse = document.querySelector('[data-testid="conditional-format-icon-set-reverse"]');
-      const showValue = document.querySelector('[data-testid="conditional-format-icon-set-show-value"]');
-      if (!(reverse instanceof HTMLInputElement) || !(showValue instanceof HTMLInputElement)) {
+      const showIconOnly = document.querySelector('[data-testid="conditional-format-icon-set-show-icon-only"]');
+      if (!(reverse instanceof HTMLInputElement) || !(showIconOnly instanceof HTMLInputElement)) {
         throw new Error('Missing icon-set options');
       }
       reverse.click();
-      showValue.click();
+      showIconOnly.click();
     })()`);
+    await captureFailure(view, "conditional-format-icon-set-editor");
     await clickButtonByText(view, "Add rule");
 
     await waitForExpression(
