@@ -19,6 +19,10 @@ import {
 
 const GRID_STROKE_COLOR = "#e5e7eb";
 const GRID_STROKE_WIDTH = 1;
+const LEADING_GRID_SIDES = [
+  "top",
+  "left",
+] as const;
 
 export interface SheetCanvasCellPaintCaches {
   fontMetrics: Map<string, FontVerticalMetrics>;
@@ -117,6 +121,58 @@ export function drawCellGrid(
       snapped.height,
     );
   }
+}
+
+export function drawCellLeadingGrid(
+  ctx: GridCanvasContext2D,
+  layout: GridLayoutMetrics,
+  cell: CanvasCell,
+  scrollLeft: number,
+  scrollTop: number,
+  pixelRatio: number,
+) {
+  ctx.fillStyle = GRID_STROKE_COLOR;
+
+  for (const side of LEADING_GRID_SIDES) {
+    const rect = getBoundsSideLayoutRect(layout, cell.bounds, side, GRID_STROKE_WIDTH);
+    if (!rect) continue;
+
+    const axis = side === "top" ? "horizontal" : "vertical";
+    const snapped = snapThinStrokeRect(
+      coverGridSeamStrokeRect(rect, axis, pixelRatio),
+      axis,
+      pixelRatio,
+    );
+    const clipped = intersectRects(snapped, cell.rect);
+    if (!clipped) continue;
+
+    ctx.fillRect(
+      clipped.left - scrollLeft,
+      clipped.top - scrollTop,
+      clipped.width,
+      clipped.height,
+    );
+  }
+}
+
+function intersectRects(
+  left: CanvasCell["rect"],
+  right: CanvasCell["rect"],
+): CanvasCell["rect"] | null {
+  const intersectionLeft = Math.max(left.left, right.left);
+  const intersectionTop = Math.max(left.top, right.top);
+  const intersectionRight = Math.min(left.left + left.width, right.left + right.width);
+  const intersectionBottom = Math.min(left.top + left.height, right.top + right.height);
+  if (intersectionRight <= intersectionLeft || intersectionBottom <= intersectionTop) {
+    return null;
+  }
+
+  return {
+    height: intersectionBottom - intersectionTop,
+    left: intersectionLeft,
+    top: intersectionTop,
+    width: intersectionRight - intersectionLeft,
+  };
 }
 
 export function drawCellText(

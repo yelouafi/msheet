@@ -3,6 +3,7 @@ import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createSheetCanvasPaintCaches,
   paintSheetCanvas,
+  paintSheetCanvasCellBackgroundsContext,
 } from "../sheet-canvas";
 import {
   TABLE_ACTIVE_BORDER,
@@ -92,6 +93,55 @@ describe("sheet canvas renderer", () => {
     expect(ctx.operations.some((operation) =>
       operation.type === "fillRect" && operation.fillStyle === TABLE_ACTIVE_BORDER
     )).toBe(true);
+  });
+
+  it("restores the leading gridline halves erased by incremental cell clearing", () => {
+    const { ctx } = createCanvasHarness();
+    const cell: CanvasCell = {
+      backgroundColor: null,
+      backgroundPaintLayer: "under-grid",
+      bounds: {
+        topLeft: { col: 1, row: 1 },
+        bottomRight: { col: 1, row: 1 },
+      },
+      displayValue: "",
+      font: "400 12px sans-serif",
+      fontSize: 12,
+      lineHeight: 20,
+      rect: { height: 20, left: 100, top: 20, width: 100 },
+      strikethrough: false,
+      textAlign: "left",
+      textClipRect: { left: 100, width: 100 },
+      textColor: "#111",
+      underline: false,
+      verticalAlign: "middle",
+      wrapStyle: "overflow",
+    };
+
+    paintSheetCanvasCellBackgroundsContext(
+      ctx,
+      layout,
+      [cell],
+      { height: 40, scrollLeft: 0, scrollTop: 0, width: 200 },
+      2,
+    );
+
+    expect(ctx.operations).toContainEqual({
+      type: "fillRect",
+      fillStyle: "#e5e7eb",
+      height: 0.5,
+      width: 100,
+      x: 100,
+      y: 20,
+    });
+    expect(ctx.operations).toContainEqual({
+      type: "fillRect",
+      fillStyle: "#e5e7eb",
+      height: 20,
+      width: 0.5,
+      x: 100,
+      y: 20,
+    });
   });
 
   it("sizes the canvas and paints cells, data bars, text, and table borders", () => {
