@@ -1280,6 +1280,71 @@ describe("XLSX workbook mapping", () => {
     });
   });
 
+  it("imports omitted chart visibility defaults and legend-only formatting", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [0, 0, "Month"],
+      [0, 1, "Revenue"],
+      [1, 0, "Jan"],
+      [1, 1, "10"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    expect(engine.createChartSheetObject(sheetId, {
+      anchor: {
+        cell: { row: 1, col: 3 },
+        offsetX: 0,
+        offsetY: 0,
+        width: 360,
+        height: 240,
+      },
+      chart: {
+        type: "line",
+        source: {
+          kind: "range",
+          sheetId,
+          range: { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } },
+          orientation: "columns",
+        },
+        legend: { style: { bold: true, color: "#dc2626" } },
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
+    const importedChartXml = chartXml
+      .replace(/<c:plotVisOnly\b[^>]*\/>/, "")
+      .replace(/<c:legend>[\s\S]*?<\/c:legend>/, (legendXml) => (
+        legendXml
+          .replace(/<c:legendPos\b[^>]*\/>/, "")
+          .replace(/<c:overlay\b[^>]*\/>/, "")
+      ));
+    expect(importedChartXml).not.toBe(chartXml);
+    expect(importedChartXml).not.toContain("<c:plotVisOnly");
+    expect(importedChartXml).not.toContain("<c:legendPos");
+    expect(importedChartXml).not.toContain("<c:overlay");
+    const importedPackage = createOoxmlPackage([
+      ...[...archive.parts].filter(([name]) => name !== "xl/charts/chart1.xml"),
+      ["xl/charts/chart1.xml", new TextEncoder().encode(importedChartXml)],
+    ]);
+
+    const parsed = await parseXlsxWorkbook(await writeOoxmlArchive(importedPackage));
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0]?.chart;
+
+    expect(parsed.warnings).toEqual([]);
+    expect(restored?.legend).toEqual({
+      style: { bold: true, color: "#dc2626" },
+    });
+    expect(restored).toMatchObject({
+      showLegend: true,
+      dataOptions: {
+        includeFilteredRows: false,
+        includeHiddenColumns: false,
+        includeHiddenRows: false,
+      },
+    });
+  });
+
   it("round-trips durable combo and secondary-axis chart semantics", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;

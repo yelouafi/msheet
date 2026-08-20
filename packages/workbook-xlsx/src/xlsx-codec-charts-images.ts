@@ -220,7 +220,7 @@ export function coreChartsToState(
             : {}),
           showTitle: chart.showTitle,
           showLegend: chart.showLegend,
-          ...(chart.legendPosition || chart.legendOverlay !== undefined
+          ...(chart.legendPosition || chart.legendOverlay !== undefined || chart.legendStyle
             ? {
                 legend: {
                   ...(chart.legendPosition ? { position: chart.legendPosition } : {}),

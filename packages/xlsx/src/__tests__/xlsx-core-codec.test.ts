@@ -622,6 +622,19 @@ describe("XLSX core codec", () => {
 
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
+
+    const chartXml = new TextDecoder().decode(pkg.parts.get("xl/charts/chart1.xml"));
+    const withoutPlotVisOnly = chartXml.replace(/<c:plotVisOnly\b[^>]*\/>/, "");
+    expect(withoutPlotVisOnly).not.toBe(chartXml);
+    const defaultedPackage = createOoxmlPackage([
+      ...[...pkg.parts].filter(([name]) => name !== "xl/charts/chart1.xml"),
+      ["xl/charts/chart1.xml", new TextEncoder().encode(withoutPlotVisOnly)],
+    ]);
+
+    expect(
+      decodeXlsxCoreWorkbook(defaultedPackage).workbook.sheets[0]?.charts?.[0]
+        ?.includeHiddenRows,
+    ).toBe(false);
   });
 
   it("resolves theme-linked chart colors and tint/shade transforms to concrete RGB", () => {

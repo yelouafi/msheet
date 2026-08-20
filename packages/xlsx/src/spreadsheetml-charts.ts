@@ -1078,7 +1078,7 @@ export function parseSpreadsheetMlChart(
   let currentAxis: MutableAxis | null = null;
   let showGridlines = false;
   let blankCellMode: XlsxCoreChartRecord["blankCellMode"];
-  let includeHiddenRows: boolean | undefined;
+  let includeHiddenRows = false;
   const dataLabels: MutableDataLabels = {};
   let dataLabelsSeen = false;
   let titleOverlay: boolean | undefined;
@@ -1967,7 +1967,7 @@ export function parseSpreadsheetMlChart(
     ...(hasProperties(chartAreaStyle) ? { chartAreaStyle } : {}),
     ...(hasProperties(plotAreaStyle) ? { plotAreaStyle } : {}),
     ...(blankCellMode ? { blankCellMode } : {}),
-    ...(includeHiddenRows !== undefined ? { includeHiddenRows } : {}),
+    includeHiddenRows,
   };
 }
 
