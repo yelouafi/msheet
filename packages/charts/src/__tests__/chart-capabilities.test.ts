@@ -18,6 +18,10 @@ describe("chart capabilities", () => {
       allowedAxisGroups: ["primary"],
       compatibleChartTypes: ["pie"],
     });
+    expect(getChartSeriesCapabilities("bubble")).toEqual({
+      allowedAxisGroups: ["primary"],
+      compatibleChartTypes: ["bubble"],
+    });
   });
 
   it("keeps scatter overlays on the secondary axis", () => {

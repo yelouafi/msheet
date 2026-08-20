@@ -173,6 +173,7 @@ export function ChartSeriesRow({
   const lineColor = series.style?.line?.color ?? series.color;
   const markerFillColor = series.style?.marker?.fill?.color ?? series.color;
   const markerLineColor = series.style?.marker?.line?.color ?? "#ffffff";
+  const effectiveSeriesType = series.chartTypeOverride ?? viewModel.chartType;
 
   return (
     <div
@@ -535,26 +536,28 @@ export function ChartSeriesRow({
               {...rangeFieldHandlers(xValuesTarget)}
             />
           </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-[11px] font-medium text-gray-600">
-              {t("chartEditor.bubbleSizes")}
-            </span>
-            <ChartRangeField
-              ariaLabel={t("chartEditor.bubbleSizes")}
-              cancelLabel={cancelLabel}
-              errorMessage={bubbleSizesEdit?.invalid ? invalidRangeMessage : null}
-              hint={bubbleSizesEdit?.picking ? pickingHint : null}
-              inputTestId={`chart-editor-series-bubble-sizes-${index}`}
-              invalid={Boolean(bubbleSizesEdit?.invalid)}
-              pickLabel={t("chartEditor.pickBubbleSizes", { series: series.name })}
-              pickTestId={`chart-editor-series-bubble-sizes-pick-${index}`}
-              picking={Boolean(bubbleSizesEdit?.picking)}
-              placeholder={t("chartEditor.optionalRange")}
-              value={bubbleSizesEdit?.text ?? series.bubbleSizeRangeText}
-              doneLabel={doneLabel}
-              {...rangeFieldHandlers(bubbleSizesTarget)}
-            />
-          </div>
+          {effectiveSeriesType === "bubble" ? (
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] font-medium text-gray-600">
+                {t("chartEditor.bubbleSizes")}
+              </span>
+              <ChartRangeField
+                ariaLabel={t("chartEditor.bubbleSizes")}
+                cancelLabel={cancelLabel}
+                errorMessage={bubbleSizesEdit?.invalid ? invalidRangeMessage : null}
+                hint={bubbleSizesEdit?.picking ? pickingHint : null}
+                inputTestId={`chart-editor-series-bubble-sizes-${index}`}
+                invalid={Boolean(bubbleSizesEdit?.invalid)}
+                pickLabel={t("chartEditor.pickBubbleSizes", { series: series.name })}
+                pickTestId={`chart-editor-series-bubble-sizes-pick-${index}`}
+                picking={Boolean(bubbleSizesEdit?.picking)}
+                placeholder={t("chartEditor.optionalRange")}
+                value={bubbleSizesEdit?.text ?? series.bubbleSizeRangeText}
+                doneLabel={doneLabel}
+                {...rangeFieldHandlers(bubbleSizesTarget)}
+              />
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -833,6 +836,8 @@ export function getChartTypeLabel(
       return t("chartEditor.chartType.pie");
     case "scatter":
       return t("chartEditor.chartType.scatter");
+    case "bubble":
+      return t("chartEditor.chartType.bubble");
   }
 }
 

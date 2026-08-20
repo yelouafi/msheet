@@ -1412,3 +1412,106 @@ test("inserts and manages chart sheet objects in a real browser", async () => {
     );
   }
 }, 35_000);
+
+test("creates and live-updates a bubble chart in a real browser", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1200,
+    height: 800,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await setCellInputFromStore(view, 0, 0, "X");
+    await setCellInputFromStore(view, 0, 1, "Y");
+    await setCellInputFromStore(view, 0, 2, "Size");
+    await setCellInputFromStore(view, 1, 0, "1");
+    await setCellInputFromStore(view, 1, 1, "10");
+    await setCellInputFromStore(view, 1, 2, "100");
+    await setCellInputFromStore(view, 2, 0, "2");
+    await setCellInputFromStore(view, 2, 1, "20");
+    await setCellInputFromStore(view, 2, 2, "25");
+    await setCellInputFromStore(view, 3, 0, "3");
+    await setCellInputFromStore(view, 3, 1, "30");
+    await setCellInputFromStore(view, 3, 2, "0");
+    await setSelection(view, 0, 0, 3, 1);
+
+    await clickButtonByLabel(view, "Insert chart");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-editor-panel"]'))`,
+      "true",
+    );
+    await clickByTestId(view, "chart-editor-series-toggle-0");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="chart-editor-series-bubble-sizes-0"]'))`,
+      "false",
+    );
+    await setSelectValueByTestId(view, "chart-editor-type-select", "bubble");
+    await waitForExpression(
+      view,
+      `(() => {
+        const axis = document.querySelector('[data-testid="chart-editor-series-axis-0"]');
+        const sizes = document.querySelector('[data-testid="chart-editor-series-bubble-sizes-0"]');
+        return JSON.stringify({
+          axisDisabled: axis instanceof HTMLSelectElement ? axis.disabled : null,
+          sizesVisible: sizes instanceof HTMLInputElement,
+        });
+      })()`,
+      JSON.stringify({ axisDisabled: true, sizesVisible: true }),
+    );
+    await setTextInputByTestId(view, "chart-editor-series-x-values-0", "A2:A4");
+    await pressKey(view, "Enter");
+    await setTextInputByTestId(view, "chart-editor-series-bubble-sizes-0", "C2:C4");
+    await pressKey(view, "Enter");
+
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "bubble",
+    );
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid^="chart-bubble-point-sheet-object-1-0-"]'))
+        .map((point) => point.getAttribute('data-radius-ratio'))
+        .join(',')`,
+      "1,0.5",
+    );
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+        const chart = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart;
+        return JSON.stringify({
+          type: chart?.type,
+          x: chart?.series?.[0]?.xValuesSource?.range,
+          size: chart?.series?.[0]?.bubbleSizeSource?.range,
+        });
+      })()`,
+      JSON.stringify({
+        type: "bubble",
+        x: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+        size: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+      }),
+    );
+
+    await setCellInputFromStore(view, 2, 2, "400");
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid^="chart-bubble-point-sheet-object-1-0-"]'))
+        .map((point) => point.getAttribute('data-radius-ratio'))
+        .join(',')`,
+      "0.5,1",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-bubble-chart-failure");
+    throw new Error(
+      `Bun WebView bubble chart test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 20_000);

@@ -40,6 +40,7 @@ const CHART_TYPES = new Set<ChartType>([
   "pie",
   "doughnut",
   "scatter",
+  "bubble",
 ]);
 const AXIS_GROUPS = new Set<ChartAxisGroup>(["primary", "secondary"]);
 const BLANK_CELL_MODES = new Set<ChartBlankCellMode>(["gap", "zero", "connect"]);

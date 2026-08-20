@@ -338,6 +338,7 @@ describe("SpreadsheetEngine workbook package", () => {
     const object = engine.createChartSheetObject(sheetId, {
       anchor: { cell: { row: 1, col: 1 } },
       chart: {
+        type: "bubble",
         axes: {
           primaryValue: {
             maximum: 100,
@@ -1140,6 +1141,7 @@ describe("SpreadsheetEngine workbook package", () => {
     const object = engine.createChartSheetObject(chartSheetId, {
       anchor: { cell: { row: 2, col: 2 } },
       chart: {
+        type: "bubble",
         axes: {
           primaryValue: {
             title: {
@@ -1176,6 +1178,7 @@ describe("SpreadsheetEngine workbook package", () => {
 
     expect(engine.insertRows(sourceSheetId, 0)).toBe(true);
     expect(engine.getSheetObject(object!.id)?.chart).toMatchObject({
+      type: "bubble",
       axes: {
         primaryValue: {
           title: { source: { cell: { row: 1, col: 6 } } },

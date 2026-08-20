@@ -1073,6 +1073,7 @@ export type UiMessageKey =
   | "chartEditor.chartType.pie"
   | "chartEditor.chartType.doughnut"
   | "chartEditor.chartType.scatter"
+  | "chartEditor.chartType.bubble"
   | "chartEditor.dataRange"
   | "chartEditor.dataSource"
   | "chartEditor.pivotDataManaged"

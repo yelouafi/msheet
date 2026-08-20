@@ -390,6 +390,7 @@ it("applies preset text and background colors from the toolbar and can reset the
       "Pie",
       "Doughnut",
       "Scatter",
+      "Bubble",
     ]);
 
     await user.selectOptions(typeSelect, "area");
@@ -423,6 +424,76 @@ it("applies preset text and background colors from the toolbar and can reset the
         .toBe("scatter");
       expect(within(container).getByTestId("chart-point-sheet-object-1-0-1").getAttribute("data-x-value"))
         .toBe("2");
+    });
+  });
+
+  it("creates and live-updates a bubble chart from independent X, Y, and size ranges", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Spreadsheet />);
+
+    act(() => {
+      setCellInput(0, 0, "X");
+      setCellInput(0, 1, "Y");
+      setCellInput(0, 2, "Size");
+      setCellInput(1, 0, "1");
+      setCellInput(1, 1, "10");
+      setCellInput(1, 2, "100");
+      setCellInput(2, 0, "2");
+      setCellInput(2, 1, "20");
+      setCellInput(2, 2, "25");
+      setCellInput(3, 0, "3");
+      setCellInput(3, 1, "30");
+      setCellInput(3, 2, "0");
+      setSelection({ row: 0, col: 0 }, { row: 3, col: 1 });
+    });
+
+    await user.click(within(container).getByRole("button", { name: "Insert chart" }));
+    const panel = await within(container).findByTestId("chart-editor-panel");
+    await user.click(within(panel).getByTestId("chart-editor-series-toggle-0"));
+    expect(within(panel).queryByTestId("chart-editor-series-bubble-sizes-0")).toBeNull();
+
+    await user.selectOptions(within(panel).getByTestId("chart-editor-type-select"), "bubble");
+    expect(
+      (within(panel).getByTestId("chart-editor-series-axis-0") as HTMLSelectElement).disabled,
+    ).toBe(true);
+    await user.type(
+      within(panel).getByTestId("chart-editor-series-x-values-0"),
+      "A2:A4{Enter}",
+    );
+    await user.type(
+      within(panel).getByTestId("chart-editor-series-bubble-sizes-0"),
+      "C2:C4{Enter}",
+    );
+
+    await waitFor(() => {
+      const render = within(container).getByTestId("chart-render-sheet-object-1");
+      expect(render.getAttribute("data-chart-kind")).toBe("bubble");
+      expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-0")
+        .getAttribute("data-radius-ratio")).toBe("1");
+      expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-1")
+        .getAttribute("data-radius-ratio")).toBe("0.5");
+      expect(within(container).queryByTestId("chart-bubble-point-sheet-object-1-0-2"))
+        .toBeNull();
+      expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart)
+        .toMatchObject({
+          type: "bubble",
+          series: [{
+            bubbleSizeSource: {
+              range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+            },
+            xValuesSource: {
+              range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+            },
+          }],
+        });
+    });
+
+    act(() => setCellInput(2, 2, "400"));
+    await waitFor(() => {
+      expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-0")
+        .getAttribute("data-radius-ratio")).toBe("0.5");
+      expect(within(container).getByTestId("chart-bubble-point-sheet-object-1-0-1")
+        .getAttribute("data-radius-ratio")).toBe("1");
     });
   });
 
@@ -1070,16 +1141,11 @@ it("applies preset text and background colors from the toolbar and can reset the
     await user.selectOptions(within(panel).getByTestId("chart-editor-series-axis-0"), "secondary");
     const xValuesInput = within(panel).getByTestId("chart-editor-series-x-values-0");
     await user.type(xValuesInput, "D2:D3{Enter}");
-    const bubbleSizesInput = within(panel).getByTestId("chart-editor-series-bubble-sizes-0");
-    await user.type(bubbleSizesInput, "E2:E3{Enter}");
 
     await waitFor(() => {
       expect(getSpreadsheetStoreDebugSnapshot().sheetObjects["sheet-object-1"]?.chart?.series?.[0])
         .toMatchObject({
           axisGroup: "secondary",
-          bubbleSizeSource: {
-            range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
-          },
           chartType: "line",
           xValuesSource: {
             range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },

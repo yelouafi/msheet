@@ -1,10 +1,10 @@
 # Charts Roadmap
 
-Updated: 2026-07-27
+Updated: 2026-08-20
 
 Status: Core milestones 0-3 and the PivotChart path are substantially
-implemented; advanced chart types, analysis features, and sparklines remain
-open.
+implemented; Bubble v1 is implemented, while the remaining advanced chart
+types, analysis features, and sparklines remain open.
 
 ## Scope
 
@@ -216,6 +216,11 @@ Implemented:
 - Straight scatter-series lines controlled by the per-series line style.
 - Secondary value axes with independent automatic or explicit scaling.
 - Optional top secondary category axes with independent ordering and label rotation.
+- Bubble charts with independent X, Y, and size ranges, area-proportional
+  radii, live cell updates, print rendering, native persistence, and classic
+  SpreadsheetML import/export. Blank, nonnumeric, zero, and negative sizes are
+  intentionally omitted; 3D, negative-bubble, custom-scale, and width-sized
+  XLSX options normalize with compatibility warnings.
 
 Priority order:
 
@@ -224,11 +229,10 @@ Priority order:
 3. Waterfall
 4. Funnel
 5. Box and whisker
-6. Bubble
-7. Radar
-8. Stock
-9. Treemap
-10. Sunburst
+6. Radar
+7. Stock
+8. Treemap
+9. Sunburst
 
 Likely late or explicitly scoped:
 

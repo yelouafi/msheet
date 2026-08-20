@@ -395,7 +395,7 @@ beforeAll(async () => {
     [3, 1, "12"],
     [3, 2, "5"],
   ] as const) chartEngine.setCellInput(chartSheetId, row, col, input);
-  (["column", "bar", "line", "area", "pie", "doughnut", "scatter"] as const)
+  (["column", "bar", "line", "area", "pie", "doughnut", "scatter", "bubble"] as const)
     .forEach((type, index) => {
       expect(chartEngine.createChartSheetObject(chartSheetId, {
         name: `${type} chart`,
@@ -487,6 +487,21 @@ beforeAll(async () => {
                   secondaryCategory: { maximum: 4, minimum: 0 },
                   secondaryValue: { maximum: 10, minimum: 0 },
                 },
+              }
+            : {}),
+          ...(type === "bubble"
+            ? {
+                series: [{
+                  sourceIndex: 0,
+                  xValuesSource: {
+                    sheetId: chartSheetId,
+                    range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+                  },
+                  bubbleSizeSource: {
+                    sheetId: chartSheetId,
+                    range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+                  },
+                }],
               }
             : {}),
           ...(type === "line"
@@ -1012,7 +1027,7 @@ describe("XLSX feature external consumers", () => {
       })]);
   }, 60_000);
 
-  it("opens and resaves all seven base chart families in LibreOffice", async () => {
+  it("opens and resaves all eight base chart families in LibreOffice", async () => {
     const outputDirectory = join(scratchDirectory, "libreoffice-chart-output");
     const profileDirectory = join(scratchDirectory, "libreoffice-chart-profile");
     mkdirSync(outputDirectory);
@@ -1034,7 +1049,7 @@ describe("XLSX feature external consumers", () => {
     expect(existsSync(outputPath)).toBe(true);
     const parsed = await parseXlsxWorkbook(readFileSync(outputPath));
     expect(Object.values(parsed.state.sheetObjects ?? {}).map((object) => object.chart?.type))
-      .toEqual(["column", "bar", "line", "area", "pie", "doughnut", "scatter"]);
+      .toEqual(["column", "bar", "line", "area", "pie", "doughnut", "scatter", "bubble"]);
     const lineChart = Object.values(parsed.state.sheetObjects ?? {}).find(
       (object) => object.chart?.type === "line",
     );
@@ -1112,6 +1127,17 @@ describe("XLSX feature external consumers", () => {
     });
     expect(scatterChart?.chart?.series?.map((series) => series.axisGroup ?? "primary"))
       .toEqual(["primary", "secondary"]);
+    const bubbleChart = Object.values(parsed.state.sheetObjects ?? {}).find(
+      (object) => object.chart?.type === "bubble",
+    );
+    expect(bubbleChart?.chart?.series?.[0]).toMatchObject({
+      xValuesSource: {
+        range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+      },
+      bubbleSizeSource: {
+        range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+      },
+    });
   }, 60_000);
 
   it("opens and resaves external, range, and named-range hyperlinks in LibreOffice", async () => {

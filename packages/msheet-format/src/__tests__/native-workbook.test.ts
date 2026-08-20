@@ -176,6 +176,56 @@ describe("native workbook format", () => {
     expect(parsed.state.sheetObjects).toEqual(state.sheetObjects);
   });
 
+  it("round-trips bubble chart references without loss", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const state = engine.createPersistedState();
+    const sheetId = state.sheetOrder[0]!;
+    state.sheetObjects = {
+      "bubble-1": {
+        id: "bubble-1",
+        kind: "chart",
+        name: "Bubble chart",
+        sheetId,
+        anchor: {
+          cell: { row: 1, col: 4 },
+          offsetX: 0,
+          offsetY: 0,
+          width: 420,
+          height: 260,
+        },
+        zIndex: 1,
+        chart: {
+          type: "bubble",
+          source: {
+            kind: "range",
+            sheetId,
+            range: { start: { row: 0, col: 0 }, end: { row: 3, col: 2 } },
+            orientation: "columns",
+          },
+          series: [{
+            sourceIndex: 0,
+            valuesSource: {
+              sheetId,
+              range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+            },
+            xValuesSource: {
+              sheetId,
+              range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+            },
+            bubbleSizeSource: {
+              sheetId,
+              range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+            },
+          }],
+        },
+      },
+    };
+
+    const parsed = parseNativeWorkbook(serializeNativeWorkbook(state));
+
+    expect(parsed.state.sheetObjects).toEqual(state.sheetObjects);
+  });
+
   it("round-trips conditional-format icon sets without loss", () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const state = engine.createPersistedState();

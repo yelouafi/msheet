@@ -83,6 +83,7 @@ describe("XLSX core codec", () => {
       .toContain('<workbookView activeTab="0"/>');
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
+
   });
 
   it("selects the first visible worksheet in the exported workbook view", () => {
@@ -191,7 +192,7 @@ describe("XLSX core codec", () => {
     }));
   });
 
-  it("round-trips the seven base chart families through drawing and chart parts", () => {
+  it("round-trips the eight base chart families through drawing and chart parts", () => {
     const chartTypes = [
       "column",
       "bar",
@@ -200,6 +201,7 @@ describe("XLSX core codec", () => {
       "pie",
       "doughnut",
       "scatter",
+      "bubble",
     ] as const;
     const source: XlsxCoreWorkbookRecord = {
       dateSystem: "1900",
@@ -217,12 +219,16 @@ describe("XLSX core codec", () => {
         cells: [
           { row: 0, col: 0, value: { kind: "string", value: "Month" } },
           { row: 0, col: 1, value: { kind: "string", value: "Sales" } },
+          { row: 0, col: 2, value: { kind: "string", value: "Size" } },
           { row: 1, col: 0, value: { kind: "number", value: 1 } },
           { row: 1, col: 1, value: { kind: "number", value: 10 } },
+          { row: 1, col: 2, value: { kind: "number", value: 25 } },
           { row: 2, col: 0, value: { kind: "number", value: 2 } },
           { row: 2, col: 1, value: { kind: "number", value: 20 } },
+          { row: 2, col: 2, value: { kind: "number", value: 100 } },
           { row: 3, col: 0, value: { kind: "number", value: 3 } },
           { row: 3, col: 1, value: { kind: "number", value: 15 } },
+          { row: 3, col: 2, value: { kind: "number", value: 50 } },
         ],
         merges: [],
         charts: chartTypes.map((type, index) => ({
@@ -239,12 +245,15 @@ describe("XLSX core codec", () => {
           type,
           source: {
             sheetIndex: 0,
-            range: { start: { row: 0, col: 0 }, end: { row: 3, col: 1 } },
+            range: {
+              start: { row: 0, col: 0 },
+              end: { row: 3, col: type === "bubble" ? 2 : 1 },
+            },
             orientation: "columns",
           },
           series: [{
             nameSource: { sheetIndex: 0, row: 0, col: 1 },
-            ...(type === "scatter"
+            ...(type === "scatter" || type === "bubble"
               ? {
                   xValuesSource: {
                     sheetIndex: 0,
@@ -257,6 +266,14 @@ describe("XLSX core codec", () => {
                     range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
                   },
                 }),
+            ...(type === "bubble"
+              ? {
+                  bubbleSizeSource: {
+                    sheetIndex: 0,
+                    range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+                  },
+                }
+              : {}),
             valuesSource: {
               sheetIndex: 0,
               range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
@@ -294,15 +311,51 @@ describe("XLSX core codec", () => {
     const columnChartXml = new TextDecoder().decode(pkg.parts.get("xl/charts/chart1.xml"));
 
     expect(pkg.parts.has("xl/drawings/drawing1.xml")).toBe(true);
-    expect(pkg.parts.has("xl/charts/chart7.xml")).toBe(true);
+    expect(pkg.parts.has("xl/charts/chart8.xml")).toBe(true);
+    expect(new TextDecoder().decode(pkg.parts.get("xl/charts/chart8.xml")))
+      .toContain("<c:bubbleChart>");
+    expect(new TextDecoder().decode(pkg.parts.get("xl/charts/chart8.xml")))
+      .toContain("<c:bubbleSize><c:numRef>");
     expect(columnChartXml).toContain("<c:cat><c:numRef>");
     expect(columnChartXml).toContain("<c:numCache><c:formatCode>General</c:formatCode>");
     expect(graph.relationshipsBySource.get("xl/worksheets/sheet1.xml")?.relationships)
       .toEqual([expect.objectContaining({ type: expect.stringMatching(/\/drawing$/) })]);
     expect(graph.relationshipsBySource.get("xl/drawings/drawing1.xml")?.relationships)
-      .toHaveLength(7);
+      .toHaveLength(8);
     expect(decoded.workbook).toEqual(source);
     expect(decoded.warnings).toEqual([]);
+
+    const normalizedParts = new Map(pkg.parts);
+    const bubbleChartXml = new TextDecoder().decode(normalizedParts.get("xl/charts/chart8.xml"));
+    const decodeBubbleMutation = (xml: string) => {
+      const parts = new Map(normalizedParts);
+      parts.set("xl/charts/chart8.xml", new TextEncoder().encode(xml));
+      return decodeXlsxCoreWorkbook(createOoxmlPackage(parts));
+    };
+    const normalized = decodeBubbleMutation(
+      bubbleChartXml.replace('<c:bubbleScale val="100"/>', '<c:bubbleScale val="150"/>'),
+    );
+    expect(normalized.workbook.sheets[0]?.charts?.[7]?.type).toBe("bubble");
+    const normalizedMessages = [
+      normalized,
+      decodeBubbleMutation(
+        bubbleChartXml.replace(
+          /<c:showNegBubbles\b[^>]*\/>/,
+          '<c:showNegBubbles val="1"/>',
+        ),
+      ),
+      decodeBubbleMutation(
+        bubbleChartXml.replace(
+          /<c:sizeRepresents\b[^>]*\/>/,
+          '<c:sizeRepresents val="w"/>',
+        ),
+      ),
+    ].flatMap((result) => result.warnings.map((warning) => warning.message));
+    expect(normalizedMessages).toEqual(expect.arrayContaining([
+      expect.stringMatching(/custom bubble scale/i),
+      expect.stringMatching(/negative bubbles/i),
+      expect.stringMatching(/width sizing/i),
+    ]));
   });
 
   it("writes fresh chart caches while keeping formulas as the durable chart source", () => {

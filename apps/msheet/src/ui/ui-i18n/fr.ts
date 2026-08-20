@@ -1075,6 +1075,7 @@ export const FR_UI_MESSAGES = {
     "chartEditor.chartType.pie": "Secteurs",
     "chartEditor.chartType.doughnut": "Anneau",
     "chartEditor.chartType.scatter": "Nuage de points",
+    "chartEditor.chartType.bubble": "Bulles",
     "chartEditor.dataRange": "Plage de données",
     "chartEditor.dataSource": "Source de données",
     "chartEditor.pivotDataManaged": "Les données du graphique croisé dynamique restent synchronisées avec son tableau croisé dynamique. Modifiez les champs et les filtres depuis le tableau croisé dynamique.",

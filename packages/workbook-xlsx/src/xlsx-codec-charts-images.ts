@@ -161,6 +161,9 @@ export function coreChartsToState(
         const xValuesSource = pivotTable
           ? undefined
           : coreChartRangeToState(candidate.xValuesSource, sheetOrder);
+        const bubbleSizeSource = pivotTable
+          ? undefined
+          : coreChartRangeToState(candidate.bubbleSizeSource, sheetOrder);
         return {
           ...(pivotTable ? { sourceIndex: seriesIndex } : {}),
           ...(candidate.axisGroup === "secondary" ? { axisGroup: "secondary" as const } : {}),
@@ -169,6 +172,7 @@ export function coreChartsToState(
           ...(nameSource ? { nameSource } : {}),
           ...(valuesSource ? { valuesSource } : {}),
           ...(xValuesSource ? { xValuesSource } : {}),
+          ...(bubbleSizeSource ? { bubbleSizeSource } : {}),
           ...(candidate.style ? { style: { ...candidate.style } } : {}),
         };
       });
@@ -420,6 +424,8 @@ function xlsxChartSeriesCombination(
   const type = series.chartType ?? baseType;
   const compatible = baseType === "pie" || baseType === "doughnut"
     ? type === baseType
+    : baseType === "bubble"
+      ? type === "bubble"
     : baseType === "bar"
       ? type === "bar" || type === "line"
       : baseType === "scatter"
@@ -428,6 +434,9 @@ function xlsxChartSeriesCombination(
   if (!compatible) return undefined;
   const requestedAxisGroup = series.axisGroup ?? "primary";
   if (baseType === "pie" || baseType === "doughnut") {
+    return requestedAxisGroup === "primary" ? { axisGroup: "primary", type } : undefined;
+  }
+  if (baseType === "bubble") {
     return requestedAxisGroup === "primary" ? { axisGroup: "primary", type } : undefined;
   }
   if (type === "scatter" && baseType !== "scatter") {
@@ -615,12 +624,14 @@ export function stateChartsToCore(
     }
     if (
       chartType !== "scatter"
+      && chartType !== "bubble"
       && chart.axes?.primaryCategory?.axisType === "value"
     ) {
       warnings.add("charts", "A value category axis was normalized to a category axis.", hostSheet.name);
     }
     if (
       chartType !== "scatter"
+      && chartType !== "bubble"
       && chart.axes?.primaryCategory?.axisType !== "date"
       && (
         chart.axes?.primaryCategory?.majorUnit !== undefined
@@ -650,8 +661,8 @@ export function stateChartsToCore(
         );
         return [];
       }
-      if (chartType === "scatter") {
-        warnings.add("charts", "Scatter PivotCharts are not supported by Excel and were not exported.", hostSheet.name);
+      if (chartType === "scatter" || chartType === "bubble") {
+        warnings.add("charts", "Scatter and Bubble PivotCharts are not supported by Excel and were not exported.", hostSheet.name);
         return [];
       }
       const resolved = resolvePivotChartData(chart.source, {
@@ -699,7 +710,12 @@ export function stateChartsToCore(
           resolvedSeries.valueCells ?? [],
           pivotSheetIndex,
         );
-        if (!combination || combination.type === "scatter" || !valuesSource) {
+        if (
+          !combination
+          || combination.type === "scatter"
+          || combination.type === "bubble"
+          || !valuesSource
+        ) {
           warnings.add(
             "charts",
             "A PivotChart with an incompatible series or non-contiguous values was not exported.",
@@ -819,7 +835,8 @@ export function stateChartsToCore(
       const groupTypes = combinations.flatMap((combination) => (
         combination?.axisGroup === axisGroup ? [combination.type] : []
       ));
-      if (groupTypes.includes("scatter") && groupTypes.some((type) => type !== "scatter")) {
+      const numericTypes = groupTypes.filter((type) => type === "scatter" || type === "bubble");
+      if (numericTypes.length > 0 && numericTypes.length !== groupTypes.length) {
         warnings.add(
           "charts",
           "Scatter and categorical series cannot share one XLSX axis group; the chart was not exported.",
@@ -836,12 +853,21 @@ export function stateChartsToCore(
       const valuesSource = spec.valuesSource
         ? stateChartRangeToCore(spec.valuesSource, state)
         : chartCellsToCoreRange(mapping.valueCells[sourceIndex] ?? [], sourceSheetIndex);
-      const xValuesSource = combination.type === "scatter"
+      const xValuesSource = combination.type === "scatter" || combination.type === "bubble"
         ? spec.xValuesSource
           ? stateChartRangeToCore(spec.xValuesSource, state)
           : categorySource
         : undefined;
-      if (!valuesSource || (combination.type === "scatter" && !xValuesSource)) {
+      const bubbleSizeSource = combination.type === "bubble"
+        ? spec.bubbleSizeSource
+          ? stateChartRangeToCore(spec.bubbleSizeSource, state)
+          : chartCellsToCoreRange(mapping.bubbleSizeCells?.[sourceIndex] ?? [], sourceSheetIndex)
+        : undefined;
+      if (
+        !valuesSource
+        || ((combination.type === "scatter" || combination.type === "bubble") && !xValuesSource)
+        || (combination.type === "bubble" && !bubbleSizeSource)
+      ) {
         warnings.add("charts", "A chart series with non-contiguous data was not exported.", hostSheet.name);
         return [];
       }
@@ -864,9 +890,16 @@ export function stateChartsToCore(
         ...(combination.type !== chartType ? { chartType: combination.type } : {}),
         ...(spec.name ? { name: spec.name } : !nameSource && inferredName ? { name: inferredName } : {}),
         ...(nameSource ? { nameSource } : {}),
-        ...(combination.type !== "scatter" && categorySource ? { categorySource } : {}),
+        ...(
+          combination.type !== "scatter"
+          && combination.type !== "bubble"
+          && categorySource
+            ? { categorySource }
+            : {}
+        ),
         valuesSource,
         ...(xValuesSource ? { xValuesSource } : {}),
+        ...(bubbleSizeSource ? { bubbleSizeSource } : {}),
         ...(style ? { style } : {}),
       });
     }

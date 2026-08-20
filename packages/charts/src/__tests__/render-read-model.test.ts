@@ -1041,8 +1041,69 @@ describe("chart render read model", () => {
       "pie",
       "doughnut",
       "scatter",
+      "bubble",
     ]);
     expect(SUPPORTED_CHART_RENDER_TYPES.every(isSupportedChartRenderType)).toBe(true);
+  });
+
+  it("derives area-proportional bubble points and omits invalid sizes", () => {
+    const model = createChartRenderViewModel({
+      chart: {
+        dataOptions: { blankCellMode: "zero" },
+        type: "bubble",
+      },
+      data: {
+        categories: ["A", "B", "C", "D", "E", "F", "G"],
+        series: [{
+          bubbleSizes: [100, 25, 0, -10, null, 10, 10, 10],
+          name: "Population",
+          values: [10, 20, 30, 40, 50, null, 60, 1_000],
+          xValues: [1, 2, 3, 4, 5, 6, null, 100],
+        }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model).toMatchObject({
+      chartType: "bubble",
+      kind: "bubble",
+      status: "ready",
+      valueAxis: { max: 20, min: 0 },
+      xAxis: { max: 2, min: 0 },
+    });
+    if (model.kind !== "bubble") throw new Error("Expected bubble chart render model");
+    expect(model.bubbleSeries[0]?.points).toMatchObject([
+      {
+        bubbleSize: 100,
+        categoryIndex: 0,
+        radiusRatio: 1,
+        value: 10,
+        xValue: 1,
+      },
+      {
+        bubbleSize: 25,
+        categoryIndex: 1,
+        radiusRatio: 0.5,
+        value: 20,
+        xValue: 2,
+      },
+    ]);
+
+    const missingRanges = createChartRenderViewModel({
+      chart: { type: "bubble" },
+      data: {
+        categories: ["A"],
+        series: [{ name: "Population", values: [10] }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+    expect(missingRanges).toMatchObject({
+      emptyReason: "missingValues",
+      kind: "bubble",
+      status: "empty",
+    });
   });
 
   it("uses per-series color overrides across render variants and legends", () => {

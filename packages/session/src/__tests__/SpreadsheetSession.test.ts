@@ -159,7 +159,7 @@ describe("SpreadsheetSession package", () => {
       activeSheetId: sheetId,
       categoryCount: 2,
       chartType: "column",
-      chartTypes: ["column", "bar", "line", "area", "pie", "doughnut", "scatter"],
+      chartTypes: ["column", "bar", "line", "area", "pie", "doughnut", "scatter", "bubble"],
       customColors: [],
       dataMapping: {
         hasCategoryLabels: true,

@@ -254,6 +254,8 @@ export function ChartRenderContent({
       return <CircularChartContent chart={chart} objectId={objectId} />;
     case "scatter":
       return <ScatterChartContent chart={chart} objectId={objectId} />;
+    case "bubble":
+      return <BubbleChartContent chart={chart} objectId={objectId} />;
     case "unsupported":
       return <PlaceholderChartContent />;
   }
@@ -1392,6 +1394,148 @@ function ScatterChartContent({
         {chart.showCategoryAxis ? (
           <ChartScatterXAxisLabels chart={chart} objectId={objectId} />
         ) : <div />}
+        </div>
+      </ChartLegendLayout>
+    </div>
+  );
+}
+
+function BubbleChartContent({
+  chart,
+  objectId,
+}: {
+  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "bubble" }>;
+  objectId: string;
+}) {
+  return (
+    <div
+      className="flex min-h-0 flex-1 flex-col bg-white px-3 py-2"
+      data-testid={`chart-render-${objectId}`}
+      data-chart-kind={chart.kind}
+    >
+      <ChartTitle chart={chart} objectId={objectId} />
+      <ChartLegendLayout chart={chart} objectId={objectId}>
+        <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]">
+          {chart.showValueAxis ? (
+            <ChartValueAxisLabels chart={chart} objectId={objectId} orientation="vertical" />
+          ) : <div />}
+          <div className="relative min-h-0">
+            <svg
+              className="h-full w-full overflow-visible border-b border-l border-gray-300"
+              preserveAspectRatio="none"
+              viewBox="0 0 1 1"
+            >
+              {chart.valueAxis.ticks.map((tick, tickIndex) => (
+                tick.isBaseline || chart.showGridlines ? (
+                  <line
+                    key={`y:${tick.value}:${tickIndex}`}
+                    data-testid={`chart-axis-tick-${objectId}-${tickIndex}`}
+                    data-value={tick.value}
+                    stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                    strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
+                    strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
+                    vectorEffect="non-scaling-stroke"
+                    x1="0"
+                    x2="1"
+                    y1={tick.yRatio}
+                    y2={tick.yRatio}
+                  />
+                ) : null
+              ))}
+              {chart.xAxis.ticks.map((tick, tickIndex) => (
+                tick.isBaseline || chart.showGridlines ? (
+                  <line
+                    key={`x:${tick.value}:${tickIndex}`}
+                    data-testid={`chart-x-axis-tick-${objectId}-${tickIndex}`}
+                    data-value={tick.value}
+                    stroke={tick.isBaseline ? "#9ca3af" : "#e5e7eb"}
+                    strokeDasharray={tick.isBaseline ? undefined : "0.03 0.03"}
+                    strokeWidth={tick.isBaseline ? "0.014" : "0.01"}
+                    vectorEffect="non-scaling-stroke"
+                    x1={tick.xRatio}
+                    x2={tick.xRatio}
+                    y1="0"
+                    y2="1"
+                  />
+                ) : null
+              ))}
+              <ChartAxisCrossingSvgLine
+                axis={chart.valueAxis}
+                objectId={objectId}
+                orientation="horizontal"
+                testIdPrefix="chart-axis"
+              />
+              <ChartAxisCrossingSvgLine
+                axis={chart.xAxis}
+                objectId={objectId}
+                orientation="vertical"
+                testIdPrefix="chart-x-axis"
+              />
+            </svg>
+            {chart.bubbleSeries.map((series) => (
+              <div
+                className="contents"
+                data-testid={`chart-bubble-${objectId}-${series.index}`}
+                key={`${series.name}:${series.index}`}
+              >
+                {series.points.map((point) => (
+                  <div
+                    aria-label={`${series.name} (${point.xLabel}, ${point.valueLabel}), ${point.bubbleSizeLabel}`}
+                    className="absolute box-border rounded-full"
+                    data-axis-group={series.axisGroup}
+                    data-bubble-size={point.bubbleSize}
+                    data-radius-ratio={point.radiusRatio}
+                    data-testid={`chart-bubble-point-${objectId}-${series.index}-${point.categoryIndex}`}
+                    data-value={point.value}
+                    data-x-value={point.xValue}
+                    key={`${series.name}:${point.categoryIndex}`}
+                    style={{
+                      aspectRatio: "1",
+                      backgroundColor: toCssColorWithOpacity(
+                        series.style.fill.color,
+                        series.style.fill.opacity,
+                      ),
+                      borderColor: series.style.line.visible
+                        ? toCssColorWithOpacity(series.style.line.color, series.style.line.opacity)
+                        : undefined,
+                      borderStyle: series.style.line.visible
+                        ? getCssLineStyle(series.style.line.dash)
+                        : undefined,
+                      borderWidth: series.style.line.visible ? series.style.line.width : undefined,
+                      left: toPercent(point.xRatio),
+                      minHeight: "6px",
+                      minWidth: "6px",
+                      top: toPercent(point.yRatio),
+                      transform: "translate(-50%, -50%)",
+                      width: toPercent(point.radiusRatio * 0.18),
+                    }}
+                    title={`${series.name} (${point.xLabel}, ${point.valueLabel}), ${point.bubbleSizeLabel}`}
+                  />
+                ))}
+              </div>
+            ))}
+            {chart.dataLabels ? chart.bubbleSeries.map((series) => (
+              series.points.map((point) => (
+                <ChartDataLabel
+                  chart={chart}
+                  color={series.style.fill.color}
+                  inside={isGridPointDataLabelInsidePosition(chart.dataLabelOptions.position)}
+                  key={`${series.name}:${series.index}:${point.categoryIndex}`}
+                  style={getPointDataLabelStyle(
+                    point.xRatio,
+                    point.yRatio,
+                    chart.dataLabelOptions.position,
+                  )}
+                  testId={`chart-data-label-${objectId}-${series.index}-${point.categoryIndex}`}
+                  text={point.dataLabelText}
+                />
+              ))
+            )) : null}
+          </div>
+          <div />
+          {chart.showCategoryAxis ? (
+            <ChartScatterXAxisLabels chart={chart} objectId={objectId} />
+          ) : <div />}
         </div>
       </ChartLegendLayout>
     </div>

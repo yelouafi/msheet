@@ -26,6 +26,7 @@ export const SUPPORTED_CHART_RENDER_TYPES = [
   "pie",
   "doughnut",
   "scatter",
+  "bubble",
 ] as const satisfies readonly ChartType[];
 
 const DOUGHNUT_INNER_RADIUS_RATIO = 0.58;
@@ -58,6 +59,7 @@ export type ChartRenderKind =
   | "line"
   | "pie"
   | "scatter"
+  | "bubble"
   | "unsupported";
 
 export type ChartValueDirection =
@@ -262,6 +264,21 @@ export interface ChartScatterSeriesReadModel {
   style: ChartSeriesStyleReadModel;
 }
 
+export interface ChartBubblePointReadModel extends ChartScatterPointReadModel {
+  bubbleSize: number;
+  bubbleSizeLabel: string;
+  radiusRatio: number;
+}
+
+export interface ChartBubbleSeriesReadModel {
+  axisGroup: "primary";
+  color: string;
+  index: number;
+  name: string;
+  points: readonly ChartBubblePointReadModel[];
+  style: ChartSeriesStyleReadModel;
+}
+
 export interface ChartRenderReadModelBase {
   blankCellMode: ChartBlankCellMode;
   categories: readonly string[];
@@ -334,6 +351,12 @@ export interface ChartScatterRenderReadModel extends ChartRenderReadModelBase {
   xAxis: ChartValueAxisReadModel;
 }
 
+export interface ChartBubbleRenderReadModel extends ChartRenderReadModelBase {
+  bubbleSeries: readonly ChartBubbleSeriesReadModel[];
+  kind: "bubble";
+  xAxis: ChartValueAxisReadModel;
+}
+
 export interface ChartUnsupportedRenderReadModel extends ChartRenderReadModelBase {
   kind: "unsupported";
 }
@@ -341,6 +364,7 @@ export interface ChartUnsupportedRenderReadModel extends ChartRenderReadModelBas
 export type ChartRenderViewModel =
   | ChartAreaRenderReadModel
   | ChartBarRenderReadModel
+  | ChartBubbleRenderReadModel
   | ChartColumnRenderReadModel
   | ChartComboRenderReadModel
   | ChartDoughnutRenderReadModel
@@ -418,6 +442,7 @@ export function createChartRenderViewModel({
     chartType === "bar" ? "left" : "bottom",
   );
   const baseSeries = (data?.series ?? []).map((item, index) => {
+    const seriesBlankCellMode = chartType === "bubble" ? "gap" : blankCellMode;
     const combination = normalizeChartSeriesCombination(chartType, {
       ...(item.axisGroup ? { axisGroup: item.axisGroup } : {}),
       ...(item.chartType ? { chartType: item.chartType } : {}),
@@ -431,16 +456,16 @@ export function createChartRenderViewModel({
     return {
       ...(combination.axisGroup ? { axisGroup: combination.axisGroup } : {}),
       ...(item.bubbleSizes
-        ? { bubbleSizes: item.bubbleSizes.map((value) => normalizeChartValue(value, blankCellMode)) }
+        ? { bubbleSizes: item.bubbleSizes.map((value) => normalizeChartValue(value, seriesBlankCellMode)) }
         : {}),
       ...(combination.chartType ? { chartType: combination.chartType } : {}),
       color,
       index,
       name: item.name,
       rawStyle: style,
-      values: item.values.map((value) => normalizeChartValue(value, blankCellMode)),
+      values: item.values.map((value) => normalizeChartValue(value, seriesBlankCellMode)),
       ...(item.xValues
-        ? { xValues: item.xValues.map((value) => normalizeChartValue(value, blankCellMode)) }
+        ? { xValues: item.xValues.map((value) => normalizeChartValue(value, seriesBlankCellMode)) }
         : {}),
     };
   });
@@ -464,8 +489,16 @@ export function createChartRenderViewModel({
     ? series.filter((item) => item.axisGroup === "secondary")
     : [];
   const hasScatterComboSeries = comboSeriesTypes.some((type) => type === "scatter");
+  const primaryAxisSeries = chartType === "bubble"
+    ? filterBubbleAxisSeries(
+        primarySeries,
+        categories.length,
+        spec.axes?.primaryCategory,
+        spec.axes?.primaryValue,
+      )
+    : primarySeries;
   const valueAxis = createValueAxis(
-    primarySeries,
+    primaryAxisSeries,
     createAxisFormatter(spec.axes?.primaryValue, formatLabel),
     spec.axes?.primaryValue,
   );
@@ -507,9 +540,24 @@ export function createChartRenderViewModel({
         formatDataLabel,
       )
     : [];
+  const bubble = chartType === "bubble"
+    ? createBubbleSeries(
+        categories,
+        series,
+        valueAxis,
+        formatLabel,
+        spec.axes?.primaryCategory,
+        createAxisFormatter(spec.axes?.primaryCategory, formatAxisTickLabel),
+        formatDataLabel,
+      )
+    : null;
   const commonEmptyReason = getEmptyReason(data, categories, series);
   const emptyReason = commonEmptyReason ?? (
     (chartType === "pie" || chartType === "doughnut") && circularSlices.length === 0
+      ? "missingValues"
+      : undefined
+  ) ?? (
+    bubble && bubble.series.every((item) => item.points.length === 0)
       ? "missingValues"
       : undefined
   );
@@ -720,6 +768,13 @@ export function createChartRenderViewModel({
         xAxis: scatter.xAxis,
       };
     }
+    case "bubble":
+      return {
+        ...baseModel,
+        bubbleSeries: bubble?.series ?? [],
+        kind: "bubble",
+        xAxis: bubble?.xAxis ?? createNumericAxis([], formatAxisTickLabel),
+      };
     case "column":
       return {
         ...baseModel,
@@ -796,8 +851,11 @@ function createSeriesStyleReadModel(
     : style.marker.shape;
   const markerLineDash = style?.marker?.line?.dash ?? "solid";
   const markerLineWidth = style?.marker?.line?.width ?? 1;
-  const defaultFillOpacity = seriesType === "area" ? 0.24 : 1;
-  const lineVisible = Boolean(style?.line) || seriesType === "line" || seriesType === "area";
+  const defaultFillOpacity = seriesType === "area" ? 0.24 : seriesType === "bubble" ? 0.72 : 1;
+  const lineVisible = Boolean(style?.line)
+    || seriesType === "line"
+    || seriesType === "area"
+    || seriesType === "bubble";
   const markerVisibleByType = seriesType === "line"
     || seriesType === "area"
     || seriesType === "scatter";
@@ -1619,6 +1677,114 @@ function createScatterSeries(
         style: item.style,
       };
     }),
+    xAxis,
+  };
+}
+
+function filterBubbleAxisSeries(
+  series: readonly ChartSeriesReadModel[],
+  categoryCount: number,
+  xAxis: ChartAxisSpec | undefined,
+  yAxis: ChartAxisSpec | undefined,
+): ChartSeriesReadModel[] {
+  return series.map((item) => ({
+    ...item,
+    values: item.values.map((value, index) => {
+      if (index >= categoryCount) return null;
+      const xValue = item.xValues?.[index];
+      const size = item.bubbleSizes?.[index];
+      if (value === null || xValue === null || xValue === undefined || size === null || size === undefined || size <= 0) {
+        return null;
+      }
+      if ((xAxis?.logarithmic && xValue <= 0) || (yAxis?.logarithmic && value <= 0)) {
+        return null;
+      }
+      return value;
+    }),
+  }));
+}
+
+function createBubbleSeries(
+  categories: readonly string[],
+  series: readonly ChartSeriesReadModel[],
+  valueAxis: ChartValueAxisReadModel,
+  formatLabel: (value: number) => string,
+  xAxisSpec?: ChartAxisSpec,
+  formatXAxisLabel: (value: number) => string = formatAxisTickLabel,
+  formatDataLabel: (datum: ChartDataLabelDatum) => string = ({ value }) => formatLabel(value),
+): { series: ChartBubbleSeriesReadModel[]; xAxis: ChartValueAxisReadModel } {
+  const xValues = series.flatMap((item) => item.values.flatMap((value, index) => {
+    if (index >= categories.length) return [];
+    const xValue = item.xValues?.[index];
+    const size = item.bubbleSizes?.[index];
+    return value !== null
+      && xValue !== null
+      && xValue !== undefined
+      && size !== null
+      && size !== undefined
+      && size > 0
+      ? [xValue]
+      : [];
+  }));
+  const xAxis = createNumericAxis(xValues, formatXAxisLabel, xAxisSpec);
+  const renderableSizes = series.flatMap((item) => item.values.flatMap((value, index) => {
+    if (index >= categories.length) return [];
+    const xValue = item.xValues?.[index];
+    const size = item.bubbleSizes?.[index];
+    return value !== null
+      && xValue !== null
+      && xValue !== undefined
+      && size !== null
+      && size !== undefined
+      && size > 0
+      && isAxisValueRenderable(xValue, xAxis)
+      && isAxisValueRenderable(value, valueAxis)
+      ? [size]
+      : [];
+  }));
+  const maxSize = Math.max(...renderableSizes, 1);
+  return {
+    series: series.map((item): ChartBubbleSeriesReadModel => ({
+      axisGroup: "primary",
+      color: item.color,
+      index: item.index,
+      name: item.name,
+      points: categories.flatMap((categoryName, categoryIndex): ChartBubblePointReadModel[] => {
+        const xValue = item.xValues?.[categoryIndex];
+        const value = item.values[categoryIndex];
+        const bubbleSize = item.bubbleSizes?.[categoryIndex];
+        if (
+          xValue === null
+          || xValue === undefined
+          || value === null
+          || value === undefined
+          || bubbleSize === null
+          || bubbleSize === undefined
+          || bubbleSize <= 0
+          || !isAxisValueRenderable(xValue, xAxis)
+          || !isAxisValueRenderable(value, valueAxis)
+        ) return [];
+        return [{
+          bubbleSize,
+          bubbleSizeLabel: formatLabel(bubbleSize),
+          categoryIndex,
+          categoryName,
+          dataLabelText: formatDataLabel({
+            categoryName,
+            seriesName: item.name,
+            value,
+          }),
+          radiusRatio: Number(Math.sqrt(bubbleSize / maxSize).toFixed(4)),
+          value,
+          valueLabel: formatLabel(value),
+          xLabel: formatXAxisLabel(xValue),
+          xRatio: normalizeAxisValue(xValue, xAxis),
+          xValue,
+          yRatio: 1 - normalizeAxisValue(value, valueAxis),
+        }];
+      }),
+      style: item.style,
+    })),
     xAxis,
   };
 }

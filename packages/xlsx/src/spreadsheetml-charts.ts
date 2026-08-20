@@ -241,6 +241,7 @@ const CHART_TYPES = new Set<XlsxCoreChartType>([
   "pie",
   "doughnut",
   "scatter",
+  "bubble",
 ]);
 
 interface ElementFrame {
@@ -256,11 +257,12 @@ interface MutableSeries {
   categorySource?: XlsxCoreChartRangeReferenceRecord;
   valuesSource?: XlsxCoreChartRangeReferenceRecord;
   xValuesSource?: XlsxCoreChartRangeReferenceRecord;
+  bubbleSizeSource?: XlsxCoreChartRangeReferenceRecord;
   style?: MutableSeriesStyle;
 }
 
 interface FormulaCapture {
-  kind: "title" | "axisTitle" | "name" | "category" | "values" | "xValues";
+  kind: "title" | "axisTitle" | "name" | "category" | "values" | "xValues" | "bubbleSizes";
   text: string;
 }
 
@@ -383,7 +385,8 @@ interface MutableChartGroup {
     | "areaChart"
     | "pieChart"
     | "doughnutChart"
-    | "scatterChart";
+    | "scatterChart"
+    | "bubbleChart";
   readonly axisIds: number[];
   readonly series: ParsedSeries[];
   barDirection?: string;
@@ -955,6 +958,7 @@ function deriveChartSource(
     item.valuesSource,
     ...(item.categorySource ? [item.categorySource] : []),
     ...(item.xValuesSource ? [item.xValuesSource] : []),
+    ...(item.bubbleSizeSource ? [item.bubbleSizeSource] : []),
     ...(item.nameSource ? [{
       sheetIndex: item.nameSource.sheetIndex,
       range: {
@@ -1000,11 +1004,16 @@ function chartTypeFromGroup(
   if (localName === "areaChart") return "area";
   if (localName === "pieChart") return "pie";
   if (localName === "doughnutChart") return "doughnut";
-  return "scatter";
+  if (localName === "scatterChart") return "scatter";
+  return "bubble";
 }
 
 function isAxialChartType(type: XlsxCoreChartType): boolean {
   return type !== "pie" && type !== "doughnut";
+}
+
+function isNumericXYChartType(type: XlsxCoreChartType): boolean {
+  return type === "scatter" || type === "bubble";
 }
 
 function comboTypeIsCompatible(
@@ -1012,6 +1021,7 @@ function comboTypeIsCompatible(
   seriesType: XlsxCoreChartType,
 ): boolean {
   if (baseType === "pie" || baseType === "doughnut") return seriesType === baseType;
+  if (baseType === "bubble") return seriesType === "bubble";
   if (baseType === "bar") return seriesType === "bar" || seriesType === "line";
   if (baseType === "scatter") return seriesType === "scatter";
   return seriesType === "column"
@@ -1024,6 +1034,9 @@ function inferComboBaseType(types: readonly XlsxCoreChartType[]): XlsxCoreChartT
   if (types.length === 0) return undefined;
   if (types.includes("pie") || types.includes("doughnut")) {
     return types.every((type) => type === types[0]) ? types[0] : undefined;
+  }
+  if (types.includes("bubble")) {
+    return types.every((type) => type === "bubble") ? "bubble" : undefined;
   }
   if (types.includes("bar")) return types.every((type) => type === "bar" || type === "line")
     ? "bar"
@@ -1125,6 +1138,7 @@ export function parseSpreadsheetMlChart(
         else if (formulaCapture.kind === "name") currentSeries.nameSource = asCellReference(reference);
         else if (formulaCapture.kind === "category") currentSeries.categorySource = reference;
         else if (formulaCapture.kind === "xValues") currentSeries.xValuesSource = reference;
+        else if (formulaCapture.kind === "bubbleSizes") currentSeries.bubbleSizeSource = reference;
         else currentSeries.valuesSource = reference;
         formulaCapture = null;
       }
@@ -1154,6 +1168,14 @@ export function parseSpreadsheetMlChart(
       if (currentSeries && isFrame(ended, "ser")) {
         if (!currentGroup) invalidFile("A chart series is outside a chart group.");
         if (!currentSeries.valuesSource) invalidFile("A chart series is missing its values formula.");
+        if (currentGroup.localName === "bubbleChart") {
+          if (!currentSeries.xValuesSource) {
+            invalidFile("A bubble chart series is missing its x-values formula.");
+          }
+          if (!currentSeries.bubbleSizeSource) {
+            invalidFile("A bubble chart series is missing its bubble-size formula.");
+          }
+        }
         currentGroup.series.push({
           record: {
             ...(currentSeries.name?.trim() ? { name: currentSeries.name.trim() } : {}),
@@ -1161,6 +1183,9 @@ export function parseSpreadsheetMlChart(
             ...(currentSeries.categorySource ? { categorySource: currentSeries.categorySource } : {}),
             valuesSource: currentSeries.valuesSource,
             ...(currentSeries.xValuesSource ? { xValuesSource: currentSeries.xValuesSource } : {}),
+            ...(currentSeries.bubbleSizeSource
+              ? { bubbleSizeSource: currentSeries.bubbleSizeSource }
+              : {}),
             ...(currentSeries.style ? { style: currentSeries.style } : {}),
           },
           ...(currentSeries.index !== undefined ? { index: currentSeries.index } : {}),
@@ -1279,6 +1304,7 @@ export function parseSpreadsheetMlChart(
           || localName === "pieChart"
           || localName === "doughnutChart"
           || localName === "scatterChart"
+          || localName === "bubbleChart"
         )
       ) {
         if (currentGroup) invalidFile("Chart groups cannot be nested.");
@@ -1293,6 +1319,31 @@ export function parseSpreadsheetMlChart(
       }
       if (localName === "barDir" && currentGroup?.localName === "barChart") {
         currentGroup.barDirection = plainAttribute(token, "val");
+      }
+      if (localName === "bubble3D" && currentGroup?.localName === "bubbleChart") {
+        if (parseBoolean(plainAttribute(token, "val"), false)) {
+          warnings.add("charts", "3D bubble rendering was normalized to 2D.", hostSheetName);
+        }
+      }
+      if (localName === "showNegBubbles" && currentGroup?.localName === "bubbleChart") {
+        if (parseBoolean(plainAttribute(token, "val"), false)) {
+          warnings.add("charts", "Negative bubbles are not supported and were hidden.", hostSheetName);
+        }
+      }
+      if (localName === "sizeRepresents" && currentGroup?.localName === "bubbleChart") {
+        const value = plainAttribute(token, "val");
+        if (value !== undefined && value !== "area") {
+          warnings.add("charts", "Bubble width sizing was normalized to area sizing.", hostSheetName);
+        }
+      }
+      if (localName === "bubbleScale" && currentGroup?.localName === "bubbleChart") {
+        const scale = parseFiniteNumber(plainAttribute(token, "val"), "A bubble chart scale", {
+          minimum: 0,
+          maximum: 300,
+        });
+        if (scale !== 100) {
+          warnings.add("charts", "A custom bubble scale was normalized to the supported default.", hostSheetName);
+        }
       }
       if (localName === "ser" && currentGroup && isFrame(parent, currentGroup.localName)) {
         if (currentSeries) invalidFile("Chart series cannot be nested.");
@@ -1337,7 +1388,8 @@ export function parseSpreadsheetMlChart(
       }
       if (localName === "f") {
         const kind = hasAncestor(stack, "title") ? (currentAxis ? "axisTitle" : "title")
-          : hasAncestor(stack, "xVal") ? "xValues"
+          : hasAncestor(stack, "bubbleSize") ? "bubbleSizes"
+            : hasAncestor(stack, "xVal") ? "xValues"
             : hasAncestor(stack, "yVal") || hasAncestor(stack, "val") ? "values"
               : hasAncestor(stack, "cat") ? "category"
                 : hasAncestor(stack, "tx") && currentSeries ? "name" : undefined;
@@ -1805,10 +1857,10 @@ export function parseSpreadsheetMlChart(
       invalidFile("A circular chart group cannot reference axes.");
     }
   }
-  const primaryGroup = type === "scatter"
+  const primaryGroup = isNumericXYChartType(type)
     ? axialGroups[0]
     : axialGroups.find((group) => (
-        chartTypeFromGroup(group.localName, group.barDirection) !== "scatter"
+        !isNumericXYChartType(chartTypeFromGroup(group.localName, group.barDirection))
       ));
   const primaryPairKey = primaryGroup ? axisPairKey(primaryGroup.axisIds) : undefined;
   const pairKeys = new Set(axialGroups.map((group) => axisPairKey(group.axisIds)));
@@ -1841,9 +1893,9 @@ export function parseSpreadsheetMlChart(
     const firstAxis = axesById.get(resolved.group.axisIds[0]!)!;
     const secondAxis = axesById.get(resolved.group.axisIds[1]!)!;
     if (
-      (resolved.type === "scatter"
+      (isNumericXYChartType(resolved.type)
         && (firstAxis.elementName !== "valAx" || secondAxis.elementName !== "valAx"))
-      || (resolved.type !== "scatter"
+      || (!isNumericXYChartType(resolved.type)
         && (
           (firstAxis.elementName !== "catAx" && firstAxis.elementName !== "dateAx")
           || secondAxis.elementName !== "valAx"
@@ -1872,7 +1924,9 @@ export function parseSpreadsheetMlChart(
     - (right.entry.order ?? right.entry.index ?? right.entry.sequence)
     || left.entry.sequence - right.entry.sequence
   )).map((item) => item.record);
-  const categoricalSeries = series.filter((item) => (item.chartType ?? type) !== "scatter");
+  const categoricalSeries = series.filter((item) => (
+    !isNumericXYChartType(item.chartType ?? type)
+  ));
   const sharedCategory = categoricalSeries[0]?.categorySource;
   if (categoricalSeries.some((item) => !rangeEquals(item.categorySource, sharedCategory))) {
     warnings.add("charts", "A chart with per-series category ranges was not imported.", hostSheetName);
@@ -2367,8 +2421,8 @@ function writeSeries(
     children.push(writeMarker(series.style?.marker));
   }
   children.push(...writeDataPoints(categoryStyles));
-  if (type === "scatter") {
-    if (!series.xValuesSource) invalidFile("A scatter chart series is missing its x-values formula.");
+  if (isNumericXYChartType(type)) {
+    if (!series.xValuesSource) invalidFile(`A ${type} chart series is missing its x-values formula.`);
     children.push(
       c("xVal", [], [formulaReference(
         "numRef",
@@ -2383,6 +2437,18 @@ function writeSeries(
         context,
       )]),
     );
+    if (type === "bubble") {
+      if (!series.bubbleSizeSource) {
+        invalidFile("A bubble chart series is missing its bubble-size formula.");
+      }
+      children.push(c("bubbleSize", [], [formulaReference(
+        "numRef",
+        referenceFormula(series.bubbleSizeSource, context.sheetNames),
+        series.bubbleSizeSource,
+        context,
+      )]));
+      children.push(valueNode("bubble3D", false));
+    }
   } else {
     if (series.categorySource) {
       const categoryKind = categoryReferenceKind(series.categorySource, context);
@@ -2503,6 +2569,18 @@ function writeChartGroup(
       ...labels,
       valueNode("firstSliceAng", 0),
       valueNode("holeSize", 50),
+    ]);
+  }
+  if (group.type === "bubble") {
+    return c("bubbleChart", [], [
+      valueNode("varyColors", false),
+      ...series,
+      ...labels,
+      valueNode("bubble3D", false),
+      valueNode("bubbleScale", 100),
+      valueNode("showNegBubbles", false),
+      valueNode("sizeRepresents", "area"),
+      ...axes,
     ]);
   }
   return c("scatterChart", [], [
@@ -2775,12 +2853,16 @@ export function writeSpreadsheetMlChart(
   const secondaryGroups = groups.filter((group) => (
     group.axisGroup === "secondary" && isAxialChartType(group.type)
   ));
-  const primaryIsScatter = primaryGroups[0]?.type === "scatter";
-  const secondaryIsScatter = secondaryGroups[0]?.type === "scatter";
+  const primaryIsNumericXY = primaryGroups[0]
+    ? isNumericXYChartType(primaryGroups[0].type)
+    : false;
+  const secondaryIsNumericXY = secondaryGroups[0]
+    ? isNumericXYChartType(secondaryGroups[0].type)
+    : false;
   const axes: XmlElementNode[] = [];
   if (primaryGroups.length > 0) {
     axes.push(
-      primaryIsScatter
+      primaryIsNumericXY
         ? writeValueAxis(
             primaryCategoryAxisId,
             primaryValueAxisId,
@@ -2814,7 +2896,7 @@ export function writeSpreadsheetMlChart(
   }
   if (secondaryGroups.length > 0) {
     axes.push(
-      secondaryIsScatter
+      secondaryIsNumericXY
         ? writeValueAxis(
             secondaryCategoryAxisId,
             secondaryValueAxisId,

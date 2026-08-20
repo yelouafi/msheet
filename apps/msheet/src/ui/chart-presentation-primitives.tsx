@@ -227,7 +227,10 @@ export function ChartScatterXAxisLabels({
   chart,
   objectId,
 }: {
-  chart: Extract<NonNullable<GridSheetObjectViewModel["chartViewModel"]>, { kind: "scatter" }>;
+  chart: Extract<
+    NonNullable<GridSheetObjectViewModel["chartViewModel"]>,
+    { kind: "scatter" | "bubble" }
+  >;
   objectId: string;
 }) {
   return (

@@ -1075,6 +1075,7 @@ export const EN_UI_MESSAGES = {
     "chartEditor.chartType.pie": "Pie",
     "chartEditor.chartType.doughnut": "Doughnut",
     "chartEditor.chartType.scatter": "Scatter",
+    "chartEditor.chartType.bubble": "Bubble",
     "chartEditor.dataRange": "Data range",
     "chartEditor.dataSource": "Data source",
     "chartEditor.pivotDataManaged": "PivotChart data stays synchronized with its PivotTable. Edit fields and filters from the PivotTable.",

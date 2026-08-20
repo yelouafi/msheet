@@ -323,7 +323,8 @@ export type XlsxCoreChartType =
   | "area"
   | "pie"
   | "doughnut"
-  | "scatter";
+  | "scatter"
+  | "bubble";
 
 export interface XlsxCoreChartRangeReferenceRecord {
   readonly sheetIndex: number;
@@ -422,6 +423,7 @@ export interface XlsxCoreChartSeriesRecord {
   readonly categorySource?: XlsxCoreChartRangeReferenceRecord;
   readonly valuesSource: XlsxCoreChartRangeReferenceRecord;
   readonly xValuesSource?: XlsxCoreChartRangeReferenceRecord;
+  readonly bubbleSizeSource?: XlsxCoreChartRangeReferenceRecord;
   readonly style?: XlsxCoreChartSeriesStyleRecord;
 }
 

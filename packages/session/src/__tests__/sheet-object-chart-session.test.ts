@@ -156,4 +156,32 @@ describe("sheet object chart session", () => {
         }],
       });
   });
+
+  it("exposes independent X, Y, and size ranges for bubble charts", () => {
+    const { object, session, sheetId } = createChartSession();
+
+    expect(session.sheetObjects.setChartType(object.id, "bubble")).not.toBeNull();
+    expect(session.sheetObjects.setChartSeriesRange(object.id, 0, "xValues", {
+      range: { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+      sheetId,
+    })).not.toBeNull();
+    expect(session.sheetObjects.setChartSeriesRange(object.id, 0, "bubbleSizes", {
+      range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+      sheetId,
+    })).not.toBeNull();
+
+    expect(session.sheetObjects.getChartEditorReadModel()?.chartType).toBe("bubble");
+    expect(session.sheetObjects.getChartEditorReadModel()?.series[0]).toMatchObject({
+        allowedAxisGroups: ["primary"],
+        bubbleSizeRangeText: "D2:D3",
+        compatibleChartTypes: ["bubble"],
+        xValuesRangeText: "C2:C3",
+    });
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id]?.series[0])
+      .toMatchObject({
+        bubbleSizes: [12, 18],
+        values: [10, 15],
+        xValues: [4, 6],
+      });
+  });
 });

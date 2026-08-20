@@ -363,9 +363,9 @@ describe("print preview", () => {
     let chartId = "";
     act(() => {
       [
-        ["Month", "Sales"],
-        ["Jan", "100"],
-        ["Feb", "200"],
+        ["X", "Y", "Size"],
+        ["1", "100", "25"],
+        ["2", "200", "100"],
       ].forEach((row, rowIndex) => row.forEach((value, colIndex) => {
         engine.setCellInput(sheetId, rowIndex, colIndex, value);
       }));
@@ -377,6 +377,17 @@ describe("print preview", () => {
       });
       if (!chart) throw new Error("Expected chart creation to succeed");
       chartId = chart.id;
+      if (!session.sheetObjects.setChartType(chart.id, "bubble")) {
+        throw new Error("Expected Bubble chart type update to succeed");
+      }
+      if (!session.sheetObjects.setChartSeriesRange(chart.id, 0, "xValues", {
+        sheetId,
+        range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
+      })) throw new Error("Expected Bubble X range update to succeed");
+      if (!session.sheetObjects.setChartSeriesRange(chart.id, 0, "bubbleSizes", {
+        sheetId,
+        range: { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+      })) throw new Error("Expected Bubble size range update to succeed");
 
       const sourceId = "print-slicer-source";
       engine.addPivotSource(createPivotRangeSource({
@@ -420,7 +431,9 @@ describe("print preview", () => {
 
     expect(chartObject?.getAttribute("data-object-kind")).toBe("chart");
     expect(preview.getByTestId(`chart-render-${chartId}`).getAttribute("data-chart-kind"))
-      .toBe("column");
+      .toBe("bubble");
+    expect(preview.getAllByTestId(new RegExp(`chart-bubble-point-${chartId}-0-`)))
+      .toHaveLength(2);
     expect(preview.getAllByTestId("print-unsupported-object")).toHaveLength(1);
     expect(preview.getByTestId("print-warnings")).toBeTruthy();
     expect(preview.getAllByTestId("print-warning").some((warning) => (

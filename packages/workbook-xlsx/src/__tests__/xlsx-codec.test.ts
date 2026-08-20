@@ -1303,6 +1303,85 @@ describe("XLSX workbook mapping", () => {
     });
   });
 
+  it("round-trips bubble charts with independent X, Y, and size ranges", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [0, 0, "X"],
+      [0, 1, "Y"],
+      [0, 2, "Size"],
+      [1, 0, "1"],
+      [1, 1, "10"],
+      [1, 2, "25"],
+      [2, 0, "2"],
+      [2, 1, "20"],
+      [2, 2, "100"],
+      [3, 0, "3"],
+      [3, 1, "15"],
+      [3, 2, "50"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    expect(engine.createChartSheetObject(sheetId, {
+      name: "Bubble chart",
+      anchor: {
+        cell: { row: 1, col: 4 },
+        offsetX: 0,
+        offsetY: 0,
+        width: 420,
+        height: 260,
+      },
+      chart: {
+        type: "bubble",
+        source: {
+          kind: "range",
+          sheetId,
+          range: { start: { row: 0, col: 0 }, end: { row: 3, col: 2 } },
+          orientation: "columns",
+        },
+        series: [{
+          sourceIndex: 0,
+          xValuesSource: {
+            sheetId,
+            range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+          },
+          bubbleSizeSource: {
+            sheetId,
+            range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+          },
+        }],
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(chartXml).toContain("<c:bubbleChart>");
+    expect(chartXml).toContain("<c:xVal><c:numRef>");
+    expect(chartXml).toContain("<c:yVal><c:numRef>");
+    expect(chartXml).toContain("<c:bubbleSize><c:numRef>");
+    expect(restored).toMatchObject({
+      kind: "chart",
+      chart: {
+        type: "bubble",
+        series: [{
+          valuesSource: {
+            range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+          },
+          xValuesSource: {
+            range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+          },
+          bubbleSizeSource: {
+            range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+          },
+        }],
+      },
+    });
+  });
+
   it("imports omitted chart visibility defaults and legend-only formatting", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;

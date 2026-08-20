@@ -122,7 +122,8 @@ export type ChartType =
   | "area"
   | "pie"
   | "doughnut"
-  | "scatter";
+  | "scatter"
+  | "bubble";
 
 export type ChartSourceOrientation = "columns" | "rows";
 export type ChartAxisGroup = "primary" | "secondary";

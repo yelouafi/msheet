@@ -62,7 +62,7 @@ adding a second hidden document model and invalidation rules to every edit.
 | Hyperlinks | preserved | preserved | Cell URL/email and internal range/name links survive; drawing/object links warn and are omitted. |
 | Legacy notes | preserved | preserved | Author/text survive; rich text and VML presentation normalize. |
 | Threaded comments | preserved | preserved | Threads, people, replies, timestamps, resolved state, and mentions survive; live collaboration services do not. |
-| Column, bar, line, area, pie, doughnut, scatter charts | approximated | approximated | Supported series, axes, styles, combos, secondary axes, and anchors survive; unsupported families/styles warn or are skipped. |
+| Column, bar, line, area, pie, doughnut, scatter, bubble charts | approximated | approximated | Supported series, axes, styles, combos, secondary axes, anchors, and Bubble X/Y/size references survive. Bubble 3D, negative-bubble, custom-scale, and width-sized options normalize and warn; other unsupported families/styles warn or are skipped. |
 | Embedded PNG/JPEG/GIF images | approximated | approximated | Payload and placement survive; crop, transforms, effects, linked media, and unsupported media normalize or are skipped. |
 | Shapes, controls, background pictures | unsupported | unsupported | Recognized objects warn and are omitted. |
 | PivotTables | approximated | approximated | Supported local range/table caches, reports, measures, filters, grouping, layouts, and sorts survive; unsupported semantics flatten to cells and warn. |

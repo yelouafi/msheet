@@ -693,7 +693,8 @@ export function ChartEditorPanel({
   const hasScatterSeries = activeViewModel.series.some(
     (series) => series.chartTypeOverride === "scatter",
   );
-  const hasNumericPrimaryXAxis = activeViewModel.chartType === "scatter";
+  const hasNumericPrimaryXAxis = activeViewModel.chartType === "scatter"
+    || activeViewModel.chartType === "bubble";
   const editorTitle = activeViewModel.isPivotChart
     ? t("pivotChart.editorTitle")
     : t("chartEditor.title");
