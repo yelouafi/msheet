@@ -916,6 +916,60 @@ describe("SpreadsheetEngine workbook package", () => {
       .toEqual(["Balance", "Cost", "Unique"]);
   });
 
+  it("infers one Bubble series from transposed label, X, Y, and size rows", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 1, "BP"],
+      [0, 2, "AWB"],
+      [0, 3, "Deel"],
+      [1, 0, "Balance"],
+      [1, 1, "200000"],
+      [1, 2, "300000"],
+      [1, 3, "262500"],
+      [2, 0, "Cost"],
+      [2, 1, "167000"],
+      [2, 2, "267000"],
+      [2, 3, "229500"],
+      [3, 0, "Unique"],
+      [3, 1, "200"],
+      [3, 2, "400"],
+      [3, 3, "556"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 6 } },
+      chart: {
+        dataOptions: { includeHiddenColumns: false },
+        source: {
+          kind: "range",
+          orientation: "rows",
+          range: { start: { row: 0, col: 0 }, end: { row: 3, col: 3 } },
+          sheetId,
+        },
+        type: "bubble",
+      },
+    });
+
+    expect(engine.hideColumns(sheetId, 2)).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["BP", "Deel"],
+      mapping: {
+        bubbleSizeCells: [[{ row: 3, col: 1 }, { row: 3, col: 3 }]],
+        valueCells: [[{ row: 2, col: 1 }, { row: 2, col: 3 }]],
+        xValueCells: [[{ row: 1, col: 1 }, { row: 1, col: 3 }]],
+      },
+      series: [{
+        bubbleSizes: [200, 556],
+        name: "Cost",
+        sourceIndex: 1,
+        values: [167000, 229500],
+        xValues: [200000, 262500],
+      }],
+    });
+  });
+
   it("keeps inferred Bubble roles aligned across hidden and filtered row gaps", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
@@ -986,6 +1040,98 @@ describe("SpreadsheetEngine workbook package", () => {
         valueCells: [{ row: 1, col: 2 }, { row: 3, col: 2 }],
         values: [167000, 229500],
         xValueCells: [{ row: 1, col: 1 }, { row: 3, col: 1 }],
+        xValues: [200000, 262500],
+      }],
+    });
+  });
+
+  it("keeps implicit Bubble roles durable across hidden headers, labels, and offset categories", () => {
+    const createBubbleWorkbook = (withOffsetCategories = false) => {
+      const engine = createWorkbook();
+      const sheetId = firstSheetId(engine);
+      for (const [row, col, input] of [
+        [0, 0, "Bank"],
+        [0, 1, "Balance"],
+        [0, 2, "Cost"],
+        [0, 3, "Unique"],
+        [1, 0, "BP"],
+        [1, 1, "200000"],
+        [1, 2, "167000"],
+        [1, 3, "200"],
+        [2, 0, "AWB"],
+        [2, 1, "300000"],
+        [2, 2, "267000"],
+        [2, 3, "400"],
+        [3, 0, "Deel"],
+        [3, 1, "262500"],
+        [3, 2, "229500"],
+        [3, 3, "556"],
+      ] as const) {
+        engine.setCellInput(sheetId, row, col, input);
+      }
+      const object = engine.createChartSheetObject(sheetId, {
+        anchor: { cell: { row: 0, col: 6 } },
+        chart: {
+          dataOptions: {
+            includeHiddenColumns: false,
+            includeHiddenRows: false,
+          },
+          source: {
+            kind: "range",
+            orientation: "columns",
+            range: { start: { row: 0, col: 0 }, end: { row: 3, col: 3 } },
+            sheetId,
+          },
+          type: "bubble",
+          ...(withOffsetCategories
+            ? {
+                categorySource: {
+                  sheetId,
+                  range: { start: { row: 5, col: 5 }, end: { row: 7, col: 5 } },
+                },
+              }
+            : {}),
+        },
+      });
+      return { engine, objectId: object!.id, sheetId };
+    };
+
+    const hiddenHeader = createBubbleWorkbook();
+    expect(hiddenHeader.engine.hideRows(hiddenHeader.sheetId, 0)).toBe(true);
+    expect(hiddenHeader.engine.getResolvedChartData(hiddenHeader.objectId)).toMatchObject({
+      categories: ["BP", "AWB", "Deel"],
+      series: [{
+        bubbleSizes: [200, 400, 556],
+        name: "Cost",
+        sourceIndex: 1,
+        values: [167000, 267000, 229500],
+        xValues: [200000, 300000, 262500],
+      }],
+    });
+
+    const hiddenLabels = createBubbleWorkbook();
+    expect(hiddenLabels.engine.hideColumns(hiddenLabels.sheetId, 0)).toBe(true);
+    expect(hiddenLabels.engine.getResolvedChartData(hiddenLabels.objectId)).toMatchObject({
+      categories: ["BP", "AWB", "Deel"],
+      series: [{
+        bubbleSizes: [200, 400, 556],
+        name: "Cost",
+        sourceIndex: 1,
+        values: [167000, 267000, 229500],
+        xValues: [200000, 300000, 262500],
+      }],
+    });
+
+    const offsetCategories = createBubbleWorkbook(true);
+    for (const [row, input] of [[5, "Alpha"], [6, "Beta"], [7, "Gamma"]] as const) {
+      offsetCategories.engine.setCellInput(offsetCategories.sheetId, row, 5, input);
+    }
+    expect(offsetCategories.engine.hideRows(offsetCategories.sheetId, 2)).toBe(true);
+    expect(offsetCategories.engine.getResolvedChartData(offsetCategories.objectId)).toMatchObject({
+      categories: ["Alpha", "Gamma"],
+      series: [{
+        bubbleSizes: [200, 556],
+        values: [167000, 229500],
         xValues: [200000, 262500],
       }],
     });
@@ -1294,6 +1440,129 @@ describe("SpreadsheetEngine workbook package", () => {
         { values: [10, 20] },
         { values: [12, 25] },
       ],
+    });
+  });
+
+  it("keeps source-less cross-sheet Bubble visibility masks local to each series", () => {
+    const engine = createWorkbook();
+    const firstSheetId = engine.getState().sheetOrder[0]!;
+    const secondSheetId = engine.addSheet();
+    for (const [row, x, y, size] of [
+      [0, "1", "10", "100"],
+      [1, "2", "20", "200"],
+      [2, "3", "30", "300"],
+    ] as const) {
+      engine.setCellInput(firstSheetId, row, 0, x);
+      engine.setCellInput(firstSheetId, row, 1, y);
+      engine.setCellInput(firstSheetId, row, 2, size);
+      engine.setCellInput(secondSheetId, row, 0, x);
+      engine.setCellInput(secondSheetId, row, 1, y);
+      engine.setCellInput(secondSheetId, row, 2, size);
+    }
+    const createSeries = (sheetId: string, name: string) => ({
+      bubbleSizeSource: {
+        range: { start: { row: 0, col: 2 }, end: { row: 2, col: 2 } },
+        sheetId,
+      },
+      name,
+      valuesSource: {
+        range: { start: { row: 0, col: 1 }, end: { row: 2, col: 1 } },
+        sheetId,
+      },
+      xValuesSource: {
+        range: { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } },
+        sheetId,
+      },
+    });
+    const object = engine.createChartSheetObject(firstSheetId, {
+      anchor: { cell: { row: 0, col: 4 } },
+      chart: {
+        dataOptions: { includeHiddenRows: false },
+        series: [
+          createSeries(firstSheetId, "First"),
+          createSeries(secondSheetId, "Second"),
+        ],
+        type: "bubble",
+      },
+    });
+
+    expect(engine.hideRows(firstSheetId, 1)).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      series: [
+        {
+          bubbleSizes: [100, 300],
+          name: "First",
+          values: [10, 30],
+          xValues: [1, 3],
+        },
+        {
+          bubbleSizes: [100, 200, 300],
+          name: "Second",
+          values: [10, 20, 30],
+          xValues: [1, 2, 3],
+        },
+      ],
+    });
+
+    expect(engine.hideRows(firstSheetId, 0)).toBe(true);
+    expect(engine.hideRows(firstSheetId, 2)).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      series: [{
+        bubbleSizes: [100, 200, 300],
+        name: "Second",
+        values: [10, 20, 30],
+        xValues: [1, 2, 3],
+      }],
+    });
+  });
+
+  it("aligns mismatched Bubble role lengths by logical point visibility", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 1, "10"],
+      [1, 1, "20"],
+      [2, 1, "30"],
+      [4, 0, "1"],
+      [5, 0, "2"],
+      [8, 2, "100"],
+      [9, 2, "200"],
+      [10, 2, "300"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 4 } },
+      chart: {
+        dataOptions: { includeHiddenRows: false },
+        series: [{
+          bubbleSizeSource: {
+            range: { start: { row: 8, col: 2 }, end: { row: 10, col: 2 } },
+            sheetId,
+          },
+          valuesSource: {
+            range: { start: { row: 0, col: 1 }, end: { row: 2, col: 1 } },
+            sheetId,
+          },
+          xValuesSource: {
+            range: { start: { row: 4, col: 0 }, end: { row: 5, col: 0 } },
+            sheetId,
+          },
+        }],
+        type: "bubble",
+      },
+    });
+
+    expect(engine.hideRows(sheetId, 4)).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      series: [{
+        bubbleSizeCells: [{ row: 9, col: 2 }],
+        bubbleSizes: [200],
+        valueCells: [{ row: 1, col: 1 }],
+        values: [20],
+        xValueCells: [{ row: 5, col: 0 }],
+        xValues: [2],
+      }],
     });
   });
 

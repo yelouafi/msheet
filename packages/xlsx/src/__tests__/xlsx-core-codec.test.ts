@@ -336,6 +336,22 @@ describe("XLSX core codec", () => {
       bubbleChartXml.replace('<c:bubbleScale val="100"/>', '<c:bubbleScale val="150"/>'),
     );
     expect(normalized.workbook.sheets[0]?.charts?.[7]?.type).toBe("bubble");
+    const bubbleSizeLabels = decodeBubbleMutation(
+      bubbleChartXml.replace(
+        '<c:bubbleScale val="100"/>',
+        '<c:dLbls><c:showBubbleSize val="1"/></c:dLbls><c:bubbleScale val="100"/>',
+      ),
+    );
+    expect(bubbleSizeLabels.warnings).toContainEqual(expect.objectContaining({
+      code: "charts",
+      message: expect.stringMatching(/bubble-size data labels.*disabled/i),
+      sheetName: "Charts",
+    }));
+    const normalizedBubbleLabelXml = new TextDecoder().decode(
+      encodeXlsxCoreWorkbook(bubbleSizeLabels.workbook).parts.get("xl/charts/chart8.xml"),
+    );
+    expect(normalizedBubbleLabelXml).toContain('<c:showBubbleSize val="0"/>');
+    expect(normalizedBubbleLabelXml).not.toContain('<c:showBubbleSize val="1"/>');
     const normalizedMessages = [
       normalized,
       decodeBubbleMutation(

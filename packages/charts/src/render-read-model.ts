@@ -8,6 +8,7 @@ import type {
   ChartLegendSpec,
   ChartLineDashStyle,
   ChartMarkerShape,
+  ChartSeriesSpec,
   ChartSeriesStyle,
   ChartSheetObjectSpec,
   ChartType,
@@ -444,16 +445,28 @@ export function createChartRenderViewModel({
   );
   const baseSeries = (data?.series ?? []).map((item, index) => {
     const seriesBlankCellMode = chartType === "bubble" ? "gap" : blankCellMode;
+    const sourceIndex = item.sourceIndex ?? index;
+    const presentationSpec = item.sourceIndex === undefined
+      ? spec.series?.[index]
+      : spec.series?.find((candidate) => (
+          candidate.sourceIndex === item.sourceIndex
+        )) ?? spec.series?.[index];
     const combination = normalizeChartSeriesCombination(chartType, {
       ...(item.axisGroup ? { axisGroup: item.axisGroup } : {}),
       ...(item.chartType ? { chartType: item.chartType } : {}),
-      sourceIndex: item.sourceIndex ?? index,
+      sourceIndex,
     });
     const style = mergeChartSeriesStyles(
-      spec.seriesStyles?.[index],
-      spec.series?.[index]?.style,
+      spec.seriesStyles?.[sourceIndex],
+      presentationSpec?.style,
     );
-    const color = getChartSeriesColorFromSpec(spec, item, index, style);
+    const color = getChartSeriesColorFromSpec(
+      spec,
+      item,
+      index,
+      style,
+      presentationSpec,
+    );
     return {
       ...(combination.axisGroup ? { axisGroup: combination.axisGroup } : {}),
       ...(item.bubbleSizes
@@ -963,11 +976,23 @@ export function getChartSeriesColor(
   index: number,
 ): string {
   const spec = normalizeChartSpec(chart);
+  const sourceIndex = series.sourceIndex ?? index;
+  const presentationSpec = series.sourceIndex === undefined
+    ? spec.series?.[index]
+    : spec.series?.find((candidate) => (
+        candidate.sourceIndex === series.sourceIndex
+      )) ?? spec.series?.[index];
   const style = mergeChartSeriesStyles(
-    spec.seriesStyles?.[index],
-    spec.series?.[index]?.style,
+    spec.seriesStyles?.[sourceIndex],
+    presentationSpec?.style,
   );
-  return getChartSeriesColorFromSpec(spec, series, index, style);
+  return getChartSeriesColorFromSpec(
+    spec,
+    series,
+    index,
+    style,
+    presentationSpec,
+  );
 }
 
 export function isSupportedChartRenderType(type: ChartType): boolean {
@@ -979,9 +1004,10 @@ function getChartSeriesColorFromSpec(
   series: ResolvedChartSeries,
   index: number,
   style: ChartSeriesStyle | undefined,
+  presentationSpec: ChartSeriesSpec | undefined,
 ): string {
   return series.color
-    ?? spec.series?.[index]?.color
+    ?? presentationSpec?.color
     ?? style?.color
     ?? style?.fill?.color
     ?? style?.line?.color

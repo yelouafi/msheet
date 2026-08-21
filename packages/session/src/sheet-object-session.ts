@@ -1188,19 +1188,10 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       : null;
     const chartType = chartSpec.type ?? "column";
     const editorChartData = chartType === "bubble"
-      ? (() => {
-          const unfilteredChartData = this.context.engine.getResolvedChartData(
-            object.id,
-            getUnfilteredBubbleDataOptions(chartSpec),
-          );
-          return unfilteredChartData && getInferredBubbleSeriesContext(
-            chartSpec,
-            unfilteredChartData,
-            0,
-          )
-            ? unfilteredChartData
-            : chartData;
-        })()
+      ? this.context.engine.getResolvedChartData(
+          object.id,
+          getUnfilteredBubbleDataOptions(chartSpec),
+        ) ?? chartData
       : chartData;
     const tableSourceOptions = Object.values(this.context.engine.getTables())
       .flatMap((table): SpreadsheetChartEditorTableSourceOption[] => {

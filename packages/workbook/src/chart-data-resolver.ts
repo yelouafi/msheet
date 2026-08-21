@@ -217,9 +217,10 @@ function isChartRangeCellIncluded(
 }
 
 /**
- * Resolve the common `label | X | Y | size` column layout as one Bubble
- * series. Presentation-only series configuration is allowed, while explicit
- * data mappings and reordered/removed series take precedence over inference.
+ * Resolve the common `label | X | Y | size` layout as one Bubble series,
+ * including its transposed row-oriented form. Presentation-only series
+ * configuration is allowed, while explicit data mappings and
+ * reordered/removed series take precedence over inference.
  */
 export function inferBubbleChartSeriesFromColumns(
   chart: ChartSheetObjectSpec,
@@ -230,7 +231,7 @@ export function inferBubbleChartSeriesFromColumns(
     chart.type !== "bubble"
     || chart.pivotChart
     || data.source.kind !== "range"
-    || data.mapping?.orientation !== "columns"
+    || data.mapping?.orientation !== data.source.orientation
     || sourceSeries.length !== 3
     || !hasImplicitBubbleSeriesConfiguration(chart.series)
   ) {
@@ -242,11 +243,10 @@ export function inferBubbleChartSeriesFromColumns(
     !xSeries
     || !ySeries
     || !sizeSeries
-    || !areAlignedColumnCells([
-      xSeries.valueCells,
-      ySeries.valueCells,
-      sizeSeries.valueCells,
-    ])
+    || !areAlignedBubbleRoleCells(
+      [xSeries.valueCells, ySeries.valueCells, sizeSeries.valueCells],
+      data.source.orientation,
+    )
   ) {
     return null;
   }
@@ -272,22 +272,23 @@ function hasImplicitBubbleSeriesConfiguration(
   ));
 }
 
-// Hidden and filtered rows can leave gaps. Bubble roles only require the same
-// worksheet row at each position; they do not require consecutive row numbers.
-function areAlignedColumnCells(
+// Hidden/filtered rows or hidden columns can leave gaps. Bubble roles only
+// require the same position on the source's varying axis; positions need not
+// be consecutive.
+function areAlignedBubbleRoleCells(
   seriesCells: readonly (readonly CellCoord[] | undefined)[],
+  orientation: ChartSourceOrientation,
 ): boolean {
   const [first, ...rest] = seriesCells;
   if (!first || first.length === 0 || rest.some((cells) => cells?.length !== first.length)) {
     return false;
   }
 
-  return seriesCells.every((cells) => (
-    cells?.every((cell, index) => (
-      cell.col === cells[0]?.col
-      && cell.row === first[index]?.row
-    )) ?? false
-  ));
+  return seriesCells.every((cells) => cells?.every((cell, index) => (
+    orientation === "columns"
+      ? cell.col === cells[0]?.col && cell.row === first[index]?.row
+      : cell.row === cells[0]?.row && cell.col === first[index]?.col
+  )) ?? false);
 }
 
 function resolveCellMatrixChartData(

@@ -1518,6 +1518,13 @@ export function parseSpreadsheetMlChart(
         if (localName === "showCatName") dataLabels.showCategoryName = parseBoolean(value, false);
         if (localName === "showSerName") dataLabels.showSeriesName = parseBoolean(value, false);
         if (localName === "showPercent") dataLabels.showPercentage = parseBoolean(value, false);
+        if (localName === "showBubbleSize" && parseBoolean(value, false)) {
+          warnings.add(
+            "charts",
+            "Bubble-size data labels are not represented and were disabled during import.",
+            hostSheetName,
+          );
+        }
         if (localName === "dLblPos") {
           const position = value;
           dataLabels.position = position === "bestFit" || position === "ctr"
@@ -1933,7 +1940,7 @@ export function parseSpreadsheetMlChart(
     return undefined;
   }
   const source = deriveChartSource(series);
-  if (!source && !pivotSource) {
+  if (!source && !pivotSource && type !== "bubble") {
     warnings.add(
       "charts",
       "A chart whose series span multiple worksheets was not imported by this chart slice.",
@@ -2104,12 +2111,20 @@ function writeShapeProperties(
 ): XmlElementNode | undefined {
   if (!style) return undefined;
   const fallbackColor = "color" in style ? style.color : undefined;
-  const fill = style.fill ?? (
-    fallbackColor && options.fallbackColorTarget === "fill" ? { color: fallbackColor } : undefined
-  );
-  const line = style.line ?? (
-    fallbackColor && options.fallbackColorTarget === "line" ? { color: fallbackColor } : undefined
-  );
+  const fill = style.fill
+    ? fallbackColor && options.fallbackColorTarget === "fill" && !style.fill.color
+      ? { ...style.fill, color: fallbackColor }
+      : style.fill
+    : fallbackColor && options.fallbackColorTarget === "fill"
+      ? { color: fallbackColor }
+      : undefined;
+  const line = style.line
+    ? fallbackColor && options.fallbackColorTarget === "line" && !style.line.color
+      ? { ...style.line, color: fallbackColor }
+      : style.line
+    : fallbackColor && options.fallbackColorTarget === "line"
+      ? { color: fallbackColor }
+      : undefined;
   const fillNode = fill ? writeSolidFill(fill) : undefined;
   if (!fillNode && !line) return undefined;
   return c("spPr", [], [
@@ -2374,9 +2389,19 @@ function markerSymbol(shape: XlsxCoreChartMarkerStyleRecord["shape"]): string {
   return shape === "automatic" || shape === undefined ? "auto" : shape;
 }
 
-function writeMarker(style: XlsxCoreChartMarkerStyleRecord | undefined): XmlElementNode {
+function writeMarker(
+  style: XlsxCoreChartMarkerStyleRecord | undefined,
+  fallbackColor?: string,
+): XmlElementNode {
   const shapeStyle: XlsxCoreChartSeriesStyleRecord | undefined = style
-    ? { fill: style.fill, line: style.line }
+    ? {
+        fill: style.fill && fallbackColor && !style.fill.color
+          ? { ...style.fill, color: fallbackColor }
+          : style.fill,
+        line: style.line && fallbackColor && !style.line.color
+          ? { ...style.line, color: fallbackColor }
+          : style.line,
+      }
     : undefined;
   const shape = writeShapeProperties(shapeStyle);
   return c("marker", [], [
@@ -2384,6 +2409,30 @@ function writeMarker(style: XlsxCoreChartMarkerStyleRecord | undefined): XmlElem
     ...(style?.size !== undefined ? [valueNode("size", style.size)] : []),
     ...(shape ? [shape] : []),
   ]);
+}
+
+function materializeSeriesComponentColors(
+  style: XlsxCoreChartSeriesStyleRecord | undefined,
+): XlsxCoreChartSeriesStyleRecord | undefined {
+  const color = style?.color;
+  if (!style || !color) return style;
+  const marker = style.marker
+    ? {
+        ...style.marker,
+        ...(style.marker.fill && !style.marker.fill.color
+          ? { fill: { ...style.marker.fill, color } }
+          : {}),
+        ...(style.marker.line && !style.marker.line.color
+          ? { line: { ...style.marker.line, color } }
+          : {}),
+      }
+    : undefined;
+  return {
+    ...style,
+    ...(style.fill && !style.fill.color ? { fill: { ...style.fill, color } } : {}),
+    ...(style.line && !style.line.color ? { line: { ...style.line, color } } : {}),
+    ...(marker ? { marker } : {}),
+  };
 }
 
 function writeDataPoints(
@@ -2403,6 +2452,7 @@ function writeSeries(
   categoryStyles: readonly XlsxCoreChartSeriesStyleRecord[] | undefined,
 ): XmlElementNode {
   const children: XmlWriteNode[] = [valueNode("idx", index), valueNode("order", index)];
+  const style = materializeSeriesComponentColors(series.style);
   if (series.nameSource) {
     children.push(c("tx", [], [formulaReference(
       "strRef",
@@ -2413,12 +2463,12 @@ function writeSeries(
   } else if (series.name) {
     children.push(c("tx", [], [c("v", [], [{ type: "text", value: series.name }])]));
   }
-  const shape = writeShapeProperties(series.style, {
+  const shape = writeShapeProperties(style, {
     fallbackColorTarget: type === "line" || type === "scatter" ? "line" : "fill",
   });
   if (shape) children.push(shape);
   if (type === "line" || type === "scatter") {
-    children.push(writeMarker(series.style?.marker));
+    children.push(writeMarker(style?.marker, style?.color));
   }
   children.push(...writeDataPoints(categoryStyles));
   if (isNumericXYChartType(type)) {

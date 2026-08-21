@@ -33,8 +33,7 @@ export function getInferredBubbleSeriesContext(
     chart?.type !== "bubble"
     || chart.pivotChart
     || source?.kind !== "range"
-    || source.orientation !== "columns"
-    || mapping?.orientation !== "columns"
+    || mapping?.orientation !== source.orientation
     || data.series.length !== 1
     || seriesIndex !== 0
     || series?.sourceIndex !== 1
@@ -46,35 +45,68 @@ export function getInferredBubbleSeriesContext(
   }
 
   const bounds = normalizeBounds(source.range);
-  const firstValueRow = bounds.topLeft.row + (mapping.hasSeriesLabels ? 1 : 0);
-  const firstValueCol = bounds.topLeft.col + (mapping.hasCategoryLabels ? 1 : 0);
+  if (source.orientation === "columns") {
+    const firstValueRow = bounds.topLeft.row + (mapping.hasSeriesLabels ? 1 : 0);
+    const firstValueCol = bounds.topLeft.col + (mapping.hasCategoryLabels ? 1 : 0);
+    if (
+      firstValueRow > bounds.bottomRight.row
+      || firstValueCol + 2 > bounds.bottomRight.col
+    ) {
+      return null;
+    }
+
+    const createSource = (col: number): ChartRangeReference => ({
+      range: {
+        start: { row: firstValueRow, col },
+        end: { row: bounds.bottomRight.row, col },
+      },
+      sheetId: source.sheetId,
+    });
+    return {
+      bubbleSizeSource: createSource(firstValueCol + 2),
+      ...(mapping.hasSeriesLabels
+        ? {
+            nameSource: {
+              cell: { row: bounds.topLeft.row, col: firstValueCol + 1 },
+              sheetId: source.sheetId,
+            },
+          }
+        : {}),
+      sourceIndex: 1,
+      valuesSource: createSource(firstValueCol + 1),
+      xValuesSource: createSource(firstValueCol),
+    };
+  }
+
+  const firstValueRow = bounds.topLeft.row + (mapping.hasCategoryLabels ? 1 : 0);
+  const firstValueCol = bounds.topLeft.col + (mapping.hasSeriesLabels ? 1 : 0);
   if (
-    firstValueRow > bounds.bottomRight.row
-    || firstValueCol + 2 > bounds.bottomRight.col
+    firstValueRow + 2 > bounds.bottomRight.row
+    || firstValueCol > bounds.bottomRight.col
   ) {
     return null;
   }
 
-  const createSource = (col: number): ChartRangeReference => ({
+  const createSource = (row: number): ChartRangeReference => ({
     range: {
-      start: { row: firstValueRow, col },
-      end: { row: bounds.bottomRight.row, col },
+      start: { row, col: firstValueCol },
+      end: { row, col: bounds.bottomRight.col },
     },
     sheetId: source.sheetId,
   });
   return {
-    bubbleSizeSource: createSource(firstValueCol + 2),
+    bubbleSizeSource: createSource(firstValueRow + 2),
     ...(mapping.hasSeriesLabels
       ? {
           nameSource: {
-            cell: { row: bounds.topLeft.row, col: firstValueCol + 1 },
+            cell: { row: firstValueRow + 1, col: bounds.topLeft.col },
             sheetId: source.sheetId,
           },
         }
       : {}),
     sourceIndex: 1,
-    valuesSource: createSource(firstValueCol + 1),
-    xValuesSource: createSource(firstValueCol),
+    valuesSource: createSource(firstValueRow + 1),
+    xValuesSource: createSource(firstValueRow),
   };
 }
 

@@ -4,10 +4,12 @@ import { numberBackend } from "@msheet/core/numeric";
 import type {
   ChartAxisSpec,
   ChartCellReference,
+  ChartDataSource,
   ChartRangeReference,
   ChartSeriesSpec,
   ChartSeriesStyle,
   ChartSheetObject,
+  ChartSheetObjectSpec,
   ChartTextSpec,
   ImageSheetObject,
 } from "@msheet/core/types";
@@ -342,6 +344,31 @@ function stateChartRangeToCore(
 }
 
 
+function deriveExplicitBubbleSource(
+  chart: ChartSheetObjectSpec,
+): Extract<ChartDataSource, { kind: "range" }> | undefined {
+  if (chart.type !== "bubble") return undefined;
+  const valuesSource = chart.series?.find((series) => (
+    series.valuesSource
+    && series.xValuesSource
+    && series.bubbleSizeSource
+  ))?.valuesSource;
+  if (!valuesSource) return undefined;
+  const { start, end } = valuesSource.range;
+  return {
+    kind: "range",
+    sheetId: valuesSource.sheetId,
+    range: {
+      start: { ...start },
+      end: { ...end },
+    },
+    orientation: start.row === end.row && start.col !== end.col
+      ? "rows"
+      : "columns",
+  };
+}
+
+
 function stateChartCellToCore(
   reference: ChartCellReference,
   state: WorkbookDocument,
@@ -415,6 +442,26 @@ function mergeChartSeriesStyles(
     ...(line ? { line } : {}),
     ...(marker ? { marker } : {}),
   };
+}
+
+function hasImplicitColorTransparency(
+  style: XlsxCoreChartSeriesStyleRecord | undefined,
+): boolean {
+  const hasFallbackColor = Boolean(style?.color);
+  return (
+    ((style?.fill?.transparency ?? 0) > 0 && !style?.fill?.color && !hasFallbackColor)
+    || ((style?.line?.transparency ?? 0) > 0 && !style?.line?.color && !hasFallbackColor)
+    || (
+      (style?.marker?.fill?.transparency ?? 0) > 0
+      && !style?.marker?.fill?.color
+      && !hasFallbackColor
+    )
+    || (
+      (style?.marker?.line?.transparency ?? 0) > 0
+      && !style?.marker?.line?.color
+      && !hasFallbackColor
+    )
+  );
 }
 
 
@@ -777,7 +824,12 @@ export function stateChartsToCore(
         },
       )];
     }
-    if (!chart.source || chart.source.kind !== "range") {
+    const rangeSource = chart.source?.kind === "range"
+      ? chart.source
+      : chart.source === undefined
+        ? deriveExplicitBubbleSource(chart)
+        : undefined;
+    if (!rangeSource) {
       warnings.add(
         "charts",
         "Charts without an ordinary range source are not exported by this chart slice yet.",
@@ -785,12 +837,12 @@ export function stateChartsToCore(
       );
       return [];
     }
-    const sourceSheet = state.sheets[chart.source.sheetId];
-    const sourceSheetIndex = state.sheetOrder.indexOf(chart.source.sheetId);
+    const sourceSheet = state.sheets[rangeSource.sheetId];
+    const sourceSheetIndex = state.sheetOrder.indexOf(rangeSource.sheetId);
     if (!sourceSheet || sourceSheetIndex < 0) {
       throw new XlsxWorkbookFormatError("invalid-file", "A chart source targets a missing worksheet.");
     }
-    const resolved = resolveRangeChartData(chart.source, {
+    const resolved = resolveRangeChartData(rangeSource, {
       getCellData: (row, col) => sourceSheet.cells[cellKey(row, col)],
     });
     if (!resolved?.mapping || resolved.series.length === 0) {
@@ -865,7 +917,7 @@ export function stateChartsToCore(
         ? spec.xValuesSource
           ? stateChartRangeToCore(spec.xValuesSource, state)
           : chartCellsToCoreRange(inferredSeries?.xValueCells ?? [], sourceSheetIndex)
-            ?? categorySource
+            ?? (combination.type === "scatter" ? categorySource : undefined)
         : undefined;
       const bubbleSizeSource = combination.type === "bubble"
         ? spec.bubbleSizeSource
@@ -877,15 +929,24 @@ export function stateChartsToCore(
               sourceSheetIndex,
             )
         : undefined;
+      if (combination.type === "bubble" && !xValuesSource) {
+        warnings.add(
+          "charts",
+          "A Bubble chart series without an x-values range was not exported.",
+          hostSheet.name,
+        );
+        return [];
+      }
       if (
         !valuesSource
-        || ((combination.type === "scatter" || combination.type === "bubble") && !xValuesSource)
+        || (combination.type === "scatter" && !xValuesSource)
         || (combination.type === "bubble" && !bubbleSizeSource)
       ) {
         warnings.add("charts", "A chart series with non-contiguous data was not exported.", hostSheet.name);
         return [];
       }
-      const inferredNameSource = mapping.hasSeriesLabels
+      const shouldInferName = !spec.name && !spec.nameSource && !spec.valuesSource;
+      const inferredNameSource = shouldInferName && mapping.hasSeriesLabels
         ? mapping.seriesLabels[sourceIndex]?.cell
         : undefined;
       const nameSource = spec.nameSource
@@ -893,12 +954,21 @@ export function stateChartsToCore(
         : inferredNameSource
           ? { sheetIndex: sourceSheetIndex, ...inferredNameSource }
           : undefined;
-      const inferredName = resolved.series[sourceIndex]?.name;
+      const inferredName = shouldInferName
+        ? resolved.series[sourceIndex]?.name
+        : undefined;
       const style = mergeChartSeriesStyles(
         chart.seriesStyles?.[sourceIndex],
         spec.style,
         spec.color,
       );
+      if (hasImplicitColorTransparency(style)) {
+        warnings.add(
+          "charts",
+          "Chart transparency without an explicit component color is not represented by the supported XLSX chart model and was omitted during export.",
+          hostSheet.name,
+        );
+      }
       series.push({
         ...(combination.axisGroup === "secondary" ? { axisGroup: "secondary" } : {}),
         ...(combination.type !== chartType ? { chartType: combination.type } : {}),
@@ -921,13 +991,23 @@ export function stateChartsToCore(
       warnings.add("charts", "An empty chart was not exported.", hostSheet.name);
       return [];
     }
+    if (
+      categorySource
+      && (inferredBubbleSeries || (chartType === "bubble" && chart.categorySource))
+    ) {
+      warnings.add(
+        "charts",
+        "Bubble category labels are not represented by the supported XLSX chart model and were omitted during export.",
+        hostSheet.name,
+      );
+    }
     return [stateChartRecordToCore(
       object,
       chart,
       chartType,
       {
-        ...stateChartRangeToCore(chart.source, state),
-        orientation: chart.source.orientation,
+        ...stateChartRangeToCore(rangeSource, state),
+        orientation: rangeSource.orientation,
       },
       series,
       state,

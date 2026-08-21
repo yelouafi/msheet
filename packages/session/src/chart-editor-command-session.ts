@@ -636,10 +636,7 @@ export class ChartEditorCommandSession {
       object.id,
       getUnfilteredBubbleDataOptions(object.chart),
     );
-    return unfilteredChartData
-      && getInferredBubbleSeriesContext(object.chart, unfilteredChartData, 0)
-      ? unfilteredChartData
-      : visibleChartData;
+    return unfilteredChartData ?? visibleChartData;
   }
 
   private createEditableSeriesSpecs(

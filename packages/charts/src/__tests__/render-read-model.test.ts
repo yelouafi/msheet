@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { ResolvedChartData } from "@msheet/core/types";
+import type { ChartSheetObjectSpec, ResolvedChartData } from "@msheet/core/types";
 import {
   SUPPORTED_CHART_RENDER_TYPES,
   createChartRenderViewModel,
+  getChartSeriesColor,
   isSupportedChartRenderType,
 } from "../render-read-model";
 
@@ -1145,6 +1146,78 @@ describe("chart render read model", () => {
     if (model.kind !== "bubble") throw new Error("Expected bubble chart render model");
     expect(model.bubbleSeries[0]?.points.map((point) => point.radiusRatio))
       .toEqual([1, 0.5]);
+  });
+
+  it("uses the inferred Bubble Y source style instead of the effective render index", () => {
+    const model = createChartRenderViewModel({
+      chart: {
+        type: "bubble",
+        seriesStyles: [{
+          line: { color: "#111111", width: 7 },
+        }, {
+          fill: { transparency: 0.25 },
+          line: { color: "#abcdef", width: 3 },
+        }],
+      },
+      data: {
+        categories: ["A"],
+        series: [{
+          bubbleSizes: [4],
+          name: "Y",
+          sourceIndex: 1,
+          values: [10],
+          xValues: [2],
+        }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    if (model.kind !== "bubble") throw new Error("Expected bubble chart render model");
+    expect(model.bubbleSeries[0]).toMatchObject({
+      index: 0,
+      style: {
+        fill: { opacity: 0.75 },
+        line: { color: "#abcdef", width: 3 },
+      },
+    });
+  });
+
+  it("keeps positional presentation for range-backed series beside source-index series", () => {
+    const chart: ChartSheetObjectSpec = {
+      series: [
+        {
+          color: "#111111",
+          valuesSource: {
+            range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+            sheetId: "sheet-1",
+          },
+        },
+        { color: "#222222", sourceIndex: 0 },
+      ],
+    };
+    const data: ResolvedChartData = {
+      categories: ["Jan", "Feb"],
+      series: [
+        { name: "External", values: [7, 8] },
+        { name: "Source", sourceIndex: 0, values: [10, 20] },
+      ],
+      source,
+    };
+
+    const model = createChartRenderViewModel({
+      chart,
+      data,
+      fallbackTitle: "Chart 1",
+    });
+
+    expect(model.series.map((series) => series.color)).toEqual([
+      "#111111",
+      "#222222",
+    ]);
+    expect(data.series.map((series, index) => (
+      getChartSeriesColor(chart, series, index)
+    ))).toEqual(["#111111", "#222222"]);
   });
 
   it("uses per-series color overrides across render variants and legends", () => {

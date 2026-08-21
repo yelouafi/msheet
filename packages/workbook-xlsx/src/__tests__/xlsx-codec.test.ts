@@ -1382,6 +1382,403 @@ describe("XLSX workbook mapping", () => {
     });
   });
 
+  it("does not promote numeric Bubble category labels to a missing X range", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [0, 0, "Category"],
+      [0, 1, "Y"],
+      [0, 2, "Size"],
+      [1, 0, "101"],
+      [1, 1, "10"],
+      [1, 2, "25"],
+      [2, 0, "202"],
+      [2, 1, "20"],
+      [2, 2, "100"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    const object = engine.createChartSheetObject(sheetId, {
+      name: "Incomplete Bubble",
+      anchor: {
+        cell: { row: 1, col: 4 },
+        offsetX: 0,
+        offsetY: 0,
+        width: 420,
+        height: 260,
+      },
+      chart: {
+        categorySource: {
+          sheetId,
+          range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
+        },
+        source: {
+          kind: "range",
+          sheetId,
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 2 } },
+          orientation: "columns",
+        },
+        series: [{
+          valuesSource: {
+            sheetId,
+            range: { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+          },
+          bubbleSizeSource: {
+            sheetId,
+            range: { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+          },
+        }],
+        type: "bubble",
+      },
+    });
+    if (!object || object.kind !== "chart") throw new Error("Expected a Bubble chart.");
+
+    expect(engine.getResolvedChartData(object.id)?.series[0]?.xValues).toBeUndefined();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+
+    expect(serialized.warnings).toEqual([{
+      code: "charts",
+      message: "A Bubble chart series without an x-values range was not exported.",
+      sheetName: "Sheet1",
+    }]);
+    expect(archive.parts.has("xl/charts/chart1.xml")).toBe(false);
+    expect(parsed.warnings).toEqual([]);
+    expect(Object.values(parsed.state.sheetObjects ?? {})).toEqual([]);
+  });
+
+  it("preserves a Bubble series color through a colorless fill component", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [0, 0, "X"],
+      [0, 1, "Y"],
+      [0, 2, "Size"],
+      [1, 0, "1"],
+      [1, 1, "10"],
+      [1, 2, "25"],
+      [2, 0, "2"],
+      [2, 1, "20"],
+      [2, 2, "100"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    expect(engine.createChartSheetObject(sheetId, {
+      name: "Colored Bubble",
+      anchor: {
+        cell: { row: 1, col: 4 },
+        offsetX: 0,
+        offsetY: 0,
+        width: 420,
+        height: 260,
+      },
+      chart: {
+        source: {
+          kind: "range",
+          sheetId,
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 2 } },
+          orientation: "columns",
+        },
+        series: [{
+          color: "#123456",
+          style: { fill: { transparency: 0 } },
+          valuesSource: {
+            sheetId,
+            range: { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+          },
+          xValuesSource: {
+            sheetId,
+            range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
+          },
+          bubbleSizeSource: {
+            sheetId,
+            range: { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+          },
+        }],
+        type: "bubble",
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(chartXml).toContain('<a:srgbClr val="123456"/>');
+    expect(restored).toMatchObject({
+      kind: "chart",
+      chart: {
+        type: "bubble",
+        series: [{ style: { fill: { color: "#123456" } } }],
+      },
+    });
+  });
+
+  it("preserves every headerless Bubble point without inferring a series name", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [1, 0, "1"],
+      [1, 1, "10"],
+      [1, 2, "25"],
+      [2, 0, "2"],
+      [2, 1, "20"],
+      [2, 2, "100"],
+      [3, 0, "3"],
+      [3, 1, "30"],
+      [3, 2, "225"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    expect(engine.createChartSheetObject(sheetId, {
+      name: "Headerless Bubble",
+      anchor: {
+        cell: { row: 1, col: 4 },
+        offsetX: 0,
+        offsetY: 0,
+        width: 420,
+        height: 260,
+      },
+      chart: {
+        source: {
+          kind: "range",
+          sheetId,
+          range: { start: { row: 1, col: 0 }, end: { row: 3, col: 2 } },
+          orientation: "columns",
+        },
+        series: [{
+          valuesSource: {
+            sheetId,
+            range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+          },
+          xValuesSource: {
+            sheetId,
+            range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+          },
+          bubbleSizeSource: {
+            sheetId,
+            range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+          },
+        }],
+        type: "bubble",
+      },
+    })).not.toBeNull();
+
+    const firstExport = await serializeXlsxWorkbook(engine.createPersistedState());
+    const firstArchive = await readOoxmlArchive(firstExport.bytes);
+    const firstChartXml = new TextDecoder().decode(
+      firstArchive.parts.get("xl/charts/chart1.xml"),
+    );
+    const firstImport = await parseXlsxWorkbook(firstExport.bytes);
+    const firstObject = Object.values(firstImport.state.sheetObjects ?? {})[0];
+    if (firstObject?.kind !== "chart") throw new Error("Expected an imported Bubble chart.");
+    const firstRestored = new SpreadsheetEngine({
+      persistence: { load: () => firstImport.state, save: () => undefined },
+    });
+
+    expect(firstExport.warnings).toEqual([]);
+    expect(firstImport.warnings).toEqual([]);
+    expect(firstChartXml).not.toContain("<c:tx>");
+    expect(firstRestored.getResolvedChartData(firstObject.id)).toMatchObject({
+      categories: ["1", "2", "3"],
+      series: [{
+        values: [10, 20, 30],
+        xValues: [1, 2, 3],
+        bubbleSizes: [25, 100, 225],
+      }],
+    });
+
+    const secondExport = await serializeXlsxWorkbook(firstImport.state);
+    const secondArchive = await readOoxmlArchive(secondExport.bytes);
+    const secondChartXml = new TextDecoder().decode(
+      secondArchive.parts.get("xl/charts/chart1.xml"),
+    );
+    const secondImport = await parseXlsxWorkbook(secondExport.bytes);
+    const secondObject = Object.values(secondImport.state.sheetObjects ?? {})[0];
+    if (secondObject?.kind !== "chart") throw new Error("Expected a re-imported Bubble chart.");
+    const secondRestored = new SpreadsheetEngine({
+      persistence: { load: () => secondImport.state, save: () => undefined },
+    });
+
+    expect(secondExport.warnings).toEqual([]);
+    expect(secondImport.warnings).toEqual([]);
+    expect(secondChartXml).not.toContain("<c:tx>");
+    expect(secondRestored.getResolvedChartData(secondObject.id)).toMatchObject({
+      categories: ["1", "2", "3"],
+      series: [{
+        values: [10, 20, 30],
+        xValues: [1, 2, 3],
+        bubbleSizes: [25, 100, 225],
+      }],
+    });
+  });
+
+  it("resolves and re-exports source-less cross-sheet Bubble role formulas", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const ySheetId = engine.getState().sheetOrder[0]!;
+    const xSheetId = engine.addSheet();
+    const sizeSheetId = engine.addSheet();
+    expect(engine.renameSheet(ySheetId, "Y Data")).toBe(true);
+    expect(engine.renameSheet(xSheetId, "X Data")).toBe(true);
+    expect(engine.renameSheet(sizeSheetId, "Size Data")).toBe(true);
+    for (const [row, x, y, size] of [
+      [0, "1", "10", "25"],
+      [1, "2", "20", "100"],
+      [2, "3", "30", "225"],
+    ] as const) {
+      engine.setCellInput(xSheetId, row, 0, x);
+      engine.setCellInput(ySheetId, row, 0, y);
+      engine.setCellInput(sizeSheetId, row, 0, size);
+    }
+    expect(engine.createChartSheetObject(ySheetId, {
+      name: "Cross-sheet Bubble",
+      anchor: {
+        cell: { row: 1, col: 3 },
+        offsetX: 0,
+        offsetY: 0,
+        width: 420,
+        height: 260,
+      },
+      chart: {
+        series: [{
+          valuesSource: {
+            sheetId: ySheetId,
+            range: { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } },
+          },
+          xValuesSource: {
+            sheetId: xSheetId,
+            range: { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } },
+          },
+          bubbleSizeSource: {
+            sheetId: sizeSheetId,
+            range: { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } },
+          },
+        }],
+        type: "bubble",
+      },
+    })).not.toBeNull();
+
+    const firstExport = await serializeXlsxWorkbook(engine.createPersistedState());
+    const firstArchive = await readOoxmlArchive(firstExport.bytes);
+    const firstChartXml = new TextDecoder().decode(
+      firstArchive.parts.get("xl/charts/chart1.xml"),
+    );
+    const firstImport = await parseXlsxWorkbook(firstExport.bytes);
+    const firstObject = Object.values(firstImport.state.sheetObjects ?? {})[0];
+    if (firstObject?.kind !== "chart") throw new Error("Expected an imported Bubble chart.");
+    const firstRestored = new SpreadsheetEngine({
+      persistence: { load: () => firstImport.state, save: () => undefined },
+    });
+
+    expect(firstExport.warnings).toEqual([]);
+    expect(firstImport.warnings).toEqual([]);
+    expect(firstChartXml).not.toContain("<c:tx>");
+    expect(firstObject.chart?.source).toBeUndefined();
+    expect(firstRestored.getResolvedChartData(firstObject.id)).toMatchObject({
+      categories: ["1", "2", "3"],
+      series: [{
+        values: [10, 20, 30],
+        xValues: [1, 2, 3],
+        bubbleSizes: [25, 100, 225],
+      }],
+    });
+
+    const secondExport = await serializeXlsxWorkbook(firstImport.state);
+    const secondArchive = await readOoxmlArchive(secondExport.bytes);
+    const secondChartXml = new TextDecoder().decode(
+      secondArchive.parts.get("xl/charts/chart1.xml"),
+    );
+    const secondImport = await parseXlsxWorkbook(secondExport.bytes);
+    const secondObject = Object.values(secondImport.state.sheetObjects ?? {})[0];
+    if (secondObject?.kind !== "chart") throw new Error("Expected a re-imported Bubble chart.");
+    const secondRestored = new SpreadsheetEngine({
+      persistence: { load: () => secondImport.state, save: () => undefined },
+    });
+
+    expect(secondExport.warnings).toEqual([]);
+    expect(secondImport.warnings).toEqual([]);
+    expect(secondChartXml).not.toContain("<c:tx>");
+    expect(secondChartXml).toContain("'X Data'!$A$1:$A$3");
+    expect(secondChartXml).toContain("'Y Data'!$A$1:$A$3");
+    expect(secondChartXml).toContain("'Size Data'!$A$1:$A$3");
+    expect(secondRestored.getResolvedChartData(secondObject.id)).toMatchObject({
+      categories: ["1", "2", "3"],
+      series: [{
+        values: [10, 20, 30],
+        xValues: [1, 2, 3],
+        bubbleSizes: [25, 100, 225],
+      }],
+    });
+  });
+
+  it("warns when explicit Bubble category labels are omitted during export", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [0, 0, "X"],
+      [0, 1, "Y"],
+      [0, 2, "Size"],
+      [0, 3, "Label"],
+      [1, 0, "1"],
+      [1, 1, "10"],
+      [1, 2, "25"],
+      [1, 3, "North"],
+      [2, 0, "2"],
+      [2, 1, "20"],
+      [2, 2, "100"],
+      [2, 3, "South"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    expect(engine.createChartSheetObject(sheetId, {
+      name: "Explicit Bubble labels",
+      anchor: {
+        cell: { row: 1, col: 5 },
+        offsetX: 0,
+        offsetY: 0,
+        width: 420,
+        height: 260,
+      },
+      chart: {
+        categorySource: {
+          sheetId,
+          range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+        },
+        source: {
+          kind: "range",
+          sheetId,
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 2 } },
+          orientation: "columns",
+        },
+        series: [{
+          bubbleSizeSource: {
+            sheetId,
+            range: { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+          },
+          valuesSource: {
+            sheetId,
+            range: { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+          },
+          xValuesSource: {
+            sheetId,
+            range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
+          },
+        }],
+        type: "bubble",
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
+
+    expect(serialized.warnings).toEqual([{
+      code: "charts",
+      message: "Bubble category labels are not represented by the supported XLSX chart model and were omitted during export.",
+      sheetName: "Sheet1",
+    }]);
+    expect(chartXml).toContain("<c:bubbleChart>");
+    expect(chartXml).not.toContain("North");
+    expect(chartXml).not.toContain("South");
+  });
+
   it("exports an implicitly mapped label, X, Y, and size Bubble range", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
@@ -1413,6 +1810,7 @@ describe("XLSX workbook mapping", () => {
         height: 260,
       },
       chart: {
+        seriesStyles: [{}, { fill: { transparency: 0.25 } }],
         type: "bubble",
         source: {
           kind: "range",
@@ -1428,7 +1826,15 @@ describe("XLSX workbook mapping", () => {
     const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
-    expect(serialized.warnings).toEqual([]);
+    expect(serialized.warnings).toEqual([{
+      code: "charts",
+      message: "Chart transparency without an explicit component color is not represented by the supported XLSX chart model and was omitted during export.",
+      sheetName: "Sheet1",
+    }, {
+      code: "charts",
+      message: "Bubble category labels are not represented by the supported XLSX chart model and were omitted during export.",
+      sheetName: "Sheet1",
+    }]);
     expect(parsed.warnings).toEqual([]);
     expect(new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml")))
       .toContain("<c:bubbleChart>");
@@ -1445,6 +1851,80 @@ describe("XLSX workbook mapping", () => {
           },
           bubbleSizeSource: {
             range: { start: { row: 1, col: 3 }, end: { row: 3, col: 3 } },
+          },
+        }],
+      },
+    });
+  });
+
+  it("exports an implicitly mapped transposed label, X, Y, and size Bubble range", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [0, 1, "BP"],
+      [0, 2, "AWB"],
+      [0, 3, "Deel"],
+      [1, 0, "Balance"],
+      [1, 1, "200000"],
+      [1, 2, "300000"],
+      [1, 3, "262500"],
+      [2, 0, "Cost"],
+      [2, 1, "167000"],
+      [2, 2, "267000"],
+      [2, 3, "229500"],
+      [3, 0, "Unique"],
+      [3, 1, "200"],
+      [3, 2, "400"],
+      [3, 3, "556"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    expect(engine.createChartSheetObject(sheetId, {
+      name: "Transposed inferred Bubble chart",
+      anchor: {
+        cell: { row: 1, col: 5 },
+        offsetX: 0,
+        offsetY: 0,
+        width: 420,
+        height: 260,
+      },
+      chart: {
+        source: {
+          kind: "range",
+          sheetId,
+          range: { start: { row: 0, col: 0 }, end: { row: 3, col: 3 } },
+          orientation: "rows",
+        },
+        type: "bubble",
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
+
+    expect(serialized.warnings).toEqual([{
+      code: "charts",
+      message: "Bubble category labels are not represented by the supported XLSX chart model and were omitted during export.",
+      sheetName: "Sheet1",
+    }]);
+    expect(parsed.warnings).toEqual([]);
+    expect(chartXml).toContain("'Sheet1'!$B$2:$D$2");
+    expect(chartXml).toContain("'Sheet1'!$B$3:$D$3");
+    expect(chartXml).toContain("'Sheet1'!$B$4:$D$4");
+    expect(restored).toMatchObject({
+      kind: "chart",
+      chart: {
+        type: "bubble",
+        series: [{
+          valuesSource: {
+            range: { start: { row: 2, col: 1 }, end: { row: 2, col: 3 } },
+          },
+          xValuesSource: {
+            range: { start: { row: 1, col: 1 }, end: { row: 1, col: 3 } },
+          },
+          bubbleSizeSource: {
+            range: { start: { row: 3, col: 1 }, end: { row: 3, col: 3 } },
           },
         }],
       },
