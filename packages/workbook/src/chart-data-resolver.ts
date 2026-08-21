@@ -7,8 +7,6 @@ import type {
   ChartCellReference,
   ChartDataSource,
   ChartRangeReference,
-  ChartSeriesSpec,
-  ChartSheetObjectSpec,
   ChartSourceOrientation,
   NamedRange,
   ResolvedChartData,
@@ -214,81 +212,6 @@ function isChartRangeCellIncluded(
 ): boolean {
   return (options.includeColumn?.(cell.col) ?? true)
     && (options.includeRow?.(cell.row) ?? true);
-}
-
-/**
- * Resolve the common `label | X | Y | size` layout as one Bubble series,
- * including its transposed row-oriented form. Presentation-only series
- * configuration is allowed, while explicit data mappings and
- * reordered/removed series take precedence over inference.
- */
-export function inferBubbleChartSeriesFromColumns(
-  chart: ChartSheetObjectSpec,
-  data: ResolvedChartData,
-  sourceSeries: readonly ResolvedChartSeries[] = data.series,
-): ResolvedChartSeries[] | null {
-  if (
-    chart.type !== "bubble"
-    || chart.pivotChart
-    || data.source.kind !== "range"
-    || data.mapping?.orientation !== data.source.orientation
-    || sourceSeries.length !== 3
-    || !hasImplicitBubbleSeriesConfiguration(chart.series)
-  ) {
-    return null;
-  }
-
-  const [xSeries, ySeries, sizeSeries] = sourceSeries;
-  if (
-    !xSeries
-    || !ySeries
-    || !sizeSeries
-    || !areAlignedBubbleRoleCells(
-      [xSeries.valueCells, ySeries.valueCells, sizeSeries.valueCells],
-      data.source.orientation,
-    )
-  ) {
-    return null;
-  }
-
-  return [{
-    ...ySeries,
-    bubbleSizeCells: sizeSeries.valueCells?.map((cell) => ({ ...cell })),
-    bubbleSizes: [...sizeSeries.values],
-    xValueCells: xSeries.valueCells?.map((cell) => ({ ...cell })),
-    xValues: [...xSeries.values],
-  }];
-}
-
-function hasImplicitBubbleSeriesConfiguration(
-  series: readonly ChartSeriesSpec[] | undefined,
-): boolean {
-  if (!series) return true;
-  return series.length === 3 && series.every((item, index) => (
-    item.sourceIndex === index
-    && !item.valuesSource
-    && !item.xValuesSource
-    && !item.bubbleSizeSource
-  ));
-}
-
-// Hidden/filtered rows or hidden columns can leave gaps. Bubble roles only
-// require the same position on the source's varying axis; positions need not
-// be consecutive.
-function areAlignedBubbleRoleCells(
-  seriesCells: readonly (readonly CellCoord[] | undefined)[],
-  orientation: ChartSourceOrientation,
-): boolean {
-  const [first, ...rest] = seriesCells;
-  if (!first || first.length === 0 || rest.some((cells) => cells?.length !== first.length)) {
-    return false;
-  }
-
-  return seriesCells.every((cells) => cells?.every((cell, index) => (
-    orientation === "columns"
-      ? cell.col === cells[0]?.col && cell.row === first[index]?.row
-      : cell.row === cells[0]?.row && cell.col === first[index]?.col
-  )) ?? false);
 }
 
 function resolveCellMatrixChartData(

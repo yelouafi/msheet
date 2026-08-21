@@ -372,7 +372,17 @@ export {
 } from "./pivot";
 export { resolvePivotChartData } from "./pivot/pivot-chart-data";
 export {
-  inferBubbleChartSeriesFromColumns,
   resolveRangeChartData,
   type ResolveRangeChartDataOptions,
 } from "./chart-data-resolver";
+export type {
+  BubbleChartResolverHost,
+  BubbleChartAuthoringMode,
+  BubbleChartNameOrigin,
+  BubbleChartRoleOrigin,
+  ResolvedBubbleCategoryDefinition,
+  ResolvedBubbleChartDefinition,
+  ResolvedBubbleRoleDefinition,
+  ResolvedBubbleSeriesDefinition,
+} from "./bubble-chart-data-resolver";
+export { resolveBubbleChart } from "./bubble-chart-data-resolver";

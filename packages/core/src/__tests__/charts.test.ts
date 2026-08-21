@@ -180,6 +180,48 @@ describe("chart domain normalization", () => {
     });
   });
 
+  it("retains incomplete and dual-origin series only for Bubble charts", () => {
+    const xValuesSource = {
+      range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+      sheetId: "sheet-1",
+    };
+    const valuesSource = {
+      range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+      sheetId: "sheet-1",
+    };
+    const bubbleSizeSource = {
+      range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+      sheetId: "sheet-1",
+    };
+
+    expect(normalizeChartSpec({
+      type: "bubble",
+      series: [
+        { name: "Missing Y", xValuesSource, bubbleSizeSource },
+        { name: "Explicit Y", sourceIndex: 2, valuesSource },
+      ],
+    }).series).toEqual([
+      { name: "Missing Y", xValuesSource, bubbleSizeSource },
+      { name: "Explicit Y", sourceIndex: 2, valuesSource },
+    ]);
+
+    expect(normalizeChartSpec({
+      type: "line",
+      series: [
+        { name: "Missing Y", xValuesSource, bubbleSizeSource },
+        { name: "Ambiguous Y", sourceIndex: 2, valuesSource },
+      ],
+    }).series).toEqual([]);
+  });
+
+  it("preserves a Bubble literal name alongside its lower-priority name source", () => {
+    const nameSource = { cell: { row: 0, col: 1 }, sheetId: "sheet-1" };
+    expect(normalizeChartSpec({
+      type: "bubble",
+      series: [{ name: "Literal", nameSource, sourceIndex: 0 }],
+    }).series).toEqual([{ name: "Literal", nameSource, sourceIndex: 0 }]);
+  });
+
   it("deep-clones structured chart state while retaining legacy defaults", () => {
     const original = normalizeChartSpec({
       source: {

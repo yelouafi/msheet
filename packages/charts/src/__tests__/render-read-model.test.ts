@@ -1183,6 +1183,84 @@ describe("chart render read model", () => {
     });
   });
 
+  it("uses stable Bubble presentation identity after a prior explicit series is hidden", () => {
+    const chart: ChartSheetObjectSpec = {
+      series: [{
+        bubbleSizeSource: {
+          range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+          sheetId: "sheet-a",
+        },
+        sourceIndex: 1,
+        style: {
+          fill: { color: "#111111", transparency: 0.1 },
+          line: { color: "#222222", width: 2 },
+          marker: { shape: "square", size: 6 },
+        },
+        valuesSource: {
+          range: { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+          sheetId: "sheet-a",
+        },
+        xValuesSource: {
+          range: { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+          sheetId: "sheet-a",
+        },
+      }, {
+        bubbleSizeSource: {
+          range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+          sheetId: "sheet-b",
+        },
+        sourceIndex: 1,
+        style: {
+          fill: { color: "#333333", transparency: 0.25 },
+          line: { color: "#444444", width: 4 },
+          marker: { shape: "diamond", size: 10 },
+        },
+        valuesSource: {
+          range: { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+          sheetId: "sheet-b",
+        },
+        xValuesSource: {
+          range: { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+          sheetId: "sheet-b",
+        },
+      }],
+      type: "bubble",
+    };
+    const model = createChartRenderViewModel({
+      chart,
+      data: {
+        categories: ["A"],
+        series: [{
+          bubbleSizes: [100],
+          name: "Visible",
+          presentationIndex: 1,
+          sourceIndex: 1,
+          values: [10],
+          xValues: [1],
+        }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    if (model.kind !== "bubble") throw new Error("Expected bubble chart render model");
+    expect(model.bubbleSeries[0]).toMatchObject({
+      color: "#333333",
+      index: 0,
+      style: {
+        fill: { color: "#333333", opacity: 0.75 },
+        line: { color: "#444444", width: 4 },
+        marker: { shape: "diamond", size: 10 },
+      },
+    });
+    expect(getChartSeriesColor(chart, {
+      name: "Visible",
+      presentationIndex: 1,
+      sourceIndex: 1,
+      values: [10],
+    }, 0)).toBe("#333333");
+  });
+
   it("keeps positional presentation for range-backed series beside source-index series", () => {
     const chart: ChartSheetObjectSpec = {
       series: [

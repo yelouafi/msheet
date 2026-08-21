@@ -446,24 +446,27 @@ export function createChartRenderViewModel({
   const baseSeries = (data?.series ?? []).map((item, index) => {
     const seriesBlankCellMode = chartType === "bubble" ? "gap" : blankCellMode;
     const sourceIndex = item.sourceIndex ?? index;
-    const presentationSpec = item.sourceIndex === undefined
-      ? spec.series?.[index]
-      : spec.series?.find((candidate) => (
-          candidate.sourceIndex === item.sourceIndex
-        )) ?? spec.series?.[index];
+    const presentationIndex = item.presentationIndex;
+    const presentationSpec = presentationIndex !== undefined
+      ? spec.series?.[presentationIndex]
+      : item.sourceIndex === undefined
+        ? spec.series?.[index]
+        : spec.series?.find((candidate) => (
+            candidate.sourceIndex === item.sourceIndex
+          )) ?? spec.series?.[index];
     const combination = normalizeChartSeriesCombination(chartType, {
       ...(item.axisGroup ? { axisGroup: item.axisGroup } : {}),
       ...(item.chartType ? { chartType: item.chartType } : {}),
       sourceIndex,
     });
     const style = mergeChartSeriesStyles(
-      spec.seriesStyles?.[sourceIndex],
+      spec.seriesStyles?.[presentationIndex ?? sourceIndex],
       presentationSpec?.style,
     );
     const color = getChartSeriesColorFromSpec(
       spec,
       item,
-      index,
+      presentationIndex ?? index,
       style,
       presentationSpec,
     );
@@ -977,19 +980,22 @@ export function getChartSeriesColor(
 ): string {
   const spec = normalizeChartSpec(chart);
   const sourceIndex = series.sourceIndex ?? index;
-  const presentationSpec = series.sourceIndex === undefined
-    ? spec.series?.[index]
-    : spec.series?.find((candidate) => (
-        candidate.sourceIndex === series.sourceIndex
-      )) ?? spec.series?.[index];
+  const presentationIndex = series.presentationIndex;
+  const presentationSpec = presentationIndex !== undefined
+    ? spec.series?.[presentationIndex]
+    : series.sourceIndex === undefined
+      ? spec.series?.[index]
+      : spec.series?.find((candidate) => (
+          candidate.sourceIndex === series.sourceIndex
+        )) ?? spec.series?.[index];
   const style = mergeChartSeriesStyles(
-    spec.seriesStyles?.[sourceIndex],
+    spec.seriesStyles?.[presentationIndex ?? sourceIndex],
     presentationSpec?.style,
   );
   return getChartSeriesColorFromSpec(
     spec,
     series,
-    index,
+    presentationIndex ?? index,
     style,
     presentationSpec,
   );

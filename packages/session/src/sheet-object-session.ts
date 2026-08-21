@@ -39,6 +39,8 @@ import { getSelectionBounds } from "@msheet/core/selection";
 import type { FormulaRef } from "@msheet/formula-language";
 import {
   createPivotCellValueKey,
+  type ResolvedBubbleRoleDefinition,
+  type ResolvedBubbleSeriesDefinition,
   type PivotRefreshError,
   type PivotSlicerMutationResult,
   type PivotSlicerMutationTask,
@@ -56,10 +58,6 @@ import {
 import type { SpreadsheetChartSourceHighlightRange } from "./reference-highlight-session";
 import type { SessionKernel } from "./session-kernel";
 import { ChartEditorCommandSession } from "./chart-editor-command-session";
-import {
-  getInferredBubbleSeriesContext,
-  getUnfilteredBubbleDataOptions,
-} from "./inferred-bubble-series";
 import { getPivotTableResultReferenceForBounds } from "./pivot-table-result-reference";
 import type {
   SpreadsheetChartAxisKey,
@@ -1187,12 +1185,18 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       ? normalizeSelectionRange(chartSpec.categorySource.range)
       : null;
     const chartType = chartSpec.type ?? "column";
-    const editorChartData = chartType === "bubble"
-      ? this.context.engine.getResolvedChartData(
-          object.id,
-          getUnfilteredBubbleDataOptions(chartSpec),
-        ) ?? chartData
-      : chartData;
+    const bubbleDefinition = chartType === "bubble"
+      ? this.context.engine.getResolvedBubbleChartDefinition(object.id)
+      : null;
+    const editorSeries = bubbleDefinition
+      ? bubbleDefinition.series.map((definition) => ({
+          definition,
+          resolved: createResolvedBubbleEditorSeries(definition),
+        }))
+      : (chartData?.series ?? []).map((resolved) => ({
+          definition: undefined,
+          resolved,
+        }));
     const tableSourceOptions = Object.values(this.context.engine.getTables())
       .flatMap((table): SpreadsheetChartEditorTableSourceOption[] => {
         const sheet = this.context.engine.getSheet(table.sheetId);
@@ -1247,7 +1251,9 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
     return {
       activeSheetId: state.activeSheetId,
       axes: chartSpec.axes ?? {},
-      categoryCount: chartData?.categories.length ?? 0,
+      categoryCount: bubbleDefinition?.categories.labels.length
+        ?? chartData?.categories.length
+        ?? 0,
       categoryItems: chartType === "pie" || chartType === "doughnut"
           ? (chartData?.categories ?? []).map((name, index) => ({
             color: getChartCategoryColor(
@@ -1272,73 +1278,70 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       legend: chartSpec.legend ?? {},
       namedRangeSourceOptions,
       objectId: object.id,
-      series: (editorChartData?.series ?? []).map((resolvedSeries, index) => {
-        const inferredBubble = editorChartData
-          ? getInferredBubbleSeriesContext(chartSpec, editorChartData, index)
-          : null;
-        const spec = inferredBubble
-          ? chartSpec.series?.find((series) => (
-              series.sourceIndex === inferredBubble.sourceIndex
-            ))
+      series: editorSeries.map(({ definition, resolved: resolvedSeries }, index) => {
+        const spec = definition
+          ? chartSpec.series?.[definition.specIndex]
           : chartSpec.series?.[index];
-        const sourceIndex = resolvedSeries?.sourceIndex ?? null;
+        const sourceIndex = definition?.sourceIndex
+          ?? resolvedSeries.sourceIndex
+          ?? null;
         const nameOverride = spec?.name;
-        const inferredNameCell = !nameOverride ? resolvedSeries?.label?.cell : undefined;
-        const nameSource = spec?.nameSource ?? (inferredNameCell
-          ? {
-              cell: inferredNameCell,
-              sheetId: sourceSheetId,
-            }
-          : undefined);
-        const valueCells = resolvedSeries?.valueCells ?? [];
-        const valuesRange = spec?.valuesSource?.range
-          ?? inferredBubble?.valuesSource.range
+        const durableNameSource = definition
+          ? getBubbleDefinitionNameSource(definition)
+          : undefined;
+        const inferredNameCell = !definition && !nameOverride
+          ? resolvedSeries.label?.cell
+          : undefined;
+        const nameSource = spec?.nameSource
+          ?? durableNameSource
+          ?? (inferredNameCell
+            ? {
+                cell: inferredNameCell,
+                sheetId: sourceSheetId,
+              }
+            : undefined);
+        const valueCells = resolvedSeries.valueCells ?? [];
+        const valuesReference = getBubbleRoleReference(definition?.roles.y);
+        const valuesRange = valuesReference?.range
+          ?? spec?.valuesSource?.range
           ?? (valueCells.length > 0
             ? normalizeSelectionRange({
                 start: valueCells[0]!,
                 end: valueCells[valueCells.length - 1]!,
               })
             : null);
-        const inferredBubbleSizeRange = inferredBubble?.bubbleSizeSource.range
-          ?? getContiguousCellRange(resolvedSeries?.bubbleSizeCells);
-        const inferredXValuesRange = inferredBubble?.xValuesSource.range
-          ?? getContiguousCellRange(resolvedSeries?.xValueCells);
-        const bubbleSizeRange = spec?.bubbleSizeSource?.range
-          ?? inferredBubbleSizeRange;
-        const xValuesRange = spec?.xValuesSource?.range
-          ?? inferredXValuesRange;
+        const bubbleSizeReference = getBubbleRoleReference(definition?.roles.size);
+        const xValuesReference = getBubbleRoleReference(definition?.roles.x);
+        const bubbleSizeRange = bubbleSizeReference?.range
+          ?? spec?.bubbleSizeSource?.range;
+        const xValuesRange = xValuesReference?.range
+          ?? spec?.xValuesSource?.range;
         const combination = normalizeChartSeriesCombination(chartType, {
+          ...definition?.presentation,
           ...spec,
           ...(resolvedSeries.chartType
             ? { chartType: resolvedSeries.chartType }
             : {}),
-          sourceIndex: spec?.sourceIndex ?? resolvedSeries.sourceIndex ?? index,
+          sourceIndex: spec?.sourceIndex ?? sourceIndex ?? index,
         });
         const capabilities = getChartSeriesCapabilities(
           chartType,
           combination.chartType,
         );
-        const colorChart = inferredBubble
-          ? {
-              ...chartSpec,
-              series: spec ? [spec] : undefined,
-              seriesStyles: chartSpec.seriesStyles?.[inferredBubble.sourceIndex]
-                ? [chartSpec.seriesStyles[inferredBubble.sourceIndex]!]
-                : undefined,
-            }
-          : chartSpec;
         return {
           allowedAxisGroups: capabilities.allowedAxisGroups,
           axisGroup: combination.axisGroup ?? "primary",
           bubbleSizeRangeText: bubbleSizeRange
             ? this.formatChartSourceRange(bubbleSizeRange)
             : "",
-          bubbleSizeSheetId: spec?.bubbleSizeSource?.sheetId ?? sourceSheetId,
+          bubbleSizeSheetId: bubbleSizeReference?.sheetId
+            ?? spec?.bubbleSizeSource?.sheetId
+            ?? sourceSheetId,
           chartTypeOverride: combination.chartType ?? null,
           compatibleChartTypes: capabilities.compatibleChartTypes,
-          color: getChartSeriesColor(colorChart, resolvedSeries, index),
+          color: getChartSeriesColor(chartSpec, resolvedSeries, index),
           index,
-          name: resolvedSeries.name,
+          name: definition?.name ?? resolvedSeries.name,
           nameMode: nameSource ? "cell" : "text",
           ...(nameOverride ? { nameOverride } : {}),
           nameRangeText: nameSource
@@ -1347,22 +1350,28 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
           nameSheetId: nameSource?.sheetId ?? sourceSheetId,
           nameSourceOverridden: Boolean(spec?.nameSource),
           sourceIndex,
-          ...(spec?.style ? { style: spec.style } : {}),
+          ...(definition?.presentation.style
+            ? { style: definition.presentation.style }
+            : spec?.style
+              ? { style: spec.style }
+              : definition && chartSpec.seriesStyles?.[definition.specIndex]
+                ? { style: chartSpec.seriesStyles[definition.specIndex] }
+                : {}),
           valuesRangeText: valuesRange ? this.formatChartSourceRange(valuesRange) : "",
-          valuesSheetId: spec?.valuesSource?.sheetId
-            ?? inferredBubble?.valuesSource.sheetId
+          valuesSheetId: valuesReference?.sheetId
+            ?? spec?.valuesSource?.sheetId
             ?? sourceSheetId,
           valuesSourceOverridden: Boolean(spec?.valuesSource),
           xValuesRangeText: xValuesRange
             ? this.formatChartSourceRange(xValuesRange)
             : "",
-          xValuesSheetId: spec?.xValuesSource?.sheetId
-            ?? inferredBubble?.xValuesSource.sheetId
+          xValuesSheetId: xValuesReference?.sheetId
+            ?? spec?.xValuesSource?.sheetId
             ?? sourceSheetId,
         };
       }),
       seriesColorPalette: DEFAULT_CHART_SERIES_COLORS,
-      seriesCount: editorChartData?.series.length ?? 0,
+      seriesCount: editorSeries.length,
       showCategoryAxis: chartSpec.showCategoryAxis ?? true,
       showGridlines: chartSpec.showGridlines ?? true,
       showLegend: chartSpec.showLegend ?? true,
@@ -2718,22 +2727,68 @@ function boundsAreSingleCell(bounds: { topLeft: CellCoord; bottomRight: CellCoor
     && bounds.topLeft.col === bounds.bottomRight.col;
 }
 
-function getContiguousCellRange(
-  cells: readonly CellCoord[] | undefined,
-): SelectionRange | null {
-  if (!cells || cells.length === 0) return null;
-  const first = cells[0]!;
-  const isContiguousColumn = cells.every((cell, index) => (
-    cell.col === first.col && cell.row === first.row + index
-  ));
-  const isContiguousRow = cells.every((cell, index) => (
-    cell.row === first.row && cell.col === first.col + index
-  ));
-  if (!isContiguousColumn && !isContiguousRow) return null;
+function createResolvedBubbleEditorSeries(
+  definition: ResolvedBubbleSeriesDefinition,
+): ResolvedChartData["series"][number] {
   return {
-    start: { ...first },
-    end: { ...cells[cells.length - 1]! },
+    ...(definition.presentation.axisGroup
+      ? { axisGroup: definition.presentation.axisGroup }
+      : {}),
+    ...(definition.roles.size
+      ? {
+          bubbleSizeCells: definition.roles.size.cells,
+          bubbleSizes: definition.roles.size.values,
+        }
+      : {}),
+    ...(definition.presentation.chartType
+      ? { chartType: definition.presentation.chartType }
+      : {}),
+    ...(definition.presentation.color
+      ? { color: definition.presentation.color }
+      : {}),
+    ...(definition.label ? { label: definition.label } : {}),
+    presentationIndex: definition.specIndex,
+    ...(definition.sourceIndex !== undefined
+      ? { sourceIndex: definition.sourceIndex }
+      : {}),
+    name: definition.name,
+    valueCells: definition.roles.y?.cells ?? [],
+    values: definition.roles.y?.values ?? [],
+    ...(definition.roles.x
+      ? {
+          xValueCells: definition.roles.x.cells,
+          xValues: definition.roles.x.values,
+        }
+      : {}),
   };
+}
+
+function getBubbleDefinitionNameSource(
+  definition: ResolvedBubbleSeriesDefinition,
+): NonNullable<ChartSeriesSpec["nameSource"]> | undefined {
+  if (definition.nameOrigin.kind === "cell") {
+    return {
+      cell: { ...definition.nameOrigin.reference.cell },
+      sheetId: definition.nameOrigin.reference.sheetId,
+    };
+  }
+  if (definition.nameOrigin.kind !== "sourceLabel") {
+    return undefined;
+  }
+  return definition.nameOrigin.reference
+    ? {
+        cell: { ...definition.nameOrigin.reference.cell },
+        sheetId: definition.nameOrigin.reference.sheetId,
+      }
+    : undefined;
+}
+
+function getBubbleRoleReference(
+  role: ResolvedBubbleRoleDefinition | undefined,
+): ChartRangeReference | undefined {
+  return role?.origin.kind === "range"
+    ? role.origin.reference
+    : role?.reference;
 }
 
 /**

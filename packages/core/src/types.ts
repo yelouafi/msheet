@@ -199,6 +199,8 @@ export interface ResolvedChartSeries {
   color?: string;
   label?: ResolvedChartLabel;
   name: string;
+  /** Stable index of the authoring series spec that owns presentation. */
+  presentationIndex?: number;
   sourceIndex?: number;
   valueCells?: CellCoord[];
   values: Array<number | null>;

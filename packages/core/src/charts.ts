@@ -276,6 +276,7 @@ export function normalizeChartRangeReference(
 
 export function normalizeChartSeriesSpec(
   series: ChartSeriesSpec | undefined,
+  ownerChartType?: ChartType,
 ): ChartSeriesSpec | undefined {
   if (!series) return undefined;
   const sourceIndex = series.sourceIndex !== undefined
@@ -284,11 +285,23 @@ export function normalizeChartSeriesSpec(
     ? series.sourceIndex
     : undefined;
   const valuesSource = normalizeChartRangeReference(series.valuesSource);
-  if ((sourceIndex === undefined) === (valuesSource === undefined)) return undefined;
+  const bubbleSizeSource = normalizeChartRangeReference(series.bubbleSizeSource);
+  const xValuesSource = normalizeChartRangeReference(series.xValuesSource);
+  if (ownerChartType === "bubble") {
+    if (
+      sourceIndex === undefined
+      && !valuesSource
+      && !xValuesSource
+      && !bubbleSizeSource
+    ) {
+      return undefined;
+    }
+  } else if ((sourceIndex === undefined) === (valuesSource === undefined)) {
+    return undefined;
+  }
   const axisGroup = series.axisGroup && AXIS_GROUPS.has(series.axisGroup)
     ? series.axisGroup
     : undefined;
-  const bubbleSizeSource = normalizeChartRangeReference(series.bubbleSizeSource);
   const chartType = series.chartType && CHART_TYPES.has(series.chartType)
     ? series.chartType
     : undefined;
@@ -296,13 +309,17 @@ export function normalizeChartSeriesSpec(
   const name = normalizeOptionalText(series.name);
   const nameSource = normalizeChartCellReference(series.nameSource);
   const style = normalizeChartSeriesStyle(series.style);
-  const xValuesSource = normalizeChartRangeReference(series.xValuesSource);
   return {
     ...(axisGroup ? { axisGroup } : {}),
     ...(bubbleSizeSource ? { bubbleSizeSource } : {}),
     ...(chartType ? { chartType } : {}),
     ...(color ? { color } : {}),
-    ...(nameSource ? { nameSource } : name ? { name } : {}),
+    ...(ownerChartType === "bubble"
+      ? {
+          ...(name ? { name } : {}),
+          ...(nameSource ? { nameSource } : {}),
+        }
+      : nameSource ? { nameSource } : name ? { name } : {}),
     ...(sourceIndex === undefined ? {} : { sourceIndex }),
     ...(style ? { style } : {}),
     ...(valuesSource ? { valuesSource } : {}),
@@ -330,14 +347,18 @@ export function normalizeChartCellReference(
 
 export function normalizeChartSeries(
   series: readonly ChartSeriesSpec[] | undefined,
+  chartType?: ChartType,
 ): ChartSeriesSpec[] | undefined {
   if (!series) return undefined;
   const sourceIndexes = new Set<number>();
   const normalized: ChartSeriesSpec[] = [];
   for (const candidate of series) {
-    const item = normalizeChartSeriesSpec(candidate);
+    const item = normalizeChartSeriesSpec(candidate, chartType);
     if (!item) continue;
-    if (item.sourceIndex !== undefined) {
+    const hasExplicitBubbleRole = chartType === "bubble" && (
+      !!item.valuesSource || !!item.xValuesSource || !!item.bubbleSizeSource
+    );
+    if (!hasExplicitBubbleRole && item.sourceIndex !== undefined) {
       if (sourceIndexes.has(item.sourceIndex)) continue;
       sourceIndexes.add(item.sourceIndex);
     }
@@ -525,13 +546,14 @@ export function cloneChartSpec(
 export function normalizeChartSpec(
   spec: ChartSheetObjectSpec | undefined,
 ): ChartSheetObjectSpec {
+  const type = normalizeChartType(spec?.type);
   const axes = normalizeChartAxesSpec(spec?.axes);
   const categorySource = normalizeChartRangeReference(spec?.categorySource);
   const categoryStyles = normalizeChartSeriesStyles(spec?.categoryStyles);
   const dataLabelOptions = normalizeChartDataLabelsSpec(spec?.dataLabelOptions);
   const dataOptions = normalizeChartDataOptions(spec?.dataOptions);
   const legend = normalizeChartLegendSpec(spec?.legend);
-  const series = normalizeChartSeries(spec?.series);
+  const series = normalizeChartSeries(spec?.series, type);
   const seriesStyles = normalizeChartSeriesStyles(spec?.seriesStyles);
   const source = normalizeChartDataSource(spec?.source);
   const style = normalizeChartStyleSpec(spec?.style);
@@ -559,7 +581,7 @@ export function normalizeChartSpec(
     ...(style ? { style } : {}),
     ...(title ? { title } : {}),
     ...(titleOptions ? { titleOptions } : {}),
-    type: normalizeChartType(spec?.type),
+    type,
   };
 }
 

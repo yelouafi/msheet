@@ -718,6 +718,112 @@ describe("SpreadsheetSession package", () => {
     });
   });
 
+  it("bulk-configures dual-origin Bubble series with duplicate metadata indexes and restores them", () => {
+    const sheetId = activeSheetId(session);
+    for (const [row, col, input] of [
+      [0, 0, "Label"], [0, 1, "X"], [0, 2, "Y"], [0, 3, "Size"],
+      [1, 0, "A"], [1, 1, "1"], [1, 2, "10"], [1, 3, "100"],
+      [2, 0, "B"], [2, 1, "2"], [2, 2, "20"], [2, 3, "200"],
+      [0, 4, "3"], [1, 4, "4"],
+      [0, 5, "30"], [1, 5, "40"],
+      [0, 6, "300"], [1, 6, "400"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 3 });
+    const object = session.sheetObjects.createChartFromSelection();
+    expect(session.sheetObjects.setChartSourceOrientation(object!.id, "columns"))
+      .not.toBeNull();
+    expect(session.sheetObjects.setChartType(object!.id, "bubble")).not.toBeNull();
+    const before = engine.getSheetObject(object!.id)?.chart?.series;
+    const range = (startRow: number, col: number, endRow: number) => ({
+      range: { start: { row: startRow, col }, end: { row: endRow, col } },
+      sheetId,
+    });
+    const configured = [{
+      bubbleSizeSource: range(1, 3, 2),
+      sourceIndex: 1,
+      valuesSource: range(1, 2, 2),
+      xValuesSource: range(1, 1, 2),
+    }, {
+      bubbleSizeSource: range(0, 6, 1),
+      sourceIndex: 1,
+      valuesSource: range(0, 5, 1),
+      xValuesSource: range(0, 4, 1),
+    }];
+
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartDataConfiguration",
+      objectId: object!.id,
+      series: configured,
+    })).toBe(true);
+    expect(engine.getSheetObject(object!.id)?.chart?.series).toEqual(configured);
+    expect(engine.getResolvedChartData(object!.id)?.series).toMatchObject([
+      { sourceIndex: 1, values: [10, 20], xValues: [1, 2] },
+      { sourceIndex: 1, values: [30, 40], xValues: [3, 4] },
+    ]);
+
+    session.undo();
+    expect(engine.getSheetObject(object!.id)?.chart?.series).toEqual(before);
+    session.redo();
+    expect(engine.getSheetObject(object!.id)?.chart?.series).toEqual(configured);
+  });
+
+  it("validates dual-origin Bubble metadata indexes from the full configured source", () => {
+    const sheetId = activeSheetId(session);
+    for (const [row, col, input] of [
+      [0, 0, "Label"], [0, 1, "X"], [0, 2, "Y"], [0, 3, "Size"],
+      [1, 0, "A"], [1, 1, "1"], [1, 2, "10"], [1, 3, "100"],
+      [2, 0, "B"], [2, 1, "2"], [2, 2, "20"], [2, 3, "200"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+    session.selection.setRange({ row: 0, col: 0 }, { row: 2, col: 3 });
+    const object = session.sheetObjects.createChartFromSelection();
+    expect(session.sheetObjects.setChartSourceOrientation(object!.id, "columns"))
+      .not.toBeNull();
+    expect(session.sheetObjects.setChartType(object!.id, "bubble")).not.toBeNull();
+    const before = engine.getSheetObject(object!.id)?.chart?.series;
+    const roleSources = {
+      bubbleSizeSource: {
+        range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+        sheetId,
+      },
+      valuesSource: {
+        range: { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+        sheetId,
+      },
+      xValuesSource: {
+        range: { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+        sheetId,
+      },
+    };
+    const configured = [
+      { ...roleSources, sourceIndex: 0 },
+      { ...roleSources, sourceIndex: 2 },
+    ];
+
+    expect(engine.getResolvedBubbleChartDefinition(object!.id)?.configuredSourceIndexes)
+      .toEqual([0, 1, 2]);
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartDataConfiguration",
+      objectId: object!.id,
+      series: configured,
+    })).toBe(true);
+    expect(engine.getSheetObject(object!.id)?.chart?.series).toEqual(configured);
+    expect(session.sheetObjects.dispatchCommand({
+      kind: "setChartDataConfiguration",
+      objectId: object!.id,
+      series: [{ ...roleSources, sourceIndex: 3 }],
+    })).toBe(false);
+    expect(engine.getSheetObject(object!.id)?.chart?.series).toEqual(configured);
+
+    session.undo();
+    expect(engine.getSheetObject(object!.id)?.chart?.series).toEqual(before);
+    session.redo();
+    expect(engine.getSheetObject(object!.id)?.chart?.series).toEqual(configured);
+  });
+
   it("exposes chart display options in the editor read model", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "Jan");

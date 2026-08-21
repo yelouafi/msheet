@@ -1357,7 +1357,11 @@ describe("XLSX workbook mapping", () => {
     const parsed = await parseXlsxWorkbook(serialized.bytes);
     const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
 
-    expect(serialized.warnings).toEqual([]);
+    expect(serialized.warnings).toEqual([{
+      code: "charts",
+      message: "Bubble category labels are not represented by the supported XLSX chart model and were omitted during export.",
+      sheetName: "Sheet1",
+    }]);
     expect(parsed.warnings).toEqual([]);
     expect(chartXml).toContain("<c:bubbleChart>");
     expect(chartXml).toContain("<c:xVal><c:numRef>");
@@ -1612,6 +1616,200 @@ describe("XLSX workbook mapping", () => {
     });
   });
 
+  it("exports a headerless implicit Bubble source without inventing a name", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [1, 1, "1"],
+      [1, 2, "10"],
+      [1, 3, "25"],
+      [2, 1, "2"],
+      [2, 2, "20"],
+      [2, 3, "100"],
+      [3, 1, "3"],
+      [3, 2, "30"],
+      [3, 3, "225"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    expect(engine.createChartSheetObject(sheetId, {
+      name: "Implicit headerless Bubble",
+      anchor: {
+        cell: { row: 1, col: 5 },
+        offsetX: 0,
+        offsetY: 0,
+        width: 420,
+        height: 260,
+      },
+      chart: {
+        source: {
+          kind: "range",
+          sheetId,
+          range: { start: { row: 1, col: 1 }, end: { row: 3, col: 3 } },
+          orientation: "columns",
+        },
+        type: "bubble",
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(chartXml).not.toContain("<c:tx>");
+    expect(chartXml).toContain("'Sheet1'!$B$2:$B$4");
+    expect(chartXml).toContain("'Sheet1'!$C$2:$C$4");
+    expect(chartXml).toContain("'Sheet1'!$D$2:$D$4");
+    expect(restored).toMatchObject({
+      kind: "chart",
+      chart: {
+        type: "bubble",
+        series: [{
+          valuesSource: {
+            range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+          },
+          xValuesSource: {
+            range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+          },
+          bubbleSizeSource: {
+            range: { start: { row: 1, col: 3 }, end: { row: 3, col: 3 } },
+          },
+        }],
+      },
+    });
+  });
+
+  it("exports exact horizontal Bubble roles and preserves name precedence", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sheetId, 0, 0, "Cell name");
+    for (const [row, values] of [
+      [1, ["1", "2", "3"]],
+      [2, ["10", "20", "30"]],
+      [3, ["25", "100", "225"]],
+    ] as const) {
+      values.forEach((input, index) => {
+        engine.setCellInput(sheetId, row, index + 1, input);
+      });
+    }
+    const roles = {
+      valuesSource: {
+        sheetId,
+        range: { start: { row: 2, col: 1 }, end: { row: 2, col: 3 } },
+      },
+      xValuesSource: {
+        sheetId,
+        range: { start: { row: 1, col: 1 }, end: { row: 1, col: 3 } },
+      },
+      bubbleSizeSource: {
+        sheetId,
+        range: { start: { row: 3, col: 1 }, end: { row: 3, col: 3 } },
+      },
+    } as const;
+    expect(engine.createChartSheetObject(sheetId, {
+      name: "Horizontal Bubble",
+      anchor: {
+        cell: { row: 5, col: 1 },
+        offsetX: 0,
+        offsetY: 0,
+        width: 420,
+        height: 260,
+      },
+      chart: {
+        series: [{
+          ...roles,
+          name: "Literal name",
+          nameSource: { sheetId, cell: { row: 0, col: 0 } },
+        }, {
+          ...roles,
+          nameSource: { sheetId, cell: { row: 0, col: 0 } },
+        }],
+        type: "bubble",
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(chartXml).toContain("<c:v>Literal name</c:v>");
+    expect(chartXml).toContain("'Sheet1'!$A$1");
+    expect(chartXml).toContain("'Sheet1'!$B$2:$D$2");
+    expect(chartXml).toContain("'Sheet1'!$B$3:$D$3");
+    expect(chartXml).toContain("'Sheet1'!$B$4:$D$4");
+    expect(restored).toMatchObject({
+      kind: "chart",
+      chart: {
+        type: "bubble",
+        series: [{ name: "Literal name" }, {
+          nameSource: { sheetId: "sheet-1", cell: { row: 0, col: 0 } },
+        }],
+      },
+    });
+  });
+
+  it("reports missing Bubble Y and size roles without synthesizing them", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [0, 0, "1"],
+      [0, 1, "10"],
+      [0, 2, "25"],
+      [1, 0, "2"],
+      [1, 1, "20"],
+      [1, 2, "100"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    const xValuesSource = {
+      sheetId,
+      range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+    } as const;
+    const valuesSource = {
+      sheetId,
+      range: { start: { row: 0, col: 1 }, end: { row: 1, col: 1 } },
+    } as const;
+    const bubbleSizeSource = {
+      sheetId,
+      range: { start: { row: 0, col: 2 }, end: { row: 1, col: 2 } },
+    } as const;
+    for (const [name, series, col] of [
+      ["Missing Y", { xValuesSource, bubbleSizeSource }, 4],
+      ["Missing size", { xValuesSource, valuesSource }, 8],
+    ] as const) {
+      expect(engine.createChartSheetObject(sheetId, {
+        name,
+        anchor: {
+          cell: { row: 0, col },
+          offsetX: 0,
+          offsetY: 0,
+          width: 320,
+          height: 220,
+        },
+        chart: { series: [series], type: "bubble" },
+      })).not.toBeNull();
+    }
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+
+    expect(serialized.warnings).toEqual([{
+      code: "charts",
+      message: "A Bubble chart series without a y-values range was not exported.",
+      sheetName: "Sheet1",
+    }, {
+      code: "charts",
+      message: "A Bubble chart series without a bubble-size range was not exported.",
+      sheetName: "Sheet1",
+    }]);
+    expect([...archive.parts.keys()].some((name) => name.startsWith("xl/charts/")))
+      .toBe(false);
+  });
+
   it("resolves and re-exports source-less cross-sheet Bubble role formulas", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const ySheetId = engine.getState().sheetOrder[0]!;
@@ -1707,6 +1905,161 @@ describe("XLSX workbook mapping", () => {
         xValues: [1, 2, 3],
         bubbleSizes: [25, 100, 225],
       }],
+    });
+  });
+
+  it("exports a dual-origin Bubble name from its exact metadata sheet", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sourceSheetId = engine.getState().sheetOrder[0]!;
+    const roleSheetId = engine.addSheet();
+    expect(engine.renameSheet(sourceSheetId, "Metadata")).toBe(true);
+    expect(engine.renameSheet(roleSheetId, "Roles")).toBe(true);
+    for (const [row, col, input] of [
+      [0, 0, "Label"], [0, 1, "X"], [0, 2, "Metadata Y"], [0, 3, "Size"],
+      [1, 0, "A"], [1, 1, "1"], [1, 2, "10"], [1, 3, "100"],
+      [2, 0, "B"], [2, 1, "2"], [2, 2, "20"], [2, 3, "200"],
+    ] as const) engine.setCellInput(sourceSheetId, row, col, input);
+    for (const [row, col, input] of [
+      [0, 0, "3"], [1, 0, "4"],
+      [0, 1, "30"], [1, 1, "40"],
+      [0, 2, "300"], [1, 2, "400"],
+    ] as const) engine.setCellInput(roleSheetId, row, col, input);
+    expect(engine.createChartSheetObject(sourceSheetId, {
+      name: "Dual-origin Bubble",
+      anchor: {
+        cell: { row: 4, col: 0 },
+        offsetX: 0,
+        offsetY: 0,
+        width: 420,
+        height: 260,
+      },
+      chart: {
+        series: [{
+          bubbleSizeSource: {
+            range: { start: { row: 0, col: 2 }, end: { row: 1, col: 2 } },
+            sheetId: roleSheetId,
+          },
+          sourceIndex: 1,
+          valuesSource: {
+            range: { start: { row: 0, col: 1 }, end: { row: 1, col: 1 } },
+            sheetId: roleSheetId,
+          },
+          xValuesSource: {
+            range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+            sheetId: roleSheetId,
+          },
+        }],
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 3 } },
+          sheetId: sourceSheetId,
+        },
+        type: "bubble",
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
+
+    expect(chartXml).toContain("'Metadata'!$C$1");
+    expect(chartXml).toContain("'Roles'!$A$1:$A$2");
+    expect(chartXml).toContain("'Roles'!$B$1:$B$2");
+    expect(chartXml).toContain("'Roles'!$C$1:$C$2");
+    expect(restored).toMatchObject({
+      kind: "chart",
+      chart: {
+        series: [{
+          nameSource: { cell: { row: 0, col: 2 }, sheetId: "sheet-1" },
+          valuesSource: { sheetId: "sheet-2" },
+        }],
+        type: "bubble",
+      },
+    });
+  });
+
+  it("exports legacy Bubble styles by spec index when source indexes are duplicated", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sourceSheetId = engine.getState().sheetOrder[0]!;
+    const roleSheetId = engine.addSheet();
+    for (const [row, col, input] of [
+      [0, 0, "Label"], [0, 1, "X"], [0, 2, "Y"], [0, 3, "Size"],
+      [1, 0, "A"], [1, 1, "1"], [1, 2, "10"], [1, 3, "100"],
+      [2, 0, "B"], [2, 1, "2"], [2, 2, "20"], [2, 3, "200"],
+    ] as const) engine.setCellInput(sourceSheetId, row, col, input);
+    for (const [row, col, input] of [
+      [0, 0, "1"], [1, 0, "2"],
+      [0, 1, "10"], [1, 1, "20"],
+      [0, 2, "100"], [1, 2, "200"],
+    ] as const) engine.setCellInput(roleSheetId, row, col, input);
+    const roles = {
+      bubbleSizeSource: {
+        range: { start: { row: 0, col: 2 }, end: { row: 1, col: 2 } },
+        sheetId: roleSheetId,
+      },
+      sourceIndex: 1,
+      valuesSource: {
+        range: { start: { row: 0, col: 1 }, end: { row: 1, col: 1 } },
+        sheetId: roleSheetId,
+      },
+      xValuesSource: {
+        range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+        sheetId: roleSheetId,
+      },
+    };
+    expect(engine.createChartSheetObject(sourceSheetId, {
+      name: "Styled Bubble",
+      anchor: {
+        cell: { row: 4, col: 0 },
+        offsetX: 0,
+        offsetY: 0,
+        width: 420,
+        height: 260,
+      },
+      chart: {
+        series: [roles, roles],
+        seriesStyles: [{
+          fill: { color: "#111111" },
+          line: { color: "#222222", width: 2 },
+          marker: { shape: "square", size: 6 },
+        }, {
+          fill: { color: "#333333" },
+          line: { color: "#444444", width: 4 },
+          marker: { shape: "diamond", size: 10 },
+        }],
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 3 } },
+          sheetId: sourceSheetId,
+        },
+        type: "bubble",
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
+
+    expect(restored).toMatchObject({
+      kind: "chart",
+      chart: {
+        series: [{
+          style: {
+            fill: { color: "#111111" },
+            line: { color: "#222222", width: 2 },
+          },
+        }, {
+          style: {
+            fill: { color: "#333333" },
+            line: { color: "#444444", width: 4 },
+          },
+        }],
+        type: "bubble",
+      },
     });
   });
 

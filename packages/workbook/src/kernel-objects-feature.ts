@@ -1,4 +1,8 @@
-import { type CellValue, type ChartDataOptions, type ChartDataSource, type ChartRangeReference, type ChartSheetObjectSpec, type CreateChartSheetObjectOptions, type CreatePivotChartSheetObjectOptions, type CreatePivotSlicerSheetObjectOptions, type DateOrderPreference, type PivotDefinition, type PivotFilter, type PivotSlicerItemFilter, type PivotSlicerMutationResult, type PivotSlicerMutationTask, type PivotSlicerSheetObjectSpec, type PivotSourceFieldKind, type PivotTimelineLevel, type ResolveRangeChartDataOptions, type ResolvedChartData, type ResolvedChartSeries, type SheetObject, type SheetObjectAnchor, type SheetObjectAnchorInput, type SpreadsheetDocumentState, type SpreadsheetPivotTable, cloneChartDataSource, clonePivotCellValue, cloneSheetObject, createPivotCellValueKey, inferBubbleChartSeriesFromColumns, isCurrentPivotSlicerMutationTarget, isPivotSlicerConnectionCompatible, isPivotTimelineFieldKind, isPivotTimelineLevel, isWorksheetOutlineIndexHidden, normalizeChartDataSource, normalizeChartSpec, normalizeSheetObjectAnchor, resolveChartCellLabel, resolveChartCellsIncludedIndexes, resolveChartRangeIncludedIndexes, resolveChartRangeLabels, resolveChartRangeValues, resolveNamedRange, resolveNamedRangeChartData, resolvePivotChartData, resolvePivotTableResultChartData, resolveRangeChartData, resolveTableChartData, stringArraysEqual } from "./workbook-kernel-shared";
+import { type CellValue, type ChartDataOptions, type ChartDataSource, type ChartRangeReference, type ChartSheetObjectSpec, type CreateChartSheetObjectOptions, type CreatePivotChartSheetObjectOptions, type CreatePivotSlicerSheetObjectOptions, type DateOrderPreference, type PivotDefinition, type PivotFilter, type PivotSlicerItemFilter, type PivotSlicerMutationResult, type PivotSlicerMutationTask, type PivotSlicerSheetObjectSpec, type PivotSourceFieldKind, type PivotTimelineLevel, type ResolveRangeChartDataOptions, type ResolvedChartData, type ResolvedChartSeries, type SheetObject, type SheetObjectAnchor, type SheetObjectAnchorInput, type SpreadsheetDocumentState, type SpreadsheetPivotTable, cloneChartDataSource, clonePivotCellValue, cloneSheetObject, createPivotCellValueKey, isCurrentPivotSlicerMutationTarget, isPivotSlicerConnectionCompatible, isPivotTimelineFieldKind, isPivotTimelineLevel, isWorksheetOutlineIndexHidden, normalizeChartSpec, normalizeSheetObjectAnchor, resolveChartCellLabel, resolveChartCellsIncludedIndexes, resolveChartRangeIncludedIndexes, resolveChartRangeLabels, resolveChartRangeValues, resolveNamedRange, resolveNamedRangeChartData, resolvePivotChartData, resolvePivotTableResultChartData, resolveRangeChartData, resolveTableChartData, stringArraysEqual } from "./workbook-kernel-shared";
+import {
+  resolveBubbleChart,
+  type ResolvedBubbleChart,
+} from "./bubble-chart-data-resolver";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
 
 function getChartRangeLogicalLength(
@@ -28,17 +32,7 @@ function mergeChartVisibilityMask(
   );
 }
 
-function intersectChartVisibilityIndexes(
-  current: readonly number[] | undefined,
-  includedIndexes: readonly number[],
-): number[] {
-  if (!current) return [...includedIndexes];
-  const includedIndexSet = new Set(includedIndexes);
-  return current.filter((index) => includedIndexSet.has(index));
-}
-
 interface ChartVisibilityState {
-  bubblePointIndexes?: number[];
   fixedAxesIncluded: boolean;
   masksByLength: Map<number, number[]>;
 }
@@ -120,25 +114,47 @@ function filterResolvedChartSeriesByIndexes(
   };
 }
 
-function deriveExplicitBubbleSource(
+function resolveBubbleChartForKernel(
+  context: WorkbookKernelContext,
   chart: ChartSheetObjectSpec,
-): Extract<ChartDataSource, { kind: "range" }> | undefined {
-  if (chart.type !== "bubble") return undefined;
-  const valuesSource = chart.series?.find((series) => series.valuesSource)
-    ?.valuesSource;
-  if (!valuesSource) return undefined;
-  const { start, end } = valuesSource.range;
-  return {
-    kind: "range",
-    sheetId: valuesSource.sheetId,
-    range: {
-      start: { ...start },
-      end: { ...end },
+  dataOptions: ChartDataOptions | undefined,
+  worksheetId: string,
+): ResolvedBubbleChart | null {
+  return resolveBubbleChart(chart, dataOptions, {
+    createRangeOptions: (sheetId, options) => (
+      context.createChartDataResolverOptions(sheetId, options)
+    ),
+    resolveSourceData: (source, options) => {
+      switch (source.kind) {
+        case "range":
+          return context.resolveRangeChartData(source, options);
+        case "table":
+          return context.resolveTableChartData(source, options);
+        case "namedRange":
+          return context.resolveNamedRangeChartData(source, options, worksheetId);
+        case "pivotTableResult":
+          return context.resolvePivotTableResultChartData(source, options);
+      }
     },
-    orientation: start.row === end.row && start.col !== end.col
-      ? "rows"
-      : "columns",
-  };
+    resolveSourceSheetId: (source) => {
+      switch (source.kind) {
+        case "range":
+          return source.sheetId;
+        case "table":
+          return context.state.tables[source.tableId]?.sheetId;
+        case "namedRange":
+          return resolveNamedRange(
+            context.state.namedRanges,
+            source.name,
+            worksheetId,
+          )?.sheetId;
+        case "pivotTableResult":
+          return context.pivotOrchestrator.getResultState(
+            source.pivotTableId,
+          )?.region?.sheetId;
+      }
+    },
+  });
 }
 
 export const objectsMethods = {
@@ -776,14 +792,33 @@ export const objectsMethods = {
     });
   },
 
+  getResolvedBubbleChartDefinition(this: WorkbookKernelContext, objectId: string) {
+    const object = this.state.sheetObjects[objectId];
+    if (!object || object.kind !== "chart") return null;
+    const chart = normalizeChartSpec(object.chart);
+    return resolveBubbleChartForKernel(
+      this,
+      chart,
+      chart.dataOptions,
+      object.sheetId,
+    )?.durable ?? null;
+  },
+
   getResolvedChartData(this: WorkbookKernelContext, objectId: string, dataOptionsOverride?: ChartDataOptions): ResolvedChartData | null {
     const object = this.state.sheetObjects[objectId];
     if (!object || object.kind !== "chart") return null;
     const chart = normalizeChartSpec(object.chart);
-    const configuredSource = normalizeChartDataSource(chart.source);
-    const source = configuredSource ?? deriveExplicitBubbleSource(chart);
-    if (!source) return null;
     const dataOptions = dataOptionsOverride ?? chart.dataOptions;
+    if (chart.type === "bubble" && !chart.pivotChart) {
+      return resolveBubbleChartForKernel(
+        this,
+        chart,
+        dataOptions,
+        object.sheetId,
+      )?.visible ?? null;
+    }
+    const source = chart.source;
+    if (!source) return null;
 
     const resolveSourceData = (
       options: ChartDataOptions | undefined,
@@ -813,15 +848,7 @@ export const objectsMethods = {
             : this.resolvePivotTableResultChartData(source, options);
       }
     };
-    let data = resolveSourceData(dataOptions);
-    if (!data && chart.type === "bubble" && !configuredSource) {
-      data = resolveSourceData({
-        ...dataOptions,
-        includeFilteredRows: true,
-        includeHiddenColumns: true,
-        includeHiddenRows: true,
-      });
-    }
+    const data = resolveSourceData(dataOptions);
     return data
       ? this.applyChartConfiguration(data, chart, dataOptions, object.sheetId)
       : null;
@@ -1091,12 +1118,6 @@ export const objectsMethods = {
         cells.length,
         includedIndexes,
       );
-      if (chart.type === "bubble") {
-        visibility.bubblePointIndexes = intersectChartVisibilityIndexes(
-          visibility.bubblePointIndexes,
-          includedIndexes,
-        );
-      }
     };
     const addRangeToVisibilityMask = (
       visibility: ChartVisibilityState,
@@ -1122,12 +1143,6 @@ export const objectsMethods = {
           length,
           includedIndexes,
         );
-        if (chart.type === "bubble") {
-          visibility.bubblePointIndexes = intersectChartVisibilityIndexes(
-            visibility.bubblePointIndexes,
-            includedIndexes,
-          );
-        }
       }
       return includedIndexes !== null;
     };
@@ -1137,12 +1152,15 @@ export const objectsMethods = {
       fixedAxesIncluded: true,
       masksByLength: new Map<number, number[]>(),
     };
-    const hasExplicitBubbleRoleMappings = chart.type === "bubble"
+    // Non-Pivot Bubble charts never reach this generic resolver. Retain the
+    // existing PivotChart source-mask behavior for unsupported Bubble roles.
+    const hasExplicitPivotBubbleRoleMappings = chart.pivotChart
+      && chart.type === "bubble"
       && visibilitySeriesSpecs.some((spec) => (
         spec.valuesSource || spec.xValuesSource || spec.bubbleSizeSource
       ));
     const sourcePositionCells = durableSourceData.series[0]?.valueCells;
-    if (sourcePositionCells && !hasExplicitBubbleRoleMappings) {
+    if (sourcePositionCells && !hasExplicitPivotBubbleRoleMappings) {
       addSourceCellsToVisibilityMask(
         sharedVisibility,
         sourcePositionCells,
@@ -1155,9 +1173,6 @@ export const objectsMethods = {
           const visibility = {
             fixedAxesIncluded: sharedVisibility.fixedAxesIncluded,
             masksByLength: new Map(sharedVisibility.masksByLength),
-            ...(sharedVisibility.bubblePointIndexes
-              ? { bubblePointIndexes: [...sharedVisibility.bubblePointIndexes] }
-              : {}),
             sourceResolved: false,
           };
           if (spec.sourceIndex !== undefined) {
@@ -1178,29 +1193,17 @@ export const objectsMethods = {
           return visibility;
         })
       : [];
-    // Category positions are shared across series. Intersect only exclusions
-    // along each range's varying axis so an offset hidden point stays aligned.
-    // Bubble role ranges stay series-local; a sole Bubble series may also use
-    // its effective mask for its one category-label list.
-    const soleBubbleVisibility = chart.type === "bubble"
-      && visibilityMasksBySeries.length === 1
-      && visibilityMasksBySeries[0]?.fixedAxesIncluded
-      && visibilityMasksBySeries[0].sourceResolved
-      ? visibilityMasksBySeries[0]
-      : undefined;
-    const visibilityMasksByLength = new Map(
-      soleBubbleVisibility?.masksByLength ?? sharedVisibility.masksByLength,
-    );
-    if (chart.type !== "bubble") {
-      for (const visibility of visibilityMasksBySeries) {
-        if (!visibility.fixedAxesIncluded || !visibility.sourceResolved) continue;
-        for (const [length, includedIndexes] of visibility.masksByLength) {
-          mergeChartVisibilityMask(
-            visibilityMasksByLength,
-            length,
-            includedIndexes,
-          );
-        }
+    // Category positions are shared across configured series. Intersect only
+    // exclusions along each range's varying axis so offset ranges stay aligned.
+    const visibilityMasksByLength = new Map(sharedVisibility.masksByLength);
+    for (const visibility of visibilityMasksBySeries) {
+      if (!visibility.fixedAxesIncluded || !visibility.sourceResolved) continue;
+      for (const [length, includedIndexes] of visibility.masksByLength) {
+        mergeChartVisibilityMask(
+          visibilityMasksByLength,
+          length,
+          includedIndexes,
+        );
       }
     }
     const getIncludedIndexes = (
@@ -1210,17 +1213,6 @@ export const objectsMethods = {
       return length === null
         ? undefined
         : visibilityMasksByLength.get(length);
-    };
-    const getSeriesIncludedIndexes = (
-      seriesIndex: number,
-      reference: ChartRangeReference | undefined,
-    ) => {
-      const length = getChartRangeLogicalLength(reference);
-      return length === null
-        ? undefined
-        : chart.type === "bubble"
-          ? visibilityMasksBySeries[seriesIndex]?.bubblePointIndexes
-          : visibilityMasksByLength.get(length);
     };
     const sourceSeries = data.series.map((series, sourceIndex) => ({
       ...series,
@@ -1257,10 +1249,6 @@ export const objectsMethods = {
           if (visibility && (
             !visibility.fixedAxesIncluded
             || !visibility.sourceResolved
-            || (
-              chart.type === "bubble"
-              && visibility.bubblePointIndexes?.length === 0
-            )
           )) {
             return [];
           }
@@ -1268,9 +1256,7 @@ export const objectsMethods = {
           if (spec.sourceIndex !== undefined) {
             const durableSource = durableSourceData.series[spec.sourceIndex];
             const includedIndexes = durableSource
-              ? chart.type === "bubble"
-                ? visibility?.bubblePointIndexes
-                : visibilityMasksByLength.get(durableSource.values.length)
+              ? visibilityMasksByLength.get(durableSource.values.length)
               : undefined;
             source = durableSource && includedIndexes
               ? {
@@ -1285,7 +1271,7 @@ export const objectsMethods = {
             const values = this.resolveChartSeriesRangeValues(
               spec.valuesSource,
               dataOptions,
-              getSeriesIncludedIndexes(seriesIndex, spec.valuesSource),
+              getIncludedIndexes(spec.valuesSource),
             );
             if (values) {
               source = {
@@ -1303,12 +1289,12 @@ export const objectsMethods = {
           const xValues = this.resolveChartSeriesRangeValues(
             spec.xValuesSource,
             dataOptions,
-            getSeriesIncludedIndexes(seriesIndex, spec.xValuesSource),
+            getIncludedIndexes(spec.xValuesSource),
           );
           const bubbleSizes = this.resolveChartSeriesRangeValues(
             spec.bubbleSizeSource,
             dataOptions,
-            getSeriesIncludedIndexes(seriesIndex, spec.bubbleSizeSource),
+            getIncludedIndexes(spec.bubbleSizeSource),
           );
           const color = spec.color
             ?? spec.style?.color
@@ -1341,16 +1327,10 @@ export const objectsMethods = {
           if (visibility && (
             !visibility.fixedAxesIncluded
             || !visibility.sourceResolved
-            || (
-              chart.type === "bubble"
-              && visibility.bubblePointIndexes?.length === 0
-            )
           )) {
             return [];
           }
-          const includedIndexes = chart.type === "bubble"
-            ? visibility?.bubblePointIndexes
-            : visibilityMasksByLength.get(source.values.length);
+          const includedIndexes = visibilityMasksByLength.get(source.values.length);
           const resolvedSource = includedIndexes
             ? filterResolvedChartSeriesByIndexes(source, includedIndexes)
             : source;
@@ -1362,18 +1342,16 @@ export const objectsMethods = {
             ...(color ? { color } : {}),
           }];
         });
-    const series = inferBubbleChartSeriesFromColumns(
-      chart,
-      durableSourceData,
-      configuredSeries,
-    )
-      ?? configuredSeries;
+    const series = configuredSeries;
 
     const durableCategoryLabels = durableSourceData.categoryLabels ?? [];
     const sourceCategoryIndexes = visibilityMasksByLength.get(
       durableSourceData.categories.length,
     );
-    const explicitBubblePointCount = chart.type === "bubble"
+    // Preserve the prior PivotChart category fallback. Non-Pivot Bubble
+    // category cardinality is owned by resolveBubbleChart.
+    const explicitPivotBubblePointCount = chart.pivotChart
+      && chart.type === "bubble"
       && chart.series?.some((spec) => (
         spec.valuesSource && spec.xValuesSource && spec.bubbleSizeSource
       ))
@@ -1384,8 +1362,8 @@ export const objectsMethods = {
           item.bubbleSizes?.length ?? 0,
         ), 0)
       : 0;
-    let categoryLabels = explicitBubblePointCount > 0
-      ? Array.from({ length: explicitBubblePointCount }, (_, index) => ({
+    let categoryLabels = explicitPivotBubblePointCount > 0
+      ? Array.from({ length: explicitPivotBubblePointCount }, (_, index) => ({
           fallback: `${index + 1}`,
           kind: "fallback" as const,
           text: `${index + 1}`,

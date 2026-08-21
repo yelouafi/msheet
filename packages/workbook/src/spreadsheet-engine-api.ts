@@ -61,6 +61,7 @@ export interface SpreadsheetEngineApi {
   createPivotChartSheetObject(...args: Parameters<WorkbookKernel["createPivotChartSheetObject"]>): ReturnType<WorkbookKernel["createPivotChartSheetObject"]>;
   updateChartSpec(...args: Parameters<WorkbookKernel["updateChartSpec"]>): ReturnType<WorkbookKernel["updateChartSpec"]>;
   updateChartSource(...args: Parameters<WorkbookKernel["updateChartSource"]>): ReturnType<WorkbookKernel["updateChartSource"]>;
+  getResolvedBubbleChartDefinition(...args: Parameters<WorkbookKernel["getResolvedBubbleChartDefinition"]>): ReturnType<WorkbookKernel["getResolvedBubbleChartDefinition"]>;
   getResolvedChartData(...args: Parameters<WorkbookKernel["getResolvedChartData"]>): ReturnType<WorkbookKernel["getResolvedChartData"]>;
   updateSheetObjectAnchor(...args: Parameters<WorkbookKernel["updateSheetObjectAnchor"]>): ReturnType<WorkbookKernel["updateSheetObjectAnchor"]>;
   updateSheetObjectZIndex(...args: Parameters<WorkbookKernel["updateSheetObjectZIndex"]>): ReturnType<WorkbookKernel["updateSheetObjectZIndex"]>;
@@ -292,6 +293,7 @@ export const SPREADSHEET_ENGINE_METHOD_NAMES: readonly (keyof SpreadsheetEngineA
   "createPivotChartSheetObject",
   "updateChartSpec",
   "updateChartSource",
+  "getResolvedBubbleChartDefinition",
   "getResolvedChartData",
   "updateSheetObjectAnchor",
   "updateSheetObjectZIndex",
