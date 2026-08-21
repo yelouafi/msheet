@@ -1114,6 +1114,7 @@ export const objectsMethods = {
     // Fixed-axis exclusions hide one whole series and remain series-specific.
     const visibilityMasksByLength = new Map<number, number[]>();
     for (const visibility of visibilityMasksBySeries) {
+      if (!visibility.fixedAxesIncluded) continue;
       for (const [length, includedIndexes] of visibility.masksByLength) {
         mergeChartVisibilityMask(
           visibilityMasksByLength,

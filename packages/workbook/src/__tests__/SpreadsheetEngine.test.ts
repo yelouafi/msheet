@@ -1297,7 +1297,7 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
-  it("omits only the series whose fixed-axis column is hidden", () => {
+  it("does not let an omitted series filter visible series", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
     for (const [row, col, input] of [
@@ -1329,6 +1329,10 @@ describe("SpreadsheetEngine workbook package", () => {
       [1, 6, "4"],
       [2, 6, "5"],
       [3, 6, "6"],
+      [4, 7, "S1 Offset X"],
+      [5, 7, "10"],
+      [6, 7, "20"],
+      [7, 7, "30"],
     ] as const) {
       engine.setCellInput(sheetId, row, col, input);
     }
@@ -1339,7 +1343,10 @@ describe("SpreadsheetEngine workbook package", () => {
           range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
           sheetId,
         },
-        dataOptions: { includeHiddenColumns: false },
+        dataOptions: {
+          includeHiddenColumns: false,
+          includeHiddenRows: false,
+        },
         series: [
           {
             bubbleSizeSource: {
@@ -1352,7 +1359,7 @@ describe("SpreadsheetEngine workbook package", () => {
               sheetId,
             },
             xValuesSource: {
-              range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+              range: { start: { row: 5, col: 7 }, end: { row: 7, col: 7 } },
               sheetId,
             },
           },
@@ -1383,6 +1390,7 @@ describe("SpreadsheetEngine workbook package", () => {
     });
 
     expect(engine.hideColumns(sheetId, 2)).toBe(true);
+    expect(engine.hideRows(sheetId, 6)).toBe(true);
     expect(engine.getResolvedChartData(object!.id)).toMatchObject({
       categories: ["A", "B", "C"],
       series: [{
