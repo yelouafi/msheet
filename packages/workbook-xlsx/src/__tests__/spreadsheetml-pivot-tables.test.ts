@@ -309,6 +309,66 @@ describe("SpreadsheetML PivotTables", () => {
       .toEqual([expect.not.objectContaining({ valuesSource: expect.anything() })]);
   });
 
+  it("exports filtered PivotChart presentation by semantic series identity", async () => {
+    const imported = await parseXlsxWorkbook(
+      await writeOoxmlArchive(pivotPackage()),
+    );
+    let persisted = structuredClone(imported.state);
+    const engine = new SpreadsheetEngine({
+      persistence: {
+        load: () => structuredClone(persisted),
+        save: (state) => {
+          persisted = structuredClone(state);
+        },
+      },
+    });
+    const pivotTable = engine.getPivotTable("xlsx-pivot-table-2-1")!;
+    expect(engine.updatePivotTableDefinition(pivotTable.id, {
+      ...pivotTable.definition,
+      filters: [],
+    }).ok).toBe(true);
+    const chart = engine.createPivotChartSheetObject(pivotTable.sheetId, {
+      anchor: { cell: { row: 2, col: 9 } },
+      pivotTableId: pivotTable.id,
+    });
+    if (!chart) throw new Error("Expected PivotChart creation.");
+    const initial = engine.getResolvedChartData(chart.id);
+    const q1 = initial?.series.find((series) => series.name === "Q1");
+    const q2 = initial?.series.find((series) => series.name === "Q2");
+    if (!q1?.semanticKey || !q2?.semanticKey) {
+      throw new Error("Expected semantic PivotChart series identities.");
+    }
+    expect(engine.updateChartSpec(chart.id, {
+      series: [{
+        name: "Q1 override",
+        semanticKey: q1.semanticKey,
+        sourceIndex: q1.sourceIndex,
+      }, {
+        color: "#222222",
+        name: "Q2 override",
+        semanticKey: q2.semanticKey,
+        sourceIndex: q2.sourceIndex,
+      }],
+    })).not.toBeNull();
+    const sourceSheetId = engine.getState().sheetOrder[0]!;
+    engine.setCellInput(sourceSheetId, 1, 1, "Q2");
+    engine.setCellInput(sourceSheetId, 3, 1, "Q2");
+    expect(engine.refreshPivotTable(pivotTable.id).ok).toBe(true);
+    expect(engine.getResolvedChartData(chart.id)?.series).toMatchObject([{
+      color: "#222222",
+      name: "Q2 override",
+      semanticKey: q2.semanticKey,
+    }]);
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const decoded = decodeXlsxCoreWorkbook(await readOoxmlArchive(serialized.bytes));
+    expect(serialized.warnings).toEqual([]);
+    expect(decoded.workbook.sheets[1]?.charts?.[0]?.series).toMatchObject([{
+      name: "Q2 override",
+      style: { fill: { color: "#222222" } },
+    }]);
+  });
+
   it("skips a PivotChart whose named PivotTable cannot be resolved", async () => {
     const imported = await parseXlsxWorkbook(
       await writeOoxmlArchive(pivotPackage()),

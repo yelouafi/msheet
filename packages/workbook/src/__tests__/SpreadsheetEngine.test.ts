@@ -744,6 +744,242 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it("retains configured Scatter presentation identity when an earlier series is hidden", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 0, "Label"], [0, 1, "Y1"], [0, 2, "Y2"], [0, 3, "X1"], [0, 4, "X2"],
+      [1, 0, "A"], [1, 1, "10"], [1, 2, "100"], [1, 3, "1"], [1, 4, "11"],
+      [2, 0, "B"], [2, 1, "20"], [2, 2, "200"], [2, 3, "2"], [2, 4, "12"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 6 } },
+      chart: {
+        dataOptions: { includeHiddenColumns: false },
+        series: [{
+          name: "First",
+          sourceIndex: 0,
+          xValuesSource: {
+            range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+            sheetId,
+          },
+        }, {
+          name: "Second",
+          sourceIndex: 1,
+          xValuesSource: {
+            range: { start: { row: 1, col: 4 }, end: { row: 2, col: 4 } },
+            sheetId,
+          },
+        }],
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 2 } },
+          sheetId,
+        },
+        type: "scatter",
+      },
+    });
+
+    expect(engine.hideColumns(sheetId, 1)).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)?.series).toMatchObject([{
+      name: "Second",
+      presentationIndex: 1,
+      sourceIndex: 1,
+      values: [100, 200],
+      xValues: [11, 12],
+    }]);
+  });
+
+  it("retains explicit Line and Area presentation identity when an earlier range is hidden", () => {
+    for (const type of ["line", "area"] as const) {
+      const engine = createWorkbook();
+      const sheetId = firstSheetId(engine);
+      for (const [row, col, input] of [
+        [0, 0, "Category"], [0, 1, "Hidden"], [0, 2, "Visible"], [0, 3, "Source"],
+        [1, 0, "A"], [1, 1, "10"], [1, 2, "30"], [1, 3, "1"],
+        [2, 0, "B"], [2, 1, "20"], [2, 2, "40"], [2, 3, "2"],
+      ] as const) engine.setCellInput(sheetId, row, col, input);
+      const object = engine.createChartSheetObject(sheetId, {
+        anchor: { cell: { row: 5, col: 0 } },
+        chart: {
+          categorySource: {
+            range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
+            sheetId,
+          },
+          dataOptions: { includeHiddenColumns: false },
+          series: [{
+            name: "Hidden",
+            valuesSource: {
+              range: { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+              sheetId,
+            },
+          }, {
+            name: "Visible",
+            valuesSource: {
+              range: { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+              sheetId,
+            },
+          }],
+          source: {
+            kind: "range",
+            orientation: "columns",
+            range: { start: { row: 0, col: 3 }, end: { row: 2, col: 3 } },
+            sheetId,
+          },
+          type,
+        },
+      });
+      expect(engine.hideColumns(sheetId, 1)).toBe(true);
+      expect(engine.getResolvedChartData(object!.id)?.series).toMatchObject([{
+        name: "Visible",
+        presentationIndex: 1,
+        values: [30, 40],
+      }]);
+    }
+  });
+
+  it("keeps explicit cross-sheet Scatter visibility local to each series", () => {
+    const engine = createWorkbook();
+    const firstId = firstSheetId(engine);
+    const secondId = engine.addSheet();
+    for (const [row, col, input] of [
+      [5, 0, "Label"], [5, 1, "Base"],
+      [6, 0, "A"], [6, 1, "1"],
+      [7, 0, "B"], [7, 1, "2"],
+      [8, 0, "C"], [8, 1, "3"],
+      [0, 0, "10"], [1, 0, "20"], [2, 0, "30"],
+      [0, 1, "1"], [1, 1, "2"], [2, 1, "3"],
+    ] as const) engine.setCellInput(firstId, row, col, input);
+    for (const [row, col, input] of [
+      [0, 0, "100"], [1, 0, "200"], [2, 0, "300"],
+      [0, 1, "11"], [1, 1, "12"], [2, 1, "13"],
+    ] as const) engine.setCellInput(secondId, row, col, input);
+    const reference = (sheetId: string, col: number) => ({
+      range: { start: { row: 0, col }, end: { row: 2, col } },
+      sheetId,
+    });
+    const object = engine.createChartSheetObject(firstId, {
+      anchor: { cell: { row: 0, col: 5 } },
+      chart: {
+        dataOptions: { includeHiddenRows: false },
+        series: [{
+          name: "First",
+          valuesSource: reference(firstId, 0),
+          xValuesSource: reference(firstId, 1),
+        }, {
+          name: "Second",
+          valuesSource: reference(secondId, 0),
+          xValuesSource: reference(secondId, 1),
+        }],
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 5, col: 0 }, end: { row: 8, col: 1 } },
+          sheetId: firstId,
+        },
+        type: "scatter",
+      },
+    });
+
+    // The base range is only a chart-source placeholder once both Scatter
+    // roles are explicit. Its hidden row must not mask either role pair.
+    expect(engine.hideRows(firstId, 7)).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)?.series).toMatchObject([
+      { name: "First", pointIndexes: [0, 1, 2], values: [10, 20, 30] },
+      { name: "Second", pointIndexes: [0, 1, 2], values: [100, 200, 300] },
+    ]);
+    expect(engine.showRows(firstId, 7)).toBe(true);
+
+    expect(engine.hideRows(firstId, 1)).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["A", "B", "C"],
+      series: [
+        { name: "First", pointIndexes: [0, 2], values: [10, 30], xValues: [1, 3] },
+        {
+          name: "Second",
+          pointIndexes: [0, 1, 2],
+          values: [100, 200, 300],
+          xValues: [11, 12, 13],
+        },
+      ],
+    });
+  });
+
+  it("aligns differently sized explicit Scatter roles by logical position", () => {
+    for (const orientation of ["vertical", "horizontal"] as const) {
+      const engine = createWorkbook();
+      const sourceId = firstSheetId(engine);
+      const ySheetId = engine.addSheet();
+      const xSheetId = engine.addSheet();
+      for (const [row, col, input] of [
+        [5, 0, "Label"], [5, 1, "Base"],
+        [6, 0, "A"], [6, 1, "1"],
+        [7, 0, "B"], [7, 1, "2"],
+        [8, 0, "C"], [8, 1, "3"],
+      ] as const) engine.setCellInput(sourceId, row, col, input);
+
+      const range = (
+        sheetId: string,
+        logicalLength: number,
+      ) => ({
+        range: orientation === "vertical"
+          ? { start: { row: 0, col: 0 }, end: { row: logicalLength - 1, col: 0 } }
+          : { start: { row: 0, col: 0 }, end: { row: 0, col: logicalLength - 1 } },
+        sheetId,
+      });
+      [10, 20, 30].forEach((value, index) => {
+        engine.setCellInput(
+          ySheetId,
+          orientation === "vertical" ? index : 0,
+          orientation === "vertical" ? 0 : index,
+          `${value}`,
+        );
+      });
+      [100, 200].forEach((value, index) => {
+        engine.setCellInput(
+          xSheetId,
+          orientation === "vertical" ? index : 0,
+          orientation === "vertical" ? 0 : index,
+          `${value}`,
+        );
+      });
+      const object = engine.createChartSheetObject(sourceId, {
+        anchor: { cell: { row: 0, col: 5 } },
+        chart: {
+          dataOptions: {
+            includeHiddenColumns: false,
+            includeHiddenRows: false,
+          },
+          series: [{
+            name: "Aligned",
+            valuesSource: range(ySheetId, 3),
+            xValuesSource: range(xSheetId, 2),
+          }],
+          source: {
+            kind: "range",
+            orientation: "columns",
+            range: { start: { row: 5, col: 0 }, end: { row: 8, col: 1 } },
+            sheetId: sourceId,
+          },
+          type: "scatter",
+        },
+      });
+      if (orientation === "vertical") {
+        expect(engine.hideRows(xSheetId, 0)).toBe(true);
+      } else {
+        expect(engine.hideColumns(xSheetId, 0)).toBe(true);
+      }
+
+      expect(engine.getResolvedChartData(object!.id)?.series).toMatchObject([{
+        name: "Aligned",
+        pointIndexes: [1],
+        values: [20],
+        xValues: [200],
+      }]);
+    }
+  });
+
   it("keeps offset explicit Bubble ranges aligned when hidden or filtered rows are omitted", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
@@ -1166,7 +1402,50 @@ describe("SpreadsheetEngine workbook package", () => {
 
     expect(engine.getResolvedChartData(object!.id)).toMatchObject({
       categories: ["Jan"],
+      categoryIndexes: [0],
       series: [{ values: [10] }],
+    });
+  });
+
+  it("retains logical category indexes across hidden and filtered middle rows", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 0, "Category"], [0, 1, "Sales"],
+      [1, 0, "A"], [1, 1, "10"],
+      [2, 0, "B"], [2, 1, "20"],
+      [3, 0, "C"], [3, 1, "30"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 4 } },
+      chart: {
+        dataOptions: {
+          includeFilteredRows: false,
+          includeHiddenRows: false,
+        },
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 3, col: 1 } },
+          sheetId,
+        },
+        type: "pie",
+      },
+    });
+
+    expect(engine.hideRows(sheetId, 2)).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["A", "C"],
+      categoryIndexes: [0, 2],
+      series: [{ values: [10, 30] }],
+    });
+
+    expect(engine.showRows(sheetId, 2)).toBe(true);
+    expect(engine.setFilteredRows(sheetId, [2])).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["A", "C"],
+      categoryIndexes: [0, 2],
+      series: [{ values: [10, 30] }],
     });
   });
 

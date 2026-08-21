@@ -308,6 +308,7 @@ export function normalizeChartSeriesSpec(
   const color = normalizeDocumentColor(series.color);
   const name = normalizeOptionalText(series.name);
   const nameSource = normalizeChartCellReference(series.nameSource);
+  const semanticKey = normalizeOptionalText(series.semanticKey);
   const style = normalizeChartSeriesStyle(series.style);
   return {
     ...(axisGroup ? { axisGroup } : {}),
@@ -320,6 +321,7 @@ export function normalizeChartSeriesSpec(
           ...(nameSource ? { nameSource } : {}),
         }
       : nameSource ? { nameSource } : name ? { name } : {}),
+    ...(semanticKey ? { semanticKey } : {}),
     ...(sourceIndex === undefined ? {} : { sourceIndex }),
     ...(style ? { style } : {}),
     ...(valuesSource ? { valuesSource } : {}),

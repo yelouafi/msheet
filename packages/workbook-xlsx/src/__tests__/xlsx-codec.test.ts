@@ -1303,6 +1303,83 @@ describe("XLSX workbook mapping", () => {
     });
   });
 
+  it("round-trips numeric Scatter category fallback as numeric x-values", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [0, 0, "X"], [0, 1, "Y"],
+      [1, 0, "1"], [1, 1, "10"],
+      [2, 0, "2"], [2, 1, "20"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    expect(engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 4 } },
+      chart: {
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+          sheetId,
+        },
+        type: "scatter",
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
+
+    expect(serialized.warnings).toEqual([]);
+    expect(chartXml).toContain("<c:scatterChart>");
+    expect(chartXml).toContain("<c:xVal><c:numRef>");
+    expect(chartXml).toContain("'Sheet1'!$A$2:$A$3");
+    expect(chartXml).toContain('<c:pt idx="0"><c:v>1</c:v></c:pt>');
+    expect(restored).toMatchObject({
+      kind: "chart",
+      chart: {
+        type: "scatter",
+        series: [{
+          xValuesSource: {
+            range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
+          },
+        }],
+      },
+    });
+  });
+
+  it("warns and omits Scatter charts whose fallback categories are non-numeric", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [0, 0, "Category"], [0, 1, "Y"],
+      [1, 0, "North"], [1, 1, "10"],
+      [2, 0, "South"], [2, 1, "20"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    expect(engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 4 } },
+      chart: {
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+          sheetId,
+        },
+        type: "scatter",
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+
+    expect(serialized.warnings).toEqual([{
+      code: "charts",
+      message: "A Scatter chart with non-numeric fallback categories was not exported because XLSX requires numeric x-values.",
+      sheetName: "Sheet1",
+    }]);
+    expect(archive.parts.has("xl/charts/chart1.xml")).toBe(false);
+  });
+
   it("round-trips bubble charts with independent X, Y, and size ranges", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;
@@ -2441,6 +2518,194 @@ describe("XLSX workbook mapping", () => {
         },
       },
     ]);
+  });
+
+  it("normalizes XLSX-incompatible logarithmic bases at the bridge boundary", async () => {
+    const createState = (logBase: number) => {
+      const engine = new SpreadsheetEngine({ persistence: null });
+      const sheetId = engine.getState().sheetOrder[0]!;
+      [["Category", "Value"], ["A", "1"], ["B", "10"]].forEach(
+        (values, row) => values.forEach((value, col) => {
+          engine.setCellInput(sheetId, row, col, value);
+        }),
+      );
+      expect(engine.createChartSheetObject(sheetId, {
+        anchor: { cell: { row: 4, col: 0 } },
+        chart: {
+          axes: { primaryValue: { logarithmic: true, logBase } },
+          source: {
+            kind: "range",
+            orientation: "columns",
+            range: { start: { row: 0, col: 0 }, end: { row: 2, col: 1 } },
+            sheetId,
+          },
+          type: "line",
+        },
+      })).not.toBeNull();
+      return engine.createPersistedState();
+    };
+
+    for (const invalidBase of [1.5, 1_001]) {
+      const serialized = await serializeXlsxWorkbook(createState(invalidBase));
+      expect(serialized.warnings).toContainEqual(expect.objectContaining({
+        code: "charts",
+        message: `A logarithmic chart axis base outside Excel's supported 2–1000 range was normalized from ${invalidBase} to 10.`,
+      }));
+      const parsed = await parseXlsxWorkbook(serialized.bytes);
+      const chart = Object.values(parsed.state.sheetObjects ?? {})[0]?.chart;
+      expect(chart?.axes?.primaryValue).toMatchObject({
+        logarithmic: true,
+        logBase: 10,
+      });
+    }
+
+    for (const validBase of [2, 1_000]) {
+      const serialized = await serializeXlsxWorkbook(createState(validBase));
+      expect(serialized.warnings.some((warning) => (
+        warning.message.includes("logarithmic chart axis base")
+      ))).toBe(false);
+      const parsed = await parseXlsxWorkbook(serialized.bytes);
+      const chart = Object.values(parsed.state.sheetObjects ?? {})[0]?.chart;
+      expect(chart?.axes?.primaryValue).toMatchObject({
+        logarithmic: true,
+        logBase: validBase,
+      });
+    }
+  });
+
+  it("round-trips every Doughnut series for concentric-ring rendering", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [0, 0, "Category"], [0, 1, "Inner"], [0, 2, "Outer"],
+      [1, 0, "A"], [1, 1, "10"], [1, 2, "30"],
+      [2, 0, "B"], [2, 1, "20"], [2, 2, "40"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    expect(engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 4 } },
+      chart: {
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 2 } },
+          sheetId,
+        },
+        type: "doughnut",
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
+
+    expect(serialized.warnings).toEqual([]);
+    expect(parsed.warnings).toEqual([]);
+    expect(restored?.kind === "chart" ? restored.chart?.series : []).toHaveLength(2);
+  });
+
+  it("warns and exports only the first series of a Pie chart", async () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    for (const [row, col, input] of [
+      [0, 0, "Category"], [0, 1, "First"], [0, 2, "Second"],
+      [1, 0, "A"], [1, 1, "10"], [1, 2, "30"],
+      [2, 0, "B"], [2, 1, "20"], [2, 2, "40"],
+    ] as const) engine.setCellInput(sheetId, row, col, input);
+    expect(engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 4 } },
+      chart: {
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 2 } },
+          sheetId,
+        },
+        type: "pie",
+      },
+    })).not.toBeNull();
+
+    const serialized = await serializeXlsxWorkbook(engine.createPersistedState());
+    const archive = await readOoxmlArchive(serialized.bytes);
+    const chartXml = new TextDecoder().decode(archive.parts.get("xl/charts/chart1.xml"));
+    const parsed = await parseXlsxWorkbook(serialized.bytes);
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
+
+    expect(serialized.warnings).toEqual([{
+      code: "charts",
+      message: "A Pie chart with multiple series was exported using only its first series; Pie charts are single-series.",
+      sheetName: "Sheet1",
+    }]);
+    expect(chartXml.match(/<c:ser>/g)).toHaveLength(1);
+    expect(parsed.warnings).toEqual([]);
+    expect(restored?.kind === "chart" ? restored.chart?.series : []).toHaveLength(1);
+  });
+
+  it("warns and imports only the first series of a multi-series Pie chart", async () => {
+    const range = (col: number) => ({
+      sheetIndex: 0,
+      range: { start: { row: 1, col }, end: { row: 2, col } },
+    });
+    const source: XlsxCoreWorkbookRecord = {
+      calculationMode: "automatic",
+      dateSystem: "1900",
+      fullCalculationOnLoad: true,
+      styles: [{}],
+      sheets: [{
+        cells: [
+          { row: 0, col: 0, value: { kind: "string", value: "Category" } },
+          { row: 0, col: 1, value: { kind: "string", value: "First" } },
+          { row: 0, col: 2, value: { kind: "string", value: "Second" } },
+          { row: 1, col: 0, value: { kind: "string", value: "A" } },
+          { row: 1, col: 1, value: { kind: "number", value: 10 } },
+          { row: 1, col: 2, value: { kind: "number", value: 30 } },
+          { row: 2, col: 0, value: { kind: "string", value: "B" } },
+          { row: 2, col: 1, value: { kind: "number", value: 20 } },
+          { row: 2, col: 2, value: { kind: "number", value: 40 } },
+        ],
+        charts: [{
+          anchor: { row: 0, col: 4, offsetX: 0, offsetY: 0, width: 400, height: 240 },
+          name: "Pie",
+          series: [{
+            categorySource: range(0),
+            name: "First",
+            valuesSource: range(1),
+          }, {
+            categorySource: range(0),
+            name: "Second",
+            valuesSource: range(2),
+          }],
+          showCategoryAxis: false,
+          showGridlines: false,
+          showLegend: true,
+          showTitle: true,
+          showValueAxis: false,
+          type: "pie",
+          zIndex: 1,
+        }],
+        columns: [],
+        frozenColumns: 0,
+        frozenRows: 0,
+        merges: [],
+        name: "Charts",
+        rows: [],
+        showGridlines: true,
+        visibility: "visible",
+      }],
+    };
+
+    const parsed = await parseXlsxWorkbook(
+      await writeOoxmlArchive(encodeXlsxCoreWorkbook(source)),
+    );
+    const restored = Object.values(parsed.state.sheetObjects ?? {})[0];
+
+    expect(parsed.warnings).toContainEqual({
+      code: "charts",
+      message: "A Pie chart with multiple series was imported using only its first series; Pie charts are single-series.",
+      sheetName: "Charts",
+    });
+    expect(restored?.kind === "chart" ? restored.chart?.series : []).toHaveLength(1);
+    expect(restored?.kind === "chart" ? restored.chart?.series?.[0]?.name : null)
+      .toBe("First");
   });
 
   it("round-trips the supported PersistedState slice deterministically", async () => {

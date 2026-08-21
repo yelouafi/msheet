@@ -2571,7 +2571,9 @@ function writeChartGroup(
     entry.index,
     group.type,
     context,
-    entry.index === 0 ? chart.categoryStyles : undefined,
+    entry.index === 0 || group.type === "doughnut"
+      ? chart.categoryStyles
+      : undefined,
   ));
   const labels = chart.dataLabels ? [writeDataLabels(chart.dataLabels)] : [];
   const axes = axisIds
@@ -2880,6 +2882,13 @@ export function writeSpreadsheetMlChart(
 ): Uint8Array {
   if (!CHART_TYPES.has(chart.type) || chart.series.length === 0 || chart.series.length > MAX_CHART_SERIES) {
     invalidFile("A chart has an invalid type or series count.");
+  }
+  for (const axis of Object.values(chart.axes ?? {})) {
+    if (!axis?.logarithmic) continue;
+    const logBase = axis.logBase ?? 10;
+    if (!Number.isFinite(logBase) || logBase < 2 || logBase > 1_000) {
+      invalidFile("A chart logarithm base is invalid.");
+    }
   }
   const primaryCategoryAxisId = 100_000 + chartIndex * 10;
   const primaryValueAxisId = primaryCategoryAxisId + 1;

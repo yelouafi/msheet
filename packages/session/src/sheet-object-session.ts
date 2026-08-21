@@ -309,6 +309,7 @@ export interface SpreadsheetChartEditorSeriesReadModel {
   nameRangeText: string;
   nameSheetId: string;
   nameSourceOverridden: boolean;
+  semanticKey?: string;
   sourceIndex: number | null;
   style?: ChartSeriesStyle;
   valuesRangeText: string;
@@ -1255,15 +1256,18 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         ?? chartData?.categories.length
         ?? 0,
       categoryItems: chartType === "pie" || chartType === "doughnut"
-          ? (chartData?.categories ?? []).map((name, index) => ({
-            color: getChartCategoryColor(
-              chartSpec.categoryStyles,
+          ? (chartData?.categories ?? []).map((name, visibleIndex) => {
+            const index = chartData?.categoryIndexes?.[visibleIndex] ?? visibleIndex;
+            return {
+              color: getChartCategoryColor(
+                chartSpec.categoryStyles,
+                index,
+                chartSpec.style?.palette,
+              ),
               index,
-              chartSpec.style?.palette,
-            ),
-            index,
-            name,
-          }))
+              name,
+            };
+          })
         : [],
       categoryRange,
       categoryRangeText: categoryRange ? this.formatChartSourceRange(categoryRange) : "",
@@ -1279,9 +1283,17 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       namedRangeSourceOptions,
       objectId: object.id,
       series: editorSeries.map(({ definition, resolved: resolvedSeries }, index) => {
-        const spec = definition
-          ? chartSpec.series?.[definition.specIndex]
-          : chartSpec.series?.[index];
+        const semanticPresentationIndex = resolvedSeries.semanticKey
+          ? chartSpec.series?.findIndex((candidate) => (
+              candidate.semanticKey === resolvedSeries.semanticKey
+            )) ?? -1
+          : -1;
+        const presentationIndex = definition?.specIndex
+          ?? (semanticPresentationIndex >= 0 ? semanticPresentationIndex : undefined)
+          ?? resolvedSeries.presentationIndex
+          ?? resolvedSeries.sourceIndex
+          ?? index;
+        const spec = chartSpec.series?.[presentationIndex];
         const sourceIndex = definition?.sourceIndex
           ?? resolvedSeries.sourceIndex
           ?? null;
@@ -1349,13 +1361,16 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
             : "",
           nameSheetId: nameSource?.sheetId ?? sourceSheetId,
           nameSourceOverridden: Boolean(spec?.nameSource),
+          ...(resolvedSeries.semanticKey
+            ? { semanticKey: resolvedSeries.semanticKey }
+            : {}),
           sourceIndex,
           ...(definition?.presentation.style
             ? { style: definition.presentation.style }
             : spec?.style
               ? { style: spec.style }
-              : definition && chartSpec.seriesStyles?.[definition.specIndex]
-                ? { style: chartSpec.seriesStyles[definition.specIndex] }
+              : chartSpec.seriesStyles?.[presentationIndex]
+                ? { style: chartSpec.seriesStyles[presentationIndex] }
                 : {}),
           valuesRangeText: valuesRange ? this.formatChartSourceRange(valuesRange) : "",
           valuesSheetId: valuesReference?.sheetId

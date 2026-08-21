@@ -102,6 +102,69 @@ describe("PivotChart workbook lifecycle", () => {
     });
   });
 
+  it("keeps PivotChart presentation bound to member-path and measure identity", () => {
+    const { engine, pivotTableId, reportSheetId } = createFixture();
+    const pivotChart = engine.createPivotChartSheetObject(reportSheetId, {
+      anchor: { cell: { row: 2, col: 6 } },
+      pivotTableId,
+    });
+    if (!pivotChart) throw new Error("Expected PivotChart creation.");
+    const initial = engine.getResolvedChartData(pivotChart.id);
+    const apple = initial?.series.find((series) => series.name === "Apples");
+    const pear = initial?.series.find((series) => series.name === "Pears");
+    if (!apple?.semanticKey || !pear?.semanticKey) {
+      throw new Error("Expected stable PivotChart semantic keys.");
+    }
+
+    expect(engine.updateChartSpec(pivotChart.id, {
+      series: [
+        {
+          color: "#111111",
+          name: "Apple override",
+          semanticKey: apple.semanticKey,
+          sourceIndex: apple.sourceIndex,
+          style: { line: { dash: "dash", width: 7 } },
+        },
+        {
+          axisGroup: "secondary",
+          chartType: "line",
+          color: "#222222",
+          name: "Pear override",
+          semanticKey: pear.semanticKey,
+          sourceIndex: pear.sourceIndex,
+          style: { line: { dash: "dot", width: 3 } },
+        },
+      ],
+    })).not.toBeNull();
+
+    const pivotTable = engine.getPivotTable(pivotTableId)!;
+    expect(engine.updatePivotTableDefinition(pivotTableId, {
+      ...pivotTable.definition,
+      filters: [{
+        fieldId: `${pivotTable.sourceId}:field:2`,
+        id: "only-pears",
+        items: ["Pears"],
+        kind: "items",
+        mode: "include",
+      }],
+    }).ok).toBe(true);
+
+    expect(engine.getResolvedChartData(pivotChart.id)?.series).toMatchObject([{
+      axisGroup: "secondary",
+      chartType: "line",
+      color: "#222222",
+      name: "Pear override",
+      presentationIndex: 1,
+      semanticKey: pear.semanticKey,
+      sourceIndex: 0,
+      values: [20],
+    }]);
+    expect(engine.getSheetObject(pivotChart.id)?.chart?.series).toMatchObject([
+      { name: "Apple override", semanticKey: apple.semanticKey },
+      { name: "Pear override", semanticKey: pear.semanticKey },
+    ]);
+  });
+
   it("persists its marker and is removed with its PivotTable", () => {
     const { engine, persistence, pivotTableId, reportSheetId } = createFixture();
     const pivotChart = engine.createPivotChartSheetObject(reportSheetId, {

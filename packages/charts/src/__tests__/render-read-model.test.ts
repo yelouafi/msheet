@@ -900,7 +900,7 @@ describe("chart render read model", () => {
     ]);
   });
 
-  it("derives pie and doughnut slices from the first series", () => {
+  it("keeps Pie single-series and preserves single-ring Doughnut geometry", () => {
     const data: ResolvedChartData = {
       categories: ["North", "South", "West"],
       series: [
@@ -928,6 +928,7 @@ describe("chart render read model", () => {
     if (pie.kind !== "pie") {
       throw new Error("Expected pie chart render model");
     }
+    expect(pie.series).toHaveLength(1);
     expect(pie.slices).toHaveLength(2);
     expect(pie.slices[0]).toMatchObject({
       categoryIndex: 0,
@@ -950,7 +951,7 @@ describe("chart render read model", () => {
 
     const doughnut = createChartRenderViewModel({
       chart: { type: "doughnut" },
-      data,
+      data: { ...data, series: data.series.slice(0, 1) },
       fallbackTitle: "Chart 1",
     });
     expect(doughnut).toMatchObject({
@@ -961,6 +962,103 @@ describe("chart render read model", () => {
     });
     expect(doughnut.kind === "doughnut" ? doughnut.slices[0]?.path : "")
       .toContain("A 0.58 0.58");
+    expect(doughnut.kind === "doughnut" ? doughnut.slices[0] : null)
+      .toMatchObject({ innerRadiusRatio: 0.58, outerRadiusRatio: 1 });
+  });
+
+  it("renders multi-series Doughnut charts as percentage-independent concentric rings", () => {
+    const model = createChartRenderViewModel({
+      chart: {
+        dataLabelOptions: { showPercentage: true, showSeriesName: true },
+        dataLabels: true,
+        type: "doughnut",
+      },
+      data: {
+        categories: ["A", "B"],
+        series: [
+          { name: "Inner", values: [10, 30] },
+          { name: "Outer", values: [30, 20] },
+        ],
+        source,
+      },
+      fallbackTitle: "Doughnut",
+    });
+
+    if (model.kind !== "doughnut") throw new Error("Expected Doughnut chart");
+    expect(model.slices).toHaveLength(4);
+    expect(model.slices.filter((slice) => slice.seriesIndex === 0)).toMatchObject([
+      {
+        dataLabelText: "Inner, 10, 25%",
+        innerRadiusRatio: 0.58,
+        outerRadiusRatio: 0.79,
+        percentage: 0.25,
+      },
+      { percentage: 0.75 },
+    ]);
+    expect(model.slices.filter((slice) => slice.seriesIndex === 1)).toMatchObject([
+      {
+        dataLabelText: "Outer, 30, 60%",
+        innerRadiusRatio: 0.79,
+        outerRadiusRatio: 1,
+        percentage: 0.6,
+      },
+      { percentage: 0.4 },
+    ]);
+    expect(model.slices[0]?.path).toContain("A 0.79 0.79");
+    expect(model.slices[2]?.path).toContain("A 1 1");
+    expect(model.legendItems).toMatchObject([
+      { categoryIndex: 0, name: "A" },
+      { categoryIndex: 1, name: "B" },
+    ]);
+  });
+
+  it("uses logical category identity for projected circular colors and legends", () => {
+    const model = createChartRenderViewModel({
+      chart: {
+        categoryStyles: [
+          { color: "#aa0000" },
+          { color: "#00aa00" },
+          { color: "#0000aa" },
+        ],
+        style: { palette: ["#111111", "#222222", "#333333"] },
+        type: "pie",
+      },
+      data: {
+        categories: ["A", "C"],
+        categoryIndexes: [0, 2],
+        series: [{ name: "Sales", values: [10, 30] }],
+        source,
+      },
+      fallbackTitle: "Pie",
+    });
+
+    if (model.kind !== "pie") throw new Error("Expected Pie chart");
+    expect(model.slices).toMatchObject([
+      { categoryIndex: 0, categoryName: "A", color: "#aa0000" },
+      { categoryIndex: 2, categoryName: "C", color: "#0000aa" },
+    ]);
+    expect(model.legendItems).toMatchObject([
+      { categoryIndex: 0, color: "#aa0000", name: "A" },
+      { categoryIndex: 2, color: "#0000aa", name: "C" },
+    ]);
+
+    const paletteModel = createChartRenderViewModel({
+      chart: {
+        categoryStyles: [{ color: "#aa0000" }],
+        style: { palette: ["#111111", "#222222", "#333333"] },
+        type: "pie",
+      },
+      data: {
+        categories: ["A", "C"],
+        categoryIndexes: [0, 2],
+        series: [{ name: "Sales", values: [10, 30] }],
+        source,
+      },
+      fallbackTitle: "Pie",
+    });
+    expect(paletteModel.kind === "pie"
+      ? paletteModel.slices.map((slice) => slice.color)
+      : []).toEqual(["#aa0000", "#333333"]);
   });
 
   it("colors slices from categoryStyles overrides and falls back per category", () => {
@@ -1259,6 +1357,87 @@ describe("chart render read model", () => {
       sourceIndex: 1,
       values: [10],
     }, 0)).toBe("#333333");
+  });
+
+  it("prefers PivotChart semantic identity over a shifted source index", () => {
+    const chart: ChartSheetObjectSpec = {
+      pivotChart: true,
+      series: [{
+        color: "#111111",
+        semanticKey: "apple-key",
+        sourceIndex: 0,
+        style: { line: { dash: "dash", width: 7 } },
+      }, {
+        color: "#222222",
+        semanticKey: "pear-key",
+        sourceIndex: 1,
+        style: { line: { dash: "dot", width: 3 } },
+      }],
+      source: {
+        kind: "pivotTableResult",
+        orientation: "columns",
+        pivotTableId: "pivot-1",
+      },
+      type: "line",
+    };
+    const model = createChartRenderViewModel({
+      chart,
+      data: {
+        categories: ["East", "West"],
+        series: [{
+          name: "Pears",
+          semanticKey: "pear-key",
+          sourceIndex: 0,
+          values: [20, 7],
+        }],
+        source: chart.source!,
+      },
+      fallbackTitle: "PivotChart",
+    });
+
+    expect(model.series[0]).toMatchObject({
+      color: "#222222",
+      name: "Pears",
+      style: { line: { dash: "dot", width: 3 } },
+    });
+    expect(getChartSeriesColor(chart, {
+      name: "Pears",
+      semanticKey: "pear-key",
+      sourceIndex: 0,
+      values: [20, 7],
+    }, 0)).toBe("#222222");
+  });
+
+  it("keeps Line and Area styles bound to projected presentation identity", () => {
+    for (const type of ["line", "area"] as const) {
+      const model = createChartRenderViewModel({
+        chart: {
+          series: [{
+            sourceIndex: 0,
+            style: { line: { dash: "dash", width: 7 } },
+          }, {
+            sourceIndex: 1,
+            style: { line: { dash: "dot", width: 3 } },
+          }],
+          type,
+        },
+        data: {
+          categories: ["A", "B"],
+          series: [{
+            name: "Visible",
+            presentationIndex: 1,
+            sourceIndex: 1,
+            values: [30, 40],
+          }],
+          source,
+        },
+        fallbackTitle: "Chart",
+      });
+      expect(model.series[0]?.style.line).toMatchObject({
+        dash: "dot",
+        width: 3,
+      });
+    }
   });
 
   it("keeps positional presentation for range-backed series beside source-index series", () => {
@@ -1678,6 +1857,165 @@ describe("chart render read model", () => {
       ? model.scatterSeries[0]?.points.map((point) => point.xValue)
       : null).toEqual([100, 250]);
     expect(model.kind === "combo" ? model.secondaryXAxis?.max : null).toBe(250);
+  });
+
+  it("treats null and short explicit Scatter X values as gaps with resolved X labels", () => {
+    const model = createChartRenderViewModel({
+      chart: { type: "scatter" },
+      data: {
+        categories: ["A", "B", "C"],
+        series: [{
+          name: "Sales",
+          values: [10, 20, 30],
+          xValues: [100, null],
+        }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    if (model.kind !== "scatter") throw new Error("Expected Scatter chart");
+    expect(model.scatterSeries[0]?.points).toMatchObject([
+      { value: 10, xLabel: "100", xValue: 100 },
+      { value: null, xLabel: "", xValue: null },
+      { value: null, xLabel: "", xValue: null },
+    ]);
+    expect(model.scatterSeries[0]?.segments).toEqual(["M 1 0"]);
+  });
+
+  it("keeps invalid explicit X positions as gaps on logarithmic combo Scatter axes", () => {
+    const model = createChartRenderViewModel({
+      chart: {
+        axes: { secondaryCategory: { logarithmic: true } },
+        series: [{ sourceIndex: 0 }, {
+          axisGroup: "secondary",
+          chartType: "scatter",
+          sourceIndex: 1,
+        }],
+        type: "column",
+      },
+      data: {
+        categories: ["A", "B", "C"],
+        series: [{ name: "Bars", sourceIndex: 0, values: [1, 2, 3] }, {
+          axisGroup: "secondary",
+          chartType: "scatter",
+          name: "Scatter",
+          presentationIndex: 1,
+          sourceIndex: 1,
+          values: [10, 20, 30],
+          xValues: [1, 0, 100],
+        }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    if (model.kind !== "combo") throw new Error("Expected combo chart");
+    expect(model.scatterSeries[0]?.points).toMatchObject([
+      { value: 10, xLabel: "1", xValue: 1 },
+      { value: null, xLabel: "0", xValue: 0 },
+      { value: 30, xLabel: "100", xValue: 100 },
+    ]);
+    expect(model.scatterSeries[0]?.segments).toHaveLength(2);
+  });
+
+  it("preserves compressed category identity for visibility-projected Scatter points", () => {
+    const model = createChartRenderViewModel({
+      chart: { type: "scatter" },
+      data: {
+        categories: ["10", "30"],
+        categoryIndexes: [0, 2],
+        series: [{
+          name: "Projected",
+          pointIndexes: [0, 2],
+          values: [10, 30],
+        }],
+        source,
+      },
+      fallbackTitle: "Chart 1",
+    });
+
+    if (model.kind !== "scatter") throw new Error("Expected Scatter chart");
+    expect(model.scatterSeries[0]?.points).toMatchObject([
+      { categoryName: "10", value: 10, xValue: 10 },
+      { categoryName: "2", value: null, xValue: null },
+      { categoryName: "30", value: 30, xValue: 30 },
+    ]);
+
+    const labeled = createChartRenderViewModel({
+      chart: { type: "scatter" },
+      data: {
+        categories: ["A", "C"],
+        categoryIndexes: [0, 2],
+        series: [{
+          name: "Projected",
+          pointIndexes: [0, 2],
+          values: [10, 30],
+          xValues: [1, 3],
+        }],
+        source,
+      },
+      fallbackTitle: "Chart 2",
+    });
+    if (labeled.kind !== "scatter") throw new Error("Expected Scatter chart");
+    expect(labeled.scatterSeries[0]?.points).toMatchObject([
+      { categoryName: "A", value: 10, xValue: 1 },
+      { categoryName: "2", value: null, xValue: null },
+      { categoryName: "C", value: 30, xValue: 3 },
+    ]);
+  });
+
+  it("excludes Scatter Y values whose explicit X cannot render from axis domains", () => {
+    const scatter = createChartRenderViewModel({
+      chart: { dataOptions: { blankCellMode: "zero" }, type: "scatter" },
+      data: {
+        categories: ["A", "B"],
+        series: [{
+          name: "Scatter",
+          values: [10, 1_000_000],
+          xValues: [1, null],
+        }],
+        source,
+      },
+      fallbackTitle: "Scatter",
+    });
+    expect(scatter.kind === "scatter" ? scatter.valueAxis.max : null).toBe(10);
+    expect(scatter.kind === "scatter" ? scatter.scatterSeries[0]?.points[1] : null)
+      .toMatchObject({ value: null, xValue: null });
+
+    const combo = createChartRenderViewModel({
+      chart: {
+        axes: { secondaryCategory: { logarithmic: true } },
+        dataOptions: { blankCellMode: "zero" },
+        series: [{ sourceIndex: 0 }, {
+          axisGroup: "secondary",
+          chartType: "scatter",
+          sourceIndex: 1,
+        }],
+        type: "column",
+      },
+      data: {
+        categories: ["A", "B"],
+        series: [{ name: "Bars", sourceIndex: 0, values: [1, 2] }, {
+          axisGroup: "secondary",
+          chartType: "scatter",
+          name: "Scatter",
+          presentationIndex: 1,
+          sourceIndex: 1,
+          values: [20, 999_999],
+          xValues: [1, null],
+        }],
+        source,
+      },
+      fallbackTitle: "Combo",
+    });
+    if (combo.kind !== "combo") throw new Error("Expected combo chart");
+    expect(combo.valueAxis.max).toBe(2);
+    expect(combo.secondaryValueAxis?.max).toBe(20);
+    expect(combo.scatterSeries[0]?.points[1]).toMatchObject({
+      value: null,
+      xValue: null,
+    });
   });
 
   it("propagates title visibility and structured color fallbacks", () => {

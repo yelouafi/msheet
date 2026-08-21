@@ -119,6 +119,319 @@ describe("sheet object chart session", () => {
       .toHaveLength(2);
   });
 
+  it("edits visible generic survivors by durable presentation identity", () => {
+    const engine = new SpreadsheetEngine({ cols: 10, persistence: null, rows: 12 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    [
+      ["Label", "First", "Area", "Scatter", "X", "New X"],
+      ["A", "10", "100", "1000", "1", "11"],
+      ["B", "20", "200", "2000", "2", "12"],
+    ].forEach((row, rowIndex) => row.forEach((input, colIndex) => {
+      engine.setCellInput(sheetId, rowIndex, colIndex, input);
+    }));
+    const xRange = (col: number) => ({
+      range: { start: { row: 1, col }, end: { row: 2, col } },
+      sheetId,
+    });
+    const firstStyle = { line: { color: "#111111", width: 2 } };
+    const areaStyle = { fill: { color: "#222222" } };
+    const scatterStyle = { marker: { shape: "diamond" as const, size: 8 } };
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 7 } },
+      chart: {
+        dataOptions: { includeHiddenColumns: false },
+        series: [{
+          name: "First",
+          sourceIndex: 0,
+          style: firstStyle,
+        }, {
+          axisGroup: "secondary",
+          chartType: "area",
+          name: "Area",
+          sourceIndex: 1,
+          style: areaStyle,
+        }, {
+          axisGroup: "secondary",
+          chartType: "scatter",
+          name: "Scatter",
+          sourceIndex: 2,
+          style: scatterStyle,
+          xValuesSource: xRange(4),
+        }],
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 3 } },
+          sheetId,
+        },
+        type: "line",
+      },
+    });
+    if (!object) throw new Error("Expected chart object");
+    expect(session.sheetObjects.selectObject(object.id)).toBe(true);
+    expect(engine.hideColumns(sheetId, 1)).toBe(true);
+
+    expect(engine.getResolvedChartData(object.id)?.series).toMatchObject([
+      { name: "Area", presentationIndex: 1, sourceIndex: 1 },
+      { name: "Scatter", presentationIndex: 2, sourceIndex: 2 },
+    ]);
+    expect(session.sheetObjects.getChartEditorReadModel()?.series).toMatchObject([{
+      axisGroup: "secondary",
+      chartTypeOverride: "area",
+      name: "Area",
+      style: areaStyle,
+      valuesRangeText: "C2:C3",
+    }, {
+      axisGroup: "secondary",
+      chartTypeOverride: "scatter",
+      name: "Scatter",
+      style: scatterStyle,
+      valuesRangeText: "D2:D3",
+      xValuesRangeText: "E2:E3",
+    }]);
+
+    expect(session.sheetObjects.setChartSeriesAxisGroup(object.id, 0, "primary"))
+      .not.toBeNull();
+    expect(session.sheetObjects.setChartSeriesType(object.id, 0, "line"))
+      .not.toBeNull();
+    expect(session.sheetObjects.setChartSeriesName(object.id, 0, {
+      kind: "text",
+      text: "Updated area",
+    })).not.toBeNull();
+    expect(session.sheetObjects.setChartSeriesRange(object.id, 1, "xValues", xRange(5)))
+      .not.toBeNull();
+    const updatedScatterStyle = {
+      marker: { shape: "square" as const, size: 10 },
+    };
+    expect(session.sheetObjects.setChartSeriesStyle(object.id, 1, updatedScatterStyle))
+      .not.toBeNull();
+
+    expect(engine.getSheetObject(object.id)?.chart?.series).toMatchObject([{
+      name: "First",
+      sourceIndex: 0,
+      style: firstStyle,
+    }, {
+      chartType: "line",
+      name: "Updated area",
+      sourceIndex: 1,
+    }, {
+      axisGroup: "secondary",
+      chartType: "scatter",
+      name: "Scatter",
+      sourceIndex: 2,
+      style: updatedScatterStyle,
+      xValuesSource: xRange(5),
+    }]);
+    session.undo();
+    expect(engine.getSheetObject(object.id)?.chart?.series?.[2]?.style)
+      .toEqual(scatterStyle);
+    session.redo();
+    expect(engine.getSheetObject(object.id)?.chart?.series?.[2]?.style)
+      .toEqual(updatedScatterStyle);
+  });
+
+  it("converts the first visible durable series to Pie with undo and redo", () => {
+    const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    [
+      ["Category", "Hidden", "Visible"],
+      ["A", "10", "100"],
+      ["B", "20", "200"],
+    ].forEach((row, rowIndex) => row.forEach((input, colIndex) => {
+      engine.setCellInput(sheetId, rowIndex, colIndex, input);
+    }));
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 5 } },
+      chart: {
+        dataOptions: { includeHiddenColumns: false },
+        series: [
+          { name: "Hidden", sourceIndex: 0, style: { fill: { color: "#aa0000" } } },
+          { name: "Visible", sourceIndex: 1, style: { fill: { color: "#0000aa" } } },
+        ],
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 2 } },
+          sheetId,
+        },
+        type: "line",
+      },
+    });
+    if (!object) throw new Error("Expected chart object");
+    expect(engine.hideColumns(sheetId, 1)).toBe(true);
+    expect(engine.getResolvedChartData(object.id)?.series.map((series) => series.name))
+      .toEqual(["Visible"]);
+
+    expect(session.sheetObjects.setChartType(object.id, "pie")).not.toBeNull();
+    expect(engine.getSheetObject(object.id)?.chart).toMatchObject({
+      series: [
+        { name: "Visible", sourceIndex: 1, style: { fill: { color: "#0000aa" } } },
+        { name: "Hidden", sourceIndex: 0, style: { fill: { color: "#aa0000" } } },
+      ],
+      type: "pie",
+    });
+    expect(engine.getResolvedChartData(object.id)?.series.map((series) => series.name))
+      .toEqual(["Visible"]);
+
+    session.undo();
+    expect(engine.getSheetObject(object.id)?.chart).toMatchObject({
+      series: [
+        { name: "Hidden", sourceIndex: 0, style: { fill: { color: "#aa0000" } } },
+        { name: "Visible", sourceIndex: 1, style: { fill: { color: "#0000aa" } } },
+      ],
+      type: "line",
+    });
+    session.redo();
+    expect(engine.getSheetObject(object.id)?.chart).toMatchObject({
+      series: [
+        { name: "Visible", sourceIndex: 1 },
+        { name: "Hidden", sourceIndex: 0 },
+      ],
+      type: "pie",
+    });
+    expect(engine.showColumns(sheetId, 1)).toBe(true);
+    expect(engine.getResolvedChartData(object.id)?.series.map((series) => series.name))
+      .toEqual(["Visible"]);
+
+    expect(session.sheetObjects.setChartType(object.id, "scatter")).not.toBeNull();
+    expect(engine.getResolvedChartData(object.id)?.series.map((series) => series.name))
+      .toEqual(["Visible", "Hidden"]);
+    session.undo();
+    expect(engine.getSheetObject(object.id)?.chart?.type).toBe("pie");
+    expect(engine.getResolvedChartData(object.id)?.series.map((series) => series.name))
+      .toEqual(["Visible"]);
+    session.redo();
+    expect(engine.getSheetObject(object.id)?.chart?.type).toBe("scatter");
+    expect(engine.getResolvedChartData(object.id)?.series.map((series) => series.name))
+      .toEqual(["Visible", "Hidden"]);
+  });
+
+  it("materializes the first visible implicit series when converting to Pie", () => {
+    const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    [
+      ["Category", "Hidden", "Visible"],
+      ["A", "10", "100"],
+      ["B", "20", "200"],
+    ].forEach((row, rowIndex) => row.forEach((input, colIndex) => {
+      engine.setCellInput(sheetId, rowIndex, colIndex, input);
+    }));
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 5 } },
+      chart: {
+        dataOptions: { includeHiddenColumns: false },
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 2, col: 2 } },
+          sheetId,
+        },
+        type: "line",
+      },
+    });
+    if (!object) throw new Error("Expected chart object");
+    expect(engine.hideColumns(sheetId, 1)).toBe(true);
+    expect(engine.getResolvedChartData(object.id)?.series.map((series) => series.name))
+      .toEqual(["Visible"]);
+
+    expect(session.sheetObjects.setChartType(object.id, "pie")).not.toBeNull();
+    expect(engine.getSheetObject(object.id)?.chart).toMatchObject({
+      series: [{ sourceIndex: 1 }, { sourceIndex: 0 }],
+      type: "pie",
+    });
+    expect(engine.showColumns(sheetId, 1)).toBe(true);
+    expect(engine.getResolvedChartData(object.id)?.series.map((series) => series.name))
+      .toEqual(["Visible"]);
+
+    expect(engine.hideColumns(sheetId, 1)).toBe(true);
+    session.undo();
+    expect(engine.getSheetObject(object.id)?.chart).toMatchObject({ type: "line" });
+    expect(engine.getSheetObject(object.id)?.chart?.series).toBeUndefined();
+    expect(engine.showColumns(sheetId, 1)).toBe(true);
+    expect(engine.getResolvedChartData(object.id)?.series.map((series) => series.name))
+      .toEqual(["Hidden", "Visible"]);
+
+    session.redo();
+    expect(engine.getSheetObject(object.id)?.chart).toMatchObject({
+      series: [{ sourceIndex: 1 }, { sourceIndex: 0 }],
+      type: "pie",
+    });
+  });
+
+  it("edits projected circular categories by durable logical identity with history", () => {
+    const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 12 });
+    const session = new SpreadsheetSession(engine);
+    const sheetId = session.getState().activeSheetId;
+    [
+      ["Category", "Sales"],
+      ["A", "10"],
+      ["B", "20"],
+      ["C", "30"],
+    ].forEach((row, rowIndex) => row.forEach((input, colIndex) => {
+      engine.setCellInput(sheetId, rowIndex, colIndex, input);
+    }));
+    session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 1 });
+    const object = session.sheetObjects.createChartFromSelection();
+    if (!object) throw new Error("Expected chart object");
+    expect(session.sheetObjects.setChartType(object.id, "pie")).not.toBeNull();
+    expect(session.sheetObjects.updateChartDataOptions(object.id, {
+      includeFilteredRows: false,
+      includeHiddenRows: false,
+    })).not.toBeNull();
+    expect(session.sheetObjects.setChartCategoryColor(object.id, 0, "#aa0000"))
+      .not.toBeNull();
+    expect(session.sheetObjects.setChartCategoryColor(object.id, 1, "#00aa00"))
+      .not.toBeNull();
+    expect(session.sheetObjects.setChartCategoryColor(object.id, 2, "#0000aa"))
+      .not.toBeNull();
+
+    expect(engine.hideRows(sheetId, 2)).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()?.categoryItems).toEqual([
+      { color: "#aa0000", index: 0, name: "A" },
+      { color: "#0000aa", index: 2, name: "C" },
+    ]);
+    expect(session.sheetObjects.setChartCategoryColor(object.id, 2, "#123456"))
+      .not.toBeNull();
+    expect(engine.getSheetObject(object.id)?.chart?.categoryStyles).toEqual([
+      { color: "#aa0000" },
+      { color: "#00aa00" },
+      { color: "#123456" },
+    ]);
+    session.undo();
+    expect(engine.getSheetObject(object.id)?.chart?.categoryStyles?.[2])
+      .toEqual({ color: "#0000aa" });
+    session.redo();
+    expect(engine.getSheetObject(object.id)?.chart?.categoryStyles?.[2])
+      .toEqual({ color: "#123456" });
+
+    expect(engine.showRows(sheetId, 2)).toBe(true);
+    expect(engine.setFilteredRows(sheetId, [2])).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()?.categoryItems).toEqual([
+      { color: "#aa0000", index: 0, name: "A" },
+      { color: "#123456", index: 2, name: "C" },
+    ]);
+  });
+
+  it("enforces Pie as single-series while Doughnut remains multi-series", () => {
+    const { engine, object, session, sheetId } = createChartSession();
+    expect(session.sheetObjects.setChartType(object.id, "pie")).not.toBeNull();
+    expect(session.sheetObjects.getChartEditorReadModel()?.series).toHaveLength(1);
+    expect(session.sheetObjects.addChartSeries(object.id, {
+      range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+      sheetId,
+    })).toBeNull();
+
+    expect(session.sheetObjects.setChartType(object.id, "doughnut")).not.toBeNull();
+    expect(session.sheetObjects.addChartSeries(object.id, {
+      range: { start: { row: 1, col: 3 }, end: { row: 2, col: 3 } },
+      sheetId,
+    }, { name: "Plan" })).not.toBeNull();
+    expect(engine.getResolvedChartData(object.id)?.series.length).toBeGreaterThan(1);
+  });
+
   it("merges option patches while preserving unrelated chart configuration", () => {
     const { engine, object, session } = createChartSession();
 

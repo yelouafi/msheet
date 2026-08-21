@@ -374,6 +374,103 @@ describe("XLSX core codec", () => {
     ]));
   });
 
+  it("writes global category point styles to every Doughnut ring but only the first Pie series", () => {
+    const categorySource = {
+      sheetIndex: 0,
+      range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
+    };
+    const chartSource = {
+      sheetIndex: 0,
+      range: { start: { row: 0, col: 0 }, end: { row: 2, col: 2 } },
+      orientation: "columns" as const,
+    };
+    const series = [1, 2].map((col) => ({
+      categorySource,
+      valuesSource: {
+        sheetIndex: 0,
+        range: { start: { row: 1, col }, end: { row: 2, col } },
+      },
+    }));
+    const source: XlsxCoreWorkbookRecord = {
+      calculationMode: "automatic",
+      dateSystem: "1900",
+      fullCalculationOnLoad: true,
+      sheets: [{
+        cells: [
+          { row: 0, col: 0, value: { kind: "string", value: "Category" } },
+          { row: 0, col: 1, value: { kind: "string", value: "Inner" } },
+          { row: 0, col: 2, value: { kind: "string", value: "Outer" } },
+          { row: 1, col: 0, value: { kind: "string", value: "A" } },
+          { row: 1, col: 1, value: { kind: "number", value: 10 } },
+          { row: 1, col: 2, value: { kind: "number", value: 30 } },
+          { row: 2, col: 0, value: { kind: "string", value: "B" } },
+          { row: 2, col: 1, value: { kind: "number", value: 20 } },
+          { row: 2, col: 2, value: { kind: "number", value: 40 } },
+        ],
+        charts: [{
+          anchor: { col: 4, height: 240, offsetX: 0, offsetY: 0, row: 0, width: 360 },
+          blankCellMode: "gap",
+          categoryStyles: [{ fill: { color: "#ff0000" } }, { fill: { color: "#00ff00" } }],
+          includeHiddenRows: false,
+          name: "Rings",
+          series,
+          showCategoryAxis: false,
+          showGridlines: false,
+          showLegend: true,
+          showTitle: true,
+          showValueAxis: false,
+          source: chartSource,
+          type: "doughnut",
+          zIndex: 1,
+        }, {
+          anchor: { col: 4, height: 240, offsetX: 0, offsetY: 0, row: 12, width: 360 },
+          blankCellMode: "gap",
+          categoryStyles: [{ fill: { color: "#ff0000" } }, { fill: { color: "#00ff00" } }],
+          includeHiddenRows: false,
+          name: "Pie",
+          series,
+          showCategoryAxis: false,
+          showGridlines: false,
+          showLegend: true,
+          showTitle: true,
+          showValueAxis: false,
+          source: chartSource,
+          type: "pie",
+          zIndex: 2,
+        }],
+        columns: [],
+        frozenColumns: 0,
+        frozenRows: 0,
+        merges: [],
+        name: "Circular",
+        rows: [],
+        showGridlines: true,
+        visibility: "visible",
+      }],
+      styles: [{}],
+    };
+
+    const pkg = encodeXlsxCoreWorkbook(source);
+    const doughnutXml = new TextDecoder().decode(pkg.parts.get("xl/charts/chart1.xml"));
+    const pieXml = new TextDecoder().decode(pkg.parts.get("xl/charts/chart2.xml"));
+    expect(doughnutXml.match(/<c:dPt>/g)).toHaveLength(4);
+    expect(pieXml.match(/<c:dPt>/g)).toHaveLength(2);
+    expect(decodeXlsxCoreWorkbook(pkg)).toMatchObject({
+      warnings: [],
+      workbook: {
+        sheets: [{
+          charts: [{
+            categoryStyles: source.sheets[0]!.charts![0]!.categoryStyles,
+            type: "doughnut",
+          }, {
+            categoryStyles: source.sheets[0]!.charts![1]!.categoryStyles,
+            type: "pie",
+          }],
+        }],
+      },
+    });
+  });
+
   it("writes fresh chart caches while keeping formulas as the durable chart source", () => {
     const source: XlsxCoreWorkbookRecord = {
       dateSystem: "1904",
@@ -1381,6 +1478,28 @@ describe("XLSX core codec", () => {
       ),
     ))).toThrowError(/inconsistent crossing references/i);
     const chart = source.sheets[0]!.charts![0]!;
+    const withLogBase = (logBase: number): XlsxCoreWorkbookRecord => ({
+      ...source,
+      sheets: [{
+        ...source.sheets[0]!,
+        charts: [{
+          ...chart,
+          axes: { primaryValue: { logarithmic: true, logBase } },
+        }],
+      }],
+    });
+    expect(() => encodeXlsxCoreWorkbook(withLogBase(1.5)))
+      .toThrowError(/chart logarithm base is invalid/i);
+    expect(() => encodeXlsxCoreWorkbook(withLogBase(1_001)))
+      .toThrowError(/chart logarithm base is invalid/i);
+    for (const validBase of [2, 1_000]) {
+      expect(decodeXlsxCoreWorkbook(
+        encodeXlsxCoreWorkbook(withLogBase(validBase)),
+      ).workbook.sheets[0]?.charts?.[0]?.axes?.primaryValue).toMatchObject({
+        logarithmic: true,
+        logBase: validBase,
+      });
+    }
     expect(() => encodeXlsxCoreWorkbook({
       ...source,
       sheets: [{

@@ -103,6 +103,7 @@ describe("chart domain normalization", () => {
           sheetId: "sheet-1",
         },
         chartType: "line",
+        semanticKey: "  pivot-member/measure  ",
         sourceIndex: 0,
         style: {
           fill: { color: "#123", transparency: 0.25 },
@@ -154,6 +155,7 @@ describe("chart domain normalization", () => {
       series: [{
         axisGroup: "secondary",
         chartType: "line",
+        semanticKey: "pivot-member/measure",
         sourceIndex: 0,
         style: {
           fill: { color: "#112233", transparency: 0.25 },

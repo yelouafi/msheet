@@ -93,10 +93,50 @@ export class ChartEditorCommandSession {
   setChartType(objectId: string, chartType: ChartType): SheetObject | null {
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart") return null;
+    const materializedPieSeries = chartType === "pie"
+      ? this.createEditableSeriesSpecs(object) ?? undefined
+      : undefined;
+    const presentationSeries = chartType === "pie"
+      ? materializedPieSeries ?? object.chart?.series
+      : object.chart?.series;
+    const normalizedSeries = presentationSeries?.map((series) => (
+      normalizeChartSeriesCombination(chartType, series)
+    ));
+    const firstVisibleSeries = chartType === "pie"
+      ? this.context.engine.getResolvedChartData(objectId)?.series[0]
+      : undefined;
+    const semanticPresentationIndex = firstVisibleSeries?.semanticKey
+      ? presentationSeries?.findIndex((series) => (
+          series.semanticKey === firstVisibleSeries.semanticKey
+        )) ?? -1
+      : -1;
+    const sourcePresentationIndex = semanticPresentationIndex < 0
+      && firstVisibleSeries?.sourceIndex !== undefined
+      ? presentationSeries?.findIndex((series) => (
+          series.sourceIndex === firstVisibleSeries.sourceIndex
+        )) ?? -1
+      : -1;
+    const visiblePresentationIndex = semanticPresentationIndex >= 0
+      ? semanticPresentationIndex
+      : firstVisibleSeries?.presentationIndex !== undefined
+        ? firstVisibleSeries.presentationIndex
+        : sourcePresentationIndex >= 0 ? sourcePresentationIndex : 0;
+    const activePieSeriesIndex = normalizedSeries?.[visiblePresentationIndex]
+      ? visiblePresentationIndex
+      : 0;
+    const pieSeries = normalizedSeries && normalizedSeries.length > 0
+      ? [
+          normalizedSeries[activePieSeriesIndex]!,
+          ...normalizedSeries.filter((_, index) => index !== activePieSeriesIndex),
+        ]
+      : undefined;
     return this.updateChartSpec(objectId, {
-      series: object.chart?.series?.map((series) => (
-        normalizeChartSeriesCombination(chartType, series)
-      )),
+      // Pie exposes only slot zero, but the remaining materialized specs stay
+      // dormant so switching back to a multi-series family restores them.
+      // Prefer the first currently visible durable identity; slot zero is the
+      // safe fallback when no series is currently renderable.
+      series: chartType === "pie" ? pieSeries : normalizedSeries,
+      ...(materializedPieSeries ? { seriesStyles: undefined } : {}),
       type: chartType,
     });
   }
@@ -225,6 +265,7 @@ export class ChartEditorCommandSession {
     if (!isValidChartSeriesRange(valuesSource, this.context)) return null;
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart") return null;
+    if (object.chart?.type === "pie") return null;
     const series = this.createEditableSeriesSpecs(object);
     if (!series) return null;
     const normalizedColor = options.color === undefined
@@ -264,10 +305,23 @@ export class ChartEditorCommandSession {
     if (!object || object.kind !== "chart") return null;
     const series = this.createEditableSeriesSpecs(object);
     if (!series) return null;
-    if (!series[seriesIndex] || !series[targetIndex]) return null;
-    [series[seriesIndex], series[targetIndex]] = [
-      series[targetIndex]!,
-      series[seriesIndex]!,
+    const sourcePresentationIndex = this.getGenericSeriesPresentationIndex(
+      object,
+      seriesIndex,
+    );
+    const targetPresentationIndex = this.getGenericSeriesPresentationIndex(
+      object,
+      targetIndex,
+    );
+    if (
+      sourcePresentationIndex === null
+      || targetPresentationIndex === null
+      || !series[sourcePresentationIndex]
+      || !series[targetPresentationIndex]
+    ) return null;
+    [series[sourcePresentationIndex], series[targetPresentationIndex]] = [
+      series[targetPresentationIndex]!,
+      series[sourcePresentationIndex]!,
     ];
     return this.updateChartSpec(objectId, {
       series,
@@ -284,10 +338,19 @@ export class ChartEditorCommandSession {
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart") return null;
     const series = this.createEditableSeriesSpecs(object);
-    if (!series || series.length <= 1 || !series[seriesIndex]) {
+    const presentationIndex = this.getGenericSeriesPresentationIndex(
+      object,
+      seriesIndex,
+    );
+    if (
+      !series
+      || series.length <= 1
+      || presentationIndex === null
+      || !series[presentationIndex]
+    ) {
       return null;
     }
-    const nextSeries = series.filter((_, index) => index !== seriesIndex);
+    const nextSeries = series.filter((_, index) => index !== presentationIndex);
     return this.updateChartSpec(objectId, {
       series: nextSeries,
       seriesStyles: undefined,
@@ -431,7 +494,9 @@ export class ChartEditorCommandSession {
     if (color !== undefined && !normalizedColor) return null;
 
     const chartData = this.context.engine.getResolvedChartData(objectId);
-    if (chartData?.categories[categoryIndex] === undefined) return null;
+    const visibleCategoryIndexes = chartData?.categoryIndexes
+      ?? chartData?.categories.map((_, index) => index);
+    if (!visibleCategoryIndexes?.includes(categoryIndex)) return null;
 
     const categoryStyles: ChartSeriesStyle[] = Array.from(
       {
@@ -466,13 +531,22 @@ export class ChartEditorCommandSession {
     if (!chartData && !bubbleDefinition) return null;
 
     const chartType = object.chart?.type ?? "column";
+    if (chartType === "pie" && series.length !== 1) return null;
+    const durableChartData = chartType === "bubble"
+      ? chartData
+      : this.context.engine.getResolvedChartData(objectId, {
+          ...object.chart?.dataOptions,
+          includeFilteredRows: true,
+          includeHiddenColumns: true,
+          includeHiddenRows: true,
+        }) ?? chartData;
     const normalizedSeries = series.map((item) => (
       normalizeChartSeriesCombination(chartType, item)
     ));
     const availableSourceIndexes = new Set(
       chartType === "bubble"
         ? bubbleDefinition?.configuredSourceIndexes ?? []
-        : (chartData?.series ?? []).flatMap((item) => (
+        : (durableChartData?.series ?? []).flatMap((item) => (
             item.sourceIndex === undefined ? [] : [item.sourceIndex]
           )),
     );
@@ -658,9 +732,13 @@ export class ChartEditorCommandSession {
 
     const series = this.createEditableSeriesSpecs(object, materializeEffectiveColors);
     if (!series) return null;
-    const current = series[seriesIndex];
+    const presentationIndex = bubbleSeries
+      ? seriesIndex
+      : this.getGenericSeriesPresentationIndex(object, seriesIndex);
+    if (presentationIndex === null) return null;
+    const current = series[presentationIndex];
     if (!current) return null;
-    series[seriesIndex] = normalizeChartSeriesCombination(
+    series[presentationIndex] = normalizeChartSeriesCombination(
       object.chart?.type ?? "column",
       update(current),
     );
@@ -690,22 +768,91 @@ export class ChartEditorCommandSession {
 
     const chartData = this.context.engine.getResolvedChartData(object.id);
     if (!chartData) return null;
-    return chartData.series.map((item, index): ChartSeriesSpec => {
-      const existing = object.chart?.pivotChart
-        ? object.chart.series?.find((series) => series.sourceIndex === index)
-        : object.chart?.series?.[index];
-      const editableExisting = object.chart?.pivotChart && existing
-        ? {
-            ...(existing.axisGroup ? { axisGroup: existing.axisGroup } : {}),
-            ...(existing.chartType ? { chartType: existing.chartType } : {}),
-            ...(existing.color ? { color: existing.color } : {}),
-            ...(existing.name ? { name: existing.name } : {}),
-            ...(existing.style ? { style: existing.style } : {}),
-            sourceIndex: index,
-          }
-        : existing;
+    if (object.chart?.pivotChart) {
+      const authoredSeries = object.chart.series ?? [];
+      const createLegacyPresentation = (presentationIndex: number) => {
+        const legacy = normalizeChartSeriesStyle(
+          object.chart?.seriesStyles?.[presentationIndex],
+        );
+        const legacyStyle = legacy
+          ? normalizeChartSeriesStyle({
+              fill: legacy.fill,
+              line: legacy.line,
+              marker: legacy.marker,
+            })
+          : undefined;
+        return {
+          ...(legacy?.color ? { color: legacy.color } : {}),
+          ...(legacyStyle ? { style: legacyStyle } : {}),
+        };
+      };
+      const editableSeries: ChartSeriesSpec[] = authoredSeries.map(
+        (existing, presentationIndex) => ({
+          ...createLegacyPresentation(presentationIndex),
+          ...existing,
+        }),
+      );
+      for (const [visibleIndex, item] of chartData.series.entries()) {
+        const semanticIndex = item.semanticKey
+          ? authoredSeries.findIndex((candidate) => (
+              candidate.semanticKey === item.semanticKey
+            ))
+          : -1;
+        const legacyIndex = semanticIndex < 0
+          ? authoredSeries.findIndex((candidate) => (
+              candidate.semanticKey === undefined
+              && candidate.sourceIndex === item.sourceIndex
+            ))
+          : -1;
+        const presentationIndex = semanticIndex >= 0
+          ? semanticIndex
+          : legacyIndex >= 0
+            ? legacyIndex
+            : editableSeries.length;
+        const existing = editableSeries[presentationIndex];
+        editableSeries[presentationIndex] = {
+          ...createLegacyPresentation(presentationIndex),
+          ...(materializeEffectiveColors
+            ? { color: getChartSeriesColor(object.chart, item, visibleIndex) }
+            : {}),
+          ...existing,
+          ...(item.semanticKey ? { semanticKey: item.semanticKey } : {}),
+          ...(existing?.sourceIndex !== undefined
+            ? { sourceIndex: existing.sourceIndex }
+            : item.sourceIndex !== undefined ? { sourceIndex: item.sourceIndex } : {}),
+        };
+      }
+      return editableSeries;
+    }
+
+    const durableChartData = this.context.engine.getResolvedChartData(object.id, {
+      ...object.chart?.dataOptions,
+      includeFilteredRows: true,
+      includeHiddenColumns: true,
+      includeHiddenRows: true,
+    }) ?? chartData;
+    const authoredSeries = object.chart?.series;
+    const durableSeriesCount = authoredSeries?.length
+      ?? durableChartData.series.length;
+    const resolvedByPresentationIndex = new Map<number, ResolvedChartData["series"][number]>();
+    for (const [index, item] of durableChartData.series.entries()) {
+      resolvedByPresentationIndex.set(
+        item.presentationIndex ?? item.sourceIndex ?? index,
+        item,
+      );
+    }
+    return Array.from({ length: durableSeriesCount }, (_, presentationIndex): ChartSeriesSpec => {
+      const existing = authoredSeries?.[presentationIndex];
+      const item = resolvedByPresentationIndex.get(presentationIndex) ?? {
+        name: existing?.name ?? `Series ${presentationIndex + 1}`,
+        presentationIndex,
+        ...(existing?.sourceIndex !== undefined
+          ? { sourceIndex: existing.sourceIndex }
+          : {}),
+        values: [],
+      };
       const legacy = normalizeChartSeriesStyle(
-        object.chart?.seriesStyles?.[index],
+        object.chart?.seriesStyles?.[presentationIndex],
       );
       const legacyStyle = legacy
         ? normalizeChartSeriesStyle({
@@ -714,19 +861,36 @@ export class ChartEditorCommandSession {
             marker: legacy.marker,
           })
         : undefined;
-      const sourceIndex = editableExisting?.sourceIndex ?? item.sourceIndex;
+      const sourceIndex = existing?.sourceIndex
+        ?? item.sourceIndex
+        ?? (authoredSeries ? undefined : presentationIndex);
       return {
         ...(materializeEffectiveColors
-          ? { color: getChartSeriesColor(object.chart, item, index) }
+          ? { color: getChartSeriesColor(object.chart, item, presentationIndex) }
           : {}),
         ...(legacy?.color ? { color: legacy.color } : {}),
         ...(legacyStyle ? { style: legacyStyle } : {}),
-        ...editableExisting,
-        ...(sourceIndex !== null && sourceIndex !== undefined
-          ? { sourceIndex }
-          : {}),
+        ...existing,
+        ...(sourceIndex !== undefined ? { sourceIndex } : {}),
       };
     });
+  }
+
+  private getGenericSeriesPresentationIndex(
+    object: SheetObject,
+    editorIndex: number,
+  ): number | null {
+    if (object.chart?.type === "bubble") return editorIndex;
+    const resolved = this.context.engine.getResolvedChartData(object.id)
+      ?.series[editorIndex];
+    if (!resolved) return null;
+    if (object.chart?.pivotChart && resolved.semanticKey) {
+      const semanticIndex = object.chart.series?.findIndex((candidate) => (
+        candidate.semanticKey === resolved.semanticKey
+      )) ?? -1;
+      if (semanticIndex >= 0) return semanticIndex;
+    }
+    return resolved.presentationIndex ?? resolved.sourceIndex ?? editorIndex;
   }
 
   private createEditableBubbleSeriesSpec(

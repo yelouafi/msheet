@@ -134,6 +134,7 @@ export function resolvePivotChartData(
       ));
       return {
         name: entry.label,
+        semanticKey: seriesKey,
         sourceIndex: entry.index,
         valueCells: cells.flatMap((value) => value ? [value.cell] : []),
         values: cells.map((value) => value?.value ?? null),

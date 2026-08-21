@@ -1,3 +1,4 @@
+import type { ChartSeriesSpec } from "@msheet/core/types";
 import { type CellValue, type ChartDataOptions, type ChartDataSource, type ChartRangeReference, type ChartSheetObjectSpec, type CreateChartSheetObjectOptions, type CreatePivotChartSheetObjectOptions, type CreatePivotSlicerSheetObjectOptions, type DateOrderPreference, type PivotDefinition, type PivotFilter, type PivotSlicerItemFilter, type PivotSlicerMutationResult, type PivotSlicerMutationTask, type PivotSlicerSheetObjectSpec, type PivotSourceFieldKind, type PivotTimelineLevel, type ResolveRangeChartDataOptions, type ResolvedChartData, type ResolvedChartSeries, type SheetObject, type SheetObjectAnchor, type SheetObjectAnchorInput, type SpreadsheetDocumentState, type SpreadsheetPivotTable, cloneChartDataSource, clonePivotCellValue, cloneSheetObject, createPivotCellValueKey, isCurrentPivotSlicerMutationTarget, isPivotSlicerConnectionCompatible, isPivotTimelineFieldKind, isPivotTimelineLevel, isWorksheetOutlineIndexHidden, normalizeChartSpec, normalizeSheetObjectAnchor, resolveChartCellLabel, resolveChartCellsIncludedIndexes, resolveChartRangeIncludedIndexes, resolveChartRangeLabels, resolveChartRangeValues, resolveNamedRange, resolveNamedRangeChartData, resolvePivotChartData, resolvePivotTableResultChartData, resolveRangeChartData, resolveTableChartData, stringArraysEqual } from "./workbook-kernel-shared";
 import {
   resolveBubbleChart,
@@ -105,6 +106,7 @@ function filterResolvedChartSeriesByIndexes(
 ): ResolvedChartSeries {
   return {
     ...series,
+    pointIndexes: [...includedIndexes],
     valueCells: includedIndexes.flatMap((index) => (
       series.valueCells?.[index] ? [{ ...series.valueCells[index]! }] : []
     )),
@@ -1146,9 +1148,22 @@ export const objectsMethods = {
       }
       return includedIndexes !== null;
     };
-    const visibilitySeriesSpecs: NonNullable<ChartSheetObjectSpec["series"]> = chart.series
+    const allVisibilitySeriesSpecs: NonNullable<ChartSheetObjectSpec["series"]> = chart.series
       ?? durableSourceData.series.map((_, sourceIndex) => ({ sourceIndex }));
+    // Pie charts have a single durable series. Ignore unsupported extra specs
+    // here as well as in the final projection so their visibility cannot alter
+    // the visible categories of the represented series.
+    const visibilitySeriesSpecs = chart.type === "pie"
+      ? allVisibilitySeriesSpecs.slice(0, 1)
+      : allVisibilitySeriesSpecs;
+    const isScatterSeriesSpec = (spec: ChartSeriesSpec): boolean => (
+      (spec.chartType ?? chart.type) === "scatter"
+    );
     const sharedVisibility: ChartVisibilityState = {
+      fixedAxesIncluded: true,
+      masksByLength: new Map<number, number[]>(),
+    };
+    const explicitCategoryVisibility: ChartVisibilityState = {
       fixedAxesIncluded: true,
       masksByLength: new Map<number, number[]>(),
     };
@@ -1168,11 +1183,22 @@ export const objectsMethods = {
       );
     }
     addRangeToVisibilityMask(sharedVisibility, chart.categorySource);
+    addRangeToVisibilityMask(explicitCategoryVisibility, chart.categorySource);
     const visibilityMasksBySeries = !chart.pivotChart
       ? visibilitySeriesSpecs.map((spec) => {
+          const isFullyExplicitScatter = isScatterSeriesSpec(spec)
+            && spec.valuesSource !== undefined
+            && spec.xValuesSource !== undefined;
+          // Fully explicit Scatter X/Y roles own their point visibility. The
+          // chart's generic source may be only an authoring placeholder and
+          // must not remove points from unrelated ranges. An explicitly
+          // configured category range remains a shared label constraint.
+          const seedVisibility = isFullyExplicitScatter
+            ? explicitCategoryVisibility
+            : sharedVisibility;
           const visibility = {
-            fixedAxesIncluded: sharedVisibility.fixedAxesIncluded,
-            masksByLength: new Map(sharedVisibility.masksByLength),
+            fixedAxesIncluded: seedVisibility.fixedAxesIncluded,
+            masksByLength: new Map(seedVisibility.masksByLength),
             sourceResolved: false,
           };
           if (spec.sourceIndex !== undefined) {
@@ -1196,7 +1222,12 @@ export const objectsMethods = {
     // Category positions are shared across configured series. Intersect only
     // exclusions along each range's varying axis so offset ranges stay aligned.
     const visibilityMasksByLength = new Map(sharedVisibility.masksByLength);
-    for (const visibility of visibilityMasksBySeries) {
+    for (const [seriesIndex, visibility] of visibilityMasksBySeries.entries()) {
+      // Scatter X/Y pairs are independent per series. Their role-local
+      // exclusions must not remove the same logical position from another
+      // Scatter series (which may live on a different sheet). Categorical
+      // series retain the established shared-category intersection.
+      if (isScatterSeriesSpec(visibilitySeriesSpecs[seriesIndex]!)) continue;
       if (!visibility.fixedAxesIncluded || !visibility.sourceResolved) continue;
       for (const [length, includedIndexes] of visibility.masksByLength) {
         mergeChartVisibilityMask(
@@ -1208,11 +1239,36 @@ export const objectsMethods = {
     }
     const getIncludedIndexes = (
       reference: ChartRangeReference | undefined,
+      seriesIndex?: number,
     ) => {
       const length = getChartRangeLogicalLength(reference);
+      const seriesVisibility = seriesIndex === undefined
+        ? undefined
+        : visibilityMasksBySeries[seriesIndex];
+      const masksByLength = seriesVisibility && seriesIndex !== undefined
+        && isScatterSeriesSpec(visibilitySeriesSpecs[seriesIndex]!)
+        ? seriesVisibility.masksByLength
+        : visibilityMasksByLength;
       return length === null
         ? undefined
-        : visibilityMasksByLength.get(length);
+        : masksByLength.get(length);
+    };
+    const getAlignedScatterIndexes = (
+      spec: ChartSeriesSpec,
+      seriesIndex: number,
+      yLength: number,
+    ): number[] | undefined => {
+      if (!isScatterSeriesSpec(spec) || !spec.xValuesSource) return undefined;
+      const xLength = getChartRangeLogicalLength(spec.xValuesSource);
+      if (xLength === null) return [];
+      const visibility = visibilityMasksBySeries[seriesIndex];
+      if (!visibility) return [];
+      const yIndexes = visibility.masksByLength.get(yLength)
+        ?? Array.from({ length: yLength }, (_, index) => index);
+      const xIndexes = visibility.masksByLength.get(xLength)
+        ?? Array.from({ length: xLength }, (_, index) => index);
+      const xIndexSet = new Set(xIndexes);
+      return yIndexes.filter((index) => index < xLength && xIndexSet.has(index));
     };
     const sourceSeries = data.series.map((series, sourceIndex) => ({
       ...series,
@@ -1220,14 +1276,28 @@ export const objectsMethods = {
     }));
     const configuredSeries = chart.pivotChart
       ? sourceSeries.map((source, sourceIndex) => {
-          const spec = chart.series?.find((candidate) => (
-            candidate.sourceIndex === sourceIndex
-            && !candidate.valuesSource
-            && !candidate.xValuesSource
-            && !candidate.bubbleSizeSource
-            && !candidate.nameSource
-          ));
-          const legacyStyle = chart.seriesStyles?.[sourceIndex];
+          const semanticSpecIndex = source.semanticKey
+            ? chart.series?.findIndex((candidate) => (
+                candidate.semanticKey === source.semanticKey
+              )) ?? -1
+            : -1;
+          const legacySpecIndex = semanticSpecIndex < 0
+            ? chart.series?.findIndex((candidate) => (
+                candidate.semanticKey === undefined
+                && candidate.sourceIndex === sourceIndex
+                && !candidate.valuesSource
+                && !candidate.xValuesSource
+                && !candidate.bubbleSizeSource
+                && !candidate.nameSource
+              )) ?? -1
+            : -1;
+          const presentationIndex = semanticSpecIndex >= 0
+            ? semanticSpecIndex
+            : legacySpecIndex >= 0 ? legacySpecIndex : undefined;
+          const spec = presentationIndex === undefined
+            ? undefined
+            : chart.series?.[presentationIndex];
+          const legacyStyle = chart.seriesStyles?.[presentationIndex ?? sourceIndex];
           const color = spec?.color
             ?? spec?.style?.color
             ?? spec?.style?.fill?.color
@@ -1237,6 +1307,7 @@ export const objectsMethods = {
             ?? legacyStyle?.line?.color;
           return {
             ...source,
+            ...(presentationIndex !== undefined ? { presentationIndex } : {}),
             ...(spec?.axisGroup ? { axisGroup: spec.axisGroup } : {}),
             ...(spec?.chartType ? { chartType: spec.chartType } : {}),
             ...(color ? { color } : {}),
@@ -1255,8 +1326,14 @@ export const objectsMethods = {
           let source: ResolvedChartSeries | undefined;
           if (spec.sourceIndex !== undefined) {
             const durableSource = durableSourceData.series[spec.sourceIndex];
+            const alignedScatterIndexes = durableSource
+              ? getAlignedScatterIndexes(spec, seriesIndex, durableSource.values.length)
+              : undefined;
             const includedIndexes = durableSource
-              ? visibilityMasksByLength.get(durableSource.values.length)
+              ? (alignedScatterIndexes
+                  ?? (isScatterSeriesSpec(spec)
+                    ? visibility?.masksByLength.get(durableSource.values.length)
+                    : visibilityMasksByLength.get(durableSource.values.length)))
               : undefined;
             source = durableSource && includedIndexes
               ? {
@@ -1268,14 +1345,23 @@ export const objectsMethods = {
                 }
               : sourceSeries[spec.sourceIndex];
           } else if (spec.valuesSource) {
+            const yLength = getChartRangeLogicalLength(spec.valuesSource);
+            const alignedScatterIndexes = yLength === null
+              ? undefined
+              : getAlignedScatterIndexes(spec, seriesIndex, yLength);
+            const includedIndexes = alignedScatterIndexes
+              ?? getIncludedIndexes(spec.valuesSource, seriesIndex);
             const values = this.resolveChartSeriesRangeValues(
               spec.valuesSource,
               dataOptions,
-              getIncludedIndexes(spec.valuesSource),
+              includedIndexes,
             );
             if (values) {
               source = {
                 name: `Series ${seriesIndex + 1}`,
+                ...(isScatterSeriesSpec(spec) && includedIndexes
+                  ? { pointIndexes: [...includedIndexes] }
+                  : {}),
                 ...values,
               };
             }
@@ -1289,12 +1375,13 @@ export const objectsMethods = {
           const xValues = this.resolveChartSeriesRangeValues(
             spec.xValuesSource,
             dataOptions,
-            getIncludedIndexes(spec.xValuesSource),
+            source?.pointIndexes
+              ?? getIncludedIndexes(spec.xValuesSource, seriesIndex),
           );
           const bubbleSizes = this.resolveChartSeriesRangeValues(
             spec.bubbleSizeSource,
             dataOptions,
-            getIncludedIndexes(spec.bubbleSizeSource),
+            getIncludedIndexes(spec.bubbleSizeSource, seriesIndex),
           );
           const color = spec.color
             ?? spec.style?.color
@@ -1302,6 +1389,7 @@ export const objectsMethods = {
             ?? spec.style?.line?.color;
           return [{
             ...source,
+            presentationIndex: seriesIndex,
             ...(spec.axisGroup ? { axisGroup: spec.axisGroup } : {}),
             ...(bubbleSizes
               ? {
@@ -1342,7 +1430,9 @@ export const objectsMethods = {
             ...(color ? { color } : {}),
           }];
         });
-    const series = configuredSeries;
+    const series = chart.type === "pie"
+      ? configuredSeries.slice(0, 1)
+      : configuredSeries;
 
     const durableCategoryLabels = durableSourceData.categoryLabels ?? [];
     const sourceCategoryIndexes = visibilityMasksByLength.get(
@@ -1407,6 +1497,12 @@ export const objectsMethods = {
       categories: categoryLabels.length > 0
         ? categoryLabels.map((label) => label.text)
         : data.categories,
+      categoryIndexes: sourceCategoryIndexes
+        ? [...sourceCategoryIndexes]
+        : Array.from(
+            { length: categoryLabels.length > 0 ? categoryLabels.length : data.categories.length },
+            (_, index) => index,
+          ),
       categoryLabels,
       mapping: durableSourceData.mapping
         ? {
@@ -1455,14 +1551,27 @@ export const objectsMethods = {
     }
     if (!chart.series) return true;
     const series = chart.series;
-    return series.every((item, index) => (
-      item.sourceIndex !== undefined
-      && (index === 0 || item.sourceIndex > series[index - 1]!.sourceIndex!)
-      && !item.valuesSource
-      && !item.xValuesSource
-      && !item.bubbleSizeSource
-      && !item.nameSource
-    ));
+    const semanticKeys = new Set<string>();
+    let previousLegacySourceIndex = -1;
+    return series.every((item) => {
+      if (
+        item.sourceIndex === undefined
+        || item.valuesSource
+        || item.xValuesSource
+        || item.bubbleSizeSource
+        || item.nameSource
+      ) {
+        return false;
+      }
+      if (item.semanticKey) {
+        if (semanticKeys.has(item.semanticKey)) return false;
+        semanticKeys.add(item.semanticKey);
+        return true;
+      }
+      if (item.sourceIndex <= previousLegacySourceIndex) return false;
+      previousLegacySourceIndex = item.sourceIndex;
+      return true;
+    });
   },
 
   getPivotSlicerFieldMembers(this: WorkbookKernelContext, pivotTableId: string, fieldId: string): {

@@ -1,6 +1,6 @@
 import { normalizeChartSpec } from "@msheet/core/charts";
 import { cellKey } from "@msheet/core/cell-address";
-import { numberBackend } from "@msheet/core/numeric";
+import { isNumericValue, numberBackend } from "@msheet/core/numeric";
 import type {
   ChartAxisSpec,
   ChartCellReference,
@@ -50,6 +50,33 @@ function coreChartRangeToState(
       end: { ...reference.range.end },
     },
   } : undefined;
+}
+
+function chartRangeCells(reference: ChartRangeReference): Array<{ col: number; row: number }> {
+  const { start, end } = reference.range;
+  if (start.row !== end.row && start.col !== end.col) return [];
+  const length = Math.max(
+    Math.abs(end.row - start.row),
+    Math.abs(end.col - start.col),
+  ) + 1;
+  const rowStep = Math.sign(end.row - start.row);
+  const colStep = Math.sign(end.col - start.col);
+  return Array.from({ length }, (_, index) => ({
+    col: start.col + colStep * index,
+    row: start.row + rowStep * index,
+  }));
+}
+
+function areChartCellsNumeric(
+  state: WorkbookDocument,
+  sheetId: string,
+  cells: readonly { col: number; row: number }[],
+): boolean {
+  const sheet = state.sheets[sheetId];
+  return !!sheet && cells.length > 0 && cells.every((cell) => {
+    const value = sheet.cells[cellKey(cell.row, cell.col)]?.value;
+    return isNumericValue(value) && Number.isFinite(value.value);
+  });
 }
 
 
@@ -155,7 +182,17 @@ export function coreChartsToState(
         chart.axes?.secondaryValue,
         sheetOrder,
       );
-      const series = chart.series.map((candidate, seriesIndex): ChartSeriesSpec => {
+      const importedSeries = chart.type === "pie"
+        ? chart.series.slice(0, 1)
+        : chart.series;
+      if (chart.type === "pie" && chart.series.length > 1) {
+        warnings.add(
+          "charts",
+          "A Pie chart with multiple series was imported using only its first series; Pie charts are single-series.",
+          sheet.name,
+        );
+      }
+      const series = importedSeries.map((candidate, seriesIndex): ChartSeriesSpec => {
         const nameSource = pivotTable
           ? undefined
           : coreChartCellToState(candidate.nameSource, sheetOrder);
@@ -373,12 +410,27 @@ function stateChartTextToCore(
 function stateChartAxisToCore(
   source: ChartAxisSpec | undefined,
   state: WorkbookDocument,
+  warnings: WarningBag,
+  sheetName: string,
 ): XlsxCoreChartAxisRecord | undefined {
   if (!source) return undefined;
-  const { majorGridlines, minorGridlines, title, ...rest } = source;
+  const { logBase, majorGridlines, minorGridlines, title, ...rest } = source;
+  const invalidLogBase = source.logarithmic
+    && logBase !== undefined
+    && (logBase < 2 || logBase > 1_000);
+  if (invalidLogBase) {
+    warnings.add(
+      "charts",
+      `A logarithmic chart axis base outside Excel's supported 2–1000 range was normalized from ${logBase} to 10.`,
+      sheetName,
+    );
+  }
   const mappedTitle = stateChartTextToCore(title, state);
   return {
     ...rest,
+    ...(logBase !== undefined
+      ? { logBase: invalidLogBase ? 10 : logBase }
+      : {}),
     ...(majorGridlines ? { majorGridlines: { ...majorGridlines } } : {}),
     ...(minorGridlines ? { minorGridlines: { ...minorGridlines } } : {}),
     ...(mappedTitle ? { title: mappedTitle } : {}),
@@ -526,13 +578,23 @@ function stateChartRecordToCore(
   if (!hasSecondarySeries && (chart.axes?.secondaryCategory || chart.axes?.secondaryValue)) {
     warnings.add("charts", "Unused secondary-axis settings were not exported.", sheetName);
   }
-  const primaryCategoryAxis = stateChartAxisToCore(chart.axes?.primaryCategory, state);
-  const primaryValueAxis = stateChartAxisToCore(chart.axes?.primaryValue, state);
+  const primaryCategoryAxis = stateChartAxisToCore(
+    chart.axes?.primaryCategory,
+    state,
+    warnings,
+    sheetName,
+  );
+  const primaryValueAxis = stateChartAxisToCore(
+    chart.axes?.primaryValue,
+    state,
+    warnings,
+    sheetName,
+  );
   const secondaryCategoryAxis = hasSecondarySeries
-    ? stateChartAxisToCore(chart.axes?.secondaryCategory, state)
+    ? stateChartAxisToCore(chart.axes?.secondaryCategory, state, warnings, sheetName)
     : undefined;
   const secondaryValueAxis = hasSecondarySeries
-    ? stateChartAxisToCore(chart.axes?.secondaryValue, state)
+    ? stateChartAxisToCore(chart.axes?.secondaryValue, state, warnings, sheetName)
     : undefined;
   return {
     name: object.name,
@@ -888,6 +950,16 @@ export function stateChartsToCore(
         warnings.add("charts", "An empty PivotChart was not exported.", hostSheet.name);
         return [];
       }
+      const pivotResolvedSeries = chartType === "pie"
+        ? resolved.series.slice(0, 1)
+        : resolved.series;
+      if (chartType === "pie" && resolved.series.length > 1) {
+        warnings.add(
+          "charts",
+          "A Pie chart with multiple series was exported using only its first series; Pie charts are single-series.",
+          hostSheet.name,
+        );
+      }
       const firstValueCells = resolved.series[0]?.valueCells ?? [];
       if (firstValueCells.length !== resolved.categories.length) {
         warnings.add("charts", "A PivotChart with non-rectangular data was not exported.", hostSheet.name);
@@ -908,8 +980,22 @@ export function stateChartsToCore(
         return [];
       }
       const series: XlsxCoreChartSeriesRecord[] = [];
-      for (const [index, resolvedSeries] of resolved.series.entries()) {
-        const spec = chart.series?.find((candidate) => candidate.sourceIndex === index);
+      for (const [index, resolvedSeries] of pivotResolvedSeries.entries()) {
+        const semanticSpecIndex = resolvedSeries.semanticKey
+          ? chart.series?.findIndex((candidate) => (
+              candidate.semanticKey === resolvedSeries.semanticKey
+            )) ?? -1
+          : -1;
+        const legacySpecIndex = semanticSpecIndex < 0
+          ? chart.series?.findIndex((candidate) => (
+              candidate.semanticKey === undefined
+              && candidate.sourceIndex === index
+            )) ?? -1
+          : -1;
+        const presentationIndex = semanticSpecIndex >= 0
+          ? semanticSpecIndex
+          : legacySpecIndex >= 0 ? legacySpecIndex : index;
+        const spec = chart.series?.[presentationIndex];
         const combination = xlsxChartSeriesCombination(chartType, spec ?? { sourceIndex: index });
         const valuesSource = chartCellsToCoreRange(
           resolvedSeries.valueCells ?? [],
@@ -929,7 +1015,7 @@ export function stateChartsToCore(
           return [];
         }
         const style = mergeChartSeriesStyles(
-          chart.seriesStyles?.[index],
+          chart.seriesStyles?.[presentationIndex],
           spec?.style,
           spec?.color,
         );
@@ -1022,13 +1108,49 @@ export function stateChartsToCore(
     const categorySource = chart.categorySource
       ? stateChartRangeToCore(chart.categorySource, state)
       : inferredCategory;
-    const specs: readonly ChartSeriesSpec[] = chart.series
+    const configuredSpecs: readonly ChartSeriesSpec[] = chart.series
       ?? resolved.series.map((_, index) => ({ sourceIndex: index }));
+    const specs = chartType === "pie"
+      ? configuredSpecs.slice(0, 1)
+      : configuredSpecs;
+    if (chartType === "pie" && configuredSpecs.length > 1) {
+      warnings.add(
+        "charts",
+        "A Pie chart with multiple series was exported using only its first series; Pie charts are single-series.",
+        hostSheet.name,
+      );
+    }
     const combinations = specs.map((spec) => xlsxChartSeriesCombination(chartType, spec));
     if (combinations.some((combination) => !combination)) {
       warnings.add(
         "charts",
         "A chart with an incompatible series type or axis assignment was not exported.",
+        hostSheet.name,
+      );
+      return [];
+    }
+    const hasScatterCategoryFallback = specs.some((spec, index) => (
+      combinations[index]?.type === "scatter" && !spec.xValuesSource
+    ));
+    const fallbackCategoryCellsAreNumeric = chart.categorySource
+      ? areChartCellsNumeric(
+          state,
+          chart.categorySource.sheetId,
+          chartRangeCells(chart.categorySource),
+        )
+      : areChartCellsNumeric(
+          state,
+          rangeSource.sheetId,
+          mapping.categoryLabels.flatMap((label) => label.cell ? [label.cell] : []),
+        );
+    if (
+      hasScatterCategoryFallback
+      && categorySource
+      && !fallbackCategoryCellsAreNumeric
+    ) {
+      warnings.add(
+        "charts",
+        "A Scatter chart with non-numeric fallback categories was not exported because XLSX requires numeric x-values.",
         hostSheet.name,
       );
       return [];

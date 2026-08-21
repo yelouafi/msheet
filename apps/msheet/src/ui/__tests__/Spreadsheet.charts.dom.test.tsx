@@ -414,8 +414,12 @@ it("applies preset text and background colors from the toolbar and can reset the
     await waitFor(() => {
       expect(within(container).getByTestId("chart-render-sheet-object-1").getAttribute("data-chart-kind"))
         .toBe("doughnut");
-      expect(within(container).getByTestId("chart-slice-sheet-object-1-0").getAttribute("d"))
+      const firstCategoryRings = within(container).getAllByTestId("chart-slice-sheet-object-1-0");
+      expect(firstCategoryRings).toHaveLength(2);
+      expect(firstCategoryRings[0]?.getAttribute("d"))
         .toContain("A 0.58 0.58");
+      expect(firstCategoryRings[1]?.getAttribute("d"))
+        .toContain("A 0.79 0.79");
     });
 
     await user.selectOptions(typeSelect, "scatter");

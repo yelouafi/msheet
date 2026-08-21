@@ -159,4 +159,75 @@ describe("PivotChart session", () => {
       pivotTableId,
     });
   });
+
+  it("edits a filtered PivotChart survivor by semantic identity with undo and redo", () => {
+    const { engine, pivotTableId, productFieldId, reportSheetId, session } = createFixture();
+    expect(session.sheetObjects.dispatchCommand(
+      session.sheetObjects.getPivotChartInsertReadModel()?.command,
+    )).toBe(true);
+    const object = engine.getSheetObjects(reportSheetId).find(
+      (candidate) => candidate.kind === "chart" && candidate.chart?.pivotChart,
+    );
+    if (!object || object.kind !== "chart") {
+      throw new Error("Expected PivotChart creation.");
+    }
+    const initial = engine.getResolvedChartData(object.id);
+    const apple = initial?.series.find((series) => series.name === "Apples");
+    const pear = initial?.series.find((series) => series.name === "Pears");
+    if (!apple?.semanticKey || !pear?.semanticKey) {
+      throw new Error("Expected PivotChart semantic identities.");
+    }
+
+    expect(session.sheetObjects.setChartSeriesColor(object.id, 0, "#111111"))
+      .not.toBeNull();
+    expect(session.sheetObjects.setChartSeriesColor(object.id, 1, "#222222"))
+      .not.toBeNull();
+    expect(engine.getSheetObject(object.id)?.chart?.series).toMatchObject([
+      { color: "#111111", semanticKey: apple.semanticKey },
+      { color: "#222222", semanticKey: pear.semanticKey },
+    ]);
+
+    const pivotTable = engine.getPivotTable(pivotTableId)!;
+    expect(engine.updatePivotTableDefinition(pivotTableId, {
+      ...pivotTable.definition,
+      filters: [{
+        fieldId: productFieldId,
+        id: "only-pears",
+        items: ["Pears"],
+        kind: "items",
+        mode: "include",
+      }],
+    }).ok).toBe(true);
+    expect(engine.getResolvedChartData(object.id)?.series).toMatchObject([{
+      color: "#222222",
+      semanticKey: pear.semanticKey,
+    }]);
+
+    session.sheetObjects.selectObject(object.id);
+    expect(session.sheetObjects.getChartEditorReadModel()?.series).toMatchObject([{
+      color: "#222222",
+      semanticKey: pear.semanticKey,
+    }]);
+    expect(session.sheetObjects.setChartSeriesName(object.id, 0, {
+      kind: "text",
+      text: "Filtered Pears",
+    })).not.toBeNull();
+    expect(engine.getSheetObject(object.id)?.chart?.series).toMatchObject([
+      { color: "#111111", semanticKey: apple.semanticKey },
+      {
+        color: "#222222",
+        name: "Filtered Pears",
+        semanticKey: pear.semanticKey,
+      },
+    ]);
+    expect(engine.getResolvedChartData(object.id)?.series[0]?.name)
+      .toBe("Filtered Pears");
+
+    session.undo();
+    expect(engine.getSheetObject(object.id)?.chart?.series).toHaveLength(2);
+    expect(engine.getResolvedChartData(object.id)?.series[0]?.name).toBe("Pears");
+    session.redo();
+    expect(engine.getResolvedChartData(object.id)?.series[0]?.name)
+      .toBe("Filtered Pears");
+  });
 });

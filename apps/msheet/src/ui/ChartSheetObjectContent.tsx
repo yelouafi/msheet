@@ -565,7 +565,7 @@ function VerticalComboChartContent({
                   testId={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
                   value={point.value}
                   xRatio={point.xRatio}
-                  xValue={point.xValue}
+                  xValue={point.xValue ?? undefined}
                   yRatio={point.yRatio}
                 />
               ))}
@@ -1375,7 +1375,7 @@ function ScatterChartContent({
                   testId={`chart-point-${objectId}-${series.index}-${point.categoryIndex}`}
                   value={point.value}
                   xRatio={point.xRatio}
-                  xValue={point.xValue}
+                  xValue={point.xValue ?? undefined}
                   yRatio={point.yRatio}
                 />
               ))}

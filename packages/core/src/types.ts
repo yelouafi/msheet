@@ -199,8 +199,12 @@ export interface ResolvedChartSeries {
   color?: string;
   label?: ResolvedChartLabel;
   name: string;
+  /** Original logical point positions retained after visibility projection. */
+  pointIndexes?: number[];
   /** Stable index of the authoring series spec that owns presentation. */
   presentationIndex?: number;
+  /** Stable semantic identity when a source can dynamically reorder series. */
+  semanticKey?: string;
   sourceIndex?: number;
   valueCells?: CellCoord[];
   values: Array<number | null>;
@@ -210,6 +214,8 @@ export interface ResolvedChartSeries {
 
 export interface ResolvedChartData {
   categories: string[];
+  /** Original logical category positions retained after visibility projection. */
+  categoryIndexes?: number[];
   categoryLabels?: ResolvedChartLabel[];
   mapping?: ResolvedChartDataMapping;
   source: ChartDataSource;
@@ -364,6 +370,8 @@ export interface ChartSeriesSpec {
   color?: string;
   name?: string;
   nameSource?: ChartCellReference;
+  /** Stable semantic identity for source-generated series presentation. */
+  semanticKey?: string;
   sourceIndex?: number;
   style?: ChartSeriesStyle;
   valuesSource?: ChartRangeReference;
