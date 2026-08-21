@@ -815,6 +815,25 @@ export const sheetsMethods = {
         );
       }
 
+      for (const table of Object.values(document.tables)) {
+        for (const column of table.columns) {
+          if (column.calculatedFormula) {
+            column.calculatedFormula = renameSheetRefsInFormula(
+              column.calculatedFormula,
+              previousName,
+              nextName,
+            );
+          }
+          if (column.total?.customFormula) {
+            column.total.customFormula = renameSheetRefsInFormula(
+              column.total.customFormula,
+              previousName,
+              nextName,
+            );
+          }
+        }
+      }
+
       for (const worksheet of Object.values(document.sheets)) {
         for (const cell of Object.values(worksheet.cells)) {
           const nextInput = renameSheetRefsInFormula(
@@ -867,6 +886,19 @@ export const sheetsMethods = {
               ),
             };
           }
+        }
+        if (worksheet.conditionalFormats) {
+          worksheet.conditionalFormats = worksheet.conditionalFormats.map((rule) => ({
+            ...rule,
+            condition: rewriteConditionalFormatConditionFormulas(
+              rule.condition,
+              (formula) => renameSheetRefsInFormula(
+                formula,
+                previousName,
+                nextName,
+              ),
+            ),
+          }));
         }
       }
 
