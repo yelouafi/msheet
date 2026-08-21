@@ -28,6 +28,68 @@ function mergeChartVisibilityMask(
   );
 }
 
+function createChartCellsPositionResolverOptions(
+  cells: readonly { col: number; row: number }[],
+  options: ResolveRangeChartDataOptions,
+): ResolveRangeChartDataOptions {
+  const first = cells[0];
+  const rowsVary = !!first && cells.some((cell) => cell.row !== first.row);
+  const columnsVary = !!first && cells.some((cell) => cell.col !== first.col);
+  return {
+    getCellData: options.getCellData,
+    ...(columnsVary && options.includeColumn
+      ? { includeColumn: options.includeColumn }
+      : {}),
+    ...(rowsVary && options.includeRow
+      ? { includeRow: options.includeRow }
+      : {}),
+  };
+}
+
+function createChartRangePositionResolverOptions(
+  reference: ChartRangeReference,
+  options: ResolveRangeChartDataOptions,
+): ResolveRangeChartDataOptions {
+  const rowsVary = reference.range.start.row !== reference.range.end.row;
+  const columnsVary = reference.range.start.col !== reference.range.end.col;
+  return {
+    getCellData: options.getCellData,
+    ...(columnsVary && options.includeColumn
+      ? { includeColumn: options.includeColumn }
+      : {}),
+    ...(rowsVary && options.includeRow
+      ? { includeRow: options.includeRow }
+      : {}),
+  };
+}
+
+function areChartCellsFixedAxesIncluded(
+  cells: readonly { col: number; row: number }[],
+  options: ResolveRangeChartDataOptions,
+): boolean {
+  const first = cells[0];
+  if (!first) return true;
+  const rowsVary = cells.some((cell) => cell.row !== first.row);
+  const columnsVary = cells.some((cell) => cell.col !== first.col);
+  return (rowsVary || (options.includeRow?.(first.row) ?? true))
+    && (columnsVary || (options.includeColumn?.(first.col) ?? true));
+}
+
+function areChartRangeFixedAxesIncluded(
+  reference: ChartRangeReference,
+  options: ResolveRangeChartDataOptions,
+): boolean {
+  const rowsVary = reference.range.start.row !== reference.range.end.row;
+  const columnsVary = reference.range.start.col !== reference.range.end.col;
+  return (
+    rowsVary
+    || (options.includeRow?.(reference.range.start.row) ?? true)
+  ) && (
+    columnsVary
+    || (options.includeColumn?.(reference.range.start.col) ?? true)
+  );
+}
+
 function filterResolvedChartSeriesByIndexes(
   series: ResolvedChartSeries,
   includedIndexes: readonly number[],
@@ -967,20 +1029,32 @@ export const objectsMethods = {
         }
       : sourceResolverOptions;
     const addSourceCellsToVisibilityMask = (
-      masksByLength: Map<number, number[]>,
+      visibility: {
+        fixedAxesIncluded: boolean;
+        masksByLength: Map<number, number[]>;
+      },
       cells: readonly { col: number; row: number }[],
       options: ResolveRangeChartDataOptions | null = sourceResolverOptions,
     ) => {
+      if (options && !areChartCellsFixedAxesIncluded(cells, options)) {
+        visibility.fixedAxesIncluded = false;
+      }
       mergeChartVisibilityMask(
-        masksByLength,
+        visibility.masksByLength,
         cells.length,
         options
-          ? resolveChartCellsIncludedIndexes(cells, options)
+          ? resolveChartCellsIncludedIndexes(
+              cells,
+              createChartCellsPositionResolverOptions(cells, options),
+            )
           : cells.map((_, index) => index),
       );
     };
     const addRangeToVisibilityMask = (
-      masksByLength: Map<number, number[]>,
+      visibility: {
+        fixedAxesIncluded: boolean;
+        masksByLength: Map<number, number[]>;
+      },
       reference: ChartRangeReference | undefined,
     ) => {
       const length = getChartRangeLogicalLength(reference);
@@ -989,12 +1063,18 @@ export const objectsMethods = {
         reference.sheetId,
         dataOptions,
       );
+      if (options && !areChartRangeFixedAxesIncluded(reference, options)) {
+        visibility.fixedAxesIncluded = false;
+      }
       const includedIndexes = options
-        ? resolveChartRangeIncludedIndexes(reference, options)
+        ? resolveChartRangeIncludedIndexes(
+            reference,
+            createChartRangePositionResolverOptions(reference, options),
+          )
         : null;
       if (includedIndexes) {
         mergeChartVisibilityMask(
-          masksByLength,
+          visibility.masksByLength,
           length,
           includedIndexes,
         );
@@ -1002,36 +1082,39 @@ export const objectsMethods = {
     };
     const visibilityMasksBySeries = !chart.pivotChart && chart.series
       ? chart.series.map((spec) => {
-          const masksByLength = new Map<number, number[]>();
+          const visibility = {
+            fixedAxesIncluded: true,
+            masksByLength: new Map<number, number[]>(),
+          };
           const sourcePositionCells = durableSourceData.series[0]?.valueCells;
           if (sourcePositionCells) {
             addSourceCellsToVisibilityMask(
-              masksByLength,
+              visibility,
               sourcePositionCells,
               sourcePositionResolverOptions,
             );
           }
-          addRangeToVisibilityMask(masksByLength, chart.categorySource);
+          addRangeToVisibilityMask(visibility, chart.categorySource);
           if (spec.sourceIndex !== undefined) {
             const sourceValueCells = durableSourceData
               .series[spec.sourceIndex]?.valueCells;
             if (sourceValueCells) {
-              addSourceCellsToVisibilityMask(masksByLength, sourceValueCells);
+              addSourceCellsToVisibilityMask(visibility, sourceValueCells);
             }
           } else {
-            addRangeToVisibilityMask(masksByLength, spec.valuesSource);
+            addRangeToVisibilityMask(visibility, spec.valuesSource);
           }
-          addRangeToVisibilityMask(masksByLength, spec.xValuesSource);
-          addRangeToVisibilityMask(masksByLength, spec.bubbleSizeSource);
-          return masksByLength;
+          addRangeToVisibilityMask(visibility, spec.xValuesSource);
+          addRangeToVisibilityMask(visibility, spec.bubbleSizeSource);
+          return visibility;
         })
       : [];
-    // Category positions are shared across series. Intersect every same-length
-    // mask so hiding an offset cell cannot shift one series into another
-    // category while the remaining series keep the original positions.
+    // Category positions are shared across series. Intersect only exclusions
+    // along each range's varying axis so an offset hidden point stays aligned.
+    // Fixed-axis exclusions hide one whole series and remain series-specific.
     const visibilityMasksByLength = new Map<number, number[]>();
-    for (const masksByLength of visibilityMasksBySeries) {
-      for (const [length, includedIndexes] of masksByLength) {
+    for (const visibility of visibilityMasksBySeries) {
+      for (const [length, includedIndexes] of visibility.masksByLength) {
         mergeChartVisibilityMask(
           visibilityMasksByLength,
           length,
@@ -1078,6 +1161,9 @@ export const objectsMethods = {
         })
       : chart.series
       ? chart.series.flatMap((spec, seriesIndex) => {
+          if (visibilityMasksBySeries[seriesIndex]?.fixedAxesIncluded === false) {
+            return [];
+          }
           let source: ResolvedChartSeries | undefined;
           if (spec.sourceIndex !== undefined) {
             const durableSource = durableSourceData.series[spec.sourceIndex];
