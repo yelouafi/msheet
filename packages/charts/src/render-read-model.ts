@@ -587,6 +587,7 @@ export function createChartRenderViewModel({
   const bubble = chartType === "bubble"
     ? createBubbleSeries(
         categories,
+        categoryIndexes,
         series,
         valueAxis,
         formatLabel,
@@ -1963,6 +1964,7 @@ function filterScatterValueAxisSeries(
 
 function createBubbleSeries(
   categories: readonly string[],
+  categoryIndexes: readonly number[],
   series: readonly ChartSeriesReadModel[],
   valueAxis: ChartValueAxisReadModel,
   formatLabel: (value: number) => string,
@@ -2001,47 +2003,58 @@ function createBubbleSeries(
   }));
   const maxSize = renderableSizes.length > 0 ? Math.max(...renderableSizes) : 1;
   return {
-    series: series.map((item): ChartBubbleSeriesReadModel => ({
-      axisGroup: "primary",
-      color: item.color,
-      index: item.index,
-      name: item.name,
-      points: categories.flatMap((categoryName, categoryIndex): ChartBubblePointReadModel[] => {
-        const xValue = item.xValues?.[categoryIndex];
-        const value = item.values[categoryIndex];
-        const bubbleSize = item.bubbleSizes?.[categoryIndex];
-        if (
-          xValue === null
-          || xValue === undefined
-          || value === null
-          || value === undefined
-          || bubbleSize === null
-          || bubbleSize === undefined
-          || bubbleSize <= 0
-          || !isAxisValueRenderable(xValue, xAxis)
-          || !isAxisValueRenderable(value, valueAxis)
-        ) return [];
-        return [{
-          bubbleSize,
-          bubbleSizeLabel: formatLabel(bubbleSize),
-          categoryIndex,
-          categoryName,
-          dataLabelText: formatDataLabel({
+    series: series.map((item): ChartBubbleSeriesReadModel => {
+      const dataIndexByPointIndex = item.pointIndexes
+        ? new Map(item.pointIndexes.map((pointIndex, dataIndex) => (
+            [pointIndex, dataIndex] as const
+          )))
+        : null;
+      return {
+        axisGroup: "primary",
+        color: item.color,
+        index: item.index,
+        name: item.name,
+        points: categories.flatMap((categoryName, visibleCategoryIndex): ChartBubblePointReadModel[] => {
+          const categoryIndex = categoryIndexes[visibleCategoryIndex]
+            ?? visibleCategoryIndex;
+          const dataIndex = dataIndexByPointIndex?.get(categoryIndex)
+            ?? (dataIndexByPointIndex ? -1 : visibleCategoryIndex);
+          const xValue = dataIndex >= 0 ? item.xValues?.[dataIndex] : undefined;
+          const value = dataIndex >= 0 ? item.values[dataIndex] : undefined;
+          const bubbleSize = dataIndex >= 0 ? item.bubbleSizes?.[dataIndex] : undefined;
+          if (
+            xValue === null
+            || xValue === undefined
+            || value === null
+            || value === undefined
+            || bubbleSize === null
+            || bubbleSize === undefined
+            || bubbleSize <= 0
+            || !isAxisValueRenderable(xValue, xAxis)
+            || !isAxisValueRenderable(value, valueAxis)
+          ) return [];
+          return [{
+            bubbleSize,
+            bubbleSizeLabel: formatLabel(bubbleSize),
+            categoryIndex,
             categoryName,
-            seriesName: item.name,
+            dataLabelText: formatDataLabel({
+              categoryName,
+              seriesName: item.name,
+              value,
+            }),
+            radiusRatio: Number(Math.sqrt(bubbleSize / maxSize).toFixed(4)),
             value,
-          }),
-          radiusRatio: Number(Math.sqrt(bubbleSize / maxSize).toFixed(4)),
-          value,
-          valueLabel: formatLabel(value),
-          xLabel: formatXAxisLabel(xValue),
-          xRatio: normalizeAxisValue(xValue, xAxis),
-          xValue,
-          yRatio: 1 - normalizeAxisValue(value, valueAxis),
-        }];
-      }),
-      style: item.style,
-    })),
+            valueLabel: formatLabel(value),
+            xLabel: formatXAxisLabel(xValue),
+            xRatio: normalizeAxisValue(xValue, xAxis),
+            xValue,
+            yRatio: 1 - normalizeAxisValue(value, valueAxis),
+          }];
+        }),
+        style: item.style,
+      };
+    }),
     xAxis,
   };
 }

@@ -150,7 +150,12 @@ describe("Bubble chart resolver invariants", () => {
       { 0: { type: "oneOf", values: ["3"] } },
     )).toBe(true);
 
-    expect(engine.getResolvedChartData(object!.id)?.series.find(
+    const projected = engine.getResolvedChartData(object!.id);
+    expect(projected?.categoryIndexes).toEqual([0, 1, 2]);
+    expect(projected?.series.find(
+      (series) => series.name === "Series A",
+    )?.pointIndexes).toEqual([0, 2]);
+    expect(projected?.series.find(
       (series) => series.name === "Series B",
     )).toEqual(seriesBBefore);
   });

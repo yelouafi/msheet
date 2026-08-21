@@ -1225,6 +1225,42 @@ describe("chart render read model", () => {
     });
   });
 
+  it("maps independently projected Bubble values back to logical categories", () => {
+    const model = createChartRenderViewModel({
+      chart: { type: "bubble" },
+      data: {
+        categories: ["A", "B", "C"],
+        categoryIndexes: [0, 1, 2],
+        series: [{
+          bubbleSizes: [100, 300],
+          name: "Projected",
+          pointIndexes: [0, 2],
+          values: [10, 30],
+          xValues: [1, 3],
+        }, {
+          bubbleSizes: [1000, 1200, 1300],
+          name: "Complete",
+          pointIndexes: [0, 1, 2],
+          values: [110, 120, 130],
+          xValues: [11, 12, 13],
+        }],
+        source,
+      },
+      fallbackTitle: "Bubble",
+    });
+
+    if (model.kind !== "bubble") throw new Error("Expected Bubble chart");
+    expect(model.bubbleSeries[0]?.points).toMatchObject([
+      { categoryIndex: 0, categoryName: "A", value: 10, xValue: 1 },
+      { categoryIndex: 2, categoryName: "C", value: 30, xValue: 3 },
+    ]);
+    expect(model.bubbleSeries[1]?.points).toMatchObject([
+      { categoryIndex: 0, categoryName: "A" },
+      { categoryIndex: 1, categoryName: "B" },
+      { categoryIndex: 2, categoryName: "C" },
+    ]);
+  });
+
   it("normalizes fractional bubble sizes against the largest rendered bubble", () => {
     const model = createChartRenderViewModel({
       chart: { type: "bubble" },

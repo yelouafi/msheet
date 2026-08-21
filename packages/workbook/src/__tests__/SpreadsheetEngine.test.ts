@@ -1722,6 +1722,78 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it.each(["vertical", "horizontal"] as const)(
+    "resolves source-less explicit Pie data at the %s full-sheet edge",
+    (orientation) => {
+      const engine = new SpreadsheetEngine({ cols: 3, persistence: null, rows: 3 });
+      const chartSheetId = firstSheetId(engine);
+      const valueSheetId = engine.addSheet();
+      const horizontal = orientation === "horizontal";
+      for (let index = 0; index < 3; index += 1) {
+        engine.setCellInput(
+          chartSheetId,
+          horizontal ? 2 : index,
+          horizontal ? index : 0,
+          ["A", "B", "C"][index]!,
+        );
+        engine.setCellInput(
+          valueSheetId,
+          horizontal ? 2 : index,
+          horizontal ? index : 2,
+          String((index + 1) * 10),
+        );
+      }
+      const categorySource = {
+        range: horizontal
+          ? { start: { row: 2, col: 0 }, end: { row: 2, col: 2 } }
+          : { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } },
+        sheetId: chartSheetId,
+      };
+      const valuesSource = {
+        range: horizontal
+          ? { start: { row: 2, col: 0 }, end: { row: 2, col: 2 } }
+          : { start: { row: 0, col: 2 }, end: { row: 2, col: 2 } },
+        sheetId: valueSheetId,
+      };
+      const object = engine.createChartSheetObject(chartSheetId, {
+        anchor: { cell: { row: 0, col: 1 } },
+        chart: {
+          categorySource,
+          dataOptions: {
+            includeFilteredRows: false,
+            includeHiddenColumns: false,
+            includeHiddenRows: false,
+          },
+          series: [{ name: "Edge", valuesSource }],
+          type: "pie",
+        },
+      });
+
+      expect(engine.getSheetObject(object!.id)?.chart?.source).toBeUndefined();
+      expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+        categories: ["A", "B", "C"],
+        categoryIndexes: [0, 1, 2],
+        series: [{ name: "Edge", values: [10, 20, 30] }],
+        source: {
+          kind: "range",
+          orientation: horizontal ? "rows" : "columns",
+          range: valuesSource.range,
+          sheetId: valueSheetId,
+        },
+      });
+
+      if (!horizontal) {
+        expect(engine.setFilteredRows(chartSheetId, [0, 1, 2])).toBe(true);
+        expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+          categories: [],
+          categoryIndexes: [],
+          categoryLabels: [],
+          series: [{ name: "Edge", values: [] }],
+        });
+      }
+    },
+  );
+
   it("keeps source-less cross-sheet Bubble visibility masks local to each series", () => {
     const engine = createWorkbook();
     const firstSheetId = engine.getState().sheetOrder[0]!;

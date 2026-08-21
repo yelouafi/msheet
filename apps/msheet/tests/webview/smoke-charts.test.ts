@@ -1766,3 +1766,152 @@ test("infers Bubble roles from label, X, Y, and size columns in a real browser",
     );
   }
 }, 20_000);
+
+test("preserves durable chart identity through hidden series, history, and Pie conversion", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1200,
+    height: 800,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    for (const [row, col, input] of [
+      [0, 0, "Month"],
+      [0, 1, "Revenue"],
+      [0, 2, "Cost"],
+      [1, 0, "Jan"],
+      [1, 1, "10"],
+      [1, 2, "4"],
+      [2, 0, "Feb"],
+      [2, 1, "15"],
+      [2, 2, "6"],
+    ] as const) {
+      await setCellInputFromStore(view, row, col, input);
+    }
+    await setSelection(view, 0, 0, 2, 2);
+    await clickButtonByLabel(view, "Insert chart");
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid^="chart-editor-series-row-"]').length)`,
+      "2",
+    );
+
+    await clickCheckboxByTestId(view, "chart-editor-include-hidden-columns");
+    await view.evaluate(`(async () => {
+      const { engine, session } = await import("/src/store/spreadsheet-runtime.ts");
+      engine.hideColumns(session.getState().activeSheetId, 1);
+    })()`);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-series-sheet-object-1-0"]')?.textContent?.trim() ?? ''`,
+      "Cost",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid^="chart-editor-series-row-"]').length)`,
+      "1",
+    );
+
+    await view.click('[data-inspector-tab="setup"]');
+    await clickButtonByLabel(view, "Cost color");
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('button[aria-label="Use Cost color #ea4335"]'))`,
+      "true",
+    );
+    await view.click('button[aria-label="Use Cost color #ea4335"]');
+    const durableSeries = JSON.stringify([
+      { sourceIndex: 0 },
+      { color: "#ea4335", sourceIndex: 1 },
+    ]);
+    await waitForExpression(
+      view,
+      `JSON.stringify(JSON.parse(localStorage.getItem('msheet-data') ?? '{}')
+        .sheetObjects?.['sheet-object-1']?.chart?.series ?? null)`,
+      durableSeries,
+    );
+
+    await view.evaluate(`(async () => {
+      const { session } = await import("/src/store/spreadsheet-runtime.ts");
+      session.undo();
+    })()`);
+    await waitForExpression(
+      view,
+      `JSON.stringify(JSON.parse(localStorage.getItem('msheet-data') ?? '{}')
+        .sheetObjects?.['sheet-object-1']?.chart?.series ?? null)`,
+      "null",
+    );
+    await view.evaluate(`(async () => {
+      const { session } = await import("/src/store/spreadsheet-runtime.ts");
+      session.redo();
+    })()`);
+    await waitForExpression(
+      view,
+      `JSON.stringify(JSON.parse(localStorage.getItem('msheet-data') ?? '{}')
+        .sheetObjects?.['sheet-object-1']?.chart?.series ?? null)`,
+      durableSeries,
+    );
+
+    await setSelectValueByTestId(view, "chart-editor-type-select", "pie");
+    await waitForExpression(
+      view,
+      `JSON.stringify((() => {
+        const chart = JSON.parse(localStorage.getItem('msheet-data') ?? '{}')
+          .sheetObjects?.['sheet-object-1']?.chart;
+        return { type: chart?.type, series: chart?.series };
+      })())`,
+      JSON.stringify({
+        type: "pie",
+        series: [
+          { color: "#ea4335", sourceIndex: 1 },
+          { color: "#4285f4", sourceIndex: 0 },
+        ],
+      }),
+    );
+    await view.evaluate(`(async () => {
+      const { engine, session } = await import("/src/store/spreadsheet-runtime.ts");
+      engine.showColumns(session.getState().activeSheetId, 1);
+    })()`);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-slice-sheet-object-1-0"]')?.getAttribute('data-value') ?? ''`,
+      "4",
+    );
+
+    await setSelectValueByTestId(view, "chart-editor-type-select", "doughnut");
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "doughnut",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="chart-slice-sheet-object-1-0"]').length)`,
+      "2",
+    );
+
+    await view.evaluate(`(async () => {
+      const { session } = await import("/src/store/spreadsheet-runtime.ts");
+      session.undo();
+    })()`);
+    await waitForExpression(
+      view,
+      `document.querySelector('[data-testid="chart-render-sheet-object-1"]')?.getAttribute('data-chart-kind') ?? ''`,
+      "pie",
+    );
+    await waitForExpression(
+      view,
+      `String(document.querySelectorAll('[data-testid="chart-slice-sheet-object-1-0"]').length)`,
+      "1",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-chart-identity-hardening-failure");
+    throw new Error(
+      `Bun WebView chart identity hardening test failed. Screenshot: ${screenshotPath}\n${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}, 45_000);

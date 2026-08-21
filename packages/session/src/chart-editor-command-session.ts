@@ -27,6 +27,7 @@ import {
   normalizeChartSeriesCombination,
 } from "@msheet/charts";
 import type {
+  ResolvedBubbleChartDefinition,
   ResolvedBubbleRoleDefinition,
   ResolvedBubbleSeriesDefinition,
 } from "@msheet/workbook";
@@ -93,34 +94,81 @@ export class ChartEditorCommandSession {
   setChartType(objectId: string, chartType: ChartType): SheetObject | null {
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart") return null;
-    const materializedPieSeries = chartType === "pie"
-      ? this.createEditableSeriesSpecs(object) ?? undefined
+    const bubbleDefinition = object.chart?.type === "bubble"
+      ? this.context.engine.getResolvedBubbleChartDefinition(object.id)
+      : null;
+    const firstVisibleSeries = chartType === "pie"
+      ? this.context.engine.getResolvedChartData(objectId)?.series[0]
+      : undefined;
+    const materializedPieSeries: ChartSeriesSpec[] | undefined = chartType === "pie"
+      ? bubbleDefinition?.mode === "implicit"
+        ? this.createImplicitBubblePieSeriesSpecs(object, bubbleDefinition)
+        : this.createEditableSeriesSpecs(object)?.map((series) => {
+            if (object.chart?.type !== "bubble" || !series.valuesSource) {
+              return series;
+            }
+            // Outside Bubble, a series cannot durably carry sourceIndex and an
+            // explicit Y range at the same time. The explicit X/Y/size roles
+            // remain authoritative, so omit only the redundant source index
+            // while Pie owns the spec.
+            const { sourceIndex: _sourceIndex, ...explicitRoles } = series;
+            return explicitRoles;
+          })
       : undefined;
     const presentationSeries = chartType === "pie"
       ? materializedPieSeries ?? object.chart?.series
       : object.chart?.series;
-    const normalizedSeries = presentationSeries?.map((series) => (
+    const implicitBubbleSeries = bubbleDefinition?.mode === "implicit"
+      ? bubbleDefinition.series[0]
+      : undefined;
+    let normalizedSeries = presentationSeries?.map((series) => (
       normalizeChartSeriesCombination(chartType, series)
     ));
-    const firstVisibleSeries = chartType === "pie"
-      ? this.context.engine.getResolvedChartData(objectId)?.series[0]
-      : undefined;
+    if (
+      chartType === "bubble"
+      && object.chart?.type === "pie"
+      && object.chart.source?.kind === "range"
+      && normalizedSeries?.length === 3
+      && normalizedSeries.every((series) => (
+        series.sourceIndex !== undefined
+        && !series.valuesSource
+        && !series.xValuesSource
+        && !series.bubbleSizeSource
+      ))
+      && new Set(normalizedSeries.map((series) => series.sourceIndex)).size === 3
+      && normalizedSeries.every((series) => (
+        series.sourceIndex !== undefined
+        && series.sourceIndex >= 0
+        && series.sourceIndex < 3
+      ))
+    ) {
+      // Pie keeps its active series in slot zero. Restore the canonical
+      // source-index order required by implicit Bubble role inference before
+      // changing the owner type back to Bubble.
+      normalizedSeries = [...normalizedSeries].sort((left, right) => (
+        (left.sourceIndex ?? 0) - (right.sourceIndex ?? 0)
+      ));
+    }
     const semanticPresentationIndex = firstVisibleSeries?.semanticKey
       ? presentationSeries?.findIndex((series) => (
           series.semanticKey === firstVisibleSeries.semanticKey
         )) ?? -1
       : -1;
+    const preferredSourceIndex = firstVisibleSeries?.sourceIndex
+      ?? implicitBubbleSeries?.sourceIndex;
     const sourcePresentationIndex = semanticPresentationIndex < 0
-      && firstVisibleSeries?.sourceIndex !== undefined
+      && preferredSourceIndex !== undefined
       ? presentationSeries?.findIndex((series) => (
-          series.sourceIndex === firstVisibleSeries.sourceIndex
+          series.sourceIndex === preferredSourceIndex
         )) ?? -1
       : -1;
     const visiblePresentationIndex = semanticPresentationIndex >= 0
       ? semanticPresentationIndex
       : firstVisibleSeries?.presentationIndex !== undefined
         ? firstVisibleSeries.presentationIndex
-        : sourcePresentationIndex >= 0 ? sourcePresentationIndex : 0;
+        : sourcePresentationIndex >= 0
+          ? sourcePresentationIndex
+          : implicitBubbleSeries?.specIndex ?? 0;
     const activePieSeriesIndex = normalizedSeries?.[visiblePresentationIndex]
       ? visiblePresentationIndex
       : 0;
@@ -986,6 +1034,35 @@ export class ChartEditorCommandSession {
         sourceIndex,
       });
     });
+  }
+
+  private createImplicitBubblePieSeriesSpecs(
+    object: SheetObject,
+    definition: ResolvedBubbleChartDefinition,
+  ): ChartSeriesSpec[] {
+    const implicitSeries = this.createImplicitBubbleSeriesSpecs(object);
+    for (const [editorIndex, bubbleSeries] of definition.series.entries()) {
+      if (bubbleSeries.sourceIndex === undefined) continue;
+      const existing = implicitSeries[bubbleSeries.sourceIndex];
+      if (!existing) continue;
+      const {
+        bubbleSizeSource: _bubbleSizeSource,
+        valuesSource: _valuesSource,
+        xValuesSource: _xValuesSource,
+        ...presentation
+      } = this.createEditableBubbleSeriesSpec(
+        object,
+        bubbleSeries,
+        editorIndex,
+        true,
+      );
+      implicitSeries[bubbleSeries.sourceIndex] = {
+        ...existing,
+        ...presentation,
+        sourceIndex: bubbleSeries.sourceIndex,
+      };
+    }
+    return implicitSeries;
   }
 
   private getChartSourceSheetId(

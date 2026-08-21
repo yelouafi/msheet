@@ -15,6 +15,62 @@ function getChartRangeLogicalLength(
   return rowCount > 1 && colCount > 1 ? null : Math.max(rowCount, colCount);
 }
 
+function resolveExplicitSourceLessChartBase(
+  context: WorkbookKernelContext,
+  chart: ChartSheetObjectSpec,
+  dataOptions: ChartDataOptions | undefined,
+): ResolvedChartData | null {
+  const configuredSeries = chart.type === "pie"
+    ? chart.series?.slice(0, 1)
+    : chart.series;
+  const valueReferences = configuredSeries?.flatMap((series) => (
+    series.valuesSource && getChartRangeLogicalLength(series.valuesSource) !== null
+      ? [series.valuesSource]
+      : []
+  )) ?? [];
+  const provenanceReference = valueReferences[0];
+  if (!provenanceReference) return null;
+
+  const valueCount = valueReferences.reduce((count, reference) => (
+    Math.max(count, getChartRangeLogicalLength(reference) ?? 0)
+  ), 0);
+  const categoryCount = Math.max(
+    valueCount,
+    getChartRangeLogicalLength(chart.categorySource) ?? 0,
+  );
+  const categoryOptions = chart.categorySource
+    ? context.createChartDataResolverOptions(chart.categorySource.sheetId, {
+        ...dataOptions,
+        includeFilteredRows: true,
+        includeHiddenColumns: true,
+        includeHiddenRows: true,
+      })
+    : null;
+  const resolvedCategoryLabels = chart.categorySource && categoryOptions
+    ? resolveChartRangeLabels(chart.categorySource, categoryOptions) ?? []
+    : [];
+  const categoryLabels = Array.from({ length: categoryCount }, (_, index) => (
+    resolvedCategoryLabels[index] ?? {
+      fallback: `${index + 1}`,
+      kind: "fallback" as const,
+      text: `${index + 1}`,
+    }
+  ));
+  const { start, end } = provenanceReference.range;
+  const orientation = start.col === end.col ? "columns" : "rows";
+  return {
+    categories: categoryLabels.map((label) => label.text),
+    categoryLabels,
+    source: {
+      kind: "range",
+      orientation,
+      range: { start: { ...start }, end: { ...end } },
+      sheetId: provenanceReference.sheetId,
+    },
+    series: [],
+  };
+}
+
 function mergeChartVisibilityMask(
   masksByLength: Map<number, number[]>,
   length: number,
@@ -820,7 +876,22 @@ export const objectsMethods = {
       )?.visible ?? null;
     }
     const source = chart.source;
-    if (!source) return null;
+    if (!source) {
+      const explicitBase = resolveExplicitSourceLessChartBase(
+        this,
+        chart,
+        dataOptions,
+      );
+      return explicitBase
+        ? this.applyChartConfiguration(
+            explicitBase,
+            chart,
+            dataOptions,
+            object.sheetId,
+            explicitBase,
+          )
+        : null;
+    }
 
     const resolveSourceData = (
       options: ChartDataOptions | undefined,
@@ -1032,6 +1103,7 @@ export const objectsMethods = {
     chart: ChartSheetObjectSpec,
     dataOptions: ChartDataOptions | undefined = chart.dataOptions,
     worksheetId?: string,
+    durableDataOverride?: ResolvedChartData,
   ): ResolvedChartData {
     const visibilityExclusionsEnabled = (
       dataOptions?.includeFilteredRows === false
@@ -1044,7 +1116,7 @@ export const objectsMethods = {
       includeHiddenColumns: true,
       includeHiddenRows: true,
     };
-    const durableSourceData = !chart.pivotChart
+    const durableSourceData = durableDataOverride ?? (!chart.pivotChart
       && visibilityExclusionsEnabled
       ? (() => {
           switch (data.source.kind) {
@@ -1065,7 +1137,7 @@ export const objectsMethods = {
               );
           }
         })() ?? data
-      : data;
+      : data);
     const sourceSheetId = (() => {
       switch (data.source.kind) {
         case "range":
@@ -1492,11 +1564,15 @@ export const objectsMethods = {
       }
     }
 
+    const projectedSourceLessCategories = durableDataOverride !== undefined
+      && sourceCategoryIndexes !== undefined;
     return {
       ...data,
-      categories: categoryLabels.length > 0
+      categories: projectedSourceLessCategories
         ? categoryLabels.map((label) => label.text)
-        : data.categories,
+        : categoryLabels.length > 0
+          ? categoryLabels.map((label) => label.text)
+          : data.categories,
       categoryIndexes: sourceCategoryIndexes
         ? [...sourceCategoryIndexes]
         : Array.from(

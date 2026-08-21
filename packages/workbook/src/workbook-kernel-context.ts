@@ -454,6 +454,7 @@ export interface WorkbookKernelContext {
     chart: ChartSheetObjectSpec,
     dataOptions?: ChartDataOptions,
     worksheetId?: string,
+    durableDataOverride?: ResolvedChartData,
   ): ResolvedChartData;
   getPivotMemberDisplayOptions(): {
   dateOrderPreference: DateOrderPreference;

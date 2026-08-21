@@ -694,6 +694,7 @@ function projectVisibleBubbleChart(
 
   return {
     categories: categoryLabels.map((label) => label.text),
+    categoryIndexes: [...visibleCategoryIndexes],
     categoryLabels,
     ...(mapping ? { mapping } : {}),
     source: durable.provenance!,
@@ -768,6 +769,7 @@ function projectVisibleSeries(
       : {}),
     ...(definition.label ? { label: cloneLabel(definition.label) } : {}),
     name: definition.name,
+    pointIndexes: [...includedIndexes],
     presentationIndex: definition.specIndex,
     ...(definition.presentation.chartType
       ? { chartType: definition.presentation.chartType }
