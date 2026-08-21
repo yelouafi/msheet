@@ -447,7 +447,12 @@ export interface WorkbookKernelContext {
     dataOptions: ChartDataOptions | undefined,
     includedIndexes?: readonly number[],
   ): Pick<ResolvedChartSeries, "valueCells" | "values"> | null;
-  applyChartConfiguration(data: ResolvedChartData, chart: ChartSheetObjectSpec, dataOptions?: ChartDataOptions): ResolvedChartData;
+  applyChartConfiguration(
+    data: ResolvedChartData,
+    chart: ChartSheetObjectSpec,
+    dataOptions?: ChartDataOptions,
+    worksheetId?: string,
+  ): ResolvedChartData;
   getPivotMemberDisplayOptions(): {
   dateOrderPreference: DateOrderPreference;
   decimalSeparator: string;

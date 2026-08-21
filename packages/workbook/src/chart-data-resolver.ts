@@ -181,6 +181,13 @@ export function resolveChartRangeIncludedIndexes(
 ): number[] | null {
   const cells = createChartRangeCells(reference);
   if (!cells) return null;
+  return resolveChartCellsIncludedIndexes(cells, options);
+}
+
+export function resolveChartCellsIncludedIndexes(
+  cells: readonly CellCoord[],
+  options: ResolveRangeChartDataOptions,
+): number[] {
   return cells.flatMap((cell, index) => (
     isChartRangeCellIncluded(cell, options) ? [index] : []
   ));

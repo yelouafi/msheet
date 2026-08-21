@@ -1714,6 +1714,51 @@ test("infers Bubble roles from label, X, Y, and size columns in a real browser",
         .join(',')`,
       "200000,300000,262500",
     );
+
+    await setCellInputFromStore(view, 5, 4, "10");
+    await setCellInputFromStore(view, 6, 4, "20");
+    await setCellInputFromStore(view, 7, 4, "30");
+    await setTextInputByTestId(view, "chart-editor-series-x-values-0", "E6:E8");
+    await pressKey(view, "Enter");
+    await view.evaluate(`(async () => {
+      const { engine, session } = await import("/src/store/spreadsheet-runtime.ts");
+      engine.hideRows(session.getState().activeSheetId, 2);
+    })()`);
+    await waitForExpression(
+      view,
+      `JSON.stringify(Array.from(
+        document.querySelectorAll('[data-testid^="chart-bubble-point-sheet-object-1-0-"]'),
+      ).map((point) => ({
+        size: point.getAttribute('data-bubble-size'),
+        value: point.getAttribute('data-value'),
+        x: point.getAttribute('data-x-value'),
+      })))`,
+      JSON.stringify([
+        { size: "200", value: "167000", x: "10" },
+        { size: "556", value: "229500", x: "30" },
+      ]),
+    );
+
+    await view.evaluate(`(async () => {
+      const { engine, session } = await import("/src/store/spreadsheet-runtime.ts");
+      const sheetId = session.getState().activeSheetId;
+      engine.showRows(sheetId, 2);
+      engine.hideRows(sheetId, 6);
+    })()`);
+    await waitForExpression(
+      view,
+      `JSON.stringify(Array.from(
+        document.querySelectorAll('[data-testid^="chart-bubble-point-sheet-object-1-0-"]'),
+      ).map((point) => ({
+        size: point.getAttribute('data-bubble-size'),
+        value: point.getAttribute('data-value'),
+        x: point.getAttribute('data-x-value'),
+      })))`,
+      JSON.stringify([
+        { size: "200", value: "167000", x: "10" },
+        { size: "556", value: "229500", x: "30" },
+      ]),
+    );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-bubble-inference-failure");
     throw new Error(

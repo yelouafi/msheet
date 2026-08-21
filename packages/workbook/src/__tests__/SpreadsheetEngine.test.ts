@@ -751,23 +751,23 @@ describe("SpreadsheetEngine workbook package", () => {
       [0, 0, "Bank"],
       [0, 1, "Base"],
       [0, 4, "Y"],
-      [0, 5, "Size"],
       [1, 0, "BP"],
       [1, 1, "1"],
       [1, 4, "100"],
-      [1, 5, "0.25"],
       [2, 0, "AWB"],
       [2, 1, "2"],
       [2, 4, "200"],
-      [2, 5, "0.5"],
       [3, 0, "Deel"],
       [3, 1, "3"],
       [3, 4, "300"],
-      [3, 5, "0.75"],
       [4, 3, "X"],
       [5, 3, "10"],
       [6, 3, "20"],
       [7, 3, "30"],
+      [8, 5, "Size"],
+      [9, 5, "0.25"],
+      [10, 5, "0.5"],
+      [11, 5, "0.75"],
     ] as const) {
       engine.setCellInput(sheetId, row, col, input);
     }
@@ -781,7 +781,7 @@ describe("SpreadsheetEngine workbook package", () => {
         dataOptions: { includeHiddenRows: false },
         series: [{
           bubbleSizeSource: {
-            range: { start: { row: 1, col: 5 }, end: { row: 3, col: 5 } },
+            range: { start: { row: 9, col: 5 }, end: { row: 11, col: 5 } },
             sheetId,
           },
           valuesSource: {
@@ -807,7 +807,7 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getResolvedChartData(object!.id)).toMatchObject({
       categories: ["BP", "Deel"],
       series: [{
-        bubbleSizeCells: [{ row: 1, col: 5 }, { row: 3, col: 5 }],
+        bubbleSizeCells: [{ row: 9, col: 5 }, { row: 11, col: 5 }],
         bubbleSizes: [0.25, 0.75],
         valueCells: [{ row: 1, col: 4 }, { row: 3, col: 4 }],
         values: [100, 300],
@@ -831,12 +831,33 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getResolvedChartData(object!.id)).toMatchObject({
       categories: ["BP", "Deel"],
       series: [{
-        bubbleSizeCells: [{ row: 1, col: 5 }, { row: 3, col: 5 }],
+        bubbleSizeCells: [{ row: 9, col: 5 }, { row: 11, col: 5 }],
         bubbleSizes: [0.25, 0.75],
         valueCells: [{ row: 1, col: 4 }, { row: 3, col: 4 }],
         values: [100, 300],
         xValueCells: [{ row: 5, col: 3 }, { row: 7, col: 3 }],
         xValues: [10, 30],
+      }],
+    });
+
+    expect(engine.clearRangeFilters(sheetId)).toBe(true);
+    expect(engine.updateChartSpec(object!.id, {
+      dataOptions: {
+        includeFilteredRows: false,
+        includeHiddenRows: false,
+      },
+    })).not.toBeNull();
+    expect(engine.hideRows(sheetId, 6)).toBe(true);
+    expect(engine.hideRows(sheetId, 11)).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["BP"],
+      series: [{
+        bubbleSizeCells: [{ row: 9, col: 5 }],
+        bubbleSizes: [0.25],
+        valueCells: [{ row: 1, col: 4 }],
+        values: [100],
+        xValueCells: [{ row: 5, col: 3 }],
+        xValues: [10],
       }],
     });
   });

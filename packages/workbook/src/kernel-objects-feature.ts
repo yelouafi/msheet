@@ -1,4 +1,4 @@
-import { type CellValue, type ChartDataOptions, type ChartDataSource, type ChartRangeReference, type ChartSheetObjectSpec, type CreateChartSheetObjectOptions, type CreatePivotChartSheetObjectOptions, type CreatePivotSlicerSheetObjectOptions, type DateOrderPreference, type PivotDefinition, type PivotFilter, type PivotSlicerItemFilter, type PivotSlicerMutationResult, type PivotSlicerMutationTask, type PivotSlicerSheetObjectSpec, type PivotSourceFieldKind, type PivotTimelineLevel, type ResolveRangeChartDataOptions, type ResolvedChartData, type ResolvedChartSeries, type SheetObject, type SheetObjectAnchor, type SheetObjectAnchorInput, type SpreadsheetDocumentState, type SpreadsheetPivotTable, cloneChartDataSource, clonePivotCellValue, cloneSheetObject, createPivotCellValueKey, inferBubbleChartSeriesFromColumns, isCurrentPivotSlicerMutationTarget, isPivotSlicerConnectionCompatible, isPivotTimelineFieldKind, isPivotTimelineLevel, isWorksheetOutlineIndexHidden, normalizeChartDataSource, normalizeChartSpec, normalizeSheetObjectAnchor, resolveChartCellLabel, resolveChartRangeIncludedIndexes, resolveChartRangeLabels, resolveChartRangeValues, resolveNamedRange, resolveNamedRangeChartData, resolvePivotChartData, resolvePivotTableResultChartData, resolveRangeChartData, resolveTableChartData, stringArraysEqual } from "./workbook-kernel-shared";
+import { type CellValue, type ChartDataOptions, type ChartDataSource, type ChartRangeReference, type ChartSheetObjectSpec, type CreateChartSheetObjectOptions, type CreatePivotChartSheetObjectOptions, type CreatePivotSlicerSheetObjectOptions, type DateOrderPreference, type PivotDefinition, type PivotFilter, type PivotSlicerItemFilter, type PivotSlicerMutationResult, type PivotSlicerMutationTask, type PivotSlicerSheetObjectSpec, type PivotSourceFieldKind, type PivotTimelineLevel, type ResolveRangeChartDataOptions, type ResolvedChartData, type ResolvedChartSeries, type SheetObject, type SheetObjectAnchor, type SheetObjectAnchorInput, type SpreadsheetDocumentState, type SpreadsheetPivotTable, cloneChartDataSource, clonePivotCellValue, cloneSheetObject, createPivotCellValueKey, inferBubbleChartSeriesFromColumns, isCurrentPivotSlicerMutationTarget, isPivotSlicerConnectionCompatible, isPivotTimelineFieldKind, isPivotTimelineLevel, isWorksheetOutlineIndexHidden, normalizeChartDataSource, normalizeChartSpec, normalizeSheetObjectAnchor, resolveChartCellLabel, resolveChartCellsIncludedIndexes, resolveChartRangeIncludedIndexes, resolveChartRangeLabels, resolveChartRangeValues, resolveNamedRange, resolveNamedRangeChartData, resolvePivotChartData, resolvePivotTableResultChartData, resolveRangeChartData, resolveTableChartData, stringArraysEqual } from "./workbook-kernel-shared";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
 
 function getChartRangeLogicalLength(
@@ -8,6 +8,39 @@ function getChartRangeLogicalLength(
   const rowCount = Math.abs(reference.range.end.row - reference.range.start.row) + 1;
   const colCount = Math.abs(reference.range.end.col - reference.range.start.col) + 1;
   return rowCount > 1 && colCount > 1 ? null : Math.max(rowCount, colCount);
+}
+
+function mergeChartVisibilityMask(
+  masksByLength: Map<number, number[]>,
+  length: number,
+  includedIndexes: readonly number[],
+): void {
+  if (length < 1) return;
+  const current = masksByLength.get(length);
+  if (!current) {
+    masksByLength.set(length, [...includedIndexes]);
+    return;
+  }
+  const includedIndexSet = new Set(includedIndexes);
+  masksByLength.set(
+    length,
+    current.filter((index) => includedIndexSet.has(index)),
+  );
+}
+
+function filterResolvedChartSeriesByIndexes(
+  series: ResolvedChartSeries,
+  includedIndexes: readonly number[],
+): ResolvedChartSeries {
+  return {
+    ...series,
+    valueCells: includedIndexes.flatMap((index) => (
+      series.valueCells?.[index] ? [{ ...series.valueCells[index]! }] : []
+    )),
+    values: includedIndexes.flatMap((index) => (
+      index < series.values.length ? [series.values[index]!] : []
+    )),
+  };
 }
 
 export const objectsMethods = {
@@ -682,7 +715,9 @@ export const objectsMethods = {
           : this.resolvePivotTableResultChartData(source, dataOptions);
         break;
     }
-    return data ? this.applyChartConfiguration(data, chart, dataOptions) : null;
+    return data
+      ? this.applyChartConfiguration(data, chart, dataOptions, object.sheetId)
+      : null;
   },
 
   updateSheetObjectAnchor(this: WorkbookKernelContext, objectId: string, anchor: SheetObjectAnchor | SheetObjectAnchorInput): SheetObject | null {
@@ -855,7 +890,151 @@ export const objectsMethods = {
     return options ? resolveChartRangeValues(reference, options, includedIndexes) : null;
   },
 
-  applyChartConfiguration(this: WorkbookKernelContext, data: ResolvedChartData, chart: ChartSheetObjectSpec, dataOptions: ChartDataOptions | undefined = chart.dataOptions): ResolvedChartData {
+  applyChartConfiguration(
+    this: WorkbookKernelContext,
+    data: ResolvedChartData,
+    chart: ChartSheetObjectSpec,
+    dataOptions: ChartDataOptions | undefined = chart.dataOptions,
+    worksheetId?: string,
+  ): ResolvedChartData {
+    const visibilityExclusionsEnabled = (
+      dataOptions?.includeFilteredRows === false
+      || dataOptions?.includeHiddenColumns === false
+      || dataOptions?.includeHiddenRows === false
+    );
+    const unfilteredDataOptions: ChartDataOptions = {
+      ...dataOptions,
+      includeFilteredRows: true,
+      includeHiddenColumns: true,
+      includeHiddenRows: true,
+    };
+    const durableSourceData = !chart.pivotChart
+      && chart.series
+      && visibilityExclusionsEnabled
+      ? (() => {
+          switch (data.source.kind) {
+            case "range":
+              return this.resolveRangeChartData(data.source, unfilteredDataOptions);
+            case "table":
+              return this.resolveTableChartData(data.source, unfilteredDataOptions);
+            case "namedRange":
+              return this.resolveNamedRangeChartData(
+                data.source,
+                unfilteredDataOptions,
+                worksheetId,
+              );
+            case "pivotTableResult":
+              return this.resolvePivotTableResultChartData(
+                data.source,
+                unfilteredDataOptions,
+              );
+          }
+        })() ?? data
+      : data;
+    const sourceSheetId = (() => {
+      switch (data.source.kind) {
+        case "range":
+          return data.source.sheetId;
+        case "table":
+          return this.state.tables[data.source.tableId]?.sheetId;
+        case "namedRange":
+          return resolveNamedRange(
+            this.state.namedRanges,
+            data.source.name,
+            worksheetId,
+          )?.sheetId;
+        case "pivotTableResult":
+          return this.pivotOrchestrator.getResultState(
+            data.source.pivotTableId,
+          )?.region?.sheetId;
+      }
+    })();
+    const sourceResolverOptions = sourceSheetId
+      ? this.createChartDataResolverOptions(sourceSheetId, dataOptions)
+      : null;
+    const sourcePositionResolverOptions = sourceResolverOptions
+      && durableSourceData.mapping
+      ? {
+          getCellData: sourceResolverOptions.getCellData,
+          ...(durableSourceData.mapping.orientation === "columns"
+            && sourceResolverOptions.includeRow
+            ? { includeRow: sourceResolverOptions.includeRow }
+            : {}),
+          ...(durableSourceData.mapping.orientation === "rows"
+            && sourceResolverOptions.includeColumn
+            ? { includeColumn: sourceResolverOptions.includeColumn }
+            : {}),
+        }
+      : sourceResolverOptions;
+    const addSourceCellsToVisibilityMask = (
+      masksByLength: Map<number, number[]>,
+      cells: readonly { col: number; row: number }[],
+      options: ResolveRangeChartDataOptions | null = sourceResolverOptions,
+    ) => {
+      mergeChartVisibilityMask(
+        masksByLength,
+        cells.length,
+        options
+          ? resolveChartCellsIncludedIndexes(cells, options)
+          : cells.map((_, index) => index),
+      );
+    };
+    const addRangeToVisibilityMask = (
+      masksByLength: Map<number, number[]>,
+      reference: ChartRangeReference | undefined,
+    ) => {
+      const length = getChartRangeLogicalLength(reference);
+      if (!reference || length === null) return;
+      const options = this.createChartDataResolverOptions(
+        reference.sheetId,
+        dataOptions,
+      );
+      const includedIndexes = options
+        ? resolveChartRangeIncludedIndexes(reference, options)
+        : null;
+      if (includedIndexes) {
+        mergeChartVisibilityMask(
+          masksByLength,
+          length,
+          includedIndexes,
+        );
+      }
+    };
+    const visibilityMasksBySeries = !chart.pivotChart && chart.series
+      ? chart.series.map((spec) => {
+          const masksByLength = new Map<number, number[]>();
+          const sourcePositionCells = durableSourceData.series[0]?.valueCells;
+          if (sourcePositionCells) {
+            addSourceCellsToVisibilityMask(
+              masksByLength,
+              sourcePositionCells,
+              sourcePositionResolverOptions,
+            );
+          }
+          addRangeToVisibilityMask(masksByLength, chart.categorySource);
+          if (spec.sourceIndex !== undefined) {
+            const sourceValueCells = durableSourceData
+              .series[spec.sourceIndex]?.valueCells;
+            if (sourceValueCells) {
+              addSourceCellsToVisibilityMask(masksByLength, sourceValueCells);
+            }
+          } else {
+            addRangeToVisibilityMask(masksByLength, spec.valuesSource);
+          }
+          addRangeToVisibilityMask(masksByLength, spec.xValuesSource);
+          addRangeToVisibilityMask(masksByLength, spec.bubbleSizeSource);
+          return masksByLength;
+        })
+      : [];
+    const getIncludedIndexes = (
+      seriesIndex: number,
+      reference: ChartRangeReference | undefined,
+    ) => {
+      const length = getChartRangeLogicalLength(reference);
+      return length === null
+        ? undefined
+        : visibilityMasksBySeries[seriesIndex]?.get(length);
+    };
     const sourceSeries = data.series.map((series, sourceIndex) => ({
       ...series,
       sourceIndex,
@@ -887,38 +1066,28 @@ export const objectsMethods = {
         })
       : chart.series
       ? chart.series.flatMap((spec, seriesIndex) => {
-          const valuesLength = getChartRangeLogicalLength(spec.valuesSource);
-          const categoryLength = getChartRangeLogicalLength(chart.categorySource);
-          const positionReference = chart.categorySource
-            && (
-              valuesLength === null
-              || categoryLength === valuesLength
-            )
-            ? chart.categorySource
-            : spec.valuesSource
-            ?? spec.xValuesSource
-            ?? spec.bubbleSizeSource;
-          const positionOptions = positionReference
-            ? this.createChartDataResolverOptions(positionReference.sheetId, dataOptions)
-            : null;
-          const includedIndexes = positionReference && positionOptions
-            ? resolveChartRangeIncludedIndexes(positionReference, positionOptions) ?? undefined
-            : undefined;
-          const getIncludedIndexes = (reference: ChartRangeReference | undefined) => (
-            includedIndexes
-            && getChartRangeLogicalLength(reference)
-              === getChartRangeLogicalLength(positionReference)
-              ? includedIndexes
-              : undefined
-          );
           let source: ResolvedChartSeries | undefined;
           if (spec.sourceIndex !== undefined) {
-            source = sourceSeries[spec.sourceIndex];
+            const durableSource = durableSourceData.series[spec.sourceIndex];
+            const includedIndexes = durableSource
+              ? visibilityMasksBySeries[seriesIndex]?.get(
+                  durableSource.values.length,
+                )
+              : undefined;
+            source = durableSource && includedIndexes
+              ? {
+                  ...filterResolvedChartSeriesByIndexes(
+                    durableSource,
+                    includedIndexes,
+                  ),
+                  sourceIndex: spec.sourceIndex,
+                }
+              : sourceSeries[spec.sourceIndex];
           } else if (spec.valuesSource) {
             const values = this.resolveChartSeriesRangeValues(
               spec.valuesSource,
               dataOptions,
-              getIncludedIndexes(spec.valuesSource),
+              getIncludedIndexes(seriesIndex, spec.valuesSource),
             );
             if (values) {
               source = {
@@ -936,12 +1105,12 @@ export const objectsMethods = {
           const xValues = this.resolveChartSeriesRangeValues(
             spec.xValuesSource,
             dataOptions,
-            getIncludedIndexes(spec.xValuesSource),
+            getIncludedIndexes(seriesIndex, spec.xValuesSource),
           );
           const bubbleSizes = this.resolveChartSeriesRangeValues(
             spec.bubbleSizeSource,
             dataOptions,
-            getIncludedIndexes(spec.bubbleSizeSource),
+            getIncludedIndexes(seriesIndex, spec.bubbleSizeSource),
           );
           const color = spec.color
             ?? spec.style?.color
@@ -979,7 +1148,18 @@ export const objectsMethods = {
     const series = inferBubbleChartSeriesFromColumns(chart, data, configuredSeries)
       ?? configuredSeries;
 
-    let categoryLabels = data.categoryLabels ?? [];
+    const durableCategoryLabels = durableSourceData.categoryLabels ?? [];
+    const categoryVisibilityMasks = visibilityMasksBySeries.length === 1
+      ? visibilityMasksBySeries[0]
+      : undefined;
+    const sourceCategoryIndexes = categoryVisibilityMasks?.get(
+      durableSourceData.categories.length,
+    );
+    let categoryLabels = sourceCategoryIndexes
+      ? sourceCategoryIndexes.flatMap((index) => (
+          durableCategoryLabels[index] ? [durableCategoryLabels[index]!] : []
+        ))
+      : data.categoryLabels ?? [];
     if (
       !chart.pivotChart
       && chart.categorySource
@@ -989,16 +1169,19 @@ export const objectsMethods = {
         chart.categorySource.sheetId,
         dataOptions,
       );
-      const includedIndexes = categoryOptions
-        ? resolveChartRangeIncludedIndexes(chart.categorySource, categoryOptions) ?? undefined
-        : undefined;
       const resolvedLabels = categoryOptions
-        ? resolveChartRangeLabels(chart.categorySource, categoryOptions, includedIndexes)
+        ? resolveChartRangeLabels(
+            chart.categorySource,
+            categoryOptions,
+            visibilityMasksBySeries.length === 1
+              ? getIncludedIndexes(0, chart.categorySource)
+              : undefined,
+          )
         : null;
       if (resolvedLabels && resolvedLabels.length > 0) {
         // Truncate or pad the override to the category count so a label range
         // of any 1-D length is usable.
-        categoryLabels = Array.from({ length: data.categories.length }, (_, index) => (
+        categoryLabels = Array.from({ length: categoryLabels.length }, (_, index) => (
           resolvedLabels[index] ?? {
             fallback: `${index + 1}`,
             kind: "fallback" as const,

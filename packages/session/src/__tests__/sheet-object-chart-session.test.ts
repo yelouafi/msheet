@@ -426,6 +426,42 @@ describe("sheet object chart session", () => {
       });
   });
 
+  it("keeps source-index Y aligned with an offset inferred Bubble X range", () => {
+    const { engine, object, session, sheetId } = createBubbleInferenceSession();
+    for (const [row, input] of [[5, "10"], [6, "20"], [7, "30"]] as const) {
+      engine.setCellInput(sheetId, row, 4, input);
+    }
+
+    expect(session.sheetObjects.updateChartDataOptions(object.id, {
+      includeHiddenRows: false,
+    })).not.toBeNull();
+    expect(session.sheetObjects.setChartSeriesRange(object.id, 0, "xValues", {
+      range: { start: { row: 5, col: 4 }, end: { row: 7, col: 4 } },
+      sheetId,
+    })).not.toBeNull();
+
+    expect(engine.hideRows(sheetId, 2)).toBe(true);
+    expect(engine.getResolvedChartData(object.id)).toMatchObject({
+      categories: ["BP", "Deel"],
+      series: [{
+        bubbleSizes: [200, 556],
+        values: [167000, 229500],
+        xValues: [10, 30],
+      }],
+    });
+
+    expect(engine.showRows(sheetId, 2)).toBe(true);
+    expect(engine.hideRows(sheetId, 6)).toBe(true);
+    expect(engine.getResolvedChartData(object.id)).toMatchObject({
+      categories: ["BP", "Deel"],
+      series: [{
+        bubbleSizes: [200, 556],
+        values: [167000, 229500],
+        xValues: [10, 30],
+      }],
+    });
+  });
+
   it("materializes all inferred Bubble roles across a filtered middle-row gap", () => {
     const { engine, object, session, sheetId } = createBubbleInferenceSession();
 
