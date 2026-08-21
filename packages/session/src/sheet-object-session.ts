@@ -56,7 +56,10 @@ import {
 import type { SpreadsheetChartSourceHighlightRange } from "./reference-highlight-session";
 import type { SessionKernel } from "./session-kernel";
 import { ChartEditorCommandSession } from "./chart-editor-command-session";
-import { getInferredBubbleSeriesContext } from "./inferred-bubble-series";
+import {
+  getInferredBubbleSeriesContext,
+  getUnfilteredBubbleDataOptions,
+} from "./inferred-bubble-series";
 import { getPivotTableResultReferenceForBounds } from "./pivot-table-result-reference";
 import type {
   SpreadsheetChartAxisKey,
@@ -1184,6 +1187,21 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       ? normalizeSelectionRange(chartSpec.categorySource.range)
       : null;
     const chartType = chartSpec.type ?? "column";
+    const editorChartData = chartType === "bubble"
+      ? (() => {
+          const unfilteredChartData = this.context.engine.getResolvedChartData(
+            object.id,
+            getUnfilteredBubbleDataOptions(chartSpec),
+          );
+          return unfilteredChartData && getInferredBubbleSeriesContext(
+            chartSpec,
+            unfilteredChartData,
+            0,
+          )
+            ? unfilteredChartData
+            : chartData;
+        })()
+      : chartData;
     const tableSourceOptions = Object.values(this.context.engine.getTables())
       .flatMap((table): SpreadsheetChartEditorTableSourceOption[] => {
         const sheet = this.context.engine.getSheet(table.sheetId);
@@ -1263,9 +1281,9 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       legend: chartSpec.legend ?? {},
       namedRangeSourceOptions,
       objectId: object.id,
-      series: (chartData?.series ?? []).map((resolvedSeries, index) => {
-        const inferredBubble = chartData
-          ? getInferredBubbleSeriesContext(chartSpec, chartData, index)
+      series: (editorChartData?.series ?? []).map((resolvedSeries, index) => {
+        const inferredBubble = editorChartData
+          ? getInferredBubbleSeriesContext(chartSpec, editorChartData, index)
           : null;
         const spec = inferredBubble
           ? chartSpec.series?.find((series) => (
@@ -1353,7 +1371,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
         };
       }),
       seriesColorPalette: DEFAULT_CHART_SERIES_COLORS,
-      seriesCount: chartData?.series.length ?? 0,
+      seriesCount: editorChartData?.series.length ?? 0,
       showCategoryAxis: chartSpec.showCategoryAxis ?? true,
       showGridlines: chartSpec.showGridlines ?? true,
       showLegend: chartSpec.showLegend ?? true,

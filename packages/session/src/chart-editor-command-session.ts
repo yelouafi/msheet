@@ -34,7 +34,10 @@ import type {
   SpreadsheetChartSeriesNameInput,
   SpreadsheetChartSeriesRangeTarget,
 } from "./chart-editor-command-types";
-import { getInferredBubbleSeriesContext } from "./inferred-bubble-series";
+import {
+  getInferredBubbleSeriesContext,
+  getUnfilteredBubbleDataOptions,
+} from "./inferred-bubble-series";
 
 /**
  * Owns semantic chart mutations for the sheet-object facet.
@@ -223,7 +226,7 @@ export class ChartEditorCommandSession {
     if (!isValidChartSeriesRange(valuesSource, this.context)) return null;
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart") return null;
-    const chartData = this.context.engine.getResolvedChartData(objectId);
+    const chartData = this.getEditableChartData(object);
     if (!chartData) return null;
     const normalizedColor = options.color === undefined
       ? undefined
@@ -261,7 +264,7 @@ export class ChartEditorCommandSession {
     }
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart") return null;
-    const chartData = this.context.engine.getResolvedChartData(objectId);
+    const chartData = this.getEditableChartData(object);
     if (!chartData) return null;
     const series = this.createEditableSeriesSpecs(object, chartData);
     if (!series[seriesIndex] || !series[targetIndex]) return null;
@@ -283,7 +286,7 @@ export class ChartEditorCommandSession {
     if (!Number.isInteger(seriesIndex) || seriesIndex < 0) return null;
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart") return null;
-    const chartData = this.context.engine.getResolvedChartData(objectId);
+    const chartData = this.getEditableChartData(object);
     if (
       !chartData
       || chartData.series.length <= 1
@@ -579,7 +582,7 @@ export class ChartEditorCommandSession {
     if (!Number.isInteger(seriesIndex) || seriesIndex < 0) return null;
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart") return null;
-    const chartData = this.context.engine.getResolvedChartData(objectId);
+    const chartData = this.getEditableChartData(object);
     if (!chartData?.series[seriesIndex]) return null;
     const inferredBubble = getInferredBubbleSeriesContext(
       object.chart,
@@ -623,6 +626,20 @@ export class ChartEditorCommandSession {
       series,
       seriesStyles: undefined,
     });
+  }
+
+  private getEditableChartData(object: SheetObject): ResolvedChartData | null {
+    const visibleChartData = this.context.engine.getResolvedChartData(object.id);
+    if (object.chart?.type !== "bubble") return visibleChartData;
+
+    const unfilteredChartData = this.context.engine.getResolvedChartData(
+      object.id,
+      getUnfilteredBubbleDataOptions(object.chart),
+    );
+    return unfilteredChartData
+      && getInferredBubbleSeriesContext(object.chart, unfilteredChartData, 0)
+      ? unfilteredChartData
+      : visibleChartData;
   }
 
   private createEditableSeriesSpecs(
@@ -673,6 +690,11 @@ export class ChartEditorCommandSession {
         ?? createChartRangeReferenceFromCells(item.bubbleSizeCells, sourceSheetId);
       const inferredXValuesSource = inferredBubble?.xValuesSource
         ?? createChartRangeReferenceFromCells(item.xValueCells, sourceSheetId);
+      const inferredNameSource = inferredBubble?.nameSource
+        && !editableExisting?.name
+        && !editableExisting?.nameSource
+        ? inferredBubble.nameSource
+        : undefined;
       const colorChart = inferredBubble
         ? {
             ...object.chart,
@@ -687,6 +709,7 @@ export class ChartEditorCommandSession {
         ...(legacy?.color ? { color: legacy.color } : {}),
         ...(legacyStyle ? { style: legacyStyle } : {}),
         ...(inferredBubbleSizeSource ? { bubbleSizeSource: inferredBubbleSizeSource } : {}),
+        ...(inferredNameSource ? { nameSource: inferredNameSource } : {}),
         ...(inferredXValuesSource ? { xValuesSource: inferredXValuesSource } : {}),
         ...editableExisting,
         ...(sourceIndex !== null && sourceIndex !== undefined

@@ -1633,19 +1633,14 @@ test("infers Bubble roles from label, X, Y, and size columns in a real browser",
     await clickCheckboxByTestId(view, "chart-editor-include-hidden-rows");
     await view.evaluate(`(async () => {
       const { engine, session } = await import("/src/store/spreadsheet-runtime.ts");
-      engine.hideRows(session.getState().activeSheetId, 2);
+      engine.hideRows(session.getState().activeSheetId, 1, 3);
     })()`);
     await waitForExpression(
       view,
       `Array.from(document.querySelectorAll('[data-testid^="chart-bubble-point-sheet-object-1-0-"]'))
         .map((point) => point.getAttribute('data-x-value'))
         .join(',')`,
-      "200000,262500",
-    );
-    await waitForExpression(
-      view,
-      `String(!!document.querySelector('[data-testid="chart-empty-state"]'))`,
-      "false",
+      "",
     );
     await waitForExpression(
       view,
@@ -1653,8 +1648,14 @@ test("infers Bubble roles from label, X, Y, and size columns in a real browser",
         values: document.querySelector('[data-testid="chart-editor-series-values-0"]')?.value,
         x: document.querySelector('[data-testid="chart-editor-series-x-values-0"]')?.value,
         size: document.querySelector('[data-testid="chart-editor-series-bubble-sizes-0"]')?.value,
+        extraSeries: !!document.querySelector('[data-testid="chart-editor-series-row-1"]'),
       })`,
-      JSON.stringify({ values: "C2:C4", x: "B2:B4", size: "D2:D4" }),
+      JSON.stringify({
+        values: "C2:C4",
+        x: "B2:B4",
+        size: "D2:D4",
+        extraSeries: false,
+      }),
     );
 
     await setTextInputByTestId(view, "chart-editor-series-name-0", "Adjusted cost");
@@ -1677,7 +1678,7 @@ test("infers Bubble roles from label, X, Y, and size columns in a real browser",
       `Array.from(document.querySelectorAll('[data-testid^="chart-bubble-point-sheet-object-1-0-"]'))
         .map((point) => point.getAttribute('data-x-value'))
         .join(',')`,
-      "200000,262500",
+      "",
     );
 
     await setTextInputByTestId(view, "chart-editor-series-bubble-sizes-0", "D2:D4");
@@ -1704,7 +1705,7 @@ test("infers Bubble roles from label, X, Y, and size columns in a real browser",
     );
     await view.evaluate(`(async () => {
       const { engine, session } = await import("/src/store/spreadsheet-runtime.ts");
-      engine.showRows(session.getState().activeSheetId, 2);
+      engine.showRows(session.getState().activeSheetId, 1, 3);
     })()`);
     await waitForExpression(
       view,

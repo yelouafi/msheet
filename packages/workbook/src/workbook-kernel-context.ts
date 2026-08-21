@@ -121,7 +121,7 @@ export interface WorkbookKernelContext {
   createPivotChartSheetObject(sheetId: string, options: CreatePivotChartSheetObjectOptions): SheetObject | null;
   updateChartSpec(objectId: string, spec: ChartSheetObjectSpec): SheetObject | null;
   updateChartSource(objectId: string, source: ChartDataSource | undefined): SheetObject | null;
-  getResolvedChartData(objectId: string): ResolvedChartData | null;
+  getResolvedChartData(objectId: string, dataOptionsOverride?: ChartDataOptions): ResolvedChartData | null;
   updateSheetObjectAnchor(objectId: string, anchor: SheetObjectAnchor | SheetObjectAnchorInput): SheetObject | null;
   updateSheetObjectZIndex(objectId: string, zIndex: number): SheetObject | null;
   duplicateSheetObject(objectId: string): SheetObject | null;
@@ -445,8 +445,9 @@ export interface WorkbookKernelContext {
   resolveChartSeriesRangeValues(
     reference: ChartRangeReference | undefined,
     dataOptions: ChartDataOptions | undefined,
+    includedIndexes?: readonly number[],
   ): Pick<ResolvedChartSeries, "valueCells" | "values"> | null;
-  applyChartConfiguration(data: ResolvedChartData, chart: ChartSheetObjectSpec): ResolvedChartData;
+  applyChartConfiguration(data: ResolvedChartData, chart: ChartSheetObjectSpec, dataOptions?: ChartDataOptions): ResolvedChartData;
   getPivotMemberDisplayOptions(): {
   dateOrderPreference: DateOrderPreference;
   decimalSeparator: string;

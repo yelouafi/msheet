@@ -744,30 +744,30 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
-  it("keeps explicit Bubble ranges aligned when hidden or filtered rows are omitted", () => {
+  it("keeps offset explicit Bubble ranges aligned when hidden or filtered rows are omitted", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
     for (const [row, col, input] of [
       [0, 0, "Bank"],
       [0, 1, "Base"],
-      [0, 3, "X"],
       [0, 4, "Y"],
       [0, 5, "Size"],
       [1, 0, "BP"],
       [1, 1, "1"],
-      [1, 3, "10"],
       [1, 4, "100"],
       [1, 5, "0.25"],
       [2, 0, "AWB"],
       [2, 1, "2"],
-      [2, 3, "20"],
       [2, 4, "200"],
       [2, 5, "0.5"],
       [3, 0, "Deel"],
       [3, 1, "3"],
-      [3, 3, "30"],
       [3, 4, "300"],
       [3, 5, "0.75"],
+      [4, 3, "X"],
+      [5, 3, "10"],
+      [6, 3, "20"],
+      [7, 3, "30"],
     ] as const) {
       engine.setCellInput(sheetId, row, col, input);
     }
@@ -789,7 +789,7 @@ describe("SpreadsheetEngine workbook package", () => {
             sheetId,
           },
           xValuesSource: {
-            range: { start: { row: 1, col: 3 }, end: { row: 3, col: 3 } },
+            range: { start: { row: 5, col: 3 }, end: { row: 7, col: 3 } },
             sheetId,
           },
         }],
@@ -811,7 +811,7 @@ describe("SpreadsheetEngine workbook package", () => {
         bubbleSizes: [0.25, 0.75],
         valueCells: [{ row: 1, col: 4 }, { row: 3, col: 4 }],
         values: [100, 300],
-        xValueCells: [{ row: 1, col: 3 }, { row: 3, col: 3 }],
+        xValueCells: [{ row: 5, col: 3 }, { row: 7, col: 3 }],
         xValues: [10, 30],
       }],
     });
@@ -835,7 +835,7 @@ describe("SpreadsheetEngine workbook package", () => {
         bubbleSizes: [0.25, 0.75],
         valueCells: [{ row: 1, col: 4 }, { row: 3, col: 4 }],
         values: [100, 300],
-        xValueCells: [{ row: 1, col: 3 }, { row: 3, col: 3 }],
+        xValueCells: [{ row: 5, col: 3 }, { row: 7, col: 3 }],
         xValues: [10, 30],
       }],
     });

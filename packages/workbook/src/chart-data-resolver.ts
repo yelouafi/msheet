@@ -124,18 +124,21 @@ export function resolvePivotTableResultChartData(
 export function resolveChartRangeLabels(
   reference: ChartRangeReference,
   options: ResolveRangeChartDataOptions,
+  includedIndexes?: readonly number[],
 ): ResolvedChartLabel[] | null {
-  const bounds = normalizeBounds(reference.range);
-  const rowCount = bounds.bottomRight.row - bounds.topLeft.row + 1;
-  const colCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
-  if (rowCount > 1 && colCount > 1) return null;
-
-  const cells = Array.from({ length: Math.max(rowCount, colCount) }, (_, index) => (
-    rowCount > 1
-      ? { row: bounds.topLeft.row + index, col: bounds.topLeft.col }
-      : { row: bounds.topLeft.row, col: bounds.topLeft.col + index }
-  )).filter((cell) => isChartRangeCellIncluded(cell, options));
-  return cells.map((cell, index) => resolveChartLabel(cell, `${index + 1}`, options));
+  const cells = createChartRangeCells(reference);
+  if (!cells) return null;
+  const includedIndexSet = includedIndexes === undefined
+    ? undefined
+    : new Set(includedIndexes);
+  const includedCells = cells.filter((cell, index) => (
+    includedIndexSet
+      ? includedIndexSet.has(index)
+      : isChartRangeCellIncluded(cell, options)
+  ));
+  return includedCells.map((cell, index) => (
+    resolveChartLabel(cell, `${index + 1}`, options)
+  ));
 }
 
 export function resolveChartCellLabel(
@@ -149,21 +152,53 @@ export function resolveChartCellLabel(
 export function resolveChartRangeValues(
   reference: ChartRangeReference,
   options: ResolveRangeChartDataOptions,
+  includedIndexes?: readonly number[],
 ): Pick<ResolvedChartSeries, "valueCells" | "values"> | null {
+  const cells = createChartRangeCells(reference);
+  if (!cells) return null;
+  const includedIndexSet = includedIndexes === undefined
+    ? undefined
+    : new Set(includedIndexes);
+  const valueCells = cells.filter((cell, index) => (
+    includedIndexSet
+      ? includedIndexSet.has(index)
+      : isChartRangeCellIncluded(cell, options)
+  ));
+  return {
+    valueCells,
+    values: valueCells.map((cell) => getChartCellNumericValue(cell, options)),
+  };
+}
+
+/**
+ * Resolve the logical positions retained by a one-dimensional chart range.
+ * Related ranges can reuse this mask even when their worksheet coordinates
+ * differ, preserving positional X/Y/size/category alignment.
+ */
+export function resolveChartRangeIncludedIndexes(
+  reference: ChartRangeReference,
+  options: ResolveRangeChartDataOptions,
+): number[] | null {
+  const cells = createChartRangeCells(reference);
+  if (!cells) return null;
+  return cells.flatMap((cell, index) => (
+    isChartRangeCellIncluded(cell, options) ? [index] : []
+  ));
+}
+
+function createChartRangeCells(
+  reference: ChartRangeReference,
+): CellCoord[] | null {
   const bounds = normalizeBounds(reference.range);
   const rowCount = bounds.bottomRight.row - bounds.topLeft.row + 1;
   const colCount = bounds.bottomRight.col - bounds.topLeft.col + 1;
   if (rowCount > 1 && colCount > 1) return null;
 
-  const valueCells = Array.from({ length: Math.max(rowCount, colCount) }, (_, index): CellCoord => (
+  return Array.from({ length: Math.max(rowCount, colCount) }, (_, index): CellCoord => (
     rowCount > 1
       ? { row: bounds.topLeft.row + index, col: bounds.topLeft.col }
       : { row: bounds.topLeft.row, col: bounds.topLeft.col + index }
-  )).filter((cell) => isChartRangeCellIncluded(cell, options));
-  return {
-    valueCells,
-    values: valueCells.map((cell) => getChartCellNumericValue(cell, options)),
-  };
+  ));
 }
 
 function isChartRangeCellIncluded(

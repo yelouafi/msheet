@@ -325,6 +325,65 @@ describe("sheet object chart session", () => {
       ]);
   });
 
+  it("keeps an inferred Bubble editable when every data row is hidden", () => {
+    const { engine, object, session, sheetId } = createBubbleInferenceSession();
+
+    expect(session.sheetObjects.updateChartDataOptions(object.id, {
+      includeHiddenRows: false,
+    })).not.toBeNull();
+    expect(session.sheetObjects.setChartSeriesColor(object.id, 0, "#ea4335"))
+      .not.toBeNull();
+    expect(engine.hideRows(sheetId, 1, 3)).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
+      series: [{
+        bubbleSizeRangeText: "D2:D4",
+        name: "Cost",
+        valuesRangeText: "C2:C4",
+        xValuesRangeText: "B2:B4",
+      }],
+      seriesCount: 1,
+    });
+
+    expect(session.sheetObjects.setChartSeriesColor(object.id, 0, "#abcdef"))
+      .not.toBeNull();
+    expect(engine.getSheetObject(object.id)?.chart?.series).toEqual([
+      { sourceIndex: 0 },
+      { color: "#abcdef", sourceIndex: 1 },
+      { sourceIndex: 2 },
+    ]);
+
+    expect(engine.showRows(sheetId, 1, 3)).toBe(true);
+    expect(engine.getResolvedChartData(object.id)?.series).toMatchObject([{
+      bubbleSizes: [200, 400, 556],
+      color: "#abcdef",
+      name: "Cost",
+      values: [167000, 267000, 229500],
+      xValues: [200000, 300000, 262500],
+    }]);
+  });
+
+  it("preserves the inferred series name when materializing its Y range", () => {
+    const { engine, object, session, sheetId } = createBubbleInferenceSession();
+
+    expect(session.sheetObjects.setChartSeriesRange(object.id, 0, "values", {
+      range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+      sheetId,
+    })).not.toBeNull();
+    expect(engine.getSheetObject(object.id)?.chart?.series).toMatchObject([{
+      bubbleSizeSource: {
+        range: { start: { row: 1, col: 3 }, end: { row: 3, col: 3 } },
+      },
+      nameSource: { cell: { row: 0, col: 2 }, sheetId },
+      valuesSource: {
+        range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+      },
+      xValuesSource: {
+        range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+      },
+    }]);
+    expect(engine.getResolvedChartData(object.id)?.series[0]?.name).toBe("Cost");
+  });
+
   it("materializes full inferred Bubble ranges when an edge row is hidden", () => {
     const { engine, object, session, sheetId } = createBubbleInferenceSession();
 

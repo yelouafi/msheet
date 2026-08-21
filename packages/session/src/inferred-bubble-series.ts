@@ -1,5 +1,7 @@
 import { normalizeBounds } from "@msheet/core/bounds";
 import type {
+  ChartCellReference,
+  ChartDataOptions,
   ChartRangeReference,
   ChartSeriesSpec,
   ChartSheetObjectSpec,
@@ -8,6 +10,7 @@ import type {
 
 export interface InferredBubbleSeriesContext {
   bubbleSizeSource: ChartRangeReference;
+  nameSource?: ChartCellReference;
   sourceIndex: number;
   valuesSource: ChartRangeReference;
   xValuesSource: ChartRangeReference;
@@ -61,9 +64,32 @@ export function getInferredBubbleSeriesContext(
   });
   return {
     bubbleSizeSource: createSource(firstValueCol + 2),
+    ...(mapping.hasSeriesLabels
+      ? {
+          nameSource: {
+            cell: { row: bounds.topLeft.row, col: firstValueCol + 1 },
+            sheetId: source.sheetId,
+          },
+        }
+      : {}),
     sourceIndex: 1,
     valuesSource: createSource(firstValueCol + 1),
     xValuesSource: createSource(firstValueCol),
+  };
+}
+
+/**
+ * Rendering honors chart visibility options, while editing inferred Bubble
+ * roles needs the durable source layout even when no data row is visible.
+ */
+export function getUnfilteredBubbleDataOptions(
+  chart: ChartSheetObjectSpec | undefined,
+): ChartDataOptions {
+  return {
+    ...chart?.dataOptions,
+    includeFilteredRows: true,
+    includeHiddenColumns: true,
+    includeHiddenRows: true,
   };
 }
 
