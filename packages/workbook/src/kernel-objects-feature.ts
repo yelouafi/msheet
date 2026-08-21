@@ -1026,14 +1026,26 @@ export const objectsMethods = {
           return masksByLength;
         })
       : [];
+    // Category positions are shared across series. Intersect every same-length
+    // mask so hiding an offset cell cannot shift one series into another
+    // category while the remaining series keep the original positions.
+    const visibilityMasksByLength = new Map<number, number[]>();
+    for (const masksByLength of visibilityMasksBySeries) {
+      for (const [length, includedIndexes] of masksByLength) {
+        mergeChartVisibilityMask(
+          visibilityMasksByLength,
+          length,
+          includedIndexes,
+        );
+      }
+    }
     const getIncludedIndexes = (
-      seriesIndex: number,
       reference: ChartRangeReference | undefined,
     ) => {
       const length = getChartRangeLogicalLength(reference);
       return length === null
         ? undefined
-        : visibilityMasksBySeries[seriesIndex]?.get(length);
+        : visibilityMasksByLength.get(length);
     };
     const sourceSeries = data.series.map((series, sourceIndex) => ({
       ...series,
@@ -1070,7 +1082,7 @@ export const objectsMethods = {
           if (spec.sourceIndex !== undefined) {
             const durableSource = durableSourceData.series[spec.sourceIndex];
             const includedIndexes = durableSource
-              ? visibilityMasksBySeries[seriesIndex]?.get(
+              ? visibilityMasksByLength.get(
                   durableSource.values.length,
                 )
               : undefined;
@@ -1087,7 +1099,7 @@ export const objectsMethods = {
             const values = this.resolveChartSeriesRangeValues(
               spec.valuesSource,
               dataOptions,
-              getIncludedIndexes(seriesIndex, spec.valuesSource),
+              getIncludedIndexes(spec.valuesSource),
             );
             if (values) {
               source = {
@@ -1105,12 +1117,12 @@ export const objectsMethods = {
           const xValues = this.resolveChartSeriesRangeValues(
             spec.xValuesSource,
             dataOptions,
-            getIncludedIndexes(seriesIndex, spec.xValuesSource),
+            getIncludedIndexes(spec.xValuesSource),
           );
           const bubbleSizes = this.resolveChartSeriesRangeValues(
             spec.bubbleSizeSource,
             dataOptions,
-            getIncludedIndexes(seriesIndex, spec.bubbleSizeSource),
+            getIncludedIndexes(spec.bubbleSizeSource),
           );
           const color = spec.color
             ?? spec.style?.color
@@ -1149,10 +1161,7 @@ export const objectsMethods = {
       ?? configuredSeries;
 
     const durableCategoryLabels = durableSourceData.categoryLabels ?? [];
-    const categoryVisibilityMasks = visibilityMasksBySeries.length === 1
-      ? visibilityMasksBySeries[0]
-      : undefined;
-    const sourceCategoryIndexes = categoryVisibilityMasks?.get(
+    const sourceCategoryIndexes = visibilityMasksByLength.get(
       durableSourceData.categories.length,
     );
     let categoryLabels = sourceCategoryIndexes
@@ -1173,9 +1182,7 @@ export const objectsMethods = {
         ? resolveChartRangeLabels(
             chart.categorySource,
             categoryOptions,
-            visibilityMasksBySeries.length === 1
-              ? getIncludedIndexes(0, chart.categorySource)
-              : undefined,
+            getIncludedIndexes(chart.categorySource),
           )
         : null;
       if (resolvedLabels && resolvedLabels.length > 0) {

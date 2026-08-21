@@ -1214,6 +1214,89 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it("keeps multiple series aligned with categories when an offset row is hidden", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 0, "Month"],
+      [0, 1, "Actual"],
+      [1, 0, "Jan"],
+      [1, 1, "10"],
+      [2, 0, "Feb"],
+      [2, 1, "15"],
+      [3, 0, "Mar"],
+      [3, 1, "20"],
+      [4, 3, "Forecast"],
+      [5, 3, "12"],
+      [6, 3, "18"],
+      [7, 3, "25"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 5 } },
+      chart: {
+        dataOptions: { includeHiddenRows: false },
+        series: [
+          { sourceIndex: 0 },
+          {
+            nameSource: { cell: { row: 4, col: 3 }, sheetId },
+            valuesSource: {
+              range: { start: { row: 5, col: 3 }, end: { row: 7, col: 3 } },
+              sheetId,
+            },
+          },
+        ],
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 3, col: 1 } },
+          sheetId,
+        },
+      },
+    });
+
+    expect(engine.hideRows(sheetId, 6)).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["Jan", "Mar"],
+      series: [
+        {
+          name: "Actual",
+          valueCells: [{ row: 1, col: 1 }, { row: 3, col: 1 }],
+          values: [10, 20],
+        },
+        {
+          name: "Forecast",
+          valueCells: [{ row: 5, col: 3 }, { row: 7, col: 3 }],
+          values: [12, 25],
+        },
+      ],
+    });
+
+    expect(engine.showRows(sheetId, 6)).toBe(true);
+    expect(engine.applyRangeFilter(
+      sheetId,
+      {
+        topLeft: { row: 4, col: 3 },
+        bottomRight: { row: 7, col: 3 },
+      },
+      { 3: { type: "oneOf", values: ["12", "25"] } },
+    )).toBe(true);
+    expect(engine.updateChartSpec(object!.id, {
+      dataOptions: {
+        includeFilteredRows: false,
+        includeHiddenRows: false,
+      },
+    })).not.toBeNull();
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["Jan", "Mar"],
+      series: [
+        { values: [10, 20] },
+        { values: [12, 25] },
+      ],
+    });
+  });
+
   it("pads and truncates chart category and series overrides of mismatched length", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
