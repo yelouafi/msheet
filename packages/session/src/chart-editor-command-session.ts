@@ -34,6 +34,7 @@ import type {
   SpreadsheetChartSeriesNameInput,
   SpreadsheetChartSeriesRangeTarget,
 } from "./chart-editor-command-types";
+import { getInferredBubbleSeriesContext } from "./inferred-bubble-series";
 
 /**
  * Owns semantic chart mutations for the sheet-object facet.
@@ -353,24 +354,30 @@ export class ChartEditorCommandSession {
     if (this.isPivotChart(objectId)) return null;
     if (target === "values" && !source) return null;
     if (source && !isValidChartSeriesRange(source, this.context)) return null;
-    return this.updateChartSeriesSpec(objectId, seriesIndex, (series) => {
-      const next = { ...series };
-      const normalizedSource = source
-        ? {
-            range: normalizeSelectionRange(source.range),
-            sheetId: source.sheetId,
-          }
-        : undefined;
-      if (target === "values") {
-        delete next.sourceIndex;
-        next.valuesSource = normalizedSource;
-      } else if (target === "xValues") {
-        next.xValuesSource = normalizedSource;
-      } else {
-        next.bubbleSizeSource = normalizedSource;
-      }
-      return next;
-    });
+    return this.updateChartSeriesSpec(
+      objectId,
+      seriesIndex,
+      (series) => {
+        const next = { ...series };
+        const normalizedSource = source
+          ? {
+              range: normalizeSelectionRange(source.range),
+              sheetId: source.sheetId,
+            }
+          : undefined;
+        if (target === "values") {
+          delete next.sourceIndex;
+          next.valuesSource = normalizedSource;
+        } else if (target === "xValues") {
+          next.xValuesSource = normalizedSource;
+        } else {
+          next.bubbleSizeSource = normalizedSource;
+        }
+        return next;
+      },
+      true,
+      false,
+    );
   }
 
   setChartSeriesColor(
@@ -379,33 +386,19 @@ export class ChartEditorCommandSession {
     color: string | undefined,
   ): SheetObject | null {
     if (!Number.isInteger(seriesIndex) || seriesIndex < 0) return null;
-    const object = this.context.engine.getSheetObject(objectId);
-    if (!object || object.kind !== "chart") return null;
-
     const normalizedColor = color === undefined
       ? undefined
       : normalizeDocumentColor(color);
     if (color !== undefined && !normalizedColor) return null;
-
-    const chartData = this.context.engine.getResolvedChartData(objectId);
-    if (!chartData?.series[seriesIndex]) return null;
-
-    const series = this.createEditableSeriesSpecs(object, chartData, false);
-    if (!series[seriesIndex]) return null;
-    const nextSeries: ChartSeriesSpec = {
-      ...series[seriesIndex],
-    };
-    if (normalizedColor) {
-      nextSeries.color = normalizedColor;
-    } else {
-      delete nextSeries.color;
-    }
-    series[seriesIndex] = nextSeries;
-
-    return this.updateChartSpec(objectId, {
-      series,
-      seriesStyles: undefined,
-    });
+    return this.updateChartSeriesSpec(objectId, seriesIndex, (series) => {
+      const next = { ...series };
+      if (normalizedColor) {
+        next.color = normalizedColor;
+      } else {
+        delete next.color;
+      }
+      return next;
+    }, false);
   }
 
   setChartSeriesStyle(
@@ -414,24 +407,16 @@ export class ChartEditorCommandSession {
     style: ChartSeriesStyle | undefined,
   ): SheetObject | null {
     if (!Number.isInteger(seriesIndex) || seriesIndex < 0) return null;
-    const object = this.context.engine.getSheetObject(objectId);
-    if (!object || object.kind !== "chart") return null;
-    const chartData = this.context.engine.getResolvedChartData(objectId);
-    if (!chartData?.series[seriesIndex]) return null;
-
     const normalizedStyle = normalizeChartSeriesStyle(style);
-    const series = this.createEditableSeriesSpecs(object, chartData, false);
-    const nextSeries: ChartSeriesSpec = { ...series[seriesIndex] };
-    if (normalizedStyle) {
-      nextSeries.style = normalizedStyle;
-    } else {
-      delete nextSeries.style;
-    }
-    series[seriesIndex] = nextSeries;
-    return this.updateChartSpec(objectId, {
-      series,
-      seriesStyles: undefined,
-    });
+    return this.updateChartSeriesSpec(objectId, seriesIndex, (series) => {
+      const next = { ...series };
+      if (normalizedStyle) {
+        next.style = normalizedStyle;
+      } else {
+        delete next.style;
+      }
+      return next;
+    }, false);
   }
 
   setChartCategoryColor(
@@ -588,13 +573,46 @@ export class ChartEditorCommandSession {
     objectId: string,
     seriesIndex: number,
     update: (series: ChartSeriesSpec) => ChartSeriesSpec,
+    materializeEffectiveColors = true,
+    preserveImplicitBubbleConfiguration = true,
   ): SheetObject | null {
     if (!Number.isInteger(seriesIndex) || seriesIndex < 0) return null;
     const object = this.context.engine.getSheetObject(objectId);
     if (!object || object.kind !== "chart") return null;
     const chartData = this.context.engine.getResolvedChartData(objectId);
     if (!chartData?.series[seriesIndex]) return null;
-    const series = this.createEditableSeriesSpecs(object, chartData);
+    const inferredBubble = getInferredBubbleSeriesContext(
+      object.chart,
+      chartData,
+      seriesIndex,
+    );
+    if (inferredBubble && preserveImplicitBubbleConfiguration) {
+      const implicitSeries = this.createImplicitBubbleSeriesSpecs(object);
+      const current = implicitSeries[inferredBubble.sourceIndex];
+      if (!current) return null;
+      const next = normalizeChartSeriesCombination(
+        object.chart?.type ?? "bubble",
+        update(current),
+      );
+      if (
+        next.sourceIndex === inferredBubble.sourceIndex
+        && !next.valuesSource
+        && !next.xValuesSource
+        && !next.bubbleSizeSource
+      ) {
+        implicitSeries[inferredBubble.sourceIndex] = next;
+        return this.updateChartSpec(objectId, {
+          series: implicitSeries,
+          seriesStyles: undefined,
+        });
+      }
+    }
+
+    const series = this.createEditableSeriesSpecs(
+      object,
+      chartData,
+      materializeEffectiveColors,
+    );
     const current = series[seriesIndex];
     if (!current) return null;
     series[seriesIndex] = normalizeChartSeriesCombination(
@@ -617,9 +635,18 @@ export class ChartEditorCommandSession {
       object.sheetId,
     );
     return chartData.series.map((item, index): ChartSeriesSpec => {
+      const inferredBubble = getInferredBubbleSeriesContext(
+        object.chart,
+        chartData,
+        index,
+      );
       const existing = object.chart?.pivotChart
         ? object.chart.series?.find((series) => series.sourceIndex === index)
-        : object.chart?.series?.[index];
+        : inferredBubble
+          ? object.chart?.series?.find((series) => (
+              series.sourceIndex === inferredBubble.sourceIndex
+            ))
+          : object.chart?.series?.[index];
       const editableExisting = object.chart?.pivotChart && existing
         ? {
             ...(existing.axisGroup ? { axisGroup: existing.axisGroup } : {}),
@@ -630,8 +657,9 @@ export class ChartEditorCommandSession {
             sourceIndex: index,
           }
         : existing;
+      const presentationIndex = inferredBubble?.sourceIndex ?? index;
       const legacy = normalizeChartSeriesStyle(
-        object.chart?.seriesStyles?.[index],
+        object.chart?.seriesStyles?.[presentationIndex],
       );
       const legacyStyle = legacy
         ? normalizeChartSeriesStyle({
@@ -641,17 +669,20 @@ export class ChartEditorCommandSession {
           })
         : undefined;
       const sourceIndex = editableExisting?.sourceIndex ?? item.sourceIndex;
-      const inferredBubbleSizeSource = createChartRangeReferenceFromCells(
-        item.bubbleSizeCells,
-        sourceSheetId,
-      );
-      const inferredXValuesSource = createChartRangeReferenceFromCells(
-        item.xValueCells,
-        sourceSheetId,
-      );
+      const inferredBubbleSizeSource = inferredBubble?.bubbleSizeSource
+        ?? createChartRangeReferenceFromCells(item.bubbleSizeCells, sourceSheetId);
+      const inferredXValuesSource = inferredBubble?.xValuesSource
+        ?? createChartRangeReferenceFromCells(item.xValueCells, sourceSheetId);
+      const colorChart = inferredBubble
+        ? {
+            ...object.chart,
+            series: editableExisting ? [editableExisting] : undefined,
+            seriesStyles: legacy ? [legacy] : undefined,
+          }
+        : object.chart;
       return {
         ...(materializeEffectiveColors
-          ? { color: getChartSeriesColor(object.chart, item, index) }
+          ? { color: getChartSeriesColor(colorChart, item, index) }
           : {}),
         ...(legacy?.color ? { color: legacy.color } : {}),
         ...(legacyStyle ? { style: legacyStyle } : {}),
@@ -662,6 +693,30 @@ export class ChartEditorCommandSession {
           ? { sourceIndex }
           : {}),
       };
+    });
+  }
+
+  private createImplicitBubbleSeriesSpecs(object: SheetObject): ChartSeriesSpec[] {
+    return Array.from({ length: 3 }, (_, sourceIndex): ChartSeriesSpec => {
+      const existing = object.chart?.series?.find((series) => (
+        series.sourceIndex === sourceIndex
+      ));
+      const legacy = normalizeChartSeriesStyle(
+        object.chart?.seriesStyles?.[sourceIndex],
+      );
+      const legacyStyle = legacy
+        ? normalizeChartSeriesStyle({
+            fill: legacy.fill,
+            line: legacy.line,
+            marker: legacy.marker,
+          })
+        : undefined;
+      return normalizeChartSeriesCombination(object.chart?.type ?? "bubble", {
+        ...(legacy?.color ? { color: legacy.color } : {}),
+        ...(legacyStyle ? { style: legacyStyle } : {}),
+        ...existing,
+        sourceIndex,
+      });
     });
   }
 

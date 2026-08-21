@@ -56,6 +56,7 @@ import {
 import type { SpreadsheetChartSourceHighlightRange } from "./reference-highlight-session";
 import type { SessionKernel } from "./session-kernel";
 import { ChartEditorCommandSession } from "./chart-editor-command-session";
+import { getInferredBubbleSeriesContext } from "./inferred-bubble-series";
 import { getPivotTableResultReferenceForBounds } from "./pivot-table-result-reference";
 import type {
   SpreadsheetChartAxisKey,
@@ -1263,7 +1264,14 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
       namedRangeSourceOptions,
       objectId: object.id,
       series: (chartData?.series ?? []).map((resolvedSeries, index) => {
-        const spec = chartSpec.series?.[index];
+        const inferredBubble = chartData
+          ? getInferredBubbleSeriesContext(chartSpec, chartData, index)
+          : null;
+        const spec = inferredBubble
+          ? chartSpec.series?.find((series) => (
+              series.sourceIndex === inferredBubble.sourceIndex
+            ))
+          : chartSpec.series?.[index];
         const sourceIndex = resolvedSeries?.sourceIndex ?? null;
         const nameOverride = spec?.name;
         const inferredNameCell = !nameOverride ? resolvedSeries?.label?.cell : undefined;
@@ -1274,18 +1282,18 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
             }
           : undefined);
         const valueCells = resolvedSeries?.valueCells ?? [];
-        const valuesRange = valueCells.length > 0
-          ? normalizeSelectionRange({
-              start: valueCells[0]!,
-              end: valueCells[valueCells.length - 1]!,
-            })
-          : null;
-        const inferredBubbleSizeRange = getContiguousCellRange(
-          resolvedSeries?.bubbleSizeCells,
-        );
-        const inferredXValuesRange = getContiguousCellRange(
-          resolvedSeries?.xValueCells,
-        );
+        const valuesRange = spec?.valuesSource?.range
+          ?? inferredBubble?.valuesSource.range
+          ?? (valueCells.length > 0
+            ? normalizeSelectionRange({
+                start: valueCells[0]!,
+                end: valueCells[valueCells.length - 1]!,
+              })
+            : null);
+        const inferredBubbleSizeRange = inferredBubble?.bubbleSizeSource.range
+          ?? getContiguousCellRange(resolvedSeries?.bubbleSizeCells);
+        const inferredXValuesRange = inferredBubble?.xValuesSource.range
+          ?? getContiguousCellRange(resolvedSeries?.xValueCells);
         const bubbleSizeRange = spec?.bubbleSizeSource?.range
           ?? inferredBubbleSizeRange;
         const xValuesRange = spec?.xValuesSource?.range
@@ -1301,6 +1309,15 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
           chartType,
           combination.chartType,
         );
+        const colorChart = inferredBubble
+          ? {
+              ...chartSpec,
+              series: spec ? [spec] : undefined,
+              seriesStyles: chartSpec.seriesStyles?.[inferredBubble.sourceIndex]
+                ? [chartSpec.seriesStyles[inferredBubble.sourceIndex]!]
+                : undefined,
+            }
+          : chartSpec;
         return {
           allowedAxisGroups: capabilities.allowedAxisGroups,
           axisGroup: combination.axisGroup ?? "primary",
@@ -1310,7 +1327,7 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
           bubbleSizeSheetId: spec?.bubbleSizeSource?.sheetId ?? sourceSheetId,
           chartTypeOverride: combination.chartType ?? null,
           compatibleChartTypes: capabilities.compatibleChartTypes,
-          color: getChartSeriesColor(chartSpec, resolvedSeries, index),
+          color: getChartSeriesColor(colorChart, resolvedSeries, index),
           index,
           name: resolvedSeries.name,
           nameMode: nameSource ? "cell" : "text",
@@ -1323,12 +1340,16 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
           sourceIndex,
           ...(spec?.style ? { style: spec.style } : {}),
           valuesRangeText: valuesRange ? this.formatChartSourceRange(valuesRange) : "",
-          valuesSheetId: spec?.valuesSource?.sheetId ?? sourceSheetId,
+          valuesSheetId: spec?.valuesSource?.sheetId
+            ?? inferredBubble?.valuesSource.sheetId
+            ?? sourceSheetId,
           valuesSourceOverridden: Boolean(spec?.valuesSource),
           xValuesRangeText: xValuesRange
             ? this.formatChartSourceRange(xValuesRange)
             : "",
-          xValuesSheetId: spec?.xValuesSource?.sheetId ?? sourceSheetId,
+          xValuesSheetId: spec?.xValuesSource?.sheetId
+            ?? inferredBubble?.xValuesSource.sheetId
+            ?? sourceSheetId,
         };
       }),
       seriesColorPalette: DEFAULT_CHART_SERIES_COLORS,

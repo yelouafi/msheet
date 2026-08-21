@@ -25,6 +25,31 @@ function createChartSession(endCol = 2) {
   return { engine, object, session, sheetId };
 }
 
+function createBubbleInferenceSession() {
+  const engine = new SpreadsheetEngine({
+    cols: 8,
+    persistence: null,
+    rows: 12,
+  });
+  const session = new SpreadsheetSession(engine);
+  const sheetId = session.getState().activeSheetId;
+  [
+    ["Bank", "Balance", "Cost", "Unique"],
+    ["BP", "200000", "167000", "200"],
+    ["AWB", "300000", "267000", "400"],
+    ["Deel", "262500", "229500", "556"],
+  ].forEach((row, rowIndex) => {
+    row.forEach((input, colIndex) => {
+      engine.setCellInput(sheetId, rowIndex, colIndex, input);
+    });
+  });
+  session.selection.setRange({ row: 0, col: 0 }, { row: 3, col: 3 });
+  const object = session.sheetObjects.createChartFromSelection();
+  if (!object) throw new Error("Expected chart object");
+  expect(session.sheetObjects.setChartType(object.id, "bubble")).not.toBeNull();
+  return { engine, object, session, sheetId };
+}
+
 describe("sheet object chart session", () => {
   it("exposes centralized combination capabilities in the editor read model", () => {
     const { object, session } = createChartSession();
@@ -248,5 +273,148 @@ describe("sheet object chart session", () => {
         { color: "#123456", name: "Cost" },
         { name: "Plan" },
       ]);
+  });
+
+  it("keeps inferred Bubble presentation edits on the Y source series", () => {
+    const { engine, object, session } = createChartSession(3);
+
+    expect(session.sheetObjects.setChartSourceOrientation(object.id, "columns"))
+      .not.toBeNull();
+    expect(session.sheetObjects.setChartSeriesColor(object.id, 0, "#654321"))
+      .not.toBeNull();
+    expect(session.sheetObjects.setChartType(object.id, "bubble")).not.toBeNull();
+    expect(session.sheetObjects.getChartEditorReadModel()?.series[0]?.color)
+      .toBe("#4285f4");
+    expect(session.sheetObjects.setChartSeriesName(object.id, 0, {
+      kind: "text",
+      text: "Operating cost",
+    })).not.toBeNull();
+    expect(session.sheetObjects.setChartSeriesColor(object.id, 0, "#abcdef"))
+      .not.toBeNull();
+    expect(session.sheetObjects.setChartSeriesStyle(object.id, 0, {
+      line: { width: 3 },
+    })).not.toBeNull();
+
+    expect(engine.getSheetObject(object.id)?.chart?.series).toEqual([
+      { color: "#654321", sourceIndex: 0 },
+      {
+        color: "#abcdef",
+        name: "Operating cost",
+        sourceIndex: 1,
+        style: { line: { width: 3 } },
+      },
+      { sourceIndex: 2 },
+    ]);
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id])
+      .toMatchObject({
+        series: [{
+          bubbleSizes: [12, 18],
+          color: "#abcdef",
+          name: "Operating cost",
+          values: [4, 6],
+          xValues: [10, 15],
+        }],
+      });
+
+    expect(session.sheetObjects.setChartType(object.id, "column")).not.toBeNull();
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id]?.series)
+      .toMatchObject([
+        { name: "Revenue", values: [10, 15] },
+        { color: "#abcdef", name: "Operating cost", values: [4, 6] },
+        { name: "Plan", values: [12, 18] },
+      ]);
+  });
+
+  it("materializes full inferred Bubble ranges when an edge row is hidden", () => {
+    const { engine, object, session, sheetId } = createBubbleInferenceSession();
+
+    expect(session.sheetObjects.updateChartDataOptions(object.id, {
+      includeHiddenRows: false,
+    })).not.toBeNull();
+    expect(engine.hideRows(sheetId, 3)).toBe(true);
+    expect(session.sheetObjects.getChartEditorReadModel()?.series[0]).toMatchObject({
+      bubbleSizeRangeText: "D2:D4",
+      valuesRangeText: "C2:C4",
+      xValuesRangeText: "B2:B4",
+    });
+
+    expect(session.sheetObjects.setChartSeriesRange(object.id, 0, "xValues", {
+      range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+      sheetId,
+    })).not.toBeNull();
+    expect(engine.getSheetObject(object.id)?.chart?.series).toMatchObject([{
+      bubbleSizeSource: {
+        range: { start: { row: 1, col: 3 }, end: { row: 3, col: 3 } },
+      },
+      sourceIndex: 1,
+      xValuesSource: {
+        range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+      },
+    }]);
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id]?.series[0])
+      .toMatchObject({
+        bubbleSizes: [200, 400],
+        values: [167000, 267000],
+        xValues: [200000, 300000],
+      });
+
+    expect(engine.showRows(sheetId, 3)).toBe(true);
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id]?.series[0])
+      .toMatchObject({
+        bubbleSizes: [200, 400, 556],
+        values: [167000, 267000, 229500],
+        xValues: [200000, 300000, 262500],
+      });
+  });
+
+  it("materializes all inferred Bubble roles across a filtered middle-row gap", () => {
+    const { engine, object, session, sheetId } = createBubbleInferenceSession();
+
+    expect(engine.applyRangeFilter(
+      sheetId,
+      {
+        topLeft: { row: 0, col: 0 },
+        bottomRight: { row: 3, col: 3 },
+      },
+      { 0: { type: "oneOf", values: ["BP", "Deel"] } },
+    )).toBe(true);
+    expect(session.sheetObjects.updateChartDataOptions(object.id, {
+      includeFilteredRows: false,
+    })).not.toBeNull();
+    expect(session.sheetObjects.getChartEditorReadModel()?.series[0]).toMatchObject({
+      bubbleSizeRangeText: "D2:D4",
+      valuesRangeText: "C2:C4",
+      xValuesRangeText: "B2:B4",
+    });
+
+    expect(session.sheetObjects.setChartSeriesRange(object.id, 0, "values", {
+      range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+      sheetId,
+    })).not.toBeNull();
+    expect(engine.getSheetObject(object.id)?.chart?.series).toMatchObject([{
+      bubbleSizeSource: {
+        range: { start: { row: 1, col: 3 }, end: { row: 3, col: 3 } },
+      },
+      valuesSource: {
+        range: { start: { row: 1, col: 2 }, end: { row: 3, col: 2 } },
+      },
+      xValuesSource: {
+        range: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+      },
+    }]);
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id]?.series[0])
+      .toMatchObject({
+        bubbleSizes: [200, 556],
+        values: [167000, 229500],
+        xValues: [200000, 262500],
+      });
+
+    expect(engine.clearRangeFilters(sheetId)).toBe(true);
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id]?.series[0])
+      .toMatchObject({
+        bubbleSizes: [200, 400, 556],
+        values: [167000, 267000, 229500],
+        xValues: [200000, 300000, 262500],
+      });
   });
 });

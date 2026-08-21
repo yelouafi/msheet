@@ -1647,6 +1647,72 @@ test("infers Bubble roles from label, X, Y, and size columns in a real browser",
       `String(!!document.querySelector('[data-testid="chart-empty-state"]'))`,
       "false",
     );
+    await waitForExpression(
+      view,
+      `JSON.stringify({
+        values: document.querySelector('[data-testid="chart-editor-series-values-0"]')?.value,
+        x: document.querySelector('[data-testid="chart-editor-series-x-values-0"]')?.value,
+        size: document.querySelector('[data-testid="chart-editor-series-bubble-sizes-0"]')?.value,
+      })`,
+      JSON.stringify({ values: "C2:C4", x: "B2:B4", size: "D2:D4" }),
+    );
+
+    await setTextInputByTestId(view, "chart-editor-series-name-0", "Adjusted cost");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+        return JSON.stringify(JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart?.series);
+      })()`,
+      JSON.stringify([
+        { sourceIndex: 0 },
+        { color: "#ea4335", name: "Adjusted cost", sourceIndex: 1 },
+        { sourceIndex: 2 },
+      ]),
+    );
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid^="chart-bubble-point-sheet-object-1-0-"]'))
+        .map((point) => point.getAttribute('data-x-value'))
+        .join(',')`,
+      "200000,262500",
+    );
+
+    await setTextInputByTestId(view, "chart-editor-series-bubble-sizes-0", "D2:D4");
+    await pressKey(view, "Enter");
+    await waitForExpression(
+      view,
+      `(() => {
+        const raw = localStorage.getItem('msheet-data');
+        if (!raw) return '';
+        const series = JSON.parse(raw).sheetObjects?.['sheet-object-1']?.chart?.series ?? [];
+        return JSON.stringify({
+          count: series.length,
+          sourceIndex: series[0]?.sourceIndex,
+          x: series[0]?.xValuesSource?.range,
+          size: series[0]?.bubbleSizeSource?.range,
+        });
+      })()`,
+      JSON.stringify({
+        count: 1,
+        sourceIndex: 1,
+        x: { start: { row: 1, col: 1 }, end: { row: 3, col: 1 } },
+        size: { start: { row: 1, col: 3 }, end: { row: 3, col: 3 } },
+      }),
+    );
+    await view.evaluate(`(async () => {
+      const { engine, session } = await import("/src/store/spreadsheet-runtime.ts");
+      engine.showRows(session.getState().activeSheetId, 2);
+    })()`);
+    await waitForExpression(
+      view,
+      `Array.from(document.querySelectorAll('[data-testid^="chart-bubble-point-sheet-object-1-0-"]'))
+        .map((point) => point.getAttribute('data-x-value'))
+        .join(',')`,
+      "200000,300000,262500",
+    );
   } catch (error) {
     const screenshotPath = await captureFailure(view, "webview-bubble-inference-failure");
     throw new Error(
