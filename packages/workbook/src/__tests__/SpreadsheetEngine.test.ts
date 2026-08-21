@@ -1402,6 +1402,103 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it("does not let an unresolved source-index series filter valid series", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    for (const [row, col, input] of [
+      [0, 0, "Category"],
+      [1, 0, "A"],
+      [2, 0, "B"],
+      [3, 0, "C"],
+      [0, 1, "S1 Y"],
+      [1, 1, "100"],
+      [2, 1, "200"],
+      [3, 1, "300"],
+      [0, 2, "S2 Y"],
+      [1, 2, "400"],
+      [2, 2, "500"],
+      [3, 2, "600"],
+      [0, 3, "S1 X"],
+      [1, 3, "10"],
+      [2, 3, "20"],
+      [3, 3, "30"],
+      [0, 4, "S1 Size"],
+      [1, 4, "1"],
+      [2, 4, "2"],
+      [3, 4, "3"],
+      [4, 5, "S2 Offset X"],
+      [5, 5, "40"],
+      [6, 5, "50"],
+      [7, 5, "60"],
+      [4, 6, "S2 Offset Size"],
+      [5, 6, "4"],
+      [6, 6, "5"],
+      [7, 6, "6"],
+    ] as const) {
+      engine.setCellInput(sheetId, row, col, input);
+    }
+    const object = engine.createChartSheetObject(sheetId, {
+      anchor: { cell: { row: 0, col: 8 } },
+      chart: {
+        categorySource: {
+          range: { start: { row: 1, col: 0 }, end: { row: 3, col: 0 } },
+          sheetId,
+        },
+        dataOptions: { includeHiddenRows: false },
+        series: [
+          {
+            bubbleSizeSource: {
+              range: { start: { row: 1, col: 4 }, end: { row: 3, col: 4 } },
+              sheetId,
+            },
+            name: "S1",
+            sourceIndex: 0,
+            xValuesSource: {
+              range: { start: { row: 1, col: 3 }, end: { row: 3, col: 3 } },
+              sheetId,
+            },
+          },
+          {
+            bubbleSizeSource: {
+              range: { start: { row: 5, col: 6 }, end: { row: 7, col: 6 } },
+              sheetId,
+            },
+            name: "S2",
+            sourceIndex: 1,
+            xValuesSource: {
+              range: { start: { row: 5, col: 5 }, end: { row: 7, col: 5 } },
+              sheetId,
+            },
+          },
+        ],
+        source: {
+          kind: "range",
+          orientation: "columns",
+          range: { start: { row: 0, col: 0 }, end: { row: 3, col: 2 } },
+          sheetId,
+        },
+        type: "bubble",
+      },
+    });
+
+    expect(engine.updateChartSource(object!.id, {
+      kind: "range",
+      orientation: "columns",
+      range: { start: { row: 0, col: 0 }, end: { row: 3, col: 1 } },
+      sheetId,
+    })).not.toBeNull();
+    expect(engine.hideRows(sheetId, 6)).toBe(true);
+    expect(engine.getResolvedChartData(object!.id)).toMatchObject({
+      categories: ["A", "B", "C"],
+      series: [{
+        bubbleSizes: [1, 2, 3],
+        name: "S1",
+        values: [100, 200, 300],
+        xValues: [10, 20, 30],
+      }],
+    });
+  });
+
   it("pads and truncates chart category and series overrides of mismatched length", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

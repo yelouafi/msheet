@@ -1056,22 +1056,21 @@ export const objectsMethods = {
         masksByLength: Map<number, number[]>;
       },
       reference: ChartRangeReference | undefined,
-    ) => {
+    ): boolean => {
       const length = getChartRangeLogicalLength(reference);
-      if (!reference || length === null) return;
+      if (!reference || length === null) return false;
       const options = this.createChartDataResolverOptions(
         reference.sheetId,
         dataOptions,
       );
-      if (options && !areChartRangeFixedAxesIncluded(reference, options)) {
+      if (!options) return false;
+      if (!areChartRangeFixedAxesIncluded(reference, options)) {
         visibility.fixedAxesIncluded = false;
       }
-      const includedIndexes = options
-        ? resolveChartRangeIncludedIndexes(
-            reference,
-            createChartRangePositionResolverOptions(reference, options),
-          )
-        : null;
+      const includedIndexes = resolveChartRangeIncludedIndexes(
+        reference,
+        createChartRangePositionResolverOptions(reference, options),
+      );
       if (includedIndexes) {
         mergeChartVisibilityMask(
           visibility.masksByLength,
@@ -1079,12 +1078,14 @@ export const objectsMethods = {
           includedIndexes,
         );
       }
+      return includedIndexes !== null;
     };
     const visibilityMasksBySeries = !chart.pivotChart && chart.series
       ? chart.series.map((spec) => {
           const visibility = {
             fixedAxesIncluded: true,
             masksByLength: new Map<number, number[]>(),
+            sourceResolved: false,
           };
           const sourcePositionCells = durableSourceData.series[0]?.valueCells;
           if (sourcePositionCells) {
@@ -1096,13 +1097,17 @@ export const objectsMethods = {
           }
           addRangeToVisibilityMask(visibility, chart.categorySource);
           if (spec.sourceIndex !== undefined) {
-            const sourceValueCells = durableSourceData
-              .series[spec.sourceIndex]?.valueCells;
+            const sourceSeries = durableSourceData.series[spec.sourceIndex];
+            visibility.sourceResolved = sourceSeries !== undefined;
+            const sourceValueCells = sourceSeries?.valueCells;
             if (sourceValueCells) {
               addSourceCellsToVisibilityMask(visibility, sourceValueCells);
             }
           } else {
-            addRangeToVisibilityMask(visibility, spec.valuesSource);
+            visibility.sourceResolved = addRangeToVisibilityMask(
+              visibility,
+              spec.valuesSource,
+            );
           }
           addRangeToVisibilityMask(visibility, spec.xValuesSource);
           addRangeToVisibilityMask(visibility, spec.bubbleSizeSource);
@@ -1111,10 +1116,11 @@ export const objectsMethods = {
       : [];
     // Category positions are shared across series. Intersect only exclusions
     // along each range's varying axis so an offset hidden point stays aligned.
-    // Fixed-axis exclusions hide one whole series and remain series-specific.
+    // Series omitted by fixed-axis visibility or an unresolved Y/source must
+    // not constrain the positions retained by renderable series.
     const visibilityMasksByLength = new Map<number, number[]>();
     for (const visibility of visibilityMasksBySeries) {
-      if (!visibility.fixedAxesIncluded) continue;
+      if (!visibility.fixedAxesIncluded || !visibility.sourceResolved) continue;
       for (const [length, includedIndexes] of visibility.masksByLength) {
         mergeChartVisibilityMask(
           visibilityMasksByLength,
@@ -1162,7 +1168,11 @@ export const objectsMethods = {
         })
       : chart.series
       ? chart.series.flatMap((spec, seriesIndex) => {
-          if (visibilityMasksBySeries[seriesIndex]?.fixedAxesIncluded === false) {
+          const visibility = visibilityMasksBySeries[seriesIndex];
+          if (visibility && (
+            !visibility.fixedAxesIncluded
+            || !visibility.sourceResolved
+          )) {
             return [];
           }
           let source: ResolvedChartSeries | undefined;
