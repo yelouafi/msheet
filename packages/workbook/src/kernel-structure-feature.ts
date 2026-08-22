@@ -1,7 +1,547 @@
 import { type CellData, type CellValue, type ColumnStructuralTableOverride, type ColumnWidthWrite, type DeletedTableColumnInvalidation, MIN_ROW_HEIGHT, type MergeCommandResult, type MergeSelectionMode, type PivotRangeSource, type PivotSource, type PivotSourceId, type PivotTableId, type PivotTableResultState, type RectBounds, type RowStructuralEditKind, type RowStructuralTableOverride, type SelectionRange, type SpreadsheetDocumentState, type SpreadsheetPivotTable, type SpreadsheetTable, type SpreadsheetTableColumn, type SpreadsheetTableFilter, type SpreadsheetTableSortKey, type SpreadsheetTableStyleOptions, type StructuralEdit, type WorkbookCellDeleteShift, type WorkbookCellInsertShift, type Worksheet, type WorksheetColorTarget, type WorksheetFilter, type WorksheetFilterCriterion, type WorksheetFilterSort, type WorksheetFilterTarget, type WorksheetOutlineAxis, type WorksheetOutlineGroup, applyStructuralEditToWorkbook, areBoundsEqual, boundsToCellRange, boundsToRegion, canMergeBounds, canWorksheetOutlineGroupsCoexist, cellKey, cloneFilterCriterion, clonePivotSource, cloneSpreadsheetPivotTable, cloneTableColumnTotal, cloneWorksheetFilter, cloneWorksheetOutlineGroups, createPivotGeneratedRegion, createSpreadsheetTableColumnNames, doSpreadsheetTableRangesOverlap, ensureSheetMerges, evaluateWorksheetFilterRegions, findIntersectingMerges, getCellColorValue, getMergeTargets, getSpreadsheetTableBounds, getSpreadsheetTableColumnDataBodyBounds, getSpreadsheetTableFilterBounds, getWorksheetEffectiveHiddenColumns, getWorksheetEffectiveHiddenRows, getWorksheetFilterRegionsForSheet, getWorksheetFilterValueKey, getWorksheetOutlineGroupLevel, getWorksheetOutlineGroups, isError, isFormulaInput, isNumericValue, isPivotPlacementError, normalizeBounds, normalizeGridDimension, normalizeWorksheetColor, numericToApproxNumber, parseInput, sortWorksheetOutlineGroups, translateFormulaReferences, withCalculatedFormulaOverrides, worksheetFilterCriteriaEqual } from "./workbook-kernel-shared";
+import {
+  getOwnerCellForBorderEdge,
+  normalizeBorderEdge,
+  parseBorderEdgeKey,
+} from "@msheet/core/borders";
+import { doBoundsIntersect } from "@msheet/core/bounds";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
 import { permuteWorksheetRowBundleMetadata } from "./range-row-permutation";
 import { projectWorkbookCellMutation } from "./cell-transfer";
+import {
+  formulaHasReferencesInvalidatedByStructuralEdit,
+  rewriteFormulaReferencesForStructuralEdit,
+} from "./structural";
+import { visitWorkbookChartDirectReferences } from "./reference-move";
+import { rewriteConditionalFormatConditionFormulas } from "./conditional-format-formulas";
+import { rewriteDataValidationConditionFormulas } from "./data-validation";
+
+function getCellShiftInsertOverflowBounds(edit: StructuralEdit): RectBounds | null {
+  if (
+    edit.kind !== "insert"
+    || edit.orthogonalStart === undefined
+    || edit.orthogonalEnd === undefined
+  ) return null;
+  const overflowStart = Math.max(edit.start, edit.limit - edit.count);
+  return edit.axis === "row"
+    ? {
+        topLeft: { row: overflowStart, col: edit.orthogonalStart },
+        bottomRight: { row: edit.limit - 1, col: edit.orthogonalEnd },
+      }
+    : {
+        topLeft: { row: edit.orthogonalStart, col: overflowStart },
+        bottomRight: { row: edit.orthogonalEnd, col: edit.limit - 1 },
+      };
+}
+
+function isCoordInBounds(
+  coord: { row: number; col: number },
+  bounds: RectBounds,
+): boolean {
+  return coord.row >= bounds.topLeft.row
+    && coord.row <= bounds.bottomRight.row
+    && coord.col >= bounds.topLeft.col
+    && coord.col <= bounds.bottomRight.col;
+}
+
+function hasOwnedBorderInBounds(sheet: Worksheet, bounds: RectBounds): boolean {
+  return Object.entries(sheet.borderEdges).some(([key, edgeState]) => {
+    const edge = parseBorderEdgeKey(key);
+    if (!edge) return false;
+    const normalized = normalizeBorderEdge(edgeState);
+    return (["start", "end"] as const).some((owner) => {
+      const contribution = owner === "start" ? normalized.start : normalized.end;
+      const coord = contribution ? getOwnerCellForBorderEdge(edge, owner) : null;
+      return coord ? isCoordInBounds(coord, bounds) : false;
+    });
+  });
+}
+
+function chartHasDirectReferenceInBounds(
+  object: SpreadsheetDocumentState["sheetObjects"][string],
+  sheetId: string,
+  bounds: RectBounds,
+): boolean {
+  if (object.kind !== "chart") return false;
+  let found = false;
+  visitWorkbookChartDirectReferences(object.chart, (owner) => {
+    if (found || owner.reference.sheetId !== sheetId) return;
+    found = owner.kind === "range"
+      ? doBoundsIntersect(bounds, normalizeBounds(owner.reference.range))
+      : isCoordInBounds(owner.reference.cell, bounds);
+  });
+  return found;
+}
+
+type OverflowFieldPolicy<Value, Owner, Context> =
+  | {
+      kind: "check";
+      hasOverflowOwner: (value: Value, owner: Owner, context: Context) => boolean;
+    }
+  | { kind: "no-op"; reason: string }
+  | { kind: "delegated"; reason: string };
+
+type ExhaustiveOverflowFieldPolicies<Owner, Context> = {
+  [Field in keyof Owner]-?: OverflowFieldPolicy<Owner[Field], Owner, Context>;
+};
+
+interface CellShiftInsertOverflowContext {
+  host: WorkbookKernelContext;
+  edit: StructuralEdit;
+  bounds: RectBounds;
+  intersects(range: SelectionRange): boolean;
+  formulaIsInvalidated(formula: string, hostSheetName: string): boolean;
+}
+
+function noCellShiftOverflowEffect(reason: string) {
+  return { kind: "no-op", reason } as const;
+}
+
+function delegatedCellShiftOverflowCheck(reason: string) {
+  return { kind: "delegated", reason } as const;
+}
+
+function hasOverflowOwnerInFields<Owner extends object, Context>(
+  owner: Owner,
+  policies: ExhaustiveOverflowFieldPolicies<Owner, Context>,
+  context: Context,
+): boolean {
+  for (const field of Object.keys(policies) as Array<keyof Owner>) {
+    const policy = policies[field];
+    if (policy.kind !== "check") continue;
+    const check = policy.hasOverflowOwner as (
+      value: Owner[keyof Owner],
+      candidate: Owner,
+      candidateContext: Context,
+    ) => boolean;
+    if (check(owner[field], owner, context)) return true;
+  }
+  return false;
+}
+
+interface WorksheetNestedOverflowContext {
+  overflow: CellShiftInsertOverflowContext;
+  sheet: Worksheet;
+}
+
+const CELL_DATA_CELL_SHIFT_INSERT_OVERFLOW_POLICIES = {
+  input: {
+    kind: "check",
+    hasOverflowOwner: (input, _cell, context) => (
+      context.overflow.formulaIsInvalidated(input, context.sheet.name)
+    ),
+  },
+  value: noCellShiftOverflowEffect(
+    "target-edge CellData ownership is checked by the worksheet cell-key visitor",
+  ),
+  source: noCellShiftOverflowEffect(
+    "target-edge CellData ownership is checked by the worksheet cell-key visitor",
+  ),
+  format: noCellShiftOverflowEffect(
+    "target-edge CellData ownership is checked by the worksheet cell-key visitor",
+  ),
+  spill: noCellShiftOverflowEffect(
+    "target-edge CellData ownership is checked by the worksheet cell-key visitor",
+  ),
+  hyperlink: {
+    kind: "check",
+    hasOverflowOwner: (hyperlink, _cell, context) => (
+      hyperlink?.kind === "range"
+      && hyperlink.sheetId === context.overflow.edit.targetSheetId
+      && context.overflow.intersects(hyperlink.range)
+    ),
+  },
+  note: noCellShiftOverflowEffect(
+    "target-edge CellData ownership is checked by the worksheet cell-key visitor",
+  ),
+  commentThread: noCellShiftOverflowEffect(
+    "target-edge CellData ownership is checked by the worksheet cell-key visitor",
+  ),
+} satisfies ExhaustiveOverflowFieldPolicies<CellData, WorksheetNestedOverflowContext>;
+
+type WorkbookWorksheetPrintSettings = NonNullable<Worksheet["printSettings"]>;
+const PRINT_SETTINGS_CELL_SHIFT_INSERT_OVERFLOW_POLICIES = {
+  orientation: noCellShiftOverflowEffect("cell shifts preserve page orientation"),
+  paperSize: noCellShiftOverflowEffect("cell shifts preserve paper size"),
+  margins: noCellShiftOverflowEffect("cell shifts preserve page margins"),
+  scaling: noCellShiftOverflowEffect("cell shifts preserve page scaling"),
+  printGridlines: noCellShiftOverflowEffect("cell shifts preserve print presentation"),
+  printHeadings: noCellShiftOverflowEffect("cell shifts preserve print presentation"),
+  printArea: {
+    kind: "check",
+    hasOverflowOwner: (ranges, _settings, context) => (
+      context.sheet.id === context.overflow.edit.targetSheetId
+      && (ranges ?? []).some(context.overflow.intersects)
+    ),
+  },
+  manualRowBreaks: noCellShiftOverflowEffect("cell shifts preserve whole-row page breaks"),
+  manualColumnBreaks: noCellShiftOverflowEffect(
+    "cell shifts preserve whole-column page breaks",
+  ),
+  repeatRows: noCellShiftOverflowEffect("cell shifts preserve print-title rows"),
+  repeatColumns: noCellShiftOverflowEffect("cell shifts preserve print-title columns"),
+  headerFooter: noCellShiftOverflowEffect("cell shifts preserve header and footer content"),
+} satisfies ExhaustiveOverflowFieldPolicies<
+  WorkbookWorksheetPrintSettings,
+  WorksheetNestedOverflowContext
+>;
+
+type WorkbookWorksheetProtection = NonNullable<Worksheet["protection"]>;
+const PROTECTION_CELL_SHIFT_INSERT_OVERFLOW_POLICIES = {
+  permissions: noCellShiftOverflowEffect("cell shifts preserve protection permissions"),
+  verifier: noCellShiftOverflowEffect("cell shifts preserve protection verifier metadata"),
+  editableRanges: {
+    kind: "check",
+    hasOverflowOwner: (editableRanges, _protection, context) => (
+      context.sheet.id === context.overflow.edit.targetSheetId
+      && (editableRanges ?? []).some((editableRange) => (
+        editableRange.ranges.some(context.overflow.intersects)
+      ))
+    ),
+  },
+} satisfies ExhaustiveOverflowFieldPolicies<
+  WorkbookWorksheetProtection,
+  WorksheetNestedOverflowContext
+>;
+
+// Compile-time parity contract: adding any durable Worksheet field requires an
+// explicit overflow classification here before the package can build.
+const WORKSHEET_CELL_SHIFT_INSERT_OVERFLOW_POLICIES = {
+  id: noCellShiftOverflowEffect("worksheet identity is not structurally transformed"),
+  name: noCellShiftOverflowEffect("worksheet identity is not structurally transformed"),
+  visibility: noCellShiftOverflowEffect("worksheet presentation metadata is unchanged"),
+  showGridlines: noCellShiftOverflowEffect("worksheet presentation metadata is unchanged"),
+  tabColor: noCellShiftOverflowEffect("worksheet presentation metadata is unchanged"),
+  gridRows: noCellShiftOverflowEffect("cell shifts retain the worksheet grid dimensions"),
+  gridCols: noCellShiftOverflowEffect("cell shifts retain the worksheet grid dimensions"),
+  cells: {
+    kind: "check",
+    hasOverflowOwner: (cells, sheet, context) => {
+      if (sheet.id === context.edit.targetSheetId) {
+        const hasDurableCell = Object.keys(cells).some((key) => {
+          const [row, col] = key.split(",").map((part) => Number.parseInt(part, 10));
+          return isCoordInBounds({ row, col }, context.bounds);
+        });
+        if (hasDurableCell) return true;
+      }
+      return Object.values(cells).some((cell) => hasOverflowOwnerInFields(
+        cell,
+        CELL_DATA_CELL_SHIFT_INSERT_OVERFLOW_POLICIES,
+        { overflow: context, sheet },
+      ));
+    },
+  },
+  borderEdges: {
+    kind: "check",
+    hasOverflowOwner: (_borderEdges, sheet, context) => (
+      sheet.id === context.edit.targetSheetId
+      && hasOwnedBorderInBounds(sheet, context.bounds)
+    ),
+  },
+  merges: {
+    kind: "check",
+    hasOverflowOwner: (merges, sheet, context) => (
+      sheet.id === context.edit.targetSheetId
+      && Object.values(merges).some(context.intersects)
+    ),
+  },
+  columnWidths: noCellShiftOverflowEffect("cell shifts do not transform whole-column sizing"),
+  rowHeights: noCellShiftOverflowEffect("cell shifts do not transform whole-row sizing"),
+  hiddenColumns: noCellShiftOverflowEffect("cell shifts do not transform whole-column visibility"),
+  hiddenRows: noCellShiftOverflowEffect("cell shifts do not transform whole-row visibility"),
+  filteredRows: delegatedCellShiftOverflowCheck(
+    "filtered row indexes transform only with their checked filter range",
+  ),
+  rowGroups: noCellShiftOverflowEffect("cell shifts do not transform whole-row outline groups"),
+  columnGroups: noCellShiftOverflowEffect(
+    "cell shifts do not transform whole-column outline groups",
+  ),
+  frozenRows: noCellShiftOverflowEffect("cell shifts do not transform freeze panes"),
+  frozenColumns: noCellShiftOverflowEffect("cell shifts do not transform freeze panes"),
+  filters: {
+    kind: "check",
+    hasOverflowOwner: (filter, sheet, context) => (
+      sheet.id === context.edit.targetSheetId
+      && filter !== undefined
+      && context.intersects(filter.range)
+    ),
+  },
+  conditionalFormats: {
+    kind: "check",
+    hasOverflowOwner: (rules, sheet, context) => (rules ?? []).some((rule) => {
+      if (
+        sheet.id === context.edit.targetSheetId
+        && rule.ranges.some(context.intersects)
+      ) return true;
+      let invalidated = false;
+      rewriteConditionalFormatConditionFormulas(rule.condition, (formula) => {
+        invalidated ||= context.formulaIsInvalidated(formula, sheet.name);
+        return formula;
+      });
+      return invalidated;
+    }),
+  },
+  dataValidationRules: {
+    kind: "check",
+    hasOverflowOwner: (rules, sheet, context) => (rules ?? []).some((rule) => {
+      if (
+        (sheet.id === context.edit.targetSheetId
+          && rule.ranges.some(context.intersects))
+        || (
+          rule.condition.kind === "list"
+          && rule.condition.source.kind === "range"
+          && rule.condition.source.sheetId === context.edit.targetSheetId
+          && !rule.condition.source.broken
+          && context.intersects(rule.condition.source.range)
+        )
+      ) return true;
+      let invalidated = false;
+      rewriteDataValidationConditionFormulas(rule.condition, (formula) => {
+        invalidated ||= context.formulaIsInvalidated(formula, sheet.name);
+        return formula;
+      });
+      return invalidated;
+    }),
+  },
+  printSettings: {
+    kind: "check",
+    hasOverflowOwner: (settings, sheet, context) => settings !== undefined
+      && hasOverflowOwnerInFields(
+        settings,
+        PRINT_SETTINGS_CELL_SHIFT_INSERT_OVERFLOW_POLICIES,
+        { overflow: context, sheet },
+      ),
+  },
+  protection: {
+    kind: "check",
+    hasOverflowOwner: (protection, sheet, context) => protection !== undefined
+      && hasOverflowOwnerInFields(
+        protection,
+        PROTECTION_CELL_SHIFT_INSERT_OVERFLOW_POLICIES,
+        { overflow: context, sheet },
+      ),
+  },
+} satisfies ExhaustiveOverflowFieldPolicies<Worksheet, CellShiftInsertOverflowContext>;
+
+interface NamedRangeOverflowContext {
+  overflow: CellShiftInsertOverflowContext;
+  document: SpreadsheetDocumentState;
+}
+
+type WorkbookNamedRange = SpreadsheetDocumentState["namedRanges"][string];
+const NAMED_RANGE_CELL_SHIFT_INSERT_OVERFLOW_POLICIES = {
+  name: noCellShiftOverflowEffect("defined-name identity is unchanged"),
+  sheetId: noCellShiftOverflowEffect("defined-name host identity is unchanged"),
+  start: {
+    kind: "check",
+    hasOverflowOwner: (_start, namedRange, context) => (
+      namedRange.refersTo === undefined
+      && namedRange.sheetId === context.overflow.edit.targetSheetId
+      && context.overflow.intersects(namedRange)
+    ),
+  },
+  end: delegatedCellShiftOverflowCheck("rectangular bounds are checked from start"),
+  scope: noCellShiftOverflowEffect("defined-name scope is unchanged"),
+  source: delegatedCellShiftOverflowCheck("Pivot result ownership is checked by Pivot policies"),
+  referenceError: noCellShiftOverflowEffect("pre-existing reference errors are unchanged"),
+  refersTo: {
+    kind: "check",
+    hasOverflowOwner: (refersTo, namedRange, context) => {
+      if (!refersTo) return false;
+      const hostSheetName = context.document.sheets[namedRange.sheetId]?.name;
+      return hostSheetName !== undefined
+        && context.overflow.formulaIsInvalidated(refersTo, hostSheetName);
+    },
+  },
+  baseCell: {
+    kind: "check",
+    hasOverflowOwner: (baseCell, namedRange, context) => (
+      namedRange.refersTo !== undefined
+      && namedRange.sheetId === context.overflow.edit.targetSheetId
+      && isCoordInBounds(baseCell ?? namedRange.start, context.overflow.bounds)
+    ),
+  },
+  comment: noCellShiftOverflowEffect("defined-name annotations are unchanged"),
+} satisfies ExhaustiveOverflowFieldPolicies<WorkbookNamedRange, NamedRangeOverflowContext>;
+
+interface TableOverflowContext {
+  overflow: CellShiftInsertOverflowContext;
+  document: SpreadsheetDocumentState;
+  table: SpreadsheetTable;
+  hostSheetName: string | undefined;
+}
+
+type WorkbookTableColumnTotal = NonNullable<SpreadsheetTableColumn["total"]>;
+const TABLE_COLUMN_TOTAL_CELL_SHIFT_INSERT_OVERFLOW_POLICIES = {
+  function: noCellShiftOverflowEffect("built-in total functions contain no workbook reference"),
+  customFormula: {
+    kind: "check",
+    hasOverflowOwner: (customFormula, _total, context) => (
+      customFormula !== undefined
+      && context.hostSheetName !== undefined
+      && context.overflow.formulaIsInvalidated(customFormula, context.hostSheetName)
+    ),
+  },
+} satisfies ExhaustiveOverflowFieldPolicies<WorkbookTableColumnTotal, TableOverflowContext>;
+
+const TABLE_COLUMN_CELL_SHIFT_INSERT_OVERFLOW_POLICIES = {
+  id: noCellShiftOverflowEffect("table-column identity is unchanged"),
+  name: noCellShiftOverflowEffect("table-column identity is unchanged"),
+  index: noCellShiftOverflowEffect("table-column placement is covered by the table range"),
+  calculatedFormula: {
+    kind: "check",
+    hasOverflowOwner: (formula, _column, context) => (
+      formula !== undefined
+      && context.hostSheetName !== undefined
+      && context.overflow.formulaIsInvalidated(formula, context.hostSheetName)
+    ),
+  },
+  calculatedFormulaOverrides: noCellShiftOverflowEffect(
+    "override row ownership is covered by the table range",
+  ),
+  total: {
+    kind: "check",
+    hasOverflowOwner: (total, _column, context) => total !== undefined
+      && hasOverflowOwnerInFields(
+        total,
+        TABLE_COLUMN_TOTAL_CELL_SHIFT_INSERT_OVERFLOW_POLICIES,
+        context,
+      ),
+  },
+} satisfies ExhaustiveOverflowFieldPolicies<SpreadsheetTableColumn, TableOverflowContext>;
+
+const TABLE_CELL_SHIFT_INSERT_OVERFLOW_POLICIES = {
+  id: noCellShiftOverflowEffect("table identity is unchanged"),
+  name: noCellShiftOverflowEffect("table identity is unchanged"),
+  sheetId: noCellShiftOverflowEffect("table host identity is unchanged"),
+  range: {
+    kind: "check",
+    hasOverflowOwner: (range, table, context) => (
+      table.sheetId === context.overflow.edit.targetSheetId
+      && context.overflow.intersects(range)
+    ),
+  },
+  hasHeaders: noCellShiftOverflowEffect("table layout is covered by the table range"),
+  showTotals: noCellShiftOverflowEffect("table layout is covered by the table range"),
+  style: noCellShiftOverflowEffect("table style is unchanged"),
+  columns: {
+    kind: "check",
+    hasOverflowOwner: (columns, _table, context) => columns.some((column) => (
+      hasOverflowOwnerInFields(
+        column,
+        TABLE_COLUMN_CELL_SHIFT_INSERT_OVERFLOW_POLICIES,
+        context,
+      )
+    )),
+  },
+  filter: delegatedCellShiftOverflowCheck("table filter ownership is covered by the table range"),
+} satisfies ExhaustiveOverflowFieldPolicies<SpreadsheetTable, TableOverflowContext>;
+
+// Compile-time parity contract: every durable document owner family must be
+// checked, explicitly delegated, or declared irrelevant to cell-shift overflow.
+const DOCUMENT_CELL_SHIFT_INSERT_OVERFLOW_POLICIES = {
+  sheets: {
+    kind: "check",
+    hasOverflowOwner: (sheets, _document, context) => (
+      Object.values(sheets).some((sheet) => hasOverflowOwnerInFields(
+        sheet,
+        WORKSHEET_CELL_SHIFT_INSERT_OVERFLOW_POLICIES,
+        context,
+      ))
+    ),
+  },
+  sheetOrder: noCellShiftOverflowEffect("cell shifts do not add, remove, or reorder sheets"),
+  namedRanges: {
+    kind: "check",
+    hasOverflowOwner: (namedRanges, document, context) => (
+      Object.values(namedRanges).some((namedRange) => hasOverflowOwnerInFields(
+        namedRange,
+        NAMED_RANGE_CELL_SHIFT_INSERT_OVERFLOW_POLICIES,
+        { overflow: context, document },
+      ))
+    ),
+  },
+  tables: {
+    kind: "check",
+    hasOverflowOwner: (tables, document, context) => (
+      Object.values(tables).some((table) => hasOverflowOwnerInFields(
+        table,
+        TABLE_CELL_SHIFT_INSERT_OVERFLOW_POLICIES,
+        {
+          overflow: context,
+          document,
+          table,
+          hostSheetName: document.sheets[table.sheetId]?.name,
+        },
+      ))
+    ),
+  },
+  pivotSources: {
+    kind: "check",
+    hasOverflowOwner: (sources, _document, context) => (
+      Object.values(sources).some((source) => (
+        source.kind === "range"
+        && source.sheetId === context.edit.targetSheetId
+        && context.intersects(source.range)
+      ))
+    ),
+  },
+  pivotTables: {
+    kind: "check",
+    hasOverflowOwner: (_pivotTables, _document, context) => (
+      context.host.hasPivotGeneratedRegionIntersection(
+        context.edit.targetSheetId,
+        context.bounds,
+      )
+    ),
+  },
+  sheetObjects: {
+    kind: "check",
+    hasOverflowOwner: (objects, _document, context) => (
+      Object.values(objects).some((object) => (
+        (
+          object.sheetId === context.edit.targetSheetId
+          && isCoordInBounds(object.anchor.cell, context.bounds)
+        )
+        || chartHasDirectReferenceInBounds(
+          object,
+          context.edit.targetSheetId,
+          context.bounds,
+        )
+      ))
+    ),
+  },
+  config: noCellShiftOverflowEffect("cell shifts retain workbook grid configuration"),
+} satisfies ExhaustiveOverflowFieldPolicies<
+  SpreadsheetDocumentState,
+  CellShiftInsertOverflowContext
+>;
+
+function hasCellShiftInsertOverflowOwner(
+  host: WorkbookKernelContext,
+  edit: StructuralEdit,
+  bounds: RectBounds,
+): boolean {
+  const context: CellShiftInsertOverflowContext = {
+    host,
+    edit,
+    bounds,
+    intersects: (range) => doBoundsIntersect(bounds, normalizeBounds(range)),
+    formulaIsInvalidated: (formula, hostSheetName) => (
+      formulaHasReferencesInvalidatedByStructuralEdit(
+        formula,
+        edit,
+        hostSheetName,
+        { locale: host.locale, decimalSeparator: host.decimalSeparator },
+      )
+    ),
+  };
+  return hasOverflowOwnerInFields(
+    host.state,
+    DOCUMENT_CELL_SHIFT_INSERT_OVERFLOW_POLICIES,
+    context,
+  );
+}
 export const structureMethods = {
   canMergeRange(this: WorkbookKernelContext, sheetId: string, bounds: RectBounds, mode: MergeSelectionMode = "all"): MergeCommandResult {
     const sheet = this.state.sheets[sheetId];
@@ -791,6 +1331,28 @@ export const structureMethods = {
     const sheet = this.state.sheets[edit.targetSheetId];
     if (!sheet) return false;
 
+    const overflowBounds = getCellShiftInsertOverflowBounds(edit);
+    if (
+      overflowBounds
+      && hasCellShiftInsertOverflowOwner(this, edit, overflowBounds)
+    ) {
+      return false;
+    }
+
+    const affectedSpill = Object.entries(sheet.cells).some(([key, cell]) => {
+      if (cell.spill?.kind !== "anchor") return false;
+      const [row, col] = key.split(",").map((part) => Number.parseInt(part, 10));
+      const bounds = normalizeBounds({
+        start: { row, col },
+        end: {
+          row: row + cell.spill.height - 1,
+          col: col + cell.spill.width - 1,
+        },
+      });
+      return this.isBoundsAffectedByStructuralEdit(bounds, edit);
+    });
+    if (affectedSpill) return false;
+
     const structuredBounds = [
       ...Object.values(sheet.merges).map((merge) => normalizeBounds(merge)),
       ...Object.values(this.state.tables)
@@ -833,7 +1395,11 @@ export const structureMethods = {
     return Math.max(0, Math.min(Math.floor(count), Math.max(0, limit - 1)));
   },
 
-  applyCellShiftStructuralEdit(this: WorkbookKernelContext, edit: StructuralEdit): boolean {
+  applyCellShiftStructuralEdit(
+    this: WorkbookKernelContext,
+    edit: StructuralEdit,
+    options: { refreshAutomaticPivotSources?: boolean } = {},
+  ): boolean {
     if (!this.canApplyCellShiftStructuralEdit(edit)) return false;
     const grid = this.getSheetGridSize(edit.targetSheetId);
 
@@ -893,6 +1459,40 @@ export const structureMethods = {
             document.sheets,
             edit,
           );
+      for (const table of Object.values(document.tables)) {
+        const hostSheetName = document.sheets[table.sheetId]?.name;
+        if (!hostSheetName) continue;
+        table.columns = table.columns.map((column) => ({
+          ...column,
+          ...(column.calculatedFormula
+            ? {
+                calculatedFormula: rewriteFormulaReferencesForStructuralEdit(
+                  column.calculatedFormula,
+                  edit,
+                  hostSheetName,
+                  { locale: this.locale, decimalSeparator: this.decimalSeparator },
+                ),
+              }
+            : {}),
+          ...(column.total
+            ? {
+                total: {
+                  ...column.total,
+                  ...(column.total.customFormula
+                    ? {
+                        customFormula: rewriteFormulaReferencesForStructuralEdit(
+                          column.total.customFormula,
+                          edit,
+                          hostSheetName,
+                          { locale: this.locale, decimalSeparator: this.decimalSeparator },
+                        ),
+                      }
+                    : {}),
+                },
+              }
+            : {}),
+        }));
+      }
       document.pivotSources = nextPivotSources;
       document.pivotTables = nextPivotTables;
       this.pivotOrchestrator.replaceRuntimeResultStates(nextPivotResultStates);
@@ -911,7 +1511,11 @@ export const structureMethods = {
         }
       }
       this.rebuildFormulaPlan(document);
-    }, { formulaPlan: "preserve", invalidateAllPivotSources: true });
+    }, {
+      formulaPlan: "preserve",
+      invalidateAllPivotSources: true,
+      refreshAutomaticPivotSources: options.refreshAutomaticPivotSources,
+    });
 
     return true;
   },

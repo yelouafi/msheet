@@ -326,8 +326,8 @@ export interface WorkbookKernelContext {
   getPivotGeneratedCellData(sheetId: string, row: number, col: number): CellData | undefined;
   hasPivotGeneratedRegionIntersection(sheetId: string, bounds: RectBounds): boolean;
   getCellWriteValidationInput(write: CellWrite): string | null;
-  createDataValidationError(sheetId: string, coord: CellCoord, result: DataValidationCheckResult): DataValidationError;
-  createDataValidationWarning(sheetId: string, coord: CellCoord, result: DataValidationCheckResult): DataValidationWarning;
+  createDataValidationError(sheetId: string, coord: CellCoord, result: DataValidationCheckResult, validationDocument?: SpreadsheetDocumentState): DataValidationError;
+  createDataValidationWarning(sheetId: string, coord: CellCoord, result: DataValidationCheckResult, validationDocument?: SpreadsheetDocumentState): DataValidationWarning;
   rejectProtectedPivotCellWrites(targets: Iterable<Pick<CellWriteBase, "sheetId" | "row" | "col">>): CellWriteResult | null;
   getNamedRange(name: string, worksheetId?: string | null): NamedRange | undefined;
   getNamedRangeByStorageKey(storageKey: string): NamedRange | undefined;
@@ -343,7 +343,10 @@ export interface WorkbookKernelContext {
   isBoundsAffectedByStructuralEdit(bounds: RectBounds, edit: StructuralEdit): boolean;
   canApplyCellShiftStructuralEdit(edit: StructuralEdit): boolean;
   normalizeFreezePaneCount(count: number, limit: number): number;
-  applyCellShiftStructuralEdit(edit: StructuralEdit): boolean;
+  applyCellShiftStructuralEdit(
+    edit: StructuralEdit,
+    options?: { refreshAutomaticPivotSources?: boolean },
+  ): boolean;
   applyRowStructuralEdit(sheetId: string, startRow: number, count: number, kind: RowStructuralEditKind, tableOverride?: RowStructuralTableOverride): boolean;
   applyColumnStructuralEdit(sheetId: string, startCol: number, count: number, kind: RowStructuralEditKind, tableOverride?: ColumnStructuralTableOverride): boolean;
   createRowStructuralEdit(sheetId: string, startRow: number, count: number, kind: RowStructuralEditKind): StructuralEdit | null;

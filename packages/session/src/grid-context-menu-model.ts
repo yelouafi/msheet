@@ -256,6 +256,7 @@ export interface GridContextMenuModel {
 }
 
 export interface GridContextMenuModelInput {
+  canInsertClipboardCells: boolean;
   canGroupColumns?: boolean;
   canGroupRows?: boolean;
   canClearFilter: boolean;
@@ -842,6 +843,7 @@ function createGridContextMenuSections({
 }
 
 export function createGridContextMenuModel({
+  canInsertClipboardCells,
   canGroupColumns = false,
   canGroupRows = false,
   canClearFilter,
@@ -907,7 +909,6 @@ export function createGridContextMenuModel({
         rows,
       )
     : false;
-  const canInsertClipboardCells = !!clipboard && !!clipboardMode;
   const canPasteSpecial = !!clipboard && !!clipboardMode;
   const canStructuralEdit = selection.ranges.length === 1;
   const commands = createGridContextMenuCommandModel(kind);

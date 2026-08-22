@@ -49,6 +49,21 @@ export interface SpreadsheetGridContextMenuSessionApi {
   getModel(kind: GridContextMenuKind): GridContextMenuModel;
 }
 
+export function canInsertClipboardCellsFromSessionState(
+  engine: GridContextMenuSessionContext["engine"],
+  state: Pick<GridContextMenuSessionState, "clipboard" | "clipboardMode">,
+): boolean {
+  const { clipboard, clipboardMode } = state;
+  if (!clipboard || !clipboardMode) return false;
+  if (clipboardMode === "copy") return true;
+
+  const cutSource = clipboard.cutSource;
+  return cutSource !== undefined
+    && cutSource.runtimeIdentity === engine.getRuntimeIdentity()
+    && cutSource.runtimeRevision === engine.getRuntimeRevision()
+    && engine.getSheet(clipboard.sourceSheetId) !== undefined;
+}
+
 export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSessionApi {
   constructor(private readonly context: GridContextMenuSessionContext) {}
 
@@ -79,6 +94,10 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
       : 1;
 
     return createGridContextMenuModel({
+      canInsertClipboardCells: canInsertClipboardCellsFromSessionState(
+        this.context.engine,
+        state,
+      ),
       canGroupColumns: kind === "column" && this.context.engine.canGroupColumns(
         state.activeSheetId,
         columnStart,

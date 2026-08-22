@@ -322,7 +322,9 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
 
   insertCells(shift: SpreadsheetClipboardInsertShift = "down"): boolean {
     const inserted = insertClipboardCells(this.getActionContext(), shift);
-    this.dismissOverlay();
+    if (inserted || this.context.getState().clipboardMode !== "cut") {
+      this.dismissOverlay();
+    }
     return inserted;
   }
 

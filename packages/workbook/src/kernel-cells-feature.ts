@@ -1,4 +1,5 @@
 import { type BorderEdgeOwner, type BorderEdgePatch, type CellCoord, type CellData, type CellFormat, type CellFormatPatch, type CellHyperlink, type CellValueInputFallback, type CellWrite, type CellWriteBase, type CellWriteResult, type ConditionalFormatNormalizationOptions, type ConditionalFormatPivotScope, type ConditionalFormatRule, type ConditionalFormatRuleInput, type DataValidationBooleanRuleInput, type DataValidationCheckResult, type DataValidationCustomFormulaRuleInput, type DataValidationError, type DataValidationListRuleInput, type DataValidationListSource, type DataValidationNumericMode, type DataValidationNumericRuleInput, type DataValidationOperand, type DataValidationRule, type DataValidationRuleInput, type DataValidationSourceResolution, type DataValidationWarning, type DocumentMutationOptions, MAX_BATCH_PARSE_CACHE_SIZE, MIN_BULK_CELL_WRITE_COUNT, PREPARED_CELL_INPUT_KIND, type ParseCellInputOptions, type PreparedCellInputBatch, type PreparedCellInputBatchTask, type RectBounds, type SelectionRange, type SheetBorderEdgePatch, type SpreadsheetDocumentState, type TableAutoExpansionCellEdit, type WorkbookFillOptions, type WorkbookFillResult, type WorkbookRangeFillMetadataPlan, type Worksheet, type WriteCellsOptions, applyCellContentWriteMetadata, boundsContainCoord, boundsToRegion, buildCommittedCellInput, cellKey, cloneCellFormat, cloneCellHyperlink, cloneDocument, cloneDocumentCell, clonePivotCellValue, createBorderStyle, createCellDataFromInput, createPreparedLiteralCellData, createWorkbookFillPlan, doBoundsIntersect, evaluateDataValidationCustomFormula, evaluateDataValidationNumericOperand, getDataValidationRuleForCoord, getDefaultNumericDataValidationFeedback, getOwnerCellForBorderEdge, getPreparedCellInput, intersectBounds, isFormulaInput, isValidDataValidationLiteralOperandValue, mergeCellFormats, normalizeBorderEdge, normalizeBounds, normalizeConditionalFormatRule, normalizeConditionalFormatRules, normalizeDataValidationFormulaOperandInput, normalizeDataValidationRule, normalizeDataValidationRules, normalizeSheetConditionalFormats, numericToApproxNumber, parseBorderEdgeKey, parseInput, parseNumericInputWithSeparators, parseTemporalInput, recalculate, resolveDataValidationSource, rewriteConditionalFormatConditionFormulas, rewriteDataValidationConditionFormulas, rewriteFormulaReferencesForMove, subtractConditionalFormatRange, subtractDataValidationRuleRanges, translateFormulaReferences, validateDataValidationInput, withBorderEdgeContribution } from "./workbook-kernel-shared";
+import { resolveNamedRange } from "@msheet/core/named-ranges";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
 import {
   applyWorkbookCellInputMutation,
@@ -6,6 +7,34 @@ import {
   areWorkbookCellsEqual,
   projectWorkbookCellMutation,
 } from "./cell-transfer";
+
+function resolveDataValidationSourceInDocument(
+  host: WorkbookKernelContext,
+  document: SpreadsheetDocumentState,
+  source: DataValidationListSource,
+  worksheetId?: string | null,
+): DataValidationSourceResolution {
+  const settings = host.getSettings();
+  return resolveDataValidationSource(source, {
+    hasSheet: (sheetId) => Boolean(document.sheets[sheetId]),
+    getCellData: (sheetId, row, col) => {
+      const sheet = document.sheets[sheetId];
+      if (!sheet) return undefined;
+      const target = host.resolveSheetCoord(sheet, { row, col });
+      return sheet.cells[cellKey(target.row, target.col)];
+    },
+    getNamedRange: (name) => resolveNamedRange(
+      document.namedRanges,
+      name,
+      worksheetId,
+    ),
+    locale: settings.locale,
+    dateOrderPreference: settings.dateOrderPreference,
+    decimalSeparator: settings.decimalSeparator,
+    thousandsSeparator: settings.thousandsSeparator,
+    functionLanguage: settings.functionLanguage,
+  });
+}
 
 function createTransferredCell(
   host: WorkbookKernelContext,
@@ -168,12 +197,20 @@ export const cellsMethods = {
     const customValidationFormula = validationRule?.condition.kind === "customFormula"
       ? validationRule.condition.formula
       : null;
+    const listSourceResolution = validationRule?.condition.kind === "list"
+      ? operandDocument
+        ? resolveDataValidationSourceInDocument(
+            this,
+            operandDocument,
+            validationRule.condition.source,
+            sheetId,
+          )
+        : this.resolveDataValidationSource(validationRule.condition.source, sheetId)
+      : undefined;
     return validateDataValidationInput(
       validationRule,
       input,
-      validationRule?.condition.kind === "list"
-        ? this.resolveDataValidationSource(validationRule.condition.source, sheetId)
-        : undefined,
+      listSourceResolution,
       {
         candidate: validationCandidate,
         ...(validationRule?.condition.kind === "number" && operandDocument
@@ -837,10 +874,12 @@ export const cellsMethods = {
     candidates: Map<string, CellData>;
     document?: SpreadsheetDocumentState;
   } | null {
-    const formulaValidationTargetKeys = new Set<string>();
-    const formulaValidationTargetRules = new Map<
+    const prospectiveValidationTargetKeys = new Set<string>();
+    const prospectiveValidationTargetRules = new Map<
       string,
-      Extract<DataValidationRule["condition"], { kind: "number" | "customFormula" }>
+      Extract<DataValidationRule["condition"], {
+        kind: "list" | "number" | "customFormula";
+      }>
     >();
     for (const write of entries) {
       if (write.kind === "format") continue;
@@ -852,37 +891,42 @@ export const cellsMethods = {
       if (
         rule?.condition.kind === "number"
         || rule?.condition.kind === "customFormula"
+        || (
+          rule?.condition.kind === "list"
+          && rule.condition.source.kind === "range"
+        )
       ) {
         const key = `${write.sheetId}!${cellKey(write.row, write.col)}`;
-        formulaValidationTargetKeys.add(key);
-        formulaValidationTargetRules.set(key, rule.condition);
+        prospectiveValidationTargetKeys.add(key);
+        prospectiveValidationTargetRules.set(key, rule.condition);
       }
     }
-    if (formulaValidationTargetKeys.size === 0) return null;
+    if (prospectiveValidationTargetKeys.size === 0) return null;
 
     const candidates = new Map<string, CellData>();
     for (const write of entries) {
       if (write.kind === "format") continue;
       const candidateKey = `${write.sheetId}!${cellKey(write.row, write.col)}`;
-      if (!formulaValidationTargetKeys.has(candidateKey)) continue;
+      if (!prospectiveValidationTargetKeys.has(candidateKey)) continue;
       candidates.set(candidateKey, this.createDataValidationWriteCandidate(
         write,
         this.state.sheets[write.sheetId]?.cells[cellKey(write.row, write.col)],
       ));
     }
 
-    const needsFormulaPreview = [...formulaValidationTargetKeys].some((key) => {
-      const condition = formulaValidationTargetRules.get(key)!;
-      return condition.kind === "customFormula"
+    const needsProspectiveDocument = [...prospectiveValidationTargetKeys].some((key) => {
+      const condition = prospectiveValidationTargetRules.get(key)!;
+      return condition.kind === "list"
+        || condition.kind === "customFormula"
         || candidates.get(key)?.source?.kind === "formula"
         || this.hasDataValidationFormulaOperand(condition);
     });
-    if (!needsFormulaPreview) return { candidates };
+    if (!needsProspectiveDocument) return { candidates };
 
     for (const write of entries) {
       if (write.kind === "format") continue;
       const candidateKey = `${write.sheetId}!${cellKey(write.row, write.col)}`;
-      if (formulaValidationTargetKeys.has(candidateKey)) continue;
+      if (prospectiveValidationTargetKeys.has(candidateKey)) continue;
       candidates.set(candidateKey, this.createDataValidationWriteCandidate(
         write,
         this.state.sheets[write.sheetId]?.cells[cellKey(write.row, write.col)],
@@ -1219,11 +1263,21 @@ export const cellsMethods = {
         if (!validation.valid && validation.behavior === "reject") {
           return {
             ok: false,
-            error: this.createDataValidationError(write.sheetId, target, validation),
+            error: this.createDataValidationError(
+              write.sheetId,
+              target,
+              validation,
+              validationPreview?.document,
+            ),
           };
         }
         if (!validation.valid && validation.behavior === "warn") {
-          warnings.push(this.createDataValidationWarning(write.sheetId, target, validation));
+          warnings.push(this.createDataValidationWarning(
+            write.sheetId,
+            target,
+            validation,
+            validationPreview?.document,
+          ));
         }
       }
     }
@@ -2317,10 +2371,20 @@ export const cellsMethods = {
     }
   },
 
-  createDataValidationError(this: WorkbookKernelContext, sheetId: string, coord: CellCoord, result: DataValidationCheckResult): DataValidationError {
+  createDataValidationError(this: WorkbookKernelContext, sheetId: string, coord: CellCoord, result: DataValidationCheckResult, validationDocument?: SpreadsheetDocumentState): DataValidationError {
     const rule = result.rule;
     const values = rule?.condition.kind === "list"
-      ? (result.sourceError ? "" : this.resolveDataValidationSource(rule.condition.source, sheetId).values.join(", "))
+      ? (result.sourceError
+          ? ""
+          : (validationDocument
+              ? resolveDataValidationSourceInDocument(
+                  this,
+                  validationDocument,
+                  rule.condition.source,
+                  sheetId,
+                )
+              : this.resolveDataValidationSource(rule.condition.source, sheetId))
+            .values.join(", "))
       : "";
     const usesDefaultBooleanMessage = rule?.condition.kind === "boolean"
       && result.message?.message === undefined;
@@ -2358,10 +2422,20 @@ export const cellsMethods = {
     };
   },
 
-  createDataValidationWarning(this: WorkbookKernelContext, sheetId: string, coord: CellCoord, result: DataValidationCheckResult): DataValidationWarning {
+  createDataValidationWarning(this: WorkbookKernelContext, sheetId: string, coord: CellCoord, result: DataValidationCheckResult, validationDocument?: SpreadsheetDocumentState): DataValidationWarning {
     const rule = result.rule;
     const values = rule?.condition.kind === "list"
-      ? (result.sourceError ? "" : this.resolveDataValidationSource(rule.condition.source, sheetId).values.join(", "))
+      ? (result.sourceError
+          ? ""
+          : (validationDocument
+              ? resolveDataValidationSourceInDocument(
+                  this,
+                  validationDocument,
+                  rule.condition.source,
+                  sheetId,
+                )
+              : this.resolveDataValidationSource(rule.condition.source, sheetId))
+            .values.join(", "))
       : "";
     const usesDefaultBooleanMessage = rule?.condition.kind === "boolean"
       && result.message?.message === undefined;

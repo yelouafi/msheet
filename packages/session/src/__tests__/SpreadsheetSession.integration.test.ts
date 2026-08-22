@@ -5,6 +5,7 @@ import {
   type PivotDefinition,
 } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
+import { canInsertClipboardCellsFromSessionState } from "../grid-context-menu-session";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { cellKey } from "@msheet/core/cell-address";
 import { getEffectiveCellData } from "@msheet/conditional-formatting";
@@ -2561,6 +2562,60 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
           },
         ],
       });
+  });
+
+  it("derives Insert Clipboard Cells availability from copy or valid cut provenance", () => {
+    const { engine, session } = createHarness();
+    const sheetId = activeSheetId(session);
+    expect(engine.setCellInput(sheetId, 0, 0, "source")).toEqual({ ok: true });
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.cut();
+    const validCut = session.clipboard.getPayload();
+    if (!validCut) throw new Error("Expected a cut payload.");
+    const insertItem = () => session.gridContextMenu.getModel("cell").sections
+      .find((section) => section.kind === "clipboard")?.items
+      .find((item) => item.kind === "insertClipboardCells");
+
+    expect(canInsertClipboardCellsFromSessionState(engine, validCut)).toBe(true);
+    expect(insertItem()).toMatchObject({ enabled: true });
+
+    expect(canInsertClipboardCellsFromSessionState(engine, {
+      ...validCut,
+      clipboard: { ...validCut.clipboard, cutSource: undefined },
+    })).toBe(false);
+    const foreignEngine = new SpreadsheetEngine({ cols: 2, persistence: null, rows: 2 });
+    expect(canInsertClipboardCellsFromSessionState(engine, {
+      ...validCut,
+      clipboard: {
+        ...validCut.clipboard,
+        cutSource: {
+          runtimeIdentity: foreignEngine.getRuntimeIdentity(),
+          runtimeRevision: engine.getRuntimeRevision(),
+        },
+      },
+    })).toBe(false);
+    expect(canInsertClipboardCellsFromSessionState(engine, {
+      ...validCut,
+      clipboard: {
+        ...validCut.clipboard,
+        sourceSheetId: "missing-sheet",
+      },
+    })).toBe(false);
+
+    expect(engine.setCellInput(sheetId, 0, 0, "newer source")).toEqual({ ok: true });
+    expect(canInsertClipboardCellsFromSessionState(engine, validCut)).toBe(false);
+    expect(insertItem()).toMatchObject({ enabled: false });
+
+    expect(canInsertClipboardCellsFromSessionState(engine, {
+      clipboard: {
+        ...validCut.clipboard,
+        cutSource: undefined,
+        sourceSheetId: "missing-sheet",
+      },
+      clipboardMode: "copy",
+    })).toBe(true);
+    session.clipboard.copy();
+    expect(insertItem()).toMatchObject({ enabled: true });
   });
 
   it("executes grid context menu commands through the session model", () => {

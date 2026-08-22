@@ -240,31 +240,22 @@ describe("workbook range mutation bundle invariants", () => {
     expect(snapshotCellBundle(engine, sheetId, anchor)).toEqual(before);
   });
 
-  it("drops the complete bundle cleanly when an insert shifts it beyond the grid edge", () => {
+  it("rejects an insert that would shift a complete bundle beyond the grid edge", () => {
     const engine = new SpreadsheetEngine({ persistence: null, rows: 5, cols: 5 });
     const sheetId = engine.getState().sheetOrder[0]!;
     const edge = { row: 4, col: 2 };
     addRichLiteralBundle(engine, sheetId, edge, "edge");
+    const before = snapshotCellBundle(engine, sheetId, edge);
 
+    expect(engine.canInsertCells(sheetId, {
+      start: edge,
+      end: edge,
+    }, "down")).toBe(false);
     expect(engine.insertCells(sheetId, {
       start: edge,
       end: edge,
-    }, "down")).toBe(true);
-    expect(snapshotCellBundle(engine, sheetId, edge)).toEqual({
-      input: null,
-      formulaReferences: [],
-      typedValue: { kind: "blank" },
-      source: null,
-      format: null,
-      borders: { top: null, right: null, bottom: null, left: null },
-      dataValidation: [],
-      conditionalFormats: [],
-      hyperlink: null,
-      note: null,
-      commentThread: null,
-      merge: null,
-      spill: null,
-    });
+    }, "down")).toBe(false);
+    expect(snapshotCellBundle(engine, sheetId, edge)).toEqual(before);
   });
 
   const fillCases: Array<{

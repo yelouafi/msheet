@@ -403,6 +403,8 @@ export interface WorkbookReferenceMoveError {
     | "mergeIntersection"
     | "partialReferenceIntersection"
     | "nameScopeConflict"
+    | "sourceIntersectsInsertLane"
+    | "insertShiftConflict"
     | "invalidTargetWrite"
     | "invalidTargetMetadata";
   message: string;

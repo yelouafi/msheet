@@ -45,6 +45,7 @@ import {
   type PreparedCellInputBatchTask,
   type SpreadsheetEngine,
   type WorkbookRangeFillMetadataPlan,
+  type WorkbookRangeMoveDestinationWrite,
   type WorkbookRangeMoveBundleResult,
   type WorkbookReferenceMoveError,
 } from "@msheet/workbook";
@@ -1435,6 +1436,134 @@ function applyClipboardPaste(
 }
 
 export function insertClipboardCells(
+  context: ClipboardActionContext,
+  shift: SpreadsheetClipboardInsertShift = "down",
+): boolean {
+  const payload = getClipboardPayload(context);
+  if (payload?.clipboardMode === "cut") {
+    return insertCutClipboardCells(context, payload.clipboard, shift);
+  }
+  return insertClipboardCellsLegacy(context, shift);
+}
+
+function insertCutClipboardCells(
+  context: ClipboardActionContext,
+  clipboard: SpreadsheetClipboard,
+  shift: SpreadsheetClipboardInsertShift,
+): boolean {
+  const cutSource = clipboard.cutSource;
+  if (isDisjointCutClipboard(clipboard) || !cutSource) return false;
+  const targetSheet = context.engine.getSheet(context.activeSheetId);
+  if (!targetSheet) return false;
+
+  const { topLeft, bottomRight } = clipboard.bounds;
+  const sourceRows = bottomRight.row - topLeft.row + 1;
+  const sourceCols = bottomRight.col - topLeft.col + 1;
+  const plan = getClipboardInsertShiftPlan(context, sourceRows, sourceCols, shift);
+  if (!plan) return false;
+
+  const targetWrites = getRawClipboardCutTargetWrites(
+    context,
+    clipboard,
+    plan.targetBounds,
+  );
+  if (!targetWrites) return false;
+  const targetBorderClearPatches = getBorderClearPatchesForBounds(
+    targetSheet,
+    plan.targetBounds,
+  );
+  const pastedBorderPatches = getClipboardBorderPatches(
+    clipboard,
+    plan.targetBounds.topLeft.row,
+    plan.targetBounds.topLeft.col,
+  );
+  const targetMetadataPlan = buildRichPasteMetadataPlan(
+    clipboard,
+    "cut",
+    [plan.targetBounds.topLeft],
+    targetBorderClearPatches,
+    pastedBorderPatches,
+  ).metadataPlan;
+  const sourceBounds = getClipboardSourceBounds(clipboard);
+  const result = context.withDocumentHistoryResult(() => (
+    context.engine.moveRangeBundle({
+      sourceRuntimeIdentity: cutSource.runtimeIdentity,
+      sourceRuntimeRevision: cutSource.runtimeRevision,
+      sourceSheetId: clipboard.sourceSheetId,
+      sourceRange: {
+        start: { ...sourceBounds.topLeft },
+        end: { ...sourceBounds.bottomRight },
+      },
+      targetSheetId: context.activeSheetId,
+      targetStart: { ...plan.targetBounds.topLeft },
+      targetWrites,
+      targetMetadataPlan,
+      targetPlacement: { kind: "insertCells", shift },
+    })
+  ), (moveResult) => moveResult.ok && moveResult.changed !== false);
+  if (!result.ok || result.changed === false) return false;
+
+  context.setSelectionFocus(plan.targetBounds.topLeft);
+  context.setState({
+    selection: context.buildSelectionState(
+      plan.targetBounds.topLeft,
+      plan.targetBounds.bottomRight,
+    ),
+    clipboard: null,
+    clipboardMode: null,
+    clipboardOverlayVisible: false,
+  });
+  return true;
+}
+
+function getRawClipboardCutTargetWrites(
+  context: ClipboardActionContext,
+  clipboard: SpreadsheetClipboard,
+  targetBounds: RectBounds,
+): WorkbookRangeMoveDestinationWrite[] | null {
+  const { topLeft, bottomRight } = clipboard.bounds;
+  const sourceRows = bottomRight.row - topLeft.row + 1;
+  const sourceCols = bottomRight.col - topLeft.col + 1;
+  const writes: WorkbookRangeMoveDestinationWrite[] = [];
+
+  for (let rowOffset = 0; rowOffset < sourceRows; rowOffset += 1) {
+    for (let colOffset = 0; colOffset < sourceCols; colOffset += 1) {
+      const sourceKey = cellKey(rowOffset, colOffset);
+      if (!(sourceKey in clipboard.cells)) return null;
+      const target = {
+        sheetId: context.activeSheetId,
+        row: targetBounds.topLeft.row + rowOffset,
+        col: targetBounds.topLeft.col + colOffset,
+      };
+      const sourceCell = clipboard.cells[sourceKey];
+      if (sourceCell === null) {
+        writes.push({ kind: "delete", ...target });
+        continue;
+      }
+      const write = sourceCell.materializedValue
+        ? createMaterializedValueWrite(
+            sourceCell,
+            target.sheetId,
+            target.row,
+            target.col,
+            sourceCell.format,
+            true,
+          )
+        : createWorkbookCellTransferWrite(
+            target,
+            sourceCell,
+            isFormulaInput(sourceCell.input)
+              ? { formulaMode: "canonical" }
+              : {},
+          );
+      if (!isWorkbookRangeMoveDestinationWrite(write)) return null;
+      writes.push(write);
+    }
+  }
+  return writes;
+}
+
+function insertClipboardCellsLegacy(
   context: ClipboardActionContext,
   shift: SpreadsheetClipboardInsertShift = "down",
 ): boolean {

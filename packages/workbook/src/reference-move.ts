@@ -950,6 +950,231 @@ function rewriteChartObject(
   );
 }
 
+export type WorkbookChartDirectReference =
+  | { kind: "range"; path: string; reference: ChartRangeReference }
+  | { kind: "cell"; path: string; reference: ChartCellReference };
+
+type ChartDirectReferenceVisitor = (
+  reference: WorkbookChartDirectReference,
+) => void;
+
+type ChartFieldVisitors<Owner extends object> = {
+  [Field in keyof Owner]-?: (
+    owner: Owner,
+    path: string,
+    visitor: ChartDirectReferenceVisitor,
+  ) => void;
+};
+
+function visitChartFields<Owner extends object>(
+  owner: Owner | undefined,
+  visitors: ChartFieldVisitors<Owner>,
+  path: string,
+  visitor: ChartDirectReferenceVisitor,
+): void {
+  if (!owner) return;
+  for (const visit of Object.values(visitors) as Array<(
+    candidate: Owner,
+    candidatePath: string,
+    candidateVisitor: ChartDirectReferenceVisitor,
+  ) => void>) {
+    visit(owner, path, visitor);
+  }
+}
+
+function visitChartRangeReference(
+  reference: ChartRangeReference | undefined,
+  path: string,
+  visitor: ChartDirectReferenceVisitor,
+): void {
+  if (reference) visitor({ kind: "range", path, reference });
+}
+
+function visitChartCellReference(
+  reference: ChartCellReference | undefined,
+  path: string,
+  visitor: ChartDirectReferenceVisitor,
+): void {
+  if (reference) visitor({ kind: "cell", path, reference });
+}
+
+const CHART_TEXT_DIRECT_REFERENCE_VISITORS = {
+  source: (owner, path, visitor) => visitChartCellReference(
+    owner.source,
+    `${path}.source`,
+    visitor,
+  ),
+  style: () => {},
+  text: () => {},
+} satisfies ChartFieldVisitors<ChartTextSpec>;
+
+const CHART_TITLE_DIRECT_REFERENCE_VISITORS = {
+  position: () => {},
+  source: (owner, path, visitor) => visitChartCellReference(
+    owner.source,
+    `${path}.source`,
+    visitor,
+  ),
+  style: () => {},
+} satisfies ChartFieldVisitors<ChartTitleOptions>;
+
+const CHART_AXIS_DIRECT_REFERENCE_VISITORS = {
+  axisType: () => {},
+  crossesAt: () => {},
+  labelRotation: () => {},
+  logarithmic: () => {},
+  logBase: () => {},
+  majorGridlines: () => {},
+  majorUnit: () => {},
+  maximum: () => {},
+  minimum: () => {},
+  minorGridlines: () => {},
+  minorUnit: () => {},
+  numberFormat: () => {},
+  position: () => {},
+  reverse: () => {},
+  title: (owner, path, visitor) => visitChartFields(
+    owner.title,
+    CHART_TEXT_DIRECT_REFERENCE_VISITORS,
+    `${path}.title`,
+    visitor,
+  ),
+} satisfies ChartFieldVisitors<ChartAxisSpec>;
+
+const CHART_AXES_DIRECT_REFERENCE_VISITORS = {
+  primaryCategory: (owner, path, visitor) => visitChartFields(
+    owner.primaryCategory,
+    CHART_AXIS_DIRECT_REFERENCE_VISITORS,
+    `${path}.primaryCategory`,
+    visitor,
+  ),
+  primaryValue: (owner, path, visitor) => visitChartFields(
+    owner.primaryValue,
+    CHART_AXIS_DIRECT_REFERENCE_VISITORS,
+    `${path}.primaryValue`,
+    visitor,
+  ),
+  secondaryCategory: (owner, path, visitor) => visitChartFields(
+    owner.secondaryCategory,
+    CHART_AXIS_DIRECT_REFERENCE_VISITORS,
+    `${path}.secondaryCategory`,
+    visitor,
+  ),
+  secondaryValue: (owner, path, visitor) => visitChartFields(
+    owner.secondaryValue,
+    CHART_AXIS_DIRECT_REFERENCE_VISITORS,
+    `${path}.secondaryValue`,
+    visitor,
+  ),
+} satisfies ChartFieldVisitors<ChartAxesSpec>;
+
+const CHART_SERIES_DIRECT_REFERENCE_VISITORS = {
+  axisGroup: () => {},
+  bubbleSizeSource: (owner, path, visitor) => visitChartRangeReference(
+    owner.bubbleSizeSource,
+    `${path}.bubbleSizeSource`,
+    visitor,
+  ),
+  chartType: () => {},
+  color: () => {},
+  name: () => {},
+  nameSource: (owner, path, visitor) => visitChartCellReference(
+    owner.nameSource,
+    `${path}.nameSource`,
+    visitor,
+  ),
+  semanticKey: () => {},
+  sourceIndex: () => {},
+  style: () => {},
+  valuesSource: (owner, path, visitor) => visitChartRangeReference(
+    owner.valuesSource,
+    `${path}.valuesSource`,
+    visitor,
+  ),
+  xValuesSource: (owner, path, visitor) => visitChartRangeReference(
+    owner.xValuesSource,
+    `${path}.xValuesSource`,
+    visitor,
+  ),
+} satisfies ChartFieldVisitors<ChartSeriesSpec>;
+
+function visitChartDataSourceDirectReferences(
+  source: ChartDataSource | undefined,
+  path: string,
+  visitor: ChartDirectReferenceVisitor,
+): void {
+  if (!source) return;
+  switch (source.kind) {
+    case "range":
+      visitChartRangeReference(source, path, visitor);
+      return;
+    case "table":
+    case "namedRange":
+    case "pivotTableResult":
+      return;
+    default: {
+      const exhaustive: never = source;
+      return exhaustive;
+    }
+  }
+}
+
+const CHART_SPEC_DIRECT_REFERENCE_VISITORS = {
+  axes: (owner, path, visitor) => visitChartFields(
+    owner.axes,
+    CHART_AXES_DIRECT_REFERENCE_VISITORS,
+    `${path}.axes`,
+    visitor,
+  ),
+  categorySource: (owner, path, visitor) => visitChartRangeReference(
+    owner.categorySource,
+    `${path}.categorySource`,
+    visitor,
+  ),
+  categoryStyles: () => {},
+  dataLabelOptions: () => {},
+  dataLabels: () => {},
+  dataOptions: () => {},
+  legend: () => {},
+  pivotChart: () => {},
+  series: (owner, path, visitor) => owner.series?.forEach((series, index) => (
+    visitChartFields(
+      series,
+      CHART_SERIES_DIRECT_REFERENCE_VISITORS,
+      `${path}.series[${index}]`,
+      visitor,
+    )
+  )),
+  seriesStyles: () => {},
+  showCategoryAxis: () => {},
+  showGridlines: () => {},
+  showLegend: () => {},
+  showTitle: () => {},
+  showValueAxis: () => {},
+  source: (owner, path, visitor) => visitChartDataSourceDirectReferences(
+    owner.source,
+    `${path}.source`,
+    visitor,
+  ),
+  style: () => {},
+  title: () => {},
+  titleOptions: (owner, path, visitor) => visitChartFields(
+    owner.titleOptions,
+    CHART_TITLE_DIRECT_REFERENCE_VISITORS,
+    `${path}.titleOptions`,
+    visitor,
+  ),
+  type: () => {},
+} satisfies ChartFieldVisitors<ChartSheetObjectSpec>;
+
+/** Exhaustive visitor for every format-neutral direct reference in a chart. */
+export function visitWorkbookChartDirectReferences(
+  chart: ChartSheetObjectSpec | undefined,
+  visitor: ChartDirectReferenceVisitor,
+): void {
+  visitChartFields(chart, CHART_SPEC_DIRECT_REFERENCE_VISITORS, "chart", visitor);
+}
+
 function rewritePivotRangeSource(
   source: PivotRangeSource,
   context: MoveContext,
@@ -1133,24 +1358,23 @@ function getPartialChartRangeReferenceId(
   object: ChartSheetObject,
   context: MoveContext,
 ): string | null {
-  const chart = object.chart;
-  if (!chart) return null;
-  const references: Array<[string, ChartRangeReference | undefined]> = [
-    ["source", chart.source?.kind === "range" ? chart.source : undefined],
-    ["categorySource", chart.categorySource],
-  ];
-  for (const [index, series] of (chart.series ?? []).entries()) {
-    references.push(
-      [`series[${index}].valuesSource`, series.valuesSource],
-      [`series[${index}].xValuesSource`, series.xValuesSource],
-      [`series[${index}].bubbleSizeSource`, series.bubbleSizeSource],
-    );
-  }
-  return references.find(([, reference]) => reference && isDirectRangePartiallyMoved(
-    reference.sheetId,
-    reference.range,
-    context,
-  ))?.[0] ?? null;
+  let partialReferenceId: string | null = null;
+  visitWorkbookChartDirectReferences(object.chart, (owner) => {
+    if (
+      partialReferenceId === null
+      && owner.kind === "range"
+      && isDirectRangePartiallyMoved(
+        owner.reference.sheetId,
+        owner.reference.range,
+        context,
+      )
+    ) {
+      partialReferenceId = owner.path.startsWith("chart.")
+        ? owner.path.slice("chart.".length)
+        : owner.path;
+    }
+  });
+  return partialReferenceId;
 }
 
 type PartialReferenceMatch = {

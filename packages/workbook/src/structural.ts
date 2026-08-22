@@ -14,6 +14,7 @@ import type {
   ChartRangeReference,
   ChartTextSpec,
   NamedRange,
+  SelectionRange,
   SheetObject,
   ConditionalFormatRule,
   Worksheet,
@@ -101,6 +102,11 @@ interface StructuralFormulaOptions {
   orthogonalEnd?: number;
   locale?: string;
   decimalSeparator?: string;
+  onInvalidatedReference?: () => void;
+}
+
+function areSameSheetNames(left: string, right: string): boolean {
+  return left.trim().toUpperCase() === right.trim().toUpperCase();
 }
 
 function hasOrthogonalSpan(
@@ -369,23 +375,72 @@ function rewriteFormulaForStructuralEdit(
       && tokens[index + 2]?.type === TokenType.CellRef
     ) {
       const firstRefToken = tokens[index + 2]!;
-      const isRange =
+      const isCompactRange =
         tokens[index + 3]?.type === TokenType.Colon
         && tokens[index + 4]?.type === TokenType.CellRef;
+      const isRepeatedQualifiedRange =
+        tokens[index + 3]?.type === TokenType.Colon
+        && tokens[index + 4]?.type === TokenType.Identifier
+        && tokens[index + 5]?.type === TokenType.Exclamation
+        && tokens[index + 6]?.type === TokenType.CellRef;
 
-      const applies = token.value === options.targetSheetName;
+      if (isRepeatedQualifiedRange) {
+        const secondSheetToken = tokens[index + 4]!;
+        const secondRefToken = tokens[index + 6]!;
+        const sameEndpointSheet = areSameSheetNames(
+          token.value,
+          secondSheetToken.value,
+        );
+        const applies = sameEndpointSheet
+          && areSameSheetNames(token.value, options.targetSheetName);
+        if (!applies) {
+          // A repeated qualifier is one range owner. In particular, never
+          // rewrite only the target-sheet endpoint of a mixed-sheet range.
+          index += 6;
+          continue;
+        }
+
+        const firstRef = parseCellRefToken(firstRefToken.value);
+        const secondRef = parseCellRefToken(secondRefToken.value);
+        if (!firstRef || !secondRef) {
+          index += 6;
+          continue;
+        }
+        const nextRange = transformRangeRefs(firstRef, secondRef, edit);
+        if (!nextRange) {
+          options.onInvalidatedReference?.();
+          result += body.slice(cursor, token.position);
+          result += ErrorType.REF;
+          cursor = secondRefToken.position + secondRefToken.value.length;
+          changed = true;
+        } else {
+          const nextStart = formatCellRefToken(nextRange.start);
+          const nextEnd = formatCellRefToken(nextRange.end);
+          result += body.slice(cursor, firstRefToken.position);
+          result += nextStart;
+          cursor = firstRefToken.position + firstRefToken.value.length;
+          result += body.slice(cursor, secondRefToken.position);
+          result += nextEnd;
+          cursor = secondRefToken.position + secondRefToken.value.length;
+          changed ||= nextStart !== firstRefToken.value || nextEnd !== secondRefToken.value;
+        }
+        index += 6;
+        continue;
+      }
+
+      const applies = areSameSheetNames(token.value, options.targetSheetName);
       if (!applies) {
-        index += isRange ? 4 : 2;
+        index += isCompactRange ? 4 : 2;
         continue;
       }
 
       const firstRef = parseCellRefToken(firstRefToken.value);
       if (!firstRef) {
-        index += isRange ? 4 : 2;
+        index += isCompactRange ? 4 : 2;
         continue;
       }
 
-      if (isRange) {
+      if (isCompactRange) {
         const secondRefToken = tokens[index + 4]!;
         const secondRef = parseCellRefToken(secondRefToken.value);
         if (!secondRef) {
@@ -395,6 +450,7 @@ function rewriteFormulaForStructuralEdit(
 
         const nextRange = transformRangeRefs(firstRef, secondRef, edit);
         if (!nextRange) {
+          options.onInvalidatedReference?.();
           result += body.slice(cursor, token.position);
           result += ErrorType.REF;
           cursor = secondRefToken.position + secondRefToken.value.length;
@@ -415,6 +471,7 @@ function rewriteFormulaForStructuralEdit(
       }
 
       const nextRef = transformRef(firstRef, edit);
+      if (!nextRef) options.onInvalidatedReference?.();
       result += body.slice(cursor, nextRef ? firstRefToken.position : token.position);
       result += nextRef ? formatCellRefToken(nextRef) : ErrorType.REF;
       cursor = firstRefToken.position + firstRefToken.value.length;
@@ -426,12 +483,57 @@ function rewriteFormulaForStructuralEdit(
     if (token.type !== TokenType.CellRef) continue;
     if (tokens[index - 1]?.type === TokenType.Exclamation) continue;
 
-    const applies = options.hostSheetName === options.targetSheetName;
-    const isRange =
+    const applies = areSameSheetNames(
+      options.hostSheetName,
+      options.targetSheetName,
+    );
+    const isCompactRange =
       tokens[index + 1]?.type === TokenType.Colon
       && tokens[index + 2]?.type === TokenType.CellRef;
+    const isQualifiedEndRange =
+      tokens[index + 1]?.type === TokenType.Colon
+      && tokens[index + 2]?.type === TokenType.Identifier
+      && tokens[index + 3]?.type === TokenType.Exclamation
+      && tokens[index + 4]?.type === TokenType.CellRef;
+    if (isQualifiedEndRange) {
+      // Treat the full expression as one range. A different endpoint sheet is
+      // intentionally preserved because transforming one side would corrupt
+      // the owner's semantics.
+      const secondSheetToken = tokens[index + 2]!;
+      if (!areSameSheetNames(options.hostSheetName, secondSheetToken.value)) {
+        index += 4;
+        continue;
+      }
+      const secondRefToken = tokens[index + 4]!;
+      const firstRef = parseCellRefToken(token.value);
+      const secondRef = parseCellRefToken(secondRefToken.value);
+      if (!applies || !firstRef || !secondRef) {
+        index += 4;
+        continue;
+      }
+      const nextRange = transformRangeRefs(firstRef, secondRef, edit);
+      if (!nextRange) {
+        options.onInvalidatedReference?.();
+        result += body.slice(cursor, token.position);
+        result += ErrorType.REF;
+        cursor = secondRefToken.position + secondRefToken.value.length;
+        changed = true;
+      } else {
+        const nextStart = formatCellRefToken(nextRange.start);
+        const nextEnd = formatCellRefToken(nextRange.end);
+        result += body.slice(cursor, token.position);
+        result += nextStart;
+        cursor = token.position + token.value.length;
+        result += body.slice(cursor, secondRefToken.position);
+        result += nextEnd;
+        cursor = secondRefToken.position + secondRefToken.value.length;
+        changed ||= nextStart !== token.value || nextEnd !== secondRefToken.value;
+      }
+      index += 4;
+      continue;
+    }
     if (!applies) {
-      if (isRange) {
+      if (isCompactRange) {
         index += 2;
       }
       continue;
@@ -439,13 +541,13 @@ function rewriteFormulaForStructuralEdit(
 
     const firstRef = parseCellRefToken(token.value);
     if (!firstRef) {
-      if (isRange) {
+      if (isCompactRange) {
         index += 2;
       }
       continue;
     }
 
-    if (isRange) {
+    if (isCompactRange) {
       const secondRefToken = tokens[index + 2]!;
       const secondRef = parseCellRefToken(secondRefToken.value);
       if (!secondRef) {
@@ -455,6 +557,7 @@ function rewriteFormulaForStructuralEdit(
 
       const nextRange = transformRangeRefs(firstRef, secondRef, edit);
       if (!nextRange) {
+        options.onInvalidatedReference?.();
         result += body.slice(cursor, token.position);
         result += ErrorType.REF;
         cursor = secondRefToken.position + secondRefToken.value.length;
@@ -475,6 +578,7 @@ function rewriteFormulaForStructuralEdit(
     }
 
     const nextRef = transformRef(firstRef, edit);
+    if (!nextRef) options.onInvalidatedReference?.();
     result += body.slice(cursor, token.position);
     result += nextRef ? formatCellRefToken(nextRef) : ErrorType.REF;
     cursor = token.position + token.value.length;
@@ -485,6 +589,80 @@ function rewriteFormulaForStructuralEdit(
 
   result += body.slice(cursor);
   return `${prefix}${result}`;
+}
+
+/** Rewrites formula references for one already-authorized structural edit. */
+export function rewriteFormulaReferencesForStructuralEdit(
+  input: string,
+  edit: StructuralEdit,
+  hostSheetName: string,
+  options: Pick<StructuralFormulaOptions, "locale" | "decimalSeparator"> = {},
+): string {
+  return rewriteFormulaForStructuralEdit(input, {
+    hostSheetName,
+    targetSheetName: edit.targetSheetName,
+    axis: edit.axis,
+    kind: edit.kind,
+    start: edit.start,
+    count: edit.count,
+    limit: edit.limit,
+    ...(edit.orthogonalStart !== undefined
+      ? { orthogonalStart: edit.orthogonalStart }
+      : {}),
+    ...(edit.orthogonalEnd !== undefined
+      ? { orthogonalEnd: edit.orthogonalEnd }
+      : {}),
+    ...options,
+  });
+}
+
+/**
+ * Reports whether an already-authorized structural edit would invalidate a
+ * parsed formula reference. This consumes the same token traversal as the
+ * structural rewriter, so existing error literals and unparsed text do not
+ * count as newly-invalidated references.
+ */
+export function formulaHasReferencesInvalidatedByStructuralEdit(
+  input: string,
+  edit: StructuralEdit,
+  hostSheetName: string,
+  options: Pick<StructuralFormulaOptions, "locale" | "decimalSeparator"> = {},
+): boolean {
+  let invalidated = false;
+  rewriteFormulaForStructuralEdit(input, {
+    hostSheetName,
+    targetSheetName: edit.targetSheetName,
+    axis: edit.axis,
+    kind: edit.kind,
+    start: edit.start,
+    count: edit.count,
+    limit: edit.limit,
+    ...(edit.orthogonalStart !== undefined
+      ? { orthogonalStart: edit.orthogonalStart }
+      : {}),
+    ...(edit.orthogonalEnd !== undefined
+      ? { orthogonalEnd: edit.orthogonalEnd }
+      : {}),
+    ...options,
+    onInvalidatedReference: () => {
+      invalidated = true;
+    },
+  });
+  return invalidated;
+}
+
+/** Projects one reference range through a structural edit. */
+export function transformRangeForStructuralEdit(
+  range: SelectionRange,
+  edit: StructuralEdit,
+): SelectionRange | null {
+  const transformed = transformBounds(normalizeBounds(range), edit);
+  return transformed
+    ? {
+        start: { ...transformed.topLeft },
+        end: { ...transformed.bottomRight },
+      }
+    : null;
 }
 
 function transformSheetCells(

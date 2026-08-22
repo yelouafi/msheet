@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import { createBorderEdgeKey } from "@msheet/core/borders";
 import { getSpreadsheetTableBounds } from "@msheet/core/tables";
 import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
-import type { CellValue } from "@msheet/core/types";
+import type {
+  CellValue,
+  ChartCellReference,
+  ChartRangeReference,
+  ChartSheetObjectSpec,
+} from "@msheet/core/types";
 import {
   createPivotRangeSource,
   SpreadsheetEngine,
@@ -25,7 +30,367 @@ function value(engine: SpreadsheetEngine, sheetId: string, row: number, col: num
     : cellValue as CellValue;
 }
 
+const chartOverflowReferenceSlots: Array<{
+  name: string;
+  chart: (
+    range: ChartRangeReference,
+    cell: ChartCellReference,
+    safeRange: ChartRangeReference,
+  ) => ChartSheetObjectSpec;
+}> = [
+  {
+    name: "source",
+    chart: (range) => ({
+      source: { kind: "range", orientation: "columns", ...range },
+    }),
+  },
+  { name: "categorySource", chart: (range) => ({ categorySource: range }) },
+  {
+    name: "series.nameSource",
+    chart: (_range, cell, safeRange) => ({
+      series: [{ nameSource: cell, valuesSource: safeRange }],
+    }),
+  },
+  {
+    name: "series.valuesSource",
+    chart: (range) => ({ series: [{ valuesSource: range }] }),
+  },
+  {
+    name: "series.xValuesSource",
+    chart: (range, _cell, safeRange) => ({
+      series: [{ valuesSource: safeRange, xValuesSource: range }],
+    }),
+  },
+  {
+    name: "series.bubbleSizeSource",
+    chart: (range, _cell, safeRange) => ({
+      series: [{
+        valuesSource: safeRange,
+        xValuesSource: safeRange,
+        bubbleSizeSource: range,
+      }],
+    }),
+  },
+  { name: "titleOptions.source", chart: (_range, cell) => ({ titleOptions: { source: cell } }) },
+  {
+    name: "axes.primaryCategory.title.source",
+    chart: (_range, cell) => ({
+      axes: { primaryCategory: { title: { source: cell } } },
+    }),
+  },
+  {
+    name: "axes.primaryValue.title.source",
+    chart: (_range, cell) => ({
+      axes: { primaryValue: { title: { source: cell } } },
+    }),
+  },
+  {
+    name: "axes.secondaryCategory.title.source",
+    chart: (_range, cell) => ({
+      axes: { secondaryCategory: { title: { source: cell } } },
+    }),
+  },
+  {
+    name: "axes.secondaryValue.title.source",
+    chart: (_range, cell) => ({
+      axes: { secondaryValue: { title: { source: cell } } },
+    }),
+  },
+];
+
 describe("insert and delete cells", () => {
+  it.each([
+    { shift: "down", edge: { row: 4, col: 1 } },
+    { shift: "right", edge: { row: 1, col: 4 } },
+  ] as const)(
+    "rejects $shift when a durable edge cell would overflow, while allowing a blank edge",
+    ({ shift, edge }) => {
+      const engine = new SpreadsheetEngine({ cols: 5, persistence: null, rows: 5 });
+      const sheetId = activeSheetId(engine);
+      expect(engine.setCellInput(sheetId, edge.row, edge.col, "valuable"))
+        .toEqual({ ok: true });
+      const range = { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } };
+      const before = engine.createDocumentSnapshot();
+      const revision = engine.getRuntimeRevision();
+      const listener = vi.fn();
+      engine.subscribe(listener);
+
+      expect(engine.canInsertCells(sheetId, range, shift)).toBe(false);
+      expect(engine.insertCells(sheetId, range, shift)).toBe(false);
+      expect(engine.createDocumentSnapshot()).toEqual(before);
+      expect(engine.getRuntimeRevision()).toBe(revision);
+      expect(listener).not.toHaveBeenCalled();
+
+      const blankEngine = new SpreadsheetEngine({ cols: 5, persistence: null, rows: 5 });
+      const blankSheetId = activeSheetId(blankEngine);
+      expect(blankEngine.canInsertCells(blankSheetId, range, shift)).toBe(true);
+      expect(blankEngine.insertCells(blankSheetId, range, shift)).toBe(true);
+    },
+  );
+
+  it.each(["border", "conditional-format", "data-validation", "named-range"] as const)(
+    "rejects insert-cell overflow that would discard edge %s metadata",
+    (owner) => {
+      const engine = new SpreadsheetEngine({ cols: 5, persistence: null, rows: 5 });
+      const sheetId = activeSheetId(engine);
+      const edgeRange = { start: { row: 4, col: 1 }, end: { row: 4, col: 1 } };
+      if (owner === "border") {
+        expect(engine.patchBorderEdges(sheetId, [{
+          key: createBorderEdgeKey("horizontal", 5, 1),
+          owner: "start",
+          style: { color: "#dc2626", width: 1, lineStyle: "solid" },
+        }])).toEqual({ ok: true });
+      } else if (owner === "conditional-format") {
+        expect(engine.addConditionalFormatRule(sheetId, {
+          ranges: [edgeRange],
+          condition: { type: "text", operator: "contains", value: "x" },
+          format: { bold: true },
+        })).not.toBeNull();
+      } else if (owner === "data-validation") {
+        expect(engine.addListDataValidationRule(sheetId, {
+          ranges: [edgeRange],
+          values: ["x"],
+        })).not.toBeNull();
+      } else {
+        expect(engine.defineNamedRange("EdgeOwner", {
+          sheetId,
+          start: edgeRange.start,
+          end: edgeRange.end,
+        })).toBe(true);
+      }
+
+      expect(engine.canInsertCells(sheetId, {
+        start: { row: 1, col: 1 },
+        end: { row: 1, col: 1 },
+      }, "down")).toBe(false);
+    },
+  );
+
+  it.each([
+    { shift: "down", edge: { row: 4, col: 1 } },
+    { shift: "right", edge: { row: 1, col: 4 } },
+  ] as const)(
+    "rejects $shift overflow that would discard a worksheet editable range",
+    ({ shift, edge }) => {
+      const engine = new SpreadsheetEngine({ cols: 5, persistence: null, rows: 5 });
+      const sheetId = activeSheetId(engine);
+      expect(engine.setWorksheetProtection(sheetId, {
+        editableRanges: [{
+          name: "Edge input",
+          ranges: [{ start: edge, end: edge }],
+          access: { kind: "open" },
+        }],
+      })).toBe(true);
+      const before = engine.createDocumentSnapshot();
+      const revision = engine.getRuntimeRevision();
+      const listener = vi.fn();
+      engine.subscribe(listener);
+      const insertRange = {
+        start: { row: 1, col: 1 },
+        end: { row: 1, col: 1 },
+      };
+
+      expect(engine.canInsertCells(sheetId, insertRange, shift)).toBe(false);
+      expect(engine.insertCells(sheetId, insertRange, shift)).toBe(false);
+      expect(engine.createDocumentSnapshot()).toEqual(before);
+      expect(engine.getRuntimeRevision()).toBe(revision);
+      expect(listener).not.toHaveBeenCalled();
+    },
+  );
+
+  it("allows cell insertion with representative explicitly no-op worksheet metadata", () => {
+    const engine = new SpreadsheetEngine({ cols: 5, persistence: null, rows: 5 });
+    const sheetId = activeSheetId(engine);
+    engine.addSheet();
+    expect(engine.setSheetVisibility(sheetId, "hidden")).toBe(true);
+    expect(engine.setSheetGridlinesVisibility(sheetId, false)).toBe(true);
+    expect(engine.setSheetTabColor(sheetId, "#123456")).toBe(true);
+    engine.setColumnWidth(sheetId, 1, 123);
+    engine.setRowHeight(sheetId, 1, 31);
+    expect(engine.setWorksheetPrintSettings(sheetId, {
+      orientation: "landscape",
+      manualRowBreaks: [4],
+      repeatRows: { start: 3, end: 4 },
+    })).toBe(true);
+    expect(engine.setWorksheetProtection(sheetId, {
+      permissions: { formatCells: true },
+      verifier: { kind: "legacy", hash: "ABCD" },
+    })).toBe(true);
+    const noOpMetadata = {
+      config: { ...engine.getState().config },
+      sheetOrder: [...engine.getState().sheetOrder],
+      visibility: engine.getSheetVisibility(sheetId),
+      showGridlines: engine.getSheetGridlinesVisibility(sheetId),
+      tabColor: engine.getSheetTabColor(sheetId),
+      columnWidth: engine.getSheet(sheetId)?.columnWidths[1],
+      rowHeight: engine.getSheet(sheetId)?.rowHeights[1],
+      printSettings: engine.getWorksheetPrintSettings(sheetId),
+      protection: engine.getWorksheetProtection(sheetId),
+    };
+
+    expect(engine.insertCells(sheetId, {
+      start: { row: 1, col: 1 },
+      end: { row: 1, col: 1 },
+    }, "down")).toBe(true);
+    expect({
+      config: { ...engine.getState().config },
+      sheetOrder: [...engine.getState().sheetOrder],
+      visibility: engine.getSheetVisibility(sheetId),
+      showGridlines: engine.getSheetGridlinesVisibility(sheetId),
+      tabColor: engine.getSheetTabColor(sheetId),
+      columnWidth: engine.getSheet(sheetId)?.columnWidths[1],
+      rowHeight: engine.getSheet(sheetId)?.rowHeights[1],
+      printSettings: engine.getWorksheetPrintSettings(sheetId),
+      protection: engine.getWorksheetProtection(sheetId),
+    }).toEqual(noOpMetadata);
+  });
+
+  it.each(chartOverflowReferenceSlots.flatMap((slot) => ([
+    { ...slot, shift: "down" as const, edge: { row: 4, col: 1 } },
+    { ...slot, shift: "right" as const, edge: { row: 1, col: 4 } },
+  ])))(
+    "rejects $shift overflow referenced by externally hosted chart $name",
+    ({ shift, edge, chart: createChart }) => {
+      const engine = new SpreadsheetEngine({ cols: 5, persistence: null, rows: 5 });
+      const targetSheetId = activeSheetId(engine);
+      engine.addSheet();
+      const chartSheetId = engine.addSheet();
+      const rangeReference = {
+        sheetId: targetSheetId,
+        range: { start: edge, end: edge },
+      };
+      const cellReference = { sheetId: targetSheetId, cell: edge };
+      const safeRange = {
+        sheetId: targetSheetId,
+        range: {
+          start: { row: 0, col: 0 },
+          end: { row: 0, col: 0 },
+        },
+      };
+      const chart = engine.createChartSheetObject(chartSheetId, {
+        anchor: { cell: { row: 0, col: 0 } },
+        chart: {
+          type: "bubble",
+          ...createChart(rangeReference, cellReference, safeRange),
+        },
+      });
+      expect(chart).not.toBeNull();
+      const before = engine.createDocumentSnapshot();
+      const revision = engine.getRuntimeRevision();
+      const listener = vi.fn();
+      engine.subscribe(listener);
+      const insertRange = {
+        start: { row: 1, col: 1 },
+        end: { row: 1, col: 1 },
+      };
+
+      expect(engine.canInsertCells(targetSheetId, insertRange, shift)).toBe(false);
+      expect(engine.insertCells(targetSheetId, insertRange, shift)).toBe(false);
+      expect(engine.createDocumentSnapshot()).toEqual(before);
+      expect(engine.getRuntimeRevision()).toBe(revision);
+      expect(listener).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(([
+    "cell",
+    "conditional-format",
+    "data-validation-custom",
+    "data-validation-numeric",
+    "named-formula",
+    "table-calculated",
+    "table-custom-total",
+  ] as const).flatMap((owner) => ([
+    { owner, shift: "down" as const, edge: { row: 4, col: 1 }, reference: "B5" },
+    { owner, shift: "right" as const, edge: { row: 1, col: 4 }, reference: "E2" },
+  ])))(
+    "rejects $shift overflow invalidating an external $owner formula reference",
+    ({ owner, shift, reference }) => {
+      const engine = new SpreadsheetEngine({ cols: 5, persistence: null, rows: 5 });
+      const targetSheetId = activeSheetId(engine);
+      const ownerSheetId = engine.addSheet();
+      const formula = `=Sheet1!${reference}`;
+      const safeOwnerRange = {
+        start: { row: 0, col: 0 },
+        end: { row: 0, col: 0 },
+      };
+
+      if (owner === "cell") {
+        expect(engine.setCellInput(ownerSheetId, 0, 0, formula)).toEqual({ ok: true });
+      } else if (owner === "conditional-format") {
+        expect(engine.addConditionalFormatRule(ownerSheetId, {
+          ranges: [safeOwnerRange],
+          condition: { type: "formula", formula: `${formula}>0` },
+          format: { bold: true },
+        })).not.toBeNull();
+      } else if (owner === "data-validation-custom") {
+        expect(engine.addCustomFormulaDataValidationRule(ownerSheetId, {
+          ranges: [safeOwnerRange],
+          formula: `${formula}>0`,
+        })).not.toBeNull();
+      } else if (owner === "data-validation-numeric") {
+        expect(engine.addNumericDataValidationRule(ownerSheetId, {
+          ranges: [safeOwnerRange],
+          mode: "wholeNumber",
+          operator: "greaterThan",
+          operand: { kind: "formula", formula },
+        })).not.toBeNull();
+      } else if (owner === "named-formula") {
+        expect(engine.defineNamedFormula("OverflowFormula", {
+          refersTo: formula,
+          baseSheetId: ownerSheetId,
+        })).toBe(true);
+      } else {
+        expect(engine.setCellInput(ownerSheetId, 0, 0, "Header")).toEqual({ ok: true });
+        const table = engine.createTableFromRange(ownerSheetId, {
+          topLeft: { row: 0, col: 0 },
+          bottomRight: { row: 1, col: 0 },
+        });
+        expect(table).not.toBeNull();
+        const column = engine.getState().tables[table!.id]!.columns[0]!;
+        if (owner === "table-calculated") {
+          column.calculatedFormula = formula;
+        } else {
+          column.total = { function: "sum", customFormula: formula };
+        }
+      }
+
+      const before = engine.createDocumentSnapshot();
+      const revision = engine.getRuntimeRevision();
+      const listener = vi.fn();
+      engine.subscribe(listener);
+      const insertRange = {
+        start: { row: 1, col: 1 },
+        end: { row: 1, col: 1 },
+      };
+
+      expect(engine.canInsertCells(targetSheetId, insertRange, shift)).toBe(false);
+      expect(engine.insertCells(targetSheetId, insertRange, shift)).toBe(false);
+      expect(engine.createDocumentSnapshot()).toEqual(before);
+      expect(engine.getRuntimeRevision()).toBe(revision);
+      expect(listener).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["down", "right"] as const)(
+    "does not reject $shift for an unrelated pre-existing #REF! formula",
+    (shift) => {
+      const engine = new SpreadsheetEngine({ cols: 5, persistence: null, rows: 5 });
+      const targetSheetId = activeSheetId(engine);
+      const ownerSheetId = engine.addSheet();
+      expect(engine.setCellInput(ownerSheetId, 0, 0, "=#REF!+Sheet1!A1"))
+        .toEqual({ ok: true });
+      const insertRange = {
+        start: { row: 1, col: 1 },
+        end: { row: 1, col: 1 },
+      };
+
+      expect(engine.canInsertCells(targetSheetId, insertRange, shift)).toBe(true);
+      expect(engine.insertCells(targetSheetId, insertRange, shift)).toBe(true);
+      expect(engine.getCellData(ownerSheetId, 0, 0)?.input).toBe("=#REF!+Sheet1!A1");
+    },
+  );
+
   it("bounds cell and whole-axis shifts to each worksheet's visible grid", () => {
     const engine = new SpreadsheetEngine({ persistence: null, rows: 2, cols: 2 });
     const expandedSheetId = activeSheetId(engine);
@@ -40,12 +405,15 @@ describe("insert and delete cells", () => {
       start: { row: 2, col: 0 },
       end: { row: 2, col: 0 },
     }, "down")).toBe(false);
+    expect(engine.canInsertCells(rowSheetId, {
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 0 },
+    }, "down")).toBe(false);
     expect(engine.insertCells(rowSheetId, {
       start: { row: 0, col: 0 },
       end: { row: 0, col: 0 },
-    }, "down")).toBe(true);
-    expect(engine.getCellData(rowSheetId, 2, 0)).toBeUndefined();
-    expect(engine.getSheet(rowSheetId)?.cells["2,0"]).toBeUndefined();
+    }, "down")).toBe(false);
+    expect(engine.getCellData(rowSheetId, 1, 0)?.input).toBe("row edge");
     engine.setCellInput(rowSheetId, 1, 0, "whole-row edge");
     expect(engine.insertRows(rowSheetId, 0)).toBe(true);
     expect(engine.getSheet(rowSheetId)?.cells["2,0"]).toBeUndefined();
@@ -57,12 +425,15 @@ describe("insert and delete cells", () => {
       start: { row: 0, col: 2 },
       end: { row: 0, col: 2 },
     }, "right")).toBe(false);
+    expect(engine.canInsertCells(columnSheetId, {
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 0 },
+    }, "right")).toBe(false);
     expect(engine.insertCells(columnSheetId, {
       start: { row: 0, col: 0 },
       end: { row: 0, col: 0 },
-    }, "right")).toBe(true);
-    expect(engine.getCellData(columnSheetId, 0, 2)).toBeUndefined();
-    expect(engine.getSheet(columnSheetId)?.cells["0,2"]).toBeUndefined();
+    }, "right")).toBe(false);
+    expect(engine.getCellData(columnSheetId, 0, 1)?.input).toBe("column edge");
     engine.setCellInput(columnSheetId, 0, 1, "whole-column edge");
     expect(engine.insertColumns(columnSheetId, 0)).toBe(true);
     expect(engine.getSheet(columnSheetId)?.cells["0,2"]).toBeUndefined();

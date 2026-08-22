@@ -11,18 +11,30 @@ import {
   normalizeBounds,
   type RectBounds,
 } from "@msheet/core/bounds";
-import type { CellCoord, SelectionRange, Worksheet } from "@msheet/core/types";
+import type {
+  CellCoord,
+  CellHyperlink,
+  ConditionalFormatRule,
+  DataValidationRule,
+  SelectionRange,
+  Worksheet,
+} from "@msheet/core/types";
 import {
   cloneWorkbookCellMaterialization,
   cloneWorkbookCellTransferPayload,
 } from "./cell-transfer";
-import { cloneDataValidationRules } from "./data-validation";
+import { rewriteConditionalFormatConditionFormulas } from "./conditional-format-formulas";
+import {
+  cloneDataValidationRules,
+  rewriteDataValidationConditionFormulas,
+} from "./data-validation";
 import { cloneDocument } from "./document-snapshot";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
 import type {
   WorkbookRangeMoveDestinationWrite,
   WorkbookRangeMoveBundleInput,
   WorkbookRangeMoveBundleResult,
+  WorkbookRangeMoveTargetPlacement,
 } from "./range-move-bundle";
 import { isWorkbookRangeMoveDestinationWrite } from "./range-move-bundle";
 import {
@@ -36,6 +48,11 @@ import {
   rewriteWorkbookReferencesForMove,
   type WorkbookReferenceMoveRuleOwner,
 } from "./reference-move";
+import {
+  rewriteFormulaReferencesForStructuralEdit,
+  transformRangeForStructuralEdit,
+  type StructuralEdit,
+} from "./structural";
 import type {
   CellWriteResult,
   BorderEdgePatch,
@@ -62,7 +79,24 @@ function isCoordInBounds(bounds: RectBounds, coord: CellCoord): boolean {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isValidTargetPlacement(
+  value: unknown,
+): value is WorkbookRangeMoveTargetPlacement {
+  if (!isRecord(value)) return false;
+  const keys = Object.keys(value);
+  if (value.kind === "overwrite") return keys.length === 1;
+  return value.kind === "insertCells"
+    && (value.shift === "down" || value.shift === "right")
+    && keys.length === 2;
+}
+
+function getTargetPlacement(
+  input: WorkbookRangeMoveBundleInput,
+): WorkbookRangeMoveTargetPlacement {
+  return input.targetPlacement ?? { kind: "overwrite" };
 }
 
 function isValidMoveCoord(coord: unknown): coord is CellCoord {
@@ -209,6 +243,15 @@ function getInvalidMoveInputError(
       "The paste target must contain finite nonnegative integer coordinates.",
     );
   }
+  if (
+    input.targetPlacement !== undefined
+    && !isValidTargetPlacement(input.targetPlacement)
+  ) {
+    return referenceMoveError(
+      "invalidMoveInput",
+      "A range move target placement must be overwrite or insertCells with a down/right shift.",
+    );
+  }
   if (!Array.isArray(input.targetWrites)) {
     return referenceMoveError(
       "invalidTargetWrite",
@@ -245,6 +288,22 @@ function getInvalidMoveInputError(
       targetBounds.bottomRight,
     );
   }
+  const placement = getTargetPlacement(
+    input as unknown as WorkbookRangeMoveBundleInput,
+  );
+  if (placement.kind === "insertCells") {
+    const targetGrid = host.getSheetGridSize(input.targetSheetId);
+    if (
+      targetBounds.bottomRight.row >= targetGrid.rows
+      || targetBounds.bottomRight.col >= targetGrid.cols
+    ) {
+      return referenceMoveError(
+        "invalidTargetRange",
+        "An insert-cells target must be contained by the current worksheet grid.",
+        targetBounds.bottomRight,
+      );
+    }
+  }
   return null;
 }
 
@@ -253,6 +312,30 @@ function toRange(bounds: RectBounds): SelectionRange {
     start: { ...bounds.topLeft },
     end: { ...bounds.bottomRight },
   };
+}
+
+function getInsertAffectedBounds(
+  host: WorkbookKernelContext,
+  input: WorkbookRangeMoveBundleInput,
+  targetBounds: RectBounds,
+  placement: Extract<WorkbookRangeMoveTargetPlacement, { kind: "insertCells" }>,
+): RectBounds {
+  const grid = host.getSheetGridSize(input.targetSheetId);
+  return placement.shift === "down"
+    ? {
+        topLeft: { ...targetBounds.topLeft },
+        bottomRight: {
+          row: grid.rows - 1,
+          col: targetBounds.bottomRight.col,
+        },
+      }
+    : {
+        topLeft: { ...targetBounds.topLeft },
+        bottomRight: {
+          row: targetBounds.bottomRight.row,
+          col: grid.cols - 1,
+        },
+      };
 }
 
 function getSourceBorderClearPatches(
@@ -474,7 +557,39 @@ function getInvalidTargetMetadataError(
 function rewriteTargetWrites(
   host: WorkbookKernelContext,
   input: WorkbookRangeMoveBundleInput,
+  structuralEdit?: StructuralEdit,
 ): WorkbookRangeMoveDestinationWrite[] {
+  const sourceSheetName = host.state.sheets[input.sourceSheetId]?.name ?? "";
+  const rewriteStructuralFormula = (formula: string): string => structuralEdit
+    ? rewriteFormulaReferencesForStructuralEdit(
+        formula,
+        structuralEdit,
+        sourceSheetName,
+        { locale: host.locale, decimalSeparator: host.decimalSeparator },
+      )
+    : formula;
+  const rewriteStructuralHyperlink = (
+    hyperlink: CellHyperlink | undefined,
+  ): CellHyperlink | undefined => {
+    if (
+      !structuralEdit
+      || hyperlink?.kind !== "range"
+      || hyperlink.sheetId !== structuralEdit.targetSheetId
+    ) return hyperlink;
+    const range = transformRangeForStructuralEdit(hyperlink.range, structuralEdit);
+    return range
+      ? {
+          ...hyperlink,
+          range: {
+            start: { ...range.start },
+            end: { ...range.end },
+            ...(hyperlink.range.sheet !== undefined
+              ? { sheet: hyperlink.range.sheet }
+              : {}),
+          },
+        }
+      : undefined;
+  };
   return input.targetWrites.map((write) => {
     if (write.kind !== "transfer") return { ...write };
     const payload = cloneWorkbookCellTransferPayload(write.payload);
@@ -482,8 +597,8 @@ function rewriteTargetWrites(
       host.state,
       input,
       {
-        input: write.input ?? payload.input,
-        hyperlink: payload.hyperlink,
+        input: rewriteStructuralFormula(write.input ?? payload.input),
+        hyperlink: rewriteStructuralHyperlink(payload.hyperlink),
       },
       {
         referenceHostSheetId: input.sourceSheetId,
@@ -514,12 +629,70 @@ function rewriteTargetWrites(
 function rewriteTargetMetadata(
   host: WorkbookKernelContext,
   input: WorkbookRangeMoveBundleInput,
+  structuralEdit?: StructuralEdit,
 ): WorkbookRangeMoveBundleInput["targetMetadataPlan"] {
   const hosts = {
     referenceHostSheetId: input.sourceSheetId,
     outputHostSheetId: input.targetSheetId,
     functionRegistry: host.formulaFunctionRegistry,
     workbookName: host.workbookName,
+  };
+  const sourceSheetName = host.state.sheets[input.sourceSheetId]?.name ?? "";
+  const rewriteStructuralFormula = (formula: string): string => structuralEdit
+    ? rewriteFormulaReferencesForStructuralEdit(
+        formula,
+        structuralEdit,
+        sourceSheetName,
+        { locale: host.locale, decimalSeparator: host.decimalSeparator },
+      )
+    : formula;
+  const rewriteConditionalFormatForStructure = (
+    rule: ConditionalFormatRule,
+  ): ConditionalFormatRule => structuralEdit
+    ? {
+        ...rule,
+        condition: rewriteConditionalFormatConditionFormulas(
+          rule.condition,
+          rewriteStructuralFormula,
+        ),
+      }
+    : rule;
+  const rewriteDataValidationForStructure = (
+    rule: DataValidationRule,
+  ): DataValidationRule => {
+    if (!structuralEdit) return rule;
+    const condition = rewriteDataValidationConditionFormulas(
+      rule.condition,
+      rewriteStructuralFormula,
+    );
+    if (
+      condition.kind !== "list"
+      || condition.source.kind !== "range"
+      || condition.source.sheetId !== structuralEdit.targetSheetId
+      || condition.source.broken
+    ) return { ...rule, condition };
+    const range = transformRangeForStructuralEdit(
+      condition.source.range,
+      structuralEdit,
+    );
+    return {
+      ...rule,
+      condition: {
+        ...condition,
+        source: range
+          ? {
+              ...condition.source,
+              range: {
+                start: { ...range.start },
+                end: { ...range.end },
+              },
+            }
+          : {
+              ...condition.source,
+              broken: { code: "deletedRange" },
+            },
+      },
+    };
   };
   return {
     borderPatches: input.targetMetadataPlan.borderPatches.map((patch) => ({
@@ -528,20 +701,22 @@ function rewriteTargetMetadata(
     })),
     conditionalFormats: cloneConditionalFormatRules(
       input.targetMetadataPlan.conditionalFormats,
-    ).map((rule) => rewriteWorkbookConditionalFormatRuleFormulasForMove(
-      host.state,
-      input,
-      rule,
-      hosts,
-    )),
+    ).map(rewriteConditionalFormatForStructure)
+      .map((rule) => rewriteWorkbookConditionalFormatRuleFormulasForMove(
+        host.state,
+        input,
+        rule,
+        hosts,
+      )),
     dataValidationRules: (cloneDataValidationRules(
       input.targetMetadataPlan.dataValidationRules,
-    ) ?? []).map((rule) => rewriteWorkbookDataValidationRuleReferencesForMove(
-      host.state,
-      input,
-      rule,
-      hosts,
-    )),
+    ) ?? []).map(rewriteDataValidationForStructure)
+      .map((rule) => rewriteWorkbookDataValidationRuleReferencesForMove(
+        host.state,
+        input,
+        rule,
+        hosts,
+      )),
     targetCoords: input.targetMetadataPlan.targetCoords.map((coord) => ({ ...coord })),
     targetRanges: input.targetMetadataPlan.targetRanges.map((range) => ({
       start: { ...range.start },
@@ -631,6 +806,7 @@ function restorePublicationHosts(
 function restoreRejectedMove(
   host: WorkbookKernelContext,
   snapshot: ReturnType<typeof cloneDocument>,
+  pivotSnapshot: ReturnType<WorkbookKernelContext["pivotOrchestrator"]["createRuntimeSnapshot"]>,
   previous: DeferredPublicationState,
 ): void {
   const restored = cloneDocument(snapshot);
@@ -650,18 +826,7 @@ function restoreRejectedMove(
   // recalculating its snapshotted values. Recalculation would make volatile
   // formulas observably change during a rejected, unpublished command.
   host.rebuildFormulaPlan(host.state);
-  host.pivotOrchestrator.rebuildResultStates();
-  // Pivot runtime reconstruction may synchronize derived dependents into the
-  // working document. Discard those writes and leave the durable snapshot
-  // byte-for-byte exact, then align the formula graph one final time.
-  const exactRestored = cloneDocument(snapshot);
-  host.state = {
-    ...exactRestored,
-    pivotSources: exactRestored.pivotSources ?? {},
-    pivotTables: exactRestored.pivotTables ?? {},
-    sheetObjects: exactRestored.sheetObjects ?? {},
-  };
-  host.rebuildFormulaPlan(host.state);
+  host.pivotOrchestrator.restoreRuntimeSnapshot(pivotSnapshot);
   restorePublicationHosts(host, previous);
 }
 
@@ -672,16 +837,48 @@ export const rangeMoveMethods = {
   ): WorkbookRangeMoveBundleResult {
     const invalidMoveInput = getInvalidMoveInputError(this, input);
     if (invalidMoveInput) return invalidMoveInput;
-    const sourceSheet = this.state.sheets[input.sourceSheetId]!;
     const sourceBounds = normalizeBounds(input.sourceRange);
     const targetBounds = getTargetBounds(input);
+    const placement = getTargetPlacement(input);
     const invalidTargetWrite = getInvalidTargetWriteError(input, targetBounds);
     if (invalidTargetWrite) return invalidTargetWrite;
     const invalidTargetMetadata = getInvalidTargetMetadataError(input, targetBounds);
     if (invalidTargetMetadata) return invalidTargetMetadata;
+
+    let structuralEdit: StructuralEdit | undefined;
+    if (placement.kind === "insertCells") {
+      const affectedBounds = getInsertAffectedBounds(
+        this,
+        input,
+        targetBounds,
+        placement,
+      );
+      if (
+        input.sourceSheetId === input.targetSheetId
+        && doBoundsIntersect(sourceBounds, affectedBounds)
+      ) {
+        return referenceMoveError(
+          "sourceIntersectsInsertLane",
+          "Cut cannot insert cells when its source intersects the shifted target lane.",
+        );
+      }
+      structuralEdit = this.createCellShiftStructuralEdit(
+        input.targetSheetId,
+        toRange(targetBounds),
+        "insert",
+        placement.shift,
+      ) ?? undefined;
+      if (!structuralEdit || !this.canApplyCellShiftStructuralEdit(structuralEdit)) {
+        return referenceMoveError(
+          "insertShiftConflict",
+          "The target lane cannot be shifted without splitting a protected workbook structure.",
+        );
+      }
+    }
+
     let targetWrites: WorkbookRangeMoveDestinationWrite[];
     try {
-      targetWrites = rewriteTargetWrites(this, input);
+      targetWrites = rewriteTargetWrites(this, input, structuralEdit);
     } catch {
       return referenceMoveError(
         "invalidTargetWrite",
@@ -690,7 +887,7 @@ export const rangeMoveMethods = {
     }
     let targetMetadataPlan: WorkbookRangeMoveBundleInput["targetMetadataPlan"];
     try {
-      targetMetadataPlan = rewriteTargetMetadata(this, input);
+      targetMetadataPlan = rewriteTargetMetadata(this, input, structuralEdit);
     } catch {
       return referenceMoveError(
         "invalidTargetMetadata",
@@ -698,74 +895,122 @@ export const rangeMoveMethods = {
       );
     }
     if (
+      placement.kind === "overwrite"
+      &&
       input.sourceSheetId === input.targetSheetId
       && sourceBounds.topLeft.row === input.targetStart.row
       && sourceBounds.topLeft.col === input.targetStart.col
     ) {
       return { ok: true, changed: false };
     }
-    const targetFormulaHostError = preflightTargetFormulaHosts(this, input);
-    if (targetFormulaHostError) return targetFormulaHostError;
-    const replacedCellOwnerRanges = [{
-      sheetId: input.targetSheetId,
-      range: toRange(targetBounds),
-    }];
-    const replacedRuleOwners = getFullyReplacedDestinationRuleOwners(
-      this,
-      input,
-      sourceBounds,
-      targetBounds,
-    );
-    const referenceMoveOptions = {
-      skipCellOwnerRanges: replacedCellOwnerRanges,
-      skipConditionalFormatOwners: replacedRuleOwners.conditionalFormats,
-      skipDataValidationOwners: replacedRuleOwners.dataValidationRules,
-      functionRegistry: this.formulaFunctionRegistry,
-      workbookName: this.workbookName,
+    const transformedTargetInput: WorkbookRangeMoveBundleInput = {
+      ...input,
+      targetWrites,
+      targetMetadataPlan,
     };
-    const referencePreflight = preflightWorkbookReferenceMove(
-      this.state,
-      input,
-      referenceMoveOptions,
-    );
-    if (!referencePreflight.ok) return referencePreflight;
-    const targetMergeError = getTargetMergeError(this, input, targetBounds);
-    if (targetMergeError) return targetMergeError;
-    const movedPivotRangeSourceIds = getMovedPivotRangeSourceIds(
+    const targetFormulaHostError = preflightTargetFormulaHosts(
       this,
-      input,
-      sourceBounds,
+      transformedTargetInput,
     );
-    const automaticPivotSourceIds = getAutomaticPivotSourceIds(this);
-    const semanticPivotSourceIds = new Set([
-      ...automaticPivotSourceIds,
-      ...movedPivotRangeSourceIds,
-    ]);
-
-    const sourceCoords = enumerateBounds(sourceBounds);
-    const targetCoords = enumerateBounds(targetBounds);
-    const sourceBorderPatches = getSourceBorderClearPatches(
-      sourceSheet,
-      sourceBounds,
-    );
-    const sourcePreflight = this.preflightRangeBundleClear(
-      input.sourceSheetId,
-      sourceCoords,
-      sourceBorderPatches,
-    );
-    if (!sourcePreflight.ok) return sourcePreflight;
-    const targetPreflight = this.preflightRangeBundleClear(
-      input.targetSheetId,
-      targetCoords,
-      input.targetMetadataPlan.borderPatches,
-    );
-    if (!targetPreflight.ok) return targetPreflight;
+    if (targetFormulaHostError) return targetFormulaHostError;
 
     const snapshot = cloneDocument(this.state);
+    const pivotSnapshot = this.pivotOrchestrator.createRuntimeSnapshot();
     const publication = beginDeferredPublication(this);
 
     let committedResult: Extract<CellWriteResult, { ok: true }> | null = null;
     try {
+      if (
+        structuralEdit
+        && !this.applyCellShiftStructuralEdit(
+          structuralEdit,
+          { refreshAutomaticPivotSources: false },
+        )
+      ) {
+        restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
+        return referenceMoveError(
+          "insertShiftConflict",
+          "The target lane cannot be shifted without splitting a protected workbook structure.",
+        );
+      }
+
+      const replacedRuleOwners = placement.kind === "overwrite"
+        ? getFullyReplacedDestinationRuleOwners(
+            this,
+            input,
+            sourceBounds,
+            targetBounds,
+          )
+        : { conditionalFormats: [], dataValidationRules: [] };
+      const referenceMoveOptions = {
+        skipCellOwnerRanges: placement.kind === "overwrite"
+          ? [{ sheetId: input.targetSheetId, range: toRange(targetBounds) }]
+          : [],
+        skipConditionalFormatOwners: replacedRuleOwners.conditionalFormats,
+        skipDataValidationOwners: replacedRuleOwners.dataValidationRules,
+        functionRegistry: this.formulaFunctionRegistry,
+        workbookName: this.workbookName,
+      };
+      const referencePreflight = preflightWorkbookReferenceMove(
+        this.state,
+        input,
+        referenceMoveOptions,
+      );
+      if (!referencePreflight.ok) {
+        restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
+        return referencePreflight;
+      }
+      const targetMergeError = getTargetMergeError(this, input, targetBounds);
+      if (targetMergeError) {
+        restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
+        return targetMergeError;
+      }
+
+      const sourceSheet = this.state.sheets[input.sourceSheetId]!;
+      const sourceCoords = enumerateBounds(sourceBounds);
+      const targetCoords = enumerateBounds(targetBounds);
+      const sourceBorderPatches = getSourceBorderClearPatches(
+        sourceSheet,
+        sourceBounds,
+      );
+      const sourcePreflight = this.preflightRangeBundleClear(
+        input.sourceSheetId,
+        sourceCoords,
+        sourceBorderPatches,
+      );
+      if (!sourcePreflight.ok) {
+        restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
+        return sourcePreflight;
+      }
+      const targetPreflight = this.preflightRangeBundleClear(
+        input.targetSheetId,
+        targetCoords,
+        targetMetadataPlan.borderPatches,
+      );
+      if (!targetPreflight.ok) {
+        restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
+        return targetPreflight;
+      }
+
+      const movedPivotRangeSourceIds = getMovedPivotRangeSourceIds(
+        this,
+        input,
+        sourceBounds,
+      );
+      const automaticPivotSourceIds = getAutomaticPivotSourceIds(this);
+      const structuralPivotSourceIds = structuralEdit
+        ? new Set(Object.keys(this.state.pivotSources))
+        : new Set<string>();
+      const semanticPivotSourceIds = new Set([
+        ...automaticPivotSourceIds,
+        ...movedPivotRangeSourceIds,
+        ...structuralPivotSourceIds,
+      ]);
+      const reboundPivotSourceIds = new Set([
+        ...movedPivotRangeSourceIds,
+        ...structuralPivotSourceIds,
+      ]);
+
       const sourceResult = this.clearRangeBundle(
         input.sourceSheetId,
         sourceCoords,
@@ -777,7 +1022,7 @@ export const rangeMoveMethods = {
         },
       );
       if (!sourceResult.ok) {
-        restoreRejectedMove(this, snapshot, publication);
+        restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
         return sourceResult;
       }
 
@@ -790,7 +1035,7 @@ export const rangeMoveMethods = {
         referenceMoveOptions,
       );
       if (!rewriteResult.ok) {
-        restoreRejectedMove(this, snapshot, publication);
+        restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
         return rewriteResult;
       }
 
@@ -804,7 +1049,7 @@ export const rangeMoveMethods = {
         },
       );
       if (!targetResult.ok) {
-        restoreRejectedMove(this, snapshot, publication);
+        restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
         return targetResult;
       }
       this.ensureSheetGridSize(
@@ -815,7 +1060,7 @@ export const rangeMoveMethods = {
       const pivotRuntimeSync = semanticPivotSourceIds.size > 0
         ? this.pivotOrchestrator.synchronizeRangeMoveSourceRuntime(
             semanticPivotSourceIds,
-            movedPivotRangeSourceIds,
+            reboundPivotSourceIds,
           )
         : { ok: true as const };
       if (!pivotRuntimeSync.ok) {
@@ -825,12 +1070,12 @@ export const rangeMoveMethods = {
           : changedPivotSource?.kind === "table"
             ? this.state.tables[changedPivotSource.tableId]?.sheetId
             : undefined;
-        restoreRejectedMove(this, snapshot, publication);
+        restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
         return {
           ok: false,
           error: {
             code: "pivotRefreshRequired",
-            message: "The move changes an automatic Pivot source and requires an explicit refresh.",
+            message: "The move changes a Pivot source and requires an explicit refresh.",
             owner: {
               kind: "pivotSource",
               sheetId: changedPivotSheetId ?? input.targetSheetId,
@@ -841,7 +1086,7 @@ export const rangeMoveMethods = {
       }
       committedResult = targetResult;
     } catch (cause) {
-      restoreRejectedMove(this, snapshot, publication);
+      restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
       throw cause;
     }
 
@@ -851,7 +1096,7 @@ export const rangeMoveMethods = {
       // rolled back without any subscriber having observed the new document.
       this.persistState();
     } catch (cause) {
-      restoreRejectedMove(this, snapshot, publication);
+      restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
       throw cause;
     }
 

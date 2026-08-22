@@ -17,6 +17,10 @@ export type WorkbookRangeMoveDestinationWrite = Extract<
   { kind: "transfer" | "delete" }
 >;
 
+export type WorkbookRangeMoveTargetPlacement =
+  | { kind: "overwrite" }
+  | { kind: "insertCells"; shift: "down" | "right" };
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -87,6 +91,8 @@ export interface WorkbookRangeMoveBundleInput {
   targetStart: CellCoord;
   targetWrites: readonly WorkbookRangeMoveDestinationWrite[];
   targetMetadataPlan: WorkbookRangeFillMetadataPlan;
+  /** Defaults to ordinary overwrite placement. */
+  targetPlacement?: WorkbookRangeMoveTargetPlacement;
 }
 
 export type WorkbookRangeMoveBundleResult =

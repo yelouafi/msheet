@@ -179,6 +179,7 @@ export type {
   WorkbookRangeMoveDestinationWrite,
   WorkbookRangeMoveBundleInput,
   WorkbookRangeMoveBundleResult,
+  WorkbookRangeMoveTargetPlacement,
 } from "./range-move-bundle";
 export { isWorkbookRangeMoveDestinationWrite } from "./range-move-bundle";
 export {

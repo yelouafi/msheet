@@ -196,6 +196,13 @@ interface ScheduledAutomaticPivotRefresh {
   task: PivotTableRefreshAllTask;
 }
 
+export interface PivotRuntimeSnapshot {
+  counter: number;
+  resultStates: Map<PivotTableId, PivotTableResultState>;
+  sourceCaches: Map<PivotSourceId, PivotSourceCacheState>;
+  sourceSnapshots: Map<PivotTableId, PivotTableSourceSnapshot>;
+}
+
 export class PivotTableOrchestrator {
   private counter = 0;
   private resultStates = new Map<PivotTableId, PivotTableResultState>();
@@ -1362,6 +1369,52 @@ export class PivotTableOrchestrator {
   ): PivotTableResultState | undefined {
     const resultState = this.resultStates.get(pivotTableId);
     return resultState ? clonePivotTableResultState(resultState) : undefined;
+  }
+
+  createRuntimeSnapshot(): PivotRuntimeSnapshot {
+    return {
+      counter: this.counter,
+      resultStates: new Map(
+        [...this.resultStates].map(([id, state]) => [
+          id,
+          clonePivotTableResultState(state),
+        ]),
+      ),
+      sourceCaches: new Map(
+        [...this.sourceCaches].map(([id, cache]) => [
+          id,
+          createPivotSourceCacheState(cache.resolvedSource),
+        ]),
+      ),
+      sourceSnapshots: new Map(
+        [...this.sourceSnapshots].map(([id, snapshot]) => [
+          id,
+          clonePivotTableSourceSnapshot(snapshot),
+        ]),
+      ),
+    };
+  }
+
+  restoreRuntimeSnapshot(snapshot: PivotRuntimeSnapshot): void {
+    this.counter = snapshot.counter;
+    this.resultStates = new Map(
+      [...snapshot.resultStates].map(([id, state]) => [
+        id,
+        clonePivotTableResultState(state),
+      ]),
+    );
+    this.sourceCaches = new Map(
+      [...snapshot.sourceCaches].map(([id, cache]) => [
+        id,
+        createPivotSourceCacheState(cache.resolvedSource),
+      ]),
+    );
+    this.sourceSnapshots = new Map(
+      [...snapshot.sourceSnapshots].map(([id, sourceSnapshot]) => [
+        id,
+        clonePivotTableSourceSnapshot(sourceSnapshot),
+      ]),
+    );
   }
 
   replaceRuntimeResultStates(
