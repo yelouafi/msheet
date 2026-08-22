@@ -21,6 +21,7 @@ import {
   ReplayableRangeMutationCase,
   seedLabel,
 } from "./helpers/range-mutation-metamorphic";
+import { expectCopiedCommentThread } from "./helpers/copied-comment-thread";
 
 const MUTATION_RANGE = {
   start: { row: 0, col: 0 },
@@ -682,12 +683,14 @@ describe("seeded SpreadsheetSession fill and cell-shift transactions", () => {
       const before = captureDocument(engine, session, [sheetId]);
 
       expect(session.clipboard.insertCells(vertical ? "down" : "right")).toBe(true);
-      expect(engine.getCellData(sheetId, target.row, target.col)).toMatchObject({
+      const placedCell = engine.getCellData(sheetId, target.row, target.col);
+      expect(placedCell).toMatchObject({
         input: `insert-${seed}`,
         hyperlink: { target: "https://insert.example.test" },
         note: { author: "Insert", text: `seed:${seed}` },
-        commentThread: RANGE_MUTATION_THREAD,
       });
+      if (cut) expect(placedCell?.commentThread).toEqual(RANGE_MUTATION_THREAD);
+      else expectCopiedCommentThread(placedCell?.commentThread, RANGE_MUTATION_THREAD);
       expect(engine.getCellData(
         sheetId,
         shiftedTarget.row,
@@ -698,9 +701,14 @@ describe("seeded SpreadsheetSession fill and cell-shift transactions", () => {
         note: { author: "Shifted", text: "moves with target" },
         commentThread: RANGE_MUTATION_THREAD,
       });
-      if (cut) expect(engine.getCellData(sheetId, source.row, source.col)).toBeUndefined();
-      else expect(engine.getCellData(sheetId, source.row, source.col)?.note)
-        .toEqual({ author: "Insert", text: `seed:${seed}` });
+      if (cut) {
+        expect(engine.getCellData(sheetId, source.row, source.col)).toBeUndefined();
+      } else {
+        expect(engine.getCellData(sheetId, source.row, source.col)).toMatchObject({
+          note: { author: "Insert", text: `seed:${seed}` },
+          commentThread: RANGE_MUTATION_THREAD,
+        });
+      }
 
       const after = captureDocument(engine, session, [sheetId]);
       expect(after.history).toEqual({ redo: [], undo: ["snapshot"] });

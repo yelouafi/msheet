@@ -10,6 +10,7 @@ import type {
 } from "@msheet/core/types";
 import { SpreadsheetEngine } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
+import { expectCopiedCommentThread } from "./helpers/copied-comment-thread";
 
 const THREAD: CellCommentThread = {
   persons: [{
@@ -94,14 +95,17 @@ function expectRichCell(
   sheetId: string,
   coord: CellCoord,
   spec: RichCellSpec,
+  copied = false,
 ): void {
-  expect(engine.getCellData(sheetId, coord.row, coord.col)).toMatchObject({
+  const cell = engine.getCellData(sheetId, coord.row, coord.col);
+  expect(cell).toMatchObject({
     input: spec.label,
     format: { bgColor: spec.formatColor, bold: true },
     hyperlink: { target: `https://example.test/${spec.label}` },
     note: { author: "Ada", text: `${spec.label} note` },
-    commentThread: THREAD,
   });
+  if (copied) expectCopiedCommentThread(cell?.commentThread, THREAD);
+  else expect(cell?.commentThread).toEqual(THREAD);
   expect(engine.getDataValidationRule(sheetId, coord)?.condition).toMatchObject({
     kind: "list",
     values: [spec.label],
@@ -152,7 +156,7 @@ describe("clipboard insert cell-bundle semantics", () => {
     const before = engine.createDocumentSnapshot();
 
     expect(session.clipboard.insertCells("down")).toBe(true);
-    expectRichCell(engine, sheetId, target, sourceSpec);
+    expectRichCell(engine, sheetId, target, sourceSpec, true);
     expectRichCell(engine, sheetId, shiftedTarget, targetSpec);
     expectRichCell(engine, sheetId, shiftedSource, sourceSpec);
     expect(engine.getCellData(sheetId, 0, 4)?.input).toBe("=B3");

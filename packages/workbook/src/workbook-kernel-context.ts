@@ -3,6 +3,8 @@ import type { ResolvedBubbleChartDefinition } from "./bubble-chart-data-resolver
 import type {
   WorkbookRangeMoveBundleInput,
   WorkbookRangeMoveBundleResult,
+  WorkbookRangePlacementBundleInput,
+  WorkbookRangePlacementBundleResult,
 } from "./range-move-bundle";
 import type { WorkbookRuntimeIdentity } from "./workbook-kernel-shared";
 export interface WorkbookKernelContext {
@@ -113,6 +115,7 @@ export interface WorkbookKernelContext {
     options?: WriteCellsOptions,
   ): WorkbookFillResult;
   moveRangeBundle(input: WorkbookRangeMoveBundleInput): WorkbookRangeMoveBundleResult;
+  placeRangeBundle(input: WorkbookRangePlacementBundleInput): WorkbookRangePlacementBundleResult;
   writeCells(writes: Iterable<CellWrite>, options?: WriteCellsOptions): CellWriteResult;
   writeCellsWithBorderEdges(
     writes: Iterable<CellWrite>,

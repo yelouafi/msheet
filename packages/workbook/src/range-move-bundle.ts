@@ -11,11 +11,14 @@ import type {
   WorkbookRuntimeIdentity,
 } from "./workbook-kernel-shared";
 
-/** Destination mutations accepted by the contiguous move transaction. */
-export type WorkbookRangeMoveDestinationWrite = Extract<
+/** Destination mutations accepted by atomic contiguous range transactions. */
+export type WorkbookRangeBundleDestinationWrite = Extract<
   CellWrite,
   { kind: "transfer" | "delete" }
 >;
+
+/** @deprecated Prefer the format-neutral bundle destination name. */
+export type WorkbookRangeMoveDestinationWrite = WorkbookRangeBundleDestinationWrite;
 
 export type WorkbookRangeMoveTargetPlacement =
   | { kind: "overwrite" }
@@ -25,9 +28,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function isWorkbookRangeMoveDestinationWriteUnchecked(
+function isWorkbookRangeBundleDestinationWriteUnchecked(
   write: unknown,
-): write is WorkbookRangeMoveDestinationWrite {
+): write is WorkbookRangeBundleDestinationWrite {
   if (!isRecord(write) || !("kind" in write)) {
     return false;
   }
@@ -65,15 +68,18 @@ function isWorkbookRangeMoveDestinationWriteUnchecked(
 }
 
 /** Total runtime guard for JavaScript callers and broader host-side write plans. */
-export function isWorkbookRangeMoveDestinationWrite(
+export function isWorkbookRangeBundleDestinationWrite(
   write: unknown,
-): write is WorkbookRangeMoveDestinationWrite {
+): write is WorkbookRangeBundleDestinationWrite {
   try {
-    return isWorkbookRangeMoveDestinationWriteUnchecked(write);
+    return isWorkbookRangeBundleDestinationWriteUnchecked(write);
   } catch {
     return false;
   }
 }
+
+/** @deprecated Prefer the format-neutral bundle destination guard. */
+export const isWorkbookRangeMoveDestinationWrite = isWorkbookRangeBundleDestinationWrite;
 
 /**
  * Complete Workbook-owned input for one ordinary contiguous Cut -> Paste All.
@@ -99,3 +105,34 @@ export type WorkbookRangeMoveBundleResult =
   | (Extract<CellWriteResult, { ok: true }> & { changed?: boolean })
   | Extract<CellWriteResult, { ok: false }>
   | { ok: false; error: WorkbookReferenceMoveError };
+
+/** Formula/reference origin for one detached, relatively placed payload. */
+export interface WorkbookRangePlacementReferenceOrigin {
+  /** Effective formula host, using a live renamed sheet when provenance resolves. */
+  sheetName: string;
+  /** Captured formula host before a same-runtime source sheet was renamed. */
+  authoredSheetName?: string;
+  range: SelectionRange;
+}
+
+/**
+ * Complete Workbook-owned input for one detached target placement.
+ *
+ * Target geometry is already absolute, while cell and rule formulas remain
+ * authored at `referenceOrigin`. Workbook applies the structural edit to the
+ * detached references first, then performs relative placement translation.
+ * No source cell or source-owned range store is cleared by this transaction.
+ */
+export interface WorkbookRangePlacementBundleInput {
+  referenceOrigin: WorkbookRangePlacementReferenceOrigin;
+  targetSheetId: string;
+  targetStart: CellCoord;
+  targetWrites: readonly WorkbookRangeBundleDestinationWrite[];
+  targetMetadataPlan: WorkbookRangeFillMetadataPlan;
+  targetPlacement: Extract<
+    WorkbookRangeMoveTargetPlacement,
+    { kind: "insertCells" }
+  >;
+}
+
+export type WorkbookRangePlacementBundleResult = WorkbookRangeMoveBundleResult;

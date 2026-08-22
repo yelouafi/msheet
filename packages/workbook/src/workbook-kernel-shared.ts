@@ -384,7 +384,7 @@ export interface DataValidationWarning {
 }
 
 /**
- * A contiguous range move was rejected before any workbook state was
+ * A contiguous range transaction was rejected before any workbook state was
  * published. Reference-owner guards use specific codes so hosts can present a
  * useful reason without having to understand the owner implementation.
  */
@@ -393,6 +393,7 @@ export interface WorkbookReferenceMoveError {
     | "missingSourceSheet"
     | "missingTargetSheet"
     | "invalidMoveInput"
+    | "invalidPlacementInput"
     | "foreignSource"
     | "staleSource"
     | "invalidSourceRange"

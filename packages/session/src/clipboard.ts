@@ -61,6 +61,16 @@ export type SpreadsheetClipboard = WorkbookRangeTransferPayload<SpreadsheetClipb
   ranges?: SelectionRange[];
   bounds: { topLeft: CellCoord; bottomRight: CellCoord };
   sourceSheetId: string;
+  /** Captured formula host for detached copy placement after rename/removal. */
+  sourceSheetName: string;
+  /**
+   * Identity-only provenance used to follow a live source-sheet rename without
+   * turning Copy into a revision-gated move. Missing/foreign identities keep
+   * using `sourceSheetName` as a detached snapshot host.
+   */
+  copySource?: {
+    runtimeIdentity: WorkbookRuntimeIdentity;
+  };
   cutSource?: {
     runtimeIdentity: WorkbookRuntimeIdentity;
     runtimeRevision: number;
@@ -179,6 +189,8 @@ export function isSpreadsheetClipboardPayload(
     const transferCandidate: unknown = clipboard;
     if (
       typeof clipboard.sourceSheetId !== "string"
+      || typeof clipboard.sourceSheetName !== "string"
+      || clipboard.sourceSheetName.trim() === ""
       || !isRecord(clipboard.bounds)
       || !isRuntimeClipboardCoord(clipboard.bounds.topLeft)
       || !isRuntimeClipboardCoord(clipboard.bounds.bottomRight)
@@ -233,6 +245,13 @@ export function isSpreadsheetClipboardPayload(
         || coord.row >= rowCount
         || coord.col >= colCount
         || (cell !== null && !isRuntimeClipboardCell(cell, clipboard.sourceSheetId))
+      ) return false;
+    }
+
+    if (clipboard.copySource !== undefined) {
+      if (
+        !isRecord(clipboard.copySource)
+        || !isRecord(clipboard.copySource.runtimeIdentity)
       ) return false;
     }
 
@@ -345,6 +364,14 @@ export function cloneClipboard(
       bottomRight: { ...clipboard.bounds.bottomRight },
     },
     sourceSheetId: clipboard.sourceSheetId,
+    sourceSheetName: clipboard.sourceSheetName,
+    ...(clipboard.copySource
+      ? {
+          copySource: {
+            runtimeIdentity: clipboard.copySource.runtimeIdentity,
+          },
+        }
+      : {}),
     ...(clipboard.cutSource
       ? {
           cutSource: {

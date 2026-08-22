@@ -176,12 +176,19 @@ export type {
 } from "./fill";
 export { createWorkbookRangeFillMetadataPlan } from "./fill";
 export type {
+  WorkbookRangeBundleDestinationWrite,
   WorkbookRangeMoveDestinationWrite,
   WorkbookRangeMoveBundleInput,
   WorkbookRangeMoveBundleResult,
   WorkbookRangeMoveTargetPlacement,
+  WorkbookRangePlacementBundleInput,
+  WorkbookRangePlacementBundleResult,
+  WorkbookRangePlacementReferenceOrigin,
 } from "./range-move-bundle";
-export { isWorkbookRangeMoveDestinationWrite } from "./range-move-bundle";
+export {
+  isWorkbookRangeBundleDestinationWrite,
+  isWorkbookRangeMoveDestinationWrite,
+} from "./range-move-bundle";
 export {
   applyWorkbookCellArithmeticOperation,
 } from "./cell-arithmetic";

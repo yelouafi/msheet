@@ -5,6 +5,7 @@ import { SpreadsheetEngine } from "@msheet/workbook";
 import {
   cellValueToClipboardText,
   cloneClipboard,
+  isSpreadsheetClipboardPayload,
   parseTSV,
   stringifyTSV,
   type SpreadsheetClipboard,
@@ -35,6 +36,7 @@ describe("session clipboard helpers", () => {
   });
 
   it("clones rich clipboard payload data", () => {
+    const runtimeIdentity = new SpreadsheetEngine({ persistence: null }).getRuntimeIdentity();
     const conditionalFormat: ConditionalFormatRule = {
       id: "cf-1",
       ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
@@ -73,9 +75,13 @@ describe("session clipboard helpers", () => {
         bottomRight: { row: 0, col: 0 },
       },
       sourceSheetId: "sheet-1",
+      sourceSheetName: "Sheet1",
+      copySource: { runtimeIdentity },
     };
 
     const cloned = cloneClipboard(clipboard);
+    expect(cloned.sourceSheetName).toBe("Sheet1");
+    expect(cloned.copySource?.runtimeIdentity).toBe(runtimeIdentity);
     cloned.cells["0,0"]!.format!.bold = false;
     cloned.borderEdges!["horizontal:0:0"]!.end!.style.color = "#ffffff";
     cloned.conditionalFormats![0]!.ranges[0]!.start.row = 4;
@@ -124,7 +130,18 @@ describe("session clipboard helpers", () => {
 
     session.selection.setActiveCell({ row: 0, col: 0 });
     session.clipboard.copy();
-    const clipboard = session.clipboard.getPayload()?.clipboard;
+    const payload = session.clipboard.getPayload();
+    const clipboard = payload?.clipboard;
+
+    expect(isSpreadsheetClipboardPayload(payload)).toBe(true);
+    expect(isSpreadsheetClipboardPayload({
+      clipboard: { ...clipboard, sourceSheetName: undefined },
+      clipboardMode: "copy",
+    })).toBe(false);
+    expect(isSpreadsheetClipboardPayload({
+      clipboard: { ...clipboard, copySource: { runtimeIdentity: "foreign" } },
+      clipboardMode: "copy",
+    })).toBe(false);
 
     expect(clipboard?.cells["0,0"]).toMatchObject({
       input: "A",
@@ -138,6 +155,8 @@ describe("session clipboard helpers", () => {
     expect(clipboard?.conditionalFormats).toHaveLength(1);
     expect(clipboard?.dataValidationRules).toHaveLength(1);
     expect(clipboard?.columnWidths).toEqual({ 0: 144 });
+    expect(clipboard?.sourceSheetName).toBe("Sheet1");
+    expect(clipboard?.copySource?.runtimeIdentity).toBe(engine.getRuntimeIdentity());
     expect(clipboard).not.toHaveProperty("merges");
   });
 

@@ -17,7 +17,11 @@ import type {
   SelectionRange,
   SelectionState,
 } from "@msheet/core/types";
-import type { CellWriteResult, DataValidationWarning } from "@msheet/workbook";
+import type {
+  CellWriteResult,
+  DataValidationError,
+  DataValidationWarning,
+} from "@msheet/workbook";
 import {
   copy as copySelectionToClipboard,
   copySelectionAsTSV as copySelectionAsTSVText,
@@ -142,7 +146,9 @@ export interface ClipboardSessionContext
   ): T;
   textPastePreparationExecutor: TextPastePreparationExecutor;
   textPasteCommitScheduler: TextPasteCommitScheduler;
-  setDataValidationFeedback(warning: DataValidationWarning | null): void;
+  setDataValidationFeedback(
+    feedback: DataValidationError | DataValidationWarning | null,
+  ): void;
   buildSelectionState(anchor: CellCoord, extent: CellCoord): SelectionState;
   setSelectionFocus(coord: CellCoord): CellCoord;
 }
@@ -321,8 +327,12 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
   }
 
   insertCells(shift: SpreadsheetClipboardInsertShift = "down"): boolean {
-    const inserted = insertClipboardCells(this.getActionContext(), shift);
-    if (inserted || this.context.getState().clipboardMode !== "cut") {
+    const { inserted, writeResult } = insertClipboardCells(
+      this.getActionContext(),
+      shift,
+    );
+    if (writeResult) this.setDataValidationFeedback(writeResult);
+    if (inserted) {
       this.dismissOverlay();
     }
     return inserted;
@@ -395,7 +405,9 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
 
   private setDataValidationFeedback(result: SpreadsheetClipboardPasteResult): void {
     if (!result.ok) {
-      this.context.setDataValidationFeedback(null);
+      this.context.setDataValidationFeedback(
+        result.error.code === "dataValidation" ? result.error : null,
+      );
       return;
     }
     const warning = result.warning ?? result.warnings?.[0] ?? null;

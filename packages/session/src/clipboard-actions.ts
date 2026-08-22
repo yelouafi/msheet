@@ -22,6 +22,7 @@ import type {
   CellData,
   CellSource,
   ConditionalFormatRule,
+  DataValidationRule,
   SelectionRange,
   SelectionState,
   Worksheet,
@@ -31,13 +32,13 @@ import { resolveBooleanLiteral } from "@msheet/formula/localization";
 import {
   isFormulaInput,
   type MoveFormulaReferenceOptions,
-  rewriteFormulaReferencesForMove,
   translateFormulaReferences,
 } from "@msheet/formula-language";
 import {
   applyWorkbookCellArithmeticOperation,
   buildWorkbookRangeTransferPayload,
   captureWorkbookCellTransferPayload,
+  cloneDataValidationRule,
   createWorkbookCellTransferWrite,
   isWorkbookRangeMoveDestinationWrite,
   type CellWrite,
@@ -45,6 +46,7 @@ import {
   type PreparedCellInputBatchTask,
   type SpreadsheetEngine,
   type WorkbookRangeFillMetadataPlan,
+  type WorkbookRangeBundleDestinationWrite,
   type WorkbookRangeMoveDestinationWrite,
   type WorkbookRangeMoveBundleResult,
   type WorkbookReferenceMoveError,
@@ -68,6 +70,7 @@ import {
   buildConditionalFormatPastePlan,
   getClipboardConditionalFormatRules,
   getRelativeClipboardRanges,
+  transformClipboardRelativeRanges,
 } from "./conditional-format-clipboard";
 import {
   buildDataValidationPastePlan,
@@ -87,6 +90,11 @@ export type SpreadsheetTextPasteResult =
   | (Extract<CellWriteResult, { ok: true }> & { cancelled?: true });
 
 export type SpreadsheetClipboardPasteResult = WorkbookRangeMoveBundleResult;
+
+export interface SpreadsheetClipboardInsertCellsActionResult {
+  inserted: boolean;
+  writeResult: SpreadsheetClipboardPasteResult | null;
+}
 
 type FormulaValuePasteFallback = NonNullable<Extract<CellWrite, { kind: "value-input" }>["fallback"]>;
 type MaterializedCellSource = Exclude<CellSource, { kind: "formula" }>;
@@ -565,24 +573,6 @@ function getPasteTileAnchors(
   return anchors;
 }
 
-function isCoordInBounds(coord: CellCoord, bounds: RectBounds): boolean {
-  return (
-    coord.row >= bounds.topLeft.row
-    && coord.row <= bounds.bottomRight.row
-    && coord.col >= bounds.topLeft.col
-    && coord.col <= bounds.bottomRight.col
-  );
-}
-
-function doBoundsOverlap(a: RectBounds, b: RectBounds): boolean {
-  return !(
-    a.bottomRight.row < b.topLeft.row
-    || b.bottomRight.row < a.topLeft.row
-    || a.bottomRight.col < b.topLeft.col
-    || b.bottomRight.col < a.topLeft.col
-  );
-}
-
 function getClipboardSourceBounds(clipboard: SpreadsheetClipboard): RectBounds {
   return normalizeBounds({
     start: clipboard.bounds.topLeft,
@@ -632,96 +622,6 @@ function doesClipboardSourceIntersectMerge(
 
 function isDisjointCutClipboard(clipboard: SpreadsheetClipboard): boolean {
   return (clipboard.ranges?.length ?? 0) > 1;
-}
-
-interface FormulaReferenceMoveSpec {
-  sourceSheetName: string;
-  targetSheetName: string;
-  sourceStart: CellCoord;
-  sourceEnd: CellCoord;
-  targetStart: CellCoord;
-}
-
-function buildFormulaMoveOptions(
-  move: FormulaReferenceMoveSpec,
-  referenceHostSheetName: string,
-  outputHostSheetName: string,
-): MoveFormulaReferenceOptions {
-  return {
-    sourceSheetName: move.sourceSheetName,
-    targetSheetName: move.targetSheetName,
-    referenceHostSheetName,
-    outputHostSheetName,
-    sourceStart: move.sourceStart,
-    sourceEnd: move.sourceEnd,
-    targetStart: move.targetStart,
-  };
-}
-
-function rewriteFormulaForReferenceMoves(
-  input: string,
-  referenceHostSheetName: string,
-  outputHostSheetName: string,
-  moves: readonly FormulaReferenceMoveSpec[],
-): string {
-  let next = input;
-  for (const move of moves) {
-    next = rewriteFormulaReferencesForMove(
-      next,
-      buildFormulaMoveOptions(move, referenceHostSheetName, outputHostSheetName),
-    );
-  }
-  return next;
-}
-
-function getCutReferenceRewriteWrites(
-  context: ClipboardActionContext,
-  sourceSheetId: string,
-  sourceSheetName: string,
-  targetSheetName: string,
-  sourceBounds: RectBounds,
-  targetBounds: RectBounds,
-): CellWrite[] {
-  const writes: CellWrite[] = [];
-  const document = context.engine.getState();
-
-  for (const [sheetId, sheet] of Object.entries(document.sheets)) {
-    for (const [key, cell] of Object.entries(sheet.cells)) {
-      if (!isFormulaInput(cell.input)) continue;
-      const [row, col] = key.split(",").map((part) => parseInt(part, 10));
-      const coord = { row, col };
-
-      if (sheetId === context.activeSheetId && isCoordInBounds(coord, targetBounds)) {
-        continue;
-      }
-      if (sheetId === sourceSheetId && isCoordInBounds(coord, sourceBounds)) {
-        continue;
-      }
-
-      const input = rewriteFormulaReferencesForMove(cell.input, {
-        sourceSheetName,
-        targetSheetName,
-        referenceHostSheetName: sheet.name,
-        outputHostSheetName: sheet.name,
-        sourceStart: sourceBounds.topLeft,
-        sourceEnd: sourceBounds.bottomRight,
-        targetStart: targetBounds.topLeft,
-      });
-      if (input === cell.input) continue;
-
-      writes.push({
-        kind: "input",
-        sheetId,
-        row,
-        col,
-        input,
-        format: cell.format,
-        formulaMode: "canonical",
-      });
-    }
-  }
-
-  return writes;
 }
 
 interface ClipboardInsertShiftPlan {
@@ -806,116 +706,6 @@ function getClipboardInsertShiftPlan(
       : null,
     targetBounds,
   };
-}
-
-function getBoundsShiftMove(
-  sheetName: string,
-  plan: ClipboardInsertShiftPlan,
-): FormulaReferenceMoveSpec | null {
-  if (!plan.shiftedSourceBounds || !plan.shiftedTargetStart) return null;
-  return {
-    sourceSheetName: sheetName,
-    targetSheetName: sheetName,
-    sourceStart: plan.shiftedSourceBounds.topLeft,
-    sourceEnd: plan.shiftedSourceBounds.bottomRight,
-    targetStart: plan.shiftedTargetStart,
-  };
-}
-
-function getClipboardPasteAllWrites(
-  context: ClipboardActionContext,
-  clipboard: SpreadsheetClipboard,
-  clipboardMode: "copy" | "cut",
-  targetBounds: RectBounds,
-  precedingFormulaMoves: readonly FormulaReferenceMoveSpec[],
-  cutFormulaMove: FormulaReferenceMoveSpec | null,
-): CellWrite[] | null {
-  const targetSheet = context.engine.getSheet(context.activeSheetId);
-  const sourceSheet = context.engine.getSheet(clipboard.sourceSheetId);
-  if (!targetSheet) return null;
-
-  const { topLeft, bottomRight } = clipboard.bounds;
-  const sourceRows = bottomRight.row - topLeft.row + 1;
-  const sourceCols = bottomRight.col - topLeft.col + 1;
-  const writes: CellWrite[] = [];
-
-  if (clipboardMode === "cut" && sourceSheet) {
-    for (const [srcKey] of Object.entries(clipboard.cells)) {
-      const [relRow, relCol] = srcKey
-        .split(",")
-        .map((part) => parseInt(part, 10));
-      writes.push({
-        kind: "delete",
-        sheetId: clipboard.sourceSheetId,
-        row: topLeft.row + relRow,
-        col: topLeft.col + relCol,
-      });
-    }
-  }
-
-  for (let r = 0; r < sourceRows; r += 1) {
-    for (let c = 0; c < sourceCols; c += 1) {
-      const srcKey = cellKey(r, c);
-      if (!(srcKey in clipboard.cells)) continue;
-
-      const row = targetBounds.topLeft.row + r;
-      const col = targetBounds.topLeft.col + c;
-      const srcCell = clipboard.cells[srcKey];
-      if (srcCell === null) {
-        writes.push({
-          kind: "delete",
-          sheetId: context.activeSheetId,
-          row,
-          col,
-        });
-        continue;
-      }
-
-      if (srcCell.materializedValue) {
-        writes.push(createMaterializedValueWrite(
-          srcCell,
-          context.activeSheetId,
-          row,
-          col,
-          srcCell.format,
-          true,
-        ));
-        continue;
-      }
-
-      const rowOffset = row - (topLeft.row + r);
-      const colOffset = col - (topLeft.col + c);
-      const shiftedInput = sourceSheet && isFormulaInput(srcCell.input)
-        ? rewriteFormulaForReferenceMoves(
-            srcCell.input,
-            sourceSheet.name,
-            sourceSheet.name,
-            precedingFormulaMoves,
-          )
-        : srcCell.input;
-      const input = clipboardMode === "copy"
-        ? translateFormulaReferences(shiftedInput, rowOffset, colOffset)
-        : sourceSheet && isFormulaInput(shiftedInput) && cutFormulaMove
-          ? rewriteFormulaForReferenceMoves(
-              shiftedInput,
-              sourceSheet.name,
-              targetSheet.name,
-              [cutFormulaMove],
-            )
-          : shiftedInput;
-
-      writes.push(createWorkbookCellTransferWrite(
-        { sheetId: context.activeSheetId, row, col },
-        srcCell,
-        {
-          input,
-          ...(isFormulaInput(srcCell.input) ? { formulaMode: "canonical" as const } : {}),
-        },
-      ));
-    }
-  }
-
-  return writes;
 }
 
 function getPasteSourceCoord(
@@ -1438,12 +1228,221 @@ function applyClipboardPaste(
 export function insertClipboardCells(
   context: ClipboardActionContext,
   shift: SpreadsheetClipboardInsertShift = "down",
-): boolean {
+): SpreadsheetClipboardInsertCellsActionResult {
   const payload = getClipboardPayload(context);
   if (payload?.clipboardMode === "cut") {
-    return insertCutClipboardCells(context, payload.clipboard, shift);
+    return {
+      inserted: insertCutClipboardCells(context, payload.clipboard, shift),
+      writeResult: null,
+    };
   }
-  return insertClipboardCellsLegacy(context, shift);
+  if (payload?.clipboardMode === "copy") {
+    return insertCopyClipboardCells(context, payload.clipboard, shift);
+  }
+  return { inserted: false, writeResult: null };
+}
+
+function insertCopyClipboardCells(
+  context: ClipboardActionContext,
+  clipboard: SpreadsheetClipboard,
+  shift: SpreadsheetClipboardInsertShift,
+): SpreadsheetClipboardInsertCellsActionResult {
+  const targetSheet = context.engine.getSheet(context.activeSheetId);
+  if (!targetSheet) return { inserted: false, writeResult: null };
+
+  const { topLeft, bottomRight } = clipboard.bounds;
+  const sourceRows = bottomRight.row - topLeft.row + 1;
+  const sourceCols = bottomRight.col - topLeft.col + 1;
+  const plan = getClipboardInsertShiftPlan(context, sourceRows, sourceCols, shift);
+  if (!plan) return { inserted: false, writeResult: null };
+
+  const targetWrites = getRawClipboardCopyTargetWrites(
+    context,
+    clipboard,
+    plan.targetBounds,
+  );
+  if (!targetWrites) return { inserted: false, writeResult: null };
+  const targetBorderClearPatches = getBorderClearPatchesForBounds(
+    targetSheet,
+    plan.targetBounds,
+  );
+  const pastedBorderPatches = getClipboardBorderPatches(
+    clipboard,
+    plan.targetBounds.topLeft.row,
+    plan.targetBounds.topLeft.col,
+  );
+  const targetMetadataPlan = buildRawCopyPlacementMetadataPlan(
+    clipboard,
+    plan.targetBounds.topLeft,
+    targetBorderClearPatches,
+    pastedBorderPatches,
+  );
+  const sourceBounds = getClipboardSourceBounds(clipboard);
+  const referenceHostSheetName = resolveCopyPlacementReferenceHostSheetName(
+    context,
+    clipboard,
+  );
+  const result = context.withDocumentHistoryResult(() => (
+    context.engine.placeRangeBundle({
+      referenceOrigin: {
+        sheetName: referenceHostSheetName,
+        authoredSheetName: clipboard.sourceSheetName,
+        range: {
+          start: { ...sourceBounds.topLeft },
+          end: { ...sourceBounds.bottomRight },
+        },
+      },
+      targetSheetId: context.activeSheetId,
+      targetStart: { ...plan.targetBounds.topLeft },
+      targetWrites,
+      targetMetadataPlan,
+      targetPlacement: { kind: "insertCells", shift },
+    })
+  ), (placementResult) => placementResult.ok && placementResult.changed !== false);
+  if (!result.ok || result.changed === false) {
+    return { inserted: false, writeResult: result };
+  }
+
+  context.setSelectionFocus(plan.targetBounds.topLeft);
+  context.setState({
+    selection: context.buildSelectionState(
+      plan.targetBounds.topLeft,
+      plan.targetBounds.bottomRight,
+    ),
+    clipboardOverlayVisible: false,
+  });
+  return { inserted: true, writeResult: result };
+}
+
+function resolveCopyPlacementReferenceHostSheetName(
+  context: Pick<ClipboardActionContext, "engine">,
+  clipboard: SpreadsheetClipboard,
+): string {
+  if (
+    clipboard.copySource?.runtimeIdentity === context.engine.getRuntimeIdentity()
+  ) {
+    return context.engine.getSheet(clipboard.sourceSheetId)?.name
+      ?? clipboard.sourceSheetName;
+  }
+  return clipboard.sourceSheetName;
+}
+
+function getRawClipboardCopyTargetWrites(
+  context: ClipboardActionContext,
+  clipboard: SpreadsheetClipboard,
+  targetBounds: RectBounds,
+): WorkbookRangeBundleDestinationWrite[] | null {
+  const { topLeft, bottomRight } = clipboard.bounds;
+  const sourceRows = bottomRight.row - topLeft.row + 1;
+  const sourceCols = bottomRight.col - topLeft.col + 1;
+  const writes: WorkbookRangeBundleDestinationWrite[] = [];
+
+  for (let rowOffset = 0; rowOffset < sourceRows; rowOffset += 1) {
+    for (let colOffset = 0; colOffset < sourceCols; colOffset += 1) {
+      const sourceKey = cellKey(rowOffset, colOffset);
+      if (!(sourceKey in clipboard.cells)) return null;
+      const target = {
+        sheetId: context.activeSheetId,
+        row: targetBounds.topLeft.row + rowOffset,
+        col: targetBounds.topLeft.col + colOffset,
+      };
+      const sourceCell = clipboard.cells[sourceKey];
+      if (sourceCell === null) {
+        writes.push({ kind: "delete", ...target });
+        continue;
+      }
+      const write = sourceCell.materializedValue
+        ? createMaterializedValueWrite(
+            sourceCell,
+            target.sheetId,
+            target.row,
+            target.col,
+            sourceCell.format,
+            true,
+          )
+        : createWorkbookCellTransferWrite(
+            target,
+            sourceCell,
+            isFormulaInput(sourceCell.input)
+              ? { formulaMode: "canonical" }
+              : {},
+          );
+      if (!isWorkbookRangeMoveDestinationWrite(write)) return null;
+      writes.push(write);
+    }
+  }
+  return writes;
+}
+
+function buildRawCopyPlacementMetadataPlan(
+  clipboard: SpreadsheetClipboard,
+  targetAnchor: CellCoord,
+  targetBorderClearPatches: ReturnType<typeof getBorderClearPatchesForBounds>,
+  pastedBorderPatches: ReturnType<typeof getClipboardBorderPatches>,
+): WorkbookRangeFillMetadataPlan {
+  const sourceCoverageRanges = clipboard.ranges?.length
+    ? clipboard.ranges
+    : [{
+        start: { row: 0, col: 0 },
+        end: {
+          row: clipboard.bounds.bottomRight.row - clipboard.bounds.topLeft.row,
+          col: clipboard.bounds.bottomRight.col - clipboard.bounds.topLeft.col,
+        },
+      }];
+  const targetCoverageRanges = transformClipboardRelativeRanges(
+    clipboard,
+    sourceCoverageRanges,
+    targetAnchor,
+  );
+  const conditionalFormats = (clipboard.conditionalFormats ?? [])
+    .flatMap((rule): ConditionalFormatRule[] => {
+      const ranges = transformClipboardRelativeRanges(
+        clipboard,
+        rule.ranges,
+        targetAnchor,
+      );
+      if (ranges.length === 0) return [];
+      return [{
+        ...rule,
+        id: "",
+        ranges,
+        format: cloneCellFormat(rule.format) ?? {},
+      }];
+    });
+  const dataValidationRules = (clipboard.dataValidationRules ?? []).flatMap(
+    (sourceRule): DataValidationRule[] => {
+      const rule = cloneDataValidationRule(sourceRule);
+      const ranges = transformClipboardRelativeRanges(
+        clipboard,
+        rule.ranges,
+        targetAnchor,
+      );
+      if (ranges.length === 0) return [];
+      const condition = (
+        rule.condition.kind === "number"
+        || rule.condition.kind === "customFormula"
+      ) && rule.condition.formulaAnchor
+        ? {
+            ...rule.condition,
+            formulaAnchor: {
+              row: targetAnchor.row + rule.condition.formulaAnchor.row,
+              col: targetAnchor.col + rule.condition.formulaAnchor.col,
+            },
+          }
+        : rule.condition;
+      return [{ ...rule, id: "", ranges, condition }];
+    },
+  );
+  return {
+    borderPatches: [
+      ...targetBorderClearPatches,
+      ...pastedBorderPatches,
+    ],
+    conditionalFormats,
+    dataValidationRules: coalesceDataValidationRules(dataValidationRules),
+    targetCoords: [],
+    targetRanges: targetCoverageRanges,
+  };
 }
 
 function insertCutClipboardCells(
@@ -1563,188 +1562,6 @@ function getRawClipboardCutTargetWrites(
   return writes;
 }
 
-function insertClipboardCellsLegacy(
-  context: ClipboardActionContext,
-  shift: SpreadsheetClipboardInsertShift = "down",
-): boolean {
-  const payload = getClipboardPayload(context);
-  if (!payload) return false;
-
-  const { clipboard, clipboardMode } = payload;
-  if (clipboardMode === "cut" && isDisjointCutClipboard(clipboard)) return false;
-  if (doesClipboardSourceIntersectMerge(context, clipboard)) return false;
-  const targetSheet = context.engine.getSheet(context.activeSheetId);
-  if (!targetSheet) return false;
-
-  const { topLeft, bottomRight } = clipboard.bounds;
-  const sourceRows = bottomRight.row - topLeft.row + 1;
-  const sourceCols = bottomRight.col - topLeft.col + 1;
-  const sourceBounds = getClipboardSourceBounds(clipboard);
-  const plan = getClipboardInsertShiftPlan(context, sourceRows, sourceCols, shift);
-  if (!plan) return false;
-  if (context.engine.hasMergeInRange(context.activeSheetId, plan.affectedBounds)) return false;
-  const targetRange = {
-    start: { ...plan.targetBounds.topLeft },
-    end: { ...plan.targetBounds.bottomRight },
-  };
-  if (!context.engine.canInsertCells(context.activeSheetId, targetRange, shift)) return false;
-
-  if (
-    clipboardMode === "cut"
-    && clipboard.sourceSheetId === context.activeSheetId
-    && doBoundsOverlap(sourceBounds, plan.affectedBounds)
-  ) {
-    return false;
-  }
-
-  const sourceSheet = context.engine.getSheet(clipboard.sourceSheetId);
-  const shiftMove = getBoundsShiftMove(targetSheet.name, plan);
-  const cutMove = clipboardMode === "cut" && sourceSheet
-    ? {
-        sourceSheetName: sourceSheet.name,
-        targetSheetName: targetSheet.name,
-        sourceStart: sourceBounds.topLeft,
-        sourceEnd: sourceBounds.bottomRight,
-        targetStart: plan.targetBounds.topLeft,
-      } satisfies FormulaReferenceMoveSpec
-    : null;
-  const pastedBorderPatches = getClipboardBorderPatches(
-    clipboard,
-    plan.targetBounds.topLeft.row,
-    plan.targetBounds.topLeft.col,
-  );
-
-  const inserted = context.withDocumentHistoryResult(() => {
-    const rollbackSnapshot = context.engine.createDocumentSnapshot();
-    if (!context.engine.insertCells(context.activeSheetId, targetRange, shift)) {
-      return false;
-    }
-
-    const pastedDataValidationRanges = pasteDataValidationRules(
-      context.engine,
-      clipboard,
-      clipboardMode,
-      context.activeSheetId,
-      [plan.targetBounds.topLeft],
-      {},
-      shiftMove && sourceSheet
-        ? [buildFormulaMoveOptions(shiftMove, sourceSheet.name, sourceSheet.name)]
-        : [],
-    );
-    if (cutMove) {
-      context.engine.rewriteDataValidationFormulaReferencesForMove({
-        sourceSheetName: cutMove.sourceSheetName,
-        targetSheetName: cutMove.targetSheetName,
-        sourceStart: cutMove.sourceStart,
-        sourceEnd: cutMove.sourceEnd,
-        targetStart: cutMove.targetStart,
-        skipSheetId: context.activeSheetId,
-        skipRanges: pastedDataValidationRanges,
-      });
-    }
-
-    const pasteWrites = getClipboardPasteAllWrites(
-      context,
-      clipboard,
-      clipboardMode,
-      plan.targetBounds,
-      shiftMove ? [shiftMove] : [],
-      cutMove,
-    );
-    if (!pasteWrites) {
-      context.engine.replaceDocument(rollbackSnapshot);
-      return false;
-    }
-    const referenceWrites = cutMove
-      ? getCutReferenceRewriteWrites(
-          context,
-          clipboard.sourceSheetId,
-          cutMove.sourceSheetName,
-          cutMove.targetSheetName,
-          sourceBounds,
-          plan.targetBounds,
-        )
-      : [];
-    const result = context.engine.writeCells(
-      [
-        ...pasteWrites,
-        ...referenceWrites,
-      ],
-      { formulaPlan: "rebuild" },
-    );
-    if (!result.ok) {
-      context.engine.replaceDocument(rollbackSnapshot);
-      return false;
-    }
-
-    const sourceBorderClearPatches = clipboardMode === "cut"
-      ? getBorderClearPatchesForBounds(
-          context.engine.getSheet(clipboard.sourceSheetId),
-          sourceBounds,
-        )
-      : [];
-    if (sourceBorderClearPatches.length > 0) {
-      context.engine.patchBorderEdges(
-        clipboard.sourceSheetId,
-        sourceBorderClearPatches,
-      );
-    }
-
-    const targetBorderClearPatches = getBorderClearPatchesForBounds(
-      context.engine.getSheet(context.activeSheetId),
-      plan.targetBounds,
-    );
-    if (targetBorderClearPatches.length > 0 || pastedBorderPatches.length > 0) {
-      context.engine.patchBorderEdges(
-        context.activeSheetId,
-        [
-          ...targetBorderClearPatches,
-          ...pastedBorderPatches,
-        ],
-      );
-    }
-
-    const pastedConditionalFormatRanges = pasteConditionalFormatRules(
-      context,
-      clipboard,
-      clipboardMode,
-      [plan.targetBounds.topLeft],
-      undefined,
-      shiftMove && sourceSheet
-        ? [buildFormulaMoveOptions(shiftMove, sourceSheet.name, sourceSheet.name)]
-        : [],
-    );
-    if (cutMove) {
-      context.engine.rewriteConditionalFormatFormulaReferencesForMove({
-        sourceSheetName: cutMove.sourceSheetName,
-        targetSheetName: cutMove.targetSheetName,
-        sourceStart: cutMove.sourceStart,
-        sourceEnd: cutMove.sourceEnd,
-        targetStart: cutMove.targetStart,
-        skipSheetId: context.activeSheetId,
-        skipRanges: pastedConditionalFormatRanges,
-      });
-    }
-    return true;
-  }, Boolean);
-
-  if (!inserted) return false;
-
-  context.setSelectionFocus(plan.targetBounds.topLeft);
-  context.setState({
-    selection: context.buildSelectionState(plan.targetBounds.topLeft, plan.targetBounds.bottomRight),
-    clipboardOverlayVisible: false,
-    ...(clipboardMode === "cut"
-      ? {
-          clipboard: null,
-          clipboardMode: null,
-        }
-      : {}),
-  });
-
-  return true;
-}
-
 function captureSelectionClipboard(
   context: ClipboardActionContext,
 ): SpreadsheetClipboard | null {
@@ -1844,6 +1661,10 @@ function captureSelectionClipboard(
     ranges,
     bounds,
     sourceSheetId: activeSheetId,
+    sourceSheetName: sheet.name,
+    copySource: {
+      runtimeIdentity: context.engine.getRuntimeIdentity(),
+    },
   };
 }
 
@@ -1870,6 +1691,14 @@ export function captureSelectionFormatting(
     ranges: clipboard.ranges,
     bounds: clipboard.bounds,
     sourceSheetId: clipboard.sourceSheetId,
+    sourceSheetName: clipboard.sourceSheetName,
+    ...(clipboard.copySource
+      ? {
+          copySource: {
+            runtimeIdentity: clipboard.copySource.runtimeIdentity,
+          },
+        }
+      : {}),
   };
 }
 

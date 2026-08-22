@@ -412,7 +412,7 @@ export class SpreadsheetSession {
       setDataValidationFeedback: (warning) => this.set({
         dataValidationFeedback: warning
           ? {
-              kind: "warning",
+              kind: warning.code === "dataValidationWarning" ? "warning" : "error",
               message: warning.message,
               sheetId: warning.sheetId,
               coord: { ...warning.coord },
