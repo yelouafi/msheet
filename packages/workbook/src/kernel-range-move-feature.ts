@@ -1618,7 +1618,7 @@ function restorePublicationHosts(
 
 function restoreRejectedMove(
   host: WorkbookKernelContext,
-  snapshot: ReturnType<typeof cloneDocument>,
+  snapshot: Parameters<typeof cloneDocument>[0],
   pivotSnapshot: ReturnType<WorkbookKernelContext["pivotOrchestrator"]["createRuntimeSnapshot"]>,
   previous: DeferredPublicationState,
 ): void {
@@ -1674,7 +1674,9 @@ export const rangeMoveMethods = {
       );
     }
 
-    const snapshot = cloneDocument(this.state);
+    // Planning owns the one immutable source snapshot used by both rollback
+    // and every delete participant. Commit never re-projects live state.
+    const snapshot = structuredReferencePlan.beforeDocument;
     const pivotSnapshot = this.pivotOrchestrator.createRuntimeSnapshot();
     const publication = beginDeferredPublication(this);
     try {

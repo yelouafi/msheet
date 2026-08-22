@@ -8,17 +8,29 @@ import {
 } from "@msheet/core/tables";
 import type {
   CellCoord,
+  ConditionalFormatRule,
+  DataValidationRule,
   SelectionRange,
+  SheetObject,
   SpreadsheetTable,
+  Worksheet,
 } from "@msheet/core/types";
+import {
+  cloneConditionalFormatRule,
+  normalizeConditionalFormatRules,
+} from "@msheet/conditional-formatting";
 import {
   getStructuredReferenceOccurrences,
   isFormulaInput,
   replaceStructuredReferenceOccurrences,
+  type FormulaFunctionRegistry,
   type StructuredReferenceOccurrence,
 } from "@msheet/formula-language";
 import type { SpreadsheetDocumentState } from "./document-state";
-import type { DeletedTableColumnInvalidation } from "./workbook-kernel-shared";
+import type {
+  DeletedTableColumnInvalidation,
+  WorkbookRuntimeIdentity,
+} from "./workbook-kernel-shared";
 import {
   inspectStructuredReferenceResolution,
   resolveStructuredReferenceTable,
@@ -32,9 +44,15 @@ import {
 } from "./structural";
 import { rewriteConditionalFormatConditionFormulas } from "./conditional-format-formulas";
 import {
+  cloneDataValidationRule,
   rewriteDataValidationConditionFormulas,
   transformDataValidationRanges,
 } from "./data-validation";
+import type {
+  PivotTableId,
+  PivotTableResultState,
+  SpreadsheetPivotTable,
+} from "./pivot";
 
 export type ProjectedStructuredReferenceFormulaDisposition =
   | { kind: "unchanged"; formula: string }
@@ -43,50 +61,119 @@ export type ProjectedStructuredReferenceFormulaDisposition =
 
 /** Ephemeral, command-local plan. It is never part of WorkbookDocument storage. */
 export interface ProjectedStructuredReferenceMutationPlan {
+  /** Exact runtime/revision from which `beforeDocument` was cloned. */
+  readonly sourceRuntimeIdentity: WorkbookRuntimeIdentity;
+  readonly sourceRuntimeRevision: number;
+  /** Frozen canonical edit used by every projected participant. */
+  readonly edit: Readonly<StructuralEdit>;
+  /** Immutable command-local input. Every delete participant plans from this snapshot. */
+  readonly beforeDocument: SpreadsheetDocumentState;
   readonly projectedTables: Record<string, SpreadsheetTable>;
   readonly invalidations: readonly DeletedTableColumnInvalidation[];
-  readonly dispositions: ReadonlyMap<
-    FormulaOwnerKey,
-    ProjectedStructuredReferenceFormulaDisposition
-  >;
+  readonly projectedTableColumnOrdinals: ReadonlyMap<string, readonly (number | null)[]>;
+  readonly patches: readonly ProjectedStructuredReferencePatch[];
   readonly hasConflict: boolean;
+  /** Deterministic diagnostics used to keep warm planning sparse. */
+  readonly work: {
+    readonly indexedFormulaOwnersVisited: number;
+    readonly changedFormulaOwners: number;
+  };
 }
 
-type FormulaOwnerIdentity =
-  | readonly ["cell", sheetStorageKey: string, coordKey: string]
-  | readonly ["name", storageKey: string]
-  | readonly [
-      "table",
-      tableStorageKey: string,
-      projectedColumnOrdinal: number,
-      slot: "calculated" | "total",
-    ]
-  | readonly [
-      "rule",
-      kind: "cf" | "dv",
-      sheetStorageKey: string,
-      projectedRuleOrdinal: number,
-      slot: number,
-    ];
-
-type FormulaOwnerKey = string & { readonly __formulaOwnerKey: unique symbol };
-
-function formulaOwnerKey(identity: FormulaOwnerIdentity): FormulaOwnerKey {
-  // JSON's quoted tuple encoding is injective for arbitrary storage keys and
-  // the plan-local non-negative ordinals used by projected owners/formula slots.
-  return JSON.stringify(identity) as FormulaOwnerKey;
+/** Canonical delete-only transaction plan shared by preflight and commit. */
+export interface CellShiftDeleteMutationPlan
+  extends ProjectedStructuredReferenceMutationPlan {
+  readonly structuralProjection: {
+    readonly sheets: Record<string, Worksheet>;
+    readonly namedRanges: SpreadsheetDocumentState["namedRanges"];
+    readonly sheetObjects: Record<string, SheetObject>;
+  };
+  readonly projectedPivotSources: SpreadsheetDocumentState["pivotSources"];
+  readonly projectedPivotTables: Record<PivotTableId, SpreadsheetPivotTable>;
+  readonly projectedPivotResultStates: ReadonlyMap<PivotTableId, PivotTableResultState>;
+  readonly pivotPreflightAllowed: boolean;
 }
+
+export type StructuredReferenceFormulaOwner =
+  | {
+      readonly kind: "cell";
+      readonly sheetStorageKey: string;
+      readonly sourceCoordKey: string;
+      readonly formula: string;
+    }
+  | {
+      readonly kind: "name";
+      readonly storageKey: string;
+      readonly formula: string;
+    }
+  | {
+      readonly kind: "table";
+      readonly tableStorageKey: string;
+      readonly sourceColumnOrdinal: number;
+      readonly slot: "calculated" | "total";
+      readonly formula: string;
+    }
+  | {
+      readonly kind: "conditionalFormat" | "dataValidation";
+      readonly sheetStorageKey: string;
+      /** Canonical normalized ordinal for CF; durable storage ordinal for DV. */
+      readonly sourceRuleOrdinal: number;
+      readonly slot: number;
+      readonly formula: string;
+    };
+
+export interface StructuredReferenceOwnerIndex {
+  readonly owners: readonly StructuredReferenceFormulaOwner[];
+}
+
+export type ProjectedStructuredReferencePatch =
+  | {
+      readonly kind: "cell";
+      readonly sheetStorageKey: string;
+      readonly projectedCoordKey: string;
+      readonly formula: string;
+    }
+  | {
+      readonly kind: "name";
+      readonly storageKey: string;
+      readonly formula: string;
+    }
+  | {
+      readonly kind: "table";
+      readonly tableStorageKey: string;
+      readonly projectedColumnOrdinal: number;
+      readonly slot: "calculated" | "total";
+      readonly formula: string;
+    }
+  | {
+      readonly kind: "conditionalFormat";
+      readonly sheetStorageKey: string;
+      readonly projectedRuleOrdinal: number;
+      readonly condition: ConditionalFormatRule["condition"];
+    }
+  | {
+      readonly kind: "dataValidation";
+      readonly sheetStorageKey: string;
+      readonly projectedRuleOrdinal: number;
+      readonly condition: DataValidationRule["condition"];
+    };
 
 interface PlanInput {
   document: SpreadsheetDocumentState;
+  sourceRuntimeIdentity: WorkbookRuntimeIdentity;
+  sourceRuntimeRevision: number;
   edit: StructuralEdit;
   projectedTables: Record<string, SpreadsheetTable>;
+  projectedSheets: Record<string, Worksheet>;
   invalidations: readonly DeletedTableColumnInvalidation[];
+  ownerIndex: StructuredReferenceOwnerIndex;
   locale?: string;
   decimalSeparator: string;
+  functionRegistry?: FormulaFunctionRegistry;
 }
 
 interface FormulaProjectionOptions {
+  alreadyProjectedFormula?: string;
   contexts: readonly StructuredReferenceContext[] | "dynamic";
   currentTables: Record<string, SpreadsheetTable>;
   edit: StructuralEdit;
@@ -279,12 +366,13 @@ function projectFormula(
   formula: string,
   options: FormulaProjectionOptions,
 ): ProjectedStructuredReferenceFormulaDisposition {
-  const projectedFormula = rewriteFormulaReferencesForStructuralEdit(
-    formula,
-    options.edit,
-    options.hostSheetName,
-    { locale: options.locale, decimalSeparator: options.decimalSeparator },
-  );
+  const projectedFormula = options.alreadyProjectedFormula
+    ?? rewriteFormulaReferencesForStructuralEdit(
+      formula,
+      options.edit,
+      options.hostSheetName,
+      { locale: options.locale, decimalSeparator: options.decimalSeparator },
+    );
   const occurrences = getStructuredReferenceOccurrences(projectedFormula);
   const affected = new Set(occurrences.filter((occurrence) => (
     isAffectedOccurrence(
@@ -331,35 +419,128 @@ function projectFormula(
   return { kind: "rewrite", formula: output };
 }
 
-function cellOwnerKey(sheetStorageKey: string, coord: CellCoord): FormulaOwnerKey {
-  return formulaOwnerKey(["cell", sheetStorageKey, cellKey(coord.row, coord.col)]);
+type StructuredReferenceOwnerKind = StructuredReferenceFormulaOwner["kind"];
+interface StructuredReferenceOwnerIndexOptions {
+  functionRegistry?: FormulaFunctionRegistry;
+}
+type StructuredReferenceOwnerVisitor = (
+  document: SpreadsheetDocumentState,
+  push: (owner: StructuredReferenceFormulaOwner) => void,
+  options: StructuredReferenceOwnerIndexOptions,
+) => void;
+
+function pushStructuredReferenceOwner(
+  owner: StructuredReferenceFormulaOwner,
+  push: (owner: StructuredReferenceFormulaOwner) => void,
+): void {
+  if (getStructuredReferenceOccurrences(owner.formula).length > 0) push(owner);
 }
 
-function namedOwnerKey(storageKey: string): FormulaOwnerKey {
-  return formulaOwnerKey(["name", storageKey]);
-}
+/**
+ * Runtime-consumed and compile-time-exhaustive registry of durable structured
+ * reference formula owner families. The index is deliberately rebuildable;
+ * no owner object references escape into a later document revision.
+ */
+const STRUCTURED_REFERENCE_OWNER_VISITORS = {
+  cell: (document, push) => {
+    for (const [sheetStorageKey, sheet] of Object.entries(document.sheets)) {
+      for (const [sourceCoordKey, cell] of Object.entries(sheet.cells)) {
+        if (!isFormulaInput(cell.input)) continue;
+        pushStructuredReferenceOwner({
+          kind: "cell",
+          sheetStorageKey,
+          sourceCoordKey,
+          formula: cell.input,
+        }, push);
+      }
+    }
+  },
+  name: (document, push) => {
+    for (const [storageKey, namedRange] of Object.entries(document.namedRanges)) {
+      if (!namedRange.refersTo) continue;
+      pushStructuredReferenceOwner({
+        kind: "name",
+        storageKey,
+        formula: namedRange.refersTo,
+      }, push);
+    }
+  },
+  table: (document, push) => {
+    for (const [tableStorageKey, table] of Object.entries(document.tables)) {
+      table.columns.forEach((column, sourceColumnOrdinal) => {
+        if (column.calculatedFormula) {
+          pushStructuredReferenceOwner({
+            kind: "table",
+            tableStorageKey,
+            sourceColumnOrdinal,
+            slot: "calculated",
+            formula: column.calculatedFormula,
+          }, push);
+        }
+        if (column.total?.customFormula) {
+          pushStructuredReferenceOwner({
+            kind: "table",
+            tableStorageKey,
+            sourceColumnOrdinal,
+            slot: "total",
+            formula: column.total.customFormula,
+          }, push);
+        }
+      });
+    }
+  },
+  conditionalFormat: (document, push, options) => {
+    for (const [sheetStorageKey, sheet] of Object.entries(document.sheets)) {
+      normalizeConditionalFormatRules(sheet.conditionalFormats, {
+        functionRegistry: options.functionRegistry,
+      }).forEach((rule, sourceRuleOrdinal) => {
+        let slot = 0;
+        rewriteConditionalFormatConditionFormulas(rule.condition, (formula) => {
+          pushStructuredReferenceOwner({
+            kind: "conditionalFormat",
+            sheetStorageKey,
+            sourceRuleOrdinal,
+            slot,
+            formula,
+          }, push);
+          slot += 1;
+          return formula;
+        });
+      });
+    }
+  },
+  dataValidation: (document, push) => {
+    for (const [sheetStorageKey, sheet] of Object.entries(document.sheets)) {
+      (sheet.dataValidationRules ?? []).forEach((rule, sourceRuleOrdinal) => {
+        let slot = 0;
+        rewriteDataValidationConditionFormulas(rule.condition, (formula) => {
+          pushStructuredReferenceOwner({
+            kind: "dataValidation",
+            sheetStorageKey,
+            sourceRuleOrdinal,
+            slot,
+            formula,
+          }, push);
+          slot += 1;
+          return formula;
+        });
+      });
+    }
+  },
+} satisfies Record<StructuredReferenceOwnerKind, StructuredReferenceOwnerVisitor>;
 
-function tableOwnerKey(
-  tableStorageKey: string,
-  projectedColumnOrdinal: number,
-  slot: "calculated" | "total",
-): FormulaOwnerKey {
-  return formulaOwnerKey(["table", tableStorageKey, projectedColumnOrdinal, slot]);
-}
-
-function ruleOwnerKey(
-  kind: "cf" | "dv",
-  sheetStorageKey: string,
-  projectedRuleOrdinal: number,
-  slot: number,
-): FormulaOwnerKey {
-  return formulaOwnerKey([
-    "rule",
-    kind,
-    sheetStorageKey,
-    projectedRuleOrdinal,
-    slot,
-  ]);
+export function buildStructuredReferenceOwnerIndex(
+  document: SpreadsheetDocumentState,
+  options: StructuredReferenceOwnerIndexOptions = {},
+): StructuredReferenceOwnerIndex {
+  const owners: StructuredReferenceFormulaOwner[] = [];
+  const push = (owner: StructuredReferenceFormulaOwner): void => {
+    owners.push(owner);
+  };
+  for (const visitor of Object.values(STRUCTURED_REFERENCE_OWNER_VISITORS)) {
+    visitor(document, push, options);
+  }
+  return { owners };
 }
 
 function fixedTableContext(
@@ -412,175 +593,309 @@ function getProjectedTableColumnOrdinal(
 export function createProjectedStructuredReferenceMutationPlan(
   input: PlanInput,
 ): ProjectedStructuredReferenceMutationPlan {
-  const dispositions = new Map<
-    FormulaOwnerKey,
-    ProjectedStructuredReferenceFormulaDisposition
-  >();
+  const patches: ProjectedStructuredReferencePatch[] = [];
+  const projectedTableColumnOrdinals = new Map<string, readonly (number | null)[]>();
+  for (const [tableStorageKey, table] of Object.entries(input.document.tables)) {
+    const projectedTable = input.projectedTables[tableStorageKey];
+    projectedTableColumnOrdinals.set(
+      tableStorageKey,
+      table.columns.map((_column, sourceColumnOrdinal) => projectedTable
+        ? getProjectedTableColumnOrdinal(
+            table,
+            projectedTable,
+            sourceColumnOrdinal,
+            input.edit,
+          )
+        : null),
+    );
+  }
+
+  const conditionalFormatOrdinals = new Map<string, readonly (number | null)[]>();
+  const dataValidationOrdinals = new Map<string, readonly (number | null)[]>();
+  const getConditionalFormatOrdinal = (
+    sheetStorageKey: string,
+    sourceRuleOrdinal: number,
+  ): number | null => {
+    let ordinals = conditionalFormatOrdinals.get(sheetStorageKey);
+    if (!ordinals) {
+      let projectedOrdinal = 0;
+      ordinals = normalizeConditionalFormatRules(
+        input.document.sheets[sheetStorageKey]?.conditionalFormats,
+        { functionRegistry: input.functionRegistry },
+      )
+        .map((rule) => {
+          const survives = getProjectedRanges(
+            sheetStorageKey,
+            rule.ranges,
+            input.edit,
+          ).length > 0;
+          if (!survives) return null;
+          const ordinal = projectedOrdinal;
+          projectedOrdinal += 1;
+          return ordinal;
+        });
+      conditionalFormatOrdinals.set(sheetStorageKey, ordinals);
+    }
+    return ordinals[sourceRuleOrdinal] ?? null;
+  };
+  const getDataValidationOrdinal = (
+    sheetStorageKey: string,
+    sourceRuleOrdinal: number,
+  ): number | null => {
+    let ordinals = dataValidationOrdinals.get(sheetStorageKey);
+    if (!ordinals) {
+      let projectedOrdinal = 0;
+      ordinals = (input.document.sheets[sheetStorageKey]?.dataValidationRules ?? [])
+        .map((rule) => {
+          const survives = transformDataValidationRanges([rule], (bounds) => {
+            if (sheetStorageKey !== input.edit.targetSheetId) return bounds;
+            const projectedRange = transformRangeForStructuralEdit({
+              start: bounds.topLeft,
+              end: bounds.bottomRight,
+            }, input.edit);
+            return projectedRange ? normalizeBounds(projectedRange) : null;
+          })?.length === 1;
+          if (!survives) return null;
+          const ordinal = projectedOrdinal;
+          projectedOrdinal += 1;
+          return ordinal;
+        });
+      dataValidationOrdinals.set(sheetStorageKey, ordinals);
+    }
+    return ordinals[sourceRuleOrdinal] ?? null;
+  };
+
+  const conditionalFormatRewrites = new Map<string, Map<number, Map<number, string>>>();
+  const dataValidationRewrites = new Map<string, Map<number, Map<number, string>>>();
+  const recordRuleRewrite = (
+    target: Map<string, Map<number, Map<number, string>>>,
+    sheetStorageKey: string,
+    projectedRuleOrdinal: number,
+    slot: number,
+    formula: string,
+  ): void => {
+    const byRule = target.get(sheetStorageKey) ?? new Map<number, Map<number, string>>();
+    target.set(sheetStorageKey, byRule);
+    const bySlot = byRule.get(projectedRuleOrdinal) ?? new Map<number, string>();
+    byRule.set(projectedRuleOrdinal, bySlot);
+    bySlot.set(slot, formula);
+  };
+
+  let hasConflict = false;
+  let changedFormulaOwners = 0;
   const project = (
-    key: FormulaOwnerKey,
     formula: string,
     hostSheetName: string,
     contexts: readonly StructuredReferenceContext[] | "dynamic",
-  ): void => {
-    dispositions.set(key, projectFormula(formula, {
-      contexts,
-      currentTables: input.document.tables,
-      edit: input.edit,
-      hostSheetName,
-      invalidations: input.invalidations,
-      locale: input.locale,
-      decimalSeparator: input.decimalSeparator,
-      projectedTables: input.projectedTables,
-    }));
-  };
+    alreadyProjectedFormula?: string,
+  ): ProjectedStructuredReferenceFormulaDisposition => projectFormula(formula, {
+    alreadyProjectedFormula,
+    contexts,
+    currentTables: input.document.tables,
+    edit: input.edit,
+    hostSheetName,
+    invalidations: input.invalidations,
+    locale: input.locale,
+    decimalSeparator: input.decimalSeparator,
+    projectedTables: input.projectedTables,
+  });
 
-  for (const [storageKey, namedRange] of Object.entries(input.document.namedRanges)) {
-    if (!namedRange.refersTo) continue;
-    const hostSheetName = input.document.sheets[namedRange.sheetId]?.name
-      ?? input.edit.targetSheetName;
-    project(namedOwnerKey(storageKey), namedRange.refersTo, hostSheetName, "dynamic");
-  }
-
-  for (const [tableStorageKey, table] of Object.entries(input.document.tables)) {
-    const projectedTable = input.projectedTables[tableStorageKey];
-    if (!projectedTable) continue;
-    const hostSheetName = input.document.sheets[table.sheetId]?.name;
-    if (!hostSheetName) continue;
-    for (let columnOrdinal = 0; columnOrdinal < table.columns.length; columnOrdinal += 1) {
-      const column = table.columns[columnOrdinal]!;
-      const projectedColumnOrdinal = getProjectedTableColumnOrdinal(
-        table,
-        projectedTable,
-        columnOrdinal,
-        input.edit,
-      );
-      if (projectedColumnOrdinal === null) continue;
-      if (column.calculatedFormula) {
-        project(
-          tableOwnerKey(tableStorageKey, projectedColumnOrdinal, "calculated"),
-          column.calculatedFormula,
-          hostSheetName,
-          [fixedTableContext(
-            projectedTable,
-            projectedColumnOrdinal,
-            "calculated",
-            input.projectedTables,
-          )],
-        );
-      }
-      if (column.total?.customFormula) {
-        project(
-          tableOwnerKey(tableStorageKey, projectedColumnOrdinal, "total"),
-          column.total.customFormula,
-          hostSheetName,
-          [fixedTableContext(
-            projectedTable,
-            projectedColumnOrdinal,
-            "total",
-            input.projectedTables,
-          )],
-        );
-      }
-    }
-  }
-
-  for (const [sheetStorageKey, sheet] of Object.entries(input.document.sheets)) {
-    for (const [coordKey, cell] of Object.entries(sheet.cells)) {
-      if (!isFormulaInput(cell.input)) continue;
-      const coord = parseKey(coordKey);
-      const projectedRange = sheetStorageKey === input.edit.targetSheetId
+  for (const owner of input.ownerIndex.owners) {
+    if (owner.kind === "cell") {
+      const sheet = input.document.sheets[owner.sheetStorageKey];
+      if (!sheet) continue;
+      const coord = parseKey(owner.sourceCoordKey);
+      const projectedRange = owner.sheetStorageKey === input.edit.targetSheetId
         ? transformRangeForStructuralEdit({ start: coord, end: coord }, input.edit)
         : { start: coord, end: coord };
       if (!projectedRange) continue;
       const projectedCoord = projectedRange.start;
-      project(
-        cellOwnerKey(sheetStorageKey, projectedCoord),
-        cell.input,
-        sheet.name,
-        [{
-          tables: input.projectedTables,
-          currentSheetId: sheetStorageKey,
-          currentCell: projectedCoord,
-        }],
-      );
+      const disposition = project(owner.formula, sheet.name, [{
+        tables: input.projectedTables,
+        currentSheetId: owner.sheetStorageKey,
+        currentCell: projectedCoord,
+      }]);
+      if (disposition.kind === "conflict") {
+        hasConflict = true;
+      } else if (disposition.kind === "rewrite") {
+        changedFormulaOwners += 1;
+        patches.push({
+          kind: "cell",
+          sheetStorageKey: owner.sheetStorageKey,
+          projectedCoordKey: cellKey(projectedCoord.row, projectedCoord.col),
+          formula: disposition.formula,
+        });
+      }
+      continue;
     }
 
-    let projectedConditionalFormatOrdinal = 0;
-    for (const rule of sheet.conditionalFormats ?? []) {
-      const projectedRanges = getProjectedRanges(
-        sheetStorageKey,
-        rule.ranges,
-        input.edit,
-      );
-      if (projectedRanges.length === 0) continue;
-      const ruleOrdinal = projectedConditionalFormatOrdinal;
-      projectedConditionalFormatOrdinal += 1;
-      const contexts = getProjectedRuleContexts(
-        sheetStorageKey,
-        projectedRanges,
+    if (owner.kind === "name") {
+      const namedRange = input.document.namedRanges[owner.storageKey];
+      if (!namedRange) continue;
+      const hostSheetName = input.document.sheets[namedRange.sheetId]?.name
+        ?? input.edit.targetSheetName;
+      const disposition = project(owner.formula, hostSheetName, "dynamic");
+      if (disposition.kind === "conflict") {
+        hasConflict = true;
+      } else if (disposition.kind === "rewrite") {
+        changedFormulaOwners += 1;
+        patches.push({
+          kind: "name",
+          storageKey: owner.storageKey,
+          formula: disposition.formula,
+        });
+      }
+      continue;
+    }
+
+    if (owner.kind === "table") {
+      const table = input.document.tables[owner.tableStorageKey];
+      const projectedTable = input.projectedTables[owner.tableStorageKey];
+      const projectedColumnOrdinal = projectedTableColumnOrdinals
+        .get(owner.tableStorageKey)?.[owner.sourceColumnOrdinal] ?? null;
+      const hostSheetName = table
+        ? input.document.sheets[table.sheetId]?.name
+        : undefined;
+      if (!table || !projectedTable || projectedColumnOrdinal === null || !hostSheetName) {
+        continue;
+      }
+      const disposition = project(owner.formula, hostSheetName, [fixedTableContext(
+        projectedTable,
+        projectedColumnOrdinal,
+        owner.slot,
         input.projectedTables,
+      )]);
+      if (disposition.kind === "conflict") {
+        hasConflict = true;
+      } else if (disposition.kind === "rewrite") {
+        changedFormulaOwners += 1;
+        patches.push({
+          kind: "table",
+          tableStorageKey: owner.tableStorageKey,
+          projectedColumnOrdinal,
+          slot: owner.slot,
+          formula: disposition.formula,
+        });
+      }
+      continue;
+    }
+
+    const sheet = input.document.sheets[owner.sheetStorageKey];
+    const projectedRuleOrdinal = owner.kind === "conditionalFormat"
+      ? getConditionalFormatOrdinal(owner.sheetStorageKey, owner.sourceRuleOrdinal)
+      : getDataValidationOrdinal(owner.sheetStorageKey, owner.sourceRuleOrdinal);
+    if (!sheet || projectedRuleOrdinal === null) continue;
+    const projectedRule = owner.kind === "conditionalFormat"
+      ? input.projectedSheets[owner.sheetStorageKey]
+          ?.conditionalFormats?.[projectedRuleOrdinal]
+      : input.projectedSheets[owner.sheetStorageKey]
+          ?.dataValidationRules?.[projectedRuleOrdinal];
+    if (!projectedRule) continue;
+    const contexts = getProjectedRuleContexts(
+      owner.sheetStorageKey,
+      projectedRule.ranges,
+      input.projectedTables,
+    );
+    let projectedFormula: string | undefined;
+    let projectedSlot = 0;
+    const captureProjectedFormula = (formula: string): string => {
+      if (projectedSlot === owner.slot) projectedFormula = formula;
+      projectedSlot += 1;
+      return formula;
+    };
+    if (owner.kind === "conditionalFormat") {
+      rewriteConditionalFormatConditionFormulas(
+        projectedRule.condition as ConditionalFormatRule["condition"],
+        captureProjectedFormula,
       );
+    } else {
+      rewriteDataValidationConditionFormulas(
+        projectedRule.condition as DataValidationRule["condition"],
+        captureProjectedFormula,
+      );
+    }
+    const disposition = project(
+      owner.formula,
+      sheet.name,
+      contexts,
+      projectedFormula,
+    );
+    if (disposition.kind === "conflict") {
+      hasConflict = true;
+    } else if (disposition.kind === "rewrite") {
+      changedFormulaOwners += 1;
+      recordRuleRewrite(
+        owner.kind === "conditionalFormat"
+          ? conditionalFormatRewrites
+          : dataValidationRewrites,
+        owner.sheetStorageKey,
+        projectedRuleOrdinal,
+        owner.slot,
+        disposition.formula,
+      );
+    }
+  }
+
+  for (const [sheetStorageKey, byRule] of conditionalFormatRewrites) {
+    for (const [projectedRuleOrdinal, bySlot] of byRule) {
+      const rule = input.projectedSheets[sheetStorageKey]
+        ?.conditionalFormats?.[projectedRuleOrdinal];
+      if (!rule) continue;
       let slot = 0;
-      rewriteConditionalFormatConditionFormulas(rule.condition, (formula) => {
-        project(
-          ruleOwnerKey("cf", sheetStorageKey, ruleOrdinal, slot),
-          formula,
-          sheet.name,
-          contexts,
-        );
-        slot += 1;
-        return formula;
+      const condition = rewriteConditionalFormatConditionFormulas(
+        rule.condition,
+        (formula) => {
+          const rewritten = bySlot.get(slot);
+          slot += 1;
+          return rewritten ?? formula;
+        },
+      );
+      patches.push({
+        kind: "conditionalFormat",
+        sheetStorageKey,
+        projectedRuleOrdinal,
+        condition,
       });
     }
-
-    let projectedDataValidationOrdinal = 0;
-    for (const rule of sheet.dataValidationRules ?? []) {
-      const projectedRule = transformDataValidationRanges([rule], (bounds) => {
-        if (sheetStorageKey !== input.edit.targetSheetId) return bounds;
-        const projectedRange = transformRangeForStructuralEdit({
-          start: bounds.topLeft,
-          end: bounds.bottomRight,
-        }, input.edit);
-        return projectedRange ? normalizeBounds(projectedRange) : null;
-      })?.[0];
-      if (!projectedRule) continue;
-      const ruleOrdinal = projectedDataValidationOrdinal;
-      projectedDataValidationOrdinal += 1;
-      const contexts = getProjectedRuleContexts(
-        sheetStorageKey,
-        projectedRule.ranges,
-        input.projectedTables,
-      );
+  }
+  for (const [sheetStorageKey, byRule] of dataValidationRewrites) {
+    for (const [projectedRuleOrdinal, bySlot] of byRule) {
+      const rule = input.projectedSheets[sheetStorageKey]
+        ?.dataValidationRules?.[projectedRuleOrdinal];
+      if (!rule) continue;
       let slot = 0;
-      rewriteDataValidationConditionFormulas(projectedRule.condition, (formula) => {
-        project(
-          ruleOwnerKey("dv", sheetStorageKey, ruleOrdinal, slot),
-          formula,
-          sheet.name,
-          contexts,
-        );
-        slot += 1;
-        return formula;
+      const condition = rewriteDataValidationConditionFormulas(
+        rule.condition,
+        (formula) => {
+          const rewritten = bySlot.get(slot);
+          slot += 1;
+          return rewritten ?? formula;
+        },
+      );
+      patches.push({
+        kind: "dataValidation",
+        sheetStorageKey,
+        projectedRuleOrdinal,
+        condition,
       });
     }
   }
 
   return {
+    sourceRuntimeIdentity: input.sourceRuntimeIdentity,
+    sourceRuntimeRevision: input.sourceRuntimeRevision,
+    edit: Object.freeze({ ...input.edit }),
+    beforeDocument: input.document,
     projectedTables: input.projectedTables,
+    projectedTableColumnOrdinals,
     invalidations: input.invalidations,
-    dispositions,
-    hasConflict: [...dispositions.values()].some((disposition) => (
-      disposition.kind === "conflict"
-    )),
+    patches,
+    hasConflict,
+    work: {
+      indexedFormulaOwnersVisited: input.ownerIndex.owners.length,
+      changedFormulaOwners,
+    },
   };
-}
-
-function rewrittenFormula(
-  plan: ProjectedStructuredReferenceMutationPlan,
-  key: FormulaOwnerKey,
-): string | undefined {
-  const disposition = plan.dispositions.get(key);
-  return disposition?.kind === "rewrite" ? disposition.formula : undefined;
 }
 
 export function applyProjectedStructuredReferenceMutationPlan(
@@ -589,71 +904,51 @@ export function applyProjectedStructuredReferenceMutationPlan(
 ): Array<{ sheetId: string; coord: CellCoord }> {
   const changedCells: Array<{ sheetId: string; coord: CellCoord }> = [];
 
-  for (const [storageKey, namedRange] of Object.entries(document.namedRanges)) {
-    const formula = rewrittenFormula(plan, namedOwnerKey(storageKey));
-    if (formula !== undefined) namedRange.refersTo = formula;
-  }
-
-  for (const [tableStorageKey, table] of Object.entries(document.tables)) {
-    for (let columnOrdinal = 0; columnOrdinal < table.columns.length; columnOrdinal += 1) {
-      const column = table.columns[columnOrdinal]!;
-      const calculatedFormula = rewrittenFormula(
-        plan,
-        tableOwnerKey(tableStorageKey, columnOrdinal, "calculated"),
-      );
-      if (calculatedFormula !== undefined) column.calculatedFormula = calculatedFormula;
-      const totalFormula = rewrittenFormula(
-        plan,
-        tableOwnerKey(tableStorageKey, columnOrdinal, "total"),
-      );
-      if (totalFormula !== undefined && column.total) {
-        column.total = { ...column.total, customFormula: totalFormula };
-      }
-    }
-  }
-
-  for (const [sheetStorageKey, sheet] of Object.entries(document.sheets)) {
-    for (const [coordKey, cell] of Object.entries(sheet.cells)) {
-      const coord = parseKey(coordKey);
-      const formula = rewrittenFormula(plan, cellOwnerKey(sheetStorageKey, coord));
-      if (formula === undefined || formula === cell.input) continue;
-      cell.input = formula;
-      changedCells.push({ sheetId: sheetStorageKey, coord });
-    }
-
-    if (sheet.conditionalFormats) {
-      sheet.conditionalFormats = sheet.conditionalFormats.map((rule, ruleOrdinal) => {
-        let slot = 0;
-        const condition = rewriteConditionalFormatConditionFormulas(
-          rule.condition,
-          (formula) => {
-            const rewritten = rewrittenFormula(
-              plan,
-              ruleOwnerKey("cf", sheetStorageKey, ruleOrdinal, slot),
-            );
-            slot += 1;
-            return rewritten ?? formula;
-          },
-        );
-        return condition === rule.condition ? rule : { ...rule, condition };
+  for (const patch of plan.patches) {
+    if (patch.kind === "cell") {
+      const cell = document.sheets[patch.sheetStorageKey]
+        ?.cells[patch.projectedCoordKey];
+      if (!cell || cell.input === patch.formula) continue;
+      cell.input = patch.formula;
+      changedCells.push({
+        sheetId: patch.sheetStorageKey,
+        coord: parseKey(patch.projectedCoordKey),
       });
+      continue;
     }
-
-    if (sheet.dataValidationRules) {
-      sheet.dataValidationRules = sheet.dataValidationRules.map((rule, ruleOrdinal) => {
-        let slot = 0;
-        const condition = rewriteDataValidationConditionFormulas(
-          rule.condition,
-          (formula) => {
-            const rewritten = rewrittenFormula(
-              plan,
-              ruleOwnerKey("dv", sheetStorageKey, ruleOrdinal, slot),
-            );
-            slot += 1;
-            return rewritten ?? formula;
-          },
-        );
-        return condition === rule.condition ? rule : { ...rule, condition };
+    if (patch.kind === "name") {
+      const namedRange = document.namedRanges[patch.storageKey];
+      if (namedRange) namedRange.refersTo = patch.formula;
+      continue;
+    }
+    if (patch.kind === "table") {
+      const column = document.tables[patch.tableStorageKey]
+        ?.columns[patch.projectedColumnOrdinal];
+      if (!column) continue;
+      if (patch.slot === "calculated") {
+        column.calculatedFormula = patch.formula;
+      } else if (column.total) {
+        column.total = { ...column.total, customFormula: patch.formula };
+      }
+      continue;
+    }
+    if (patch.kind === "conditionalFormat") {
+      const sheet = document.sheets[patch.sheetStorageKey];
+      const rule = sheet?.conditionalFormats?.[patch.projectedRuleOrdinal];
+      if (sheet?.conditionalFormats && rule) {
+        sheet.conditionalFormats[patch.projectedRuleOrdinal] = cloneConditionalFormatRule({
+          ...rule,
+          condition: patch.condition,
+        });
+      }
+      continue;
+    }
+    const sheet = document.sheets[patch.sheetStorageKey];
+    const rule = sheet?.dataValidationRules?.[patch.projectedRuleOrdinal];
+    if (sheet?.dataValidationRules && rule) {
+      sheet.dataValidationRules[patch.projectedRuleOrdinal] = cloneDataValidationRule({
+        ...rule,
+        condition: patch.condition,
       });
     }
   }

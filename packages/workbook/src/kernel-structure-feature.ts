@@ -1,4 +1,4 @@
-import { type CellData, type CellValue, type ColumnStructuralTableOverride, type ColumnWidthWrite, type DeletedTableColumnInvalidation, MIN_ROW_HEIGHT, type MergeCommandResult, type MergeSelectionMode, type PivotRangeSource, type PivotSource, type PivotSourceId, type PivotTableId, type PivotTableResultState, type RectBounds, type RowStructuralEditKind, type RowStructuralTableOverride, type SelectionRange, type SpreadsheetDocumentState, type SpreadsheetPivotTable, type SpreadsheetTable, type SpreadsheetTableColumn, type SpreadsheetTableFilter, type SpreadsheetTableSortKey, type SpreadsheetTableStyleOptions, type StructuralEdit, type WorkbookCellDeleteShift, type WorkbookCellInsertShift, type Worksheet, type WorksheetColorTarget, type WorksheetFilter, type WorksheetFilterCriterion, type WorksheetFilterSort, type WorksheetFilterTarget, type WorksheetOutlineAxis, type WorksheetOutlineGroup, applyStructuralEditToWorkbook, areBoundsEqual, boundsToCellRange, boundsToRegion, canMergeBounds, canWorksheetOutlineGroupsCoexist, cellKey, cloneFilterCriterion, clonePivotSource, cloneSpreadsheetPivotTable, cloneTableColumnTotal, cloneWorksheetFilter, cloneWorksheetOutlineGroups, createPivotGeneratedRegion, createSpreadsheetTableColumnNames, doSpreadsheetTableRangesOverlap, ensureSheetMerges, evaluateWorksheetFilterRegions, findIntersectingMerges, getCellColorValue, getMergeTargets, getSpreadsheetTableBounds, getSpreadsheetTableColumnDataBodyBounds, getSpreadsheetTableFilterBounds, getWorksheetEffectiveHiddenColumns, getWorksheetEffectiveHiddenRows, getWorksheetFilterRegionsForSheet, getWorksheetFilterValueKey, getWorksheetOutlineGroupLevel, getWorksheetOutlineGroups, isError, isFormulaInput, isNumericValue, isPivotPlacementError, normalizeBounds, normalizeGridDimension, normalizeWorksheetColor, numericToApproxNumber, parseInput, sortWorksheetOutlineGroups, translateFormulaReferences, withCalculatedFormulaOverrides, worksheetFilterCriteriaEqual } from "./workbook-kernel-shared";
+import { type CellData, type CellValue, type ColumnStructuralTableOverride, type ColumnWidthWrite, type DeletedTableColumnInvalidation, MIN_ROW_HEIGHT, type MergeCommandResult, type MergeSelectionMode, type PivotRangeSource, type PivotSource, type PivotSourceId, type PivotTableId, type PivotTableResultState, type RectBounds, type RowStructuralEditKind, type RowStructuralTableOverride, type SelectionRange, type SpreadsheetDocumentState, type SpreadsheetPivotTable, type SpreadsheetTable, type SpreadsheetTableColumn, type SpreadsheetTableFilter, type SpreadsheetTableSortKey, type SpreadsheetTableStyleOptions, type StructuralEdit, type WorkbookCellDeleteShift, type WorkbookCellInsertShift, type Worksheet, type WorksheetColorTarget, type WorksheetFilter, type WorksheetFilterCriterion, type WorksheetFilterSort, type WorksheetFilterTarget, type WorksheetOutlineAxis, type WorksheetOutlineGroup, applyStructuralEditToWorkbook, areBoundsEqual, boundsToCellRange, boundsToRegion, canMergeBounds, canWorksheetOutlineGroupsCoexist, cellKey, cloneDocument, cloneFilterCriterion, clonePivotSource, cloneSpreadsheetPivotTable, cloneTableColumnTotal, cloneWorksheetFilter, cloneWorksheetOutlineGroups, createPivotGeneratedRegion, createSpreadsheetTableColumnNames, doSpreadsheetTableRangesOverlap, ensureSheetMerges, evaluateWorksheetFilterRegions, findIntersectingMerges, getCellColorValue, getMergeTargets, getSpreadsheetTableBounds, getSpreadsheetTableColumnDataBodyBounds, getSpreadsheetTableFilterBounds, getWorksheetEffectiveHiddenColumns, getWorksheetEffectiveHiddenRows, getWorksheetFilterRegionsForSheet, getWorksheetFilterValueKey, getWorksheetOutlineGroupLevel, getWorksheetOutlineGroups, isError, isFormulaInput, isNumericValue, isPivotPlacementError, normalizeBounds, normalizeGridDimension, normalizeWorksheetColor, numericToApproxNumber, parseInput, sortWorksheetOutlineGroups, translateFormulaReferences, withCalculatedFormulaOverrides, worksheetFilterCriteriaEqual } from "./workbook-kernel-shared";
 import {
   getOwnerCellForBorderEdge,
   normalizeBorderEdge,
@@ -19,8 +19,9 @@ import { rewriteConditionalFormatConditionFormulas } from "./conditional-format-
 import { rewriteDataValidationConditionFormulas } from "./data-validation";
 import {
   applyProjectedStructuredReferenceMutationPlan,
+  buildStructuredReferenceOwnerIndex,
   createProjectedStructuredReferenceMutationPlan,
-  type ProjectedStructuredReferenceMutationPlan,
+  type CellShiftDeleteMutationPlan,
 } from "./projected-structured-reference-mutation";
 
 function getCellShiftInsertOverflowBounds(edit: StructuralEdit): RectBounds | null {
@@ -39,6 +40,42 @@ function getCellShiftInsertOverflowBounds(edit: StructuralEdit): RectBounds | nu
         topLeft: { row: edit.orthogonalStart, col: overflowStart },
         bottomRight: { row: edit.orthogonalEnd, col: edit.limit - 1 },
       };
+}
+
+function areStructuralEditsExactlyEqual(
+  left: Readonly<StructuralEdit>,
+  right: Readonly<StructuralEdit>,
+): boolean {
+  return left.axis === right.axis
+    && left.kind === right.kind
+    && left.start === right.start
+    && left.count === right.count
+    && left.limit === right.limit
+    && left.targetSheetId === right.targetSheetId
+    && left.targetSheetName === right.targetSheetName
+    && left.orthogonalStart === right.orthogonalStart
+    && left.orthogonalEnd === right.orthogonalEnd;
+}
+
+function cloneCellShiftDeleteProjection(
+  plan: CellShiftDeleteMutationPlan,
+): SpreadsheetDocumentState {
+  const snapshot = cloneDocument({
+    sheets: plan.structuralProjection.sheets,
+    sheetOrder: plan.beforeDocument.sheetOrder,
+    namedRanges: plan.structuralProjection.namedRanges,
+    tables: plan.projectedTables,
+    pivotSources: plan.projectedPivotSources,
+    pivotTables: plan.projectedPivotTables,
+    sheetObjects: plan.structuralProjection.sheetObjects,
+    config: plan.beforeDocument.config,
+  });
+  return {
+    ...snapshot,
+    pivotSources: snapshot.pivotSources ?? {},
+    pivotTables: snapshot.pivotTables ?? {},
+    sheetObjects: snapshot.sheetObjects ?? {},
+  };
 }
 
 function isCoordInBounds(
@@ -103,8 +140,8 @@ interface CellShiftUnsafeOwnerContext {
   hasUnsafePivotGeneratedRegion(): boolean;
   ownerCoordSurvives(coord: { row: number; col: number }, sheetId: string): boolean;
   ownerRangeSurvives(range: SelectionRange, sheetId: string): boolean;
-  tableSurvives(table: SpreadsheetTable): boolean;
-  tableColumnSurvives(table: SpreadsheetTable, column: SpreadsheetTableColumn): boolean;
+  tableSurvives(tableStorageKey: string): boolean;
+  tableColumnSurvives(tableStorageKey: string, sourceColumnOrdinal: number): boolean;
 }
 
 function noUnsafeCellShiftEffect(reason: string) {
@@ -136,6 +173,11 @@ function hasUnsafeCellShiftOwnerInFields<Owner extends object, Context>(
 interface WorksheetNestedUnsafeOwnerContext {
   unsafe: CellShiftUnsafeOwnerContext;
   sheet: Worksheet;
+  sheetStorageKey: string;
+}
+
+interface WorksheetUnsafeOwnerContext extends CellShiftUnsafeOwnerContext {
+  sheetStorageKey: string;
 }
 
 const CELL_DATA_CELL_SHIFT_UNSAFE_OWNER_POLICIES = {
@@ -184,7 +226,7 @@ const PRINT_SETTINGS_CELL_SHIFT_UNSAFE_OWNER_POLICIES = {
     kind: "check",
     hasUnsafeOwner: (ranges, _settings, context) => (
       (ranges ?? []).some((range) => (
-        context.unsafe.rangeIsUnsafe(range, context.sheet.id)
+        context.unsafe.rangeIsUnsafe(range, context.sheetStorageKey)
       ))
     ),
   },
@@ -209,7 +251,7 @@ const PROTECTION_CELL_SHIFT_UNSAFE_OWNER_POLICIES = {
     hasUnsafeOwner: (editableRanges, _protection, context) => (
       (editableRanges ?? []).some((editableRange) => (
         editableRange.ranges.some((range) => (
-          context.unsafe.rangeIsUnsafe(range, context.sheet.id)
+          context.unsafe.rangeIsUnsafe(range, context.sheetStorageKey)
         ))
       ))
     ),
@@ -234,16 +276,16 @@ const WORKSHEET_CELL_SHIFT_UNSAFE_OWNER_POLICIES = {
     hasUnsafeOwner: (cells, sheet, context) => {
       const hasUnsafeCell = Object.keys(cells).some((key) => {
         const [row, col] = key.split(",").map((part) => Number.parseInt(part, 10));
-        return context.coordIsUnsafe({ row, col }, sheet.id);
+        return context.coordIsUnsafe({ row, col }, context.sheetStorageKey);
       });
       if (hasUnsafeCell) return true;
       return Object.entries(cells).some(([key, cell]) => {
         const [row, col] = key.split(",").map((part) => Number.parseInt(part, 10));
-        return context.ownerCoordSurvives({ row, col }, sheet.id)
+        return context.ownerCoordSurvives({ row, col }, context.sheetStorageKey)
           && hasUnsafeCellShiftOwnerInFields(
             cell,
             CELL_DATA_CELL_SHIFT_UNSAFE_OWNER_POLICIES,
-            { unsafe: context, sheet },
+            { unsafe: context, sheet, sheetStorageKey: context.sheetStorageKey },
           );
       });
     },
@@ -253,15 +295,15 @@ const WORKSHEET_CELL_SHIFT_UNSAFE_OWNER_POLICIES = {
     hasUnsafeOwner: (_borderEdges, sheet, context) => (
       hasOwnedBorderMatching(
         sheet,
-        (coord) => context.coordIsUnsafe(coord, sheet.id),
+        (coord) => context.coordIsUnsafe(coord, context.sheetStorageKey),
       )
     ),
   },
   merges: {
     kind: "check",
-    hasUnsafeOwner: (merges, sheet, context) => (
+    hasUnsafeOwner: (merges, _sheet, context) => (
       Object.values(merges).some((merge) => (
-        context.rangeIsUnsafe(merge, sheet.id)
+        context.rangeIsUnsafe(merge, context.sheetStorageKey)
       ))
     ),
   },
@@ -280,19 +322,23 @@ const WORKSHEET_CELL_SHIFT_UNSAFE_OWNER_POLICIES = {
   frozenColumns: noUnsafeCellShiftEffect("cell shifts do not transform freeze panes"),
   filters: {
     kind: "check",
-    hasUnsafeOwner: (filter, sheet, context) => (
+    hasUnsafeOwner: (filter, _sheet, context) => (
       filter !== undefined
-      && context.rangeIsUnsafe(filter.range, sheet.id)
+      && context.rangeIsUnsafe(filter.range, context.sheetStorageKey)
     ),
   },
   conditionalFormats: {
     kind: "check",
     hasUnsafeOwner: (rules, sheet, context) => (rules ?? []).some((rule) => {
-      if (!rule.ranges.some((range) => context.ownerRangeSurvives(range, sheet.id))) {
+      if (!rule.ranges.some((range) => (
+        context.ownerRangeSurvives(range, context.sheetStorageKey)
+      ))) {
         return false;
       }
       if (
-        rule.ranges.some((range) => context.rangeIsUnsafe(range, sheet.id))
+        rule.ranges.some((range) => (
+          context.rangeIsUnsafe(range, context.sheetStorageKey)
+        ))
       ) return true;
       let unsafe = false;
       rewriteConditionalFormatConditionFormulas(rule.condition, (formula) => {
@@ -305,11 +351,15 @@ const WORKSHEET_CELL_SHIFT_UNSAFE_OWNER_POLICIES = {
   dataValidationRules: {
     kind: "check",
     hasUnsafeOwner: (rules, sheet, context) => (rules ?? []).some((rule) => {
-      if (!rule.ranges.some((range) => context.ownerRangeSurvives(range, sheet.id))) {
+      if (!rule.ranges.some((range) => (
+        context.ownerRangeSurvives(range, context.sheetStorageKey)
+      ))) {
         return false;
       }
       if (
-        rule.ranges.some((range) => context.rangeIsUnsafe(range, sheet.id))
+        rule.ranges.some((range) => (
+          context.rangeIsUnsafe(range, context.sheetStorageKey)
+        ))
         || (
           rule.condition.kind === "list"
           && rule.condition.source.kind === "range"
@@ -334,7 +384,7 @@ const WORKSHEET_CELL_SHIFT_UNSAFE_OWNER_POLICIES = {
       && hasUnsafeCellShiftOwnerInFields(
         settings,
         PRINT_SETTINGS_CELL_SHIFT_UNSAFE_OWNER_POLICIES,
-        { unsafe: context, sheet },
+        { unsafe: context, sheet, sheetStorageKey: context.sheetStorageKey },
       ),
   },
   protection: {
@@ -343,10 +393,10 @@ const WORKSHEET_CELL_SHIFT_UNSAFE_OWNER_POLICIES = {
       && hasUnsafeCellShiftOwnerInFields(
         protection,
         PROTECTION_CELL_SHIFT_UNSAFE_OWNER_POLICIES,
-        { unsafe: context, sheet },
+        { unsafe: context, sheet, sheetStorageKey: context.sheetStorageKey },
       ),
   },
-} satisfies ExhaustiveCellShiftOwnerFieldPolicies<Worksheet, CellShiftUnsafeOwnerContext>;
+} satisfies ExhaustiveCellShiftOwnerFieldPolicies<Worksheet, WorksheetUnsafeOwnerContext>;
 
 interface NamedRangeUnsafeOwnerContext {
   unsafe: CellShiftUnsafeOwnerContext;
@@ -391,6 +441,7 @@ interface TableUnsafeOwnerContext {
   unsafe: CellShiftUnsafeOwnerContext;
   document: SpreadsheetDocumentState;
   table: SpreadsheetTable;
+  tableStorageKey: string;
   hostSheetName: string | undefined;
 }
 
@@ -448,8 +499,8 @@ const TABLE_CELL_SHIFT_UNSAFE_OWNER_POLICIES = {
   style: noUnsafeCellShiftEffect("table style is unchanged"),
   columns: {
     kind: "check",
-    hasUnsafeOwner: (columns, table, context) => columns.some((column) => (
-      context.unsafe.tableColumnSurvives(table, column)
+    hasUnsafeOwner: (columns, _table, context) => columns.some((column, columnOrdinal) => (
+      context.unsafe.tableColumnSurvives(context.tableStorageKey, columnOrdinal)
       && hasUnsafeCellShiftOwnerInFields(
           column,
           TABLE_COLUMN_CELL_SHIFT_UNSAFE_OWNER_POLICIES,
@@ -466,10 +517,12 @@ const DOCUMENT_CELL_SHIFT_UNSAFE_OWNER_POLICIES = {
   sheets: {
     kind: "check",
     hasUnsafeOwner: (sheets, _document, context) => (
-      Object.values(sheets).some((sheet) => hasUnsafeCellShiftOwnerInFields(
-        sheet,
-        WORKSHEET_CELL_SHIFT_UNSAFE_OWNER_POLICIES,
-        context,
+      Object.entries(sheets).some(([sheetStorageKey, sheet]) => (
+        hasUnsafeCellShiftOwnerInFields(
+          sheet,
+          WORKSHEET_CELL_SHIFT_UNSAFE_OWNER_POLICIES,
+          { ...context, sheetStorageKey },
+        )
       ))
     ),
   },
@@ -487,8 +540,8 @@ const DOCUMENT_CELL_SHIFT_UNSAFE_OWNER_POLICIES = {
   tables: {
     kind: "check",
     hasUnsafeOwner: (tables, document, context) => (
-      Object.values(tables).some((table) => (
-        context.tableSurvives(table)
+      Object.entries(tables).some(([tableStorageKey, table]) => (
+        context.tableSurvives(tableStorageKey)
         && hasUnsafeCellShiftOwnerInFields(
           table,
           TABLE_CELL_SHIFT_UNSAFE_OWNER_POLICIES,
@@ -496,6 +549,7 @@ const DOCUMENT_CELL_SHIFT_UNSAFE_OWNER_POLICIES = {
             unsafe: context,
             document,
             table,
+            tableStorageKey,
             hostSheetName: document.sheets[table.sheetId]?.name,
           },
         )
@@ -577,18 +631,10 @@ function hasCellShiftInsertOverflowOwner(
 function hasCellShiftDeletePartialOwner(
   host: WorkbookKernelContext,
   edit: StructuralEdit,
-  projectedTables?: Readonly<Record<string, SpreadsheetTable>>,
+  plan: CellShiftDeleteMutationPlan,
 ): boolean {
   if (edit.kind !== "delete") return false;
-  const nextTables = projectedTables ?? (
-    edit.axis === "row"
-      ? host.transformTablesForRowStructuralEdit(host.state.tables, edit)
-      : host.transformTablesForColumnStructuralEdit(
-          host.state.tables,
-          host.state.sheets,
-          edit,
-        )
-  );
+  const before = plan.beforeDocument;
   const ownerRangeSurvives = (range: SelectionRange, sheetId: string): boolean => (
     sheetId !== edit.targetSheetId
     || transformRangeForStructuralEdit(range, edit) !== null
@@ -622,13 +668,16 @@ function hasCellShiftDeletePartialOwner(
       sheetId,
     ),
     ownerRangeSurvives,
-    tableSurvives: (table) => nextTables[table.id] !== undefined,
-    tableColumnSurvives: (table, column) => (
-      nextTables[table.id]?.columns.some((candidate) => candidate.id === column.id) ?? false
+    tableSurvives: (tableStorageKey) => (
+      plan.projectedTables[tableStorageKey] !== undefined
+    ),
+    tableColumnSurvives: (tableStorageKey, sourceColumnOrdinal) => (
+      plan.projectedTableColumnOrdinals.get(tableStorageKey)?.[sourceColumnOrdinal] !== null
+      && plan.projectedTableColumnOrdinals.get(tableStorageKey)?.[sourceColumnOrdinal] !== undefined
     ),
   };
   return hasUnsafeCellShiftOwnerInFields(
-    host.state,
+    before,
     DOCUMENT_CELL_SHIFT_UNSAFE_OWNER_POLICIES,
     context,
   );
@@ -707,12 +756,13 @@ function isProtectedCellShiftDeleteLaneEditable(
 
 function getDeletedStructuredReferenceInvalidations(
   host: WorkbookKernelContext,
+  before: SpreadsheetDocumentState,
   edit: StructuralEdit,
   projectedTables: Readonly<Record<string, SpreadsheetTable>>,
 ): DeletedTableColumnInvalidation[] {
   const invalidations = edit.axis === "column"
     ? host.getDeletedTableColumnInvalidationsForColumnStructuralEdit(
-        host.state.tables,
+        before.tables,
         edit,
       ).map((invalidation) => ({
         ...invalidation,
@@ -724,7 +774,7 @@ function getDeletedStructuredReferenceInvalidations(
       ? []
       : [[invalidation.tableStorageKey, invalidation] as const]),
   );
-  for (const [tableStorageKey, table] of Object.entries(host.state.tables)) {
+  for (const [tableStorageKey, table] of Object.entries(before.tables)) {
     if (projectedTables[tableStorageKey]) continue;
     const existing = invalidationsByTableStorageKey.get(tableStorageKey);
     if (existing) {
@@ -1520,28 +1570,135 @@ export const structureMethods = {
   createProjectedStructuredReferenceMutationPlan(
     this: WorkbookKernelContext,
     edit: StructuralEdit,
-  ): ProjectedStructuredReferenceMutationPlan | null {
+  ): CellShiftDeleteMutationPlan | null {
     if (edit.kind !== "delete") return null;
+    const sourceDocumentIdentity = this.state;
+    const sourceRuntimeIdentity = this.runtimeIdentity;
+    const sourceRuntimeRevision = this.runtimeRevision;
+    const snapshot = cloneDocument(sourceDocumentIdentity);
+    const before: SpreadsheetDocumentState = {
+      ...snapshot,
+      pivotSources: snapshot.pivotSources ?? {},
+      pivotTables: snapshot.pivotTables ?? {},
+      sheetObjects: snapshot.sheetObjects ?? {},
+    };
+    // Public read models remain live for compatibility, so a retained caller
+    // reference can be mutated without crossing a workbook publication
+    // boundary. Build ownership from this command's immutable snapshot instead
+    // of retaining an unsound identity/revision keyed cache.
+    const ownerIndex = buildStructuredReferenceOwnerIndex(before, {
+      functionRegistry: this.formulaFunctionRegistry,
+    });
     const projectedTables = edit.axis === "row"
-      ? this.transformTablesForRowStructuralEdit(this.state.tables, edit)
+      ? this.transformTablesForRowStructuralEdit(before.tables, edit)
       : this.transformTablesForColumnStructuralEdit(
-          this.state.tables,
-          this.state.sheets,
+          before.tables,
+          before.sheets,
           edit,
         );
+    for (const table of Object.values(projectedTables)) {
+      const hostSheetName = before.sheets[table.sheetId]?.name;
+      if (!hostSheetName) continue;
+      table.columns = table.columns.map((column) => ({
+        ...column,
+        ...(column.calculatedFormula
+          ? {
+              calculatedFormula: rewriteFormulaReferencesForStructuralEdit(
+                column.calculatedFormula,
+                edit,
+                hostSheetName,
+                { locale: this.locale, decimalSeparator: this.decimalSeparator },
+              ),
+            }
+          : {}),
+        ...(column.total
+          ? {
+              total: {
+                ...column.total,
+                ...(column.total.customFormula
+                  ? {
+                      customFormula: rewriteFormulaReferencesForStructuralEdit(
+                        column.total.customFormula,
+                        edit,
+                        hostSheetName,
+                        { locale: this.locale, decimalSeparator: this.decimalSeparator },
+                      ),
+                    }
+                  : {}),
+              },
+            }
+          : {}),
+      }));
+    }
     const invalidations = getDeletedStructuredReferenceInvalidations(
       this,
+      before,
       edit,
       projectedTables,
     );
-    return createProjectedStructuredReferenceMutationPlan({
-      document: this.state,
+    const grid = {
+      rows: normalizeGridDimension(
+        before.sheets[edit.targetSheetId]?.gridRows,
+        before.config.rows,
+      ),
+      cols: normalizeGridDimension(
+        before.sheets[edit.targetSheetId]?.gridCols,
+        before.config.cols,
+      ),
+    };
+    const structuralProjection = applyStructuralEditToWorkbook(
+      before.sheets,
+      before.namedRanges,
+      edit,
+      {
+        rows: grid.rows,
+        cols: grid.cols,
+        locale: this.locale,
+        numeric: this.numericBackend,
+        dateOrderPreference: this.dateOrderPreference,
+        decimalSeparator: this.decimalSeparator,
+        thousandsSeparator: this.thousandsSeparator,
+        functionLanguage: this.functionLanguage,
+        functionRegistry: this.formulaFunctionRegistry,
+        sheetObjects: before.sheetObjects,
+        tables: before.tables,
+        nextTables: projectedTables,
+      },
+    );
+    const structuredReferencePlan = createProjectedStructuredReferenceMutationPlan({
+      document: before,
+      sourceRuntimeIdentity,
+      sourceRuntimeRevision,
       edit,
       projectedTables,
+      projectedSheets: structuralProjection.sheets,
       invalidations,
+      ownerIndex: ownerIndex!,
       locale: this.locale,
       decimalSeparator: this.decimalSeparator,
+      functionRegistry: this.formulaFunctionRegistry,
     });
+    const projectedPivotSources = this.transformPivotSourcesForStructuralEdit(
+      before.pivotSources,
+      before.tables,
+      projectedTables,
+      edit,
+    );
+    const projectedPivotTables = this.transformPivotTablesForStructuralEdit(
+      before.pivotTables,
+      edit,
+    );
+    return {
+      ...structuredReferencePlan,
+      structuralProjection,
+      projectedPivotSources,
+      projectedPivotTables,
+      projectedPivotResultStates: this.transformPivotResultStatesForStructuralEdit(
+        projectedPivotTables,
+        edit,
+      ),
+      pivotPreflightAllowed: this.canApplyPivotStructuralEdit(edit),
+    };
   },
 
   getStructuralLaneRelation(this: WorkbookKernelContext, bounds: RectBounds, edit: StructuralEdit): "outside" | "contained" | "partial" {
@@ -1565,14 +1722,26 @@ export const structureMethods = {
   canApplyCellShiftStructuralEdit(
     this: WorkbookKernelContext,
     edit: StructuralEdit,
-    structuredReferencePlan?: ProjectedStructuredReferenceMutationPlan,
+    structuredReferencePlan?: CellShiftDeleteMutationPlan,
   ): boolean {
-    const sheet = this.state.sheets[edit.targetSheetId];
-    if (!sheet) return false;
+    if (
+      structuredReferencePlan
+      && !areStructuralEditsExactlyEqual(edit, structuredReferencePlan.edit)
+    ) return false;
     const deletePlan = edit.kind === "delete"
       ? structuredReferencePlan ?? this.createProjectedStructuredReferenceMutationPlan(edit)
       : undefined;
     if (edit.kind === "delete" && !deletePlan) return false;
+    if (
+      deletePlan
+      && (
+        deletePlan.sourceRuntimeIdentity !== this.runtimeIdentity
+        || deletePlan.sourceRuntimeRevision !== this.runtimeRevision
+      )
+    ) return false;
+    const before = deletePlan?.beforeDocument ?? this.state;
+    const sheet = before.sheets[edit.targetSheetId];
+    if (!sheet) return false;
 
     const overflowBounds = getCellShiftInsertOverflowBounds(edit);
     if (
@@ -1581,7 +1750,7 @@ export const structureMethods = {
     ) {
       return false;
     }
-    if (hasCellShiftDeletePartialOwner(this, edit, deletePlan?.projectedTables)) return false;
+    if (deletePlan && hasCellShiftDeletePartialOwner(this, edit, deletePlan)) return false;
     if (deletePlan?.hasConflict) return false;
     if (
       edit.kind === "delete"
@@ -1604,10 +1773,10 @@ export const structureMethods = {
 
     const structuredBounds = [
       ...Object.values(sheet.merges).map((merge) => normalizeBounds(merge)),
-      ...Object.values(this.state.tables)
+      ...Object.values(before.tables)
         .filter((table) => table.sheetId === edit.targetSheetId)
         .map((table) => getSpreadsheetTableBounds(table)),
-      ...Object.values(this.state.pivotSources)
+      ...Object.values(before.pivotSources)
         .filter((source): source is PivotRangeSource => (
           source.kind === "range" && source.sheetId === edit.targetSheetId
         ))
@@ -1621,7 +1790,9 @@ export const structureMethods = {
       return false;
     }
 
-    if (!this.canApplyPivotStructuralEdit(edit)) return false;
+    if (deletePlan ? !deletePlan.pivotPreflightAllowed : !this.canApplyPivotStructuralEdit(edit)) {
+      return false;
+    }
     const nextTables = deletePlan?.projectedTables ?? (
       edit.axis === "row"
         ? this.transformTablesForRowStructuralEdit(this.state.tables, edit)
@@ -1632,13 +1803,29 @@ export const structureMethods = {
           )
     );
     if (this.tablesOverlap(nextTables)) return false;
-    const nextPivotSources = this.transformPivotSourcesForStructuralEdit(
-      this.state.pivotSources,
-      this.state.tables,
-      nextTables,
-      edit,
-    );
-    return !this.invalidatesPivotSourceBindings(nextPivotSources, nextTables);
+    const nextPivotSources = deletePlan?.projectedPivotSources
+      ?? this.transformPivotSourcesForStructuralEdit(
+        before.pivotSources,
+        before.tables,
+        nextTables,
+        edit,
+      );
+    const pivotTables = deletePlan?.beforeDocument.pivotTables ?? this.state.pivotTables;
+    return !Object.values(pivotTables).some((pivotTable) => {
+      const source = nextPivotSources[pivotTable.sourceId];
+      if (!source) return true;
+      const availableFieldIds = new Set(
+        source.kind === "range"
+          ? source.fieldIds
+          : nextTables[source.tableId]?.columns.map((column) => column.id) ?? [],
+      );
+      return [
+        ...pivotTable.definition.rowFieldIds,
+        ...pivotTable.definition.columnFieldIds,
+        ...pivotTable.definition.filters.map((filter) => filter.fieldId),
+        ...pivotTable.definition.measures.map((measure) => measure.sourceFieldId),
+      ].some((fieldId) => !availableFieldIds.has(fieldId));
+    });
   },
 
   normalizeFreezePaneCount(this: WorkbookKernelContext, count: number, limit: number): number {
@@ -1651,9 +1838,13 @@ export const structureMethods = {
     edit: StructuralEdit,
     options: {
       refreshAutomaticPivotSources?: boolean;
-      structuredReferencePlan?: ProjectedStructuredReferenceMutationPlan;
+      structuredReferencePlan?: CellShiftDeleteMutationPlan;
     } = {},
   ): boolean {
+    if (
+      options.structuredReferencePlan
+      && !areStructuralEditsExactlyEqual(edit, options.structuredReferencePlan.edit)
+    ) return false;
     const structuredReferencePlan = edit.kind === "delete"
       ? options.structuredReferencePlan
         ?? this.createProjectedStructuredReferenceMutationPlan(edit)
@@ -1674,47 +1865,50 @@ export const structureMethods = {
             edit,
           )
     );
-    const nextPivotSources = this.transformPivotSourcesForStructuralEdit(
-      this.state.pivotSources,
-      this.state.tables,
-      nextTables,
-      edit,
-    );
-    const nextPivotTables = this.transformPivotTablesForStructuralEdit(
-      this.state.pivotTables,
-      edit,
-    );
-    const nextPivotResultStates = this.transformPivotResultStatesForStructuralEdit(
-      nextPivotTables,
-      edit,
-    );
-    this.updateDocument((document) => {
-      const transformed = applyStructuralEditToWorkbook(
-        document.sheets,
-        document.namedRanges,
+    const nextPivotSources = structuredReferencePlan?.projectedPivotSources
+      ?? this.transformPivotSourcesForStructuralEdit(
+        this.state.pivotSources,
+        this.state.tables,
+        nextTables,
         edit,
-        {
-          rows: grid.rows,
-          cols: grid.cols,
-          locale: this.locale,
-          numeric: this.numericBackend,
-          dateOrderPreference: this.dateOrderPreference,
-          decimalSeparator: this.decimalSeparator,
-          thousandsSeparator: this.thousandsSeparator,
-          functionLanguage: this.functionLanguage,
-          functionRegistry: this.formulaFunctionRegistry,
-          sheetObjects: document.sheetObjects,
-          tables: document.tables,
-          nextTables,
-        },
       );
-      document.sheets = transformed.sheets;
-      document.namedRanges = transformed.namedRanges;
-      document.sheetObjects = transformed.sheetObjects;
-      document.tables = structuredReferencePlan
-        ? Object.fromEntries(Object.entries(structuredReferencePlan.projectedTables).map(
-            ([tableStorageKey, table]) => [tableStorageKey, this.cloneTable(table)],
-          ))
+    const nextPivotTables = structuredReferencePlan?.projectedPivotTables
+      ?? this.transformPivotTablesForStructuralEdit(
+        this.state.pivotTables,
+        edit,
+      );
+    const nextPivotResultStates = structuredReferencePlan?.projectedPivotResultStates
+      ?? this.transformPivotResultStatesForStructuralEdit(nextPivotTables, edit);
+    this.updateDocument((document) => {
+      const plannedProjection = structuredReferencePlan
+        ? cloneCellShiftDeleteProjection(structuredReferencePlan)
+        : null;
+      const transformed = plannedProjection
+        ? null
+        : applyStructuralEditToWorkbook(
+          document.sheets,
+          document.namedRanges,
+          edit,
+          {
+            rows: grid.rows,
+            cols: grid.cols,
+            locale: this.locale,
+            numeric: this.numericBackend,
+            dateOrderPreference: this.dateOrderPreference,
+            decimalSeparator: this.decimalSeparator,
+            thousandsSeparator: this.thousandsSeparator,
+            functionLanguage: this.functionLanguage,
+            functionRegistry: this.formulaFunctionRegistry,
+            sheetObjects: document.sheetObjects,
+            tables: document.tables,
+            nextTables,
+          },
+        );
+      document.sheets = plannedProjection?.sheets ?? transformed!.sheets;
+      document.namedRanges = plannedProjection?.namedRanges ?? transformed!.namedRanges;
+      document.sheetObjects = plannedProjection?.sheetObjects ?? transformed!.sheetObjects;
+      document.tables = plannedProjection
+        ? plannedProjection.tables
         : edit.axis === "row"
           ? this.transformTablesForRowStructuralEdit(document.tables, edit)
           : this.transformTablesForColumnStructuralEdit(
@@ -1722,42 +1916,44 @@ export const structureMethods = {
               document.sheets,
               edit,
             );
-      for (const table of Object.values(document.tables)) {
-        const hostSheetName = document.sheets[table.sheetId]?.name;
-        if (!hostSheetName) continue;
-        table.columns = table.columns.map((column) => ({
-          ...column,
-          ...(column.calculatedFormula
-            ? {
-                calculatedFormula: rewriteFormulaReferencesForStructuralEdit(
-                  column.calculatedFormula,
-                  edit,
-                  hostSheetName,
-                  { locale: this.locale, decimalSeparator: this.decimalSeparator },
-                ),
-              }
-            : {}),
-          ...(column.total
-            ? {
-                total: {
-                  ...column.total,
-                  ...(column.total.customFormula
-                    ? {
-                        customFormula: rewriteFormulaReferencesForStructuralEdit(
-                          column.total.customFormula,
-                          edit,
-                          hostSheetName,
-                          { locale: this.locale, decimalSeparator: this.decimalSeparator },
-                        ),
-                      }
-                    : {}),
-                },
-              }
-            : {}),
-        }));
+      if (!structuredReferencePlan) {
+        for (const table of Object.values(document.tables)) {
+          const hostSheetName = document.sheets[table.sheetId]?.name;
+          if (!hostSheetName) continue;
+          table.columns = table.columns.map((column) => ({
+            ...column,
+            ...(column.calculatedFormula
+              ? {
+                  calculatedFormula: rewriteFormulaReferencesForStructuralEdit(
+                    column.calculatedFormula,
+                    edit,
+                    hostSheetName,
+                    { locale: this.locale, decimalSeparator: this.decimalSeparator },
+                  ),
+                }
+              : {}),
+            ...(column.total
+              ? {
+                  total: {
+                    ...column.total,
+                    ...(column.total.customFormula
+                      ? {
+                          customFormula: rewriteFormulaReferencesForStructuralEdit(
+                            column.total.customFormula,
+                            edit,
+                            hostSheetName,
+                            { locale: this.locale, decimalSeparator: this.decimalSeparator },
+                          ),
+                        }
+                      : {}),
+                  },
+                }
+              : {}),
+          }));
+        }
       }
-      document.pivotSources = nextPivotSources;
-      document.pivotTables = nextPivotTables;
+      document.pivotSources = plannedProjection?.pivotSources ?? nextPivotSources;
+      document.pivotTables = plannedProjection?.pivotTables ?? nextPivotTables;
       this.pivotOrchestrator.replaceRuntimeResultStates(nextPivotResultStates);
       if (structuredReferencePlan) {
         const changedCells = applyProjectedStructuredReferenceMutationPlan(

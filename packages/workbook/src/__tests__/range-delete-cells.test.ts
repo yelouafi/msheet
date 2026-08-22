@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { FORMULA_FUNCTION_PACKS as FULL_PRESET_FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import {
   createPivotRangeSource,
@@ -7,6 +7,12 @@ import {
   type WorkbookRangeDeleteCellsInput,
 } from "../index";
 import { WorkbookKernel } from "../WorkbookKernel";
+import type { StructuralEdit } from "../structural";
+import {
+  applyProjectedStructuredReferenceMutationPlan,
+  buildStructuredReferenceOwnerIndex,
+  type CellShiftDeleteMutationPlan,
+} from "../projected-structured-reference-mutation";
 import { unwrapCellValue } from "./helpers/cell-values";
 
 const partialRange = {
@@ -154,6 +160,210 @@ function rekeyTable(
 }
 
 describe("Workbook atomic Delete Cells Shift Up/Left", () => {
+  it("replans from retained live state instead of reusing unsound delete caches", () => {
+    const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    ["First", "Removed", "Last"].forEach((input, index) => {
+      expect(engine.setCellInput(sheetId, 1, index + 1, input)).toEqual({ ok: true });
+    });
+    expect(engine.createTableFromRange(sheetId, {
+      topLeft: { row: 1, col: 1 },
+      bottomRight: { row: 2, col: 3 },
+    }, { name: "T" })).not.toBeNull();
+    const ownerSheetId = engine.addSheet();
+    const range = { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } };
+    const retainedCells = engine.getState().sheets[ownerSheetId]!.cells;
+
+    expect(engine.canDeleteCells(sheetId, range, "left")).toBe(true);
+    retainedCells["0,0"] = { input: "=T[Removed]", value: null };
+    expect(engine.canDeleteCells(sheetId, range, "left")).toBe(true);
+    expect(engine.deleteCells(sheetId, range, "left")).toBe(true);
+    expect(engine.getCellData(ownerSheetId, 0, 0)?.input).toBe("=#REF!");
+  });
+
+  it("creates delete plans only from current state and binds every structural-edit field", () => {
+    expectTypeOf<Parameters<WorkbookKernel["createProjectedStructuredReferenceMutationPlan"]>>()
+      .toEqualTypeOf<[StructuralEdit]>();
+
+    const kernel = new WorkbookKernel({ cols: 8, persistence: null, rows: 8 });
+    const sheetId = kernel.getState().sheetOrder[0]!;
+    const edit = kernel.createCellShiftStructuralEdit(
+      sheetId,
+      { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } },
+      "delete",
+      "up",
+    )!;
+    const plan = kernel.createProjectedStructuredReferenceMutationPlan(edit)!;
+    expect(plan.edit).toEqual(edit);
+    expect(Object.isFrozen(plan.edit)).toBe(true);
+    const foreignKernel = new WorkbookKernel({ cols: 8, persistence: null, rows: 8 });
+    expect(foreignKernel.canApplyCellShiftStructuralEdit(edit, plan)).toBe(false);
+    expect(foreignKernel.applyCellShiftStructuralEdit(edit, {
+      structuredReferencePlan: plan,
+    })).toBe(false);
+
+    const mismatches: Array<[string, StructuralEdit]> = [
+      ["axis", { ...edit, axis: "column" }],
+      ["kind", { ...edit, kind: "insert" }],
+      ["start", { ...edit, start: edit.start + 1 }],
+      ["count", { ...edit, count: edit.count + 1 }],
+      ["limit", { ...edit, limit: edit.limit - 1 }],
+      ["target storage key", { ...edit, targetSheetId: `${edit.targetSheetId}-other` }],
+      ["target name", { ...edit, targetSheetName: `${edit.targetSheetName} other` }],
+      ["orthogonal start", { ...edit, orthogonalStart: edit.orthogonalStart! + 1 }],
+      ["orthogonal end", { ...edit, orthogonalEnd: edit.orthogonalEnd! + 1 }],
+    ];
+    const before = kernel.createDocumentSnapshot();
+    const revision = kernel.getRuntimeRevision();
+    for (const [field, mismatch] of mismatches) {
+      expect(
+        kernel.canApplyCellShiftStructuralEdit(mismatch, plan),
+        `${field} mismatch preflight`,
+      ).toBe(false);
+      expect(
+        kernel.applyCellShiftStructuralEdit(mismatch, {
+          structuredReferencePlan: plan,
+        }),
+        `${field} mismatch commit`,
+      ).toBe(false);
+    }
+    expect(kernel.createDocumentSnapshot()).toEqual(before);
+    expect(kernel.getRuntimeRevision()).toBe(revision);
+  });
+
+  it("rejects a stale delete plan without dropping newer workbook state", () => {
+    const kernel = new WorkbookKernel({ cols: 8, persistence: null, rows: 8 });
+    const sheetId = kernel.getState().sheetOrder[0]!;
+    expect(kernel.setCellInput(sheetId, 1, 1, "remove")).toEqual({ ok: true });
+    const edit = kernel.createCellShiftStructuralEdit(
+      sheetId,
+      { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } },
+      "delete",
+      "up",
+    )!;
+    const plan = kernel.createProjectedStructuredReferenceMutationPlan(edit)!;
+    const staleSnapshot = kernel.createDocumentSnapshot();
+
+    expect(kernel.setCellInput(sheetId, 0, 7, "newer state")).toEqual({ ok: true });
+    const afterNewerMutation = kernel.createDocumentSnapshot();
+    const revision = kernel.getRuntimeRevision();
+    const legacyCreateWithSnapshot = kernel
+      .createProjectedStructuredReferenceMutationPlan.bind(kernel) as unknown as (
+        candidateEdit: StructuralEdit,
+        ignoredSnapshot: unknown,
+      ) => CellShiftDeleteMutationPlan | null;
+    const currentPlan = legacyCreateWithSnapshot(edit, staleSnapshot)!;
+    expect(currentPlan.beforeDocument.sheets[sheetId]!.cells["0,7"]?.input)
+      .toBe("newer state");
+    expect(kernel.canApplyCellShiftStructuralEdit(edit, plan)).toBe(false);
+    expect(kernel.applyCellShiftStructuralEdit(edit, {
+      structuredReferencePlan: plan,
+    })).toBe(false);
+    expect(kernel.createDocumentSnapshot()).toEqual(afterNewerMutation);
+    expect(kernel.getCellData(sheetId, 0, 7)?.input).toBe("newer state");
+    expect(kernel.getRuntimeRevision()).toBe(revision);
+  });
+
+  it("keeps the exact delete plan immutable through a successful commit", () => {
+    const kernel = new WorkbookKernel({ cols: 8, persistence: null, rows: 8 });
+    const sheetId = kernel.getState().sheetOrder[0]!;
+    ["First", "Removed", "Last"].forEach((input, index) => {
+      expect(kernel.setCellInput(sheetId, 1, index + 1, input)).toEqual({ ok: true });
+    });
+    expect(kernel.createTableFromRange(sheetId, {
+      topLeft: { row: 1, col: 1 },
+      bottomRight: { row: 2, col: 3 },
+    }, { name: "T" })).not.toBeNull();
+    const auditSheetId = kernel.addSheet();
+    expect(kernel.setCellInput(auditSheetId, 0, 0, "=T[Removed]"))
+      .toEqual({ ok: true });
+    expect(kernel.addConditionalFormatRule(auditSheetId, {
+      ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+      condition: { type: "formula", formula: "=T[Removed]>0" },
+      format: { bold: true },
+    })).not.toBeNull();
+    expect(kernel.addCustomFormulaDataValidationRule(auditSheetId, {
+      ranges: [{ start: { row: 2, col: 0 }, end: { row: 2, col: 0 } }],
+      formula: "=T[Removed]>0",
+    })).not.toBeNull();
+    const input: WorkbookRangeDeleteCellsInput = {
+      sheetId,
+      range: { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+      shift: "left",
+    };
+    const createPlan = kernel.createProjectedStructuredReferenceMutationPlan.bind(kernel);
+    let retainedPlan: CellShiftDeleteMutationPlan | null = null;
+    let planBefore: CellShiftDeleteMutationPlan | null = null;
+    vi.spyOn(kernel, "createProjectedStructuredReferenceMutationPlan")
+      .mockImplementation((edit) => {
+        retainedPlan = createPlan(edit);
+        planBefore = retainedPlan ? structuredClone(retainedPlan) : null;
+        return retainedPlan;
+      });
+
+    expect(kernel.deleteRangeCells(input)).toEqual({ ok: true, changed: true });
+    expect(retainedPlan).not.toBeNull();
+    expect(retainedPlan).toEqual(planBefore);
+    expect(kernel.getCellData(auditSheetId, 0, 0)?.input).toBe("=#REF!");
+    const liveSheet = kernel.getState().sheets[auditSheetId]!;
+    const liveConditionalFormat = liveSheet.conditionalFormats![0]!;
+    const liveDataValidation = liveSheet.dataValidationRules![0]!;
+    expect(liveConditionalFormat.condition.type).toBe("formula");
+    expect(liveDataValidation.condition.kind).toBe("customFormula");
+    if (liveConditionalFormat.condition.type === "formula") {
+      liveConditionalFormat.condition.formula = "=mutated after commit";
+    }
+    if (liveDataValidation.condition.kind === "customFormula") {
+      liveDataValidation.condition.formula = "=mutated after commit";
+    }
+    expect(retainedPlan).toEqual(planBefore);
+  });
+
+  it("keeps the exact delete plan immutable through persistence rollback", () => {
+    let fail = false;
+    const kernel = new WorkbookKernel({
+      cols: 8,
+      persistence: {
+        load: () => null,
+        save: () => {
+          if (fail) throw new Error("persist failed");
+        },
+      },
+      rows: 8,
+    });
+    const sheetId = kernel.getState().sheetOrder[0]!;
+    expect(kernel.setCellInput(sheetId, 1, 1, "Removed")).toEqual({ ok: true });
+    expect(kernel.setCellInput(sheetId, 2, 1, "1")).toEqual({ ok: true });
+    expect(kernel.createTableFromRange(sheetId, {
+      topLeft: { row: 1, col: 1 },
+      bottomRight: { row: 2, col: 1 },
+    }, { name: "T" })).not.toBeNull();
+    const auditSheetId = kernel.addSheet();
+    expect(kernel.setCellInput(auditSheetId, 0, 0, "=T[Removed]"))
+      .toEqual({ ok: true });
+    const input: WorkbookRangeDeleteCellsInput = {
+      sheetId,
+      range: { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+      shift: "up",
+    };
+    const documentBefore = kernel.createDocumentSnapshot();
+    const createPlan = kernel.createProjectedStructuredReferenceMutationPlan.bind(kernel);
+    let retainedPlan: CellShiftDeleteMutationPlan | null = null;
+    let planBefore: CellShiftDeleteMutationPlan | null = null;
+    vi.spyOn(kernel, "createProjectedStructuredReferenceMutationPlan")
+      .mockImplementation((edit) => {
+        retainedPlan = createPlan(edit);
+        planBefore = retainedPlan ? structuredClone(retainedPlan) : null;
+        return retainedPlan;
+      });
+    fail = true;
+
+    expect(() => kernel.deleteRangeCells(input)).toThrow("persist failed");
+    expect(kernel.createDocumentSnapshot()).toEqual(documentBefore);
+    expect(retainedPlan).not.toBeNull();
+    expect(retainedPlan).toEqual(planBefore);
+  });
+
   it("passes one projected structured-reference plan through preflight and atomic commit", () => {
     const kernel = new WorkbookKernel({ cols: 6, persistence: null, rows: 6 });
     const sheetId = kernel.getState().sheetOrder[0]!;
@@ -162,21 +372,203 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     const createPlan = vi.spyOn(kernel, "createProjectedStructuredReferenceMutationPlan");
     const preflight = vi.spyOn(kernel, "canApplyCellShiftStructuralEdit");
     const commit = vi.spyOn(kernel, "applyCellShiftStructuralEdit");
+    const range = { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } };
+
+    expect(kernel.canDeleteCells(sheetId, range, "left")).toBe(true);
+    const availabilityPlan = createPlan.mock.results[0]?.value;
+    createPlan.mockClear();
+    preflight.mockClear();
+    commit.mockClear();
 
     expect(kernel.deleteRangeCells({
       sheetId,
-      range: { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } },
+      range,
       shift: "left",
     })).toEqual({ ok: true, changed: true });
 
     expect(createPlan).toHaveBeenCalledOnce();
     const plan = createPlan.mock.results[0]?.value;
     expect(plan).not.toBeNull();
+    expect(plan).not.toBe(availabilityPlan);
     expect(preflight.mock.calls.every((call) => call[1] === plan)).toBe(true);
     expect(commit).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ structuredReferencePlan: plan }),
     );
+  });
+
+  it("preflights surviving table formulas by table storage key when internal IDs diverge", () => {
+    const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
+    const targetSheetId = engine.getState().sheetOrder[0]!;
+    const ownerSheetId = engine.addSheet();
+    expect(engine.setCellInput(targetSheetId, 1, 1, "remove")).toEqual({ ok: true });
+    expect(engine.setCellInput(ownerSheetId, 0, 0, "Owner")).toEqual({ ok: true });
+    const ownerTable = engine.createTableFromRange(ownerSheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 0 },
+    }, { name: "OwnerTable" })!;
+    const ownerStorageKey = ownerTable.id;
+    const storedOwner = engine.getState().tables[ownerStorageKey]!;
+    storedOwner.id = "divergent-internal-table-id";
+    storedOwner.columns[0]!.calculatedFormula = "=SUM(Sheet1!A1:B3)";
+
+    expectRejectedAtomically(engine, {
+      sheetId: targetSheetId,
+      range: { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } },
+      shift: "up",
+    });
+  });
+
+  it("preflights duplicate table-column IDs by projected source ordinal", () => {
+    const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    expect(engine.setCellInput(sheetId, 0, 0, "Removed")).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 0, 1, "Survivor")).toEqual({ ok: true });
+    const table = engine.createTableFromRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "DuplicateColumnPreflight" })!;
+    const columns = engine.getState().tables[table.id]!.columns;
+    columns[0]!.id = "duplicate-column-id";
+    columns[0]!.calculatedFormula = "=SUM(A1:B3)";
+    columns[1]!.id = "duplicate-column-id";
+
+    expect(engine.deleteRangeCells({
+      sheetId,
+      range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+      shift: "left",
+    })).toEqual({ ok: true, changed: true });
+    expect(engine.getState().tables[table.id]!.columns).toHaveLength(1);
+    expect(engine.getState().tables[table.id]!.columns[0]!.id)
+      .toBe("duplicate-column-id");
+  });
+
+  it("builds a command-local owner index and visits only indexed structured formulas", () => {
+    const kernel = new WorkbookKernel({ cols: 12, persistence: null, rows: 240 });
+    const sheetId = kernel.getState().sheetOrder[0]!;
+    expect(kernel.setCellInput(sheetId, 1, 1, "First")).toEqual({ ok: true });
+    expect(kernel.setCellInput(sheetId, 1, 2, "Removed")).toEqual({ ok: true });
+    expect(kernel.setCellInput(sheetId, 1, 3, "Last")).toEqual({ ok: true });
+    expect(kernel.createTableFromRange(sheetId, {
+      topLeft: { row: 1, col: 1 },
+      bottomRight: { row: 2, col: 3 },
+    }, { name: "T" })).not.toBeNull();
+    const auditSheetId = kernel.addSheet();
+    for (let row = 0; row < 200; row += 1) {
+      expect(kernel.setCellInput(auditSheetId, row, 0, `=${row}+1`))
+        .toEqual({ ok: true });
+    }
+    expect(kernel.setCellInput(auditSheetId, 0, 1, "=T[Removed]"))
+      .toEqual({ ok: true });
+    const edit = kernel.createCellShiftStructuralEdit(
+      sheetId,
+      { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+      "delete",
+      "left",
+    )!;
+    const first = kernel.createProjectedStructuredReferenceMutationPlan(edit)!;
+    expect(first.work).toEqual({
+      indexedFormulaOwnersVisited: 1,
+      changedFormulaOwners: 1,
+    });
+    expect(first.patches).toHaveLength(1);
+    expect(buildStructuredReferenceOwnerIndex(first.beforeDocument).owners)
+      .toHaveLength(first.work.indexedFormulaOwnersVisited);
+
+    expect(kernel.setCellInput(auditSheetId, 1, 1, "=T[Removed]"))
+      .toEqual({ ok: true });
+    const afterMutation = kernel.createProjectedStructuredReferenceMutationPlan(edit)!;
+    expect(afterMutation.work.indexedFormulaOwnersVisited).toBe(2);
+    expect(buildStructuredReferenceOwnerIndex(afterMutation.beforeDocument).owners)
+      .toHaveLength(afterMutation.work.indexedFormulaOwnersVisited);
+  });
+
+  it("applies exact structured-reference patches without enumerating owner collections", () => {
+    const kernel = new WorkbookKernel({ cols: 8, persistence: null, rows: 8 });
+    const sheetId = kernel.getState().sheetOrder[0]!;
+    ["First", "Removed", "Last"].forEach((input, index) => {
+      expect(kernel.setCellInput(sheetId, 1, index + 1, input)).toEqual({ ok: true });
+    });
+    expect(kernel.createTableFromRange(sheetId, {
+      topLeft: { row: 1, col: 1 },
+      bottomRight: { row: 2, col: 3 },
+    }, { name: "T" })).not.toBeNull();
+    const auditSheetId = kernel.addSheet();
+    expect(kernel.setCellInput(auditSheetId, 0, 0, "=T[Removed]"))
+      .toEqual({ ok: true });
+    const edit = kernel.createCellShiftStructuralEdit(
+      sheetId,
+      { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+      "delete",
+      "left",
+    )!;
+    const plan = kernel.createProjectedStructuredReferenceMutationPlan(edit)!;
+    const rejectEnumeration = <Value extends object>(value: Value): Value => new Proxy(
+      value,
+      { ownKeys: () => { throw new Error("owner collection was enumerated"); } },
+    );
+    const projectedDocument = {
+      ...plan.beforeDocument,
+      sheets: rejectEnumeration(plan.structuralProjection.sheets),
+      namedRanges: rejectEnumeration(plan.structuralProjection.namedRanges),
+      tables: rejectEnumeration(plan.projectedTables),
+      sheetObjects: plan.structuralProjection.sheetObjects,
+    };
+
+    expect(() => applyProjectedStructuredReferenceMutationPlan(
+      projectedDocument,
+      plan,
+    )).not.toThrow();
+    expect(projectedDocument.sheets[auditSheetId]!.cells["0,0"]!.input)
+      .toBe("=#REF!");
+  });
+
+  it("rebuilds the command-local owner index after an atomic rollback", () => {
+    let fail = false;
+    const kernel = new WorkbookKernel({
+      cols: 8,
+      persistence: {
+        load: () => null,
+        save: () => {
+          if (fail) throw new Error("persist failed");
+        },
+      },
+      rows: 8,
+    });
+    const sheetId = kernel.getState().sheetOrder[0]!;
+    expect(kernel.setCellInput(sheetId, 1, 1, "Removed")).toEqual({ ok: true });
+    expect(kernel.setCellInput(sheetId, 2, 1, "1")).toEqual({ ok: true });
+    expect(kernel.createTableFromRange(sheetId, {
+      topLeft: { row: 1, col: 1 },
+      bottomRight: { row: 2, col: 1 },
+    }, { name: "T" })).not.toBeNull();
+    const auditSheetId = kernel.addSheet();
+    expect(kernel.setCellInput(auditSheetId, 0, 0, "=T[Removed]"))
+      .toEqual({ ok: true });
+    const input = {
+      sheetId,
+      range: { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+      shift: "up" as const,
+    };
+    const edit = kernel.createCellShiftStructuralEdit(
+      sheetId,
+      input.range,
+      "delete",
+      input.shift,
+    )!;
+    const before = kernel.createDocumentSnapshot();
+    expect(kernel.canDeleteCells(sheetId, input.range, input.shift)).toBe(true);
+    const planned = kernel.createProjectedStructuredReferenceMutationPlan(edit)!;
+    fail = true;
+
+    expect(() => kernel.deleteRangeCells(input)).toThrow("persist failed");
+    expect(kernel.createDocumentSnapshot()).toEqual(before);
+
+    fail = false;
+    const rebuilt = kernel.createProjectedStructuredReferenceMutationPlan(edit)!;
+    expect(rebuilt.work).toEqual(planned.work);
+    expect(buildStructuredReferenceOwnerIndex(rebuilt.beforeDocument).owners)
+      .toHaveLength(rebuilt.work.indexedFormulaOwnersVisited);
   });
 
   it.each(["custom", "numeric"] as const)(
@@ -624,6 +1016,169 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     },
   );
 
+  it("patches the canonical conditional-format ordinal after priority sorting", () => {
+    const fixture = createImplicitMultiTableDeleteFixture();
+    const replacement = fixture.engine.createDocumentSnapshot();
+    replacement.sheets[fixture.sheetId]!.conditionalFormats = [
+      {
+        id: "priority-one",
+        ranges: [{
+          start: { row: 0, col: 0 },
+          end: { row: 0, col: 0 },
+        }],
+        priority: 1,
+        condition: { type: "formula", formula: "=1" },
+        format: { bold: true },
+      },
+      {
+        id: "priority-zero",
+        ranges: [{
+          start: { row: 0, col: 1 },
+          end: { row: 0, col: 1 },
+        }],
+        priority: 0,
+        condition: { type: "formula", formula: "=T[Removed]>0" },
+        format: { italic: true },
+      },
+    ];
+    fixture.engine.replaceDocument(replacement);
+    expect(fixture.engine.getSheet(fixture.sheetId)?.conditionalFormats?.map(
+      (rule) => rule.condition.type === "formula" ? rule.condition.formula : "unexpected",
+    )).toEqual(["=1", "=T[Removed]>0"]);
+
+    expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
+      ok: true,
+      changed: true,
+    });
+
+    const projectedRules = fixture.engine.getSheet(fixture.sheetId)!.conditionalFormats!;
+    expect(projectedRules.map((rule) => rule.id)).toEqual([
+      "priority-zero",
+      "priority-one",
+    ]);
+    expect(projectedRules.map((rule) => rule.priority)).toEqual([0, 1]);
+    expect(projectedRules.map((rule) => (
+      rule.condition.type === "formula" ? rule.condition.formula : "unexpected"
+    ))).toEqual(["=#REF!>0", "=1"]);
+  });
+
+  it("indexes normalized CF ordinals across invalid and equal-priority duplicate-ID rules", () => {
+    const fixture = createImplicitMultiTableDeleteFixture();
+    const replacement = fixture.engine.createDocumentSnapshot();
+    replacement.sheets[fixture.sheetId]!.conditionalFormats = [
+      {
+        id: "duplicate-rule-id",
+        ranges: [{
+          start: { row: 0, col: 0 },
+          end: { row: 0, col: 0 },
+        }],
+        priority: 0,
+        condition: { type: "formula", formula: "=1" },
+        format: { bold: true },
+      },
+      {
+        id: " ",
+        ranges: [{
+          start: { row: 0, col: 1 },
+          end: { row: 0, col: 1 },
+        }],
+        priority: -1,
+        condition: { type: "formula", formula: "=1" },
+        format: { bold: true },
+      },
+      {
+        id: "duplicate-rule-id",
+        ranges: [{
+          start: { row: 0, col: 2 },
+          end: { row: 0, col: 2 },
+        }],
+        priority: 0,
+        condition: { type: "formula", formula: "=T[Removed]>0" },
+        format: { italic: true },
+      },
+      {
+        id: "duplicate-rule-id",
+        ranges: [{
+          start: { row: 0, col: 3 },
+          end: { row: 0, col: 3 },
+        }],
+        priority: 0,
+        condition: { type: "formula", formula: "=2" },
+        format: { underline: true },
+      },
+    ];
+    fixture.engine.replaceDocument(replacement);
+
+    expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
+      ok: true,
+      changed: true,
+    });
+
+    const projectedRules = fixture.engine.getSheet(fixture.sheetId)!.conditionalFormats!;
+    expect(projectedRules.map((rule) => rule.id)).toEqual([
+      "duplicate-rule-id",
+      "duplicate-rule-id",
+      "duplicate-rule-id",
+    ]);
+    expect(projectedRules.map((rule) => rule.priority)).toEqual([0, 1, 2]);
+    expect(projectedRules.map((rule) => (
+      rule.condition.type === "formula" ? rule.condition.formula : "unexpected"
+    ))).toEqual(["=1", "=#REF!>0", "=2"]);
+  });
+
+  it("patches canonical CF ordinals on a reordered non-target sheet", () => {
+    const fixture = createImplicitMultiTableDeleteFixture();
+    const ownerSheetId = fixture.engine.addSheet();
+    const replacement = fixture.engine.createDocumentSnapshot();
+    replacement.sheets[ownerSheetId]!.conditionalFormats = [
+      {
+        id: "duplicate-rule-id",
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+        priority: 1,
+        condition: { type: "formula", formula: "=1" },
+        format: { bold: true },
+      },
+      {
+        id: " ",
+        ranges: [{ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } }],
+        priority: -1,
+        condition: { type: "formula", formula: "=3" },
+        format: { italic: true },
+      },
+      {
+        id: "duplicate-rule-id",
+        ranges: [{ start: { row: 0, col: 2 }, end: { row: 0, col: 2 } }],
+        priority: 0,
+        condition: { type: "formula", formula: "=T[Removed]>0" },
+        format: { underline: true },
+      },
+      {
+        id: "duplicate-rule-id",
+        ranges: [{ start: { row: 0, col: 3 }, end: { row: 0, col: 3 } }],
+        priority: 0,
+        condition: { type: "formula", formula: "=2" },
+        format: { strikethrough: true },
+      },
+    ];
+    fixture.engine.replaceDocument(replacement);
+
+    expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
+      ok: true,
+      changed: true,
+    });
+
+    const projectedRules = fixture.engine.getSheet(ownerSheetId)!.conditionalFormats!;
+    expect(projectedRules.map((rule) => rule.id)).toEqual([
+      "duplicate-rule-id",
+      "duplicate-rule-id",
+      "duplicate-rule-id",
+    ]);
+    expect(projectedRules.map((rule) => rule.priority)).toEqual([0, 1, 2]);
+    expect(projectedRules.map((rule) => (
+      rule.condition.type === "formula" ? rule.condition.formula : "unexpected"
+    ))).toEqual(["=#REF!>0", "=2", "=1"]);
+  });
+
   it("uses sheet storage paths when formula-cell owners have duplicate internal sheet IDs", () => {
     const fixture = createImplicitMultiTableDeleteFixture();
     const unaffectedSheetStorageKey = fixture.engine.addSheet();
@@ -649,6 +1204,75 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
       cells: { "0,0": { input: "=#REF!" } },
     });
   });
+
+  it.each([
+    ["conditional-format", "up"],
+    ["conditional-format", "left"],
+    ["data-validation", "up"],
+    ["data-validation", "left"],
+  ] as const)(
+    "rejects a divergent-ID partial %s owner for delete-shift %s",
+    (ownerKind, shift) => {
+      const engine = new SpreadsheetEngine({ cols: 6, persistence: null, rows: 6 });
+      const sheetStorageKey = engine.getState().sheetOrder[0]!;
+      const range = shift === "up"
+        ? {
+            start: { row: 0, col: 0 },
+            end: { row: 2, col: 1 },
+          }
+        : {
+            start: { row: 0, col: 0 },
+            end: { row: 1, col: 2 },
+          };
+      if (ownerKind === "conditional-format") {
+        expect(engine.addConditionalFormatRule(sheetStorageKey, {
+          ranges: [range],
+          condition: { type: "formula", formula: "=1" },
+          format: { bold: true },
+        })).not.toBeNull();
+      } else {
+        expect(engine.addCustomFormulaDataValidationRule(sheetStorageKey, {
+          ranges: [range],
+          formula: "=1",
+        })).not.toBeNull();
+      }
+      engine.getState().sheets[sheetStorageKey]!.id = "divergent-internal-sheet-id";
+      const input = {
+        sheetId: sheetStorageKey,
+        range: {
+          start: { row: 1, col: 1 },
+          end: { row: 1, col: 1 },
+        },
+        shift,
+      } satisfies WorkbookRangeDeleteCellsInput;
+
+      expect(engine.canDeleteCells(sheetStorageKey, input.range, shift)).toBe(false);
+      expectRejectedAtomically(engine, input);
+    },
+  );
+
+  it.each(["up", "left"] as const)(
+    "ignores a doomed divergent-ID formula owner during delete-shift %s preflight",
+    (shift) => {
+      const engine = new SpreadsheetEngine({ cols: 6, persistence: null, rows: 6 });
+      const sheetStorageKey = engine.getState().sheetOrder[0]!;
+      const formula = shift === "up" ? "=SUM(A1:B3)" : "=SUM(A1:C2)";
+      expect(engine.setCellInput(sheetStorageKey, 1, 1, formula)).toEqual({ ok: true });
+      engine.getState().sheets[sheetStorageKey]!.id = "divergent-internal-sheet-id";
+      const input = {
+        sheetId: sheetStorageKey,
+        range: {
+          start: { row: 1, col: 1 },
+          end: { row: 1, col: 1 },
+        },
+        shift,
+      } satisfies WorkbookRangeDeleteCellsInput;
+
+      expect(engine.canDeleteCells(sheetStorageKey, input.range, shift)).toBe(true);
+      expect(engine.deleteRangeCells(input)).toEqual({ ok: true, changed: true });
+      expect(engine.getCellData(sheetStorageKey, 1, 1)).toBeUndefined();
+    },
+  );
 
   it("keeps delimiter-bearing table and column owner identities distinct", () => {
     const save = vi.fn();

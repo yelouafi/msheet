@@ -141,10 +141,20 @@ describe("Delete Cells Shift Up/Left fixed invariants", () => {
 
       session.undo();
       expect(engine.createDocumentSnapshot()).toEqual(before);
+      expect(engine.canDeleteCells(
+        sheetId,
+        { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+        shift,
+      )).toBe(true);
       session.redo();
       expect(engine.createDocumentSnapshot()).toEqual(after);
       expect(engine.getTable(table!.id)).toBeUndefined();
       expect(engine.getCellData(auditSheetId, 0, 0)?.input).toBe("=#REF!");
+      expect(engine.canDeleteCells(
+        sheetId,
+        { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } },
+        shift,
+      )).toBe(true);
     },
   );
 

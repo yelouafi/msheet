@@ -1513,15 +1513,25 @@ export function applyStructuralEditToWorkbook(
 } {
   const nextSheets: Record<string, Worksheet> = {};
   for (const [sheetId, sheet] of Object.entries(sheets)) {
-    nextSheets[sheetId] = sheetId === edit.targetSheetId
-      ? applyStructuralEditToSheet(
+    if (sheetId === edit.targetSheetId) {
+      nextSheets[sheetId] = applyStructuralEditToSheet(
           sheet,
           edit,
           options.rows,
           options.cols,
           options.functionRegistry,
-        )
-      : cloneSheet(sheet);
+        );
+      continue;
+    }
+    const cloned = cloneSheet(sheet);
+    // The owner index addresses CF rules by canonical normalized ordinal.
+    // Canonicalize every projected sheet so a cross-sheet patch applies to
+    // the same ordinal even when hostile stored priorities are out of order.
+    cloned.conditionalFormats = normalizeConditionalFormatRules(
+      cloned.conditionalFormats,
+      { functionRegistry: options.functionRegistry },
+    );
+    nextSheets[sheetId] = cloned;
   }
 
   // Source ranges are workbook references, so an edit on one sheet must
