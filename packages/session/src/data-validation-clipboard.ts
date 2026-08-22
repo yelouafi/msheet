@@ -5,6 +5,7 @@ import type {
   SelectionState,
   Worksheet,
 } from "@msheet/core/types";
+import type { MoveFormulaReferenceOptions } from "@msheet/formula-language";
 import {
   cloneDataValidationRule,
   type SpreadsheetEngine,
@@ -73,14 +74,28 @@ export function buildDataValidationPastePlan(
   targetAnchor: CellCoord,
   cutMoveSheets?: { source: string; target: string },
   options: ClipboardRangeTransformOptions = {},
+  precedingFormulaReferenceMoves: readonly MoveFormulaReferenceOptions[] = [],
 ): DataValidationPastePlan {
   const sourceRanges = clipboardMode === "cut"
     ? getAbsoluteClipboardRanges(clipboard, clipboard.bounds.topLeft)
     : [];
   const targetRanges = getAbsoluteClipboardRanges(clipboard, targetAnchor, options);
+  const clipboardRules = (clipboard.dataValidationRules ?? []).map((rule) => (
+    precedingFormulaReferenceMoves.reduce((candidate, move) => {
+      const formulaAnchor = (
+        candidate.condition.kind === "number"
+        || candidate.condition.kind === "customFormula"
+      )
+        ? candidate.condition.formulaAnchor
+        : undefined;
+      return formulaAnchor
+        ? reanchorDataValidationRule(candidate, formulaAnchor, 0, 0, move)
+        : candidate;
+    }, rule)
+  ));
   if (clipboardMode === "copy") {
     if (options.skipBlanks || options.transpose) {
-      const rules = (clipboard.dataValidationRules ?? []).flatMap((rule) => {
+      const rules = clipboardRules.flatMap((rule) => {
         const ranges = transformClipboardRelativeRanges(
           clipboard,
           rule.ranges,
@@ -121,13 +136,13 @@ export function buildDataValidationPastePlan(
       return { sourceRanges, targetRanges, rules };
     }
     const plan = buildDataValidationCopyPlan(
-      clipboard.dataValidationRules ?? [],
+      clipboardRules,
       clipboard.bounds,
       targetAnchor,
     );
     return { sourceRanges, targetRanges, rules: plan.rules };
   }
-  const rules = (clipboard.dataValidationRules ?? []).map((rule) => {
+  const rules = clipboardRules.map((rule) => {
     const cloned = (
       rule.condition.kind === "number"
       || rule.condition.kind === "customFormula"
@@ -169,6 +184,7 @@ export function pasteDataValidationRules(
   targetSheetId: string,
   targetAnchors: CellCoord[],
   options: ClipboardRangeTransformOptions = {},
+  precedingFormulaReferenceMoves: readonly MoveFormulaReferenceOptions[] = [],
 ): SelectionRange[] {
   const plans = targetAnchors.map((targetAnchor) => (
     buildDataValidationPastePlan(
@@ -183,6 +199,7 @@ export function pasteDataValidationRules(
           })()
         : undefined,
       options,
+      precedingFormulaReferenceMoves,
     )
   ));
   const sourceRanges = clipboardMode === "cut"

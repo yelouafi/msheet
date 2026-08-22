@@ -17,7 +17,11 @@ import type {
   Worksheet,
 } from "@msheet/core/types";
 import type { FormulaFunctionRegistry } from "@msheet/formula/function-registry";
-import { translateFormulaReferences } from "@msheet/formula-language";
+import {
+  rewriteFormulaReferencesForMove,
+  translateFormulaReferences,
+  type MoveFormulaReferenceOptions,
+} from "@msheet/formula-language";
 import {
   cloneConditionalFormatRule,
   normalizeConditionalFormatRules,
@@ -198,10 +202,14 @@ function translateConditionalFormatFormulaOperand(
   operand: ConditionalFormatFormulaOperand,
   rowOffset: number,
   colOffset: number,
+  formulaReferenceMoves: readonly MoveFormulaReferenceOptions[] = [],
 ): ConditionalFormatFormulaOperand {
+  const translated = translateFormulaReferences(operand.formula, rowOffset, colOffset);
   return {
     kind: "formula",
-    formula: translateFormulaReferences(operand.formula, rowOffset, colOffset),
+    formula: formulaReferenceMoves.reduce((formula, move) => (
+      rewriteFormulaReferencesForMove(formula, move)
+    ), translated),
   };
 }
 
@@ -209,9 +217,15 @@ function translateConditionalFormatNumberOperand(
   operand: ConditionalFormatNumberOperand,
   rowOffset: number,
   colOffset: number,
+  formulaReferenceMoves: readonly MoveFormulaReferenceOptions[] = [],
 ): ConditionalFormatNumberOperand {
   return isConditionalFormatFormulaOperand(operand)
-    ? translateConditionalFormatFormulaOperand(operand, rowOffset, colOffset)
+    ? translateConditionalFormatFormulaOperand(
+        operand,
+        rowOffset,
+        colOffset,
+        formulaReferenceMoves,
+      )
     : operand;
 }
 
@@ -219,9 +233,15 @@ function translateConditionalFormatTextOperand(
   operand: ConditionalFormatTextOperand,
   rowOffset: number,
   colOffset: number,
+  formulaReferenceMoves: readonly MoveFormulaReferenceOptions[] = [],
 ): ConditionalFormatTextOperand {
   return isConditionalFormatFormulaOperand(operand)
-    ? translateConditionalFormatFormulaOperand(operand, rowOffset, colOffset)
+    ? translateConditionalFormatFormulaOperand(
+        operand,
+        rowOffset,
+        colOffset,
+        formulaReferenceMoves,
+      )
     : operand;
 }
 
@@ -229,11 +249,17 @@ function translateConditionalFormatColorScaleStop<T extends ConditionalFormatCol
   stop: T | undefined,
   rowOffset: number,
   colOffset: number,
+  formulaReferenceMoves: readonly MoveFormulaReferenceOptions[] = [],
 ): T | undefined {
   if (!stop || stop.type !== "formula") return stop;
   return {
     type: "formula",
-    value: translateConditionalFormatFormulaOperand(stop.value, rowOffset, colOffset),
+    value: translateConditionalFormatFormulaOperand(
+      stop.value,
+      rowOffset,
+      colOffset,
+      formulaReferenceMoves,
+    ),
   } as T;
 }
 
@@ -241,11 +267,17 @@ function translateConditionalFormatIconSetThreshold(
   threshold: ConditionalFormatIconSetThreshold,
   rowOffset: number,
   colOffset: number,
+  formulaReferenceMoves: readonly MoveFormulaReferenceOptions[] = [],
 ): ConditionalFormatIconSetThreshold {
   if (typeof threshold.value === "number") return threshold;
   return {
     ...threshold,
-    value: translateConditionalFormatFormulaOperand(threshold.value, rowOffset, colOffset),
+    value: translateConditionalFormatFormulaOperand(
+      threshold.value,
+      rowOffset,
+      colOffset,
+      formulaReferenceMoves,
+    ),
   } as ConditionalFormatIconSetThreshold;
 }
 
@@ -253,6 +285,7 @@ function translateConditionalFormatCondition(
   condition: ConditionalFormatCondition,
   rowOffset: number,
   colOffset: number,
+  formulaReferenceMoves: readonly MoveFormulaReferenceOptions[] = [],
 ): ConditionalFormatCondition {
   switch (condition.type) {
     case "cellValue":
@@ -260,20 +293,40 @@ function translateConditionalFormatCondition(
         return {
           type: "cellValue",
           operator: condition.operator,
-          value: translateConditionalFormatNumberOperand(condition.value, rowOffset, colOffset),
-          value2: translateConditionalFormatNumberOperand(condition.value2, rowOffset, colOffset),
+          value: translateConditionalFormatNumberOperand(
+            condition.value,
+            rowOffset,
+            colOffset,
+            formulaReferenceMoves,
+          ),
+          value2: translateConditionalFormatNumberOperand(
+            condition.value2,
+            rowOffset,
+            colOffset,
+            formulaReferenceMoves,
+          ),
         };
       }
       return {
         type: "cellValue",
         operator: condition.operator,
-        value: translateConditionalFormatNumberOperand(condition.value, rowOffset, colOffset),
+        value: translateConditionalFormatNumberOperand(
+          condition.value,
+          rowOffset,
+          colOffset,
+          formulaReferenceMoves,
+        ),
       };
     case "text":
       return {
         type: "text",
         operator: condition.operator,
-        value: translateConditionalFormatTextOperand(condition.value, rowOffset, colOffset),
+        value: translateConditionalFormatTextOperand(
+          condition.value,
+          rowOffset,
+          colOffset,
+          formulaReferenceMoves,
+        ),
       };
     case "blank":
     case "error":
@@ -286,15 +339,30 @@ function translateConditionalFormatCondition(
         type: "colorScale",
         minColor: condition.minColor,
         ...(condition.min
-          ? { min: translateConditionalFormatColorScaleStop(condition.min, rowOffset, colOffset) }
+          ? { min: translateConditionalFormatColorScaleStop(
+              condition.min,
+              rowOffset,
+              colOffset,
+              formulaReferenceMoves,
+            ) }
           : {}),
         ...(condition.midColor ? { midColor: condition.midColor } : {}),
         ...(condition.mid
-          ? { mid: translateConditionalFormatColorScaleStop(condition.mid, rowOffset, colOffset) }
+          ? { mid: translateConditionalFormatColorScaleStop(
+              condition.mid,
+              rowOffset,
+              colOffset,
+              formulaReferenceMoves,
+            ) }
           : {}),
         maxColor: condition.maxColor,
         ...(condition.max
-          ? { max: translateConditionalFormatColorScaleStop(condition.max, rowOffset, colOffset) }
+          ? { max: translateConditionalFormatColorScaleStop(
+              condition.max,
+              rowOffset,
+              colOffset,
+              formulaReferenceMoves,
+            ) }
           : {}),
       };
     case "dataBar":
@@ -304,10 +372,20 @@ function translateConditionalFormatCondition(
         ...(condition.negativeColor ? { negativeColor: condition.negativeColor } : {}),
         ...(condition.axisColor ? { axisColor: condition.axisColor } : {}),
         ...(condition.min
-          ? { min: translateConditionalFormatColorScaleStop(condition.min, rowOffset, colOffset) }
+          ? { min: translateConditionalFormatColorScaleStop(
+              condition.min,
+              rowOffset,
+              colOffset,
+              formulaReferenceMoves,
+            ) }
           : {}),
         ...(condition.max
-          ? { max: translateConditionalFormatColorScaleStop(condition.max, rowOffset, colOffset) }
+          ? { max: translateConditionalFormatColorScaleStop(
+              condition.max,
+              rowOffset,
+              colOffset,
+              formulaReferenceMoves,
+            ) }
           : {}),
         ...(condition.showValue === false ? { showValue: false } : {}),
       };
@@ -316,8 +394,18 @@ function translateConditionalFormatCondition(
         type: "iconSet",
         iconSet: condition.iconSet,
         thresholds: [
-          translateConditionalFormatIconSetThreshold(condition.thresholds[0], rowOffset, colOffset),
-          translateConditionalFormatIconSetThreshold(condition.thresholds[1], rowOffset, colOffset),
+          translateConditionalFormatIconSetThreshold(
+            condition.thresholds[0],
+            rowOffset,
+            colOffset,
+            formulaReferenceMoves,
+          ),
+          translateConditionalFormatIconSetThreshold(
+            condition.thresholds[1],
+            rowOffset,
+            colOffset,
+            formulaReferenceMoves,
+          ),
         ],
         ...(condition.reverse ? { reverse: true } : {}),
         ...(condition.showValue === false ? { showValue: false } : {}),
@@ -325,7 +413,12 @@ function translateConditionalFormatCondition(
     case "formula":
       return {
         type: "formula",
-        formula: translateFormulaReferences(condition.formula, rowOffset, colOffset),
+        formula: translateConditionalFormatFormulaOperand(
+          { kind: "formula", formula: condition.formula },
+          rowOffset,
+          colOffset,
+          formulaReferenceMoves,
+        ).formula,
       };
     case "date":
       switch (condition.operator) {
@@ -344,7 +437,12 @@ function translateConditionalFormatCondition(
           return {
             type: "date",
             operator: condition.operator,
-            value: translateConditionalFormatNumberOperand(condition.value, rowOffset, colOffset),
+            value: translateConditionalFormatNumberOperand(
+              condition.value,
+              rowOffset,
+              colOffset,
+              formulaReferenceMoves,
+            ),
           };
       }
   }
@@ -355,6 +453,8 @@ export function buildConditionalFormatPastePlan(
   clipboardMode: "copy" | "cut",
   targetAnchor: CellCoord,
   options: ClipboardRangeTransformOptions = {},
+  cutMoveSheets?: { source: string; target: string },
+  precedingFormulaReferenceMoves: readonly MoveFormulaReferenceOptions[] = [],
 ): ConditionalFormatPastePlan {
   const sourceRanges = clipboardMode === "cut"
     ? getAbsoluteClipboardRanges(clipboard, clipboard.bounds.topLeft)
@@ -378,12 +478,35 @@ export function buildConditionalFormatPastePlan(
       - (clipboard.bounds.topLeft.row + sourceRelativeAnchor.row);
     const formulaColOffset = targetFormulaAnchor.col
       - (clipboard.bounds.topLeft.col + sourceRelativeAnchor.col);
+    const shiftedCondition = translateConditionalFormatCondition(
+      rule.condition,
+      0,
+      0,
+      precedingFormulaReferenceMoves,
+    );
+    const cutMove = clipboardMode === "cut" && cutMoveSheets
+      ? {
+          sourceSheetName: cutMoveSheets.source,
+          targetSheetName: cutMoveSheets.target,
+          referenceHostSheetName: cutMoveSheets.source,
+          outputHostSheetName: cutMoveSheets.target,
+          sourceStart: clipboard.bounds.topLeft,
+          sourceEnd: clipboard.bounds.bottomRight,
+          targetStart: targetAnchor,
+        } satisfies MoveFormulaReferenceOptions
+      : null;
     return [{
       ranges,
       ...(rule.stopIfTrue ? { stopIfTrue: true as const } : {}),
       condition: clipboardMode === "copy"
-        ? translateConditionalFormatCondition(rule.condition, formulaRowOffset, formulaColOffset)
-        : cloneConditionalFormatRule(rule).condition,
+        ? translateConditionalFormatCondition(
+            shiftedCondition,
+            formulaRowOffset,
+            formulaColOffset,
+          )
+        : cutMove
+          ? translateConditionalFormatCondition(shiftedCondition, 0, 0, [cutMove])
+          : cloneConditionalFormatRule({ ...rule, condition: shiftedCondition }).condition,
       format: cloneCellFormat(rule.format) ?? {},
     }];
   });

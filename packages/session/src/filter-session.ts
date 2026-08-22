@@ -644,6 +644,8 @@ export class FilterSessionFacet implements SpreadsheetFilterSessionApi {
       engine: this.context.engine,
       selection: state.selection,
       withDocumentHistory: (action) => this.context.withDocumentHistory(action),
+      withDocumentHistoryResult: (action, shouldRecord) =>
+        this.context.withDocumentHistoryResult(action, shouldRecord),
     };
   }
 

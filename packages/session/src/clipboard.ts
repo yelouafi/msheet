@@ -1,15 +1,18 @@
 import { SpreadsheetError } from "@msheet/core/errors";
 import type {
+  CellCommentThread,
   BorderEdge,
   CellCoord,
   CellFormat,
   CellHyperlink,
+  CellNote,
   CellSource,
   CellValue,
   ConditionalFormatRule,
   DataValidationRule,
   SelectionRange,
 } from "@msheet/core/types";
+import { cloneCellCommentThread } from "@msheet/core/threaded-comments";
 import { cloneCellFormat } from "@msheet/core/cell-format";
 import { cloneBorderEdges } from "@msheet/core/borders";
 import { isNumericValue, numericToCanonicalString } from "@msheet/core/numeric";
@@ -49,10 +52,12 @@ export type SpreadsheetClipboardInsertShift = "down" | "right";
 
 export interface SpreadsheetClipboardCell {
   calculatedValue?: CellValue;
+  commentThread?: CellCommentThread;
   hyperlink?: CellHyperlink;
   input: string;
   format?: CellFormat;
   materializedValue?: SpreadsheetClipboardMaterializedValue;
+  note?: CellNote;
   valueText?: string;
 }
 
@@ -85,9 +90,11 @@ export function cloneClipboardCell(
     calculatedValue: cell.calculatedValue === undefined
       ? undefined
       : cloneClipboardCellValue(cell.calculatedValue),
+    commentThread: cloneCellCommentThread(cell.commentThread),
     input: cell.input,
     format: cloneCellFormat(cell.format),
     hyperlink: cloneClipboardCellHyperlink(cell.hyperlink),
+    note: cell.note ? { ...cell.note } : undefined,
     ...(cell.materializedValue
       ? {
           materializedValue: {

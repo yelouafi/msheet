@@ -1,4 +1,4 @@
-import { type BorderEdgeOwner, type BorderEdgePatch, type CellCoord, type CellData, type CellFormat, type CellFormatPatch, type CellHyperlink, type CellValueInputFallback, type CellWrite, type CellWriteBase, type CellWriteResult, type ConditionalFormatNormalizationOptions, type ConditionalFormatPivotScope, type ConditionalFormatRule, type ConditionalFormatRuleInput, type DataValidationBooleanRuleInput, type DataValidationCheckResult, type DataValidationCustomFormulaRuleInput, type DataValidationError, type DataValidationListRuleInput, type DataValidationListSource, type DataValidationNumericMode, type DataValidationNumericRuleInput, type DataValidationOperand, type DataValidationRule, type DataValidationRuleInput, type DataValidationSourceResolution, type DataValidationWarning, type DocumentMutationOptions, MAX_BATCH_PARSE_CACHE_SIZE, MIN_BULK_CELL_WRITE_COUNT, PREPARED_CELL_INPUT_KIND, type ParseCellInputOptions, type PreparedCellInputBatch, type PreparedCellInputBatchTask, type RectBounds, type SelectionRange, type SheetBorderEdgePatch, type SpreadsheetDocumentState, type TableAutoExpansionCellEdit, type WorkbookFillOptions, type WorkbookFillResult, type Worksheet, type WriteCellsOptions, applyCellWriteHyperlink, boundsContainCoord, boundsToRegion, buildCommittedCellInput, cellKey, cloneCellFormat, cloneCellHyperlink, cloneDocument, cloneDocumentCell, clonePivotCellValue, createBorderStyle, createCellDataFromInput, createPreparedLiteralCellData, createWorkbookFillPlan, createWorkbookFillValidationPlan, doBoundsIntersect, evaluateDataValidationCustomFormula, evaluateDataValidationNumericOperand, getDataValidationRuleForCoord, getDefaultNumericDataValidationFeedback, getOwnerCellForBorderEdge, getPreparedCellInput, intersectBounds, isFormulaInput, isValidDataValidationLiteralOperandValue, mergeCellFormats, normalizeBorderEdge, normalizeBounds, normalizeConditionalFormatRule, normalizeConditionalFormatRules, normalizeDataValidationFormulaOperandInput, normalizeDataValidationRule, normalizeDataValidationRules, normalizeSheetConditionalFormats, numericToApproxNumber, parseBorderEdgeKey, parseInput, parseNumericInputWithSeparators, parseTemporalInput, recalculate, resolveDataValidationSource, rewriteFormulaReferencesForMove, subtractConditionalFormatRange, subtractDataValidationRuleRanges, validateDataValidationInput, withBorderEdgeContribution } from "./workbook-kernel-shared";
+import { type BorderEdgeOwner, type BorderEdgePatch, type CellCoord, type CellData, type CellFormat, type CellFormatPatch, type CellHyperlink, type CellValueInputFallback, type CellWrite, type CellWriteBase, type CellWriteResult, type ConditionalFormatNormalizationOptions, type ConditionalFormatPivotScope, type ConditionalFormatRule, type ConditionalFormatRuleInput, type DataValidationBooleanRuleInput, type DataValidationCheckResult, type DataValidationCustomFormulaRuleInput, type DataValidationError, type DataValidationListRuleInput, type DataValidationListSource, type DataValidationNumericMode, type DataValidationNumericRuleInput, type DataValidationOperand, type DataValidationRule, type DataValidationRuleInput, type DataValidationSourceResolution, type DataValidationWarning, type DocumentMutationOptions, MAX_BATCH_PARSE_CACHE_SIZE, MIN_BULK_CELL_WRITE_COUNT, PREPARED_CELL_INPUT_KIND, type ParseCellInputOptions, type PreparedCellInputBatch, type PreparedCellInputBatchTask, type RectBounds, type SelectionRange, type SheetBorderEdgePatch, type SpreadsheetDocumentState, type TableAutoExpansionCellEdit, type WorkbookFillOptions, type WorkbookFillResult, type Worksheet, type WriteCellsOptions, applyCellContentWriteMetadata, boundsContainCoord, boundsToRegion, buildCommittedCellInput, cellKey, cloneCellFormat, cloneCellHyperlink, cloneDocument, cloneDocumentCell, clonePivotCellValue, createBorderStyle, createCellDataFromInput, createPreparedLiteralCellData, createWorkbookFillPlan, createWorkbookFillValidationPlan, doBoundsIntersect, evaluateDataValidationCustomFormula, evaluateDataValidationNumericOperand, getDataValidationRuleForCoord, getDefaultNumericDataValidationFeedback, getOwnerCellForBorderEdge, getPreparedCellInput, intersectBounds, isFormulaInput, isValidDataValidationLiteralOperandValue, mergeCellFormats, normalizeBorderEdge, normalizeBounds, normalizeConditionalFormatRule, normalizeConditionalFormatRules, normalizeDataValidationFormulaOperandInput, normalizeDataValidationRule, normalizeDataValidationRules, normalizeSheetConditionalFormats, numericToApproxNumber, parseBorderEdgeKey, parseInput, parseNumericInputWithSeparators, parseTemporalInput, recalculate, resolveDataValidationSource, rewriteConditionalFormatConditionFormulas, rewriteFormulaReferencesForMove, subtractConditionalFormatRange, subtractDataValidationRuleRanges, translateFormulaReferences, validateDataValidationInput, withBorderEdgeContribution } from "./workbook-kernel-shared";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
 export const cellsMethods = {
   getDataValidationRules(this: WorkbookKernelContext, sheetId: string): DataValidationRule[] {
@@ -480,6 +480,55 @@ export const cellsMethods = {
     return changed;
   },
 
+  rewriteConditionalFormatFormulaReferencesForMove(this: WorkbookKernelContext, input: {
+    sourceSheetName: string;
+    targetSheetName: string;
+    sourceStart: CellCoord;
+    sourceEnd: CellCoord;
+    targetStart: CellCoord;
+    skipSheetId?: string;
+    skipRanges?: readonly SelectionRange[];
+  }): boolean {
+    let changed = false;
+    this.updateDocument((document) => {
+      for (const [sheetId, sheet] of Object.entries(document.sheets)) {
+        const skipBounds = sheetId === input.skipSheetId
+          ? (input.skipRanges ?? []).map(normalizeBounds)
+          : [];
+        for (const rule of sheet.conditionalFormats ?? []) {
+          if (skipBounds.length > 0 && rule.ranges.some((range) => {
+            const bounds = normalizeBounds(range);
+            return skipBounds.some((skip) => doBoundsIntersect(bounds, skip));
+          })) {
+            continue;
+          }
+
+          let conditionChanged = false;
+          const condition = rewriteConditionalFormatConditionFormulas(
+            rule.condition,
+            (formula) => {
+              const rewritten = rewriteFormulaReferencesForMove(formula, {
+                sourceSheetName: input.sourceSheetName,
+                targetSheetName: input.targetSheetName,
+                referenceHostSheetName: sheet.name,
+                outputHostSheetName: sheet.name,
+                sourceStart: input.sourceStart,
+                sourceEnd: input.sourceEnd,
+                targetStart: input.targetStart,
+              });
+              if (rewritten !== formula) conditionChanged = true;
+              return rewritten;
+            },
+          );
+          if (!conditionChanged) continue;
+          rule.condition = condition;
+          changed = true;
+        }
+      }
+    }, { recalc: false, reapplyFilters: false });
+    return changed;
+  },
+
   setCellInput(this: WorkbookKernelContext, sheetId: string, row: number, col: number, input: string): CellWriteResult {
     const sheet = this.state.sheets[sheetId];
     const target = this.resolveSheetCoord(sheet, { row, col });
@@ -759,7 +808,10 @@ export const cellsMethods = {
       if (write.kind === "format") continue;
       const candidateKey = `${write.sheetId}!${cellKey(write.row, write.col)}`;
       if (!formulaValidationTargetKeys.has(candidateKey)) continue;
-      candidates.set(candidateKey, this.createDataValidationWriteCandidate(write));
+      candidates.set(candidateKey, this.createDataValidationWriteCandidate(
+        write,
+        this.state.sheets[write.sheetId]?.cells[cellKey(write.row, write.col)],
+      ));
     }
 
     const needsFormulaPreview = [...formulaValidationTargetKeys].some((key) => {
@@ -774,7 +826,10 @@ export const cellsMethods = {
       if (write.kind === "format") continue;
       const candidateKey = `${write.sheetId}!${cellKey(write.row, write.col)}`;
       if (formulaValidationTargetKeys.has(candidateKey)) continue;
-      candidates.set(candidateKey, this.createDataValidationWriteCandidate(write));
+      candidates.set(candidateKey, this.createDataValidationWriteCandidate(
+        write,
+        this.state.sheets[write.sheetId]?.cells[cellKey(write.row, write.col)],
+      ));
     }
 
     const previewSnapshot = cloneDocument(this.state);
@@ -844,31 +899,31 @@ export const cellsMethods = {
     return { candidates, document: preview };
   },
 
-  createDataValidationWriteCandidate(this: WorkbookKernelContext, write: Exclude<CellWrite, { kind: "format" }>): CellData {
+  createDataValidationWriteCandidate(this: WorkbookKernelContext, write: Exclude<CellWrite, { kind: "format" }>, previous?: CellData): CellData {
     switch (write.kind) {
       case "input":
-        return this.parseCellInput(write.input, {
+        return applyCellContentWriteMetadata(this.parseCellInput(write.input, {
           format: write.format,
           formulaMode: write.formulaMode,
-        });
+        }), previous, write);
       case "literal-value": {
         const format = cloneCellFormat(write.format);
         const input = write.source?.kind === "text"
           && isFormulaInput(write.input)
           ? `'${write.input}`
           : write.input;
-        return {
+        return applyCellContentWriteMetadata({
           input,
           value: clonePivotCellValue(write.value),
           ...(write.source ? { source: { ...write.source } } : {}),
           ...(format ? { format } : {}),
-        };
+        }, previous, write);
       }
       case "value-input":
-        return this.parseCellInput(
+        return applyCellContentWriteMetadata(this.parseCellInput(
           this.resolveValuePasteInput(write.displayText, write.fallback),
           { format: write.format },
-        );
+        ), previous, write);
       case "clear-input":
       case "delete":
         return { input: "", value: null };
@@ -1071,7 +1126,7 @@ export const cellsMethods = {
         switch (write.kind) {
           case "input": {
             const previous = sheet.cells[key];
-            sheet.cells[key] = applyCellWriteHyperlink(
+            sheet.cells[key] = applyCellContentWriteMetadata(
               parseBatchCellInput(write.input, {
                 format: write.format,
                 formulaMode: write.formulaMode,
@@ -1095,7 +1150,7 @@ export const cellsMethods = {
               && isFormulaInput(write.input)
               ? `'${write.input}`
               : write.input;
-            sheet.cells[key] = applyCellWriteHyperlink(
+            sheet.cells[key] = applyCellContentWriteMetadata(
               {
                 input,
                 value: clonePivotCellValue(write.value),
@@ -1116,7 +1171,7 @@ export const cellsMethods = {
           }
           case "value-input": {
             const previous = sheet.cells[key];
-            sheet.cells[key] = applyCellWriteHyperlink(
+            sheet.cells[key] = applyCellContentWriteMetadata(
               parseBatchCellInput(
                 this.resolveValuePasteInput(write.displayText, write.fallback),
                 { format: write.format },
@@ -1356,7 +1411,9 @@ export const cellsMethods = {
               row,
               col,
               input: getPreparedCellInput(batch, index),
+              commentThread: null,
               hyperlink: null,
+              note: null,
             });
             continue;
           }
@@ -1369,7 +1426,9 @@ export const cellsMethods = {
             col,
             input: cell.input,
             value: cell.value,
+            commentThread: null,
             hyperlink: null,
+            note: null,
             ...(source ? { source } : {}),
             ...(cell.format ? { format: cell.format } : {}),
           });
@@ -1704,8 +1763,25 @@ export const cellsMethods = {
             : rule.ranges.flatMap((range) => (
                 subtractConditionalFormatRange(range, clearBounds)
               ));
+          const originalAnchor = rule.ranges[0]
+            ? normalizeBounds(rule.ranges[0]).topLeft
+            : null;
+          const nextAnchor = nextRanges[0]
+            ? normalizeBounds(nextRanges[0]).topLeft
+            : null;
+          const condition = originalAnchor && nextAnchor
+            && (originalAnchor.row !== nextAnchor.row || originalAnchor.col !== nextAnchor.col)
+            ? rewriteConditionalFormatConditionFormulas(
+                rule.condition,
+                (formula) => translateFormulaReferences(
+                  formula,
+                  nextAnchor.row - originalAnchor.row,
+                  nextAnchor.col - originalAnchor.col,
+                ),
+              )
+            : rule.condition;
           return nextRanges.length > 0 || rule.scope
-            ? [{ ...rule, ranges: nextRanges }]
+            ? [{ ...rule, ranges: nextRanges, condition }]
             : [];
         });
 

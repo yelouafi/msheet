@@ -18,6 +18,10 @@ export interface FilterActionContext {
   selection: SelectionState;
   blocked: boolean;
   withDocumentHistory: (action: () => void) => void;
+  withDocumentHistoryResult<T>(
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ): T;
 }
 
 export function getRangeFilterTarget(context: FilterActionContext): WorksheetFilterTarget {
@@ -122,16 +126,14 @@ export function sortFilterTargetByColumn(
 ): boolean {
   if (context.blocked) return false;
 
-  let sorted = false;
-  context.withDocumentHistory(() => {
-    sorted = context.engine.sortFilterTargetByColumn(
+  return context.withDocumentHistoryResult(
+    () => context.engine.sortFilterTargetByColumn(
       target,
       sortCol,
       order,
-    );
-  });
-
-  return sorted;
+    ),
+    Boolean,
+  );
 }
 
 export function sortRangeByColumn(
@@ -142,17 +144,15 @@ export function sortRangeByColumn(
 ): boolean {
   if (context.blocked) return false;
 
-  let sorted = false;
-  context.withDocumentHistory(() => {
-    sorted = context.engine.sortRangeByColumn(
+  return context.withDocumentHistoryResult(
+    () => context.engine.sortRangeByColumn(
       context.activeSheetId,
       bounds,
       sortCol,
       order,
-    );
-  });
-
-  return sorted;
+    ),
+    Boolean,
+  );
 }
 
 export function sortFilterRangeByColor(
@@ -179,17 +179,15 @@ export function sortFilterTargetByColor(
 ): boolean {
   if (context.blocked) return false;
 
-  let sorted = false;
-  context.withDocumentHistory(() => {
-    sorted = context.engine.sortFilterTargetByColor(
+  return context.withDocumentHistoryResult(
+    () => context.engine.sortFilterTargetByColor(
       filterTarget,
       sortCol,
       target,
       color,
-    );
-  });
-
-  return sorted;
+    ),
+    Boolean,
+  );
 }
 
 export function sortRangeByColor(
@@ -201,18 +199,16 @@ export function sortRangeByColor(
 ): boolean {
   if (context.blocked) return false;
 
-  let sorted = false;
-  context.withDocumentHistory(() => {
-    sorted = context.engine.sortRangeByColor(
+  return context.withDocumentHistoryResult(
+    () => context.engine.sortRangeByColor(
       context.activeSheetId,
       bounds,
       sortCol,
       target,
       color,
-    );
-  });
-
-  return sorted;
+    ),
+    Boolean,
+  );
 }
 
 export function setFilterColumnCriterion(

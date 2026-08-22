@@ -28,6 +28,7 @@ import type {
 import { translateFormulaReferences } from "@msheet/formula-language";
 import type { BorderEdgePatch, CellWrite } from "./workbook-kernel-shared";
 import { cloneDataValidationRule } from "./data-validation";
+import { cloneCellCommentThread } from "./threaded-comments";
 
 export type WorkbookFillDirection = "down" | "up" | "left" | "right";
 
@@ -313,7 +314,20 @@ function createCopiedCellWrite(
   const input = isFormulaInput(source.input)
     ? translateFormulaReferences(source.input, rowOffset, colOffset)
     : source.input;
-  if (existing?.input === input && formatsEqual(existing.format, source.format)) {
+  const metadataEqual = JSON.stringify({
+    hyperlink: existing?.hyperlink ?? null,
+    note: existing?.note ?? null,
+    commentThread: existing?.commentThread ?? null,
+  }) === JSON.stringify({
+    hyperlink: source.hyperlink ?? null,
+    note: source.note ?? null,
+    commentThread: source.commentThread ?? null,
+  });
+  if (
+    existing?.input === input
+    && formatsEqual(existing.format, source.format)
+    && metadataEqual
+  ) {
     return null;
   }
 
@@ -324,6 +338,19 @@ function createCopiedCellWrite(
     col: target.col,
     input,
     format: cloneCellFormat(source.format),
+    hyperlink: source.hyperlink?.kind === "range"
+      ? {
+          ...source.hyperlink,
+          range: {
+            start: { ...source.hyperlink.range.start },
+            end: { ...source.hyperlink.range.end },
+          },
+        }
+      : source.hyperlink ? { ...source.hyperlink } : null,
+    note: source.note ? { ...source.note } : null,
+    commentThread: source.commentThread
+      ? cloneCellCommentThread(source.commentThread)
+      : null,
     ...(isFormulaInput(source.input) ? { formulaMode: "canonical" as const } : {}),
   };
 }

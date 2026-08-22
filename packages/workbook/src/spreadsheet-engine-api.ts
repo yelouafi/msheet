@@ -30,6 +30,7 @@ export interface SpreadsheetEngineApi {
   clearDataValidationRules(...args: Parameters<WorkbookKernel["clearDataValidationRules"]>): ReturnType<WorkbookKernel["clearDataValidationRules"]>;
   replaceDataValidationRules(...args: Parameters<WorkbookKernel["replaceDataValidationRules"]>): ReturnType<WorkbookKernel["replaceDataValidationRules"]>;
   rewriteDataValidationFormulaReferencesForMove(...args: Parameters<WorkbookKernel["rewriteDataValidationFormulaReferencesForMove"]>): ReturnType<WorkbookKernel["rewriteDataValidationFormulaReferencesForMove"]>;
+  rewriteConditionalFormatFormulaReferencesForMove(...args: Parameters<WorkbookKernel["rewriteConditionalFormatFormulaReferencesForMove"]>): ReturnType<WorkbookKernel["rewriteConditionalFormatFormulaReferencesForMove"]>;
   setCellInput(...args: Parameters<WorkbookKernel["setCellInput"]>): ReturnType<WorkbookKernel["setCellInput"]>;
   setCellHyperlink(...args: Parameters<WorkbookKernel["setCellHyperlink"]>): ReturnType<WorkbookKernel["setCellHyperlink"]>;
   removeCellHyperlink(...args: Parameters<WorkbookKernel["removeCellHyperlink"]>): ReturnType<WorkbookKernel["removeCellHyperlink"]>;
@@ -262,6 +263,7 @@ export const SPREADSHEET_ENGINE_METHOD_NAMES: readonly (keyof SpreadsheetEngineA
   "clearDataValidationRules",
   "replaceDataValidationRules",
   "rewriteDataValidationFormulaReferencesForMove",
+  "rewriteConditionalFormatFormulaReferencesForMove",
   "setCellInput",
   "setCellHyperlink",
   "removeCellHyperlink",

@@ -16,6 +16,7 @@ import { type NumericBackend } from "@msheet/core/numeric";
 import { type DateOrderPreference } from "@msheet/core/temporal";
 import { type FormulaLanguageSetting } from "@msheet/formula/formula-locale";
 import { type DataValidationSourceError } from "./data-validation";
+import { cloneCellCommentThread } from "./threaded-comments";
 export interface PersistenceAdapter {
   load(): WorkbookDocument | null;
   save(state: WorkbookDocument): void;
@@ -121,15 +122,26 @@ export function cloneCellHyperlink(hyperlink: CellHyperlink): CellHyperlink {
     : { ...hyperlink };
 }
 
-export function applyCellWriteHyperlink(
+export function applyCellContentWriteMetadata(
   cell: CellData,
   previous: CellData | undefined,
   write: CellContentWriteBase,
 ): CellData {
-  const hyperlink = Object.prototype.hasOwnProperty.call(write, "hyperlink")
-    ? write.hyperlink
-    : previous?.hyperlink;
+  const hyperlink = write.hyperlink === undefined
+    ? previous?.hyperlink
+    : write.hyperlink;
   if (hyperlink) cell.hyperlink = cloneCellHyperlink(hyperlink);
+
+  const note = write.note === undefined
+    ? previous?.note
+    : write.note;
+  if (note) cell.note = { ...note };
+
+  const commentThread = write.commentThread === undefined
+    ? previous?.commentThread
+    : write.commentThread;
+  if (commentThread) cell.commentThread = cloneCellCommentThread(commentThread);
+
   return cell;
 }
 
@@ -147,6 +159,10 @@ export interface CellWriteBase {
 export interface CellContentWriteBase extends CellWriteBase {
   /** Omitted preserves the destination link; null explicitly clears it. */
   hyperlink?: CellHyperlink | null;
+  /** Omitted preserves the destination note; null explicitly clears it. */
+  note?: CellData["note"] | null;
+  /** Omitted preserves the destination thread; null explicitly clears it. */
+  commentThread?: CellData["commentThread"] | null;
 }
 
 export type CellWrite =

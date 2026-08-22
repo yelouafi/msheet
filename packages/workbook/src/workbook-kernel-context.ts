@@ -68,13 +68,22 @@ export interface WorkbookKernelContext {
   clearDataValidationRules(sheetId: string, ranges: readonly SelectionRange[]): boolean;
   replaceDataValidationRules(sheetId: string, targetRanges: readonly SelectionRange[], rules: readonly DataValidationRule[]): boolean;
   rewriteDataValidationFormulaReferencesForMove(input: {
-  sourceSheetName: string;
-  targetSheetName: string;
-  sourceStart: CellCoord;
-  sourceEnd: CellCoord;
-  targetStart: CellCoord;
-  skipSheetId?: string;
-  skipRanges?: readonly SelectionRange[];
+    sourceSheetName: string;
+    targetSheetName: string;
+    sourceStart: CellCoord;
+    sourceEnd: CellCoord;
+    targetStart: CellCoord;
+    skipSheetId?: string;
+    skipRanges?: readonly SelectionRange[];
+  }): boolean;
+  rewriteConditionalFormatFormulaReferencesForMove(input: {
+    sourceSheetName: string;
+    targetSheetName: string;
+    sourceStart: CellCoord;
+    sourceEnd: CellCoord;
+    targetStart: CellCoord;
+    skipSheetId?: string;
+    skipRanges?: readonly SelectionRange[];
   }): boolean;
   setCellInput(sheetId: string, row: number, col: number, input: string): CellWriteResult;
   setCellHyperlink(sheetId: string, row: number, col: number, hyperlink: CellHyperlink): boolean;
@@ -87,7 +96,7 @@ export interface WorkbookKernelContext {
   candidates: Map<string, CellData>;
   document?: SpreadsheetDocumentState;
   } | null;
-  createDataValidationWriteCandidate(write: Exclude<CellWrite, { kind: "format" }>): CellData;
+  createDataValidationWriteCandidate(write: Exclude<CellWrite, { kind: "format" }>, previous?: CellData): CellData;
   fillRange(sheetId: string, range: SelectionRange, options: WorkbookFillOptions): WorkbookFillResult;
   writeCells(writes: Iterable<CellWrite>, options?: WriteCellsOptions): CellWriteResult;
   writeCellsWithBorderEdges(writes: Iterable<CellWrite>, options: WriteCellsOptions, borderEdgePatches: readonly SheetBorderEdgePatch[]): CellWriteResult;
