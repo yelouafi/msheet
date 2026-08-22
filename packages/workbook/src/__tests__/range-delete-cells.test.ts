@@ -71,6 +71,56 @@ function createImplicitMultiTableDeleteFixture(
   };
 }
 
+function createSideBySideImplicitMultiTableDeleteFixture(
+  persistence: PersistenceAdapter | null = null,
+) {
+  const engine = new SpreadsheetEngine({ cols: 10, persistence, rows: 6 });
+  const sheetId = engine.getState().sheetOrder[0]!;
+  const headers = ["First", "Removed", "Last"];
+  headers.forEach((input, index) => {
+    expect(engine.setCellInput(sheetId, 1, index + 1, input)).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 1, index + 5, input)).toEqual({ ok: true });
+  });
+  const firstTable = engine.createTableFromRange(sheetId, {
+    topLeft: { row: 1, col: 1 },
+    bottomRight: { row: 2, col: 3 },
+  }, { name: "T" });
+  const secondTable = engine.createTableFromRange(sheetId, {
+    topLeft: { row: 1, col: 5 },
+    bottomRight: { row: 2, col: 7 },
+  }, { name: "U" });
+  expect(firstTable).not.toBeNull();
+  expect(secondTable).not.toBeNull();
+  return {
+    deleteColumnInput: {
+      sheetId,
+      range: { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+      shift: "left",
+    } satisfies WorkbookRangeDeleteCellsInput,
+    deleteTableInput: {
+      sheetId,
+      range: { start: { row: 1, col: 1 }, end: { row: 2, col: 3 } },
+      shift: "left",
+    } satisfies WorkbookRangeDeleteCellsInput,
+    doomedOwnerRanges: [
+      { start: { row: 2, col: 0 }, end: { row: 2, col: 3 } },
+      { start: { row: 2, col: 5 }, end: { row: 2, col: 7 } },
+    ],
+    engine,
+    firstTable: firstTable!,
+    projectedDoomedOwnerRanges: [
+      { start: { row: 2, col: 0 }, end: { row: 2, col: 0 } },
+      { start: { row: 2, col: 2 }, end: { row: 2, col: 4 } },
+    ],
+    secondTable: secondTable!,
+    sheetId,
+    spanningOwnerRange: {
+      start: { row: 2, col: 1 },
+      end: { row: 2, col: 7 },
+    },
+  };
+}
+
 describe("Workbook atomic Delete Cells Shift Up/Left", () => {
   it.each([
     {
@@ -276,6 +326,106 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     )).toEqual(["First", "Removed", "Last"]);
     expect(save).toHaveBeenCalledTimes(saveCount);
     expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("rejects one conditional-format range spanning two projected table contexts", () => {
+    const save = vi.fn();
+    const fixture = createSideBySideImplicitMultiTableDeleteFixture({
+      load: () => null,
+      save,
+    });
+    const ruleId = fixture.engine.addConditionalFormatRule(fixture.sheetId, {
+      ranges: [fixture.spanningOwnerRange],
+      condition: { type: "formula", formula: "=[@Removed]>0" },
+      format: { bold: true },
+    });
+    expect(ruleId).not.toBeNull();
+    const saveCount = save.mock.calls.length;
+
+    expectRejectedAtomically(fixture.engine, fixture.deleteColumnInput);
+
+    expect(fixture.engine.getSheet(fixture.sheetId)?.conditionalFormats?.find(
+      (rule) => rule.id === ruleId,
+    )).toMatchObject({
+      ranges: [fixture.spanningOwnerRange],
+      condition: { type: "formula", formula: "=[@Removed]>0" },
+    });
+    expect(save).toHaveBeenCalledTimes(saveCount);
+  });
+
+  it("rejects one data-validation range spanning two projected table contexts", () => {
+    const save = vi.fn();
+    const fixture = createSideBySideImplicitMultiTableDeleteFixture({
+      load: () => null,
+      save,
+    });
+    const ruleId = fixture.engine.addCustomFormulaDataValidationRule(fixture.sheetId, {
+      ranges: [fixture.spanningOwnerRange],
+      formula: "=[@Removed]>0",
+    });
+    expect(ruleId).not.toBeNull();
+    const saveCount = save.mock.calls.length;
+
+    expectRejectedAtomically(fixture.engine, fixture.deleteColumnInput);
+
+    expect(fixture.engine.getDataValidationRules(fixture.sheetId).find(
+      (rule) => rule.id === ruleId,
+    )).toMatchObject({
+      ranges: [fixture.spanningOwnerRange],
+      condition: { kind: "customFormula", formula: "=[@Removed]>0" },
+    });
+    expect(save).toHaveBeenCalledTimes(saveCount);
+  });
+
+  it("preserves a conditional-format formula when its affected table context is deleted", () => {
+    const fixture = createSideBySideImplicitMultiTableDeleteFixture();
+    const ruleId = fixture.engine.addConditionalFormatRule(fixture.sheetId, {
+      ranges: fixture.doomedOwnerRanges,
+      condition: { type: "formula", formula: "=[@Removed]>0" },
+      format: { bold: true },
+    });
+    expect(ruleId).not.toBeNull();
+
+    expect(fixture.engine.deleteRangeCells(fixture.deleteTableInput)).toEqual({
+      ok: true,
+      changed: true,
+    });
+
+    expect(fixture.engine.getTable(fixture.firstTable.id)).toBeUndefined();
+    expect(fixture.engine.getTable(fixture.secondTable.id)?.columns.map(
+      (column) => column.name,
+    )).toEqual(["First", "Removed", "Last"]);
+    expect(fixture.engine.getSheet(fixture.sheetId)?.conditionalFormats?.find(
+      (rule) => rule.id === ruleId,
+    )).toMatchObject({
+      ranges: fixture.projectedDoomedOwnerRanges,
+      condition: { type: "formula", formula: "=[@Removed]>0" },
+    });
+  });
+
+  it("preserves a data-validation formula when its affected table context is deleted", () => {
+    const fixture = createSideBySideImplicitMultiTableDeleteFixture();
+    const ruleId = fixture.engine.addCustomFormulaDataValidationRule(fixture.sheetId, {
+      ranges: fixture.doomedOwnerRanges,
+      formula: "=[@Removed]>0",
+    });
+    expect(ruleId).not.toBeNull();
+
+    expect(fixture.engine.deleteRangeCells(fixture.deleteTableInput)).toEqual({
+      ok: true,
+      changed: true,
+    });
+
+    expect(fixture.engine.getTable(fixture.firstTable.id)).toBeUndefined();
+    expect(fixture.engine.getTable(fixture.secondTable.id)?.columns.map(
+      (column) => column.name,
+    )).toEqual(["First", "Removed", "Last"]);
+    expect(fixture.engine.getDataValidationRules(fixture.sheetId).find(
+      (rule) => rule.id === ruleId,
+    )).toMatchObject({
+      ranges: fixture.projectedDoomedOwnerRanges,
+      condition: { kind: "customFormula", formula: "=[@Removed]>0" },
+    });
   });
 
   it("still invalidates implicit rule formulas owned by one table context", () => {

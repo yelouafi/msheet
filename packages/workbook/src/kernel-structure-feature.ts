@@ -644,23 +644,22 @@ function formulaHasAffectedImplicitTableColumnReference(
   }) !== explicitOnly;
 }
 
-function ownerRangesHaveDifferingSurvivingTableContexts(
-  host: WorkbookKernelContext,
+function ownerRangesHaveDifferingProjectedTableContexts(
   edit: StructuralEdit,
   sheetId: string,
   ranges: readonly SelectionRange[],
   affectedTableId: string,
+  projectedTables: Readonly<Record<string, SpreadsheetTable>>,
 ): boolean {
-  const survivingRanges = ranges.filter((range) => (
-    sheetId !== edit.targetSheetId
-    || transformRangeForStructuralEdit(range, edit) !== null
-  ));
-  if (survivingRanges.length < 2) return false;
-
   const tableContextIds = new Set<string>();
-  for (const range of survivingRanges) {
-    const bounds = normalizeBounds(range);
-    for (const table of Object.values(host.state.tables)) {
+  for (const range of ranges) {
+    const projectedRange = sheetId === edit.targetSheetId
+      ? transformRangeForStructuralEdit(range, edit)
+      : range;
+    if (!projectedRange) continue;
+
+    const bounds = normalizeBounds(projectedRange);
+    for (const table of Object.values(projectedTables)) {
       if (
         table.sheetId === sheetId
         && doBoundsIntersect(bounds, getSpreadsheetTableBounds(table))
@@ -682,16 +681,21 @@ function hasCellShiftDeleteAmbiguousImplicitRuleOwner(
     edit,
   );
   if (invalidations.length === 0) return false;
+  const projectedTables = host.transformTablesForColumnStructuralEdit(
+    host.state.tables,
+    host.state.sheets,
+    edit,
+  );
 
   for (const sheet of Object.values(host.state.sheets)) {
     for (const rule of sheet.conditionalFormats ?? []) {
       for (const invalidation of invalidations) {
-        if (!ownerRangesHaveDifferingSurvivingTableContexts(
-          host,
+        if (!ownerRangesHaveDifferingProjectedTableContexts(
           edit,
           sheet.id,
           rule.ranges,
           invalidation.tableId,
+          projectedTables,
         )) continue;
 
         let ambiguous = false;
@@ -708,12 +712,12 @@ function hasCellShiftDeleteAmbiguousImplicitRuleOwner(
 
     for (const rule of sheet.dataValidationRules ?? []) {
       for (const invalidation of invalidations) {
-        if (!ownerRangesHaveDifferingSurvivingTableContexts(
-          host,
+        if (!ownerRangesHaveDifferingProjectedTableContexts(
           edit,
           sheet.id,
           rule.ranges,
           invalidation.tableId,
+          projectedTables,
         )) continue;
 
         let ambiguous = false;
