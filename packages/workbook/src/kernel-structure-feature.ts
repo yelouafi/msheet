@@ -1,4 +1,4 @@
-import { type CellData, type CellValue, type ColumnStructuralTableOverride, type ColumnWidthWrite, type DeletedTableColumnInvalidation, MIN_ROW_HEIGHT, type MergeCommandResult, type MergeSelectionMode, type PivotRangeSource, type PivotSource, type PivotSourceId, type PivotTableId, type PivotTableResultState, type RectBounds, type RowStructuralEditKind, type RowStructuralTableOverride, type SelectionRange, type SpreadsheetDocumentState, type SpreadsheetPivotTable, type SpreadsheetTable, type SpreadsheetTableColumn, type SpreadsheetTableFilter, type SpreadsheetTableSortKey, type SpreadsheetTableStyleOptions, type StructuralEdit, type WorkbookCellDeleteShift, type WorkbookCellInsertShift, type Worksheet, type WorksheetColorTarget, type WorksheetFilter, type WorksheetFilterCriterion, type WorksheetFilterSort, type WorksheetFilterTarget, type WorksheetOutlineAxis, type WorksheetOutlineGroup, applyStructuralEditToWorkbook, areBoundsEqual, boundsToCellRange, boundsToRegion, canMergeBounds, canWorksheetOutlineGroupsCoexist, cellKey, cloneFilterCriterion, clonePivotSource, cloneSpreadsheetPivotTable, cloneTableColumnTotal, cloneWorksheetFilter, cloneWorksheetOutlineGroups, createPivotGeneratedRegion, createSpreadsheetTableColumnNames, doSpreadsheetTableRangesOverlap, ensureSheetMerges, evaluateWorksheetFilterRegions, findIntersectingMerges, getCellColorValue, getMergeTargets, getSpreadsheetTableBounds, getSpreadsheetTableColumnDataBodyBounds, getSpreadsheetTableFilterBounds, getWorksheetEffectiveHiddenColumns, getWorksheetEffectiveHiddenRows, getWorksheetFilterRegionsForSheet, getWorksheetFilterValueKey, getWorksheetOutlineGroupLevel, getWorksheetOutlineGroups, isError, isFormulaInput, isNumericValue, isPivotPlacementError, normalizeBounds, normalizeGridDimension, normalizeWorksheetColor, numericToApproxNumber, parseInput, sortWorksheetOutlineGroups, translateFormulaReferences, withCalculatedFormulaOverrides, worksheetFilterCriteriaEqual } from "./workbook-kernel-shared";
+import { type CellData, type CellValue, type ColumnStructuralTableOverride, type ColumnWidthWrite, type DeletedTableColumnInvalidation, MIN_ROW_HEIGHT, type MergeCommandResult, type MergeSelectionMode, type PivotRangeSource, type PivotSource, type PivotSourceId, type PivotTableId, type PivotTableResultState, type RectBounds, type RowStructuralEditKind, type RowStructuralTableOverride, type SelectionRange, type SpreadsheetDocumentState, type SpreadsheetPivotTable, type SpreadsheetTable, type SpreadsheetTableColumn, type SpreadsheetTableFilter, type SpreadsheetTableSortKey, type SpreadsheetTableStyleOptions, type StructuralEdit, type WorkbookCellDeleteShift, type WorkbookCellInsertShift, type Worksheet, type WorksheetColorTarget, type WorksheetFilter, type WorksheetFilterCriterion, type WorksheetFilterSort, type WorksheetFilterTarget, type WorksheetOutlineAxis, type WorksheetOutlineGroup, applyStructuralEditToWorkbook, areBoundsEqual, boundsToCellRange, boundsToRegion, canMergeBounds, canWorksheetOutlineGroupsCoexist, cellKey, cloneFilterCriterion, clonePivotSource, cloneSpreadsheetPivotTable, cloneTableColumnTotal, cloneWorksheetFilter, cloneWorksheetOutlineGroups, createPivotGeneratedRegion, createSpreadsheetTableColumnNames, doSpreadsheetTableRangesOverlap, ensureSheetMerges, evaluateWorksheetFilterRegions, findIntersectingMerges, getCellColorValue, getMergeTargets, getSpreadsheetTableBounds, getSpreadsheetTableColumnDataBodyBounds, getSpreadsheetTableFilterBounds, getWorksheetEffectiveHiddenColumns, getWorksheetEffectiveHiddenRows, getWorksheetFilterRegionsForSheet, getWorksheetFilterValueKey, getWorksheetOutlineGroupLevel, getWorksheetOutlineGroups, invalidateTableColumnRefsInFormula, isError, isFormulaInput, isNumericValue, isPivotPlacementError, normalizeBounds, normalizeGridDimension, normalizeWorksheetColor, numericToApproxNumber, parseInput, sortWorksheetOutlineGroups, translateFormulaReferences, withCalculatedFormulaOverrides, worksheetFilterCriteriaEqual } from "./workbook-kernel-shared";
 import {
   getOwnerCellForBorderEdge,
   normalizeBorderEdge,
@@ -624,6 +624,111 @@ function hasCellShiftDeletePartialOwner(
     DOCUMENT_CELL_SHIFT_UNSAFE_OWNER_POLICIES,
     context,
   );
+}
+
+function formulaHasAffectedImplicitTableColumnReference(
+  formula: string,
+  invalidation: DeletedTableColumnInvalidation,
+): boolean {
+  const explicitOnly = invalidateTableColumnRefsInFormula(formula, {
+    tableName: invalidation.tableName,
+    columnNames: invalidation.columnNames,
+    includeImplicit: false,
+    invalidateEntireTable: invalidation.tableDeleted,
+  });
+  return invalidateTableColumnRefsInFormula(formula, {
+    tableName: invalidation.tableName,
+    columnNames: invalidation.columnNames,
+    includeImplicit: true,
+    invalidateEntireTable: invalidation.tableDeleted,
+  }) !== explicitOnly;
+}
+
+function ownerRangesHaveDifferingSurvivingTableContexts(
+  host: WorkbookKernelContext,
+  edit: StructuralEdit,
+  sheetId: string,
+  ranges: readonly SelectionRange[],
+  affectedTableId: string,
+): boolean {
+  const survivingRanges = ranges.filter((range) => (
+    sheetId !== edit.targetSheetId
+    || transformRangeForStructuralEdit(range, edit) !== null
+  ));
+  if (survivingRanges.length < 2) return false;
+
+  const tableContextIds = new Set<string>();
+  for (const range of survivingRanges) {
+    const bounds = normalizeBounds(range);
+    for (const table of Object.values(host.state.tables)) {
+      if (
+        table.sheetId === sheetId
+        && doBoundsIntersect(bounds, getSpreadsheetTableBounds(table))
+      ) {
+        tableContextIds.add(table.id);
+      }
+    }
+  }
+  return tableContextIds.has(affectedTableId) && tableContextIds.size > 1;
+}
+
+function hasCellShiftDeleteAmbiguousImplicitRuleOwner(
+  host: WorkbookKernelContext,
+  edit: StructuralEdit,
+): boolean {
+  if (edit.kind !== "delete" || edit.axis !== "column") return false;
+  const invalidations = host.getDeletedTableColumnInvalidationsForColumnStructuralEdit(
+    host.state.tables,
+    edit,
+  );
+  if (invalidations.length === 0) return false;
+
+  for (const sheet of Object.values(host.state.sheets)) {
+    for (const rule of sheet.conditionalFormats ?? []) {
+      for (const invalidation of invalidations) {
+        if (!ownerRangesHaveDifferingSurvivingTableContexts(
+          host,
+          edit,
+          sheet.id,
+          rule.ranges,
+          invalidation.tableId,
+        )) continue;
+
+        let ambiguous = false;
+        rewriteConditionalFormatConditionFormulas(rule.condition, (formula) => {
+          ambiguous ||= formulaHasAffectedImplicitTableColumnReference(
+            formula,
+            invalidation,
+          );
+          return formula;
+        });
+        if (ambiguous) return true;
+      }
+    }
+
+    for (const rule of sheet.dataValidationRules ?? []) {
+      for (const invalidation of invalidations) {
+        if (!ownerRangesHaveDifferingSurvivingTableContexts(
+          host,
+          edit,
+          sheet.id,
+          rule.ranges,
+          invalidation.tableId,
+        )) continue;
+
+        let ambiguous = false;
+        rewriteDataValidationConditionFormulas(rule.condition, (formula) => {
+          ambiguous ||= formulaHasAffectedImplicitTableColumnReference(
+            formula,
+            invalidation,
+          );
+          return formula;
+        });
+        if (ambiguous) return true;
+      }
+    }
+  }
+  return false;
 }
 
 function isProtectedCellShiftDeleteLaneEditable(
@@ -1493,6 +1598,7 @@ export const structureMethods = {
       return false;
     }
     if (hasCellShiftDeletePartialOwner(this, edit)) return false;
+    if (hasCellShiftDeleteAmbiguousImplicitRuleOwner(this, edit)) return false;
     if (
       edit.kind === "delete"
       && !isProtectedCellShiftDeleteLaneEditable(sheet, edit)

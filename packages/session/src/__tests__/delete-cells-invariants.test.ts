@@ -148,6 +148,63 @@ describe("Delete Cells Shift Up/Left fixed invariants", () => {
     },
   );
 
+  it("preserves Session state and history when multi-table implicit rule formulas reject deletion", () => {
+    const save = vi.fn();
+    const engine = new SpreadsheetEngine({
+      cols: 8,
+      persistence: { load: () => null, save },
+      rows: 8,
+    });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    ["First", "Removed", "Last"].forEach((input, index) => {
+      expect(engine.setCellInput(sheetId, 1, index + 1, input)).toEqual({ ok: true });
+      expect(engine.setCellInput(sheetId, 4, index + 1, input)).toEqual({ ok: true });
+    });
+    expect(engine.createTableFromRange(sheetId, {
+      topLeft: { row: 1, col: 1 },
+      bottomRight: { row: 2, col: 3 },
+    }, { name: "T" })).not.toBeNull();
+    expect(engine.createTableFromRange(sheetId, {
+      topLeft: { row: 4, col: 1 },
+      bottomRight: { row: 5, col: 3 },
+    }, { name: "U" })).not.toBeNull();
+    const ownerRanges = [
+      { start: { row: 2, col: 1 }, end: { row: 2, col: 3 } },
+      { start: { row: 5, col: 1 }, end: { row: 5, col: 3 } },
+    ];
+    expect(engine.addConditionalFormatRule(sheetId, {
+      ranges: ownerRanges,
+      condition: { type: "formula", formula: "=[@Removed]>0" },
+      format: { bold: true },
+    })).not.toBeNull();
+    expect(engine.addCustomFormulaDataValidationRule(sheetId, {
+      ranges: ownerRanges,
+      formula: "=[@Removed]>0",
+    })).not.toBeNull();
+
+    const session = new SpreadsheetSession(engine);
+    session.selection.setRange({ row: 1, col: 2 }, { row: 2, col: 2 });
+    session.clipboard.copy();
+    const before = captureDeleteSessionState(engine, session);
+    const saveCount = save.mock.calls.length;
+    const listener = vi.fn();
+    engine.subscribe(listener);
+
+    expect(engine.canDeleteCells(
+      sheetId,
+      session.getState().selection.ranges[0]!,
+      "left",
+    )).toBe(false);
+    expect(session.structural.getCellShiftReadModel().deleteOptions.find(
+      (option) => option.shift === "left",
+    )?.enabled).toBe(false);
+    expect(session.structural.deleteCells("left")).toBe(false);
+
+    expectDeleteSessionState(engine, session, before);
+    expect(save).toHaveBeenCalledTimes(saveCount);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   it.each(DELETE_CELLS_CASES)(
     "shift $shift restores table-chart detachment through undo and redo",
     ({ shift }) => {

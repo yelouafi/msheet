@@ -34,6 +34,43 @@ function expectRejectedAtomically(
   expect(listener).not.toHaveBeenCalled();
 }
 
+function createImplicitMultiTableDeleteFixture(
+  persistence: PersistenceAdapter | null = null,
+) {
+  const engine = new SpreadsheetEngine({ cols: 8, persistence, rows: 8 });
+  const sheetId = engine.getState().sheetOrder[0]!;
+  const headers = ["First", "Removed", "Last"];
+  headers.forEach((input, index) => {
+    expect(engine.setCellInput(sheetId, 1, index + 1, input)).toEqual({ ok: true });
+    expect(engine.setCellInput(sheetId, 4, index + 1, input)).toEqual({ ok: true });
+  });
+  const firstTable = engine.createTableFromRange(sheetId, {
+    topLeft: { row: 1, col: 1 },
+    bottomRight: { row: 2, col: 3 },
+  }, { name: "T" });
+  const secondTable = engine.createTableFromRange(sheetId, {
+    topLeft: { row: 4, col: 1 },
+    bottomRight: { row: 5, col: 3 },
+  }, { name: "U" });
+  expect(firstTable).not.toBeNull();
+  expect(secondTable).not.toBeNull();
+  return {
+    deleteInput: {
+      sheetId,
+      range: { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } },
+      shift: "left",
+    } satisfies WorkbookRangeDeleteCellsInput,
+    engine,
+    firstTable: firstTable!,
+    ownerRanges: [
+      { start: { row: 2, col: 1 }, end: { row: 2, col: 3 } },
+      { start: { row: 5, col: 1 }, end: { row: 5, col: 3 } },
+    ],
+    secondTable: secondTable!,
+    sheetId,
+  };
+}
+
 describe("Workbook atomic Delete Cells Shift Up/Left", () => {
   it.each([
     {
@@ -168,6 +205,117 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
       });
     },
   );
+
+  it("rejects an implicit conditional-format formula shared by surviving ranges in different tables", () => {
+    const save = vi.fn();
+    const fixture = createImplicitMultiTableDeleteFixture({ load: () => null, save });
+    const ruleId = fixture.engine.addConditionalFormatRule(fixture.sheetId, {
+      ranges: fixture.ownerRanges,
+      condition: { type: "formula", formula: "=[@Removed]>0" },
+      format: { bold: true },
+    });
+    expect(ruleId).not.toBeNull();
+    const before = fixture.engine.createDocumentSnapshot();
+    const revision = fixture.engine.getRuntimeRevision();
+    const saveCount = save.mock.calls.length;
+    const listener = vi.fn();
+    fixture.engine.subscribe(listener);
+
+    expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toMatchObject({
+      ok: false,
+      error: { code: "deleteShiftConflict" },
+    });
+
+    expect(fixture.engine.createDocumentSnapshot()).toEqual(before);
+    expect(fixture.engine.getRuntimeRevision()).toBe(revision);
+    expect(fixture.engine.getSheet(fixture.sheetId)?.conditionalFormats?.find(
+      (rule) => rule.id === ruleId,
+    )?.condition).toEqual({ type: "formula", formula: "=[@Removed]>0" });
+    expect(fixture.engine.getTable(fixture.firstTable.id)?.columns.map(
+      (column) => column.name,
+    )).toEqual(["First", "Removed", "Last"]);
+    expect(fixture.engine.getTable(fixture.secondTable.id)?.columns.map(
+      (column) => column.name,
+    )).toEqual(["First", "Removed", "Last"]);
+    expect(save).toHaveBeenCalledTimes(saveCount);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("rejects an implicit custom-validation formula shared by surviving ranges in different tables", () => {
+    const save = vi.fn();
+    const fixture = createImplicitMultiTableDeleteFixture({ load: () => null, save });
+    const ruleId = fixture.engine.addCustomFormulaDataValidationRule(fixture.sheetId, {
+      ranges: fixture.ownerRanges,
+      formula: "=[@Removed]>0",
+    });
+    expect(ruleId).not.toBeNull();
+    const before = fixture.engine.createDocumentSnapshot();
+    const revision = fixture.engine.getRuntimeRevision();
+    const saveCount = save.mock.calls.length;
+    const listener = vi.fn();
+    fixture.engine.subscribe(listener);
+
+    expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toMatchObject({
+      ok: false,
+      error: { code: "deleteShiftConflict" },
+    });
+
+    expect(fixture.engine.createDocumentSnapshot()).toEqual(before);
+    expect(fixture.engine.getRuntimeRevision()).toBe(revision);
+    expect(fixture.engine.getDataValidationRules(fixture.sheetId).find(
+      (rule) => rule.id === ruleId,
+    )?.condition).toMatchObject({
+      kind: "customFormula",
+      formula: "=[@Removed]>0",
+    });
+    expect(fixture.engine.getTable(fixture.firstTable.id)?.columns.map(
+      (column) => column.name,
+    )).toEqual(["First", "Removed", "Last"]);
+    expect(fixture.engine.getTable(fixture.secondTable.id)?.columns.map(
+      (column) => column.name,
+    )).toEqual(["First", "Removed", "Last"]);
+    expect(save).toHaveBeenCalledTimes(saveCount);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it("still invalidates implicit rule formulas owned by one table context", () => {
+    const fixture = createImplicitMultiTableDeleteFixture();
+    const conditionalFormatId = fixture.engine.addConditionalFormatRule(
+      fixture.sheetId,
+      {
+        ranges: [fixture.ownerRanges[0]!],
+        condition: { type: "formula", formula: "=[@Removed]>0" },
+        format: { bold: true },
+      },
+    );
+    const validationId = fixture.engine.addCustomFormulaDataValidationRule(
+      fixture.sheetId,
+      {
+        ranges: [fixture.ownerRanges[0]!],
+        formula: "=[@Removed]>0",
+      },
+    );
+    expect(conditionalFormatId).not.toBeNull();
+    expect(validationId).not.toBeNull();
+
+    expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
+      ok: true,
+      changed: true,
+    });
+
+    expect(fixture.engine.getSheet(fixture.sheetId)?.conditionalFormats?.find(
+      (rule) => rule.id === conditionalFormatId,
+    )?.condition).toEqual({ type: "formula", formula: "=#REF!>0" });
+    expect(fixture.engine.getDataValidationRules(fixture.sheetId).find(
+      (rule) => rule.id === validationId,
+    )?.condition).toMatchObject({ kind: "customFormula", formula: "=#REF!>0" });
+    expect(fixture.engine.getTable(fixture.firstTable.id)?.columns.map(
+      (column) => column.name,
+    )).toEqual(["First", "Last"]);
+    expect(fixture.engine.getTable(fixture.secondTable.id)?.columns.map(
+      (column) => column.name,
+    )).toEqual(["First", "Removed", "Last"]);
+  });
 
   it("applies intentional fully-contained deletion effects through every owner transformer", () => {
     const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
