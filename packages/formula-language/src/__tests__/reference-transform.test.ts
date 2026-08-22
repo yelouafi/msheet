@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  getStructuredReferenceOccurrences,
   hasPartialFormulaRangeReferenceForMove,
   invalidateTableColumnRefsInFormula,
   qualifyUnqualifiedFormulaReferences,
   renameTableColumnRefsInFormula,
   renameTableRefsInFormula,
+  replaceStructuredReferenceOccurrences,
   rewriteFormulaReferencesForMove,
   translateFormulaReferences,
 } from "../reference-transform";
@@ -83,6 +85,66 @@ describe("translateFormulaReferences", () => {
       columnNames: ["Amount"],
       includeImplicit: true,
     })).toBe("=SUBTOTAL(109,#REF!)+#REF!+Other[Amount]");
+  });
+
+  it("scans structured-reference occurrences once and replaces their complete spans", () => {
+    const input = "=T[Removed]+[@[Removed]]+U[[#Data],[Keep]]+[Keep]";
+    const occurrences = getStructuredReferenceOccurrences(input);
+
+    expect(occurrences.map((occurrence) => ({
+      mode: occurrence.mode,
+      source: input.slice(occurrence.span.start, occurrence.span.end),
+      tableName: occurrence.reference.tableName,
+      area: occurrence.reference.area,
+      columns: occurrence.reference.columns,
+    }))).toEqual([
+      {
+        mode: "explicit",
+        source: "T[Removed]",
+        tableName: "T",
+        area: undefined,
+        columns: ["Removed"],
+      },
+      {
+        mode: "implicit",
+        source: "[@[Removed]]",
+        tableName: undefined,
+        area: "thisRow",
+        columns: ["Removed"],
+      },
+      {
+        mode: "explicit",
+        source: "U[[#Data],[Keep]]",
+        tableName: "U",
+        area: "data",
+        columns: ["Keep"],
+      },
+      {
+        mode: "implicit",
+        source: "[Keep]",
+        tableName: undefined,
+        area: undefined,
+        columns: ["Keep"],
+      },
+    ]);
+    expect(replaceStructuredReferenceOccurrences(
+      input,
+      occurrences,
+      (occurrence) => occurrence.reference.columns.includes("Removed")
+        ? "#REF!"
+        : undefined,
+    )).toBe("=#REF!+#REF!+U[[#Data],[Keep]]+[Keep]");
+  });
+
+  it("invalidates every matching occurrence without disturbing unrelated references", () => {
+    expect(invalidateTableColumnRefsInFormula(
+      "=T[Removed]+T[[#Data],[Removed]]+[@Removed]+[Keep]+U[Removed]",
+      {
+        tableName: "T",
+        columnNames: ["removed"],
+        includeImplicit: true,
+      },
+    )).toBe("=#REF!+#REF!+#REF!+[Keep]+U[Removed]");
   });
 
   it("invalidates specifier-only references when the complete table is deleted", () => {

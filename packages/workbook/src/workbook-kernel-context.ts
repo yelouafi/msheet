@@ -9,6 +9,7 @@ import type {
   WorkbookRangePlacementBundleResult,
 } from "./range-move-bundle";
 import type { WorkbookRuntimeIdentity } from "./workbook-kernel-shared";
+import type { ProjectedStructuredReferenceMutationPlan } from "./projected-structured-reference-mutation";
 export interface WorkbookKernelContext {
   readonly runtimeIdentity: WorkbookRuntimeIdentity;
   state: SpreadsheetDocumentState;
@@ -345,13 +346,17 @@ export interface WorkbookKernelContext {
   notify(): void;
   normalizeStructuralCount(count: number): number | null;
   createCellShiftStructuralEdit(sheetId: string, range: SelectionRange, kind: RowStructuralEditKind, shift: WorkbookCellInsertShift | WorkbookCellDeleteShift): StructuralEdit | null;
+  createProjectedStructuredReferenceMutationPlan(edit: StructuralEdit): ProjectedStructuredReferenceMutationPlan | null;
   getStructuralLaneRelation(bounds: RectBounds, edit: StructuralEdit): "outside" | "contained" | "partial";
   isBoundsAffectedByStructuralEdit(bounds: RectBounds, edit: StructuralEdit): boolean;
-  canApplyCellShiftStructuralEdit(edit: StructuralEdit): boolean;
+  canApplyCellShiftStructuralEdit(edit: StructuralEdit, structuredReferencePlan?: ProjectedStructuredReferenceMutationPlan): boolean;
   normalizeFreezePaneCount(count: number, limit: number): number;
   applyCellShiftStructuralEdit(
     edit: StructuralEdit,
-    options?: { refreshAutomaticPivotSources?: boolean },
+    options?: {
+      refreshAutomaticPivotSources?: boolean;
+      structuredReferencePlan?: ProjectedStructuredReferenceMutationPlan;
+    },
   ): boolean;
   applyRowStructuralEdit(sheetId: string, startRow: number, count: number, kind: RowStructuralEditKind, tableOverride?: RowStructuralTableOverride): boolean;
   applyColumnStructuralEdit(sheetId: string, startCol: number, count: number, kind: RowStructuralEditKind, tableOverride?: ColumnStructuralTableOverride): boolean;

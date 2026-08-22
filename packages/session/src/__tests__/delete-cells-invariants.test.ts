@@ -211,6 +211,253 @@ describe("Delete Cells Shift Up/Left fixed invariants", () => {
     },
   );
 
+  it.each(["conditional-format", "data-validation"] as const)(
+    "enables and histories a heterogeneous-table %s rewrite when every projected context agrees",
+    (ownerKind) => {
+      const engine = new SpreadsheetEngine({ cols: 10, persistence: null, rows: 6 });
+      const sheetId = engine.getState().sheetOrder[0]!;
+      ["First", "Removed", "Last"].forEach((input, index) => {
+        expect(engine.setCellInput(sheetId, 1, index + 1, input)).toEqual({ ok: true });
+      });
+      ["First", "Other", "Last"].forEach((input, index) => {
+        expect(engine.setCellInput(sheetId, 1, index + 5, input)).toEqual({ ok: true });
+      });
+      expect(engine.createTableFromRange(sheetId, {
+        topLeft: { row: 1, col: 1 },
+        bottomRight: { row: 2, col: 3 },
+      }, { name: "T" })).not.toBeNull();
+      expect(engine.createTableFromRange(sheetId, {
+        topLeft: { row: 1, col: 5 },
+        bottomRight: { row: 2, col: 7 },
+      }, { name: "U" })).not.toBeNull();
+      const ownerRange = {
+        start: { row: 2, col: 1 },
+        end: { row: 2, col: 7 },
+      };
+      const ruleId = ownerKind === "conditional-format"
+        ? engine.addConditionalFormatRule(sheetId, {
+            ranges: [ownerRange],
+            condition: { type: "formula", formula: "=[@Removed]>0" },
+            format: { bold: true },
+          })
+        : engine.addCustomFormulaDataValidationRule(sheetId, {
+            ranges: [ownerRange],
+            formula: "=[@Removed]>0",
+          });
+      expect(ruleId).not.toBeNull();
+      expect(engine.setCellInput(sheetId, 0, 0, "clipboard sentinel"))
+        .toEqual({ ok: true });
+
+      const session = new SpreadsheetSession(engine);
+      session.selection.setActiveCell({ row: 0, col: 0 });
+      session.clipboard.copy();
+      session.selection.setRange({ row: 1, col: 2 }, { row: 2, col: 2 });
+      const documentBefore = engine.createDocumentSnapshot();
+      const clipboardBefore = session.clipboard.getPayload();
+
+      expect(engine.canDeleteCells(
+        sheetId,
+        session.getState().selection.ranges[0]!,
+        "left",
+      )).toBe(true);
+      expect(session.structural.getCellShiftReadModel().deleteOptions.find(
+        (option) => option.shift === "left",
+      )?.enabled).toBe(true);
+      expect(session.structural.deleteCells("left")).toBe(true);
+
+      if (ownerKind === "conditional-format") {
+        expect(engine.getSheet(sheetId)?.conditionalFormats?.find(
+          (rule) => rule.id === ruleId,
+        )?.condition).toEqual({ type: "formula", formula: "=#REF!>0" });
+      } else {
+        expect(engine.getDataValidationRules(sheetId).find(
+          (rule) => rule.id === ruleId,
+        )?.condition).toMatchObject({ kind: "customFormula", formula: "=#REF!>0" });
+      }
+      expect(session.getState()).toMatchObject({
+        historyHeadVersion: 1,
+        undoStack: [expect.objectContaining({ kind: "snapshot" })],
+        redoStack: [],
+      });
+      expect(session.clipboard.getPayload()).toEqual(clipboardBefore);
+      expect(session.clipboard.getOverlayModel()).toEqual({
+        hasClipboard: true,
+        mode: "copy",
+        visible: false,
+      });
+      const documentAfter = engine.createDocumentSnapshot();
+
+      session.undo();
+      expect(engine.createDocumentSnapshot()).toEqual(documentBefore);
+      expect(session.clipboard.getPayload()).toEqual(clipboardBefore);
+      session.redo();
+      expect(engine.createDocumentSnapshot()).toEqual(documentAfter);
+      expect(session.clipboard.getPayload()).toEqual(clipboardBefore);
+    },
+  );
+
+  it.each(["conditional-format", "data-validation"] as const)(
+    "histories duplicate-ID %s owners without cross-applying their dispositions",
+    (ownerKind) => {
+      const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 6 });
+      const sheetId = engine.getState().sheetOrder[0]!;
+      ["First", "Removed", "Last"].forEach((input, index) => {
+        expect(engine.setCellInput(sheetId, 1, index + 1, input)).toEqual({ ok: true });
+      });
+      expect(engine.createTableFromRange(sheetId, {
+        topLeft: { row: 1, col: 1 },
+        bottomRight: { row: 2, col: 3 },
+      }, { name: "T" })).not.toBeNull();
+      const sourceFormulas = ["=1", "=T[Removed]>0"];
+      for (let formulaIndex = 0; formulaIndex < sourceFormulas.length; formulaIndex += 1) {
+        const formula = sourceFormulas[formulaIndex]!;
+        const ruleId = ownerKind === "conditional-format"
+          ? engine.addConditionalFormatRule(sheetId, {
+              ranges: [{
+                start: { row: 0, col: formulaIndex },
+                end: { row: 0, col: formulaIndex },
+              }],
+              condition: { type: "formula", formula },
+              format: { bold: true },
+            })
+          : engine.addCustomFormulaDataValidationRule(sheetId, {
+              ranges: [{
+                start: { row: 0, col: formulaIndex },
+                end: { row: 0, col: formulaIndex },
+              }],
+              formula,
+            });
+        expect(ruleId).not.toBeNull();
+      }
+      const rules = ownerKind === "conditional-format"
+        ? engine.getState().sheets[sheetId]!.conditionalFormats!
+        : engine.getState().sheets[sheetId]!.dataValidationRules!;
+      rules.sort((left, right) => {
+        const getFormula = (rule: typeof left): string => (
+          "type" in rule.condition
+            ? rule.condition.type === "formula" ? rule.condition.formula : ""
+            : rule.condition.kind === "customFormula" ? rule.condition.formula : ""
+        );
+        return sourceFormulas.indexOf(getFormula(left))
+          - sourceFormulas.indexOf(getFormula(right));
+      });
+      rules.forEach((rule) => {
+        rule.id = "duplicate-rule-id";
+      });
+      if (ownerKind === "conditional-format") {
+        engine.getState().sheets[sheetId]!.conditionalFormats!.forEach((rule, index) => {
+          rule.priority = index;
+        });
+      }
+      const session = new SpreadsheetSession(engine);
+      session.selection.setRange({ row: 1, col: 2 }, { row: 2, col: 2 });
+      const documentBefore = engine.createDocumentSnapshot();
+
+      expect(session.structural.deleteCells("left")).toBe(true);
+
+      const formulasAfter = ownerKind === "conditional-format"
+        ? engine.getSheet(sheetId)!.conditionalFormats!.map((rule) => (
+            rule.condition.type === "formula" ? rule.condition.formula : "unexpected"
+          ))
+        : engine.getDataValidationRules(sheetId).map((rule) => (
+            rule.condition.kind === "customFormula" ? rule.condition.formula : "unexpected"
+          ));
+      expect(formulasAfter).toEqual(["=1", "=#REF!>0"]);
+      expect(session.getState()).toMatchObject({
+        historyHeadVersion: 1,
+        undoStack: [expect.objectContaining({ kind: "snapshot" })],
+        redoStack: [],
+      });
+      const documentAfter = engine.createDocumentSnapshot();
+
+      session.undo();
+      expect(engine.createDocumentSnapshot()).toEqual(documentBefore);
+      session.redo();
+      expect(engine.createDocumentSnapshot()).toEqual(documentAfter);
+      const restoredIds = ownerKind === "conditional-format"
+        ? engine.getSheet(sheetId)!.conditionalFormats!.map((rule) => rule.id)
+        : engine.getDataValidationRules(sheetId).map((rule) => rule.id);
+      expect(restoredIds).toEqual(["duplicate-rule-id", "duplicate-rule-id"]);
+    },
+  );
+
+  it.each(["custom", "numeric"] as const)(
+    "histories %s data-validation anchor translation with structured-reference invalidation",
+    (conditionKind) => {
+      const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
+      const sheetId = engine.getState().sheetOrder[0]!;
+      ["First", "Removed", "Last"].forEach((input, index) => {
+        expect(engine.setCellInput(sheetId, 1, index + 1, input)).toEqual({ ok: true });
+      });
+      expect(engine.createTableFromRange(sheetId, {
+        topLeft: { row: 1, col: 1 },
+        bottomRight: { row: 2, col: 3 },
+      }, { name: "T" })).not.toBeNull();
+      const ownerRange = {
+        start: { row: 2, col: 2 },
+        end: { row: 2, col: 3 },
+      };
+      const ruleId = conditionKind === "custom"
+        ? engine.addCustomFormulaDataValidationRule(sheetId, {
+            ranges: [ownerRange],
+            formula: "=[@Removed]+A1",
+            formulaAnchor: { row: 2, col: 2 },
+          })
+        : engine.addNumericDataValidationRule(sheetId, {
+            ranges: [ownerRange],
+            mode: "wholeNumber",
+            operator: "between",
+            operand: { kind: "formula", formula: "=[@Removed]+A1" },
+            operand2: { kind: "formula", formula: "=[@Removed]+B1" },
+            formulaAnchor: { row: 2, col: 2 },
+          });
+      expect(ruleId).not.toBeNull();
+      const session = new SpreadsheetSession(engine);
+      session.selection.setRange({ row: 1, col: 2 }, { row: 2, col: 2 });
+      const documentBefore = engine.createDocumentSnapshot();
+
+      expect(session.structural.deleteCells("left")).toBe(true);
+
+      const assertRewrittenRule = (): void => {
+        const rule = engine.getDataValidationRules(sheetId).find(
+          (candidate) => candidate.id === ruleId,
+        );
+        expect(rule).toMatchObject({
+          ranges: [{ start: { row: 2, col: 2 }, end: { row: 2, col: 2 } }],
+        });
+        if (conditionKind === "custom") {
+          expect(rule?.condition).toEqual({
+            kind: "customFormula",
+            formula: "=#REF!+B1",
+            formulaAnchor: { row: 2, col: 2 },
+          });
+        } else {
+          expect(rule?.condition).toEqual({
+            kind: "number",
+            mode: "wholeNumber",
+            operator: "between",
+            operand: { kind: "formula", formula: "=#REF!+B1" },
+            operand2: { kind: "formula", formula: "=#REF!+C1" },
+            formulaAnchor: { row: 2, col: 2 },
+          });
+        }
+      };
+      assertRewrittenRule();
+      expect(session.getState()).toMatchObject({
+        historyHeadVersion: 1,
+        undoStack: [expect.objectContaining({ kind: "snapshot" })],
+        redoStack: [],
+      });
+      const documentAfter = engine.createDocumentSnapshot();
+
+      session.undo();
+      expect(engine.createDocumentSnapshot()).toEqual(documentBefore);
+      session.redo();
+      expect(engine.createDocumentSnapshot()).toEqual(documentAfter);
+      assertRewrittenRule();
+    },
+  );
+
   it.each(DELETE_CELLS_CASES)(
     "shift $shift restores table-chart detachment through undo and redo",
     ({ shift }) => {

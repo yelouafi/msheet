@@ -6,6 +6,7 @@ import {
   type PersistenceAdapter,
   type WorkbookRangeDeleteCellsInput,
 } from "../index";
+import { WorkbookKernel } from "../WorkbookKernel";
 import { unwrapCellValue } from "./helpers/cell-values";
 
 const partialRange = {
@@ -36,12 +37,15 @@ function expectRejectedAtomically(
 
 function createImplicitMultiTableDeleteFixture(
   persistence: PersistenceAdapter | null = null,
+  secondHeaders: readonly string[] = ["First", "Removed", "Last"],
 ) {
   const engine = new SpreadsheetEngine({ cols: 8, persistence, rows: 8 });
   const sheetId = engine.getState().sheetOrder[0]!;
   const headers = ["First", "Removed", "Last"];
   headers.forEach((input, index) => {
     expect(engine.setCellInput(sheetId, 1, index + 1, input)).toEqual({ ok: true });
+  });
+  secondHeaders.forEach((input, index) => {
     expect(engine.setCellInput(sheetId, 4, index + 1, input)).toEqual({ ok: true });
   });
   const firstTable = engine.createTableFromRange(sheetId, {
@@ -73,12 +77,15 @@ function createImplicitMultiTableDeleteFixture(
 
 function createSideBySideImplicitMultiTableDeleteFixture(
   persistence: PersistenceAdapter | null = null,
+  secondHeaders: readonly string[] = ["First", "Removed", "Last"],
 ) {
   const engine = new SpreadsheetEngine({ cols: 10, persistence, rows: 6 });
   const sheetId = engine.getState().sheetOrder[0]!;
   const headers = ["First", "Removed", "Last"];
   headers.forEach((input, index) => {
     expect(engine.setCellInput(sheetId, 1, index + 1, input)).toEqual({ ok: true });
+  });
+  secondHeaders.forEach((input, index) => {
     expect(engine.setCellInput(sheetId, 1, index + 5, input)).toEqual({ ok: true });
   });
   const firstTable = engine.createTableFromRange(sheetId, {
@@ -121,7 +128,119 @@ function createSideBySideImplicitMultiTableDeleteFixture(
   };
 }
 
+function rekeySheet(
+  engine: SpreadsheetEngine,
+  currentId: string,
+  nextId: string,
+): void {
+  const state = engine.getState();
+  const sheet = state.sheets[currentId]!;
+  delete state.sheets[currentId];
+  sheet.id = nextId;
+  state.sheets[nextId] = sheet;
+  state.sheetOrder[state.sheetOrder.indexOf(currentId)] = nextId;
+}
+
+function rekeyTable(
+  engine: SpreadsheetEngine,
+  currentId: string,
+  nextId: string,
+): void {
+  const tables = engine.getState().tables;
+  const table = tables[currentId]!;
+  delete tables[currentId];
+  table.id = nextId;
+  tables[nextId] = table;
+}
+
 describe("Workbook atomic Delete Cells Shift Up/Left", () => {
+  it("passes one projected structured-reference plan through preflight and atomic commit", () => {
+    const kernel = new WorkbookKernel({ cols: 6, persistence: null, rows: 6 });
+    const sheetId = kernel.getState().sheetOrder[0]!;
+    expect(kernel.setCellInput(sheetId, 1, 1, "remove")).toEqual({ ok: true });
+    expect(kernel.setCellInput(sheetId, 1, 2, "survive")).toEqual({ ok: true });
+    const createPlan = vi.spyOn(kernel, "createProjectedStructuredReferenceMutationPlan");
+    const preflight = vi.spyOn(kernel, "canApplyCellShiftStructuralEdit");
+    const commit = vi.spyOn(kernel, "applyCellShiftStructuralEdit");
+
+    expect(kernel.deleteRangeCells({
+      sheetId,
+      range: { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } },
+      shift: "left",
+    })).toEqual({ ok: true, changed: true });
+
+    expect(createPlan).toHaveBeenCalledOnce();
+    const plan = createPlan.mock.results[0]?.value;
+    expect(plan).not.toBeNull();
+    expect(preflight.mock.calls.every((call) => call[1] === plan)).toBe(true);
+    expect(commit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ structuredReferencePlan: plan }),
+    );
+  });
+
+  it.each(["custom", "numeric"] as const)(
+    "preserves %s data-validation anchor translation while invalidating structured references",
+    (conditionKind) => {
+      const save = vi.fn();
+      const fixture = createImplicitMultiTableDeleteFixture({ load: () => null, save });
+      const ownerRange = {
+        start: { row: 2, col: 2 },
+        end: { row: 2, col: 3 },
+      };
+      const ruleId = conditionKind === "custom"
+        ? fixture.engine.addCustomFormulaDataValidationRule(fixture.sheetId, {
+            ranges: [ownerRange],
+            formula: "=[@Removed]+A1",
+            formulaAnchor: { row: 2, col: 2 },
+          })
+        : fixture.engine.addNumericDataValidationRule(fixture.sheetId, {
+            ranges: [ownerRange],
+            mode: "wholeNumber",
+            operator: "between",
+            operand: { kind: "formula", formula: "=[@Removed]+A1" },
+            operand2: { kind: "formula", formula: "=[@Removed]+B1" },
+            formulaAnchor: { row: 2, col: 2 },
+          });
+      expect(ruleId).not.toBeNull();
+      const revision = fixture.engine.getRuntimeRevision();
+      const saveCount = save.mock.calls.length;
+      const listener = vi.fn();
+      fixture.engine.subscribe(listener);
+
+      expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
+        ok: true,
+        changed: true,
+      });
+
+      const rule = fixture.engine.getDataValidationRules(fixture.sheetId).find(
+        (candidate) => candidate.id === ruleId,
+      );
+      expect(rule).toMatchObject({
+        ranges: [{ start: { row: 2, col: 2 }, end: { row: 2, col: 2 } }],
+      });
+      if (conditionKind === "custom") {
+        expect(rule?.condition).toEqual({
+          kind: "customFormula",
+          formula: "=#REF!+B1",
+          formulaAnchor: { row: 2, col: 2 },
+        });
+      } else {
+        expect(rule?.condition).toEqual({
+          kind: "number",
+          mode: "wholeNumber",
+          operator: "between",
+          operand: { kind: "formula", formula: "=#REF!+B1" },
+          operand2: { kind: "formula", formula: "=#REF!+C1" },
+          formulaAnchor: { row: 2, col: 2 },
+        });
+      }
+      expect(fixture.engine.getRuntimeRevision()).toBe(revision + 1);
+      expect(save).toHaveBeenCalledTimes(saveCount + 1);
+      expect(listener).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it.each([
     {
       shift: "up",
@@ -291,6 +410,397 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
+  it.each(["conditional-format", "data-validation"] as const)(
+    "rewrites a disjoint shared %s formula once when every projected context resolves to #REF!",
+    (ownerKind) => {
+      const fixture = createImplicitMultiTableDeleteFixture(
+        null,
+        ["First", "Other", "Last"],
+      );
+      const ruleId = ownerKind === "conditional-format"
+        ? fixture.engine.addConditionalFormatRule(fixture.sheetId, {
+            ranges: fixture.ownerRanges,
+            condition: { type: "formula", formula: "=[@Removed]>0" },
+            format: { bold: true },
+          })
+        : fixture.engine.addCustomFormulaDataValidationRule(fixture.sheetId, {
+            ranges: fixture.ownerRanges,
+            formula: "=[@Removed]>0",
+          });
+      expect(ruleId).not.toBeNull();
+      expect(fixture.engine.canDeleteCells(
+        fixture.sheetId,
+        fixture.deleteInput.range,
+        "left",
+      )).toBe(true);
+
+      expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
+        ok: true,
+        changed: true,
+      });
+
+      if (ownerKind === "conditional-format") {
+        expect(fixture.engine.getSheet(fixture.sheetId)?.conditionalFormats?.find(
+          (rule) => rule.id === ruleId,
+        )?.condition).toEqual({ type: "formula", formula: "=#REF!>0" });
+      } else {
+        expect(fixture.engine.getDataValidationRules(fixture.sheetId).find(
+          (rule) => rule.id === ruleId,
+        )?.condition).toMatchObject({ kind: "customFormula", formula: "=#REF!>0" });
+      }
+      expect(fixture.engine.getTable(fixture.firstTable.id)?.columns.map(
+        (column) => column.name,
+      )).toEqual(["First", "Last"]);
+      expect(fixture.engine.getTable(fixture.secondTable.id)?.columns.map(
+        (column) => column.name,
+      )).toEqual(["First", "Other", "Last"]);
+    },
+  );
+
+  it.each(["conditional-format", "data-validation"] as const)(
+    "keeps delimiter-bearing %s owner identities distinct across sheets",
+    (ownerKind) => {
+      const save = vi.fn();
+      const fixture = createImplicitMultiTableDeleteFixture({ load: () => null, save });
+      const unaffectedSheetId = fixture.engine.addSheet();
+      const affectedSheetId = fixture.engine.addSheet();
+      const addRule = (sheetId: string, formula: string): string | null => (
+        ownerKind === "conditional-format"
+          ? fixture.engine.addConditionalFormatRule(sheetId, {
+              ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+              condition: { type: "formula", formula },
+              format: { bold: true },
+            })
+          : fixture.engine.addCustomFormulaDataValidationRule(sheetId, {
+              ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+              formula,
+            })
+      );
+      const unaffectedRuleId = addRule(unaffectedSheetId, "=1");
+      const affectedRuleId = addRule(affectedSheetId, "=T[Removed]>0");
+      expect(unaffectedRuleId).not.toBeNull();
+      expect(affectedRuleId).not.toBeNull();
+
+      const state = fixture.engine.getState();
+      const unaffectedRule = ownerKind === "conditional-format"
+        ? state.sheets[unaffectedSheetId]!.conditionalFormats!.find(
+            (rule) => rule.id === unaffectedRuleId,
+          )!
+        : state.sheets[unaffectedSheetId]!.dataValidationRules!.find(
+            (rule) => rule.id === unaffectedRuleId,
+          )!;
+      const affectedRule = ownerKind === "conditional-format"
+        ? state.sheets[affectedSheetId]!.conditionalFormats!.find(
+            (rule) => rule.id === affectedRuleId,
+          )!
+        : state.sheets[affectedSheetId]!.dataValidationRules!.find(
+            (rule) => rule.id === affectedRuleId,
+          )!;
+      unaffectedRule.id = "c";
+      affectedRule.id = "b:c";
+      rekeySheet(fixture.engine, unaffectedSheetId, "a:b");
+      rekeySheet(fixture.engine, affectedSheetId, "a");
+
+      const revision = fixture.engine.getRuntimeRevision();
+      const saveCount = save.mock.calls.length;
+      const listener = vi.fn();
+      fixture.engine.subscribe(listener);
+
+      expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
+        ok: true,
+        changed: true,
+      });
+
+      if (ownerKind === "conditional-format") {
+        expect(fixture.engine.getSheet("a:b")?.conditionalFormats?.find(
+          (rule) => rule.id === "c",
+        )?.condition).toEqual({ type: "formula", formula: "=1" });
+        expect(fixture.engine.getSheet("a")?.conditionalFormats?.find(
+          (rule) => rule.id === "b:c",
+        )?.condition).toEqual({ type: "formula", formula: "=#REF!>0" });
+      } else {
+        expect(fixture.engine.getDataValidationRules("a:b").find(
+          (rule) => rule.id === "c",
+        )?.condition).toMatchObject({ kind: "customFormula", formula: "=1" });
+        expect(fixture.engine.getDataValidationRules("a").find(
+          (rule) => rule.id === "b:c",
+        )?.condition).toMatchObject({ kind: "customFormula", formula: "=#REF!>0" });
+      }
+      expect(fixture.engine.getRuntimeRevision()).toBe(revision + 1);
+      expect(save).toHaveBeenCalledTimes(saveCount + 1);
+      expect(listener).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([
+    ["conditional-format", "unaffected-first"],
+    ["conditional-format", "affected-first"],
+    ["data-validation", "unaffected-first"],
+    ["data-validation", "affected-first"],
+  ] as const)(
+    "keeps duplicate-ID %s owners distinct with the %s ordering",
+    (ownerKind, ordering) => {
+      const save = vi.fn();
+      const fixture = createImplicitMultiTableDeleteFixture({ load: () => null, save });
+      const formulas = ordering === "unaffected-first"
+        ? ["=1", "=T[Removed]>0"]
+        : ["=T[Removed]>0", "=1"];
+      for (let formulaIndex = 0; formulaIndex < formulas.length; formulaIndex += 1) {
+        const formula = formulas[formulaIndex]!;
+        const ruleId = ownerKind === "conditional-format"
+          ? fixture.engine.addConditionalFormatRule(fixture.sheetId, {
+              ranges: [{
+                start: { row: 0, col: formulaIndex },
+                end: { row: 0, col: formulaIndex },
+              }],
+              condition: { type: "formula", formula },
+              format: { bold: true },
+            })
+          : fixture.engine.addCustomFormulaDataValidationRule(fixture.sheetId, {
+              ranges: [{
+                start: { row: 0, col: formulaIndex },
+                end: { row: 0, col: formulaIndex },
+              }],
+              formula,
+            });
+        expect(ruleId).not.toBeNull();
+      }
+      const rules = ownerKind === "conditional-format"
+        ? fixture.engine.getState().sheets[fixture.sheetId]!.conditionalFormats!
+        : fixture.engine.getState().sheets[fixture.sheetId]!.dataValidationRules!;
+      rules.sort((left, right) => {
+        const getFormula = (rule: typeof left): string => (
+          "type" in rule.condition
+            ? rule.condition.type === "formula" ? rule.condition.formula : ""
+            : rule.condition.kind === "customFormula" ? rule.condition.formula : ""
+        );
+        return formulas.indexOf(getFormula(left)) - formulas.indexOf(getFormula(right));
+      });
+      rules.forEach((rule) => {
+        rule.id = "duplicate-rule-id";
+      });
+      if (ownerKind === "conditional-format") {
+        fixture.engine.getState().sheets[fixture.sheetId]!.conditionalFormats!
+          .forEach((rule, index) => {
+          rule.priority = index;
+        });
+      }
+      fixture.engine.getState().sheets[fixture.sheetId]!.id = "divergent-internal-sheet-id";
+      const saveCount = save.mock.calls.length;
+      const revision = fixture.engine.getRuntimeRevision();
+      const listener = vi.fn();
+      fixture.engine.subscribe(listener);
+
+      expect(fixture.engine.canDeleteCells(
+        fixture.sheetId,
+        fixture.deleteInput.range,
+        "left",
+      )).toBe(true);
+      expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
+        ok: true,
+        changed: true,
+      });
+
+      const projectedRules = ownerKind === "conditional-format"
+        ? fixture.engine.getSheet(fixture.sheetId)!.conditionalFormats!
+        : fixture.engine.getDataValidationRules(fixture.sheetId);
+      expect(projectedRules.map((rule) => rule.id)).toEqual([
+        "duplicate-rule-id",
+        "duplicate-rule-id",
+      ]);
+      const projectedFormulas = ownerKind === "conditional-format"
+        ? fixture.engine.getSheet(fixture.sheetId)!.conditionalFormats!.map((rule) => (
+            rule.condition.type === "formula" ? rule.condition.formula : "unexpected"
+          ))
+        : fixture.engine.getDataValidationRules(fixture.sheetId).map((rule) => (
+            rule.condition.kind === "customFormula" ? rule.condition.formula : "unexpected"
+          ));
+      expect(projectedFormulas).toEqual(ordering === "unaffected-first"
+        ? ["=1", "=#REF!>0"]
+        : ["=#REF!>0", "=1"]);
+      expect(fixture.engine.getRuntimeRevision()).toBe(revision + 1);
+      expect(save).toHaveBeenCalledTimes(saveCount + 1);
+      expect(listener).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("uses sheet storage paths when formula-cell owners have duplicate internal sheet IDs", () => {
+    const fixture = createImplicitMultiTableDeleteFixture();
+    const unaffectedSheetStorageKey = fixture.engine.addSheet();
+    const affectedSheetStorageKey = fixture.engine.addSheet();
+    expect(fixture.engine.setCellInput(unaffectedSheetStorageKey, 0, 0, "=1"))
+      .toEqual({ ok: true });
+    expect(fixture.engine.setCellInput(affectedSheetStorageKey, 0, 0, "=T[Removed]"))
+      .toEqual({ ok: true });
+    fixture.engine.getState().sheets[unaffectedSheetStorageKey]!.id = "duplicate-sheet-id";
+    fixture.engine.getState().sheets[affectedSheetStorageKey]!.id = "duplicate-sheet-id";
+
+    expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
+      ok: true,
+      changed: true,
+    });
+
+    expect(fixture.engine.getState().sheets[unaffectedSheetStorageKey]).toMatchObject({
+      id: "duplicate-sheet-id",
+      cells: { "0,0": { input: "=1" } },
+    });
+    expect(fixture.engine.getState().sheets[affectedSheetStorageKey]).toMatchObject({
+      id: "duplicate-sheet-id",
+      cells: { "0,0": { input: "=#REF!" } },
+    });
+  });
+
+  it("keeps delimiter-bearing table and column owner identities distinct", () => {
+    const save = vi.fn();
+    const fixture = createImplicitMultiTableDeleteFixture({ load: () => null, save });
+    const ownerSheetId = fixture.engine.addSheet();
+    expect(fixture.engine.setCellInput(ownerSheetId, 0, 0, "Unaffected"))
+      .toEqual({ ok: true });
+    expect(fixture.engine.setCellInput(ownerSheetId, 2, 0, "Affected"))
+      .toEqual({ ok: true });
+    const unaffectedTable = fixture.engine.createTableFromRange(ownerSheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 0 },
+    }, { name: "UnaffectedOwners" })!;
+    const affectedTable = fixture.engine.createTableFromRange(ownerSheetId, {
+      topLeft: { row: 2, col: 0 },
+      bottomRight: { row: 3, col: 0 },
+    }, { name: "AffectedOwners" })!;
+    const unaffectedColumn = fixture.engine.getState()
+      .tables[unaffectedTable.id]!.columns[0]!;
+    const affectedColumn = fixture.engine.getState()
+      .tables[affectedTable.id]!.columns[0]!;
+    unaffectedColumn.id = "c";
+    unaffectedColumn.calculatedFormula = "=1";
+    unaffectedColumn.total = { function: "sum", customFormula: "=1" };
+    affectedColumn.id = "b:c";
+    affectedColumn.calculatedFormula = "=T[Removed]";
+    affectedColumn.total = { function: "sum", customFormula: "=T[Removed]" };
+    rekeyTable(fixture.engine, unaffectedTable.id, "a:b");
+    rekeyTable(fixture.engine, affectedTable.id, "a");
+
+    const revision = fixture.engine.getRuntimeRevision();
+    const saveCount = save.mock.calls.length;
+    const listener = vi.fn();
+    fixture.engine.subscribe(listener);
+
+    expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
+      ok: true,
+      changed: true,
+    });
+
+    expect(fixture.engine.getTable("a:b")?.columns[0]).toMatchObject({
+      id: "c",
+      calculatedFormula: "=1",
+      total: { function: "sum", customFormula: "=1" },
+    });
+    expect(fixture.engine.getTable("a")?.columns[0]).toMatchObject({
+      id: "b:c",
+      calculatedFormula: "=#REF!",
+      total: { function: "sum", customFormula: "=#REF!" },
+    });
+    expect(fixture.engine.getRuntimeRevision()).toBe(revision + 1);
+    expect(save).toHaveBeenCalledTimes(saveCount + 1);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses table storage paths when duplicate table IDs diverge from their record keys", () => {
+    const fixture = createImplicitMultiTableDeleteFixture();
+    const ownerSheetId = fixture.engine.addSheet();
+    expect(fixture.engine.setCellInput(ownerSheetId, 0, 0, "Unaffected"))
+      .toEqual({ ok: true });
+    expect(fixture.engine.setCellInput(ownerSheetId, 2, 0, "Affected"))
+      .toEqual({ ok: true });
+    const unaffectedTable = fixture.engine.createTableFromRange(ownerSheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 0 },
+    }, { name: "UnaffectedDuplicateTableOwner" })!;
+    const affectedTable = fixture.engine.createTableFromRange(ownerSheetId, {
+      topLeft: { row: 2, col: 0 },
+      bottomRight: { row: 3, col: 0 },
+    }, { name: "AffectedDuplicateTableOwner" })!;
+    const unaffectedStorageKey = unaffectedTable.id;
+    const affectedStorageKey = affectedTable.id;
+    const state = fixture.engine.getState();
+    const unaffectedOwner = state.tables[unaffectedStorageKey]!;
+    const affectedOwner = state.tables[affectedStorageKey]!;
+    unaffectedOwner.id = "duplicate-internal-table-id";
+    unaffectedOwner.columns[0]!.id = "unaffected-column-id";
+    unaffectedOwner.columns[0]!.calculatedFormula = "=1";
+    unaffectedOwner.columns[0]!.total = { function: "sum", customFormula: "=1" };
+    affectedOwner.id = "duplicate-internal-table-id";
+    affectedOwner.columns[0]!.id = "affected-column-id";
+    affectedOwner.columns[0]!.calculatedFormula = "=T[Removed]";
+    affectedOwner.columns[0]!.total = {
+      function: "sum",
+      customFormula: "=T[Removed]",
+    };
+
+    expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
+      ok: true,
+      changed: true,
+    });
+
+    expect(fixture.engine.getState().tables[unaffectedStorageKey]).toMatchObject({
+      id: "duplicate-internal-table-id",
+      columns: [{
+        id: "unaffected-column-id",
+        calculatedFormula: "=1",
+        total: { function: "sum", customFormula: "=1" },
+      }],
+    });
+    expect(fixture.engine.getState().tables[affectedStorageKey]).toMatchObject({
+      id: "duplicate-internal-table-id",
+      columns: [{
+        id: "affected-column-id",
+        calculatedFormula: "=#REF!",
+        total: { function: "sum", customFormula: "=#REF!" },
+      }],
+    });
+    expect(Object.keys(fixture.engine.getState().tables)).toEqual(expect.arrayContaining([
+      unaffectedStorageKey,
+      affectedStorageKey,
+    ]));
+  });
+
+  it("uses projected column ordinals when one table has duplicate column IDs", () => {
+    const fixture = createImplicitMultiTableDeleteFixture();
+    const ownerSheetId = fixture.engine.addSheet();
+    expect(fixture.engine.setCellInput(ownerSheetId, 0, 0, "Unaffected"))
+      .toEqual({ ok: true });
+    expect(fixture.engine.setCellInput(ownerSheetId, 0, 1, "Affected"))
+      .toEqual({ ok: true });
+    const ownerTable = fixture.engine.createTableFromRange(ownerSheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 1, col: 1 },
+    }, { name: "DuplicateColumnOwners" })!;
+    const columns = fixture.engine.getState().tables[ownerTable.id]!.columns;
+    columns[0]!.id = "duplicate-column-id";
+    columns[0]!.calculatedFormula = "=1";
+    columns[0]!.total = { function: "sum", customFormula: "=1" };
+    columns[1]!.id = "duplicate-column-id";
+    columns[1]!.calculatedFormula = "=T[Removed]";
+    columns[1]!.total = { function: "sum", customFormula: "=T[Removed]" };
+
+    expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
+      ok: true,
+      changed: true,
+    });
+
+    expect(fixture.engine.getState().tables[ownerTable.id]!.columns).toMatchObject([
+      {
+        id: "duplicate-column-id",
+        calculatedFormula: "=1",
+        total: { function: "sum", customFormula: "=1" },
+      },
+      {
+        id: "duplicate-column-id",
+        calculatedFormula: "=#REF!",
+        total: { function: "sum", customFormula: "=#REF!" },
+      },
+    ]);
+  });
+
   it("rejects an implicit custom-validation formula shared by surviving ranges in different tables", () => {
     const save = vi.fn();
     const fixture = createImplicitMultiTableDeleteFixture({ load: () => null, save });
@@ -377,6 +887,136 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     expect(save).toHaveBeenCalledTimes(saveCount);
   });
 
+  it("rewrites every CF and DV formula slot for one range spanning missing-column and outside-table contexts", () => {
+    const fixture = createSideBySideImplicitMultiTableDeleteFixture(
+      null,
+      ["First", "Other", "Last"],
+    );
+    const conditionalFormatId = fixture.engine.addConditionalFormatRule(
+      fixture.sheetId,
+      {
+        ranges: [fixture.spanningOwnerRange],
+        condition: {
+          type: "cellValue",
+          operator: "between",
+          value: { kind: "formula", formula: "=[@Removed]" },
+          value2: { kind: "formula", formula: "=[@Removed]+H2" },
+        },
+        format: { bold: true },
+      },
+    );
+    const colorScaleId = fixture.engine.addConditionalFormatRule(
+      fixture.sheetId,
+      {
+        ranges: [fixture.spanningOwnerRange],
+        condition: {
+          type: "colorScale",
+          minColor: "#000000",
+          min: {
+            type: "formula",
+            value: { kind: "formula", formula: "=[@Removed]" },
+          },
+          maxColor: "#ffffff",
+          max: {
+            type: "formula",
+            value: { kind: "formula", formula: "=[@Removed]+H2" },
+          },
+        },
+        format: {},
+      },
+    );
+    const numericValidationId = fixture.engine.addNumericDataValidationRule(
+      fixture.sheetId,
+      {
+        ranges: [fixture.spanningOwnerRange],
+        mode: "wholeNumber",
+        operator: "between",
+        operand: { kind: "formula", formula: "=[@Removed]" },
+        operand2: { kind: "formula", formula: "=[@Removed]+H2" },
+      },
+    );
+    expect(conditionalFormatId).not.toBeNull();
+    expect(colorScaleId).not.toBeNull();
+    expect(numericValidationId).not.toBeNull();
+
+    expect(fixture.engine.deleteRangeCells(fixture.deleteColumnInput)).toEqual({
+      ok: true,
+      changed: true,
+    });
+
+    expect(fixture.engine.getSheet(fixture.sheetId)?.conditionalFormats?.find(
+      (rule) => rule.id === conditionalFormatId,
+    )?.condition).toMatchObject({
+      value: { kind: "formula", formula: "=#REF!" },
+      value2: { kind: "formula", formula: "=#REF!+G2" },
+    });
+    expect(fixture.engine.getSheet(fixture.sheetId)?.conditionalFormats?.find(
+      (rule) => rule.id === colorScaleId,
+    )?.condition).toMatchObject({
+      min: { value: { kind: "formula", formula: "=#REF!" } },
+      max: { value: { kind: "formula", formula: "=#REF!+G2" } },
+    });
+    expect(fixture.engine.getDataValidationRules(fixture.sheetId).find(
+      (rule) => rule.id === numericValidationId,
+    )?.condition).toMatchObject({
+      kind: "number",
+      operand: { kind: "formula", formula: "=#REF!" },
+      operand2: { kind: "formula", formula: "=#REF!+G2" },
+    });
+  });
+
+  it("uses fixed cell/table contexts while leaving named implicit references dynamic", () => {
+    const fixture = createImplicitMultiTableDeleteFixture();
+    expect(fixture.engine.setCellInput(
+      fixture.sheetId,
+      2,
+      1,
+      "=[@Removed]+T[Removed]+[@Removed]",
+    )).toEqual({ ok: true });
+    expect(fixture.engine.setCellInput(
+      fixture.sheetId,
+      2,
+      3,
+      "=[@Removed]+T[Removed]",
+    )).toEqual({ ok: true });
+    expect(fixture.engine.setCellInput(
+      fixture.sheetId,
+      0,
+      0,
+      "=[@Removed]+T[Removed]",
+    )).toEqual({ ok: true });
+    expect(fixture.engine.defineNamedFormula("DynamicImplicit", {
+      baseSheetId: fixture.sheetId,
+      refersTo: "=[@Removed]+T[Removed]",
+    })).toBe(true);
+    const survivingColumn = fixture.engine.getState()
+      .tables[fixture.firstTable.id]!.columns[2]!;
+    survivingColumn.calculatedFormula = "=[@Removed]+T[Removed]";
+    delete survivingColumn.calculatedFormulaOverrides;
+    survivingColumn.total = {
+      function: "sum",
+      customFormula: "=[@Removed]+T[Removed]",
+    };
+
+    expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
+      ok: true,
+      changed: true,
+    });
+
+    expect(fixture.engine.getCellData(fixture.sheetId, 2, 1)?.input)
+      .toBe("=#REF!+#REF!+#REF!");
+    expect(fixture.engine.getCellData(fixture.sheetId, 0, 0)?.input)
+      .toBe("=[@Removed]+#REF!");
+    expect(fixture.engine.getNamedRange("DynamicImplicit")?.refersTo)
+      .toBe("=[@Removed]+#REF!");
+    expect(fixture.engine.getTable(fixture.firstTable.id)?.columns.find(
+      (column) => column.id === survivingColumn.id,
+    )).toMatchObject({
+      calculatedFormula: "=#REF!+#REF!",
+      total: { customFormula: "=#REF!+#REF!" },
+    });
+  });
+
   it("preserves a conditional-format formula when its affected table context is deleted", () => {
     const fixture = createSideBySideImplicitMultiTableDeleteFixture();
     const ruleId = fixture.engine.addConditionalFormatRule(fixture.sheetId, {
@@ -428,6 +1068,39 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     });
   });
 
+  it.each(["conditional-format", "data-validation"] as const)(
+    "does not treat a projected-deleted %s owner as a structured-reference conflict",
+    (ownerKind) => {
+      const fixture = createImplicitMultiTableDeleteFixture();
+      const ruleId = ownerKind === "conditional-format"
+        ? fixture.engine.addConditionalFormatRule(fixture.sheetId, {
+            ranges: [fixture.deleteInput.range],
+            condition: { type: "formula", formula: "=[@Removed]>0" },
+            format: { bold: true },
+          })
+        : fixture.engine.addCustomFormulaDataValidationRule(fixture.sheetId, {
+            ranges: [fixture.deleteInput.range],
+            formula: "=[@Removed]>0",
+          });
+      expect(ruleId).not.toBeNull();
+
+      expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
+        ok: true,
+        changed: true,
+      });
+
+      if (ownerKind === "conditional-format") {
+        expect(fixture.engine.getSheet(fixture.sheetId)?.conditionalFormats?.some(
+          (rule) => rule.id === ruleId,
+        )).toBe(false);
+      } else {
+        expect(fixture.engine.getDataValidationRules(fixture.sheetId).some(
+          (rule) => rule.id === ruleId,
+        )).toBe(false);
+      }
+    },
+  );
+
   it("still invalidates implicit rule formulas owned by one table context", () => {
     const fixture = createImplicitMultiTableDeleteFixture();
     const conditionalFormatId = fixture.engine.addConditionalFormatRule(
@@ -465,6 +1138,38 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     expect(fixture.engine.getTable(fixture.secondTable.id)?.columns.map(
       (column) => column.name,
     )).toEqual(["First", "Removed", "Last"]);
+  });
+
+  it("applies multiple table invalidations to every occurrence in one shared formula", () => {
+    const fixture = createImplicitMultiTableDeleteFixture();
+    const ruleId = fixture.engine.addConditionalFormatRule(fixture.sheetId, {
+      ranges: fixture.ownerRanges,
+      condition: {
+        type: "formula",
+        formula: "=[@Removed]+[@[Removed]]+T[Removed]+U[Removed]",
+      },
+      format: { bold: true },
+    });
+    expect(ruleId).not.toBeNull();
+
+    expect(fixture.engine.deleteRangeCells({
+      sheetId: fixture.sheetId,
+      range: { start: { row: 1, col: 2 }, end: { row: 5, col: 2 } },
+      shift: "left",
+    })).toEqual({ ok: true, changed: true });
+
+    expect(fixture.engine.getSheet(fixture.sheetId)?.conditionalFormats?.find(
+      (rule) => rule.id === ruleId,
+    )?.condition).toEqual({
+      type: "formula",
+      formula: "=#REF!+#REF!+#REF!+#REF!",
+    });
+    expect(fixture.engine.getTable(fixture.firstTable.id)?.columns.map(
+      (column) => column.name,
+    )).toEqual(["First", "Last"]);
+    expect(fixture.engine.getTable(fixture.secondTable.id)?.columns.map(
+      (column) => column.name,
+    )).toEqual(["First", "Last"]);
   });
 
   it("applies intentional fully-contained deletion effects through every owner transformer", () => {

@@ -19,7 +19,7 @@ import {
   type FormulaResult,
 } from "@msheet/formula/reference-value";
 
-interface StructuredReferenceContext {
+export interface StructuredReferenceContext {
   tables: Record<string, SpreadsheetTable>;
   currentSheetId: string;
   currentCell?: CellCoord;
@@ -59,7 +59,7 @@ function findCurrentTable(
   });
 }
 
-function resolveStructuredReferenceTable(
+export function resolveStructuredReferenceTable(
   reference: StructuredReferenceNode,
   context: StructuredReferenceContext,
 ): SpreadsheetTable | undefined {
@@ -76,6 +76,22 @@ function resolveColumnIndex(
   return table.columns.findIndex((column) =>
     normalizeSpreadsheetTableNameKey(column.name) === key
   );
+}
+
+export function structuredReferenceTargetsTableColumns(
+  reference: StructuredReferenceNode,
+  table: SpreadsheetTable,
+  columnNames: readonly string[],
+): boolean {
+  if (reference.columns.length === 0 || columnNames.length === 0) return false;
+  const targetIndexes = new Set(
+    columnNames
+      .map((columnName) => resolveColumnIndex(table, columnName))
+      .filter((index) => index >= 0),
+  );
+  return reference.columns.some((columnName) => (
+    targetIndexes.has(resolveColumnIndex(table, columnName))
+  ));
 }
 
 function resolveColumnBounds(
@@ -186,6 +202,17 @@ function resolveStructuredReferenceBounds(
   return {
     sheetId: table.sheetId,
     bounds,
+  };
+}
+
+export function inspectStructuredReferenceResolution(
+  reference: StructuredReferenceNode,
+  context: StructuredReferenceContext,
+): { table: SpreadsheetTable | undefined; resolves: boolean } {
+  const table = resolveStructuredReferenceTable(reference, context);
+  return {
+    table,
+    resolves: !(resolveStructuredReferenceBounds(reference, context) instanceof SpreadsheetError),
   };
 }
 

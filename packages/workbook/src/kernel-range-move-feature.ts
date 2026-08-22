@@ -1660,7 +1660,14 @@ export const rangeMoveMethods = {
       "delete",
       input.shift,
     );
-    if (!structuralEdit || !this.canApplyCellShiftStructuralEdit(structuralEdit)) {
+    const structuredReferencePlan = structuralEdit
+      ? this.createProjectedStructuredReferenceMutationPlan(structuralEdit)
+      : null;
+    if (
+      !structuralEdit
+      || !structuredReferencePlan
+      || !this.canApplyCellShiftStructuralEdit(structuralEdit, structuredReferencePlan)
+    ) {
       return rangeDeleteError(
         "deleteShiftConflict",
         "The selected cells cannot be deleted without splitting a protected workbook owner.",
@@ -1673,7 +1680,10 @@ export const rangeMoveMethods = {
     try {
       if (!this.applyCellShiftStructuralEdit(
         structuralEdit,
-        { refreshAutomaticPivotSources: false },
+        {
+          refreshAutomaticPivotSources: false,
+          structuredReferencePlan,
+        },
       )) {
         restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
         return rangeDeleteError(

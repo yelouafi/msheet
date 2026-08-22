@@ -1,6 +1,10 @@
 import { colToLetter, letterToCol } from "@msheet/core/cell-address";
 import { ErrorType } from "@msheet/core/errors";
 import type { CellCoord } from "@msheet/core/types";
+import type {
+  StructuredReferenceArea,
+  StructuredReferenceNode,
+} from "@msheet/formula/ast";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { TokenType } from "@msheet/formula/tokens";
 import { getFormulaInputParts } from "./input";
@@ -392,6 +396,168 @@ function splitStructuredReferenceItems(
   return { items, separators };
 }
 
+function parseStructuredReferenceArea(value: string): StructuredReferenceArea | null {
+  const specifier = value.trim().replace(/\s+/g, "").toUpperCase();
+  switch (specifier) {
+    case "#ALL": return "all";
+    case "#DATA": return "data";
+    case "#HEADERS": return "headers";
+    case "#TOTALS": return "totals";
+    case "#THISROW": return "thisRow";
+    default: return null;
+  }
+}
+
+function parseCurrentRowStructuredReference(value: string): {
+  area: StructuredReferenceArea;
+  columns: string[];
+} | null {
+  const trimmed = value.trim();
+  if (!trimmed.startsWith("@")) return null;
+
+  const rest = trimmed.slice(1).trim();
+  if (rest === "") return { area: "thisRow", columns: [] };
+  if (rest.startsWith("[") && rest.endsWith("]")) {
+    return { area: "thisRow", columns: [rest.slice(1, -1).trim()] };
+  }
+  return { area: "thisRow", columns: [rest] };
+}
+
+function parseStructuredReferenceTokenValue(value: string): {
+  area?: StructuredReferenceArea;
+  columns: string[];
+} | null {
+  if (!value.startsWith("[") || !value.endsWith("]")) return null;
+  const body = value.slice(1, -1).trim();
+  if (body === "") return null;
+
+  const currentRow = parseCurrentRowStructuredReference(body);
+  if (currentRow) return currentRow;
+
+  const items = splitStructuredReferenceItems(body)?.items ?? [body];
+  let area: StructuredReferenceArea | undefined;
+  const columns: string[] = [];
+  for (const item of items) {
+    const trimmed = item.trim();
+    if (trimmed === "") continue;
+    const currentRowItem = parseCurrentRowStructuredReference(trimmed);
+    if (currentRowItem) {
+      area = currentRowItem.area;
+      columns.push(...currentRowItem.columns);
+      continue;
+    }
+    const parsedArea = parseStructuredReferenceArea(trimmed);
+    if (parsedArea) {
+      area = parsedArea;
+      continue;
+    }
+    columns.push(trimmed);
+  }
+  return area ? { area, columns } : { columns };
+}
+
+export interface StructuredReferenceOccurrence {
+  /** Whether the occurrence names its table or resolves from its Workbook owner. */
+  mode: "explicit" | "implicit";
+  /** Input-relative span covering the complete occurrence, including an explicit table name. */
+  span: { start: number; end: number };
+  /** Parsed, context-free structured-reference syntax. */
+  reference: StructuredReferenceNode;
+}
+
+/**
+ * Scans a formula once and returns every parsed structured-reference occurrence.
+ * Workbook context is intentionally absent; callers decide how implicit references resolve.
+ */
+export function getStructuredReferenceOccurrences(
+  input: string,
+): StructuredReferenceOccurrence[] {
+  const formula = getFormulaInputParts(input);
+  if (!formula) return [];
+
+  let tokens;
+  try {
+    tokens = tokenize(formula.expression, { decimalSeparator: "." });
+  } catch {
+    return [];
+  }
+
+  const inputOffset = formula.prefixIndex + 1;
+  const occurrences: StructuredReferenceOccurrence[] = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]!;
+    if (token.type === TokenType.EOF) break;
+
+    if (
+      token.type === TokenType.Identifier
+      && tokens[index + 1]?.type === TokenType.StructuredReference
+    ) {
+      const structuredToken = tokens[index + 1]!;
+      const parsed = parseStructuredReferenceTokenValue(structuredToken.value);
+      if (parsed) {
+        const start = inputOffset + token.position;
+        const end = inputOffset + structuredToken.position + structuredToken.value.length;
+        occurrences.push({
+          mode: "explicit",
+          span: { start, end },
+          reference: {
+            type: "structuredReference",
+            tableName: token.value,
+            ...parsed,
+            span: { start, end },
+          },
+        });
+      }
+      index += 1;
+      continue;
+    }
+
+    if (
+      token.type !== TokenType.StructuredReference
+      || tokens[index - 1]?.type === TokenType.Identifier
+    ) {
+      continue;
+    }
+
+    const parsed = parseStructuredReferenceTokenValue(token.value);
+    if (!parsed) continue;
+    const start = inputOffset + token.position;
+    const end = start + token.value.length;
+    occurrences.push({
+      mode: "implicit",
+      span: { start, end },
+      reference: {
+        type: "structuredReference",
+        ...parsed,
+        span: { start, end },
+      },
+    });
+  }
+  return occurrences;
+}
+
+/** Applies zero or more replacements to occurrences returned by one scan. */
+export function replaceStructuredReferenceOccurrences(
+  input: string,
+  occurrences: readonly StructuredReferenceOccurrence[],
+  getReplacement: (occurrence: StructuredReferenceOccurrence) => string | undefined,
+): string {
+  let cursor = 0;
+  let changed = false;
+  let result = "";
+  for (const occurrence of occurrences) {
+    const replacement = getReplacement(occurrence);
+    if (replacement === undefined) continue;
+    result += input.slice(cursor, occurrence.span.start);
+    result += replacement;
+    cursor = occurrence.span.end;
+    changed = true;
+  }
+  if (!changed) return input;
+  result += input.slice(cursor);
+  return result;
+}
+
 function renameStructuredReferenceTokenValue(
   value: string,
   oldColumnName: string,
@@ -496,115 +662,29 @@ export function renameTableColumnRefsInFormula(
   return `${prefix}${result}`;
 }
 
-function getStructuredReferenceItemColumnKey(item: string): string | null {
-  const trimmed = item.trim();
-  if (isStructuredReferenceSpecifier(trimmed)) return null;
-
-  if (trimmed.startsWith("@")) {
-    const rest = trimmed.slice(1).trim();
-    if (rest.startsWith("[") && rest.endsWith("]")) {
-      const column = rest.slice(1, -1);
-      return isStructuredReferenceSpecifier(column)
-        ? null
-        : normalizeStructuredReferenceColumnName(column);
-    }
-    return rest === "" || isStructuredReferenceSpecifier(rest)
-      ? null
-      : normalizeStructuredReferenceColumnName(rest);
-  }
-
-  return normalizeStructuredReferenceColumnName(trimmed);
-}
-
-function structuredReferenceTokenContainsColumn(
-  value: string,
-  columnKeys: ReadonlySet<string>,
-): boolean {
-  if (!value.startsWith("[") || !value.endsWith("]")) return false;
-
-  const body = value.slice(1, -1);
-  const itemList = splitStructuredReferenceItems(body);
-  const items = itemList?.items ?? [body];
-
-  return items.some((item) => {
-    const key = getStructuredReferenceItemColumnKey(item);
-    return key !== null && columnKeys.has(key);
-  });
-}
-
 export function invalidateTableColumnRefsInFormula(
   input: string,
   options: InvalidateTableColumnRefsOptions,
 ): string {
-  const formula = getFormulaInputParts(input);
-  if (
-    !formula
-    || (options.columnNames.length === 0 && !options.invalidateEntireTable)
-  ) return input;
+  if (options.columnNames.length === 0 && !options.invalidateEntireTable) return input;
 
   const columnKeys = new Set(
     options.columnNames.map((name) => normalizeStructuredReferenceColumnName(name)),
   );
-  const body = formula.expression;
-  let tokens;
-  try {
-    tokens = tokenize(body, { decimalSeparator: "." });
-  } catch {
-    return input;
-  }
-
   const tableKey = normalizeTableReferenceName(options.tableName);
-  const prefix = input.slice(0, formula.prefixIndex + 1);
-  let cursor = 0;
-  let changed = false;
-  let result = "";
-
-  for (let i = 0; i < tokens.length; i += 1) {
-    const token = tokens[i]!;
-    if (token.type === TokenType.EOF) break;
-
-    if (
-      token.type === TokenType.Identifier
-      && tokens[i + 1]?.type === TokenType.StructuredReference
-      && normalizeTableReferenceName(token.value) === tableKey
-    ) {
-      const structuredRef = tokens[i + 1]!;
-      if (
-        options.invalidateEntireTable
-        || structuredReferenceTokenContainsColumn(structuredRef.value, columnKeys)
-      ) {
-        result += body.slice(cursor, token.position);
-        result += ErrorType.REF;
-        cursor = structuredRef.position + structuredRef.value.length;
-        changed = true;
-      }
-      i += 1;
-      continue;
-    }
-
-    if (
-      !options.includeImplicit
-      || token.type !== TokenType.StructuredReference
-      || tokens[i - 1]?.type === TokenType.Identifier
-    ) {
-      continue;
-    }
-
-    if (
-      options.invalidateEntireTable
-      || structuredReferenceTokenContainsColumn(token.value, columnKeys)
-    ) {
-      result += body.slice(cursor, token.position);
-      result += ErrorType.REF;
-      cursor = token.position + token.value.length;
-      changed = true;
-    }
-  }
-
-  if (!changed) return input;
-
-  result += body.slice(cursor);
-  return `${prefix}${result}`;
+  const occurrences = getStructuredReferenceOccurrences(input);
+  return replaceStructuredReferenceOccurrences(input, occurrences, (occurrence) => {
+    const applies = occurrence.mode === "explicit"
+      ? normalizeTableReferenceName(occurrence.reference.tableName ?? "") === tableKey
+      : options.includeImplicit === true;
+    if (!applies) return undefined;
+    if (options.invalidateEntireTable) return ErrorType.REF;
+    return occurrence.reference.columns.some((columnName) => (
+      columnKeys.has(normalizeStructuredReferenceColumnName(columnName))
+    ))
+      ? ErrorType.REF
+      : undefined;
+  });
 }
 
 function isRefInsideMoveSource(

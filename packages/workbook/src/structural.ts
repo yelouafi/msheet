@@ -1481,9 +1481,7 @@ export function applyStructuralEditToSheet(
     ),
     dataValidationRules: transformDataValidationRanges(
       sheet.dataValidationRules,
-      (bounds) => edit.targetSheetId === sheet.id
-        ? transformBounds(bounds, edit)
-        : bounds,
+      (bounds) => transformBounds(bounds, edit),
     ),
     printSettings: transformWorksheetPrintSettings(sheet.printSettings, edit),
     protection: transformWorksheetProtection(sheet.protection, edit),

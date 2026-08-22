@@ -567,6 +567,8 @@ export interface TableColumnRename {
 
 export interface DeletedTableColumnInvalidation {
   tableId: string;
+  /** Ephemeral record path used by structural-edit planning when durable IDs collide. */
+  tableStorageKey?: string;
   tableName: string;
   columnNames: string[];
   tableDeleted?: boolean;
