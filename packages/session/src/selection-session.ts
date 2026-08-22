@@ -34,13 +34,15 @@ import {
   isFormulaInput,
   translateFormulaReferences,
 } from "@msheet/formula-language";
-import type { CellWrite } from "@msheet/workbook";
-import type { SessionKernel } from "./session-kernel";
 import {
-  buildTiledDataValidationCopyPlan,
-  captureDataValidationRules,
-  replaceDataValidationRules,
-} from "./data-validation-copy";
+  captureWorkbookCellTransferPayload,
+  cloneWorkbookCell,
+  createWorkbookRangeFillMetadataPlan,
+  createWorkbookCellTransferWrite,
+  type CellWrite,
+  type WorkbookRangeFillCellMapping,
+} from "@msheet/workbook";
+import type { SessionKernel } from "./session-kernel";
 
 export type Direction = "up" | "down" | "left" | "right";
 
@@ -356,6 +358,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     };
 
     const cellWrites: CellWrite[] = [];
+    const rangeFillMappings: WorkbookRangeFillCellMapping[] = [];
     for (let row = plan.extension.topLeft.row; row <= plan.extension.bottomRight.row; row++) {
       for (let col = plan.extension.topLeft.col; col <= plan.extension.bottomRight.col; col++) {
         const src = isVertical
@@ -369,6 +372,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
             };
         const srcCell = sheet.cells[cellKey(src.row, src.col)];
         const seriesInput = getSeriesInput({ row, col });
+        rangeFillMappings.push({ source: src, target: { row, col } });
 
         if (seriesInput !== null) {
           cellWrites.push({
@@ -377,7 +381,10 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
             row,
             col,
             input: seriesInput,
-            format: srcCell?.format,
+            mutation: {
+              operation: "fillSeries",
+              ...(srcCell ? { source: cloneWorkbookCell(srcCell) } : {}),
+            },
           });
           continue;
         }
@@ -392,40 +399,29 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
           continue;
         }
 
-        cellWrites.push({
-          kind: "input",
-          sheetId: state.activeSheetId,
-          row,
-          col,
-          input: translateFormulaReferences(
-            srcCell.input,
-            row - src.row,
-            col - src.col,
-          ),
-          format: srcCell.format,
-          ...(isFormulaInput(srcCell.input) ? { formulaMode: "canonical" as const } : {}),
-        });
+        cellWrites.push(createWorkbookCellTransferWrite(
+          { sheetId: state.activeSheetId, row, col },
+          captureWorkbookCellTransferPayload(srcCell),
+          {
+            input: translateFormulaReferences(
+              srcCell.input,
+              row - src.row,
+              col - src.col,
+            ),
+            ...(isFormulaInput(srcCell.input) ? { formulaMode: "canonical" as const } : {}),
+          },
+        ));
       }
     }
 
-    const capturedValidationRules = captureDataValidationRules(sheet, state.selection);
-    const validationPlan = buildTiledDataValidationCopyPlan(
-      capturedValidationRules,
-      plan.source,
-      plan.extension,
-    );
+    const metadataPlan = createWorkbookRangeFillMetadataPlan(sheet, rangeFillMappings);
     const writeResult = this.context.withDocumentHistoryResult(
-      () => {
-        const rollbackSnapshot = this.context.engine.createDocumentSnapshot();
-        replaceDataValidationRules(
-          this.context.engine,
-          state.activeSheetId,
-          validationPlan,
-        );
-        const result = this.context.engine.writeCells(cellWrites, { formulaPlan: "rebuild" });
-        if (!result.ok) this.context.engine.replaceDocument(rollbackSnapshot);
-        return result;
-      },
+      () => this.context.engine.writeRangeFill(
+        state.activeSheetId,
+        cellWrites,
+        metadataPlan,
+        { formulaPlan: "rebuild" },
+      ),
       (result) => result.ok,
     );
     if (!writeResult.ok) return;

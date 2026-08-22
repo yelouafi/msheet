@@ -5,6 +5,7 @@ import { buildDateSerial } from "@msheet/core/temporal";
 import type {
   CellFormat,
   CellRange,
+  ConditionalFormatCondition,
   ConditionalFormatRule,
   NamedRange,
   Worksheet,
@@ -12,6 +13,7 @@ import type {
 import { createFormulaFunctionRegistry } from "@msheet/formula/function-registry";
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import {
+  cloneConditionalFormatRule,
   getEffectiveCellData,
   getEffectiveCellFormat,
   normalizeConditionalFormatRule,
@@ -19,6 +21,59 @@ import {
   type ConditionalFormatEvaluationOptions,
   type ConditionalFormatRuleInput,
 } from "../index";
+
+describe("conditional format clone policy", () => {
+  it("deeply clones every formula-bearing condition shape through the field registries", () => {
+    const conditions: ConditionalFormatCondition[] = [
+      {
+        type: "cellValue",
+        operator: "between",
+        value: { kind: "formula", formula: "=A1" },
+        value2: { kind: "formula", formula: "=B1" },
+      },
+      { type: "text", operator: "contains", value: { kind: "formula", formula: "=C1" } },
+      {
+        type: "colorScale",
+        minColor: "#000000",
+        min: { type: "formula", value: { kind: "formula", formula: "=D1" } },
+        midColor: "#777777",
+        mid: { type: "formula", value: { kind: "formula", formula: "=E1" } },
+        maxColor: "#ffffff",
+        max: { type: "formula", value: { kind: "formula", formula: "=F1" } },
+      },
+      {
+        type: "dataBar",
+        color: "#336699",
+        min: { type: "formula", value: { kind: "formula", formula: "=G1" } },
+        max: { type: "formula", value: { kind: "formula", formula: "=H1" } },
+      },
+      {
+        type: "iconSet",
+        iconSet: "3Arrows",
+        thresholds: [
+          { type: "percent", value: { kind: "formula", formula: "=I1" } },
+          { type: "formula", value: { kind: "formula", formula: "=J1" }, inclusive: false },
+        ],
+      },
+      { type: "formula", formula: "=K1>0" },
+      { type: "date", operator: "dateAfter", value: { kind: "formula", formula: "=L1" } },
+    ];
+
+    for (const [index, condition] of conditions.entries()) {
+      const rule: ConditionalFormatRule = {
+        id: `clone-${index}`,
+        ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } }],
+        priority: index,
+        condition,
+        format: { bold: true },
+      };
+      const clone = cloneConditionalFormatRule(rule);
+      expect(clone).toEqual(rule);
+      expect(clone).not.toBe(rule);
+      expect(clone.condition).not.toBe(rule.condition);
+    }
+  });
+});
 
 const functionRegistry = createFormulaFunctionRegistry(FORMULA_FUNCTION_PACKS);
 const columnRange: CellRange = {

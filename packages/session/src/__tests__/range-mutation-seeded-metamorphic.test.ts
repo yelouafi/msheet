@@ -789,6 +789,12 @@ describe("SpreadsheetSession supported range-mutation rejection boundaries", () 
     session.selection.setActiveCell({ row: 8, col: 0 });
     const before = captureDocument(engine, session, [sheetId]);
 
+    expect(session.toolbar.clearSelectedAll()).toMatchObject({
+      ok: false,
+      error: { code: "protectedPivotTableRegion" },
+    });
+    expect(captureDocument(engine, session, [sheetId])).toEqual(before);
+
     expect(session.clipboard.paste()).toMatchObject({
       ok: false,
       error: { code: "protectedPivotTableRegion" },

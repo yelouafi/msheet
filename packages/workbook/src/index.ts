@@ -5,6 +5,49 @@ export {
   type CellInputDataOptions,
 } from "./recalc";
 export {
+  applyWorkbookCellInputMutation,
+  applyWorkbookCellTransferPayload,
+  areWorkbookCellFormatsEqual,
+  areWorkbookCellsEqual,
+  captureWorkbookCellTransferPayload,
+  cloneWorkbookCell,
+  cloneWorkbookCellMaterialization,
+  cloneWorkbookCellTransferPayload,
+  createWorkbookCellTransferWrite,
+  projectWorkbookCellMutation,
+  WORKBOOK_CELL_MUTATION_FIELD_POLICY,
+} from "./cell-transfer";
+export type {
+  ApplyWorkbookCellTransferPayloadOptions,
+  CellDataMutationOperation,
+  WorkbookCellMaterialization,
+  WorkbookCellInputMutation,
+  WorkbookCellMutationDisposition,
+  WorkbookCellMutationSources,
+  WorkbookCellTransferField,
+  WorkbookCellTransferPayload,
+  WorkbookCellTransferWriteOptions,
+} from "./cell-transfer";
+export {
+  buildWorkbookRangeTransferPayload,
+  cloneWorkbookRangeTransferPayload,
+  getWorkbookMutationHistoryScope,
+  getWorkbookRangeMutationEffect,
+  WORKBOOK_DOCUMENT_RANGE_FIELD_POLICY,
+  WORKBOOK_WORKSHEET_RANGE_FIELD_POLICY,
+} from "./range-transfer";
+export type {
+  WorkbookMutationEffect,
+  WorkbookMutationHistoryScope,
+  WorkbookRangeFieldOwnership,
+  WorkbookRangeMutationDisposition,
+  WorkbookRangeMutationEffectOperation,
+  WorkbookRangeMutationOperation,
+  WorkbookRangeTransferBuilderInput,
+  WorkbookRangeTransferField,
+  WorkbookRangeTransferPayload,
+} from "./range-transfer";
+export {
   getPreparedCellInput,
   PREPARED_CELL_INPUT_KIND,
   type PreparedCellInputBatch,
@@ -90,6 +133,7 @@ export type {
   DataValidationMessageCode,
   DataValidationWarning,
   PivotProtectedCellError,
+  SpillProtectedCellError,
   PreparedCellInputBatchTask,
   WriteCellsOptions,
 } from "./workbook-kernel-shared";
@@ -97,7 +141,10 @@ export type {
   WorkbookFillDirection,
   WorkbookFillOptions,
   WorkbookFillSeriesType,
+  WorkbookRangeFillCellMapping,
+  WorkbookRangeFillMetadataPlan,
 } from "./fill";
+export { createWorkbookRangeFillMetadataPlan } from "./fill";
 export {
   applyWorkbookCellArithmeticOperation,
 } from "./cell-arithmetic";
@@ -149,6 +196,7 @@ export {
   normalizeDataValidationRule,
   normalizeDataValidationRules,
   resolveDataValidationSource,
+  rewriteDataValidationConditionFormulas,
   transformDataValidationRanges,
   transformDataValidationSourceRanges,
   validateDataValidationInput,

@@ -12,7 +12,10 @@ import {
   type BorderSide,
 } from "@msheet/core/borders";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
-import { DEFAULT_CELL_FONT_SIZE } from "@msheet/core/cell-format";
+import {
+  CLEAR_CELL_FORMAT_PATCH,
+  DEFAULT_CELL_FONT_SIZE,
+} from "@msheet/core/cell-format";
 import { cellKey, coordToLabel } from "@msheet/core/cell-address";
 import { getSelectionBounds, iterateSelection } from "@msheet/core/selection";
 import type {
@@ -27,7 +30,12 @@ import type {
   SpreadsheetTable,
 } from "@msheet/core/types";
 import type { MergeSelectionMode } from "@msheet/core/merges";
-import type { CellWriteResult, SpreadsheetSettings } from "@msheet/workbook";
+import {
+  getWorkbookRangeMutationEffect,
+  type CellWriteResult,
+  type SpreadsheetSettings,
+  type WorkbookMutationEffect,
+} from "@msheet/workbook";
 import {
   isSpreadsheetPasteSpecialMode,
   isSpreadsheetPasteSpecialOptions,
@@ -466,20 +474,6 @@ export type SpreadsheetToolbarCommandResult =
   | SpreadsheetToolbarClearCommandResult;
 
 const ALL_BORDER_SIDES: BorderSide[] = ["top", "right", "bottom", "left"];
-const CLEAR_CELL_FORMAT: Partial<CellFormat> = {
-  bold: undefined,
-  italic: undefined,
-  underline: undefined,
-  strikethrough: undefined,
-  fontFamily: undefined,
-  fontSize: undefined,
-  textColor: undefined,
-  bgColor: undefined,
-  align: undefined,
-  verticalAlign: undefined,
-  wrapStyle: undefined,
-  displayFormat: undefined,
-};
 
 interface SelectedCellUnit {
   anchor: CellCoord;
@@ -527,6 +521,13 @@ export interface ToolbarSessionContext
     action: () => T,
     shouldRecord?: (result: T) => boolean,
   ): T;
+  withRangeMutationHistoryResult<T>(
+    sheetId: string,
+    range: SelectionRange,
+    effect: WorkbookMutationEffect,
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ): T;
 }
 
 export interface SpreadsheetToolbarSessionApi {
@@ -546,7 +547,7 @@ export interface SpreadsheetToolbarSessionApi {
   dispatchBorderCommand(command: unknown): boolean;
   clearSelection(): CellWriteResult;
   clearSelectedAll(): CellWriteResult;
-  clearSelectedFormatting(): void;
+  clearSelectedFormatting(): CellWriteResult;
   executeClearCommand(command: SpreadsheetToolbarClearCommand): SpreadsheetToolbarCommandResult;
   dispatchClearCommand(command: unknown): SpreadsheetToolbarCommandResult;
   executeCustomColorCommand(command: SpreadsheetCustomColorCommand): boolean;
@@ -1369,9 +1370,10 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
     );
     const shouldRecord = (writeResult: CellWriteResult) => writeResult.ok;
     const result = selectedRange
-      ? this.context.withCellRangeHistoryResult(
+      ? this.context.withRangeMutationHistoryResult(
         state.activeSheetId,
         selectedRange,
+        getWorkbookRangeMutationEffect("clearContent"),
         clear,
         shouldRecord,
       )
@@ -1383,17 +1385,47 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
   clearSelectedAll(): CellWriteResult {
     const state = this.context.getState();
     if (state.editingCell) return { ok: true };
+    const selectedRange = state.selection.ranges[0] ?? {
+      start: state.selection.activeCell,
+      end: state.selection.activeCell,
+    };
 
-    const result = this.context.withDocumentHistoryResult(
+    const result = this.context.withRangeMutationHistoryResult(
+      state.activeSheetId,
+      selectedRange,
+      getWorkbookRangeMutationEffect("clearAll"),
       () => {
-        const writeResult = this.context.engine.clearCells(
+        const sheet = this.context.engine.getSheet(state.activeSheetId);
+        const borderPatches = sheet
+          ? this.getSelectedCellUnits().flatMap(({ bounds }) => (
+              ALL_BORDER_SIDES.flatMap((side) => (
+                getBorderEdgeRefsForSide(side, bounds).flatMap((edge) => {
+                  const key = createBorderEdgeKey(
+                    edge.axis,
+                    edge.line,
+                    edge.offset,
+                  );
+                  return sheet.borderEdges[key]
+                    ? [{
+                        key,
+                        owner: getBorderEdgeOwnerForSide(side),
+                        style: null,
+                      }]
+                    : [];
+                })
+              ))
+            ))
+          : [];
+        const ranges = normalizeConditionalFormatRangesForGrid(
+          state.selection.ranges,
+          this.context.engine.getState().config,
+        );
+        return this.context.engine.clearRangeBundle(
           state.activeSheetId,
           iterateSelection(state.selection),
+          ranges,
+          borderPatches,
         );
-        if (writeResult.ok) {
-          this.clearSelectedFormattingWithoutHistory(state.activeSheetId);
-        }
-        return writeResult;
       },
       (writeResult) => writeResult.ok,
     );
@@ -1401,13 +1433,32 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
     return result;
   }
 
-  clearSelectedFormatting(): void {
-    const { activeSheetId } = this.context.getState();
-    if (!this.hasSelectedFormattingToClear(activeSheetId)) return;
+  clearSelectedFormatting(): CellWriteResult {
+    const { activeSheetId, selection } = this.context.getState();
+    const selectionPreflight = this.context.engine.preflightRangeBundleClear(
+      activeSheetId,
+      this.getSelectedCellUnits().map(({ anchor }) => anchor),
+      [],
+    );
+    if (!selectionPreflight.ok) {
+      this.publishDataValidationFeedback(selectionPreflight);
+      return selectionPreflight;
+    }
+    if (!this.hasSelectedFormattingToClear(activeSheetId)) return { ok: true };
+    const selectedRange = selection.ranges[0] ?? {
+      start: selection.activeCell,
+      end: selection.activeCell,
+    };
 
-    this.context.withDocumentHistory(() => {
-      this.clearSelectedFormattingWithoutHistory(activeSheetId);
-    });
+    const result = this.context.withRangeMutationHistoryResult(
+      activeSheetId,
+      selectedRange,
+      getWorkbookRangeMutationEffect("clearFormatting"),
+      () => this.clearSelectedFormattingWithoutHistory(activeSheetId),
+      (result) => result.ok,
+    );
+    this.publishDataValidationFeedback(result);
+    return result;
   }
 
   private hasSelectedFormattingToClear(activeSheetId: string): boolean {
@@ -1439,24 +1490,32 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
     return hasCellFormatting || hasBorderFormatting || hasConditionalFormatting;
   }
 
-  private clearSelectedFormattingWithoutHistory(activeSheetId: string): void {
+  private clearSelectedFormattingWithoutHistory(
+    activeSheetId: string,
+  ): CellWriteResult {
     const sheet = this.context.engine.getSheet(activeSheetId);
-    if (!sheet) return;
+    if (!sheet) return { ok: true };
+    const before = this.context.engine.createDocumentSnapshot();
 
     const selectedUnits = this.getSelectedCellUnits();
     const formatPatches = selectedUnits.flatMap(({ anchor }) => {
       const cell = this.context.engine.getCellData(activeSheetId, anchor.row, anchor.col);
       return cell?.format
-        ? [{ coord: anchor, format: CLEAR_CELL_FORMAT }]
+        ? [{ coord: anchor, format: CLEAR_CELL_FORMAT_PATCH }]
         : [];
     });
     const borderPatches = selectedUnits.flatMap(({ bounds }) =>
       ALL_BORDER_SIDES.flatMap((side) =>
-        getBorderEdgeRefsForSide(side, bounds).map((edge) => ({
-          key: createBorderEdgeKey(edge.axis, edge.line, edge.offset),
-          owner: getBorderEdgeOwnerForSide(side),
-          style: null,
-        })),
+        getBorderEdgeRefsForSide(side, bounds).flatMap((edge) => {
+          const key = createBorderEdgeKey(edge.axis, edge.line, edge.offset);
+          return sheet.borderEdges[key]
+            ? [{
+                key,
+                owner: getBorderEdgeOwnerForSide(side),
+                style: null,
+              }]
+            : [];
+        }),
       ),
     );
     const conditionalFormatRanges = normalizeConditionalFormatRangesForGrid(
@@ -1469,11 +1528,29 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
         conditionalFormatRanges,
       );
 
+    const preflight = this.context.engine.preflightRangeBundleClear(
+      activeSheetId,
+      selectedUnits.map(({ anchor }) => anchor),
+      borderPatches,
+    );
+    if (!preflight.ok) return preflight;
+
     if (formatPatches.length > 0) {
-      this.context.engine.formatCellPatches(activeSheetId, formatPatches);
+      const result = this.context.engine.formatCellPatches(
+        activeSheetId,
+        formatPatches,
+      );
+      if (!result.ok) return result;
     }
     if (borderPatches.length > 0) {
-      this.context.engine.patchBorderEdges(activeSheetId, borderPatches);
+      const result = this.context.engine.patchBorderEdges(
+        activeSheetId,
+        borderPatches,
+      );
+      if (!result.ok) {
+        this.context.engine.replaceDocument(before);
+        return result;
+      }
     }
     if (shouldClearConditionalFormats) {
       this.context.engine.clearConditionalFormatRulesInRanges(
@@ -1481,6 +1558,7 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
         conditionalFormatRanges,
       );
     }
+    return { ok: true };
   }
 
   executeClearCommand(command: SpreadsheetToolbarClearCommand): SpreadsheetToolbarCommandResult {
@@ -1492,8 +1570,7 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
       case "clearContent":
         return this.createClearCommandResult(this.clearSelection());
       case "clearFormatting":
-        this.clearSelectedFormatting();
-        return true;
+        return this.createClearCommandResult(this.clearSelectedFormatting());
     }
   }
 

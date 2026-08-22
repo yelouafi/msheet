@@ -25,7 +25,7 @@ interface FindDialogProps {
 
 type FindDialogMode = "find" | "replace";
 
-function errorCodeToMessageKey(code: SpreadsheetFindMutationErrorCode): UiMessageKey {
+export function errorCodeToMessageKey(code: SpreadsheetFindMutationErrorCode): UiMessageKey {
   switch (code) {
     case "empty":
       return "find.empty";
@@ -34,6 +34,7 @@ function errorCodeToMessageKey(code: SpreadsheetFindMutationErrorCode): UiMessag
     case "dataValidation":
       return "find.dataValidation";
     case "protectedPivotTableRegion":
+    case "spillChildDestination":
       return "find.writeRejected";
   }
 }

@@ -7,7 +7,6 @@ import type {
   SpreadsheetTable,
   Worksheet,
 } from "@msheet/core/types";
-import { cloneCellFormat } from "@msheet/core/cell-format";
 import { cloneConditionalFormatRules } from "@msheet/conditional-formatting";
 import { cloneWorksheetFilter } from "@msheet/core/worksheet-filters";
 import { cloneBorderEdges } from "@msheet/core/borders";
@@ -17,8 +16,8 @@ import { cloneSheetObjects } from "@msheet/core/sheet-objects";
 import { cloneWorksheetOutlineGroups } from "@msheet/core/worksheet-outline";
 import { cloneWorksheetPrintSettings } from "./print-settings";
 import { cloneWorksheetProtection } from "./protection";
-import { cloneCellCommentThread } from "./threaded-comments";
 import { cloneDataValidationRules } from "./data-validation";
+import { cloneWorkbookCell } from "./cell-transfer";
 import {
   clonePivotSources,
   cloneSpreadsheetPivotTables,
@@ -93,34 +92,7 @@ function cloneSheets(sheets: Record<string, Worksheet>): Record<string, Workshee
 }
 
 export function cloneDocumentCell(cell: CellData): CellData {
-  return {
-    ...cell,
-    format: cloneCellFormat(cell.format),
-    source: cell.source ? { ...cell.source } : undefined,
-    hyperlink: cell.hyperlink?.kind === "range"
-      ? {
-          ...cell.hyperlink,
-          range: {
-            start: { ...cell.hyperlink.range.start },
-            end: { ...cell.hyperlink.range.end },
-          },
-        }
-      : cell.hyperlink ? { ...cell.hyperlink } : undefined,
-    note: cell.note ? { ...cell.note } : undefined,
-    commentThread: cloneCellCommentThread(cell.commentThread),
-    spill: cell.spill?.kind === "child"
-      ? {
-          kind: "child",
-          anchor: { ...cell.spill.anchor },
-        }
-      : cell.spill?.kind === "anchor"
-        ? {
-            kind: "anchor",
-            width: cell.spill.width,
-            height: cell.spill.height,
-          }
-        : undefined,
-  };
+  return cloneWorkbookCell(cell);
 }
 
 export function cloneDocument(

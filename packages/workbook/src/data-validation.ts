@@ -151,10 +151,92 @@ function isFormulaOperand(operand: DataValidationOperand): boolean {
   return operand.kind === "formula";
 }
 
+type UnionKeys<Union> = Union extends unknown ? keyof Union : never;
+type UnionFieldValue<Union, Field extends PropertyKey> = Union extends unknown
+  ? Field extends keyof Union ? Union[Field] : never
+  : never;
+type DataValidationFieldPolicies<Source extends object> = {
+  [Field in UnionKeys<Source>]-?: {
+    clone: (source: Source) => UnionFieldValue<Source, Field> | undefined;
+    rewrite: (
+      source: Source,
+      rewriteFormula: (formula: string) => string,
+    ) => UnionFieldValue<Source, Field> | undefined;
+  };
+};
+
+function projectDataValidationFields<Source extends object>(
+  source: Source,
+  policies: object,
+  operation: "clone" | "rewrite",
+  rewriteFormula: (formula: string) => string = (formula) => formula,
+): Source {
+  const result: Record<string, unknown> = {};
+  const sourceRecord = source as unknown as Record<string, unknown>;
+  const runtimePolicies = policies as Record<string, {
+    clone: (candidate: Source) => unknown;
+    rewrite: (
+      candidate: Source,
+      rewrite: (formula: string) => string,
+    ) => unknown;
+  }>;
+  let changed = false;
+  for (const [field, policy] of Object.entries(runtimePolicies)) {
+    const value = operation === "clone"
+      ? policy.clone(source)
+      : policy.rewrite(source, rewriteFormula);
+    if (value !== undefined) result[field] = value;
+    changed ||= !Object.is(value, sourceRecord[field]);
+  }
+  return operation === "rewrite" && !changed ? source : result as Source;
+}
+
+type DataValidationOperandFieldPolicies = {
+  [Kind in DataValidationOperand["kind"]]: DataValidationFieldPolicies<
+    Extract<DataValidationOperand, { kind: Kind }>
+  >;
+};
+
+const DATA_VALIDATION_OPERAND_FIELD_POLICIES = {
+  literal: {
+    kind: { clone: () => "literal" as const, rewrite: () => "literal" as const },
+    value: { clone: (operand) => operand.value, rewrite: (operand) => operand.value },
+  },
+  formula: {
+    kind: { clone: () => "formula" as const, rewrite: () => "formula" as const },
+    formula: {
+      clone: (operand) => operand.formula,
+      rewrite: (operand, rewriteFormula) => rewriteFormula(operand.formula),
+    },
+  },
+} satisfies DataValidationOperandFieldPolicies;
+
 function cloneOperand(operand: DataValidationOperand): DataValidationOperand {
-  return operand.kind === "formula"
-    ? { kind: "formula", formula: operand.formula }
-    : { kind: "literal", value: operand.value };
+  return projectDataValidationFields(
+    operand,
+    DATA_VALIDATION_OPERAND_FIELD_POLICIES[operand.kind],
+    "clone",
+  );
+}
+
+function rewriteOperand(
+  operand: DataValidationOperand,
+  rewriteFormula: (formula: string) => string,
+): DataValidationOperand {
+  return projectDataValidationFields(
+    operand,
+    DATA_VALIDATION_OPERAND_FIELD_POLICIES[operand.kind],
+    "rewrite",
+    rewriteFormula,
+  );
+}
+
+/** Exhaustive walker for every formula-bearing data-validation condition. */
+export function rewriteDataValidationConditionFormulas(
+  condition: DataValidationCondition,
+  rewriteFormula: (formula: string) => string,
+): DataValidationCondition {
+  return projectDataValidationCondition(condition, "rewrite", rewriteFormula);
 }
 
 function translateOperand(
@@ -270,56 +352,181 @@ function normalizeOperand(
   return null;
 }
 
-export function cloneDataValidationRule(rule: DataValidationRule): DataValidationRule {
-  const condition: DataValidationCondition = rule.condition.kind === "boolean"
-    ? { kind: "boolean" }
-    : rule.condition.kind === "number"
-      ? {
-          kind: "number",
-          mode: rule.condition.mode,
-          operator: rule.condition.operator,
-          operand: cloneOperand(rule.condition.operand),
-          ...(rule.condition.operand2 !== undefined
-            ? { operand2: cloneOperand(rule.condition.operand2) }
-            : {}),
-          ...(rule.condition.formulaAnchor
-            ? { formulaAnchor: { ...rule.condition.formulaAnchor } }
-            : {}),
-        }
-      : rule.condition.kind === "customFormula"
-        ? {
-            kind: "customFormula",
-            formula: rule.condition.formula,
-            formulaAnchor: { ...rule.condition.formulaAnchor },
-          }
-      : (() => {
-        const source = rule.condition.source;
-        const clonedSource: DataValidationListSource = source.kind === "literal"
-          ? { kind: "literal", values: [...source.values] }
-          : source.kind === "range"
-            ? {
-                kind: "range",
-                sheetId: source.sheetId,
-                range: cloneRange(source.range),
-                ...(source.broken ? { broken: { ...source.broken } } : {}),
-              }
-            : { kind: "namedRange", name: source.name };
-        return {
-          kind: "list",
-          source: clonedSource,
-          ...(source.kind === "literal" ? { values: [...source.values] } : {}),
-        };
-      })();
-  return {
-    id: rule.id,
-    ranges: rule.ranges.map(cloneRange),
+type DataValidationListSourceFieldPolicies = {
+  [Kind in DataValidationListSource["kind"]]: DataValidationFieldPolicies<
+    Extract<DataValidationListSource, { kind: Kind }>
+  >;
+};
+
+const DATA_VALIDATION_LIST_SOURCE_FIELD_POLICIES = {
+  literal: {
+    kind: { clone: () => "literal" as const, rewrite: () => "literal" as const },
+    values: {
+      clone: (source) => [...source.values],
+      rewrite: (source) => source.values,
+    },
+  },
+  range: {
+    kind: { clone: () => "range" as const, rewrite: () => "range" as const },
+    sheetId: { clone: (source) => source.sheetId, rewrite: (source) => source.sheetId },
+    range: { clone: (source) => cloneRange(source.range), rewrite: (source) => source.range },
+    broken: {
+      clone: (source) => source.broken ? { ...source.broken } : undefined,
+      rewrite: (source) => source.broken,
+    },
+  },
+  namedRange: {
+    kind: { clone: () => "namedRange" as const, rewrite: () => "namedRange" as const },
+    name: { clone: (source) => source.name, rewrite: (source) => source.name },
+  },
+} satisfies DataValidationListSourceFieldPolicies;
+
+function projectDataValidationListSource(
+  source: DataValidationListSource,
+  operation: "clone" | "rewrite",
+  rewriteFormula?: (formula: string) => string,
+): DataValidationListSource {
+  return projectDataValidationFields(
+    source,
+    DATA_VALIDATION_LIST_SOURCE_FIELD_POLICIES[source.kind],
+    operation,
+    rewriteFormula,
+  );
+}
+
+type DataValidationConditionFieldPolicies = {
+  [Kind in DataValidationCondition["kind"]]: DataValidationFieldPolicies<
+    Extract<DataValidationCondition, { kind: Kind }>
+  >;
+};
+
+/** Runtime clone/rewrite policy, exhaustive over every field of every condition variant. */
+const DATA_VALIDATION_CONDITION_FIELD_POLICIES = {
+  boolean: {
+    kind: { clone: () => "boolean" as const, rewrite: () => "boolean" as const },
+  },
+  list: {
+    kind: { clone: () => "list" as const, rewrite: () => "list" as const },
+    source: {
+      clone: (condition) => projectDataValidationListSource(condition.source, "clone"),
+      rewrite: (condition, rewriteFormula) => projectDataValidationListSource(
+        condition.source,
+        "rewrite",
+        rewriteFormula,
+      ),
+    },
+    values: {
+      clone: (condition) => condition.source.kind === "literal"
+        ? [...condition.source.values]
+        : condition.values ? [...condition.values] : undefined,
+      rewrite: (condition) => condition.values,
+    },
+  },
+  number: {
+    kind: { clone: () => "number" as const, rewrite: () => "number" as const },
+    mode: { clone: (condition) => condition.mode, rewrite: (condition) => condition.mode },
+    operator: {
+      clone: (condition) => condition.operator,
+      rewrite: (condition) => condition.operator,
+    },
+    operand: {
+      clone: (condition) => cloneOperand(condition.operand),
+      rewrite: (condition, rewriteFormula) => rewriteOperand(
+        condition.operand,
+        rewriteFormula,
+      ),
+    },
+    operand2: {
+      clone: (condition) => condition.operand2
+        ? cloneOperand(condition.operand2)
+        : undefined,
+      rewrite: (condition, rewriteFormula) => condition.operand2
+        ? rewriteOperand(condition.operand2, rewriteFormula)
+        : undefined,
+    },
+    formulaAnchor: {
+      clone: (condition) => condition.formulaAnchor
+        ? { ...condition.formulaAnchor }
+        : undefined,
+      rewrite: (condition) => condition.formulaAnchor,
+    },
+  },
+  customFormula: {
+    kind: { clone: () => "customFormula" as const, rewrite: () => "customFormula" as const },
+    formula: {
+      clone: (condition) => condition.formula,
+      rewrite: (condition, rewriteFormula) => rewriteFormula(condition.formula),
+    },
+    formulaAnchor: {
+      clone: (condition) => ({ ...condition.formulaAnchor }),
+      rewrite: (condition) => condition.formulaAnchor,
+    },
+  },
+} satisfies DataValidationConditionFieldPolicies;
+
+function projectDataValidationCondition(
+  condition: DataValidationCondition,
+  operation: "clone" | "rewrite",
+  rewriteFormula?: (formula: string) => string,
+): DataValidationCondition {
+  return projectDataValidationFields(
     condition,
-    ...(rule.presentation ? { presentation: { ...rule.presentation } } : {}),
-    invalidBehavior: rule.invalidBehavior,
-    allowBlank: rule.allowBlank,
-    ...(rule.inputMessage ? { inputMessage: cloneMessage(rule.inputMessage) } : {}),
-    ...(rule.errorMessage ? { errorMessage: cloneMessage(rule.errorMessage) } : {}),
+    DATA_VALIDATION_CONDITION_FIELD_POLICIES[condition.kind],
+    operation,
+    rewriteFormula,
+  );
+}
+
+function cloneDataValidationCondition(
+  condition: DataValidationCondition,
+): DataValidationCondition {
+  return projectDataValidationCondition(condition, "clone");
+}
+
+type DataValidationRuleFieldCloners = {
+  [Field in keyof DataValidationRule]-?: {
+    clone: (value: DataValidationRule[Field]) => DataValidationRule[Field];
   };
+};
+
+/** Runtime clone implementation, exhaustive over every durable rule field. */
+const DATA_VALIDATION_RULE_FIELD_CLONERS = {
+  id: { clone: (value) => value },
+  ranges: { clone: (value) => value.map(cloneRange) },
+  condition: { clone: (value) => cloneDataValidationCondition(value) },
+  presentation: { clone: (value) => value ? { ...value } : undefined },
+  invalidBehavior: { clone: (value) => value },
+  allowBlank: { clone: (value) => value },
+  inputMessage: { clone: (value) => cloneMessage(value) },
+  errorMessage: { clone: (value) => cloneMessage(value) },
+} satisfies DataValidationRuleFieldCloners;
+
+type DataValidationRuleField = keyof typeof DATA_VALIDATION_RULE_FIELD_CLONERS;
+
+const DATA_VALIDATION_RULE_FIELDS = Object.keys(
+  DATA_VALIDATION_RULE_FIELD_CLONERS,
+) as DataValidationRuleField[];
+
+function cloneDataValidationRuleField<Field extends DataValidationRuleField>(
+  field: Field,
+  value: DataValidationRule[Field],
+): DataValidationRule[Field] {
+  const descriptor = DATA_VALIDATION_RULE_FIELD_CLONERS[field] as unknown as {
+    clone: (candidate: DataValidationRule[Field]) => DataValidationRule[Field];
+  };
+  return descriptor.clone(value);
+}
+
+export function cloneDataValidationRule(rule: DataValidationRule): DataValidationRule {
+  const result: Partial<DataValidationRule> = {};
+  const mutableResult = result as Record<DataValidationRuleField, unknown>;
+  for (const field of DATA_VALIDATION_RULE_FIELDS) {
+    const value = rule[field];
+    if (value !== undefined) {
+      mutableResult[field] = cloneDataValidationRuleField(field, value);
+    }
+  }
+  return result as DataValidationRule;
 }
 
 export function cloneDataValidationRules(

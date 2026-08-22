@@ -1,5 +1,93 @@
-import { type BorderEdgeOwner, type BorderEdgePatch, type CellCoord, type CellData, type CellFormat, type CellFormatPatch, type CellHyperlink, type CellValueInputFallback, type CellWrite, type CellWriteBase, type CellWriteResult, type ConditionalFormatNormalizationOptions, type ConditionalFormatPivotScope, type ConditionalFormatRule, type ConditionalFormatRuleInput, type DataValidationBooleanRuleInput, type DataValidationCheckResult, type DataValidationCustomFormulaRuleInput, type DataValidationError, type DataValidationListRuleInput, type DataValidationListSource, type DataValidationNumericMode, type DataValidationNumericRuleInput, type DataValidationOperand, type DataValidationRule, type DataValidationRuleInput, type DataValidationSourceResolution, type DataValidationWarning, type DocumentMutationOptions, MAX_BATCH_PARSE_CACHE_SIZE, MIN_BULK_CELL_WRITE_COUNT, PREPARED_CELL_INPUT_KIND, type ParseCellInputOptions, type PreparedCellInputBatch, type PreparedCellInputBatchTask, type RectBounds, type SelectionRange, type SheetBorderEdgePatch, type SpreadsheetDocumentState, type TableAutoExpansionCellEdit, type WorkbookFillOptions, type WorkbookFillResult, type Worksheet, type WriteCellsOptions, applyCellContentWriteMetadata, boundsContainCoord, boundsToRegion, buildCommittedCellInput, cellKey, cloneCellFormat, cloneCellHyperlink, cloneDocument, cloneDocumentCell, clonePivotCellValue, createBorderStyle, createCellDataFromInput, createPreparedLiteralCellData, createWorkbookFillPlan, createWorkbookFillValidationPlan, doBoundsIntersect, evaluateDataValidationCustomFormula, evaluateDataValidationNumericOperand, getDataValidationRuleForCoord, getDefaultNumericDataValidationFeedback, getOwnerCellForBorderEdge, getPreparedCellInput, intersectBounds, isFormulaInput, isValidDataValidationLiteralOperandValue, mergeCellFormats, normalizeBorderEdge, normalizeBounds, normalizeConditionalFormatRule, normalizeConditionalFormatRules, normalizeDataValidationFormulaOperandInput, normalizeDataValidationRule, normalizeDataValidationRules, normalizeSheetConditionalFormats, numericToApproxNumber, parseBorderEdgeKey, parseInput, parseNumericInputWithSeparators, parseTemporalInput, recalculate, resolveDataValidationSource, rewriteConditionalFormatConditionFormulas, rewriteFormulaReferencesForMove, subtractConditionalFormatRange, subtractDataValidationRuleRanges, translateFormulaReferences, validateDataValidationInput, withBorderEdgeContribution } from "./workbook-kernel-shared";
+import { type BorderEdgeOwner, type BorderEdgePatch, type CellCoord, type CellData, type CellFormat, type CellFormatPatch, type CellHyperlink, type CellValueInputFallback, type CellWrite, type CellWriteBase, type CellWriteResult, type ConditionalFormatNormalizationOptions, type ConditionalFormatPivotScope, type ConditionalFormatRule, type ConditionalFormatRuleInput, type DataValidationBooleanRuleInput, type DataValidationCheckResult, type DataValidationCustomFormulaRuleInput, type DataValidationError, type DataValidationListRuleInput, type DataValidationListSource, type DataValidationNumericMode, type DataValidationNumericRuleInput, type DataValidationOperand, type DataValidationRule, type DataValidationRuleInput, type DataValidationSourceResolution, type DataValidationWarning, type DocumentMutationOptions, MAX_BATCH_PARSE_CACHE_SIZE, MIN_BULK_CELL_WRITE_COUNT, PREPARED_CELL_INPUT_KIND, type ParseCellInputOptions, type PreparedCellInputBatch, type PreparedCellInputBatchTask, type RectBounds, type SelectionRange, type SheetBorderEdgePatch, type SpreadsheetDocumentState, type TableAutoExpansionCellEdit, type WorkbookFillOptions, type WorkbookFillResult, type WorkbookRangeFillMetadataPlan, type Worksheet, type WriteCellsOptions, applyCellContentWriteMetadata, boundsContainCoord, boundsToRegion, buildCommittedCellInput, cellKey, cloneCellFormat, cloneCellHyperlink, cloneDocument, cloneDocumentCell, clonePivotCellValue, createBorderStyle, createCellDataFromInput, createPreparedLiteralCellData, createWorkbookFillPlan, doBoundsIntersect, evaluateDataValidationCustomFormula, evaluateDataValidationNumericOperand, getDataValidationRuleForCoord, getDefaultNumericDataValidationFeedback, getOwnerCellForBorderEdge, getPreparedCellInput, intersectBounds, isFormulaInput, isValidDataValidationLiteralOperandValue, mergeCellFormats, normalizeBorderEdge, normalizeBounds, normalizeConditionalFormatRule, normalizeConditionalFormatRules, normalizeDataValidationFormulaOperandInput, normalizeDataValidationRule, normalizeDataValidationRules, normalizeSheetConditionalFormats, numericToApproxNumber, parseBorderEdgeKey, parseInput, parseNumericInputWithSeparators, parseTemporalInput, recalculate, resolveDataValidationSource, rewriteConditionalFormatConditionFormulas, rewriteDataValidationConditionFormulas, rewriteFormulaReferencesForMove, subtractConditionalFormatRange, subtractDataValidationRuleRanges, translateFormulaReferences, validateDataValidationInput, withBorderEdgeContribution } from "./workbook-kernel-shared";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
+import {
+  applyWorkbookCellInputMutation,
+  applyWorkbookCellTransferPayload,
+  areWorkbookCellsEqual,
+  projectWorkbookCellMutation,
+} from "./cell-transfer";
+
+function createTransferredCell(
+  host: WorkbookKernelContext,
+  write: Extract<CellWrite, { kind: "transfer" }>,
+): CellData {
+  const requestedInput = write.input ?? write.payload.input;
+  const baseCell: CellData = write.materialization
+    ? {
+        input: write.materialization.source?.kind === "text"
+          && isFormulaInput(requestedInput)
+          ? `'${requestedInput}`
+          : requestedInput,
+        value: clonePivotCellValue(write.materialization.value),
+        ...(write.materialization.source
+          ? { source: { ...write.materialization.source } }
+          : {}),
+      }
+    : host.parseCellInput(requestedInput, {
+        formulaMode: write.formulaMode,
+      });
+
+  return applyWorkbookCellTransferPayload(baseCell, write.payload, {
+    input: baseCell.input,
+  });
+}
+
+interface RangeStoreClearPlan {
+  ranges: readonly SelectionRange[];
+  sheetId: string;
+}
+
+function rejectPartialSpillCellClears(
+  sheetId: string,
+  sheet: Worksheet | undefined,
+  targets: readonly CellCoord[],
+): CellWriteResult | null {
+  if (!sheet) return null;
+
+  const targetKeys = new Set(targets.map((target) => cellKey(target.row, target.col)));
+  for (const target of targets) {
+    const cell = sheet.cells[cellKey(target.row, target.col)];
+    if (cell?.spill?.kind !== "child") continue;
+
+    const anchor = { ...cell.spill.anchor };
+    const anchorCell = sheet.cells[cellKey(anchor.row, anchor.col)];
+    const anchorSpill = anchorCell?.spill?.kind === "anchor"
+      ? anchorCell.spill
+      : null;
+    const range = {
+      start: { ...anchor },
+      end: anchorSpill
+        ? {
+            row: anchor.row + anchorSpill.height - 1,
+            col: anchor.col + anchorSpill.width - 1,
+          }
+        : { ...anchor },
+    };
+    const coversFullFootprint = Boolean(anchorSpill) && (() => {
+      for (let row = range.start.row; row <= range.end.row; row += 1) {
+        for (let col = range.start.col; col <= range.end.col; col += 1) {
+          if (!targetKeys.has(cellKey(row, col))) return false;
+        }
+      }
+      return true;
+    })();
+    if (coversFullFootprint) continue;
+
+    return {
+      ok: false,
+      error: {
+        code: "spillChildDestination",
+        message: "Spill result cells cannot be cleared independently from their anchor.",
+        sheetId,
+        coord: { ...target },
+        anchor,
+        range,
+      },
+    };
+  }
+  return null;
+}
+
 export const cellsMethods = {
   getDataValidationRules(this: WorkbookKernelContext, sheetId: string): DataValidationRule[] {
     const rules = this.state.sheets[sheetId]?.dataValidationRules;
@@ -421,10 +509,6 @@ export const cellsMethods = {
           ? (input.skipRanges ?? []).map(normalizeBounds)
           : [];
         for (const rule of sheet.dataValidationRules ?? []) {
-          if (
-            rule.condition.kind !== "number"
-            && rule.condition.kind !== "customFormula"
-          ) continue;
           if (skipBounds.length > 0 && rule.ranges.some((range) => {
             const bounds = normalizeBounds(range);
             return skipBounds.some((skip) => doBoundsIntersect(bounds, skip));
@@ -432,9 +516,9 @@ export const cellsMethods = {
             continue;
           }
 
-          const rewriteOperand = (operand: DataValidationOperand): DataValidationOperand => {
-            if (operand.kind === "literal") return operand;
-            const formula = rewriteFormulaReferencesForMove(operand.formula, {
+          const condition = rewriteDataValidationConditionFormulas(
+            rule.condition,
+            (formula) => rewriteFormulaReferencesForMove(formula, {
               sourceSheetName: input.sourceSheetName,
               targetSheetName: input.targetSheetName,
               referenceHostSheetName: sheet.name,
@@ -442,37 +526,10 @@ export const cellsMethods = {
               sourceStart: input.sourceStart,
               sourceEnd: input.sourceEnd,
               targetStart: input.targetStart,
-            });
-            return formula === operand.formula
-              ? operand
-              : { kind: "formula", formula };
-          };
-          if (rule.condition.kind === "customFormula") {
-            const formula = rewriteFormulaReferencesForMove(rule.condition.formula, {
-              sourceSheetName: input.sourceSheetName,
-              targetSheetName: input.targetSheetName,
-              referenceHostSheetName: sheet.name,
-              outputHostSheetName: sheet.name,
-              sourceStart: input.sourceStart,
-              sourceEnd: input.sourceEnd,
-              targetStart: input.targetStart,
-            });
-            if (formula === rule.condition.formula) continue;
-            rule.condition = { ...rule.condition, formula };
-            changed = true;
-            continue;
-          }
-
-          const operand = rewriteOperand(rule.condition.operand);
-          const operand2 = rule.condition.operand2
-            ? rewriteOperand(rule.condition.operand2)
-            : undefined;
-          if (operand === rule.condition.operand && operand2 === rule.condition.operand2) continue;
-          rule.condition = {
-            ...rule.condition,
-            operand,
-            ...(operand2 ? { operand2 } : {}),
-          };
+            }),
+          );
+          if (condition === rule.condition) continue;
+          rule.condition = condition;
           changed = true;
         }
       }
@@ -848,22 +905,35 @@ export const cellsMethods = {
       if (!sheet) continue;
       switch (write.kind) {
         case "clear-input": {
-          const format = cloneCellFormat(sheet.cells[key]?.format);
-          if (format) {
-            sheet.cells[key] = { input: "", value: null, format };
-          } else {
+          const existing = sheet.cells[key];
+          const cleared = existing
+            ? projectWorkbookCellMutation("clearContent", { preserved: existing }) as CellData
+            : { input: "", value: null };
+          if (areWorkbookCellsEqual(cleared, { input: "", value: null })) {
             delete sheet.cells[key];
+          } else {
+            sheet.cells[key] = cleared;
           }
           headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
           break;
         }
-        case "delete":
-          delete sheet.cells[key];
+        case "delete": {
+          const existing = sheet.cells[key];
+          const cleared = existing
+            ? projectWorkbookCellMutation("clearAll", { preserved: existing }) as CellData
+            : { input: "", value: null };
+          if (areWorkbookCellsEqual(cleared, { input: "", value: null })) {
+            delete sheet.cells[key];
+          } else {
+            sheet.cells[key] = cleared;
+          }
           headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
           break;
+        }
         case "input":
         case "literal-value":
         case "value-input":
+        case "transfer":
           sheet.cells[key] = candidates.get(`${write.sheetId}!${key}`)!;
           headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
           autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
@@ -902,10 +972,15 @@ export const cellsMethods = {
   createDataValidationWriteCandidate(this: WorkbookKernelContext, write: Exclude<CellWrite, { kind: "format" }>, previous?: CellData): CellData {
     switch (write.kind) {
       case "input":
-        return applyCellContentWriteMetadata(this.parseCellInput(write.input, {
+      {
+        const parsed = this.parseCellInput(write.input, {
           format: write.format,
           formulaMode: write.formulaMode,
-        }), previous, write);
+        });
+        return write.mutation
+          ? applyWorkbookCellInputMutation(parsed, previous, write.mutation)
+          : applyCellContentWriteMetadata(parsed, previous, write);
+      }
       case "literal-value": {
         const format = cloneCellFormat(write.format);
         const input = write.source?.kind === "text"
@@ -924,6 +999,8 @@ export const cellsMethods = {
           this.resolveValuePasteInput(write.displayText, write.fallback),
           { format: write.format },
         ), previous, write);
+      case "transfer":
+        return createTransferredCell(this, write);
       case "clear-input":
       case "delete":
         return { input: "", value: null };
@@ -945,25 +1022,40 @@ export const cellsMethods = {
       sheet,
       sheetId,
     });
+    return this.writeRangeFill(
+      sheetId,
+      fillPlan.writes,
+      fillPlan.metadataPlan,
+      { recalc: fillPlan.writes.length > 0 },
+    );
+  },
+
+  writeRangeFill(
+    this: WorkbookKernelContext,
+    sheetId: string,
+    writes: Iterable<CellWrite>,
+    metadataPlan: WorkbookRangeFillMetadataPlan,
+    options: WriteCellsOptions = {},
+  ): WorkbookFillResult {
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return { ok: true, changed: false, changedCount: 0 };
+    const entries = [...writes];
     const protectedRegionRejection = this.rejectProtectedPivotCellWrites(
-      fillPlan.targetCoords.map((coord) => ({ sheetId, ...coord })),
+      metadataPlan.targetCoords.map((coord) => ({ sheetId, ...coord })),
     );
     if (protectedRegionRejection) {
       return { ...protectedRegionRejection, changed: false, changedCount: 0 };
     }
-    const { writes } = fillPlan;
-    const validationPlan = createWorkbookFillValidationPlan(
-      sheet,
-      range,
-      options.direction,
-      fillPlan.targetCoords,
-    );
     const previousValidationRules = sheet.dataValidationRules;
+    const previousConditionalFormats = sheet.conditionalFormats;
+    const previousDataValidationCounter = this.dataValidationCounter;
+    const previousConditionalFormatCounter = this.conditionalFormatCounter;
+
     let nextValidationRules = (previousValidationRules ?? []).flatMap((rule) => {
-      const remaining = subtractDataValidationRuleRanges(rule, validationPlan.targetRanges);
+      const remaining = subtractDataValidationRuleRanges(rule, metadataPlan.targetRanges);
       return remaining ? [remaining] : [];
     });
-    for (const rule of validationPlan.rules) {
+    for (const rule of metadataPlan.dataValidationRules) {
       const normalized = normalizeDataValidationRule(
         { ...rule, id: "" },
         this.nextDataValidationId(),
@@ -977,13 +1069,63 @@ export const cellsMethods = {
         normalized,
       ];
     }
-    const validationSemantics = (rules: readonly DataValidationRule[]) => rules.map((rule) => {
-      const { id: _id, ...semantics } = rule;
-      return semantics;
+
+    const clearBounds = metadataPlan.targetRanges.map(normalizeBounds);
+    const retainedConditionalFormats = this.normalizeConditionalFormatRules(
+      previousConditionalFormats,
+      { functionRegistry: this.formulaFunctionRegistry },
+    ).flatMap((rule) => {
+      if (rule.scope && rule.ranges.some((range) => (
+        clearBounds.some((bounds) => intersectBounds(normalizeBounds(range), bounds) !== null)
+      ))) return [];
+      const ranges = rule.scope
+        ? rule.ranges
+        : rule.ranges.flatMap((range) => subtractConditionalFormatRange(range, clearBounds));
+      if (ranges.length === 0) return [];
+      const oldAnchor = normalizeBounds(rule.ranges[0]!).topLeft;
+      const newAnchor = normalizeBounds(ranges[0]!).topLeft;
+      return [{
+        ...rule,
+        ranges,
+        condition: oldAnchor.row === newAnchor.row && oldAnchor.col === newAnchor.col
+          ? rule.condition
+          : rewriteConditionalFormatConditionFormulas(rule.condition, (formula) => (
+              translateFormulaReferences(
+                formula,
+                newAnchor.row - oldAnchor.row,
+                newAnchor.col - oldAnchor.col,
+              )
+            )),
+      }];
     });
-    const validationChanged = JSON.stringify(validationSemantics(nextValidationRules))
-      !== JSON.stringify(validationSemantics(previousValidationRules ?? []));
-    if (writes.length === 0 && fillPlan.borderPatches.length === 0 && !validationChanged) {
+    const copiedConditionalFormats = metadataPlan.conditionalFormats.flatMap((rule, priority) => {
+      const normalized = this.normalizeConditionalFormatRule({
+        ...rule,
+        id: this.nextConditionalFormatRuleId(),
+        priority,
+      }, priority, { functionRegistry: this.formulaFunctionRegistry });
+      return normalized ? [normalized] : [];
+    });
+    const nextConditionalFormats = this.normalizeConditionalFormatRules(
+      [...copiedConditionalFormats, ...retainedConditionalFormats]
+        .map((rule, priority) => ({ ...rule, priority })),
+      { functionRegistry: this.formulaFunctionRegistry },
+    );
+
+    const ruleSemantics = <Rule extends { id: string }>(rules: readonly Rule[]) => (
+      rules.map((rule) => {
+        const { id: _id, ...semantics } = rule;
+        return semantics;
+      })
+    );
+    const validationChanged = JSON.stringify(ruleSemantics(nextValidationRules))
+      !== JSON.stringify(ruleSemantics(previousValidationRules ?? []));
+    const conditionalFormatsChanged = JSON.stringify(ruleSemantics(nextConditionalFormats))
+      !== JSON.stringify(ruleSemantics(previousConditionalFormats ?? []));
+    const metadataChanged = validationChanged || conditionalFormatsChanged;
+    if (entries.length === 0 && metadataPlan.borderPatches.length === 0 && !metadataChanged) {
+      this.dataValidationCounter = previousDataValidationCounter;
+      this.conditionalFormatCounter = previousConditionalFormatCounter;
       return { ok: true, changed: false, changedCount: 0 };
     }
 
@@ -992,25 +1134,35 @@ export const cellsMethods = {
         ? nextValidationRules
         : undefined;
     }
-
-    const result = writes.length > 0 || fillPlan.borderPatches.length > 0
+    if (conditionalFormatsChanged) {
+      sheet.conditionalFormats = nextConditionalFormats.length > 0
+        ? nextConditionalFormats
+        : undefined;
+    }
+    const result = entries.length > 0 || metadataPlan.borderPatches.length > 0
       ? this.writeCellsWithBorderEdges(
-          writes,
-          { recalc: writes.length > 0 },
-          fillPlan.borderPatches.map((patch) => ({ ...patch, sheetId })),
+          entries,
+          options,
+          metadataPlan.borderPatches.map((patch) => ({ ...patch, sheetId })),
         )
       : (() => {
           this.updateDocument(() => {}, { recalc: false, reapplyFilters: false });
           return { ok: true } as const;
         })();
-    if (!result.ok && validationChanged) {
+    if (!result.ok) {
       sheet.dataValidationRules = previousValidationRules;
+      sheet.conditionalFormats = previousConditionalFormats;
+      this.dataValidationCounter = previousDataValidationCounter;
+      this.conditionalFormatCounter = previousConditionalFormatCounter;
     }
     return {
       ...result,
       changed: result.ok,
       changedCount: result.ok
-        ? writes.length + fillPlan.borderPatches.length + (validationChanged ? 1 : 0)
+        ? entries.length
+          + metadataPlan.borderPatches.length
+          + (validationChanged ? 1 : 0)
+          + (conditionalFormatsChanged ? 1 : 0)
         : 0,
     };
   },
@@ -1019,16 +1171,28 @@ export const cellsMethods = {
     return this.writeCellsWithBorderEdges(writes, options, []);
   },
 
-  writeCellsWithBorderEdges(this: WorkbookKernelContext, writes: Iterable<CellWrite>, options: WriteCellsOptions, borderEdgePatches: readonly SheetBorderEdgePatch[]): CellWriteResult {
+  writeCellsWithBorderEdges(
+    this: WorkbookKernelContext,
+    writes: Iterable<CellWrite>,
+    options: WriteCellsOptions,
+    borderEdgePatches: readonly SheetBorderEdgePatch[],
+    rangeStoreClearPlan?: RangeStoreClearPlan,
+  ): CellWriteResult {
     const entries = [...writes];
-    if (entries.length === 0 && borderEdgePatches.length === 0) return { ok: true };
+    if (
+      entries.length === 0
+      && borderEdgePatches.length === 0
+      && !rangeStoreClearPlan
+    ) {
+      return { ok: true };
+    }
     const rejection = this.rejectProtectedPivotCellWrites([
       ...entries,
       ...this.getBorderEdgePatchTargets(borderEdgePatches),
     ]);
     if (rejection) return rejection;
     const warnings: DataValidationWarning[] = [];
-    const hasRelevantDataValidation = entries.some((write) => (
+    const hasRelevantDataValidation = !rangeStoreClearPlan && entries.some((write) => (
       (this.state.sheets[write.sheetId]?.dataValidationRules?.length ?? 0) > 0
     ));
     if (hasRelevantDataValidation) {
@@ -1126,14 +1290,13 @@ export const cellsMethods = {
         switch (write.kind) {
           case "input": {
             const previous = sheet.cells[key];
-            sheet.cells[key] = applyCellContentWriteMetadata(
-              parseBatchCellInput(write.input, {
-                format: write.format,
-                formulaMode: write.formulaMode,
-              }),
-              previous,
-              write,
-            );
+            const parsed = parseBatchCellInput(write.input, {
+              format: write.format,
+              formulaMode: write.formulaMode,
+            });
+            sheet.cells[key] = write.mutation
+              ? applyWorkbookCellInputMutation(parsed, previous, write.mutation)
+              : applyCellContentWriteMetadata(parsed, previous, write);
             if (!rebuildFormulaPlan) {
               this.syncFormulaPlanCell(document, write.sheetId, key);
             }
@@ -1188,11 +1351,24 @@ export const cellsMethods = {
             }
             break;
           }
+          case "transfer": {
+            sheet.cells[key] = createTransferredCell(this, write);
+            if (!rebuildFormulaPlan) {
+              this.syncFormulaPlanCell(document, write.sheetId, key);
+            }
+            if (hasTables) {
+              headerSyncTargets.push({ sheetId: write.sheetId, coord: write });
+              autoExpansionTargets.push({ sheetId: write.sheetId, coord: write });
+            }
+            break;
+          }
           case "clear-input": {
             const existing = sheet.cells[key];
             if (!existing) break;
 
-            const format = cloneCellFormat(existing.format);
+            const cleared = projectWorkbookCellMutation("clearContent", {
+              preserved: existing,
+            }) as CellData;
             const retainsValidationCell = Boolean(getDataValidationRuleForCoord(
               sheet.dataValidationRules,
               write,
@@ -1200,12 +1376,12 @@ export const cellsMethods = {
             const retainsTableCell = tableBoundsBySheet.get(write.sheetId)?.some(
               (bounds) => boundsContainCoord(bounds, write),
             ) ?? false;
-            if (format || retainsValidationCell || retainsTableCell) {
-              sheet.cells[key] = {
-                input: "",
-                value: null,
-                ...(format ? { format } : {}),
-              };
+            if (
+              !areWorkbookCellsEqual(cleared, { input: "", value: null })
+              || retainsValidationCell
+              || retainsTableCell
+            ) {
+              sheet.cells[key] = cleared;
             } else {
               delete sheet.cells[key];
             }
@@ -1218,8 +1394,16 @@ export const cellsMethods = {
             break;
           }
           case "delete": {
-            if (!sheet.cells[key]) break;
-            delete sheet.cells[key];
+            const existing = sheet.cells[key];
+            if (!existing) break;
+            const cleared = projectWorkbookCellMutation("clearAll", {
+              preserved: existing,
+            }) as CellData;
+            if (areWorkbookCellsEqual(cleared, { input: "", value: null })) {
+              delete sheet.cells[key];
+            } else {
+              sheet.cells[key] = cleared;
+            }
             if (!rebuildFormulaPlan) {
               this.syncFormulaPlanCell(document, write.sheetId, key);
             }
@@ -1240,14 +1424,14 @@ export const cellsMethods = {
             }
 
             if (!existing) break;
-            if (existing.input === "" && existing.value === null) {
+            const cleared = projectWorkbookCellMutation("clearFormatting", {
+              preserved: existing,
+            }) as CellData;
+            if (areWorkbookCellsEqual(cleared, { input: "", value: null })) {
               delete sheet.cells[key];
               break;
             }
-
-            const nextCell = { ...existing };
-            delete nextCell.format;
-            sheet.cells[key] = nextCell;
+            sheet.cells[key] = cleared;
             break;
           }
         }
@@ -1262,6 +1446,75 @@ export const cellsMethods = {
         );
       }
       this.applyBorderEdgePatches(document, borderEdgePatches);
+      if (rangeStoreClearPlan) {
+        const targetSheet = document.sheets[rangeStoreClearPlan.sheetId];
+        if (!targetSheet) return;
+        const clearBounds = rangeStoreClearPlan.ranges.map((range) => (
+          normalizeBounds(range)
+        ));
+        const nextConditionalFormats = this.normalizeConditionalFormatRules(
+          targetSheet.conditionalFormats,
+          { functionRegistry: this.formulaFunctionRegistry },
+        ).flatMap((rule) => {
+          const removeScopedRule = rule.scope && rule.ranges.some((range) => (
+            clearBounds.some((bounds) => (
+              intersectBounds(normalizeBounds(range), bounds) !== null
+            ))
+          ));
+          if (removeScopedRule) return [];
+          const nextRanges = rule.scope
+            ? rule.ranges
+            : rule.ranges.flatMap((range) => (
+                subtractConditionalFormatRange(range, clearBounds)
+              ));
+          const originalAnchor = rule.ranges[0]
+            ? normalizeBounds(rule.ranges[0]).topLeft
+            : null;
+          const nextAnchor = nextRanges[0]
+            ? normalizeBounds(nextRanges[0]).topLeft
+            : null;
+          const condition = originalAnchor && nextAnchor
+            && (
+              originalAnchor.row !== nextAnchor.row
+              || originalAnchor.col !== nextAnchor.col
+            )
+            ? rewriteConditionalFormatConditionFormulas(
+                rule.condition,
+                (formula) => translateFormulaReferences(
+                  formula,
+                  nextAnchor.row - originalAnchor.row,
+                  nextAnchor.col - originalAnchor.col,
+                ),
+              )
+            : rule.condition;
+          return nextRanges.length > 0 || rule.scope
+            ? [{ ...rule, ranges: nextRanges, condition }]
+            : [];
+        });
+        if (nextConditionalFormats.length > 0) {
+          targetSheet.conditionalFormats = this.normalizeConditionalFormatRules(
+            nextConditionalFormats,
+            { functionRegistry: this.formulaFunctionRegistry },
+          );
+        } else {
+          delete targetSheet.conditionalFormats;
+        }
+
+        const nextDataValidationRules = (
+          targetSheet.dataValidationRules ?? []
+        ).flatMap((rule) => {
+          const remaining = subtractDataValidationRuleRanges(
+            rule,
+            rangeStoreClearPlan.ranges,
+          );
+          return remaining ? [remaining] : [];
+        });
+        if (nextDataValidationRules.length > 0) {
+          targetSheet.dataValidationRules = nextDataValidationRules;
+        } else {
+          delete targetSheet.dataValidationRules;
+        }
+      }
     }, mutationOptions);
     return warnings.length > 0 ? { ok: true, warnings } : { ok: true };
   },
@@ -1505,6 +1758,12 @@ export const cellsMethods = {
       const target = this.resolveSheetCoord(sheet, coord);
       uniqueTargets.set(cellKey(target.row, target.col), target);
     }
+    const preflight = this.preflightRangeBundleClear(
+      sheetId,
+      uniqueTargets.values(),
+      [],
+    );
+    if (!preflight.ok) return preflight;
     const writes = [...uniqueTargets.values()].map((target) => ({
       kind: "clear-input" as const,
       sheetId,
@@ -1516,6 +1775,63 @@ export const cellsMethods = {
         ? "rebuild"
         : "preserve",
     });
+  },
+
+  clearRangeBundle(
+    this: WorkbookKernelContext,
+    sheetId: string,
+    coords: Iterable<CellCoord>,
+    ranges: readonly SelectionRange[],
+    borderEdgePatches: readonly BorderEdgePatch[],
+  ): CellWriteResult {
+    const sheet = this.state.sheets[sheetId];
+    const uniqueTargets = new Map<string, CellCoord>();
+    for (const coord of coords) {
+      const target = this.resolveSheetCoord(sheet, coord);
+      uniqueTargets.set(cellKey(target.row, target.col), target);
+    }
+    const preflight = this.preflightRangeBundleClear(
+      sheetId,
+      uniqueTargets.values(),
+      borderEdgePatches,
+    );
+    if (!preflight.ok) return preflight;
+    const writes = [...uniqueTargets.values()].map((target) => ({
+      kind: "delete" as const,
+      sheetId,
+      row: target.row,
+      col: target.col,
+    }));
+    return this.writeCellsWithBorderEdges(
+      writes,
+      {
+        formulaPlan: writes.length >= MIN_BULK_CELL_WRITE_COUNT
+          ? "rebuild"
+          : "preserve",
+      },
+      borderEdgePatches.map((patch) => ({ ...patch, sheetId })),
+      { sheetId, ranges },
+    );
+  },
+
+  preflightRangeBundleClear(
+    this: WorkbookKernelContext,
+    sheetId: string,
+    coords: Iterable<CellCoord>,
+    borderEdgePatches: readonly BorderEdgePatch[],
+  ): CellWriteResult {
+    const sheet = this.state.sheets[sheetId];
+    const targets = [...coords].map((coord) => {
+      const target = this.resolveSheetCoord(sheet, coord);
+      return { sheetId, row: target.row, col: target.col };
+    });
+    const borderTargets = this.getBorderEdgePatchTargets(
+      borderEdgePatches.map((patch) => ({ ...patch, sheetId })),
+    );
+    const allTargets = [...targets, ...borderTargets];
+    return this.rejectProtectedPivotCellWrites(allTargets)
+      ?? rejectPartialSpillCellClears(sheetId, sheet, allTargets)
+      ?? { ok: true };
   },
 
   formatCells(this: WorkbookKernelContext, sheetId: string, coords: Iterable<CellCoord>, format: Partial<CellFormat>): CellWriteResult {
@@ -1987,6 +2303,8 @@ export const cellsMethods = {
       case "input":
       case "literal-value":
         return write.input;
+      case "transfer":
+        return write.input ?? write.payload.input;
       case "value-input":
         return write.displayText;
       case "clear-input":

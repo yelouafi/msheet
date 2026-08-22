@@ -157,9 +157,9 @@ export class GridContextMenuSessionFacet implements SpreadsheetGridContextMenuSe
           this.context.filters.clearRangeFilters()
         );
       case "clearFormatting":
-        this.context.toolbar.clearSelectedFormatting();
-        this.context.dismissClipboardOverlay();
-        return true;
+        return this.executeClearCommand(() => (
+          this.context.toolbar.clearSelectedFormatting()
+        ));
       case "copy":
         this.context.clipboard.copy();
         return true;

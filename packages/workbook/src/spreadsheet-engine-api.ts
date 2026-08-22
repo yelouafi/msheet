@@ -35,10 +35,13 @@ export interface SpreadsheetEngineApi {
   setCellHyperlink(...args: Parameters<WorkbookKernel["setCellHyperlink"]>): ReturnType<WorkbookKernel["setCellHyperlink"]>;
   removeCellHyperlink(...args: Parameters<WorkbookKernel["removeCellHyperlink"]>): ReturnType<WorkbookKernel["removeCellHyperlink"]>;
   fillRange(...args: Parameters<WorkbookKernel["fillRange"]>): ReturnType<WorkbookKernel["fillRange"]>;
+  writeRangeFill(...args: Parameters<WorkbookKernel["writeRangeFill"]>): ReturnType<WorkbookKernel["writeRangeFill"]>;
   writeCells(...args: Parameters<WorkbookKernel["writeCells"]>): ReturnType<WorkbookKernel["writeCells"]>;
   createPreparedCellInputBatchTask(...args: Parameters<WorkbookKernel["createPreparedCellInputBatchTask"]>): ReturnType<WorkbookKernel["createPreparedCellInputBatchTask"]>;
   writePreparedCellInputBatch(...args: Parameters<WorkbookKernel["writePreparedCellInputBatch"]>): ReturnType<WorkbookKernel["writePreparedCellInputBatch"]>;
   clearCells(...args: Parameters<WorkbookKernel["clearCells"]>): ReturnType<WorkbookKernel["clearCells"]>;
+  preflightRangeBundleClear(...args: Parameters<WorkbookKernel["preflightRangeBundleClear"]>): ReturnType<WorkbookKernel["preflightRangeBundleClear"]>;
+  clearRangeBundle(...args: Parameters<WorkbookKernel["clearRangeBundle"]>): ReturnType<WorkbookKernel["clearRangeBundle"]>;
   formatCells(...args: Parameters<WorkbookKernel["formatCells"]>): ReturnType<WorkbookKernel["formatCells"]>;
   formatCellPatches(...args: Parameters<WorkbookKernel["formatCellPatches"]>): ReturnType<WorkbookKernel["formatCellPatches"]>;
   addConditionalFormatRule(...args: Parameters<WorkbookKernel["addConditionalFormatRule"]>): ReturnType<WorkbookKernel["addConditionalFormatRule"]>;
@@ -268,10 +271,13 @@ export const SPREADSHEET_ENGINE_METHOD_NAMES: readonly (keyof SpreadsheetEngineA
   "setCellHyperlink",
   "removeCellHyperlink",
   "fillRange",
+  "writeRangeFill",
   "writeCells",
   "createPreparedCellInputBatchTask",
   "writePreparedCellInputBatch",
   "clearCells",
+  "preflightRangeBundleClear",
+  "clearRangeBundle",
   "formatCells",
   "formatCellPatches",
   "addConditionalFormatRule",

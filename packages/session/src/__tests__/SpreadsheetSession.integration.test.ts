@@ -8,9 +8,9 @@ import { SpreadsheetSession } from "../SpreadsheetSession";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { cellKey } from "@msheet/core/cell-address";
 import { getEffectiveCellData } from "@msheet/conditional-formatting";
-import { getCellBorderStyle } from "@msheet/core/borders";
+import { createBorderEdgeKey, getCellBorderStyle } from "@msheet/core/borders";
 import { normalizeBounds } from "@msheet/core/bounds";
-import type { CellData } from "@msheet/core/types";
+import type { CellData, CellFormat } from "@msheet/core/types";
 import { unwrapCellValue } from "./helpers/cell-values";
 
 function createHarness(
@@ -3640,74 +3640,215 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 0, 0)?.format?.fontSize).toBeUndefined();
   });
 
-  it("clears cell and border formatting through a single history-aware command", () => {
+  it("clears every format field, borders, and conditional formats while preserving the cell bundle", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "1000.12");
-    engine.setCellInput(sheetId, 0, 1, "hello");
+    engine.setCellHyperlink(sheetId, 0, 0, {
+      kind: "external",
+      target: "https://example.com/source",
+    });
+    const cell = engine.getCellData(sheetId, 0, 0)!;
+    cell.note = { author: "Ada", text: "Keep this note." };
+    cell.commentThread = {
+      persons: [{
+        id: "11111111-1111-4111-8111-111111111111",
+        displayName: "Ada",
+      }],
+      comments: [{
+        id: "22222222-2222-4222-8222-222222222222",
+        personId: "11111111-1111-4111-8111-111111111111",
+        createdAt: "2026-08-22T00:00:00.000Z",
+        text: "Keep this thread.",
+      }],
+    };
+    expect(engine.mergeRange(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 0, col: 1 },
+    })).toMatchObject({ ok: true, changed: true });
     session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 1 });
 
-    session.toolbar.formatSelectedCells({
+    const format: Required<CellFormat> = {
       bold: true,
-      bgColor: "#ff00ff",
+      italic: true,
+      underline: true,
+      strikethrough: true,
+      fontFamily: "Inter",
+      fontSize: 14,
+      textColor: "#112233",
+      bgColor: "#ddeeff",
+      align: "center",
+      verticalAlign: "middle",
+      wrapStyle: "wrap",
+      indent: 2,
       displayFormat: "0.00E+00",
-    });
+      displayFormatSource: "auto",
+      locked: false,
+      hiddenFormula: true,
+      dataBar: {
+        color: "#336699",
+        ratio: 0.75,
+        axisRatio: 0.25,
+        axisColor: "#000000",
+        direction: "positive",
+        showValue: false,
+      },
+      iconSet: { iconSet: "3Arrows", iconIndex: 2, showValue: false },
+    };
+    session.toolbar.formatSelectedCells(format);
     session.toolbar.applyBorderPreset("all");
     expect(session.conditionalFormats.addGreaterThanRule(500, { textColor: "#0b8043" })).toBe(true);
+    expect(engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 1 } }],
+      values: ["1000.12"],
+      allowBlank: false,
+    })).not.toBeNull();
+    expect(engine.getCellData(sheetId, 0, 0)?.format).toEqual(format);
+
+    const before = engine.createDocumentSnapshot();
+    const beforeCell = structuredClone(engine.getCellData(sheetId, 0, 0)!);
+    const beforeValidation = structuredClone(
+      engine.getState().sheets[sheetId].dataValidationRules,
+    );
+    const beforeMerges = structuredClone(engine.getState().sheets[sheetId].merges);
+    const historyLength = session.getState().undoStack.length;
 
     session.toolbar.clearSelectedFormatting();
 
-    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("1000.12");
-    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("hello");
-    expect(engine.getCellData(sheetId, 0, 0)?.format).toBeUndefined();
-    expect(engine.getCellData(sheetId, 0, 1)?.format).toBeUndefined();
+    const afterCell = engine.getCellData(sheetId, 0, 0)!;
+    const { format: beforeFormat, ...beforePreservedCell } = beforeCell;
+    const { format: afterFormat, ...afterPreservedCell } = afterCell;
+    expect(beforeFormat).toEqual(format);
+    expect(afterFormat).toBeUndefined();
+    expect(afterPreservedCell).toEqual(beforePreservedCell);
     expect(borderStyle(engine, session, 0, 0, "top")).toBeUndefined();
     expect(borderStyle(engine, session, 0, 0, "right")).toBeUndefined();
     expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
+    expect(engine.getState().sheets[sheetId].dataValidationRules).toEqual(beforeValidation);
+    expect(engine.getState().sheets[sheetId].merges).toEqual(beforeMerges);
+    expect(session.getState().undoStack).toHaveLength(historyLength + 1);
+    expect(session.getState().undoStack[historyLength]?.kind).toBe("snapshot");
+    const after = engine.createDocumentSnapshot();
 
     session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
 
-    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
-      bold: true,
-      bgColor: "#ff00ff",
-      displayFormat: "0.00E+00",
-    });
-    expect(engine.getCellData(sheetId, 0, 1)?.format).toMatchObject({
-      bold: true,
-      bgColor: "#ff00ff",
-      displayFormat: "0.00E+00",
-    });
-    expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
-    expect(borderStyle(engine, session, 0, 0, "right")).toMatchObject({ color: "#111827", width: 1 });
-    expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(1);
-    expect(effectiveCell(engine, session, 0, 0)?.format?.textColor).toBe("#0b8043");
+    expect(engine.createDocumentSnapshot()).toEqual(before);
+
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
+
+    expect(engine.createDocumentSnapshot()).toEqual(after);
   });
 
-  it("clears content and formatting together through one history entry", () => {
+  it("clears the complete selected bundle and restores it exactly through undo and redo", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "1000.12");
+    engine.setCellHyperlink(sheetId, 0, 0, {
+      kind: "external",
+      target: "https://example.com/source",
+    });
+    const cell = engine.getCellData(sheetId, 0, 0)!;
+    cell.note = { author: "Ada", text: "Keep the source." };
+    cell.commentThread = {
+      persons: [{
+        id: "11111111-1111-4111-8111-111111111111",
+        displayName: "Ada",
+      }],
+      comments: [{
+        id: "22222222-2222-4222-8222-222222222222",
+        personId: "11111111-1111-4111-8111-111111111111",
+        createdAt: "2026-08-22T00:00:00.000Z",
+        text: "Review this cell.",
+      }],
+    };
     session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
     session.toolbar.formatSelectedCells({ bold: true, bgColor: "#ff00ff" });
     session.toolbar.applyBorderPreset("all");
     expect(session.conditionalFormats.addGreaterThanRule(500, { textColor: "#0b8043" })).toBe(true);
+    expect(engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      values: ["1000.12"],
+      allowBlank: false,
+    })).not.toBeNull();
+    const before = engine.createDocumentSnapshot();
+    const runtimeRevision = engine.getRuntimeRevision();
+    const historyLength = session.getState().undoStack.length;
 
-    session.toolbar.clearSelectedAll();
+    expect(session.toolbar.clearSelectedAll()).toEqual({ ok: true });
 
-    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("");
-    expect(engine.getCellData(sheetId, 0, 0)?.format).toBeUndefined();
+    expect(engine.getCellData(sheetId, 0, 0)).toBeUndefined();
     expect(borderStyle(engine, session, 0, 0, "top")).toBeUndefined();
     expect(engine.getState().sheets[sheetId].conditionalFormats ?? []).toEqual([]);
+    expect(engine.getState().sheets[sheetId].dataValidationRules ?? []).toEqual([]);
+    expect(engine.getRuntimeRevision()).toBe(runtimeRevision + 1);
+    expect(session.getState().undoStack).toHaveLength(historyLength + 1);
+    expect(session.getState().undoStack[historyLength]?.kind).toBe("snapshot");
+    const after = engine.createDocumentSnapshot();
 
     session.toolbar.executeHistoryClipboardCommand({ kind: "undo" });
 
-    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("1000.12");
-    expect(engine.getCellData(sheetId, 0, 0)?.format).toMatchObject({
-      bold: true,
-      bgColor: "#ff00ff",
+    expect(engine.createDocumentSnapshot()).toEqual(before);
+
+    session.toolbar.executeHistoryClipboardCommand({ kind: "redo" });
+
+    expect(engine.createDocumentSnapshot()).toEqual(after);
+  });
+
+  it("keeps formatting, borders, conditional formats, and validation on explicit clear content", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "North");
+    engine.setCellHyperlink(sheetId, 0, 0, {
+      kind: "external",
+      target: "https://example.com/north",
     });
-    expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({ color: "#111827", width: 1 });
+    const cell = engine.getCellData(sheetId, 0, 0)!;
+    cell.note = { author: "Ada", text: "North region" };
+    cell.commentThread = {
+      persons: [{
+        id: "33333333-3333-4333-8333-333333333333",
+        displayName: "Ada",
+      }],
+      comments: [{
+        id: "44444444-4444-4444-8444-444444444444",
+        personId: "33333333-3333-4333-8333-333333333333",
+        createdAt: "2026-08-22T00:00:00.000Z",
+        text: "Content annotation",
+      }],
+    };
+    session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
+    session.toolbar.formatSelectedCells({ bold: true, bgColor: "#ff00ff" });
+    session.toolbar.applyBorderPreset("all");
+    expect(session.conditionalFormats.addGreaterThanRule(0, {
+      textColor: "#0b8043",
+    })).toBe(true);
+    expect(engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      values: ["North"],
+      allowBlank: true,
+    })).not.toBeNull();
+    const before = engine.createDocumentSnapshot();
+
+    expect(session.toolbar.clearSelection()).toEqual({ ok: true });
+
+    expect(engine.getCellData(sheetId, 0, 0)).toEqual({
+      input: "",
+      value: null,
+      format: { bold: true, bgColor: "#ff00ff" },
+    });
+    expect(borderStyle(engine, session, 0, 0, "top")).toMatchObject({
+      color: "#111827",
+      width: 1,
+    });
     expect(engine.getState().sheets[sheetId].conditionalFormats).toHaveLength(1);
-    expect(effectiveCell(engine, session, 0, 0)?.format?.textColor).toBe("#0b8043");
+    expect(engine.getState().sheets[sheetId].dataValidationRules).toHaveLength(1);
+    expect(
+      session.getState().undoStack[session.getState().undoStack.length - 1]?.kind,
+    ).toBe("cellRange");
+    const after = engine.createDocumentSnapshot();
+
+    session.undo();
+    expect(engine.createDocumentSnapshot()).toEqual(before);
+    session.redo();
+    expect(engine.createDocumentSnapshot()).toEqual(after);
   });
 
   it("applies border presets across the current selection", () => {
@@ -4484,6 +4625,113 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     });
   });
 
+  it("copies disjoint cells without capturing or replacing the bounding-box gap", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "=A1+C1");
+    engine.setCellInput(sheetId, 0, 2, "30");
+    engine.patchBorderEdges(sheetId, [{
+      key: createBorderEdgeKey("horizontal", 0, 1),
+      owner: "end",
+      style: { color: "#dc2626", lineStyle: "solid", width: 2 },
+    }]);
+    engine.setCellInput(sheetId, 2, 1, "=A3+C3");
+    engine.patchBorderEdges(sheetId, [{
+      key: createBorderEdgeKey("horizontal", 2, 1),
+      owner: "end",
+      style: { color: "#2563eb", lineStyle: "dashed", width: 1 },
+    }]);
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.selection.addRange({ row: 0, col: 2 });
+    session.clipboard.copy();
+    expect(Object.keys(session.clipboard.getPayload()!.clipboard.cells).sort()).toEqual([
+      "0,0",
+      "0,2",
+    ]);
+    expect(session.clipboard.getPayload()!.clipboard.borderEdges ?? {}).toEqual({});
+
+    const before = engine.createDocumentSnapshot();
+    session.selection.setActiveCell({ row: 2, col: 0 });
+    expect(session.clipboard.paste()).toEqual({ ok: true });
+
+    expect(engine.getCellData(sheetId, 2, 0)?.input).toBe("10");
+    expect(engine.getCellData(sheetId, 2, 1)?.input).toBe("=A3+C3");
+    expect(engine.getCellData(sheetId, 2, 2)?.input).toBe("30");
+    expect(borderStyle(engine, session, 2, 1, "top")).toMatchObject({
+      color: "#2563eb",
+      lineStyle: "dashed",
+      width: 1,
+    });
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("=A1+C1");
+    expect(borderStyle(engine, session, 0, 1, "top")).toMatchObject({
+      color: "#dc2626",
+      width: 2,
+    });
+
+    const after = engine.createDocumentSnapshot();
+    session.undo();
+    expect(engine.createDocumentSnapshot()).toEqual(before);
+    session.redo();
+    expect(engine.createDocumentSnapshot()).toEqual(after);
+  });
+
+  it("rejects disjoint cuts without moving bounding-box gaps or recording history", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "10");
+    engine.setCellInput(sheetId, 0, 1, "=A1+C1");
+    engine.setCellInput(sheetId, 0, 2, "30");
+    engine.patchBorderEdges(sheetId, [{
+      key: createBorderEdgeKey("horizontal", 0, 1),
+      owner: "end",
+      style: { color: "#dc2626", lineStyle: "solid", width: 2 },
+    }]);
+    const before = engine.createDocumentSnapshot();
+    const revisionBefore = engine.getRuntimeRevision();
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.selection.addRange({ row: 0, col: 2 });
+    session.clipboard.cut();
+
+    expect(session.clipboard.getPayload()).toBeNull();
+    session.selection.setActiveCell({ row: 2, col: 0 });
+    expect(session.clipboard.paste()).toEqual({ ok: true });
+    expect(engine.createDocumentSnapshot()).toEqual(before);
+    expect(engine.getRuntimeRevision()).toBe(revisionBefore);
+    expect(session.getState().undoStack).toEqual([]);
+    expect(session.getState().redoStack).toEqual([]);
+    expect(engine.getCellData(sheetId, 0, 1)?.input).toBe("=A1+C1");
+    expect(borderStyle(engine, session, 0, 1, "top")).toMatchObject({
+      color: "#dc2626",
+      width: 2,
+    });
+    expect(engine.getCellData(sheetId, 2, 0)).toBeUndefined();
+    expect(engine.getCellData(sheetId, 2, 2)).toBeUndefined();
+
+    session.undo();
+    session.redo();
+    expect(engine.createDocumentSnapshot()).toEqual(before);
+    expect(session.getState().undoStack).toEqual([]);
+    expect(session.getState().redoStack).toEqual([]);
+  });
+
+  it("preserves an existing clipboard when a disjoint cut is rejected", () => {
+    const sheetId = activeSheetId(session);
+    engine.setCellInput(sheetId, 0, 0, "A");
+    engine.setCellInput(sheetId, 0, 2, "C");
+    engine.setCellInput(sheetId, 0, 4, "keep clipboard");
+    session.selection.setActiveCell({ row: 0, col: 4 });
+    session.clipboard.copy();
+    const clipboardBefore = session.clipboard.getPayload();
+
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.selection.addRange({ row: 0, col: 2 });
+    session.clipboard.cut();
+
+    expect(session.clipboard.getPayload()).toEqual(clipboardBefore);
+    expect(session.getState().clipboardMode).toBe("copy");
+  });
+
   it("exposes clipboard commands and overlay state through the clipboard facet", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "A");
@@ -4579,6 +4827,59 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
         kind: "list",
         source: { kind: "literal", values: ["42"] },
       });
+  });
+
+  it("publishes no source or target changes when a cross-sheet rich cut is rejected", () => {
+    const sourceSheetId = activeSheetId(session);
+    engine.setCellInput(sourceSheetId, 0, 0, "Blocked");
+    engine.patchBorderEdges(sourceSheetId, [{
+      key: createBorderEdgeKey("horizontal", 0, 0),
+      owner: "end",
+      style: { color: "#7c3aed", lineStyle: "dashed", width: 2 },
+    }]);
+    engine.addConditionalFormatRule(sourceSheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      condition: { type: "text", operator: "contains", value: "Blocked" },
+      format: { bgColor: "#ede9fe" },
+    });
+    engine.addListDataValidationRule(sourceSheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      source: { kind: "literal", values: ["Allowed"] },
+      invalidBehavior: "reject",
+      allowBlank: false,
+    });
+    session.selection.setActiveCell({ row: 0, col: 0 });
+    session.clipboard.cut();
+
+    session.sheets.addSheet();
+    const targetSheetId = activeSheetId(session);
+    session.selection.setActiveCell({ row: 2, col: 2 });
+    const documentBefore = engine.createDocumentSnapshot();
+    const revisionBefore = engine.getRuntimeRevision();
+    const clipboardBefore = session.clipboard.getPayload();
+    const historyBefore = {
+      undoStack: [...session.getState().undoStack],
+      redoStack: [...session.getState().redoStack],
+    };
+    const subscriber = vi.fn();
+    const unsubscribe = engine.subscribe(subscriber);
+
+    expect(session.clipboard.paste()).toMatchObject({
+      ok: false,
+      error: { code: "dataValidation" },
+    });
+    unsubscribe();
+
+    expect(engine.createDocumentSnapshot()).toEqual(documentBefore);
+    expect(engine.getRuntimeRevision()).toBe(revisionBefore);
+    expect(subscriber).not.toHaveBeenCalled();
+    expect(session.clipboard.getPayload()).toEqual(clipboardBefore);
+    expect({
+      undoStack: session.getState().undoStack,
+      redoStack: session.getState().redoStack,
+    }).toEqual(historyBefore);
+    expect(engine.getCellData(sourceSheetId, 0, 0)?.input).toBe("Blocked");
+    expect(engine.getCellData(targetSheetId, 2, 2)).toBeUndefined();
   });
 
   it("keeps local formula refs on the source sheet when cutting formulas across sheets", () => {
@@ -5413,6 +5714,16 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     const sheetId = activeSheetId(session);
     engine.setCellInput(sheetId, 0, 0, "1");
     engine.setCellInput(sheetId, 0, 1, "=A1");
+    engine.patchBorderEdges(sheetId, [{
+      key: createBorderEdgeKey("horizontal", 0, 1),
+      owner: "end",
+      style: { color: "#16a34a", lineStyle: "dashed", width: 2 },
+    }]);
+    engine.addConditionalFormatRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } }],
+      condition: { type: "formula", formula: "=B1>0" },
+      format: { bgColor: "#dcfce7" },
+    });
     engine.addNumericDataValidationRule(sheetId, {
       ranges: [{ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } }],
       mode: "decimal",
@@ -5426,6 +5737,16 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
 
     engine.setCellInput(sheetId, 0, 2, "-1");
     engine.setCellInput(sheetId, 0, 3, "Keep");
+    engine.patchBorderEdges(sheetId, [{
+      key: createBorderEdgeKey("horizontal", 0, 3),
+      owner: "end",
+      style: { color: "#dc2626", lineStyle: "solid", width: 1 },
+    }]);
+    engine.addConditionalFormatRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 3 }, end: { row: 0, col: 3 } }],
+      condition: { type: "text", operator: "contains", value: "Keep" },
+      format: { textColor: "#dc2626" },
+    });
     engine.addListDataValidationRule(sheetId, {
       ranges: [{ start: { row: 0, col: 3 }, end: { row: 0, col: 3 } }],
       source: { kind: "literal", values: ["Keep"] },
@@ -5434,16 +5755,29 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     });
 
     session.selection.setActiveCell({ row: 0, col: 3 });
+    const documentBefore = engine.createDocumentSnapshot();
+    const revisionBefore = engine.getRuntimeRevision();
+    const historyBefore = {
+      undoStack: [...session.getState().undoStack],
+      redoStack: [...session.getState().redoStack],
+    };
+    const clipboardBefore = session.clipboard.getPayload();
+    const subscriber = vi.fn();
+    const unsubscribe = engine.subscribe(subscriber);
     expect(session.clipboard.paste()).toMatchObject({
       ok: false,
       error: { code: "dataValidation" },
     });
-    expect(engine.getCellData(sheetId, 0, 3)?.input).toBe("Keep");
-    expect(engine.getDataValidationRule(sheetId, { row: 0, col: 3 })?.condition)
-      .toMatchObject({
-        kind: "list",
-        source: { kind: "literal", values: ["Keep"] },
-      });
+    unsubscribe();
+
+    expect(engine.createDocumentSnapshot()).toEqual(documentBefore);
+    expect(engine.getRuntimeRevision()).toBe(revisionBefore);
+    expect(subscriber).not.toHaveBeenCalled();
+    expect({
+      undoStack: session.getState().undoStack,
+      redoStack: session.getState().redoStack,
+    }).toEqual(historyBefore);
+    expect(session.clipboard.getPayload()).toEqual(clipboardBefore);
   });
 
   it("moves conditional format coverage on cut and paste", () => {
@@ -5805,7 +6139,7 @@ describe("SpreadsheetSession autofill", () => {
     }
   });
 
-  it("coalesces a 5,000-row validated fill into one destination rule and two mutations", () => {
+  it("coalesces a 5,000-row validated fill into one atomic destination mutation", () => {
     const scaleEngine = new SpreadsheetEngine({
       persistence: null,
       rows: 5_000,
@@ -5834,7 +6168,7 @@ describe("SpreadsheetSession autofill", () => {
         start: { row: 1, col: 0 },
         end: { row: 4_999, col: 0 },
       }]);
-    expect(notify).toHaveBeenCalledTimes(2);
+    expect(notify).toHaveBeenCalledTimes(1);
     expect(scaleSession.getState().undoStack).toHaveLength(undoDepth + 1);
   });
 

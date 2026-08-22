@@ -22,7 +22,8 @@ export type SpreadsheetReplaceSessionOptions =
 export type SpreadsheetFindMutationErrorCode =
   | SpreadsheetFindErrorCode
   | "dataValidation"
-  | "protectedPivotTableRegion";
+  | "protectedPivotTableRegion"
+  | "spillChildDestination";
 type SpreadsheetFindMutationError = Extract<CellWriteResult, { ok: false }>["error"];
 export type SpreadsheetReplaceResult =
   | {

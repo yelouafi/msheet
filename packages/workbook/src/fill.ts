@@ -7,7 +7,6 @@ import {
   type BorderSide,
 } from "@msheet/core/borders";
 import { cellKey } from "@msheet/core/cell-address";
-import { cloneCellFormat } from "@msheet/core/cell-format";
 import type { NumericBackend } from "@msheet/core/numeric";
 import {
   buildDateSerial,
@@ -19,7 +18,7 @@ import type {
   BorderStyle,
   CellCoord,
   CellData,
-  CellFormat,
+  ConditionalFormatRule,
   DataValidationOperand,
   DataValidationRule,
   SelectionRange,
@@ -28,7 +27,13 @@ import type {
 import { translateFormulaReferences } from "@msheet/formula-language";
 import type { BorderEdgePatch, CellWrite } from "./workbook-kernel-shared";
 import { cloneDataValidationRule } from "./data-validation";
-import { cloneCellCommentThread } from "./threaded-comments";
+import { cloneConditionalFormatRule } from "@msheet/conditional-formatting";
+import { rewriteConditionalFormatConditionFormulas } from "./conditional-format-formulas";
+import {
+  captureWorkbookCellTransferPayload,
+  cloneWorkbookCell,
+  createWorkbookCellTransferWrite,
+} from "./cell-transfer";
 
 export type WorkbookFillDirection = "down" | "up" | "left" | "right";
 
@@ -62,15 +67,39 @@ export interface WorkbookFillPlanOptions {
   sheetId: string;
 }
 
-export interface WorkbookFillValidationPlan {
-  rules: DataValidationRule[];
-  targetRanges: SelectionRange[];
-}
-
 export interface WorkbookFillPlan {
   borderPatches: BorderEdgePatch[];
+  metadataPlan: WorkbookRangeFillMetadataPlan;
   targetCoords: CellCoord[];
   writes: CellWrite[];
+}
+
+function emptyRangeFillMetadataPlan(): WorkbookRangeFillMetadataPlan {
+  return {
+    borderPatches: [],
+    conditionalFormats: [],
+    dataValidationRules: [],
+    targetCoords: [],
+    targetRanges: [],
+  };
+}
+
+export interface WorkbookRangeFillCellMapping {
+  source: CellCoord;
+  target: CellCoord;
+}
+
+/**
+ * Range-owned metadata transferred alongside fill cell writes. Both ordinary
+ * fill and Session autofill consume this plan so every transferable Worksheet
+ * range store follows the same source-to-target mapping.
+ */
+export interface WorkbookRangeFillMetadataPlan {
+  borderPatches: BorderEdgePatch[];
+  conditionalFormats: ConditionalFormatRule[];
+  dataValidationRules: DataValidationRule[];
+  targetCoords: CellCoord[];
+  targetRanges: SelectionRange[];
 }
 
 const BORDER_SIDES = ["top", "right", "bottom", "left"] as const satisfies readonly BorderSide[];
@@ -168,133 +197,6 @@ function reanchorValidationRule(
   };
 }
 
-function destinationLaneRange(
-  source: CellCoord,
-  bounds: ReturnType<typeof normalizeBounds>,
-  direction: WorkbookFillDirection,
-): SelectionRange {
-  switch (direction) {
-    case "down":
-      return {
-        start: { row: bounds.topLeft.row + 1, col: source.col },
-        end: { row: bounds.bottomRight.row, col: source.col },
-      };
-    case "up":
-      return {
-        start: { row: bounds.topLeft.row, col: source.col },
-        end: { row: bounds.bottomRight.row - 1, col: source.col },
-      };
-    case "right":
-      return {
-        start: { row: source.row, col: bounds.topLeft.col + 1 },
-        end: { row: source.row, col: bounds.bottomRight.col },
-      };
-    case "left":
-      return {
-        start: { row: source.row, col: bounds.topLeft.col },
-        end: { row: source.row, col: bounds.bottomRight.col - 1 },
-      };
-  }
-}
-
-function getEligibleLaneRanges(
-  lane: SelectionRange,
-  eligibleTargets: ReadonlySet<string>,
-): SelectionRange[] {
-  const bounds = normalizeBounds(lane);
-  const vertical = bounds.topLeft.col === bounds.bottomRight.col;
-  const start = vertical ? bounds.topLeft.row : bounds.topLeft.col;
-  const end = vertical ? bounds.bottomRight.row : bounds.bottomRight.col;
-  const ranges: SelectionRange[] = [];
-  let runStart: number | null = null;
-  for (let index = start; index <= end + 1; index += 1) {
-    const row = vertical ? index : bounds.topLeft.row;
-    const col = vertical ? bounds.topLeft.col : index;
-    const eligible = index <= end && eligibleTargets.has(cellKey(row, col));
-    if (eligible && runStart === null) runStart = index;
-    if (eligible || runStart === null) continue;
-    const runEnd = index - 1;
-    ranges.push(vertical
-      ? {
-          start: { row: runStart, col: bounds.topLeft.col },
-          end: { row: runEnd, col: bounds.topLeft.col },
-        }
-      : {
-          start: { row: bounds.topLeft.row, col: runStart },
-          end: { row: bounds.topLeft.row, col: runEnd },
-        });
-    runStart = null;
-  }
-  return ranges;
-}
-
-/** Copies source-edge validation semantics across the corresponding fill lanes. */
-export function createWorkbookFillValidationPlan(
-  sheet: Worksheet,
-  range: SelectionRange,
-  direction: WorkbookFillDirection,
-  targetCoords: readonly CellCoord[],
-): WorkbookFillValidationPlan {
-  if (targetCoords.length === 0) return { rules: [], targetRanges: [] };
-  const bounds = normalizeBounds(range);
-  const eligibleTargets = new Set(targetCoords.map((coord) => cellKey(coord.row, coord.col)));
-  const targetRanges: SelectionRange[] = [];
-  const grouped = new Map<string, {
-    anchor: CellCoord;
-    ranges: SelectionRange[];
-    rule: DataValidationRule;
-  }>();
-  const vertical = direction === "down" || direction === "up";
-  const sourceStart = vertical ? bounds.topLeft.col : bounds.topLeft.row;
-  const sourceEnd = vertical ? bounds.bottomRight.col : bounds.bottomRight.row;
-  for (let index = sourceStart; index <= sourceEnd; index += 1) {
-    const source = vertical
-      ? {
-          row: direction === "down" ? bounds.topLeft.row : bounds.bottomRight.row,
-          col: index,
-        }
-      : {
-          row: index,
-          col: direction === "right" ? bounds.topLeft.col : bounds.bottomRight.col,
-        };
-    const laneRanges = getEligibleLaneRanges(
-      destinationLaneRange(source, bounds, direction),
-      eligibleTargets,
-    );
-    if (laneRanges.length === 0) continue;
-    targetRanges.push(...laneRanges);
-    const rule = (sheet.dataValidationRules ?? []).find((candidate) => (
-      candidate.ranges.some((candidateRange) => {
-        const candidateBounds = normalizeBounds(candidateRange);
-        return source.row >= candidateBounds.topLeft.row
-          && source.row <= candidateBounds.bottomRight.row
-          && source.col >= candidateBounds.topLeft.col
-          && source.col <= candidateBounds.bottomRight.col;
-      })
-    ));
-    if (!rule) continue;
-    const laneAnchor = normalizeBounds(laneRanges[0]!).topLeft;
-    const existing = grouped.get(rule.id);
-    if (existing) {
-      existing.ranges.push(...laneRanges);
-    } else {
-      grouped.set(rule.id, { anchor: laneAnchor, ranges: laneRanges, rule });
-    }
-  }
-
-  return {
-    targetRanges,
-    rules: [...grouped.values()].map(({ anchor, ranges, rule }) => ({
-      ...reanchorValidationRule(rule, anchor),
-      ranges,
-    })),
-  };
-}
-
-function formatsEqual(a: CellFormat | undefined, b: CellFormat | undefined): boolean {
-  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-}
-
 function createCopiedCellWrite(
   sheet: Worksheet,
   sheetId: string,
@@ -314,45 +216,21 @@ function createCopiedCellWrite(
   const input = isFormulaInput(source.input)
     ? translateFormulaReferences(source.input, rowOffset, colOffset)
     : source.input;
-  const metadataEqual = JSON.stringify({
-    hyperlink: existing?.hyperlink ?? null,
-    note: existing?.note ?? null,
-    commentThread: existing?.commentThread ?? null,
-  }) === JSON.stringify({
-    hyperlink: source.hyperlink ?? null,
-    note: source.note ?? null,
-    commentThread: source.commentThread ?? null,
-  });
-  if (
-    existing?.input === input
-    && formatsEqual(existing.format, source.format)
-    && metadataEqual
-  ) {
+  const payload = captureWorkbookCellTransferPayload(source);
+  const translatedPayload = { ...payload, input };
+  if (existing && JSON.stringify(captureWorkbookCellTransferPayload(existing))
+    === JSON.stringify(translatedPayload)) {
     return null;
   }
 
-  return {
-    kind: "input",
+  return createWorkbookCellTransferWrite({
     sheetId,
     row: target.row,
     col: target.col,
+  }, payload, {
     input,
-    format: cloneCellFormat(source.format),
-    hyperlink: source.hyperlink?.kind === "range"
-      ? {
-          ...source.hyperlink,
-          range: {
-            start: { ...source.hyperlink.range.start },
-            end: { ...source.hyperlink.range.end },
-          },
-        }
-      : source.hyperlink ? { ...source.hyperlink } : null,
-    note: source.note ? { ...source.note } : null,
-    commentThread: source.commentThread
-      ? cloneCellCommentThread(source.commentThread)
-      : null,
     ...(isFormulaInput(source.input) ? { formulaMode: "canonical" as const } : {}),
-  };
+  });
 }
 
 function numericCellValue(cell: CellData | undefined, numericBackend: NumericBackend): number | null {
@@ -573,6 +451,212 @@ function createCopiedBorderPatches(
   return patches;
 }
 
+function coalesceCellCoords(coords: readonly CellCoord[]): SelectionRange[] {
+  const rows = new Map<number, number[]>();
+  for (const coord of coords) {
+    const cols = rows.get(coord.row) ?? [];
+    cols.push(coord.col);
+    rows.set(coord.row, cols);
+  }
+  const horizontal: SelectionRange[] = [];
+  for (const [row, columns] of [...rows].sort(([left], [right]) => left - right)) {
+    const sorted = [...new Set(columns)].sort((left, right) => left - right);
+    let start = sorted[0];
+    let end = start;
+    for (const col of sorted.slice(1)) {
+      if (col === end! + 1) {
+        end = col;
+        continue;
+      }
+      horizontal.push({ start: { row, col: start! }, end: { row, col: end! } });
+      start = col;
+      end = col;
+    }
+    if (start !== undefined) {
+      horizontal.push({ start: { row, col: start }, end: { row, col: end! } });
+    }
+  }
+
+  const merged: SelectionRange[] = [];
+  for (const range of horizontal) {
+    const previous = merged.find((candidate) => (
+      candidate.start.col === range.start.col
+      && candidate.end.col === range.end.col
+      && candidate.end.row + 1 === range.start.row
+    ));
+    if (previous) previous.end.row = range.end.row;
+    else merged.push({ start: { ...range.start }, end: { ...range.end } });
+  }
+  return merged;
+}
+
+function coordInRange(coord: CellCoord, range: SelectionRange): boolean {
+  const bounds = normalizeBounds(range);
+  return coord.row >= bounds.topLeft.row
+    && coord.row <= bounds.bottomRight.row
+    && coord.col >= bounds.topLeft.col
+    && coord.col <= bounds.bottomRight.col;
+}
+
+function dataValidationSemantics(rule: DataValidationRule): string {
+  return JSON.stringify({
+    condition: rule.condition,
+    presentation: rule.presentation,
+    invalidBehavior: rule.invalidBehavior,
+    allowBlank: rule.allowBlank,
+    inputMessage: rule.inputMessage,
+    errorMessage: rule.errorMessage,
+  });
+}
+
+function coalesceFillDataValidationRules(
+  rules: readonly DataValidationRule[],
+): DataValidationRule[] {
+  const groups = new Map<string, DataValidationRule[]>();
+  for (const rule of rules) {
+    const sourceGroups = groups.get(rule.id) ?? [];
+    let match: DataValidationRule | undefined;
+    for (const group of sourceGroups) {
+      const groupAnchor = normalizeBounds(group.ranges[0]!).topLeft;
+      const candidateAnchor = normalizeBounds(rule.ranges[0]!).topLeft;
+      const candidateAtGroup = reanchorValidationRule(rule, groupAnchor);
+      const groupAtCandidate = reanchorValidationRule(group, candidateAnchor);
+      if (
+        dataValidationSemantics(candidateAtGroup) === dataValidationSemantics(group)
+        && dataValidationSemantics(groupAtCandidate) === dataValidationSemantics(rule)
+      ) {
+        match = group;
+        break;
+      }
+    }
+    if (match) {
+      match.ranges.push(...rule.ranges.map((range) => ({
+        start: { ...range.start },
+        end: { ...range.end },
+      })));
+    } else {
+      sourceGroups.push(cloneDataValidationRule(rule));
+      groups.set(rule.id, sourceGroups);
+    }
+  }
+  return [...groups.values()].flatMap((sourceGroups) => sourceGroups.map((rule) => ({
+    ...rule,
+    ranges: coalesceCellCoords(rule.ranges.map((range) => normalizeBounds(range).topLeft)),
+  })));
+}
+
+function translateConditionalFormatRule(
+  rule: ConditionalFormatRule,
+  ranges: SelectionRange[],
+): ConditionalFormatRule {
+  const sourceAnchor = normalizeBounds(rule.ranges[0]!).topLeft;
+  const targetAnchor = normalizeBounds(ranges[0]!).topLeft;
+  const cloned = cloneConditionalFormatRule(rule);
+  const condition = rewriteConditionalFormatConditionFormulas(
+    cloned.condition,
+    (formula) => translateFormulaReferences(
+      formula,
+      targetAnchor.row - sourceAnchor.row,
+      targetAnchor.col - sourceAnchor.col,
+    ),
+  );
+  const { scope: _scope, ...transferable } = cloned;
+  return { ...transferable, ranges, condition };
+}
+
+function conditionalFormatSemantics(rule: ConditionalFormatRule): string {
+  return JSON.stringify({
+    stopIfTrue: rule.stopIfTrue,
+    condition: rule.condition,
+    format: rule.format,
+  });
+}
+
+function coalesceFillConditionalFormatRules(
+  rules: readonly ConditionalFormatRule[],
+): ConditionalFormatRule[] {
+  const groups = new Map<string, ConditionalFormatRule[]>();
+  for (const rule of rules) {
+    const sourceGroups = groups.get(rule.id) ?? [];
+    let match: ConditionalFormatRule | undefined;
+    for (const group of sourceGroups) {
+      const groupAnchor = normalizeBounds(group.ranges[0]!).topLeft;
+      const candidateAnchor = normalizeBounds(rule.ranges[0]!).topLeft;
+      const candidateAtGroup = translateConditionalFormatRule(rule, [{
+        start: groupAnchor,
+        end: groupAnchor,
+      }]);
+      const groupAtCandidate = translateConditionalFormatRule(group, [{
+        start: candidateAnchor,
+        end: candidateAnchor,
+      }]);
+      if (
+        conditionalFormatSemantics(candidateAtGroup) === conditionalFormatSemantics(group)
+        && conditionalFormatSemantics(groupAtCandidate) === conditionalFormatSemantics(rule)
+      ) {
+        match = group;
+        break;
+      }
+    }
+    if (match) {
+      match.ranges.push(...rule.ranges.map((range) => ({
+        start: { ...range.start },
+        end: { ...range.end },
+      })));
+    } else {
+      sourceGroups.push(cloneConditionalFormatRule(rule));
+      groups.set(rule.id, sourceGroups);
+    }
+  }
+  return [...groups.values()].flatMap((sourceGroups) => sourceGroups.map((rule) => ({
+    ...rule,
+    ranges: coalesceCellCoords(rule.ranges.map((range) => normalizeBounds(range).topLeft)),
+  })));
+}
+
+/** Builds the shared Workbook-owned metadata half of a range fill. */
+export function createWorkbookRangeFillMetadataPlan(
+  sheet: Worksheet,
+  mappings: readonly WorkbookRangeFillCellMapping[],
+): WorkbookRangeFillMetadataPlan {
+  const targetRanges = coalesceCellCoords(mappings.map(({ target }) => target));
+  const borderPatches = mappings.flatMap(({ source, target }) => (
+    createCopiedBorderPatches(sheet, source, target)
+  ));
+
+  const copiedValidationRules: DataValidationRule[] = [];
+  const copiedConditionalFormats: ConditionalFormatRule[] = [];
+  for (const { source, target } of mappings) {
+    const validationRule = (sheet.dataValidationRules ?? []).find((rule) => (
+      rule.ranges.some((range) => coordInRange(source, range))
+    ));
+    if (validationRule) {
+      copiedValidationRules.push({
+        ...reanchorValidationRule(validationRule, target),
+        ranges: [{ start: { ...target }, end: { ...target } }],
+      });
+    }
+    for (const rule of sheet.conditionalFormats ?? []) {
+      if (!rule.ranges.some((range) => coordInRange(source, range))) continue;
+      copiedConditionalFormats.push(translateConditionalFormatRule(rule, [{
+        start: { ...target },
+        end: { ...target },
+      }]));
+    }
+  }
+
+  const dataValidationRules = coalesceFillDataValidationRules(copiedValidationRules);
+  const conditionalFormats = coalesceFillConditionalFormatRules(copiedConditionalFormats)
+    .sort((left, right) => left.priority - right.priority);
+  return {
+    borderPatches,
+    conditionalFormats,
+    dataValidationRules,
+    targetCoords: mappings.map(({ target }) => ({ ...target })),
+    targetRanges,
+  };
+}
+
 function createSeriesCellWrite(
   sheet: Worksheet,
   sheetId: string,
@@ -581,15 +665,16 @@ function createSeriesCellWrite(
   input: string,
 ): CellWrite | null {
   const source = sheet.cells[cellKey(sourceCoord.row, sourceCoord.col)];
-  const existing = sheet.cells[cellKey(target.row, target.col)];
-  if (existing?.input === input && formatsEqual(existing.format, source?.format)) return null;
   return {
     kind: "input",
     sheetId,
     row: target.row,
     col: target.col,
     input,
-    format: cloneCellFormat(source?.format),
+    mutation: {
+      operation: "fillSeries",
+      ...(source ? { source: cloneWorkbookCell(source) } : {}),
+    },
   };
 }
 
@@ -604,10 +689,10 @@ export function createWorkbookFillPlan({
   sheetId,
 }: WorkbookFillPlanOptions): WorkbookFillPlan {
   if (!Number.isFinite(options.kind === "series" ? options.step : 1)) {
-    return { borderPatches: [], targetCoords: [], writes: [] };
+    return { borderPatches: [], metadataPlan: emptyRangeFillMetadataPlan(), targetCoords: [], writes: [] };
   }
   if (options.kind === "series" && options.step === 0) {
-    return { borderPatches: [], targetCoords: [], writes: [] };
+    return { borderPatches: [], metadataPlan: emptyRangeFillMetadataPlan(), targetCoords: [], writes: [] };
   }
   if (
     options.kind === "series"
@@ -616,13 +701,13 @@ export function createWorkbookFillPlan({
       || options.seriesType === "month")
     && !Number.isSafeInteger(options.step)
   ) {
-    return { borderPatches: [], targetCoords: [], writes: [] };
+    return { borderPatches: [], metadataPlan: emptyRangeFillMetadataPlan(), targetCoords: [], writes: [] };
   }
 
   const bounds = normalizeBounds(range);
-  const borderPatches: BorderEdgePatch[] = [];
   const writes: CellWrite[] = [];
   const targetCoords: CellCoord[] = [];
+  const mappings: WorkbookRangeFillCellMapping[] = [];
   for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
     for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
       const target = { row, col };
@@ -631,6 +716,7 @@ export function createWorkbookFillPlan({
       let write: CellWrite | null;
       if (options.kind === "copy") {
         targetCoords.push(target);
+        mappings.push({ source: sourceCoord, target });
         write = createCopiedCellWrite(sheet, sheetId, sourceCoord, target);
       } else {
         const source = sheet.cells[cellKey(sourceCoord.row, sourceCoord.col)];
@@ -645,6 +731,7 @@ export function createWorkbookFillPlan({
         );
         if (input === null) continue;
         targetCoords.push(target);
+        mappings.push({ source: sourceCoord, target });
         write = createSeriesCellWrite(
           sheet,
           sheetId,
@@ -653,9 +740,14 @@ export function createWorkbookFillPlan({
           input,
         );
       }
-      borderPatches.push(...createCopiedBorderPatches(sheet, sourceCoord, target));
       if (write) writes.push(write);
     }
   }
-  return { borderPatches, targetCoords, writes };
+  const metadataPlan = createWorkbookRangeFillMetadataPlan(sheet, mappings);
+  return {
+    borderPatches: metadataPlan.borderPatches,
+    metadataPlan,
+    targetCoords,
+    writes,
+  };
 }

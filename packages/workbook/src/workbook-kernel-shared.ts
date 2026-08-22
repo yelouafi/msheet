@@ -17,6 +17,11 @@ import { type DateOrderPreference } from "@msheet/core/temporal";
 import { type FormulaLanguageSetting } from "@msheet/formula/formula-locale";
 import { type DataValidationSourceError } from "./data-validation";
 import { cloneCellCommentThread } from "./threaded-comments";
+import type {
+  WorkbookCellInputMutation,
+  WorkbookCellTransferPayload,
+  WorkbookCellTransferWriteOptions,
+} from "./cell-transfer";
 export interface PersistenceAdapter {
   load(): WorkbookDocument | null;
   save(state: WorkbookDocument): void;
@@ -171,6 +176,8 @@ export type CellWrite =
       input: string;
       format?: CellFormat | undefined;
       formulaMode?: "user" | "canonical";
+      /** Optional policy-driven semantics for generated inputs. */
+      mutation?: WorkbookCellInputMutation;
     })
   | (CellContentWriteBase & {
       kind: "literal-value";
@@ -188,6 +195,11 @@ export type CellWrite =
       } | undefined;
       format?: CellFormat | undefined;
     })
+  | (CellWriteBase & {
+      /** Canonical full-bundle transfer owned and applied by Workbook. */
+      kind: "transfer";
+      payload: WorkbookCellTransferPayload;
+    } & WorkbookCellTransferWriteOptions)
   | (CellWriteBase & {
       kind: "clear-input";
     })
@@ -314,6 +326,15 @@ export interface PivotProtectedCellError {
   range: CellRange;
 }
 
+export interface SpillProtectedCellError {
+  code: "spillChildDestination";
+  message: string;
+  sheetId: string;
+  coord: CellCoord;
+  anchor: CellCoord;
+  range: CellRange;
+}
+
 export interface DataValidationError {
   code: "dataValidation";
   message: string;
@@ -425,7 +446,7 @@ export type CellWriteResult =
     }
   | {
       ok: false;
-      error: PivotProtectedCellError | DataValidationError;
+      error: PivotProtectedCellError | SpillProtectedCellError | DataValidationError;
     };
 
 export type WorkbookFillResult = CellWriteResult & {
@@ -727,80 +748,6 @@ export function renameNamedRangeInConditionalFormatCondition(
     case "rankedValues":
     case "averageValues":
       return renamed;
-  }
-}
-
-export function rewriteFormulaOperand<T>(
-  operand: T,
-  rewriteFormula: (formula: string) => string,
-): T {
-  if (typeof operand !== "object" || operand === null) return operand;
-  const candidate = operand as { kind?: unknown; formula?: unknown };
-  if (candidate.kind !== "formula" || typeof candidate.formula !== "string") {
-    return operand;
-  }
-  return {
-    ...candidate,
-    formula: rewriteFormula(candidate.formula),
-  } as T;
-}
-
-export function rewriteConditionalFormatConditionFormulas(
-  condition: ConditionalFormatRule["condition"],
-  rewriteFormula: (formula: string) => string,
-): ConditionalFormatRule["condition"] {
-  const rewritten = { ...condition } as ConditionalFormatRule["condition"];
-  switch (rewritten.type) {
-    case "cellValue":
-      rewritten.value = rewriteFormulaOperand(rewritten.value, rewriteFormula);
-      if ("value2" in rewritten) {
-        rewritten.value2 = rewriteFormulaOperand(rewritten.value2, rewriteFormula);
-      }
-      return rewritten;
-    case "text":
-      rewritten.value = rewriteFormulaOperand(rewritten.value, rewriteFormula);
-      return rewritten;
-    case "colorScale":
-      for (const key of ["min", "mid", "max"] as const) {
-        const stop = rewritten[key];
-        if (stop?.type === "formula") {
-          rewritten[key] = {
-            ...stop,
-            value: rewriteFormulaOperand(stop.value, rewriteFormula),
-          };
-        }
-      }
-      return rewritten;
-    case "dataBar":
-      for (const key of ["min", "max"] as const) {
-        const stop = rewritten[key];
-        if (stop?.type === "formula") {
-          rewritten[key] = {
-            ...stop,
-            value: rewriteFormulaOperand(stop.value, rewriteFormula),
-          };
-        }
-      }
-      return rewritten;
-    case "iconSet":
-      rewritten.thresholds = rewritten.thresholds.map((threshold) => typeof threshold.value !== "number"
-        ? { ...threshold, value: rewriteFormulaOperand(threshold.value, rewriteFormula) }
-        : threshold) as typeof rewritten.thresholds;
-      return rewritten;
-    case "formula":
-      rewritten.formula = rewriteFormula(rewritten.formula);
-      return rewritten;
-    case "date":
-      if ("value" in rewritten) {
-        rewritten.value = rewriteFormulaOperand(rewritten.value, rewriteFormula);
-      }
-      return rewritten;
-    case "blank":
-    case "error":
-    case "duplicateValues":
-    case "rankedValues":
-    case "averageValues":
-      return rewritten;
   }
 }
 
@@ -1199,8 +1146,17 @@ export { rewriteFormulaReferencesForMove, translateFormulaReferences } from "@ms
 export { resolveSpreadsheetGoToTarget, type SpreadsheetGoToResult } from "./go-to";
 export { findNextSpreadsheetCell, findSpreadsheetCells, type SpreadsheetFindMatch, type SpreadsheetFindNextResult, type SpreadsheetFindOptions } from "./find";
 export { findWorksheetCellsByKind, findWorksheetVisibleCells, getWorksheetCurrentRegion, getWorksheetCurrentRegionWithinCellLimit, getWorksheetLastUsedCell, getWorksheetUsedRange, type SpreadsheetSpecialCellOptions, type SpreadsheetSpecialCellKind, type WorksheetCurrentRegionWithinCellLimitResult } from "./regions";
-export { createWorkbookFillPlan, createWorkbookFillValidationPlan, type WorkbookFillOptions } from "./fill";
+export {
+  createWorkbookFillPlan,
+  createWorkbookRangeFillMetadataPlan,
+  type WorkbookFillOptions,
+  type WorkbookRangeFillMetadataPlan,
+} from "./fill";
+export {
+  rewriteConditionalFormatConditionFormulas,
+  rewriteFormulaOperand,
+} from "./conditional-format-formulas";
 export { cloneWorksheetPrintSettings, DEFAULT_WORKSHEET_PRINT_SETTINGS, normalizeWorksheetPrintSettings } from "./print-settings";
 export { cloneWorksheetProtection, normalizeWorksheetProtection } from "./protection";
-export { getDataValidationRuleForCoord, isValidDataValidationLiteralOperandValue, normalizeDataValidationRule, normalizeDataValidationRules, resolveDataValidationSource, validateDataValidationInput, subtractDataValidationRuleRanges, type DataValidationCheckResult, type DataValidationSourceError, type DataValidationSourceResolution, type DataValidationRuleInput } from "./data-validation";
+export { getDataValidationRuleForCoord, isValidDataValidationLiteralOperandValue, normalizeDataValidationRule, normalizeDataValidationRules, resolveDataValidationSource, rewriteDataValidationConditionFormulas, validateDataValidationInput, subtractDataValidationRuleRanges, type DataValidationCheckResult, type DataValidationSourceError, type DataValidationSourceResolution, type DataValidationRuleInput } from "./data-validation";
 export { evaluateDataValidationCustomFormula, evaluateDataValidationNumericOperand, normalizeDataValidationFormulaOperandInput } from "./data-validation-formula";

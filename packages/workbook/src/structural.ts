@@ -1,5 +1,3 @@
-import { cloneCellFormat } from "@msheet/core/cell-format";
-import { cloneCellCommentThread } from "./threaded-comments";
 import {
   cloneConditionalFormatRule,
   cloneConditionalFormatRules,
@@ -15,17 +13,9 @@ import type {
   ChartCellReference,
   ChartRangeReference,
   ChartTextSpec,
-  ConditionalFormatColorScaleStop,
-  ConditionalFormatCondition,
-  ConditionalFormatDataBarStop,
-  ConditionalFormatFormulaOperand,
-  ConditionalFormatIconSetThreshold,
-  ConditionalFormatNumberOperand,
   NamedRange,
   SheetObject,
   ConditionalFormatRule,
-  ConditionalFormatTextOperand,
-  DataValidationOperand,
   Worksheet,
   WorksheetFilter,
   WorksheetFilterCriterion,
@@ -67,9 +57,15 @@ import {
   normalizeWorksheetProtection,
 } from "./protection";
 import {
+  rewriteDataValidationConditionFormulas,
   transformDataValidationRanges,
   transformDataValidationSourceRanges,
 } from "./data-validation";
+import {
+  cloneWorkbookCell,
+  projectWorkbookCellMutation,
+} from "./cell-transfer";
+import { rewriteConditionalFormatConditionFormulas } from "./conditional-format-formulas";
 
 export type StructuralEditAxis = "row" | "column";
 export type StructuralEditKind = "insert" | "delete";
@@ -157,40 +153,6 @@ function isBoundsAffectedByStructuralEdit(
   if (getStructuralLaneRelation(bounds, edit) === "outside") return false;
   const axisEnd = getCoordAxisValue(bounds.bottomRight, edit.axis);
   return axisEnd >= edit.start;
-}
-
-function cloneSpill(spill: CellData["spill"]): CellData["spill"] {
-  if (!spill) return undefined;
-  if (spill.kind === "child") {
-    return {
-      kind: "child",
-      anchor: { ...spill.anchor },
-    };
-  }
-  return {
-    kind: "anchor",
-    width: spill.width,
-    height: spill.height,
-  };
-}
-
-function cloneCell(cell: CellData): CellData {
-  return {
-    ...cell,
-    format: cloneCellFormat(cell.format),
-    spill: cloneSpill(cell.spill),
-    hyperlink: cell.hyperlink?.kind === "range"
-      ? {
-          ...cell.hyperlink,
-          range: {
-            start: { ...cell.hyperlink.range.start },
-            end: { ...cell.hyperlink.range.end },
-          },
-        }
-      : cell.hyperlink ? { ...cell.hyperlink } : undefined,
-    note: cell.note ? { ...cell.note } : undefined,
-    commentThread: cloneCellCommentThread(cell.commentThread),
-  };
 }
 
 function getCoordAxisValue(coord: CellCoord, axis: StructuralEditAxis): number {
@@ -534,7 +496,10 @@ function transformSheetCells(
   for (const [key, cell] of Object.entries(sheet.cells)) {
     const transformed = transformCoord(parseKey(key), edit);
     if (!transformed) continue;
-    next[cellKey(transformed.row, transformed.col)] = cloneCell(cell);
+    next[cellKey(transformed.row, transformed.col)] = projectWorkbookCellMutation(
+      "structural",
+      { source: cell },
+    ) as CellData;
   }
 
   return next;
@@ -921,213 +886,18 @@ function transformConditionalFormatRules(
   return normalizeConditionalFormatRules(nextRules, { functionRegistry });
 }
 
-function rewriteConditionalFormatFormulaOperand(
-  operand: ConditionalFormatFormulaOperand,
-  options: StructuralFormulaOptions,
-): ConditionalFormatFormulaOperand {
-  const formula = rewriteFormulaForStructuralEdit(operand.formula, options);
-  return formula === operand.formula
-    ? operand
-    : { kind: "formula", formula };
-}
-
-function rewriteDataValidationOperand(
-  operand: DataValidationOperand,
-  options: StructuralFormulaOptions,
-): DataValidationOperand {
-  if (operand.kind === "literal") return operand;
-  const formula = rewriteFormulaForStructuralEdit(operand.formula, options);
-  return formula === operand.formula
-    ? operand
-    : { kind: "formula", formula };
-}
-
 function rewriteSheetDataValidationFormulas(
   sheet: Worksheet,
   options: StructuralFormulaOptions,
 ): void {
   if (!sheet.dataValidationRules) return;
   sheet.dataValidationRules = sheet.dataValidationRules.map((rule) => {
-    if (rule.condition.kind === "customFormula") {
-      const formula = rewriteFormulaForStructuralEdit(rule.condition.formula, options);
-      return formula === rule.condition.formula
-        ? rule
-        : { ...rule, condition: { ...rule.condition, formula } };
-    }
-    if (rule.condition.kind !== "number") return rule;
-    const operand = rewriteDataValidationOperand(rule.condition.operand, options);
-    const operand2 = rule.condition.operand2
-      ? rewriteDataValidationOperand(rule.condition.operand2, options)
-      : undefined;
-    if (operand === rule.condition.operand && operand2 === rule.condition.operand2) return rule;
-    return {
-      ...rule,
-      condition: {
-        ...rule.condition,
-        operand,
-        ...(operand2 ? { operand2 } : {}),
-      },
-    };
+    const condition = rewriteDataValidationConditionFormulas(
+      rule.condition,
+      (formula) => rewriteFormulaForStructuralEdit(formula, options),
+    );
+    return condition === rule.condition ? rule : { ...rule, condition };
   });
-}
-
-function rewriteConditionalFormatNumberOperand(
-  operand: ConditionalFormatNumberOperand,
-  options: StructuralFormulaOptions,
-): ConditionalFormatNumberOperand {
-  return typeof operand === "number"
-    ? operand
-    : rewriteConditionalFormatFormulaOperand(operand, options);
-}
-
-function rewriteConditionalFormatTextOperand(
-  operand: ConditionalFormatTextOperand,
-  options: StructuralFormulaOptions,
-): ConditionalFormatTextOperand {
-  return typeof operand === "string"
-    ? operand
-    : rewriteConditionalFormatFormulaOperand(operand, options);
-}
-
-function rewriteConditionalFormatColorScaleStop<T extends ConditionalFormatColorScaleStop | ConditionalFormatDataBarStop | ConditionalFormatIconSetThreshold>(
-  stop: T | undefined,
-  options: StructuralFormulaOptions,
-): T | undefined {
-  if (!stop || !("value" in stop) || typeof stop.value === "number") return stop;
-  const value = rewriteConditionalFormatFormulaOperand(stop.value, options);
-  return value === stop.value
-    ? stop
-    : {
-        ...stop,
-        value,
-      } as T;
-}
-
-function rewriteConditionalFormatCondition(
-  condition: ConditionalFormatCondition,
-  options: StructuralFormulaOptions,
-): ConditionalFormatCondition {
-  switch (condition.type) {
-    case "cellValue":
-      switch (condition.operator) {
-        case "between":
-        case "notBetween": {
-          const value = rewriteConditionalFormatNumberOperand(condition.value, options);
-          const value2 = rewriteConditionalFormatNumberOperand(condition.value2, options);
-          return value === condition.value && value2 === condition.value2
-            ? condition
-            : {
-                type: "cellValue",
-                operator: condition.operator,
-                value,
-                value2,
-              };
-        }
-        default: {
-          const value = rewriteConditionalFormatNumberOperand(condition.value, options);
-          return value === condition.value
-            ? condition
-            : {
-                type: "cellValue",
-                operator: condition.operator,
-                value,
-              };
-        }
-      }
-    case "text": {
-      const value = rewriteConditionalFormatTextOperand(condition.value, options);
-      return value === condition.value
-        ? condition
-        : {
-            type: "text",
-            operator: condition.operator,
-            value,
-          };
-    }
-    case "blank":
-    case "error":
-    case "duplicateValues":
-    case "rankedValues":
-    case "averageValues":
-      return condition;
-    case "colorScale": {
-      const min = rewriteConditionalFormatColorScaleStop(condition.min, options);
-      const mid = rewriteConditionalFormatColorScaleStop(condition.mid, options);
-      const max = rewriteConditionalFormatColorScaleStop(condition.max, options);
-      return min === condition.min && mid === condition.mid && max === condition.max
-        ? condition
-        : {
-            type: "colorScale",
-            minColor: condition.minColor,
-            ...(min ? { min } : {}),
-            ...(condition.midColor ? { midColor: condition.midColor } : {}),
-            ...(mid ? { mid } : {}),
-            maxColor: condition.maxColor,
-            ...(max ? { max } : {}),
-          };
-    }
-    case "dataBar": {
-      const min = rewriteConditionalFormatColorScaleStop(condition.min, options);
-      const max = rewriteConditionalFormatColorScaleStop(condition.max, options);
-      return min === condition.min && max === condition.max
-        ? condition
-        : {
-            type: "dataBar",
-            color: condition.color,
-            ...(condition.negativeColor ? { negativeColor: condition.negativeColor } : {}),
-            ...(condition.axisColor ? { axisColor: condition.axisColor } : {}),
-            ...(min ? { min } : {}),
-            ...(max ? { max } : {}),
-            ...(condition.showValue === false ? { showValue: false } : {}),
-          };
-    }
-    case "iconSet": {
-      const low = rewriteConditionalFormatColorScaleStop(condition.thresholds[0], options)!;
-      const high = rewriteConditionalFormatColorScaleStop(condition.thresholds[1], options)!;
-      return low === condition.thresholds[0] && high === condition.thresholds[1]
-        ? condition
-        : {
-            type: "iconSet",
-            iconSet: condition.iconSet,
-            thresholds: [low, high],
-            ...(condition.reverse ? { reverse: true } : {}),
-            ...(condition.showValue === false ? { showValue: false } : {}),
-          };
-    }
-    case "formula": {
-      const formula = rewriteFormulaForStructuralEdit(condition.formula, options);
-      return formula === condition.formula
-        ? condition
-        : {
-            type: "formula",
-            formula,
-          };
-    }
-    case "date":
-      switch (condition.operator) {
-        case "today":
-        case "yesterday":
-        case "tomorrow":
-        case "last7Days":
-        case "lastWeek":
-        case "thisWeek":
-        case "nextWeek":
-        case "lastMonth":
-        case "thisMonth":
-        case "nextMonth":
-          return condition;
-        default: {
-          const value = rewriteConditionalFormatNumberOperand(condition.value, options);
-          return value === condition.value
-            ? condition
-            : {
-                type: "date",
-                operator: condition.operator,
-                value,
-              };
-        }
-      }
-  }
 }
 
 function rewriteSheetConditionalFormatFormulas(
@@ -1138,7 +908,10 @@ function rewriteSheetConditionalFormatFormulas(
   if (!rules?.length) return;
 
   sheet.conditionalFormats = rules.map((rule) => {
-    const condition = rewriteConditionalFormatCondition(rule.condition, options);
+    const condition = rewriteConditionalFormatConditionFormulas(
+      rule.condition,
+      (formula) => rewriteFormulaForStructuralEdit(formula, options),
+    );
     return condition === rule.condition
       ? rule
       : {
@@ -1180,7 +953,7 @@ function cloneSheet(sheet: Worksheet): Worksheet {
   return {
     ...sheet,
     cells: Object.fromEntries(
-      Object.entries(sheet.cells).map(([key, cell]) => [key, cloneCell(cell)]),
+      Object.entries(sheet.cells).map(([key, cell]) => [key, cloneWorkbookCell(cell)]),
     ),
     borderEdges: cloneBorderEdges(sheet.borderEdges),
     merges: Object.fromEntries(

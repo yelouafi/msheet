@@ -15,8 +15,10 @@ import type {
   DataValidationSourceError,
   DocumentSnapshot,
   SpreadsheetEngine,
+  WorkbookMutationEffect,
   WorkbookDocument,
 } from "@msheet/workbook";
+import { getWorkbookMutationHistoryScope } from "@msheet/workbook";
 import {
   type HistoryEntry,
   type HistoryState,
@@ -756,6 +758,19 @@ export class SpreadsheetSession {
         this.withDocumentHistoryResult(action, shouldRecord),
       withCellRangeHistoryResult: (sheetId, range, action, shouldRecord) =>
         this.withCellRangeHistoryResult(sheetId, range, action, shouldRecord),
+      withRangeMutationHistoryResult: (
+        sheetId,
+        range,
+        effect,
+        action,
+        shouldRecord,
+      ) => this.withRangeMutationHistoryResult(
+        sheetId,
+        range,
+        effect,
+        action,
+        shouldRecord,
+      ),
     });
     const gridContextMenu = new GridContextMenuSessionFacet({
       engine: this.engine,
@@ -915,6 +930,24 @@ export class SpreadsheetSession {
       () => this.engine.createCellRangeSnapshot(sheetId, range),
       () => this.getHistoryState(),
       (history) => this.setHistoryState(history),
+      action,
+      shouldRecord,
+    );
+  }
+
+  private withRangeMutationHistoryResult<T>(
+    sheetId: string,
+    range: SelectionRange,
+    effect: WorkbookMutationEffect,
+    action: () => T,
+    shouldRecord?: (result: T) => boolean,
+  ): T {
+    if (getWorkbookMutationHistoryScope(effect) !== "cell-range") {
+      return this.withDocumentHistoryResult(action, shouldRecord);
+    }
+    return this.withCellRangeHistoryResult(
+      sheetId,
+      range,
       action,
       shouldRecord,
     );

@@ -1,23 +1,18 @@
 import { SpreadsheetError } from "@msheet/core/errors";
 import type {
-  CellCommentThread,
-  BorderEdge,
   CellCoord,
-  CellFormat,
-  CellHyperlink,
-  CellNote,
-  CellSource,
   CellValue,
-  ConditionalFormatRule,
-  DataValidationRule,
   SelectionRange,
 } from "@msheet/core/types";
-import { cloneCellCommentThread } from "@msheet/core/threaded-comments";
-import { cloneCellFormat } from "@msheet/core/cell-format";
-import { cloneBorderEdges } from "@msheet/core/borders";
 import { isNumericValue, numericToCanonicalString } from "@msheet/core/numeric";
-import { cloneConditionalFormatRules } from "@msheet/conditional-formatting";
-import { cloneDataValidationRules } from "@msheet/workbook";
+import {
+  cloneWorkbookRangeTransferPayload,
+  cloneWorkbookCellMaterialization,
+  cloneWorkbookCellTransferPayload,
+  type WorkbookCellMaterialization,
+  type WorkbookCellTransferPayload,
+  type WorkbookRangeTransferPayload,
+} from "@msheet/workbook";
 
 export const SPREADSHEET_CLIPBOARD_MIME = "application/x-msheet";
 export type SpreadsheetPasteSpecialMode =
@@ -50,32 +45,19 @@ export const DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS: SpreadsheetPasteSpecialO
 
 export type SpreadsheetClipboardInsertShift = "down" | "right";
 
-export interface SpreadsheetClipboardCell {
+export interface SpreadsheetClipboardCell extends WorkbookCellTransferPayload {
   calculatedValue?: CellValue;
-  commentThread?: CellCommentThread;
-  hyperlink?: CellHyperlink;
-  input: string;
-  format?: CellFormat;
   materializedValue?: SpreadsheetClipboardMaterializedValue;
-  note?: CellNote;
   valueText?: string;
 }
 
-export interface SpreadsheetClipboardMaterializedValue {
-  value: CellValue;
-  source?: Exclude<CellSource, { kind: "formula" }>;
-}
+export type SpreadsheetClipboardMaterializedValue = WorkbookCellMaterialization;
 
-export interface SpreadsheetClipboard {
-  cells: Record<string, SpreadsheetClipboardCell | null>;
-  borderEdges?: Record<string, BorderEdge>;
-  conditionalFormats?: ConditionalFormatRule[];
-  dataValidationRules?: DataValidationRule[];
-  columnWidths?: Record<number, number | null>;
+export type SpreadsheetClipboard = WorkbookRangeTransferPayload<SpreadsheetClipboardCell> & {
   ranges?: SelectionRange[];
   bounds: { topLeft: CellCoord; bottomRight: CellCoord };
   sourceSheetId: string;
-}
+};
 
 export interface SpreadsheetClipboardPayload {
   clipboard: SpreadsheetClipboard;
@@ -87,41 +69,17 @@ export function cloneClipboardCell(
 ): SpreadsheetClipboardCell | null {
   if (!cell) return null;
   return {
+    ...cloneWorkbookCellTransferPayload(cell),
     calculatedValue: cell.calculatedValue === undefined
       ? undefined
-      : cloneClipboardCellValue(cell.calculatedValue),
-    commentThread: cloneCellCommentThread(cell.commentThread),
-    input: cell.input,
-    format: cloneCellFormat(cell.format),
-    hyperlink: cloneClipboardCellHyperlink(cell.hyperlink),
-    note: cell.note ? { ...cell.note } : undefined,
+      : cloneWorkbookCellMaterialization({ value: cell.calculatedValue }).value,
     ...(cell.materializedValue
       ? {
-          materializedValue: {
-            value: cloneClipboardCellValue(cell.materializedValue.value),
-            ...(cell.materializedValue.source
-              ? { source: { ...cell.materializedValue.source } }
-              : {}),
-          },
+          materializedValue: cloneWorkbookCellMaterialization(cell.materializedValue),
         }
       : {}),
     valueText: cell.valueText,
   };
-}
-
-export function cloneClipboardCellHyperlink(
-  hyperlink: CellHyperlink | undefined,
-): CellHyperlink | undefined {
-  if (!hyperlink) return undefined;
-  return hyperlink.kind === "range"
-    ? {
-        ...hyperlink,
-        range: {
-          start: { ...hyperlink.range.start },
-          end: { ...hyperlink.range.end },
-        },
-      }
-    : { ...hyperlink };
 }
 
 export function isSpreadsheetPasteSpecialMode(
@@ -186,26 +144,11 @@ export function isSpreadsheetClipboardCellBlank(
   return value === null || value === undefined;
 }
 
-function cloneClipboardCellValue(value: CellValue): CellValue {
-  if (value instanceof SpreadsheetError) {
-    return new SpreadsheetError(value.type, value.message);
-  }
-  return isNumericValue(value) ? { ...value } : value;
-}
-
 export function cloneClipboard(
   clipboard: SpreadsheetClipboard,
 ): SpreadsheetClipboard {
-  const cells: Record<string, SpreadsheetClipboardCell | null> = {};
-  for (const [key, cell] of Object.entries(clipboard.cells)) {
-    cells[key] = cloneClipboardCell(cell);
-  }
   return {
-    cells,
-    borderEdges: cloneBorderEdges(clipboard.borderEdges),
-    conditionalFormats: cloneConditionalFormatRules(clipboard.conditionalFormats),
-    dataValidationRules: cloneDataValidationRules(clipboard.dataValidationRules),
-    columnWidths: clipboard.columnWidths ? { ...clipboard.columnWidths } : undefined,
+    ...cloneWorkbookRangeTransferPayload(clipboard, cloneClipboardCell),
     ranges: clipboard.ranges?.map((range) => ({
       start: { ...range.start },
       end: { ...range.end },

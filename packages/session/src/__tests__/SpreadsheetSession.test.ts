@@ -1472,18 +1472,12 @@ describe("SpreadsheetSession package", () => {
     session.toolbar.formatSelectedCells({ bold: true });
     const undoDepth = session.getState().undoStack.length;
 
-    const clearAll = session.toolbar.clearSelectedAll();
-    expect(clearAll).toMatchObject({
-      ok: false,
-      error: {
-        code: "dataValidation",
-        coord: { row: 0, col: 0 },
-      },
+    const dispatched = session.toolbar.dispatchClearCommand({ kind: "clearContent" });
+    expect(dispatched).toMatchObject({
+      handled: false,
+      writeResult: { ok: false },
     });
-    expect(engine.getCellData(sheetId, 0, 0)).toMatchObject({
-      input: "North",
-      format: { bold: true },
-    });
+    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("North");
     expect(session.getState().undoStack).toHaveLength(undoDepth);
     expect(session.getState().dataValidationFeedback).toMatchObject({
       kind: "error",
@@ -1491,12 +1485,11 @@ describe("SpreadsheetSession package", () => {
       coord: { row: 0, col: 0 },
     });
 
-    const dispatched = session.toolbar.dispatchClearCommand({ kind: "clearContent" });
-    expect(dispatched).toMatchObject({
-      handled: false,
-      writeResult: { ok: false },
-    });
-    expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("North");
+    const clearAll = session.toolbar.clearSelectedAll();
+    expect(clearAll).toEqual({ ok: true });
+    expect(engine.getCellData(sheetId, 0, 0)).toBeUndefined();
+    expect(engine.getState().sheets[sheetId].dataValidationRules).toBeUndefined();
+    expect(session.getState().undoStack).toHaveLength(undoDepth + 1);
 
     session.selection.setActiveCell({ row: 0, col: 1 });
     engine.addListDataValidationRule(sheetId, {

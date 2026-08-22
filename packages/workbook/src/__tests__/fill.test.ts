@@ -270,4 +270,96 @@ describe("SpreadsheetEngine fill commands", () => {
     expect(restored.getDataValidationRule(restoredSheetId, { row: 2, col: 0 }))
       .not.toBeNull();
   });
+
+  it("replaces stale conditional formats and reanchors copied formulas", () => {
+    const engine = createEngine();
+    const sheetId = firstSheetId(engine);
+    engine.setCellInput(sheetId, 0, 0, "1");
+    engine.setCellInput(sheetId, 1, 0, "stale");
+    engine.addConditionalFormatRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      condition: { type: "formula", formula: "=A1>0" },
+      format: { bgColor: "#dcfce7" },
+    });
+    engine.addConditionalFormatRule(sheetId, {
+      ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+      condition: { type: "formula", formula: "=FALSE" },
+      format: { italic: true },
+    });
+
+    expect(engine.fillRange(sheetId, {
+      start: { row: 0, col: 0 }, end: { row: 1, col: 0 },
+    }, { kind: "copy", direction: "down" })).toMatchObject({ ok: true, changed: true });
+
+    const targetRules = engine.getState().sheets[sheetId]!.conditionalFormats
+      ?.filter((rule) => rule.ranges.some((range) => range.start.row === 1));
+    expect(targetRules).toMatchObject([{
+      ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+      condition: { type: "formula", formula: "=A2>0" },
+      format: { bgColor: "#dcfce7" },
+    }]);
+  });
+
+  it("rolls back conditional formats with every other fill store on rejection", () => {
+    const engine = createEngine();
+    const sheetId = firstSheetId(engine);
+    engine.setCellInput(sheetId, 0, 0, "Blocked");
+    engine.setCellInput(sheetId, 1, 0, "Destination");
+    engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      source: { kind: "literal", values: ["Allowed"] },
+      invalidBehavior: "reject",
+      allowBlank: false,
+    });
+    engine.addConditionalFormatRule(sheetId, {
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
+      condition: { type: "formula", formula: '=A1="Blocked"' },
+      format: { bold: true },
+    });
+    engine.addConditionalFormatRule(sheetId, {
+      ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
+      condition: { type: "formula", formula: "=FALSE" },
+      format: { italic: true },
+    });
+    const before = JSON.stringify(engine.getState().sheets[sheetId]!.conditionalFormats);
+    let notifications = 0;
+    const unsubscribe = engine.subscribe(() => { notifications += 1; });
+
+    expect(engine.fillRange(sheetId, {
+      start: { row: 0, col: 0 }, end: { row: 1, col: 0 },
+    }, { kind: "copy", direction: "down" })).toMatchObject({ ok: false, changed: false });
+    unsubscribe();
+    expect(JSON.stringify(engine.getState().sheets[sheetId]!.conditionalFormats)).toBe(before);
+    expect(engine.getCellData(sheetId, 1, 0)?.input).toBe("Destination");
+    expect(notifications).toBe(0);
+  });
+
+  it("splits conditional-format copies at non-reversible formula boundaries", () => {
+    const engine = createEngine();
+    const sheetId = firstSheetId(engine);
+    engine.setCellInput(sheetId, 5, 0, "1");
+    engine.addConditionalFormatRule(sheetId, {
+      ranges: [{ start: { row: 5, col: 0 }, end: { row: 5, col: 0 } }],
+      condition: { type: "formula", formula: "=AND(A6=1,A4=1)" },
+      format: { bold: true },
+    });
+
+    expect(engine.fillRange(sheetId, {
+      start: { row: 0, col: 0 }, end: { row: 5, col: 0 },
+    }, { kind: "copy", direction: "up" })).toMatchObject({ ok: true, changed: true });
+
+    const rules = engine.getState().sheets[sheetId]!.conditionalFormats ?? [];
+    expect(rules).toHaveLength(3);
+    const boundary = rules.find((rule) => rule.ranges.some((range) => range.start.row === 0));
+    expect(boundary).toMatchObject({
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } }],
+    });
+    expect(boundary?.condition.type === "formula" ? boundary.condition.formula : "")
+      .toContain("#REF!");
+    expect(rules.find((rule) => rule.ranges.some((range) => range.start.row === 2)))
+      .toMatchObject({
+        ranges: [{ start: { row: 2, col: 0 }, end: { row: 4, col: 0 } }],
+        condition: { type: "formula", formula: "=AND(A3=1,A1=1)" },
+      });
+  });
 });

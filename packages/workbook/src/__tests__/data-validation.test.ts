@@ -1,9 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  cloneDataValidationRule,
   SpreadsheetEngine,
   normalizeDataValidationRule,
+  rewriteDataValidationConditionFormulas,
 } from "@msheet/workbook";
+import type {
+  ConditionalFormatCondition,
+  DataValidationRule,
+} from "@msheet/core/types";
 import { WorkbookKernel } from "../WorkbookKernel";
+import { rewriteConditionalFormatConditionFormulas } from "../conditional-format-formulas";
 import { buildDateSerial, buildTimeSerial } from "@msheet/core/temporal";
 import { roundTripWorkbookDocument } from "./helpers/workbook-document";
 
@@ -17,6 +24,87 @@ function getListCondition(rule: ReturnType<SpreadsheetEngine["getDataValidationR
 }
 
 describe("data validation", () => {
+  it("clones and rewrites formula-bearing condition variants through exhaustive registries", () => {
+    const numericRule: DataValidationRule = {
+      id: "numeric",
+      ranges: [{ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } }],
+      condition: {
+        kind: "number",
+        mode: "decimal",
+        operator: "between",
+        operand: { kind: "formula", formula: "=A1" },
+        operand2: { kind: "formula", formula: "=B1" },
+        formulaAnchor: { row: 0, col: 0 },
+      },
+      invalidBehavior: "reject",
+      allowBlank: false,
+    };
+    const clone = cloneDataValidationRule(numericRule);
+    expect(clone).toEqual(numericRule);
+    expect(clone.condition).not.toBe(numericRule.condition);
+    if (clone.condition.kind !== "number" || numericRule.condition.kind !== "number") {
+      throw new Error("Expected numeric validation conditions.");
+    }
+    expect(clone.condition.operand).not.toBe(numericRule.condition.operand);
+    expect(clone.condition.formulaAnchor).not.toBe(numericRule.condition.formulaAnchor);
+
+    expect(rewriteDataValidationConditionFormulas(
+      numericRule.condition,
+      (formula) => `${formula}+1`,
+    )).toMatchObject({
+      operand: { formula: "=A1+1" },
+      operand2: { formula: "=B1+1" },
+    });
+    expect(rewriteDataValidationConditionFormulas({
+      kind: "customFormula",
+      formula: "=C1>0",
+      formulaAnchor: { row: 0, col: 0 },
+    }, (formula) => `${formula}+1`)).toMatchObject({ formula: "=C1>0+1" });
+  });
+
+  it("rewrites every formula-bearing conditional-format variant", () => {
+    const conditions: ConditionalFormatCondition[] = [
+      {
+        type: "cellValue",
+        operator: "between",
+        value: { kind: "formula", formula: "=A1" },
+        value2: { kind: "formula", formula: "=B1" },
+      },
+      { type: "text", operator: "contains", value: { kind: "formula", formula: "=C1" } },
+      {
+        type: "colorScale",
+        minColor: "#000000",
+        min: { type: "formula", value: { kind: "formula", formula: "=D1" } },
+        maxColor: "#ffffff",
+        max: { type: "formula", value: { kind: "formula", formula: "=E1" } },
+      },
+      {
+        type: "dataBar",
+        color: "#336699",
+        min: { type: "formula", value: { kind: "formula", formula: "=F1" } },
+        max: { type: "formula", value: { kind: "formula", formula: "=G1" } },
+      },
+      {
+        type: "iconSet",
+        iconSet: "3Arrows",
+        thresholds: [
+          { type: "percent", value: { kind: "formula", formula: "=H1" } },
+          { type: "formula", value: { kind: "formula", formula: "=I1" } },
+        ],
+      },
+      { type: "formula", formula: "=J1>0" },
+      { type: "date", operator: "dateAfter", value: { kind: "formula", formula: "=K1" } },
+    ];
+    const rewritten = conditions.map((condition) => (
+      rewriteConditionalFormatConditionFormulas(
+        condition,
+        (formula) => formula.replace(/1/g, "2"),
+      )
+    ));
+    expect(JSON.stringify(rewritten)).not.toContain("1");
+    expect(JSON.stringify(rewritten)).toContain("=K2");
+  });
+
   it("bulk-replaces validation through one update and persistence cycle", () => {
     const save = vi.fn();
     const engine = new SpreadsheetEngine({
