@@ -2757,13 +2757,15 @@ describe("SpreadsheetSession package", () => {
 
   it("cuts and pastes across sheets", () => {
     const sourceSheetId = activeSheetId(session);
+    session.sheets.addSheet();
+    const targetSheetId = activeSheetId(session);
+    session.sheets.setActiveSheet(sourceSheetId);
     engine.setCellInput(sourceSheetId, 0, 0, "42");
     session.selection.setActiveCell({ row: 0, col: 0 });
     session.clipboard.cut();
     expect(session.getState().clipboardOverlayVisible).toBe(true);
 
-    session.sheets.addSheet();
-    const targetSheetId = activeSheetId(session);
+    session.sheets.setActiveSheet(targetSheetId);
     session.selection.setActiveCell({ row: 2, col: 2 });
     session.clipboard.paste();
 

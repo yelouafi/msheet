@@ -173,6 +173,17 @@ function isLambdaCall(node: ASTNode): boolean {
     && node.callee.name.trim().toUpperCase() === "LAMBDA";
 }
 
+function isLetCall(node: ASTNode): boolean {
+  if (node.type === "functionCall") {
+    return node.functionId === "let"
+      || node.sourceName.trim().toUpperCase() === "LET";
+  }
+  return node.type === "call"
+    && node.callee.type === "name"
+    && !node.callee.qualifier
+    && node.callee.name.trim().toUpperCase() === "LET";
+}
+
 function visitNamedRangeReferences(
   node: ASTNode,
   oldKey: string,
@@ -224,6 +235,68 @@ function visitNamedRangeReferences(
       body,
       oldKey,
       new Set([...boundNames, ...params]),
+      replacements,
+      tokens,
+      shouldRename,
+      renameCallCallees,
+    );
+    return;
+  }
+
+  if (
+    (node.type === "call" || node.type === "functionCall")
+    && isLetCall(node)
+  ) {
+    let scopedNames = new Set(boundNames);
+    const resultIndex = node.args.length - 1;
+    for (let index = 0; index < resultIndex; index += 2) {
+      const binding = node.args[index];
+      const value = node.args[index + 1];
+      if (!binding || !value) break;
+      if (binding.type !== "name" || binding.qualifier) {
+        visitNamedRangeReferences(
+          binding,
+          oldKey,
+          scopedNames,
+          replacements,
+          tokens,
+          shouldRename,
+          renameCallCallees,
+        );
+        visitNamedRangeReferences(
+          value,
+          oldKey,
+          scopedNames,
+          replacements,
+          tokens,
+          shouldRename,
+          renameCallCallees,
+        );
+        continue;
+      }
+      // LET bindings enter scope after their value expression. This preserves
+      // references to outer names in the value while protecting the binding
+      // and every later value/result that resolves to it.
+      visitNamedRangeReferences(
+        value,
+        oldKey,
+        scopedNames,
+        replacements,
+        tokens,
+        shouldRename,
+        renameCallCallees,
+      );
+      scopedNames = new Set([
+        ...scopedNames,
+        binding.name.trim().toUpperCase(),
+      ]);
+    }
+    const result = node.args[resultIndex];
+    if (!result) return;
+    visitNamedRangeReferences(
+      result,
+      oldKey,
+      scopedNames,
       replacements,
       tokens,
       shouldRename,
@@ -411,8 +484,8 @@ function visitQualifiedNamedRangeReferences(
 
 /**
  * Rewrites defined-name references while leaving strings, built-in function
- * names, and lexically bound LAMBDA parameters untouched. Callers may filter
- * individual qualified or unqualified references through `shouldRename`.
+ * names, and lexically bound LAMBDA/LET identifiers untouched. Callers may
+ * filter individual qualified or unqualified references through `shouldRename`.
  */
 export function renameNamedRangeRefsInFormula(
   input: string,
@@ -461,6 +534,32 @@ export function renameNamedRangeRefsInFormula(
   }
   result += body.slice(cursor);
   return `${input.slice(0, formula.prefixIndex + 1)}${result}`;
+}
+
+/**
+ * Qualifies unqualified references to the supplied worksheet-scoped names.
+ * Parsing through the named-reference visitor keeps function names, strings,
+ * and lexically bound LAMBDA/LET identifiers out of the replacement set.
+ */
+export function qualifyNamedRangeRefsInFormula(
+  input: string,
+  names: readonly string[],
+  qualifier: string,
+  options: RenameNamedRangeRefsOptions = {},
+): string {
+  const serializedQualifier = serializeSheetName(qualifier);
+  return names.reduce((formula, name) => renameNamedRangeRefsInFormula(
+    formula,
+    name,
+    `${serializedQualifier}!${name}`,
+    {
+      ...options,
+      shouldRename: (reference) => (
+        !reference.qualifier
+        && (options.shouldRename?.(reference) ?? true)
+      ),
+    },
+  ), input);
 }
 
 /**

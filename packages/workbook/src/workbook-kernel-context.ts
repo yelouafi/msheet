@@ -1,8 +1,15 @@
 import { type BorderEdgePatch, type CellCoord, type CellData, type CellFormat, type CellFormatPatch, type CellHyperlink, type CellRangeSnapshot, type CellValue, type CellValueInputFallback, type CellWrite, type CellWriteBase, type CellWriteResult, type ChartDataOptions, type ChartDataSource, type ChartRangeReference, type ChartSheetObjectSpec, type ColumnStructuralTableOverride, type ColumnWidthWrite, type ConditionalFormatNormalizationOptions, type ConditionalFormatPivotScope, type ConditionalFormatRule, type ConditionalFormatRuleInput, type CreateChartSheetObjectOptions, type CreatePivotChartSheetObjectOptions, type CreatePivotSlicerSheetObjectOptions, type CreatePivotTableInput, type CreateSpreadsheetTableOptions, type DataValidationBooleanRuleInput, type DataValidationCheckResult, type DataValidationCustomFormulaRuleInput, type DataValidationError, type DataValidationListRuleInput, type DataValidationListSource, type DataValidationNumericMode, type DataValidationNumericRuleInput, type DataValidationOperand, type DataValidationRule, type DataValidationSourceResolution, type DataValidationWarning, type DateOrderPreference, type DefinedNameFormulaInput, type DeletedTableColumnInvalidation, type DocumentMutationOptions, type DocumentSnapshot, type FormulaFunctionPack, FormulaFunctionRegistry, type FormulaLanguageSetting, type FormulaPivotDataRequest, type FormulaRecalcPlan, type Listener, type MergeCommandResult, type MergeSelectionMode, type NamedRange, type NamedRangeInput, type NamedRangeScope, type NumericBackend, type ParseCellInputOptions, type PersistedState, type PersistenceAdapter, type PivotComputationExecutor, type PivotComputationTaskHandle, type PivotDataQuery, type PivotDataQueryResult, type PivotDefinition, type PivotDrillThroughResult, type PivotGeneratedCellMatch, type PivotRangeSource, type PivotRefreshPolicy, type PivotSlicerMutationResult, type PivotSlicerMutationTask, type PivotSource, type PivotSourceDirtiness, type PivotSourceFieldKind, type PivotSourceId, type PivotSourceUpdateResult, type PivotTableDestination, type PivotTableId, PivotTableOrchestrator, type PivotTableRefreshAllResult, type PivotTableRefreshAllTask, type PivotTableRefreshResult, type PivotTableRefreshTask, type PivotTableResultState, type PivotTableResultWindow, type PivotTableResultWindowQuery, type PivotTimelineLevel, type PreparedCellInputBatch, type PreparedCellInputBatchTask, type RectBounds, type ResolveRangeChartDataOptions, type ResolvedChartData, type ResolvedChartSeries, type ResolvedPivotSource, type RowStructuralEditKind, type RowStructuralTableOverride, type SelectionRange, type SheetBorderEdgePatch, type SheetObject, type SheetObjectAnchor, type SheetObjectAnchorInput, type SpreadsheetDocumentState, type SpreadsheetFindMatch, type SpreadsheetFindNextResult, type SpreadsheetFindOptions, type SpreadsheetGoToResult, type SpreadsheetPivotTable, type SpreadsheetRangeRemoveDuplicatesOptions, type SpreadsheetRangeRemoveDuplicatesResult, type SpreadsheetSettings, type SpreadsheetSpecialCellKind, type SpreadsheetSpecialCellOptions, type SpreadsheetTable, type SpreadsheetTableColumn, type SpreadsheetTableFilter, type SpreadsheetTableInput, type SpreadsheetTableRemoveDuplicatesResult, type SpreadsheetTableSortKey, type SpreadsheetTableSortResult, type SpreadsheetTableStyleOptions, type SpreadsheetTableTotalFunction, type SpreadsheetTrimWhitespaceResult, type StructuralEdit, type TableAutoExpansionCandidate, type TableAutoExpansionCellEdit, type TableAutoExpansionPlan, type TableBodyRowMetrics, type TableCalculatedColumnCellEdit, type TableColumnRename, type WorkbookCellDeleteShift, type WorkbookCellInsertShift, type WorkbookDocument, type WorkbookFillOptions, type WorkbookFillResult, type WorkbookRangeFillMetadataPlan, type Worksheet, type WorksheetColorTarget, type WorksheetCurrentRegionWithinCellLimitResult, type WorksheetFilter, type WorksheetFilterCriterion, type WorksheetFilterSort, type WorksheetFilterTarget, type WorksheetOutlineAxis, type WorksheetOutlineGroup, type WorksheetPrintSettings, type WorksheetProtection, type WorksheetVisibility, type WriteCellsOptions } from "./workbook-kernel-shared";
 import type { ResolvedBubbleChartDefinition } from "./bubble-chart-data-resolver";
+import type {
+  WorkbookRangeMoveBundleInput,
+  WorkbookRangeMoveBundleResult,
+} from "./range-move-bundle";
+import type { WorkbookRuntimeIdentity } from "./workbook-kernel-shared";
 export interface WorkbookKernelContext {
+  readonly runtimeIdentity: WorkbookRuntimeIdentity;
   state: SpreadsheetDocumentState;
   persistence: PersistenceAdapter | null;
+  readonly onListenerError: (error: unknown) => void;
   listeners: Set<Listener>;
   sheetCounter: number;
   tableCounter: number;
@@ -38,6 +45,7 @@ export interface WorkbookKernelContext {
   subscribe(listener: Listener): () => void;
   getState(): SpreadsheetDocumentState;
   getRuntimeRevision(): number;
+  getRuntimeIdentity(): WorkbookRuntimeIdentity;
   createDocumentSnapshot(): DocumentSnapshot;
   createCellSnapshot(sheetId: string, row: number, col: number): CellData | undefined;
   createCellRangeSnapshot(sheetId: string, range: SelectionRange): CellRangeSnapshot;
@@ -104,6 +112,7 @@ export interface WorkbookKernelContext {
     metadataPlan: WorkbookRangeFillMetadataPlan,
     options?: WriteCellsOptions,
   ): WorkbookFillResult;
+  moveRangeBundle(input: WorkbookRangeMoveBundleInput): WorkbookRangeMoveBundleResult;
   writeCells(writes: Iterable<CellWrite>, options?: WriteCellsOptions): CellWriteResult;
   writeCellsWithBorderEdges(
     writes: Iterable<CellWrite>,
@@ -129,6 +138,7 @@ export interface WorkbookKernelContext {
     coords: Iterable<CellCoord>,
     ranges: readonly SelectionRange[],
     borderEdgePatches: readonly BorderEdgePatch[],
+    options?: WriteCellsOptions,
   ): CellWriteResult;
   formatCells(sheetId: string, coords: Iterable<CellCoord>, format: Partial<CellFormat>): CellWriteResult;
   formatCellPatches(sheetId: string, patches: Iterable<CellFormatPatch>): CellWriteResult;

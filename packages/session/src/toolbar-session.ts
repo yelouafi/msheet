@@ -59,6 +59,7 @@ import {
 import { getMergeBounds } from "@msheet/core/merges";
 import { normalizeSpreadsheetTableStyleOptions } from "@msheet/core/tables";
 import type { SpreadsheetDataValidationFeedbackReadModel } from "./data-validation-session";
+import type { SpreadsheetClipboardPasteResult } from "./clipboard-actions";
 
 export type SpreadsheetToolbarSettings = Pick<
   SpreadsheetSettings,
@@ -112,7 +113,7 @@ export type SpreadsheetToolbarHistoryClipboardCommand =
 export interface SpreadsheetToolbarHistoryClipboardCommandResult {
   handled: boolean;
   clipboardText?: string;
-  writeResult?: CellWriteResult;
+  writeResult?: SpreadsheetClipboardPasteResult;
 }
 
 export interface SpreadsheetToolbarClearCommandResult {
@@ -121,7 +122,7 @@ export interface SpreadsheetToolbarClearCommandResult {
 }
 
 function createPasteCommandResult(
-  writeResult: CellWriteResult,
+  writeResult: SpreadsheetClipboardPasteResult,
 ): SpreadsheetToolbarHistoryClipboardCommandResult {
   return {
     handled: writeResult.ok,
@@ -506,7 +507,7 @@ export interface ToolbarSessionContext
   executeFilterCommand(command: SpreadsheetToolbarFilterCommand): boolean;
   executeTableCommand(command: SpreadsheetToolbarTableCommand): boolean;
   getActiveTable(): SpreadsheetTable | null;
-  paste(): CellWriteResult;
+  paste(): SpreadsheetClipboardPasteResult;
   pasteSpecial(
     input: SpreadsheetPasteSpecialMode | SpreadsheetPasteSpecialOptions,
   ): CellWriteResult;

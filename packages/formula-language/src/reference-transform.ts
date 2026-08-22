@@ -630,7 +630,7 @@ function formatQualifiedRef(
   outputHostSheetName: string,
 ): string {
   const label = formatCellRefToken(ref);
-  return sheetName === outputHostSheetName
+  return areSameSheetNames(sheetName, outputHostSheetName)
     ? label
     : `${serializeSheetName(sheetName)}!${label}`;
 }
@@ -643,7 +643,7 @@ function formatQualifiedRange(
 ): string {
   const startLabel = formatCellRefToken(start);
   const endLabel = formatCellRefToken(end);
-  return sheetName === outputHostSheetName
+  return areSameSheetNames(sheetName, outputHostSheetName)
     ? `${startLabel}:${endLabel}`
     : `${serializeSheetName(sheetName)}!${startLabel}:${endLabel}`;
 }
@@ -654,7 +654,10 @@ function rewriteMovedSingleRef(
   wasQualified: boolean,
   options: MoveFormulaReferenceOptions,
 ): string | null {
-  if (effectiveSheetName === options.sourceSheetName && isRefInsideMoveSource(ref, options)) {
+  if (
+    areSameSheetNames(effectiveSheetName, options.sourceSheetName)
+    && isRefInsideMoveSource(ref, options)
+  ) {
     return formatQualifiedRef(
       moveRefIntoTarget(ref, options),
       options.targetSheetName,
@@ -664,7 +667,7 @@ function rewriteMovedSingleRef(
 
   if (
     !wasQualified
-    && effectiveSheetName !== options.outputHostSheetName
+    && !areSameSheetNames(effectiveSheetName, options.outputHostSheetName)
   ) {
     return formatQualifiedRef(ref, effectiveSheetName, options.outputHostSheetName);
   }
@@ -679,9 +682,13 @@ function rewriteMovedRangeRef(
   wasQualified: boolean,
   options: MoveFormulaReferenceOptions,
 ): string | null {
-  const startInside = effectiveSheetName === options.sourceSheetName
+  const referencesSourceSheet = areSameSheetNames(
+    effectiveSheetName,
+    options.sourceSheetName,
+  );
+  const startInside = referencesSourceSheet
     && isRefInsideMoveSource(startRef, options);
-  const endInside = effectiveSheetName === options.sourceSheetName
+  const endInside = referencesSourceSheet
     && isRefInsideMoveSource(endRef, options);
 
   if (startInside && endInside) {
@@ -693,11 +700,295 @@ function rewriteMovedRangeRef(
     );
   }
 
-  if (!wasQualified && effectiveSheetName !== options.outputHostSheetName) {
+  if (
+    !wasQualified
+    && !areSameSheetNames(effectiveSheetName, options.outputHostSheetName)
+  ) {
     return formatQualifiedRange(startRef, endRef, effectiveSheetName, options.outputHostSheetName);
   }
 
   return null;
+}
+
+function doesRangeRefPartiallyIntersectMoveSource(
+  startRef: ParsedCellRefToken,
+  endRef: ParsedCellRefToken,
+  effectiveSheetName: string,
+  options: MoveFormulaReferenceOptions,
+): boolean {
+  if (!areSameSheetNames(effectiveSheetName, options.sourceSheetName)) return false;
+
+  const sourceTop = Math.min(options.sourceStart.row, options.sourceEnd.row);
+  const sourceBottom = Math.max(options.sourceStart.row, options.sourceEnd.row);
+  const sourceLeft = Math.min(options.sourceStart.col, options.sourceEnd.col);
+  const sourceRight = Math.max(options.sourceStart.col, options.sourceEnd.col);
+  const referenceTop = Math.min(startRef.row, endRef.row);
+  const referenceBottom = Math.max(startRef.row, endRef.row);
+  const referenceLeft = Math.min(startRef.col, endRef.col);
+  const referenceRight = Math.max(startRef.col, endRef.col);
+  const intersects = referenceTop <= sourceBottom
+    && referenceBottom >= sourceTop
+    && referenceLeft <= sourceRight
+    && referenceRight >= sourceLeft;
+  const contained = referenceTop >= sourceTop
+    && referenceBottom <= sourceBottom
+    && referenceLeft >= sourceLeft
+    && referenceRight <= sourceRight;
+  return intersects && !contained;
+}
+
+function areSameSheetNames(left: string, right: string): boolean {
+  return left.trim().toUpperCase() === right.trim().toUpperCase();
+}
+
+type FormulaReferenceRangeMoveDisposition =
+  | "contained"
+  | "disjoint"
+  | "unsafe";
+
+function classifyFormulaReferenceRangeForMove(
+  startRef: ParsedCellRefToken,
+  startSheetName: string,
+  endRef: ParsedCellRefToken,
+  endSheetName: string,
+  options: MoveFormulaReferenceOptions,
+): FormulaReferenceRangeMoveDisposition {
+  if (!areSameSheetNames(startSheetName, endSheetName)) {
+    const startMoves = areSameSheetNames(startSheetName, options.sourceSheetName)
+      && isRefInsideMoveSource(startRef, options);
+    const endMoves = areSameSheetNames(endSheetName, options.sourceSheetName)
+      && isRefInsideMoveSource(endRef, options);
+    return startMoves || endMoves ? "unsafe" : "disjoint";
+  }
+  if (!areSameSheetNames(startSheetName, options.sourceSheetName)) {
+    return "disjoint";
+  }
+  if (doesRangeRefPartiallyIntersectMoveSource(
+    startRef,
+    endRef,
+    startSheetName,
+    options,
+  )) {
+    return "unsafe";
+  }
+  return isRefInsideMoveSource(startRef, options)
+    && isRefInsideMoveSource(endRef, options)
+    ? "contained"
+    : "disjoint";
+}
+
+type FormulaToken = ReturnType<typeof tokenize>[number];
+
+interface ParsedRepeatedQualifiedReferenceRange {
+  startRef: ParsedCellRefToken;
+  startSheetName: string;
+  endRef: ParsedCellRefToken;
+  endSheetName: string;
+  startToken: FormulaToken;
+  endToken: FormulaToken;
+  endTokenIndex: number;
+}
+
+/**
+ * Parses reference-range expressions whose second endpoint repeats a sheet
+ * qualifier, such as Sheet1!A1:Sheet1!C2. The formula parser intentionally
+ * represents these as `referenceRange` rather than the compact `range` node.
+ */
+function parseRepeatedQualifiedReferenceRange(
+  tokens: ReturnType<typeof tokenize>,
+  index: number,
+  referenceHostSheetName: string,
+): ParsedRepeatedQualifiedReferenceRange | null {
+  const first = tokens[index];
+  if (!first) return null;
+
+  if (
+    first.type === TokenType.Identifier
+    && tokens[index + 1]?.type === TokenType.Exclamation
+    && tokens[index + 2]?.type === TokenType.CellRef
+    && tokens[index + 3]?.type === TokenType.Colon
+    && tokens[index + 4]?.type === TokenType.Identifier
+    && tokens[index + 5]?.type === TokenType.Exclamation
+    && tokens[index + 6]?.type === TokenType.CellRef
+  ) {
+    const startRef = parseCellRefToken(tokens[index + 2]!.value);
+    const endRef = parseCellRefToken(tokens[index + 6]!.value);
+    if (!startRef || !endRef) return null;
+    return {
+      startRef,
+      startSheetName: first.value,
+      endRef,
+      endSheetName: tokens[index + 4]!.value,
+      startToken: first,
+      endToken: tokens[index + 6]!,
+      endTokenIndex: index + 6,
+    };
+  }
+
+  if (
+    first.type === TokenType.CellRef
+    && tokens[index + 1]?.type === TokenType.Colon
+    && tokens[index + 2]?.type === TokenType.Identifier
+    && tokens[index + 3]?.type === TokenType.Exclamation
+    && tokens[index + 4]?.type === TokenType.CellRef
+  ) {
+    const startRef = parseCellRefToken(first.value);
+    const endRef = parseCellRefToken(tokens[index + 4]!.value);
+    if (!startRef || !endRef) return null;
+    return {
+      startRef,
+      startSheetName: referenceHostSheetName,
+      endRef,
+      endSheetName: tokens[index + 2]!.value,
+      startToken: first,
+      endToken: tokens[index + 4]!,
+      endTokenIndex: index + 4,
+    };
+  }
+
+  return null;
+}
+
+function getUnprovenReferenceRangeStartSheet(
+  tokens: ReturnType<typeof tokenize>,
+  index: number,
+  referenceHostSheetName: string,
+): string | null {
+  const first = tokens[index];
+  if (!first) return null;
+  if (
+    first.type === TokenType.Identifier
+    && tokens[index + 1]?.type === TokenType.Exclamation
+    && tokens[index + 2]?.type === TokenType.CellRef
+    && tokens[index + 3]?.type === TokenType.Colon
+    && tokens[index + 4]?.type !== TokenType.CellRef
+  ) {
+    return first.value;
+  }
+  if (
+    first.type === TokenType.CellRef
+    && tokens[index + 1]?.type === TokenType.Colon
+    && tokens[index + 2]?.type !== TokenType.CellRef
+  ) {
+    return referenceHostSheetName;
+  }
+  return null;
+}
+
+/**
+ * Reports a range token that intersects, but is not wholly contained by, the
+ * cells being moved. A contiguous move cannot rewrite such a token as one
+ * rectangular reference without silently dropping either its moved or fixed
+ * portion, so Workbook uses this as a fail-closed preflight guard.
+ */
+export function hasPartialFormulaRangeReferenceForMove(
+  input: string,
+  options: MoveFormulaReferenceOptions,
+): boolean {
+  const formula = getFormulaInputParts(input);
+  if (!formula) return false;
+
+  let tokens;
+  try {
+    tokens = tokenize(formula.expression, { decimalSeparator: "." });
+  } catch {
+    return false;
+  }
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i]!;
+    if (token.type === TokenType.EOF) break;
+
+    const repeatedRange = parseRepeatedQualifiedReferenceRange(
+      tokens,
+      i,
+      options.referenceHostSheetName,
+    );
+    if (repeatedRange) {
+      if (classifyFormulaReferenceRangeForMove(
+        repeatedRange.startRef,
+        repeatedRange.startSheetName,
+        repeatedRange.endRef,
+        repeatedRange.endSheetName,
+        options,
+      ) === "unsafe") {
+        return true;
+      }
+      i = repeatedRange.endTokenIndex;
+      continue;
+    }
+
+    const unprovenStartSheet = getUnprovenReferenceRangeStartSheet(
+      tokens,
+      i,
+      options.referenceHostSheetName,
+    );
+    if (
+      unprovenStartSheet
+      && areSameSheetNames(unprovenStartSheet, options.sourceSheetName)
+    ) {
+      return true;
+    }
+
+    if (
+      token.type === TokenType.Identifier
+      && tokens[i + 1]?.type === TokenType.Exclamation
+      && tokens[i + 2]?.type === TokenType.CellRef
+    ) {
+      const firstRef = parseCellRefToken(tokens[i + 2]!.value);
+      const isRange = tokens[i + 3]?.type === TokenType.Colon
+        && tokens[i + 4]?.type === TokenType.CellRef;
+      const secondRef = isRange
+        ? parseCellRefToken(tokens[i + 4]!.value)
+        : null;
+      if (
+        firstRef
+        && secondRef
+        && doesRangeRefPartiallyIntersectMoveSource(
+          firstRef,
+          secondRef,
+          token.value,
+          options,
+        )
+      ) {
+        return true;
+      }
+      i += isRange ? 4 : 2;
+      continue;
+    }
+
+    if (token.type !== TokenType.CellRef) continue;
+    if (tokens[i - 1]?.type === TokenType.Exclamation) continue;
+    if (
+      tokens[i - 1]?.type === TokenType.Colon
+      && tokens[i - 2]?.type === TokenType.CellRef
+      && tokens[i - 3]?.type === TokenType.Exclamation
+    ) {
+      continue;
+    }
+
+    const isRange = tokens[i + 1]?.type === TokenType.Colon
+      && tokens[i + 2]?.type === TokenType.CellRef;
+    const firstRef = parseCellRefToken(token.value);
+    const secondRef = isRange
+      ? parseCellRefToken(tokens[i + 2]!.value)
+      : null;
+    if (
+      firstRef
+      && secondRef
+      && doesRangeRefPartiallyIntersectMoveSource(
+        firstRef,
+        secondRef,
+        options.referenceHostSheetName,
+        options,
+      )
+    ) {
+      return true;
+    }
+    if (isRange) i += 2;
+  }
+
+  return false;
 }
 
 export function rewriteFormulaReferencesForMove(
@@ -706,6 +997,11 @@ export function rewriteFormulaReferencesForMove(
 ): string {
   const formula = getFormulaInputParts(input);
   if (!formula) return input;
+
+  // A caller may use this lower-level helper without Workbook's preflight.
+  // Keep an unsafe or unproven reference-range expression byte-for-byte intact
+  // instead of rewriting one endpoint into a mixed-sheet range.
+  if (hasPartialFormulaRangeReferenceForMove(input, options)) return input;
 
   const prefix = input.slice(0, formula.prefixIndex + 1);
   const body = formula.expression;
@@ -724,6 +1020,34 @@ export function rewriteFormulaReferencesForMove(
   for (let i = 0; i < tokens.length; i += 1) {
     const token = tokens[i];
     if (token.type === TokenType.EOF) break;
+
+    const repeatedRange = parseRepeatedQualifiedReferenceRange(
+      tokens,
+      i,
+      options.referenceHostSheetName,
+    );
+    if (repeatedRange) {
+      const disposition = classifyFormulaReferenceRangeForMove(
+        repeatedRange.startRef,
+        repeatedRange.startSheetName,
+        repeatedRange.endRef,
+        repeatedRange.endSheetName,
+        options,
+      );
+      if (disposition === "contained") {
+        result += body.slice(cursor, repeatedRange.startToken.position);
+        result += formatQualifiedRange(
+          moveRefIntoTarget(repeatedRange.startRef, options),
+          moveRefIntoTarget(repeatedRange.endRef, options),
+          options.targetSheetName,
+          options.outputHostSheetName,
+        );
+        cursor = repeatedRange.endToken.position + repeatedRange.endToken.value.length;
+        changed = true;
+      }
+      i = repeatedRange.endTokenIndex;
+      continue;
+    }
 
     if (
       token.type === TokenType.Identifier

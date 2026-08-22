@@ -1,8 +1,19 @@
 import { cloneCellFormat } from "@msheet/core/cell-format";
+import { ErrorType } from "@msheet/core/errors";
+import { normalizeCellCommentThread } from "@msheet/core/threaded-comments";
 import type {
+  CellCommentThread,
   CellData,
+  CellFormat,
+  CellFormatDataBar,
+  CellFormatIconSet,
   CellHyperlink,
+  CellNote,
   CellSource,
+  CellValue,
+  ThreadedComment,
+  ThreadedCommentMention,
+  ThreadedCommentPerson,
 } from "@msheet/core/types";
 import { clonePivotCellValue } from "./pivot/value";
 import { cloneCellCommentThread } from "./threaded-comments";
@@ -261,6 +272,310 @@ type FullCloneAndHistoryFieldParity = AssertTrue<
 export type WorkbookCellTransferPayload = Pick<CellData, WorkbookCellTransferField>
   & (TransferOperationFieldParity extends true ? unknown : never);
 
+type RuntimeValidator<Value> = (value: unknown) => value is Value;
+
+function isRuntimeRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function hasOnlyRuntimeKeys(
+  value: Record<string, unknown>,
+  keys: Readonly<Record<string, unknown>>,
+): boolean {
+  return Object.keys(value).every((key) => (
+    Object.prototype.hasOwnProperty.call(keys, key)
+  ));
+}
+
+function areRuntimeValuesEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left)
+      && Array.isArray(right)
+      && left.length === right.length
+      && left.every((entry, index) => areRuntimeValuesEqual(entry, right[index]));
+  }
+  if (!isRuntimeRecord(left) || !isRuntimeRecord(right)) return false;
+  const leftKeys = Object.keys(left).filter((key) => left[key] !== undefined);
+  const rightKeys = Object.keys(right).filter((key) => right[key] !== undefined);
+  return leftKeys.length === rightKeys.length
+    && leftKeys.every((key) => (
+      Object.prototype.hasOwnProperty.call(right, key)
+      && areRuntimeValuesEqual(left[key], right[key])
+    ));
+}
+
+const CELL_FORMAT_DATA_BAR_FIELD_VALIDATORS = {
+  color: (value): value is string => typeof value === "string",
+  ratio: (value): value is number => typeof value === "number" && Number.isFinite(value),
+  axisRatio: (value): value is number => typeof value === "number" && Number.isFinite(value),
+  axisColor: (value): value is string => typeof value === "string",
+  direction: (value): value is CellFormatDataBar["direction"] => (
+    value === "positive" || value === "negative"
+  ),
+  showValue: (value): value is boolean => typeof value === "boolean",
+} satisfies { [Field in keyof CellFormatDataBar]-?: RuntimeValidator<CellFormatDataBar[Field]> };
+
+const CELL_FORMAT_ICON_SET_FIELD_VALIDATORS = {
+  iconSet: (value): value is CellFormatIconSet["iconSet"] => (
+    value === "3Arrows"
+    || value === "3ArrowsGray"
+    || value === "3TrafficLights1"
+    || value === "3TrafficLights2"
+  ),
+  iconIndex: (value): value is CellFormatIconSet["iconIndex"] => (
+    value === 0 || value === 1 || value === 2
+  ),
+  showValue: (value): value is boolean => typeof value === "boolean",
+} satisfies { [Field in keyof CellFormatIconSet]-?: RuntimeValidator<CellFormatIconSet[Field]> };
+
+function isRuntimeRequiredRecord<Value extends object>(
+  value: unknown,
+  validators: { [Field in keyof Value]-?: RuntimeValidator<Value[Field]> },
+): value is Value {
+  if (!isRuntimeRecord(value) || !hasOnlyRuntimeKeys(value, validators)) return false;
+  return Object.entries(validators).every(([field, validate]) => (
+    Object.prototype.hasOwnProperty.call(value, field)
+    && (validate as RuntimeValidator<unknown>)(value[field])
+  ));
+}
+
+function isRuntimeCellFormatDataBar(value: unknown): value is CellFormatDataBar {
+  return isRuntimeRequiredRecord<CellFormatDataBar>(
+    value,
+    CELL_FORMAT_DATA_BAR_FIELD_VALIDATORS,
+  );
+}
+
+function isRuntimeCellFormatIconSet(value: unknown): value is CellFormatIconSet {
+  return isRuntimeRequiredRecord<CellFormatIconSet>(
+    value,
+    CELL_FORMAT_ICON_SET_FIELD_VALIDATORS,
+  );
+}
+
+const isRuntimeBoolean: RuntimeValidator<boolean> = (
+  value,
+): value is boolean => typeof value === "boolean";
+
+const isRuntimeString: RuntimeValidator<string> = (
+  value,
+): value is string => typeof value === "string";
+
+const CELL_FORMAT_FIELD_VALIDATORS = {
+  bold: isRuntimeBoolean,
+  italic: isRuntimeBoolean,
+  underline: isRuntimeBoolean,
+  strikethrough: isRuntimeBoolean,
+  fontFamily: isRuntimeString,
+  fontSize: (value): value is number => typeof value === "number" && Number.isFinite(value),
+  textColor: isRuntimeString,
+  bgColor: isRuntimeString,
+  align: (value): value is NonNullable<CellFormat["align"]> => (
+    value === "left" || value === "center" || value === "right"
+  ),
+  verticalAlign: (value): value is NonNullable<CellFormat["verticalAlign"]> => (
+    value === "top" || value === "middle" || value === "bottom"
+  ),
+  wrapStyle: (value): value is NonNullable<CellFormat["wrapStyle"]> => (
+    value === "overflow" || value === "wrap" || value === "clip"
+  ),
+  indent: (value): value is number => typeof value === "number" && Number.isFinite(value),
+  displayFormat: isRuntimeString,
+  displayFormatSource: (value): value is "auto" => value === "auto",
+  locked: isRuntimeBoolean,
+  hiddenFormula: isRuntimeBoolean,
+  dataBar: isRuntimeCellFormatDataBar,
+  iconSet: isRuntimeCellFormatIconSet,
+} satisfies {
+  [Field in keyof CellFormat]-?: RuntimeValidator<NonNullable<CellFormat[Field]>>;
+};
+
+function isRuntimeCellFormat(value: unknown): value is CellFormat {
+  if (!isRuntimeRecord(value) || !hasOnlyRuntimeKeys(value, CELL_FORMAT_FIELD_VALIDATORS)) {
+    return false;
+  }
+  for (const [field, fieldValue] of Object.entries(value)) {
+    const validate = CELL_FORMAT_FIELD_VALIDATORS[
+      field as keyof typeof CELL_FORMAT_FIELD_VALIDATORS
+    ] as RuntimeValidator<unknown>;
+    if (!validate(fieldValue)) return false;
+  }
+  const cloned = cloneCellFormat(value);
+  return cloned !== undefined && areRuntimeValuesEqual(value, cloned);
+}
+
+function isRuntimeCoord(value: unknown): boolean {
+  return isRuntimeRecord(value)
+    && hasOnlyRuntimeKeys(value, { row: true, col: true })
+    && Number.isSafeInteger(value.row)
+    && (value.row as number) >= 0
+    && Number.isSafeInteger(value.col)
+    && (value.col as number) >= 0;
+}
+
+function isRuntimeOptionalString(value: unknown): boolean {
+  return value === undefined || typeof value === "string";
+}
+
+function isRuntimeCellHyperlink(value: unknown): value is CellHyperlink {
+  if (!isRuntimeRecord(value)) return false;
+  if (value.kind === "external") {
+    if (!hasOnlyRuntimeKeys(value, {
+      kind: true,
+      target: true,
+      location: true,
+      tooltip: true,
+      display: true,
+    } satisfies Record<keyof Extract<CellHyperlink, { kind: "external" }>, true>)) return false;
+    return typeof value.target === "string"
+      && isRuntimeOptionalString(value.location)
+      && isRuntimeOptionalString(value.tooltip)
+      && isRuntimeOptionalString(value.display);
+  }
+  if (value.kind === "namedRange") {
+    if (!hasOnlyRuntimeKeys(value, {
+      kind: true,
+      name: true,
+      tooltip: true,
+      display: true,
+    } satisfies Record<keyof Extract<CellHyperlink, { kind: "namedRange" }>, true>)) return false;
+    return typeof value.name === "string"
+      && isRuntimeOptionalString(value.tooltip)
+      && isRuntimeOptionalString(value.display);
+  }
+  if (value.kind !== "range" || !hasOnlyRuntimeKeys(value, {
+    kind: true,
+    sheetId: true,
+    range: true,
+    tooltip: true,
+    display: true,
+  } satisfies Record<keyof Extract<CellHyperlink, { kind: "range" }>, true>)) return false;
+  if (
+    typeof value.sheetId !== "string"
+    || !isRuntimeRecord(value.range)
+    || !hasOnlyRuntimeKeys(value.range, { start: true, end: true, sheet: true })
+    || !isRuntimeCoord(value.range.start)
+    || !isRuntimeCoord(value.range.end)
+    || !isRuntimeOptionalString(value.range.sheet)
+  ) return false;
+  return isRuntimeOptionalString(value.tooltip)
+    && isRuntimeOptionalString(value.display);
+}
+
+const CELL_NOTE_FIELD_VALIDATORS = {
+  author: isRuntimeString,
+  text: isRuntimeString,
+} satisfies { [Field in keyof CellNote]-?: RuntimeValidator<CellNote[Field]> };
+
+function isRuntimeCellNote(value: unknown): value is CellNote {
+  return isRuntimeRequiredRecord<CellNote>(value, CELL_NOTE_FIELD_VALIDATORS);
+}
+
+function isRuntimeCellCommentThread(value: unknown): value is CellCommentThread {
+  if (
+    !isRuntimeRecord(value)
+    || !hasOnlyRuntimeKeys(value, {
+      persons: true,
+      comments: true,
+    } satisfies Record<keyof CellCommentThread, true>)
+    || !Array.isArray(value.persons)
+    || !Array.isArray(value.comments)
+  ) return false;
+  const personFields = {
+    id: true,
+    displayName: true,
+    userId: true,
+    providerId: true,
+  } satisfies Record<keyof ThreadedCommentPerson, true>;
+  if (value.persons.some((person) => (
+    !isRuntimeRecord(person)
+    || !hasOnlyRuntimeKeys(person, personFields)
+    || typeof person.id !== "string"
+    || typeof person.displayName !== "string"
+    || !isRuntimeOptionalString(person.userId)
+    || !isRuntimeOptionalString(person.providerId)
+  ))) return false;
+  const mentionFields = {
+    id: true,
+    personId: true,
+    startIndex: true,
+    length: true,
+  } satisfies Record<keyof ThreadedCommentMention, true>;
+  const commentFields = {
+    id: true,
+    parentId: true,
+    personId: true,
+    createdAt: true,
+    text: true,
+    done: true,
+    mentions: true,
+  } satisfies Record<keyof ThreadedComment, true>;
+  if (value.comments.some((comment) => {
+    if (
+      !isRuntimeRecord(comment)
+      || !hasOnlyRuntimeKeys(comment, commentFields)
+      || typeof comment.id !== "string"
+      || !isRuntimeOptionalString(comment.parentId)
+      || typeof comment.personId !== "string"
+      || typeof comment.createdAt !== "string"
+      || typeof comment.text !== "string"
+      || (comment.done !== undefined && typeof comment.done !== "boolean")
+      || (comment.mentions !== undefined && !Array.isArray(comment.mentions))
+    ) return true;
+    return comment.mentions?.some((mention) => (
+      !isRuntimeRecord(mention)
+      || !hasOnlyRuntimeKeys(mention, mentionFields)
+      || typeof mention.id !== "string"
+      || typeof mention.personId !== "string"
+      || !Number.isSafeInteger(mention.startIndex)
+      || (mention.startIndex as number) < 0
+      || !Number.isSafeInteger(mention.length)
+      || (mention.length as number) < 1
+    )) ?? false;
+  })) return false;
+  const normalized = normalizeCellCommentThread(value);
+  return normalized !== undefined && areRuntimeValuesEqual(value, normalized);
+}
+
+const WORKBOOK_CELL_TRANSFER_FIELD_VALIDATORS = {
+  input: isRuntimeString,
+  format: isRuntimeCellFormat,
+  hyperlink: isRuntimeCellHyperlink,
+  note: isRuntimeCellNote,
+  commentThread: isRuntimeCellCommentThread,
+} satisfies {
+  [Field in WorkbookCellTransferField]-?: RuntimeValidator<
+    NonNullable<WorkbookCellTransferPayload[Field]>
+  >;
+};
+
+export const WORKBOOK_CELL_TRANSFER_FIELDS = Object.freeze(
+  Object.keys(WORKBOOK_CELL_TRANSFER_FIELD_VALIDATORS) as WorkbookCellTransferField[],
+);
+
+/** Total, canonical JavaScript-runtime guard for one transferable cell bundle. */
+export function isWorkbookCellTransferPayload(
+  value: unknown,
+): value is WorkbookCellTransferPayload {
+  try {
+    if (
+      !isRuntimeRecord(value)
+      || !hasOnlyRuntimeKeys(value, WORKBOOK_CELL_TRANSFER_FIELD_VALIDATORS)
+      || typeof value.input !== "string"
+    ) return false;
+    for (const [field, fieldValue] of Object.entries(value)) {
+      const validate = WORKBOOK_CELL_TRANSFER_FIELD_VALIDATORS[
+        field as WorkbookCellTransferField
+      ] as RuntimeValidator<unknown>;
+      if (!validate(fieldValue)) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 type WorkbookCellMaterializationField = CellDataFieldsWithDisposition<
   "materialize",
   "materialize"
@@ -276,6 +591,63 @@ export type WorkbookCellMaterialization = Omit<
 > & {
   source?: Exclude<CellSource, { kind: "formula" }>;
 };
+
+function isRuntimeCellValue(value: unknown): value is CellValue {
+  if (value === null || typeof value === "string" || typeof value === "boolean") {
+    return true;
+  }
+  if (!isRuntimeRecord(value)) return false;
+  if (value.kind === "number") {
+    return hasOnlyRuntimeKeys(value, { kind: true, value: true })
+      && typeof value.value === "number"
+      && Number.isFinite(value.value);
+  }
+  return hasOnlyRuntimeKeys(value, { type: true, message: true })
+    && Object.values(ErrorType).includes(value.type as ErrorType)
+    && (value.message === undefined || typeof value.message === "string");
+}
+
+function isRuntimeMaterializationSource(
+  value: unknown,
+): value is Exclude<CellSource, { kind: "formula" }> {
+  if (!isRuntimeRecord(value)) return false;
+  if (value.kind === "text" || value.kind === "boolean") {
+    return Object.keys(value).length === 1;
+  }
+  if (value.kind === "number") {
+    return hasOnlyRuntimeKeys(value, { kind: true, fractionDigits: true, isPercent: true })
+      && Object.keys(value).length === 3
+      && Number.isSafeInteger(value.fractionDigits)
+      && (value.fractionDigits as number) >= 0
+      && typeof value.isPercent === "boolean";
+  }
+  return value.kind === "temporal"
+    && hasOnlyRuntimeKeys(value, { kind: true, temporalKind: true })
+    && Object.keys(value).length === 2
+    && (
+      value.temporalKind === "date"
+      || value.temporalKind === "time"
+      || value.temporalKind === "date-time"
+    );
+}
+
+/** Total, canonical runtime guard for a frozen calculated-value projection. */
+export function isWorkbookCellMaterialization(
+  value: unknown,
+): value is WorkbookCellMaterialization {
+  try {
+    return isRuntimeRecord(value)
+      && hasOnlyRuntimeKeys(value, { value: true, source: true })
+      && Object.prototype.hasOwnProperty.call(value, "value")
+      && isRuntimeCellValue(value.value)
+      && (
+        value.source === undefined
+        || isRuntimeMaterializationSource(value.source)
+      );
+  } catch {
+    return false;
+  }
+}
 
 export interface ApplyWorkbookCellTransferPayloadOptions {
   /** Translated/rewritten destination input. Defaults to the captured input. */

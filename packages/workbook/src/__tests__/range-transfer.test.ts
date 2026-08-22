@@ -37,6 +37,9 @@ describe("Workbook range-transfer contract", () => {
     expectTypeOf<
       keyof typeof WORKBOOK_DOCUMENT_RANGE_FIELD_POLICY.sheets.operations
     >().toEqualTypeOf<WorkbookRangeMutationOperation>();
+    expectTypeOf<WorkbookRangeMutationOperation>().toEqualTypeOf<
+      "transfer" | "referenceMove" | "history"
+    >();
     expectTypeOf<WorkbookRangeTransferField>().toEqualTypeOf<
       | "cells"
       | "borderEdges"

@@ -1,4 +1,4 @@
-import { DEFAULT_COLS, DEFAULT_ROWS, type DateOrderPreference, type EngineOptions, type FormulaFunctionPack, FormulaFunctionRegistry, type FormulaLanguageSetting, type FormulaRecalcPlan, type Listener, type NumericBackend, type PersistenceAdapter, type PivotComputationExecutor, type PivotComputationTaskHandle, type PivotTableId, PivotTableOrchestrator, type SpreadsheetDocumentState, createEmptyFormulaRecalcPlan, hasWorksheetQualifierName, normalizeCurrencySetting, normalizeFunctionLanguageSetting, normalizeGridDimension, normalizeSeparatorSetting, numberBackend, synchronousPivotComputationExecutor } from "./workbook-kernel-shared";
+import { DEFAULT_COLS, DEFAULT_ROWS, type DateOrderPreference, type EngineOptions, type FormulaFunctionPack, FormulaFunctionRegistry, type FormulaLanguageSetting, type FormulaRecalcPlan, type Listener, type NumericBackend, type PersistenceAdapter, type PivotComputationExecutor, type PivotComputationTaskHandle, type PivotTableId, PivotTableOrchestrator, type SpreadsheetDocumentState, type WorkbookRuntimeIdentity, createEmptyFormulaRecalcPlan, hasWorksheetQualifierName, normalizeCurrencySetting, normalizeFunctionLanguageSetting, normalizeGridDimension, normalizeSeparatorSetting, numberBackend, synchronousPivotComputationExecutor } from "./workbook-kernel-shared";
 import { runtimeMethods, type RuntimeMethods } from "./kernel-runtime-feature";
 import { cellsMethods, type CellsMethods } from "./kernel-cells-feature";
 import { objectsMethods, type ObjectsMethods } from "./kernel-objects-feature";
@@ -6,13 +6,16 @@ import { sheetsMethods, type SheetsMethods } from "./kernel-sheets-feature";
 import { tablesMethods, type TablesMethods } from "./kernel-tables-feature";
 import { pivotsMethods, type PivotsMethods } from "./kernel-pivots-feature";
 import { structureMethods, type StructureMethods } from "./kernel-structure-feature";
+import { rangeMoveMethods, type RangeMoveMethods } from "./kernel-range-move-feature";
 export type * from "./workbook-kernel-shared";
 
-export interface WorkbookKernel extends RuntimeMethods, CellsMethods, ObjectsMethods, SheetsMethods, TablesMethods, PivotsMethods, StructureMethods {}
+export interface WorkbookKernel extends RuntimeMethods, CellsMethods, ObjectsMethods, SheetsMethods, TablesMethods, PivotsMethods, StructureMethods, RangeMoveMethods {}
 
 export class WorkbookKernel {
+  readonly runtimeIdentity = Object.freeze({}) as WorkbookRuntimeIdentity;
   state: SpreadsheetDocumentState;
   persistence: PersistenceAdapter | null;
+  readonly onListenerError: (error: unknown) => void;
   listeners: Set<Listener> = new Set();
   sheetCounter = 0;
   tableCounter = 0;
@@ -51,6 +54,9 @@ export class WorkbookKernel {
 
   constructor(options: EngineOptions = {}) {
       this.persistence = options.persistence ?? null;
+      this.onListenerError = options.onListenerError ?? ((error) => {
+        console.error("Workbook subscriber failed.", error);
+      });
       this.numericBackend = options.numericBackend ?? numberBackend;
       this.pivotComputationExecutor =
         options.pivotComputationExecutor
@@ -144,4 +150,5 @@ Object.assign(WorkbookKernel.prototype,
   tablesMethods,
   pivotsMethods,
   structureMethods,
+  rangeMoveMethods,
 );

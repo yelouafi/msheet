@@ -1783,6 +1783,7 @@ export const cellsMethods = {
     coords: Iterable<CellCoord>,
     ranges: readonly SelectionRange[],
     borderEdgePatches: readonly BorderEdgePatch[],
+    options: WriteCellsOptions = {},
   ): CellWriteResult {
     const sheet = this.state.sheets[sheetId];
     const uniqueTargets = new Map<string, CellCoord>();
@@ -1805,9 +1806,10 @@ export const cellsMethods = {
     return this.writeCellsWithBorderEdges(
       writes,
       {
-        formulaPlan: writes.length >= MIN_BULK_CELL_WRITE_COUNT
+        ...options,
+        formulaPlan: options.formulaPlan ?? (writes.length >= MIN_BULK_CELL_WRITE_COUNT
           ? "rebuild"
-          : "preserve",
+          : "preserve"),
       },
       borderEdgePatches.map((patch) => ({ ...patch, sheetId })),
       { sheetId, ranges },

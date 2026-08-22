@@ -144,7 +144,10 @@ export type {
   SpreadsheetPasteSpecialOperationOptionReadModel,
   SpreadsheetPasteSpecialTypeOptionReadModel,
 } from "./clipboard-session";
-export type { SpreadsheetTextPasteResult } from "./clipboard-actions";
+export type {
+  SpreadsheetClipboardPasteResult,
+  SpreadsheetTextPasteResult,
+} from "./clipboard-actions";
 export type {
   SpreadsheetDelimitedTextExportOptions,
   SpreadsheetDelimitedTextExportResult,
@@ -546,6 +549,7 @@ export type {
 } from "./clipboard";
 export {
   DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS,
+  isSpreadsheetClipboardPayload,
   normalizeSpreadsheetPasteSpecialOptions,
 } from "./clipboard";
 export type {

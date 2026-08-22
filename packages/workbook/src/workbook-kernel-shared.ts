@@ -62,6 +62,12 @@ export type PersistedState = WorkbookDocument;
 
 export interface EngineOptions {
   persistence?: PersistenceAdapter | null;
+  /**
+   * Reports subscriber failures without aborting a committed workbook command.
+   * Every subscriber is still invoked. The default reporter writes the error
+   * to `console.error`.
+   */
+  onListenerError?: (error: unknown) => void;
   rows?: number;
   cols?: number;
   numericBackend?: NumericBackend;
@@ -315,6 +321,8 @@ export interface WriteCellsOptions {
   recalc?: boolean;
   formulaPlan?: "preserve" | "rebuild";
   reapplyFilters?: boolean;
+  /** Internal/advanced batching hook used when a larger atomic command owns refresh. */
+  refreshAutomaticPivotSources?: boolean;
 }
 
 export interface PivotProtectedCellError {
@@ -373,6 +381,57 @@ export interface DataValidationWarning {
   conditionKind?: "list" | "boolean" | "number" | "customFormula";
   messageCode?: DataValidationMessageCode;
   sourceError?: DataValidationSourceError;
+}
+
+/**
+ * A contiguous range move was rejected before any workbook state was
+ * published. Reference-owner guards use specific codes so hosts can present a
+ * useful reason without having to understand the owner implementation.
+ */
+export interface WorkbookReferenceMoveError {
+  code:
+    | "missingSourceSheet"
+    | "missingTargetSheet"
+    | "invalidMoveInput"
+    | "foreignSource"
+    | "staleSource"
+    | "invalidSourceRange"
+    | "invalidTargetRange"
+    | "pivotRefreshRequired"
+    | "tableIntersection"
+    | "rangeFilterIntersection"
+    | "mergeIntersection"
+    | "partialReferenceIntersection"
+    | "nameScopeConflict"
+    | "invalidTargetWrite"
+    | "invalidTargetMetadata";
+  message: string;
+  /** Present only when the guard identifies one concrete cell. */
+  coord?: CellCoord;
+  owner?: {
+    kind:
+      | "table"
+      | "rangeFilter"
+      | "merge"
+      | "pivotSource"
+      | "namedRange"
+      | "partialReference";
+    sheetId: string;
+    id?: string;
+  };
+}
+
+declare const WORKBOOK_RUNTIME_IDENTITY: unique symbol;
+
+/**
+ * Process-local identity for one Workbook runtime.
+ *
+ * The value is intentionally an opaque object reference. Same-runtime clones
+ * can retain it, while JSON/structured clones cannot manufacture an equal
+ * identity accidentally.
+ */
+export interface WorkbookRuntimeIdentity {
+  readonly [WORKBOOK_RUNTIME_IDENTITY]: true;
 }
 
 export function getDefaultNumericDataValidationFeedback(

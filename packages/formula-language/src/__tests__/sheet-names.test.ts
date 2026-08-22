@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   invalidateSheetRefsInFormula,
+  qualifyNamedRangeRefsInFormula,
   renameNamedRangeQualifierRefsInFormula,
   renameNamedRangeRefsInFormula,
 } from "../sheet-names";
+import { getDefaultFormulaFunctionRegistry } from "../function-registry";
 
 describe("defined-name and sheet-name rewrites", () => {
   it("permanently invalidates references to a deleted worksheet", () => {
@@ -41,5 +43,33 @@ describe("defined-name and sheet-name rewrites", () => {
         shouldRename: ({ name }) => name === "Rate",
       },
     )).toBe("='Book Two'!Rate+'Book One'!Missing+'Book One'!A1+Sheet1!Rate");
+  });
+
+  it("qualifies local names without touching functions, strings, tables, qualified names, or LAMBDA bindings", () => {
+    expect(qualifyNamedRangeRefsInFormula(
+      "=SUM(LocalRate)+\"LocalRate\"+Table1[LocalRate]+Other!LocalRate+LAMBDA(LocalRate,LocalRate+1)(2)",
+      ["LocalRate", "SUM"],
+      "Input Data",
+      { functionRegistry: getDefaultFormulaFunctionRegistry() },
+    )).toBe(
+      "=SUM('Input Data'!LocalRate)+\"LocalRate\"+Table1[LocalRate]+Other!LocalRate+LAMBDA(LocalRate,LocalRate+1)(2)",
+    );
+  });
+
+  it("respects sequential LET bindings while qualifying outer names", () => {
+    expect(qualifyNamedRangeRefsInFormula(
+      "=LET(LocalRate,1,LocalRate+1)",
+      ["LocalRate"],
+      "Input Data",
+      { functionRegistry: getDefaultFormulaFunctionRegistry() },
+    )).toBe("=LET(LocalRate,1,LocalRate+1)");
+    expect(qualifyNamedRangeRefsInFormula(
+      "=LET(first,LocalRate,LocalRate,first+1,first+LocalRate+TaxRate)",
+      ["LocalRate", "TaxRate"],
+      "Input Data",
+      { functionRegistry: getDefaultFormulaFunctionRegistry() },
+    )).toBe(
+      "=LET(first,'Input Data'!LocalRate,LocalRate,first+1,first+LocalRate+'Input Data'!TaxRate)",
+    );
   });
 });

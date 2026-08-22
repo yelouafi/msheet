@@ -4804,6 +4804,9 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
 
   it("cuts and pastes across sheets", () => {
     const sheet1Id = activeSheetId(session);
+    session.sheets.addSheet();
+    const sheet2Id = activeSheetId(session);
+    session.sheets.setActiveSheet(sheet1Id);
     engine.setCellInput(sheet1Id, 0, 0, "42");
     engine.addListDataValidationRule(sheet1Id, {
       ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
@@ -4814,8 +4817,7 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     session.selection.setActiveCell({ row: 0, col: 0 });
     session.clipboard.cut();
 
-    session.sheets.addSheet();
-    const sheet2Id = activeSheetId(session);
+    session.sheets.setActiveSheet(sheet2Id);
     session.selection.setActiveCell({ row: 2, col: 2 });
     session.clipboard.paste();
 
@@ -4831,6 +4833,9 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
 
   it("publishes no source or target changes when a cross-sheet rich cut is rejected", () => {
     const sourceSheetId = activeSheetId(session);
+    session.sheets.addSheet();
+    const targetSheetId = activeSheetId(session);
+    session.sheets.setActiveSheet(sourceSheetId);
     engine.setCellInput(sourceSheetId, 0, 0, "Blocked");
     engine.patchBorderEdges(sourceSheetId, [{
       key: createBorderEdgeKey("horizontal", 0, 0),
@@ -4851,8 +4856,7 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
     session.selection.setActiveCell({ row: 0, col: 0 });
     session.clipboard.cut();
 
-    session.sheets.addSheet();
-    const targetSheetId = activeSheetId(session);
+    session.sheets.setActiveSheet(targetSheetId);
     session.selection.setActiveCell({ row: 2, col: 2 });
     const documentBefore = engine.createDocumentSnapshot();
     const revisionBefore = engine.getRuntimeRevision();
@@ -4908,6 +4912,9 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
 
   it("keeps local validation operand refs on the source sheet when cutting across sheets", () => {
     const sourceSheetId = activeSheetId(session);
+    session.sheets.addSheet();
+    const targetSheetId = activeSheetId(session);
+    session.sheets.setActiveSheet(sourceSheetId);
     session.sheets.renameSheet(sourceSheetId, "Input Data");
     engine.setCellInput(sourceSheetId, 0, 1, "3");
     engine.addNumericDataValidationRule(sourceSheetId, {
@@ -4921,8 +4928,7 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
 
     session.selection.setActiveCell({ row: 0, col: 0 });
     session.clipboard.cut();
-    session.sheets.addSheet();
-    const targetSheetId = activeSheetId(session);
+    session.sheets.setActiveSheet(targetSheetId);
     session.selection.setActiveCell({ row: 0, col: 2 });
     expect(session.clipboard.paste()).toMatchObject({ ok: true });
 
@@ -4936,6 +4942,9 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
 
   it("rewrites external validation dependencies when cutting across sheets", () => {
     const sourceSheetId = activeSheetId(session);
+    session.sheets.addSheet();
+    const targetSheetId = activeSheetId(session);
+    session.sheets.setActiveSheet(sourceSheetId);
     session.sheets.renameSheet(sourceSheetId, "Input Data");
     engine.setCellInput(sourceSheetId, 0, 1, "3");
     engine.addNumericDataValidationRule(sourceSheetId, {
@@ -4949,8 +4958,7 @@ describe("SpreadsheetSession sheet and clipboard commands", () => {
 
     session.selection.setActiveCell({ row: 0, col: 1 });
     session.clipboard.cut();
-    session.sheets.addSheet();
-    const targetSheetId = activeSheetId(session);
+    session.sheets.setActiveSheet(targetSheetId);
     session.selection.setActiveCell({ row: 0, col: 3 });
     expect(session.clipboard.paste()).toMatchObject({ ok: true });
 

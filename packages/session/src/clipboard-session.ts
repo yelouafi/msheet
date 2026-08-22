@@ -31,6 +31,7 @@ import {
   pasteText as pasteClipboardText,
   resolveClipboardPasteTargetBounds,
   type ClipboardActionContext,
+  type SpreadsheetClipboardPasteResult,
   type SpreadsheetTextPasteResult,
 } from "./clipboard-actions";
 import type { SessionKernel } from "./session-kernel";
@@ -159,8 +160,8 @@ export interface SpreadsheetClipboardSessionApi {
   dismissOverlay(): void;
   pasteText(text: string): CellWriteResult;
   pasteTextAsync(text: string): Promise<SpreadsheetTextPasteResult>;
-  pastePayload(payload: SpreadsheetClipboardPayload): CellWriteResult;
-  paste(): CellWriteResult;
+  pastePayload(payload: SpreadsheetClipboardPayload): SpreadsheetClipboardPasteResult;
+  paste(): SpreadsheetClipboardPasteResult;
   insertCells(shift?: SpreadsheetClipboardInsertShift): boolean;
   pasteSpecial(
     input: SpreadsheetPasteSpecialMode | SpreadsheetPasteSpecialOptions,
@@ -304,14 +305,15 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
     return result;
   }
 
-  pastePayload(payload: SpreadsheetClipboardPayload): CellWriteResult {
+  pastePayload(payload: SpreadsheetClipboardPayload): SpreadsheetClipboardPasteResult {
     const result = pasteClipboardPayload(this.getActionContext(), payload);
+    if (!result.ok && result.error.code === "invalidMoveInput") return result;
     this.setDataValidationFeedback(result);
     this.dismissOverlay();
     return result;
   }
 
-  paste(): CellWriteResult {
+  paste(): SpreadsheetClipboardPasteResult {
     const result = pasteInternalClipboard(this.getActionContext());
     this.setDataValidationFeedback(result);
     this.dismissOverlay();
@@ -389,7 +391,7 @@ export class ClipboardSessionFacet implements SpreadsheetClipboardSessionApi {
     };
   }
 
-  private setDataValidationFeedback(result: CellWriteResult): void {
+  private setDataValidationFeedback(result: SpreadsheetClipboardPasteResult): void {
     if (!result.ok) {
       this.context.setDataValidationFeedback(null);
       return;

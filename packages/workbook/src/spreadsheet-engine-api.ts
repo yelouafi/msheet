@@ -5,6 +5,7 @@ export interface SpreadsheetEngineApi {
   subscribe(...args: Parameters<WorkbookKernel["subscribe"]>): ReturnType<WorkbookKernel["subscribe"]>;
   getState(...args: Parameters<WorkbookKernel["getState"]>): ReturnType<WorkbookKernel["getState"]>;
   getRuntimeRevision(...args: Parameters<WorkbookKernel["getRuntimeRevision"]>): ReturnType<WorkbookKernel["getRuntimeRevision"]>;
+  getRuntimeIdentity(...args: Parameters<WorkbookKernel["getRuntimeIdentity"]>): ReturnType<WorkbookKernel["getRuntimeIdentity"]>;
   createDocumentSnapshot(...args: Parameters<WorkbookKernel["createDocumentSnapshot"]>): ReturnType<WorkbookKernel["createDocumentSnapshot"]>;
   createCellSnapshot(...args: Parameters<WorkbookKernel["createCellSnapshot"]>): ReturnType<WorkbookKernel["createCellSnapshot"]>;
   createCellRangeSnapshot(...args: Parameters<WorkbookKernel["createCellRangeSnapshot"]>): ReturnType<WorkbookKernel["createCellRangeSnapshot"]>;
@@ -36,6 +37,7 @@ export interface SpreadsheetEngineApi {
   removeCellHyperlink(...args: Parameters<WorkbookKernel["removeCellHyperlink"]>): ReturnType<WorkbookKernel["removeCellHyperlink"]>;
   fillRange(...args: Parameters<WorkbookKernel["fillRange"]>): ReturnType<WorkbookKernel["fillRange"]>;
   writeRangeFill(...args: Parameters<WorkbookKernel["writeRangeFill"]>): ReturnType<WorkbookKernel["writeRangeFill"]>;
+  moveRangeBundle(...args: Parameters<WorkbookKernel["moveRangeBundle"]>): ReturnType<WorkbookKernel["moveRangeBundle"]>;
   writeCells(...args: Parameters<WorkbookKernel["writeCells"]>): ReturnType<WorkbookKernel["writeCells"]>;
   createPreparedCellInputBatchTask(...args: Parameters<WorkbookKernel["createPreparedCellInputBatchTask"]>): ReturnType<WorkbookKernel["createPreparedCellInputBatchTask"]>;
   writePreparedCellInputBatch(...args: Parameters<WorkbookKernel["writePreparedCellInputBatch"]>): ReturnType<WorkbookKernel["writePreparedCellInputBatch"]>;
@@ -241,6 +243,7 @@ export const SPREADSHEET_ENGINE_METHOD_NAMES: readonly (keyof SpreadsheetEngineA
   "subscribe",
   "getState",
   "getRuntimeRevision",
+  "getRuntimeIdentity",
   "createDocumentSnapshot",
   "createCellSnapshot",
   "createCellRangeSnapshot",
@@ -272,6 +275,7 @@ export const SPREADSHEET_ENGINE_METHOD_NAMES: readonly (keyof SpreadsheetEngineA
   "removeCellHyperlink",
   "fillRange",
   "writeRangeFill",
+  "moveRangeBundle",
   "writeCells",
   "createPreparedCellInputBatchTask",
   "writePreparedCellInputBatch",

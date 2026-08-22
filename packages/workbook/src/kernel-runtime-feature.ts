@@ -1,5 +1,6 @@
 import { type CellCoord, type CellData, type CellRangeSnapshot, type CellValue, DEFAULT_COLS, DEFAULT_ROWS, DEFAULT_WORKSHEET_PRINT_SETTINGS, type DateOrderPreference, type DocumentMutationOptions, type DocumentSnapshot, ErrorType, type FormulaFunctionPack, FormulaFunctionRegistry, type FormulaLanguageSetting, type FormulaPivotDataRequest, type Listener, type NamedRange, type NumericBackend, type PersistedState, type PivotSourceDirtiness, type SelectionRange, type SpreadsheetDocumentState, SpreadsheetError, type SpreadsheetSettings, type WorkbookDocument, type Worksheet, boundsContainCoord, boundsToRegion, cellKey, cloneDocument, cloneDocumentCell, clonePivotSources, cloneSheetObjects, cloneSpreadsheetTables, cloneWorksheetPrintSettings, createEmptyFormulaRecalcPlan, createFormulaFunctionRegistry, createPersistedSpreadsheetPivotTables, doBoundsIntersect, getNamedRangeScope, getNamedRangeStorageKey, hasWorksheetQualifierName, isFormulaInput, isValidNamedRangeName, nextDefaultSheetName, normalizeBorderEdge, normalizeBounds, normalizeCurrencySetting, normalizeDataValidationRules, normalizeDocumentCustomColors, normalizeFunctionLanguageSetting, normalizeGridDimension, normalizeLocaleSetting, normalizeNamedRangeKey, normalizeSeparatorSetting, normalizeSheetCellFormats, normalizeSheetConditionalFormats, normalizeWorkbookSheetMetadata, normalizeWorksheetPrintSettings, normalizeWorksheetProtection, parseCellCoordKey, parseInput, rebuildFormulaRecalcPlan, recalculate, refreshCommittedCellInput, rememberDocumentCustomColor, renameNamedRangeQualifierRefsInFormula, resolveFormulaLocale, resolveMergeAnchor, restorePersistedSpreadsheetPivotTables, rewriteConditionalFormatConditionFormulas, rewriteFormulaOperand, syncFormulaRecalcPlanCell } from "./workbook-kernel-shared";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
+import type { WorkbookRuntimeIdentity } from "./workbook-kernel-shared";
 export const runtimeMethods = {
   subscribe(this: WorkbookKernelContext, listener: Listener): () => void {
     this.listeners.add(listener);
@@ -12,6 +13,10 @@ export const runtimeMethods = {
 
   getRuntimeRevision(this: WorkbookKernelContext): number {
     return this.runtimeRevision;
+  },
+
+  getRuntimeIdentity(this: WorkbookKernelContext): WorkbookRuntimeIdentity {
+    return this.runtimeIdentity;
   },
 
   createDocumentSnapshot(this: WorkbookKernelContext): DocumentSnapshot {
@@ -336,7 +341,19 @@ export const runtimeMethods = {
 
   notify(this: WorkbookKernelContext): void {
     this.runtimeRevision += 1;
-    for (const fn of this.listeners) fn();
+    for (const fn of this.listeners) {
+      try {
+        fn();
+      } catch (error) {
+        try {
+          this.onListenerError(error);
+        } catch (reportingError) {
+          // A host reporter is itself observational. It must not prevent later
+          // subscribers from observing an already committed workbook state.
+          console.error("Workbook listener-error reporter failed.", reportingError);
+        }
+      }
+    }
   },
 
   resolveSheetCoord(this: WorkbookKernelContext, sheet: Worksheet | undefined, coord: CellCoord): CellCoord {

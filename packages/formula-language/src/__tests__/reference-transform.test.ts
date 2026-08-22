@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  hasPartialFormulaRangeReferenceForMove,
   invalidateTableColumnRefsInFormula,
   qualifyUnqualifiedFormulaReferences,
   renameTableColumnRefsInFormula,
@@ -106,5 +107,126 @@ describe("translateFormulaReferences", () => {
       sourceEnd: { row: 0, col: 1 },
       targetStart: { row: 0, col: 3 },
     })).toBe("='Input Data'!A1+D1+Other!A1");
+  });
+
+  it("classifies only partially intersecting move range tokens as unsafe", () => {
+    const options = {
+      sourceSheetName: "Sheet1",
+      targetSheetName: "Sheet2",
+      referenceHostSheetName: "Sheet1",
+      outputHostSheetName: "Sheet1",
+      sourceStart: { row: 0, col: 0 },
+      sourceEnd: { row: 1, col: 1 },
+      targetStart: { row: 4, col: 4 },
+    };
+
+    expect(hasPartialFormulaRangeReferenceForMove("=SUM(A1:B2)", options))
+      .toBe(false);
+    expect(hasPartialFormulaRangeReferenceForMove("=SUM(C1:D2)", options))
+      .toBe(false);
+    expect(hasPartialFormulaRangeReferenceForMove("=SUM(A1:C2)", options))
+      .toBe(true);
+    expect(hasPartialFormulaRangeReferenceForMove("=SUM(A1:D4)", options))
+      .toBe(true);
+    expect(hasPartialFormulaRangeReferenceForMove("=SUM(B2:A1)", options))
+      .toBe(false);
+    expect(hasPartialFormulaRangeReferenceForMove("=SUM(Other!A1:C2)", options))
+      .toBe(false);
+    expect(hasPartialFormulaRangeReferenceForMove("=SUM(Sheet1!A1:C2)", {
+      ...options,
+      referenceHostSheetName: "Other",
+    })).toBe(true);
+    expect(hasPartialFormulaRangeReferenceForMove("=SUM('Input Data'!A1:C2)", {
+      ...options,
+      sourceSheetName: "Input Data",
+      referenceHostSheetName: "Other",
+    })).toBe(true);
+    expect(hasPartialFormulaRangeReferenceForMove("=SUM(A1:C2)", {
+      ...options,
+      referenceHostSheetName: "Other",
+    })).toBe(false);
+  });
+
+  it("classifies repeated-qualified and unproven reference ranges fail-closed", () => {
+    const options = {
+      sourceSheetName: "Input Data",
+      targetSheetName: "Report",
+      referenceHostSheetName: "Refs",
+      outputHostSheetName: "Refs",
+      sourceStart: { row: 0, col: 0 },
+      sourceEnd: { row: 1, col: 1 },
+      targetStart: { row: 3, col: 3 },
+    };
+
+    expect(hasPartialFormulaRangeReferenceForMove(
+      "='Input Data'!A1:'Input Data'!C2",
+      options,
+    )).toBe(true);
+    expect(hasPartialFormulaRangeReferenceForMove(
+      "='Input Data'!C2:'Input Data'!A1",
+      options,
+    )).toBe(true);
+    expect(hasPartialFormulaRangeReferenceForMove(
+      "='Input Data'!A1:Other!B2",
+      options,
+    )).toBe(true);
+    expect(hasPartialFormulaRangeReferenceForMove(
+      "='Input Data'!Z1:CHOOSE(1,'Input Data'!A1,'Input Data'!B2)",
+      options,
+    )).toBe(true);
+    expect(hasPartialFormulaRangeReferenceForMove(
+      "='Input Data'!B2:'Input Data'!A1",
+      options,
+    )).toBe(false);
+    expect(hasPartialFormulaRangeReferenceForMove(
+      "='Input Data'!C1:'Input Data'!D2",
+      options,
+    )).toBe(false);
+  });
+
+  it("rewrites wholly contained repeated-qualified ranges as one range", () => {
+    const options = {
+      sourceSheetName: "Input Data",
+      targetSheetName: "Report",
+      referenceHostSheetName: "Refs",
+      outputHostSheetName: "Refs",
+      sourceStart: { row: 0, col: 0 },
+      sourceEnd: { row: 1, col: 1 },
+      targetStart: { row: 3, col: 3 },
+    };
+
+    expect(rewriteFormulaReferencesForMove(
+      "='Input Data'!B2:'Input Data'!A1",
+      options,
+    )).toBe("=Report!E5:D4");
+    expect(rewriteFormulaReferencesForMove(
+      "='Input Data'!A1:'Input Data'!C2",
+      options,
+    )).toBe("='Input Data'!A1:'Input Data'!C2");
+    expect(rewriteFormulaReferencesForMove(
+      "='Input Data'!A1:Other!B2",
+      options,
+    )).toBe("='Input Data'!A1:Other!B2");
+  });
+
+  it("matches qualified move sheet names case-insensitively and emits canonical targets", () => {
+    const options = {
+      sourceSheetName: "Input Data",
+      targetSheetName: "Report",
+      referenceHostSheetName: "Refs",
+      outputHostSheetName: "report",
+      sourceStart: { row: 0, col: 0 },
+      sourceEnd: { row: 1, col: 1 },
+      targetStart: { row: 3, col: 3 },
+    };
+
+    expect(rewriteFormulaReferencesForMove(
+      "='input data'!A1+SUM('INPUT DATA'!A1:B2)",
+      options,
+    )).toBe("=D4+SUM(D4:E5)");
+    expect(rewriteFormulaReferencesForMove(
+      "='input data'!B2:'INPUT DATA'!A1",
+      options,
+    )).toBe("=E5:D4");
   });
 });

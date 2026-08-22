@@ -261,6 +261,73 @@ export class PivotTableOrchestrator {
       : undefined;
   }
 
+  /**
+   * Rebinds runtime Pivot lineage after a range source and its unchanged data
+   * move together. Returns the changed source when Pivot field/record
+   * semantics differ, so the caller can reject or perform a real refresh.
+   */
+  synchronizeRangeMoveSourceRuntime(
+    semanticSourceIds: ReadonlySet<PivotSourceId>,
+    movedRangeSourceIds: ReadonlySet<PivotSourceId>,
+  ): { ok: true } | { ok: false; sourceId: PivotSourceId } {
+    const plans: Array<{
+      sourceId: PivotSourceId;
+      cache: PivotSourceCacheState;
+      dependentPivotTableIds: PivotTableId[];
+    }> = [];
+    for (const sourceId of semanticSourceIds) {
+      const source = this.document.pivotSources[sourceId];
+      if (!source) continue;
+      let cache: PivotSourceCacheState;
+      try {
+        cache = createPivotSourceCacheState(this.resolveSource(source));
+      } catch {
+        return { ok: false, sourceId };
+      }
+      const dependentPivotTableIds = Object.values(this.document.pivotTables)
+        .filter((pivotTable) => pivotTable.sourceId === sourceId)
+        .map((pivotTable) => pivotTable.id);
+      const previous = this.sourceCaches.get(sourceId);
+      if (
+        dependentPivotTableIds.length > 0
+        && (
+          !previous
+          || JSON.stringify({
+            fields: previous.sourceSnapshot.fields.map(({ sourceColumn: _sourceColumn, ...field }) => field),
+            records: previous.sourceSnapshot.records,
+          }) !== JSON.stringify({
+            fields: cache.sourceSnapshot.fields.map(({ sourceColumn: _sourceColumn, ...field }) => field),
+            records: cache.sourceSnapshot.records,
+          })
+        )
+      ) {
+        return { ok: false, sourceId };
+      }
+      if (movedRangeSourceIds.has(sourceId)) {
+        plans.push({ sourceId, cache, dependentPivotTableIds });
+      }
+    }
+
+    for (const { sourceId, cache, dependentPivotTableIds } of plans) {
+      const source = this.document.pivotSources[sourceId]!;
+      this.sourceCaches.set(sourceId, cache);
+      for (const pivotTableId of dependentPivotTableIds) {
+        this.sourceSnapshots.set(
+          pivotTableId,
+          clonePivotTableSourceSnapshot(cache.sourceSnapshot),
+        );
+        const resultState = this.resultStates.get(pivotTableId);
+        if (resultState) {
+          this.resultStates.set(pivotTableId, {
+            ...resultState,
+            sourceRevision: source.revision,
+          });
+        }
+      }
+    }
+    return { ok: true };
+  }
+
   setSourceRefreshPolicy(
     sourceId: PivotSourceId,
     refreshPolicy: PivotRefreshPolicy,

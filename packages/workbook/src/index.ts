@@ -14,8 +14,11 @@ export {
   cloneWorkbookCellMaterialization,
   cloneWorkbookCellTransferPayload,
   createWorkbookCellTransferWrite,
+  isWorkbookCellMaterialization,
+  isWorkbookCellTransferPayload,
   projectWorkbookCellMutation,
   WORKBOOK_CELL_MUTATION_FIELD_POLICY,
+  WORKBOOK_CELL_TRANSFER_FIELDS,
 } from "./cell-transfer";
 export type {
   ApplyWorkbookCellTransferPayloadOptions,
@@ -33,9 +36,34 @@ export {
   cloneWorkbookRangeTransferPayload,
   getWorkbookMutationHistoryScope,
   getWorkbookRangeMutationEffect,
+  isWorkbookRangeTransferPayload,
   WORKBOOK_DOCUMENT_RANGE_FIELD_POLICY,
   WORKBOOK_WORKSHEET_RANGE_FIELD_POLICY,
 } from "./range-transfer";
+export {
+  preflightWorkbookReferenceMove,
+  rewriteWorkbookCellReferenceFieldsForMove,
+  rewriteWorkbookConditionalFormatRuleFormulasForMove,
+  rewriteWorkbookDataValidationRuleReferencesForMove,
+  rewriteWorkbookFormulaForMove,
+  rewriteWorkbookReferencesForMove,
+  WORKBOOK_REFERENCE_MOVE_CELL_FIELD_POLICY,
+  WORKBOOK_REFERENCE_MOVE_DOCUMENT_FIELD_POLICY,
+  WORKBOOK_REFERENCE_MOVE_PIVOT_SOURCE_KIND_POLICY,
+  WORKBOOK_REFERENCE_MOVE_SHEET_OBJECT_KIND_POLICY,
+} from "./reference-move";
+export type {
+  WorkbookReferenceMoveCellFieldDisposition,
+  WorkbookReferenceMoveCellFields,
+  WorkbookReferenceMoveDocumentFieldDisposition,
+  WorkbookReferenceMoveFormulaHosts,
+  WorkbookReferenceMoveFormulaSkipRange,
+  WorkbookReferenceMoveGuardResult,
+  WorkbookReferenceMoveInput,
+  WorkbookReferenceMoveRewriteOptions,
+  WorkbookReferenceMoveRuleOwner,
+  WorkbookReferenceMoveSheetRange,
+} from "./reference-move";
 export type {
   WorkbookMutationEffect,
   WorkbookMutationHistoryScope,
@@ -134,6 +162,8 @@ export type {
   DataValidationWarning,
   PivotProtectedCellError,
   SpillProtectedCellError,
+  WorkbookReferenceMoveError,
+  WorkbookRuntimeIdentity,
   PreparedCellInputBatchTask,
   WriteCellsOptions,
 } from "./workbook-kernel-shared";
@@ -145,6 +175,12 @@ export type {
   WorkbookRangeFillMetadataPlan,
 } from "./fill";
 export { createWorkbookRangeFillMetadataPlan } from "./fill";
+export type {
+  WorkbookRangeMoveDestinationWrite,
+  WorkbookRangeMoveBundleInput,
+  WorkbookRangeMoveBundleResult,
+} from "./range-move-bundle";
+export { isWorkbookRangeMoveDestinationWrite } from "./range-move-bundle";
 export {
   applyWorkbookCellArithmeticOperation,
 } from "./cell-arithmetic";

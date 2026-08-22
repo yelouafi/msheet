@@ -223,6 +223,12 @@ interface SessionFacets {
 }
 
 export interface SpreadsheetSessionOptions {
+  /**
+   * Reports subscriber failures without aborting a committed session command.
+   * Every subscriber is still invoked. The default reporter writes the error
+   * to `console.error`.
+   */
+  onListenerError?: (error: unknown) => void;
   textPasteCommitScheduler?: TextPasteCommitScheduler;
   textPastePreparationExecutor?: TextPastePreparationExecutor;
 }
@@ -236,6 +242,7 @@ export class SpreadsheetSession {
   private listeners = new Set<SessionListener>();
   private asyncDocumentHistoryDepth = 0;
   private asyncHistoryHeadSnapshot: DocumentSnapshot | undefined;
+  private readonly onListenerError: (error: unknown) => void;
   private readonly textPasteCommitScheduler: TextPasteCommitScheduler;
   private readonly textPastePreparationExecutor: TextPastePreparationExecutor;
   readonly conditionalFormats: SpreadsheetConditionalFormatSessionApi;
@@ -275,6 +282,9 @@ export class SpreadsheetSession {
     private readonly engine: SpreadsheetEngine,
     options: SpreadsheetSessionOptions = {},
   ) {
+    this.onListenerError = options.onListenerError ?? ((error) => {
+      console.error("Spreadsheet session subscriber failed.", error);
+    });
     this.textPasteCommitScheduler = options.textPasteCommitScheduler
       ?? synchronousTextPasteCommitScheduler;
     this.textPastePreparationExecutor = options.textPastePreparationExecutor
@@ -840,7 +850,22 @@ export class SpreadsheetSession {
   }
 
   private notify(): void {
-    for (const listener of this.listeners) listener();
+    for (const listener of this.listeners) {
+      try {
+        listener();
+      } catch (error) {
+        try {
+          this.onListenerError(error);
+        } catch (reportingError) {
+          // A host reporter is observational and must not prevent later
+          // subscribers from seeing an already published session state.
+          console.error(
+            "Spreadsheet session listener-error reporter failed.",
+            reportingError,
+          );
+        }
+      }
+    }
   }
 
   private dismissClipboardOverlay(): void {

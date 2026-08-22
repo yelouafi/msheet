@@ -121,6 +121,7 @@ export type {
   DelimitedTextParseOptions,
   DelimitedTextSerializeOptions,
   PersistedState,
+  SpreadsheetClipboardPasteResult,
   SpreadsheetTextPasteResult,
   SpreadsheetConditionalFormatPanelFormatSettings,
   SpreadsheetConditionalFormatPanelViewModel,
