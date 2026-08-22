@@ -1,5 +1,6 @@
 import { type CellCoord, type CellData, type CellValue, type CellWrite, type CreateSpreadsheetTableOptions, type DataValidationOperand, type DataValidationRule, type DeletedTableColumnInvalidation, MAX_TRIM_WHITESPACE_CELLS, type RectBounds, type SelectionRange, type SpreadsheetDocumentState, type SpreadsheetRangeRemoveDuplicatesOptions, type SpreadsheetRangeRemoveDuplicatesResult, type SpreadsheetTable, type SpreadsheetTableColumn, type SpreadsheetTableFilter, type SpreadsheetTableInput, type SpreadsheetTableRemoveDuplicatesResult, type SpreadsheetTableSortKey, type SpreadsheetTableSortResult, type SpreadsheetTableStyleOptions, type SpreadsheetTableTotalFunction, type SpreadsheetTrimWhitespaceResult, TABLE_TOTAL_LABEL, TABLE_TOTAL_SUBTOTAL_FUNCTIONS, type TableAutoExpansionCandidate, type TableAutoExpansionCellEdit, type TableAutoExpansionPlan, type TableBodyRowMetrics, type TableCalculatedColumnCellEdit, type TableColumnRename, type Worksheet, type WorksheetColorTarget, type WorksheetFilter, type WorksheetFilterCriterion, type WorksheetFilterSort, type WorksheetFilterTarget, areBoundsEqual, boundsContainCoord, boundsToCellRange, boundsToRegion, cellKey, cloneCalculatedFormulaOverrides, cloneCellFormat, cloneFilterCriterion, cloneSpreadsheetTables, cloneTableColumnTotal, coalesceSelectionRanges, createSpreadsheetTableColumnNames, createSpreadsheetTableColumns, doBoundsIntersect, doSpreadsheetTableRangesOverlap, findSpreadsheetTableByName, formatA1Range, formatStructuredReferenceColumn, getCellColorValue, getSpreadsheetTableBounds, getSpreadsheetTableColumnDataBodyBounds, getSpreadsheetTableDataBodyBounds, getSpreadsheetTableFilterBounds, getSpreadsheetTableTotalRowIndex, getWorksheetEffectiveHiddenColumns, invalidateTableColumnRefsInFormula, isError, isFormulaInput, isNumericValue, isValidSpreadsheetTableName, normalizeBounds, normalizeNamedRangeKey, normalizeSpreadsheetTableBounds, normalizeSpreadsheetTableNameKey, normalizeSpreadsheetTableStyleOptions, normalizeWorksheetColor, parseCellCoordKey, parseInput, renameTableColumnRefsInFormula, renameTableRefsInFormula, translateFormulaReferences, withCalculatedFormulaOverrides } from "./workbook-kernel-shared";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
+import { rewriteConditionalFormatConditionFormulas } from "./conditional-format-formulas";
 export const tablesMethods = {
   createTable(this: WorkbookKernelContext, input: SpreadsheetTableInput): SpreadsheetTable | null {
     const sheet = this.state.sheets[input.sheetId];
@@ -1366,6 +1367,19 @@ export const tablesMethods = {
   rewriteDeletedTableColumnReferences(this: WorkbookKernelContext, document: SpreadsheetDocumentState, invalidations: readonly DeletedTableColumnInvalidation[]): void {
     if (invalidations.length === 0) return;
 
+    for (const namedRange of Object.values(document.namedRanges)) {
+      if (!namedRange.refersTo) continue;
+      let nextFormula = namedRange.refersTo;
+      for (const invalidation of invalidations) {
+        nextFormula = invalidateTableColumnRefsInFormula(nextFormula, {
+          tableName: invalidation.tableName,
+          columnNames: invalidation.columnNames,
+          invalidateEntireTable: invalidation.tableDeleted,
+        });
+      }
+      namedRange.refersTo = nextFormula;
+    }
+
     for (const table of Object.values(document.tables)) {
       for (const column of table.columns) {
         if (column.calculatedFormula) {
@@ -1375,6 +1389,7 @@ export const tablesMethods = {
               tableName: invalidation.tableName,
               columnNames: invalidation.columnNames,
               includeImplicit: table.id === invalidation.tableId,
+              invalidateEntireTable: invalidation.tableDeleted,
             });
           }
           column.calculatedFormula = nextFormula;
@@ -1387,6 +1402,7 @@ export const tablesMethods = {
               tableName: invalidation.tableName,
               columnNames: invalidation.columnNames,
               includeImplicit: table.id === invalidation.tableId,
+              invalidateEntireTable: invalidation.tableDeleted,
             });
           }
           column.total = {
@@ -1398,6 +1414,38 @@ export const tablesMethods = {
     }
 
     for (const worksheet of Object.values(document.sheets)) {
+      if (worksheet.conditionalFormats) {
+        worksheet.conditionalFormats = worksheet.conditionalFormats.map((rule) => ({
+          ...rule,
+          condition: rewriteConditionalFormatConditionFormulas(
+            rule.condition,
+            (formula) => {
+              let nextFormula = formula;
+              for (const invalidation of invalidations) {
+                const table = document.tables[invalidation.tableId];
+                const includeImplicit = (
+                  !!table
+                  && worksheet.id === table.sheetId
+                  && rule.ranges.some((range) => (
+                    doBoundsIntersect(
+                      getSpreadsheetTableBounds(table),
+                      normalizeBounds(range),
+                    )
+                  ))
+                );
+                nextFormula = invalidateTableColumnRefsInFormula(nextFormula, {
+                  tableName: invalidation.tableName,
+                  columnNames: invalidation.columnNames,
+                  includeImplicit,
+                  invalidateEntireTable: invalidation.tableDeleted,
+                });
+              }
+              return nextFormula;
+            },
+          ),
+        }));
+      }
+
       this.rewriteDataValidationFormulaConditions(worksheet, (formula, rule) => {
         let nextFormula = formula;
         for (const invalidation of invalidations) {
@@ -1413,6 +1461,7 @@ export const tablesMethods = {
             tableName: invalidation.tableName,
             columnNames: invalidation.columnNames,
             includeImplicit,
+            invalidateEntireTable: invalidation.tableDeleted,
           });
         }
         return nextFormula;
@@ -1435,6 +1484,7 @@ export const tablesMethods = {
             tableName: invalidation.tableName,
             columnNames: invalidation.columnNames,
             includeImplicit,
+            invalidateEntireTable: invalidation.tableDeleted,
           });
         }
 

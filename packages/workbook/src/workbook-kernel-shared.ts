@@ -569,6 +569,7 @@ export interface DeletedTableColumnInvalidation {
   tableId: string;
   tableName: string;
   columnNames: string[];
+  tableDeleted?: boolean;
 }
 
 export interface TableAutoExpansionCellEdit {

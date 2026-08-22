@@ -16,6 +16,7 @@ import type {
   NamedRange,
   SelectionRange,
   SheetObject,
+  SpreadsheetTable,
   ConditionalFormatRule,
   Worksheet,
   WorksheetFilter,
@@ -103,6 +104,7 @@ interface StructuralFormulaOptions {
   locale?: string;
   decimalSeparator?: string;
   onInvalidatedReference?: () => void;
+  onPartiallyAffectedRange?: () => void;
 }
 
 function areSameSheetNames(left: string, right: string): boolean {
@@ -330,6 +332,24 @@ function transformRangeRefs(
   };
 }
 
+function reportPartiallyAffectedRange(
+  startRef: ParsedCellRefToken,
+  endRef: ParsedCellRefToken,
+  edit: StructuralEdit,
+  options: StructuralFormulaOptions,
+): void {
+  const bounds = normalizeBounds({
+    start: { row: startRef.row, col: startRef.col },
+    end: { row: endRef.row, col: endRef.col },
+  });
+  if (
+    getStructuralLaneRelation(bounds, edit) === "partial"
+    && isBoundsAffectedByStructuralEdit(bounds, edit)
+  ) {
+    options.onPartiallyAffectedRange?.();
+  }
+}
+
 function rewriteFormulaForStructuralEdit(
   input: string,
   options: StructuralFormulaOptions,
@@ -406,6 +426,7 @@ function rewriteFormulaForStructuralEdit(
           index += 6;
           continue;
         }
+        reportPartiallyAffectedRange(firstRef, secondRef, edit, options);
         const nextRange = transformRangeRefs(firstRef, secondRef, edit);
         if (!nextRange) {
           options.onInvalidatedReference?.();
@@ -448,6 +469,7 @@ function rewriteFormulaForStructuralEdit(
           continue;
         }
 
+        reportPartiallyAffectedRange(firstRef, secondRef, edit, options);
         const nextRange = transformRangeRefs(firstRef, secondRef, edit);
         if (!nextRange) {
           options.onInvalidatedReference?.();
@@ -511,6 +533,7 @@ function rewriteFormulaForStructuralEdit(
         index += 4;
         continue;
       }
+      reportPartiallyAffectedRange(firstRef, secondRef, edit, options);
       const nextRange = transformRangeRefs(firstRef, secondRef, edit);
       if (!nextRange) {
         options.onInvalidatedReference?.();
@@ -555,6 +578,7 @@ function rewriteFormulaForStructuralEdit(
         continue;
       }
 
+      reportPartiallyAffectedRange(firstRef, secondRef, edit, options);
       const nextRange = transformRangeRefs(firstRef, secondRef, edit);
       if (!nextRange) {
         options.onInvalidatedReference?.();
@@ -649,6 +673,40 @@ export function formulaHasReferencesInvalidatedByStructuralEdit(
     },
   });
   return invalidated;
+}
+
+/**
+ * Reports a parsed range reference that only partly occupies a cell-shift
+ * lane. Such an owner cannot be represented by one rectangle after the lane
+ * moves, even though single-cell and fully-contained references remain exact.
+ */
+export function formulaHasRangesPartiallyAffectedByStructuralEdit(
+  input: string,
+  edit: StructuralEdit,
+  hostSheetName: string,
+  options: Pick<StructuralFormulaOptions, "locale" | "decimalSeparator"> = {},
+): boolean {
+  let partiallyAffected = false;
+  rewriteFormulaForStructuralEdit(input, {
+    hostSheetName,
+    targetSheetName: edit.targetSheetName,
+    axis: edit.axis,
+    kind: edit.kind,
+    start: edit.start,
+    count: edit.count,
+    limit: edit.limit,
+    ...(edit.orthogonalStart !== undefined
+      ? { orthogonalStart: edit.orthogonalStart }
+      : {}),
+    ...(edit.orthogonalEnd !== undefined
+      ? { orthogonalEnd: edit.orthogonalEnd }
+      : {}),
+    ...options,
+    onPartiallyAffectedRange: () => {
+      partiallyAffected = true;
+    },
+  });
+  return partiallyAffected;
 }
 
 /** Projects one reference range through a structural edit. */
@@ -789,6 +847,8 @@ function transformChartTextSpec(
 function transformSheetObject(
   object: SheetObject,
   edit: StructuralEdit,
+  tables?: Record<string, SpreadsheetTable>,
+  nextTables?: Record<string, SpreadsheetTable>,
 ): SheetObject | null {
   const nextObject = cloneSheetObject(object);
   if (object.sheetId === edit.targetSheetId) {
@@ -822,6 +882,32 @@ function transformSheetObject(
           }
         : undefined,
     };
+  }
+
+  if (
+    nextObject.kind === "chart"
+    && nextObject.chart?.source?.kind === "table"
+    && tables
+    && nextTables
+    && tables[nextObject.chart.source.tableId]
+  ) {
+    const source = nextObject.chart.source;
+    const nextTable = nextTables[source.tableId];
+    if (!nextTable) {
+      nextObject.chart = {
+        ...nextObject.chart,
+        source: undefined,
+      };
+    } else if (source.columnIds) {
+      const survivingColumnIds = new Set(nextTable.columns.map((column) => column.id));
+      const columnIds = source.columnIds.filter((columnId) => survivingColumnIds.has(columnId));
+      nextObject.chart = {
+        ...nextObject.chart,
+        source: source.columnIds.length > 0 && columnIds.length === 0
+          ? undefined
+          : { ...source, columnIds },
+      };
+    }
   }
 
   if (
@@ -910,10 +996,12 @@ function transformSheetObject(
 function transformSheetObjects(
   sheetObjects: Record<string, SheetObject> | undefined,
   edit: StructuralEdit,
+  tables?: Record<string, SpreadsheetTable>,
+  nextTables?: Record<string, SpreadsheetTable>,
 ): Record<string, SheetObject> {
   const next: Record<string, SheetObject> = {};
   for (const [key, object] of Object.entries(sheetObjects ?? {})) {
-    const transformed = transformSheetObject(object, edit);
+    const transformed = transformSheetObject(object, edit, tables, nextTables);
     if (!transformed) continue;
     next[key] = transformed;
   }
@@ -1028,7 +1116,13 @@ function transformSheetMerges(
 
   for (const region of Object.values(sheet.merges)) {
     const nextBounds = transformBounds(normalizeBounds(region), edit);
-    if (!nextBounds) continue;
+    if (
+      !nextBounds
+      || (
+        nextBounds.topLeft.row === nextBounds.bottomRight.row
+        && nextBounds.topLeft.col === nextBounds.bottomRight.col
+      )
+    ) continue;
     next[cellKey(nextBounds.topLeft.row, nextBounds.topLeft.col)] = {
       start: { ...nextBounds.topLeft },
       end: { ...nextBounds.bottomRight },
@@ -1411,6 +1505,8 @@ export function applyStructuralEditToWorkbook(
     functionLanguage?: string;
     functionRegistry?: FormulaFunctionRegistry;
     sheetObjects?: Record<string, SheetObject>;
+    tables?: Record<string, SpreadsheetTable>;
+    nextTables?: Record<string, SpreadsheetTable>;
   },
 ): {
   sheets: Record<string, Worksheet>;
@@ -1527,7 +1623,12 @@ export function applyStructuralEditToWorkbook(
     sheets: nextSheets,
     namedRanges: nextNamedRanges,
     sheetObjects: options.sheetObjects
-      ? transformSheetObjects(options.sheetObjects, edit)
+      ? transformSheetObjects(
+          options.sheetObjects,
+          edit,
+          options.tables,
+          options.nextTables,
+        )
       : {},
   };
 }

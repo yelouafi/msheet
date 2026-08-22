@@ -180,6 +180,11 @@ describe("Workbook range-move atomic contract", () => {
 
   it.each([
     ["null input", () => null, "invalidMoveInput"],
+    ["revoked outer proxy", (base: WorkbookRangeMoveBundleInput) => {
+      const hostile = Proxy.revocable(base, {});
+      hostile.revoke();
+      return hostile.proxy;
+    }, "invalidMoveInput"],
     ["null source range", (base: WorkbookRangeMoveBundleInput) => ({
       ...base,
       sourceRange: null,

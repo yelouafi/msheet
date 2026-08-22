@@ -220,9 +220,10 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
   }
 
   dispatch(command: unknown): boolean {
-    if (!isSpreadsheetStructuralCommand(command)) return false;
+    const commandSnapshot = snapshotSpreadsheetStructuralCommand(command);
+    if (!commandSnapshot) return false;
 
-    const handled = this.execute(command);
+    const handled = this.execute(commandSnapshot);
     if (handled) {
       this.context.dismissClipboardOverlay();
     }
@@ -443,12 +444,27 @@ export class StructuralSessionFacet implements SpreadsheetStructuralSessionApi {
       return false;
     }
     const range = state.selection.ranges[0]!;
-    const changed = this.context.withDocumentHistoryResult(
-      () => command.kind === "insertCells"
-        ? this.context.engine.insertCells(state.activeSheetId, range, command.shift)
-        : this.context.engine.deleteCells(state.activeSheetId, range, command.shift),
-      Boolean,
-    );
+    let changed: boolean;
+    if (command.kind === "insertCells") {
+      changed = this.context.withDocumentHistoryResult(
+        () => this.context.engine.insertCells(
+          state.activeSheetId,
+          range,
+          command.shift,
+        ),
+        Boolean,
+      );
+    } else {
+      const result = this.context.withDocumentHistoryResult(
+        () => this.context.engine.deleteRangeCells({
+          sheetId: state.activeSheetId,
+          range,
+          shift: command.shift,
+        }),
+        (deleteResult) => deleteResult.ok && deleteResult.changed,
+      );
+      changed = result.ok && result.changed;
+    }
     if (changed) this.context.dismissClipboardOverlay();
     return changed;
   }
@@ -492,64 +508,83 @@ function getDefaultDialogOptionId(
 export function isSpreadsheetStructuralCommand(
   command: unknown,
 ): command is SpreadsheetStructuralCommand {
-  if (!command || typeof command !== "object" || !("kind" in command)) {
-    return false;
-  }
+  return snapshotSpreadsheetStructuralCommand(command) !== null;
+}
 
-  return command.kind === "deleteColumns"
-    || (
-      command.kind === "deleteCells"
-      && "shift" in command
-      && (command.shift === "up" || command.shift === "left")
-    )
-    || command.kind === "deleteRows"
-    || command.kind === "hideColumns"
-    || command.kind === "hideRows"
-    || command.kind === "groupColumns"
-    || command.kind === "groupRows"
-    || command.kind === "insertColumnsLeft"
-    || command.kind === "insertColumnsRight"
-    || (
-      command.kind === "insertCells"
-      && "shift" in command
-      && (command.shift === "down" || command.shift === "right")
-    )
-    || command.kind === "insertRowsAbove"
-    || command.kind === "insertRowsBelow"
-    || (
-      command.kind === "setColumnWidth"
-      && "col" in command
-      && typeof command.col === "number"
-      && "width" in command
-      && typeof command.width === "number"
-    )
-    || (
-      command.kind === "setRowHeight"
-      && "row" in command
-      && typeof command.row === "number"
-      && "height" in command
-      && typeof command.height === "number"
-    )
-    || (
-      command.kind === "setOutlineGroupCollapsed"
-      && "axis" in command
-      && (command.axis === "row" || command.axis === "column")
-      && "groupId" in command
-      && typeof command.groupId === "string"
-      && "collapsed" in command
-      && typeof command.collapsed === "boolean"
-    )
-    || (
-      command.kind === "setOutlineLevel"
-      && "axis" in command
-      && (command.axis === "row" || command.axis === "column")
-      && "level" in command
-      && typeof command.level === "number"
-      && Number.isInteger(command.level)
-      && command.level > 0
-    )
-    || command.kind === "showHiddenColumns"
-    || command.kind === "showHiddenRows"
-    || command.kind === "ungroupColumns"
-    || command.kind === "ungroupRows";
+function snapshotSpreadsheetStructuralCommand(
+  command: unknown,
+): SpreadsheetStructuralCommand | null {
+  if (!command || typeof command !== "object") return null;
+  const readable = command as Record<string, unknown>;
+
+  try {
+    const kind = readable.kind;
+    switch (kind) {
+      case "deleteColumns":
+      case "deleteRows":
+      case "hideColumns":
+      case "hideRows":
+      case "groupColumns":
+      case "groupRows":
+      case "insertColumnsLeft":
+      case "insertColumnsRight":
+      case "insertRowsAbove":
+      case "insertRowsBelow":
+      case "showHiddenColumns":
+      case "showHiddenRows":
+      case "ungroupColumns":
+      case "ungroupRows":
+        return { kind };
+      case "deleteCells": {
+        const shift = readable.shift;
+        return shift === "up" || shift === "left"
+          ? { kind, shift }
+          : null;
+      }
+      case "insertCells": {
+        const shift = readable.shift;
+        return shift === "down" || shift === "right"
+          ? { kind, shift }
+          : null;
+      }
+      case "setColumnWidth": {
+        const col = readable.col;
+        const width = readable.width;
+        return typeof col === "number" && typeof width === "number"
+          ? { kind, col, width }
+          : null;
+      }
+      case "setRowHeight": {
+        const row = readable.row;
+        const height = readable.height;
+        return typeof row === "number" && typeof height === "number"
+          ? { kind, row, height }
+          : null;
+      }
+      case "setOutlineGroupCollapsed": {
+        const axis = readable.axis;
+        const groupId = readable.groupId;
+        const collapsed = readable.collapsed;
+        return (axis === "row" || axis === "column")
+          && typeof groupId === "string"
+          && typeof collapsed === "boolean"
+          ? { kind, axis, groupId, collapsed }
+          : null;
+      }
+      case "setOutlineLevel": {
+        const axis = readable.axis;
+        const level = readable.level;
+        return (axis === "row" || axis === "column")
+          && typeof level === "number"
+          && Number.isInteger(level)
+          && level > 0
+          ? { kind, axis, level }
+          : null;
+      }
+      default:
+        return null;
+    }
+  } catch {
+    return null;
+  }
 }

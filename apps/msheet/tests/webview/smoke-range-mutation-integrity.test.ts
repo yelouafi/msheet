@@ -296,6 +296,63 @@ const rejectedInsertCopy = JSON.stringify({
   redoLength: 0,
 });
 
+const captureDeletedCells = `(async () => {
+  const { getSpreadsheetRuntime } = await import('/src/store/spreadsheet-runtime.ts');
+  const { engine, session } = getSpreadsheetRuntime();
+  const state = session.getState();
+  const sheetId = state.activeSheetId;
+  const source = globalThis.__deleteCellsSource;
+  const project = (row, col) => {
+    const cell = engine.getCellData(sheetId, row, col);
+    if (!cell) return null;
+    return {
+      input: cell.input,
+      format: cell.format
+        ? { bgColor: cell.format.bgColor, bold: cell.format.bold }
+        : null,
+      hyperlink: cell.hyperlink ?? null,
+      note: cell.note ?? null,
+      commentThread: cell.commentThread ?? null,
+    };
+  };
+  const selection = state.selection.ranges[0];
+  const payload = session.clipboard.getPayload();
+  const raw = localStorage.getItem('msheet-data');
+  const persisted = raw ? JSON.parse(raw) : null;
+  return JSON.stringify({
+    target: project(3, 3),
+    source: source ? project(source.row, source.col) : null,
+    persistedTarget: persisted?.sheets?.[sheetId]?.cells?.['3,3']?.input ?? null,
+    selection: selection
+      ? [selection.start.row, selection.start.col, selection.end.row, selection.end.col]
+      : null,
+    clipboard: session.clipboard.getOverlayModel(),
+    clipboardSource: payload?.clipboard.cells?.['0,0']?.input ?? null,
+    undoLength: state.undoStack.length,
+    redoLength: state.redoStack.length,
+  });
+})()`;
+
+const captureRejectedDeleteCells = `(async () => {
+  const { getSpreadsheetRuntime } = await import('/src/store/spreadsheet-runtime.ts');
+  const { getLatestUiFeedback } = await import('/src/ui-feedback.ts');
+  const { engine, session } = getSpreadsheetRuntime();
+  const state = session.getState();
+  const sheetId = state.activeSheetId;
+  const payload = session.clipboard.getPayload();
+  return JSON.stringify({
+    document: engine.createDocumentSnapshot(),
+    revision: engine.getRuntimeRevision(),
+    selection: state.selection,
+    clipboard: session.clipboard.getOverlayModel(),
+    clipboardSource: payload?.clipboard.cells?.['0,0']?.input ?? null,
+    historyHeadVersion: state.historyHeadVersion,
+    undoLength: state.undoStack.length,
+    redoLength: state.redoStack.length,
+    feedback: getLatestUiFeedback(),
+  });
+})()`;
+
 async function clickContextMenuCommand(
   view: Bun.WebView,
   cell: string,
@@ -624,6 +681,196 @@ test("retains the copy overlay when context-menu Insert Copied Cells is rejected
     );
     throw new Error(
       `Bun WebView rejected Insert Copied Cells test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 20_000);
+
+test("deletes rich cells up and left from the context menu with undo/redo isolation", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+
+    for (const scenario of [
+      { shift: "up", source: { row: 4, col: 3 } },
+      { shift: "left", source: { row: 3, col: 4 } },
+    ] as const) {
+      const historyBefore = Number(await view.evaluate(`(async () => {
+        const { getSpreadsheetRuntime } = await import('/src/store/spreadsheet-runtime.ts');
+        const { engine, session } = getSpreadsheetRuntime();
+        const sheetId = engine.addSheet();
+        session.sheets.setActiveSheet(sheetId);
+        globalThis.__deleteCellsSource = ${JSON.stringify(scenario.source)};
+        const result = engine.writeCells([{
+          kind: 'input', sheetId, row: 0, col: 0, input: 'clipboard sentinel',
+        }, {
+          kind: 'input', sheetId, row: 0, col: 1, input: '4',
+        }, {
+          kind: 'input', sheetId, row: 3, col: 3, input: 'delete',
+        }, {
+          kind: 'input', sheetId,
+          row: ${scenario.source.row}, col: ${scenario.source.col},
+          input: '=B1+1',
+          format: { bgColor: '#dbeafe', bold: true },
+          hyperlink: {
+            kind: 'external',
+            target: 'https://example.test/delete-cells-webview',
+            tooltip: 'Shifted cell',
+          },
+          note: { author: 'Ada', text: 'Shifted WebView note' },
+          commentThread: ${JSON.stringify(thread)},
+        }]);
+        if (!result.ok) throw new Error('Expected Delete Cells setup to succeed');
+        session.selection.setActiveCell({ row: 0, col: 0 });
+        session.clipboard.copy();
+        session.selection.setActiveCell({ row: 3, col: 3 });
+        return session.getState().undoStack.length;
+      })()`));
+      await waitForGridLayoutReady(view);
+
+      const richCell = {
+        input: "=B1+1",
+        format: { bgColor: "#dbeafe", bold: true },
+        hyperlink: {
+          kind: "external",
+          target: "https://example.test/delete-cells-webview",
+          tooltip: "Shifted cell",
+        },
+        note: { author: "Ada", text: "Shifted WebView note" },
+        commentThread: thread,
+      };
+      const deletedCell = {
+        input: "delete",
+        format: null,
+        hyperlink: null,
+        note: null,
+        commentThread: null,
+      };
+      const initial = JSON.stringify({
+        target: deletedCell,
+        source: richCell,
+        persistedTarget: "delete",
+        selection: [3, 3, 3, 3],
+        clipboard: { hasClipboard: true, mode: "copy", visible: true },
+        clipboardSource: "clipboard sentinel",
+        undoLength: historyBefore,
+        redoLength: 0,
+      });
+      const deleted = JSON.stringify({
+        target: richCell,
+        source: null,
+        persistedTarget: "=B1+1",
+        selection: [3, 3, 3, 3],
+        clipboard: { hasClipboard: true, mode: "copy", visible: false },
+        clipboardSource: "clipboard sentinel",
+        undoLength: historyBefore + 1,
+        redoLength: 0,
+      });
+      const undone = JSON.stringify({
+        target: deletedCell,
+        source: richCell,
+        persistedTarget: "delete",
+        selection: [3, 3, 3, 3],
+        clipboard: { hasClipboard: true, mode: "copy", visible: false },
+        clipboardSource: "clipboard sentinel",
+        undoLength: historyBefore,
+        redoLength: 1,
+      });
+      await waitForExpression(view, captureDeletedCells, initial);
+
+      await rightClickCell(view, 3, 3);
+      const selector = `[data-testid="grid-context-menu-delete-cells-${scenario.shift}"]`;
+      await waitForExpression(
+        view,
+        `(() => {
+          const button = document.querySelector(${JSON.stringify(selector)});
+          return String(button instanceof HTMLButtonElement && !button.disabled);
+        })()`,
+        "true",
+      );
+      await view.click(selector);
+      await waitForExpression(view, captureDeletedCells, deleted);
+
+      await clickToolbarCommand(view, "undo");
+      await waitForExpression(view, captureDeletedCells, undone);
+      await clickToolbarCommand(view, "redo");
+      await waitForExpression(view, captureDeletedCells, deleted);
+    }
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-delete-cells-rich-failure");
+    throw new Error(
+      `Bun WebView rich Delete Cells test failed. Screenshot: ${screenshotPath}\n${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}, 30_000);
+
+test("keeps a guarded Delete Cells context menu and all runtime state intact", async () => {
+  await ensureWebviewTmpDir();
+
+  await using view = new Bun.WebView({
+    width: 1440,
+    height: 900,
+    dataStore: "ephemeral",
+  });
+
+  try {
+    await navigateEnglishSpreadsheet(view);
+    await waitForGridLayoutReady(view);
+    await view.evaluate(`(async () => {
+      const { getSpreadsheetRuntime } = await import('/src/store/spreadsheet-runtime.ts');
+      const { engine, session } = getSpreadsheetRuntime();
+      const sheetId = session.getState().activeSheetId;
+      engine.setCellInput(sheetId, 0, 0, 'clipboard sentinel');
+      const merge = engine.mergeRange(sheetId, {
+        topLeft: { row: 5, col: 2 },
+        bottomRight: { row: 7, col: 3 },
+      });
+      if (!merge.ok || !merge.changed) {
+        throw new Error('Expected guarded Delete Cells merge setup to succeed');
+      }
+      session.selection.setActiveCell({ row: 0, col: 0 });
+      session.clipboard.copy();
+      session.selection.setRange({ row: 3, col: 3 }, { row: 4, col: 4 });
+    })()`);
+    const before = String(await view.evaluate(captureRejectedDeleteCells));
+
+    await rightClickCell(view, 3, 3);
+    const selector = '[data-testid="grid-context-menu-delete-cells-up"]';
+    await waitForExpression(
+      view,
+      `(() => {
+        const button = document.querySelector(${JSON.stringify(selector)});
+        return String(button instanceof HTMLButtonElement && button.disabled);
+      })()`,
+      "true",
+    );
+    await view.evaluate(`(() => {
+      const button = document.querySelector(${JSON.stringify(selector)});
+      if (!(button instanceof HTMLButtonElement)) throw new Error('Missing guarded command');
+      button.click();
+    })()`);
+
+    await waitForExpression(view, captureRejectedDeleteCells, before);
+    await waitForExpression(
+      view,
+      `String(!!document.querySelector('[data-testid="grid-context-menu"]'))`,
+      "true",
+    );
+  } catch (error) {
+    const screenshotPath = await captureFailure(view, "webview-delete-cells-guard-failure");
+    throw new Error(
+      `Bun WebView guarded Delete Cells test failed. Screenshot: ${screenshotPath}\n${
         error instanceof Error ? error.message : String(error)
       }`,
     );

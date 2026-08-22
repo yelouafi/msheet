@@ -85,6 +85,18 @@ describe("translateFormulaReferences", () => {
     })).toBe("=SUBTOTAL(109,#REF!)+#REF!+Other[Amount]");
   });
 
+  it("invalidates specifier-only references when the complete table is deleted", () => {
+    expect(invalidateTableColumnRefsInFormula(
+      "=ROWS(SalesData[#All])+ROWS([#Data])+Other[#Headers]",
+      {
+        tableName: "SalesData",
+        columnNames: ["Amount"],
+        includeImplicit: true,
+        invalidateEntireTable: true,
+      },
+    )).toBe("=ROWS(#REF!)+ROWS(#REF!)+Other[#Headers]");
+  });
+
   it("rewrites refs that point into a moved range", () => {
     expect(rewriteFormulaReferencesForMove("=A1+SUM(A1:B1)+C1", {
       sourceSheetName: "Sheet1",

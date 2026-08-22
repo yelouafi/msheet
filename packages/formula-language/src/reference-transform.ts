@@ -296,6 +296,8 @@ export interface InvalidateTableColumnRefsOptions {
   tableName: string;
   columnNames: readonly string[];
   includeImplicit?: boolean;
+  /** Invalidates every structured reference when the table itself was removed. */
+  invalidateEntireTable?: boolean;
 }
 
 function normalizeStructuredReferenceColumnName(name: string): string {
@@ -535,7 +537,10 @@ export function invalidateTableColumnRefsInFormula(
   options: InvalidateTableColumnRefsOptions,
 ): string {
   const formula = getFormulaInputParts(input);
-  if (!formula || options.columnNames.length === 0) return input;
+  if (
+    !formula
+    || (options.columnNames.length === 0 && !options.invalidateEntireTable)
+  ) return input;
 
   const columnKeys = new Set(
     options.columnNames.map((name) => normalizeStructuredReferenceColumnName(name)),
@@ -564,7 +569,10 @@ export function invalidateTableColumnRefsInFormula(
       && normalizeTableReferenceName(token.value) === tableKey
     ) {
       const structuredRef = tokens[i + 1]!;
-      if (structuredReferenceTokenContainsColumn(structuredRef.value, columnKeys)) {
+      if (
+        options.invalidateEntireTable
+        || structuredReferenceTokenContainsColumn(structuredRef.value, columnKeys)
+      ) {
         result += body.slice(cursor, token.position);
         result += ErrorType.REF;
         cursor = structuredRef.position + structuredRef.value.length;
@@ -582,7 +590,10 @@ export function invalidateTableColumnRefsInFormula(
       continue;
     }
 
-    if (structuredReferenceTokenContainsColumn(token.value, columnKeys)) {
+    if (
+      options.invalidateEntireTable
+      || structuredReferenceTokenContainsColumn(token.value, columnKeys)
+    ) {
       result += body.slice(cursor, token.position);
       result += ErrorType.REF;
       cursor = token.position + token.value.length;

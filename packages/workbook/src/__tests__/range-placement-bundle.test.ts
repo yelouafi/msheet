@@ -886,6 +886,15 @@ describe("Workbook atomic detached range placement", () => {
       "invalidPlacementInput",
     ],
     [
+      "revoked outer proxy",
+      (base: WorkbookRangePlacementBundleInput) => {
+        const hostile = Proxy.revocable(base, {});
+        hostile.revoke();
+        return hostile.proxy;
+      },
+      "invalidPlacementInput",
+    ],
+    [
       "reference-origin getter",
       (base: WorkbookRangePlacementBundleInput) => Object.defineProperty(
         { ...base },

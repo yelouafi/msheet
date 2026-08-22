@@ -177,6 +177,9 @@ export type {
 export { createWorkbookRangeFillMetadataPlan } from "./fill";
 export type {
   WorkbookRangeBundleDestinationWrite,
+  WorkbookRangeDeleteCellsError,
+  WorkbookRangeDeleteCellsInput,
+  WorkbookRangeDeleteCellsResult,
   WorkbookRangeMoveDestinationWrite,
   WorkbookRangeMoveBundleInput,
   WorkbookRangeMoveBundleResult,

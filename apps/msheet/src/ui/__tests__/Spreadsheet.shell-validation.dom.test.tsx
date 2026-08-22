@@ -15,6 +15,7 @@ import { getShowFormulaBar } from "../formula-bar-visibility-model";
 import { getShowFormulas } from "../show-formulas-model";
 import { getShowHeadings } from "../worksheet-headings-visibility-model";
 import { getWorksheetViewMode } from "../worksheet-view-mode-model";
+import { getLatestUiFeedback } from "../../ui-feedback";
 import {
   addSheet,
   clickCellWithChrome,
@@ -928,6 +929,136 @@ it("uses the renderer viewport instead of DOM scroll/header shell elements", () 
       expect(getCellData(sheetId, 0, 0)).toBeUndefined();
       expect(unwrapCellValue(getCellData(sheetId, 1, 0)?.value ?? null)).toBe(10);
     });
+  });
+
+  it.each([
+    { shift: "up", source: { row: 4, col: 3 }, label: "Delete cells, shift up" },
+    { shift: "left", source: { row: 3, col: 4 }, label: "Delete cells, shift left" },
+  ] as const)(
+    "runs rich Delete Cells Shift $shift from the context menu with exact history and clipboard isolation",
+    async ({ label, source }) => {
+      const user = userEvent.setup();
+      resetSpreadsheetStore({ persistence: null, rows: 12, cols: 12, displayLanguage: "en" });
+      mockGridLayout();
+      const { container } = render(<Spreadsheet />);
+      const runtime = getSpreadsheetRuntime();
+      const sheetId = runtime.session.getState().activeSheetId;
+      const target = { row: 3, col: 3 };
+
+      act(() => {
+        expect(runtime.engine.writeCells([{
+          kind: "input",
+          sheetId,
+          row: 0,
+          col: 0,
+          input: "clipboard sentinel",
+        }, {
+          kind: "input",
+          sheetId,
+          ...target,
+          input: "delete",
+        }, {
+          kind: "input",
+          sheetId,
+          ...source,
+          input: "shifted",
+          format: { bgColor: "#dbeafe", bold: true },
+          hyperlink: { kind: "external", target: "https://example.test/delete-cells-dom" },
+          note: { author: "Ada", text: "Shifted note" },
+        }])).toEqual({ ok: true });
+        setActiveCell({ row: 0, col: 0 });
+        copyClipboard();
+        setActiveCell(target);
+      });
+      const clipboardBefore = runtime.session.clipboard.getPayload();
+      const selectionBefore = structuredClone(runtime.session.getState().selection);
+      const documentBefore = runtime.engine.createDocumentSnapshot();
+      expect(runtime.session.clipboard.getOverlayModel()).toEqual({
+        hasClipboard: true,
+        mode: "copy",
+        visible: true,
+      });
+
+      rightClickCell(container, target.row, target.col);
+      const menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+      const command = within(menu).getByRole("menuitem", { name: label });
+      expect((command as HTMLButtonElement).disabled).toBe(false);
+      await user.click(command);
+
+      await waitFor(() => {
+        expect(getCellData(sheetId, target.row, target.col)).toMatchObject({
+          input: "shifted",
+          format: { bgColor: "#dbeafe", bold: true },
+          hyperlink: { kind: "external", target: "https://example.test/delete-cells-dom" },
+          note: { author: "Ada", text: "Shifted note" },
+        });
+      });
+      expect(runtime.session.getState().selection).toEqual(selectionBefore);
+      expect(runtime.session.clipboard.getPayload()).toEqual(clipboardBefore);
+      expect(runtime.session.clipboard.getOverlayModel()).toEqual({
+        hasClipboard: true,
+        mode: "copy",
+        visible: false,
+      });
+      expect(runtime.session.getState()).toMatchObject({
+        undoStack: [expect.objectContaining({ kind: "snapshot" })],
+        redoStack: [],
+      });
+      const documentAfter = runtime.engine.createDocumentSnapshot();
+
+      act(() => undo());
+      expect(runtime.engine.createDocumentSnapshot()).toEqual(documentBefore);
+      expect(runtime.session.clipboard.getPayload()).toEqual(clipboardBefore);
+      act(() => redo());
+      expect(runtime.engine.createDocumentSnapshot()).toEqual(documentAfter);
+      expect(runtime.session.clipboard.getPayload()).toEqual(clipboardBefore);
+    },
+  );
+
+  it("keeps a guarded Delete Cells context menu and all session state intact", () => {
+    resetSpreadsheetStore({ persistence: null, rows: 12, cols: 12, displayLanguage: "en" });
+    mockGridLayout();
+    const { container } = render(<Spreadsheet />);
+    const runtime = getSpreadsheetRuntime();
+    const sheetId = runtime.session.getState().activeSheetId;
+    const deleteRange = {
+      start: { row: 3, col: 3 },
+      end: { row: 4, col: 4 },
+    };
+
+    act(() => {
+      setCellInput(0, 0, "clipboard sentinel");
+      setActiveCell({ row: 0, col: 0 });
+      copyClipboard();
+      expect(runtime.engine.mergeRange(sheetId, {
+        topLeft: { row: 5, col: 2 },
+        bottomRight: { row: 7, col: 3 },
+      })).toMatchObject({ ok: true, changed: true });
+      setSelection(deleteRange.start, deleteRange.end);
+    });
+    const documentBefore = runtime.engine.createDocumentSnapshot();
+    const stateBefore = runtime.session.getState();
+    const clipboardBefore = runtime.session.clipboard.getPayload();
+    const overlayBefore = runtime.session.clipboard.getOverlayModel();
+    const feedbackBefore = getLatestUiFeedback();
+
+    rightClickCell(container, deleteRange.start.row, deleteRange.start.col);
+    const menu = within(document.body).getByRole("menu", { name: "Cell actions" });
+    const command = within(menu).getByRole("menuitem", { name: "Delete cells, shift up" });
+    expect((command as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(command);
+
+    expect(within(document.body).getByRole("menu", { name: "Cell actions" })).toBe(menu);
+    expect(runtime.engine.createDocumentSnapshot()).toEqual(documentBefore);
+    expect(runtime.session.getState()).toMatchObject({
+      historyHeadVersion: stateBefore.historyHeadVersion,
+      selection: stateBefore.selection,
+      undoStack: stateBefore.undoStack,
+      redoStack: stateBefore.redoStack,
+    });
+    expect(runtime.session.clipboard.getPayload()).toEqual(clipboardBefore);
+    expect(runtime.session.clipboard.getOverlayModel()).toEqual(overlayBefore);
+    expect(getLatestUiFeedback()).toEqual(feedbackBefore);
   });
 
   it("shares the full paste special dialog across Edit, command finder, and context menu", async () => {

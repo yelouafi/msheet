@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formulaHasReferencesInvalidatedByStructuralEdit,
+  formulaHasRangesPartiallyAffectedByStructuralEdit,
   rewriteFormulaReferencesForStructuralEdit,
   type StructuralEdit,
 } from "../structural";
@@ -15,6 +16,11 @@ const insertDownAtE5: StructuralEdit = {
   targetSheetName: "Target Sheet",
   orthogonalStart: 4,
   orthogonalEnd: 4,
+};
+
+const deleteUpAtE5: StructuralEdit = {
+  ...insertDownAtE5,
+  kind: "delete",
 };
 
 describe("structural repeated-qualified formula ranges", () => {
@@ -61,6 +67,37 @@ describe("structural repeated-qualified formula ranges", () => {
     expect(formulaHasReferencesInvalidatedByStructuralEdit(
       "=#REF!+SUM('Target Sheet'!E20:Other!E20)",
       insertDownAtE5,
+      "Observer",
+    )).toBe(false);
+  });
+
+  it.each([
+    "=SUM('Target Sheet'!D5:F7)",
+    "=SUM('Target Sheet'!D5:'TARGET SHEET'!F7)",
+    "=SUM('target sheet'!F7:'Target Sheet'!D5)",
+    "=SUM(D5:F7)",
+  ])("detects a quoted/case/repeated/reversed range that partly crosses a delete lane: %s", (
+    formula,
+  ) => {
+    expect(formulaHasRangesPartiallyAffectedByStructuralEdit(
+      formula,
+      deleteUpAtE5,
+      "Target Sheet",
+    )).toBe(true);
+  });
+
+  it.each([
+    "=SUM('Target Sheet'!E5:E7)",
+    "=SUM('Target Sheet'!D5:D7)",
+    "=SUM('Target Sheet'!D1:F4)",
+    "=#REF!",
+    "=SUM('Target Sheet'!D5:Other!F7)",
+  ])("allows exact, unaffected, pre-broken, or mixed-sheet delete references: %s", (
+    formula,
+  ) => {
+    expect(formulaHasRangesPartiallyAffectedByStructuralEdit(
+      formula,
+      deleteUpAtE5,
       "Observer",
     )).toBe(false);
   });

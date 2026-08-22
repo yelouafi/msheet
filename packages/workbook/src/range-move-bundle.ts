@@ -136,3 +136,23 @@ export interface WorkbookRangePlacementBundleInput {
 }
 
 export type WorkbookRangePlacementBundleResult = WorkbookRangeMoveBundleResult;
+
+/** Format-neutral input for one Delete Cells, Shift Up/Left command. */
+export interface WorkbookRangeDeleteCellsInput {
+  sheetId: string;
+  range: SelectionRange;
+  shift: "up" | "left";
+}
+
+export interface WorkbookRangeDeleteCellsError {
+  code:
+    | "invalidDeleteInput"
+    | "missingTargetSheet"
+    | "invalidTargetRange"
+    | "deleteShiftConflict";
+  message: string;
+}
+
+export type WorkbookRangeDeleteCellsResult =
+  | { ok: true; changed: true }
+  | { ok: false; error: WorkbookRangeDeleteCellsError };

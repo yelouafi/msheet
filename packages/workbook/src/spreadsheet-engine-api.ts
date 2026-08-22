@@ -39,6 +39,7 @@ export interface SpreadsheetEngineApi {
   writeRangeFill(...args: Parameters<WorkbookKernel["writeRangeFill"]>): ReturnType<WorkbookKernel["writeRangeFill"]>;
   moveRangeBundle(...args: Parameters<WorkbookKernel["moveRangeBundle"]>): ReturnType<WorkbookKernel["moveRangeBundle"]>;
   placeRangeBundle(...args: Parameters<WorkbookKernel["placeRangeBundle"]>): ReturnType<WorkbookKernel["placeRangeBundle"]>;
+  deleteRangeCells(...args: Parameters<WorkbookKernel["deleteRangeCells"]>): ReturnType<WorkbookKernel["deleteRangeCells"]>;
   writeCells(...args: Parameters<WorkbookKernel["writeCells"]>): ReturnType<WorkbookKernel["writeCells"]>;
   createPreparedCellInputBatchTask(...args: Parameters<WorkbookKernel["createPreparedCellInputBatchTask"]>): ReturnType<WorkbookKernel["createPreparedCellInputBatchTask"]>;
   writePreparedCellInputBatch(...args: Parameters<WorkbookKernel["writePreparedCellInputBatch"]>): ReturnType<WorkbookKernel["writePreparedCellInputBatch"]>;
@@ -278,6 +279,7 @@ export const SPREADSHEET_ENGINE_METHOD_NAMES: readonly (keyof SpreadsheetEngineA
   "writeRangeFill",
   "moveRangeBundle",
   "placeRangeBundle",
+  "deleteRangeCells",
   "writeCells",
   "createPreparedCellInputBatchTask",
   "writePreparedCellInputBatch",

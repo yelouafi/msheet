@@ -35,6 +35,8 @@ import type { WorkbookRangeFillMetadataPlan } from "./fill";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
 import type {
   WorkbookRangeBundleDestinationWrite,
+  WorkbookRangeDeleteCellsInput,
+  WorkbookRangeDeleteCellsResult,
   WorkbookRangeMoveDestinationWrite,
   WorkbookRangeMoveBundleInput,
   WorkbookRangeMoveBundleResult,
@@ -93,7 +95,11 @@ function isCoordInBounds(bounds: RectBounds, coord: CellCoord): boolean {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  try {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+  } catch {
+    return false;
+  }
 }
 
 function isValidTargetPlacement(
@@ -209,6 +215,104 @@ function snapshotPlacementRange(value: unknown): unknown {
     start: snapshotPlacementCoord(value.start),
     end: snapshotPlacementCoord(value.end),
   };
+}
+
+function rangeDeleteError(
+  code: Extract<WorkbookRangeDeleteCellsResult, { ok: false }>["error"]["code"],
+  message: string,
+): WorkbookRangeDeleteCellsResult {
+  return { ok: false, error: { code, message } };
+}
+
+function snapshotRangeDeleteInput(
+  input: unknown,
+): WorkbookRangeDeleteCellsResult | WorkbookRangeDeleteCellsInput {
+  if (!isRecord(input)) {
+    return rangeDeleteError(
+      "invalidDeleteInput",
+      "Deleting cells requires a complete object input.",
+    );
+  }
+  let keys: string[];
+  try {
+    keys = Object.keys(input);
+  } catch {
+    return rangeDeleteError(
+      "invalidDeleteInput",
+      "Deleting cells requires a readable object input.",
+    );
+  }
+  const allowedKeys = new Set(["sheetId", "range", "shift"]);
+  if (
+    keys.length !== allowedKeys.size
+    || keys.some((key) => !allowedKeys.has(key))
+  ) {
+    return rangeDeleteError(
+      "invalidDeleteInput",
+      "Deleting cells requires exactly one worksheet, range, and shift direction.",
+    );
+  }
+
+  let sheetId: unknown;
+  let shift: unknown;
+  try {
+    sheetId = input.sheetId;
+    shift = input.shift;
+  } catch {
+    return rangeDeleteError(
+      "invalidDeleteInput",
+      "The delete-cells worksheet and shift direction must be readable.",
+    );
+  }
+  let range: unknown;
+  try {
+    range = snapshotPlacementRange(input.range);
+  } catch {
+    return rangeDeleteError(
+      "invalidTargetRange",
+      "The delete-cells range must be readable.",
+    );
+  }
+  return { sheetId, range, shift } as WorkbookRangeDeleteCellsInput;
+}
+
+function getInvalidRangeDeleteInputError(
+  host: WorkbookKernelContext,
+  input: WorkbookRangeDeleteCellsInput,
+): WorkbookRangeDeleteCellsResult | null {
+  if (
+    typeof input.sheetId !== "string"
+    || (input.shift !== "up" && input.shift !== "left")
+  ) {
+    return rangeDeleteError(
+      "invalidDeleteInput",
+      "Deleting cells requires a worksheet id and an up/left shift direction.",
+    );
+  }
+  if (!Object.prototype.hasOwnProperty.call(host.state.sheets, input.sheetId)) {
+    return rangeDeleteError(
+      "missingTargetSheet",
+      "The delete-cells worksheet no longer exists.",
+    );
+  }
+  if (!isValidMoveRange(input.range)) {
+    return rangeDeleteError(
+      "invalidTargetRange",
+      "The delete-cells range must contain finite nonnegative integer coordinates.",
+    );
+  }
+  const bounds = normalizeBounds(input.range);
+  const grid = host.getSheetGridSize(input.sheetId);
+  if (
+    bounds.bottomRight.row >= grid.rows
+    || bounds.bottomRight.col >= grid.cols
+  ) {
+    return rangeDeleteError(
+      "invalidTargetRange",
+      "The delete-cells range must be contained by the current worksheet grid.",
+    );
+  }
+  return null;
 }
 
 /**
@@ -1540,6 +1644,81 @@ function restoreRejectedMove(
 }
 
 export const rangeMoveMethods = {
+  deleteRangeCells(
+    this: WorkbookKernelContext,
+    input: WorkbookRangeDeleteCellsInput,
+  ): WorkbookRangeDeleteCellsResult {
+    const inputSnapshot = snapshotRangeDeleteInput(input);
+    if ("ok" in inputSnapshot) return inputSnapshot;
+    input = inputSnapshot;
+    const invalidInput = getInvalidRangeDeleteInputError(this, input);
+    if (invalidInput) return invalidInput;
+
+    const structuralEdit = this.createCellShiftStructuralEdit(
+      input.sheetId,
+      input.range,
+      "delete",
+      input.shift,
+    );
+    if (!structuralEdit || !this.canApplyCellShiftStructuralEdit(structuralEdit)) {
+      return rangeDeleteError(
+        "deleteShiftConflict",
+        "The selected cells cannot be deleted without splitting a protected workbook owner.",
+      );
+    }
+
+    const snapshot = cloneDocument(this.state);
+    const pivotSnapshot = this.pivotOrchestrator.createRuntimeSnapshot();
+    const publication = beginDeferredPublication(this);
+    try {
+      if (!this.applyCellShiftStructuralEdit(
+        structuralEdit,
+        { refreshAutomaticPivotSources: false },
+      )) {
+        restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
+        return rangeDeleteError(
+          "deleteShiftConflict",
+          "The selected cells cannot be deleted without splitting a protected workbook owner.",
+        );
+      }
+      const automaticPivotSourceIds = getAutomaticPivotSourceIds(this);
+      const structuralPivotSourceIds = new Set(Object.keys(this.state.pivotSources));
+      const semanticPivotSourceIds = new Set([
+        ...automaticPivotSourceIds,
+        ...structuralPivotSourceIds,
+      ]);
+      const pivotRuntimeSync = semanticPivotSourceIds.size > 0
+        ? this.pivotOrchestrator.synchronizeRangeMoveSourceRuntime(
+            semanticPivotSourceIds,
+            structuralPivotSourceIds,
+          )
+        : { ok: true as const };
+      if (!pivotRuntimeSync.ok) {
+        restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
+        return rangeDeleteError(
+          "deleteShiftConflict",
+          "Deleting the selected cells requires an explicit Pivot refresh.",
+        );
+      }
+    } catch {
+      restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
+      return rangeDeleteError(
+        "deleteShiftConflict",
+        "The selected cells could not be deleted atomically.",
+      );
+    }
+
+    restorePublicationHosts(this, publication);
+    try {
+      this.persistState();
+    } catch (cause) {
+      restoreRejectedMove(this, snapshot, pivotSnapshot, publication);
+      throw cause;
+    }
+    this.notify();
+    return { ok: true, changed: true };
+  },
+
   placeRangeBundle(
     this: WorkbookKernelContext,
     input: WorkbookRangePlacementBundleInput,
