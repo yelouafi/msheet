@@ -1,6 +1,6 @@
 import type { ASTNode } from "@msheet/formula/ast";
 import type { CellCoord } from "@msheet/core/types";
-import { cellKey, sheetCellKey } from "@msheet/core/cell-address";
+import { cellKey, parseSheetCellKey, sheetCellKey } from "@msheet/core/cell-address";
 
 interface DependencyExtractionOptions {
   resolveDefinedName?: (
@@ -210,7 +210,7 @@ export function buildDependencyGraph(
       const rawDeps = extractDependencies(formula, sheetName);
       const deps = new Set<string>();
       for (const dep of rawDeps) {
-        const [depSheet, depCoord] = dep.split("!");
+        const [depSheet, depCoord] = parseSheetCellKey(dep);
         const depSheetId = sheetNameToId[depSheet] ?? depSheet;
         deps.add(`${depSheetId}!${depCoord}`);
       }
@@ -221,4 +221,4 @@ export function buildDependencyGraph(
   return graph;
 }
 
-export { cellKey, sheetCellKey };
+export { cellKey, parseSheetCellKey, sheetCellKey };

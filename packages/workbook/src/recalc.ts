@@ -8,7 +8,7 @@ import type {
   Worksheet,
 } from "@msheet/core/types";
 import type { RectBounds } from "@msheet/core/bounds";
-import { cellKey } from "@msheet/core/cell-address";
+import { cellKey, parseSheetCellKey } from "@msheet/core/cell-address";
 import { SpreadsheetError, ErrorType } from "@msheet/core/errors";
 import type { ASTNode } from "@msheet/formula/ast";
 import type { FormulaPivotDataRequest } from "@msheet/formula/eval-context";
@@ -191,10 +191,8 @@ function removeSpillDependentEdge(
 function createSpillFootprintKeys(anchorKey: string, bounds: RectBounds | null): Set<string> {
   const keys = new Set<string>();
   if (!bounds) return keys;
-  const separatorIndex = anchorKey.indexOf("!");
-  if (separatorIndex < 0) return keys;
-  const sheetId = anchorKey.slice(0, separatorIndex);
-  const anchorCoord = anchorKey.slice(separatorIndex + 1);
+  if (!anchorKey.includes("!")) return keys;
+  const [sheetId, anchorCoord] = parseSheetCellKey(anchorKey);
   for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
     for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
       const coord = cellKey(row, col);
@@ -390,7 +388,7 @@ function buildQualifiedDependencies(
     },
     currentCell,
   })) {
-    const [depSheet, depCoord] = dep.split("!");
+    const [depSheet, depCoord] = parseSheetCellKey(dep);
     const depSheetId = sheetNameToId[depSheet] ?? depSheet;
     const spillCell = sheets[depSheetId]?.cells[depCoord];
     if (spillCell?.spill?.kind === "child") {
@@ -506,7 +504,7 @@ function updateGraphEntry(
     sheets,
     namedRanges,
     tables,
-    parseCellCoord(qualifiedKey.split("!")[1] ?? ""),
+    parseCellCoord(parseSheetCellKey(qualifiedKey)[1]),
     functionRegistry,
     new Set(),
     workbookName,
@@ -640,7 +638,7 @@ function collectParseErrorKeys(
 
   const keys: string[] = [];
   for (const key of dirtyRoots) {
-    const [sheetId, coord] = key.split("!");
+    const [sheetId, coord] = parseSheetCellKey(key);
     if (parseErrors[sheetId]?.[coord] !== undefined) {
       keys.push(key);
     }
@@ -851,7 +849,7 @@ interface DirtyFormulaSelection {
 }
 
 function hasFormulaParseError(plan: FormulaRecalcPlan, qualifiedKey: string): boolean {
-  const [sheetId, coord] = qualifiedKey.split("!");
+  const [sheetId, coord] = parseSheetCellKey(qualifiedKey);
   return plan.parseErrors[sheetId]?.[coord] !== undefined;
 }
 
@@ -892,12 +890,12 @@ function clearTrackedFormulaSpill(
   sheets: Record<string, Worksheet>,
   anchorKey: string,
 ): void {
-  const [anchorSheetId, anchorCoordKey] = anchorKey.split("!");
+  const [anchorSheetId, anchorCoordKey] = parseSheetCellKey(anchorKey);
   const anchorCoord = parseCellCoord(anchorCoordKey);
   if (!anchorCoord) return;
 
   for (const childKey of plan.spillChildren.get(anchorKey) ?? []) {
-    const [childSheetId, childCoordKey] = childKey.split("!");
+    const [childSheetId, childCoordKey] = parseSheetCellKey(childKey);
     if (childSheetId !== anchorSheetId) continue;
     const child = sheets[childSheetId]?.cells[childCoordKey];
     if (
@@ -979,7 +977,7 @@ function recalculateOnce(
   }
 
   for (const key of evaluationGraph.keys()) {
-    const [sheetId, coord] = key.split("!");
+    const [sheetId, coord] = parseSheetCellKey(key);
     const sheet = sheets[sheetId];
     if (!sheet) continue;
     const cell = sheet.cells[coord];
@@ -988,7 +986,7 @@ function recalculateOnce(
   }
 
   for (const key of parseErrorKeys) {
-    const [sheetId, coord] = key.split("!");
+    const [sheetId, coord] = parseSheetCellKey(key);
     const message = parseErrors[sheetId]?.[coord];
     if (!message) continue;
     const sheet = sheets[sheetId];
@@ -1011,7 +1009,7 @@ function recalculateOnce(
 
   // Mark cycles
   for (const key of cycles) {
-    const [sheetId, coord] = key.split("!");
+    const [sheetId, coord] = parseSheetCellKey(key);
     const sheet = sheets[sheetId];
     if (sheet) {
       const cell = sheet.cells[coord];
@@ -1199,7 +1197,7 @@ function recalculateOnce(
 
   // Evaluate in topological order
   for (const key of sorted) {
-    const [sheetId, coord] = key.split("!");
+    const [sheetId, coord] = parseSheetCellKey(key);
     const sheet = sheets[sheetId];
     if (!sheet) continue;
     const cell = sheet.cells[coord];
