@@ -1,9 +1,5 @@
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
-  CellData,
-  SpreadsheetTable,
-} from "@msheet/core/types";
-import type {
   SpreadsheetPivotTableCellStyleReadModel,
   SpreadsheetCheckboxReadModel,
 } from "@msheet/session";
@@ -31,6 +27,7 @@ import {
 } from "./sheet-canvas-cell-style";
 import { getCanvasTableCellStyle } from "./sheet-canvas-table-style";
 import { getCanvasPivotTableCellStyle } from "./sheet-canvas-pivot-table-style";
+import type { GridReadCell, GridReadTable } from "./grid-read-types";
 
 export interface CanvasCellModelSource {
   bounds: RectBounds;
@@ -62,7 +59,7 @@ export interface CanvasCellModelSource {
 export interface BuildCanvasCellModelsInput {
   includeBounds?: (bounds: RectBounds) => boolean;
   sources: readonly CanvasCellModelSource[];
-  tables?: readonly SpreadsheetTable[];
+  tables?: readonly GridReadTable[];
 }
 
 export interface CanvasCellSourceProvider<TReadModel extends { bounds: RectBounds }> {
@@ -76,14 +73,14 @@ export interface BuildCanvasCellModelsForWindowInput<TReadModel extends { bounds
   extends CanvasCellSourceProvider<TReadModel> {
   includeBounds?: (bounds: RectBounds) => boolean;
   layout: GridLayoutMetrics;
-  tables?: readonly SpreadsheetTable[];
+  tables?: readonly GridReadTable[];
   window: GridWindow;
 }
 
 export interface CreateCanvasCellModelSourceInput {
   bounds: RectBounds;
   checkbox?: SpreadsheetCheckboxReadModel;
-  cell: CellData | undefined;
+  cell: GridReadCell | undefined;
   displayText: string;
   isActive: boolean;
   isEditing: boolean;
@@ -99,7 +96,7 @@ export interface CreateCanvasCellModelSourceInput {
 export interface CanvasCellSourceReadModel {
   bounds: RectBounds;
   checkbox?: SpreadsheetCheckboxReadModel;
-  cell: CellData | undefined;
+  cell: GridReadCell | undefined;
   isActive: boolean;
   isEditing: boolean;
   isSelected: boolean;
@@ -287,7 +284,7 @@ export function buildCanvasCellModels({
 
 export function createCanvasCellModel(
   source: CanvasCellModelSource,
-  tables: readonly SpreadsheetTable[] = [],
+  tables: readonly GridReadTable[] = [],
 ): CanvasCell {
   const tableStyle = getCanvasTableCellStyle(tables, source.bounds.topLeft);
   const pivotTableStyle = getCanvasPivotTableCellStyle(source.pivotTableStyle);

@@ -1,6 +1,7 @@
 import type { NumericBackend } from "@msheet/core/numeric";
 import { computePivotOutput } from "./aggregate";
 import type { PivotComputationOutput } from "./computation-job";
+import { normalizePivotDefinition } from "./definition";
 import {
   computePivotTabularLayout,
   createPivotGeneratedRegion,
@@ -13,6 +14,7 @@ import type {
 import { createPivotSemanticLookupIndex } from "./semantic-index";
 import type { ResolvedPivotSource } from "./source";
 import {
+  clonePivotTableSourceSnapshot,
   createPivotTableSourceSnapshot,
 } from "./source-snapshot";
 import {
@@ -21,6 +23,11 @@ import {
   type PivotDefinition,
 } from "./types";
 import type { PivotTableSourceSnapshot } from "./drill-through";
+import {
+  cloneValidatedPivotComputationOutput,
+  cloneValidatedPivotRecords,
+  cloneValidatedPivotSourceField,
+} from "./owned-computation-output";
 
 export interface ComputedPivotArtifacts {
   sourceFields: ResolvedPivotSource["fields"];
@@ -72,20 +79,25 @@ export function preparePivotArtifactComputation(
   options: PivotArtifactBuilderOptions,
   sourceSnapshot = createPivotTableSourceSnapshot(resolvedSource),
 ): PreparedPivotArtifactComputation {
+  const sourceFields = resolvedSource.fields.map((field) => ({
+    ...cloneValidatedPivotSourceField(field),
+    kind: field.kind,
+    sourceColumn: field.sourceColumn,
+  }));
   return {
     destination: {
       sheetId: destination.sheetId,
       anchor: { ...destination.anchor },
     },
     input: {
-      fields: resolvedSource.fields,
-      records: resolvedSource.records,
-      definition,
+      fields: sourceFields.map(cloneValidatedPivotSourceField),
+      records: cloneValidatedPivotRecords(resolvedSource.records),
+      definition: normalizePivotDefinition(definition),
       locale: options.locale,
       numericBackend: options.numericBackend,
     },
-    sourceFields: resolvedSource.fields,
-    sourceSnapshot,
+    sourceFields,
+    sourceSnapshot: clonePivotTableSourceSnapshot(sourceSnapshot),
   };
 }
 
@@ -94,7 +106,11 @@ export function completePivotArtifactComputation(
   computed: PivotComputationOutput,
   numericBackend: NumericBackend,
 ): ComputedPivotArtifacts {
-  const sourceFields = computed.fields.map((field) => {
+  const ownedComputed = cloneValidatedPivotComputationOutput(
+    computed,
+    numericBackend,
+  );
+  const sourceFields = ownedComputed.fields.map((field) => {
     const sourceFieldId = field.dateGrouping?.sourceFieldId
       ?? field.numericGrouping?.sourceFieldId
       ?? field.manualGrouping?.sourceFieldId
@@ -144,16 +160,16 @@ export function completePivotArtifactComputation(
   });
   const layout = computePivotTabularLayout({
     fields: sourceFields,
-    definition: computed.definition,
-    result: computed.result,
+    definition: ownedComputed.definition,
+    result: ownedComputed.result,
   });
   return {
     sourceFields,
-    sourceMembers: computed.sourceMembers,
-    sourceSnapshot: prepared.sourceSnapshot,
-    result: computed.result,
+    sourceMembers: ownedComputed.sourceMembers,
+    sourceSnapshot: clonePivotTableSourceSnapshot(prepared.sourceSnapshot),
+    result: ownedComputed.result,
     semanticIndex: createPivotSemanticLookupIndex(
-      computed.result,
+      ownedComputed.result,
       sourceFields,
       {
         locale: prepared.input.locale,

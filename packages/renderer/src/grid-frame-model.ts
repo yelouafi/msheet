@@ -2,7 +2,6 @@ import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
 import type {
   CellCoord,
   SelectionState,
-  SpreadsheetTable,
 } from "@msheet/core/types";
 import type {
   GridLayoutMetrics,
@@ -54,6 +53,7 @@ import {
   NORMAL_GRID_PAGE_LAYOUT_VIEW_MODEL,
   type GridPageLayoutViewModel,
 } from "./page-layout-view-model";
+import type { GridReadTable } from "./grid-read-types";
 
 export interface GridFrameClipboardModel {
   activeSheetId: string;
@@ -77,14 +77,14 @@ export interface GridFrameReferenceHighlightModel {
 export interface GridFrameCellModel<TReadModel extends { bounds: RectBounds }> {
   includeBounds?: (bounds: RectBounds, pane: CellRenderPane) => boolean;
   sourceProvider: CanvasCellSourceProvider<TReadModel>;
-  tables?: readonly SpreadsheetTable[];
+  tables?: readonly GridReadTable[];
 }
 
 export interface GridFrameTableModel {
   activeCell: CellCoord;
   activeSheetId: string;
   editingCell: CellCoord | null;
-  tables: readonly SpreadsheetTable[];
+  tables: readonly GridReadTable[];
 }
 
 export interface GridFrameModel {
@@ -121,7 +121,7 @@ interface GridFrameCellPaneCache {
   layout: GridLayoutMetrics;
   paneKey: string;
   renderKey: unknown;
-  tables: readonly SpreadsheetTable[] | undefined;
+  tables: readonly GridReadTable[] | undefined;
 }
 
 const gridFrameCellPaneCaches = new WeakMap<object, GridFrameCellPaneCache>();

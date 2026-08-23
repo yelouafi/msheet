@@ -13,6 +13,7 @@ import {
 } from "@msheet/formula/display-format";
 import { numberBackend, resolveNumericSeparators } from "@msheet/core/numeric";
 import type { SpreadsheetSettings } from "@msheet/workbook";
+import type { WorkbookReadView } from "@msheet/workbook";
 import {
   resolveCurrencySymbol,
   resolveDefaultCurrencySymbol,
@@ -302,7 +303,7 @@ function normalizePreviewWhitespace(
 }
 
 export function formatDisplayFormatPreview(
-  cell: CellData,
+  cell: WorkbookReadView<CellData>,
   displayFormat: string,
   locale: string | undefined,
   dateOrderPreference: SpreadsheetSettings["dateOrderPreference"],

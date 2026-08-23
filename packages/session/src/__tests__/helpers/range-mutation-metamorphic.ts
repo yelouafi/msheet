@@ -126,13 +126,13 @@ export function captureRangeMutationSheet(
   const endRow = Math.max(range.start.row, range.end.row);
   const startCol = Math.min(range.start.col, range.end.col);
   const endCol = Math.max(range.start.col, range.end.col);
-  const sheet = engine.getSheet(sheetId);
+  const sheet = engine.createDocumentSnapshot().sheets[sheetId];
   if (!sheet) throw new Error(`Unknown sheet ${sheetId}`);
   const cells: RangeMutationSheetProjection["cells"] = [];
   for (let row = startRow; row <= endRow; row += 1) {
     const projectedRow: Array<RangeMutationCellProjection | null> = [];
     for (let col = startCol; col <= endCol; col += 1) {
-      const cell = engine.getCellData(sheetId, row, col);
+      const cell = engine.createCellSnapshot(sheetId, row, col);
       projectedRow.push(cell ? {
         borders: {
           bottom: cloneOrNull(getCellBorderStyle(sheet.borderEdges, row, col, "bottom")),

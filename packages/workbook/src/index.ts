@@ -1,5 +1,5 @@
 export { SpreadsheetEngine } from "./SpreadsheetEngine";
-export type { SpreadsheetEngineApi } from "./SpreadsheetEngine";
+export type { SpreadsheetEngineApi, WorkbookReadView } from "./SpreadsheetEngine";
 export {
   createCellDataFromInput,
   type CellInputDataOptions,

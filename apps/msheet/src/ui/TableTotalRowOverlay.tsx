@@ -9,10 +9,12 @@ import {
 } from "react";
 import { CheckIcon, ChevronDownIcon } from "./icons";
 import type {
-  SpreadsheetTable,
   SpreadsheetTableTotalFunction,
 } from "./spreadsheet-ui-session";
-import type { GridTableTotalRowOverlayViewModel } from "./spreadsheet-ui-renderer";
+import type {
+  GridReadTable,
+  GridTableTotalRowOverlayViewModel,
+} from "./spreadsheet-ui-renderer";
 import {
   TABLE_TOTAL_FUNCTION_LABEL_KEYS,
   TABLE_TOTAL_FUNCTION_OPTIONS,
@@ -26,7 +28,7 @@ const TABLE_TOTAL_MENU_MAX_HEIGHT = 256;
 const TABLE_TOTAL_MENU_GAP = 2;
 
 type TableTotalFunctionPickerModel = GridTableTotalRowOverlayViewModel<
-  SpreadsheetTable,
+  GridReadTable,
   SpreadsheetTableTotalFunction
 >;
 

@@ -4642,19 +4642,21 @@ describe("SpreadsheetEngine workbook package", () => {
     }, { name: "LimitTable" });
     expect(table).not.toBeNull();
     engine.setCellInput(sheetId, 1, 1, "=Limit");
-    const tableState = engine.getState().tables[table!.id]!;
+    const document = engine.createDocumentSnapshot();
+    const tableState = document.tables![table!.id]!;
     tableState.columns[1]!.total = { function: "sum", customFormula: "=Limit" };
+    engine.replaceDocument(document);
     expect(engine.addConditionalFormatRule(sheetId, {
       ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
       condition: { type: "formula", formula: "=Limit>0" },
       format: { bgColor: "#dcfce7" },
     })).toBeTruthy();
-    const sheet = engine.getSheet(sheetId)!;
+    let documentSnapshot = engine.createDocumentSnapshot();
     expect(getEffectiveCellFormat(
-      sheet,
+      documentSnapshot.sheets[sheetId]!,
       { row: 1, col: 0 },
       undefined,
-      { namedRanges: engine.getState().namedRanges },
+      { namedRanges: documentSnapshot.namedRanges },
     )).toMatchObject({ bgColor: "#dcfce7" });
 
     expect(engine.renameNamedRange("Limit", "RenamedLimit")).toBe(true);
@@ -4666,11 +4668,12 @@ describe("SpreadsheetEngine workbook package", () => {
       type: "formula",
       formula: "=RenamedLimit>0",
     });
+    documentSnapshot = engine.createDocumentSnapshot();
     expect(getEffectiveCellFormat(
-      sheet,
+      documentSnapshot.sheets[sheetId]!,
       { row: 1, col: 0 },
       undefined,
-      { namedRanges: engine.getState().namedRanges },
+      { namedRanges: documentSnapshot.namedRanges },
     )).toMatchObject({ bgColor: "#dcfce7" });
 
     engine.setCellInput(sheetId, 2, 0, "Two");

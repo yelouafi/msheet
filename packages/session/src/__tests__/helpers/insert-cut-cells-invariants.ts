@@ -470,7 +470,7 @@ function findConditionalFormat(
   sheetId: string,
   predicate: (rule: ConditionalFormatRule) => boolean,
 ): ConditionalFormatRule | undefined {
-  return engine.getSheet(sheetId)?.conditionalFormats?.find(predicate);
+  return engine.createDocumentSnapshot().sheets[sheetId]?.conditionalFormats?.find(predicate);
 }
 
 function findDataValidation(

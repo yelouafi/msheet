@@ -288,9 +288,11 @@ describe("Workbook cell transfer contract", () => {
       kind: "external",
       target: "https://example.com/stale",
     });
-    const target = engine.getState().sheets[sheetId]!.cells["1,1"]!;
+    const document = engine.createDocumentSnapshot();
+    const target = document.sheets[sheetId]!.cells["1,1"]!;
     target.note = { author: "Ada", text: "stale" };
     target.commentThread = createRichCell().commentThread;
+    engine.replaceDocument(document);
 
     expect(engine.writeCells([createWorkbookCellTransferWrite({
       sheetId,

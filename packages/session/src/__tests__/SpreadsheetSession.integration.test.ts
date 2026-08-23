@@ -3,6 +3,7 @@ import {
   createPivotRangeSource,
   SpreadsheetEngine,
   type PivotDefinition,
+  type WorkbookReadView,
 } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { canInsertClipboardCellsFromSessionState } from "../grid-context-menu-session";
@@ -70,7 +71,7 @@ function effectiveCell(
   col: number,
 ) {
   return getEffectiveCellData(
-    engine.getState().sheets[activeSheetId(session)],
+    engine.createDocumentSnapshot().sheets[activeSheetId(session)],
     { row, col },
     { functionRegistry: engine.getFormulaFunctionRegistry() },
   );
@@ -409,7 +410,8 @@ describe("SpreadsheetSession status bar", () => {
     const engine = new SpreadsheetEngine({ persistence: null, rows: 20_000, cols: 2 });
     const session = new SpreadsheetSession(engine);
     const sheetId = activeSheetId(session);
-    const sheet = engine.getState().sheets[sheetId]!;
+    const document = engine.createDocumentSnapshot();
+    const sheet = document.sheets[sheetId]!;
 
     for (let row = 0; row <= 10_000; row += 1) {
       sheet.cells[cellKey(row, 1)] = {
@@ -417,6 +419,7 @@ describe("SpreadsheetSession status bar", () => {
         value: { kind: "number", value: 1 },
       };
     }
+    engine.replaceDocument(document);
     session.selection.setRange({ row: 0, col: 0 }, { row: 19_999, col: 1 });
 
     expect(session.statusBar.getReadModel()).toEqual({
@@ -2790,7 +2793,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       { 0: { type: "equals", value: "Open" } },
     )).toBe(true);
 
-    const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
+    const resolveDisplayText = (
+      cell: WorkbookReadView<CellData> | undefined,
+    ) => cell?.input ?? "";
     expect(session.filters.getHeaderModel(resolveDisplayText)).toEqual({
       target: { kind: "range", sheetId },
       bounds: {
@@ -2882,7 +2887,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     });
     expect(table).not.toBeNull();
 
-    const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
+    const resolveDisplayText = (
+      cell: WorkbookReadView<CellData> | undefined,
+    ) => cell?.input ?? "";
     const [model] = session.filters.getHeaderModels(resolveDisplayText);
     expect(model).toMatchObject({
       target: { kind: "table", sheetId, tableId: table!.id },
@@ -2946,7 +2953,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       order: "asc",
     });
 
-    const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
+    const resolveDisplayText = (
+      cell: WorkbookReadView<CellData> | undefined,
+    ) => cell?.input ?? "";
     const headerModel = session.filters.getHeaderModels(resolveDisplayText)[0];
     expect(headerModel?.columns[0]).toMatchObject({
       col: 0,
@@ -2998,7 +3007,9 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       {},
     )).toBe(true);
 
-    const resolveDisplayText = (cell: CellData | undefined) => cell?.input ?? "";
+    const resolveDisplayText = (
+      cell: WorkbookReadView<CellData> | undefined,
+    ) => cell?.input ?? "";
     const model = session.filters.getHeaderMenuModel(0, resolveDisplayText);
     expect(model?.col).toBe(0);
     expect(model?.columnValueType).toBe("number");
@@ -3702,7 +3713,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       kind: "external",
       target: "https://example.com/source",
     });
-    const cell = engine.getCellData(sheetId, 0, 0)!;
+    const document = engine.createDocumentSnapshot();
+    const cell = document.sheets[sheetId]!.cells["0,0"]!;
     cell.note = { author: "Ada", text: "Keep this note." };
     cell.commentThread = {
       persons: [{
@@ -3716,6 +3728,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         text: "Keep this thread.",
       }],
     };
+    engine.replaceDocument(document);
     expect(engine.mergeRange(sheetId, {
       topLeft: { row: 0, col: 0 },
       bottomRight: { row: 0, col: 1 },
@@ -3760,11 +3773,10 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
     expect(engine.getCellData(sheetId, 0, 0)?.format).toEqual(format);
 
     const before = engine.createDocumentSnapshot();
-    const beforeCell = structuredClone(engine.getCellData(sheetId, 0, 0)!);
-    const beforeValidation = structuredClone(
-      engine.getState().sheets[sheetId].dataValidationRules,
-    );
-    const beforeMerges = structuredClone(engine.getState().sheets[sheetId].merges);
+    const beforeCell = engine.createCellSnapshot(sheetId, 0, 0)!;
+    const beforeValidation = engine.createDocumentSnapshot()
+      .sheets[sheetId].dataValidationRules;
+    const beforeMerges = engine.createDocumentSnapshot().sheets[sheetId].merges;
     const historyLength = session.getState().undoStack.length;
 
     session.toolbar.clearSelectedFormatting();
@@ -3800,7 +3812,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       kind: "external",
       target: "https://example.com/source",
     });
-    const cell = engine.getCellData(sheetId, 0, 0)!;
+    const document = engine.createDocumentSnapshot();
+    const cell = document.sheets[sheetId]!.cells["0,0"]!;
     cell.note = { author: "Ada", text: "Keep the source." };
     cell.commentThread = {
       persons: [{
@@ -3814,6 +3827,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         text: "Review this cell.",
       }],
     };
+    engine.replaceDocument(document);
     session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
 
     session.toolbar.formatSelectedCells({ bold: true, bgColor: "#ff00ff" });
@@ -3855,7 +3869,8 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
       kind: "external",
       target: "https://example.com/north",
     });
-    const cell = engine.getCellData(sheetId, 0, 0)!;
+    const document = engine.createDocumentSnapshot();
+    const cell = document.sheets[sheetId]!.cells["0,0"]!;
     cell.note = { author: "Ada", text: "North region" };
     cell.commentThread = {
       persons: [{
@@ -3869,6 +3884,7 @@ describe("SpreadsheetSession navigation and semantic commands", () => {
         text: "Content annotation",
       }],
     };
+    engine.replaceDocument(document);
     session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
     session.toolbar.formatSelectedCells({ bold: true, bgColor: "#ff00ff" });
     session.toolbar.applyBorderPreset("all");

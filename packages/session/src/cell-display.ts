@@ -2,6 +2,7 @@ import { isError } from "@msheet/core/errors";
 import { isNumericValue } from "@msheet/core/numeric";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { CellData, CellValue } from "@msheet/core/types";
+import type { WorkbookReadView } from "@msheet/workbook";
 import {
   DISPLAY_FORMAT_PLAIN_TEXT,
   formatCellDisplay as resolveCellDisplay,
@@ -36,7 +37,9 @@ let oldestDisplayCacheEntry: DisplayCacheEntry | undefined;
 let newestDisplayCacheEntry: DisplayCacheEntry | undefined;
 
 export const EMPTY_CELL_DISPLAY: FormattedCellDisplay = Object.freeze({ text: "" });
-export type CellDisplayResolver = (cell: CellData | undefined) => FormattedCellDisplay;
+export type CellDisplayResolver = (
+  cell: WorkbookReadView<CellData> | undefined,
+) => FormattedCellDisplay;
 export type { FormattedCellDisplay };
 
 function getCellValueCacheToken(value: CellValue): string {
@@ -221,7 +224,7 @@ export function createCellDisplayResolver(
   thousandsSeparator = "",
   functionLanguage?: string,
 ): CellDisplayResolver {
-  const localCache = new WeakMap<CellData, FormattedCellDisplay>();
+  const localCache = new WeakMap<object, FormattedCellDisplay>();
 
   return (cell) => {
     if (!cell) return EMPTY_CELL_DISPLAY;
@@ -243,7 +246,7 @@ export function createCellDisplayResolver(
 }
 
 export function formatCellDisplay(
-  cell: CellData | undefined,
+  cell: WorkbookReadView<CellData> | undefined,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
@@ -293,18 +296,20 @@ export function formatCellDisplay(
   );
 }
 
-export function isCellErrorValue(cell: CellData | undefined): boolean {
+export function isCellErrorValue(cell: WorkbookReadView<CellData> | undefined): boolean {
   return !!cell?.value && isError(cell.value);
 }
 
-export function getCellDisplayTextAlign(cell: CellData | undefined): "left" | "center" | "right" {
+export function getCellDisplayTextAlign(
+  cell: WorkbookReadView<CellData> | undefined,
+): "left" | "center" | "right" {
   if (cell?.format?.align) return cell.format.align;
   if (cell?.format?.displayFormat === DISPLAY_FORMAT_PLAIN_TEXT) return "left";
   return isNumericValue(cell?.value) ? "right" : "left";
 }
 
 export function getCellDisplayTextColor(
-  cell: CellData | undefined,
+  cell: WorkbookReadView<CellData> | undefined,
   display: FormattedCellDisplay = EMPTY_CELL_DISPLAY,
   fallback = "inherit",
 ): string {
@@ -313,7 +318,7 @@ export function getCellDisplayTextColor(
 }
 
 export function formatCellValue(
-  cell: CellData | undefined,
+  cell: WorkbookReadView<CellData> | undefined,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
@@ -331,7 +336,7 @@ export function formatCellValue(
 }
 
 export function getCellDisplayColor(
-  cell: CellData | undefined,
+  cell: WorkbookReadView<CellData> | undefined,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",

@@ -1,4 +1,4 @@
-import type { ConditionalFormatRule } from "./spreadsheet-ui-session";
+import type { ConditionalFormatRuleReadView } from "./spreadsheet-ui-session";
 import type { ConditionalFormatSessionBridge } from "./conditional-format-session-bridge";
 import {
   DEFAULT_COLOR_SCALE_MID_COLOR,
@@ -22,7 +22,7 @@ import { createDefaultConditionalFormatRuleFormValues } from "./conditional-form
 interface HydrateConditionalFormatRuleFormArgs {
   fallbackDateValue: string;
   rangeSeparator: string;
-  rule: ConditionalFormatRule;
+  rule: ConditionalFormatRuleReadView;
   sessionBridge: ConditionalFormatSessionBridge;
 }
 

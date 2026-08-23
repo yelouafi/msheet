@@ -7,6 +7,7 @@ import type {
   WorkbookFillDirection,
   WorkbookFillResult,
   WorkbookFillSeriesType,
+  WorkbookReadView,
 } from "@msheet/workbook";
 
 export interface SpreadsheetFillSelectionCommand {
@@ -118,14 +119,16 @@ function getSourceCell(
   sheetId: string,
   range: SelectionRange,
   direction: WorkbookFillDirection,
-): CellData | undefined {
+): WorkbookReadView<CellData> | undefined {
   const bounds = normalizeBounds(range);
   const row = direction === "up" ? bounds.bottomRight.row : bounds.topLeft.row;
   const col = direction === "left" ? bounds.bottomRight.col : bounds.topLeft.col;
   return engine.getCellData(sheetId, row, col);
 }
 
-function inferSeriesType(cell: CellData | undefined): WorkbookFillSeriesType {
+function inferSeriesType(
+  cell: WorkbookReadView<CellData> | undefined,
+): WorkbookFillSeriesType {
   if (cell?.source?.kind === "temporal" && cell.source.temporalKind !== "time") {
     return "date";
   }

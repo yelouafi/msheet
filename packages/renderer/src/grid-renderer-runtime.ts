@@ -1,4 +1,5 @@
-import type { SelectionState, SpreadsheetTable } from "@msheet/core/types";
+import type { SelectionState } from "@msheet/core/types";
+import type { GridReadTable } from "./grid-read-types";
 import type { GridClientPointHost } from "./grid-client-point";
 import {
   createGridFrameModelsFromRendererInput,
@@ -116,7 +117,7 @@ export interface GridRendererRuntimeSurfaceInteractionInput {
   rows: number;
   selection: SelectionState;
   startFillDrag: (pointerId: number) => boolean;
-  startTableResizeDrag: (table: SpreadsheetTable, pointerId: number) => boolean;
+  startTableResizeDrag: (table: GridReadTable, pointerId: number) => boolean;
 }
 
 export interface GridRendererRuntimeSurfaceInteractionModel {

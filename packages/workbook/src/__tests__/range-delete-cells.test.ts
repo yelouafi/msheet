@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { FORMULA_FUNCTION_PACKS as FULL_PRESET_FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 import {
   createPivotRangeSource,
-  SpreadsheetEngine,
+  SpreadsheetEngine as PublicSpreadsheetEngine,
   type PersistenceAdapter,
   type WorkbookRangeDeleteCellsInput,
 } from "../index";
@@ -14,6 +14,10 @@ import {
   type CellShiftDeleteMutationPlan,
 } from "../projected-structured-reference-mutation";
 import { unwrapCellValue } from "./helpers/cell-values";
+import { unsafeGetMutableEngineStateForTest } from "./helpers/unsafe-engine-state";
+
+const SpreadsheetEngine = WorkbookKernel;
+type SpreadsheetEngine = WorkbookKernel;
 
 const partialRange = {
   start: { row: 0, col: 0 },
@@ -46,7 +50,7 @@ function createImplicitMultiTableDeleteFixture(
   secondHeaders: readonly string[] = ["First", "Removed", "Last"],
 ) {
   const engine = new SpreadsheetEngine({ cols: 8, persistence, rows: 8 });
-  const sheetId = engine.getState().sheetOrder[0]!;
+  const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
   const headers = ["First", "Removed", "Last"];
   headers.forEach((input, index) => {
     expect(engine.setCellInput(sheetId, 1, index + 1, input)).toEqual({ ok: true });
@@ -86,7 +90,7 @@ function createSideBySideImplicitMultiTableDeleteFixture(
   secondHeaders: readonly string[] = ["First", "Removed", "Last"],
 ) {
   const engine = new SpreadsheetEngine({ cols: 10, persistence, rows: 6 });
-  const sheetId = engine.getState().sheetOrder[0]!;
+  const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
   const headers = ["First", "Removed", "Last"];
   headers.forEach((input, index) => {
     expect(engine.setCellInput(sheetId, 1, index + 1, input)).toEqual({ ok: true });
@@ -139,7 +143,7 @@ function rekeySheet(
   currentId: string,
   nextId: string,
 ): void {
-  const state = engine.getState();
+  const state = unsafeGetMutableEngineStateForTest(engine);
   const sheet = state.sheets[currentId]!;
   delete state.sheets[currentId];
   sheet.id = nextId;
@@ -152,7 +156,7 @@ function rekeyTable(
   currentId: string,
   nextId: string,
 ): void {
-  const tables = engine.getState().tables;
+  const tables = unsafeGetMutableEngineStateForTest(engine).tables;
   const table = tables[currentId]!;
   delete tables[currentId];
   table.id = nextId;
@@ -160,8 +164,8 @@ function rekeyTable(
 }
 
 describe("Workbook atomic Delete Cells Shift Up/Left", () => {
-  it("replans from retained live state instead of reusing unsound delete caches", () => {
-    const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
+  it("rejects retained public-state mutation without staling a delete plan", () => {
+    const engine = new PublicSpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
     const sheetId = engine.getState().sheetOrder[0]!;
     ["First", "Removed", "Last"].forEach((input, index) => {
       expect(engine.setCellInput(sheetId, 1, index + 1, input)).toEqual({ ok: true });
@@ -172,10 +176,21 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     }, { name: "T" })).not.toBeNull();
     const ownerSheetId = engine.addSheet();
     const range = { start: { row: 1, col: 2 }, end: { row: 2, col: 2 } };
+    expect(engine.setCellInput(ownerSheetId, 0, 0, "=T[Removed]"))
+      .toEqual({ ok: true });
     const retainedCells = engine.getState().sheets[ownerSheetId]!.cells;
+    const before = engine.createDocumentSnapshot();
+    const revision = engine.getRuntimeRevision();
 
     expect(engine.canDeleteCells(sheetId, range, "left")).toBe(true);
-    retainedCells["0,0"] = { input: "=T[Removed]", value: null };
+    expect(() => {
+      (retainedCells as unknown as Record<string, unknown>)["0,0"] = {
+        input: "=silently discarded",
+        value: null,
+      };
+    }).toThrow(/read-only/);
+    expect(engine.createDocumentSnapshot()).toEqual(before);
+    expect(engine.getRuntimeRevision()).toBe(revision);
     expect(engine.canDeleteCells(sheetId, range, "left")).toBe(true);
     expect(engine.deleteCells(sheetId, range, "left")).toBe(true);
     expect(engine.getCellData(ownerSheetId, 0, 0)?.input).toBe("=#REF!");
@@ -399,7 +414,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
 
   it("preflights surviving table formulas by table storage key when internal IDs diverge", () => {
     const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-    const targetSheetId = engine.getState().sheetOrder[0]!;
+    const targetSheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
     const ownerSheetId = engine.addSheet();
     expect(engine.setCellInput(targetSheetId, 1, 1, "remove")).toEqual({ ok: true });
     expect(engine.setCellInput(ownerSheetId, 0, 0, "Owner")).toEqual({ ok: true });
@@ -408,7 +423,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
       bottomRight: { row: 1, col: 0 },
     }, { name: "OwnerTable" })!;
     const ownerStorageKey = ownerTable.id;
-    const storedOwner = engine.getState().tables[ownerStorageKey]!;
+    const storedOwner = unsafeGetMutableEngineStateForTest(engine).tables[ownerStorageKey]!;
     storedOwner.id = "divergent-internal-table-id";
     storedOwner.columns[0]!.calculatedFormula = "=SUM(Sheet1!A1:B3)";
 
@@ -421,14 +436,14 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
 
   it("preflights duplicate table-column IDs by projected source ordinal", () => {
     const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
     expect(engine.setCellInput(sheetId, 0, 0, "Removed")).toEqual({ ok: true });
     expect(engine.setCellInput(sheetId, 0, 1, "Survivor")).toEqual({ ok: true });
     const table = engine.createTableFromRange(sheetId, {
       topLeft: { row: 0, col: 0 },
       bottomRight: { row: 1, col: 1 },
     }, { name: "DuplicateColumnPreflight" })!;
-    const columns = engine.getState().tables[table.id]!.columns;
+    const columns = unsafeGetMutableEngineStateForTest(engine).tables[table.id]!.columns;
     columns[0]!.id = "duplicate-column-id";
     columns[0]!.calculatedFormula = "=SUM(A1:B3)";
     columns[1]!.id = "duplicate-column-id";
@@ -438,8 +453,8 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
       range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
       shift: "left",
     })).toEqual({ ok: true, changed: true });
-    expect(engine.getState().tables[table.id]!.columns).toHaveLength(1);
-    expect(engine.getState().tables[table.id]!.columns[0]!.id)
+    expect(unsafeGetMutableEngineStateForTest(engine).tables[table.id]!.columns).toHaveLength(1);
+    expect(unsafeGetMutableEngineStateForTest(engine).tables[table.id]!.columns[0]!.id)
       .toBe("duplicate-column-id");
   });
 
@@ -470,10 +485,18 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     expect(first.work).toEqual({
       indexedFormulaOwnersVisited: 1,
       changedFormulaOwners: 1,
+      ownerIndexCacheHit: false,
     });
     expect(first.patches).toHaveLength(1);
     expect(buildStructuredReferenceOwnerIndex(first.beforeDocument).owners)
       .toHaveLength(first.work.indexedFormulaOwnersVisited);
+
+    const warm = kernel.createProjectedStructuredReferenceMutationPlan(edit)!;
+    expect(warm.work).toEqual({
+      indexedFormulaOwnersVisited: 1,
+      changedFormulaOwners: 1,
+      ownerIndexCacheHit: true,
+    });
 
     expect(kernel.setCellInput(auditSheetId, 1, 1, "=T[Removed]"))
       .toEqual({ ok: true });
@@ -481,6 +504,49 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     expect(afterMutation.work.indexedFormulaOwnersVisited).toBe(2);
     expect(buildStructuredReferenceOwnerIndex(afterMutation.beforeDocument).owners)
       .toHaveLength(afterMutation.work.indexedFormulaOwnersVisited);
+  });
+
+  it("bounds repeated delete availability to one planning pass per publication", () => {
+    const kernel = new WorkbookKernel({ cols: 12, persistence: null, rows: 500 });
+    const sheetId = kernel.getState().sheetOrder[0]!;
+    const range = { start: { row: 10, col: 2 }, end: { row: 10, col: 2 } };
+    for (let row = 0; row < 400; row += 1) {
+      expect(kernel.setCellInput(sheetId, row, 0, `=${row}+1`)).toEqual({ ok: true });
+    }
+    const createPlan = vi.spyOn(kernel, "createProjectedStructuredReferenceMutationPlan");
+
+    expect(kernel.canDeleteCells(sheetId, range, "left")).toBe(true);
+    expect(kernel.canDeleteCells(sheetId, range, "left")).toBe(true);
+    expect(createPlan).toHaveBeenCalledTimes(1);
+    expect(kernel.deleteCellsAvailabilityCache.size).toBe(1);
+
+    expect(kernel.setCellInput(sheetId, 499, 11, "publish")).toEqual({ ok: true });
+    expect(kernel.deleteCellsAvailabilityCache.size).toBe(0);
+    expect(kernel.canDeleteCells(sheetId, range, "left")).toBe(true);
+    expect(createPlan).toHaveBeenCalledTimes(2);
+  });
+
+  it("fails closed when availability planning throws without publishing", () => {
+    const kernel = new WorkbookKernel({ cols: 8, persistence: null, rows: 8 });
+    const sheetId = kernel.getState().sheetOrder[0]!;
+    const before = kernel.createDocumentSnapshot();
+    const revision = kernel.getRuntimeRevision();
+    const listener = vi.fn();
+    kernel.subscribe(listener);
+    vi.spyOn(kernel, "createProjectedStructuredReferenceMutationPlan")
+      .mockImplementation(() => {
+        throw new RangeError("allocation failed");
+      });
+
+    expect(kernel.canDeleteCells(
+      sheetId,
+      { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } },
+      "left",
+    )).toBe(false);
+    expect(kernel.createDocumentSnapshot()).toEqual(before);
+    expect(kernel.getRuntimeRevision()).toBe(revision);
+    expect(listener).not.toHaveBeenCalled();
+    expect(kernel.deleteCellsAvailabilityCache.size).toBe(0);
   });
 
   it("applies exact structured-reference patches without enumerating owner collections", () => {
@@ -566,7 +632,10 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
 
     fail = false;
     const rebuilt = kernel.createProjectedStructuredReferenceMutationPlan(edit)!;
-    expect(rebuilt.work).toEqual(planned.work);
+    expect(rebuilt.work).toEqual({
+      ...planned.work,
+      ownerIndexCacheHit: false,
+    });
     expect(buildStructuredReferenceOwnerIndex(rebuilt.beforeDocument).owners)
       .toHaveLength(rebuilt.work.indexedFormulaOwnersVisited);
   });
@@ -655,7 +724,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     const save = vi.fn();
     const persistence: PersistenceAdapter = { load: () => null, save };
     const engine = new SpreadsheetEngine({ cols: 8, persistence, rows: 8 });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
     expect(engine.setCellInput(sheetId, removed.row, removed.col, "remove"))
       .toEqual({ ok: true });
     expect(engine.setCellInput(sheetId, survivor.row, survivor.col, "survive"))
@@ -680,7 +749,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     "invalidates every durable formula owner when shift %s removes a table",
     (shift) => {
       const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-      const sheetId = engine.getState().sheetOrder[0]!;
+      const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
       const auditSheetId = engine.addSheet();
       expect(engine.setCellInput(sheetId, 1, 1, "H")).toEqual({ ok: true });
       expect(engine.setCellInput(sheetId, 2, 1, "1")).toEqual({ ok: true });
@@ -726,7 +795,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
         bottomRight: { row: 1, col: 2 },
       }, { name: "FormulaOwners" });
       expect(formulaTable).not.toBeNull();
-      const formulaOwnerColumn = engine.getState()
+      const formulaOwnerColumn = unsafeGetMutableEngineStateForTest(engine)
         .tables[formulaTable!.id]!.columns[0]!;
       formulaOwnerColumn.calculatedFormula = "=T[H]";
       delete formulaOwnerColumn.calculatedFormulaOverrides;
@@ -873,7 +942,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
       expect(unaffectedRuleId).not.toBeNull();
       expect(affectedRuleId).not.toBeNull();
 
-      const state = fixture.engine.getState();
+      const state = unsafeGetMutableEngineStateForTest(fixture.engine);
       const unaffectedRule = ownerKind === "conditional-format"
         ? state.sheets[unaffectedSheetId]!.conditionalFormats!.find(
             (rule) => rule.id === unaffectedRuleId,
@@ -958,8 +1027,8 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
         expect(ruleId).not.toBeNull();
       }
       const rules = ownerKind === "conditional-format"
-        ? fixture.engine.getState().sheets[fixture.sheetId]!.conditionalFormats!
-        : fixture.engine.getState().sheets[fixture.sheetId]!.dataValidationRules!;
+        ? unsafeGetMutableEngineStateForTest(fixture.engine).sheets[fixture.sheetId]!.conditionalFormats!
+        : unsafeGetMutableEngineStateForTest(fixture.engine).sheets[fixture.sheetId]!.dataValidationRules!;
       rules.sort((left, right) => {
         const getFormula = (rule: typeof left): string => (
           "type" in rule.condition
@@ -972,12 +1041,12 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
         rule.id = "duplicate-rule-id";
       });
       if (ownerKind === "conditional-format") {
-        fixture.engine.getState().sheets[fixture.sheetId]!.conditionalFormats!
+        unsafeGetMutableEngineStateForTest(fixture.engine).sheets[fixture.sheetId]!.conditionalFormats!
           .forEach((rule, index) => {
           rule.priority = index;
         });
       }
-      fixture.engine.getState().sheets[fixture.sheetId]!.id = "divergent-internal-sheet-id";
+      unsafeGetMutableEngineStateForTest(fixture.engine).sheets[fixture.sheetId]!.id = "divergent-internal-sheet-id";
       const saveCount = save.mock.calls.length;
       const revision = fixture.engine.getRuntimeRevision();
       const listener = vi.fn();
@@ -1187,19 +1256,19 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
       .toEqual({ ok: true });
     expect(fixture.engine.setCellInput(affectedSheetStorageKey, 0, 0, "=T[Removed]"))
       .toEqual({ ok: true });
-    fixture.engine.getState().sheets[unaffectedSheetStorageKey]!.id = "duplicate-sheet-id";
-    fixture.engine.getState().sheets[affectedSheetStorageKey]!.id = "duplicate-sheet-id";
+    unsafeGetMutableEngineStateForTest(fixture.engine).sheets[unaffectedSheetStorageKey]!.id = "duplicate-sheet-id";
+    unsafeGetMutableEngineStateForTest(fixture.engine).sheets[affectedSheetStorageKey]!.id = "duplicate-sheet-id";
 
     expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
       ok: true,
       changed: true,
     });
 
-    expect(fixture.engine.getState().sheets[unaffectedSheetStorageKey]).toMatchObject({
+    expect(unsafeGetMutableEngineStateForTest(fixture.engine).sheets[unaffectedSheetStorageKey]).toMatchObject({
       id: "duplicate-sheet-id",
       cells: { "0,0": { input: "=1" } },
     });
-    expect(fixture.engine.getState().sheets[affectedSheetStorageKey]).toMatchObject({
+    expect(unsafeGetMutableEngineStateForTest(fixture.engine).sheets[affectedSheetStorageKey]).toMatchObject({
       id: "duplicate-sheet-id",
       cells: { "0,0": { input: "=#REF!" } },
     });
@@ -1214,7 +1283,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     "rejects a divergent-ID partial %s owner for delete-shift %s",
     (ownerKind, shift) => {
       const engine = new SpreadsheetEngine({ cols: 6, persistence: null, rows: 6 });
-      const sheetStorageKey = engine.getState().sheetOrder[0]!;
+      const sheetStorageKey = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
       const range = shift === "up"
         ? {
             start: { row: 0, col: 0 },
@@ -1236,7 +1305,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
           formula: "=1",
         })).not.toBeNull();
       }
-      engine.getState().sheets[sheetStorageKey]!.id = "divergent-internal-sheet-id";
+      unsafeGetMutableEngineStateForTest(engine).sheets[sheetStorageKey]!.id = "divergent-internal-sheet-id";
       const input = {
         sheetId: sheetStorageKey,
         range: {
@@ -1255,10 +1324,10 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     "ignores a doomed divergent-ID formula owner during delete-shift %s preflight",
     (shift) => {
       const engine = new SpreadsheetEngine({ cols: 6, persistence: null, rows: 6 });
-      const sheetStorageKey = engine.getState().sheetOrder[0]!;
+      const sheetStorageKey = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
       const formula = shift === "up" ? "=SUM(A1:B3)" : "=SUM(A1:C2)";
       expect(engine.setCellInput(sheetStorageKey, 1, 1, formula)).toEqual({ ok: true });
-      engine.getState().sheets[sheetStorageKey]!.id = "divergent-internal-sheet-id";
+      unsafeGetMutableEngineStateForTest(engine).sheets[sheetStorageKey]!.id = "divergent-internal-sheet-id";
       const input = {
         sheetId: sheetStorageKey,
         range: {
@@ -1290,9 +1359,9 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
       topLeft: { row: 2, col: 0 },
       bottomRight: { row: 3, col: 0 },
     }, { name: "AffectedOwners" })!;
-    const unaffectedColumn = fixture.engine.getState()
+    const unaffectedColumn = unsafeGetMutableEngineStateForTest(fixture.engine)
       .tables[unaffectedTable.id]!.columns[0]!;
-    const affectedColumn = fixture.engine.getState()
+    const affectedColumn = unsafeGetMutableEngineStateForTest(fixture.engine)
       .tables[affectedTable.id]!.columns[0]!;
     unaffectedColumn.id = "c";
     unaffectedColumn.calculatedFormula = "=1";
@@ -1345,7 +1414,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     }, { name: "AffectedDuplicateTableOwner" })!;
     const unaffectedStorageKey = unaffectedTable.id;
     const affectedStorageKey = affectedTable.id;
-    const state = fixture.engine.getState();
+    const state = unsafeGetMutableEngineStateForTest(fixture.engine);
     const unaffectedOwner = state.tables[unaffectedStorageKey]!;
     const affectedOwner = state.tables[affectedStorageKey]!;
     unaffectedOwner.id = "duplicate-internal-table-id";
@@ -1365,7 +1434,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
       changed: true,
     });
 
-    expect(fixture.engine.getState().tables[unaffectedStorageKey]).toMatchObject({
+    expect(unsafeGetMutableEngineStateForTest(fixture.engine).tables[unaffectedStorageKey]).toMatchObject({
       id: "duplicate-internal-table-id",
       columns: [{
         id: "unaffected-column-id",
@@ -1373,7 +1442,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
         total: { function: "sum", customFormula: "=1" },
       }],
     });
-    expect(fixture.engine.getState().tables[affectedStorageKey]).toMatchObject({
+    expect(unsafeGetMutableEngineStateForTest(fixture.engine).tables[affectedStorageKey]).toMatchObject({
       id: "duplicate-internal-table-id",
       columns: [{
         id: "affected-column-id",
@@ -1381,7 +1450,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
         total: { function: "sum", customFormula: "=#REF!" },
       }],
     });
-    expect(Object.keys(fixture.engine.getState().tables)).toEqual(expect.arrayContaining([
+    expect(Object.keys(unsafeGetMutableEngineStateForTest(fixture.engine).tables)).toEqual(expect.arrayContaining([
       unaffectedStorageKey,
       affectedStorageKey,
     ]));
@@ -1398,7 +1467,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
       topLeft: { row: 0, col: 0 },
       bottomRight: { row: 1, col: 1 },
     }, { name: "DuplicateColumnOwners" })!;
-    const columns = fixture.engine.getState().tables[ownerTable.id]!.columns;
+    const columns = unsafeGetMutableEngineStateForTest(fixture.engine).tables[ownerTable.id]!.columns;
     columns[0]!.id = "duplicate-column-id";
     columns[0]!.calculatedFormula = "=1";
     columns[0]!.total = { function: "sum", customFormula: "=1" };
@@ -1411,7 +1480,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
       changed: true,
     });
 
-    expect(fixture.engine.getState().tables[ownerTable.id]!.columns).toMatchObject([
+    expect(unsafeGetMutableEngineStateForTest(fixture.engine).tables[ownerTable.id]!.columns).toMatchObject([
       {
         id: "duplicate-column-id",
         calculatedFormula: "=1",
@@ -1613,7 +1682,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
       baseSheetId: fixture.sheetId,
       refersTo: "=[@Removed]+T[Removed]",
     })).toBe(true);
-    const survivingColumn = fixture.engine.getState()
+    const survivingColumn = unsafeGetMutableEngineStateForTest(fixture.engine)
       .tables[fixture.firstTable.id]!.columns[2]!;
     survivingColumn.calculatedFormula = "=[@Removed]+T[Removed]";
     delete survivingColumn.calculatedFormulaOverrides;
@@ -1798,7 +1867,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
 
   it("applies intentional fully-contained deletion effects through every owner transformer", () => {
     const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
     const ownedRange = {
       start: { row: 1, col: 1 },
       end: { row: 2, col: 1 },
@@ -1870,7 +1939,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     "ignores partially referencing formula and hyperlink owners deleted by shift %s",
     (shift) => {
       const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-      const sheetId = engine.getState().sheetOrder[0]!;
+      const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
       const survivor = shift === "up" ? { row: 2, col: 1 } : { row: 1, col: 2 };
       expect(engine.setCellInput(sheetId, 1, 1, "=SUM(A1:B3)"))
         .toEqual({ ok: true });
@@ -1893,7 +1962,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     "ignores partially referencing conditional-format and validation rules fully deleted by shift %s",
     (shift) => {
       const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-      const sheetId = engine.getState().sheetOrder[0]!;
+      const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
       expect(engine.addConditionalFormatRule(sheetId, {
         ranges: [deleteUp],
         condition: { type: "formula", formula: "=SUM(A1:B3)>0" },
@@ -1919,7 +1988,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     "ignores partially referencing calculated owners in a table deleted by shift %s",
     (shift) => {
       const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-      const sheetId = engine.getState().sheetOrder[0]!;
+      const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
       const tableRange = {
         topLeft: { row: 1, col: 1 },
         bottomRight: { row: 2, col: 2 },
@@ -1930,7 +1999,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
         .toEqual({ ok: true });
       const table = engine.createTableFromRange(sheetId, tableRange);
       expect(table).not.toBeNull();
-      const durableTable = engine.getState().tables[table!.id]!;
+      const durableTable = unsafeGetMutableEngineStateForTest(engine).tables[table!.id]!;
       durableTable.columns[0]!.calculatedFormula = "=SUM(A1:B3)";
       durableTable.columns[0]!.total = {
         function: "sum",
@@ -1948,7 +2017,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
 
   it("ignores a partial formula owned only by a deleted table column", () => {
     const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
     ["First", "Removed", "Last"].forEach((input, index) => {
       expect(engine.setCellInput(sheetId, 1, index + 1, input))
         .toEqual({ ok: true });
@@ -1959,7 +2028,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     });
     expect(table).not.toBeNull();
     const [firstId, removedId, lastId] = table!.columns.map((column) => column.id);
-    const removedColumn = engine.getState().tables[table!.id]!.columns[1]!;
+    const removedColumn = unsafeGetMutableEngineStateForTest(engine).tables[table!.id]!.columns[1]!;
     removedColumn.calculatedFormula = "=SUM(A1:B3)";
     removedColumn.total = { function: "sum", customFormula: "=SUM(A1:B3)" };
 
@@ -1978,7 +2047,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     "ignores partial chart references when the anchored chart is deleted by shift %s",
     (shift) => {
       const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-      const sheetId = engine.getState().sheetOrder[0]!;
+      const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
       const chart = engine.createChartSheetObject(sheetId, {
         anchor: { cell: { row: 1, col: 1 } },
         chart: {
@@ -2002,7 +2071,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     "still rejects a surviving table formula owner with a partial range on shift %s",
     (shift) => {
       const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-      const sheetId = engine.getState().sheetOrder[0]!;
+      const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
       expect(engine.setCellInput(sheetId, 3, 4, "Header"))
         .toEqual({ ok: true });
       const table = engine.createTableFromRange(sheetId, {
@@ -2010,7 +2079,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
         bottomRight: { row: 4, col: 4 },
       });
       expect(table).not.toBeNull();
-      engine.getState().tables[table!.id]!.columns[0]!.calculatedFormula = "=SUM(A1:B3)";
+      unsafeGetMutableEngineStateForTest(engine).tables[table!.id]!.columns[0]!.calculatedFormula = "=SUM(A1:B3)";
 
       expectRejectedAtomically(engine, { sheetId, range: deleteUp, shift });
     },
@@ -2020,7 +2089,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     "detaches a table-backed chart when shift %s removes the whole table",
     (shift) => {
       const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-      const sheetId = engine.getState().sheetOrder[0]!;
+      const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
       const chartSheetId = engine.addSheet();
       [["Category", "Value"], ["A", "10"]].forEach((row, rowIndex) => {
         row.forEach((input, colIndex) => {
@@ -2059,7 +2128,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
 
   it("reconciles explicit table chart columns when shift left removes a table column", () => {
     const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
     [["Category", "Region", "Value"], ["A", "North", "10"]].forEach(
       (row, rowIndex) => row.forEach((input, colIndex) => {
         expect(engine.setCellInput(sheetId, rowIndex + 1, colIndex + 1, input))
@@ -2127,7 +2196,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     },
   ])("drops a merge collapsed to one cell by shift $shift", ({ shift, merge }) => {
     const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
     expect(engine.mergeRange(sheetId, merge)).toEqual({ ok: true, changed: true });
 
     expect(engine.deleteRangeCells({ sheetId, range: deleteUp, shift }))
@@ -2151,7 +2220,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     "rejects a partially lane-crossing $owner on shift $shift",
     ({ owner, shift }) => {
     const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
     expect(engine.setCellInput(sheetId, 1, 1, "remove")).toEqual({ ok: true });
     if (owner === "cell formula") {
       expect(engine.setCellInput(sheetId, 0, 4, "=SUM(A1:B3)"))
@@ -2217,7 +2286,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
     editableRange,
   ) => {
     const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
     expect(engine.setCellInput(sheetId, 1, 1, "remove")).toEqual({ ok: true });
     expect(engine.setWorksheetProtection(sheetId, {
       permissions: { deleteRows: true, deleteColumns: true },
@@ -2236,7 +2305,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
 
   it("allows a protected delete when the complete affected lane is openly editable", () => {
     const engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 8 });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
     expect(engine.setCellInput(sheetId, 1, 1, "remove")).toEqual({ ok: true });
     expect(engine.setCellInput(sheetId, 2, 1, "survive")).toEqual({ ok: true });
     expect(engine.setWorksheetProtection(sheetId, {
@@ -2294,7 +2363,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
       persistence: { load: () => null, save },
       rows: 8,
     });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
     expect(engine.setCellInput(sheetId, 1, 1, "remove")).toEqual({ ok: true });
     const base: WorkbookRangeDeleteCellsInput = {
       sheetId,
@@ -2378,7 +2447,7 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
       persistence,
       rows: 20,
     });
-    const sheetId = engine.getState().sheetOrder[0]!;
+    const sheetId = unsafeGetMutableEngineStateForTest(engine).sheetOrder[0]!;
     const reportSheetId = engine.addSheet();
     expect(engine.setCellInput(sheetId, 0, 0, "remove")).toEqual({ ok: true });
     expect(engine.setCellInput(sheetId, 1, 0, "survive")).toEqual({ ok: true });

@@ -12,6 +12,7 @@ import type {
   DelimitedTextDelimiter,
   SpreadsheetDocumentState,
   SpreadsheetEngine,
+  WorkbookReadView,
 } from "@msheet/workbook";
 import { serializeDelimitedText } from "@msheet/workbook";
 import { createCellDisplayResolver } from "./cell-display";
@@ -61,7 +62,7 @@ export interface DelimitedTextSessionContext {
   readonly engine: SpreadsheetEngine;
   buildSelectionState(anchor: CellCoord, extent: CellCoord, sheetId: string): SelectionState;
   dismissClipboardOverlay(): void;
-  getDocumentState(): SpreadsheetDocumentState;
+  getDocumentState(): WorkbookReadView<SpreadsheetDocumentState>;
   getState(): DelimitedTextSessionState;
   resetEditingState(sheetId: string): DelimitedTextSessionStatePatch;
   setSelectionFocus(coord: CellCoord, sheetId: string): void;

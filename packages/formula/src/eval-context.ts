@@ -3,7 +3,7 @@ import type { NumericBackend } from "@msheet/core/numeric";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { StructuredReferenceNode } from "./ast";
 import type { ASTNode } from "./ast";
-import type { FormulaFunctionRegistry } from "./function-registry";
+import type { FormulaFunctionRegistryReadView } from "./function-registry";
 import type { FormulaResult } from "./reference-value";
 
 export interface FormulaPivotDataItem {
@@ -52,5 +52,5 @@ export interface EvalContext {
     qualifier?: string,
   ) => { node: ASTNode; currentSheet?: string; currentCell?: { row: number; col: number } } | undefined;
   resolveStructuredReference?: (reference: StructuredReferenceNode) => FormulaResult | undefined;
-  functionRegistry?: FormulaFunctionRegistry;
+  functionRegistry?: FormulaFunctionRegistryReadView;
 }

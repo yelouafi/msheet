@@ -415,7 +415,7 @@ export class TableSessionFacet implements SpreadsheetTableSessionApi {
     const state = this.context.getState();
     if (state.editingCell) return null;
     return findCurrentStructuredReferenceTable(
-      this.context.engine.getState().tables,
+      this.context.engine.getTables(),
       state.activeSheetId,
       state.selection.activeCell,
     ) ?? null;
@@ -748,7 +748,7 @@ export class TableSessionFacet implements SpreadsheetTableSessionApi {
 
     const activeCell = state.selection.activeCell;
     const selectionBounds = normalizeBounds(getSelectionBounds(state.selection));
-    const tables = Object.values(this.context.engine.getState().tables);
+    const tables = Object.values(this.context.engine.getTables());
     for (const table of tables) {
       if (table.sheetId !== state.activeSheetId) continue;
 
@@ -794,7 +794,7 @@ export class TableSessionFacet implements SpreadsheetTableSessionApi {
 
     const activeCell = state.selection.activeCell;
     const selectionBounds = normalizeBounds(getSelectionBounds(state.selection));
-    const tables = Object.values(this.context.engine.getState().tables);
+    const tables = Object.values(this.context.engine.getTables());
     for (const table of tables) {
       if (table.sheetId !== state.activeSheetId) continue;
 
@@ -826,7 +826,7 @@ export class TableSessionFacet implements SpreadsheetTableSessionApi {
     if (!isSingleCellBounds(selectionBounds)) return null;
 
     const activeCell = state.selection.activeCell;
-    const tables = Object.values(this.context.engine.getState().tables);
+    const tables = Object.values(this.context.engine.getTables());
     for (const table of tables) {
       if (table.sheetId !== state.activeSheetId) continue;
 

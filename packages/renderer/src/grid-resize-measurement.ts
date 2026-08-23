@@ -5,7 +5,6 @@ import {
 import { parseKey } from "@msheet/core/cell-address";
 import type {
   CellCoord,
-  CellData,
   CellWrapStyle,
 } from "@msheet/core/types";
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
@@ -41,6 +40,7 @@ import {
   SHEET_CELL_PADDING_Y,
   SHEET_CELL_INDENT_WIDTH,
 } from "./sheet-canvas-types";
+import type { GridReadCell } from "./grid-read-types";
 
 export interface GridResizeMeasuredSize {
   height: number;
@@ -49,7 +49,7 @@ export interface GridResizeMeasuredSize {
 
 export interface GridResizeMeasureCellTextInput {
   availableTextWidth?: number | null;
-  cell: CellData | undefined;
+  cell: GridReadCell | undefined;
   text: string;
   wrapStyle?: CellWrapStyle;
 }
@@ -311,7 +311,7 @@ export function recomputeAutoExpandedRowHeightsFromSession<
   return changed;
 }
 
-function cellMayAffectAutoExpandedRowHeight(cell: CellData): boolean {
+function cellMayAffectAutoExpandedRowHeight(cell: GridReadCell): boolean {
   if (getCanvasCellWrapStyle(cell) === "wrap") return true;
   if (
     getCanvasCellLineHeight(cell) + (SHEET_CELL_PADDING_Y * 2)
@@ -434,7 +434,7 @@ function measureCellTextSize(
   };
 }
 
-function getCellTextAlign(cell: CellData | undefined): "left" | "center" | "right" {
+function getCellTextAlign(cell: GridReadCell | undefined): "left" | "center" | "right" {
   const align = cell?.format?.align;
   return align === "center" || align === "right" ? align : "left";
 }

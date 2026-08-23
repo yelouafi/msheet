@@ -6,6 +6,7 @@ import type {
   ConditionalFormatRule,
   SelectionRange,
 } from "@msheet/core/types";
+import type { WorkbookReadView } from "@msheet/workbook";
 
 export interface ConditionalFormatGridConfig {
   rows: number;
@@ -19,7 +20,7 @@ export function formatCellRange(range: Pick<CellRange, "start" | "end">): string
 }
 
 export function formatConditionalFormatRanges(
-  ranges: Array<Pick<CellRange, "start" | "end">>,
+  ranges: readonly Pick<CellRange, "start" | "end">[],
   separator: string,
 ): string {
   return ranges.map(formatCellRange).join(`${separator} `);
@@ -97,8 +98,8 @@ export function normalizeConditionalFormatRanges(
 }
 
 export function conditionalFormatRulesIntersectRanges(
-  rules: ConditionalFormatRule[],
-  ranges: SelectionRange[],
+  rules: readonly WorkbookReadView<ConditionalFormatRule>[],
+  ranges: readonly SelectionRange[],
 ): boolean {
   if (rules.length === 0 || ranges.length === 0) return false;
 

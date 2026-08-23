@@ -1,3 +1,12 @@
+import type {
+  CellReadModel,
+  SpreadsheetConditionalFormatPanelViewModel,
+} from "@msheet/session";
+
+export type ConditionalFormatRuleReadView =
+  SpreadsheetConditionalFormatPanelViewModel["allRules"][number];
+export type CellReadView = NonNullable<CellReadModel["cell"]>;
+
 export {
   DEFAULT_BORDER_COLOR,
   DEFAULT_BORDER_WIDTH,

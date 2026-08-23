@@ -141,7 +141,7 @@ function createInsertCutDocument(shift: InsertShift): InsertCutFixture {
   if (!movedConditionalFormatId || !movedValidationId) {
     throw new Error("Expected transferable CF and DV fixtures.");
   }
-  const sourceConditionalFormat = engine.getSheet(inputSheetId)?.conditionalFormats
+  const sourceConditionalFormat = engine.createDocumentSnapshot().sheets[inputSheetId]?.conditionalFormats
     ?.find((rule) => rule.id === movedConditionalFormatId);
   const sourceValidation = engine.getDataValidationRules(inputSheetId)
     .find((rule) => rule.id === movedValidationId);

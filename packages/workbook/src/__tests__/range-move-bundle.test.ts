@@ -156,7 +156,7 @@ describe("Workbook contiguous range-move bundle", () => {
         ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
         formula: "=LocalRate>0",
       });
-      const sourceCf = engine.getSheet(sourceSheetId)?.conditionalFormats
+      const sourceCf = engine.createDocumentSnapshot().sheets[sourceSheetId]?.conditionalFormats
         ?.find((rule) => rule.id === cfId)!;
       const sourceDv = engine.getDataValidationRules(sourceSheetId)
         .find((rule) => rule.id === dvId)!;
@@ -248,7 +248,7 @@ describe("Workbook contiguous range-move bundle", () => {
       ranges: [{ start: { row: 0, col: 0 }, end: { row: 0, col: 0 } }],
       formula: "=Rate>0",
     });
-    const sourceCf = engine.getSheet(sourceSheetId)?.conditionalFormats
+    const sourceCf = engine.createDocumentSnapshot().sheets[sourceSheetId]?.conditionalFormats
       ?.find((rule) => rule.id === cfId)!;
     const sourceDv = engine.getDataValidationRules(sourceSheetId)
       .find((rule) => rule.id === dvId)!;

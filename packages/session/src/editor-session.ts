@@ -1,4 +1,9 @@
-import type { CellCoord, SelectionState, SpreadsheetTable } from "@msheet/core/types";
+import type {
+  CellCoord,
+  SelectionState,
+  SpreadsheetTable,
+  Worksheet,
+} from "@msheet/core/types";
 import { isCoordInBounds, type RectBounds } from "@msheet/core/bounds";
 import { cellKey } from "@msheet/core/cell-address";
 import {
@@ -19,6 +24,7 @@ import type {
   DataValidationWarning,
   SpreadsheetDocumentState,
   SpreadsheetEngine,
+  WorkbookReadView,
 } from "@msheet/workbook";
 import { resolveFormulaDialect } from "@msheet/formula/dialect";
 import type { StructuredReferenceNode } from "@msheet/formula/ast";
@@ -145,13 +151,20 @@ function getStructuredReferenceAreaBounds(
 
 function resolveStructuredReferenceHighlightRef(
   reference: StructuredReferenceNode,
-  document: SpreadsheetDocumentState,
+  document: WorkbookReadView<SpreadsheetDocumentState>,
   currentSheetId: string,
   currentCell: CellCoord | undefined,
 ): { cells: CellCoord[]; sheet?: string } | null {
   const table = reference.tableName
-    ? findSpreadsheetTableByName(document.tables, reference.tableName)
-    : findCurrentStructuredReferenceTable(document.tables, currentSheetId, currentCell);
+    ? findSpreadsheetTableByName(
+        document.tables as Record<string, SpreadsheetTable>,
+        reference.tableName,
+      )
+    : findCurrentStructuredReferenceTable(
+        document.tables as Record<string, SpreadsheetTable>,
+        currentSheetId,
+        currentCell,
+      );
   if (!table) return null;
 
   const areaBounds = getStructuredReferenceAreaBounds(table, reference, currentCell);
@@ -685,6 +698,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     if (formula === null) return [];
 
     const document = this.context.engine.getState();
+    const namedRanges = this.context.engine.getNamedRanges();
     const options = this.getFormulaAssistOptions();
     const currentSheetId = state.editingSheetId ?? state.activeSheetId;
     const currentCell = state.editingCell ?? undefined;
@@ -695,13 +709,13 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
       resolveDefinedName(name, qualifier) {
         const namedRange = qualifier
           ? resolveQualifiedNamedRange(
-              document.namedRanges,
+              namedRanges,
               name,
               qualifier,
-              document.sheets,
+              document.sheets as Record<string, Worksheet>,
               workbookName,
             )
-          : resolveNamedRange(document.namedRanges, name, currentSheetId);
+          : resolveNamedRange(namedRanges, name, currentSheetId);
         if (!namedRange || namedRange.referenceError || namedRange.refersTo) return undefined;
 
         const sheet = document.sheets[namedRange.sheetId];
@@ -1100,8 +1114,8 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     const document = this.context.engine.getState();
     return buildFormulaReferenceLabel(coord, refSheetId, {
       sheets: document.sheets,
-      namedRanges: document.namedRanges,
-      tables: document.tables,
+      namedRanges: this.context.engine.getNamedRanges(),
+      tables: this.context.engine.getTables(),
       editingSheetId: state.editingSheetId,
       editingCell: state.editingCell,
     });
@@ -1113,7 +1127,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
     return buildFormulaRangeReferenceLabel(anchor, end, refSheetId, {
       sheets: document.sheets,
       namedRanges: document.namedRanges,
-      tables: document.tables,
+      tables: this.context.engine.getTables(),
       editingSheetId: state.editingSheetId,
       editingCell: state.editingCell,
     });
@@ -1248,7 +1262,7 @@ export class EditorSessionFacet implements SpreadsheetEditorSessionApi {
       sheetNames: Object.fromEntries(
         Object.entries(document.sheets).map(([sheetId, sheet]) => [sheetId, sheet.name]),
       ),
-      tables: document.tables,
+      tables: this.context.engine.getTables(),
       currentSheetId: state.editingSheetId ?? state.activeSheetId,
       currentCell: state.editingCell,
       functionRegistry: this.context.engine.getFormulaFunctionRegistry(),

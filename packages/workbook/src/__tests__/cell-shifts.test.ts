@@ -10,10 +10,14 @@ import type {
 } from "@msheet/core/types";
 import {
   createPivotRangeSource,
-  SpreadsheetEngine,
   type PersistedState,
   type PersistenceAdapter,
 } from "@msheet/workbook";
+import { WorkbookKernel } from "../WorkbookKernel";
+import { unsafeGetMutableEngineStateForTest } from "./helpers/unsafe-engine-state";
+
+const SpreadsheetEngine = WorkbookKernel;
+type SpreadsheetEngine = WorkbookKernel;
 
 function createEngine(persistence: PersistenceAdapter | null = null): SpreadsheetEngine {
   return new SpreadsheetEngine({ persistence, rows: 20, cols: 10 });
@@ -99,6 +103,46 @@ const chartOverflowReferenceSlots: Array<{
 ];
 
 describe("insert and delete cells", () => {
+  it.each([
+    ["cell-down", "row", "cell"] as const,
+    ["cell-right", "column", "cell"] as const,
+    ["whole-row", "row", "whole"] as const,
+    ["whole-column", "column", "whole"] as const,
+  ])("%s preserves unrelated conditional-format storage order", (_name, axis, path) => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 12, cols: 12 });
+    const targetSheetId = engine.getState().sheetOrder[0]!;
+    const unrelatedSheetId = engine.addSheet();
+    ["first", "second", "third"].forEach((_label, index) => {
+      engine.addConditionalFormatRule(unrelatedSheetId, {
+        ranges: [{ start: { row: index, col: 0 }, end: { row: index, col: 0 } }],
+        condition: { type: "formula", formula: `=${index + 1}>0` },
+        format: { bold: true },
+      });
+    });
+    const storedRules = unsafeGetMutableEngineStateForTest(engine)
+      .sheets[unrelatedSheetId]!.conditionalFormats!;
+    storedRules.forEach((rule, index) => {
+      rule.priority = [2, 0, 1][index]!;
+    });
+    const storedIds = storedRules.map((rule) => rule.id);
+
+    const changed = path === "cell"
+      ? engine.insertCells(
+          targetSheetId,
+          { start: { row: 2, col: 2 }, end: { row: 2, col: 2 } },
+          axis === "row" ? "down" : "right",
+        )
+      : axis === "row"
+        ? engine.insertRows(targetSheetId, 2)
+        : engine.insertColumns(targetSheetId, 2);
+
+    expect(changed).toBe(true);
+    expect(engine.getSheet(unrelatedSheetId)?.conditionalFormats?.map((rule) => rule.id))
+      .toEqual(storedIds);
+    expect(engine.getSheet(unrelatedSheetId)?.conditionalFormats?.map((rule) => rule.priority))
+      .toEqual([2, 0, 1]);
+  });
+
   it.each([
     { shift: "down", edge: { row: 4, col: 1 } },
     { shift: "right", edge: { row: 1, col: 4 } },
@@ -347,7 +391,7 @@ describe("insert and delete cells", () => {
           bottomRight: { row: 1, col: 0 },
         });
         expect(table).not.toBeNull();
-        const column = engine.getState().tables[table!.id]!.columns[0]!;
+        const column = unsafeGetMutableEngineStateForTest(engine).tables[table!.id]!.columns[0]!;
         if (owner === "table-calculated") {
           column.calculatedFormula = formula;
         } else {

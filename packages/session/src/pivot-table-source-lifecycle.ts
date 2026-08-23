@@ -412,9 +412,8 @@ function preparePivotSource(
   }
 
   const sourceId = nextPivotSourceId(context.engine.getPivotSources());
-  const document = context.engine.getState();
   const table = findCurrentStructuredReferenceTable(
-    document.tables,
+    context.engine.getTables(),
     state.activeSheetId,
     state.selection.activeCell,
   );
@@ -449,7 +448,7 @@ function preparePivotSource(
       sheetId: state.activeSheetId,
       range: toCellRange(bounds),
     });
-    label = formatPivotSourceLabel(source, document);
+    label = formatPivotSourceLabel(source, context.engine.getState());
   }
 
   try {

@@ -1,5 +1,5 @@
 import type {
-  ConditionalFormatRule,
+  ConditionalFormatRuleReadView,
   ConditionalFormatPivotScope,
   FormulaReferenceEditInput,
   FormulaReferenceEditOutput,
@@ -20,19 +20,19 @@ export interface ConditionalFormatFormulaInputService {
 
 export interface ConditionalFormatSessionBridge extends ConditionalFormatFormulaInputService {
   formatFormulaReferenceRanges: (
-    ranges: ConditionalFormatRange[],
+    ranges: readonly ConditionalFormatRange[],
     refSheetId: string,
     separator?: string,
     editingSheetId?: string | null,
   ) => string;
   formatRanges: (
-    ranges: ConditionalFormatRange[],
+    ranges: readonly ConditionalFormatRange[],
     separator?: string,
   ) => string;
   parseRangeText: (text: string, separator?: string) => SelectionRange[] | null;
   rulesIntersectRanges: (
-    rules: ConditionalFormatRule[],
-    ranges: SelectionRange[],
+    rules: readonly ConditionalFormatRuleReadView[],
+    ranges: readonly SelectionRange[],
   ) => boolean;
   getPivotScopeReadModel: (
     scope: ConditionalFormatPivotScope,

@@ -1,9 +1,18 @@
 import type { WorkbookKernel } from "./WorkbookKernel";
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula/function-registry";
+import type { WorkbookReadView } from "./readonly-runtime-view";
+
+export type { WorkbookReadView } from "./readonly-runtime-view";
 
 /** Public workbook operations exposed by the SpreadsheetEngine façade. */
 export interface SpreadsheetEngineApi {
   subscribe(...args: Parameters<WorkbookKernel["subscribe"]>): ReturnType<WorkbookKernel["subscribe"]>;
-  getState(...args: Parameters<WorkbookKernel["getState"]>): ReturnType<WorkbookKernel["getState"]>;
+  /**
+   * Returns a lazy, runtime-enforced read-only view of the current document.
+   * The view is not structured-cloneable; use `createDocumentSnapshot()` or
+   * `createWorkbookDocument()` when an owned clone is required.
+   */
+  getState(...args: Parameters<WorkbookKernel["getState"]>): WorkbookReadView<ReturnType<WorkbookKernel["getState"]>>;
   getRuntimeRevision(...args: Parameters<WorkbookKernel["getRuntimeRevision"]>): ReturnType<WorkbookKernel["getRuntimeRevision"]>;
   getRuntimeIdentity(...args: Parameters<WorkbookKernel["getRuntimeIdentity"]>): ReturnType<WorkbookKernel["getRuntimeIdentity"]>;
   createDocumentSnapshot(...args: Parameters<WorkbookKernel["createDocumentSnapshot"]>): ReturnType<WorkbookKernel["createDocumentSnapshot"]>;
@@ -114,7 +123,8 @@ export interface SpreadsheetEngineApi {
   addPivotSource(...args: Parameters<WorkbookKernel["addPivotSource"]>): ReturnType<WorkbookKernel["addPivotSource"]>;
   getPivotSource(...args: Parameters<WorkbookKernel["getPivotSource"]>): ReturnType<WorkbookKernel["getPivotSource"]>;
   getPivotSources(...args: Parameters<WorkbookKernel["getPivotSources"]>): ReturnType<WorkbookKernel["getPivotSources"]>;
-  getCachedResolvedPivotSource(...args: Parameters<WorkbookKernel["getCachedResolvedPivotSource"]>): ReturnType<WorkbookKernel["getCachedResolvedPivotSource"]>;
+  /** Read-only view of the runtime Pivot source cache. */
+  getCachedResolvedPivotSource(...args: Parameters<WorkbookKernel["getCachedResolvedPivotSource"]>): WorkbookReadView<ReturnType<WorkbookKernel["getCachedResolvedPivotSource"]>>;
   updatePivotSource(...args: Parameters<WorkbookKernel["updatePivotSource"]>): ReturnType<WorkbookKernel["updatePivotSource"]>;
   setPivotSourceRefreshPolicy(...args: Parameters<WorkbookKernel["setPivotSourceRefreshPolicy"]>): ReturnType<WorkbookKernel["setPivotSourceRefreshPolicy"]>;
   removePivotSource(...args: Parameters<WorkbookKernel["removePivotSource"]>): ReturnType<WorkbookKernel["removePivotSource"]>;
@@ -200,7 +210,8 @@ export interface SpreadsheetEngineApi {
   insertCells(...args: Parameters<WorkbookKernel["insertCells"]>): ReturnType<WorkbookKernel["insertCells"]>;
   canDeleteCells(...args: Parameters<WorkbookKernel["canDeleteCells"]>): ReturnType<WorkbookKernel["canDeleteCells"]>;
   deleteCells(...args: Parameters<WorkbookKernel["deleteCells"]>): ReturnType<WorkbookKernel["deleteCells"]>;
-  getSheet(...args: Parameters<WorkbookKernel["getSheet"]>): ReturnType<WorkbookKernel["getSheet"]>;
+  /** Read-only worksheet view. Use `createDocumentSnapshot()` to clone. */
+  getSheet(...args: Parameters<WorkbookKernel["getSheet"]>): WorkbookReadView<ReturnType<WorkbookKernel["getSheet"]>>;
   getWorksheetPrintSettings(...args: Parameters<WorkbookKernel["getWorksheetPrintSettings"]>): ReturnType<WorkbookKernel["getWorksheetPrintSettings"]>;
   setWorksheetPrintSettings(...args: Parameters<WorkbookKernel["setWorksheetPrintSettings"]>): ReturnType<WorkbookKernel["setWorksheetPrintSettings"]>;
   getWorksheetProtection(...args: Parameters<WorkbookKernel["getWorksheetProtection"]>): ReturnType<WorkbookKernel["getWorksheetProtection"]>;
@@ -208,7 +219,7 @@ export interface SpreadsheetEngineApi {
   getCellProtection(...args: Parameters<WorkbookKernel["getCellProtection"]>): ReturnType<WorkbookKernel["getCellProtection"]>;
   setCellProtection(...args: Parameters<WorkbookKernel["setCellProtection"]>): ReturnType<WorkbookKernel["setCellProtection"]>;
   getResolvedCoord(...args: Parameters<WorkbookKernel["getResolvedCoord"]>): ReturnType<WorkbookKernel["getResolvedCoord"]>;
-  getMergeInfo(...args: Parameters<WorkbookKernel["getMergeInfo"]>): ReturnType<WorkbookKernel["getMergeInfo"]>;
+  getMergeInfo(...args: Parameters<WorkbookKernel["getMergeInfo"]>): WorkbookReadView<ReturnType<WorkbookKernel["getMergeInfo"]>>;
   getExpandedBounds(...args: Parameters<WorkbookKernel["getExpandedBounds"]>): ReturnType<WorkbookKernel["getExpandedBounds"]>;
   getCurrentRegion(...args: Parameters<WorkbookKernel["getCurrentRegion"]>): ReturnType<WorkbookKernel["getCurrentRegion"]>;
   getCurrentRegionWithinCellLimit(...args: Parameters<WorkbookKernel["getCurrentRegionWithinCellLimit"]>): ReturnType<WorkbookKernel["getCurrentRegionWithinCellLimit"]>;
@@ -216,11 +227,12 @@ export interface SpreadsheetEngineApi {
   getLastUsedCell(...args: Parameters<WorkbookKernel["getLastUsedCell"]>): ReturnType<WorkbookKernel["getLastUsedCell"]>;
   findCellsByKind(...args: Parameters<WorkbookKernel["findCellsByKind"]>): ReturnType<WorkbookKernel["findCellsByKind"]>;
   findVisibleCells(...args: Parameters<WorkbookKernel["findVisibleCells"]>): ReturnType<WorkbookKernel["findVisibleCells"]>;
-  getCellData(...args: Parameters<WorkbookKernel["getCellData"]>): ReturnType<WorkbookKernel["getCellData"]>;
+  /** Read-only cell view. Use `createCellSnapshot()` to clone. */
+  getCellData(...args: Parameters<WorkbookKernel["getCellData"]>): WorkbookReadView<ReturnType<WorkbookKernel["getCellData"]>>;
   getNamedRange(...args: Parameters<WorkbookKernel["getNamedRange"]>): ReturnType<WorkbookKernel["getNamedRange"]>;
   getNamedRangeByStorageKey(...args: Parameters<WorkbookKernel["getNamedRangeByStorageKey"]>): ReturnType<WorkbookKernel["getNamedRangeByStorageKey"]>;
   getNamedRanges(...args: Parameters<WorkbookKernel["getNamedRanges"]>): ReturnType<WorkbookKernel["getNamedRanges"]>;
-  evaluateDefinedNameValue(...args: Parameters<WorkbookKernel["evaluateDefinedNameValue"]>): ReturnType<WorkbookKernel["evaluateDefinedNameValue"]>;
+  evaluateDefinedNameValue(...args: Parameters<WorkbookKernel["evaluateDefinedNameValue"]>): WorkbookReadView<ReturnType<WorkbookKernel["evaluateDefinedNameValue"]>>;
   resolveGoToTarget(...args: Parameters<WorkbookKernel["resolveGoToTarget"]>): ReturnType<WorkbookKernel["resolveGoToTarget"]>;
   findCells(...args: Parameters<WorkbookKernel["findCells"]>): ReturnType<WorkbookKernel["findCells"]>;
   findNextCell(...args: Parameters<WorkbookKernel["findNextCell"]>): ReturnType<WorkbookKernel["findNextCell"]>;
@@ -233,15 +245,168 @@ export interface SpreadsheetEngineApi {
   getDateOrderPreference(...args: Parameters<WorkbookKernel["getDateOrderPreference"]>): ReturnType<WorkbookKernel["getDateOrderPreference"]>;
   getSettings(...args: Parameters<WorkbookKernel["getSettings"]>): ReturnType<WorkbookKernel["getSettings"]>;
   getCustomColors(...args: Parameters<WorkbookKernel["getCustomColors"]>): ReturnType<WorkbookKernel["getCustomColors"]>;
-  getFormulaFunctionRegistry(...args: Parameters<WorkbookKernel["getFormulaFunctionRegistry"]>): ReturnType<WorkbookKernel["getFormulaFunctionRegistry"]>;
+  getFormulaFunctionRegistry(...args: Parameters<WorkbookKernel["getFormulaFunctionRegistry"]>): FormulaFunctionRegistryReadView;
   setFormulaFunctionPacks(...args: Parameters<WorkbookKernel["setFormulaFunctionPacks"]>): ReturnType<WorkbookKernel["setFormulaFunctionPacks"]>;
   rememberCustomColor(...args: Parameters<WorkbookKernel["rememberCustomColor"]>): ReturnType<WorkbookKernel["rememberCustomColor"]>;
   setSettings(...args: Parameters<WorkbookKernel["setSettings"]>): ReturnType<WorkbookKernel["setSettings"]>;
   setDateOrderPreference(...args: Parameters<WorkbookKernel["setDateOrderPreference"]>): ReturnType<WorkbookKernel["setDateOrderPreference"]>;
 }
 
+export type SpreadsheetEngineObjectReadOwnership =
+  | "runtime-membrane"
+  | "intrinsic-readonly"
+  | "frozen-token"
+  | "host-callback"
+  | "host-service"
+  | "owned-result";
+
+export type SpreadsheetEngineObjectReturnMethodName = {
+  [MethodName in keyof SpreadsheetEngineApi]:
+    SpreadsheetEngineApi[MethodName] extends (...args: any[]) => infer Result
+      ? [Extract<Exclude<Awaited<Result>, null | undefined>, object>] extends [never]
+        ? never
+        : MethodName
+      : never;
+}[keyof SpreadsheetEngineApi];
+
+/**
+ * Exhaustive ownership classification for every public object/function
+ * return, including commands, snapshots, live reads, callbacks, and host
+ * tasks. The `Record` constraint fails the Workbook build when another such
+ * method is added without an ownership decision. The façade consumes the same
+ * classification, so the audit cannot drift from runtime wrapping.
+ */
+export const SPREADSHEET_ENGINE_OBJECT_RETURN_OWNERSHIP = {
+  subscribe: "host-callback",
+  getState: "runtime-membrane",
+  createDocumentSnapshot: "owned-result",
+  createCellSnapshot: "owned-result",
+  createCellRangeSnapshot: "owned-result",
+  createWorkbookDocument: "owned-result",
+  createPersistedState: "owned-result",
+  getSheetGridSize: "owned-result",
+  getDataValidationRules: "owned-result",
+  getDataValidationRule: "owned-result",
+  getDataValidationResult: "owned-result",
+  resolveDataValidationSource: "owned-result",
+  parseDataValidationNumericOperand: "owned-result",
+  setCellInput: "owned-result",
+  fillRange: "owned-result",
+  writeRangeFill: "owned-result",
+  moveRangeBundle: "owned-result",
+  placeRangeBundle: "owned-result",
+  deleteRangeCells: "owned-result",
+  writeCells: "owned-result",
+  createPreparedCellInputBatchTask: "host-service",
+  writePreparedCellInputBatch: "owned-result",
+  clearCells: "owned-result",
+  preflightRangeBundleClear: "owned-result",
+  clearRangeBundle: "owned-result",
+  formatCells: "owned-result",
+  formatCellPatches: "owned-result",
+  patchBorderEdges: "owned-result",
+  getSheetObject: "owned-result",
+  getSheetObjects: "owned-result",
+  createPivotSlicerSheetObject: "owned-result",
+  createPivotTimelineSheetObject: "owned-result",
+  setPivotTimelineLevel: "owned-result",
+  setPivotSlicerSelection: "owned-result",
+  setPivotSlicerSelectionAsync: "host-service",
+  setPivotSlicerConnections: "owned-result",
+  setPivotSlicerConnectionsAsync: "host-service",
+  createChartSheetObject: "owned-result",
+  createPivotChartSheetObject: "owned-result",
+  updateChartSpec: "owned-result",
+  updateChartSource: "owned-result",
+  getResolvedBubbleChartDefinition: "owned-result",
+  getResolvedChartData: "owned-result",
+  updateSheetObjectAnchor: "owned-result",
+  updateSheetObjectZIndex: "owned-result",
+  duplicateSheetObject: "owned-result",
+  createTable: "owned-result",
+  createTableFromRange: "owned-result",
+  resizeTable: "owned-result",
+  setTableTotalRow: "owned-result",
+  setTableColumnTotal: "owned-result",
+  setTableStyleOptions: "owned-result",
+  insertTableRows: "owned-result",
+  deleteTableRows: "owned-result",
+  trimWhitespaceInRanges: "owned-result",
+  removeDuplicatesFromRange: "owned-result",
+  removeTableDuplicates: "owned-result",
+  sortTableByColumns: "owned-result",
+  insertTableColumns: "owned-result",
+  deleteTableColumns: "owned-result",
+  getTable: "owned-result",
+  getTables: "owned-result",
+  resolvePivotSource: "owned-result",
+  addPivotSource: "owned-result",
+  getPivotSource: "owned-result",
+  getPivotSources: "owned-result",
+  updatePivotSource: "owned-result",
+  setPivotSourceRefreshPolicy: "owned-result",
+  createPivotTable: "owned-result",
+  getPivotTable: "owned-result",
+  getPivotTables: "owned-result",
+  getPivotTableResultState: "owned-result",
+  getPivotTableResultWindow: "owned-result",
+  getPivotTableData: "owned-result",
+  getPivotTableDataAtCell: "owned-result",
+  getPivotTableDetailsAtCell: "owned-result",
+  getPivotGeneratedCell: "owned-result",
+  getConditionalFormatPivotScopeAtCell: "owned-result",
+  refreshPivotTable: "owned-result",
+  refreshAllPivotTables: "owned-result",
+  refreshAllPivotTablesAsync: "host-service",
+  refreshPivotTableAsync: "host-service",
+  updatePivotTableDefinition: "owned-result",
+  updatePivotTableDefinitionAsync: "host-service",
+  movePivotTable: "owned-result",
+  duplicatePivotTable: "owned-result",
+  canMergeRange: "owned-result",
+  mergeRange: "owned-result",
+  getOutlineGroups: "owned-result",
+  getEffectiveHiddenRows: "owned-result",
+  getEffectiveHiddenColumns: "owned-result",
+  getSheet: "runtime-membrane",
+  getWorksheetPrintSettings: "owned-result",
+  getWorksheetProtection: "owned-result",
+  getCellProtection: "owned-result",
+  setCellProtection: "owned-result",
+  getResolvedCoord: "owned-result",
+  getCellData: "runtime-membrane",
+  getMergeInfo: "runtime-membrane",
+  getExpandedBounds: "owned-result",
+  getCurrentRegion: "owned-result",
+  getCurrentRegionWithinCellLimit: "owned-result",
+  getUsedRange: "owned-result",
+  getLastUsedCell: "owned-result",
+  findCellsByKind: "owned-result",
+  findVisibleCells: "owned-result",
+  getNamedRange: "owned-result",
+  getNamedRangeByStorageKey: "owned-result",
+  getNamedRanges: "owned-result",
+  evaluateDefinedNameValue: "runtime-membrane",
+  resolveGoToTarget: "owned-result",
+  findCells: "owned-result",
+  findNextCell: "owned-result",
+  getSettings: "owned-result",
+  getCustomColors: "owned-result",
+  getCachedResolvedPivotSource: "runtime-membrane",
+  getFormulaFunctionRegistry: "intrinsic-readonly",
+  getRuntimeIdentity: "frozen-token",
+  getNumericBackend: "intrinsic-readonly",
+} as const satisfies Record<
+  SpreadsheetEngineObjectReturnMethodName,
+  SpreadsheetEngineObjectReadOwnership
+>;
+
+/** @deprecated Use SPREADSHEET_ENGINE_OBJECT_RETURN_OWNERSHIP. */
+export const SPREADSHEET_ENGINE_OBJECT_READ_OWNERSHIP =
+  SPREADSHEET_ENGINE_OBJECT_RETURN_OWNERSHIP;
+
 /** Runtime method names bound by the SpreadsheetEngine façade. */
-export const SPREADSHEET_ENGINE_METHOD_NAMES: readonly (keyof SpreadsheetEngineApi)[] = [
+export const SPREADSHEET_ENGINE_METHOD_NAMES = [
   "subscribe",
   "getState",
   "getRuntimeRevision",
@@ -478,4 +643,14 @@ export const SPREADSHEET_ENGINE_METHOD_NAMES: readonly (keyof SpreadsheetEngineA
   "rememberCustomColor",
   "setSettings",
   "setDateOrderPreference",
-];
+] as const satisfies readonly (keyof SpreadsheetEngineApi)[];
+
+type SpreadsheetEngineMethodNameParity =
+  Exclude<keyof SpreadsheetEngineApi, typeof SPREADSHEET_ENGINE_METHOD_NAMES[number]> extends never
+    ? Exclude<typeof SPREADSHEET_ENGINE_METHOD_NAMES[number], keyof SpreadsheetEngineApi> extends never
+      ? true
+      : false
+    : false;
+
+const SPREADSHEET_ENGINE_METHOD_NAME_PARITY: SpreadsheetEngineMethodNameParity = true;
+void SPREADSHEET_ENGINE_METHOD_NAME_PARITY;

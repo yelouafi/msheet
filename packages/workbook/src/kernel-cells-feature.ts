@@ -1,4 +1,4 @@
-import { type BorderEdgeOwner, type BorderEdgePatch, type CellCoord, type CellData, type CellFormat, type CellFormatPatch, type CellHyperlink, type CellValueInputFallback, type CellWrite, type CellWriteBase, type CellWriteResult, type ConditionalFormatNormalizationOptions, type ConditionalFormatPivotScope, type ConditionalFormatRule, type ConditionalFormatRuleInput, type DataValidationBooleanRuleInput, type DataValidationCheckResult, type DataValidationCustomFormulaRuleInput, type DataValidationError, type DataValidationListRuleInput, type DataValidationListSource, type DataValidationNumericMode, type DataValidationNumericRuleInput, type DataValidationOperand, type DataValidationRule, type DataValidationRuleInput, type DataValidationSourceResolution, type DataValidationWarning, type DocumentMutationOptions, MAX_BATCH_PARSE_CACHE_SIZE, MIN_BULK_CELL_WRITE_COUNT, PREPARED_CELL_INPUT_KIND, type ParseCellInputOptions, type PreparedCellInputBatch, type PreparedCellInputBatchTask, type RectBounds, type SelectionRange, type SheetBorderEdgePatch, type SpreadsheetDocumentState, type TableAutoExpansionCellEdit, type WorkbookFillOptions, type WorkbookFillResult, type WorkbookRangeFillMetadataPlan, type Worksheet, type WriteCellsOptions, applyCellContentWriteMetadata, boundsContainCoord, boundsToRegion, buildCommittedCellInput, cellKey, cloneCellFormat, cloneCellHyperlink, cloneDocument, cloneDocumentCell, clonePivotCellValue, createBorderStyle, createCellDataFromInput, createPreparedLiteralCellData, createWorkbookFillPlan, doBoundsIntersect, evaluateDataValidationCustomFormula, evaluateDataValidationNumericOperand, getDataValidationRuleForCoord, getDefaultNumericDataValidationFeedback, getOwnerCellForBorderEdge, getPreparedCellInput, intersectBounds, isFormulaInput, isValidDataValidationLiteralOperandValue, mergeCellFormats, normalizeBorderEdge, normalizeBounds, normalizeConditionalFormatRule, normalizeConditionalFormatRules, normalizeDataValidationFormulaOperandInput, normalizeDataValidationRule, normalizeDataValidationRules, normalizeSheetConditionalFormats, numericToApproxNumber, parseBorderEdgeKey, parseInput, parseNumericInputWithSeparators, parseTemporalInput, recalculate, resolveDataValidationSource, rewriteConditionalFormatConditionFormulas, rewriteDataValidationConditionFormulas, rewriteFormulaReferencesForMove, subtractConditionalFormatRange, subtractDataValidationRuleRanges, translateFormulaReferences, validateDataValidationInput, withBorderEdgeContribution } from "./workbook-kernel-shared";
+import { type BorderEdgeOwner, type BorderEdgePatch, type CellCoord, type CellData, type CellFormat, type CellFormatPatch, type CellHyperlink, type CellValueInputFallback, type CellWrite, type CellWriteBase, type CellWriteResult, type ConditionalFormatNormalizationOptions, type ConditionalFormatPivotScope, type ConditionalFormatRule, type ConditionalFormatRuleInput, type DataValidationBooleanRuleInput, type DataValidationCheckResult, type DataValidationCustomFormulaRuleInput, type DataValidationError, type DataValidationListRuleInput, type DataValidationListSource, type DataValidationNumericMode, type DataValidationNumericRuleInput, type DataValidationOperand, type DataValidationRule, type DataValidationRuleInput, type DataValidationSourceResolution, type DataValidationWarning, type DocumentMutationOptions, MAX_BATCH_PARSE_CACHE_SIZE, MIN_BULK_CELL_WRITE_COUNT, PREPARED_CELL_INPUT_KIND, type ParseCellInputOptions, type PreparedCellInputBatch, type PreparedCellInputBatchTask, type RectBounds, type SelectionRange, type SheetBorderEdgePatch, type SpreadsheetDocumentState, type TableAutoExpansionCellEdit, type WorkbookFillOptions, type WorkbookFillResult, type WorkbookRangeFillMetadataPlan, type Worksheet, type WriteCellsOptions, applyCellContentWriteMetadata, boundsContainCoord, boundsToRegion, buildCommittedCellInput, cellKey, cloneCellFormat, cloneCellHyperlink, cloneDocument, cloneDocumentCell, clonePivotCellValue, createBorderStyle, createCellDataFromInput, createOwnedPreparedCellInputCommand, createPreparedLiteralCellData, createWorkbookFillPlan, doBoundsIntersect, evaluateDataValidationCustomFormula, evaluateDataValidationNumericOperand, getDataValidationRuleForCoord, getDefaultNumericDataValidationFeedback, getOwnerCellForBorderEdge, getPreparedCellInput, intersectBounds, isFormulaInput, isValidDataValidationLiteralOperandValue, mergeCellFormats, normalizeBorderEdge, normalizeBounds, normalizeConditionalFormatRule, normalizeConditionalFormatRules, normalizeDataValidationFormulaOperandInput, normalizeDataValidationRule, normalizeDataValidationRules, normalizeSheetConditionalFormats, numericToApproxNumber, parseBorderEdgeKey, parseInput, parseNumericInputWithSeparators, parseTemporalInput, recalculate, resolveDataValidationSource, rewriteConditionalFormatConditionFormulas, rewriteDataValidationConditionFormulas, rewriteFormulaReferencesForMove, subtractConditionalFormatRange, subtractDataValidationRuleRanges, translateFormulaReferences, validateDataValidationInput, withBorderEdgeContribution } from "./workbook-kernel-shared";
 import { resolveNamedRange } from "@msheet/core/named-ranges";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
 import {
@@ -1574,6 +1574,8 @@ export const cellsMethods = {
   },
 
   createPreparedCellInputBatchTask(this: WorkbookKernelContext, sheetId: string, start: CellCoord, batch: PreparedCellInputBatch): PreparedCellInputBatchTask {
+    const { start: ownedStart, batch: ownedBatch } =
+      createOwnedPreparedCellInputCommand(start, batch);
     const originalCells = this.state.sheets[sheetId]?.cells;
     const canReplaceWholeCellMap = Object.keys(originalCells ?? {}).length === 0;
     const stagedCells: Record<string, CellData> = {};
@@ -1581,8 +1583,8 @@ export const cellsMethods = {
     let rowOffset = 0;
     let colOffset = 0;
     let index = 0;
-    const canStage = this.canUsePreparedCellInputFastPath(sheetId, start, batch);
-    let complete = batch.rowLengths.length === 0 || !canStage;
+    const canStage = this.canUsePreparedCellInputFastPath(sheetId, ownedStart, ownedBatch);
+    let complete = ownedBatch.rowLengths.length === 0 || !canStage;
     let committed = false;
 
     const prepareNext = (maxCells: number): boolean => {
@@ -1591,21 +1593,21 @@ export const cellsMethods = {
         ? Math.max(1, Math.floor(maxCells))
         : Number.MAX_SAFE_INTEGER;
       let preparedCount = 0;
-      while (rowOffset < batch.rowLengths.length && preparedCount < limit) {
-        const rowLength = batch.rowLengths[rowOffset] ?? 0;
+      while (rowOffset < ownedBatch.rowLengths.length && preparedCount < limit) {
+        const rowLength = ownedBatch.rowLengths[rowOffset] ?? 0;
         if (colOffset >= rowLength) {
           rowOffset += 1;
           colOffset = 0;
           continue;
         }
-        const kind = batch.kinds[index];
-        const key = cellKey(start.row + rowOffset, start.col + colOffset);
+        const kind = ownedBatch.kinds[index];
+        const key = cellKey(ownedStart.row + rowOffset, ownedStart.col + colOffset);
         const cell = (
           kind === PREPARED_CELL_INPUT_KIND.blank
             ? null
             : kind === PREPARED_CELL_INPUT_KIND.formula
-              ? this.parseCellInput(getPreparedCellInput(batch, index))
-              : createPreparedLiteralCellData(batch, index)
+              ? this.parseCellInput(getPreparedCellInput(ownedBatch, index))
+              : createPreparedLiteralCellData(ownedBatch, index)
         );
         if (cell) {
           stagedCells[key] = cell;
@@ -1617,13 +1619,13 @@ export const cellsMethods = {
         preparedCount += 1;
       }
       while (
-        rowOffset < batch.rowLengths.length
-        && colOffset >= (batch.rowLengths[rowOffset] ?? 0)
+        rowOffset < ownedBatch.rowLengths.length
+        && colOffset >= (ownedBatch.rowLengths[rowOffset] ?? 0)
       ) {
         rowOffset += 1;
         colOffset = 0;
       }
-      complete = rowOffset >= batch.rowLengths.length;
+      complete = rowOffset >= ownedBatch.rowLengths.length;
       return complete;
     };
 
@@ -1634,19 +1636,19 @@ export const cellsMethods = {
         committed = true;
         if (
           !canStage
-          || !this.canUsePreparedCellInputFastPath(sheetId, start, batch)
+          || !this.canUsePreparedCellInputFastPath(sheetId, ownedStart, ownedBatch)
         ) {
-          return this.writePreparedCellInputBatch(sheetId, start, batch);
+          return this.writePreparedCellInputBatch(sheetId, ownedStart, ownedBatch);
         }
         while (!prepareNext(Number.POSITIVE_INFINITY)) {
           // Infinite preparation completes in one iteration.
         }
-        const rowCount = batch.rowLengths.length;
+        const rowCount = ownedBatch.rowLengths.length;
         const bounds = normalizeBounds({
-          start,
+          start: ownedStart,
           end: {
-            row: start.row + rowCount - 1,
-            col: start.col + Math.max(batch.columnCount, 1) - 1,
+            row: ownedStart.row + rowCount - 1,
+            col: ownedStart.col + Math.max(ownedBatch.columnCount, 1) - 1,
           },
         });
         this.updateDocument((document) => {
@@ -1672,39 +1674,41 @@ export const cellsMethods = {
             bounds.bottomRight.row + 1,
             bounds.bottomRight.col + 1,
           );
-        }, this.getPreparedCellInputMutationOptions(sheetId, bounds, batch));
+        }, this.getPreparedCellInputMutationOptions(sheetId, bounds, ownedBatch));
         return { ok: true };
       },
     };
   },
 
   writePreparedCellInputBatch(this: WorkbookKernelContext, sheetId: string, start: CellCoord, batch: PreparedCellInputBatch): CellWriteResult {
-    const rowCount = batch.rowLengths.length;
+    const { start: ownedStart, batch: ownedBatch } =
+      createOwnedPreparedCellInputCommand(start, batch);
+    const rowCount = ownedBatch.rowLengths.length;
     if (rowCount === 0) return { ok: true };
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return { ok: true };
     const bounds = normalizeBounds({
-      start,
+      start: ownedStart,
       end: {
-        row: start.row + rowCount - 1,
-        col: start.col + Math.max(batch.columnCount, 1) - 1,
+        row: ownedStart.row + rowCount - 1,
+        col: ownedStart.col + Math.max(ownedBatch.columnCount, 1) - 1,
       },
     });
     const needsSemanticFallback = !this.canUsePreparedCellInputFastPath(
       sheetId,
-      start,
-      batch,
+      ownedStart,
+      ownedBatch,
     );
 
     if (needsSemanticFallback) {
       const writes: CellWrite[] = [];
       let index = 0;
       for (let rowOffset = 0; rowOffset < rowCount; rowOffset++) {
-        const rowLength = batch.rowLengths[rowOffset] ?? 0;
+        const rowLength = ownedBatch.rowLengths[rowOffset] ?? 0;
         for (let colOffset = 0; colOffset < rowLength; colOffset++, index++) {
-          const row = start.row + rowOffset;
-          const col = start.col + colOffset;
-          const kind = batch.kinds[index];
+          const row = ownedStart.row + rowOffset;
+          const col = ownedStart.col + colOffset;
+          const kind = ownedBatch.kinds[index];
           if (kind === PREPARED_CELL_INPUT_KIND.blank) {
             if (this.getCellData(sheetId, row, col)) {
               writes.push({ kind: "delete", sheetId, row, col });
@@ -1717,14 +1721,14 @@ export const cellsMethods = {
               sheetId,
               row,
               col,
-              input: getPreparedCellInput(batch, index),
+              input: getPreparedCellInput(ownedBatch, index),
               commentThread: null,
               hyperlink: null,
               note: null,
             });
             continue;
           }
-          const cell = createPreparedLiteralCellData(batch, index);
+          const cell = createPreparedLiteralCellData(ownedBatch, index);
           const source = cell.source?.kind === "formula" ? undefined : cell.source;
           writes.push({
             kind: "literal-value",
@@ -1749,18 +1753,18 @@ export const cellsMethods = {
       if (!targetSheet) return;
       let index = 0;
       for (let rowOffset = 0; rowOffset < rowCount; rowOffset++) {
-        const rowLength = batch.rowLengths[rowOffset] ?? 0;
+        const rowLength = ownedBatch.rowLengths[rowOffset] ?? 0;
         for (let colOffset = 0; colOffset < rowLength; colOffset++, index++) {
-          const key = cellKey(start.row + rowOffset, start.col + colOffset);
-          const kind = batch.kinds[index];
+          const key = cellKey(ownedStart.row + rowOffset, ownedStart.col + colOffset);
+          const kind = ownedBatch.kinds[index];
           if (kind === PREPARED_CELL_INPUT_KIND.blank) {
             delete targetSheet.cells[key];
           } else if (kind === PREPARED_CELL_INPUT_KIND.formula) {
             targetSheet.cells[key] = this.parseCellInput(
-              getPreparedCellInput(batch, index),
+              getPreparedCellInput(ownedBatch, index),
             );
           } else {
-            targetSheet.cells[key] = createPreparedLiteralCellData(batch, index);
+            targetSheet.cells[key] = createPreparedLiteralCellData(ownedBatch, index);
           }
         }
       }
@@ -1770,7 +1774,7 @@ export const cellsMethods = {
         bounds.bottomRight.row + 1,
         bounds.bottomRight.col + 1,
       );
-    }, this.getPreparedCellInputMutationOptions(sheetId, bounds, batch));
+    }, this.getPreparedCellInputMutationOptions(sheetId, bounds, ownedBatch));
     return { ok: true };
   },
 

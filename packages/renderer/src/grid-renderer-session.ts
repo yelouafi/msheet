@@ -9,10 +9,8 @@ import {
 } from "@msheet/core/spreadsheet-defaults";
 import type {
   CellCoord,
-  CellData,
   SelectionState,
   SheetObjectAnchor,
-  Worksheet,
 } from "@msheet/core/types";
 import {
   getWorksheetEffectiveHiddenColumns,
@@ -95,6 +93,7 @@ import {
   type GridPageLayoutViewModel,
   type GridPageViewMode,
 } from "./page-layout-view-model";
+import type { GridReadCell, GridReadWorksheet } from "./grid-read-types";
 
 export const DEFAULT_GRID_RENDER_WINDOW_OVERSCAN: LayoutOverscan = {
   x: 240,
@@ -379,10 +378,10 @@ export interface GridRendererSessionCellsSource<
   reader: CanvasCellSourceReader<TReadModel, TReadContext>;
   resolveCellDisplay: GridRendererSessionCellDisplayResolver;
   resolveCellTextAlign: (
-    cell: CellData | undefined,
+    cell: GridReadCell | undefined,
   ) => GridRendererSessionCellTextAlign;
   resolveCellTextColor: (
-    cell: CellData | undefined,
+    cell: GridReadCell | undefined,
     display?: GridRendererSessionCellDisplay,
   ) => string;
   renderKey: string;
@@ -397,7 +396,7 @@ export type GridRendererSessionWithCells<
 
 export type GridRendererSessionLayoutSheet =
   Pick<
-    Worksheet,
+    GridReadWorksheet,
     | "columnWidths"
     | "rowHeights"
     | "hiddenColumns"

@@ -16,7 +16,7 @@ import type {
   SelectionState,
   Worksheet,
 } from "@msheet/core/types";
-import type { FormulaFunctionRegistry } from "@msheet/formula/function-registry";
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula/function-registry";
 import {
   rewriteFormulaReferencesForMove,
   translateFormulaReferences,
@@ -26,6 +26,7 @@ import {
   cloneConditionalFormatRule,
   normalizeConditionalFormatRules,
 } from "@msheet/conditional-formatting";
+import type { WorkbookReadView } from "@msheet/workbook";
 import type { SpreadsheetClipboard } from "./clipboard";
 import { isSpreadsheetClipboardCellBlank } from "./clipboard";
 import {
@@ -149,16 +150,17 @@ function getAbsoluteClipboardRanges(
 }
 
 export function getClipboardConditionalFormatRules(
-  sheet: Worksheet,
+  sheet: WorkbookReadView<Worksheet>,
   selection: SelectionState,
-  functionRegistry?: FormulaFunctionRegistry,
+  functionRegistry?: FormulaFunctionRegistryReadView,
 ): ConditionalFormatRule[] {
   const selectionBounds = selection.ranges.map((range) => normalizeBounds(range));
   if (selectionBounds.length === 0) return [];
 
   const clipboardBounds = getSelectionBounds(selection);
   return normalizeConditionalFormatRules(
-    sheet.conditionalFormats,
+    // The normalizer is pure and returns owned rule clones.
+    sheet.conditionalFormats as ConditionalFormatRule[],
     { functionRegistry },
   )
     .map((rule) => {

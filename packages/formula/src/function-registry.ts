@@ -1,6 +1,9 @@
 import type {
   FormulaFunctionDefinition,
+  FormulaFunctionImplementation,
+  FormulaFunctionParameter,
   FormulaFunctionSignature,
+  FormulaFunctionSignatureParameter,
 } from "./function-definition";
 import type {
   FormulaFunctionLocaleBundle,
@@ -18,9 +21,121 @@ function normalizeFunctionName(name: string): string {
 function normalizeParameterMetadata(
   parameter: FormulaFunctionLocaleParameterEntry,
 ): FormulaFunctionLocaleParameterMetadata {
-  return typeof parameter === "string"
+  return Object.freeze(typeof parameter === "string"
     ? { label: parameter }
-    : parameter;
+    : { ...parameter });
+}
+
+function cloneFrozenData<Value>(value: Value): Value {
+  if ((typeof value !== "object" && typeof value !== "function") || value === null) {
+    return value;
+  }
+  if (typeof value === "function") return value;
+  if (Array.isArray(value)) {
+    return Object.freeze(value.map((entry) => cloneFrozenData(entry))) as Value;
+  }
+
+  const clone = Object.create(Object.getPrototypeOf(value)) as Record<PropertyKey, unknown>;
+  for (const key of Reflect.ownKeys(value)) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (!descriptor) continue;
+    Object.defineProperty(clone, key, "value" in descriptor
+      ? {
+          ...descriptor,
+          value: cloneFrozenData(descriptor.value),
+        }
+      : {
+          configurable: descriptor.configurable,
+          enumerable: descriptor.enumerable,
+          value: cloneFrozenData(Reflect.get(value, key)),
+          writable: true,
+        });
+  }
+  return Object.freeze(clone) as Value;
+}
+
+function cloneFrozenSignatureParameter(
+  parameter: FormulaFunctionSignatureParameter,
+): FormulaFunctionSignatureParameter {
+  return Object.freeze({
+    ...parameter,
+    ...(parameter.options
+      ? {
+          options: Object.freeze(parameter.options.map((option) => (
+            Object.freeze({ ...option })
+          ))),
+        }
+      : {}),
+  });
+}
+
+function cloneFrozenSignature(
+  signature: FormulaFunctionSignature | undefined,
+): FormulaFunctionSignature | undefined {
+  return signature
+    ? Object.freeze({
+        ...signature,
+        parameters: Object.freeze(
+          signature.parameters.map(cloneFrozenSignatureParameter),
+        ),
+      })
+    : undefined;
+}
+
+function cloneFrozenParameter(
+  parameter: FormulaFunctionParameter,
+): FormulaFunctionParameter {
+  return Object.freeze({
+    ...parameter,
+    ...(parameter.defaultValue !== undefined
+      ? { defaultValue: cloneFrozenData(parameter.defaultValue) }
+      : {}),
+  });
+}
+
+function cloneFrozenFunctionDefinition(
+  definition: FormulaFunctionDefinition,
+  signature: FormulaFunctionSignature | undefined,
+): FormulaFunctionDefinition {
+  // Implementations are trusted, versioned host services. This wrapper owns
+  // the public callable shape and prevents later property replacement on the
+  // caller definition from changing the registry. State hidden in the source
+  // closure is intentionally outside the plain-data ownership contract.
+  const sourceImplementation = definition.impl;
+  const implementation: FormulaFunctionImplementation = (args, ctx, evaluate) => (
+    sourceImplementation(args, ctx, evaluate)
+  );
+  Object.freeze(implementation);
+
+  return Object.freeze({
+    ...definition,
+    ...(definition.parameters
+      ? { parameters: Object.freeze(definition.parameters.map(cloneFrozenParameter)) }
+      : {}),
+    ...(signature ? { signature: cloneFrozenSignature(signature) } : {}),
+    impl: implementation,
+  });
+}
+
+function cloneFrozenLocaleEntry(
+  entry: FormulaFunctionLocaleEntry,
+): FormulaFunctionLocaleEntry {
+  return Object.freeze({
+    ...entry,
+    ...(entry.parseNames ? { parseNames: Object.freeze([...entry.parseNames]) } : {}),
+    ...(entry.parameters
+      ? {
+          parameters: Object.freeze(Object.fromEntries(
+            Object.entries(entry.parameters).map(([parameterId, parameter]) => [
+              parameterId,
+              typeof parameter === "string"
+                ? parameter
+                : normalizeParameterMetadata(parameter),
+            ]),
+          )),
+        }
+      : {}),
+  });
 }
 
 function mergeLocaleEntries(
@@ -29,10 +144,12 @@ function mergeLocaleEntries(
 ): FormulaFunctionLocaleEntry | null {
   if (!baseEntry && !localizedEntry) return null;
 
-  return {
+  return Object.freeze({
     displayName: localizedEntry?.displayName ?? baseEntry?.displayName,
-    parseNames: localizedEntry?.parseNames ?? baseEntry?.parseNames,
-    parameters: {
+    parseNames: Object.freeze([
+      ...(localizedEntry?.parseNames ?? baseEntry?.parseNames ?? []),
+    ]),
+    parameters: Object.freeze({
       ...Object.fromEntries(
         Object.entries(baseEntry?.parameters ?? {}).map(([parameterId, parameter]) => (
           [parameterId, normalizeParameterMetadata(parameter)]
@@ -43,9 +160,9 @@ function mergeLocaleEntries(
           [parameterId, normalizeParameterMetadata(parameter)]
         )),
       ),
-    },
+    }),
     description: localizedEntry?.description ?? baseEntry?.description,
-  };
+  });
 }
 
 function registerFunctionName(
@@ -73,14 +190,43 @@ function findPackSignature(
   return undefined;
 }
 
-export class FormulaFunctionRegistry {
-  private readonly functionDefinitions: readonly FormulaFunctionDefinition[];
-  private readonly functionsById = new Map<string, FormulaFunctionDefinition>();
-  private readonly functionsByCanonicalName = new Map<string, FormulaFunctionDefinition>();
-  private readonly functionIdsByName = new Map<string, string>();
-  private readonly functionLocaleEntries = new Map<
+/** Deeply immutable public view of a shared formula registry. */
+export interface FormulaFunctionRegistryReadView {
+  readonly getFunctionDefinitions: () => readonly FormulaFunctionDefinition[];
+  readonly resolveFunctionDefinition: (
+    name: string,
+  ) => FormulaFunctionDefinition | undefined;
+  readonly getFunctionDefinition: (
+    functionId: string | null | undefined,
+  ) => FormulaFunctionDefinition | undefined;
+  readonly resolveFunctionId: (name: string) => string | null;
+  readonly getFunctionLocaleEntry: (
+    functionId: string,
+    locale?: SupportedFormulaLocale,
+  ) => FormulaFunctionLocaleEntry | null;
+  readonly getFunctionDisplayName: (
+    functionId: string,
+    locale?: SupportedFormulaLocale,
+  ) => string | null;
+  readonly getFunctionParseNames: (functionId: string) => readonly string[];
+  readonly getFunctionLocaleParameterIds: (
+    functionId: string,
+  ) => readonly string[];
+  readonly getLocalizedFunctionName: (
+    functionId: string,
+    locale?: SupportedFormulaLocale,
+  ) => string | null;
+  readonly getFunctionSearchNames: (functionId: string) => readonly string[];
+}
+
+export class FormulaFunctionRegistry implements FormulaFunctionRegistryReadView {
+  readonly #functionDefinitions: readonly FormulaFunctionDefinition[];
+  readonly #functionsById = new Map<string, FormulaFunctionDefinition>();
+  readonly #functionsByCanonicalName = new Map<string, FormulaFunctionDefinition>();
+  readonly #functionIdsByName = new Map<string, string>();
+  readonly #functionLocaleEntries = new Map<
     string,
-    Partial<Record<SupportedFormulaLocale, FormulaFunctionLocaleEntry>>
+    Map<SupportedFormulaLocale, FormulaFunctionLocaleEntry>
   >();
 
   constructor(
@@ -91,12 +237,12 @@ export class FormulaFunctionRegistry {
 
     for (const pack of allPacks) {
       for (const definition of pack.functions ?? []) {
-        if (this.functionsById.has(definition.id)) {
+        if (this.#functionsById.has(definition.id)) {
           throw new Error(`Duplicate formula function id "${definition.id}".`);
         }
 
         const canonicalKey = normalizeFunctionName(definition.canonicalName);
-        const existingCanonical = this.functionsByCanonicalName.get(canonicalKey);
+        const existingCanonical = this.#functionsByCanonicalName.get(canonicalKey);
         if (existingCanonical) {
           throw new Error(
             `Duplicate formula function canonical name "${definition.canonicalName}" for "${definition.id}" and "${existingCanonical.id}".`,
@@ -104,73 +250,79 @@ export class FormulaFunctionRegistry {
         }
 
         const signature = definition.signature ?? findPackSignature(allPacks, definition.id);
-        const registeredDefinition = signature
-          ? { ...definition, signature }
-          : definition;
+        const registeredDefinition = cloneFrozenFunctionDefinition(
+          definition,
+          signature,
+        );
 
         nextDefinitions.push(registeredDefinition);
-        this.functionsById.set(registeredDefinition.id, registeredDefinition);
-        this.functionsByCanonicalName.set(canonicalKey, registeredDefinition);
-        registerFunctionName(this.functionIdsByName, registeredDefinition.canonicalName, registeredDefinition.id);
+        this.#functionsById.set(registeredDefinition.id, registeredDefinition);
+        this.#functionsByCanonicalName.set(canonicalKey, registeredDefinition);
+        registerFunctionName(this.#functionIdsByName, registeredDefinition.canonicalName, registeredDefinition.id);
       }
     }
 
     for (const pack of allPacks) {
       for (const bundle of pack.localeBundles ?? []) {
-        this.registerLocaleBundle(bundle);
+        this.#registerLocaleBundle(bundle);
       }
     }
 
-    this.functionDefinitions = nextDefinitions;
+    this.#functionDefinitions = Object.freeze(nextDefinitions);
+    Object.freeze(this);
   }
 
-  private registerLocaleBundle(bundle: FormulaFunctionLocaleBundle): void {
+  #registerLocaleBundle(bundle: FormulaFunctionLocaleBundle): void {
     for (const [functionId, entry] of Object.entries(bundle.functions)) {
-      const localizedEntries = this.functionLocaleEntries.get(functionId) ?? {};
-      localizedEntries[bundle.locale] = entry;
-      this.functionLocaleEntries.set(functionId, localizedEntries);
+      const localizedEntries = this.#functionLocaleEntries.get(functionId) ?? new Map();
+      const registeredEntry = cloneFrozenLocaleEntry(entry);
+      localizedEntries.set(bundle.locale, registeredEntry);
+      this.#functionLocaleEntries.set(functionId, localizedEntries);
 
-      registerFunctionName(this.functionIdsByName, entry.displayName, functionId);
-      for (const parseName of entry.parseNames ?? []) {
-        registerFunctionName(this.functionIdsByName, parseName, functionId);
+      registerFunctionName(this.#functionIdsByName, registeredEntry.displayName, functionId);
+      for (const parseName of registeredEntry.parseNames ?? []) {
+        registerFunctionName(this.#functionIdsByName, parseName, functionId);
       }
     }
   }
 
   getFunctionDefinitions(): readonly FormulaFunctionDefinition[] {
-    return this.functionDefinitions;
+    return this.#functionDefinitions;
   }
 
   resolveFunctionDefinition(
     name: string,
   ): FormulaFunctionDefinition | undefined {
-    const canonicalDefinition = this.functionsByCanonicalName.get(normalizeFunctionName(name));
+    const canonicalDefinition = this.#functionsByCanonicalName.get(normalizeFunctionName(name));
     if (canonicalDefinition) return canonicalDefinition;
 
     const functionId = this.resolveFunctionId(name);
-    return functionId ? this.functionsById.get(functionId) : undefined;
+    return functionId ? this.#functionsById.get(functionId) : undefined;
   }
 
   getFunctionDefinition(
     functionId: string | null | undefined,
   ): FormulaFunctionDefinition | undefined {
     if (!functionId) return undefined;
-    return this.functionsById.get(functionId);
+    return this.#functionsById.get(functionId);
   }
 
   resolveFunctionId(
     name: string,
   ): string | null {
-    return this.functionIdsByName.get(normalizeFunctionName(name)) ?? null;
+    return this.#functionIdsByName.get(normalizeFunctionName(name)) ?? null;
   }
 
   getFunctionLocaleEntry(
     functionId: string,
     locale: SupportedFormulaLocale = "en",
   ): FormulaFunctionLocaleEntry | null {
-    const localizedEntries = this.functionLocaleEntries.get(functionId);
+    const localizedEntries = this.#functionLocaleEntries.get(functionId);
     if (!localizedEntries) return null;
-    return mergeLocaleEntries(localizedEntries.en ?? null, localizedEntries[locale] ?? null);
+    return mergeLocaleEntries(
+      localizedEntries.get("en") ?? null,
+      localizedEntries.get(locale) ?? null,
+    );
   }
 
   getFunctionDisplayName(
@@ -182,12 +334,12 @@ export class FormulaFunctionRegistry {
 
   getFunctionParseNames(
     functionId: string,
-  ): string[] {
-    const localizedEntries = this.functionLocaleEntries.get(functionId);
+  ): readonly string[] {
+    const localizedEntries = this.#functionLocaleEntries.get(functionId);
     if (!localizedEntries) return [];
 
-    return Array.from(new Set(
-      Object.values(localizedEntries).flatMap((entry) => (
+    return Object.freeze(Array.from(new Set(
+      [...localizedEntries.values()].flatMap((entry) => (
         entry
           ? [
               ...(entry.displayName ? [entry.displayName] : []),
@@ -195,20 +347,20 @@ export class FormulaFunctionRegistry {
             ]
           : []
       )),
-    ));
+    )));
   }
 
   getFunctionLocaleParameterIds(
     functionId: string,
-  ): string[] {
-    const localizedEntries = this.functionLocaleEntries.get(functionId);
+  ): readonly string[] {
+    const localizedEntries = this.#functionLocaleEntries.get(functionId);
     if (!localizedEntries) return [];
 
-    return Array.from(new Set(
-      Object.values(localizedEntries).flatMap((entry) => (
+    return Object.freeze(Array.from(new Set(
+      [...localizedEntries.values()].flatMap((entry) => (
         entry?.parameters ? Object.keys(entry.parameters) : []
       )),
-    ));
+    )));
   }
 
   getLocalizedFunctionName(
@@ -222,16 +374,21 @@ export class FormulaFunctionRegistry {
 
   getFunctionSearchNames(
     functionId: string,
-  ): string[] {
+  ): readonly string[] {
     const definition = this.getFunctionDefinition(functionId);
     if (!definition) return [];
 
-    return Array.from(new Set([
+    return Object.freeze(Array.from(new Set([
       definition.canonicalName,
       ...this.getFunctionParseNames(functionId),
-    ]));
+    ])));
   }
 }
+
+// Registry methods are shared public read operations. Prevent prototype
+// replacement from turning an already-published registry into a mutator.
+Object.freeze(FormulaFunctionRegistry.prototype);
+Object.freeze(FormulaFunctionRegistry);
 
 export function createFormulaFunctionRegistry(
   packs: readonly FormulaFunctionPack[] = [],

@@ -65,7 +65,7 @@ export interface SpreadsheetStoreDebugSnapshot {
 
 // Debug/test bridge for assertions that still need the full runtime mirror.
 export function getSpreadsheetStoreDebugSnapshot(): SpreadsheetStoreDebugSnapshot {
-  const document = engine.getState();
+  const document = engine.createDocumentSnapshot();
   const runtime = session.getState();
   const interactionState = interaction.getState();
   const settings = engine.getSettings();
@@ -75,7 +75,7 @@ export function getSpreadsheetStoreDebugSnapshot(): SpreadsheetStoreDebugSnapsho
     sheetOrder: document.sheetOrder,
     namedRanges: document.namedRanges,
     tables: document.tables,
-    sheetObjects: document.sheetObjects,
+    sheetObjects: document.sheetObjects ?? {},
     config: document.config,
     locale: engine.getLocale() ?? new Intl.DateTimeFormat().resolvedOptions().locale,
     functionLanguage: settings.functionLanguage,

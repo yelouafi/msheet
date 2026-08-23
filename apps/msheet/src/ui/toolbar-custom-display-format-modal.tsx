@@ -8,7 +8,7 @@ import {
 import {
   DEFAULT_CUSTOM_FORMAT_PREVIEW_CELL,
   formatDisplayFormatPreview,
-  type CellData,
+  type CellReadView,
   type SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
 import { useGridFocusReturn } from "./use-grid-focus-return";
@@ -21,7 +21,7 @@ interface CustomDisplayFormatModalProps {
   dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
   decimalSeparator: string;
   thousandsSeparator: string;
-  previewCell?: CellData;
+  previewCell?: CellReadView;
   previewCellLabel: string;
   onCancel: () => void;
   onSave: (value: string | undefined) => void;

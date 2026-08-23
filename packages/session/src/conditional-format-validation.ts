@@ -10,7 +10,7 @@ import type {
   ConditionalFormatNumberOperand,
   ConditionalFormatTextOperand,
 } from "@msheet/core/types";
-import type { FormulaFunctionRegistry } from "@msheet/formula/function-registry";
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula/function-registry";
 import { normalizeConditionalFormatFormulaInput } from "@msheet/conditional-formatting";
 
 export function isConditionalFormatFormulaOperand(
@@ -26,7 +26,7 @@ export function isConditionalFormatFormulaOperand(
 
 function isValidConditionalFormatFormulaOperand(
   operand: ConditionalFormatFormulaOperand,
-  functionRegistry?: FormulaFunctionRegistry,
+  functionRegistry?: FormulaFunctionRegistryReadView,
 ): boolean {
   return normalizeConditionalFormatFormulaInput(operand.formula, {
     functionRegistry,
@@ -35,7 +35,7 @@ function isValidConditionalFormatFormulaOperand(
 
 function isValidConditionalFormatNumberOperand(
   operand: ConditionalFormatNumberOperand,
-  functionRegistry?: FormulaFunctionRegistry,
+  functionRegistry?: FormulaFunctionRegistryReadView,
 ): boolean {
   if (typeof operand === "number") return Number.isFinite(operand);
   return (
@@ -46,7 +46,7 @@ function isValidConditionalFormatNumberOperand(
 
 function isValidConditionalFormatTextOperand(
   operand: ConditionalFormatTextOperand,
-  functionRegistry?: FormulaFunctionRegistry,
+  functionRegistry?: FormulaFunctionRegistryReadView,
 ): boolean {
   if (typeof operand === "string") return operand.trim().length > 0;
   return (
@@ -60,7 +60,7 @@ function isValidConditionalFormatColorScaleStop(
   allowedAutoTypes: ReadonlySet<
     Extract<ConditionalFormatColorScaleStop["type"], "min" | "mid" | "max">
   >,
-  functionRegistry?: FormulaFunctionRegistry,
+  functionRegistry?: FormulaFunctionRegistryReadView,
 ): boolean {
   if (!stop) return true;
   switch (stop.type) {
@@ -81,7 +81,7 @@ function isValidConditionalFormatColorScaleStop(
 function isValidConditionalFormatDataBarStop(
   stop: ConditionalFormatDataBarStop | undefined,
   allowedAutoTypes: ReadonlySet<Extract<ConditionalFormatDataBarStop["type"], "min" | "max">>,
-  functionRegistry?: FormulaFunctionRegistry,
+  functionRegistry?: FormulaFunctionRegistryReadView,
 ): boolean {
   if (!stop) return true;
   switch (stop.type) {
@@ -100,7 +100,7 @@ function isValidConditionalFormatDataBarStop(
 
 function isValidConditionalFormatIconSetThreshold(
   threshold: ConditionalFormatIconSetThreshold,
-  functionRegistry?: FormulaFunctionRegistry,
+  functionRegistry?: FormulaFunctionRegistryReadView,
 ): boolean {
   switch (threshold.type) {
     case "number":
@@ -130,7 +130,7 @@ export function normalizeConditionalFormatRuleFormat(
 
 export function isValidConditionalFormatCondition(
   condition: ConditionalFormatCondition,
-  functionRegistry?: FormulaFunctionRegistry,
+  functionRegistry?: FormulaFunctionRegistryReadView,
 ): boolean {
   switch (condition.type) {
     case "cellValue":

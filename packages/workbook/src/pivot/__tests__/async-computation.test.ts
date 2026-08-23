@@ -134,6 +134,60 @@ function grandTotal(state: PivotTableResultState | undefined): number | null {
 }
 
 describe("asynchronous PivotTable computation", () => {
+  it("owns retained executor output before publishing a result revision", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const task = fixture.engine.refreshPivotTableAsync(fixture.pivotTableId);
+    const execution = deferred.executions[0]!;
+    const retainedOutput = computePivotOutput(execution.input);
+    execution.resolve(retainedOutput);
+    await expect(task.result).resolves.toMatchObject({ ok: true });
+    expect(grandTotal(fixture.engine.getPivotTableResultState(fixture.pivotTableId)))
+      .toBe(50);
+    const revision = fixture.engine.getRuntimeRevision();
+    const retainedGrandTotal = retainedOutput.result.cells.find(
+      (cell) => cell.role === "grandTotal",
+    )?.value;
+    if (!retainedGrandTotal || !isNumericValue(retainedGrandTotal)) {
+      throw new Error("Expected retained numeric grand total.");
+    }
+
+    retainedGrandTotal.value = 500;
+
+    expect(grandTotal(fixture.engine.getPivotTableResultState(fixture.pivotTableId)))
+      .toBe(50);
+    expect(fixture.engine.getRuntimeRevision()).toBe(revision);
+  });
+
+  it("does not expose source-cache records through executor input", async () => {
+    const deferred = createDeferredExecutor();
+    const fixture = createPivotFixture(deferred.executor);
+    const task = fixture.engine.refreshPivotTableAsync(fixture.pivotTableId);
+    const execution = deferred.executions[0]!;
+    const revision = fixture.engine.getRuntimeRevision();
+    const salesFieldId = "async-source:field:2";
+    const retainedValue = execution.input.records[0]?.[salesFieldId];
+    if (!retainedValue || !isNumericValue(retainedValue)) {
+      throw new Error("Expected retained executor source value.");
+    }
+
+    (execution.input.fields[0] as { name: string }).name = "Hostile";
+    retainedValue.value = 200;
+
+    const cached = fixture.engine.getCachedResolvedPivotSource("async-source");
+    expect(cached?.fields[0]?.name).toBe("Region");
+    expect(cached?.records[0]?.[salesFieldId])
+      .toEqual({ kind: "number", value: 20 });
+    expect(fixture.engine.getRuntimeRevision()).toBe(revision);
+
+    task.cancel();
+    execution.resolve(computePivotOutput(execution.input));
+    await expect(task.result).resolves.toMatchObject({
+      ok: false,
+      error: { code: "computationCanceled" },
+    });
+  });
+
   it("applies slicer mutations through the executor and publishes them atomically", async () => {
     const deferred = createDeferredExecutor();
     const fixture = createPivotFixture(deferred.executor);

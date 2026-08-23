@@ -11,7 +11,9 @@ import { isNumericValue, numericToCanonicalString } from "@msheet/core/numeric";
 import type { CellCoord, CellData, CellValue } from "@msheet/core/types";
 import { cloneCellFormat } from "@msheet/core/cell-format";
 import { extractFormulaRefs, getFormulaExpression } from "@msheet/formula-language";
-import type { SpreadsheetEngine } from "../../SpreadsheetEngine";
+import type { SpreadsheetEngineApi } from "../../spreadsheet-engine-api";
+
+type SpreadsheetEngine = SpreadsheetEngineApi;
 
 const BORDER_SIDES = ["top", "right", "bottom", "left"] as const satisfies readonly BorderSide[];
 
@@ -79,8 +81,8 @@ export function snapshotCellBundle(
   sheetId: string,
   coord: CellCoord,
 ) {
-  const sheet = engine.getState().sheets[sheetId];
-  const cell = engine.getCellData(sheetId, coord.row, coord.col);
+  const sheet = engine.createDocumentSnapshot().sheets[sheetId];
+  const cell = engine.createCellSnapshot(sheetId, coord.row, coord.col);
   const dataValidation = engine.getDataValidationRules(sheetId)
     .filter((rule) => rule.ranges.some((range) => {
       const bounds = normalizeBounds(range);

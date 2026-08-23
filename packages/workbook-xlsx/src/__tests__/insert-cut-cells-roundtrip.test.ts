@@ -117,7 +117,7 @@ function createInsertCutDocument(shift: InsertShift): WorkbookDocument {
       range: { start: { row: 1, col: 0 }, end: { row: 2, col: 0 } },
     },
   });
-  const conditionalFormat = engine.getSheet(inputSheetId)?.conditionalFormats
+  const conditionalFormat = engine.createDocumentSnapshot().sheets[inputSheetId]?.conditionalFormats
     ?.find((rule) => rule.id === conditionalFormatId);
   const validation = engine.getDataValidationRules(inputSheetId)
     .find((rule) => rule.id === validationId);

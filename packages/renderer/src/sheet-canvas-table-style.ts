@@ -19,9 +19,10 @@ import {
   type CanvasTableCellStyle,
 } from "./sheet-canvas-types";
 import { isCoordInBounds } from "./sheet-canvas-table-utils";
+import type { GridReadTable } from "./grid-read-types";
 
 export function getCanvasTableCellStyle(
-  tables: readonly SpreadsheetTable[],
+  tables: readonly GridReadTable[],
   coord: CellCoord,
 ): CanvasTableCellStyle | null {
   for (const table of tables) {
@@ -36,7 +37,7 @@ export function getCanvasTableCellStyle(
       };
     }
 
-    const visibleBounds = getSpreadsheetTableVisibleBounds(table);
+    const visibleBounds = getSpreadsheetTableVisibleBounds(table as SpreadsheetTable);
     if (!visibleBounds || !isCoordInBounds(coord, visibleBounds)) continue;
 
     const columnIndex = coord.col - bounds.topLeft.col;

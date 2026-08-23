@@ -136,7 +136,11 @@ export function isWorksheetOutlineIndexHidden(
 }
 
 export function getWorksheetEffectiveHiddenRows(
-  sheet: Pick<Worksheet, "hiddenRows" | "filteredRows" | "rowGroups"> | null | undefined,
+  sheet: {
+    readonly hiddenRows?: Readonly<Record<number, boolean>>;
+    readonly filteredRows?: Readonly<Record<number, boolean>>;
+    readonly rowGroups?: readonly WorksheetOutlineGroup[];
+  } | null | undefined,
 ): Record<number, boolean> {
   return {
     ...(sheet?.hiddenRows ?? {}),
@@ -146,7 +150,10 @@ export function getWorksheetEffectiveHiddenRows(
 }
 
 export function getWorksheetEffectiveHiddenColumns(
-  sheet: Pick<Worksheet, "hiddenColumns" | "columnGroups"> | null | undefined,
+  sheet: {
+    readonly hiddenColumns?: Readonly<Record<number, boolean>>;
+    readonly columnGroups?: readonly WorksheetOutlineGroup[];
+  } | null | undefined,
 ): Record<number, boolean> {
   return {
     ...(sheet?.hiddenColumns ?? {}),

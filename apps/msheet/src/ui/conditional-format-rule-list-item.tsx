@@ -1,4 +1,4 @@
-import type { ConditionalFormatRule } from "./spreadsheet-ui-session";
+import type { ConditionalFormatRuleReadView } from "./spreadsheet-ui-session";
 import { ConditionalFormatRulePreview } from "./conditional-format-rule-preview";
 import {
   CopyIcon,
@@ -10,14 +10,14 @@ import { useUiStrings } from "./ui-i18n";
 
 interface ConditionalFormatRuleListItemProps {
   rangeLabel: string;
-  rule: ConditionalFormatRule;
+  rule: ConditionalFormatRuleReadView;
   ruleIndex: number;
   rulesCount: number;
   selected: boolean;
   summary: string;
   onDeleteRule: (ruleId: string) => void;
   onDuplicateRule: (ruleId: string) => void;
-  onEditRule: (rule: ConditionalFormatRule) => void;
+  onEditRule: (rule: ConditionalFormatRuleReadView) => void;
   onMoveRule: (ruleId: string, direction: "up" | "down") => void;
 }
 

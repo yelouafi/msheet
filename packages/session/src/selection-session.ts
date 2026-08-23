@@ -24,6 +24,7 @@ import type {
   CellData,
   SelectionRange,
   SelectionState,
+  Worksheet,
 } from "@msheet/core/types";
 import {
   getAutofillPlan as resolveAutofillPlan,
@@ -41,6 +42,7 @@ import {
   createWorkbookCellTransferWrite,
   type CellWrite,
   type WorkbookRangeFillCellMapping,
+  type WorkbookReadView,
 } from "@msheet/workbook";
 import type { SessionKernel } from "./session-kernel";
 
@@ -48,7 +50,7 @@ export type Direction = "up" | "down" | "left" | "right";
 
 export interface SpreadsheetSelectionReadModel {
   activeCell: CellCoord;
-  activeCellData: CellData | undefined;
+  activeCellData: WorkbookReadView<CellData> | undefined;
   activeCellLabel: string;
   bounds: RectBounds;
   focusCell: CellCoord;
@@ -97,7 +99,7 @@ export interface SpreadsheetSelectionSessionApi {
   extendColumnHeaderSelection(col: number, rows: number): boolean;
   extendRowHeaderSelection(row: number, cols: number): boolean;
   getActiveCell(): CellCoord;
-  getActiveCellData(): CellData | undefined;
+  getActiveCellData(): WorkbookReadView<CellData> | undefined;
   getActiveCellLabel(): string;
   getAutofillPlan(target: CellCoord): AutofillPlan | null;
   getBounds(): RectBounds;
@@ -414,7 +416,11 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
       }
     }
 
-    const metadataPlan = createWorkbookRangeFillMetadataPlan(sheet, rangeFillMappings);
+    const metadataPlan = createWorkbookRangeFillMetadataPlan(
+      // The planner reads the sheet and owns its returned plan.
+      sheet as Worksheet,
+      rangeFillMappings,
+    );
     const writeResult = this.context.withDocumentHistoryResult(
       () => this.context.engine.writeRangeFill(
         state.activeSheetId,
@@ -480,7 +486,7 @@ export class SelectionSessionFacet implements SpreadsheetSelectionSessionApi {
     return this.context.getState().selection.activeCell;
   }
 
-  getActiveCellData(): CellData | undefined {
+  getActiveCellData(): WorkbookReadView<CellData> | undefined {
     const state = this.context.getState();
     const { activeCell } = state.selection;
     return this.context.engine.getCellData(state.activeSheetId, activeCell.row, activeCell.col);

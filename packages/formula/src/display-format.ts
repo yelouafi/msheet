@@ -1,5 +1,6 @@
 import { isError } from "@msheet/core/errors";
 import type { CellData, CellFormat, CellValue } from "@msheet/core/types";
+import type { DeepReadonly } from "@msheet/core/readonly";
 import {
   compileDisplayFormat,
   selectDisplayFormatSection,
@@ -546,7 +547,7 @@ export function formatCellScalarValue(
 }
 
 export function formatCellDisplay(
-  cell: CellData | undefined,
+  cell: DeepReadonly<CellData> | undefined,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
@@ -590,13 +591,13 @@ export function formatCellDisplay(
 }
 
 export function getCellDisplayTextColor(
-  cell: CellData | undefined,
+  cell: DeepReadonly<CellData> | undefined,
 ): string | undefined {
   return formatCellDisplay(cell).color;
 }
 
 export function formatCellDisplayValue(
-  cell: CellData | undefined,
+  cell: DeepReadonly<CellData> | undefined,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",

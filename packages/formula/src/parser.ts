@@ -3,7 +3,7 @@ import type { CellRef } from "@msheet/core/types";
 import { ErrorType } from "@msheet/core/errors";
 import { Token, TokenType } from "./tokens";
 import { letterToCol } from "@msheet/core/cell-address";
-import type { FormulaFunctionRegistry } from "./function-registry";
+import type { FormulaFunctionRegistryReadView } from "./function-registry";
 import { resolveBooleanLiteral } from "./localization";
 import type {
   ArrayConstantNode,
@@ -12,7 +12,7 @@ import type {
 } from "./ast";
 
 export interface FormulaParserOptions {
-  functionRegistry?: FormulaFunctionRegistry;
+  functionRegistry?: FormulaFunctionRegistryReadView;
 }
 
 export function parse(

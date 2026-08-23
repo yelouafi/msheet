@@ -192,7 +192,8 @@ export function createSheetRenameReferenceScenario() {
       getConditionalRule(engine, reportSheetId)?.condition,
     ),
     dataValidation: structuredClone(
-      engine.getState().sheets[reportSheetId]?.dataValidationRules?.[0]?.condition,
+      engine.createDocumentSnapshot().sheets[reportSheetId]
+        ?.dataValidationRules?.[0]?.condition,
     ),
     formula: engine.getCellData(reportSheetId, 0, 0)?.input,
     merge: captureMerges(engine, sourceSheetId),
@@ -233,7 +234,8 @@ export function captureStructuralReferences(
   sheetId: string,
 ): StructuralReferenceProjection {
   const rule = getConditionalRule(engine, sheetId);
-  const validation = engine.getState().sheets[sheetId]?.dataValidationRules?.[0];
+  const validation = engine.createDocumentSnapshot()
+    .sheets[sheetId]?.dataValidationRules?.[0];
   return {
     conditionalFormat: rule
       ? { condition: structuredClone(rule.condition), ranges: structuredClone(rule.ranges) }
@@ -327,11 +329,11 @@ function projectNamedRange(engine: SpreadsheetEngine, name: string) {
 }
 
 function getConditionalRule(engine: SpreadsheetEngine, sheetId: string) {
-  return engine.getState().sheets[sheetId]?.conditionalFormats?.[0];
+  return engine.createDocumentSnapshot().sheets[sheetId]?.conditionalFormats?.[0];
 }
 
 function captureMerges(engine: SpreadsheetEngine, sheetId: string) {
-  return Object.values(engine.getState().sheets[sheetId]?.merges ?? {})
+  return Object.values(engine.createDocumentSnapshot().sheets[sheetId]?.merges ?? {})
     .map((merge) => ({ start: { ...merge.start }, end: { ...merge.end } }))
     .sort((left, right) => (
       left.start.row - right.start.row || left.start.col - right.start.col

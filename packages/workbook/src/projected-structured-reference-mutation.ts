@@ -77,6 +77,7 @@ export interface ProjectedStructuredReferenceMutationPlan {
   readonly work: {
     readonly indexedFormulaOwnersVisited: number;
     readonly changedFormulaOwners: number;
+    readonly ownerIndexCacheHit: boolean;
   };
 }
 
@@ -126,6 +127,21 @@ export interface StructuredReferenceOwnerIndex {
   readonly owners: readonly StructuredReferenceFormulaOwner[];
 }
 
+const planSourceDocuments = new WeakMap<object, SpreadsheetDocumentState>();
+
+export function bindProjectedMutationPlanSourceDocument<
+  Plan extends ProjectedStructuredReferenceMutationPlan,
+>(plan: Plan, document: SpreadsheetDocumentState): Plan {
+  planSourceDocuments.set(plan, document);
+  return plan;
+}
+
+export function getProjectedMutationPlanSourceDocument(
+  plan: ProjectedStructuredReferenceMutationPlan,
+): SpreadsheetDocumentState | undefined {
+  return planSourceDocuments.get(plan);
+}
+
 export type ProjectedStructuredReferencePatch =
   | {
       readonly kind: "cell";
@@ -162,11 +178,13 @@ interface PlanInput {
   document: SpreadsheetDocumentState;
   sourceRuntimeIdentity: WorkbookRuntimeIdentity;
   sourceRuntimeRevision: number;
+  sourceDocumentIdentity: SpreadsheetDocumentState;
   edit: StructuralEdit;
   projectedTables: Record<string, SpreadsheetTable>;
   projectedSheets: Record<string, Worksheet>;
   invalidations: readonly DeletedTableColumnInvalidation[];
   ownerIndex: StructuredReferenceOwnerIndex;
+  ownerIndexCacheHit: boolean;
   locale?: string;
   decimalSeparator: string;
   functionRegistry?: FormulaFunctionRegistry;
@@ -881,7 +899,7 @@ export function createProjectedStructuredReferenceMutationPlan(
     }
   }
 
-  return {
+  return bindProjectedMutationPlanSourceDocument({
     sourceRuntimeIdentity: input.sourceRuntimeIdentity,
     sourceRuntimeRevision: input.sourceRuntimeRevision,
     edit: Object.freeze({ ...input.edit }),
@@ -894,8 +912,9 @@ export function createProjectedStructuredReferenceMutationPlan(
     work: {
       indexedFormulaOwnersVisited: input.ownerIndex.owners.length,
       changedFormulaOwners,
+      ownerIndexCacheHit: input.ownerIndexCacheHit,
     },
-  };
+  }, input.sourceDocumentIdentity);
 }
 
 export function applyProjectedStructuredReferenceMutationPlan(

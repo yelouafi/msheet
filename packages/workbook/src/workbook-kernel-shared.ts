@@ -630,10 +630,13 @@ export function formatA1Range(bounds: RectBounds): string {
 }
 
 export function parseCellCoordKey(key: string): CellCoord | null {
-  const [rowPart, colPart] = key.split(",");
-  const row = Number(rowPart);
-  const col = Number(colPart);
-  return Number.isInteger(row) && Number.isInteger(col) ? { row, col } : null;
+  const match = /^(0|[1-9]\d*),(0|[1-9]\d*)$/.exec(key);
+  if (!match) return null;
+  const row = Number(match[1]);
+  const col = Number(match[2]);
+  return Number.isSafeInteger(row) && Number.isSafeInteger(col)
+    ? { row, col }
+    : null;
 }
 
 export function boundsContainCoord(bounds: RectBounds, coord: CellCoord): boolean {
@@ -1176,7 +1179,7 @@ export { canWorksheetOutlineGroupsCoexist, cloneWorksheetOutlineGroups, getWorks
 export { type SpreadsheetDocumentState } from "./document-state";
 export { createEmptyFormulaRecalcPlan, createCellDataFromInput, type FormulaRecalcPlan, parseInput, recalculate, rebuildFormulaRecalcPlan, syncFormulaRecalcPlanCell } from "./recalc";
 export { type CellRangeSnapshot, type DocumentSnapshot, cloneDocument, cloneDocumentCell, cloneWorksheet } from "./document-snapshot";
-export { getPreparedCellInput, PREPARED_CELL_INPUT_KIND, type PreparedCellInputBatch } from "./prepared-cell-input";
+export { createOwnedPreparedCellInputBatch, createOwnedPreparedCellInputCommand, getPreparedCellInput, PREPARED_CELL_INPUT_KIND, type PreparedCellInputBatch } from "./prepared-cell-input";
 export { cloneFilterCriterion, cloneWorksheetFilter, evaluateWorksheetFilterRegions, getCellColorValue, getWorksheetFilterRegionsForSheet, getWorksheetFilterValueKey, normalizeWorksheetColor, worksheetFilterCriteriaEqual } from "@msheet/core/worksheet-filters";
 export { cloneCellFormat, mergeCellFormats, normalizeSheetCellFormats } from "@msheet/core/cell-format";
 export { normalizeConditionalFormatRule, normalizeConditionalFormatRules, normalizeSheetConditionalFormats, type ConditionalFormatNormalizationOptions, type ConditionalFormatRuleInput } from "@msheet/conditional-formatting";
@@ -1203,7 +1206,7 @@ export { isNumericValue, numberBackend, numericToApproxNumber, parseNumericInput
 export { type DateOrderPreference } from "@msheet/core/temporal";
 export { type SpreadsheetSettings } from "./settings";
 export { normalizeCurrencySetting, normalizeLocaleSetting, normalizeSeparatorSetting } from "./settings";
-export { canMergeBounds, ensureSheetMerges, expandBoundsToMergedRegions, findIntersectingMerges, getMergeTargets, getMergeInfo as lookupMergeInfo, resolveMergeAnchor, type MergeCommandResult, type MergeSelectionMode } from "@msheet/core/merges";
+export { canMergeBounds, ensureSheetMerges, expandBoundsToMergedRegions, findIntersectingMerges, getMergeTargets, getMergeInfo as lookupMergeInfo, resolveMergeAnchor, type MergeCommandResult, type MergeInfo, type MergeSelectionMode } from "@msheet/core/merges";
 export { type FormulaLanguageSetting } from "@msheet/formula/formula-locale";
 export { normalizeFunctionLanguageSetting, resolveFormulaLocale } from "@msheet/formula/formula-locale";
 export { type WorksheetFilter, type WorksheetFilterCriterion, type WorksheetFilterSort, type WorksheetFilterTarget } from "@msheet/core/types";

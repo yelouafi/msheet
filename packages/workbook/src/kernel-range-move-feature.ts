@@ -1635,6 +1635,7 @@ function restoreRejectedMove(
   host.conditionalFormatCounter = previous.conditionalFormatCounter;
   host.dataValidationCounter = previous.dataValidationCounter;
   host.sheetObjectCounter = previous.sheetObjectCounter;
+  host.invalidateDeletePlanningCaches();
   // Rebuild runtime-only plans against the restored document without
   // recalculating its snapshotted values. Recalculation would make volatile
   // formulas observably change during a rejected, unpublished command.

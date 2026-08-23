@@ -1,4 +1,4 @@
-import type { ConditionalFormatRule } from "./spreadsheet-ui-session";
+import type { ConditionalFormatRuleReadView } from "./spreadsheet-ui-session";
 import {
   DEFAULT_DATA_BAR_AXIS_COLOR,
   DEFAULT_DATA_BAR_NEGATIVE_COLOR,
@@ -6,7 +6,7 @@ import {
 import { ConditionalFormatIconSetPreview } from "./conditional-format-icon-set-preview";
 
 interface ConditionalFormatRulePreviewProps {
-  rule: ConditionalFormatRule;
+  rule: ConditionalFormatRuleReadView;
 }
 
 export function ConditionalFormatRulePreview({

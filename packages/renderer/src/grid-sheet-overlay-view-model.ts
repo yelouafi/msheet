@@ -1,7 +1,4 @@
-import type {
-  SpreadsheetTable,
-  SpreadsheetTableTotalFunction,
-} from "@msheet/core/types";
+import type { SpreadsheetTableTotalFunction } from "@msheet/core/types";
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import {
   createGridFilterHeaderOverlayViewModel,
@@ -44,6 +41,7 @@ import {
   createGridOutlineControlsViewModel,
   type GridOutlineControlsViewModel,
 } from "./outline-controls-view-model";
+import type { GridReadTable } from "./grid-read-types";
 
 export interface GridSheetOverlayViewModel<
   TFilterTarget extends GridFilterHeaderTarget,
@@ -63,7 +61,7 @@ export interface GridSheetOverlayViewModel<
   resizePreview: GridResizeOverlayViewModel | null;
   sheetObjects: GridSheetObjectOverlayViewModel;
   tableTotalRow: GridTableTotalRowOverlayViewModel<
-    SpreadsheetTable,
+    GridReadTable,
     SpreadsheetTableTotalFunction
   > | null;
 }
@@ -176,7 +174,7 @@ export function createGridSheetOverlayViewModel<
       source: sheetObjects,
     }),
     tableTotalRow: createGridTableTotalRowOverlayViewModel<
-      SpreadsheetTable,
+      GridReadTable,
       SpreadsheetTableTotalFunction
     >({
       activeCell: tableModel.activeCell,

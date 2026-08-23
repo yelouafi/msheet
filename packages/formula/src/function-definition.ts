@@ -10,35 +10,46 @@ export type FormulaFunctionParameterKind =
   | "count"
   | "truncated"
   | "non-negative-truncated";
-export type FormulaFunctionDefaultValue = FormulaResult | number;
+
+type DeepReadonlyFormulaData<Value> = Value extends (...args: never[]) => unknown
+  ? Value
+  : Value extends readonly (infer Entry)[]
+    ? readonly DeepReadonlyFormulaData<Entry>[]
+    : Value extends object
+      ? { readonly [Key in keyof Value]: DeepReadonlyFormulaData<Value[Key]> }
+      : Value;
+
+export type FormulaFunctionDefaultValue =
+  | DeepReadonlyFormulaData<FormulaResult>
+  | number;
 
 export interface FormulaFunctionParameter {
-  kind?: FormulaFunctionParameterKind;
-  optional?: boolean;
-  defaultValue?: FormulaFunctionDefaultValue;
-  signatureId?: string;
+  readonly kind?: FormulaFunctionParameterKind;
+  readonly optional?: boolean;
+  readonly defaultValue?: FormulaFunctionDefaultValue;
+  readonly signatureId?: string;
 }
 
 export type FormulaFunctionSignatureOptionAnnotation =
   | "ignore_hidden_rows";
 
 export interface FormulaFunctionSignatureParameterOption {
-  value: string;
-  label?: string;
-  functionId?: string;
-  annotation?: FormulaFunctionSignatureOptionAnnotation;
+  readonly value: string;
+  readonly label?: string;
+  readonly functionId?: string;
+  readonly annotation?: FormulaFunctionSignatureOptionAnnotation;
 }
 
 export interface FormulaFunctionSignatureParameter {
-  id: string;
-  optional?: boolean;
-  options?: readonly FormulaFunctionSignatureParameterOption[];
+  readonly id: string;
+  readonly optional?: boolean;
+  readonly options?: readonly FormulaFunctionSignatureParameterOption[];
 }
 
 export interface FormulaFunctionSignature {
-  parameters: readonly FormulaFunctionSignatureParameter[];
-  repeatableParameterStart?: number;
-  allowOmittedArguments?: boolean;
+  readonly parameters: readonly FormulaFunctionSignatureParameter[];
+  readonly repeatableParameterStart?: number;
+  readonly allowOmittedArguments?: boolean;
 }
 
 export type FormulaFunctionImplementation = (
@@ -48,11 +59,11 @@ export type FormulaFunctionImplementation = (
 ) => FormulaResult;
 
 export interface FormulaFunctionDefinition {
-  id: string;
-  canonicalName: string;
-  category: string;
-  volatile?: boolean;
-  parameters?: readonly FormulaFunctionParameter[];
-  signature?: FormulaFunctionSignature;
-  impl: FormulaFunctionImplementation;
+  readonly id: string;
+  readonly canonicalName: string;
+  readonly category: string;
+  readonly volatile?: boolean;
+  readonly parameters?: readonly FormulaFunctionParameter[];
+  readonly signature?: FormulaFunctionSignature;
+  readonly impl: FormulaFunctionImplementation;
 }

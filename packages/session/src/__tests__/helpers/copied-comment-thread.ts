@@ -1,10 +1,11 @@
 import type { CellCommentThread } from "@msheet/core/types";
+import type { WorkbookReadView } from "@msheet/workbook";
 import { expect } from "vitest";
 
 const CANONICAL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export function expectCopiedCommentThread(
-  actual: CellCommentThread | undefined,
+  actual: WorkbookReadView<CellCommentThread> | undefined,
   source: CellCommentThread,
 ): void {
   expect(actual).toBeDefined();

@@ -17,6 +17,7 @@ import type {
 } from "@msheet/core/types";
 import { clonePivotCellValue } from "./pivot/value";
 import { cloneCellCommentThread } from "./threaded-comments";
+import type { WorkbookReadView } from "./readonly-runtime-view";
 import type { CellWrite, CellWriteBase } from "./workbook-kernel-shared";
 
 export type CellDataMutationOperation =
@@ -677,17 +678,17 @@ const CELL_DATA_FIELDS = Object.keys(
 
 export interface WorkbookCellMutationSources {
   /** Durable source bundle used by copy-like dispositions. */
-  source?: Partial<CellData>;
+  source?: WorkbookReadView<Partial<CellData>>;
   /** Rewritten coordinate/formula projection used by translate dispositions. */
-  translated?: Partial<CellData>;
+  translated?: WorkbookReadView<Partial<CellData>>;
   /** Newly generated input/value projection used by generate dispositions. */
-  generated?: Partial<CellData>;
+  generated?: WorkbookReadView<Partial<CellData>>;
   /** Parsed/recalculated projection used by recalculate dispositions. */
-  recalculated?: Partial<CellData>;
+  recalculated?: WorkbookReadView<Partial<CellData>>;
   /** Explicit calculated projection used by materialize dispositions. */
-  materialized?: Partial<CellData>;
+  materialized?: WorkbookReadView<Partial<CellData>>;
   /** Destination bundle used by preserve dispositions. */
-  preserved?: Partial<CellData>;
+  preserved?: WorkbookReadView<Partial<CellData>>;
 }
 
 /** Policy context carried by generated-input writes such as Fill Series. */
@@ -697,7 +698,7 @@ export interface WorkbookCellInputMutation {
 }
 
 function hasCellDataField(
-  cell: Partial<CellData> | undefined,
+  cell: WorkbookReadView<Partial<CellData>> | undefined,
   field: CellDataField,
 ): boolean {
   return Boolean(cell && Object.prototype.hasOwnProperty.call(cell, field));
@@ -707,8 +708,8 @@ function getCellMutationSource(
   disposition: WorkbookCellMutationDisposition,
   field: CellDataField,
   sources: WorkbookCellMutationSources,
-): CellData[typeof field] | undefined {
-  const get = (source: Partial<CellData> | undefined) => (
+): WorkbookReadView<CellData[typeof field]> | undefined {
+  const get = (source: WorkbookReadView<Partial<CellData>> | undefined) => (
     hasCellDataField(source, field) ? source![field] : undefined
   );
   switch (disposition) {
@@ -739,10 +740,10 @@ function getCellMutationSource(
 
 function cloneCellDataField<Field extends CellDataField>(
   field: Field,
-  value: CellData[Field],
+  value: WorkbookReadView<CellData[Field]>,
 ): CellData[Field] {
   const descriptor = WORKBOOK_CELL_MUTATION_FIELD_POLICY[field] as unknown as {
-    clone: (candidate: CellData[Field]) => CellData[Field];
+    clone: (candidate: WorkbookReadView<CellData[Field]>) => CellData[Field];
   };
   return descriptor.clone(value);
 }
@@ -783,7 +784,7 @@ export function applyWorkbookCellInputMutation(
 }
 
 function cloneSelectedCellDataFields(
-  cell: CellData,
+  cell: WorkbookReadView<CellData>,
   include: (field: CellDataField) => boolean,
 ): Partial<CellData> {
   const result: Partial<CellData> = {};
@@ -799,7 +800,7 @@ function cloneSelectedCellDataFields(
 }
 
 /** Deeply clones every CellData field according to the exhaustive policy. */
-export function cloneWorkbookCell(cell: CellData): CellData {
+export function cloneWorkbookCell(cell: WorkbookReadView<CellData>): CellData {
   return projectWorkbookCellMutation("clone", { source: cell }) as CellData
     & (FullCloneAndHistoryFieldParity extends true ? unknown : never);
 }
@@ -828,8 +829,8 @@ function areCellFieldValuesEqual(left: unknown, right: unknown): boolean {
 
 /** Compares every CellData field enumerated by the exhaustive mutation policy. */
 export function areWorkbookCellsEqual(
-  left: CellData | undefined,
-  right: CellData | undefined,
+  left: WorkbookReadView<CellData> | undefined,
+  right: WorkbookReadView<CellData> | undefined,
 ): boolean {
   if (left === right) return true;
   if (!left || !right) return false;
@@ -839,15 +840,15 @@ export function areWorkbookCellsEqual(
 }
 
 export function areWorkbookCellFormatsEqual(
-  left: CellData["format"],
-  right: CellData["format"],
+  left: WorkbookReadView<CellData["format"]>,
+  right: WorkbookReadView<CellData["format"]>,
 ): boolean {
   return areCellFieldValuesEqual(left, right);
 }
 
 /** Captures the canonical ordinary-transfer projection of a cell. */
 export function captureWorkbookCellTransferPayload(
-  cell: CellData,
+  cell: WorkbookReadView<CellData>,
 ): WorkbookCellTransferPayload {
   return cloneSelectedCellDataFields(cell, (field) => {
     const disposition = WORKBOOK_CELL_MUTATION_FIELD_POLICY[field].operations.copy;

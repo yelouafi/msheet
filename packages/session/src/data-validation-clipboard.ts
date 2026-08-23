@@ -9,6 +9,7 @@ import type { MoveFormulaReferenceOptions } from "@msheet/formula-language";
 import {
   cloneDataValidationRule,
   type SpreadsheetEngine,
+  type WorkbookReadView,
 } from "@msheet/workbook";
 import type { SpreadsheetClipboard } from "./clipboard";
 import { offsetRange } from "./conditional-format-ranges";
@@ -62,10 +63,11 @@ function getAbsoluteClipboardRanges(
 }
 
 export function getClipboardDataValidationRules(
-  sheet: Worksheet,
+  sheet: WorkbookReadView<Worksheet>,
   selection: SelectionState,
 ): DataValidationRule[] {
-  return captureDataValidationRules(sheet, selection);
+  // Capture is pure and returns owned clones.
+  return captureDataValidationRules(sheet as Worksheet, selection);
 }
 
 export function buildDataValidationPastePlan(

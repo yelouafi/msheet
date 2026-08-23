@@ -1,6 +1,6 @@
 import type { FormulaDialectOptions } from "@msheet/formula/dialect";
 import type { ASTNode } from "@msheet/formula/ast";
-import type { FormulaFunctionRegistry } from "@msheet/formula/function-registry";
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula/function-registry";
 import { getFormulaInputParts } from "./input";
 import { parse } from "@msheet/formula/parser";
 import { tokenize } from "@msheet/formula/tokenizer";
@@ -151,7 +151,7 @@ export interface NamedRangeFormulaReference {
 }
 
 export interface RenameNamedRangeRefsOptions extends FormulaDialectOptions {
-  functionRegistry?: FormulaFunctionRegistry;
+  functionRegistry?: FormulaFunctionRegistryReadView;
   shouldRename?: (reference: NamedRangeFormulaReference) => boolean;
 }
 

@@ -15,6 +15,24 @@ export function clonePivotCellValue(value: CellValue): CellValue {
   return value;
 }
 
+/** Validate an untrusted calculation result and return an owned CellValue. */
+export function cloneValidatedCellValue(value: unknown): CellValue {
+  if (value === null || typeof value === "string" || typeof value === "boolean") {
+    return value;
+  }
+  if (isNumericValue(value) && Number.isFinite(value.value)) {
+    return { kind: "number", value: value.value };
+  }
+  if (isSpreadsheetErrorLike(value as CellValue)) {
+    const error = value as SpreadsheetError;
+    if (error.message !== undefined && typeof error.message !== "string") {
+      throw new TypeError("Formula implementation returned an invalid spreadsheet error.");
+    }
+    return new SpreadsheetError(error.type, error.message);
+  }
+  throw new TypeError("Formula implementation returned an invalid cell value.");
+}
+
 export function createPivotCellValueKey(
   value: CellValue,
   numericBackend: NumericBackend,

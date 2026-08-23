@@ -2,7 +2,6 @@ import { isNumericValue } from "@msheet/core/numeric";
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
   CellCoord,
-  CellData,
 } from "@msheet/core/types";
 import {
   getBoundsLayoutRect,
@@ -23,6 +22,7 @@ import {
   getSheetOverlayRenderGeometry,
   type GridRenderTransaction,
 } from "./transaction";
+import type { GridReadCell } from "./grid-read-types";
 import type { GridOverlayViewModelBase } from "./grid-overlay-view-model";
 import { getSheetOverlayHostLocalRect } from "./sheet-overlay-view-model";
 
@@ -143,7 +143,7 @@ export interface GridCellEditorFormulaAssistViewModel {
 
 export interface GridCellEditorOverlaySource {
   bounds: RectBounds;
-  cell: CellData | undefined;
+  cell: GridReadCell | undefined;
   editingCell: CellCoord;
   formulaAssist?: GridCellEditorFormulaAssistViewModel;
   sheetId: string;
@@ -298,7 +298,7 @@ export function createGridCellEditorTextStyle({
   scale = 1,
   verticalAlign,
 }: {
-  cell: CellData | undefined;
+  cell: GridReadCell | undefined;
   cellHeight: number;
   contentHeight: number;
   scale?: number;
@@ -388,7 +388,7 @@ export function getGridCellVerticalInsets(
 }
 
 export function getGridCellEditorTextAlign(
-  cell: CellData | undefined,
+  cell: GridReadCell | undefined,
 ): GridCellEditorTextAlign {
   if (cell?.format?.align) return cell.format.align;
   if (cell?.format?.displayFormat === DISPLAY_FORMAT_PLAIN_TEXT) return "left";

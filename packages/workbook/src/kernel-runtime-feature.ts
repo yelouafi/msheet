@@ -1,6 +1,560 @@
 import { type CellCoord, type CellData, type CellRangeSnapshot, type CellValue, DEFAULT_COLS, DEFAULT_ROWS, DEFAULT_WORKSHEET_PRINT_SETTINGS, type DateOrderPreference, type DocumentMutationOptions, type DocumentSnapshot, ErrorType, type FormulaFunctionPack, FormulaFunctionRegistry, type FormulaLanguageSetting, type FormulaPivotDataRequest, type Listener, type NamedRange, type NumericBackend, type PersistedState, type PivotSourceDirtiness, type SelectionRange, type SpreadsheetDocumentState, SpreadsheetError, type SpreadsheetSettings, type WorkbookDocument, type Worksheet, boundsContainCoord, boundsToRegion, cellKey, cloneDocument, cloneDocumentCell, clonePivotSources, cloneSheetObjects, cloneSpreadsheetTables, cloneWorksheetPrintSettings, createEmptyFormulaRecalcPlan, createFormulaFunctionRegistry, createPersistedSpreadsheetPivotTables, doBoundsIntersect, getNamedRangeScope, getNamedRangeStorageKey, hasWorksheetQualifierName, isFormulaInput, isValidNamedRangeName, nextDefaultSheetName, normalizeBorderEdge, normalizeBounds, normalizeCurrencySetting, normalizeDataValidationRules, normalizeDocumentCustomColors, normalizeFunctionLanguageSetting, normalizeGridDimension, normalizeLocaleSetting, normalizeNamedRangeKey, normalizeSeparatorSetting, normalizeSheetCellFormats, normalizeSheetConditionalFormats, normalizeWorkbookSheetMetadata, normalizeWorksheetPrintSettings, normalizeWorksheetProtection, parseCellCoordKey, parseInput, rebuildFormulaRecalcPlan, recalculate, refreshCommittedCellInput, rememberDocumentCustomColor, renameNamedRangeQualifierRefsInFormula, resolveFormulaLocale, resolveMergeAnchor, restorePersistedSpreadsheetPivotTables, rewriteConditionalFormatConditionFormulas, rewriteFormulaOperand, syncFormulaRecalcPlanCell } from "./workbook-kernel-shared";
+import {
+  areFormulaFunctionPacksSemanticallyEqual,
+  cloneOwnedFormulaFunctionPacks,
+} from "./owned-formula-function-packs";
+import {
+  isWorkbookCellMaterialization,
+  isWorkbookCellTransferPayload,
+} from "./cell-transfer";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
 import type { WorkbookRuntimeIdentity } from "./workbook-kernel-shared";
+
+/** Detach every persistence-owned branch before normalization mutates it. */
+function cloneLoadedWorkbookDocument(document: WorkbookDocument): WorkbookDocument {
+  const runtimeSnapshot = cloneDocument({
+    sheets: document.sheets,
+    sheetOrder: document.sheetOrder,
+    namedRanges: document.namedRanges ?? {},
+    tables: document.tables ?? {},
+    pivotSources: document.pivotSources ?? {},
+    pivotTables: restorePersistedSpreadsheetPivotTables(document.pivotTables),
+    sheetObjects: document.sheetObjects ?? {},
+    config: {
+      rows: normalizeGridDimension(document.config?.rows, DEFAULT_ROWS),
+      cols: normalizeGridDimension(document.config?.cols, DEFAULT_COLS),
+    },
+  });
+
+  return {
+    sheets: runtimeSnapshot.sheets,
+    sheetOrder: runtimeSnapshot.sheetOrder,
+    ...(document.config ? { config: { ...document.config } } : {}),
+    namedRanges: runtimeSnapshot.namedRanges,
+    tables: runtimeSnapshot.tables,
+    pivotSources: runtimeSnapshot.pivotSources ?? {},
+    pivotTables: createPersistedSpreadsheetPivotTables(runtimeSnapshot.pivotTables),
+    sheetObjects: runtimeSnapshot.sheetObjects ?? {},
+    ...(document.locale !== undefined ? { locale: document.locale } : {}),
+    ...(document.functionLanguage !== undefined
+      ? { functionLanguage: document.functionLanguage }
+      : {}),
+    ...(document.dateOrderPreference !== undefined
+      ? { dateOrderPreference: document.dateOrderPreference }
+      : {}),
+    ...(document.decimalSeparator !== undefined
+      ? { decimalSeparator: document.decimalSeparator }
+      : {}),
+    ...(document.thousandsSeparator !== undefined
+      ? { thousandsSeparator: document.thousandsSeparator }
+      : {}),
+    ...(document.currencySymbol !== undefined
+      ? { currencySymbol: document.currencySymbol }
+      : {}),
+    ...(document.customColors
+      ? { customColors: [...document.customColors] }
+      : {}),
+  };
+}
+
+const RESTORABLE_CELL_FIELDS = new Set([
+  "input",
+  "value",
+  "source",
+  "format",
+  "spill",
+  "hyperlink",
+  "note",
+  "commentThread",
+]);
+
+function cloneRestorableCell(candidate: unknown): CellData {
+  if (typeof candidate !== "object" || candidate === null || Array.isArray(candidate)) {
+    throw new TypeError("Cell snapshot must be an object.");
+  }
+  const record = candidate as Record<string, unknown>;
+  if (Object.keys(record).some((field) => !RESTORABLE_CELL_FIELDS.has(field))) {
+    throw new TypeError("Cell snapshot contains an unsupported field.");
+  }
+  const transferPayload = {
+    input: record.input,
+    ...(record.format !== undefined ? { format: record.format } : {}),
+    ...(record.hyperlink !== undefined ? { hyperlink: record.hyperlink } : {}),
+    ...(record.note !== undefined ? { note: record.note } : {}),
+    ...(record.commentThread !== undefined
+      ? { commentThread: record.commentThread }
+      : {}),
+  };
+  const formulaSource = (
+    typeof record.source === "object"
+    && record.source !== null
+    && !Array.isArray(record.source)
+    && (record.source as { kind?: unknown }).kind === "formula"
+    && Object.keys(record.source).length === 1
+  );
+  if (
+    !isWorkbookCellTransferPayload(transferPayload)
+    || !Object.prototype.hasOwnProperty.call(record, "value")
+    || !isWorkbookCellMaterialization({
+      value: record.value,
+      ...(record.source !== undefined && !formulaSource
+        ? { source: record.source }
+        : {}),
+    })
+  ) {
+    throw new TypeError("Cell snapshot is malformed.");
+  }
+  if (record.spill !== undefined) {
+    const spill = record.spill as Record<string, unknown>;
+    const validAnchor = (
+      typeof spill === "object"
+      && spill !== null
+      && !Array.isArray(spill)
+      && spill.kind === "anchor"
+      && Object.keys(spill).every((key) => key === "kind" || key === "width" || key === "height")
+      && Number.isSafeInteger(spill.width)
+      && (spill.width as number) > 0
+      && Number.isSafeInteger(spill.height)
+      && (spill.height as number) > 0
+    );
+    const anchor = spill?.anchor as Record<string, unknown> | undefined;
+    const validChild = (
+      typeof spill === "object"
+      && spill !== null
+      && !Array.isArray(spill)
+      && spill.kind === "child"
+      && Object.keys(spill).every((key) => key === "kind" || key === "anchor")
+      && typeof anchor === "object"
+      && anchor !== null
+      && !Array.isArray(anchor)
+      && Object.keys(anchor).every((key) => key === "row" || key === "col")
+      && Number.isSafeInteger(anchor.row)
+      && (anchor.row as number) >= 0
+      && Number.isSafeInteger(anchor.col)
+      && (anchor.col as number) >= 0
+    );
+    if (!validAnchor && !validChild) {
+      throw new TypeError("Cell snapshot spill state is malformed.");
+    }
+  }
+  return cloneDocumentCell(candidate as CellData);
+}
+
+function cloneCellRangeSnapshotForRestore(
+  snapshot: CellRangeSnapshot,
+): CellRangeSnapshot {
+  if (typeof snapshot !== "object" || snapshot === null || Array.isArray(snapshot)) {
+    throw new TypeError("Cell range snapshot must be an object.");
+  }
+  if (typeof snapshot.sheetId !== "string") {
+    throw new TypeError("Cell range snapshot sheetId must be a string.");
+  }
+  const range = snapshot.range;
+  if (
+    typeof range !== "object"
+    || range === null
+    || typeof range.start !== "object"
+    || range.start === null
+    || typeof range.end !== "object"
+    || range.end === null
+    || !Number.isSafeInteger(range.start.row)
+    || range.start.row < 0
+    || !Number.isSafeInteger(range.start.col)
+    || range.start.col < 0
+    || !Number.isSafeInteger(range.end.row)
+    || range.end.row < 0
+    || !Number.isSafeInteger(range.end.col)
+    || range.end.col < 0
+  ) {
+    throw new TypeError("Cell range snapshot range must contain non-negative integer coordinates.");
+  }
+  const bounds = normalizeBounds(range);
+
+  if (
+    typeof snapshot.cells !== "object"
+    || snapshot.cells === null
+    || Array.isArray(snapshot.cells)
+  ) {
+    throw new TypeError("Cell range snapshot cells must be an object.");
+  }
+  const cells: Record<string, CellData> = {};
+  for (const [key, cell] of Object.entries(snapshot.cells)) {
+    const coord = parseCellCoordKey(key);
+    if (!coord || !boundsContainCoord(bounds, coord)) {
+      throw new TypeError(`Cell range snapshot coordinate "${key}" is outside its range.`);
+    }
+    cells[key] = cloneRestorableCell(cell);
+  }
+
+  if (
+    typeof snapshot.config !== "object"
+    || snapshot.config === null
+    || !Number.isSafeInteger(snapshot.config.rows)
+    || snapshot.config.rows < 1
+    || !Number.isSafeInteger(snapshot.config.cols)
+    || snapshot.config.cols < 1
+  ) {
+    throw new TypeError("Cell range snapshot config must contain positive integer dimensions.");
+  }
+  if (
+    typeof snapshot.sheetGridSizes !== "object"
+    || snapshot.sheetGridSizes === null
+    || Array.isArray(snapshot.sheetGridSizes)
+  ) {
+    throw new TypeError("Cell range snapshot sheetGridSizes must be an object.");
+  }
+  const sheetGridSizes: CellRangeSnapshot["sheetGridSizes"] = {};
+  for (const [sheetId, gridSize] of Object.entries(snapshot.sheetGridSizes)) {
+    if (
+      typeof gridSize !== "object"
+      || gridSize === null
+      || (gridSize.gridRows !== undefined
+        && (!Number.isSafeInteger(gridSize.gridRows) || gridSize.gridRows < 1))
+      || (gridSize.gridCols !== undefined
+        && (!Number.isSafeInteger(gridSize.gridCols) || gridSize.gridCols < 1))
+    ) {
+      throw new TypeError(`Cell range snapshot grid size for "${sheetId}" is invalid.`);
+    }
+    sheetGridSizes[sheetId] = {
+      ...(gridSize.gridRows !== undefined ? { gridRows: gridSize.gridRows } : {}),
+      ...(gridSize.gridCols !== undefined ? { gridCols: gridSize.gridCols } : {}),
+    };
+  }
+
+  return {
+    cells,
+    config: { rows: snapshot.config.rows, cols: snapshot.config.cols },
+    range: boundsToRegion(bounds),
+    sheetGridSizes,
+    sheetId: snapshot.sheetId,
+  };
+}
+
+function cloneCellCoordForRestore(row: number, col: number): CellCoord {
+  if (
+    !Number.isSafeInteger(row)
+    || row < 0
+    || !Number.isSafeInteger(col)
+    || col < 0
+  ) {
+    throw new TypeError("Cell snapshot coordinate must contain non-negative integers.");
+  }
+  return { row, col };
+}
+
+function requireRecord(
+  value: unknown,
+  label: string,
+): asserts value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError(`${label} must be an object.`);
+  }
+}
+
+function requirePositiveGridDimension(value: unknown, label: string): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 1) {
+    throw new TypeError(`${label} must be a positive safe integer.`);
+  }
+  return value as number;
+}
+
+function requireRangeWithinGrid(
+  value: unknown,
+  label: string,
+  rows: number,
+  cols: number,
+): SelectionRange {
+  requireRecord(value, label);
+  requireRecord(value.start, `${label} start`);
+  requireRecord(value.end, `${label} end`);
+  const start = cloneCellCoordForRestore(
+    value.start.row as number,
+    value.start.col as number,
+  );
+  const end = cloneCellCoordForRestore(
+    value.end.row as number,
+    value.end.col as number,
+  );
+  if (
+    start.row > end.row
+    || start.col > end.col
+    || end.row >= rows
+    || end.col >= cols
+  ) {
+    throw new TypeError(`${label} must be ordered and contained by its worksheet grid.`);
+  }
+  return { start, end };
+}
+
+function requireIndexedMap(
+  value: unknown,
+  label: string,
+  limit: number,
+  validateValue: (entry: unknown, entryLabel: string) => void,
+): void {
+  requireRecord(value, label);
+  for (const [key, entry] of Object.entries(value)) {
+    const index = Number(key);
+    if (
+      !/^(0|[1-9]\d*)$/.test(key)
+      || !Number.isSafeInteger(index)
+      || index >= limit
+    ) {
+      throw new TypeError(`${label} contains invalid index "${key}".`);
+    }
+    validateValue(entry, `${label} index ${key}`);
+  }
+}
+
+function validateDocumentSnapshotEnvelope(snapshot: unknown): asserts snapshot is DocumentSnapshot {
+  requireRecord(snapshot, "Document snapshot");
+  requireRecord(snapshot.config, "Document snapshot config");
+  const rows = requirePositiveGridDimension(snapshot.config.rows, "Document snapshot rows");
+  const cols = requirePositiveGridDimension(snapshot.config.cols, "Document snapshot cols");
+  requireRecord(snapshot.sheets, "Document snapshot sheets");
+  if (!Array.isArray(snapshot.sheetOrder) || snapshot.sheetOrder.length === 0) {
+    throw new TypeError("Document snapshot sheetOrder must contain at least one sheet id.");
+  }
+  const sheetOrder = snapshot.sheetOrder;
+  const sheetIds = new Set<string>();
+  for (const sheetId of sheetOrder) {
+    if (typeof sheetId !== "string" || sheetId.length === 0 || sheetIds.has(sheetId)) {
+      throw new TypeError("Document snapshot sheetOrder contains an invalid or duplicate id.");
+    }
+    sheetIds.add(sheetId);
+  }
+  const storedSheetIds = Object.keys(snapshot.sheets);
+  if (
+    storedSheetIds.length !== sheetIds.size
+    || storedSheetIds.some((sheetId) => !sheetIds.has(sheetId))
+  ) {
+    throw new TypeError("Document snapshot sheets and sheetOrder must contain the same ids.");
+  }
+
+  const gridBySheetId = new Map<string, { rows: number; cols: number }>();
+  const sheetNames = new Set<string>();
+  for (const [sheetId, value] of Object.entries(snapshot.sheets)) {
+    requireRecord(value, `Worksheet "${sheetId}"`);
+    if (value.id !== sheetId || typeof value.name !== "string" || value.name.length === 0) {
+      throw new TypeError(`Worksheet "${sheetId}" has invalid identity metadata.`);
+    }
+    const normalizedName = value.name.toLocaleUpperCase();
+    if (sheetNames.has(normalizedName)) {
+      throw new TypeError(`Worksheet name "${value.name}" is duplicated.`);
+    }
+    sheetNames.add(normalizedName);
+    const sheetRows = value.gridRows === undefined
+      ? rows
+      : requirePositiveGridDimension(value.gridRows, `Worksheet "${sheetId}" rows`);
+    const sheetCols = value.gridCols === undefined
+      ? cols
+      : requirePositiveGridDimension(value.gridCols, `Worksheet "${sheetId}" cols`);
+    gridBySheetId.set(sheetId, { rows: sheetRows, cols: sheetCols });
+
+    requireRecord(value.cells, `Worksheet "${sheetId}" cells`);
+    for (const [key, cell] of Object.entries(value.cells)) {
+      const coord = parseCellCoordKey(key);
+      if (!coord || coord.row >= sheetRows || coord.col >= sheetCols) {
+        throw new TypeError(`Worksheet "${sheetId}" contains invalid cell key "${key}".`);
+      }
+      cloneRestorableCell(cell);
+    }
+    requireRecord(value.merges, `Worksheet "${sheetId}" merges`);
+    for (const [key, merge] of Object.entries(value.merges)) {
+      const range = requireRangeWithinGrid(
+        merge,
+        `Worksheet "${sheetId}" merge "${key}"`,
+        sheetRows,
+        sheetCols,
+      );
+      if (key !== cellKey(range.start.row, range.start.col)) {
+        throw new TypeError(`Worksheet "${sheetId}" merge key "${key}" is not canonical.`);
+      }
+    }
+    requireRecord(value.borderEdges, `Worksheet "${sheetId}" border edges`);
+    requireIndexedMap(
+      value.columnWidths,
+      `Worksheet "${sheetId}" column widths`,
+      sheetCols,
+      (entry, label) => {
+        if (typeof entry !== "number" || !Number.isFinite(entry) || entry < 0) {
+          throw new TypeError(`${label} must be a non-negative finite number.`);
+        }
+      },
+    );
+    requireIndexedMap(
+      value.rowHeights,
+      `Worksheet "${sheetId}" row heights`,
+      sheetRows,
+      (entry, label) => {
+        if (typeof entry !== "number" || !Number.isFinite(entry) || entry < 0) {
+          throw new TypeError(`${label} must be a non-negative finite number.`);
+        }
+      },
+    );
+    for (const [field, limit] of [
+      ["hiddenColumns", sheetCols],
+      ["hiddenRows", sheetRows],
+      ["filteredRows", sheetRows],
+    ] as const) {
+      if (value[field] === undefined) continue;
+      requireIndexedMap(
+        value[field],
+        `Worksheet "${sheetId}" ${field}`,
+        limit,
+        (entry, label) => {
+          if (typeof entry !== "boolean") throw new TypeError(`${label} must be boolean.`);
+        },
+      );
+    }
+    for (const [field, limit] of [
+      ["frozenRows", sheetRows],
+      ["frozenColumns", sheetCols],
+    ] as const) {
+      if (
+        value[field] !== undefined
+        && (
+          !Number.isSafeInteger(value[field])
+          || (value[field] as number) < 0
+          || (value[field] as number) > limit
+        )
+      ) {
+        throw new TypeError(`Worksheet "${sheetId}" ${field} is invalid.`);
+      }
+    }
+    for (const field of ["rowGroups", "columnGroups", "conditionalFormats", "dataValidationRules"] as const) {
+      if (value[field] !== undefined && !Array.isArray(value[field])) {
+        throw new TypeError(`Worksheet "${sheetId}" ${field} must be an array.`);
+      }
+    }
+    for (const field of ["filters", "printSettings", "protection"] as const) {
+      if (value[field] !== undefined) requireRecord(value[field], `Worksheet "${sheetId}" ${field}`);
+    }
+  }
+
+  for (const field of ["namedRanges", "tables", "pivotSources", "pivotTables", "sheetObjects"] as const) {
+    const value = snapshot[field];
+    if (value === undefined && (field === "pivotSources" || field === "pivotTables" || field === "sheetObjects")) continue;
+    requireRecord(value, `Document snapshot ${field}`);
+  }
+
+  for (const namedRange of Object.values(snapshot.namedRanges as Record<string, unknown>)) {
+    requireRecord(namedRange, "Document snapshot named range");
+    if (typeof namedRange.name !== "string" || namedRange.name.length === 0) {
+      throw new TypeError("Document snapshot named range has invalid identity metadata.");
+    }
+    if (namedRange.referenceError === undefined && !sheetIds.has(namedRange.sheetId as string)) {
+      throw new TypeError(`Named range "${namedRange.name}" targets a missing worksheet.`);
+    }
+    if (namedRange.referenceError === undefined && namedRange.refersTo === undefined) {
+      const grid = gridBySheetId.get(namedRange.sheetId as string)!;
+      requireRangeWithinGrid(namedRange, `Named range "${namedRange.name}"`, grid.rows, grid.cols);
+    }
+    if (isObjectWithKind(namedRange.scope, "worksheet") && !sheetIds.has(namedRange.scope.sheetId as string)) {
+      throw new TypeError(`Named range "${namedRange.name}" has a missing worksheet scope.`);
+    }
+  }
+
+  const tableIds = new Set<string>();
+  for (const [tableId, table] of Object.entries(snapshot.tables as Record<string, unknown>)) {
+    requireRecord(table, `Table "${tableId}"`);
+    if (table.id !== tableId || typeof table.name !== "string" || !sheetIds.has(table.sheetId as string)) {
+      throw new TypeError(`Table "${tableId}" has invalid identity or worksheet metadata.`);
+    }
+    const grid = gridBySheetId.get(table.sheetId as string)!;
+    requireRangeWithinGrid(table.range, `Table "${tableId}" range`, grid.rows, grid.cols);
+    if (!Array.isArray(table.columns)) throw new TypeError(`Table "${tableId}" columns must be an array.`);
+    tableIds.add(tableId);
+  }
+
+  const pivotSourceIds = new Set<string>();
+  for (const [sourceId, source] of Object.entries((snapshot.pivotSources ?? {}) as Record<string, unknown>)) {
+    requireRecord(source, `Pivot source "${sourceId}"`);
+    if (source.id !== sourceId || !Number.isSafeInteger(source.revision) || (source.revision as number) < 1) {
+      throw new TypeError(`Pivot source "${sourceId}" has invalid identity metadata.`);
+    }
+    if (source.kind === "range") {
+      if (!sheetIds.has(source.sheetId as string) || !Array.isArray(source.fieldIds)) {
+        throw new TypeError(`Pivot source "${sourceId}" has invalid range metadata.`);
+      }
+      const grid = gridBySheetId.get(source.sheetId as string)!;
+      requireRangeWithinGrid(source.range, `Pivot source "${sourceId}" range`, grid.rows, grid.cols);
+    } else if (source.kind === "table") {
+      if (!tableIds.has(source.tableId as string)) {
+        throw new TypeError(`Pivot source "${sourceId}" targets a missing table.`);
+      }
+    } else {
+      throw new TypeError(`Pivot source "${sourceId}" has an unsupported kind.`);
+    }
+    pivotSourceIds.add(sourceId);
+  }
+
+  for (const [pivotTableId, pivotTable] of Object.entries((snapshot.pivotTables ?? {}) as Record<string, unknown>)) {
+    requireRecord(pivotTable, `PivotTable "${pivotTableId}"`);
+    if (
+      pivotTable.id !== pivotTableId
+      || !pivotSourceIds.has(pivotTable.sourceId as string)
+      || !sheetIds.has(pivotTable.sheetId as string)
+    ) {
+      throw new TypeError(`PivotTable "${pivotTableId}" has invalid graph metadata.`);
+    }
+    const grid = gridBySheetId.get(pivotTable.sheetId as string)!;
+    requireRecord(pivotTable.anchor, `PivotTable "${pivotTableId}" anchor`);
+    const anchor = cloneCellCoordForRestore(
+      pivotTable.anchor.row as number,
+      pivotTable.anchor.col as number,
+    );
+    if (anchor.row >= grid.rows || anchor.col >= grid.cols) {
+      throw new TypeError(`PivotTable "${pivotTableId}" anchor is outside its worksheet.`);
+    }
+    requireRecord(pivotTable.definition, `PivotTable "${pivotTableId}" definition`);
+  }
+
+  for (const [objectId, sheetObject] of Object.entries((snapshot.sheetObjects ?? {}) as Record<string, unknown>)) {
+    requireRecord(sheetObject, `Sheet object "${objectId}"`);
+    if (sheetObject.id !== objectId || !sheetIds.has(sheetObject.sheetId as string)) {
+      throw new TypeError(`Sheet object "${objectId}" has invalid graph metadata.`);
+    }
+    requireRecord(sheetObject.anchor, `Sheet object "${objectId}" anchor`);
+    requireRecord(sheetObject.anchor.cell, `Sheet object "${objectId}" anchor cell`);
+    const grid = gridBySheetId.get(sheetObject.sheetId as string)!;
+    const anchor = cloneCellCoordForRestore(
+      sheetObject.anchor.cell.row as number,
+      sheetObject.anchor.cell.col as number,
+    );
+    if (anchor.row >= grid.rows || anchor.col >= grid.cols) {
+      throw new TypeError(`Sheet object "${objectId}" anchor is outside its worksheet.`);
+    }
+    if (sheetObject.kind === "slicer") {
+      requireRecord(sheetObject.slicer, `Sheet object "${objectId}" slicer`);
+    } else if (sheetObject.kind !== "chart" && sheetObject.kind !== "image") {
+      throw new TypeError(`Sheet object "${objectId}" has an unsupported kind.`);
+    }
+  }
+
+  for (const [sheetId, sheet] of Object.entries(snapshot.sheets as Record<string, Record<string, unknown>>)) {
+    for (const [key, cell] of Object.entries(sheet.cells as Record<string, CellData>)) {
+      if (cell.hyperlink?.kind !== "range") continue;
+      const grid = gridBySheetId.get(cell.hyperlink.sheetId);
+      if (!grid) throw new TypeError(`Worksheet "${sheetId}" cell "${key}" hyperlink targets a missing worksheet.`);
+      requireRangeWithinGrid(cell.hyperlink.range, `Worksheet "${sheetId}" cell "${key}" hyperlink`, grid.rows, grid.cols);
+    }
+  }
+}
+
+function isObjectWithKind(
+  value: unknown,
+  kind: string,
+): value is Record<string, unknown> & { kind: string } {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    && (value as { kind?: unknown }).kind === kind;
+}
+
+function cloneValidatedDocumentSnapshot(snapshot: unknown): DocumentSnapshot {
+  validateDocumentSnapshotEnvelope(snapshot);
+  return cloneDocument(snapshot);
+}
+
 export const runtimeMethods = {
   subscribe(this: WorkbookKernelContext, listener: Listener): () => void {
     this.listeners.add(listener);
@@ -79,14 +633,18 @@ export const runtimeMethods = {
   },
 
   restoreCellSnapshot(this: WorkbookKernelContext, sheetId: string, row: number, col: number, snapshot: CellData | undefined): boolean {
+    const coord = cloneCellCoordForRestore(row, col);
+    const restoredCell = snapshot === undefined
+      ? undefined
+      : cloneRestorableCell(snapshot);
     if (!this.state.sheets[sheetId]) return false;
-    const key = cellKey(row, col);
+    const key = cellKey(coord.row, coord.col);
     const qualifiedKey = `${sheetId}!${key}`;
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
-      if (snapshot) {
-        sheet.cells[key] = cloneDocumentCell(snapshot);
+      if (restoredCell) {
+        sheet.cells[key] = restoredCell;
       } else {
         delete sheet.cells[key];
       }
@@ -99,10 +657,11 @@ export const runtimeMethods = {
   },
 
   restoreCellRangeSnapshot(this: WorkbookKernelContext, snapshot: CellRangeSnapshot): boolean {
-    if (!this.state.sheets[snapshot.sheetId]) return false;
-    const bounds = normalizeBounds(snapshot.range);
+    const restoredSnapshot = cloneCellRangeSnapshotForRestore(snapshot);
+    if (!this.state.sheets[restoredSnapshot.sheetId]) return false;
+    const bounds = normalizeBounds(restoredSnapshot.range);
     this.updateDocument((document) => {
-      const sheet = document.sheets[snapshot.sheetId];
+      const sheet = document.sheets[restoredSnapshot.sheetId];
       if (!sheet) return;
       for (const key of Object.keys(sheet.cells)) {
         const coord = parseCellCoordKey(key);
@@ -110,11 +669,11 @@ export const runtimeMethods = {
           delete sheet.cells[key];
         }
       }
-      for (const [key, cell] of Object.entries(snapshot.cells)) {
-        sheet.cells[key] = cloneDocumentCell(cell);
+      for (const [key, cell] of Object.entries(restoredSnapshot.cells)) {
+        sheet.cells[key] = cell;
       }
-      document.config = { ...snapshot.config };
-      for (const [id, gridSize] of Object.entries(snapshot.sheetGridSizes)) {
+      document.config = { ...restoredSnapshot.config };
+      for (const [id, gridSize] of Object.entries(restoredSnapshot.sheetGridSizes)) {
         const target = document.sheets[id];
         if (!target) continue;
         if (gridSize.gridRows === undefined) {
@@ -130,8 +689,8 @@ export const runtimeMethods = {
       }
     }, {
       dirtyPivotSourceRanges: [{
-        sheetId: snapshot.sheetId,
-        range: snapshot.range,
+        sheetId: restoredSnapshot.sheetId,
+        range: restoredSnapshot.range,
       }],
       formulaPlan: "rebuild",
     });
@@ -237,7 +796,7 @@ export const runtimeMethods = {
   },
 
   replaceDocument(this: WorkbookKernelContext, snapshot: DocumentSnapshot): void {
-    const restoredDocument = cloneDocument(snapshot);
+    const restoredDocument = cloneValidatedDocumentSnapshot(snapshot);
     normalizeWorkbookSheetMetadata(
       restoredDocument.sheets,
       restoredDocument.sheetOrder,
@@ -340,6 +899,7 @@ export const runtimeMethods = {
   },
 
   notify(this: WorkbookKernelContext): void {
+    this.invalidateDeletePlanningCaches();
     this.runtimeRevision += 1;
     for (const fn of this.listeners) {
       try {
@@ -354,6 +914,13 @@ export const runtimeMethods = {
         }
       }
     }
+  },
+
+  invalidateDeletePlanningCaches(this: WorkbookKernelContext): void {
+    this.structuredReferenceOwnerIndexCache = null;
+    this.deleteCellsAvailabilityCache.clear();
+    this.deleteCellsAvailabilityCacheDocument = null;
+    this.deleteCellsAvailabilityCacheRevision = -1;
   },
 
   resolveSheetCoord(this: WorkbookKernelContext, sheet: Worksheet | undefined, coord: CellCoord): CellCoord {
@@ -396,7 +963,10 @@ export const runtimeMethods = {
   > & {
     config?: { rows?: number; cols?: number };
   } {
-    const persisted = this.persistence?.load() ?? null;
+    const loadedDocument = this.persistence?.load() ?? null;
+    const persisted = loadedDocument
+      ? cloneLoadedWorkbookDocument(loadedDocument)
+      : null;
     if (persisted) {
       if (!this.hasConfiguredLocale) {
         this.locale = persisted.locale ? normalizeLocaleSetting(persisted.locale) : undefined;
@@ -777,15 +1347,12 @@ export const runtimeMethods = {
   },
 
   setFormulaFunctionPacks(this: WorkbookKernelContext, packs: readonly FormulaFunctionPack[]): void {
-    if (
-      packs.length === this.formulaFunctionPacks.length
-      && packs.every((pack, index) => pack === this.formulaFunctionPacks[index])
-    ) {
-      return;
-    }
+    const ownedPacks = cloneOwnedFormulaFunctionPacks(packs);
+    if (areFormulaFunctionPacksSemanticallyEqual(ownedPacks, this.formulaFunctionPacks)) return;
 
-    this.formulaFunctionPacks = [...packs];
-    this.formulaFunctionRegistry = this.createFormulaFunctionRegistry(this.formulaFunctionPacks);
+    const nextRegistry = this.createFormulaFunctionRegistry(ownedPacks);
+    this.formulaFunctionPacks = ownedPacks;
+    this.formulaFunctionRegistry = nextRegistry;
     this.updateDocument((document) => {
       this.refreshDocumentFormulaRegistry(document);
       this.rebuildFormulaPlan(document);

@@ -16,8 +16,11 @@ import type {
 } from "./types";
 import { isNumericValue, numericToApproxNumber } from "./numeric";
 import { normalizeBounds } from "./bounds";
+import type { DeepReadonly } from "./readonly";
 
-export function criterionForCell(cell: CellData | undefined): WorksheetFilterCriterion {
+export function criterionForCell(
+  cell: DeepReadonly<CellData> | undefined,
+): WorksheetFilterCriterion {
   if (!cell || (cell.input.trim() === "" && (cell.value === null || cell.value === ""))) {
     return { type: "blank" };
   }
@@ -41,7 +44,9 @@ export function criterionForCell(cell: CellData | undefined): WorksheetFilterCri
   return { type: "blank" };
 }
 
-export function cloneWorksheetFilter(filter: WorksheetFilter | undefined): WorksheetFilter | undefined {
+export function cloneWorksheetFilter(
+  filter: DeepReadonly<WorksheetFilter> | undefined,
+): WorksheetFilter | undefined {
   if (!filter) return undefined;
   return {
     range: {
@@ -60,7 +65,9 @@ export function createWorksheetRangeFilterTarget(sheetId: string): WorksheetFilt
   return { kind: "range", sheetId };
 }
 
-export function createWorksheetTableFilterTarget(table: Pick<SpreadsheetTable, "id" | "sheetId">): WorksheetFilterTarget {
+export function createWorksheetTableFilterTarget(
+  table: DeepReadonly<Pick<SpreadsheetTable, "id" | "sheetId">>,
+): WorksheetFilterTarget {
   return {
     kind: "table",
     sheetId: table.sheetId,
@@ -87,18 +94,18 @@ export function getWorksheetFilterTargetSheetId(target: WorksheetFilterTarget): 
 
 export function createWorksheetRangeFilterRegion(
   sheetId: string,
-  filter: WorksheetFilter | undefined,
+  filter: DeepReadonly<WorksheetFilter> | undefined,
 ): WorksheetFilterRegion | null {
   return filter
     ? {
         target: createWorksheetRangeFilterTarget(sheetId),
-        filter,
+        filter: cloneWorksheetFilter(filter)!,
       }
     : null;
 }
 
 export function createWorksheetTableFilterRegion(
-  table: SpreadsheetTable,
+  table: DeepReadonly<SpreadsheetTable>,
 ): WorksheetFilterRegion {
   const bounds = normalizeBounds(table.range);
   const filterBounds = table.showTotals && bounds.bottomRight.row > bounds.topLeft.row
@@ -130,8 +137,8 @@ export function createWorksheetTableFilterRegion(
 }
 
 export function getWorksheetFilterRegionsForSheet(
-  sheet: Worksheet | undefined,
-  tables: Record<string, SpreadsheetTable> | undefined = undefined,
+  sheet: DeepReadonly<Worksheet> | undefined,
+  tables: DeepReadonly<Record<string, SpreadsheetTable>> | undefined = undefined,
 ): WorksheetFilterRegion[] {
   const region = sheet ? createWorksheetRangeFilterRegion(sheet.id, sheet.filters) : null;
   if (!sheet) return [];
@@ -145,7 +152,7 @@ export function getWorksheetFilterRegionsForSheet(
 }
 
 export function cloneWorksheetFilterSort(
-  sort: WorksheetFilterSort | undefined,
+  sort: DeepReadonly<WorksheetFilterSort> | undefined,
 ): WorksheetFilterSort | undefined {
   if (!sort) return undefined;
   return sort.kind === "value"
@@ -156,7 +163,9 @@ export function cloneWorksheetFilterSort(
       };
 }
 
-export function cloneFilterCriterion(criterion: WorksheetFilterCriterion): WorksheetFilterCriterion {
+export function cloneFilterCriterion(
+  criterion: DeepReadonly<WorksheetFilterCriterion>,
+): WorksheetFilterCriterion {
   switch (criterion.type) {
     case "oneOf":
       return {
@@ -190,7 +199,7 @@ export function normalizeWorksheetColor(color: string | null | undefined): strin
 }
 
 export function getCellColorValue(
-  cell: CellData | undefined,
+  cell: DeepReadonly<CellData> | undefined,
   target: WorksheetColorTarget,
 ): string | null {
   return normalizeWorksheetColor(target === "bgColor" ? cell?.format?.bgColor : cell?.format?.textColor);
@@ -407,6 +416,8 @@ function valueToText(value: CellValue): string {
   return "";
 }
 
-function cloneLeafFilterCriterion(criterion: WorksheetFilterLeafCriterion): WorksheetFilterLeafCriterion {
+function cloneLeafFilterCriterion(
+  criterion: DeepReadonly<WorksheetFilterLeafCriterion>,
+): WorksheetFilterLeafCriterion {
   return { ...criterion };
 }

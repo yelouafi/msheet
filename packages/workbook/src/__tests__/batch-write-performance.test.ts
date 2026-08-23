@@ -165,6 +165,130 @@ describe("batch cell-write parsing", () => {
     expect(engine.getSheetGridSize(sheetId)).toEqual({ rows: 1, cols: 4 });
   });
 
+  it("owns retained batch inputs across task creation, chunked preparation, and commit", () => {
+    const engine = new SpreadsheetEngine({ persistence: null, rows: 1, cols: 1 });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    const start = { row: 2, col: 1 };
+    const batch: PreparedCellInputBatch = {
+      columnCount: 2,
+      formats: { 2: { bold: true }, 3: { italic: true } },
+      fractionDigits: Uint16Array.from([0, 0, 2, 0]),
+      inputDictionary: ["", "Alpha", "TRUE", "0.25", "12:00"],
+      inputIndexes: Uint32Array.from([1, 2, 3, 4]),
+      kinds: Uint8Array.from([
+        PREPARED_CELL_INPUT_KIND.text,
+        PREPARED_CELL_INPUT_KIND.boolean,
+        PREPARED_CELL_INPUT_KIND.number,
+        PREPARED_CELL_INPUT_KIND.temporal,
+      ]),
+      numericValues: Float64Array.from([0, 0, 0.25, 0.5]),
+      rowLengths: Uint32Array.from([2, 2]),
+      sourceFlags: Uint8Array.from([0, 1, 1, 0]),
+      temporalKinds: Uint8Array.from([0, 0, 0, 2]),
+    };
+    const task = engine.createPreparedCellInputBatchTask(sheetId, start, batch);
+
+    expect(task.prepareNext(2)).toBe(false);
+    expect(engine.getState().sheets[sheetId]!.cells).toEqual({});
+
+    start.row = 6;
+    start.col = 6;
+    batch.columnCount = 1;
+    batch.formats[2]!.bold = false;
+    batch.formats[3]!.italic = false;
+    batch.fractionDigits.fill(0);
+    batch.inputDictionary.fill("hostile");
+    batch.inputIndexes.fill(0);
+    batch.kinds.fill(PREPARED_CELL_INPUT_KIND.blank);
+    batch.numericValues.fill(99);
+    batch.rowLengths.fill(0);
+    batch.sourceFlags.fill(0);
+    batch.temporalKinds.fill(0);
+
+    expect(task.prepareNext(1)).toBe(false);
+    expect(task.commit()).toEqual({ ok: true });
+    expect(engine.getCellData(sheetId, 2, 1)).toMatchObject({
+      input: "Alpha",
+      value: "Alpha",
+    });
+    expect(engine.getCellData(sheetId, 2, 2)).toMatchObject({
+      input: "TRUE",
+      value: true,
+    });
+    expect(engine.getCellData(sheetId, 3, 1)).toMatchObject({
+      input: "0.25",
+      value: { kind: "number", value: 0.25 },
+      source: { kind: "number", fractionDigits: 2, isPercent: true },
+      format: { bold: true },
+    });
+    expect(engine.getCellData(sheetId, 3, 2)).toMatchObject({
+      input: "12:00",
+      value: { kind: "number", value: 0.5 },
+      source: { kind: "temporal", temporalKind: "time" },
+      format: { italic: true },
+    });
+    expect(engine.getCellData(sheetId, 6, 6)).toBeUndefined();
+    expect(engine.getSheetGridSize(sheetId)).toEqual({ rows: 4, cols: 3 });
+  });
+
+  it("validates a retained prepared batch before creating a task", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    const batch = createPreparedBatch(
+      ["Alpha"],
+      [PREPARED_CELL_INPUT_KIND.text],
+    );
+    batch.inputIndexes = new Uint32Array(0);
+    const revision = engine.getRuntimeRevision();
+
+    expect(() => engine.createPreparedCellInputBatchTask(
+      sheetId,
+      { row: 0, col: 0 },
+      batch,
+    )).toThrow(/inputIndexes length/);
+    expect(engine.getRuntimeRevision()).toBe(revision);
+    expect(engine.getState().sheets[sheetId]!.cells).toEqual({});
+  });
+
+  it("applies the task creator's canonical validation to the direct prepared writer", () => {
+    const engine = new SpreadsheetEngine({ persistence: null });
+    const sheetId = engine.getState().sheetOrder[0]!;
+    const revision = engine.getRuntimeRevision();
+    const listener = vi.fn();
+    engine.subscribe(listener);
+
+    for (const write of [
+      (batch: PreparedCellInputBatch) => engine.createPreparedCellInputBatchTask(
+        sheetId,
+        { row: 0, col: 0 },
+        batch,
+      ),
+      (batch: PreparedCellInputBatch) => engine.writePreparedCellInputBatch(
+        sheetId,
+        { row: 0, col: 0 },
+        batch,
+      ),
+    ]) {
+      const malformedIndexes = createPreparedBatch(
+        ["Alpha"],
+        [PREPARED_CELL_INPUT_KIND.text],
+      );
+      malformedIndexes.inputIndexes = new Uint32Array(0);
+      expect(() => write(malformedIndexes)).toThrow(/inputIndexes length/);
+
+      const malformedRows = createPreparedBatch(
+        ["Alpha"],
+        [PREPARED_CELL_INPUT_KIND.text],
+      );
+      malformedRows.rowLengths[0] = 2;
+      expect(() => write(malformedRows)).toThrow(/row length exceeds columnCount/);
+    }
+
+    expect(engine.getRuntimeRevision()).toBe(revision);
+    expect(engine.getState().sheets[sheetId]!.cells).toEqual({});
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   it("skips formula rebuilding for a formula-free prepared batch", () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const sheetId = engine.getState().sheetOrder[0]!;

@@ -2,7 +2,7 @@ import {
   useMemo,
 } from "react";
 import type {
-  ConditionalFormatRule,
+  ConditionalFormatRuleReadView,
   ConditionalFormatPivotScope,
   FormulaReferenceEditInput,
   FormulaReferenceEditOutput,
@@ -23,7 +23,7 @@ function getSession() {
 }
 
 function formatConditionalFormatRanges(
-  ranges: ConditionalFormatRange[],
+  ranges: readonly ConditionalFormatRange[],
   separator?: string,
 ): string {
   return getSession().conditionalFormats.formatRanges(ranges, separator);
@@ -37,8 +37,8 @@ function parseConditionalFormatRangeText(
 }
 
 function conditionalFormatRulesIntersectRanges(
-  rules: ConditionalFormatRule[],
-  ranges: SelectionRange[],
+  rules: readonly ConditionalFormatRuleReadView[],
+  ranges: readonly SelectionRange[],
 ): boolean {
   return getSession().conditionalFormats.rulesIntersectRanges(rules, ranges);
 }
@@ -50,7 +50,7 @@ function getConditionalFormatPivotScopeReadModel(
 }
 
 function formatConditionalFormulaReferenceRanges(
-  ranges: ConditionalFormatRange[],
+  ranges: readonly ConditionalFormatRange[],
   refSheetId: string,
   separator?: string,
   editingSheetId?: string | null,

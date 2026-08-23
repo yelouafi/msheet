@@ -1523,15 +1523,7 @@ export function applyStructuralEditToWorkbook(
         );
       continue;
     }
-    const cloned = cloneSheet(sheet);
-    // The owner index addresses CF rules by canonical normalized ordinal.
-    // Canonicalize every projected sheet so a cross-sheet patch applies to
-    // the same ordinal even when hostile stored priorities are out of order.
-    cloned.conditionalFormats = normalizeConditionalFormatRules(
-      cloned.conditionalFormats,
-      { functionRegistry: options.functionRegistry },
-    );
-    nextSheets[sheetId] = cloned;
+    nextSheets[sheetId] = cloneSheet(sheet);
   }
 
   // Source ranges are workbook references, so an edit on one sheet must

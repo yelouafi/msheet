@@ -255,13 +255,14 @@ export function takeObjectStructuralIntegritySnapshot(
   const table = engine.getTable(tableId);
   const pivotSource = engine.getPivotSource(pivotSourceId);
   const pivotTable = engine.getPivotTable(pivotTableId);
+  const document = engine.createDocumentSnapshot();
   if (!table || !pivotSource || !pivotTable || pivotSource.kind !== "range") {
     throw new Error("Expected structural integrity fixture objects to exist.");
   }
   return structuredClone({
     chart: engine.getSheetObject(chartId),
     chartData: engine.getResolvedChartData(chartId),
-    filteredRows: engine.getSheet(sourceSheetId)?.filteredRows ?? {},
+    filteredRows: document.sheets[sourceSheetId]?.filteredRows ?? {},
     pivotChart: engine.getSheetObject(pivotChartId),
     pivotChartData: engine.getResolvedChartData(pivotChartId),
     pivotSource: {
@@ -280,14 +281,14 @@ export function takeObjectStructuralIntegritySnapshot(
       sourceId: pivotTable.sourceId,
     },
     sheetNames: {
-      archive: engine.getSheet(archiveSheetId)?.name,
-      report: engine.getSheet(reportSheetId)?.name,
-      source: engine.getSheet(sourceSheetId)?.name,
+      archive: document.sheets[archiveSheetId]?.name,
+      report: document.sheets[reportSheetId]?.name,
+      source: document.sheets[sourceSheetId]?.name,
     },
-    sheetOrder: engine.getState().sheetOrder,
+    sheetOrder: document.sheetOrder,
     slicer: engine.getSheetObject(slicerId),
     table,
-    worksheetFilter: engine.getSheet(sourceSheetId)?.filters,
+    worksheetFilter: document.sheets[sourceSheetId]?.filters,
   });
 }
 

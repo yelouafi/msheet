@@ -49,11 +49,13 @@ describe("sheet rename reference invariants", () => {
     });
     if (!table) throw new Error("Expected table creation.");
     engine.setCellInput(tableSheetId, 1, 1, "=Inputs!$A$1");
-    const durableColumn = engine.getState().tables[table.id]!.columns[1]!;
+    const document = engine.createDocumentSnapshot();
+    const durableColumn = document.tables![table.id]!.columns[1]!;
     durableColumn.total = {
       customFormula: "=Inputs!$A$1",
       function: "sum",
     };
+    engine.replaceDocument(document);
 
     expect(engine.getCellData(tableSheetId, 1, 1)?.input).toBe("=Inputs!$A$1");
     expect(engine.getCellData(tableSheetId, 2, 1)?.input).toBe("=Inputs!$A$1");

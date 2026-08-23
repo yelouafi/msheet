@@ -1,17 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ConditionalFormatRule, SelectionRange } from "./spreadsheet-ui-session";
+import type {
+  ConditionalFormatRuleReadView,
+  SelectionRange,
+} from "./spreadsheet-ui-session";
 import type { ConditionalFormatRuleScope } from "./conditional-format-rules-list";
 import type { ConditionalFormatSelectionModel } from "./use-conditional-format-selection-model";
 import { useUiStrings } from "./ui-i18n";
 
 interface UseConditionalFormatRulesPanelArgs {
-  allRules: ConditionalFormatRule[];
+  allRules: readonly ConditionalFormatRuleReadView[];
   clearAllConditionalFormatRules: () => boolean;
   clearSelectedConditionalFormatRules: () => void;
   onClearAllRulesCleared: () => void;
   rulesIntersectRanges: (
-    rules: ConditionalFormatRule[],
-    ranges: SelectionRange[],
+    rules: readonly ConditionalFormatRuleReadView[],
+    ranges: readonly SelectionRange[],
   ) => boolean;
   selectionStore: ConditionalFormatSelectionModel;
 }

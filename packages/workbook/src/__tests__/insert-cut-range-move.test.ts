@@ -113,7 +113,7 @@ describe("Workbook insert-cells cut range move", () => {
       formula: "=A1+E5>0",
       invalidBehavior: "warn",
     });
-    const sourceCf = engine.getSheet(sheetId)?.conditionalFormats
+    const sourceCf = engine.createDocumentSnapshot().sheets[sheetId]?.conditionalFormats
       ?.find((rule) => rule.id === cfId)!;
     const sourceDv = engine.getDataValidationRules(sheetId)
       .find((rule) => rule.id === dvId)!;

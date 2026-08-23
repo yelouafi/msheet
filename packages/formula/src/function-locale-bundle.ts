@@ -1,8 +1,8 @@
 import type { SupportedFormulaLocale } from "./formula-locale";
 
 export interface FormulaFunctionLocaleParameterMetadata {
-  label: string;
-  description?: string;
+  readonly label: string;
+  readonly description?: string;
 }
 
 export type FormulaFunctionLocaleParameterEntry =
@@ -10,13 +10,13 @@ export type FormulaFunctionLocaleParameterEntry =
   | FormulaFunctionLocaleParameterMetadata;
 
 export interface FormulaFunctionLocaleEntry {
-  displayName?: string;
-  parseNames?: readonly string[];
-  parameters?: Readonly<Record<string, FormulaFunctionLocaleParameterEntry>>;
-  description?: string;
+  readonly displayName?: string;
+  readonly parseNames?: readonly string[];
+  readonly parameters?: Readonly<Record<string, FormulaFunctionLocaleParameterEntry>>;
+  readonly description?: string;
 }
 
 export interface FormulaFunctionLocaleBundle {
-  locale: SupportedFormulaLocale;
-  functions: Readonly<Record<string, FormulaFunctionLocaleEntry>>;
+  readonly locale: SupportedFormulaLocale;
+  readonly functions: Readonly<Record<string, FormulaFunctionLocaleEntry>>;
 }

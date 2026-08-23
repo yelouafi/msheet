@@ -1,4 +1,4 @@
-import { type CellData, type CellValue, type ColumnStructuralTableOverride, type ColumnWidthWrite, type DeletedTableColumnInvalidation, MIN_ROW_HEIGHT, type MergeCommandResult, type MergeSelectionMode, type PivotRangeSource, type PivotSource, type PivotSourceId, type PivotTableId, type PivotTableResultState, type RectBounds, type RowStructuralEditKind, type RowStructuralTableOverride, type SelectionRange, type SpreadsheetDocumentState, type SpreadsheetPivotTable, type SpreadsheetTable, type SpreadsheetTableColumn, type SpreadsheetTableFilter, type SpreadsheetTableSortKey, type SpreadsheetTableStyleOptions, type StructuralEdit, type WorkbookCellDeleteShift, type WorkbookCellInsertShift, type Worksheet, type WorksheetColorTarget, type WorksheetFilter, type WorksheetFilterCriterion, type WorksheetFilterSort, type WorksheetFilterTarget, type WorksheetOutlineAxis, type WorksheetOutlineGroup, applyStructuralEditToWorkbook, areBoundsEqual, boundsToCellRange, boundsToRegion, canMergeBounds, canWorksheetOutlineGroupsCoexist, cellKey, cloneDocument, cloneFilterCriterion, clonePivotSource, cloneSpreadsheetPivotTable, cloneTableColumnTotal, cloneWorksheetFilter, cloneWorksheetOutlineGroups, createPivotGeneratedRegion, createSpreadsheetTableColumnNames, doSpreadsheetTableRangesOverlap, ensureSheetMerges, evaluateWorksheetFilterRegions, findIntersectingMerges, getCellColorValue, getMergeTargets, getSpreadsheetTableBounds, getSpreadsheetTableColumnDataBodyBounds, getSpreadsheetTableFilterBounds, getWorksheetEffectiveHiddenColumns, getWorksheetEffectiveHiddenRows, getWorksheetFilterRegionsForSheet, getWorksheetFilterValueKey, getWorksheetOutlineGroupLevel, getWorksheetOutlineGroups, isError, isFormulaInput, isNumericValue, isPivotPlacementError, normalizeBounds, normalizeGridDimension, normalizeWorksheetColor, numericToApproxNumber, parseInput, sortWorksheetOutlineGroups, translateFormulaReferences, withCalculatedFormulaOverrides, worksheetFilterCriteriaEqual } from "./workbook-kernel-shared";
+import { type CellData, type CellValue, type ColumnStructuralTableOverride, type ColumnWidthWrite, type DeletedTableColumnInvalidation, MIN_ROW_HEIGHT, type MergeCommandResult, type MergeSelectionMode, type PivotRangeSource, type PivotSource, type PivotSourceId, type PivotTableId, type PivotTableResultState, type RectBounds, type RowStructuralEditKind, type RowStructuralTableOverride, type SelectionRange, type SpreadsheetDocumentState, type SpreadsheetPivotTable, type SpreadsheetTable, type SpreadsheetTableColumn, type SpreadsheetTableFilter, type SpreadsheetTableSortKey, type SpreadsheetTableStyleOptions, type StructuralEdit, type WorkbookCellDeleteShift, type WorkbookCellInsertShift, type Worksheet, type WorksheetColorTarget, type WorksheetFilter, type WorksheetFilterCriterion, type WorksheetFilterSort, type WorksheetFilterTarget, type WorksheetOutlineAxis, type WorksheetOutlineGroup, applyStructuralEditToWorkbook, areBoundsEqual, boundsToCellRange, boundsToRegion, canMergeBounds, canWorksheetOutlineGroupsCoexist, cellKey, cloneDocument, cloneFilterCriterion, clonePivotSource, cloneSpreadsheetPivotTable, cloneTableColumnTotal, cloneWorksheetFilter, cloneWorksheetOutlineGroups, createPivotGeneratedRegion, createSpreadsheetTableColumnNames, doSpreadsheetTableRangesOverlap, ensureSheetMerges, evaluateWorksheetFilterRegions, findIntersectingMerges, getCellColorValue, getMergeTargets, getSpreadsheetTableBounds, getSpreadsheetTableColumnDataBodyBounds, getSpreadsheetTableFilterBounds, getWorksheetEffectiveHiddenColumns, getWorksheetEffectiveHiddenRows, getWorksheetFilterRegionsForSheet, getWorksheetFilterValueKey, getWorksheetOutlineGroupLevel, getWorksheetOutlineGroups, isError, isFormulaInput, isNumericValue, isPivotPlacementError, normalizeBounds, normalizeConditionalFormatRules, normalizeGridDimension, normalizeWorksheetColor, numericToApproxNumber, parseInput, sortWorksheetOutlineGroups, translateFormulaReferences, withCalculatedFormulaOverrides, worksheetFilterCriteriaEqual } from "./workbook-kernel-shared";
 import {
   getOwnerCellForBorderEdge,
   normalizeBorderEdge,
@@ -19,8 +19,10 @@ import { rewriteConditionalFormatConditionFormulas } from "./conditional-format-
 import { rewriteDataValidationConditionFormulas } from "./data-validation";
 import {
   applyProjectedStructuredReferenceMutationPlan,
+  bindProjectedMutationPlanSourceDocument,
   buildStructuredReferenceOwnerIndex,
   createProjectedStructuredReferenceMutationPlan,
+  getProjectedMutationPlanSourceDocument,
   type CellShiftDeleteMutationPlan,
 } from "./projected-structured-reference-mutation";
 
@@ -1503,10 +1505,31 @@ export const structureMethods = {
   },
 
   canDeleteCells(this: WorkbookKernelContext, sheetId: string, range: SelectionRange, shift: WorkbookCellDeleteShift): boolean {
-    const edit = this.createCellShiftStructuralEdit(sheetId, range, "delete", shift);
-    if (!edit) return false;
-    const plan = this.createProjectedStructuredReferenceMutationPlan(edit);
-    return plan !== null && this.canApplyCellShiftStructuralEdit(edit, plan);
+    try {
+      const edit = this.createCellShiftStructuralEdit(sheetId, range, "delete", shift);
+      if (!edit) return false;
+      if (
+        this.deleteCellsAvailabilityCacheDocument !== this.state
+        || this.deleteCellsAvailabilityCacheRevision !== this.runtimeRevision
+      ) {
+        this.deleteCellsAvailabilityCache.clear();
+        this.deleteCellsAvailabilityCacheDocument = this.state;
+        this.deleteCellsAvailabilityCacheRevision = this.runtimeRevision;
+      }
+      const cacheKey = JSON.stringify(edit);
+      const cached = this.deleteCellsAvailabilityCache.get(cacheKey);
+      if (cached !== undefined) return cached;
+      const plan = this.createProjectedStructuredReferenceMutationPlan(edit);
+      const result = plan !== null && this.canApplyCellShiftStructuralEdit(edit, plan);
+      if (this.deleteCellsAvailabilityCache.size >= 32) {
+        const oldest = this.deleteCellsAvailabilityCache.keys().next().value;
+        if (oldest !== undefined) this.deleteCellsAvailabilityCache.delete(oldest);
+      }
+      this.deleteCellsAvailabilityCache.set(cacheKey, result);
+      return result;
+    } catch {
+      return false;
+    }
   },
 
   deleteCells(this: WorkbookKernelContext, sheetId: string, range: SelectionRange, shift: WorkbookCellDeleteShift): boolean {
@@ -1582,13 +1605,23 @@ export const structureMethods = {
       pivotTables: snapshot.pivotTables ?? {},
       sheetObjects: snapshot.sheetObjects ?? {},
     };
-    // Public read models remain live for compatibility, so a retained caller
-    // reference can be mutated without crossing a workbook publication
-    // boundary. Build ownership from this command's immutable snapshot instead
-    // of retaining an unsound identity/revision keyed cache.
-    const ownerIndex = buildStructuredReferenceOwnerIndex(before, {
-      functionRegistry: this.formulaFunctionRegistry,
-    });
+    const cachedOwnerIndex = this.structuredReferenceOwnerIndexCache;
+    const ownerIndexCacheHit = cachedOwnerIndex?.document === sourceDocumentIdentity
+      && cachedOwnerIndex.revision === sourceRuntimeRevision
+      && cachedOwnerIndex.functionRegistry === this.formulaFunctionRegistry;
+    const ownerIndex = ownerIndexCacheHit
+      ? cachedOwnerIndex.value
+      : buildStructuredReferenceOwnerIndex(sourceDocumentIdentity, {
+          functionRegistry: this.formulaFunctionRegistry,
+        });
+    if (!ownerIndexCacheHit) {
+      this.structuredReferenceOwnerIndexCache = {
+        document: sourceDocumentIdentity,
+        functionRegistry: this.formulaFunctionRegistry,
+        revision: sourceRuntimeRevision,
+        value: ownerIndex,
+      };
+    }
     const projectedTables = edit.axis === "row"
       ? this.transformTablesForRowStructuralEdit(before.tables, edit)
       : this.transformTablesForColumnStructuralEdit(
@@ -1665,15 +1698,26 @@ export const structureMethods = {
         nextTables: projectedTables,
       },
     );
+    // Delete planning addresses CF owners by canonical normalized ordinal.
+    // Keep that canonicalization transaction-local: general insert/whole-axis
+    // structural edits must preserve unrelated sheets' durable storage order.
+    for (const projectedSheet of Object.values(structuralProjection.sheets)) {
+      projectedSheet.conditionalFormats = normalizeConditionalFormatRules(
+        projectedSheet.conditionalFormats,
+        { functionRegistry: this.formulaFunctionRegistry },
+      );
+    }
     const structuredReferencePlan = createProjectedStructuredReferenceMutationPlan({
       document: before,
       sourceRuntimeIdentity,
       sourceRuntimeRevision,
+      sourceDocumentIdentity,
       edit,
       projectedTables,
       projectedSheets: structuralProjection.sheets,
       invalidations,
       ownerIndex: ownerIndex!,
+      ownerIndexCacheHit,
       locale: this.locale,
       decimalSeparator: this.decimalSeparator,
       functionRegistry: this.formulaFunctionRegistry,
@@ -1688,7 +1732,7 @@ export const structureMethods = {
       before.pivotTables,
       edit,
     );
-    return {
+    return bindProjectedMutationPlanSourceDocument({
       ...structuredReferencePlan,
       structuralProjection,
       projectedPivotSources,
@@ -1698,7 +1742,7 @@ export const structureMethods = {
         edit,
       ),
       pivotPreflightAllowed: this.canApplyPivotStructuralEdit(edit),
-    };
+    }, sourceDocumentIdentity);
   },
 
   getStructuralLaneRelation(this: WorkbookKernelContext, bounds: RectBounds, edit: StructuralEdit): "outside" | "contained" | "partial" {
@@ -1737,6 +1781,7 @@ export const structureMethods = {
       && (
         deletePlan.sourceRuntimeIdentity !== this.runtimeIdentity
         || deletePlan.sourceRuntimeRevision !== this.runtimeRevision
+        || getProjectedMutationPlanSourceDocument(deletePlan) !== this.state
       )
     ) return false;
     const before = deletePlan?.beforeDocument ?? this.state;

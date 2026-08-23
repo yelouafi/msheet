@@ -10,6 +10,7 @@ export * from "./named-ranges";
 export * from "./numeric";
 export * from "./print-settings";
 export * from "./protection";
+export * from "./readonly";
 export * from "./selection";
 export * from "./sheet-objects";
 export * from "./spreadsheet-defaults";

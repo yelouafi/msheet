@@ -1,10 +1,11 @@
 import type { CellData, CellSource } from "@msheet/core/types";
+import type { DeepReadonly } from "@msheet/core/readonly";
 import { resolveFormulaLocale } from "@msheet/formula/formula-locale";
 import {
   isFormulaInput,
   localizeFormulaInput,
 } from "./input";
-import type { FormulaFunctionRegistry } from "./function-registry";
+import type { FormulaFunctionRegistryReadView } from "./function-registry";
 import { getLocalizedBooleanLiteral } from "@msheet/formula/localization";
 import {
   formatNumericForDisplay,
@@ -52,12 +53,12 @@ function buildLocalizedNumericInput(
 }
 
 export function buildCommittedCellInput(
-  cell: Pick<CellData, "input" | "value" | "source">,
+  cell: DeepReadonly<Pick<CellData, "input" | "value" | "source">>,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   functionLanguage?: string,
-  _functionRegistry?: FormulaFunctionRegistry,
+  _functionRegistry?: FormulaFunctionRegistryReadView,
 ): string {
   const source = cell.source;
   if (!source) return cell.input;
@@ -98,7 +99,7 @@ export function refreshCommittedCellInput(
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   functionLanguage?: string,
-  functionRegistry?: FormulaFunctionRegistry,
+  functionRegistry?: FormulaFunctionRegistryReadView,
 ): void {
   cell.input = buildCommittedCellInput(
     cell,
@@ -111,12 +112,12 @@ export function refreshCommittedCellInput(
 }
 
 export function getLocalizedCellEditorInput(
-  cell: CellData | undefined,
+  cell: DeepReadonly<CellData> | undefined,
   locale?: string,
   dateOrderPreference: DateOrderPreference = "browser",
   decimalSeparator = "",
   functionLanguage?: string,
-  functionRegistry?: FormulaFunctionRegistry,
+  functionRegistry?: FormulaFunctionRegistryReadView,
 ): string {
   if (!cell) return "";
   if (cell.source?.kind === "formula" || isFormulaInput(cell.input)) {

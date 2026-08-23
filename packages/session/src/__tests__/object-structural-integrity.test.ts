@@ -313,11 +313,13 @@ describe("object-level structural integrity", () => {
       4,
       "=Archive!$A$1",
     );
-    const durableColumn = fixture.engine.getState().tables[fixture.tableId]!.columns[2]!;
+    const document = fixture.engine.createDocumentSnapshot();
+    const durableColumn = document.tables![fixture.tableId]!.columns[2]!;
     durableColumn.total = {
       customFormula: "=Archive!$A$1",
       function: "sum",
     };
+    fixture.engine.replaceDocument(document);
     expect(fixture.engine.getTable(fixture.tableId)?.columns[2]).toMatchObject({
       calculatedFormula: "=Archive!$A$1",
       total: { customFormula: "=Archive!$A$1" },

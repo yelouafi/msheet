@@ -1,4 +1,3 @@
-import type { CellData } from "@msheet/core/types";
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
 import type {
   GridRendererCellSource,
@@ -21,6 +20,7 @@ import type {
   GridRendererSessionCellDisplay,
   GridRendererSessionCellsSource,
 } from "./grid-renderer-session";
+import type { GridReadCell } from "./grid-read-types";
 
 const EMPTY_GRID_RENDERER_CELL_DISPLAY: GridRendererSessionCellDisplay =
   Object.freeze({ text: "" });
@@ -81,7 +81,7 @@ function isFormulaInputForDisplay(input: string): boolean {
 }
 
 function getGridRendererCellBackgroundColor(
-  cell: CellData | undefined,
+  cell: GridReadCell | undefined,
   pivotTableStyle: CanvasCellSourceReadModel["pivotTableStyle"],
 ): string | null {
   if (cell?.format?.bgColor) return cell.format.bgColor;
@@ -91,7 +91,7 @@ function getGridRendererCellBackgroundColor(
   return null;
 }
 
-function isGridRendererCellBlankForDisplay(cell: CellData | undefined): boolean {
+function isGridRendererCellBlankForDisplay(cell: GridReadCell | undefined): boolean {
   if (!cell) return true;
   if (cell.input !== "") return false;
   if (cell.format?.displayFormat) return false;

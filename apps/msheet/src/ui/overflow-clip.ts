@@ -1,7 +1,7 @@
 import type { GridLayoutMetrics } from "./spreadsheet-ui-layout";
 import { getGridOverflowTextClipRectForReader } from "./spreadsheet-ui-renderer";
 import type {
-  CellData,
+  CellReadView,
   CellDisplayResolver,
   CellReadModel,
   CellWrapStyle,
@@ -12,7 +12,7 @@ import { getCellTextAlign } from "./cell-text-layout";
 type CellReadModelResolver = (row: number, col: number) => CellReadModel;
 
 export function getCellBackgroundColor(
-  cell: CellData | undefined,
+  cell: CellReadView | undefined,
   isActive: boolean,
   isSelected: boolean,
 ): string | null {
@@ -22,7 +22,7 @@ export function getCellBackgroundColor(
   return null;
 }
 
-function isCellDefinitelyBlankForDisplay(cell: CellData | undefined): boolean {
+function isCellDefinitelyBlankForDisplay(cell: CellReadView | undefined): boolean {
   if (!cell) return true;
   if (cell.input !== "") return false;
   if (cell.format?.displayFormat) return false;
@@ -36,7 +36,7 @@ export function getOverflowTextClipRect(
     left: number;
     width: number;
   },
-  cell: CellData | undefined,
+  cell: CellReadView | undefined,
   wrapStyle: CellWrapStyle,
   resolveDisplay: CellDisplayResolver,
   resolveCellReadModel: CellReadModelResolver,

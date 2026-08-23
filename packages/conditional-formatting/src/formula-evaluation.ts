@@ -20,6 +20,7 @@ import type {
   ConditionalFormatNumberOperand,
   ConditionalFormatRule,
   ConditionalFormatTextOperand,
+  NamedRange,
   Worksheet,
 } from "@msheet/core/types";
 import type { ASTNode } from "@msheet/formula/ast";
@@ -30,7 +31,7 @@ import {
 } from "@msheet/formula/coercion";
 import { evaluate } from "@msheet/formula/evaluator";
 import type { EvalContext } from "@msheet/formula/eval-context";
-import type { FormulaFunctionRegistry } from "@msheet/formula/function-registry";
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula/function-registry";
 import { resolveNamedRangeFormulaResult } from "@msheet/formula/grid-runtime";
 import { parse } from "@msheet/formula/parser";
 import {
@@ -45,13 +46,13 @@ import type { ConditionalFormatEvaluationOptions } from "./types";
 
 const conditionalFormulaAstCache = new Map<string, ASTNode | null>();
 const conditionalFormulaAstCachesByRegistry = new WeakMap<
-  FormulaFunctionRegistry,
+  FormulaFunctionRegistryReadView,
   Map<string, ASTNode | null>
 >();
 const CONDITIONAL_FORMULA_AST_CACHE_LIMIT = 1_000;
 
 function getConditionalFormulaAstCache(
-  functionRegistry?: FormulaFunctionRegistry,
+  functionRegistry?: FormulaFunctionRegistryReadView,
 ): Map<string, ASTNode | null> {
   if (!functionRegistry) return conditionalFormulaAstCache;
 
@@ -149,7 +150,9 @@ function buildFormulaSheetMaps(
   sheetIdToName: Record<string, string>;
   sheetNameToId: Record<string, string>;
 } {
-  const sheets = options.sheets ?? { [sheet.id]: sheet };
+  // Formula evaluation reads Workbook graphs without mutating them. Keep the
+  // legacy EvalContext compatibility cast isolated at this package boundary.
+  const sheets = (options.sheets ?? { [sheet.id]: sheet }) as Record<string, Worksheet>;
   const sheetOrder = options.sheetOrder ?? [sheet.id];
   const sheetIdToName: Record<string, string> = {};
   const sheetNameToId: Record<string, string> = {};
@@ -171,7 +174,7 @@ function buildConditionalFormulaEvalContext(
   options: ConditionalFormatEvaluationOptions,
 ): EvalContext {
   const { sheets, sheetIdToName, sheetNameToId } = buildFormulaSheetMaps(sheet, options);
-  const namedRanges = options.namedRanges ?? {};
+  const namedRanges = (options.namedRanges ?? {}) as Record<string, NamedRange>;
   const numeric = options.numeric ?? numberBackend;
   const currentSheetName = sheetIdToName[sheet.id] ?? sheet.name;
   const evaluationNow = options.now ?? new Date();

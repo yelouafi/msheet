@@ -1,6 +1,6 @@
 import type { RectBounds } from "@msheet/core/bounds";
-import type { SpreadsheetTable } from "@msheet/core/types";
 import type { GridLayoutMetrics } from "@msheet/grid-layout";
+import type { GridReadTable } from "./grid-read-types";
 import {
   createTableResizeDragController,
   type TableResizeDragCommitIntent,
@@ -49,7 +49,7 @@ export interface GridTableResizeDragController<
   onWindowPointerCancel: (event: TPointerEvent) => void;
   onWindowPointerMove: (event: TPointerEvent) => void;
   onWindowPointerUp: (event: TPointerEvent) => void;
-  startTableResizeDrag: (table: SpreadsheetTable, pointerId: number) => boolean;
+  startTableResizeDrag: (table: GridReadTable, pointerId: number) => boolean;
 }
 
 type TableResizeDragSession = GridDragLifecycleSession<

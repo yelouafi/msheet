@@ -272,7 +272,7 @@ function resolveVectorizedArguments(
         if (parameter.defaultValue !== undefined) {
           return typeof parameter.defaultValue === "number"
             ? ctx.numeric.fromNumber(parameter.defaultValue)
-            : parameter.defaultValue;
+            : parameter.defaultValue as FormulaResult;
         }
         if (parameter.optional) {
           return null;
@@ -283,7 +283,7 @@ function resolveVectorizedArguments(
     if (parameter.defaultValue !== undefined) {
       return typeof parameter.defaultValue === "number"
         ? ctx.numeric.fromNumber(parameter.defaultValue)
-        : parameter.defaultValue;
+        : parameter.defaultValue as FormulaResult;
     }
     return null;
   });

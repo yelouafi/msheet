@@ -8,7 +8,7 @@ import type {
   CellCoord,
   ConditionalFormatRule,
 } from "@msheet/core/types";
-import { SpreadsheetEngine } from "@msheet/workbook";
+import { SpreadsheetEngine, type WorkbookReadView } from "@msheet/workbook";
 import { SpreadsheetSession } from "../SpreadsheetSession";
 import { expectCopiedCommentThread } from "./helpers/copied-comment-thread";
 
@@ -77,7 +77,10 @@ function addRichCell(
   })).not.toBeNull();
 }
 
-function ruleContainsCoord(rule: ConditionalFormatRule, coord: CellCoord): boolean {
+function ruleContainsCoord(
+  rule: WorkbookReadView<ConditionalFormatRule>,
+  coord: CellCoord,
+): boolean {
   return rule.ranges.some((range) => {
     const top = Math.min(range.start.row, range.end.row);
     const bottom = Math.max(range.start.row, range.end.row);

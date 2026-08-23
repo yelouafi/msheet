@@ -7,25 +7,25 @@ export type NumericValue = NumberValue;
 
 export interface NumericBackend {
   readonly id: NumericValue["kind"];
-  parseInput(text: string): NumericValue | null;
-  parseFormulaLiteral(text: string): NumericValue | null;
-  parseText(text: string): NumericValue | null;
-  fromNumber(value: number): NumericValue;
-  toApproxNumber(value: NumericValue): number;
-  toCanonicalString(value: NumericValue): string;
-  add(a: NumericValue, b: NumericValue): NumericValue;
-  sub(a: NumericValue, b: NumericValue): NumericValue;
-  mul(a: NumericValue, b: NumericValue): NumericValue;
-  div(a: NumericValue, b: NumericValue): NumericValue;
-  mod(a: NumericValue, b: NumericValue): NumericValue;
-  pow(a: NumericValue, b: NumericValue): NumericValue;
-  abs(value: NumericValue): NumericValue;
-  floor(value: NumericValue): NumericValue;
-  round(value: NumericValue, places: number): NumericValue;
-  compare(a: NumericValue, b: NumericValue): -1 | 0 | 1;
-  equals(a: NumericValue, b: NumericValue): boolean;
-  isZero(value: NumericValue): boolean;
-  isInteger(value: NumericValue): boolean;
+  readonly parseInput: (text: string) => NumericValue | null;
+  readonly parseFormulaLiteral: (text: string) => NumericValue | null;
+  readonly parseText: (text: string) => NumericValue | null;
+  readonly fromNumber: (value: number) => NumericValue;
+  readonly toApproxNumber: (value: NumericValue) => number;
+  readonly toCanonicalString: (value: NumericValue) => string;
+  readonly add: (a: NumericValue, b: NumericValue) => NumericValue;
+  readonly sub: (a: NumericValue, b: NumericValue) => NumericValue;
+  readonly mul: (a: NumericValue, b: NumericValue) => NumericValue;
+  readonly div: (a: NumericValue, b: NumericValue) => NumericValue;
+  readonly mod: (a: NumericValue, b: NumericValue) => NumericValue;
+  readonly pow: (a: NumericValue, b: NumericValue) => NumericValue;
+  readonly abs: (value: NumericValue) => NumericValue;
+  readonly floor: (value: NumericValue) => NumericValue;
+  readonly round: (value: NumericValue, places: number) => NumericValue;
+  readonly compare: (a: NumericValue, b: NumericValue) => -1 | 0 | 1;
+  readonly equals: (a: NumericValue, b: NumericValue) => boolean;
+  readonly isZero: (value: NumericValue) => boolean;
+  readonly isInteger: (value: NumericValue) => boolean;
 }
 
 export interface NumericSeparatorSettings {
@@ -512,7 +512,7 @@ function roundHalfAwayFromZero(value: number, places: number): number {
   return sign * shiftBase10(rounded, -places);
 }
 
-export const numberBackend: NumericBackend = {
+export const numberBackend = Object.freeze({
   id: "number",
 
   parseInput(text) {
@@ -592,7 +592,7 @@ export const numberBackend: NumericBackend = {
   isInteger(value) {
     return Number.isInteger(value.value);
   },
-};
+} satisfies NumericBackend);
 
 function getBackend(value: NumericValue): NumericBackend {
   switch (value.kind) {

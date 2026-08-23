@@ -2,7 +2,7 @@ import type {
   CellFormat,
   ConditionalFormatCondition,
   ConditionalFormatPivotScope,
-  ConditionalFormatRule,
+  ConditionalFormatRuleReadView,
   SelectionRange,
   SpreadsheetCustomColorCommand,
 } from "./spreadsheet-ui-session";
@@ -109,7 +109,7 @@ export function useConditionalFormatRuleEditor({
     formFields.actions.selectColorScaleStopType(target, stopType);
   };
 
-  const beginEdit = (rule: ConditionalFormatRule) => {
+  const beginEdit = (rule: ConditionalFormatRuleReadView) => {
     clearReferenceTarget();
     ruleForm.beginEdit(rule);
   };

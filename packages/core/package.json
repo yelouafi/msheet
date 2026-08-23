@@ -17,6 +17,7 @@
     "./numeric": "./src/numeric.ts",
     "./print-settings": "./src/print-settings.ts",
     "./protection": "./src/protection.ts",
+    "./readonly": "./src/readonly.ts",
     "./selection": "./src/selection.ts",
     "./sheet-objects": "./src/sheet-objects.ts",
     "./spreadsheet-defaults": "./src/spreadsheet-defaults.ts",

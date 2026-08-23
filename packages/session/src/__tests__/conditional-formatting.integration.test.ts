@@ -38,7 +38,7 @@ function effectiveFormat(
   col: number,
   options: ConditionalFormatEvaluationOptions = {},
 ) {
-  const document = engine.getState();
+  const document = engine.createDocumentSnapshot();
   const sheet = document.sheets[activeSheetId(session)];
   const settings = engine.getSettings();
   return getEffectiveCellFormat(
@@ -66,7 +66,7 @@ describe("conditional formatting", () => {
 
     engine.setCellInput(sheetId, 0, 0, "4");
     engine.formatCells(sheetId, [{ row: 0, col: 0 }], { bold: true });
-    let sheet = engine.getState().sheets[sheetId];
+    let sheet = engine.createDocumentSnapshot().sheets[sheetId];
     let storedCell = sheet.cells["0,0"];
 
     expect(getEffectiveCellData(sheet, { row: 0, col: 0 })).toBe(storedCell);
@@ -77,7 +77,7 @@ describe("conditional formatting", () => {
     session.selection.setRange({ row: 0, col: 0 }, { row: 0, col: 0 });
     expect(session.conditionalFormats.addGreaterThanRule(5, { bgColor: "#fce8e6" })).toBe(true);
 
-    sheet = engine.getState().sheets[sheetId];
+    sheet = engine.createDocumentSnapshot().sheets[sheetId];
     storedCell = sheet.cells["0,0"];
     expect(getEffectiveCellData(sheet, { row: 0, col: 0 })).toBe(storedCell);
     expect(getEffectiveCellFormat(sheet, { row: 0, col: 0 }, storedCell?.format)).toBe(

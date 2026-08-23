@@ -9,6 +9,9 @@ import type {
   WorksheetFilterCriterion,
 } from "@msheet/core/types";
 import { criterionForCell } from "@msheet/core/worksheet-filters";
+import type { WorkbookReadView } from "@msheet/workbook";
+
+type WorksheetReadView = WorkbookReadView<Worksheet>;
 
 export interface FilterGridConfig {
   rows: number;
@@ -21,12 +24,14 @@ export interface SelectedCellFilterRequest {
   criterion: WorksheetFilterCriterion;
 }
 
-function cellHasContent(cell: CellData | undefined): cell is CellData {
+function cellHasContent(
+  cell: WorkbookReadView<CellData> | undefined,
+): cell is WorkbookReadView<CellData> {
   return !!cell && (cell.input.trim() !== "" || cell.value !== null);
 }
 
 function getUsedBounds(
-  sheet: Worksheet,
+  sheet: WorksheetReadView,
   config: FilterGridConfig,
 ): RectBounds | null {
   let minRow = Number.POSITIVE_INFINITY;
@@ -61,7 +66,7 @@ function getUsedBounds(
 }
 
 function rowHasContent(
-  sheet: Worksheet,
+  sheet: WorksheetReadView,
   row: number,
   startCol: number,
   endCol: number,
@@ -75,7 +80,7 @@ function rowHasContent(
 }
 
 function columnHasContent(
-  sheet: Worksheet,
+  sheet: WorksheetReadView,
   col: number,
   startRow: number,
   endRow: number,
@@ -88,7 +93,7 @@ function columnHasContent(
   return false;
 }
 
-function boundsHaveContent(sheet: Worksheet, bounds: RectBounds): boolean {
+function boundsHaveContent(sheet: WorksheetReadView, bounds: RectBounds): boolean {
   for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
     if (rowHasContent(sheet, row, bounds.topLeft.col, bounds.bottomRight.col)) {
       return true;
@@ -98,7 +103,7 @@ function boundsHaveContent(sheet: Worksheet, bounds: RectBounds): boolean {
 }
 
 function getCurrentRegionBounds(
-  sheet: Worksheet,
+  sheet: WorksheetReadView,
   activeCell: CellCoord,
   config: FilterGridConfig,
 ): RectBounds | null {
@@ -173,7 +178,7 @@ function getSelectedRangeFilterBounds(selection: SelectionState): RectBounds | n
 }
 
 export function getCreatableRangeFilterBounds(
-  sheet: Worksheet,
+  sheet: WorksheetReadView,
   selection: SelectionState,
   config: FilterGridConfig,
 ): RectBounds | null {
@@ -193,12 +198,14 @@ export function getCreatableRangeFilterBounds(
 }
 
 export function getSelectedCellFilterRequest(
-  sheet: Worksheet,
+  sheet: WorksheetReadView,
   selection: SelectionState,
   config: FilterGridConfig,
 ): SelectedCellFilterRequest | null {
   const activeCell = selection.activeCell;
-  const criterion = criterionForCell(sheet.cells[cellKey(activeCell.row, activeCell.col)]);
+  const criterion = criterionForCell(
+    sheet.cells[cellKey(activeCell.row, activeCell.col)],
+  );
   if (selection.ranges.length === 1) {
     const selectedBounds = getSelectionBounds(selection);
     if (isFilterableBounds(selectedBounds, activeCell)) {
@@ -241,7 +248,7 @@ export function getSelectedCellFilterRequest(
 }
 
 export function canCreateRangeFilterFromSelection(
-  sheet: Worksheet | undefined,
+  sheet: WorksheetReadView | undefined,
   selection: SelectionState,
   config: FilterGridConfig,
 ): boolean {

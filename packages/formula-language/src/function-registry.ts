@@ -2,9 +2,13 @@ import {
   FormulaFunctionRegistry,
   createFormulaFunctionRegistry as createBaseFormulaFunctionRegistry,
 } from "@msheet/formula/function-registry";
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula/function-registry";
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
 
-export { FormulaFunctionRegistry } from "@msheet/formula/function-registry";
+export {
+  FormulaFunctionRegistry,
+  type FormulaFunctionRegistryReadView,
+} from "@msheet/formula/function-registry";
 
 export interface FormulaFunctionRegistryOptions {
   includeDefaultPacks?: boolean;
@@ -16,7 +20,7 @@ export interface FormulaFunctionRegistryOptions {
 }
 
 export interface FormulaFunctionResolutionOptions {
-  functionRegistry?: FormulaFunctionRegistry;
+  functionRegistry?: FormulaFunctionRegistryReadView;
 }
 
 export function createFormulaFunctionRegistry(
@@ -47,6 +51,6 @@ export function getDefaultFormulaFunctionRegistry(): FormulaFunctionRegistry {
 
 export function resolveFormulaFunctionRegistry(
   options: FormulaFunctionResolutionOptions = {},
-): FormulaFunctionRegistry {
+): FormulaFunctionRegistryReadView {
   return options.functionRegistry ?? getDefaultFormulaFunctionRegistry();
 }

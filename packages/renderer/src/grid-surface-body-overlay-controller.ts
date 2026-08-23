@@ -1,4 +1,4 @@
-import type { SpreadsheetTable } from "@msheet/core/types";
+import type { GridReadTable } from "./grid-read-types";
 import {
   resolveGridSurfaceBodyOverlayCursor,
   resolveGridSurfaceBodyOverlayPointerDownIntent,
@@ -20,7 +20,7 @@ export interface GridSurfaceBodyOverlayPointerEvent {
 export interface GridSurfaceBodyOverlayActions {
   setCursor: (cursor: string | null) => void;
   startFillDrag: (pointerId: number) => boolean;
-  startTableResizeDrag: (table: SpreadsheetTable, pointerId: number) => boolean;
+  startTableResizeDrag: (table: GridReadTable, pointerId: number) => boolean;
 }
 
 export interface GridSurfaceBodyOverlayControllerInput {

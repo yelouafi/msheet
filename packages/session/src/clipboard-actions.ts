@@ -50,6 +50,7 @@ import {
   type WorkbookRangeMoveDestinationWrite,
   type WorkbookRangeMoveBundleResult,
   type WorkbookReferenceMoveError,
+  type WorkbookReadView,
 } from "@msheet/workbook";
 import {
   cellValueToClipboardText,
@@ -100,7 +101,7 @@ type FormulaValuePasteFallback = NonNullable<Extract<CellWrite, { kind: "value-i
 type MaterializedCellSource = Exclude<CellSource, { kind: "formula" }>;
 
 function getMaterializedCellSource(
-  cell: CellData,
+  cell: WorkbookReadView<CellData>,
 ): MaterializedCellSource | undefined {
   if (cell.source && cell.source.kind !== "formula") {
     return { ...cell.source };
@@ -124,7 +125,7 @@ function getMaterializedCellSource(
 }
 
 function createMaterializedClipboardCell(
-  cell: CellData,
+  cell: WorkbookReadView<CellData>,
 ): SpreadsheetClipboardCell {
   const valueText = cellValueToClipboardText(cell.value);
   const source = getMaterializedCellSource(cell);
@@ -171,7 +172,7 @@ function createMaterializedValueWrite(
   };
 }
 
-function hasStoredCellContent(cell: CellData | undefined): boolean {
+function hasStoredCellContent(cell: WorkbookReadView<CellData> | undefined): boolean {
   return Boolean(
     cell
     && (
@@ -293,7 +294,7 @@ function buildFormulaClipboardValueDisplay(
 }
 
 function getBorderClearPatchesForBounds(
-  sheet: Worksheet | undefined,
+  sheet: WorkbookReadView<Worksheet> | undefined,
   bounds: RectBounds,
   includedCells?: ReadonlySet<string>,
 ): Array<{ key: string; owner: BorderEdgeOwner; style: null }> {

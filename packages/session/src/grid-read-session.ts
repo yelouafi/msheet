@@ -22,6 +22,7 @@ import type {
   SpreadsheetDocumentState,
   SpreadsheetEngine,
   SpreadsheetSettings,
+  WorkbookReadView,
 } from "@msheet/workbook";
 import { createSpreadsheetCheckboxReadModel, type SpreadsheetCheckboxReadModel } from "./data-validation-session";
 import { getStableCellData } from "./cell-data";
@@ -78,7 +79,7 @@ export interface CellReadModel {
   coord: CellCoord;
   anchor: CellCoord;
   bounds: RectBounds;
-  cell: CellData | undefined;
+  cell: WorkbookReadView<CellData> | undefined;
   isAnchor: boolean;
   isCovered: boolean;
   isMerged: boolean;
@@ -113,9 +114,11 @@ export interface SpreadsheetGridReadSessionApi {
   createCellDisplayResolver(): CellDisplayResolver;
   createCellReadContext(): CellReadContext;
   getActiveReferenceHighlights(): SpreadsheetReferenceHighlight[];
-  getCellDisplayTextAlign(cell: CellData | undefined): "left" | "center" | "right";
+  getCellDisplayTextAlign(
+    cell: WorkbookReadView<CellData> | undefined,
+  ): "left" | "center" | "right";
   getCellDisplayTextColor(
-    cell: CellData | undefined,
+    cell: WorkbookReadView<CellData> | undefined,
     display?: FormattedCellDisplay,
   ): string;
   getCellMergeBounds(row: number, col: number, sheetId?: string): RectBounds;
@@ -130,13 +133,13 @@ export interface SpreadsheetGridReadSessionApi {
     options?: CellReadOptions,
   ): CellReadModel[];
   getDisplaySettings(): SpreadsheetGridReadDisplaySettings;
-  getDocumentState(): SpreadsheetDocumentState;
+  getDocumentState(): WorkbookReadView<SpreadsheetDocumentState>;
   getDocumentRevision(): number;
   getEffectiveCellData(
     row: number,
     col: number,
     options?: CellReadOptions,
-  ): CellData | undefined;
+  ): WorkbookReadView<CellData> | undefined;
   getGridSize(): { cols: number; rows: number };
   getStableCellMergeState(
     row: number,
@@ -147,10 +150,10 @@ export interface SpreadsheetGridReadSessionApi {
   getStableEffectiveCellData(
     row: number,
     col: number,
-    previous?: CellData,
+    previous?: WorkbookReadView<CellData>,
     options?: CellReadOptions,
-  ): CellData | undefined;
-  getStoredCellData(row: number, col: number, sheetId?: string): CellData | undefined;
+  ): WorkbookReadView<CellData> | undefined;
+  getStoredCellData(row: number, col: number, sheetId?: string): WorkbookReadView<CellData> | undefined;
 }
 
 export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
@@ -160,7 +163,7 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
 
   constructor(private readonly context: GridReadSessionContext) {}
 
-  getDocumentState(): SpreadsheetDocumentState {
+  getDocumentState(): WorkbookReadView<SpreadsheetDocumentState> {
     return this.context.engine.getState();
   }
 
@@ -210,12 +213,14 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
     );
   }
 
-  getCellDisplayTextAlign(cell: CellData | undefined): "left" | "center" | "right" {
+  getCellDisplayTextAlign(
+    cell: WorkbookReadView<CellData> | undefined,
+  ): "left" | "center" | "right" {
     return getResolvedCellDisplayTextAlign(cell);
   }
 
   getCellDisplayTextColor(
-    cell: CellData | undefined,
+    cell: WorkbookReadView<CellData> | undefined,
     display?: FormattedCellDisplay,
   ): string {
     return getResolvedCellDisplayTextColor(cell, display, "");
@@ -235,7 +240,7 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
     row: number,
     col: number,
     sheetId: string = this.context.getState().activeSheetId,
-  ): CellData | undefined {
+  ): WorkbookReadView<CellData> | undefined {
     return this.context.engine.getCellData(sheetId, row, col);
   }
 
@@ -243,7 +248,7 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
     row: number,
     col: number,
     options: CellReadOptions = {},
-  ): CellData | undefined {
+  ): WorkbookReadView<CellData> | undefined {
     const state = this.context.getState();
     const sheetId = options.sheetId ?? state.activeSheetId;
     const sheet = this.context.engine.getSheet(sheetId);
@@ -272,10 +277,13 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
   getStableEffectiveCellData(
     row: number,
     col: number,
-    previous?: CellData,
+    previous?: WorkbookReadView<CellData>,
     options: CellReadOptions = {},
-  ): CellData | undefined {
-    return getStableCellData(previous, this.getEffectiveCellData(row, col, options));
+  ): WorkbookReadView<CellData> | undefined {
+    return getStableCellData(
+      previous,
+      this.getEffectiveCellData(row, col, options),
+    );
   }
 
   getCellReadModel(
@@ -361,7 +369,10 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
     const sheet = this.context.engine.getSheet(sheetId);
     if (!sheet) return [];
 
-    const renderBounds = expandBoundsToMergedRegions(sheet, normalizeBounds(bounds));
+    const renderBounds = expandBoundsToMergedRegions(
+      sheet,
+      normalizeBounds(bounds),
+    );
     const documentCache = this.getDocumentCellReadCache();
     const batchKey = [
       sheetId,
@@ -455,7 +466,10 @@ export class GridReadSessionFacet implements SpreadsheetGridReadSessionApi {
     col: number,
     sheetId: string = this.context.getState().activeSheetId,
   ): RectBounds {
-    return getMergeBounds(this.context.engine.getSheet(sheetId), { row, col });
+    return getMergeBounds(
+      this.context.engine.getSheet(sheetId),
+      { row, col },
+    );
   }
 
   getCellMergeState(

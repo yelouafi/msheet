@@ -53,5 +53,6 @@ export {
   type GridSheetObjectViewModel,
   withGridSuggestedSheetObjectPlacement,
   type GridTableTotalRowOverlayViewModel,
+  type GridReadTable,
   type GridPageViewMode,
 } from "@msheet/renderer";

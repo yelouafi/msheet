@@ -10,6 +10,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run src",
+    "bench:readonly": "bun src/__benchmarks__/readonly-runtime-view.bench.ts",
     "bench:pivot": "vitest bench --run src/pivot/__benchmarks__/scale.bench.ts"
   },
   "dependencies": {

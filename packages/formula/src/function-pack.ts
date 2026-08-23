@@ -5,8 +5,8 @@ import type {
 import type { FormulaFunctionLocaleBundle } from "./function-locale-bundle";
 
 export interface FormulaFunctionPack {
-  name?: string;
-  functions?: readonly FormulaFunctionDefinition[];
-  localeBundles?: readonly FormulaFunctionLocaleBundle[];
-  signatures?: Readonly<Record<string, FormulaFunctionSignature>>;
+  readonly name?: string;
+  readonly functions?: readonly FormulaFunctionDefinition[];
+  readonly localeBundles?: readonly FormulaFunctionLocaleBundle[];
+  readonly signatures?: Readonly<Record<string, FormulaFunctionSignature>>;
 }

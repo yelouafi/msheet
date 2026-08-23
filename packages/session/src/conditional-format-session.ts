@@ -10,6 +10,7 @@ import type {
 import type {
   SpreadsheetEngine,
   SpreadsheetSettings,
+  WorkbookReadView,
 } from "@msheet/workbook";
 import {
   isFormulaReferenceInput,
@@ -120,7 +121,7 @@ export type SpreadsheetConditionalFormatPanelFormatSettings = Pick<
 >;
 
 export interface SpreadsheetConditionalFormatPanelViewModel {
-  allRules: ConditionalFormatRule[];
+  allRules: readonly WorkbookReadView<ConditionalFormatRule>[];
   customColors: string[];
   formatSettings: SpreadsheetConditionalFormatPanelFormatSettings;
   pivotScopeOption: SpreadsheetConditionalFormatPivotScopeReadModel | null;
@@ -167,17 +168,17 @@ export interface ConditionalFormatSessionContext {
   withDocumentHistory(action: () => void): void;
 }
 
-const EMPTY_CONDITIONAL_FORMAT_RULES: ConditionalFormatRule[] = [];
+const EMPTY_CONDITIONAL_FORMAT_RULES: readonly ConditionalFormatRule[] = [];
 
 export interface SpreadsheetConditionalFormatSessionApi {
   formatRanges(
-    ranges: Array<Pick<CellRange, "start" | "end">>,
+    ranges: readonly Pick<CellRange, "start" | "end">[],
     separator?: string,
   ): string;
   parseRangeText(text: string, separator?: string): SelectionRange[] | null;
   rulesIntersectRanges(
-    rules: ConditionalFormatRule[],
-    ranges: SelectionRange[],
+    rules: readonly WorkbookReadView<ConditionalFormatRule>[],
+    ranges: readonly SelectionRange[],
   ): boolean;
   getPanelViewModel(): SpreadsheetConditionalFormatPanelViewModel;
   getPivotScopeReadModel(
@@ -188,12 +189,12 @@ export interface SpreadsheetConditionalFormatSessionApi {
   ): SpreadsheetConditionalFormatRulesMenuAvailability;
   getSelectionViewModel(rangeSeparator?: string): SpreadsheetConditionalFormatSelectionViewModel;
   formatFormulaReferenceRanges(
-    ranges: Array<Pick<CellRange, "start" | "end">>,
+    ranges: readonly Pick<CellRange, "start" | "end">[],
     refSheetId: string,
     separator?: string,
     editingSheetId?: string | null,
   ): string;
-  getActiveRules(): ConditionalFormatRule[];
+  getActiveRules(): readonly WorkbookReadView<ConditionalFormatRule>[];
   getRangeHighlightRefs(ranges: SelectionRange[] | null): FormulaRef[];
   getFormulaHighlightRefs(input: string): FormulaRef[];
   isFormulaOperandInput(value: string): boolean;
@@ -259,7 +260,7 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
   constructor(private readonly context: ConditionalFormatSessionContext) {}
 
   formatRanges(
-    ranges: Array<Pick<CellRange, "start" | "end">>,
+    ranges: readonly Pick<CellRange, "start" | "end">[],
     separator: string = this.context.getFormulaArgumentSeparator(),
   ): string {
     return formatConditionalFormatRanges(ranges, separator);
@@ -277,8 +278,8 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
   }
 
   rulesIntersectRanges(
-    rules: ConditionalFormatRule[],
-    ranges: SelectionRange[],
+    rules: readonly WorkbookReadView<ConditionalFormatRule>[],
+    ranges: readonly SelectionRange[],
   ): boolean {
     return conditionalFormatRulesIntersectRanges(rules, ranges);
   }
@@ -332,14 +333,14 @@ export class ConditionalFormatSessionFacet implements SpreadsheetConditionalForm
     };
   }
 
-  getActiveRules(): ConditionalFormatRule[] {
+  getActiveRules(): readonly WorkbookReadView<ConditionalFormatRule>[] {
     const state = this.context.getState();
     return this.context.engine.getSheet(state.activeSheetId)?.conditionalFormats
       ?? EMPTY_CONDITIONAL_FORMAT_RULES;
   }
 
   formatFormulaReferenceRanges(
-    ranges: Array<Pick<CellRange, "start" | "end">>,
+    ranges: readonly Pick<CellRange, "start" | "end">[],
     refSheetId: string,
     separator: string = this.context.getFormulaArgumentSeparator(),
     editingSheetId: string | null = this.context.getState().activeSheetId,

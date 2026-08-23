@@ -14,8 +14,12 @@ import type {
   SelectionRange,
 } from "@msheet/core/types";
 import { translateFormulaReferences } from "@msheet/formula-language";
-import { SpreadsheetEngine } from "../index";
+import { WorkbookKernel } from "../WorkbookKernel";
 import { snapshotCellBundle } from "./helpers/cell-bundle";
+import { unsafeGetMutableEngineStateForTest } from "./helpers/unsafe-engine-state";
+
+const SpreadsheetEngine = WorkbookKernel;
+type SpreadsheetEngine = WorkbookKernel;
 
 const SIDES = ["top", "right", "bottom", "left"] as const satisfies readonly BorderSide[];
 const ROW_COLORS = ["#ccddff", "#ddffcc", "#ffddcc"] as const;
@@ -79,7 +83,7 @@ function attachRowBundle(
     target: `https://example.com/${key}`,
     tooltip: `${key} link`,
   });
-  const cell = engine.getState().sheets[sheetId]!.cells[`${row},1`]!;
+  const cell = unsafeGetMutableEngineStateForTest(engine).sheets[sheetId]!.cells[`${row},1`]!;
   cell.note = { author: "Ada", text: `${key} note` };
   cell.commentThread = commentThread(key);
   patchOwnedBorders(engine, sheetId, coord, rowIndex);
@@ -113,7 +117,7 @@ function createRichSortFixture(): {
     kind: "external",
     target: "https://example.com/outside",
   });
-  const outsideCell = engine.getState().sheets[sheetId]!.cells["2,4"]!;
+  const outsideCell = unsafeGetMutableEngineStateForTest(engine).sheets[sheetId]!.cells["2,4"]!;
   outsideCell.note = { author: "Ada", text: "outside note" };
   outsideCell.commentThread = commentThread("outside");
   patchOwnedBorders(engine, sheetId, { row: 2, col: 4 }, 0);
@@ -264,7 +268,7 @@ describe("workbook sort row-bundle invariants", () => {
       operand2: 10,
     });
     const before = structuredClone(
-      engine.getState().sheets[sheetId]!.dataValidationRules,
+      engine.createDocumentSnapshot().sheets[sheetId]!.dataValidationRules,
     );
 
     expect(engine.sortRangeByColumn(sheetId, {
@@ -332,7 +336,7 @@ describe("workbook sort row-bundle invariants", () => {
     expect(validationId).not.toBeNull();
     expect(conditionalFormatId).not.toBeNull();
     const validationBefore = engine.getDataValidationRules(sheetId);
-    const conditionalBefore = engine.getState().sheets[sheetId]!.conditionalFormats!;
+    const conditionalBefore = engine.createDocumentSnapshot().sheets[sheetId]!.conditionalFormats!;
     const sourceEffective = {
       movedDown: effectiveDataValidationFormula(validationBefore, { row: 1, col: 1 }),
       movedUp: effectiveDataValidationFormula(validationBefore, { row: 2, col: 1 }),
@@ -360,7 +364,7 @@ describe("workbook sort row-bundle invariants", () => {
     }, 0, "asc")).toBe(true);
 
     const validationAfter = engine.getDataValidationRules(sheetId);
-    const conditionalAfter = engine.getState().sheets[sheetId]!.conditionalFormats!;
+    const conditionalAfter = engine.createDocumentSnapshot().sheets[sheetId]!.conditionalFormats!;
     expect(validationAfter).toHaveLength(3);
     expect(new Set(validationAfter.map((rule) => rule.id)).size).toBe(3);
     expect(validationAfter.map((rule) => rule.id)).toContain(validationId);

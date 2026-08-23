@@ -162,6 +162,30 @@ describe("pivot workbook source adapters", () => {
     });
   });
 
+  it("owns object-valued records returned by source resolution", () => {
+    const engine = createWorkbook();
+    const sheetId = firstSheetId(engine);
+    setMatrix(engine, sheetId, 0, 0, [["Metric"], ["42"]]);
+    const source = createPivotRangeSource({
+      id: "owned-records",
+      sheetId,
+      range: {
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 0 },
+      },
+    });
+    const revision = engine.getRuntimeRevision();
+    const resolved = engine.resolvePivotSource(source);
+    const value = resolved.records[0]?.[resolved.fields[0]!.id];
+    expect(value).toEqual({ kind: "number", value: 42 });
+
+    (value as { kind: "number"; value: number }).value = 99;
+
+    expect(engine.getCellData(sheetId, 1, 0)?.value)
+      .toEqual({ kind: "number", value: 42 });
+    expect(engine.getRuntimeRevision()).toBe(revision);
+  });
+
   it("resolves table columns by stable ids and excludes headers and totals", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

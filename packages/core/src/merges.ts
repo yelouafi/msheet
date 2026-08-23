@@ -11,6 +11,9 @@ import {
 } from "./bounds";
 import { cellKey } from "./cell-address";
 import type { CellCoord, MergeRegion, Worksheet } from "./types";
+import type { DeepReadonly } from "./readonly";
+
+type WorksheetReadInput = DeepReadonly<Worksheet>;
 
 export interface MergeInfo {
   anchor: CellCoord;
@@ -67,7 +70,7 @@ export function getMergeTargets(
 }
 
 export function canMergeBounds(
-  sheet: Worksheet | undefined,
+  sheet: WorksheetReadInput | undefined,
   bounds: RectBounds,
   mode: MergeSelectionMode = "all",
 ): MergeCommandResult {
@@ -100,7 +103,7 @@ export function canMergeBounds(
   return { ok: true, changed };
 }
 
-export function getMergeInfo(sheet: Worksheet | undefined, coord: CellCoord): MergeInfo | null {
+export function getMergeInfo(sheet: WorksheetReadInput | undefined, coord: CellCoord): MergeInfo | null {
   if (!sheet) return null;
 
   const merges = sheet.merges ?? {};
@@ -109,7 +112,7 @@ export function getMergeInfo(sheet: Worksheet | undefined, coord: CellCoord): Me
   if (directRegion) {
     return {
       anchor: { ...directRegion.start },
-      region: directRegion,
+      region: { start: { ...directRegion.start }, end: { ...directRegion.end } },
       isAnchor: true,
     };
   }
@@ -119,7 +122,7 @@ export function getMergeInfo(sheet: Worksheet | undefined, coord: CellCoord): Me
     if (!isCoordInBounds(bounds, coord)) continue;
     return {
       anchor: { ...region.start },
-      region,
+      region: { start: { ...region.start }, end: { ...region.end } },
       isAnchor: false,
     };
   }
@@ -127,18 +130,18 @@ export function getMergeInfo(sheet: Worksheet | undefined, coord: CellCoord): Me
   return null;
 }
 
-export function getMergeBounds(sheet: Worksheet | undefined, coord: CellCoord): RectBounds {
+export function getMergeBounds(sheet: WorksheetReadInput | undefined, coord: CellCoord): RectBounds {
   const info = getMergeInfo(sheet, coord);
   return info ? normalizeBounds(info.region) : cellBounds(coord);
 }
 
-export function resolveMergeAnchor(sheet: Worksheet | undefined, coord: CellCoord): CellCoord {
+export function resolveMergeAnchor(sheet: WorksheetReadInput | undefined, coord: CellCoord): CellCoord {
   const info = getMergeInfo(sheet, coord);
   return info ? { ...info.anchor } : { ...coord };
 }
 
 export function findIntersectingMerges(
-  sheet: Worksheet | undefined,
+  sheet: WorksheetReadInput | undefined,
   bounds: RectBounds,
 ): Array<{ key: string; region: MergeRegion }> {
   if (!sheet) return [];
@@ -152,7 +155,7 @@ export function findIntersectingMerges(
 }
 
 export function expandBoundsToMergedRegions(
-  sheet: Worksheet | undefined,
+  sheet: WorksheetReadInput | undefined,
   initialBounds: RectBounds,
 ): RectBounds {
   if (!sheet) return initialBounds;

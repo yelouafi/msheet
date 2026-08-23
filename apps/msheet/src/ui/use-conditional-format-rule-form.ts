@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  type ConditionalFormatRule,
+  type ConditionalFormatRuleReadView,
   type SpreadsheetConditionalFormatPivotScopeReadModel,
 } from "./spreadsheet-ui-session";
 import type { ConditionalFormatSessionBridge } from "./conditional-format-session-bridge";
@@ -19,7 +19,7 @@ export type ConditionalFormatFormMode = "new" | "edit" | null;
 type ConditionalFormatRuleFormFieldValues = ConditionalFormatRuleDraftValues;
 
 interface UseConditionalFormatRuleFormOptions {
-  allRules: ConditionalFormatRule[];
+  allRules: readonly ConditionalFormatRuleReadView[];
   conditionalFormatSession: ConditionalFormatSessionBridge;
   getCurrentSelectionRangeText: () => string;
   rangeSeparator: string;
@@ -132,7 +132,7 @@ export function useConditionalFormatRuleForm({
     }));
   };
 
-  const beginEdit = (rule: ConditionalFormatRule) => {
+  const beginEdit = (rule: ConditionalFormatRuleReadView) => {
     setFormMode("edit");
     setEditingRuleId(rule.id);
     setFormFieldValues(hydrateConditionalFormatRuleForm({

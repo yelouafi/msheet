@@ -13,6 +13,7 @@ import type {
   WorksheetFilterSort,
   WorksheetFilterValue,
 } from "@msheet/core/types";
+import type { WorkbookReadView } from "@msheet/workbook";
 import {
   getWorksheetFilterCriterionKey,
   getWorksheetFilterValueKey,
@@ -22,7 +23,9 @@ import { resolveBooleanLiteral } from "@msheet/formula/localization";
 
 export type FilterColumnValueType = "text" | "number" | "date" | "boolean";
 
-export type FilterCellDisplayResolver = (cell: CellData | undefined) => string;
+export type FilterCellDisplayResolver = (
+  cell: WorkbookReadView<CellData> | undefined,
+) => string;
 
 export interface FilterHeaderColumnModel {
   col: number;

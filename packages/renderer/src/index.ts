@@ -438,3 +438,5 @@ export {
 export {
   type GridTableTotalRowOverlayViewModel,
 } from "./table-total-row-overlay-view-model";
+
+export type { GridReadTable } from "./grid-read-types";

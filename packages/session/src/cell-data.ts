@@ -8,9 +8,12 @@ import {
   areWorkbookCellFormatsEqual,
   areWorkbookCellsEqual,
   cloneWorkbookCell,
+  type WorkbookReadView,
 } from "@msheet/workbook";
 
-export function cloneCellData(cell: CellData | undefined): CellData | undefined {
+export function cloneCellData(
+  cell: WorkbookReadView<CellData> | undefined,
+): CellData | undefined {
   return cell ? cloneWorkbookCell(cell) : undefined;
 }
 
@@ -24,13 +27,18 @@ export function areCellFormatsEqual(left?: CellFormat, right?: CellFormat): bool
   return areWorkbookCellFormatsEqual(left, right);
 }
 
-export function areCellDataEqual(left: CellData | undefined, right: CellData | undefined): boolean {
+export function areCellDataEqual(
+  left: WorkbookReadView<CellData> | undefined,
+  right: WorkbookReadView<CellData> | undefined,
+): boolean {
   return areWorkbookCellsEqual(left, right);
 }
 
 export function getStableCellData(
-  previous: CellData | undefined,
-  next: CellData | undefined,
-): CellData | undefined {
-  return areCellDataEqual(previous, next) ? previous : cloneCellData(next);
+  previous: WorkbookReadView<CellData> | undefined,
+  next: WorkbookReadView<CellData> | undefined,
+): WorkbookReadView<CellData> | undefined {
+  return areWorkbookCellsEqual(previous, next)
+    ? previous
+    : next ? cloneWorkbookCell(next) : undefined;
 }

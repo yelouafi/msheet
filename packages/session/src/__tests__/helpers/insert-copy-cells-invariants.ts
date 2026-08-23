@@ -362,10 +362,13 @@ function captureSourceSnapshot(
     for (let col = INSERT_COPY_SOURCE_RANGE.start.col;
       col <= INSERT_COPY_SOURCE_RANGE.end.col;
       col += 1) {
-      cells.push({ coord: { row, col }, data: engine.getCellData(sheetId, row, col) });
+      cells.push({
+        coord: { row, col },
+        data: engine.createCellSnapshot(sheetId, row, col),
+      });
     }
   }
-  const conditionalFormat = engine.getSheet(sheetId)?.conditionalFormats
+  const conditionalFormat = engine.createDocumentSnapshot().sheets[sheetId]?.conditionalFormats
     ?.find((rule) => rule.id === conditionalFormatId);
   const normalizedConditionalFormat = conditionalFormat
     ? (({ priority: _priority, ...rule }) => rule)(conditionalFormat)
@@ -390,7 +393,7 @@ function findConditionalFormat(
   predicate: (rule: ConditionalFormatRule) => boolean,
   coord?: CellCoord,
 ): ConditionalFormatRule | undefined {
-  return engine.getSheet(sheetId)?.conditionalFormats?.find(
+  return engine.createDocumentSnapshot().sheets[sheetId]?.conditionalFormats?.find(
     (rule) => predicate(rule) && (!coord || rule.ranges.some((range) => (
       rangeContainsCoord(range, coord)
     ))),

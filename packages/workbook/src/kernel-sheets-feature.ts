@@ -1,4 +1,4 @@
-import { type CellCoord, type CellData, type CellRange, type CellValue, type CellWriteResult, type ChartSheetObjectSpec, type ConditionalFormatRule, type DataValidationOperand, type DataValidationRule, type DefinedNameFormulaInput, ErrorType, type NamedRange, type NamedRangeInput, type NamedRangeScope, type PivotDefinition, type RectBounds, type SelectionRange, type SheetObject, SpreadsheetError, type SpreadsheetFindMatch, type SpreadsheetFindNextResult, type SpreadsheetFindOptions, type SpreadsheetGoToResult, type SpreadsheetPivotTable, type SpreadsheetSpecialCellKind, type SpreadsheetSpecialCellOptions, type Worksheet, type WorksheetCurrentRegionWithinCellLimitResult, type WorksheetPrintSettings, type WorksheetProtection, type WorksheetVisibility, canonicalizeFormulaInput, cellKey, cloneDocument, clonePivotDefinition, clonePivotSource, cloneSheetObject, cloneSpreadsheetPivotTable, cloneSpreadsheetTables, cloneWorksheet, cloneWorksheetPrintSettings, cloneWorksheetProtection, createNamedRange, expandBoundsToMergedRegions, findNextSpreadsheetCell, findSpreadsheetCells, findWorksheetCellsByKind, findWorksheetVisibleCells, getFormulaExpression, getNamedRangeScope, getNamedRangeStorageKey, getWorksheetCurrentRegion, getWorksheetCurrentRegionWithinCellLimit, getWorksheetLastUsedCell, getWorksheetUsedRange, invalidateSheetRefsInFormula, isValidNamedRangeName, lookupMergeInfo, nextCopyName, nextDefaultSheetName, normalizeBounds, normalizeDocumentColor, normalizeNamedRangeKey, normalizeWorksheetPrintSettings, normalizeWorksheetProtection, parseFormula, parseInput, rebuildFormulaRecalcPlan, recalculate, remapCopiedChartSpec, renameNamedRangeFormulaOperand, renameNamedRangeInConditionalFormatCondition, renameNamedRangeRefsInFormula, renameSheetRefsInFormula, renameTableRefsInFormula, resolveNamedRange, resolveSpreadsheetGoToTarget, rewriteConditionalFormatConditionFormulas, rewriteFormulaOperand, tokenizeFormula } from "./workbook-kernel-shared";
+import { type CellCoord, type CellData, type CellRange, type CellValue, type CellWriteResult, type ChartSheetObjectSpec, type ConditionalFormatRule, type DataValidationOperand, type DataValidationRule, type DefinedNameFormulaInput, ErrorType, type MergeInfo, type NamedRange, type NamedRangeInput, type NamedRangeScope, type PivotDefinition, type RectBounds, type SelectionRange, type SheetObject, SpreadsheetError, type SpreadsheetFindMatch, type SpreadsheetFindNextResult, type SpreadsheetFindOptions, type SpreadsheetGoToResult, type SpreadsheetPivotTable, type SpreadsheetSpecialCellKind, type SpreadsheetSpecialCellOptions, type Worksheet, type WorksheetCurrentRegionWithinCellLimitResult, type WorksheetPrintSettings, type WorksheetProtection, type WorksheetVisibility, canonicalizeFormulaInput, cellKey, cloneDocument, clonePivotDefinition, clonePivotSource, cloneSheetObject, cloneSpreadsheetPivotTable, cloneSpreadsheetTables, cloneWorksheet, cloneWorksheetPrintSettings, cloneWorksheetProtection, createNamedRange, expandBoundsToMergedRegions, findNextSpreadsheetCell, findSpreadsheetCells, findWorksheetCellsByKind, findWorksheetVisibleCells, getFormulaExpression, getNamedRangeScope, getNamedRangeStorageKey, getWorksheetCurrentRegion, getWorksheetCurrentRegionWithinCellLimit, getWorksheetLastUsedCell, getWorksheetUsedRange, invalidateSheetRefsInFormula, isValidNamedRangeName, lookupMergeInfo, nextCopyName, nextDefaultSheetName, normalizeBounds, normalizeDocumentColor, normalizeNamedRangeKey, normalizeWorksheetPrintSettings, normalizeWorksheetProtection, parseFormula, parseInput, rebuildFormulaRecalcPlan, recalculate, remapCopiedChartSpec, renameNamedRangeFormulaOperand, renameNamedRangeInConditionalFormatCondition, renameNamedRangeRefsInFormula, renameSheetRefsInFormula, renameTableRefsInFormula, resolveNamedRange, resolveSpreadsheetGoToTarget, rewriteConditionalFormatConditionFormulas, rewriteFormulaOperand, tokenizeFormula } from "./workbook-kernel-shared";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
 export const sheetsMethods = {
   addSheet(this: WorkbookKernelContext): string {
@@ -1320,7 +1320,7 @@ export const sheetsMethods = {
     return this.resolveSheetCoord(sheet, coord);
   },
 
-  getMergeInfo(this: WorkbookKernelContext, sheetId: string, coord: CellCoord) {
+  getMergeInfo(this: WorkbookKernelContext, sheetId: string, coord: CellCoord): MergeInfo | null {
     return lookupMergeInfo(this.state.sheets[sheetId], coord);
   },
 
@@ -1372,9 +1372,13 @@ export const sheetsMethods = {
   },
 
   getCellData(this: WorkbookKernelContext, sheetId: string, row: number, col: number): CellData | undefined {
+    const cells = this.state.sheets[sheetId]?.cells;
+    const key = cellKey(row, col);
     return (
       this.getPivotGeneratedCellData(sheetId, row, col)
-      ?? this.state.sheets[sheetId]?.cells[cellKey(row, col)]
+      ?? (cells && Object.prototype.hasOwnProperty.call(cells, key)
+        ? cells[key]
+        : undefined)
     );
   },
 
@@ -1438,9 +1442,11 @@ export const sheetsMethods = {
     if (!namedRange) return undefined;
     if (namedRange.referenceError) return new SpreadsheetError(ErrorType.REF);
     if (!namedRange.refersTo) {
-      return this.state.sheets[namedRange.sheetId]
-        ?.cells[cellKey(namedRange.start.row, namedRange.start.col)]
-        ?.value ?? null;
+      const cells = this.state.sheets[namedRange.sheetId]?.cells;
+      const key = cellKey(namedRange.start.row, namedRange.start.col);
+      return cells && Object.prototype.hasOwnProperty.call(cells, key)
+        ? cells[key]?.value ?? null
+        : null;
     }
 
     const snapshot = cloneDocument(this.state);

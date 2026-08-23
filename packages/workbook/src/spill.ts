@@ -8,6 +8,7 @@ import {
   toArrayLikeResult,
   type FormulaResult,
 } from "@msheet/formula/reference-value";
+import { cloneValidatedCellValue } from "./pivot/value";
 
 function cloneCoord(coord: CellCoord): CellCoord {
   return { row: coord.row, col: coord.col };
@@ -118,16 +119,37 @@ export function projectFormulaResult(
   const anchorKey = cellKey(anchor.row, anchor.col);
 
   if (!isArrayLikeValue(result)) {
+    const ownedResult = cloneValidatedCellValue(result);
     options.onSpillProjection?.({ bounds: null, projected: false });
     sheet.cells[anchorKey] = {
       ...anchorCell,
-      value: result,
+      value: ownedResult,
     };
-    return result;
+    return cloneValidatedCellValue(ownedResult);
   }
 
   const { width, height, values } = toArrayLikeResult(result);
-  const anchorValue = values[0]?.[0] ?? null;
+  if (
+    !Number.isSafeInteger(width)
+    || !Number.isSafeInteger(height)
+    || width < 1
+    || height < 1
+  ) {
+    throw new TypeError("Formula implementation returned an invalid array shape.");
+  }
+  const ownedValues: CellValue[][] = [];
+  for (let row = 0; row < height; row += 1) {
+    const sourceRow = values[row];
+    if (sourceRow !== undefined && !Array.isArray(sourceRow)) {
+      throw new TypeError("Formula implementation returned an invalid array row.");
+    }
+    const ownedRow: CellValue[] = [];
+    for (let col = 0; col < width; col += 1) {
+      ownedRow.push(cloneValidatedCellValue(sourceRow?.[col] ?? null));
+    }
+    ownedValues.push(ownedRow);
+  }
+  const anchorValue = ownedValues[0]?.[0] ?? null;
 
   if (width === 1 && height === 1) {
     options.onSpillProjection?.({ bounds: null, projected: false });
@@ -135,7 +157,7 @@ export function projectFormulaResult(
       ...anchorCell,
       value: anchorValue,
     };
-    return anchorValue;
+    return cloneValidatedCellValue(anchorValue);
   }
 
   const spillBounds = {
@@ -195,12 +217,12 @@ export function projectFormulaResult(
       sheet.cells[childKey] = createSpillChildCell(
         sheet.cells[childKey],
         anchor,
-        values[rowOffset]?.[colOffset] ?? null,
+        ownedValues[rowOffset]?.[colOffset] ?? null,
       );
     }
   }
 
   options.onSpillProjection?.({ bounds: spillBounds, projected: true });
 
-  return anchorValue;
+  return cloneValidatedCellValue(anchorValue);
 }

@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import type { ConditionalFormatRule } from "./spreadsheet-ui-session";
+import type { ConditionalFormatRuleReadView } from "./spreadsheet-ui-session";
 import { ConditionalFormatRuleListItem } from "./conditional-format-rule-list-item";
 import { ConditionalFormatRulesActionsMenu } from "./conditional-format-rules-actions-menu";
 import { useUiStrings } from "./ui-i18n";
@@ -7,8 +7,8 @@ import { useUiStrings } from "./ui-i18n";
 export type ConditionalFormatRuleScope = "worksheet" | "selection";
 
 interface ConditionalFormatRulesListProps {
-  allRules: ConditionalFormatRule[];
-  visibleRules: ConditionalFormatRule[];
+  allRules: readonly ConditionalFormatRuleReadView[];
+  visibleRules: readonly ConditionalFormatRuleReadView[];
   selectedRuleId: string | null;
   ruleScope: ConditionalFormatRuleScope;
   rulesMenuOpen: boolean;
@@ -17,14 +17,14 @@ interface ConditionalFormatRulesListProps {
     clearAll: boolean;
   };
   rulesMenuRef: RefObject<HTMLDivElement | null>;
-  formatRuleTarget: (rule: ConditionalFormatRule) => string;
-  getRuleSummary: (rule: ConditionalFormatRule) => string;
+  formatRuleTarget: (rule: ConditionalFormatRuleReadView) => string;
+  getRuleSummary: (rule: ConditionalFormatRuleReadView) => string;
   onNewRule: () => void;
   onToggleRulesMenu: () => void;
   onClearSelectedRules: () => void;
   onClearAllRules: () => void;
   onRuleScopeChange: (scope: ConditionalFormatRuleScope) => void;
-  onEditRule: (rule: ConditionalFormatRule) => void;
+  onEditRule: (rule: ConditionalFormatRuleReadView) => void;
   onMoveRule: (ruleId: string, direction: "up" | "down") => void;
   onDuplicateRule: (ruleId: string) => void;
   onDeleteRule: (ruleId: string) => void;

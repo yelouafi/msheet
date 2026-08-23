@@ -11,8 +11,12 @@ import type {
   ConditionalFormatCondition,
   SelectionRange,
 } from "@msheet/core/types";
-import { SpreadsheetEngine } from "../index";
+import { WorkbookKernel } from "../WorkbookKernel";
 import { snapshotCellBundle } from "./helpers/cell-bundle";
+import { unsafeGetMutableEngineStateForTest } from "./helpers/unsafe-engine-state";
+
+const SpreadsheetEngine = WorkbookKernel;
+type SpreadsheetEngine = WorkbookKernel;
 
 const SIDES = ["top", "right", "bottom", "left"] as const satisfies readonly BorderSide[];
 
@@ -55,7 +59,7 @@ function attachAnnotations(
   coord: CellCoord,
   label: string,
 ): void {
-  const cell = engine.getState().sheets[sheetId]!.cells[`${coord.row},${coord.col}`]!;
+  const cell = unsafeGetMutableEngineStateForTest(engine).sheets[sheetId]!.cells[`${coord.row},${coord.col}`]!;
   cell.note = { author: "Ada", text: `${label} note` };
   cell.commentThread = commentThread(label);
 }
@@ -397,7 +401,7 @@ describe("workbook range mutation bundle invariants", () => {
     }, { kind: "copy", direction: "down" })).toMatchObject({ ok: true });
     const copied = snapshotCellBundle(engine, sheetId, { row: 1, col: 0 });
 
-    const source = engine.getState().sheets[sheetId]!.cells["0,0"]!;
+    const source = unsafeGetMutableEngineStateForTest(engine).sheets[sheetId]!.cells["0,0"]!;
     if (source.hyperlink?.kind === "range") source.hyperlink.range.start.row = 7;
     source.note!.text = "mutated";
     source.commentThread!.persons[0]!.displayName = "mutated";

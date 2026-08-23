@@ -21,6 +21,7 @@ import type {
   PivotSourceField,
   PivotSourceFieldKind,
 } from "./types";
+import { cloneValidatedCellValue } from "./value";
 
 export type PivotSourceId = string;
 
@@ -356,7 +357,9 @@ function materializeRecords(
   return sourceRows.map((row): PivotRecord => {
     const record: Record<PivotFieldId, CellValue> = {};
     for (const field of fields) {
-      record[field.id] = options.getCellData(sheetId, row, field.sourceColumn)?.value ?? null;
+      record[field.id] = cloneValidatedCellValue(
+        options.getCellData(sheetId, row, field.sourceColumn)?.value ?? null,
+      );
     }
     return record;
   });

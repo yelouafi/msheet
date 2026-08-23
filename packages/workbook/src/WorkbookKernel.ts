@@ -7,6 +7,9 @@ import { tablesMethods, type TablesMethods } from "./kernel-tables-feature";
 import { pivotsMethods, type PivotsMethods } from "./kernel-pivots-feature";
 import { structureMethods, type StructureMethods } from "./kernel-structure-feature";
 import { rangeMoveMethods, type RangeMoveMethods } from "./kernel-range-move-feature";
+import type { StructuredReferenceOwnerIndex } from "./projected-structured-reference-mutation";
+import { createOwnedNumericBackend } from "./owned-numeric-backend";
+import { cloneOwnedFormulaFunctionPacks } from "./owned-formula-function-packs";
 export type * from "./workbook-kernel-shared";
 
 export interface WorkbookKernel extends RuntimeMethods, CellsMethods, ObjectsMethods, SheetsMethods, TablesMethods, PivotsMethods, StructureMethods, RangeMoveMethods {}
@@ -44,6 +47,15 @@ export class WorkbookKernel {
   dataValidationCounter = 0;
   sheetObjectCounter = 0;
   runtimeRevision = 0;
+  structuredReferenceOwnerIndexCache: {
+    document: SpreadsheetDocumentState;
+    functionRegistry: FormulaFunctionRegistry;
+    revision: number;
+    value: StructuredReferenceOwnerIndex;
+  } | null = null;
+  readonly deleteCellsAvailabilityCache = new Map<string, boolean>();
+  deleteCellsAvailabilityCacheDocument: SpreadsheetDocumentState | null = null;
+  deleteCellsAvailabilityCacheRevision = -1;
   defaultGridRows = DEFAULT_ROWS;
   defaultGridCols = DEFAULT_COLS;
   readonly pivotComputationExecutor: PivotComputationExecutor;
@@ -57,7 +69,7 @@ export class WorkbookKernel {
       this.onListenerError = options.onListenerError ?? ((error) => {
         console.error("Workbook subscriber failed.", error);
       });
-      this.numericBackend = options.numericBackend ?? numberBackend;
+      this.numericBackend = createOwnedNumericBackend(options.numericBackend ?? numberBackend);
       this.pivotComputationExecutor =
         options.pivotComputationExecutor
         ?? synchronousPivotComputationExecutor;
@@ -74,7 +86,9 @@ export class WorkbookKernel {
         options.includeDefaultFormulaFunctionPacks
         ?? options.includeBuiltinFormulaFunctionPacks
         ?? true;
-      this.formulaFunctionPacks = options.formulaFunctionPacks ?? [];
+      this.formulaFunctionPacks = cloneOwnedFormulaFunctionPacks(
+        options.formulaFunctionPacks ?? [],
+      );
       this.formulaFunctionRegistry = this.createFormulaFunctionRegistry(this.formulaFunctionPacks);
       this.hasConfiguredDateOrderPreference = options.dateOrderPreference !== undefined;
       this.hasConfiguredDecimalSeparator = options.decimalSeparator !== undefined;

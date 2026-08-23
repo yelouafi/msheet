@@ -5,7 +5,6 @@ import {
 } from "@msheet/core/bounds";
 import { cloneBorderEdges } from "@msheet/core/borders";
 import { colToLetter, parseKey } from "@msheet/core/cell-address";
-import { cloneSpreadsheetTables } from "@msheet/core/tables";
 import { getWorksheetOutlineHiddenMap } from "@msheet/core/worksheet-outline";
 import type {
   BorderEdge,
@@ -23,7 +22,7 @@ import type {
   WorksheetPrintSettings,
   WorksheetPrintTitleRange,
 } from "@msheet/core/types";
-import type { SpreadsheetEngine } from "@msheet/workbook";
+import type { SpreadsheetEngine, WorkbookReadView } from "@msheet/workbook";
 import {
   createCellDisplayResolver,
   getCellDisplayTextAlign,
@@ -303,7 +302,7 @@ export interface PrintSessionContext {
     row: number,
     col: number,
     context: CellReadContext,
-  ): CellData | undefined;
+  ): WorkbookReadView<CellData> | undefined;
   withDocumentHistoryResult<T>(
     action: () => T,
     shouldRecord?: (result: T) => boolean,
@@ -784,9 +783,8 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
           includedCellKeys.add(key);
         }
       }
-      const tables = Object.values(cloneSpreadsheetTables(Object.fromEntries(
-        Object.entries(document.tables).filter(([, table]) => table.sheetId === sheetId),
-      )));
+      const tables = Object.values(this.context.engine.getTables())
+        .filter((table) => table.sheetId === sheetId);
       const sheetObjects = this.context.engine.getSheetObjects(sheetId)
         .filter((object) => regions.some((bounds) => coordInPrintRegionOrTitles(
           object.anchor.cell.row,

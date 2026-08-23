@@ -5,7 +5,7 @@ import {
 } from "react";
 import {
   getDisplayFormatUiLabel,
-  type CellData,
+  type CellReadView,
   type SpreadsheetSettings,
   type SpreadsheetToolbarDisplayFormatShortcut,
   type SpreadsheetToolbarFormattingCommand,
@@ -43,7 +43,7 @@ export function DisplayFormatControls({
   dateOrderPreference: SpreadsheetSettings["dateOrderPreference"];
   decimalSeparator: string;
   thousandsSeparator: string;
-  previewCell?: CellData;
+  previewCell?: CellReadView;
   previewCellLabel: string;
   value: string | undefined;
   shortcuts: readonly SpreadsheetToolbarDisplayFormatShortcut[];

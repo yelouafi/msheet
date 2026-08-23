@@ -1,7 +1,7 @@
 import {
   formatTemporalInput,
   type ConditionalFormatNumberOperand,
-  type ConditionalFormatRule,
+  type ConditionalFormatRuleReadView,
   type ConditionalFormatTextOperand,
   type SpreadsheetSettings,
 } from "./spreadsheet-ui-session";
@@ -40,7 +40,7 @@ export function createConditionalFormatRuleSummaryFormatter({
       ? localizeFormulaForUi(operand.formula)
       : formatTemporalInput(operand, "date", locale, dateOrderPreference));
 
-  return (rule: ConditionalFormatRule) => {
+  return (rule: ConditionalFormatRuleReadView) => {
     switch (rule.condition.type) {
       case "cellValue":
         switch (rule.condition.operator) {

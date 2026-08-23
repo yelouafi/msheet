@@ -498,7 +498,7 @@ describe("contiguous Insert Copied Cells bundle invariants", () => {
     expect(targetRules.map((rule) => rule.id)).not.toContain(topRuleId);
     expect(targetRules.map((rule) => rule.id)).not.toContain(lowerRuleId);
 
-    const document = engine.getState();
+    const document = engine.createDocumentSnapshot();
     const targetSheet = document.sheets[targetSheetId]!;
     const settings = engine.getSettings();
     const effective = getEffectiveCellFormat(

@@ -11,6 +11,28 @@ import {
 } from "./helpers/delete-cells-invariants";
 
 describe("Delete Cells Shift Up/Left fixed invariants", () => {
+  it("reports delete options unavailable when planning fails without publishing", () => {
+    const save = vi.fn();
+    const engine = new SpreadsheetEngine({
+      persistence: { load: () => null, save },
+      rows: 8,
+      cols: 8,
+    });
+    const session = new SpreadsheetSession(engine);
+    session.selection.setActiveCell({ row: 2, col: 2 });
+    const before = engine.createDocumentSnapshot();
+    const revision = engine.getRuntimeRevision();
+    vi.spyOn(engine, "canDeleteCells").mockReturnValue(false);
+
+    const readModel = session.structural.getCellShiftReadModel();
+
+    expect(readModel.deleteEnabled).toBe(false);
+    expect(readModel.deleteOptions.every((option) => !option.enabled)).toBe(true);
+    expect(engine.createDocumentSnapshot()).toEqual(before);
+    expect(engine.getRuntimeRevision()).toBe(revision);
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it.each(DELETE_CELLS_CASES)(
     "shift $shift moves the complete rich lane and rewrites every durable owner",
     ({ shift }) => {
@@ -339,9 +361,10 @@ describe("Delete Cells Shift Up/Left fixed invariants", () => {
             });
         expect(ruleId).not.toBeNull();
       }
+      const mutableState = engine.createDocumentSnapshot();
       const rules = ownerKind === "conditional-format"
-        ? engine.getState().sheets[sheetId]!.conditionalFormats!
-        : engine.getState().sheets[sheetId]!.dataValidationRules!;
+        ? mutableState.sheets[sheetId]!.conditionalFormats!
+        : mutableState.sheets[sheetId]!.dataValidationRules!;
       rules.sort((left, right) => {
         const getFormula = (rule: typeof left): string => (
           "type" in rule.condition
@@ -355,10 +378,11 @@ describe("Delete Cells Shift Up/Left fixed invariants", () => {
         rule.id = "duplicate-rule-id";
       });
       if (ownerKind === "conditional-format") {
-        engine.getState().sheets[sheetId]!.conditionalFormats!.forEach((rule, index) => {
+        mutableState.sheets[sheetId]!.conditionalFormats!.forEach((rule, index) => {
           rule.priority = index;
         });
       }
+      engine.replaceDocument(mutableState);
       const session = new SpreadsheetSession(engine);
       session.selection.setRange({ row: 1, col: 2 }, { row: 2, col: 2 });
       const documentBefore = engine.createDocumentSnapshot();

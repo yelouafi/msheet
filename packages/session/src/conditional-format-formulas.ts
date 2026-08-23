@@ -9,7 +9,7 @@ import type {
   SelectionRange,
   Worksheet,
 } from "@msheet/core/types";
-import type { FormulaFunctionRegistry } from "@msheet/formula/function-registry";
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula/function-registry";
 import {
   buildFormulaRangeReferenceLabel,
   buildFormulaReferenceLabel,
@@ -23,6 +23,7 @@ import {
   type FormulaReferenceEditState,
 } from "@msheet/formula-language";
 import { normalizeConditionalFormatFormulaInput } from "@msheet/conditional-formatting";
+import type { WorkbookReadView } from "@msheet/workbook";
 import { cellsForCellRange, formatCellRange } from "./conditional-format-ranges";
 
 type FormulaDialectOptions = Parameters<typeof canonicalizeFormulaInput>[1];
@@ -46,21 +47,22 @@ export interface ConditionalFormulaReferenceEditOutput {
 }
 
 export interface FormulaDocumentContext {
-  sheets: Record<string, Worksheet>;
-  namedRanges: Record<string, NamedRange>;
+  sheets: WorkbookReadView<Record<string, Worksheet>>;
+  namedRanges: WorkbookReadView<Record<string, NamedRange>>;
   workbookName?: string;
 }
 
 export function formatConditionalFormulaReferenceRanges(
-  ranges: Array<Pick<CellRange, "start" | "end">>,
+  ranges: readonly Pick<CellRange, "start" | "end">[],
   refSheetId: string,
   separator: string,
   editingSheetId: string | null,
   document: FormulaDocumentContext,
 ): string {
   const context = {
-    sheets: document.sheets,
-    namedRanges: document.namedRanges,
+    // Formula-language label builders are pure and predate Workbook read views.
+    sheets: document.sheets as Record<string, Worksheet>,
+    namedRanges: document.namedRanges as Record<string, NamedRange>,
     editingSheetId,
   };
 
@@ -107,7 +109,7 @@ export function getConditionalFormulaHighlightRefs(
             options.document.namedRanges,
             name,
             qualifier,
-            options.document.sheets,
+            options.document.sheets as Record<string, Worksheet>,
             options.document.workbookName,
           )
         : resolveNamedRange(
@@ -132,7 +134,7 @@ export function normalizeConditionalFormulaInputForUi(
   value: string,
   options: {
     dialectOptions: FormulaDialectOptions;
-    functionRegistry?: FormulaFunctionRegistry;
+    functionRegistry?: FormulaFunctionRegistryReadView;
   },
 ): string | null {
   const formula = value.trim();

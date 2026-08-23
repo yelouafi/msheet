@@ -1,4 +1,5 @@
 import type { NumericBackend } from "@msheet/core/numeric";
+import type { DeepReadonly } from "@msheet/core/readonly";
 import type {
   CellFormat,
   ConditionalFormatRule,
@@ -6,7 +7,7 @@ import type {
   Worksheet,
 } from "@msheet/core/types";
 import type { DateOrderPreference } from "@msheet/core/temporal";
-import type { FormulaFunctionRegistry } from "@msheet/formula/function-registry";
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula/function-registry";
 
 export interface ConditionalFormatRuleInput {
   id?: string;
@@ -19,9 +20,9 @@ export interface ConditionalFormatRuleInput {
 }
 
 export interface ConditionalFormatEvaluationOptions {
-  sheets?: Record<string, Worksheet>;
-  sheetOrder?: string[];
-  namedRanges?: Record<string, NamedRange>;
+  sheets?: DeepReadonly<Record<string, Worksheet>>;
+  sheetOrder?: readonly string[];
+  namedRanges?: DeepReadonly<Record<string, NamedRange>>;
   cache?: ConditionalFormatEvaluationCache;
   numeric?: NumericBackend;
   locale?: string;
@@ -29,7 +30,7 @@ export interface ConditionalFormatEvaluationOptions {
   decimalSeparator?: string;
   thousandsSeparator?: string;
   now?: Date;
-  functionRegistry?: FormulaFunctionRegistry;
+  functionRegistry?: FormulaFunctionRegistryReadView;
   workbookName?: string;
 }
 
@@ -43,7 +44,7 @@ export interface ConditionalFormatEvaluationCache {
 }
 
 export interface ConditionalFormatNormalizationOptions {
-  functionRegistry?: FormulaFunctionRegistry;
+  functionRegistry?: FormulaFunctionRegistryReadView;
 }
 
 export interface ConditionalFormatColorScaleStats {

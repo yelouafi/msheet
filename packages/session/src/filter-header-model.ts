@@ -17,6 +17,7 @@ import {
   worksheetFilterTargetsEqual,
 } from "@msheet/core/worksheet-filters";
 import { normalizeSpreadsheetTableStyleOptions } from "@msheet/core/tables";
+import type { WorkbookReadView } from "@msheet/workbook";
 import type {
   FilterCellDisplayResolver,
   FilterColumnValueType,
@@ -25,6 +26,15 @@ import type {
   FilterHeaderModel,
   FilterHeaderOption,
 } from "./filter-menu";
+
+type WorksheetReadView = WorkbookReadView<Worksheet>;
+
+function getFilterRegionsForReadView(
+  sheet: WorksheetReadView | undefined,
+  tables: WorkbookReadView<Record<string, SpreadsheetTable>> | undefined,
+): WorksheetFilterRegion[] {
+  return getWorksheetFilterRegionsForSheet(sheet, tables);
+}
 
 function sortFilterHeaderOptions(options: FilterHeaderOption[]): FilterHeaderOption[] {
   const collator = new Intl.Collator(undefined, {
@@ -107,12 +117,12 @@ function inferFilterTypeFromCriterion(
   }
 }
 
-function isNumericCellValue(cell: CellData | undefined): boolean {
+function isNumericCellValue(cell: WorkbookReadView<CellData> | undefined): boolean {
   const value = cell?.value ?? null;
   return typeof value === "number" || isNumericValue(value);
 }
 
-function isDateCell(cell: CellData | undefined): boolean {
+function isDateCell(cell: WorkbookReadView<CellData> | undefined): boolean {
   return (
     cell?.source?.kind === "temporal"
     && cell.source.temporalKind !== "time"
@@ -134,7 +144,7 @@ function shouldShowFilterHeaderRegion(
 }
 
 function inferFilterColumnValueTypeFromCells(
-  sheet: Worksheet,
+  sheet: WorksheetReadView,
   bounds: ReturnType<typeof normalizeBounds>,
   col: number,
 ): FilterColumnValueType | null {
@@ -172,7 +182,7 @@ function inferFilterColumnValueTypeFromCells(
 }
 
 function inferFilterColumnValueType(
-  sheet: Worksheet,
+  sheet: WorksheetReadView,
   bounds: ReturnType<typeof normalizeBounds>,
   col: number,
   options: FilterHeaderOption[],
@@ -209,11 +219,11 @@ function inferFilterColumnValueType(
 }
 
 export function buildFilterHeaderModel(
-  sheet: Worksheet | undefined,
+  sheet: WorksheetReadView | undefined,
   resolveDisplayText: FilterCellDisplayResolver,
   tables: Record<string, SpreadsheetTable> | undefined = undefined,
 ): FilterHeaderModel | null {
-  const region = getWorksheetFilterRegionsForSheet(sheet, tables)[0];
+  const region = getFilterRegionsForReadView(sheet, tables)[0];
   return region
     ? buildFilterHeaderModelForRegion(
         sheet,
@@ -225,11 +235,11 @@ export function buildFilterHeaderModel(
 }
 
 export function buildFilterHeaderModels(
-  sheet: Worksheet | undefined,
+  sheet: WorksheetReadView | undefined,
   resolveDisplayText: FilterCellDisplayResolver,
   tables: Record<string, SpreadsheetTable> | undefined = undefined,
 ): FilterHeaderModel[] {
-  return getWorksheetFilterRegionsForSheet(sheet, tables)
+  return getFilterRegionsForReadView(sheet, tables)
     .map((region) => buildFilterHeaderModelForRegion(
       sheet,
       region,
@@ -240,7 +250,7 @@ export function buildFilterHeaderModels(
 }
 
 export function buildFilterHeaderModelForRegion(
-  sheet: Worksheet | undefined,
+  sheet: WorksheetReadView | undefined,
   region: WorksheetFilterRegion,
   resolveDisplayText: FilterCellDisplayResolver,
   tables: Record<string, SpreadsheetTable> | undefined = undefined,
@@ -271,13 +281,13 @@ export function buildFilterHeaderModelForRegion(
 }
 
 export function buildFilterHeaderMenuModel(
-  sheet: Worksheet | undefined,
+  sheet: WorksheetReadView | undefined,
   col: number,
   resolveDisplayText: FilterCellDisplayResolver,
   blanksLabel = "Blanks",
   tables: Record<string, SpreadsheetTable> | undefined = undefined,
 ): FilterHeaderMenuBaseModel | null {
-  const region = getWorksheetFilterRegionsForSheet(sheet, tables)[0];
+  const region = getFilterRegionsForReadView(sheet, tables)[0];
   return region
     ? buildFilterHeaderMenuModelForRegion(
         sheet,
@@ -291,14 +301,14 @@ export function buildFilterHeaderMenuModel(
 }
 
 export function buildFilterHeaderMenuModelForRegion(
-  sheet: Worksheet | undefined,
+  sheet: WorksheetReadView | undefined,
   tables: Record<string, SpreadsheetTable> | undefined,
   target: WorksheetFilterTarget,
   col: number,
   resolveDisplayText: FilterCellDisplayResolver,
   blanksLabel = "Blanks",
 ): FilterHeaderMenuBaseModel | null {
-  const region = getWorksheetFilterRegionsForSheet(sheet, tables)
+  const region = getFilterRegionsForReadView(sheet, tables)
     .find((candidate) => worksheetFilterTargetsEqual(candidate.target, target));
   if (!sheet || !region) return null;
 

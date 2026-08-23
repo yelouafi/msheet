@@ -5695,10 +5695,12 @@ describe("SpreadsheetEngine named ranges", () => {
     }, { name: "RatesTable" });
     expect(table).not.toBeNull();
     engine.setCellInput(sheet1Id, 1, 5, "=Book1!Rate");
-    engine.getState().tables[table!.id]!.columns[1]!.total = {
+    const document = engine.createDocumentSnapshot();
+    document.tables![table!.id]!.columns[1]!.total = {
       function: "sum",
       customFormula: "=Book1!Rate",
     };
+    engine.replaceDocument(document);
 
     expect(cellValue(engine, sheet1Id, 0, 1)).toBe(5);
     expect(cellValue(engine, sheet1Id, 3, 1)).toBe(10);
