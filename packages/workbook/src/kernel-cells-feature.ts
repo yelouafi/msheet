@@ -2,6 +2,12 @@ import { type BorderEdgeOwner, type BorderEdgePatch, type CellCoord, type CellDa
 import { resolveNamedRange } from "@msheet/core/named-ranges";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
 import {
+  areRangesContainedByGrid,
+  isCanonicalBorderEdgeOwnerInGrid,
+  isExactDeletedRangeDataValidationSourceBroken,
+} from "./workbook-document-validation";
+import { getGeneratedIdOrdinal, planGeneratedIds } from "./generated-id";
+import {
   applyWorkbookCellInputMutation,
   applyWorkbookCellTransferPayload,
   areWorkbookCellsEqual,
@@ -66,6 +72,301 @@ interface RangeStoreClearPlan {
   clearDataValidation: boolean;
   ranges: readonly SelectionRange[];
   sheetId: string;
+}
+
+function assertValidBorderEdgePatches(
+  host: WorkbookKernelContext,
+  entries: readonly SheetBorderEdgePatch[],
+  gridOverrides: ReadonlyMap<string, { rows: number; cols: number }> = new Map(),
+): void {
+  const mergedPatches = new Map<string, SheetBorderEdgePatch>();
+  for (const patch of entries) {
+    mergedPatches.set(`${patch.sheetId}:${patch.key}:${patch.owner ?? "both"}`, patch);
+    const sheet = host.state.sheets[patch.sheetId];
+    if (!sheet) throw new TypeError(`Worksheet "${patch.sheetId}" does not exist.`);
+    const grid = {
+      rows: gridOverrides.get(patch.sheetId)?.rows
+        ?? sheet.gridRows
+        ?? host.state.config.rows,
+      cols: gridOverrides.get(patch.sheetId)?.cols
+        ?? sheet.gridCols
+        ?? host.state.config.cols,
+    };
+    const owners: BorderEdgeOwner[] = patch.owner
+      ? [patch.owner]
+      : ["start", "end"];
+    const validOwnerCount = owners.filter((owner) => (
+      isCanonicalBorderEdgeOwnerInGrid(patch.key, owner, grid)
+    )).length;
+    if (
+      patch.style
+      && (patch.owner ? validOwnerCount !== 1 : validOwnerCount === 0)
+    ) {
+      throw new TypeError(`Border patch "${patch.key}" has an invalid owner.`);
+    }
+    if (
+      patch.order !== undefined
+      && (
+        !Number.isSafeInteger(patch.order)
+        || patch.order < 0
+        || patch.order >= Number.MAX_SAFE_INTEGER
+      )
+    ) {
+      throw new TypeError(`Border patch "${patch.key}" has an invalid write order.`);
+    }
+  }
+
+  const generatedOrderCount = [...mergedPatches.values()].reduce((count, patch) => {
+    if (!patch.style || patch.order !== undefined) return count;
+    const sheet = host.state.sheets[patch.sheetId]!;
+    const grid = gridOverrides.get(patch.sheetId) ?? {
+      rows: sheet.gridRows ?? host.state.config.rows,
+      cols: sheet.gridCols ?? host.state.config.cols,
+    };
+    const owners: BorderEdgeOwner[] = patch.owner
+      ? [patch.owner]
+      : ["start", "end"];
+    return count + owners.filter((owner) => (
+      isCanonicalBorderEdgeOwnerInGrid(patch.key, owner, grid)
+    )).length;
+  }, 0);
+  if (
+    !Number.isSafeInteger(host.nextBorderWriteOrder)
+    || host.nextBorderWriteOrder < 0
+    || generatedOrderCount > Number.MAX_SAFE_INTEGER - host.nextBorderWriteOrder
+  ) {
+    throw new RangeError("Border write-order space is exhausted.");
+  }
+}
+
+function planCellWriteGridExpansions(
+  host: WorkbookKernelContext,
+  entries: readonly Pick<CellWriteBase, "sheetId" | "row" | "col">[],
+  requestedExpansion?: PlannedGridExpansion,
+): PlannedGridExpansion[] {
+  const plannedBySheet = new Map<string, PlannedGridExpansion>();
+  if (requestedExpansion) {
+    const sheet = host.state.sheets[requestedExpansion.sheetId];
+    if (!sheet) {
+      throw new TypeError(`Worksheet "${requestedExpansion.sheetId}" does not exist.`);
+    }
+    const current = host.getSheetGridSize(requestedExpansion.sheetId);
+    plannedBySheet.set(requestedExpansion.sheetId, {
+      sheetId: requestedExpansion.sheetId,
+      rows: Math.max(current.rows, requestedExpansion.rows),
+      cols: Math.max(current.cols, requestedExpansion.cols),
+    });
+  }
+  for (const entry of entries) {
+    const sheet = host.state.sheets[entry.sheetId];
+    if (!sheet) throw new TypeError(`Worksheet "${entry.sheetId}" does not exist.`);
+    if (
+      !Number.isSafeInteger(entry.row)
+      || !Number.isSafeInteger(entry.col)
+      || entry.row < 0
+      || entry.col < 0
+      || entry.row >= Number.MAX_SAFE_INTEGER
+      || entry.col >= Number.MAX_SAFE_INTEGER
+    ) {
+      throw new TypeError(
+        `Cell write coordinate (${entry.row}, ${entry.col}) is invalid for worksheet "${entry.sheetId}".`,
+      );
+    }
+    const current = plannedBySheet.get(entry.sheetId) ?? (() => {
+      const grid = host.getSheetGridSize(entry.sheetId);
+      return { sheetId: entry.sheetId, rows: grid.rows, cols: grid.cols };
+    })();
+    current.rows = Math.max(current.rows, entry.row + 1);
+    current.cols = Math.max(current.cols, entry.col + 1);
+    plannedBySheet.set(entry.sheetId, current);
+  }
+  return [...plannedBySheet.values()];
+}
+
+function areRangesWithinWorksheetGrid(
+  host: WorkbookKernelContext,
+  sheetId: string,
+  ranges: readonly SelectionRange[],
+  grid: { rows: number; cols: number },
+): boolean {
+  const sheet = host.state.sheets[sheetId];
+  return Boolean(sheet)
+    && areRangesContainedByGrid(ranges, grid);
+}
+
+function areRangesWithinWorksheet(
+  host: WorkbookKernelContext,
+  sheetId: string,
+  ranges: readonly SelectionRange[],
+): boolean {
+  return areRangesWithinWorksheetGrid(
+    host,
+    sheetId,
+    ranges,
+    host.getSheetGridSize(sheetId),
+  );
+}
+
+function isDataValidationRuleRangeValid(
+  host: WorkbookKernelContext,
+  sheetId: string,
+  rule: {
+    condition: DataValidationRule["condition"];
+    ranges: readonly SelectionRange[];
+  },
+  gridOverrides: ReadonlyMap<string, { rows: number; cols: number }> = new Map(),
+): boolean {
+  if (!areRangesWithinWorksheetGrid(
+    host,
+    sheetId,
+    rule.ranges,
+    gridOverrides.get(sheetId) ?? host.getSheetGridSize(sheetId),
+  )) {
+    return false;
+  }
+  const formulaAnchor = rule.condition.kind === "customFormula"
+    || rule.condition.kind === "number"
+    ? rule.condition.formulaAnchor
+    : undefined;
+  if (
+    formulaAnchor
+    && !areRangesContainedByGrid(
+      [{ start: formulaAnchor, end: formulaAnchor }],
+      gridOverrides.get(sheetId) ?? host.getSheetGridSize(sheetId),
+    )
+  ) {
+    return false;
+  }
+  if (
+    rule.condition.kind !== "list"
+    || rule.condition.source.kind !== "range"
+  ) {
+    return true;
+  }
+  const source = rule.condition.source;
+  if (source.broken !== undefined) {
+    return isExactDeletedRangeDataValidationSourceBroken(source.broken);
+  }
+  if (!host.state.sheets[source.sheetId]) return false;
+  return areRangesWithinWorksheetGrid(
+    host,
+    source.sheetId,
+    [source.range],
+    gridOverrides.get(source.sheetId) ?? host.getSheetGridSize(source.sheetId),
+  );
+}
+
+function isValidConditionalFormatId(
+  id: string,
+): boolean {
+  try {
+    getGeneratedIdOrdinal(id, "cf-");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function publishDataValidationRule(
+  host: WorkbookKernelContext,
+  sheetId: string,
+  rule: DataValidationRule,
+): string {
+  const previousCounter = host.dataValidationCounter;
+  const reservation = planGeneratedIds(
+    previousCounter,
+    1,
+    "dv-",
+    "Data-validation",
+  );
+  const publishedRule = { ...rule, id: reservation.ids[0]! };
+  host.dataValidationCounter = reservation.nextCounter;
+  host.updateDocument((document) => {
+    const sheet = document.sheets[sheetId];
+    if (!sheet) return;
+    const existing = sheet.dataValidationRules ?? [];
+    sheet.dataValidationRules = [
+      ...existing.flatMap((candidate) => {
+        const remaining = subtractDataValidationRuleRanges(
+          candidate,
+          publishedRule.ranges,
+        );
+        return remaining ? [remaining] : [];
+      }),
+      publishedRule,
+    ];
+  }, { recalc: false, reapplyFilters: false });
+  return publishedRule.id;
+}
+
+interface PlannedGridExpansion {
+  cols: number;
+  rows: number;
+  sheetId: string;
+}
+
+function getRangeFillPlannedGrid(
+  host: WorkbookKernelContext,
+  sheetId: string,
+  entries: readonly CellWrite[],
+  metadataPlan: WorkbookRangeFillMetadataPlan,
+): PlannedGridExpansion | null {
+  if (!host.state.sheets[sheetId]) return null;
+  const coords: CellCoord[] = [];
+  for (const write of entries) {
+    if (write.sheetId !== sheetId) return null;
+    coords.push({ row: write.row, col: write.col });
+  }
+  coords.push(...metadataPlan.targetCoords);
+
+  const ranges = [
+    ...metadataPlan.targetRanges,
+    ...metadataPlan.conditionalFormats.flatMap((rule) => rule.ranges),
+    ...metadataPlan.dataValidationRules.flatMap((rule) => rule.ranges),
+  ];
+  if (!areRangesContainedByGrid(ranges, {
+    rows: Number.MAX_SAFE_INTEGER,
+    cols: Number.MAX_SAFE_INTEGER,
+  })) return null;
+  for (const range of ranges) {
+    const bounds = normalizeBounds(range);
+    coords.push(bounds.topLeft, bounds.bottomRight);
+  }
+
+  for (const patch of metadataPlan.borderPatches) {
+    if (!patch.style) continue;
+    const edge = parseBorderEdgeKey(patch.key);
+    if (!edge) continue;
+    const owners: BorderEdgeOwner[] = patch.owner
+      ? [patch.owner]
+      : ["start", "end"];
+    for (const owner of owners) {
+      const coord = getOwnerCellForBorderEdge(edge, owner);
+      if (
+        coord
+        && Number.isSafeInteger(coord.row)
+        && Number.isSafeInteger(coord.col)
+        && coord.row >= 0
+        && coord.col >= 0
+      ) coords.push(coord);
+    }
+  }
+
+  if (coords.some((coord) => (
+    !Number.isSafeInteger(coord.row)
+    || !Number.isSafeInteger(coord.col)
+    || coord.row < 0
+    || coord.col < 0
+    || coord.row >= Number.MAX_SAFE_INTEGER
+    || coord.col >= Number.MAX_SAFE_INTEGER
+  ))) return null;
+
+  const current = host.getSheetGridSize(sheetId);
+  return {
+    sheetId,
+    rows: Math.max(current.rows, ...coords.map((coord) => coord.row + 1)),
+    cols: Math.max(current.cols, ...coords.map((coord) => coord.col + 1)),
+  };
 }
 
 function rejectPartialSpillCellClears(
@@ -282,11 +583,15 @@ export const cellsMethods = {
   },
 
   addListDataValidationRule(this: WorkbookKernelContext, sheetId: string, input: DataValidationListRuleInput): string | null {
-    if (!this.state.sheets[sheetId]) return null;
+    if (!areRangesWithinWorksheet(this, sheetId, input.ranges)) return null;
     const source = input.source ?? {
       kind: "literal" as const,
       values: [...(input.values ?? [])],
     };
+    if (!isDataValidationRuleRangeValid(this, sheetId, {
+      ranges: input.ranges,
+      condition: { kind: "list", source },
+    })) return null;
     const rule = normalizeDataValidationRule({
       ranges: input.ranges,
       condition: { kind: "list", source },
@@ -294,26 +599,13 @@ export const cellsMethods = {
       allowBlank: input.allowBlank,
       inputMessage: input.inputMessage,
       errorMessage: input.errorMessage,
-    } satisfies DataValidationRuleInput, this.nextDataValidationId());
-    if (!rule) return null;
-
-    this.updateDocument((document) => {
-      const sheet = document.sheets[sheetId];
-      if (!sheet) return;
-      const existing = sheet.dataValidationRules ?? [];
-      sheet.dataValidationRules = [
-        ...existing.flatMap((candidate) => {
-          const remaining = subtractDataValidationRuleRanges(candidate, rule.ranges);
-          return remaining ? [remaining] : [];
-        }),
-        rule,
-      ];
-    }, { recalc: false, reapplyFilters: false });
-    return rule.id;
+    } satisfies DataValidationRuleInput, "dv-1");
+    if (!rule || !isDataValidationRuleRangeValid(this, sheetId, rule)) return null;
+    return publishDataValidationRule(this, sheetId, rule);
   },
 
   addBooleanDataValidationRule(this: WorkbookKernelContext, sheetId: string, input: DataValidationBooleanRuleInput): string | null {
-    if (!this.state.sheets[sheetId]) return null;
+    if (!areRangesWithinWorksheet(this, sheetId, input.ranges)) return null;
     const rule = normalizeDataValidationRule({
       ranges: input.ranges,
       condition: { kind: "boolean" },
@@ -322,26 +614,13 @@ export const cellsMethods = {
       allowBlank: input.allowBlank,
       inputMessage: input.inputMessage,
       errorMessage: input.errorMessage,
-    }, this.nextDataValidationId());
-    if (!rule) return null;
-
-    this.updateDocument((document) => {
-      const sheet = document.sheets[sheetId];
-      if (!sheet) return;
-      const existing = sheet.dataValidationRules ?? [];
-      sheet.dataValidationRules = [
-        ...existing.flatMap((candidate) => {
-          const remaining = subtractDataValidationRuleRanges(candidate, rule.ranges);
-          return remaining ? [remaining] : [];
-        }),
-        rule,
-      ];
-    }, { recalc: false, reapplyFilters: false });
-    return rule.id;
+    }, "dv-1");
+    if (!rule || !isDataValidationRuleRangeValid(this, sheetId, rule)) return null;
+    return publishDataValidationRule(this, sheetId, rule);
   },
 
   addNumericDataValidationRule(this: WorkbookKernelContext, sheetId: string, input: DataValidationNumericRuleInput): string | null {
-    if (!this.state.sheets[sheetId]) return null;
+    if (!areRangesWithinWorksheet(this, sheetId, input.ranges)) return null;
     const operand = this.parseDataValidationNumericOperand(input.operand, input.mode);
     const needsSecondOperand = input.operator === "between" || input.operator === "notBetween";
     const operand2 = needsSecondOperand
@@ -363,26 +642,13 @@ export const cellsMethods = {
       allowBlank: input.allowBlank,
       inputMessage: input.inputMessage,
       errorMessage: input.errorMessage,
-    }, this.nextDataValidationId());
-    if (!rule) return null;
-
-    this.updateDocument((document) => {
-      const sheet = document.sheets[sheetId];
-      if (!sheet) return;
-      const existing = sheet.dataValidationRules ?? [];
-      sheet.dataValidationRules = [
-        ...existing.flatMap((candidate) => {
-          const remaining = subtractDataValidationRuleRanges(candidate, rule.ranges);
-          return remaining ? [remaining] : [];
-        }),
-        rule,
-      ];
-    }, { recalc: false, reapplyFilters: false });
-    return rule.id;
+    }, "dv-1");
+    if (!rule || !isDataValidationRuleRangeValid(this, sheetId, rule)) return null;
+    return publishDataValidationRule(this, sheetId, rule);
   },
 
   addCustomFormulaDataValidationRule(this: WorkbookKernelContext, sheetId: string, input: DataValidationCustomFormulaRuleInput): string | null {
-    if (!this.state.sheets[sheetId]) return null;
+    if (!areRangesWithinWorksheet(this, sheetId, input.ranges)) return null;
     const parsedFormula = this.parseDataValidationFormulaOperand(
       input.formula,
       input.formulaAnchor ? "canonical" : "user",
@@ -399,22 +665,9 @@ export const cellsMethods = {
       allowBlank: input.allowBlank,
       inputMessage: input.inputMessage,
       errorMessage: input.errorMessage,
-    }, this.nextDataValidationId());
-    if (!rule) return null;
-
-    this.updateDocument((document) => {
-      const sheet = document.sheets[sheetId];
-      if (!sheet) return;
-      const existing = sheet.dataValidationRules ?? [];
-      sheet.dataValidationRules = [
-        ...existing.flatMap((candidate) => {
-          const remaining = subtractDataValidationRuleRanges(candidate, rule.ranges);
-          return remaining ? [remaining] : [];
-        }),
-        rule,
-      ];
-    }, { recalc: false, reapplyFilters: false });
-    return rule.id;
+    }, "dv-1");
+    if (!rule || !isDataValidationRuleRangeValid(this, sheetId, rule)) return null;
+    return publishDataValidationRule(this, sheetId, rule);
   },
 
   parseDataValidationNumericOperand(this: WorkbookKernelContext, input: DataValidationOperand | number | string | undefined, mode: DataValidationNumericMode = "decimal"): DataValidationOperand | null {
@@ -497,15 +750,31 @@ export const cellsMethods = {
 
   replaceDataValidationRules(this: WorkbookKernelContext, sheetId: string, targetRanges: readonly SelectionRange[], rules: readonly DataValidationRule[]): boolean {
     const sheet = this.state.sheets[sheetId];
-    if (!sheet || targetRanges.length === 0) return false;
+    if (
+      !sheet
+      || targetRanges.length === 0
+      || !areRangesWithinWorksheet(this, sheetId, targetRanges)
+      || rules.some((rule) => !isDataValidationRuleRangeValid(this, sheetId, rule))
+    ) return false;
 
-    const normalizedRules = rules.flatMap((rule) => {
+    const normalizedTemplates = rules.flatMap((rule) => {
       const normalized = normalizeDataValidationRule(
         { ...rule, id: "" },
-        this.nextDataValidationId(),
+        "dv-1",
       );
       return normalized ? [normalized] : [];
     });
+    const previousCounter = this.dataValidationCounter;
+    const reservation = planGeneratedIds(
+      previousCounter,
+      normalizedTemplates.length,
+      "dv-",
+      "Data-validation",
+    );
+    const normalizedRules = normalizedTemplates.map((rule, index) => ({
+      ...rule,
+      id: reservation.ids[index]!,
+    }));
     let next = (sheet.dataValidationRules ?? []).flatMap((rule) => {
       const remaining = subtractDataValidationRuleRanges(rule, targetRanges);
       return remaining ? [remaining] : [];
@@ -524,6 +793,7 @@ export const cellsMethods = {
     const changed = JSON.stringify(next) !== JSON.stringify(current);
     if (!changed) return false;
 
+    this.dataValidationCounter = reservation.nextCounter;
     this.updateDocument((document) => {
       const target = document.sheets[sheetId];
       if (!target) return;
@@ -555,14 +825,56 @@ export const cellsMethods = {
       start: { ...range.start },
       end: { ...range.end },
     }));
+    if (
+      (input.source && !areRangesWithinWorksheet(
+        this,
+        input.source.sheetId,
+        sourceRanges,
+      ))
+      || !areRangesContainedByGrid(targetRanges, {
+        rows: Number.MAX_SAFE_INTEGER,
+        cols: Number.MAX_SAFE_INTEGER,
+      })
+    ) return false;
+
+    const targetBounds = targetRanges.map((range) => normalizeBounds(range));
+    const targetRows = Math.max(
+      ...targetBounds.map((bounds) => bounds.bottomRight.row),
+    ) + 1;
+    const targetCols = Math.max(
+      ...targetBounds.map((bounds) => bounds.bottomRight.col),
+    ) + 1;
+    const currentTargetGrid = this.getSheetGridSize(input.target.sheetId);
+    const plannedTargetGrid = {
+      rows: Math.max(currentTargetGrid.rows, targetRows),
+      cols: Math.max(currentTargetGrid.cols, targetCols),
+    };
+    const gridOverrides = new Map([[input.target.sheetId, plannedTargetGrid]]);
+    if (input.target.rules.some((rule) => !isDataValidationRuleRangeValid(
+      this,
+      input.target.sheetId,
+      rule,
+      gridOverrides,
+    ))) return false;
+
     const previousCounter = this.dataValidationCounter;
-    const normalizedRules = input.target.rules.flatMap((rule) => {
+    const normalizedTemplates = input.target.rules.flatMap((rule) => {
       const normalized = normalizeDataValidationRule(
         { ...rule, id: "" },
-        this.nextDataValidationId(),
+        "dv-1",
       );
       return normalized ? [normalized] : [];
     });
+    const reservation = planGeneratedIds(
+      previousCounter,
+      normalizedTemplates.length,
+      "dv-",
+      "Data-validation",
+    );
+    const normalizedRules = normalizedTemplates.map((rule, index) => ({
+      ...rule,
+      id: reservation.ids[index]!,
+    }));
 
     const nextBySheet = new Map<string, DataValidationRule[]>();
     const getNextRules = (sheetId: string): DataValidationRule[] => {
@@ -599,14 +911,6 @@ export const cellsMethods = {
     }
     nextBySheet.set(input.target.sheetId, nextTarget);
 
-    const targetBounds = targetRanges.map((range) => normalizeBounds(range));
-    const targetRows = Math.max(
-      ...targetBounds.map((bounds) => bounds.bottomRight.row),
-    ) + 1;
-    const targetCols = Math.max(
-      ...targetBounds.map((bounds) => bounds.bottomRight.col),
-    ) + 1;
-    const currentTargetGrid = this.getSheetGridSize(input.target.sheetId);
     const needsGridExpansion = targetRows > currentTargetGrid.rows
       || targetCols > currentTargetGrid.cols;
     const changed = needsGridExpansion || [...nextBySheet].some(([sheetId, next]) => (
@@ -614,28 +918,23 @@ export const cellsMethods = {
       !== JSON.stringify(this.state.sheets[sheetId]?.dataValidationRules ?? [])
     ));
     if (!changed) {
-      this.dataValidationCounter = previousCounter;
       return false;
     }
 
-    try {
-      this.updateDocument((document) => {
-        for (const [sheetId, next] of nextBySheet) {
-          const sheet = document.sheets[sheetId];
-          if (!sheet) continue;
-          sheet.dataValidationRules = next.length > 0 ? next : undefined;
-        }
-        this.expandSheetGridSizeInDocument(
-          document,
-          input.target.sheetId,
-          targetRows,
-          targetCols,
-        );
-      }, { recalc: false, reapplyFilters: false });
-    } catch (error) {
-      this.dataValidationCounter = previousCounter;
-      throw error;
-    }
+    this.dataValidationCounter = reservation.nextCounter;
+    this.updateDocument((document) => {
+      for (const [sheetId, next] of nextBySheet) {
+        const sheet = document.sheets[sheetId];
+        if (!sheet) continue;
+        sheet.dataValidationRules = next.length > 0 ? next : undefined;
+      }
+      this.expandSheetGridSizeInDocument(
+        document,
+        input.target.sheetId,
+        targetRows,
+        targetCols,
+      );
+    }, { recalc: false, reapplyFilters: false });
     return true;
   },
 
@@ -733,6 +1032,10 @@ export const cellsMethods = {
   },
 
   setCellInput(this: WorkbookKernelContext, sheetId: string, row: number, col: number, input: string): CellWriteResult {
+    const plannedGridExpansions = planCellWriteGridExpansions(
+      this,
+      [{ sheetId, row, col }],
+    );
     const sheet = this.state.sheets[sheetId];
     const target = this.resolveSheetCoord(sheet, { row, col });
     const rejection = this.rejectProtectedPivotCellWrites([{
@@ -754,6 +1057,14 @@ export const cellsMethods = {
       : undefined;
     const dirtyFormulaRoots: string[] = [];
     this.updateDocument((document) => {
+      for (const expansion of plannedGridExpansions) {
+        this.expandSheetGridSizeInDocument(
+          document,
+          expansion.sheetId,
+          expansion.rows,
+          expansion.cols,
+        );
+      }
       const sheet = document.sheets[sheetId];
       if (!sheet) return;
 
@@ -1193,6 +1504,44 @@ export const cellsMethods = {
     const sheet = this.state.sheets[sheetId];
     if (!sheet) return { ok: true, changed: false, changedCount: 0 };
     const entries = [...writes];
+    const plannedGrid = getRangeFillPlannedGrid(
+      this,
+      sheetId,
+      entries,
+      metadataPlan,
+    );
+    if (!plannedGrid) return { ok: true, changed: false, changedCount: 0 };
+    const gridOverrides = new Map([[sheetId, {
+      rows: plannedGrid.rows,
+      cols: plannedGrid.cols,
+    }]]);
+    if (
+      !areRangesWithinWorksheetGrid(
+        this,
+        sheetId,
+        metadataPlan.targetRanges,
+        gridOverrides.get(sheetId)!,
+      )
+      || metadataPlan.dataValidationRules.some((rule) => (
+        !isDataValidationRuleRangeValid(this, sheetId, rule, gridOverrides)
+      ))
+      || metadataPlan.conditionalFormats.some((rule) => (
+        !areRangesWithinWorksheetGrid(
+          this,
+          sheetId,
+          rule.ranges,
+          gridOverrides.get(sheetId)!,
+        )
+        || (rule.scope && !this.isValidConditionalFormatPivotScope(sheetId, rule.scope))
+      ))
+    ) {
+      return { ok: true, changed: false, changedCount: 0 };
+    }
+    assertValidBorderEdgePatches(
+      this,
+      metadataPlan.borderPatches.map((patch) => ({ ...patch, sheetId })),
+      gridOverrides,
+    );
     const protectedRegionRejection = this.rejectProtectedPivotCellWrites(
       metadataPlan.targetCoords.map((coord) => ({ sheetId, ...coord })),
     );
@@ -1204,16 +1553,28 @@ export const cellsMethods = {
     const previousDataValidationCounter = this.dataValidationCounter;
     const previousConditionalFormatCounter = this.conditionalFormatCounter;
 
+    const validationTemplates = metadataPlan.dataValidationRules.flatMap((rule) => {
+      const normalized = normalizeDataValidationRule(
+        { ...rule, id: "" },
+        "dv-1",
+      );
+      return normalized ? [normalized] : [];
+    });
+    const validationReservation = planGeneratedIds(
+      previousDataValidationCounter,
+      validationTemplates.length,
+      "dv-",
+      "Data-validation",
+    );
     let nextValidationRules = (previousValidationRules ?? []).flatMap((rule) => {
       const remaining = subtractDataValidationRuleRanges(rule, metadataPlan.targetRanges);
       return remaining ? [remaining] : [];
     });
-    for (const rule of metadataPlan.dataValidationRules) {
-      const normalized = normalizeDataValidationRule(
-        { ...rule, id: "" },
-        this.nextDataValidationId(),
-      );
-      if (!normalized) continue;
+    for (let index = 0; index < validationTemplates.length; index += 1) {
+      const normalized = {
+        ...validationTemplates[index]!,
+        id: validationReservation.ids[index]!,
+      };
       nextValidationRules = [
         ...nextValidationRules.flatMap((candidate) => {
           const remaining = subtractDataValidationRuleRanges(candidate, normalized.ranges);
@@ -1251,14 +1612,24 @@ export const cellsMethods = {
             )),
       }];
     });
-    const copiedConditionalFormats = metadataPlan.conditionalFormats.flatMap((rule, priority) => {
+    const conditionalFormatTemplates = metadataPlan.conditionalFormats.flatMap((rule, priority) => {
       const normalized = this.normalizeConditionalFormatRule({
         ...rule,
-        id: this.nextConditionalFormatRuleId(),
+        id: "cf-1",
         priority,
       }, priority, { functionRegistry: this.formulaFunctionRegistry });
       return normalized ? [normalized] : [];
     });
+    const conditionalFormatReservation = planGeneratedIds(
+      previousConditionalFormatCounter,
+      conditionalFormatTemplates.length,
+      "cf-",
+      "Conditional-format",
+    );
+    const copiedConditionalFormats = conditionalFormatTemplates.map((rule, index) => ({
+      ...rule,
+      id: conditionalFormatReservation.ids[index]!,
+    }));
     const nextConditionalFormats = this.normalizeConditionalFormatRules(
       [...copiedConditionalFormats, ...retainedConditionalFormats]
         .map((rule, priority) => ({ ...rule, priority })),
@@ -1277,11 +1648,15 @@ export const cellsMethods = {
       !== JSON.stringify(ruleSemantics(previousConditionalFormats ?? []));
     const metadataChanged = validationChanged || conditionalFormatsChanged;
     if (entries.length === 0 && metadataPlan.borderPatches.length === 0 && !metadataChanged) {
-      this.dataValidationCounter = previousDataValidationCounter;
-      this.conditionalFormatCounter = previousConditionalFormatCounter;
       return { ok: true, changed: false, changedCount: 0 };
     }
 
+    this.dataValidationCounter = validationChanged
+      ? validationReservation.nextCounter
+      : previousDataValidationCounter;
+    this.conditionalFormatCounter = conditionalFormatsChanged
+      ? conditionalFormatReservation.nextCounter
+      : previousConditionalFormatCounter;
     if (validationChanged) {
       sheet.dataValidationRules = nextValidationRules.length > 0
         ? nextValidationRules
@@ -1297,9 +1672,18 @@ export const cellsMethods = {
           entries,
           options,
           metadataPlan.borderPatches.map((patch) => ({ ...patch, sheetId })),
+          undefined,
+          plannedGrid,
         )
       : (() => {
-          this.updateDocument(() => {}, { recalc: false, reapplyFilters: false });
+          this.updateDocument((document) => {
+            this.expandSheetGridSizeInDocument(
+              document,
+              plannedGrid.sheetId,
+              plannedGrid.rows,
+              plannedGrid.cols,
+            );
+          }, { recalc: false, reapplyFilters: false });
           return { ok: true } as const;
         })();
     if (!result.ok) {
@@ -1330,15 +1714,27 @@ export const cellsMethods = {
     options: WriteCellsOptions,
     borderEdgePatches: readonly SheetBorderEdgePatch[],
     rangeStoreClearPlan?: RangeStoreClearPlan,
+    plannedGridExpansion?: PlannedGridExpansion,
   ): CellWriteResult {
     const entries = [...writes];
     if (
       entries.length === 0
       && borderEdgePatches.length === 0
       && !rangeStoreClearPlan
+      && !plannedGridExpansion
     ) {
       return { ok: true };
     }
+    const plannedGridExpansions = planCellWriteGridExpansions(
+      this,
+      entries,
+      plannedGridExpansion,
+    );
+    const gridOverrides = new Map(plannedGridExpansions.map((expansion) => [
+      expansion.sheetId,
+      { rows: expansion.rows, cols: expansion.cols },
+    ]));
+    assertValidBorderEdgePatches(this, borderEdgePatches, gridOverrides);
     const rejection = this.rejectProtectedPivotCellWrites([
       ...entries,
       ...this.getBorderEdgePatchTargets(borderEdgePatches),
@@ -1430,6 +1826,14 @@ export const cellsMethods = {
     };
 
     this.updateDocument((document) => {
+      for (const expansion of plannedGridExpansions) {
+        this.expandSheetGridSizeInDocument(
+          document,
+          expansion.sheetId,
+          expansion.rows,
+          expansion.cols,
+        );
+      }
       const hasTables = Object.keys(document.tables).length > 0;
       const tableBoundsBySheet = new Map<string, RectBounds[]>();
       for (const table of Object.values(document.tables)) {
@@ -2127,21 +2531,48 @@ export const cellsMethods = {
   },
 
   addConditionalFormatRule(this: WorkbookKernelContext, sheetId: string, input: Omit<ConditionalFormatRuleInput, "id"> & { id?: string }): string | null {
-    if (!this.state.sheets[sheetId]) return null;
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return null;
 
     if (input.scope && !this.isValidConditionalFormatPivotScope(sheetId, input.scope)) {
       return null;
     }
-    const id = input.id?.trim() || this.nextConditionalFormatRuleId();
+    const ranges = input.scope
+      ? this.pivotOrchestrator.resolveConditionalFormatScope(sheetId, input.scope)
+      : input.ranges;
+    if (!areRangesWithinWorksheet(this, sheetId, ranges)) return null;
+    const suppliedId = input.id?.trim();
+    if (
+      suppliedId
+      && (
+        !isValidConditionalFormatId(suppliedId)
+        || (sheet.conditionalFormats ?? []).some((rule) => rule.id === suppliedId)
+      )
+    ) return null;
     const rule = this.normalizeConditionalFormatRule({
       ...input,
-      ranges: input.scope
-        ? this.pivotOrchestrator.resolveConditionalFormatScope(sheetId, input.scope)
-        : input.ranges,
-      id,
+      ranges,
+      id: suppliedId || "cf-1",
       priority: 0,
     }, 0, { functionRegistry: this.formulaFunctionRegistry });
     if (!rule) return null;
+
+    const previousCounter = this.conditionalFormatCounter;
+    const reservation = suppliedId
+      ? null
+      : planGeneratedIds(
+          previousCounter,
+          1,
+          "cf-",
+          "Conditional-format",
+        );
+    const suppliedOrdinal = suppliedId
+      ? getGeneratedIdOrdinal(suppliedId, "cf-")
+      : null;
+    const id = suppliedId || reservation!.ids[0]!;
+    const publishedRule = { ...rule, id };
+    this.conditionalFormatCounter = reservation?.nextCounter
+      ?? Math.max(previousCounter, suppliedOrdinal ?? 0);
 
     this.updateDocument((document) => {
       const sheet = document.sheets[sheetId];
@@ -2156,7 +2587,7 @@ export const cellsMethods = {
           priority: existing.priority + 1,
         }));
       sheet.conditionalFormats = this.normalizeConditionalFormatRules(
-        [rule, ...existingRules],
+        [publishedRule, ...existingRules],
         { functionRegistry: this.formulaFunctionRegistry },
       );
     }, { recalc: false });
@@ -2178,11 +2609,13 @@ export const cellsMethods = {
       return false;
     }
 
+    const ranges = input.scope
+      ? this.pivotOrchestrator.resolveConditionalFormatScope(sheetId, input.scope)
+      : input.ranges;
+    if (!areRangesWithinWorksheet(this, sheetId, ranges)) return false;
     const nextRule = this.normalizeConditionalFormatRule({
       ...input,
-      ranges: input.scope
-        ? this.pivotOrchestrator.resolveConditionalFormatScope(sheetId, input.scope)
-        : input.ranges,
+      ranges,
       id: ruleId,
       priority: existingRule.priority,
     }, existingRule.priority, { functionRegistry: this.formulaFunctionRegistry });
@@ -2415,6 +2848,7 @@ export const cellsMethods = {
 
   patchBorderEdges(this: WorkbookKernelContext, sheetId: string, patches: Iterable<BorderEdgePatch>): CellWriteResult {
     const entries = [...patches].map((patch) => ({ ...patch, sheetId }));
+    assertValidBorderEdgePatches(this, entries);
     const rejection = this.rejectProtectedPivotCellWrites(
       this.getBorderEdgePatchTargets(entries),
     );
@@ -2454,13 +2888,31 @@ export const cellsMethods = {
     for (const patch of mergedPatches.values()) {
       const sheet = document.sheets[patch.sheetId];
       if (!sheet) continue;
-      const owners: BorderEdgeOwner[] = patch.owner ? [patch.owner] : ["start", "end"];
+      const grid = {
+        rows: sheet.gridRows ?? document.config.rows,
+        cols: sheet.gridCols ?? document.config.cols,
+      };
+      const candidateOwners: BorderEdgeOwner[] = patch.owner
+        ? [patch.owner]
+        : ["start", "end"];
+      const owners = candidateOwners.filter((owner) => (
+        !patch.style || isCanonicalBorderEdgeOwnerInGrid(patch.key, owner, grid)
+      ));
       let nextEdge = normalizeBorderEdge(sheet.borderEdges[patch.key]);
 
       for (const owner of owners) {
-        const order = patch.style
-          ? (patch.order ?? this.nextBorderWriteOrder++)
-          : 0;
+        let order = 0;
+        if (patch.style) {
+          if (patch.order !== undefined) {
+            order = patch.order;
+          } else {
+            if (this.nextBorderWriteOrder >= Number.MAX_SAFE_INTEGER) {
+              throw new RangeError("Border write-order space is exhausted.");
+            }
+            order = this.nextBorderWriteOrder;
+            this.nextBorderWriteOrder += 1;
+          }
+        }
         nextEdge = withBorderEdgeContribution(
           nextEdge,
           owner,

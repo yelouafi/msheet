@@ -5,6 +5,35 @@ import {
   type ResolvedBubbleChart,
 } from "./bubble-chart-data-resolver";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
+import { areChartSheetObjectReferencesValid } from "./workbook-document-validation";
+
+function isSheetObjectAnchorWithinGrid(
+  context: WorkbookKernelContext,
+  sheetId: string,
+  anchor: SheetObjectAnchor,
+): boolean {
+  const grid = context.getSheetGridSize(sheetId);
+  return Number.isSafeInteger(anchor.cell.row)
+    && Number.isSafeInteger(anchor.cell.col)
+    && anchor.cell.row >= 0
+    && anchor.cell.col >= 0
+    && anchor.cell.row < grid.rows
+    && anchor.cell.col < grid.cols;
+}
+
+function isSheetObjectAnchorValidForPublication(
+  context: WorkbookKernelContext,
+  sheetId: string,
+  anchor: SheetObjectAnchor,
+): boolean {
+  return isSheetObjectAnchorWithinGrid(context, sheetId, anchor)
+    && Number.isSafeInteger(anchor.offsetX)
+    && Number.isSafeInteger(anchor.offsetY)
+    && Number.isSafeInteger(anchor.width)
+    && Number.isSafeInteger(anchor.height)
+    && anchor.width >= 24
+    && anchor.height >= 24;
+}
 
 function getChartRangeLogicalLength(
   reference: ChartRangeReference | undefined,
@@ -246,8 +275,9 @@ export const objectsMethods = {
     }
 
     const anchor = normalizeSheetObjectAnchor(options.anchor);
-    if (!anchor) return null;
+    if (!anchor || !isSheetObjectAnchorValidForPublication(this, sheetId, anchor)) return null;
 
+    const zIndex = this.getNextSheetObjectZIndex(sheetId);
     const id = this.nextSheetObjectId();
     const object: SheetObject = {
       id,
@@ -255,7 +285,7 @@ export const objectsMethods = {
       name: options.name?.trim() || sourceMembers.fieldName,
       sheetId,
       anchor,
-      zIndex: this.getNextSheetObjectZIndex(sheetId),
+      zIndex,
       slicer: {
         sourceId: pivotTable.sourceId,
         fieldId: options.fieldId,
@@ -755,20 +785,23 @@ export const objectsMethods = {
     if (!this.state.sheets[sheetId]) return null;
 
     const anchor = normalizeSheetObjectAnchor(options.anchor);
-    if (!anchor) return null;
+    if (!anchor || !isSheetObjectAnchorValidForPublication(this, sheetId, anchor)) return null;
 
-    const id = this.nextSheetObjectId();
     const chart = normalizeChartSpec({
       ...(options.chart ?? {}),
       ...(options.title?.trim() ? { title: options.title.trim() } : {}),
     });
+    if (!areChartSheetObjectReferencesValid(this.state, sheetId, chart)) return null;
+
+    const zIndex = this.getNextSheetObjectZIndex(sheetId);
+    const id = this.nextSheetObjectId();
     const object: SheetObject = {
       id,
       kind: "chart",
       name: options.name?.trim() || `Chart ${this.sheetObjectCounter}`,
       sheetId,
       anchor,
-      zIndex: this.getNextSheetObjectZIndex(sheetId),
+      zIndex,
       chart,
     };
 
@@ -825,6 +858,7 @@ export const objectsMethods = {
     if (
       (current.chart?.pivotChart && !chart.pivotChart && spec.pivotChart !== false)
       || (chart.pivotChart && !this.isValidPivotChartConfiguration(current, chart))
+      || !areChartSheetObjectReferencesValid(this.state, current.sheetId, chart)
     ) {
       return null;
     }
@@ -929,7 +963,12 @@ export const objectsMethods = {
 
   updateSheetObjectAnchor(this: WorkbookKernelContext, objectId: string, anchor: SheetObjectAnchor | SheetObjectAnchorInput): SheetObject | null {
     const normalizedAnchor = normalizeSheetObjectAnchor(anchor);
-    if (!normalizedAnchor) return null;
+    const current = this.state.sheetObjects[objectId];
+    if (
+      !current
+      || !normalizedAnchor
+      || !isSheetObjectAnchorValidForPublication(this, current.sheetId, normalizedAnchor)
+    ) return null;
 
     let updated: SheetObject | null = null;
     this.updateDocument((document) => {
@@ -947,7 +986,7 @@ export const objectsMethods = {
   },
 
   updateSheetObjectZIndex(this: WorkbookKernelContext, objectId: string, zIndex: number): SheetObject | null {
-    if (!Number.isFinite(zIndex)) return null;
+    if (!Number.isSafeInteger(zIndex) || zIndex < 0) return null;
 
     let updated: SheetObject | null = null;
     this.updateDocument((document) => {
@@ -956,7 +995,7 @@ export const objectsMethods = {
 
       updated = {
         ...object,
-        zIndex: Math.max(0, Math.floor(zIndex)),
+        zIndex,
       };
       document.sheetObjects[objectId] = cloneSheetObject(updated);
     }, { recalc: false, reapplyFilters: false });
@@ -968,17 +1007,24 @@ export const objectsMethods = {
     const source = this.state.sheetObjects[objectId];
     if (!source || !this.state.sheets[source.sheetId]) return null;
 
+    const anchor = normalizeSheetObjectAnchor({
+      ...source.anchor,
+      offsetX: source.anchor.offsetX + 24,
+      offsetY: source.anchor.offsetY + 24,
+    });
+    if (
+      !anchor
+      || !isSheetObjectAnchorValidForPublication(this, source.sheetId, anchor)
+    ) return null;
+
+    const zIndex = this.getNextSheetObjectZIndex(source.sheetId);
     const id = this.nextSheetObjectId();
     const duplicate: SheetObject = {
       ...cloneSheetObject(source),
       id,
       name: `${source.name} Copy`,
-      anchor: {
-        ...source.anchor,
-        offsetX: source.anchor.offsetX + 24,
-        offsetY: source.anchor.offsetY + 24,
-      },
-      zIndex: this.getNextSheetObjectZIndex(source.sheetId),
+      anchor,
+      zIndex,
     };
     if (duplicate.kind === "slicer") {
       duplicate.slicer = {

@@ -1,5 +1,7 @@
 import { type CellCoord, type CellData, type CellRange, type CellValue, type CellWriteResult, type ChartSheetObjectSpec, type ConditionalFormatRule, type DataValidationOperand, type DataValidationRule, type DefinedNameFormulaInput, ErrorType, type MergeInfo, type NamedRange, type NamedRangeInput, type NamedRangeScope, type PivotDefinition, type PivotSource, type RectBounds, type SelectionRange, type SheetObject, SpreadsheetError, type SpreadsheetFindMatch, type SpreadsheetFindNextResult, type SpreadsheetFindOptions, type SpreadsheetGoToResult, type SpreadsheetPivotTable, type SpreadsheetSpecialCellKind, type SpreadsheetSpecialCellOptions, type SpreadsheetTable, type Worksheet, type WorksheetCurrentRegionWithinCellLimitResult, type WorksheetPrintSettings, type WorksheetProtection, type WorksheetVisibility, canonicalizeFormulaInput, cellKey, cloneDocument, clonePivotDefinition, clonePivotSource, cloneSheetObject, cloneSpreadsheetPivotTable, cloneSpreadsheetTables, cloneWorksheet, cloneWorksheetPrintSettings, cloneWorksheetProtection, createNamedRange, expandBoundsToMergedRegions, findNextSpreadsheetCell, findSpreadsheetCells, findWorksheetCellsByKind, findWorksheetVisibleCells, getFormulaExpression, getNamedRangeScope, getNamedRangeStorageKey, getWorksheetCurrentRegion, getWorksheetCurrentRegionWithinCellLimit, getWorksheetLastUsedCell, getWorksheetUsedRange, invalidateSheetRefsInFormula, isValidNamedRangeName, lookupMergeInfo, nextCopyName, nextDefaultSheetName, normalizeBounds, normalizeDocumentColor, normalizeNamedRangeKey, normalizeWorksheetPrintSettings, normalizeWorksheetProtection, parseFormula, parseInput, rebuildFormulaRecalcPlan, recalculate, remapCopiedChartSpec, renameNamedRangeFormulaOperand, renameNamedRangeInConditionalFormatCondition, renameNamedRangeRefsInFormula, renameSheetRefsInFormula, renameTableRefsInFormula, resolveNamedRange, resolveSpreadsheetGoToTarget, rewriteConditionalFormatConditionFormulas, rewriteFormulaOperand, tokenizeFormula } from "./workbook-kernel-shared";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
+import { nextGeneratedIdOrdinal } from "./generated-id";
+import { areRangesContainedByGrid } from "./workbook-document-validation";
 export const sheetsMethods = {
   addSheet(this: WorkbookKernelContext): string {
     const id = this.nextSheetId();
@@ -38,7 +40,8 @@ export const sheetsMethods = {
     let plannedConditionalFormatCounter = this.conditionalFormatCounter;
     let plannedDataValidationCounter = this.dataValidationCounter;
     let plannedSheetObjectCounter = this.sheetObjectCounter;
-    const copiedSheetId = `sheet_${++plannedSheetCounter}`;
+    plannedSheetCounter = nextGeneratedIdOrdinal(plannedSheetCounter, "Worksheet");
+    const copiedSheetId = `sheet_${plannedSheetCounter}`;
     const usedSheetNames = new Set(
       Object.values(this.state.sheets).map((sheet) => sheet.name.toUpperCase()),
     );
@@ -72,7 +75,8 @@ export const sheetsMethods = {
     );
     for (const sourceTable of Object.values(this.state.tables)) {
       if (sourceTable.sheetId !== sheetId) continue;
-      const copiedTableId = `table_${++plannedTableCounter}`;
+      plannedTableCounter = nextGeneratedIdOrdinal(plannedTableCounter, "Table");
+      const copiedTableId = `table_${plannedTableCounter}`;
       const copiedTableName = nextCopyName(sourceTable.name, usedTableNames, "_");
       copiedTableIds.set(sourceTable.id, copiedTableId);
       copiedTableNames.set(sourceTable.name, copiedTableName);
@@ -90,31 +94,26 @@ export const sheetsMethods = {
     const copiedObjectIds = new Map<string, string>();
     for (const object of Object.values(this.state.sheetObjects)) {
       if (object.sheetId === sheetId) {
-        copiedObjectIds.set(
-          object.id,
-          `sheet-object-${++plannedSheetObjectCounter}`,
+        plannedSheetObjectCounter = nextGeneratedIdOrdinal(
+          plannedSheetObjectCounter,
+          "Sheet-object",
         );
+        copiedObjectIds.set(object.id, `sheet-object-${plannedSheetObjectCounter}`);
       }
     }
 
-    let nextPivotNumber = Object.keys(this.state.pivotTables).reduce(
-      (max, id) => {
-        const match = id.match(/^pivot-table-(\d+)$/);
-        return match ? Math.max(max, Number.parseInt(match[1]!, 10)) : max;
-      },
-      0,
+    const sourcePivotTables = Object.values(this.state.pivotTables).filter(
+      (pivotTable) => pivotTable.sheetId === sheetId,
+    );
+    const pivotTableIdReservation = this.pivotOrchestrator.planPivotTableIds(
+      sourcePivotTables.length,
     );
     const copiedPivotTableIds = new Map<string, string>();
-    for (const pivotTable of Object.values(this.state.pivotTables)) {
-      if (pivotTable.sheetId !== sheetId) continue;
-      let copiedPivotTableId: string;
-      do {
-        copiedPivotTableId = `pivot-table-${++nextPivotNumber}`;
-      } while (
-        this.state.pivotTables[copiedPivotTableId]
-        || [...copiedPivotTableIds.values()].includes(copiedPivotTableId)
+    for (let index = 0; index < sourcePivotTables.length; index += 1) {
+      copiedPivotTableIds.set(
+        sourcePivotTables[index]!.id,
+        pivotTableIdReservation.ids[index]!,
       );
-      copiedPivotTableIds.set(pivotTable.id, copiedPivotTableId);
     }
 
     const copiedPivotSourceIds = new Map<string, string>();
@@ -182,9 +181,13 @@ export const sheetsMethods = {
 
     copiedSheet.conditionalFormats = (copiedSheet.conditionalFormats ?? []).map(
       (rule) => {
+        plannedConditionalFormatCounter = nextGeneratedIdOrdinal(
+          plannedConditionalFormatCounter,
+          "Conditional-format",
+        );
         const nextRule: ConditionalFormatRule = {
           ...rule,
-          id: `cf-${++plannedConditionalFormatCounter}`,
+          id: `cf-${plannedConditionalFormatCounter}`,
           ranges: rule.ranges.map((range) => {
             const nextRange = {
               start: { ...range.start },
@@ -213,9 +216,13 @@ export const sheetsMethods = {
     );
 
     copiedSheet.dataValidationRules = copiedSheet.dataValidationRules?.map((rule) => {
+      plannedDataValidationCounter = nextGeneratedIdOrdinal(
+        plannedDataValidationCounter,
+        "Data-validation",
+      );
       const nextRule: DataValidationRule = {
         ...rule,
-        id: `dv-${++plannedDataValidationCounter}`,
+        id: `dv-${plannedDataValidationCounter}`,
         ranges: rule.ranges.map((range) => ({
           start: { ...range.start },
           end: { ...range.end },
@@ -392,6 +399,7 @@ export const sheetsMethods = {
       Object.assign(document.pivotTables, copiedPivotTables);
       Object.assign(document.namedRanges, copiedNamedRanges);
       Object.assign(document.sheetObjects, copiedSheetObjects);
+      this.pivotOrchestrator.commitPivotTableIds(pivotTableIdReservation);
       this.rebuildFormulaPlan(document);
       this.sheetCounter = plannedSheetCounter;
       this.tableCounter = plannedTableCounter;
@@ -963,6 +971,11 @@ export const sheetsMethods = {
     const sheet = this.state.sheets[target.sheetId];
     if (!sheet) return false;
 
+    if (!areRangesContainedByGrid([{
+      start: target.start,
+      end: target.end ?? target.start,
+    }], this.getSheetGridSize(target.sheetId))) return false;
+
     const key = getNamedRangeStorageKey(name, scope);
     const start = this.resolveSheetCoord(sheet, target.start);
     const end = this.resolveSheetCoord(sheet, target.end ?? target.start);
@@ -1038,10 +1051,12 @@ export const sheetsMethods = {
       return false;
     }
 
-    const baseCell = this.resolveSheetCoord(
-      baseSheet,
-      input.baseCell ?? { row: 0, col: 0 },
-    );
+    const requestedBaseCell = input.baseCell ?? { row: 0, col: 0 };
+    if (!areRangesContainedByGrid([{
+      start: requestedBaseCell,
+      end: requestedBaseCell,
+    }], this.getSheetGridSize(baseSheet.id))) return false;
+    const baseCell = this.resolveSheetCoord(baseSheet, requestedBaseCell);
     const normalized: NamedRange = {
       ...createNamedRange(name, {
         sheetId: baseSheet.id,

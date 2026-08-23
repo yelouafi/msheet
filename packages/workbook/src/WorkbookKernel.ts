@@ -137,7 +137,12 @@ export class WorkbookKernel {
         resolveSource: (source) => this.resolvePivotSource(source),
         getFormulaGraph: () => this.formulaRecalcPlan.graph,
         getLocale: () => this.locale,
-        nextConditionalFormatRuleId: () => this.nextConditionalFormatRuleId(),
+        planConditionalFormatRuleIds: (count) => (
+          this.planConditionalFormatRuleIds(count)
+        ),
+        commitConditionalFormatRuleIds: (reservation) => {
+          this.commitConditionalFormatRuleIds(reservation);
+        },
         notifyRuntimeChange: () => this.notify(),
         registerComputationTask: (pivotTableIds, task) => {
           this.registerPivotComputationTask(pivotTableIds, task);

@@ -538,14 +538,68 @@ function permuteCellOwnedBorders(
   }
 }
 
+export interface WorksheetRowBundleMetadataIdCounts {
+  conditionalFormats: number;
+  dataValidationRules: number;
+}
+
+export interface WorksheetRowBundleMetadataIdPlan {
+  conditionalFormatIds: readonly string[];
+  dataValidationRuleIds: readonly string[];
+}
+
+/** Counts split-rule identities without touching worksheet state or counters. */
+export function countWorksheetRowBundleMetadataIds(
+  sheet: Worksheet,
+  bounds: RectBounds,
+  sourceRows: readonly number[],
+  orderedRows: readonly number[],
+): WorksheetRowBundleMetadataIdCounts {
+  const sourceToDestination = createSourceToDestinationRows(sourceRows, orderedRows);
+  if (!sourceToDestination || sourceRows.length === 0) {
+    return { conditionalFormats: 0, dataValidationRules: 0 };
+  }
+  const permutationBounds: RectBounds = {
+    topLeft: { row: sourceRows[0]!, col: bounds.topLeft.col },
+    bottomRight: {
+      row: sourceRows[sourceRows.length - 1]!,
+      col: bounds.bottomRight.col,
+    },
+  };
+  const countSplitIds = <Rule>(
+    rules: readonly Rule[],
+    ranges: (rule: Rule) => readonly SelectionRange[],
+    hasFormula: (rule: Rule) => boolean,
+  ): number => rules.reduce((count, rule) => {
+    if (!hasFormula(rule)) return count;
+    const groupCount = permuteRuleRangeGroups(
+      ranges(rule),
+      permutationBounds,
+      sourceToDestination,
+    ).size;
+    return count + Math.max(0, groupCount - 1);
+  }, 0);
+  return {
+    dataValidationRules: countSplitIds(
+      sheet.dataValidationRules ?? [],
+      (rule) => rule.ranges,
+      dataValidationRuleHasFormula,
+    ),
+    conditionalFormats: countSplitIds(
+      sheet.conditionalFormats ?? [],
+      (rule) => rule.ranges,
+      (rule) => conditionalFormatConditionHasFormula(rule.condition),
+    ),
+  };
+}
+
 /** Permutes worksheet metadata owned by the cells in a row-sort rectangle. */
 export function permuteWorksheetRowBundleMetadata(
   sheet: Worksheet,
   bounds: RectBounds,
   sourceRows: readonly number[],
   orderedRows: readonly number[],
-  nextDataValidationRuleId: () => string,
-  nextConditionalFormatRuleId: () => string,
+  idPlan: WorksheetRowBundleMetadataIdPlan,
 ): void {
   const sourceToDestination = createSourceToDestinationRows(sourceRows, orderedRows);
   if (!sourceToDestination || sourceRows.length === 0) return;
@@ -557,13 +611,29 @@ export function permuteWorksheetRowBundleMetadata(
     },
   };
 
+  let dataValidationIdIndex = 0;
+  let conditionalFormatIdIndex = 0;
+  const nextPlannedId = (
+    ids: readonly string[],
+    index: number,
+    label: string,
+  ): string => {
+    const id = ids[index];
+    if (!id) throw new RangeError(`${label} id plan is incomplete.`);
+    return id;
+  };
+
   permuteCellOwnedBorders(sheet, bounds, sourceRows, orderedRows);
   const dataValidationRules = (sheet.dataValidationRules ?? []).flatMap((rule) => (
     permuteDataValidationRule(
       rule,
       permutationBounds,
       sourceToDestination,
-      nextDataValidationRuleId,
+      () => nextPlannedId(
+        idPlan.dataValidationRuleIds,
+        dataValidationIdIndex++,
+        "Data-validation",
+      ),
     )
   ));
   sheet.dataValidationRules = dataValidationRules.length > 0
@@ -574,10 +644,20 @@ export function permuteWorksheetRowBundleMetadata(
       rule,
       permutationBounds,
       sourceToDestination,
-      nextConditionalFormatRuleId,
+      () => nextPlannedId(
+        idPlan.conditionalFormatIds,
+        conditionalFormatIdIndex++,
+        "Conditional-format",
+      ),
     )
   ));
   sheet.conditionalFormats = conditionalFormats.length > 0
     ? conditionalFormats.map((rule, priority) => ({ ...rule, priority }))
     : undefined;
+  if (
+    dataValidationIdIndex !== idPlan.dataValidationRuleIds.length
+    || conditionalFormatIdIndex !== idPlan.conditionalFormatIds.length
+  ) {
+    throw new RangeError("Worksheet row-permutation id plan is inconsistent.");
+  }
 }

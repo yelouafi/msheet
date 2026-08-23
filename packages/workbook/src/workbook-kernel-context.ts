@@ -10,6 +10,7 @@ import type {
 } from "./range-move-bundle";
 import type { WorkbookRuntimeIdentity } from "./workbook-kernel-shared";
 import type { WorkbookHistoryCheckpoint } from "./history-checkpoint";
+import type { GeneratedIdReservation } from "./generated-id";
 import type {
   CellShiftDeleteMutationPlan,
   StructuredReferenceOwnerIndex,
@@ -153,6 +154,11 @@ export interface WorkbookKernelContext {
       clearConditionalFormats: boolean;
       clearDataValidation: boolean;
       ranges: readonly SelectionRange[];
+      sheetId: string;
+    },
+    plannedGridExpansion?: {
+      cols: number;
+      rows: number;
       sheetId: string;
     },
   ): CellWriteResult;
@@ -583,6 +589,8 @@ export interface WorkbookKernelContext {
   normalizeSheetConditionalFormats(sheet: Worksheet, options?: ConditionalFormatNormalizationOptions): void;
   syncNextBorderWriteOrder(): void;
   nextConditionalFormatRuleId(): string;
+  planConditionalFormatRuleIds(count: number): GeneratedIdReservation;
+  commitConditionalFormatRuleIds(reservation: GeneratedIdReservation): void;
   syncConditionalFormatCounter(): void;
   nextDataValidationId(): string;
   syncDataValidationCounter(): void;

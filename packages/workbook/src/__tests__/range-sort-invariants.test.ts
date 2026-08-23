@@ -391,4 +391,77 @@ describe("workbook sort row-bundle invariants", () => {
       cfOutsideRange: "=C5>0",
     });
   });
+
+  it("reserves split-rule ids before a sort touches borders, cells, metadata, or counters", () => {
+    const source = new SpreadsheetEngine({ persistence: null, rows: 10, cols: 8 });
+    const sheetId = source.getState().sheetOrder[0]!;
+    source.setCellInput(sheetId, 0, 0, "Key");
+    ["c", "a", "b"].forEach((value, index) => {
+      source.setCellInput(sheetId, index + 1, 0, value);
+      source.setCellInput(sheetId, index + 1, 1, String(index + 1));
+    });
+    patchOwnedBorders(source, sheetId, { row: 1, col: 1 }, 0);
+    const ranges: SelectionRange[] = [
+      { start: { row: 1, col: 1 }, end: { row: 1, col: 3 } },
+      { start: { row: 2, col: 1 }, end: { row: 2, col: 1 } },
+      { start: { row: 4, col: 3 }, end: { row: 4, col: 3 } },
+    ];
+    expect(source.addConditionalFormatRule(sheetId, {
+      ranges,
+      condition: { type: "formula", formula: "=A2>0" },
+      format: { bold: true },
+    })).toBe("cf-1");
+    const document = source.createWorkbookDocument();
+    document.sheets[sheetId]!.conditionalFormats![0]!.id =
+      `cf-${Number.MAX_SAFE_INTEGER - 2}`;
+    const engine = new SpreadsheetEngine({ initialDocument: document, persistence: null });
+    const before = engine.createWorkbookDocument();
+
+    expect(() => engine.sortRangeByColumn(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 1 },
+    }, 0, "asc")).toThrow(RangeError);
+    expect(engine.createWorkbookDocument()).toEqual(before);
+    expect(engine.addConditionalFormatRule(sheetId, {
+      ranges: [{ start: { row: 5, col: 0 }, end: { row: 5, col: 0 } }],
+      condition: { type: "cellValue", operator: "greaterThan", value: 0 },
+      format: { italic: true },
+    })).toBe(`cf-${Number.MAX_SAFE_INTEGER - 1}`);
+  });
+
+  it("leaves the document and DV counter unchanged when a sort cannot reserve every split id", () => {
+    const source = new SpreadsheetEngine({ persistence: null, rows: 10, cols: 8 });
+    const sheetId = source.getState().sheetOrder[0]!;
+    source.setCellInput(sheetId, 0, 0, "Key");
+    ["c", "a", "b"].forEach((value, index) => {
+      source.setCellInput(sheetId, index + 1, 0, value);
+      source.setCellInput(sheetId, index + 1, 1, String(index + 1));
+    });
+    patchOwnedBorders(source, sheetId, { row: 1, col: 1 }, 0);
+    const ranges: SelectionRange[] = [
+      { start: { row: 1, col: 1 }, end: { row: 1, col: 3 } },
+      { start: { row: 2, col: 1 }, end: { row: 2, col: 1 } },
+      { start: { row: 4, col: 3 }, end: { row: 4, col: 3 } },
+    ];
+    expect(source.addCustomFormulaDataValidationRule(sheetId, {
+      ranges,
+      formula: "=A2>0",
+      formulaAnchor: { row: 1, col: 1 },
+    })).toBe("dv-1");
+    const document = source.createWorkbookDocument();
+    document.sheets[sheetId]!.dataValidationRules![0]!.id =
+      `dv-${Number.MAX_SAFE_INTEGER - 2}`;
+    const engine = new SpreadsheetEngine({ initialDocument: document, persistence: null });
+    const before = engine.createWorkbookDocument();
+
+    expect(() => engine.sortRangeByColumn(sheetId, {
+      topLeft: { row: 0, col: 0 },
+      bottomRight: { row: 3, col: 1 },
+    }, 0, "asc")).toThrow(RangeError);
+    expect(engine.createWorkbookDocument()).toEqual(before);
+    expect(engine.addListDataValidationRule(sheetId, {
+      ranges: [{ start: { row: 5, col: 0 }, end: { row: 5, col: 0 } }],
+      values: ["yes"],
+    })).toBe(`dv-${Number.MAX_SAFE_INTEGER - 1}`);
+  });
 });

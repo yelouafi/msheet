@@ -1,4 +1,4 @@
-import { type CellData, type CellValue, type ColumnStructuralTableOverride, type ColumnWidthWrite, type DeletedTableColumnInvalidation, MIN_ROW_HEIGHT, type MergeCommandResult, type MergeSelectionMode, type PivotRangeSource, type PivotSource, type PivotSourceId, type PivotTableId, type PivotTableResultState, type RectBounds, type RowStructuralEditKind, type RowStructuralTableOverride, type SelectionRange, type SpreadsheetDocumentState, type SpreadsheetPivotTable, type SpreadsheetTable, type SpreadsheetTableColumn, type SpreadsheetTableFilter, type SpreadsheetTableSortKey, type SpreadsheetTableStyleOptions, type StructuralEdit, type WorkbookCellDeleteShift, type WorkbookCellInsertShift, type Worksheet, type WorksheetColorTarget, type WorksheetFilter, type WorksheetFilterCriterion, type WorksheetFilterSort, type WorksheetFilterTarget, type WorksheetOutlineAxis, type WorksheetOutlineGroup, applyStructuralEditToWorkbook, areBoundsEqual, boundsToCellRange, boundsToRegion, canMergeBounds, canWorksheetOutlineGroupsCoexist, cellKey, cloneDocument, cloneFilterCriterion, clonePivotSource, cloneSpreadsheetPivotTable, cloneTableColumnTotal, cloneWorksheetFilter, cloneWorksheetOutlineGroups, createPivotGeneratedRegion, createSpreadsheetTableColumnNames, doSpreadsheetTableRangesOverlap, ensureSheetMerges, evaluateWorksheetFilterRegions, findIntersectingMerges, getCellColorValue, getMergeTargets, getSpreadsheetTableBounds, getSpreadsheetTableColumnDataBodyBounds, getSpreadsheetTableFilterBounds, getWorksheetEffectiveHiddenColumns, getWorksheetEffectiveHiddenRows, getWorksheetFilterRegionsForSheet, getWorksheetFilterValueKey, getWorksheetOutlineGroupLevel, getWorksheetOutlineGroups, isError, isFormulaInput, isNumericValue, isPivotPlacementError, normalizeBounds, normalizeConditionalFormatRules, normalizeGridDimension, normalizeWorksheetColor, numericToApproxNumber, parseInput, sortWorksheetOutlineGroups, translateFormulaReferences, withCalculatedFormulaOverrides, worksheetFilterCriteriaEqual } from "./workbook-kernel-shared";
+import { type CellData, type CellValue, type ColumnStructuralTableOverride, type ColumnWidthWrite, type DeletedTableColumnInvalidation, MIN_ROW_HEIGHT, type MergeCommandResult, type MergeSelectionMode, type PivotRangeSource, type PivotSource, type PivotSourceId, type PivotTableId, type PivotTableResultState, type RectBounds, type RowStructuralEditKind, type RowStructuralTableOverride, type SelectionRange, type SpreadsheetDocumentState, type SpreadsheetPivotTable, type SpreadsheetTable, type SpreadsheetTableColumn, type SpreadsheetTableFilter, type SpreadsheetTableSortKey, type SpreadsheetTableStyleOptions, type StructuralEdit, type WorkbookCellDeleteShift, type WorkbookCellInsertShift, type Worksheet, type WorksheetColorTarget, type WorksheetFilter, type WorksheetFilterCriterion, type WorksheetFilterSort, type WorksheetFilterTarget, type WorksheetOutlineAxis, type WorksheetOutlineGroup, applyStructuralEditToWorkbook, areBoundsEqual, boundsToCellRange, boundsToRegion, canMergeBounds, canWorksheetOutlineGroupsCoexist, cellKey, cloneDocument, cloneFilterCriterion, clonePivotSource, cloneSpreadsheetPivotTable, cloneTableColumnTotal, cloneWorksheet, cloneWorksheetFilter, cloneWorksheetOutlineGroups, createPivotGeneratedRegion, createSpreadsheetTableColumnNames, doSpreadsheetTableRangesOverlap, ensureSheetMerges, evaluateWorksheetFilterRegions, findIntersectingMerges, getCellColorValue, getMergeTargets, getSpreadsheetTableBounds, getSpreadsheetTableColumnDataBodyBounds, getSpreadsheetTableFilterBounds, getWorksheetEffectiveHiddenColumns, getWorksheetEffectiveHiddenRows, getWorksheetFilterRegionsForSheet, getWorksheetFilterValueKey, getWorksheetOutlineGroupLevel, getWorksheetOutlineGroups, isError, isFormulaInput, isNumericValue, isPivotPlacementError, normalizeBounds, normalizeConditionalFormatRules, normalizeGridDimension, normalizeWorksheetColor, numericToApproxNumber, parseInput, sortWorksheetOutlineGroups, translateFormulaReferences, withCalculatedFormulaOverrides, worksheetFilterCriteriaEqual } from "./workbook-kernel-shared";
 import {
   getOwnerCellForBorderEdge,
   normalizeBorderEdge,
@@ -6,7 +6,11 @@ import {
 } from "@msheet/core/borders";
 import { doBoundsIntersect } from "@msheet/core/bounds";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
-import { permuteWorksheetRowBundleMetadata } from "./range-row-permutation";
+import {
+  countWorksheetRowBundleMetadataIds,
+  permuteWorksheetRowBundleMetadata,
+} from "./range-row-permutation";
+import { planGeneratedIds } from "./generated-id";
 import { projectWorkbookCellMutation } from "./cell-transfer";
 import {
   formulaHasReferencesInvalidatedByStructuralEdit,
@@ -800,6 +804,21 @@ export const structureMethods = {
   canMergeRange(this: WorkbookKernelContext, sheetId: string, bounds: RectBounds, mode: MergeSelectionMode = "all"): MergeCommandResult {
     const sheet = this.state.sheets[sheetId];
     const normalized = normalizeBounds(bounds);
+    if (sheet) {
+      const grid = this.getSheetGridSize(sheetId);
+      if (
+        !Number.isSafeInteger(normalized.topLeft.row)
+        || !Number.isSafeInteger(normalized.topLeft.col)
+        || !Number.isSafeInteger(normalized.bottomRight.row)
+        || !Number.isSafeInteger(normalized.bottomRight.col)
+        || normalized.topLeft.row < 0
+        || normalized.topLeft.col < 0
+        || normalized.bottomRight.row >= grid.rows
+        || normalized.bottomRight.col >= grid.cols
+      ) {
+        return { ok: false, reason: "out-of-grid" };
+      }
+    }
     const result = canMergeBounds(sheet, normalized, mode);
     if (
       result.ok
@@ -3152,51 +3171,75 @@ export const structureMethods = {
 
   reorderRangeRows(this: WorkbookKernelContext, sheetId: string, bounds: RectBounds, sourceRows: number[], orderedRows: number[]): void {
     const dataStartRow = bounds.topLeft.row + 1;
+    const sheet = this.state.sheets[sheetId];
+    if (!sheet) return;
+    const idCounts = countWorksheetRowBundleMetadataIds(
+      sheet,
+      bounds,
+      sourceRows,
+      orderedRows,
+    );
+    const dataValidationReservation = planGeneratedIds(
+      this.dataValidationCounter,
+      idCounts.dataValidationRules,
+      "dv-",
+      "Data-validation",
+    );
+    const conditionalFormatReservation = planGeneratedIds(
+      this.conditionalFormatCounter,
+      idCounts.conditionalFormats,
+      "cf-",
+      "Conditional-format",
+    );
+    const targetSheet = cloneWorksheet(sheet);
+    permuteWorksheetRowBundleMetadata(
+      targetSheet,
+      bounds,
+      sourceRows,
+      orderedRows,
+      {
+        dataValidationRuleIds: dataValidationReservation.ids,
+        conditionalFormatIds: conditionalFormatReservation.ids,
+      },
+    );
+
+    const rowSnapshots = new Map<number, Map<number, CellData | undefined>>();
+    for (const sourceRow of sourceRows) {
+      const snapshot = new Map<number, CellData | undefined>();
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+        const cell = targetSheet.cells[cellKey(sourceRow, col)];
+        snapshot.set(col, cell ? this.cloneSortedCell(cell) : undefined);
+      }
+      rowSnapshots.set(sourceRow, snapshot);
+    }
+
+    for (let offset = 0; offset < orderedRows.length; offset += 1) {
+      const sourceRow = orderedRows[offset]!;
+      const destinationRow = dataStartRow + offset;
+      const snapshot = rowSnapshots.get(sourceRow);
+      if (!snapshot) continue;
+
+      for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
+        const key = cellKey(destinationRow, col);
+        const sourceCell = snapshot.get(col);
+        if (!sourceCell) {
+          delete targetSheet.cells[key];
+          continue;
+        }
+
+        targetSheet.cells[key] = this.prepareSortedCell(
+          sourceCell,
+          sourceRow,
+          destinationRow,
+        );
+      }
+    }
+
     this.updateDocument((document) => {
-      const targetSheet = document.sheets[sheetId];
-      if (!targetSheet) return;
-
-      permuteWorksheetRowBundleMetadata(
-        targetSheet,
-        bounds,
-        sourceRows,
-        orderedRows,
-        () => this.nextDataValidationId(),
-        () => this.nextConditionalFormatRuleId(),
-      );
-
-      const rowSnapshots = new Map<number, Map<number, CellData | undefined>>();
-      for (const sourceRow of sourceRows) {
-        const snapshot = new Map<number, CellData | undefined>();
-        for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
-          const cell = targetSheet.cells[cellKey(sourceRow, col)];
-          snapshot.set(col, cell ? this.cloneSortedCell(cell) : undefined);
-        }
-        rowSnapshots.set(sourceRow, snapshot);
-      }
-
-      for (let offset = 0; offset < orderedRows.length; offset += 1) {
-        const sourceRow = orderedRows[offset]!;
-        const destinationRow = dataStartRow + offset;
-        const snapshot = rowSnapshots.get(sourceRow);
-        if (!snapshot) continue;
-
-        for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
-          const key = cellKey(destinationRow, col);
-          const sourceCell = snapshot.get(col);
-          if (!sourceCell) {
-            delete targetSheet.cells[key];
-            continue;
-          }
-
-          targetSheet.cells[key] = this.prepareSortedCell(
-            sourceCell,
-            sourceRow,
-            destinationRow,
-          );
-        }
-      }
-
+      if (!document.sheets[sheetId]) return;
+      document.sheets[sheetId] = targetSheet;
+      this.dataValidationCounter = dataValidationReservation.nextCounter;
+      this.conditionalFormatCounter = conditionalFormatReservation.nextCounter;
       this.rebuildFormulaPlan(document);
     }, {
       dirtyPivotSourceRanges: [{

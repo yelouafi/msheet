@@ -6,6 +6,11 @@ import type {
 } from "@msheet/core/types";
 import type { SpreadsheetDocumentState } from "../document-state";
 import {
+  getGeneratedIdOrdinal,
+  planGeneratedIds,
+  type GeneratedIdReservation,
+} from "../generated-id";
+import {
   clonePivotBlockingRegion,
   clonePivotDefinition,
   clonePivotSource,
@@ -57,6 +62,7 @@ import {
   type PivotSourceCacheState,
 } from "./cache";
 import {
+  countPivotConditionalFormatRules,
   createPivotConditionalFormatRanges,
   createPivotConditionalFormatScope,
   duplicatePivotConditionalFormatRules,
@@ -135,7 +141,8 @@ export interface PivotTableOrchestratorHost {
   resolveSource(source: PivotSource): ResolvedPivotSource;
   getFormulaGraph(): ReadonlyMap<string, ReadonlySet<string>>;
   getLocale(): string | undefined;
-  nextConditionalFormatRuleId(): string;
+  planConditionalFormatRuleIds(count: number): GeneratedIdReservation;
+  commitConditionalFormatRuleIds(reservation: GeneratedIdReservation): void;
   notifyRuntimeChange(): void;
   registerComputationTask(
     pivotTableIds: readonly PivotTableId[],
@@ -203,6 +210,11 @@ export interface PivotRuntimeSnapshot {
   sourceSnapshots: Map<PivotTableId, PivotTableSourceSnapshot>;
 }
 
+export interface PivotTableIdReservation {
+  ids: PivotTableId[];
+  nextCounter: number;
+}
+
 export class PivotTableOrchestrator {
   private counter = 0;
   private resultStates = new Map<PivotTableId, PivotTableResultState>();
@@ -216,11 +228,29 @@ export class PivotTableOrchestrator {
   syncCounter(): void {
     let maxId = 0;
     for (const pivotTable of Object.values(this.document.pivotTables)) {
-      const match = pivotTable.id.match(/^pivot-table-(\d+)$/);
-      if (!match) continue;
-      maxId = Math.max(maxId, Number.parseInt(match[1]!, 10));
+      const ordinal = getGeneratedIdOrdinal(pivotTable.id, "pivot-table-");
+      if (ordinal !== null) maxId = Math.max(maxId, ordinal);
     }
     this.counter = Math.max(this.counter, maxId);
+  }
+
+  /** Plans ids for a larger atomic workbook mutation without consuming them. */
+  planPivotTableIds(count: number): PivotTableIdReservation {
+    const reservation = planGeneratedIds(
+      this.getSynchronizedCounter(),
+      count,
+      "pivot-table-",
+      "PivotTable",
+    );
+    return {
+      ids: reservation.ids,
+      nextCounter: reservation.nextCounter,
+    };
+  }
+
+  /** Publishes a previously planned reservation with its owning document mutation. */
+  commitPivotTableIds(reservation: PivotTableIdReservation): void {
+    this.counter = Math.max(this.counter, reservation.nextCounter);
   }
 
   resolveSource(source: PivotSource): ResolvedPivotSource {
@@ -2165,11 +2195,15 @@ export class PivotTableOrchestrator {
     );
     if (placementError) return { ok: false, error: placementError };
 
+    const pivotTableIdReservation = this.planPivotTableIds(1);
+    const conditionalFormatIdReservation = this.host.planConditionalFormatRuleIds(
+      countPivotConditionalFormatRules(this.document, pivotTable.id),
+    );
     const duplicate = preparePivotTableDuplicate(
       pivotTable,
       previousResultState,
       destination,
-      this.nextId(),
+      pivotTableIdReservation.ids[0]!,
       this.nextDefaultName(),
     );
     const nextPivotTable = duplicate.pivotTable;
@@ -2180,7 +2214,7 @@ export class PivotTableOrchestrator {
       pivotTable.id,
       nextPivotTable.id,
       nextResultState,
-      () => this.host.nextConditionalFormatRuleId(),
+      conditionalFormatIdReservation.ids,
     );
 
     this.updatePivotTableTopology((document) => {
@@ -2207,6 +2241,8 @@ export class PivotTableOrchestrator {
         nextPivotTable.id,
         nextResultState,
       );
+      this.commitPivotTableIds(pivotTableIdReservation);
+      this.host.commitConditionalFormatRuleIds(conditionalFormatIdReservation);
     }, { reapplyFilters: false });
 
     return {
@@ -2621,7 +2657,18 @@ export class PivotTableOrchestrator {
   }
 
   private nextId(): string {
-    return `pivot-table-${++this.counter}`;
+    const reservation = this.planPivotTableIds(1);
+    this.commitPivotTableIds(reservation);
+    return reservation.ids[0]!;
+  }
+
+  private getSynchronizedCounter(): number {
+    let counter = this.counter;
+    for (const pivotTable of Object.values(this.document.pivotTables)) {
+      const ordinal = getGeneratedIdOrdinal(pivotTable.id, "pivot-table-");
+      if (ordinal !== null) counter = Math.max(counter, ordinal);
+    }
+    return counter;
   }
 
   private nextDefaultName(): string {

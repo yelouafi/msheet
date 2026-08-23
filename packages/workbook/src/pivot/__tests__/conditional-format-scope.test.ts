@@ -186,6 +186,51 @@ describe("PivotTable conditional-format scope", () => {
     }]);
   });
 
+  it("does not strand a PivotTable id when scoped-rule id reservation is exhausted", () => {
+    const { engine: source, pivotSheetId, pivotTableId } = setup();
+    const firstMeasureCell = measureCells(
+      source.getPivotTableResultState(pivotTableId)!,
+    )[0]!;
+    const scope = source.getConditionalFormatPivotScopeAtCell(
+      pivotSheetId,
+      firstMeasureCell.row,
+      firstMeasureCell.col,
+    )!;
+    for (const value of [10, 20]) {
+      expect(source.addConditionalFormatRule(pivotSheetId, {
+        scope,
+        ranges: [],
+        condition: { type: "cellValue", operator: "greaterThan", value },
+        format: { bold: true },
+      })).not.toBeNull();
+    }
+    const document = source.createWorkbookDocument();
+    const rules = document.sheets[pivotSheetId]!.conditionalFormats!;
+    rules[0]!.id = `cf-${Number.MAX_SAFE_INTEGER - 2}`;
+    rules[1]!.id = "custom-last-scoped-rule";
+    const engine = SpreadsheetEngine.fromDocument(document, { persistence: null });
+    const before = engine.createWorkbookDocument();
+
+    expect(() => engine.duplicatePivotTable(pivotTableId, {
+      sheetId: pivotSheetId,
+      anchor: { row: 15, col: 1 },
+    })).toThrow(RangeError);
+    expect(engine.createWorkbookDocument()).toEqual(before);
+
+    const pivotTable = engine.getPivotTable(pivotTableId)!;
+    const created = engine.createPivotTable({
+      name: "Unstranded Pivot",
+      sourceId: pivotTable.sourceId,
+      sheetId: pivotSheetId,
+      anchor: { row: 15, col: 1 },
+      definition: pivotTable.definition,
+    });
+    expect(created).toMatchObject({
+      ok: true,
+      pivotTable: { id: "pivot-table-2" },
+    });
+  });
+
   it("clears the whole semantic rule when any materialized value cell is cleared", () => {
     const { engine, pivotSheetId, pivotTableId } = setup();
     const firstMeasureCell = measureCells(engine.getPivotTableResultState(pivotTableId)!)[0]!;

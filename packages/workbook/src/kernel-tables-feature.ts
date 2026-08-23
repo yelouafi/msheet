@@ -1,13 +1,27 @@
 import { type CellCoord, type CellData, type CellValue, type CellWrite, type CreateSpreadsheetTableOptions, type DataValidationOperand, type DataValidationRule, type DeletedTableColumnInvalidation, MAX_TRIM_WHITESPACE_CELLS, type RectBounds, type SelectionRange, type SpreadsheetDocumentState, type SpreadsheetRangeRemoveDuplicatesOptions, type SpreadsheetRangeRemoveDuplicatesResult, type SpreadsheetTable, type SpreadsheetTableColumn, type SpreadsheetTableFilter, type SpreadsheetTableInput, type SpreadsheetTableRemoveDuplicatesResult, type SpreadsheetTableSortKey, type SpreadsheetTableSortResult, type SpreadsheetTableStyleOptions, type SpreadsheetTableTotalFunction, type SpreadsheetTrimWhitespaceResult, TABLE_TOTAL_LABEL, TABLE_TOTAL_SUBTOTAL_FUNCTIONS, type TableAutoExpansionCandidate, type TableAutoExpansionCellEdit, type TableAutoExpansionPlan, type TableBodyRowMetrics, type TableCalculatedColumnCellEdit, type TableColumnRename, type Worksheet, type WorksheetColorTarget, type WorksheetFilter, type WorksheetFilterCriterion, type WorksheetFilterSort, type WorksheetFilterTarget, areBoundsEqual, boundsContainCoord, boundsToCellRange, boundsToRegion, cellKey, cloneCalculatedFormulaOverrides, cloneCellFormat, cloneFilterCriterion, cloneSpreadsheetTables, cloneTableColumnTotal, coalesceSelectionRanges, createSpreadsheetTableColumnNames, createSpreadsheetTableColumns, doBoundsIntersect, doSpreadsheetTableRangesOverlap, findSpreadsheetTableByName, formatA1Range, formatStructuredReferenceColumn, getCellColorValue, getSpreadsheetTableBounds, getSpreadsheetTableColumnDataBodyBounds, getSpreadsheetTableDataBodyBounds, getSpreadsheetTableFilterBounds, getSpreadsheetTableTotalRowIndex, getWorksheetEffectiveHiddenColumns, invalidateTableColumnRefsInFormula, isError, isFormulaInput, isNumericValue, isValidSpreadsheetTableName, normalizeBounds, normalizeNamedRangeKey, normalizeSpreadsheetTableBounds, normalizeSpreadsheetTableNameKey, normalizeSpreadsheetTableStyleOptions, normalizeWorksheetColor, parseCellCoordKey, parseInput, renameTableColumnRefsInFormula, renameTableRefsInFormula, translateFormulaReferences, withCalculatedFormulaOverrides } from "./workbook-kernel-shared";
 import type { WorkbookKernelContext } from "./workbook-kernel-context";
 import { rewriteConditionalFormatConditionFormulas } from "./conditional-format-formulas";
+import { nextGeneratedIdOrdinal } from "./generated-id";
+
+function isTableBoundsWithinGrid(
+  bounds: RectBounds,
+  grid: { rows: number; cols: number },
+): boolean {
+  return bounds.topLeft.row >= 0
+    && bounds.topLeft.col >= 0
+    && bounds.bottomRight.row < grid.rows
+    && bounds.bottomRight.col < grid.cols;
+}
+
 export const tablesMethods = {
   createTable(this: WorkbookKernelContext, input: SpreadsheetTableInput): SpreadsheetTable | null {
     const sheet = this.state.sheets[input.sheetId];
     if (!sheet) return null;
 
     const bounds = this.normalizeTableBounds(input.start, input.end ?? input.start);
-    if (!bounds) return null;
+    if (!bounds || !isTableBoundsWithinGrid(bounds, this.getSheetGridSize(input.sheetId))) {
+      return null;
+    }
     if (this.hasPivotGeneratedRegionIntersection(input.sheetId, bounds)) {
       return null;
     }
@@ -69,7 +83,10 @@ export const tablesMethods = {
     if (!sheet) return null;
 
     const nextBounds = this.normalizeTableBounds(bounds.topLeft, bounds.bottomRight);
-    if (!nextBounds) return null;
+    if (
+      !nextBounds
+      || !isTableBoundsWithinGrid(nextBounds, this.getSheetGridSize(table.sheetId))
+    ) return null;
 
     const currentBounds = normalizeSpreadsheetTableBounds(table.range.start, table.range.end);
     if (areBoundsEqual(currentBounds, nextBounds)) return null;
@@ -182,7 +199,10 @@ export const tablesMethods = {
         };
 
     const normalizedBounds = this.normalizeTableBounds(nextBounds.topLeft, nextBounds.bottomRight);
-    if (!normalizedBounds) return null;
+    if (
+      !normalizedBounds
+      || !isTableBoundsWithinGrid(normalizedBounds, this.getSheetGridSize(table.sheetId))
+    ) return null;
     if (this.hasPivotGeneratedRegionIntersection(table.sheetId, normalizedBounds)) {
       return null;
     }
@@ -954,11 +974,13 @@ export const tablesMethods = {
   },
 
   nextSheetId(this: WorkbookKernelContext): string {
-    return `sheet_${++this.sheetCounter}`;
+    this.sheetCounter = nextGeneratedIdOrdinal(this.sheetCounter, "Worksheet");
+    return `sheet_${this.sheetCounter}`;
   },
 
   nextTableId(this: WorkbookKernelContext): string {
-    return `table_${++this.tableCounter}`;
+    this.tableCounter = nextGeneratedIdOrdinal(this.tableCounter, "Table");
+    return `table_${this.tableCounter}`;
   },
 
   nextDefaultTableName(this: WorkbookKernelContext): string {
@@ -1725,7 +1747,13 @@ export const tablesMethods = {
     if (!sheet) return false;
 
     const normalizedBounds = this.normalizeTableBounds(bounds.topLeft, bounds.bottomRight);
-    if (!normalizedBounds) return false;
+    const documentGrid = {
+      rows: sheet.gridRows ?? document.config.rows,
+      cols: sheet.gridCols ?? document.config.cols,
+    };
+    if (!normalizedBounds || !isTableBoundsWithinGrid(normalizedBounds, documentGrid)) {
+      return false;
+    }
     if (this.hasPivotGeneratedRegionIntersection(table.sheetId, normalizedBounds)) {
       return false;
     }

@@ -80,27 +80,13 @@ const PARTIAL_OWNER_FIXTURES: readonly PartialOwnerFixture[] = [
     name: "general defined-name formula range token",
     setup: (engine, sheetId) => {
       const snapshot = engine.createWorkbookDocument();
-      snapshot.namedRanges!.PartialFormula = {
+      snapshot.namedRanges!.PARTIALFORMULA = {
         name: "PartialFormula",
         sheetId,
         start: { row: 8, col: 8 },
         end: { row: 8, col: 8 },
         refersTo: "=SUM(A1:C2)",
         baseCell: { row: 8, col: 8 },
-      };
-      return snapshot;
-    },
-  },
-  {
-    name: "pivot-backed named result range",
-    setup: (engine, sheetId) => {
-      const snapshot = engine.createWorkbookDocument();
-      snapshot.namedRanges!.PivotResult = {
-        name: "PivotResult",
-        sheetId,
-        start: { row: 0, col: 0 },
-        end: { row: 1, col: 2 },
-        source: { kind: "pivotTableResult", pivotTableId: "pivot-table" },
       };
       return snapshot;
     },

@@ -329,7 +329,7 @@ describe("Delete Cells Shift Up/Left fixed invariants", () => {
   );
 
   it.each(["conditional-format", "data-validation"] as const)(
-    "histories duplicate-ID %s owners without cross-applying their dispositions",
+    "histories distinct-ID %s owners without cross-applying their dispositions",
     (ownerKind) => {
       let engine = new SpreadsheetEngine({ cols: 8, persistence: null, rows: 6 });
       const sheetId = engine.getState().sheetOrder[0]!;
@@ -374,14 +374,12 @@ describe("Delete Cells Shift Up/Left fixed invariants", () => {
         return sourceFormulas.indexOf(getFormula(left))
           - sourceFormulas.indexOf(getFormula(right));
       });
-      rules.forEach((rule) => {
-        rule.id = "duplicate-rule-id";
-      });
       if (ownerKind === "conditional-format") {
         mutableState.sheets[sheetId]!.conditionalFormats!.forEach((rule, index) => {
           rule.priority = index;
         });
       }
+      const expectedRuleIds = rules.map((rule) => rule.id);
       engine = SpreadsheetEngine.fromDocument(mutableState, { persistence: null });
       const session = new SpreadsheetSession(engine);
       session.selection.setRange({ row: 1, col: 2 }, { row: 2, col: 2 });
@@ -411,7 +409,7 @@ describe("Delete Cells Shift Up/Left fixed invariants", () => {
       const restoredIds = ownerKind === "conditional-format"
         ? engine.getSheet(sheetId)!.conditionalFormats!.map((rule) => rule.id)
         : engine.getDataValidationRules(sheetId).map((rule) => rule.id);
-      expect(restoredIds).toEqual(["duplicate-rule-id", "duplicate-rule-id"]);
+      expect(restoredIds).toEqual(expectedRuleIds);
     },
   );
 

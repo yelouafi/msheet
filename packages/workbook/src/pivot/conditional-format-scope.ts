@@ -65,25 +65,39 @@ export function duplicatePivotConditionalFormatRules(
   sourcePivotTableId: PivotTableId,
   targetPivotTableId: PivotTableId,
   targetResultState: PivotTableResultState,
-  nextRuleId: () => string,
+  ruleIds: readonly string[],
 ): ConditionalFormatRule[] {
-  return Object.values(document.sheets)
+  const sourceRules = Object.values(document.sheets)
     .flatMap((sheet) => sheet.conditionalFormats ?? [])
-    .filter((rule) => rule.scope?.pivotTableId === sourcePivotTableId)
-    .map((rule) => {
-      const duplicateRule = cloneConditionalFormatRule(rule);
-      duplicateRule.id = nextRuleId();
-      duplicateRule.scope = {
-        kind: "pivotTableValues",
-        pivotTableId: targetPivotTableId,
-        measureId: rule.scope!.measureId,
-      };
-      duplicateRule.ranges = createPivotConditionalFormatRanges(
-        targetResultState,
-        duplicateRule.scope.measureId,
-      );
-      return duplicateRule;
-    });
+    .filter((rule) => rule.scope?.pivotTableId === sourcePivotTableId);
+  if (sourceRules.length !== ruleIds.length) {
+    throw new Error("Pivot conditional-format id plan does not match its source rules.");
+  }
+  return sourceRules.map((rule, index) => {
+    const duplicateRule = cloneConditionalFormatRule(rule);
+    duplicateRule.id = ruleIds[index]!;
+    duplicateRule.scope = {
+      kind: "pivotTableValues",
+      pivotTableId: targetPivotTableId,
+      measureId: rule.scope!.measureId,
+    };
+    duplicateRule.ranges = createPivotConditionalFormatRanges(
+      targetResultState,
+      duplicateRule.scope.measureId,
+    );
+    return duplicateRule;
+  });
+}
+
+export function countPivotConditionalFormatRules(
+  document: SpreadsheetDocumentState,
+  pivotTableId: PivotTableId,
+): number {
+  return Object.values(document.sheets).reduce((count, sheet) => (
+    count + (sheet.conditionalFormats ?? []).filter(
+      (rule) => rule.scope?.pivotTableId === pivotTableId,
+    ).length
+  ), 0);
 }
 
 export function setConditionalFormatRules(

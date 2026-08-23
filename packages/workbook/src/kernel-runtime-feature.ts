@@ -1,4 +1,4 @@
-import { type CellCoord, type CellData, type CellRangeSnapshot, type CellValue, DEFAULT_COLS, DEFAULT_ROWS, DEFAULT_WORKSHEET_PRINT_SETTINGS, type DateOrderPreference, type DocumentMutationOptions, type DocumentSnapshot, ErrorType, type FormulaFunctionPack, FormulaFunctionRegistry, type FormulaLanguageSetting, type FormulaPivotDataRequest, type Listener, type NamedRange, type NumericBackend, type PersistedState, type PivotSourceDirtiness, type SelectionRange, type SpreadsheetDocumentState, SpreadsheetError, type SpreadsheetSettings, type WorkbookDocument, type Worksheet, boundsContainCoord, boundsToRegion, cellKey, cloneDocument, cloneDocumentCell, cloneFormulaRecalcPlan, clonePivotSources, cloneSheetObjects, cloneSpreadsheetTables, cloneWorksheetPrintSettings, createEmptyFormulaRecalcPlan, createFormulaFunctionRegistry, createPersistedSpreadsheetPivotTables, doBoundsIntersect, getNamedRangeScope, getNamedRangeStorageKey, hasWorksheetQualifierName, isFormulaInput, isValidNamedRangeName, nextDefaultSheetName, normalizeBorderEdge, normalizeBounds, normalizeCurrencySetting, normalizeDataValidationRules, normalizeDocumentCustomColors, normalizeFunctionLanguageSetting, normalizeGridDimension, normalizeLocaleSetting, normalizeNamedRangeKey, normalizeSeparatorSetting, normalizeSheetCellFormats, normalizeSheetConditionalFormats, normalizeWorkbookSheetMetadata, normalizeWorksheetPrintSettings, normalizeWorksheetProtection, parseCellCoordKey, parseInput, rebuildFormulaRecalcPlan, recalculate, refreshCommittedCellInput, rememberDocumentCustomColor, renameNamedRangeQualifierRefsInFormula, resolveFormulaLocale, resolveMergeAnchor, restorePersistedSpreadsheetPivotTables, rewriteConditionalFormatConditionFormulas, rewriteFormulaOperand, syncFormulaRecalcPlanCell } from "./workbook-kernel-shared";
+import { type CellCoord, type CellData, type CellRangeSnapshot, type CellValue, DEFAULT_COLS, DEFAULT_ROWS, DEFAULT_WORKSHEET_PRINT_SETTINGS, type DateOrderPreference, type DocumentMutationOptions, type DocumentSnapshot, ErrorType, type FormulaFunctionPack, FormulaFunctionRegistry, type FormulaLanguageSetting, type FormulaPivotDataRequest, type Listener, type NamedRange, type NumericBackend, type PersistedState, type PivotSourceDirtiness, type SelectionRange, type SpreadsheetDocumentState, SpreadsheetError, type SpreadsheetSettings, type WorkbookDocument, type Worksheet, boundsContainCoord, boundsToRegion, cellKey, cloneDocument, cloneDocumentCell, cloneFormulaRecalcPlan, clonePivotSources, cloneSheetObjects, cloneSpreadsheetTables, cloneWorksheetPrintSettings, createEmptyFormulaRecalcPlan, createFormulaFunctionRegistry, createPersistedSpreadsheetPivotTables, doBoundsIntersect, getNamedRangeStorageKey, hasWorksheetQualifierName, isFormulaInput, nextDefaultSheetName, normalizeBorderEdge, normalizeBounds, normalizeCurrencySetting, normalizeDataValidationRules, normalizeDocumentCustomColors, normalizeFunctionLanguageSetting, normalizeGridDimension, normalizeLocaleSetting, normalizeNamedRangeKey, normalizeSeparatorSetting, normalizeSheetCellFormats, normalizeSheetConditionalFormats, normalizeWorkbookSheetMetadata, normalizeWorksheetPrintSettings, normalizeWorksheetProtection, parseBorderEdgeKey, parseCellCoordKey, parseInput, rebuildFormulaRecalcPlan, recalculate, refreshCommittedCellInput, rememberDocumentCustomColor, renameNamedRangeQualifierRefsInFormula, resolveFormulaLocale, resolveMergeAnchor, restorePersistedSpreadsheetPivotTables, rewriteConditionalFormatConditionFormulas, rewriteFormulaOperand, syncFormulaRecalcPlanCell } from "./workbook-kernel-shared";
 import {
   areFormulaFunctionPacksSemanticallyEqual,
   cloneOwnedFormulaFunctionPacks,
@@ -15,21 +15,81 @@ import {
   type DocumentHistoryCheckpointPayload,
   type WorkbookHistoryCheckpoint,
 } from "./history-checkpoint";
+import {
+  getGeneratedIdOrdinal,
+  nextGeneratedIdOrdinal,
+  planGeneratedIds,
+  type GeneratedIdReservation,
+} from "./generated-id";
+import {
+  validateNamedRangeStoreEntry,
+  validateRawWorkbookDocumentIdentities,
+  validateWorkbookDocumentInvariants,
+} from "./workbook-document-validation";
+
+function normalizeLegacyPerimeterBorderEdges(
+  sheet: Worksheet,
+  grid: { rows: number; cols: number },
+): Worksheet["borderEdges"] {
+  return Object.fromEntries(
+    Object.entries(sheet.borderEdges ?? {}).map(([key, edge]) => {
+      if (
+        typeof edge !== "object"
+        || edge === null
+        || !("color" in edge)
+      ) return [key, edge];
+      const parsed = parseBorderEdgeKey(key);
+      if (!parsed) return [key, edge];
+      const normalized = normalizeBorderEdge(edge);
+      if (parsed.axis === "horizontal" && parsed.line === 0) {
+        return [key, { end: normalized.end }];
+      }
+      if (parsed.axis === "horizontal" && parsed.line === grid.rows) {
+        return [key, { start: normalized.start }];
+      }
+      if (parsed.axis === "vertical" && parsed.line === 0) {
+        return [key, { end: normalized.end }];
+      }
+      if (parsed.axis === "vertical" && parsed.line === grid.cols) {
+        return [key, { start: normalized.start }];
+      }
+      return [key, edge];
+    }),
+  );
+}
 
 /** Detach every persistence-owned branch before normalization mutates it. */
 function cloneLoadedWorkbookDocument(document: WorkbookDocument): WorkbookDocument {
+  // Normalize explicitly supported legacy representations before strict
+  // clone walkers project typed validation conditions and border owners.
+  const defaultGrid = {
+    rows: normalizeGridDimension(document.config?.rows, DEFAULT_ROWS),
+    cols: normalizeGridDimension(document.config?.cols, DEFAULT_COLS),
+  };
+  const sheets = Object.fromEntries(
+    Object.entries(document.sheets).map(([sheetId, sheet]) => [
+      sheetId,
+      {
+        ...sheet,
+        borderEdges: normalizeLegacyPerimeterBorderEdges(sheet, {
+          rows: normalizeGridDimension(sheet.gridRows, defaultGrid.rows),
+          cols: normalizeGridDimension(sheet.gridCols, defaultGrid.cols),
+        }),
+        dataValidationRules: normalizeDataValidationRules(
+          sheet.dataValidationRules,
+        ),
+      },
+    ]),
+  );
   const runtimeSnapshot = cloneDocument({
-    sheets: document.sheets,
+    sheets,
     sheetOrder: document.sheetOrder,
     namedRanges: document.namedRanges ?? {},
     tables: document.tables ?? {},
     pivotSources: document.pivotSources ?? {},
     pivotTables: restorePersistedSpreadsheetPivotTables(document.pivotTables),
     sheetObjects: document.sheetObjects ?? {},
-    config: {
-      rows: normalizeGridDimension(document.config?.rows, DEFAULT_ROWS),
-      cols: normalizeGridDimension(document.config?.cols, DEFAULT_COLS),
-    },
+    config: defaultGrid,
   });
 
   return {
@@ -1082,6 +1142,11 @@ export const runtimeMethods = {
     config?: { rows?: number; cols?: number };
   } {
     const loadedDocument = initialDocument ?? this.persistence?.load() ?? null;
+    if (loadedDocument) {
+      validateRawWorkbookDocumentIdentities(loadedDocument, {
+        functionRegistry: this.formulaFunctionRegistry,
+      });
+    }
     const persisted = loadedDocument
       ? cloneLoadedWorkbookDocument(loadedDocument)
       : null;
@@ -1172,14 +1237,9 @@ export const runtimeMethods = {
         this.workbookName = undefined;
       }
       const restoredNamedRanges: Record<string, NamedRange> = {};
-      for (const namedRange of Object.values(persisted.namedRanges ?? {})) {
-        const scope = getNamedRangeScope(namedRange);
-        if (
-          !isValidNamedRangeName(namedRange.name)
-          || (!namedRange.referenceError && !restoredSheets[namedRange.sheetId])
-          || (scope.kind === "worksheet" && !restoredSheets[scope.sheetId])
-        ) continue;
-        restoredNamedRanges[getNamedRangeStorageKey(namedRange.name, scope)] = {
+      for (const [storageKey, namedRange] of Object.entries(persisted.namedRanges ?? {})) {
+        validateNamedRangeStoreEntry(storageKey, namedRange, restoredSheets);
+        restoredNamedRanges[storageKey] = {
           ...namedRange,
           start: { ...namedRange.start },
           end: { ...namedRange.end },
@@ -1199,6 +1259,16 @@ export const runtimeMethods = {
       );
       const restoredSheetObjects = cloneSheetObjects(persisted.sheetObjects);
       validateDocumentSnapshotEnvelope({
+        sheets: restoredSheets,
+        sheetOrder: persisted.sheetOrder,
+        namedRanges: restoredNamedRanges,
+        tables: restoredTables,
+        pivotSources: restoredPivotSources,
+        pivotTables: restoredPivotTables,
+        sheetObjects: restoredSheetObjects,
+        config: persistedPrintLimits,
+      });
+      validateWorkbookDocumentInvariants({
         sheets: restoredSheets,
         sheetOrder: persisted.sheetOrder,
         namedRanges: restoredNamedRanges,
@@ -1235,10 +1305,8 @@ export const runtimeMethods = {
         tables: restoredTables,
       });
       this.sheetCounter = persisted.sheetOrder.reduce((maxId, sheetId) => {
-        const match = /^sheet_(\d+)$/.exec(sheetId);
-        return match
-          ? Math.max(maxId, Number.parseInt(match[1]!, 10))
-          : maxId;
+        const ordinal = getGeneratedIdOrdinal(sheetId, "sheet_");
+        return ordinal === null ? maxId : Math.max(maxId, ordinal);
       }, 0);
       return {
         sheets: persisted.sheets as Record<string, Worksheet>,
@@ -1635,24 +1703,45 @@ export const runtimeMethods = {
   },
 
   nextConditionalFormatRuleId(this: WorkbookKernelContext): string {
-    this.conditionalFormatCounter += 1;
+    this.conditionalFormatCounter = nextGeneratedIdOrdinal(
+      this.conditionalFormatCounter,
+      "Conditional-format",
+    );
     return `cf-${this.conditionalFormatCounter}`;
+  },
+
+  planConditionalFormatRuleIds(this: WorkbookKernelContext, count: number): GeneratedIdReservation {
+    return planGeneratedIds(
+      this.conditionalFormatCounter,
+      count,
+      "cf-",
+      "Conditional-format",
+    );
+  },
+
+  commitConditionalFormatRuleIds(this: WorkbookKernelContext, reservation: GeneratedIdReservation): void {
+    this.conditionalFormatCounter = Math.max(
+      this.conditionalFormatCounter,
+      reservation.nextCounter,
+    );
   },
 
   syncConditionalFormatCounter(this: WorkbookKernelContext): void {
     let maxId = 0;
     for (const sheet of Object.values(this.state.sheets)) {
       for (const rule of sheet.conditionalFormats ?? []) {
-        const match = rule.id.match(/^cf-(\d+)$/);
-        if (!match) continue;
-        maxId = Math.max(maxId, Number.parseInt(match[1], 10));
+        const ordinal = getGeneratedIdOrdinal(rule.id, "cf-");
+        if (ordinal !== null) maxId = Math.max(maxId, ordinal);
       }
     }
     this.conditionalFormatCounter = Math.max(this.conditionalFormatCounter, maxId);
   },
 
   nextDataValidationId(this: WorkbookKernelContext): string {
-    this.dataValidationCounter += 1;
+    this.dataValidationCounter = nextGeneratedIdOrdinal(
+      this.dataValidationCounter,
+      "Data-validation",
+    );
     return `dv-${this.dataValidationCounter}`;
   },
 
@@ -1660,9 +1749,8 @@ export const runtimeMethods = {
     let maxId = 0;
     for (const sheet of Object.values(this.state.sheets)) {
       for (const rule of sheet.dataValidationRules ?? []) {
-        const match = rule.id.match(/^dv-(\d+)$/);
-        if (!match) continue;
-        maxId = Math.max(maxId, Number.parseInt(match[1]!, 10));
+        const ordinal = getGeneratedIdOrdinal(rule.id, "dv-");
+        if (ordinal !== null) maxId = Math.max(maxId, ordinal);
       }
     }
     this.dataValidationCounter = Math.max(this.dataValidationCounter, maxId);
@@ -1671,24 +1759,25 @@ export const runtimeMethods = {
   syncTableCounter(this: WorkbookKernelContext): void {
     let maxId = 0;
     for (const table of Object.values(this.state.tables)) {
-      const match = table.id.match(/^table_(\d+)$/);
-      if (!match) continue;
-      maxId = Math.max(maxId, Number.parseInt(match[1], 10));
+      const ordinal = getGeneratedIdOrdinal(table.id, "table_");
+      if (ordinal !== null) maxId = Math.max(maxId, ordinal);
     }
     this.tableCounter = Math.max(this.tableCounter, maxId);
   },
 
   nextSheetObjectId(this: WorkbookKernelContext): string {
-    this.sheetObjectCounter += 1;
+    this.sheetObjectCounter = nextGeneratedIdOrdinal(
+      this.sheetObjectCounter,
+      "Sheet-object",
+    );
     return `sheet-object-${this.sheetObjectCounter}`;
   },
 
   syncSheetObjectCounter(this: WorkbookKernelContext): void {
     let maxId = 0;
     for (const object of Object.values(this.state.sheetObjects)) {
-      const match = object.id.match(/^sheet-object-(\d+)$/);
-      if (!match) continue;
-      maxId = Math.max(maxId, Number.parseInt(match[1], 10));
+      const ordinal = getGeneratedIdOrdinal(object.id, "sheet-object-");
+      if (ordinal !== null) maxId = Math.max(maxId, ordinal);
     }
     this.sheetObjectCounter = Math.max(this.sheetObjectCounter, maxId);
   },
@@ -1698,6 +1787,9 @@ export const runtimeMethods = {
     for (const object of Object.values(this.state.sheetObjects)) {
       if (object.sheetId !== sheetId) continue;
       maxZIndex = Math.max(maxZIndex, object.zIndex);
+    }
+    if (!Number.isSafeInteger(maxZIndex) || maxZIndex >= Number.MAX_SAFE_INTEGER) {
+      throw new RangeError("Sheet-object z-index space is exhausted.");
     }
     return maxZIndex + 1;
   },

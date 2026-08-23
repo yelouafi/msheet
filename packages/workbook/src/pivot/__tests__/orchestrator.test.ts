@@ -6,6 +6,7 @@ import {
   type PivotTableOrchestratorHost,
 } from "../orchestrator";
 import type { PivotTableResultState } from "../index";
+import { planGeneratedIds } from "../../generated-id";
 
 function createOrchestrator(): PivotTableOrchestrator {
   let conditionalFormatCounter = 0;
@@ -28,7 +29,15 @@ function createOrchestrator(): PivotTableOrchestrator {
     },
     getFormulaGraph: () => new Map(),
     getLocale: () => "en-US",
-    nextConditionalFormatRuleId: () => `cf-${++conditionalFormatCounter}`,
+    planConditionalFormatRuleIds: (count) => planGeneratedIds(
+      conditionalFormatCounter,
+      count,
+      "cf-",
+      "Conditional-format",
+    ),
+    commitConditionalFormatRuleIds: (reservation) => {
+      conditionalFormatCounter = reservation.nextCounter;
+    },
     notifyRuntimeChange: () => {},
     registerComputationTask: () => {},
     rebuildFormulaPlan: () => {},
