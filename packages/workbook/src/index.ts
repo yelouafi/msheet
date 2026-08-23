@@ -233,6 +233,7 @@ export type {
   CellRangeSnapshot,
   DocumentSnapshot,
 } from "./document-snapshot";
+export type { WorkbookHistoryCheckpoint } from "./history-checkpoint";
 export {
   cloneDataValidationRule,
   cloneDataValidationRules,

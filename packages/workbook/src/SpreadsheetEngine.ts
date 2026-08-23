@@ -5,6 +5,7 @@ import {
   type SpreadsheetEngineApi,
 } from "./spreadsheet-engine-api";
 import { getReadonlyRuntimeView } from "./readonly-runtime-view";
+import type { EngineOptions, WorkbookDocument } from "./workbook-kernel-shared";
 
 export type * from "./workbook-kernel-shared";
 export type { SpreadsheetEngineApi, WorkbookReadView } from "./spreadsheet-engine-api";
@@ -39,5 +40,12 @@ export class SpreadsheetEngine {
         writable: true,
       });
     }
+  }
+
+  static fromDocument(
+    document: WorkbookDocument,
+    options: Omit<EngineOptions, "initialDocument"> = {},
+  ): SpreadsheetEngine {
+    return new SpreadsheetEngine({ ...options, initialDocument: document });
   }
 }

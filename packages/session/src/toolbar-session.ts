@@ -12,10 +12,7 @@ import {
   type BorderSide,
 } from "@msheet/core/borders";
 import { normalizeBounds, type RectBounds } from "@msheet/core/bounds";
-import {
-  CLEAR_CELL_FORMAT_PATCH,
-  DEFAULT_CELL_FONT_SIZE,
-} from "@msheet/core/cell-format";
+import { DEFAULT_CELL_FONT_SIZE } from "@msheet/core/cell-format";
 import { cellKey, coordToLabel } from "@msheet/core/cell-address";
 import { getSelectionBounds, iterateSelection } from "@msheet/core/selection";
 import type {
@@ -1497,15 +1494,8 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
   ): CellWriteResult {
     const sheet = this.context.engine.getSheet(activeSheetId);
     if (!sheet) return { ok: true };
-    const before = this.context.engine.createDocumentSnapshot();
 
     const selectedUnits = this.getSelectedCellUnits();
-    const formatPatches = selectedUnits.flatMap(({ anchor }) => {
-      const cell = this.context.engine.getCellData(activeSheetId, anchor.row, anchor.col);
-      return cell?.format
-        ? [{ coord: anchor, format: CLEAR_CELL_FORMAT_PATCH }]
-        : [];
-    });
     const borderPatches = selectedUnits.flatMap(({ bounds }) =>
       ALL_BORDER_SIDES.flatMap((side) =>
         getBorderEdgeRefsForSide(side, bounds).flatMap((edge) => {
@@ -1524,43 +1514,12 @@ export class ToolbarSessionFacet implements SpreadsheetToolbarSessionApi {
       this.context.getState().selection.ranges,
       this.context.engine.getState().config,
     );
-    const shouldClearConditionalFormats = conditionalFormatRanges.length > 0
-      && doConditionalFormatRulesIntersectRanges(
-        sheet.conditionalFormats ?? [],
-        conditionalFormatRanges,
-      );
-
-    const preflight = this.context.engine.preflightRangeBundleClear(
+    return this.context.engine.clearRangeFormattingBundle(
       activeSheetId,
       selectedUnits.map(({ anchor }) => anchor),
+      conditionalFormatRanges,
       borderPatches,
     );
-    if (!preflight.ok) return preflight;
-
-    if (formatPatches.length > 0) {
-      const result = this.context.engine.formatCellPatches(
-        activeSheetId,
-        formatPatches,
-      );
-      if (!result.ok) return result;
-    }
-    if (borderPatches.length > 0) {
-      const result = this.context.engine.patchBorderEdges(
-        activeSheetId,
-        borderPatches,
-      );
-      if (!result.ok) {
-        this.context.engine.replaceDocument(before);
-        return result;
-      }
-    }
-    if (shouldClearConditionalFormats) {
-      this.context.engine.clearConditionalFormatRulesInRanges(
-        activeSheetId,
-        conditionalFormatRanges,
-      );
-    }
-    return { ok: true };
   }
 
   executeClearCommand(command: SpreadsheetToolbarClearCommand): SpreadsheetToolbarCommandResult {

@@ -305,7 +305,12 @@ describe("object-level structural integrity", () => {
   });
 
   it("restores durable table formulas through sheet rename history", () => {
-    const fixture = createObjectStructuralIntegrityFixture();
+    const fixture = createObjectStructuralIntegrityFixture((document, { tableId }) => {
+      document.tables![tableId]!.columns[2]!.total = {
+        customFormula: "=Archive!$A$1",
+        function: "sum",
+      };
+    });
     fixture.engine.setCellInput(fixture.archiveSheetId, 0, 0, "10");
     fixture.engine.setCellInput(
       fixture.sourceSheetId,
@@ -313,13 +318,6 @@ describe("object-level structural integrity", () => {
       4,
       "=Archive!$A$1",
     );
-    const document = fixture.engine.createDocumentSnapshot();
-    const durableColumn = document.tables![fixture.tableId]!.columns[2]!;
-    durableColumn.total = {
-      customFormula: "=Archive!$A$1",
-      function: "sum",
-    };
-    fixture.engine.replaceDocument(document);
     expect(fixture.engine.getTable(fixture.tableId)?.columns[2]).toMatchObject({
       calculatedFormula: "=Archive!$A$1",
       total: { customFormula: "=Archive!$A$1" },

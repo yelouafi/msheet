@@ -210,13 +210,20 @@ export function pasteDataValidationRules(
   const targetRanges = plans.flatMap((plan) => plan.targetRanges);
   const rules = plans.flatMap((plan) => plan.rules);
 
-  if (sourceRanges.length > 0) {
-    engine.clearDataValidationRules(clipboard.sourceSheetId, sourceRanges);
-  }
-  engine.replaceDataValidationRules(
-    targetSheetId,
-    targetRanges,
-    coalesceDataValidationRules(rules),
-  );
+  engine.replaceDataValidationRangeBundle({
+    ...(sourceRanges.length > 0
+      ? {
+          source: {
+            sheetId: clipboard.sourceSheetId,
+            ranges: sourceRanges,
+          },
+        }
+      : {}),
+    target: {
+      sheetId: targetSheetId,
+      ranges: targetRanges,
+      rules: coalesceDataValidationRules(rules),
+    },
+  });
   return targetRanges;
 }

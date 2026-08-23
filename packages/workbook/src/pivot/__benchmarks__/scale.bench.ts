@@ -85,20 +85,18 @@ function createEngine(
   rows: number,
   cols: number,
 ): SpreadsheetEngine {
-  const engine = new SpreadsheetEngine({
-    persistence: null,
-    rows,
-    cols,
-    includeDefaultFormulaFunctionPacks: false,
-  });
-  engine.replaceDocument({
+  return SpreadsheetEngine.fromDocument({
     sheets: { [SHEET_ID]: sheet },
     sheetOrder: [SHEET_ID],
     config: { rows, cols },
     namedRanges: {},
     tables: {},
+  }, {
+    persistence: null,
+    rows,
+    cols,
+    includeDefaultFormulaFunctionPacks: false,
   });
-  return engine;
 }
 
 function setTextCell(

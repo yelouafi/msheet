@@ -60,12 +60,19 @@ function attachCellMetadata(
     thread?: typeof THREAD;
   },
 ): void {
-  const document = engine.createDocumentSnapshot();
-  const cell = document.sheets[sheetId]?.cells[`${row},${col}`];
+  const cell = engine.getCellData(sheetId, row, col);
   if (!cell) throw new Error(`Expected a cell at ${row},${col}.`);
-  if (metadata.note) cell.note = { ...metadata.note };
-  if (metadata.thread) cell.commentThread = metadata.thread;
-  engine.replaceDocument(document);
+  const result = engine.writeCells([{
+    kind: "input",
+    sheetId,
+    row,
+    col,
+    input: cell.input,
+    format: cell.format,
+    note: metadata.note ?? null,
+    commentThread: metadata.thread ?? null,
+  }]);
+  if (!result.ok) throw new Error("Expected cell metadata to be written.");
 }
 
 function applyRedBorder(

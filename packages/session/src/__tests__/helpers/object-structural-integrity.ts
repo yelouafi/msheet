@@ -3,6 +3,7 @@ import {
   createPivotRangeSource,
   SpreadsheetEngine,
   type PivotDefinition,
+  type WorkbookDocument,
 } from "@msheet/workbook";
 import { SpreadsheetSession } from "../../SpreadsheetSession";
 
@@ -50,8 +51,13 @@ function requireObject(
   return object;
 }
 
-export function createObjectStructuralIntegrityFixture(): ObjectStructuralIntegrityFixture {
-  const engine = new SpreadsheetEngine({
+export function createObjectStructuralIntegrityFixture(
+  prepareDocument?: (
+    document: WorkbookDocument,
+    ids: { tableId: string },
+  ) => void,
+): ObjectStructuralIntegrityFixture {
+  let engine = new SpreadsheetEngine({
     cols: SOURCE_COLS,
     persistence: null,
     rows: SOURCE_ROWS,
@@ -221,6 +227,15 @@ export function createObjectStructuralIntegrityFixture(): ObjectStructuralIntegr
     throw new Error("Expected resolved PivotChart series.");
   }
 
+  if (prepareDocument) {
+    const document = engine.createWorkbookDocument();
+    prepareDocument(document, { tableId: table.id });
+    engine = SpreadsheetEngine.fromDocument(document, {
+      cols: SOURCE_COLS,
+      persistence: null,
+      rows: SOURCE_ROWS,
+    });
+  }
   const session = new SpreadsheetSession(engine);
   return {
     archiveSheetId,

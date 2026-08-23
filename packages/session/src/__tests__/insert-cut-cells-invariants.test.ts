@@ -121,10 +121,10 @@ describe("contiguous Insert Cut Cells bundle invariants", () => {
       const historyEntry = harness.session.getState().undoStack[0];
       expect(revisionAfter).toBe(revisionBefore + 1);
       expect(listener).toHaveBeenCalledTimes(1);
-      expect(historyEntry).toEqual({
+      expect(historyEntry).toMatchObject({
         kind: "snapshot",
-        before: documentBefore,
-        after: documentAfter,
+        before: expect.any(Object),
+        after: expect.any(Object),
       });
       expect(harness.session.getState()).toMatchObject({
         historyHeadVersion: 1,

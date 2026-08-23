@@ -1159,9 +1159,6 @@ function applyClipboardPaste(
     }
 
     const shouldPasteDataValidation = mode === "validation";
-    const rollbackSnapshot = shouldPasteDataValidation
-      ? context.engine.createDocumentSnapshot()
-      : null;
     if (shouldPasteDataValidation) {
       pasteDataValidationRules(
         context.engine,
@@ -1171,14 +1168,12 @@ function applyClipboardPaste(
         targetAnchors,
         pasteOptions ?? undefined,
       );
+      return { ok: true };
     }
     const result = context.engine.writeCells(cellWrites, {
       formulaPlan: mode === "formats" ? "preserve" : "rebuild",
     });
-    if (!result.ok) {
-      if (rollbackSnapshot) context.engine.replaceDocument(rollbackSnapshot);
-      return result;
-    }
+    if (!result.ok) return result;
 
     context.engine.ensureSheetGridSize(
       context.activeSheetId,

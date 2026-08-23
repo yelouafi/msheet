@@ -27,7 +27,7 @@ describe("sheet rename reference invariants", () => {
   });
 
   it("rewrites durable table formulas used by existing and future rows", () => {
-    const engine = new SpreadsheetEngine({
+    let engine = new SpreadsheetEngine({
       persistence: null,
       rows: 10,
       cols: 10,
@@ -49,13 +49,13 @@ describe("sheet rename reference invariants", () => {
     });
     if (!table) throw new Error("Expected table creation.");
     engine.setCellInput(tableSheetId, 1, 1, "=Inputs!$A$1");
-    const document = engine.createDocumentSnapshot();
+    const document = engine.createWorkbookDocument();
     const durableColumn = document.tables![table.id]!.columns[1]!;
     durableColumn.total = {
       customFormula: "=Inputs!$A$1",
       function: "sum",
     };
-    engine.replaceDocument(document);
+    engine = SpreadsheetEngine.fromDocument(document, { persistence: null });
 
     expect(engine.getCellData(tableSheetId, 1, 1)?.input).toBe("=Inputs!$A$1");
     expect(engine.getCellData(tableSheetId, 2, 1)?.input).toBe("=Inputs!$A$1");

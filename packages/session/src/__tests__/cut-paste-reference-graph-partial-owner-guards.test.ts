@@ -79,8 +79,8 @@ const PARTIAL_OWNER_FIXTURES: readonly PartialOwnerFixture[] = [
   {
     name: "general defined-name formula range token",
     setup: (engine, sheetId) => {
-      const snapshot = engine.createDocumentSnapshot();
-      snapshot.namedRanges.PartialFormula = {
+      const snapshot = engine.createWorkbookDocument();
+      snapshot.namedRanges!.PartialFormula = {
         name: "PartialFormula",
         sheetId,
         start: { row: 8, col: 8 },
@@ -88,21 +88,21 @@ const PARTIAL_OWNER_FIXTURES: readonly PartialOwnerFixture[] = [
         refersTo: "=SUM(A1:C2)",
         baseCell: { row: 8, col: 8 },
       };
-      engine.replaceDocument(snapshot);
+      return snapshot;
     },
   },
   {
     name: "pivot-backed named result range",
     setup: (engine, sheetId) => {
-      const snapshot = engine.createDocumentSnapshot();
-      snapshot.namedRanges.PivotResult = {
+      const snapshot = engine.createWorkbookDocument();
+      snapshot.namedRanges!.PivotResult = {
         name: "PivotResult",
         sheetId,
         start: { row: 0, col: 0 },
         end: { row: 1, col: 2 },
         source: { kind: "pivotTableResult", pivotTableId: "pivot-table" },
       };
-      engine.replaceDocument(snapshot);
+      return snapshot;
     },
   },
   {
@@ -164,12 +164,12 @@ const PARTIAL_OWNER_FIXTURES: readonly PartialOwnerFixture[] = [
         bottomRight: { row: 1, col: 7 },
       });
       if (!table) throw new Error("Expected table fixture creation to succeed.");
-      const snapshot = engine.createDocumentSnapshot();
-      snapshot.tables[table.id]!.columns[1]!.total = {
+      const snapshot = engine.createWorkbookDocument();
+      snapshot.tables![table.id]!.columns[1]!.total = {
         function: "sum",
         customFormula: "=SUM(A1:C2)",
       };
-      engine.replaceDocument(snapshot);
+      return snapshot;
     },
   },
   {

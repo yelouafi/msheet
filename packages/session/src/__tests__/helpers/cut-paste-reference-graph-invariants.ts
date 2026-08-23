@@ -2,6 +2,7 @@ import type { CellRange } from "@msheet/core/types";
 import {
   SpreadsheetEngine,
   type DocumentSnapshot,
+  type WorkbookDocument,
   type WorkbookRangeMoveBundleResult,
 } from "@msheet/workbook";
 import { expect } from "vitest";
@@ -32,9 +33,13 @@ export interface CutPasteReferenceHarness {
 
 export function createCutPasteReferenceHarness(
   scope: CutPasteMoveScope,
-  setup?: (harness: Omit<CutPasteReferenceHarness, "baselineDocument" | "move">) => void,
+  setup?: (harness: {
+    engine: SpreadsheetEngine;
+    sourceSheetId: string;
+    targetSheetId: string;
+  }) => WorkbookDocument | void,
 ): CutPasteReferenceHarness {
-  const engine = new SpreadsheetEngine({ cols: 12, persistence: null, rows: 12 });
+  let engine = new SpreadsheetEngine({ cols: 12, persistence: null, rows: 12 });
   const sourceSheetId = engine.getState().sheetOrder[0]!;
   expect(engine.renameSheet(sourceSheetId, "Inputs")).toBe(true);
   const targetSheetId = scope === "same-sheet"
@@ -43,10 +48,16 @@ export function createCutPasteReferenceHarness(
   if (scope === "cross-sheet") {
     expect(engine.renameSheet(targetSheetId, "Report")).toBe(true);
   }
-  const session = new SpreadsheetSession(engine);
-
   seedSourceBlock(engine, sourceSheetId);
-  setup?.({ engine, session, sourceSheetId, targetSheetId });
+  const setupDocument = setup?.({ engine, sourceSheetId, targetSheetId });
+  if (setupDocument) {
+    engine = SpreadsheetEngine.fromDocument(setupDocument, {
+      cols: 12,
+      persistence: null,
+      rows: 12,
+    });
+  }
+  const session = new SpreadsheetSession(engine);
   const baselineDocument = engine.createDocumentSnapshot();
 
   return {

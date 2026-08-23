@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { CellData } from "@msheet/core/types";
 import { WorkbookKernel } from "../WorkbookKernel";
 import type { CellRangeSnapshot, PersistenceAdapter } from "../workbook-kernel-shared";
+import type { WorkbookHistoryCheckpoint } from "../history-checkpoint";
 
 function createHarness() {
   const save = vi.fn<PersistenceAdapter["save"]>();
@@ -106,22 +107,19 @@ describe("snapshot restore atomicity", () => {
     ));
   });
 
-  it("rejects malformed replacement grid and order envelopes atomically", () => {
+  it("rejects forged and foreign history checkpoints atomically", () => {
     const harness = createHarness();
-    const invalidSnapshots = [
-      { config: { rows: 0, cols: 8 } },
-      { config: { rows: 8, cols: -3 } },
-      { sheetOrder: [] },
-    ];
+    const foreign = new WorkbookKernel({ cols: 8, persistence: null, rows: 8 })
+      .captureDocumentHistoryCheckpoint();
+    const forged = Object.freeze({}) as WorkbookHistoryCheckpoint;
+    const document = harness.kernel.createDocumentSnapshot();
+    const revision = harness.kernel.getRuntimeRevision();
 
-    for (const patch of invalidSnapshots) {
-      const malformed = {
-        ...harness.kernel.createDocumentSnapshot(),
-        ...patch,
-      };
-      expectRejectedRestoreToBeObservationallyAtomic(harness, () => (
-        harness.kernel.replaceDocument(malformed)
-      ));
-    }
+    expect(harness.kernel.restoreHistoryCheckpoint(foreign)).toBe(false);
+    expect(harness.kernel.restoreHistoryCheckpoint(forged)).toBe(false);
+    expect(harness.kernel.createDocumentSnapshot()).toEqual(document);
+    expect(harness.kernel.getRuntimeRevision()).toBe(revision);
+    expect(harness.save).not.toHaveBeenCalled();
+    expect(harness.listener).not.toHaveBeenCalled();
   });
 });

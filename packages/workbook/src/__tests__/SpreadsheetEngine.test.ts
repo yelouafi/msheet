@@ -315,6 +315,7 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(duplicate?.anchor.offsetY).toBe(44);
 
     const snapshot = engine.createDocumentSnapshot();
+    const checkpoint = engine.captureDocumentHistoryCheckpoint();
     expect(snapshot.sheetObjects?.[object!.id]).toMatchObject({
       name: "Revenue Chart",
       anchor: { width: 500, height: 300 },
@@ -323,7 +324,7 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.removeSheetObject(object!.id)).toBe(true);
     expect(engine.getSheetObject(object!.id)).toBeUndefined();
 
-    engine.replaceDocument(snapshot);
+    expect(engine.restoreHistoryCheckpoint(checkpoint)).toBe(true);
     expect(engine.getSheetObjects(sheetId).map((candidate) => candidate.id)).toEqual([
       "sheet-object-1",
       "sheet-object-2",
@@ -2818,10 +2819,11 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getState().config).toEqual({ rows: 25, cols: 12 });
 
     const snapshot = engine.createDocumentSnapshot();
+    const checkpoint = engine.captureDocumentHistoryCheckpoint();
     expect(snapshot.config).toEqual({ rows: 25, cols: 12 });
 
     expect(engine.ensureGridSize(30, 15)).toBe(true);
-    engine.replaceDocument(snapshot);
+    expect(engine.restoreHistoryCheckpoint(checkpoint)).toBe(true);
     expect(engine.getState().config).toEqual({ rows: 25, cols: 12 });
   });
 
@@ -2860,13 +2862,14 @@ describe("SpreadsheetEngine workbook package", () => {
     });
 
     const snapshot = engine.createDocumentSnapshot();
+    const checkpoint = engine.captureDocumentHistoryCheckpoint();
     expect(snapshot.sheets[sheetId]).toMatchObject({
       frozenRows: 2,
       frozenColumns: 1,
     });
 
     expect(engine.setFreezePanes(sheetId, 0, 0)).toBe(true);
-    engine.replaceDocument(snapshot);
+    expect(engine.restoreHistoryCheckpoint(checkpoint)).toBe(true);
     expect(engine.getState().sheets[sheetId]).toMatchObject({
       frozenRows: 2,
       frozenColumns: 1,
@@ -2890,6 +2893,7 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getSheetGridlinesVisibility(sheetId)).toBe(false);
 
     const snapshot = engine.createDocumentSnapshot();
+    const checkpoint = engine.captureDocumentHistoryCheckpoint();
     expect(snapshot.sheets[sheetId]?.showGridlines).toBe(false);
 
     const copiedSheetId = engine.duplicateSheet(sheetId);
@@ -2897,12 +2901,12 @@ describe("SpreadsheetEngine workbook package", () => {
     expect(engine.getSheetGridlinesVisibility(copiedSheetId!)).toBe(false);
 
     expect(engine.setSheetGridlinesVisibility(sheetId, true)).toBe(true);
-    engine.replaceDocument(snapshot);
+    expect(engine.restoreHistoryCheckpoint(checkpoint)).toBe(true);
     expect(engine.getSheetGridlinesVisibility(sheetId)).toBe(false);
     expect(engine.getSheetGridlinesVisibility("missing-sheet")).toBeNull();
   });
 
-  it("creates isolated document snapshots and restores them through the engine", () => {
+  it("creates isolated document snapshots and restores engine-issued checkpoints", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
 
@@ -2911,12 +2915,13 @@ describe("SpreadsheetEngine workbook package", () => {
     engine.formatCells(sheetId, [{ row: 0, col: 0 }], { bold: true });
 
     const snapshot = engine.createDocumentSnapshot();
+    const checkpoint = engine.captureDocumentHistoryCheckpoint();
 
     engine.setCellInput(sheetId, 0, 0, "5");
     expect(cellValue(engine, sheetId, 0, 1)).toBe(6);
     expect(snapshot.sheets[sheetId].cells[cellKey(0, 0)]?.input).toBe("2");
 
-    engine.replaceDocument(snapshot);
+    expect(engine.restoreHistoryCheckpoint(checkpoint)).toBe(true);
 
     expect(engine.getCellData(sheetId, 0, 0)?.input).toBe("2");
     expect(engine.getCellData(sheetId, 0, 0)?.format).toEqual({ bold: true });
@@ -4503,10 +4508,11 @@ describe("SpreadsheetEngine workbook package", () => {
     });
 
     const snapshot = engine.createDocumentSnapshot();
+    const checkpoint = engine.captureDocumentHistoryCheckpoint();
     expect(snapshot.tables[table!.id]).toEqual(filteredTable);
 
     expect(engine.renameTable(table!.id, "RenamedSales")).toBe(true);
-    engine.replaceDocument(snapshot);
+    expect(engine.restoreHistoryCheckpoint(checkpoint)).toBe(true);
     expect(engine.getTable("SalesData")).toEqual(filteredTable);
     expect(engine.getTable("RenamedSales")).toBeUndefined();
 
@@ -4624,7 +4630,7 @@ describe("SpreadsheetEngine workbook package", () => {
   });
 
   it("renames named-range references in table metadata and conditional formats", () => {
-    const engine = createWorkbook();
+    let engine = createWorkbook();
     const sheetId = firstSheetId(engine);
     engine.setCellInput(sheetId, 0, 2, "5");
     expect(engine.defineNamedRange("Limit", {
@@ -4642,10 +4648,10 @@ describe("SpreadsheetEngine workbook package", () => {
     }, { name: "LimitTable" });
     expect(table).not.toBeNull();
     engine.setCellInput(sheetId, 1, 1, "=Limit");
-    const document = engine.createDocumentSnapshot();
+    const document = engine.createWorkbookDocument();
     const tableState = document.tables![table!.id]!;
     tableState.columns[1]!.total = { function: "sum", customFormula: "=Limit" };
-    engine.replaceDocument(document);
+    engine = SpreadsheetEngine.fromDocument(document, { persistence: null });
     expect(engine.addConditionalFormatRule(sheetId, {
       ranges: [{ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } }],
       condition: { type: "formula", formula: "=Limit>0" },

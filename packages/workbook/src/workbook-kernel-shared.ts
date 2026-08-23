@@ -61,6 +61,11 @@ export interface WorkbookDocument {
 export type PersistedState = WorkbookDocument;
 
 export interface EngineOptions {
+  /**
+   * Constructs the unpublished runtime from an owned, format-neutral document.
+   * The input is cloned during construction and is never retained by reference.
+   */
+  initialDocument?: WorkbookDocument;
   persistence?: PersistenceAdapter | null;
   /**
    * Reports subscriber failures without aborting a committed workbook command.
@@ -535,6 +540,8 @@ export interface DocumentMutationOptions extends WriteCellsOptions {
   }[];
   dirtyPivotSourceTableIds?: Iterable<string>;
   invalidateAllPivotSources?: boolean;
+  /** Rebuild Pivot runtime state before the command is published. */
+  rebuildPivotResults?: boolean;
   refreshAutomaticPivotSources?: boolean;
 }
 
@@ -1177,7 +1184,7 @@ export { DEFAULT_COLS, DEFAULT_ROWS, MIN_ROW_HEIGHT } from "@msheet/core/spreads
 export { parseTemporalInput } from "@msheet/core/temporal";
 export { canWorksheetOutlineGroupsCoexist, cloneWorksheetOutlineGroups, getWorksheetEffectiveHiddenColumns, getWorksheetEffectiveHiddenRows, getWorksheetOutlineGroupLevel, getWorksheetOutlineGroups, isWorksheetOutlineIndexHidden, normalizeWorksheetOutlineGroups, sortWorksheetOutlineGroups } from "@msheet/core/worksheet-outline";
 export { type SpreadsheetDocumentState } from "./document-state";
-export { createEmptyFormulaRecalcPlan, createCellDataFromInput, type FormulaRecalcPlan, parseInput, recalculate, rebuildFormulaRecalcPlan, syncFormulaRecalcPlanCell } from "./recalc";
+export { cloneFormulaRecalcPlan, createEmptyFormulaRecalcPlan, createCellDataFromInput, type FormulaRecalcPlan, parseInput, recalculate, rebuildFormulaRecalcPlan, syncFormulaRecalcPlanCell } from "./recalc";
 export { type CellRangeSnapshot, type DocumentSnapshot, cloneDocument, cloneDocumentCell, cloneWorksheet } from "./document-snapshot";
 export { createOwnedPreparedCellInputBatch, createOwnedPreparedCellInputCommand, getPreparedCellInput, PREPARED_CELL_INPUT_KIND, type PreparedCellInputBatch } from "./prepared-cell-input";
 export { cloneFilterCriterion, cloneWorksheetFilter, evaluateWorksheetFilterRegions, getCellColorValue, getWorksheetFilterRegionsForSheet, getWorksheetFilterValueKey, normalizeWorksheetColor, worksheetFilterCriteriaEqual } from "@msheet/core/worksheet-filters";

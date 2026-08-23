@@ -120,10 +120,10 @@ describe("contiguous Insert Copied Cells bundle invariants", () => {
       const historyEntry = harness.session.getState().undoStack[0];
       expect.soft(revisionAfter).toBe(revisionBefore + 1);
       expect.soft(listener).toHaveBeenCalledTimes(1);
-      expect.soft(historyEntry).toEqual({
+      expect.soft(historyEntry).toMatchObject({
         kind: "snapshot",
-        before: documentBefore,
-        after: documentAfter,
+        before: expect.any(Object),
+        after: expect.any(Object),
       });
       expect.soft(harness.session.getState()).toMatchObject({
         historyHeadVersion: 1,

@@ -1,12 +1,12 @@
-import type { CellRangeSnapshot, DocumentSnapshot } from "@msheet/workbook";
-import type { CellData } from "@msheet/core/types";
+import type { WorkbookHistoryCheckpoint } from "@msheet/workbook";
+import type { SelectionRange } from "@msheet/core/types";
 
 const MAX_HISTORY_STACK = 50;
 
 export interface SnapshotHistoryEntry {
   kind: "snapshot";
-  before: DocumentSnapshot;
-  after: DocumentSnapshot;
+  before: WorkbookHistoryCheckpoint;
+  after: WorkbookHistoryCheckpoint;
 }
 
 export interface CellHistoryEntry {
@@ -14,14 +14,16 @@ export interface CellHistoryEntry {
   sheetId: string;
   row: number;
   col: number;
-  before: CellData | undefined;
-  after: CellData | undefined;
+  before: WorkbookHistoryCheckpoint;
+  after: WorkbookHistoryCheckpoint;
 }
 
 export interface CellRangeHistoryEntry {
   kind: "cellRange";
-  before: CellRangeSnapshot;
-  after?: CellRangeSnapshot;
+  sheetId: string;
+  range: SelectionRange;
+  before: WorkbookHistoryCheckpoint;
+  after?: WorkbookHistoryCheckpoint;
 }
 
 export type HistoryEntry = SnapshotHistoryEntry | CellHistoryEntry | CellRangeHistoryEntry;
@@ -49,10 +51,11 @@ export function recordHistoryEntry(
 }
 
 /**
- * Wraps a mutating document command in the session undo/redo timeline.
+ * Wraps a mutating document command in the session undo/redo timeline using
+ * opaque, engine-owned checkpoints.
  */
 export function withHistory(
-  getSnapshot: () => DocumentSnapshot,
+  getSnapshot: () => WorkbookHistoryCheckpoint,
   getHistory: () => HistoryState,
   setHistory: (state: Partial<HistoryState>) => void,
   action: () => void,
@@ -72,7 +75,7 @@ export function withHistory(
  * Wraps a document command in history only when the command reports a change.
  */
 export function withHistoryResult<T>(
-  getSnapshot: () => DocumentSnapshot,
+  getSnapshot: () => WorkbookHistoryCheckpoint,
   getHistory: () => HistoryState,
   setHistory: (state: Partial<HistoryState>) => void,
   action: () => T,
@@ -89,11 +92,11 @@ export function withHistoryResult<T>(
 }
 
 /**
- * Records a single-cell edit without cloning the entire workbook.
+ * Records a single-cell edit without exposing or cloning the entire workbook.
  */
 export function withCellHistoryResult<T>(
   location: { sheetId: string; row: number; col: number },
-  getCellSnapshot: () => CellData | undefined,
+  getCellSnapshot: () => WorkbookHistoryCheckpoint,
   getHistory: () => HistoryState,
   setHistory: (state: Partial<HistoryState>) => void,
   action: () => T,
@@ -113,11 +116,12 @@ export function withCellHistoryResult<T>(
 }
 
 /**
- * Records a sparse cell-range edit. The after snapshot is captured lazily on
+ * Records a sparse cell-range edit. The after checkpoint is captured lazily on
  * undo, when the edited range is still at the history head.
  */
 export function withCellRangeHistoryResult<T>(
-  getSnapshot: () => CellRangeSnapshot,
+  location: { sheetId: string; range: SelectionRange },
+  getSnapshot: () => WorkbookHistoryCheckpoint,
   getHistory: () => HistoryState,
   setHistory: (state: Partial<HistoryState>) => void,
   action: () => T,
@@ -126,7 +130,15 @@ export function withCellRangeHistoryResult<T>(
   const before = getSnapshot();
   const result = action();
   if (!shouldRecord(result)) return result;
-  recordHistoryEntry(getHistory, setHistory, { kind: "cellRange", before });
+  recordHistoryEntry(getHistory, setHistory, {
+    kind: "cellRange",
+    sheetId: location.sheetId,
+    range: {
+      start: { ...location.range.start },
+      end: { ...location.range.end },
+    },
+    before,
+  });
   return result;
 }
 
@@ -140,12 +152,12 @@ export function withCellRangeHistoryResult<T>(
  * undo timeline.
  */
 export async function withHistoryResultAsync<T>(
-  getSnapshot: () => DocumentSnapshot,
+  getSnapshot: () => WorkbookHistoryCheckpoint,
   getHistory: () => HistoryState,
   setHistory: (state: Partial<HistoryState>) => void,
   action: () => Promise<T>,
   shouldRecord: (result: T) => boolean = (result) => Boolean(result),
-  getMovedHeadSnapshot?: () => DocumentSnapshot | undefined,
+  getMovedHeadSnapshot?: () => WorkbookHistoryCheckpoint | undefined,
 ): Promise<T> {
   const before = getSnapshot();
   const historyHeadVersionAtStart = getHistory().historyHeadVersion;

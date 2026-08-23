@@ -13,8 +13,8 @@ import type {
 import type {
   DataValidationMessageCode,
   DataValidationSourceError,
-  DocumentSnapshot,
   SpreadsheetEngine,
+  WorkbookHistoryCheckpoint,
   WorkbookMutationEffect,
   WorkbookDocument,
 } from "@msheet/workbook";
@@ -241,7 +241,7 @@ export class SpreadsheetSession {
   private state: SessionState;
   private listeners = new Set<SessionListener>();
   private asyncDocumentHistoryDepth = 0;
-  private asyncHistoryHeadSnapshot: DocumentSnapshot | undefined;
+  private asyncHistoryHeadSnapshot: WorkbookHistoryCheckpoint | undefined;
   private readonly onListenerError: (error: unknown) => void;
   private readonly textPasteCommitScheduler: TextPasteCommitScheduler;
   private readonly textPastePreparationExecutor: TextPastePreparationExecutor;
@@ -893,7 +893,7 @@ export class SpreadsheetSession {
 
   private withDocumentHistory(action: () => void): void {
     withHistory(
-      () => this.engine.createDocumentSnapshot(),
+      () => this.engine.captureDocumentHistoryCheckpoint(),
       () => this.getHistoryState(),
       (history) => this.setHistoryState(history),
       action,
@@ -906,7 +906,7 @@ export class SpreadsheetSession {
     shouldRecord?: (result: T) => boolean,
   ): T {
     const result = withHistoryResult(
-      () => this.engine.createDocumentSnapshot(),
+      () => this.engine.captureDocumentHistoryCheckpoint(),
       () => this.getHistoryState(),
       (history) => this.setHistoryState(history),
       action,
@@ -931,7 +931,7 @@ export class SpreadsheetSession {
     }
     return withCellHistoryResult(
       { sheetId, row, col },
-      () => this.engine.createCellSnapshot(sheetId, row, col),
+      () => this.engine.captureCellHistoryCheckpoint(sheetId, row, col),
       () => this.getHistoryState(),
       (history) => this.setHistoryState(history),
       action,
@@ -952,7 +952,8 @@ export class SpreadsheetSession {
       return this.withDocumentHistoryResult(action, shouldRecord);
     }
     return withCellRangeHistoryResult(
-      () => this.engine.createCellRangeSnapshot(sheetId, range),
+      { sheetId, range },
+      () => this.engine.captureCellRangeHistoryCheckpoint(sheetId, range),
       () => this.getHistoryState(),
       (history) => this.setHistoryState(history),
       action,
@@ -988,7 +989,7 @@ export class SpreadsheetSession {
     this.asyncDocumentHistoryDepth += 1;
     try {
       const result = await withHistoryResultAsync(
-        () => this.engine.createDocumentSnapshot(),
+        () => this.engine.captureDocumentHistoryCheckpoint(),
         () => this.getHistoryState(),
         (history) => this.setHistoryState(history),
         action,
@@ -1007,7 +1008,7 @@ export class SpreadsheetSession {
 
   private captureAsyncHistoryHeadSnapshot(): void {
     if (this.asyncDocumentHistoryDepth > 0) {
-      this.asyncHistoryHeadSnapshot = this.engine.createDocumentSnapshot();
+      this.asyncHistoryHeadSnapshot = this.engine.captureDocumentHistoryCheckpoint();
     }
   }
 
@@ -1194,9 +1195,7 @@ export class SpreadsheetSession {
     };
   }
 
-  /**
-   * Restores the previous document snapshot from session history.
-   */
+  /** Restores the previous engine-owned checkpoint from session history. */
   undo(): void {
     undoHistory(
       () => this.getHistoryState(),
@@ -1207,9 +1206,7 @@ export class SpreadsheetSession {
     this.dismissClipboardOverlay();
   }
 
-  /**
-   * Reapplies a document snapshot that was previously undone.
-   */
+  /** Reapplies an engine-owned checkpoint that was previously undone. */
   redo(): void {
     redoHistory(
       () => this.getHistoryState(),
@@ -1222,27 +1219,34 @@ export class SpreadsheetSession {
 
   private applyHistoryEntry(entry: HistoryEntry, direction: "undo" | "redo"): void {
     if (entry.kind === "snapshot") {
-      this.engine.replaceDocument(direction === "undo" ? entry.before : entry.after);
+      if (!this.engine.restoreHistoryCheckpoint(
+        direction === "undo" ? entry.before : entry.after,
+      )) {
+        throw new Error("Workbook rejected its own document history checkpoint.");
+      }
       return;
     }
     if (entry.kind === "cellRange") {
       if (direction === "undo") {
-        entry.after ??= this.engine.createCellRangeSnapshot(
-          entry.before.sheetId,
-          entry.before.range,
+        entry.after ??= this.engine.captureCellRangeHistoryCheckpoint(
+          entry.sheetId,
+          entry.range,
         );
-        this.engine.restoreCellRangeSnapshot(entry.before);
+        if (!this.engine.restoreHistoryCheckpoint(entry.before)) {
+          throw new Error("Workbook rejected its own range history checkpoint.");
+        }
       } else if (entry.after) {
-        this.engine.restoreCellRangeSnapshot(entry.after);
+        if (!this.engine.restoreHistoryCheckpoint(entry.after)) {
+          throw new Error("Workbook rejected its own range history checkpoint.");
+        }
       }
       return;
     }
-    this.engine.restoreCellSnapshot(
-      entry.sheetId,
-      entry.row,
-      entry.col,
+    if (!this.engine.restoreHistoryCheckpoint(
       direction === "undo" ? entry.before : entry.after,
-    );
+    )) {
+      throw new Error("Workbook rejected its own cell history checkpoint.");
+    }
   }
 }
 

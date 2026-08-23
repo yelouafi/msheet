@@ -1110,7 +1110,9 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
         format: { italic: true },
       },
     ];
-    fixture.engine.replaceDocument(replacement);
+    unsafeGetMutableEngineStateForTest(fixture.engine)
+      .sheets[fixture.sheetId]!.conditionalFormats =
+        replacement.sheets[fixture.sheetId]!.conditionalFormats;
     expect(fixture.engine.getSheet(fixture.sheetId)?.conditionalFormats?.map(
       (rule) => rule.condition.type === "formula" ? rule.condition.formula : "unexpected",
     )).toEqual(["=1", "=T[Removed]>0"]);
@@ -1176,7 +1178,9 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
         format: { underline: true },
       },
     ];
-    fixture.engine.replaceDocument(replacement);
+    unsafeGetMutableEngineStateForTest(fixture.engine)
+      .sheets[fixture.sheetId]!.conditionalFormats =
+        replacement.sheets[fixture.sheetId]!.conditionalFormats;
 
     expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
       ok: true,
@@ -1229,7 +1233,9 @@ describe("Workbook atomic Delete Cells Shift Up/Left", () => {
         format: { strikethrough: true },
       },
     ];
-    fixture.engine.replaceDocument(replacement);
+    unsafeGetMutableEngineStateForTest(fixture.engine)
+      .sheets[ownerSheetId]!.conditionalFormats =
+        replacement.sheets[ownerSheetId]!.conditionalFormats;
 
     expect(fixture.engine.deleteRangeCells(fixture.deleteInput)).toEqual({
       ok: true,

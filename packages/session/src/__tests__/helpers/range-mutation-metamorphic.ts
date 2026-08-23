@@ -84,14 +84,19 @@ export function attachCellAnnotations(
   coord: CellCoord,
   input: { note?: CellNote; commentThread?: CellCommentThread },
 ): void {
-  const snapshot = engine.createDocumentSnapshot();
-  const cell = snapshot.sheets[sheetId]?.cells[`${coord.row},${coord.col}`];
+  const cell = engine.getCellData(sheetId, coord.row, coord.col);
   if (!cell) throw new Error("Expected an existing cell for annotations");
-  cell.note = input.note ? { ...input.note } : undefined;
-  cell.commentThread = input.commentThread
-    ? structuredClone(input.commentThread)
-    : undefined;
-  engine.replaceDocument(snapshot);
+  const result = engine.writeCells([{
+    kind: "input",
+    sheetId,
+    row: coord.row,
+    col: coord.col,
+    input: cell.input,
+    format: cell.format,
+    note: input.note ?? null,
+    commentThread: input.commentThread ?? null,
+  }]);
+  if (!result.ok) throw new Error("Expected annotations to be written");
 }
 
 export interface RangeMutationCellProjection {

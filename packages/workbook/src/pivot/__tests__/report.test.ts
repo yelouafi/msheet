@@ -1453,8 +1453,9 @@ describe("durable PivotTable lifecycle", () => {
       expect(numericValue(engine.getCellData(sheetId, 1, 1)?.value)).toBe(31);
     }
 
-    const restored = createWorkbook();
-    restored.replaceDocument(engine.createDocumentSnapshot());
+    const restored = SpreadsheetEngine.fromDocument(engine.createWorkbookDocument(), {
+      persistence: null,
+    });
     expect(restored.getPivotTableResultState(created.pivotTable.id)).toMatchObject({
       region: null,
       lastRefreshError: { code: "dependencyCycle" },
@@ -2648,7 +2649,7 @@ describe("durable PivotTable lifecycle", () => {
       .toBe(20);
   });
 
-  it("includes pivot definitions in document snapshots and rebuilds results on restore", () => {
+  it("restores pivot definitions and runtime results from engine checkpoints", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);
     setSalesSource(engine, sheetId);
@@ -2659,13 +2660,13 @@ describe("durable PivotTable lifecycle", () => {
       definition: salesDefinition(),
     });
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
-    const snapshot = engine.createDocumentSnapshot();
+    const checkpoint = engine.captureDocumentHistoryCheckpoint();
 
     expect(engine.removePivotTable(created.pivotTable.id)).toBe(true);
     expect(engine.removePivotSource(sourceId)).toBe(true);
     expect(engine.getPivotTable(created.pivotTable.id)).toBeUndefined();
 
-    engine.replaceDocument(snapshot);
+    expect(engine.restoreHistoryCheckpoint(checkpoint)).toBe(true);
     expect(engine.getPivotSource(sourceId)).toBeDefined();
     expect(engine.getPivotTable(created.pivotTable.id)).toBeDefined();
     expect(grandTotal(engine.getPivotTableResultState(created.pivotTable.id))).toBe(30);
@@ -2683,7 +2684,7 @@ describe("durable PivotTable lifecycle", () => {
       definition: salesDefinition(),
     });
     if (!created.ok) throw new Error("Expected PivotTable creation to succeed");
-    const beforeInsert = engine.createDocumentSnapshot();
+    const beforeInsertCheckpoint = engine.captureDocumentHistoryCheckpoint();
 
     expect(engine.insertRows(sheetId, 0)).toBe(true);
     expect(engine.getPivotSource(sourceId)).toMatchObject({
@@ -2709,9 +2710,9 @@ describe("durable PivotTable lifecycle", () => {
     expect(numericValue(engine.getCellData(sheetId, 9, 1)?.value)).toBe(30);
     expect(engine.getCellData(sheetId, 11, 3)?.input).toBe("=B10");
     expect(numericValue(engine.getCellData(sheetId, 11, 3)?.value)).toBe(30);
-    const afterInsert = engine.createDocumentSnapshot();
+    const afterInsertCheckpoint = engine.captureDocumentHistoryCheckpoint();
 
-    engine.replaceDocument(beforeInsert);
+    expect(engine.restoreHistoryCheckpoint(beforeInsertCheckpoint)).toBe(true);
     expect(engine.getPivotSource(sourceId)).toMatchObject({
       range: {
         start: { row: 0, col: 0 },
@@ -2721,7 +2722,7 @@ describe("durable PivotTable lifecycle", () => {
     expect(engine.getPivotTable(created.pivotTable.id)?.anchor).toEqual({ row: 5, col: 0 });
     expect(engine.getCellData(sheetId, 5, 0)?.value).toBe("Region");
 
-    engine.replaceDocument(afterInsert);
+    expect(engine.restoreHistoryCheckpoint(afterInsertCheckpoint)).toBe(true);
     expect(engine.getPivotTable(created.pivotTable.id)?.anchor).toEqual({ row: 6, col: 0 });
     expect(engine.getCellData(sheetId, 6, 0)?.value).toBe("Region");
     expect(engine.deleteRows(sheetId, 0)).toBe(true);

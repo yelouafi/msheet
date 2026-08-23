@@ -9,6 +9,7 @@ import type {
   WorkbookRangePlacementBundleResult,
 } from "./range-move-bundle";
 import type { WorkbookRuntimeIdentity } from "./workbook-kernel-shared";
+import type { WorkbookHistoryCheckpoint } from "./history-checkpoint";
 import type {
   CellShiftDeleteMutationPlan,
   StructuredReferenceOwnerIndex,
@@ -66,6 +67,10 @@ export interface WorkbookKernelContext {
   createDocumentSnapshot(): DocumentSnapshot;
   createCellSnapshot(sheetId: string, row: number, col: number): CellData | undefined;
   createCellRangeSnapshot(sheetId: string, range: SelectionRange): CellRangeSnapshot;
+  captureDocumentHistoryCheckpoint(): WorkbookHistoryCheckpoint;
+  captureCellHistoryCheckpoint(sheetId: string, row: number, col: number): WorkbookHistoryCheckpoint;
+  captureCellRangeHistoryCheckpoint(sheetId: string, range: SelectionRange): WorkbookHistoryCheckpoint;
+  restoreHistoryCheckpoint(checkpoint: WorkbookHistoryCheckpoint): boolean;
   canUseCellSnapshotHistory(sheetId: string): boolean;
   canUseCellRangeSnapshotHistory(sheetId: string): boolean;
   restoreCellSnapshot(sheetId: string, row: number, col: number, snapshot: CellData | undefined): boolean;
@@ -74,7 +79,6 @@ export interface WorkbookKernelContext {
   createPersistedState(): PersistedState;
   updateDocument(action: (document: SpreadsheetDocumentState) => void, options?: DocumentMutationOptions): void;
   collectPivotSourceDirtiness(options: DocumentMutationOptions): PivotSourceDirtiness | null;
-  replaceDocument(snapshot: DocumentSnapshot): void;
   ensureGridSize(rows: number, cols: number): boolean;
   getSheetGridSize(sheetId: string): { rows: number; cols: number };
   ensureSheetGridSize(sheetId: string, rows: number, cols: number): boolean;
@@ -92,6 +96,14 @@ export interface WorkbookKernelContext {
   parseDataValidationFormulaOperand(input: string, formulaMode?: "user" | "canonical"): DataValidationOperand | null;
   clearDataValidationRules(sheetId: string, ranges: readonly SelectionRange[]): boolean;
   replaceDataValidationRules(sheetId: string, targetRanges: readonly SelectionRange[], rules: readonly DataValidationRule[]): boolean;
+  replaceDataValidationRangeBundle(input: {
+    source?: { sheetId: string; ranges: readonly SelectionRange[] };
+    target: {
+      sheetId: string;
+      ranges: readonly SelectionRange[];
+      rules: readonly DataValidationRule[];
+    };
+  }): boolean;
   rewriteDataValidationFormulaReferencesForMove(input: {
     sourceSheetName: string;
     targetSheetName: string;
@@ -138,6 +150,8 @@ export interface WorkbookKernelContext {
     options: WriteCellsOptions,
     borderEdgePatches: readonly SheetBorderEdgePatch[],
     rangeStoreClearPlan?: {
+      clearConditionalFormats: boolean;
+      clearDataValidation: boolean;
       ranges: readonly SelectionRange[];
       sheetId: string;
     },
@@ -158,6 +172,12 @@ export interface WorkbookKernelContext {
     ranges: readonly SelectionRange[],
     borderEdgePatches: readonly BorderEdgePatch[],
     options?: WriteCellsOptions,
+  ): CellWriteResult;
+  clearRangeFormattingBundle(
+    sheetId: string,
+    coords: Iterable<CellCoord>,
+    ranges: readonly SelectionRange[],
+    borderEdgePatches: readonly BorderEdgePatch[],
   ): CellWriteResult;
   formatCells(sheetId: string, coords: Iterable<CellCoord>, format: Partial<CellFormat>): CellWriteResult;
   formatCellPatches(sheetId: string, patches: Iterable<CellFormatPatch>): CellWriteResult;
@@ -463,7 +483,7 @@ export interface WorkbookKernelContext {
   updateTableFilterSort(target: Extract<WorksheetFilterTarget, { kind: "table" }>, sort: WorksheetFilterSort): void;
   resolveSheetCoord(sheet: Worksheet | undefined, coord: CellCoord): CellCoord;
   createSheet(id: string, name: string): Worksheet;
-  initState(): Pick<
+  initState(initialDocument?: WorkbookDocument): Pick<
   SpreadsheetDocumentState,
   | "sheets"
   | "sheetOrder"

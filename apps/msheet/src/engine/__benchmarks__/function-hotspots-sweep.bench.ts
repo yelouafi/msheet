@@ -45,18 +45,16 @@ function createBenchmarkEngine(
   rows: number,
   cols: number,
 ): { engine: SpreadsheetEngine; sheetId: string } {
-  const engine = new SpreadsheetEngine({
-    persistence: null,
-    rows,
-    cols,
-  });
-
-  engine.replaceDocument({
+  const engine = SpreadsheetEngine.fromDocument({
     sheets: { [sheet.id]: sheet },
     sheetOrder: [sheet.id],
     config: { rows, cols },
     namedRanges: {},
     tables: {},
+  }, {
+    persistence: null,
+    rows,
+    cols,
   });
 
   return { engine, sheetId: sheet.id };

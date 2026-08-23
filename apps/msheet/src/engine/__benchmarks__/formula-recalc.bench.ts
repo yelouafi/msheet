@@ -23,18 +23,16 @@ function createSheet(id: string, name: string): Worksheet {
 }
 
 function createBenchmarkEngine(sheet: Worksheet): { engine: SpreadsheetEngine; sheetId: string } {
-  const engine = new SpreadsheetEngine({
-    persistence: null,
-    rows: 20,
-    cols: 10,
-  });
-
-  engine.replaceDocument({
+  const engine = SpreadsheetEngine.fromDocument({
     sheets: { [sheet.id]: sheet },
     sheetOrder: [sheet.id],
     config: { rows: 20, cols: 10 },
     namedRanges: {},
     tables: {},
+  }, {
+    persistence: null,
+    rows: 20,
+    cols: 10,
   });
 
   return { engine, sheetId: sheet.id };

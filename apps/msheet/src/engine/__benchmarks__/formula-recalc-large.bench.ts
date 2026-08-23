@@ -26,18 +26,16 @@ function createBenchmarkEngine(
   sheet: Worksheet,
   formulaCount: number,
 ): { engine: SpreadsheetEngine; sheetId: string } {
-  const engine = new SpreadsheetEngine({
-    persistence: null,
-    rows: formulaCount + 10,
-    cols: 10,
-  });
-
-  engine.replaceDocument({
+  const engine = SpreadsheetEngine.fromDocument({
     sheets: { [sheet.id]: sheet },
     sheetOrder: [sheet.id],
     config: { rows: formulaCount + 10, cols: 10 },
     namedRanges: {},
     tables: {},
+  }, {
+    persistence: null,
+    rows: formulaCount + 10,
+    cols: 10,
   });
 
   return { engine, sheetId: sheet.id };

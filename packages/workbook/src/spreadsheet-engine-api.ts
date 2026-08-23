@@ -18,13 +18,14 @@ export interface SpreadsheetEngineApi {
   createDocumentSnapshot(...args: Parameters<WorkbookKernel["createDocumentSnapshot"]>): ReturnType<WorkbookKernel["createDocumentSnapshot"]>;
   createCellSnapshot(...args: Parameters<WorkbookKernel["createCellSnapshot"]>): ReturnType<WorkbookKernel["createCellSnapshot"]>;
   createCellRangeSnapshot(...args: Parameters<WorkbookKernel["createCellRangeSnapshot"]>): ReturnType<WorkbookKernel["createCellRangeSnapshot"]>;
+  captureDocumentHistoryCheckpoint(...args: Parameters<WorkbookKernel["captureDocumentHistoryCheckpoint"]>): ReturnType<WorkbookKernel["captureDocumentHistoryCheckpoint"]>;
+  captureCellHistoryCheckpoint(...args: Parameters<WorkbookKernel["captureCellHistoryCheckpoint"]>): ReturnType<WorkbookKernel["captureCellHistoryCheckpoint"]>;
+  captureCellRangeHistoryCheckpoint(...args: Parameters<WorkbookKernel["captureCellRangeHistoryCheckpoint"]>): ReturnType<WorkbookKernel["captureCellRangeHistoryCheckpoint"]>;
+  restoreHistoryCheckpoint(...args: Parameters<WorkbookKernel["restoreHistoryCheckpoint"]>): ReturnType<WorkbookKernel["restoreHistoryCheckpoint"]>;
   canUseCellSnapshotHistory(...args: Parameters<WorkbookKernel["canUseCellSnapshotHistory"]>): ReturnType<WorkbookKernel["canUseCellSnapshotHistory"]>;
   canUseCellRangeSnapshotHistory(...args: Parameters<WorkbookKernel["canUseCellRangeSnapshotHistory"]>): ReturnType<WorkbookKernel["canUseCellRangeSnapshotHistory"]>;
-  restoreCellSnapshot(...args: Parameters<WorkbookKernel["restoreCellSnapshot"]>): ReturnType<WorkbookKernel["restoreCellSnapshot"]>;
-  restoreCellRangeSnapshot(...args: Parameters<WorkbookKernel["restoreCellRangeSnapshot"]>): ReturnType<WorkbookKernel["restoreCellRangeSnapshot"]>;
   createWorkbookDocument(...args: Parameters<WorkbookKernel["createWorkbookDocument"]>): ReturnType<WorkbookKernel["createWorkbookDocument"]>;
   createPersistedState(...args: Parameters<WorkbookKernel["createPersistedState"]>): ReturnType<WorkbookKernel["createPersistedState"]>;
-  replaceDocument(...args: Parameters<WorkbookKernel["replaceDocument"]>): ReturnType<WorkbookKernel["replaceDocument"]>;
   ensureGridSize(...args: Parameters<WorkbookKernel["ensureGridSize"]>): ReturnType<WorkbookKernel["ensureGridSize"]>;
   getSheetGridSize(...args: Parameters<WorkbookKernel["getSheetGridSize"]>): ReturnType<WorkbookKernel["getSheetGridSize"]>;
   ensureSheetGridSize(...args: Parameters<WorkbookKernel["ensureSheetGridSize"]>): ReturnType<WorkbookKernel["ensureSheetGridSize"]>;
@@ -39,6 +40,7 @@ export interface SpreadsheetEngineApi {
   parseDataValidationNumericOperand(...args: Parameters<WorkbookKernel["parseDataValidationNumericOperand"]>): ReturnType<WorkbookKernel["parseDataValidationNumericOperand"]>;
   clearDataValidationRules(...args: Parameters<WorkbookKernel["clearDataValidationRules"]>): ReturnType<WorkbookKernel["clearDataValidationRules"]>;
   replaceDataValidationRules(...args: Parameters<WorkbookKernel["replaceDataValidationRules"]>): ReturnType<WorkbookKernel["replaceDataValidationRules"]>;
+  replaceDataValidationRangeBundle(...args: Parameters<WorkbookKernel["replaceDataValidationRangeBundle"]>): ReturnType<WorkbookKernel["replaceDataValidationRangeBundle"]>;
   rewriteDataValidationFormulaReferencesForMove(...args: Parameters<WorkbookKernel["rewriteDataValidationFormulaReferencesForMove"]>): ReturnType<WorkbookKernel["rewriteDataValidationFormulaReferencesForMove"]>;
   rewriteConditionalFormatFormulaReferencesForMove(...args: Parameters<WorkbookKernel["rewriteConditionalFormatFormulaReferencesForMove"]>): ReturnType<WorkbookKernel["rewriteConditionalFormatFormulaReferencesForMove"]>;
   setCellInput(...args: Parameters<WorkbookKernel["setCellInput"]>): ReturnType<WorkbookKernel["setCellInput"]>;
@@ -55,6 +57,7 @@ export interface SpreadsheetEngineApi {
   clearCells(...args: Parameters<WorkbookKernel["clearCells"]>): ReturnType<WorkbookKernel["clearCells"]>;
   preflightRangeBundleClear(...args: Parameters<WorkbookKernel["preflightRangeBundleClear"]>): ReturnType<WorkbookKernel["preflightRangeBundleClear"]>;
   clearRangeBundle(...args: Parameters<WorkbookKernel["clearRangeBundle"]>): ReturnType<WorkbookKernel["clearRangeBundle"]>;
+  clearRangeFormattingBundle(...args: Parameters<WorkbookKernel["clearRangeFormattingBundle"]>): ReturnType<WorkbookKernel["clearRangeFormattingBundle"]>;
   formatCells(...args: Parameters<WorkbookKernel["formatCells"]>): ReturnType<WorkbookKernel["formatCells"]>;
   formatCellPatches(...args: Parameters<WorkbookKernel["formatCellPatches"]>): ReturnType<WorkbookKernel["formatCellPatches"]>;
   addConditionalFormatRule(...args: Parameters<WorkbookKernel["addConditionalFormatRule"]>): ReturnType<WorkbookKernel["addConditionalFormatRule"]>;
@@ -282,6 +285,9 @@ export const SPREADSHEET_ENGINE_OBJECT_RETURN_OWNERSHIP = {
   createDocumentSnapshot: "owned-result",
   createCellSnapshot: "owned-result",
   createCellRangeSnapshot: "owned-result",
+  captureDocumentHistoryCheckpoint: "frozen-token",
+  captureCellHistoryCheckpoint: "frozen-token",
+  captureCellRangeHistoryCheckpoint: "frozen-token",
   createWorkbookDocument: "owned-result",
   createPersistedState: "owned-result",
   getSheetGridSize: "owned-result",
@@ -302,6 +308,7 @@ export const SPREADSHEET_ENGINE_OBJECT_RETURN_OWNERSHIP = {
   clearCells: "owned-result",
   preflightRangeBundleClear: "owned-result",
   clearRangeBundle: "owned-result",
+  clearRangeFormattingBundle: "owned-result",
   formatCells: "owned-result",
   formatCellPatches: "owned-result",
   patchBorderEdges: "owned-result",
@@ -414,13 +421,14 @@ export const SPREADSHEET_ENGINE_METHOD_NAMES = [
   "createDocumentSnapshot",
   "createCellSnapshot",
   "createCellRangeSnapshot",
+  "captureDocumentHistoryCheckpoint",
+  "captureCellHistoryCheckpoint",
+  "captureCellRangeHistoryCheckpoint",
+  "restoreHistoryCheckpoint",
   "canUseCellSnapshotHistory",
   "canUseCellRangeSnapshotHistory",
-  "restoreCellSnapshot",
-  "restoreCellRangeSnapshot",
   "createWorkbookDocument",
   "createPersistedState",
-  "replaceDocument",
   "ensureGridSize",
   "getSheetGridSize",
   "ensureSheetGridSize",
@@ -435,6 +443,7 @@ export const SPREADSHEET_ENGINE_METHOD_NAMES = [
   "parseDataValidationNumericOperand",
   "clearDataValidationRules",
   "replaceDataValidationRules",
+  "replaceDataValidationRangeBundle",
   "rewriteDataValidationFormulaReferencesForMove",
   "rewriteConditionalFormatFormulaReferencesForMove",
   "setCellInput",
@@ -451,6 +460,7 @@ export const SPREADSHEET_ENGINE_METHOD_NAMES = [
   "clearCells",
   "preflightRangeBundleClear",
   "clearRangeBundle",
+  "clearRangeFormattingBundle",
   "formatCells",
   "formatCellPatches",
   "addConditionalFormatRule",

@@ -119,8 +119,9 @@ describe("PivotTable result consumers", () => {
     });
     expect(numericValue(engine.getCellData(sourceSheetId, 10, 0)?.value)).toBe(30);
 
-    const restored = createEngine();
-    restored.replaceDocument(engine.createDocumentSnapshot());
+    const restored = SpreadsheetEngine.fromDocument(engine.createWorkbookDocument(), {
+      persistence: null,
+    });
     expect(restored.getNamedRange("PivotReport")).toMatchObject({
       sheetId: sourceSheetId,
       start: { row: 15, col: 3 },

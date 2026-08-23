@@ -163,15 +163,16 @@ describe("contiguous Cut -> Paste All reference-graph owners", () => {
         // Custom totals are durable but currently have no dedicated authoring
         // method. Seed that public document shape through the public snapshot
         // replacement boundary so the reference owner is still non-vacuous.
-        const snapshot = engine.createDocumentSnapshot();
-        snapshot.tables[tableId]!.columns[1]!.total = {
+        const snapshot = engine.createWorkbookDocument();
+        snapshot.tables![tableId]!.columns[1]!.total = {
           function: "sum",
           customFormula: "=SUM(A1:B2)",
         };
-        engine.replaceDocument(snapshot);
-        expect(engine.getTable(tableId)?.columns[1]?.total?.customFormula)
-          .toBe("=SUM(A1:B2)");
+        return snapshot;
       });
+
+      expect(harness.engine.getTable(tableId)?.columns[1]?.total?.customFormula)
+        .toBe("=SUM(A1:B2)");
 
       const result = harness.move();
       expectMovedOwner(

@@ -96,7 +96,7 @@ export class WorkbookKernel {
       this.hasConfiguredCurrencySymbol = options.currencySymbol !== undefined;
       this.defaultGridRows = normalizeGridDimension(options.rows, DEFAULT_ROWS);
       this.defaultGridCols = normalizeGridDimension(options.cols, DEFAULT_COLS);
-      const initial = this.initState();
+      const initial = this.initState(options.initialDocument);
       if (
         this.workbookName
         && hasWorksheetQualifierName(initial.sheets, this.workbookName)

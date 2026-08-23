@@ -113,6 +113,62 @@ export function createEmptyFormulaRecalcPlan(): FormulaRecalcPlan {
   };
 }
 
+/**
+ * Create an owned plan that can be updated/recalculated without mutating the
+ * published runtime plan. AST nodes are immutable after parsing; every mutable
+ * record, map, and set owned by the plan is detached here.
+ */
+export function cloneFormulaRecalcPlan(
+  source: FormulaRecalcPlan,
+): FormulaRecalcPlan {
+  return {
+    formulas: Object.fromEntries(
+      Object.entries(source.formulas).map(([sheetId, formulas]) => [
+        sheetId,
+        { ...formulas },
+      ]),
+    ),
+    graph: new Map(
+      [...source.graph].map(([key, dependencies]) => [
+        key,
+        new Set(dependencies),
+      ]),
+    ),
+    dependents: new Map(
+      [...source.dependents].map(([key, dependents]) => [
+        key,
+        new Set(dependents),
+      ]),
+    ),
+    parseErrors: Object.fromEntries(
+      Object.entries(source.parseErrors).map(([sheetId, errors]) => [
+        sheetId,
+        { ...errors },
+      ]),
+    ),
+    pendingDirtyKeys: new Set(source.pendingDirtyKeys),
+    spillDependents: new Map(
+      [...source.spillDependents].map(([key, dependents]) => [
+        key,
+        new Set(dependents),
+      ]),
+    ),
+    spillFootprints: new Map(
+      [...source.spillFootprints].map(([key, footprint]) => [
+        key,
+        new Set(footprint),
+      ]),
+    ),
+    spillChildren: new Map(
+      [...source.spillChildren].map(([key, children]) => [
+        key,
+        new Set(children),
+      ]),
+    ),
+    volatileKeys: new Set(source.volatileKeys),
+  };
+}
+
 function setsEqual(left: ReadonlySet<string> | undefined, right: ReadonlySet<string>): boolean {
   if (!left || left.size !== right.size) return !left && right.size === 0;
   for (const value of left) {

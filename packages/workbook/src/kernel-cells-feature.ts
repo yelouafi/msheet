@@ -62,6 +62,8 @@ function createTransferredCell(
 }
 
 interface RangeStoreClearPlan {
+  clearConditionalFormats: boolean;
+  clearDataValidation: boolean;
   ranges: readonly SelectionRange[];
   sheetId: string;
 }
@@ -527,6 +529,113 @@ export const cellsMethods = {
       if (!target) return;
       target.dataValidationRules = next.length > 0 ? next : undefined;
     }, { recalc: false, reapplyFilters: false });
+    return true;
+  },
+
+  replaceDataValidationRangeBundle(this: WorkbookKernelContext, input: {
+    source?: { sheetId: string; ranges: readonly SelectionRange[] };
+    target: {
+      sheetId: string;
+      ranges: readonly SelectionRange[];
+      rules: readonly DataValidationRule[];
+    };
+  }): boolean {
+    const targetSheet = this.state.sheets[input.target.sheetId];
+    if (!targetSheet || input.target.ranges.length === 0) return false;
+    const sourceSheet = input.source
+      ? this.state.sheets[input.source.sheetId]
+      : undefined;
+    if (input.source && !sourceSheet) return false;
+
+    const sourceRanges = input.source?.ranges.map((range) => ({
+      start: { ...range.start },
+      end: { ...range.end },
+    })) ?? [];
+    const targetRanges = input.target.ranges.map((range) => ({
+      start: { ...range.start },
+      end: { ...range.end },
+    }));
+    const previousCounter = this.dataValidationCounter;
+    const normalizedRules = input.target.rules.flatMap((rule) => {
+      const normalized = normalizeDataValidationRule(
+        { ...rule, id: "" },
+        this.nextDataValidationId(),
+      );
+      return normalized ? [normalized] : [];
+    });
+
+    const nextBySheet = new Map<string, DataValidationRule[]>();
+    const getNextRules = (sheetId: string): DataValidationRule[] => {
+      const pending = nextBySheet.get(sheetId);
+      if (pending) return pending;
+      const current = this.state.sheets[sheetId]?.dataValidationRules ?? [];
+      const next = normalizeDataValidationRules(current) ?? [];
+      nextBySheet.set(sheetId, next);
+      return next;
+    };
+    const subtractRanges = (
+      rules: readonly DataValidationRule[],
+      ranges: readonly SelectionRange[],
+    ): DataValidationRule[] => rules.flatMap((rule) => {
+      const remaining = subtractDataValidationRuleRanges(rule, ranges);
+      return remaining ? [remaining] : [];
+    });
+
+    if (input.source && sourceRanges.length > 0) {
+      nextBySheet.set(
+        input.source.sheetId,
+        subtractRanges(getNextRules(input.source.sheetId), sourceRanges),
+      );
+    }
+    let nextTarget = subtractRanges(
+      getNextRules(input.target.sheetId),
+      targetRanges,
+    );
+    for (const rule of normalizedRules) {
+      nextTarget = [
+        ...subtractRanges(nextTarget, rule.ranges),
+        rule,
+      ];
+    }
+    nextBySheet.set(input.target.sheetId, nextTarget);
+
+    const targetBounds = targetRanges.map((range) => normalizeBounds(range));
+    const targetRows = Math.max(
+      ...targetBounds.map((bounds) => bounds.bottomRight.row),
+    ) + 1;
+    const targetCols = Math.max(
+      ...targetBounds.map((bounds) => bounds.bottomRight.col),
+    ) + 1;
+    const currentTargetGrid = this.getSheetGridSize(input.target.sheetId);
+    const needsGridExpansion = targetRows > currentTargetGrid.rows
+      || targetCols > currentTargetGrid.cols;
+    const changed = needsGridExpansion || [...nextBySheet].some(([sheetId, next]) => (
+      JSON.stringify(next)
+      !== JSON.stringify(this.state.sheets[sheetId]?.dataValidationRules ?? [])
+    ));
+    if (!changed) {
+      this.dataValidationCounter = previousCounter;
+      return false;
+    }
+
+    try {
+      this.updateDocument((document) => {
+        for (const [sheetId, next] of nextBySheet) {
+          const sheet = document.sheets[sheetId];
+          if (!sheet) continue;
+          sheet.dataValidationRules = next.length > 0 ? next : undefined;
+        }
+        this.expandSheetGridSizeInDocument(
+          document,
+          input.target.sheetId,
+          targetRows,
+          targetCols,
+        );
+      }, { recalc: false, reapplyFilters: false });
+    } catch (error) {
+      this.dataValidationCounter = previousCounter;
+      throw error;
+    }
     return true;
   },
 
@@ -1506,10 +1615,11 @@ export const cellsMethods = {
         const clearBounds = rangeStoreClearPlan.ranges.map((range) => (
           normalizeBounds(range)
         ));
-        const nextConditionalFormats = this.normalizeConditionalFormatRules(
-          targetSheet.conditionalFormats,
-          { functionRegistry: this.formulaFunctionRegistry },
-        ).flatMap((rule) => {
+        const nextConditionalFormats = rangeStoreClearPlan.clearConditionalFormats
+          ? this.normalizeConditionalFormatRules(
+              targetSheet.conditionalFormats,
+              { functionRegistry: this.formulaFunctionRegistry },
+            ).flatMap((rule) => {
           const removeScopedRule = rule.scope && rule.ranges.some((range) => (
             clearBounds.some((bounds) => (
               intersectBounds(normalizeBounds(range), bounds) !== null
@@ -1544,29 +1654,34 @@ export const cellsMethods = {
           return nextRanges.length > 0 || rule.scope
             ? [{ ...rule, ranges: nextRanges, condition }]
             : [];
-        });
-        if (nextConditionalFormats.length > 0) {
-          targetSheet.conditionalFormats = this.normalizeConditionalFormatRules(
-            nextConditionalFormats,
-            { functionRegistry: this.formulaFunctionRegistry },
-          );
-        } else {
-          delete targetSheet.conditionalFormats;
+            })
+          : targetSheet.conditionalFormats;
+        if (rangeStoreClearPlan.clearConditionalFormats) {
+          if ((nextConditionalFormats?.length ?? 0) > 0) {
+            targetSheet.conditionalFormats = this.normalizeConditionalFormatRules(
+              nextConditionalFormats,
+              { functionRegistry: this.formulaFunctionRegistry },
+            );
+          } else {
+            delete targetSheet.conditionalFormats;
+          }
         }
 
-        const nextDataValidationRules = (
-          targetSheet.dataValidationRules ?? []
-        ).flatMap((rule) => {
-          const remaining = subtractDataValidationRuleRanges(
-            rule,
-            rangeStoreClearPlan.ranges,
-          );
-          return remaining ? [remaining] : [];
-        });
-        if (nextDataValidationRules.length > 0) {
-          targetSheet.dataValidationRules = nextDataValidationRules;
-        } else {
-          delete targetSheet.dataValidationRules;
+        if (rangeStoreClearPlan.clearDataValidation) {
+          const nextDataValidationRules = (
+            targetSheet.dataValidationRules ?? []
+          ).flatMap((rule) => {
+            const remaining = subtractDataValidationRuleRanges(
+              rule,
+              rangeStoreClearPlan.ranges,
+            );
+            return remaining ? [remaining] : [];
+          });
+          if (nextDataValidationRules.length > 0) {
+            targetSheet.dataValidationRules = nextDataValidationRules;
+          } else {
+            delete targetSheet.dataValidationRules;
+          }
         }
       }
     }, mutationOptions);
@@ -1870,7 +1985,51 @@ export const cellsMethods = {
           : "preserve"),
       },
       borderEdgePatches.map((patch) => ({ ...patch, sheetId })),
-      { sheetId, ranges },
+      {
+        clearConditionalFormats: true,
+        clearDataValidation: true,
+        sheetId,
+        ranges,
+      },
+    );
+  },
+
+  clearRangeFormattingBundle(
+    this: WorkbookKernelContext,
+    sheetId: string,
+    coords: Iterable<CellCoord>,
+    ranges: readonly SelectionRange[],
+    borderEdgePatches: readonly BorderEdgePatch[],
+  ): CellWriteResult {
+    const sheet = this.state.sheets[sheetId];
+    const uniqueTargets = new Map<string, CellCoord>();
+    for (const coord of coords) {
+      const target = this.resolveSheetCoord(sheet, coord);
+      uniqueTargets.set(cellKey(target.row, target.col), target);
+    }
+    const preflight = this.preflightRangeBundleClear(
+      sheetId,
+      uniqueTargets.values(),
+      borderEdgePatches,
+    );
+    if (!preflight.ok) return preflight;
+    const writes = [...uniqueTargets.values()].map((target) => ({
+      kind: "format" as const,
+      sheetId,
+      row: target.row,
+      col: target.col,
+      format: undefined,
+    }));
+    return this.writeCellsWithBorderEdges(
+      writes,
+      { formulaPlan: "preserve", recalc: false, reapplyFilters: false },
+      borderEdgePatches.map((patch) => ({ ...patch, sheetId })),
+      {
+        clearConditionalFormats: true,
+        clearDataValidation: false,
+        sheetId,
+        ranges,
+      },
     );
   },
 

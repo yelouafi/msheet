@@ -228,7 +228,7 @@ describe("Workbook cell transfer contract", () => {
   });
 
   it("uses the same transfer write for parsed and explicitly materialized cells", () => {
-    const engine = new SpreadsheetEngine({ persistence: null, rows: 8, cols: 8 });
+    let engine = new SpreadsheetEngine({ persistence: null, rows: 8, cols: 8 });
     const sheetId = engine.getState().sheetOrder[0]!;
     engine.setCellInput(sheetId, 0, 0, "stale");
     engine.setCellHyperlink(sheetId, 0, 0, {
@@ -280,7 +280,7 @@ describe("Workbook cell transfer contract", () => {
   });
 
   it("clears every absent optional transfer field at the destination", () => {
-    const engine = new SpreadsheetEngine({ persistence: null, rows: 8, cols: 8 });
+    let engine = new SpreadsheetEngine({ persistence: null, rows: 8, cols: 8 });
     const sheetId = engine.getState().sheetOrder[0]!;
     engine.setCellInput(sheetId, 1, 1, "stale");
     engine.formatCells(sheetId, [{ row: 1, col: 1 }], { bold: true });
@@ -288,11 +288,11 @@ describe("Workbook cell transfer contract", () => {
       kind: "external",
       target: "https://example.com/stale",
     });
-    const document = engine.createDocumentSnapshot();
+    const document = engine.createWorkbookDocument();
     const target = document.sheets[sheetId]!.cells["1,1"]!;
     target.note = { author: "Ada", text: "stale" };
     target.commentThread = createRichCell().commentThread;
-    engine.replaceDocument(document);
+    engine = SpreadsheetEngine.fromDocument(document, { persistence: null });
 
     expect(engine.writeCells([createWorkbookCellTransferWrite({
       sheetId,
