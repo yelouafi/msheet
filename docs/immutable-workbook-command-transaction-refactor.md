@@ -4,7 +4,7 @@ Updated: 2026-08-23
 
 Status: proposed target architecture and phased migration plan
 
-Implementation baseline: `0a5cee4e` on branch `modular`
+Implementation baseline: `88e726bd` on branch `modular`
 
 This document supersedes the recommended next scope in
 [`structural-edit-hardening-handoff.md`](./structural-edit-hardening-handoff.md).
@@ -13,9 +13,10 @@ public-read, history-checkpoint, and construction-boundary work.
 
 The companion
 [`workbook-architecture-risk-assessment.md`](./workbook-architecture-risk-assessment.md)
-records additional concrete risks and a reproduced formula dependency defect.
-Those findings remain independently actionable; this proposal explains the
-larger mutation architecture in which several of them arise.
+records additional concrete risks, including a reproduced formula dependency
+defect fixed in `88e726bd`. Its remaining findings are independently actionable;
+this proposal explains the larger mutation architecture in which several of
+them arise.
 
 ## Executive Decision
 
@@ -450,6 +451,14 @@ Document immutability does not by itself keep derived runtime correct. The
 transaction must prepare or validate the runtime that will accompany the next
 document.
 
+> An immutable document can preserve a stale wrong value perfectly.
+
+Therefore the matching document and semantic runtime are one publication
+contract even though only the document is returned by `getState()`. Every
+prepared transaction must either construct or verify that its semantic runtime
+describes its exact `nextDocument`; version immutability is not a substitute for
+that consistency proof.
+
 ### Formula runtime
 
 - Formula/recalc plans are derived structures, not `getState()` data.
@@ -525,6 +534,29 @@ and an external write are one atomic primitive.
 spreadsheet-policy failure after preparation. Host I/O and catastrophic runtime
 failures must still have an explicit policy.
 
+## Immediate Safety Track
+
+Cheap detection and reproduced-defect fixes should not wait for the architecture
+migration. They run before or in parallel with Phase 0 and remain bounded work:
+
+1. **Qualified-cell key decoding — complete in `88e726bd`.** All decode sites
+   use the owned `parseSheetCellKey` helper, with regression coverage for legal
+   `!` characters in sheet names and IDs. A lint restriction against future
+   open-coded delimiter parsing remains optional follow-up.
+2. Add development/test differential validation proving incremental
+   recalculation equals a clean rebuild.
+3. Assert formula graph/dependent and spill tracking invariants in development
+   and tests.
+4. Correct the obsolete `CLAUDE.md` package/test guidance.
+5. Narrow silent catches where planner/evaluator defects currently become
+   plausible disabled or error behavior.
+6. Constrain `JSON.stringify` equality/cache-key uses behind named normalized
+   helpers or an equivalent enforceable rule.
+
+These controls expose silent failures during the multi-phase migration. They do
+not change the target architecture and must not expand into an unbounded cleanup
+prerequisite.
+
 ## Migration Strategy
 
 This is a broad destination architecture, but it must be delivered as bounded
@@ -536,6 +568,8 @@ Deliverables:
 
 - enumerate every public workbook mutation and every internal direct document
   write;
+- consume and refresh the existing architecture risk inventory rather than
+  repeating it;
 - classify document, prepared semantic runtime, cache, task, and session state;
 - record current notification, persistence, recalc, Pivot, and history behavior;
 - capture large-document CPU/allocation/memory baselines;
@@ -691,7 +725,8 @@ The refactor is not complete without reusable architecture-level tests.
 
 This refactor reduces several systemic risks but does not replace targeted fixes.
 
-- The unescaped `!` composite-key defect must still be fixed directly.
+- The unescaped `!` composite-key defect was fixed directly in `88e726bd`; the
+  architecture work must preserve its regression coverage.
 - Duplicated graph/evaluation resolution should receive differential checks even
   before the refactor completes.
 - Caller-supplied incremental correctness becomes planner-owned prepared runtime,
@@ -810,12 +845,19 @@ immutability credible:
 
 Only then choose the Phase 1 storage substrate and begin implementation.
 
+The remaining Immediate Safety Track items should be sequenced as separate,
+bounded work before or alongside the migration. Do not silently fold all of
+them into the Phase 0 investigation or postpone reproduced defects behind the
+larger refactor.
+
 Restart prompt:
 
 > Read `docs/immutable-workbook-command-transaction-refactor.md` and the current
 > workbook risk assessment. Execute Phase 0 as a bounded architecture and
 > performance investigation: produce the complete mutation/ownership inventory,
 > benchmark viable persistent cell-storage strategies, and specify failing
-> immutable-version/transaction contract tests. Do not modify behavior beyond
-> narrowly required benchmark/probe scaffolding, do not use the assess skill
-> during implementation, and do not allow subagents to invoke assess.
+> immutable-version/transaction contract tests. Record the remaining Immediate
+> Safety Track items as separate bounded scopes; do not absorb them into Phase 0
+> or postpone them behind the refactor. Do not modify behavior beyond narrowly
+> required benchmark/probe scaffolding, do not use the assess skill during
+> implementation, and do not allow subagents to invoke assess.

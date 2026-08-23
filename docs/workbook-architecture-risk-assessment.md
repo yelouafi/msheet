@@ -13,12 +13,17 @@ finding is a fragility rather than a live defect, it says so explicitly.
 
 Current branch: `modular`
 
-Assessment baseline: `29c8a267` plus the uncommitted `planConditionalFormatRuleIds`
-/ `commitConditionalFormatRuleIds` reservation change in
-`packages/workbook/src/WorkbookKernel.ts`.
+Original assessment baseline: `29c8a267` plus the then-uncommitted
+`planConditionalFormatRuleIds` / `commitConditionalFormatRuleIds` reservation
+change in `packages/workbook/src/WorkbookKernel.ts`.
 
-Companion document: `docs/structural-edit-hardening-handoff.md`. Finding 5 below
-restates a gap that handoff already identifies; the rest are additional.
+Status refreshed through `88e726bd`, which fixed Finding 1. Counts and source
+line references remain measurements from the original baseline unless stated
+otherwise and will drift.
+
+Authoritative architecture proposal:
+[`immutable-workbook-command-transaction-refactor.md`](./immutable-workbook-command-transaction-refactor.md).
+The older structural-edit handoff is retained only as historical context.
 
 ## The Dominant Failure Mode
 
@@ -50,7 +55,8 @@ rather than any individual fix.
 
 ## 1. Unescaped Composite String Keys
 
-**Status: FIXED. Was a live defect, reproduced against the real engine.**
+**Status: fixed in `88e726bd`. Was a live defect, reproduced against the real
+engine.**
 
 Fix landed as `parseSheetCellKey` in `packages/core/src/cell-address.ts`, applied
 to all 12 decode sites. Regression coverage:
@@ -58,17 +64,17 @@ to all 12 decode sites. Regression coverage:
 which fail against the previous behavior). The original finding is retained
 below for the record.
 
-The universal formula-layer address is `sheetId!row,col`, built by
-concatenation. It is taken apart with `key.split("!")` in 11 non-test sites,
-including:
+At the original assessment baseline, the universal formula-layer address was
+`sheetId!row,col`, built by concatenation and taken apart with `key.split("!")`
+in 11 non-test sites, including:
 
 - `packages/workbook/src/recalc.ts:406` (`parseCellCoord` callers)
 - `packages/workbook/src/recalc.ts:854` (`hasFormulaParseError`)
 - `packages/workbook/src/recalc.ts:1204` (evaluation loop)
 
-Exactly one site handles the separator correctly —
-`createSpillFootprintKeys` at `packages/workbook/src/recalc.ts:194` uses
-`indexOf("!")` plus `slice`.
+Exactly one original site attempted to handle the separator separately:
+`createSpillFootprintKeys` at `packages/workbook/src/recalc.ts:194` used
+`indexOf("!")` plus `slice`. All decode sites now use `parseSheetCellKey`.
 
 The hazard is not hypothetical, because dependency keys are built from **sheet
 names**, not sheet ids. `extractDependencies` emits
@@ -252,7 +258,8 @@ access rather than a per-feature capability set.
 
 ## 5. Asymmetric Planning Discipline
 
-**Status: known gap, already tracked in the structural-edit handoff.**
+**Status: known gap, now subsumed by the immutable command/transaction
+refactor.**
 
 Delete-cell shifts go through a canonical plan that is bound to source runtime
 identity, runtime revision, and document identity, and is shared by preflight
@@ -266,9 +273,12 @@ Two mirror-image operations therefore have different correctness models, and
 preflight/commit divergence — the exact bug class that motivated the delete
 planner — remains open on the insert side.
 
-See `docs/structural-edit-hardening-handoff.md`, "The Unfinished Architectural
-Work", for the recommended scope. This assessment adds no new requirements
-there.
+The earlier tactical recommendation was to generalize the delete planner to
+insert. That scope is superseded by
+[`immutable-workbook-command-transaction-refactor.md`](./immutable-workbook-command-transaction-refactor.md):
+insert and delete should become command-specific planners that both emit the
+same generic sealed `PreparedWorkbookTransaction`. Finding 5 remains a useful
+description of the current asymmetry, not the destination architecture.
 
 ---
 
@@ -378,9 +388,9 @@ Ordered by leverage, not by finding number.
 After any incremental recalculation, run a full recalculation into a scratch
 copy of the sheets and diff the resulting values. Fail loudly on mismatch.
 
-This single mechanism catches findings 1, 2, 3, 6, and 7, because every one of
-them presents as *incremental result ≠ full result*. It is the cheapest item on
-this list relative to what it covers.
+This mechanism would have caught the original Finding 1 and continues to cover
+Findings 2, 3, 6, and 7, because each presents as *incremental result ≠ full
+result*. It is the cheapest item on this list relative to what it covers.
 
 Suggested shape: a `validateIncrementalRecalc` flag on `EngineOptions`, enabled
 in the workbook test setup and in the app's development build only, with the
@@ -391,9 +401,9 @@ failure rather than a passing assertion on a stale value.
 
 ### R2. Remove the separator hazard structurally — DONE
 
-Implemented as option 1: one owned decoder, `parseSheetCellKey`, is now the only
-code that touches the delimiter, and all 12 decode sites route through it. See
-finding 1, "Fix applied".
+Implemented as option 1: one owned decoder, `parseSheetCellKey`, now owns
+delimiter parsing, and all 12 decode sites route through it. See Finding 1,
+“Fix applied.”
 
 Option 2 (validating sheet names against a character set) was rejected as an
 XLSX round-trip regression.
@@ -430,18 +440,24 @@ Require that any value compared or keyed by `JSON.stringify` first passes
 through a named normalizer. This is enforceable with a lint rule or, more
 simply, by wrapping the pattern in one shared helper that takes a normalizer.
 
-## Explicit Non-Scope
+## Scope of the Tactical Remediations
 
-These are deliberately excluded, consistent with
-`docs/structural-edit-hardening-handoff.md`:
+R1–R6 are immediate safety work that can land before or in parallel with the
+larger immutable command/transaction migration. They are not an alternative to
+that migration.
 
-- Redesigning `updateDocument` into a general transaction primitive. The handoff
-  already records this as adjacent debt; it should not be pulled in here.
+The following remain excluded from this tactical remediation batch:
+
+- Redesigning `updateDocument` into a general transaction primitive. This is now
+  part of the authoritative architecture proposal, but it should not be smuggled
+  into a small R1–R6 safety patch.
 - Splitting the feature mixins or narrowing `WorkbookKernelContext` into
   per-feature capability interfaces. Finding 4 is recorded as context for why
-  invariant assertions (R3) matter, not as a refactor request.
+  invariant assertions (R3) matter. Capability narrowing follows explicit
+  mutation authority later in the architecture migration.
 - Deduplicating the graph and evaluation resolution paths (finding 2). R1 makes
-  their divergence detectable, which is the cheaper answer.
+  their divergence detectable immediately; later consolidation remains a
+  separate design decision.
 - Any Pivot, XLSX, or renderer work.
 
 ## Validation Targets for Remediation
@@ -455,26 +471,29 @@ npm run check
 git diff --check
 ```
 
-Likely focused test homes:
+Focused test homes:
 
-- `packages/workbook/src/__tests__/` — a new `sheet-name-key-encoding.test.ts`
-  for R2, and a new `incremental-recalc-parity.test.ts` for R1.
+- `packages/workbook/src/__tests__/sheet-name-key-encoding.test.ts` — committed
+  Finding 1/R2 regression coverage.
+- `packages/workbook/src/__tests__/incremental-recalc-parity.test.ts` — proposed
+  R1 coverage.
 - Existing recalc and spill suites for R3 regression coverage.
 
 ## Method
 
 Findings were produced by reading the package source and by running probes
 against the built engine through `vitest` in `packages/workbook`. Probe files
-were temporary and removed; the working tree was left clean apart from this
-document.
+were temporary and removed. Finding 1's remediation and regression coverage
+were committed in `88e726bd`.
 
 Claims are labelled:
 
 - **Live defect** — reproduced, with the repro included.
+- **Fixed** — a formerly live defect with committed regression coverage.
 - **Known gap** — already recorded in another document.
 - **Fragility** — no defect found today; recorded because the structure makes
   one likely and undetectable.
 
-Counts (`475` context members, `83` catch blocks, `38` stringify sites, `11`
-split sites, mixin line counts) were measured against the assessment baseline
-and will drift.
+Counts (`475` context members, `83` catch blocks, `38` stringify sites, the 11
+formerly unsafe split sites, and mixin line counts) were measured against the
+original assessment baseline and will drift.

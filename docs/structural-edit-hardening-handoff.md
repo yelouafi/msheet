@@ -14,7 +14,7 @@ This document records where the structural-edit hardening work actually ended,
 why the work temporarily expanded into `getState`, history restoration, and
 document construction, and the next bounded implementation scope.
 
-The short version is:
+The historical recommendation, now superseded, was:
 
 > Resume the structural-edit planner. Generalize it from delete-only to bounded
 > cell-lane insert/delete, covering direct insertion, insert-copied cells, and
