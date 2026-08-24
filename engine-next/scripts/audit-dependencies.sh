@@ -72,6 +72,22 @@ if ambient_inputs=$(rg -n \
   exit 1
 fi
 
+if formula_runtime_identity=$(rg -n \
+  '\b(RuntimeId|WorkbookVersionId|UnresolvedSheetSymbolId|NameBindingSymbolId)\b' \
+  crates/formula/src); then
+  printf 'error: canonical formula code contains prepared-runtime identity types:\n%s\n' \
+    "$formula_runtime_identity" >&2
+  exit 1
+fi
+
+if formula_dag_model=$(rg -n \
+  '\b(FormulaGraph|FormulaGraphError|UnboundFormulaNode|CanonicalFormulaNode)\b|\b(Arc|Rc)\s*<\s*FormulaNode' \
+  crates/formula/src); then
+  printf 'error: canonical formula code reintroduces a stage-duplicated or shared-node DAG model:\n%s\n' \
+    "$formula_dag_model" >&2
+  exit 1
+fi
+
 if forbidden_boundaries=$(rg -n \
   'wasm_bindgen|web_sys|js_sys|@msheet/|apps/msheet|react|zustand' \
   crates/semantics crates/formula crates/workbook); then

@@ -41,7 +41,8 @@ The canonical workbook stores an immutable, serializable, versioned
   base workbook and target placement.
 - Binding an unbound formula creates the candidate's `CanonicalFormula` using
   stable IDs for explicit targets, relative/absolute axes, contextual lookup
-  nodes, and durable unresolved-symbol policy.
+  nodes, and the unresolved-lookup policy recorded in
+  [`0003-unresolved-formula-symbol-ownership.md`](0003-unresolved-formula-symbol-ownership.md).
 - Calculation prepares rebuildable, placement-specific programs, dependencies,
   and contextual bindings from canonical formulas.
 - Understood formulas retain a lossless token/syntax companion with trivia and
@@ -53,6 +54,9 @@ The canonical workbook stores an immutable, serializable, versioned
 - Equivalent immutable canonical formulas may be interned across cells. Each
   cell still owns its placement and presentation, and prepared bindings,
   dependencies, and results remain placement-specific.
+- Unbound and canonical formulas share one occurrence-preserving generic AST
+  shape. Binding changes reference-target representation without introducing
+  canonical node sharing; internal DAGs are prepared-runtime optimizations.
 - JavaScript authoring and format adapters cross the Wasm boundary through
   validated unbound or canonical formula payloads. They never receive a mutable
   reference to stored canonical formula IR.

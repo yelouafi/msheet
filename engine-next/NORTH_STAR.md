@@ -5,8 +5,9 @@ Updated: 2026-08-24
 Status: authoritative living specification for the successor headless workbook engine
 
 Implementation state: Phase 0 in progress; workspace scaffolding, core semantic
-algebra, and the initial immutable prepare/publish ownership spine are
-implemented; formula-boundary and oracle contracts remain
+algebra, the immutable prepare/publish ownership spine, and the initial
+unbound/canonical formula, binding, and presentation contracts are implemented;
+prepared-program, command/result, and oracle contracts remain
 
 ## Authority and Purpose
 
@@ -497,7 +498,7 @@ semantic-contract version, and referenced identities.
 
 During workbook command preparation, the formula input is validated against one
 captured base version and target placement. Explicit targets and unresolved
-symbols are bound according to policy, producing durable canonical formula IR
+lookups are bound according to policy, producing durable canonical formula IR
 and either validated lossless presentation or deterministic regenerated
 presentation. The resulting formula belongs to the candidate canonical
 workbook.
@@ -547,8 +548,10 @@ deterministic printer creates it.
 
 An unbound formula is external input, not a trusted prepared program. During
 command preparation the workbook validates its schema and semantics version,
-resolves explicit targets against the captured base version, allocates durable
-unresolved symbols according to policy, and creates the canonical formula.
+resolves explicit targets against the captured base version, records durable
+unresolved lookup intent according to policy, and creates the canonical
+formula. Placement- and version-specific unresolved symbol identities are
+derived later in prepared runtime.
 Callers cannot forge stable IDs, dependency edges, placement bindings, or cache
 instructions to bypass this step.
 
@@ -571,10 +574,19 @@ The canonical formula owns:
 - structural correspondence needed to reconcile lossless presentation without
   making lexical layout semantic.
 
+Unbound and canonical formulas use the same occurrence-preserving generic AST
+shape, parameterized only by reference-target representation. Each source
+occurrence has one exclusively owned tree node and a formula-local occurrence
+ID for presentation correspondence. Canonical AST nodes do not form a DAG and
+do not contain calculation dependency edges. Binding preserves tree shape and
+occurrence IDs while replacing unbound targets with stable, contextual, or
+unresolved canonical targets.
+
 Each row and column axis is explicitly absolute or relative. A sheet reference
-is explicitly current-sheet, a stable sheet identity, or an unresolved runtime
-symbol. A name reference is explicitly unqualified, resolved to a defined-name
-identity, or unresolved within a declared workbook or worksheet scope.
+is explicitly current-sheet, a stable sheet identity, or a durable unresolved
+lookup descriptor whose symbol identity belongs to prepared runtime. A name
+reference is explicitly unqualified, resolved to a defined-name identity, or
+an unresolved lookup descriptor within a declared workbook or worksheet scope.
 
 An unqualified cell reference such as `A1` uses current-sheet semantics.
 Copying or sharing its program on another sheet therefore preserves spreadsheet
@@ -585,8 +597,9 @@ An unqualified name reference performs worksheet-scope lookup for the formula
 placement first and workbook-scope lookup second. It is not permanently bound
 to one `DefinedNameId` in a shareable program. A successfully resolved explicit
 qualification may carry its `DefinedNameId`; a missing explicit target carries
-an unresolved symbol. Prepared runtime records the resulting definition or
-binding symbol and dependency for every unqualified formula placement.
+an unresolved lookup descriptor. Prepared runtime records the resulting
+definition or binding symbol and dependency for every unqualified formula
+placement.
 
 Structural edits transform canonical formula nodes directly. A lossless
 presentation rewriter then updates affected semantic tokens while carrying
@@ -597,7 +610,10 @@ patched as the authoritative operation.
 ### Canonical and prepared sharing
 
 Canonical formulas are immutable values and may be hash-consed or interned so
-equivalent formulas in many cells share one in-memory or storage representation.
+equivalent whole formulas in many cells share one in-memory or storage
+representation. Nodes within one canonical AST remain distinct semantic
+occurrences; common-subexpression DAGs belong only to rebuildable prepared
+programs.
 A fill such as `=A1+1`, `=A2+1`, and onward can therefore share the canonical
 relative formula while each cell supplies its own placement.
 
@@ -1387,27 +1403,26 @@ records before their answers become implementation dependencies:
 3. Exact time-zone contract for date/time volatile functions and parsing.
 4. ID generation strategy and whether imported durable IDs must be UUIDs,
    deterministic IDs, or validated opaque strings.
-5. Exact lossless-presentation preservation matrix for no-op load/save, identity
-   rename, copy/fill, and each structural rewrite category.
+5. Remaining lossless-presentation preservation matrix for identity rename,
+   copy/fill, and each structural rewrite category beyond the initial no-op and
+   full-printer policy.
 6. Initial dependency semantics for conditionally evaluated branches and the
    circular-reference contract beyond explicit cycle errors.
 7. Canonical representation of row/column metadata and formatting ranges.
 8. First benchmark candidates for persistent cell storage.
 9. Native `.msheet` v2 treatment of calculated snapshots and cache validity.
 10. Minimum feature surface required before session/app integration begins.
-11. Whether unresolved sheet/name symbols are durable canonical records or
-    deterministically rebuilt prepared-runtime records.
-12. Opaque preservation policy for unsupported imported formulas and the status
+11. Opaque preservation policy for unsupported imported formulas and the status
     of their imported cached results.
-13. Concrete persistent collection and copy-on-write primitives for sparse and
+12. Concrete persistent collection and copy-on-write primitives for sparse and
     dense workbook storage.
-14. Exact Wasm command and read-model encoding, including string interning and
+13. Exact Wasm command and read-model encoding, including string interning and
     large-range transfer policy.
-15. Version-handle retention, explicit release, generation reuse, and bounded
+14. Version-handle retention, explicit release, generation reuse, and bounded
     host-history policy.
-16. Whether disposable renderer output uses copied buffers or short-lived views
+15. Whether disposable renderer output uses copied buffers or short-lived views
     over dedicated non-semantic Wasm memory.
-17. Whether the production Wasm kernel initially runs on the browser main thread
+16. Whether the production Wasm kernel initially runs on the browser main thread
     or behind a worker-oriented asynchronous host facade.
 
 An unresolved item may be prototyped, but a prototype does not silently settle
@@ -1501,6 +1516,36 @@ JavaScript integration occurs through a narrow Wasm bridge using opaque validate
 handles, semantic commands, change sets, and coarse bulk read models. JavaScript
 never receives a view into canonical or calculated storage. Zero-copy views, if
 introduced, are limited to disposable non-semantic output buffers.
+
+### 2026-08-24: Unresolved formula symbols are prepared-runtime identities
+
+Decision record:
+[`0003-unresolved-formula-symbol-ownership.md`](docs/decisions/0003-unresolved-formula-symbol-ownership.md).
+
+Canonical formulas durably retain normalized unresolved lookup intent and
+declared scope. Prepared runtime derives placement- and version-bound unresolved
+symbol identities. Missing targets never receive fake sheet, name, or cell
+identities, and source presentation never controls rebinding.
+
+### 2026-08-24: Initial formula presentation preserves validated no-op layout
+
+Decision record:
+[`0004-initial-formula-presentation-preservation.md`](docs/decisions/0004-initial-formula-presentation-preservation.md).
+
+Validated no-op token/trivia correspondence is preserved exactly. Missing,
+incomplete, or structurally invalid correspondence triggers deterministic full
+printing without affecting canonical formula meaning. Rename, copy/fill, and
+structural-rewrite preservation remain open until their command semantics exist.
+
+### 2026-08-24: Formula binding preserves one generic occurrence AST
+
+Decision record:
+[`0005-generic-formula-ast-occurrence-model.md`](docs/decisions/0005-generic-formula-ast-occurrence-model.md).
+
+Unbound and canonical formulas instantiate the same generic AST with different
+reference-target types. Binding preserves occurrence IDs and tree shape.
+Canonical nodes are not shared within a formula; whole-formula interning and
+prepared-program DAG optimization remain separate and unobservable.
 
 ### 2026-08-23: Oracle before optimization
 
