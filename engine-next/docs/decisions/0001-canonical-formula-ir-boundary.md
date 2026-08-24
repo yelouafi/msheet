@@ -38,8 +38,12 @@ The canonical workbook stores an immutable, serializable, versioned
   nodes, and durable unresolved-symbol policy.
 - Calculation prepares rebuildable, placement-specific programs, dependencies,
   and contextual bindings from canonical formulas.
-- Authored source may be retained as optional presentation/provenance, but it is
-  never reparsed to determine workbook meaning.
+- Understood formulas retain a lossless token/syntax companion with trivia and
+  correspondence to canonical formula nodes. It is never reparsed to determine
+  workbook meaning.
+- Semantic rewrites update canonical nodes first. A presentation rewriter
+  preserves tokens and trivia for unchanged nodes and regenerates affected
+  semantic tokens. A deterministic full printer is the fallback.
 
 ## Consequences
 
@@ -49,11 +53,19 @@ The canonical workbook stores an immutable, serializable, versioned
 - Formula text entry requires an authoring facade or parser before dispatching a
   workbook command.
 - Programmatic clients and native-format loaders can use a semantic API without
-  converting formulas to text.
+  converting formulas to text; deterministic printing supplies their initial
+  presentation.
 - The canonical formula schema requires explicit IR versioning, validation, and
   native-format migrations.
-- Optional authored presentation needs an explicit regeneration, invalidation,
-  or discard rule after semantic changes.
+- Lossless presentation needs stable node correspondence and an explicit
+  preservation matrix for rename, copy/fill, and structural rewrites.
+- Untouched whitespace and lexical layout can survive a semantic rewrite while
+  affected identifier spelling or casing is regenerated from current identities.
+- Identity rename marks its linked identifier tokens as affected even when the
+  canonical node retains the same stable ID.
+- Presentation-only edits are durable document changes but can reuse equivalent
+  prepared runtime and calculation results.
+- Semantic IR always wins if presentation correspondence is stale or ambiguous.
 - Unsupported external formulas require a separate opaque-preservation policy;
   they cannot masquerade as validated canonical formulas.
 
@@ -67,7 +79,8 @@ authority and structural operations would require reparsing or textual rewriting
 ### Source-oriented AST as canonical data
 
 Rejected because it retains language/presentation concerns and lacks bound
-workbook identity semantics. It remains useful at authoring and format boundaries.
+workbook identity semantics. A lossless form remains useful at authoring and
+format boundaries and as non-authoritative formula presentation.
 
 ### Prepared executable IR as canonical data
 
