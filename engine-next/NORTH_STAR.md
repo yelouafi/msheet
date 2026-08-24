@@ -704,11 +704,27 @@ forward untouched tokens and trivia. A deterministic full printer is the
 fallback when correspondence is unavailable or unsafe. Source text is never
 patched as the authoritative operation.
 
-### Prepared programs and sharing
+### Canonical and prepared sharing
+
+Canonical formulas are immutable values and may be hash-consed or interned so
+equivalent formulas in many cells share one in-memory or storage representation.
+A fill such as `=A1+1`, `=A2+1`, and onward can therefore share the canonical
+relative formula while each cell supplies its own placement.
+
+Sharing does not give a formula durable object identity and is never observable
+as aliasing. Each formula cell separately owns its placement and lossless
+presentation; its contextual bindings, dependencies, and calculated result are
+placement-specific. Editing one cell creates or selects another immutable
+canonical value and cannot mutate any other cell that shared the previous value.
+
+Presentation is not part of canonical-formula equivalence. Cells with different
+whitespace or token layout may share the same canonical formula. Interning may be
+enabled, disabled, rebuilt, or represented differently in persistence without
+changing workbook meaning.
 
 Prepared formula programs are immutable and may be interned. Filled formulas
-whose canonical trees differ only by placement should be able to share one
-relative program.
+with the same canonical relative shape should be able to share one program
+across placements.
 
 Program IDs are runtime identities, not durable semantic object IDs. Programs
 are rebuildable from canonical formulas plus the exact semantic environment and
@@ -1083,8 +1099,9 @@ Storage policy may vary by sheet, region, or workload and may adapt as density
 changes. A one-time dense-versus-sparse choice based only on initial contents is
 not a durable semantic or performance contract.
 
-Authoring-parser caches, formula-program interners, range aggregate caches,
-criterion caches, lookup indexes, and calculation-value caches are separate mechanisms.
+Authoring-parser caches, canonical-formula interners, prepared-program interners,
+range aggregate caches, criterion caches, lookup indexes, and calculation-value
+caches are separate mechanisms.
 Each has one owner and an explicit key, bound, version dependency, invalidation
 rule, observability classification, and rebuild path. Enabling or disabling any
 ephemeral optimization must not change spreadsheet answers.
@@ -1265,6 +1282,7 @@ canonical-formula serialize -> load preserves canonical formula IR
 save -> load preserves canonical state
 prepared program evaluation == direct canonical-tree evaluation
 validated direct canonical input == equivalent parsed-and-bound input
+canonical-formula interning enabled == canonical-formula interning disabled
 lossless presentation change does not change canonical formula meaning
 no-op bind preserves authored tokens and trivia
 semantic rewrite preserves tokens and trivia outside affected nodes
@@ -1284,6 +1302,7 @@ Focused generated properties also cover:
   the compatibility contract declares them equivalent;
 - identifier tokens may normalize after semantic rename while unrelated lexical
   layout remains preserved;
+- editing one cell cannot change another cell sharing its canonical formula;
 - unqualified cell references use the formula placement's sheet;
 - explicit sheet references survive rename through `SheetId`;
 - worksheet-scoped names shadow workbook-scoped names only where applicable;
@@ -1327,6 +1346,7 @@ Deliverables:
 - value, error, identity, range, and reference algebra;
 - contextual current-sheet and scoped-name reference algebra;
 - unbound-formula, canonical-formula, and prepared-program boundaries;
+- canonical-formula sharing versus cell-owned placement and presentation;
 - lossless token/trivia presentation ownership, node correspondence, rewrite,
   and full-printer fallback contracts;
 - canonical/calculated/runtime state classification;
@@ -1377,6 +1397,8 @@ Exit criteria:
 - unqualified current-sheet and scoped-name behavior passes placement tests;
 - presentation-only layout differences leave canonical meaning and results
   unchanged;
+- equivalent filled formulas may share canonical and prepared representations
+  without sharing placement, presentation, dependencies, or results;
 - volatile calculation is reproducible from the recorded epoch;
 - the reference vertical passes the oracle properties.
 
@@ -1548,6 +1570,12 @@ rewriter preserves tokens and trivia associated with unchanged nodes and
 regenerates affected semantic tokens; a deterministic full printer is the
 fallback. This permits whitespace preservation while identifier casing or
 spelling changes after a semantic rewrite.
+
+Equivalent canonical formulas may be interned across cells, but interning is an
+unobservable optimization rather than durable formula identity. Placement,
+lossless presentation, contextual bindings, dependencies, and calculated values
+remain cell-specific, and editing one cell never mutates another cell sharing
+the value.
 
 ### 2026-08-23: Calculation-kernel constraints from mature-engine evidence
 

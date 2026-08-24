@@ -44,6 +44,9 @@ The canonical workbook stores an immutable, serializable, versioned
 - Semantic rewrites update canonical nodes first. A presentation rewriter
   preserves tokens and trivia for unchanged nodes and regenerates affected
   semantic tokens. A deterministic full printer is the fallback.
+- Equivalent immutable canonical formulas may be interned across cells. Each
+  cell still owns its placement and presentation, and prepared bindings,
+  dependencies, and results remain placement-specific.
 
 ## Consequences
 
@@ -65,6 +68,8 @@ The canonical workbook stores an immutable, serializable, versioned
   canonical node retains the same stable ID.
 - Presentation-only edits are durable document changes but can reuse equivalent
   prepared runtime and calculation results.
+- Canonical and prepared sharing are unobservable optimizations, not durable
+  formula identity; editing one cell cannot mutate another sharing cell.
 - Semantic IR always wins if presentation correspondence is stale or ambiguous.
 - Unsupported external formulas require a separate opaque-preservation policy;
   they cannot masquerade as validated canonical formulas.
