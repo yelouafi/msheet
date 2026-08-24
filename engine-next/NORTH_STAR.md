@@ -10,7 +10,7 @@ Implementation state: architecture and semantic-contract definition; production 
 
 This document defines the target direction for `engine-next`, the successor to
 the current `@msheet/workbook` engine. It is the north star for architecture,
-semantic modeling, package ownership, implementation sequencing, and acceptance
+semantic modeling, crate ownership, implementation sequencing, and acceptance
 criteria.
 
 When a local implementation convenience conflicts with this document, the
@@ -52,7 +52,9 @@ keeps persistence outside the headless transaction publisher.
 ## Executive Decision
 
 `engine-next` will be built as a deterministic, versioned spreadsheet virtual
-machine with immutable published workbook versions and atomic semantic commands.
+machine implemented as a Rust semantic kernel, with immutable published workbook
+versions and atomic semantic commands. A narrow WebAssembly bridge will later
+connect that kernel to the JavaScript session and renderer.
 
 It will be developed in a separate top-level `engine-next/` tree. During this
 phase it is entirely headless:
@@ -65,20 +67,23 @@ phase it is entirely headless:
 - no XLSX/OOXML dependency in the initial semantic kernel;
 - no dependency on the current engine's production packages.
 
-The public mental model is:
+The public mental model is that a successful command prepares and publishes a
+new workbook version. Any previously obtained version handle continues to
+observe exactly the canonical data and calculated results it observed at
+publication.
 
-```ts
-const before = engine.currentVersion();
-const result = engine.execute(command);
-const after = engine.currentVersion();
+Rust ownership is part of the correctness architecture, not merely an
+implementation language choice. Published semantic graphs expose shared read
+ownership only. Mutation is permitted only through an exclusively owned draft
+or through a narrowly owned copy-on-write storage primitive. Once a draft is
+sealed, ownership moves into the published version and the preparer cannot use
+it again. Published semantic graphs contain no interior mutability.
 
-before !== after;
-// Every branch reachable from `before` remains observably unchanged forever.
-```
-
-Internally, command preparation may use efficient mutable transients or
-copy-on-write builders. Immutability is a publication and ownership guarantee,
-not a requirement that all implementation code be purely functional.
+The first oracle favors persistent immutable transformations over mutable
+transients. A specialized transient representation may be introduced later only
+inside an audited storage module, after measurement and an explicit decision.
+Feature and command implementations do not implement ad hoc alias tracking or
+copy-on-write policy.
 
 ## Goals
 
@@ -104,6 +109,10 @@ conventional:
 13. Formula source and language settings remain authoring/adapter concerns;
     retained lexical layout lives in non-semantic lossless presentation, while
     canonical workbook formula meaning is versioned semantic data.
+14. Ordinary Rust code cannot acquire mutable access to a published semantic
+    value or retain mutable access after publication.
+15. JavaScript integration uses opaque handles and coarse read models; it never
+    receives mutable access to canonical Rust storage.
 
 ## Explicit Non-Goals for the Initial Engine
 
@@ -117,7 +126,9 @@ The initial `engine-next` work does not include:
 - collaboration, CRDTs, or distributed transactions;
 - async formulas or promises in the calculation graph;
 - a public plugin mutation API;
-- bytecode, WASM, or fine-grained worker parallelism;
+- bytecode or fine-grained worker parallelism;
+- app integration or a production-optimized WebAssembly ABI during the initial
+  semantic-kernel phases;
 - a production-optimized incremental dependency graph;
 - committing to a tile, trie, or other cell-store representation before
   representative benchmarks exist;
@@ -164,9 +175,19 @@ Use these terms consistently in `engine-next`:
 - `formula placement`: the concrete anchor sheet and cell at which a canonical
   formula is prepared; contextual references are bound through this placement.
 - `calculation epoch`: explicit timestamp, time-zone, randomness, and semantic
-  environment shared by one calculation action.
+  environment shared by one calculation command.
 - `oracle`: deliberately simple full-rebuild implementation used to validate
   optimized behavior.
+- `owned draft`: unpublished candidate state for which one preparation path has
+  exclusive mutation authority.
+- `published graph`: canonical workbook, calculation snapshot, and prepared
+  semantic structures reachable from a published version. It permits structural
+  sharing but no semantic interior mutation.
+- `version handle`: opaque host-visible capability that identifies one retained
+  Rust workbook version without exposing its storage.
+- `Wasm bridge`: narrow adapter between JavaScript and the Rust kernel. It owns
+  validation, handle translation, bulk transfer, and boundary diagnostics; it
+  does not own spreadsheet semantics.
 
 Avoid the ambiguous word `action` for cross-layer APIs. Use `command` for
 spreadsheet intent and `effect` for host-side work.
@@ -175,13 +196,8 @@ spreadsheet intent and `effect` for host-side work.
 
 ### Target
 
-The engine will define a versioned msheet semantic contract, initially:
-
-```ts
-type SemanticsVersion = "msheet-formula-v1";
-```
-
-`msheet-formula-v1` uses contemporary Excel behavior as the normative oracle
+The engine will define a versioned msheet semantic contract. Its initial version
+is `msheet-formula-v1`, which uses contemporary Excel behavior as the normative oracle
 for the functionality it claims to support. It does not mean “all Excel 365
 semantics.” Unsupported behavior and intentional divergence must be explicit,
 tested, and diagnosable.
@@ -191,30 +207,16 @@ not silently change when an external spreadsheet application changes.
 
 ### Workbook semantics
 
-The canonical workbook records concrete semantic settings. Illustrative shape:
-
-```ts
-interface WorkbookSemantics {
-  readonly version: SemanticsVersion;
-  readonly dateSystem: "1900" | "1904";
-  readonly locale: string;
-  readonly dateOrder: "mdy" | "dmy" | "ymd";
-  readonly calculationMode: "automatic" | "manual";
-  readonly iterativeCalculation:
-    | { readonly enabled: false }
-    | {
-        readonly enabled: true;
-        readonly maxIterations: number;
-        readonly maxDelta: number;
-      };
-}
-```
+The canonical workbook records concrete semantic settings. These include the
+semantic-contract version, date system, locale and date-order settings that
+affect spreadsheet meaning, calculation mode, and any enabled iterative-
+calculation limits.
 
 The final fields are subject to semantic-contract work, but these principles are
 settled:
 
-- no unresolved `locale: undefined` in a published canonical workbook;
-- no host-dependent `dateOrder: "browser"` in canonical semantics;
+- every published canonical workbook has a concrete locale;
+- canonical date-order semantics never defer to the browser or host;
 - `displayLanguage` is never workbook semantics;
 - `locale` and `dateOrder` remain canonical only where they affect calculation,
   comparison, conversion, or number/date formatting semantics;
@@ -232,17 +234,9 @@ settled:
 
 ### Deterministic calculation inputs
 
-Volatile functions receive an explicit calculation epoch:
-
-```ts
-interface CalculationEpoch {
-  readonly id: CalculationEpochId;
-  readonly timestampMs: number;
-  readonly timeZone: string;
-  readonly randomSeed: RandomSeed;
-  readonly semanticsVersion: SemanticsVersion;
-}
-```
+Volatile functions receive an explicit calculation epoch containing a stable
+epoch identity, timestamp, time zone, deterministic random seed, and semantic-
+contract version.
 
 Rules:
 
@@ -250,7 +244,7 @@ Rules:
   zone;
 - `RAND`, `RANDBETWEEN`, `RANDARRAY`, and future random functions consume an
   injected deterministic stream;
-- production code does not call `Math.random()` directly;
+- production semantic code does not obtain randomness from the host environment;
 - production semantic code does not obtain the current time directly;
 - tests can reproduce any calculation from its canonical workbook and epoch;
 - a recalculation command may deliberately create a new epoch;
@@ -341,58 +335,30 @@ The following remain outside `engine-next`:
 The initial engine may expose exact version handles needed by a future session,
 but it does not implement session behavior.
 
-### Illustrative version contract
+### Version contract
 
-```ts
-interface WorkbookVersion {
-  readonly id: WorkbookVersionId;
-  readonly canonical: CanonicalWorkbook;
-  readonly calculation: CalculationSnapshot;
-}
+A workbook version owns one version identity, one canonical workbook, and its
+matching calculation snapshot. The matching prepared runtime carries the same
+version identity. The canonical workbook and calculation snapshot publish
+together, and a runtime with a different identity cannot be installed or
+queried.
 
-interface VersionRuntime {
-  readonly versionId: WorkbookVersionId;
-  readonly prepared: PreparedSemanticRuntime;
-}
-```
-
-The canonical workbook and calculation snapshot are published together. A
-runtime whose `versionId` does not match cannot be installed or queried.
+The engine retains versions through shared immutable ownership. Holding a
+version handle keeps that exact version alive; releasing the last owner permits
+its storage to be reclaimed. Shared ownership does not grant mutation authority.
 
 ## Value and Cell Algebra
 
-The engine must not use JavaScript primitives plus `null`/`undefined` as the
-complete spreadsheet value model.
-
-Illustrative value types:
-
-```ts
-type ScalarValue =
-  | { readonly tag: "blank" }
-  | { readonly tag: "number"; readonly value: number }
-  | { readonly tag: "text"; readonly value: string }
-  | { readonly tag: "boolean"; readonly value: boolean }
-  | { readonly tag: "error"; readonly code: SpreadsheetErrorCode };
-
-type EvalValue =
-  | ScalarValue
-  | ArrayValue
-  | ReferenceValue
-  | MultiAreaReferenceValue;
-```
+The engine uses an explicit spreadsheet value algebra rather than host-language
+sentinels. Scalar values distinguish blank, number, text, boolean, and
+spreadsheet error. Evaluation additionally distinguishes arrays, references,
+and multi-area references.
 
 `ArrayValue` and `ReferenceValue` are intentionally different kinds. An array is
 a calculated value with fixed dimensions and elements. A reference is a lazy,
 read-only view over one or more workbook areas in one exact candidate or
-published version. Illustrative shape:
-
-```ts
-interface ReferenceValue {
-  readonly tag: "reference";
-  readonly runtimeIdentity: WorkbookRuntimeIdentity;
-  readonly areas: readonly CellRange[];
-}
-```
+published version. Every reference carries the runtime identity it may read and
+the workbook areas it denotes.
 
 The exact representation is open to measurement, but its semantics are not:
 
@@ -402,7 +368,7 @@ The exact representation is open to measurement, but its semantics are not:
 - range aggregation does not require allocating a rectangular value matrix;
 - full-row and full-column references remain sparse views rather than enormous
   materialized arrays;
-- a published reference is immutable and cannot expose a mutable builder.
+- a published reference is immutable and cannot expose draft mutation authority.
 
 Required distinctions:
 
@@ -418,44 +384,26 @@ Required distinctions:
 
 Rules:
 
-- `undefined` is never a spreadsheet value;
-- spreadsheet errors are values, not JavaScript exceptions;
+- a missing host value is never interpreted as a spreadsheet value;
+- spreadsheet errors are values, not Rust panics or JavaScript exceptions;
 - implementation defects are not converted silently into spreadsheet errors;
 - `NaN`, positive infinity, and negative infinity are not valid published
   numeric values;
 - dates and times are serial numbers governed by the workbook date system;
 - percentage and currency are numeric values plus format or semantic metadata;
-- JavaScript truthiness and implicit coercion do not define formula behavior;
+- host-language truthiness and implicit coercion do not define formula behavior;
 - scalar coercion, reference coercion, comparison, broadcasting, implicit
   intersection, and error precedence are centralized semantic services.
 
 ### Canonical cell content
 
-Canonical cell content is separate from calculated output. Illustrative shape:
-
-```ts
-interface CanonicalFormula {
-  readonly semanticsVersion: SemanticsVersion;
-  readonly irVersion: FormulaIrVersion;
-  readonly root: CanonicalFormulaNode;
-}
-
-type CellContent =
-  | { readonly kind: "empty" }
-  | {
-      readonly kind: "literal";
-      readonly value: ScalarValue;
-      readonly authoredText?: string;
-    }
-  | {
-      readonly kind: "formula";
-      readonly formula: CanonicalFormula;
-      readonly presentation: LosslessFormulaSyntax;
-    };
-```
+Canonical cell content is separate from calculated output. A cell is
+canonically empty, a typed literal with optional authored presentation, or a
+formula containing canonical formula IR and its lossless presentation companion.
+Every canonical formula declares its semantic-contract and IR versions.
 
 `CanonicalFormula` is the authoritative durable meaning. It contains no
-process-local program IDs, graph node IDs, cache entries, evaluator objects,
+runtime-local program IDs, graph node IDs, cache entries, evaluator objects,
 closures, or placement-specific bindings. It is validated at command boundaries
 and versioned independently enough to support explicit native-format migration.
 
@@ -487,19 +435,11 @@ text remains a separate open choice.
 ### Stable identities
 
 Stable opaque IDs are required for semantic entities that survive rename,
-reorder, or movement:
-
-```ts
-type SheetId = Brand<string, "SheetId">;
-type TableId = Brand<string, "TableId">;
-type TableColumnId = Brand<string, "TableColumnId">;
-type DefinedNameId = Brand<string, "DefinedNameId">;
-type ObjectId = Brand<string, "ObjectId">;
-type WorkbookVersionId = Brand<bigint, "WorkbookVersionId">;
-type WorkbookRuntimeIdentity = Brand<symbol, "WorkbookRuntimeIdentity">;
-type SheetSymbolId = Brand<string, "SheetSymbolId">; // prepared-runtime symbol
-type NameBindingSymbolId = Brand<string, "NameBindingSymbolId">; // per placement
-```
+reorder, or movement. Distinct opaque identity types exist for sheets, tables,
+table columns, defined names, workbook objects, workbook versions, runtime
+instances, unresolved sheet symbols, and placement-specific name-binding
+symbols. Rust's type system prevents accidental interchange of these identity
+categories.
 
 Additional feature IDs will be introduced only when identity must survive a
 presentation or structural change.
@@ -521,15 +461,8 @@ decision.
 
 ### Cells remain positional
 
-Cells do not receive durable IDs by default:
-
-```ts
-interface CellAddress {
-  readonly sheetId: SheetId;
-  readonly row: number;
-  readonly column: number;
-}
-```
+Cells do not receive durable IDs by default. A cell address consists of a stable
+sheet identity plus its row and column coordinates.
 
 A cell is a slot in a sheet. Commands define how slot content and references
 transform during insertion, deletion, copy, cut, move, sort, and fill.
@@ -540,17 +473,8 @@ reference-transform rules.
 
 ### Ranges and coordinate conventions
 
-Internally, ranges are normalized and half-open where practical:
-
-```ts
-interface CellRange {
-  readonly sheetId: SheetId;
-  readonly startRow: number;
-  readonly endRowExclusive: number;
-  readonly startColumn: number;
-  readonly endColumnExclusive: number;
-}
-```
+Internally, ranges are normalized and half-open where practical. A range carries
+a stable sheet identity and exclusive row and column bounds.
 
 Public or adapter APIs may use inclusive ranges when required, but conversions
 must occur at an owned boundary.
@@ -563,34 +487,23 @@ but encode/decode ownership must remain centralized.
 
 ### Pipeline
 
-The formula pipeline is:
+At an authoring or format boundary, authored source and explicit formula-language
+settings pass through the lexer and parser to produce lossless syntax, a locale-
+neutral unbound formula, and node correspondence. Direct programmatic or native
+canonical formulas instead pass through runtime validation of their IR version,
+semantic-contract version, and referenced identities.
 
-```text
-authoring or format boundary
-  authored source + formula-language settings
-    -> lexer/parser
-    -> lossless formula syntax
-    -> locale-neutral UnboundFormula + presentation correspondence
+During workbook command preparation, the formula input is validated against one
+captured base version and target placement. Explicit targets and unresolved
+symbols are bound according to policy, producing durable canonical formula IR
+and either validated lossless presentation or deterministic regenerated
+presentation. The resulting formula belongs to the candidate canonical
+workbook.
 
-programmatic or native semantic boundary
-  CanonicalFormula
-    -> runtime validation of IR/semantics versions and referenced identities
-
-workbook command preparation
-  FormulaCommandInput + captured base version + target placement
-    -> validate canonical structure, functions, operators, and identities
-    -> bind unbound explicit targets and unresolved symbols when needed
-    -> immutable durable CanonicalFormula
-    -> validated lossless presentation or deterministic regenerated presentation
-    -> candidate canonical workbook
-
-prepared runtime
-  CanonicalFormula + exact workbook version + formula placement
-    -> PreparedFormulaProgram
-    -> contextual bindings and dependency extraction
-    -> deterministic evaluation
-    -> calculated value or array
-```
+For calculation, canonical formula IR is prepared for one exact workbook version
+and placement. Preparation derives contextual bindings, dependencies, and a
+rebuildable formula program, which evaluation turns into a calculated value or
+array.
 
 The workbook kernel does not accept localized formula text as its semantic
 mutation boundary and does not reparse source during rebuild or recalculation.
@@ -614,7 +527,7 @@ The syntax layer owns:
 - parser and printer behavior.
 
 It may contain presentation names because it represents source text. It is
-owned by `@msheet-next/formula` authoring/adapter APIs. Its validated lossless
+owned by the `msheet-next-formula` authoring and adapter APIs. Its validated lossless
 form may be retained beside the canonical formula, but it is never the
 authoritative cell meaning.
 
@@ -656,37 +569,12 @@ The canonical formula owns:
 - structural correspondence needed to reconcile lossless presentation without
   making lexical layout semantic.
 
-Illustrative reference axes:
+Each row and column axis is explicitly absolute or relative. A sheet reference
+is explicitly current-sheet, a stable sheet identity, or an unresolved runtime
+symbol. A name reference is explicitly unqualified, resolved to a defined-name
+identity, or unresolved within a declared workbook or worksheet scope.
 
-```ts
-type AxisReference =
-  | { readonly mode: "absolute"; readonly index: number }
-  | { readonly mode: "relative"; readonly delta: number };
-
-type SemanticSheetReference =
-  | { readonly kind: "current" }
-  | { readonly kind: "explicit"; readonly sheetId: SheetId }
-  | { readonly kind: "unresolved"; readonly symbolId: SheetSymbolId };
-
-interface SemanticCellReference {
-  readonly sheet: SemanticSheetReference;
-  readonly row: AxisReference;
-  readonly column: AxisReference;
-}
-
-type SemanticNameReference =
-  | { readonly kind: "unqualified"; readonly canonicalName: string }
-  | { readonly kind: "resolved"; readonly definedNameId: DefinedNameId }
-  | {
-      readonly kind: "unresolved";
-      readonly symbolId: NameBindingSymbolId;
-      readonly scope:
-        | { readonly kind: "workbook" }
-        | { readonly kind: "worksheet"; readonly sheetId: SheetId };
-    };
-```
-
-An unqualified cell reference such as `A1` uses `sheet.kind === "current"`.
+An unqualified cell reference such as `A1` uses current-sheet semantics.
 Copying or sharing its program on another sheet therefore preserves spreadsheet
 meaning. An explicitly qualified reference such as `Revenue!A1` carries the
 stable `SheetId`, so renaming the sheet does not rewrite program semantics.
@@ -800,11 +688,9 @@ The first correct engine performs full program rebuild and full recalculation
 after every semantic mutation. It prioritizes clarity and diagnostic power over
 speed.
 
-The core invariant for every later optimization is:
-
-```text
-optimized(canonical, epoch) == rebuildEverything(canonical, epoch)
-```
+The core invariant for every later optimization is that optimized calculation
+for a canonical workbook and epoch produces exactly the same observable result
+as rebuilding and recalculating everything for that workbook and epoch.
 
 No incremental algorithm is accepted without a rebuild comparison path.
 
@@ -857,7 +743,7 @@ intentional expansion limits.
 
 Every graph cache and auxiliary index declares its key, owning version,
 invalidation events, rebuild path, and differential oracle. Result propagation
-uses spreadsheet value equality, not JavaScript object identity.
+uses spreadsheet value equality, not host object identity.
 
 Imported XLSX calculation chains are never used as the engine dependency graph.
 
@@ -865,24 +751,10 @@ Imported XLSX calculation chains are never used as the engine dependency graph.
 
 ### Commands
 
-Commands are typed, plain semantic intent where practical:
-
-```ts
-type WorkbookCommand =
-  | SetCellLiteralCommand
-  | SetCellFormulaCommand
-  | ClearCellCommand
-  | AddSheetCommand
-  | RenameSheetCommand
-  | DeleteSheetCommand
-  | StructuralEditCommand
-  | BatchWorkbookCommand
-  | RecalculateCommand;
-
-type FormulaCommandInput =
-  | { readonly kind: "unbound"; readonly formula: UnboundFormula }
-  | { readonly kind: "canonical"; readonly formula: CanonicalFormula };
-```
+Commands are typed semantic intent. Initial command families set typed literals
+or formulas, clear cells, add, rename, or delete sheets, perform structural
+edits, execute ordered batches, and request recalculation. Formula commands
+accept either an unbound formula or validated direct canonical formula input.
 
 `SetCellFormulaCommand` carries `FormulaCommandInput`, not localized source text
 and not a caller-authored prepared program. Formula-text convenience APIs parse
@@ -911,7 +783,8 @@ Command preparation:
 1. captures one immutable base version;
 2. normalizes intent;
 3. validates preconditions;
-4. creates an owned mutable transient or copy-on-write builder;
+4. creates a new candidate through persistent transformations or an exclusively
+   owned draft whose storage primitives enforce copy-on-write;
 5. applies canonical semantic changes;
 6. rebuilds or updates the calculated snapshot and prepared runtime;
 7. validates the complete candidate;
@@ -920,19 +793,17 @@ Command preparation:
 Failure discards the candidate. It does not roll back published state because
 published state was never mutated.
 
+Command code receives published state through shared immutable references. It
+cannot request mutable access to that state. Draft ownership is moved into the
+sealed transaction, so the preparer cannot retain a usable alias after sealing.
+Interior mutability is forbidden in canonical, calculated, and prepared semantic
+graphs; version-aware caches are separate ephemeral state.
+
 ### Prepared transaction
 
-Illustrative shape:
-
-```ts
-interface PreparedWorkbookTransaction {
-  readonly baseRuntimeIdentity: WorkbookRuntimeIdentity;
-  readonly baseVersionId: WorkbookVersionId;
-  readonly nextVersion: WorkbookVersion;
-  readonly nextRuntime: PreparedSemanticRuntime;
-  readonly changeSet: WorkbookChangeSet;
-}
-```
+A prepared transaction is an engine-issued sealed capability containing the
+base runtime identity and version identity, the next workbook version, its
+matching prepared runtime, and the final change set.
 
 The change set reports the final observable difference between the base and
 candidate versions. Repeated writes to one cell are coalesced to one final
@@ -940,16 +811,20 @@ entry; range-level entries may replace covered per-cell entries when their
 semantics are equivalent. Ordering and compaction rules are deterministic and
 part of the public change-set contract.
 
-Prepared transactions are engine-issued, process-local sealed capabilities.
+Prepared transactions are engine-issued, runtime-local sealed capabilities.
 They cannot be forged, serialized, reused, committed to a foreign runtime, or
 committed after their base version becomes stale.
+
+Sealing and publication consume ownership. Rust's move semantics make reuse of
+the draft or prepared transaction a compile-time error in ordinary safe code.
 
 ### Publication
 
 The publisher:
 
 1. verifies transaction ownership and base version;
-2. performs a no-domain-failure pointer swap for version and matching runtime;
+2. performs a no-domain-failure atomic installation of the version and matching
+   runtime;
 3. advances runtime revision;
 4. emits one coherent change set/notification;
 5. schedules only version-bound follow-up work.
@@ -987,19 +862,11 @@ Distinct command kinds remain explicit:
 
 They do not collapse into a generic `shift(dx, dy)` operation.
 
-Pipeline:
-
-```text
-normalize command
-  -> construct one coordinate transform
-  -> preflight bounds and indivisible owners
-  -> project stable identity-bearing structures
-  -> apply explicit feature policies
-  -> transform semantic formula/name references
-  -> assemble detached canonical candidate
-  -> calculate and validate candidate
-  -> seal generic prepared transaction
-```
+The structural compiler normalizes the command, constructs one coordinate
+transform, preflights bounds and indivisible owners, projects stable identity-
+bearing structures, applies explicit feature policies, transforms semantic
+formula and name references, assembles a detached canonical candidate,
+calculates and validates it, and finally seals a generic prepared transaction.
 
 Every participant reads the same before-version. Participants never derive
 answers from partially mutated candidate state unless an explicit planning phase
@@ -1034,12 +901,8 @@ change to command semantics, immutability, or exact version restoration.
 The future session owns the undo/redo timeline, but the engine provides exact,
 opaque version restoration capabilities.
 
-History behavior is conceptually:
-
-```text
-undo -> publish retained previous version and its exact calculation snapshot
-redo -> publish retained next version and its exact calculation snapshot
-```
+Undo publishes a retained previous version and its exact calculation snapshot;
+redo publishes the retained next version and its exact calculation snapshot.
 
 Undo does not execute an approximate inverse command and does not recalculate
 volatile formulas merely to reconstruct a previous view.
@@ -1049,18 +912,13 @@ command log is not required for the first engine.
 
 ## Persistence and File Formats
 
-Persistence is a host effect outside the engine transaction publisher:
+Persistence is a host effect outside the engine transaction publisher. The
+engine returns an immutable version handle and its change set. A host persistence
+coordinator materializes and serializes that exact version and separately tracks
+saving, saved, dirty, and failed status.
 
-```text
-engine publishes immutable version N
-  -> returns version N and its change set
-host persistence coordinator
-  -> materializes/serializes that exact version
-  -> tracks saving, saved, dirty, and failed status
-```
-
-The headless kernel does not pretend that an in-memory pointer swap and external
-I/O form one atomic primitive.
+The headless kernel does not pretend that in-memory publication and external I/O
+form one atomic primitive.
 
 The future native `.msheet` format will require a new versioned schema and
 migration from the current combined `CellData` representation. Its durable
@@ -1129,62 +987,42 @@ Storage is selected only after benchmarks cover:
 - export materialization;
 - retained-version memory.
 
-## Repository and Package Layout
+## Repository and Crate Layout
 
-The successor lives under one top-level boundary:
+The successor lives under one top-level Cargo workspace boundary. It contains
+the North Star and decision records plus initial `semantics`, `formula`,
+`workbook`, and test-only `testkit` crates under `engine-next/crates/`. A
+`wasm-bridge` crate is introduced only when the reference kernel is ready for
+host-boundary prototyping; it is not part of the semantic dependency graph.
 
-```text
-engine-next/
-  NORTH_STAR.md
-  README.md                         # optional short entry point later
-  docs/
-    semantic-contract.md
-    architecture.md
-    decisions/
+Initial crate names are `msheet-next-semantics`, `msheet-next-formula`,
+`msheet-next-workbook`, and private test-only `msheet-next-testkit`.
 
-  packages/
-    semantics/
-    formula/
-    workbook/
-    testkit/
-```
+The semantics crate has no dependency on the other engine crates. Formula
+depends on semantics. Workbook depends on semantics and formula. Testkit may
+drive their public APIs and explicitly exported diagnostic or oracle hooks, but
+production crates never depend on testkit. The future Wasm bridge depends on the
+workbook facade; no semantic crate depends on the bridge.
 
-Initial package names:
+The semantic crates remain platform-neutral and compile from the same source for
+native tests and WebAssembly. Wasm binding types, JavaScript values, linear-
+memory transport layouts, and generated host bindings stay inside the bridge.
 
-- `@msheet-next/semantics`
-- `@msheet-next/formula`
-- `@msheet-next/workbook`
-- `@msheet-next/testkit` (private and test-only)
-
-Dependency direction:
-
-```text
-@msheet-next/semantics
-          ↓
-@msheet-next/formula
-          ↓
-@msheet-next/workbook
-          ↓
-@msheet-next/testkit  (test use only)
-```
-
-`testkit` may drive public APIs and use explicitly exported diagnostic/oracle
-hooks. Production packages never import `testkit`.
-
-The workbook package exposes one explicit composition root that constructs the
+The workbook crate exposes one explicit composition root that constructs the
 semantic settings, function registry, formula binder/program services, workbook
 stores, calculator, command preparer, validator, and publisher in a visible
 dependency order. Source parsers and printers compose outside this kernel root.
 Subsystems receive narrow dependencies through constructors or factories; there
 is no ambient service locator or caller-assembled bag of semantic callbacks.
 
-The root npm workspace may later add `engine-next/packages/*`. `engine-next` does
-not create a second lockfile or nested package-manager universe unless a future
-decision records a concrete reason.
+The Cargo workspace owns one lockfile and one explicit toolchain policy. The root
+npm workspace integrates only the generated Wasm package and TypeScript facade
+when host integration begins; Rust crates never become npm packages merely to
+mirror JavaScript project structure.
 
-### Why only four initial packages
+### Why only four initial crates
 
-Package boundaries should enforce ownership, not mirror every directory.
+Crate boundaries should enforce ownership, not mirror every directory.
 
 - `semantics` owns values, errors, identities, ranges, references, settings, and
   calculation epochs.
@@ -1197,65 +1035,83 @@ Package boundaries should enforce ownership, not mirror every directory.
   test fixtures.
 
 Formula function families remain modules inside `formula` initially. Separate
-formula-pack packages are introduced only when the new value/function contract
-is stable and independent packaging provides demonstrated value.
+crates are introduced only when the new value/function contract is stable and
+independent compilation or distribution provides demonstrated value.
 
 ## Isolation Rules
 
 Until an explicit cutover phase:
 
-1. `engine-next` production code does not import current `@msheet/*` packages.
-2. Current production packages do not import `@msheet-next/*`.
+1. `engine-next` production crates do not link current `@msheet/*` packages or
+   depend on generated artifacts from them.
+2. Current production packages do not import the Rust kernel or generated Wasm
+   bridge until an explicit integration phase.
 3. Existing fixtures may be copied or consumed only from test tooling.
 4. Ported code records provenance in the commit or decision record and is
    adapted to new contracts rather than mechanically preserved.
 5. No current `WorkbookDocument`, `CellData`, `WorkbookKernelContext`,
    `DocumentMutationOptions`, or recalc-plan type crosses into the new model.
 6. No React, DOM, browser, Zustand, session, renderer, or app dependency exists
-   below `engine-next`.
+   in the semantic kernel crates. Browser-specific binding code is isolated to
+   the future Wasm bridge.
 7. Production semantics do not read ambient time, randomness, locale, file
    system, network, or process environment.
 8. Host effects enter through explicit validated inputs or commands.
-9. Public JSON, import, and future plugin boundaries receive runtime validation;
-   TypeScript types alone are not trusted.
+9. Serialized commands, import data, Wasm inputs, and future plugin boundaries
+   receive runtime validation; neither Rust nor TypeScript static types validate
+   untrusted boundary bytes by themselves.
 10. New shortcuts that violate these rules require an explicit amendment to this
     document, not a temporary exception hidden in code.
 
-## TypeScript and Runtime Safety
+## Rust Ownership and Boundary Safety
 
-Initial packages should enable:
+The Rust kernel uses ownership and type boundaries as enforceable architecture:
 
-```json
-{
-  "strict": true,
-  "noUncheckedIndexedAccess": true,
-  "exactOptionalPropertyTypes": true,
-  "noImplicitOverride": true,
-  "noFallthroughCasesInSwitch": true,
-  "useUnknownInCatchVariables": true,
-  "noUncheckedSideEffectImports": true
-}
-```
+- published canonical workbooks, calculation snapshots, prepared programs, and
+  semantic indexes expose shared immutable ownership only;
+- types reachable from a published graph contain no semantic interior
+  mutability through cells, locks, atomics, or equivalent escape hatches;
+- reference counting may change ownership counts but cannot change spreadsheet
+  meaning;
+- owned drafts and published versions are distinct private types, and sealing or
+  publication consumes the draft;
+- feature code cannot obtain mutable access from a published version or decide
+  locally whether a shared node is safe to mutate;
+- copy-on-write, if used, belongs to a small storage abstraction that checks
+  uniqueness before mutation and clones shared nodes automatically;
+- safe Rust is mandatory in the initial production crates; introducing unsafe
+  code requires a dedicated decision, a narrowly audited module, and tests that
+  establish why a safe implementation is insufficient;
+- exhaustive variants represent semantic states, and ordinary spreadsheet
+  errors use explicit values rather than panics;
+- panics indicate defects and may not cross the public kernel or Wasm boundary
+  as plausible spreadsheet results;
+- dependency and isolation checks are enforced by the Cargo workspace rather
+  than reviewer convention.
 
-Additional rules:
+The JavaScript/Wasm boundary follows additional rules:
 
-- semantic primitives and IDs are branded;
-- published structures are recursively read-only at their API surface;
-- mutable draft/build types are private and visibly distinct;
-- tagged-union switches are exhaustive;
-- `any` is forbidden in production semantic packages;
-- unsafe casts are isolated and justified;
-- test/development builds deep-freeze published versions where practical;
-- JavaScript exceptions represent implementation or boundary failures, not
-  normal spreadsheet errors;
-- broad `catch` blocks may not silently convert engine defects into plausible
-  workbook behavior.
+- JavaScript receives opaque engine and version handles, never Rust references
+  or views into canonical storage;
+- handles include runtime and generation validation so stale, foreign, released,
+  or forged handles fail explicitly;
+- commands and small read models cross as validated semantic payloads;
+- viewport reads, large change sets, paste data, and similar hot paths cross in
+  coarse batches with compact values, indexes, flags, and interned strings;
+- no renderer hot path performs one Wasm call per cell or property;
+- zero-copy memory views may expose only disposable output or scratch buffers,
+  never canonical, calculated, or prepared semantic storage;
+- the bridge owns conversion and transport errors but no spreadsheet policy;
+- native and Wasm builds execute the same semantic kernel and are differentially
+  checked on representative command sequences;
+- boundary performance and retained-handle memory are benchmarked before app
+  integration.
 
 ## Testing Strategy
 
 ### Slow oracle
 
-`@msheet-next/testkit` contains a deliberately simple reference implementation
+`msheet-next-testkit` contains a deliberately simple reference implementation
 that:
 
 - uses straightforward sparse storage;
@@ -1269,32 +1125,33 @@ The oracle is an architectural component, not temporary test scaffolding.
 
 ### Required differential properties
 
-At minimum:
+At minimum, differential properties establish that:
 
-```text
-incremental calculation == full rebuild
-optimized storage == naive storage
-command batch == specified equivalent command sequence
-command + undo == exact original version
-redo after undo == exact edited version
-source parse -> unbound print -> parse preserves unbound formula semantics
-canonical-formula serialize -> load preserves canonical formula IR
-save -> load preserves canonical state
-prepared program evaluation == direct canonical-tree evaluation
-validated direct canonical input == equivalent parsed-and-bound input
-canonical-formula interning enabled == canonical-formula interning disabled
-lossless presentation change does not change canonical formula meaning
-no-op bind preserves authored tokens and trivia
-semantic rewrite preserves tokens and trivia outside affected nodes
-full-printer fallback reparses to the rewritten canonical formula
-presentation-only edit reuses equivalent formula meaning and calculation
-resolved dependencies == dependencies rebuilt from canonical formula IR
-semantic dependency API == dependencies implied by canonical formula and placement
-shared program + different placement == independently prepared formula meaning
-cached evaluation == evaluation with ephemeral caches disabled
-published calculation snapshot belongs to published canonical version
-stale async/versioned work cannot publish
-```
+- incremental calculation equals full rebuild;
+- optimized storage equals naive storage;
+- a command batch equals its specified command sequence;
+- command followed by undo restores the exact original version;
+- redo after undo restores the exact edited version;
+- parsing, unbound printing, and reparsing preserve unbound formula semantics;
+- canonical-formula serialization and loading preserve canonical formula IR;
+- saving and loading preserve canonical state;
+- prepared-program evaluation equals direct canonical-tree evaluation;
+- validated direct canonical input equals equivalent parsed-and-bound input;
+- enabling canonical-formula interning does not change results;
+- changing lossless presentation does not change canonical formula meaning;
+- no-op binding preserves authored tokens and trivia;
+- semantic rewrites preserve tokens and trivia outside affected nodes;
+- the full-printer fallback reparses to the rewritten canonical formula;
+- presentation-only edits reuse equivalent formula meaning and calculation;
+- resolved dependencies equal dependencies rebuilt from canonical formula IR;
+- semantic dependency queries equal the dependencies implied by formula IR and
+  placement;
+- a shared program evaluated at different placements equals independently
+  prepared formula meaning;
+- cached evaluation equals evaluation with ephemeral caches disabled;
+- every published calculation snapshot belongs to its published canonical
+  version;
+- stale asynchronous or versioned work cannot publish.
 
 Focused generated properties also cover:
 
@@ -1310,6 +1167,13 @@ Focused generated properties also cover:
 - a reference value cannot read through a foreign runtime identity;
 - cyclic SCCs produce cycle values without preventing unrelated evaluation;
 - repeated writes in a batch produce one deterministic final change entry.
+- retaining an old version while executing arbitrary command sequences never
+  changes any value observable through the old handle;
+- sealing consumes draft ownership and the public crate API offers no path from
+  a published version to mutable semantic state;
+- Wasm handles cannot cross runtimes, outlive release, or resolve to a reused
+  generation;
+- mutating a disposable Wasm output buffer cannot change workbook answers.
 
 ### Generated command sequences
 
@@ -1341,7 +1205,11 @@ be correct. Current behavior is never automatically the oracle.
 
 Deliverables:
 
-- initial `engine-next` package workspace;
+- initial `engine-next` Cargo workspace and four-crate boundary;
+- compiler-enforced ownership contract for drafts, published versions, and
+  prepared transactions;
+- explicit prohibition of interior mutability in published semantic graphs;
+- conceptual Wasm handle, validation, batching, and memory-exposure contract;
 - semantic target and compatibility policy;
 - value, error, identity, range, and reference algebra;
 - contextual current-sheet and scoped-name reference algebra;
@@ -1366,7 +1234,8 @@ Exit criteria:
 - canonical workbook formula meaning does not depend on reparsing authored
   source;
 - ambient time/randomness/locale cannot enter semantic code;
-- package dependency and isolation checks exist;
+- crate dependency and isolation checks exist;
+- safe Rust and published-graph ownership rules are mechanically enforced;
 - no production dependency on the current engine exists.
 
 ### Phase 1: Reference kernel vertical
@@ -1400,6 +1269,9 @@ Exit criteria:
 - equivalent filled formulas may share canonical and prepared representations
   without sharing placement, presentation, dependencies, or results;
 - volatile calculation is reproducible from the recorded epoch;
+- retaining a shared handle to any previous version prevents all later commands
+  from changing its observable state;
+- stale prepared transactions fail before publication;
 - the reference vertical passes the oracle properties.
 
 ### Phase 2: Structural compiler
@@ -1449,6 +1321,10 @@ Deliverables:
   growing associative ranges;
 - an exact semantic dependency-query path separate from graph scheduling edges;
 - version-sharing and bounded-history measurements;
+- native Rust and Wasm-boundary performance baselines for single commands,
+  rectangular batches, structural edits, change sets, and viewport extraction;
+- a prototype opaque-handle and bulk-read bridge that exposes no canonical
+  memory;
 - continuous differential validation against the oracle.
 
 Exit criteria:
@@ -1456,13 +1332,15 @@ Exit criteria:
 - optimized behavior equals full rebuild on generated suites;
 - one-cell edits are not O(total populated cells);
 - large range dependencies avoid pathological edge expansion;
+- the Wasm boundary does not require per-cell calls or whole-workbook object
+  materialization for ordinary rendering;
 - performance budgets are met without weakening semantic invariants.
 
 ### Phase 5: Feature expansion and cutover preparation
 
 Possible scopes include tables, validation, conditional formatting, filters,
-objects, Pivots, native format v2, XLSX bridge adaptation, and a compatibility
-facade for future session integration.
+objects, Pivots, native format v2, XLSX bridge adaptation, and a production Wasm
+facade for session and renderer integration.
 
 Each feature migrates as a vertical semantic slice with canonical state,
 commands, structural policies, calculation effects, oracle coverage, and format
@@ -1486,8 +1364,12 @@ Before replacing the current engine:
   family;
 - async/versioned work cannot publish stale results;
 - performance and memory budgets are met;
-- session integration occurs through a narrow facade rather than importing
-  internals;
+- session integration occurs through opaque handles, semantic commands, change
+  sets, and coarse read models rather than importing internals;
+- JavaScript cannot observe or mutate canonical Rust memory, and disposable
+  output buffers cannot affect workbook answers;
+- renderer integration avoids per-cell Wasm calls and passes representative
+  browser performance budgets;
 - the current mutation architecture can be removed rather than maintained as a
   permanent second production path.
 
@@ -1515,6 +1397,16 @@ records before their answers become implementation dependencies:
     deterministically rebuilt prepared-runtime records.
 12. Opaque preservation policy for unsupported imported formulas and the status
     of their imported cached results.
+13. Concrete persistent collection and copy-on-write primitives for sparse and
+    dense workbook storage.
+14. Exact Wasm command and read-model encoding, including string interning and
+    large-range transfer policy.
+15. Version-handle retention, explicit release, generation reuse, and bounded
+    host-history policy.
+16. Whether disposable renderer output uses copied buffers or short-lived views
+    over dedicated non-semantic Wasm memory.
+17. Whether the production Wasm kernel initially runs on the browser main thread
+    or behind a worker-oriented asynchronous host facade.
 
 An unresolved item may be prototyped, but a prototype does not silently settle
 the decision.
@@ -1590,11 +1482,23 @@ Lazy structural transformations, if introduced after measurement, cannot mutate
 published state during reads or defer spill-footprint coherence beyond
 publication.
 
-### 2026-08-23: Mutable preparation, immutable publication
+### 2026-08-24: Rust ownership and immutable publication
 
-Owned mutable transients are allowed during command preparation. Published
-versions are immutable and preparation failure discards candidates rather than
-rolling back live state.
+Decision record:
+[`0002-rust-kernel-and-wasm-boundary.md`](docs/decisions/0002-rust-kernel-and-wasm-boundary.md).
+
+The semantic kernel is implemented in safe Rust. Published semantic graphs have
+shared immutable ownership and no interior mutability. Preparation uses
+persistent transformations or exclusively owned drafts, and sealing consumes
+draft ownership. The first oracle does not permit general mutable transients;
+any later transient storage is confined to an audited primitive chosen through
+measurement and a separate decision. Preparation failure discards an unpublished
+candidate rather than rolling back live state.
+
+JavaScript integration occurs through a narrow Wasm bridge using opaque validated
+handles, semantic commands, change sets, and coarse bulk read models. JavaScript
+never receives a view into canonical or calculated storage. Zero-copy views, if
+introduced, are limited to disposable non-semantic output buffers.
 
 ### 2026-08-23: Oracle before optimization
 
@@ -1605,10 +1509,12 @@ storage, bytecode, and workers follow only with differential proof and benchmark
 
 The headless transaction publisher performs no external persistence I/O.
 
-### 2026-08-23: Four initial packages
+### 2026-08-24: Four initial Rust crates
 
-The initial packages are `semantics`, `formula`, `workbook`, and test-only
-`testkit`. Further splits require demonstrated ownership or distribution value.
+The initial Cargo workspace contains `semantics`, `formula`, `workbook`, and
+test-only `testkit` crates. A Wasm bridge is added at the integration boundary,
+not as a semantic-kernel dependency. Further splits require demonstrated
+ownership, compilation, or distribution value.
 
 ## Living-Specification Process
 
@@ -1630,7 +1536,7 @@ strategy.
 The document should always distinguish:
 
 - settled decisions;
-- illustrative type names or shapes;
+- conceptual model names and binding-specific implementation details;
 - open decisions;
 - later optimizations;
 - current implementation status.
@@ -1640,11 +1546,13 @@ The document should always distinguish:
 Use this prompt when beginning the implementation:
 
 > Read `engine-next/NORTH_STAR.md` completely. Execute Phase 0 only: scaffold
-> the isolated `@msheet-next/semantics`, `@msheet-next/formula`,
-> `@msheet-next/workbook`, and private `@msheet-next/testkit` packages; specify
+> the isolated `msheet-next-semantics`, `msheet-next-formula`,
+> `msheet-next-workbook`, and private `msheet-next-testkit` Rust crates; specify
 > and test the value, identity, reference, semantic-settings, calculation-epoch,
-> state-classification, and command-result contracts. Do not import current
-> production `@msheet/*` packages, do not implement app/session/renderer/file-I/O
-> integration, do not choose an optimized cell store, and do not begin broad
-> formula-function migration. Record unresolved semantic choices as explicit
-> decisions rather than embedding assumptions in code.
+> state-classification, ownership, and command-result contracts. Enforce safe
+> Rust, forbid interior mutability in published semantic graphs, and keep the
+> future Wasm bridge outside the semantic dependency graph. Do not depend on
+> current production packages, implement app/session/renderer/file-I/O
+> integration, choose an optimized cell store, or begin broad formula-function
+> migration. Record unresolved semantic choices as explicit decisions rather
+> than embedding assumptions in code.

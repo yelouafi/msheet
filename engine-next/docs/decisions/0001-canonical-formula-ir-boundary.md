@@ -20,6 +20,12 @@ The prepared executable IR is also unsuitable. It contains bindings and derived
 data for one workbook version and formula placement and may later include graph
 identities, caches, compact programs, or other replaceable optimizations.
 
+The authoritative formula representation lives inside the Rust semantic kernel
+chosen by
+[`0002-rust-kernel-and-wasm-boundary.md`](0002-rust-kernel-and-wasm-boundary.md).
+Its semantic requirements are independent of the Rust storage layout and Wasm
+wire representation.
+
 ## Decision
 
 The canonical workbook stores an immutable, serializable, versioned
@@ -47,6 +53,9 @@ The canonical workbook stores an immutable, serializable, versioned
 - Equivalent immutable canonical formulas may be interned across cells. Each
   cell still owns its placement and presentation, and prepared bindings,
   dependencies, and results remain placement-specific.
+- JavaScript authoring and format adapters cross the Wasm boundary through
+  validated unbound or canonical formula payloads. They never receive a mutable
+  reference to stored canonical formula IR.
 
 ## Consequences
 
@@ -70,6 +79,8 @@ The canonical workbook stores an immutable, serializable, versioned
   prepared runtime and calculation results.
 - Canonical and prepared sharing are unobservable optimizations, not durable
   formula identity; editing one cell cannot mutate another sharing cell.
+- Rust sharing uses immutable ownership. Formula interning cannot expose
+  interior mutation or make one cell's edit visible through another cell.
 - Semantic IR always wins if presentation correspondence is stale or ambiguous.
 - Unsupported external formulas require a separate opaque-preservation policy;
   they cannot masquerade as validated canonical formulas.
