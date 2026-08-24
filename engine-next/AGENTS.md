@@ -91,7 +91,8 @@ own specifications and decision records.
   maintenance, license, target support, enabled features, and why a small local
   implementation is not clearer.
 - Declare shared dependency versions and lint policy at workspace level. Commit
-  the workspace lockfile and use locked dependency resolution in CI.
+  the workspace lockfile and use locked dependency resolution in automated
+  checks.
 - Pin the toolchain policy, Rust edition, minimum supported Rust version, and
   Cargo resolver deliberately; update them through an explicit maintenance
   change.
@@ -128,9 +129,10 @@ own specifications and decision records.
   lines per function, five arguments, and four nesting levels.
 - Lint exceptions must be narrow and include a reason. Do not add crate-wide
   allowances merely to land a change.
-- CI must check formatting, compilation, lints, tests, documentation, supported
-  targets, and the repository's dependency/security policy. Add a lightweight
-  source-size check for the handwritten-file budget.
+- The automated local verification entrypoint must check formatting,
+  compilation, lints, tests, documentation, supported targets, and the
+  repository's dependency/security policy. Include a lightweight source-size
+  check for the handwritten-file budget.
 
 Before handing off a Rust change, run the applicable workspace equivalents of
 `cargo fmt --all -- --check`, `cargo check --workspace --all-targets --all-features`,
