@@ -6,8 +6,8 @@ Status: authoritative living specification for the successor headless workbook e
 
 Implementation state: Phase 0 in progress; workspace scaffolding, core semantic
 algebra, the immutable prepare/publish ownership spine, and the initial
-unbound/canonical formula, binding, and presentation contracts are implemented;
-prepared-program, command/result, and oracle contracts remain
+unbound/canonical formula, binding, presentation, and prepared-binding-overlay
+contracts are implemented; command/result and oracle contracts remain
 
 ## Authority and Purpose
 
@@ -504,9 +504,11 @@ presentation. The resulting formula belongs to the candidate canonical
 workbook.
 
 For calculation, canonical formula IR is prepared for one exact workbook version
-and placement. Preparation derives contextual bindings, dependencies, and a
-rebuildable formula program, which evaluation turns into a calculated value or
-array.
+and placement. The initial prepared form is a binding overlay keyed by formula
+occurrence ID; it shares the canonical AST rather than creating a third AST.
+Preparation derives contextual bindings and exact dependency descriptors, which
+evaluation later turns into a calculated value or array. A compiled program,
+bytecode, or DAG remains a replaceable prepared-runtime optimization.
 
 The workbook kernel does not accept localized formula text as its semantic
 mutation boundary and does not reparse source during rebuild or recalculation.
@@ -631,6 +633,12 @@ changing workbook meaning.
 Prepared formula programs are immutable and may be interned. Filled formulas
 with the same canonical relative shape should be able to share one program
 across placements.
+
+The initial reference implementation does not require a distinct executable
+AST. It pairs a shared canonical formula with exact read identity, placement,
+and a deterministic binding overlay. Evaluation may walk the canonical tree and
+consult that overlay. Later compilation may replace this representation without
+changing the canonical formula or its presentation.
 
 Program IDs are runtime identities, not durable semantic object IDs. Programs
 are rebuildable from canonical formulas plus the exact semantic environment and
@@ -1546,6 +1554,16 @@ Unbound and canonical formulas instantiate the same generic AST with different
 reference-target types. Binding preserves occurrence IDs and tree shape.
 Canonical nodes are not shared within a formula; whole-formula interning and
 prepared-program DAG optimization remain separate and unobservable.
+
+### 2026-08-24: Prepared formulas use a placement-specific binding overlay
+
+Decision record:
+[`0006-prepared-formula-binding-overlay.md`](docs/decisions/0006-prepared-formula-binding-overlay.md).
+
+Prepared formulas share their canonical AST and add exact read identity,
+placement, per-occurrence target bindings, and dependency descriptors. They are
+not a third authoritative AST. Bytecode, DAGs, scheduling edges, and evaluator
+caches remain later derived-runtime concerns.
 
 ### 2026-08-23: Oracle before optimization
 

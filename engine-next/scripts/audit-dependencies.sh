@@ -56,6 +56,16 @@ production_sources=(
   crates/workbook/src
 )
 
+canonical_formula_sources=(
+  crates/formula/src/binding.rs
+  crates/formula/src/formula.rs
+  crates/formula/src/presentation.rs
+  crates/formula/src/printer.rs
+  crates/formula/src/reference.rs
+  crates/formula/src/types.rs
+  crates/formula/src/validation.rs
+)
+
 if forbidden_mutability=$(rg -n \
   '\b(Cell|RefCell|UnsafeCell)\s*<|\b(Mutex|RwLock)\s*<|\bAtomic(Bool|Ptr|U(8|16|32|64|128|size)|I(8|16|32|64|128|size))\b' \
   "${production_sources[@]}"); then
@@ -73,8 +83,8 @@ if ambient_inputs=$(rg -n \
 fi
 
 if formula_runtime_identity=$(rg -n \
-  '\b(RuntimeId|WorkbookVersionId|UnresolvedSheetSymbolId|NameBindingSymbolId)\b' \
-  crates/formula/src); then
+  '\b(PreparedFormula|PreparedBinding|PreparedReferenceTarget|ReadIdentity|RuntimeId|WorkbookVersionId|UnresolvedSheetSymbolId|NameBindingSymbolId)\b' \
+  "${canonical_formula_sources[@]}"); then
   printf 'error: canonical formula code contains prepared-runtime identity types:\n%s\n' \
     "$formula_runtime_identity" >&2
   exit 1

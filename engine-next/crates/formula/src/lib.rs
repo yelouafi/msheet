@@ -7,6 +7,8 @@
 
 mod binding;
 mod formula;
+mod preparation;
+mod prepared;
 mod presentation;
 mod printer;
 mod reference;
@@ -19,6 +21,11 @@ pub use binding::{
 pub use formula::{
     CanonicalFormula, FormulaArgument, FormulaAst, FormulaNode, FormulaNodeKind, FormulaTreeError,
     UnboundFormula,
+};
+pub use preparation::FormulaPreparer;
+pub use prepared::{
+    FormulaDependency, FormulaPreparationError, PreparationEnvironment, PreparedBinding,
+    PreparedCellTarget, PreparedFormula, PreparedNameTarget, PreparedReferenceTarget,
 };
 pub use presentation::{
     FormulaPresentation, LosslessFormulaSyntax, LosslessSyntaxError,
