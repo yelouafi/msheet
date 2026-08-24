@@ -4,9 +4,9 @@ use std::error::Error;
 
 use msheet_next_semantics::{
     CalculationEpoch, DateOrder, DateSystem, DeterministicRandomSeed, EpochId, LocaleId, RuntimeId,
-    SemanticContractVersion, TimeZoneId, WorkbookSemanticSettings, WorkbookVersionId,
+    SemanticContractVersion, SheetId, TimeZoneId, WorkbookSemanticSettings, WorkbookVersionId,
 };
-use msheet_next_workbook::{PublishError, WorkbookEngine};
+use msheet_next_workbook::{CanonicalWorkbook, PublishError, SheetName, WorkbookEngine, Worksheet};
 
 fn settings() -> Result<WorkbookSemanticSettings, Box<dyn Error>> {
     Ok(WorkbookSemanticSettings::new(
@@ -28,10 +28,14 @@ fn epoch(token: u128, timestamp: i64) -> Result<CalculationEpoch, Box<dyn Error>
 }
 
 fn engine(runtime_token: u128) -> Result<WorkbookEngine, Box<dyn Error>> {
+    let canonical = CanonicalWorkbook::new(
+        settings()?,
+        Worksheet::new(SheetId::new(1)?, SheetName::from_normalized("sheet1")?),
+    );
     Ok(WorkbookEngine::new(
         RuntimeId::new(runtime_token)?,
         WorkbookVersionId::new(1)?,
-        settings()?,
+        canonical,
         epoch(1, 1_000)?,
     )?)
 }

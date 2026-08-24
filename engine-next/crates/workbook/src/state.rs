@@ -6,21 +6,61 @@ use msheet_next_semantics::{
     CalculationEpoch, RuntimeId, WorkbookSemanticSettings, WorkbookVersionId,
 };
 
+use crate::{SheetName, Worksheet};
+
 /// Authored and durable workbook meaning implemented by this milestone.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CanonicalWorkbook {
     settings: WorkbookSemanticSettings,
+    sheets: Vec<Worksheet>,
 }
 
 impl CanonicalWorkbook {
-    pub(crate) const fn new(settings: WorkbookSemanticSettings) -> Self {
-        Self { settings }
+    /// Constructs a canonical workbook with its required initial worksheet.
+    #[must_use]
+    pub fn new(settings: WorkbookSemanticSettings, initial_sheet: Worksheet) -> Self {
+        Self {
+            settings,
+            sheets: vec![initial_sheet],
+        }
     }
 
     /// Returns the concrete workbook semantic settings.
     #[must_use]
     pub const fn settings(&self) -> &WorkbookSemanticSettings {
         &self.settings
+    }
+
+    /// Returns worksheets in canonical workbook order.
+    #[must_use]
+    pub fn sheets(&self) -> &[Worksheet] {
+        &self.sheets
+    }
+
+    /// Returns a worksheet by stable identity.
+    #[must_use]
+    pub fn sheet(&self, sheet_id: msheet_next_semantics::SheetId) -> Option<&Worksheet> {
+        self.sheets.iter().find(|sheet| sheet.id() == sheet_id)
+    }
+
+    pub(crate) fn push_sheet(&mut self, sheet: Worksheet) {
+        self.sheets.push(sheet);
+    }
+
+    pub(crate) fn rename_sheet(
+        &mut self,
+        sheet_id: msheet_next_semantics::SheetId,
+        name: SheetName,
+    ) {
+        if let Some(sheet) = self.sheets.iter_mut().find(|sheet| sheet.id() == sheet_id) {
+            sheet.rename(name);
+        }
+    }
+
+    pub(crate) fn remove_sheet(&mut self, sheet_id: msheet_next_semantics::SheetId) {
+        if let Some(index) = self.sheets.iter().position(|sheet| sheet.id() == sheet_id) {
+            self.sheets.remove(index);
+        }
     }
 }
 

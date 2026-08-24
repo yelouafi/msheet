@@ -2,20 +2,20 @@
 
 use std::sync::Arc;
 
-use msheet_next_semantics::{
-    CalculationEpoch, ReadIdentity, RuntimeId, WorkbookSemanticSettings, WorkbookVersionId,
-};
+use msheet_next_semantics::{CalculationEpoch, ReadIdentity, RuntimeId, WorkbookVersionId};
 
 use crate::change::ChangeSet;
+use crate::command::{CommandResult, WorkbookCommand};
 use crate::error::{EngineCreationError, PrepareError, PublishError};
 use crate::state::{CalculationSnapshot, CanonicalWorkbook, PreparedRuntime, WorkbookVersion};
-use crate::transaction::PreparedTransaction;
+use crate::transaction::{CommandPreparation, PreparedTransaction};
 
 /// Coherent result of one successful atomic publication.
 #[derive(Clone, Debug)]
 pub struct Publication {
     version: WorkbookVersion,
     change_set: ChangeSet,
+    command_result: CommandResult,
 }
 
 impl Publication {
@@ -30,6 +30,12 @@ impl Publication {
     pub const fn change_set(&self) -> &ChangeSet {
         &self.change_set
     }
+
+    /// Returns the deterministic semantic result of the published command.
+    #[must_use]
+    pub const fn command_result(&self) -> &CommandResult {
+        &self.command_result
+    }
 }
 
 /// Runtime that prepares and atomically publishes immutable workbook versions.
@@ -39,6 +45,7 @@ pub struct WorkbookEngine {
     current: WorkbookVersion,
     current_runtime: PreparedRuntime,
     next_version_token: Option<u128>,
+    next_sheet_token: Option<u128>,
 }
 
 impl WorkbookEngine {
@@ -51,12 +58,12 @@ impl WorkbookEngine {
     pub fn new(
         runtime_id: RuntimeId,
         initial_version_id: WorkbookVersionId,
-        settings: WorkbookSemanticSettings,
+        canonical: CanonicalWorkbook,
         initial_epoch: CalculationEpoch,
     ) -> Result<Self, EngineCreationError> {
-        if settings.contract() != initial_epoch.semantic_contract() {
+        if canonical.settings().contract() != initial_epoch.semantic_contract() {
             return Err(EngineCreationError::SemanticContractMismatch {
-                workbook: settings.contract(),
+                workbook: canonical.settings().contract(),
                 epoch: initial_epoch.semantic_contract(),
             });
         }
@@ -64,13 +71,21 @@ impl WorkbookEngine {
             .token()
             .checked_add(1)
             .ok_or(EngineCreationError::VersionIdentityExhausted)?;
-        let canonical = Arc::new(CanonicalWorkbook::new(settings));
+        let next_sheet_token = canonical
+            .sheets()
+            .iter()
+            .map(|sheet| sheet.id().token())
+            .max()
+            .and_then(|token| token.checked_add(1))
+            .ok_or(EngineCreationError::SheetIdentityExhausted)?;
+        let canonical = Arc::new(canonical);
         let calculation = Arc::new(CalculationSnapshot::new(initial_version_id, initial_epoch));
         Ok(Self {
             runtime_id,
             current: WorkbookVersion::new(initial_version_id, canonical, calculation),
             current_runtime: PreparedRuntime::new(runtime_id, initial_version_id),
             next_version_token: Some(next_version_token),
+            next_sheet_token: Some(next_sheet_token),
         })
     }
 
@@ -105,24 +120,40 @@ impl WorkbookEngine {
         &self,
         epoch: CalculationEpoch,
     ) -> Result<PreparedTransaction, PrepareError> {
-        let workbook_contract = self.current.canonical().settings().contract();
-        if workbook_contract != epoch.semantic_contract() {
-            return Err(PrepareError::SemanticContractMismatch {
-                workbook: workbook_contract,
-                epoch: epoch.semantic_contract(),
-            });
-        }
-        let token = self
-            .next_version_token
-            .ok_or(PrepareError::VersionIdentityExhausted)?;
-        let next_version_id =
-            WorkbookVersionId::new(token).map_err(|_| PrepareError::VersionIdentityExhausted)?;
+        self.validate_epoch(&epoch)?;
+        let next_version_id = self.next_version_id()?;
         Ok(PreparedTransaction::for_recalculation(
             self.runtime_id,
             &self.current,
             next_version_id,
             epoch,
+            self.next_sheet_token,
         ))
+    }
+
+    /// Prepares a typed command against one captured immutable base version.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PrepareError`] when deterministic inputs, command
+    /// preconditions, or identity allocation are invalid. Failure leaves the
+    /// published runtime unchanged.
+    pub fn prepare_command(
+        &self,
+        command: WorkbookCommand,
+        epoch: CalculationEpoch,
+    ) -> Result<PreparedTransaction, PrepareError> {
+        self.validate_epoch(&epoch)?;
+        PreparedTransaction::for_command(
+            &self.current,
+            CommandPreparation {
+                runtime_id: self.runtime_id,
+                next_version_id: self.next_version_id()?,
+                epoch,
+                command,
+                next_sheet_token: self.next_sheet_token,
+            },
+        )
     }
 
     /// Atomically publishes a sealed transaction and consumes its capability.
@@ -150,9 +181,30 @@ impl WorkbookEngine {
         self.current = transaction.candidate;
         self.current_runtime = transaction.prepared_runtime;
         self.next_version_token = self.current.id().token().checked_add(1);
+        self.next_sheet_token = transaction.next_sheet_token;
         Ok(Publication {
             version: self.current.clone(),
             change_set: transaction.change_set,
+            command_result: transaction.command_result,
         })
+    }
+
+    fn validate_epoch(&self, epoch: &CalculationEpoch) -> Result<(), PrepareError> {
+        let workbook = self.current.canonical().settings().contract();
+        if workbook == epoch.semantic_contract() {
+            Ok(())
+        } else {
+            Err(PrepareError::SemanticContractMismatch {
+                workbook,
+                epoch: epoch.semantic_contract(),
+            })
+        }
+    }
+
+    fn next_version_id(&self) -> Result<WorkbookVersionId, PrepareError> {
+        let token = self
+            .next_version_token
+            .ok_or(PrepareError::VersionIdentityExhausted)?;
+        WorkbookVersionId::new(token).map_err(|_| PrepareError::VersionIdentityExhausted)
     }
 }

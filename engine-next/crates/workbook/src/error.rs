@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-use msheet_next_semantics::{RuntimeId, SemanticContractVersion, WorkbookVersionId};
+use msheet_next_semantics::{RuntimeId, SemanticContractVersion, SheetId, WorkbookVersionId};
+
+use crate::SheetName;
 
 /// Failure to construct an internally coherent workbook engine.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -16,10 +18,12 @@ pub enum EngineCreationError {
     },
     /// The supplied initial version leaves no identity for a next version.
     VersionIdentityExhausted,
+    /// The highest initial worksheet identity leaves no identity for additions.
+    SheetIdentityExhausted,
 }
 
 /// Failure to prepare a complete transaction candidate.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PrepareError {
     /// The calculation epoch uses a different semantic contract.
     SemanticContractMismatch {
@@ -30,6 +34,14 @@ pub enum PrepareError {
     },
     /// This runtime exhausted its local version-identity sequence.
     VersionIdentityExhausted,
+    /// This runtime exhausted its local worksheet-identity sequence.
+    SheetIdentityExhausted,
+    /// The command targets a worksheet absent from its captured base.
+    UnknownSheet(SheetId),
+    /// Another worksheet already owns the normalized lookup key.
+    DuplicateSheetName(SheetName),
+    /// A canonical workbook must retain at least one worksheet.
+    CannotDeleteOnlySheet,
 }
 
 /// Failure to publish a sealed transaction.

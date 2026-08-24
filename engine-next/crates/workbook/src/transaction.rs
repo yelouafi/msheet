@@ -5,12 +5,29 @@ use std::sync::Arc;
 use msheet_next_semantics::{CalculationEpoch, RuntimeId, WorkbookVersionId};
 
 use crate::change::ChangeSet;
+use crate::command::{CommandResult, WorkbookCommand, execute_command};
+use crate::error::PrepareError;
 use crate::state::{CalculationSnapshot, CanonicalWorkbook, PreparedRuntime, WorkbookVersion};
 
 struct OwnedDraft {
     next_version_id: WorkbookVersionId,
     canonical: Arc<CanonicalWorkbook>,
     calculation: Arc<CalculationSnapshot>,
+}
+
+struct SealMetadata {
+    runtime_id: RuntimeId,
+    base_version_id: WorkbookVersionId,
+    command_result: CommandResult,
+    next_sheet_token: Option<u128>,
+}
+
+pub(crate) struct CommandPreparation {
+    pub(crate) runtime_id: RuntimeId,
+    pub(crate) next_version_id: WorkbookVersionId,
+    pub(crate) epoch: CalculationEpoch,
+    pub(crate) command: WorkbookCommand,
+    pub(crate) next_sheet_token: Option<u128>,
 }
 
 impl OwnedDraft {
@@ -26,22 +43,23 @@ impl OwnedDraft {
         }
     }
 
-    fn seal(
-        self,
-        runtime_id: RuntimeId,
-        base_version_id: WorkbookVersionId,
-        change_set: ChangeSet,
-    ) -> PreparedTransaction {
-        let prepared_runtime = PreparedRuntime::new(runtime_id, self.next_version_id);
+    fn seal(self, change_set: ChangeSet, metadata: SealMetadata) -> PreparedTransaction {
+        let prepared_runtime = PreparedRuntime::new(metadata.runtime_id, self.next_version_id);
         let candidate =
             WorkbookVersion::new(self.next_version_id, self.canonical, self.calculation);
         PreparedTransaction {
-            runtime_id,
-            base_version_id,
+            runtime_id: metadata.runtime_id,
+            base_version_id: metadata.base_version_id,
             candidate,
             prepared_runtime,
             change_set,
+            command_result: metadata.command_result,
+            next_sheet_token: metadata.next_sheet_token,
         }
+    }
+
+    fn canonical_mut(&mut self) -> &mut CanonicalWorkbook {
+        Arc::make_mut(&mut self.canonical)
     }
 }
 
@@ -66,6 +84,8 @@ pub struct PreparedTransaction {
     pub(crate) candidate: WorkbookVersion,
     pub(crate) prepared_runtime: PreparedRuntime,
     pub(crate) change_set: ChangeSet,
+    pub(crate) command_result: CommandResult,
+    pub(crate) next_sheet_token: Option<u128>,
 }
 
 impl PreparedTransaction {
@@ -74,6 +94,7 @@ impl PreparedTransaction {
         base: &WorkbookVersion,
         next_version_id: WorkbookVersionId,
         epoch: CalculationEpoch,
+        next_sheet_token: Option<u128>,
     ) -> Self {
         let change_set = ChangeSet::recalculated(
             base.id(),
@@ -82,10 +103,46 @@ impl PreparedTransaction {
             epoch.id(),
         );
         OwnedDraft::for_recalculation(base, next_version_id, epoch).seal(
-            runtime_id,
-            base.id(),
             change_set,
+            SealMetadata {
+                runtime_id,
+                base_version_id: base.id(),
+                command_result: CommandResult::Recalculated,
+                next_sheet_token,
+            },
         )
+    }
+
+    pub(crate) fn for_command(
+        base: &WorkbookVersion,
+        preparation: CommandPreparation,
+    ) -> Result<Self, PrepareError> {
+        let mut draft =
+            OwnedDraft::for_recalculation(base, preparation.next_version_id, preparation.epoch);
+        let execution = execute_command(
+            draft.canonical_mut(),
+            preparation.command,
+            preparation.next_sheet_token,
+        )?;
+        let change_set = ChangeSet::between(
+            base.id(),
+            preparation.next_version_id,
+            base.canonical(),
+            &draft.canonical,
+            (
+                base.calculation().epoch().id(),
+                draft.calculation.epoch().id(),
+            ),
+        );
+        Ok(draft.seal(
+            change_set,
+            SealMetadata {
+                runtime_id: preparation.runtime_id,
+                base_version_id: base.id(),
+                command_result: execution.result,
+                next_sheet_token: execution.next_sheet_token,
+            },
+        ))
     }
 
     /// Returns the immutable base version identity.
@@ -98,5 +155,11 @@ impl PreparedTransaction {
     #[must_use]
     pub const fn change_set(&self) -> &ChangeSet {
         &self.change_set
+    }
+
+    /// Returns the deterministic semantic output awaiting publication.
+    #[must_use]
+    pub const fn command_result(&self) -> &CommandResult {
+        &self.command_result
     }
 }

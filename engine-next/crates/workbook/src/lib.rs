@@ -5,13 +5,17 @@
 //! prepared capability.
 
 mod change;
+mod command;
 mod engine;
 mod error;
+mod sheet;
 mod state;
 mod transaction;
 
 pub use change::{Change, ChangeSet};
+pub use command::{CommandResult, WorkbookCommand};
 pub use engine::{Publication, WorkbookEngine};
 pub use error::{EngineCreationError, PrepareError, PublishError};
+pub use sheet::{SheetName, SheetNameError, Worksheet};
 pub use state::{CalculationSnapshot, CanonicalWorkbook, WorkbookVersion};
 pub use transaction::PreparedTransaction;

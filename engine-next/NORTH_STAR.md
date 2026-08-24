@@ -4,10 +4,11 @@ Updated: 2026-08-24
 
 Status: authoritative living specification for the successor headless workbook engine
 
-Implementation state: Phase 0 in progress; workspace scaffolding, core semantic
-algebra, the immutable prepare/publish ownership spine, and the initial
-unbound/canonical formula, binding, presentation, and prepared-binding-overlay
-contracts are implemented; command/result and oracle contracts remain
+Implementation state: Phase 0 is complete and Phase 1 has begun; workspace
+scaffolding, core semantic algebra, immutable prepare/publish ownership,
+formula-stage contracts, typed sheet lifecycle commands, atomic batches,
+coalesced change sets, and the initial eager oracle are implemented; sparse
+cells, formula evaluation, and the broader reference kernel remain
 
 ## Authority and Purpose
 
@@ -795,6 +796,12 @@ Ergonomic methods may construct commands, but there is one implementation path.
 Commands do not contain caller-supplied dirty roots, dependency patches, cache
 instructions, or other incremental-correctness obligations.
 
+The first implemented command vertical is worksheet lifecycle. Add, rename, and
+delete target stable identities and apply through the same sealed transaction
+boundary as recalculation. A canonical sheet name pairs display text with an
+explicitly boundary-normalized lookup key; the kernel never consults ambient
+locale to derive that key. The canonical workbook retains at least one sheet.
+
 `BatchWorkbookCommand` contains an ordered sequence of typed commands. Its
 specified semantics match executing that sequence against one evolving
 candidate, but it performs one calculation, one validation, and one publication
@@ -1148,6 +1155,10 @@ that:
 - favors inspectability over performance.
 
 The oracle is an architectural component, not temporary test scaffolding.
+
+The initial implemented oracle covers sheet lifecycle with eager ordered storage
+and atomic candidate copying. A fixed seeded command sequence differentially
+checks production results, failures, identities, names, and sheet order.
 
 ### Required differential properties
 
@@ -1564,6 +1575,17 @@ Prepared formulas share their canonical AST and add exact read identity,
 placement, per-occurrence target bindings, and dependency descriptors. They are
 not a third authoritative AST. Bytecode, DAGs, scheduling edges, and evaluator
 caches remain later derived-runtime concerns.
+
+### 2026-08-24: Sheet lifecycle establishes the first command vertical
+
+Decision record:
+[`0007-sheet-lifecycle-command-vertical.md`](docs/decisions/0007-sheet-lifecycle-command-vertical.md).
+
+Sheet add, rename, delete, and batch commands mutate one private candidate and
+publish through the sealed ownership spine. Commands target stable `SheetId`
+values; names carry display text plus explicit normalized lookup keys. Change
+sets compare base with final candidate, and the eager testkit oracle checks
+seeded command sequences independently.
 
 ### 2026-08-23: Oracle before optimization
 
