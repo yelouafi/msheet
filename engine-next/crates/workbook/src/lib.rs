@@ -1,1 +1,17 @@
-//! Headless workbook composition for the Rust workspace.
+//! Headless workbook state, transaction preparation, and atomic publication.
+//!
+//! The public facade exposes immutable retained versions and sealed prepared
+//! transactions. Draft state remains private and publication consumes the
+//! prepared capability.
+
+mod change;
+mod engine;
+mod error;
+mod state;
+mod transaction;
+
+pub use change::{Change, ChangeSet};
+pub use engine::{Publication, WorkbookEngine};
+pub use error::{EngineCreationError, PrepareError, PublishError};
+pub use state::{CalculationSnapshot, CanonicalWorkbook, WorkbookVersion};
+pub use transaction::PreparedTransaction;

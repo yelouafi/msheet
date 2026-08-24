@@ -13,6 +13,7 @@ cargo fmt --all -- --check
 cargo check-native
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 cargo test --workspace --all-targets --all-features --locked
+cargo test --doc --workspace --all-features --locked
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --locked
 cargo check-wasm
 cargo build-wasm

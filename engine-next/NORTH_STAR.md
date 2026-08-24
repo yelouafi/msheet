@@ -4,7 +4,9 @@ Updated: 2026-08-24
 
 Status: authoritative living specification for the successor headless workbook engine
 
-Implementation state: architecture and semantic-contract definition; production implementation has not started
+Implementation state: Phase 0 in progress; workspace scaffolding, core semantic
+algebra, and the initial immutable prepare/publish ownership spine are
+implemented; formula-boundary and oracle contracts remain
 
 ## Authority and Purpose
 
