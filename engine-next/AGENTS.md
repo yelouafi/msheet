@@ -1,0 +1,150 @@
+# Rust Engineering Guardrails
+
+These instructions apply to all handwritten Rust code in this subtree. They are
+generic engineering rules; architecture and product behavior belong in their
+own specifications and decision records.
+
+## Priorities
+
+- Optimize first for correctness, explicit ownership, readability, and ease of
+  change. Optimize runtime performance only with evidence.
+- Make invalid states hard to construct with types and validated constructors.
+- Prefer a small complete change over speculative frameworks, placeholder APIs,
+  or abstractions for imagined future use.
+- Keep the workspace warning-free. Do not hide a design problem with a lint
+  suppression, clone, lock, callback, or catch-all context object.
+
+## Size and complexity budgets
+
+- One module owns one coherent responsibility. Crate roots declare modules and
+  intentional re-exports; they do not accumulate implementation logic.
+- A handwritten production source file should stay below 400 lines. Do not
+  create or grow one beyond 600 lines without explicit user approval and a
+  written decomposition rationale. Isolate generated code, fixtures, and large
+  declarative tables and never hand-edit generated files.
+- Functions should normally stay below 40 lines and must be reconsidered before
+  80 lines. Keep nesting to three levels and parameters to five where practical.
+  Extract named phases or cohesive parameter types; do not replace one long
+  function with dozens of trivial forwarding methods.
+- Treat 20 inherent methods on one type as a design-review trigger. Split state
+  and behavior by responsibility when a type becomes a manager of unrelated
+  concerns. Splitting a giant implementation into several implementation blocks
+  without changing ownership does not count as decomposition.
+- Avoid `util`, `common`, `helpers`, `manager`, `service`, or `context` dumping
+  grounds. Such names are acceptable only when the responsibility remains narrow
+  and is stated in module or type documentation.
+- Avoid long delegation chains and callback bags. Coordinators should invoke a
+  small number of meaningful operations through narrow interfaces.
+
+## Modules and APIs
+
+- Keep items private by default. Prefer `pub(crate)` to `pub`; expose only the
+  smallest stable surface required by a caller.
+- Public structs keep fields private unless they are intentionally passive data.
+  Constructors validate invariants. Use newtypes and enums instead of primitive
+  IDs, boolean mode flags, or magic sentinel values.
+- Follow standard Rust naming and conversion conventions. Prefer common standard
+  traits over custom equivalents and implement `Debug` for public types.
+- Use concrete types internally. Introduce a trait only for a genuine behavioral
+  boundary, multiple implementation, or useful test seam; do not create a trait
+  for every struct.
+- Seal traits that are public only for consumption, not external implementation.
+  Avoid broad glob re-exports and prelude modules that obscure ownership.
+- Use the modern module layout with named module files and directories; do not
+  introduce new `mod.rs` files.
+
+## Ownership, mutation, and concurrency
+
+- Prefer borrowing for temporary access and ownership for retained data. Do not
+  scatter `clone` calls merely to appease the borrow checker; first simplify
+  lifetimes, split responsibilities, or move ownership to the correct layer.
+- Do not introduce `Rc<RefCell<_>>`, `Arc<Mutex<_>>`, cells, locks, atomics, or
+  global mutable state as an ownership shortcut. Their use requires a documented
+  need, explicit invariants, and focused tests.
+- Keep lock scopes small, never call unknown code while holding a lock, and never
+  hold a synchronous lock across an asynchronous suspension point.
+- Production crates use safe Rust. Unsafe code, unsafe traits or implementations,
+  raw-pointer ownership, and unchecked operations require explicit user approval
+  plus a dedicated safety document and review. Do not infer approval from a
+  performance goal.
+
+## Errors and invariants
+
+- Use typed `Result` errors for recoverable failure and preserve useful sources
+  and context. Validate untrusted input at boundaries.
+- Do not use `unwrap`, `expect`, `panic!`, unchecked indexing, or unreachable
+  assertions in production paths. Prefer propagation, explicit matching, checked
+  access, and types that establish the invariant.
+- Assertions are for programmer invariants, not input validation. Prefer
+  `debug_assert` for expensive internal consistency checks that need not run in
+  release builds.
+- Destructors remain infallible and nonblocking. Libraries do not print directly
+  to stdout or stderr; return diagnostics or use the configured observability
+  boundary.
+- Do not commit `todo!`, `unimplemented!`, debugging macros, dead branches, or
+  commented-out implementations in production code.
+
+## Dependencies and Cargo
+
+- Prefer the standard library and existing workspace dependencies. A new crate
+  requires a concrete capability need and a change-summary note covering
+  maintenance, license, target support, enabled features, and why a small local
+  implementation is not clearer.
+- Declare shared dependency versions and lint policy at workspace level. Commit
+  the workspace lockfile and use locked dependency resolution in CI.
+- Pin the toolchain policy, Rust edition, minimum supported Rust version, and
+  Cargo resolver deliberately; update them through an explicit maintenance
+  change.
+- Cargo features are additive capabilities, not mutually exclusive modes or
+  conditional semantic changes. Keep default features minimal and document every
+  feature.
+- Avoid build scripts, procedural macros, and target-specific dependencies unless
+  they provide clear value that ordinary Rust cannot. Build scripts write only
+  to Cargo's output directory and declare precise rerun inputs.
+
+## Documentation and tests
+
+- Add crate and module documentation that states responsibility and boundaries.
+  Document public items, invariants, ownership, error cases, and panic or safety
+  contracts where applicable. Keep examples executable as documentation tests.
+- Put focused unit tests near private logic and integration tests behind public
+  APIs. Every bug fix gets a regression test that fails without the fix.
+- Use property or generated tests for algebraic laws, parsers, state machines,
+  and invariants when examples alone are weak. Keep tests deterministic and make
+  failure seeds reproducible.
+- Test observable behavior rather than private call sequences. Handwritten test
+  helpers must remain smaller and simpler than the code they support.
+- Performance changes require a representative benchmark and a correctness
+  comparison against the clear implementation.
+
+## Tooling policy
+
+- Use default `rustfmt`; do not hand-format against it.
+- Configure workspace lints once and inherit them in every crate. Forbid unsafe
+  code, enable `clippy::all` and `clippy::pedantic`, and cherry-pick restriction
+  lints rather than enabling the entire restriction group.
+- At minimum, enforce production-code lints for unwrap, expect, panic, todo,
+  unimplemented code, and debugging macros. Configure Clippy thresholds of 80
+  lines per function, five arguments, and four nesting levels.
+- Lint exceptions must be narrow and include a reason. Do not add crate-wide
+  allowances merely to land a change.
+- CI must check formatting, compilation, lints, tests, documentation, supported
+  targets, and the repository's dependency/security policy. Add a lightweight
+  source-size check for the handwritten-file budget.
+
+Before handing off a Rust change, run the applicable workspace equivalents of
+`cargo fmt --all -- --check`, `cargo check --workspace --all-targets --all-features`,
+`cargo clippy --workspace --all-targets --all-features -- -D warnings`,
+`cargo test --workspace --all-targets --all-features`, and documentation with
+warnings denied. If a command cannot run, report the exact reason.
+
+## Reference baseline
+
+- [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/checklist.html)
+- [Rust modules and growing projects](https://doc.rust-lang.org/book/ch07-00-managing-growing-projects-with-packages-crates-and-modules.html)
+- [Rust Style Guide](https://doc.rust-lang.org/style-guide/)
+- [Clippy usage and lint policy](https://doc.rust-lang.org/stable/clippy/usage.html)
+- [Cargo workspaces](https://doc.rust-lang.org/cargo/reference/workspaces.html)
+- [Rust test organization](https://doc.rust-lang.org/book/ch11-03-test-organization.html)
+- [Recoverable errors](https://doc.rust-lang.org/book/ch09-02-recoverable-errors-with-result.html)
+- [Unsafe obligations](https://doc.rust-lang.org/reference/unsafe-keyword.html)
