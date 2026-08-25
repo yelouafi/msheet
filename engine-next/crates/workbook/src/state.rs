@@ -3,9 +3,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use msheet_next_formula::ReferenceFreeFormulaEvaluator;
 use msheet_next_semantics::{
-    CalculationEpoch, CellAddress, RuntimeId, ScalarValue, SheetId, WorkbookSemanticSettings,
-    WorkbookVersionId,
+    CalculationEpoch, CellAddress, RuntimeId, ScalarValue, SheetId, SpreadsheetError,
+    WorkbookSemanticSettings, WorkbookVersionId,
 };
 
 use crate::{CellContent, SheetName, Worksheet};
@@ -94,6 +95,16 @@ impl CanonicalWorkbook {
         }
     }
 
+    pub(crate) fn set_cell_content(&mut self, address: CellAddress, content: CellContent) {
+        if let Some(sheet) = self
+            .sheets
+            .iter_mut()
+            .find(|sheet| sheet.id() == address.sheet_id())
+        {
+            sheet.set_content(address.coordinate(), content);
+        }
+    }
+
     pub(crate) fn clear_cell(&mut self, address: CellAddress) {
         if let Some(sheet) = self
             .sheets
@@ -128,14 +139,12 @@ impl CalculationSnapshot {
             .sheets()
             .iter()
             .flat_map(|sheet| {
-                sheet
-                    .cells()
-                    .iter()
-                    .filter_map(move |(coordinate, content)| {
-                        content
-                            .as_literal()
-                            .map(|value| (CellAddress::new(sheet.id(), *coordinate), value.clone()))
-                    })
+                sheet.cells().iter().map(move |(coordinate, content)| {
+                    (
+                        CellAddress::new(sheet.id(), *coordinate),
+                        calculate_cell(content),
+                    )
+                })
             })
             .collect();
         Self {
@@ -162,6 +171,18 @@ impl CalculationSnapshot {
     #[must_use]
     pub fn cell_value(&self, address: CellAddress) -> Option<&ScalarValue> {
         self.values.get(&address)
+    }
+}
+
+fn calculate_cell(content: &CellContent) -> ScalarValue {
+    match content {
+        CellContent::Literal(value) => value.clone(),
+        CellContent::Formula { canonical, .. } => {
+            match ReferenceFreeFormulaEvaluator::evaluate(canonical) {
+                Ok(value) => value,
+                Err(_) => ScalarValue::Error(SpreadsheetError::Calculation),
+            }
+        }
     }
 }
 

@@ -2,6 +2,9 @@
 
 use std::fmt;
 
+use msheet_next_formula::{
+    CanonicalValidationError, FormulaBindingError, ReferenceFreeFormulaError,
+};
 use msheet_next_semantics::{RuntimeId, SemanticContractVersion, SheetId, WorkbookVersionId};
 
 use crate::SheetName;
@@ -42,6 +45,12 @@ pub enum PrepareError {
     DuplicateSheetName(SheetName),
     /// A canonical workbook must retain at least one worksheet.
     CannotDeleteOnlySheet,
+    /// An unbound formula could not be bound against the candidate workbook.
+    FormulaBinding(FormulaBindingError),
+    /// Direct canonical formula input failed candidate-time validation.
+    CanonicalFormulaValidation(CanonicalValidationError),
+    /// Formula meaning is outside the current reference-free arithmetic subset.
+    UnsupportedFormula(ReferenceFreeFormulaError),
 }
 
 /// Failure to publish a sealed transaction.

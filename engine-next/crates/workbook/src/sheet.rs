@@ -132,9 +132,13 @@ impl Worksheet {
     }
 
     pub(crate) fn set_literal(&mut self, coordinate: CellCoordinate, value: ScalarValue) {
+        self.set_content(coordinate, CellContent::Literal(value));
+    }
+
+    pub(crate) fn set_content(&mut self, coordinate: CellCoordinate, content: CellContent) {
         Arc::make_mut(&mut self.data)
             .cells
-            .insert(coordinate, CellContent::Literal(value));
+            .insert(coordinate, content);
     }
 
     pub(crate) fn clear_cell(&mut self, coordinate: CellCoordinate) {

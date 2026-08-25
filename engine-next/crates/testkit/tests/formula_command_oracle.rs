@@ -1,0 +1,202 @@
+//! Seeded differential coverage for reference-free formula commands.
+
+use std::collections::BTreeSet;
+use std::error::Error;
+use std::io;
+
+use msheet_next_formula::{
+    BinaryOperator, CanonicalFormula, FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind,
+};
+use msheet_next_semantics::{
+    CalculationEpoch, CellAddress, CellCoordinate, DateOrder, DateSystem, DeterministicRandomSeed,
+    EpochId, LocaleId, RuntimeId, ScalarValue, SemanticContractVersion, SheetId, SpreadsheetNumber,
+    TimeZoneId, WorkbookSemanticSettings, WorkbookVersionId,
+};
+use msheet_next_testkit::EagerWorkbookOracle;
+use msheet_next_workbook::{
+    CanonicalWorkbook, FormulaCommandInput, SheetName, WorkbookCommand, WorkbookEngine, Worksheet,
+};
+
+const SEED: u64 = 0x5eed_f04d_cafe_2026;
+const STEPS: usize = 256;
+
+fn settings() -> Result<WorkbookSemanticSettings, Box<dyn Error>> {
+    Ok(WorkbookSemanticSettings::new(
+        SemanticContractVersion::MsheetFormulaV1,
+        DateSystem::Excel1900,
+        LocaleId::new("en-US")?,
+        DateOrder::MonthDayYear,
+    ))
+}
+
+fn epoch(token: u128) -> Result<CalculationEpoch, Box<dyn Error>> {
+    Ok(CalculationEpoch::new(
+        EpochId::new(token)?,
+        i64::try_from(token)?,
+        TimeZoneId::new("UTC")?,
+        DeterministicRandomSeed::new([u8::try_from(token % 256)?; 32]),
+        SemanticContractVersion::MsheetFormulaV1,
+    ))
+}
+
+fn initial_sheet() -> Result<Worksheet, Box<dyn Error>> {
+    Ok(Worksheet::new(
+        SheetId::new(1)?,
+        SheetName::from_normalized("sheet1")?,
+    ))
+}
+
+fn engine() -> Result<WorkbookEngine, Box<dyn Error>> {
+    Ok(WorkbookEngine::new(
+        RuntimeId::new(77)?,
+        WorkbookVersionId::new(1)?,
+        CanonicalWorkbook::new(settings()?, initial_sheet()?),
+        epoch(1)?,
+    )?)
+}
+
+fn next_random(state: &mut u64) -> u64 {
+    *state = state
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
+    *state
+}
+
+fn address(random: u64) -> Result<CellAddress, Box<dyn Error>> {
+    Ok(CellAddress::new(
+        SheetId::new(1)?,
+        CellCoordinate::new(
+            u32::try_from((random >> 8) % 8)?,
+            u32::try_from((random >> 16) % 8)?,
+        ),
+    ))
+}
+
+fn formula(
+    operator: BinaryOperator,
+    left: f64,
+    right: f64,
+) -> Result<CanonicalFormula, Box<dyn Error>> {
+    let left = SpreadsheetNumber::new(left).ok_or("left fixture must be finite")?;
+    let right = SpreadsheetNumber::new(right).ok_or("right fixture must be finite")?;
+    Ok(CanonicalFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(2),
+            FormulaNodeKind::Binary {
+                operator,
+                left: Box::new(FormulaNode::new(
+                    FormulaNodeId::new(0),
+                    FormulaNodeKind::Scalar(ScalarValue::Number(left)),
+                )),
+                right: Box::new(FormulaNode::new(
+                    FormulaNodeId::new(1),
+                    FormulaNodeKind::Scalar(ScalarValue::Number(right)),
+                )),
+            },
+        ),
+    )?)
+}
+
+fn generated_command(
+    state: &mut u64,
+    step: usize,
+) -> Result<(WorkbookCommand, Vec<CellAddress>), Box<dyn Error>> {
+    let random = next_random(state);
+    let target = address(random)?;
+    let left = f64::from(u16::try_from((random >> 24) % 20)?);
+    let right = f64::from(u16::try_from((random >> 32) % 6)?);
+    let arithmetic = match (random >> 40) % 5 {
+        0 => BinaryOperator::Add,
+        1 => BinaryOperator::Subtract,
+        2 => BinaryOperator::Multiply,
+        3 => BinaryOperator::Divide,
+        _ => BinaryOperator::Power,
+    };
+    let command = match random % 6 {
+        0 => WorkbookCommand::SetCellLiteral {
+            address: target,
+            value: ScalarValue::Boolean(step.is_multiple_of(2)),
+        },
+        1 | 2 => WorkbookCommand::SetCellFormula {
+            address: target,
+            input: FormulaCommandInput::canonical(formula(arithmetic, left, right)?, None),
+        },
+        3 => WorkbookCommand::ClearCell { address: target },
+        4 => WorkbookCommand::Batch {
+            commands: vec![
+                WorkbookCommand::SetCellLiteral {
+                    address: target,
+                    value: ScalarValue::Text(format!("temporary-{step}")),
+                },
+                WorkbookCommand::SetCellFormula {
+                    address: target,
+                    input: FormulaCommandInput::canonical(formula(arithmetic, left, right)?, None),
+                },
+            ],
+        },
+        _ => WorkbookCommand::Batch {
+            commands: vec![
+                WorkbookCommand::ClearCell { address: target },
+                WorkbookCommand::SetCellFormula {
+                    address: target,
+                    input: FormulaCommandInput::canonical(
+                        formula(BinaryOperator::Concatenate, left, right)?,
+                        None,
+                    ),
+                },
+            ],
+        },
+    };
+    Ok((command, vec![target]))
+}
+
+#[test]
+fn seeded_formula_sequences_match_the_eager_oracle() -> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
+    let mut oracle = EagerWorkbookOracle::new(initial_sheet()?)?;
+    let mut random_state = SEED;
+    let mut touched = BTreeSet::new();
+
+    for step in 0..STEPS {
+        let (command, command_addresses) = generated_command(&mut random_state, step)?;
+        touched.extend(command_addresses);
+        let retained = engine.current_version();
+        let expected = oracle.apply(command.clone());
+        let prepared = engine.prepare_command(command, epoch(u128::try_from(step)? + 2)?);
+
+        match (prepared, expected) {
+            (Ok(transaction), Ok(expected_result)) => {
+                let publication = engine.publish(transaction)?;
+                assert_eq!(publication.command_result(), &expected_result);
+            }
+            (Err(actual), Err(expected)) => {
+                assert_eq!(actual, expected, "seed {SEED}, step {step}");
+                assert_eq!(engine.current_version().id(), retained.id());
+            }
+            (actual, expected) => {
+                return Err(io::Error::other(format!(
+                    "formula oracle divergence at seed {SEED}, step {step}: engine={actual:?}, oracle={expected:?}"
+                ))
+                .into());
+            }
+        }
+
+        let version = engine.current_version();
+        assert_eq!(version.calculation().version_id(), version.id());
+        for address in &touched {
+            assert_eq!(
+                version.canonical().cell(*address),
+                oracle.content(*address),
+                "canonical divergence at seed {SEED}, step {step}, address {address:?}"
+            );
+            assert_eq!(
+                version.calculation().cell_value(*address),
+                oracle.calculated_value(*address),
+                "calculation divergence at seed {SEED}, step {step}, address {address:?}"
+            );
+        }
+    }
+    Ok(())
+}

@@ -1,8 +1,10 @@
 //! Typed worksheet commands and their deterministic semantic results.
 
+use msheet_next_formula::FormulaPlacement;
 use msheet_next_semantics::{CellAddress, ScalarValue, SheetId};
 
-use crate::{CanonicalWorkbook, PrepareError, SheetName, Worksheet};
+use crate::formula::prepare_formula;
+use crate::{CanonicalWorkbook, FormulaCommandInput, PrepareError, SheetName, Worksheet};
 
 /// Typed semantic intent accepted by the current workbook command boundary.
 #[derive(Clone, Debug, PartialEq)]
@@ -13,6 +15,13 @@ pub enum WorkbookCommand {
         address: CellAddress,
         /// Literal value to store and calculate.
         value: ScalarValue,
+    },
+    /// Validates and stores canonical formula meaning at a positional address.
+    SetCellFormula {
+        /// Stable worksheet identity and zero-based cell coordinate.
+        address: CellAddress,
+        /// Locale-neutral unbound or direct canonical formula input.
+        input: FormulaCommandInput,
     },
     /// Removes canonical content at a positional address.
     ClearCell {
@@ -49,6 +58,11 @@ pub enum CommandResult {
     /// A typed literal was stored at an existing worksheet address.
     CellLiteralSet {
         /// Address whose final command write succeeded.
+        address: CellAddress,
+    },
+    /// A formula was validated, prepared, and stored at an existing address.
+    CellFormulaSet {
+        /// Address whose final formula write succeeded.
         address: CellAddress,
     },
     /// Canonical content was removed from an existing worksheet address.
@@ -91,6 +105,9 @@ pub(crate) fn execute_command(
         WorkbookCommand::SetCellLiteral { address, value } => {
             set_cell_literal(canonical, address, value, next_sheet_token)
         }
+        WorkbookCommand::SetCellFormula { address, input } => {
+            set_cell_formula(canonical, address, input, next_sheet_token)
+        }
         WorkbookCommand::ClearCell { address } => clear_cell(canonical, address, next_sheet_token),
         WorkbookCommand::AddSheet { name } => add_sheet(canonical, name, next_sheet_token),
         WorkbookCommand::RenameSheet { sheet_id, name } => {
@@ -101,6 +118,22 @@ pub(crate) fn execute_command(
         }
         WorkbookCommand::Batch { commands } => execute_batch(canonical, commands, next_sheet_token),
     }
+}
+
+fn set_cell_formula(
+    canonical: &mut CanonicalWorkbook,
+    address: CellAddress,
+    input: FormulaCommandInput,
+    next_sheet_token: Option<u128>,
+) -> Result<CommandExecution, PrepareError> {
+    ensure_sheet_exists(canonical, address.sheet_id())?;
+    let placement = FormulaPlacement::new(address.sheet_id(), address.coordinate());
+    let content = prepare_formula(input, placement, canonical)?;
+    canonical.set_cell_content(address, content);
+    Ok(CommandExecution {
+        result: CommandResult::CellFormulaSet { address },
+        next_sheet_token,
+    })
 }
 
 fn set_cell_literal(

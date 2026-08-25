@@ -1,15 +1,16 @@
 # Engine Next North Star
 
-Updated: 2026-08-24
+Updated: 2026-08-25
 
 Status: authoritative living specification for the successor headless workbook engine
 
 Implementation state: Phase 0 is complete and Phase 1 has begun; workspace
 scaffolding, core semantic algebra, immutable prepare/publish ownership,
-formula-stage contracts, typed sheet lifecycle and literal-cell commands,
-atomic batches, coalesced change sets, sparse literal calculation snapshots,
-limited worksheet copy-on-write sharing, and the eager oracle are implemented;
-formula evaluation and the broader reference kernel remain
+formula-stage contracts, typed sheet lifecycle, literal and reference-free
+formula cell commands, atomic batches, coalesced change sets, eager scalar
+formula evaluation, matching sparse calculation snapshots, limited worksheet
+copy-on-write sharing, and the eager oracle are implemented; cell references,
+dependency rebuilding, SCC calculation, and the broader reference kernel remain
 
 ## Authority and Purpose
 
@@ -1157,10 +1158,12 @@ that:
 
 The oracle is an architectural component, not temporary test scaffolding.
 
-The initial implemented oracle covers sheet lifecycle and sparse typed-literal
-cells with eager ordered storage and atomic candidate copying. Fixed seeded
-command sequences differentially check production results, failures, identities,
-names, sheet order, canonical cell content, and literal calculation results.
+The initial implemented oracle covers sheet lifecycle, sparse typed literals,
+and the reference-free canonical-formula vertical with eager ordered storage,
+full scalar recalculation, and atomic candidate copying. Fixed seeded command
+sequences differentially check production results, failures, identities, names,
+sheet order, canonical cell content, formula presentation, and calculation
+results.
 
 ### Required differential properties
 
@@ -1599,6 +1602,18 @@ commands validate `SheetId`, calculate one matching sparse snapshot after the
 whole candidate succeeds, and derive coalesced cell changes from base to final.
 Workbook order and unaffected worksheets remain shared while only the edited
 worksheet becomes private.
+
+### 2026-08-25: Reference-free formulas establish the formula cell vertical
+
+Decision record:
+[`0009-reference-free-canonical-formula-vertical.md`](docs/decisions/0009-reference-free-canonical-formula-vertical.md).
+
+Formula cells now store canonical meaning with lossless presentation.
+`SetCellFormula` validates and binds unbound or direct canonical input against
+the private candidate, eagerly evaluates scalar constants, unary operators, and
+basic arithmetic, and publishes results in the matching calculation snapshot.
+References, names, functions, dependency graphs, and SCC handling remain the
+next reference-kernel slice.
 
 ### 2026-08-23: Oracle before optimization
 
