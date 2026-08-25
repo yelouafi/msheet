@@ -4,13 +4,14 @@ Updated: 2026-08-25
 
 Status: authoritative living specification for the successor headless workbook engine
 
-Implementation state: Phase 0 is complete and Phase 1 has begun; workspace
+Implementation state: Phase 0 is complete and Phase 1 is in progress; workspace
 scaffolding, core semantic algebra, immutable prepare/publish ownership,
-formula-stage contracts, typed sheet lifecycle, literal and reference-free
-formula cell commands, atomic batches, coalesced change sets, eager scalar
-formula evaluation, matching sparse calculation snapshots, limited worksheet
-copy-on-write sharing, and the eager oracle are implemented; cell references,
-dependency rebuilding, SCC calculation, and the broader reference kernel remain
+formula-stage contracts, typed sheet lifecycle, literal and direct-cell formula
+commands, atomic batches, coalesced change sets, placement-specific reference
+preparation, full dependency rebuilding, deterministic topological evaluation,
+non-recursive SCC cycle handling, matching sparse calculation snapshots, limited
+worksheet copy-on-write sharing, and the eager oracle are implemented; names,
+functions, ranges, and the broader formula kernel remain
 
 ## Authority and Purpose
 
@@ -1614,6 +1615,18 @@ the private candidate, eagerly evaluates scalar constants, unary operators, and
 basic arithmetic, and publishes results in the matching calculation snapshot.
 References, names, functions, dependency graphs, and SCC handling remain the
 next reference-kernel slice.
+
+### 2026-08-25: Direct cell references establish the dependency vertical
+
+Decision record:
+[`0010-direct-cell-reference-dependency-vertical.md`](docs/decisions/0010-direct-cell-reference-dependency-vertical.md).
+
+Every successful candidate now rebuilds all formula placements, exact direct
+cell dependency indexes, SCCs, deterministic evaluation groups, and calculated
+results. Current-sheet and stable explicit sheet references resolve absolute or
+relative axes per placement; invalid, unresolved, and deleted targets calculate
+as `#REF!`, while cyclic SCCs calculate as `#CIRCULAR!`. Names, functions,
+ranges, incremental invalidation, and iterative calculation remain later work.
 
 ### 2026-08-23: Oracle before optimization
 

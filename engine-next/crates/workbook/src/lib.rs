@@ -4,9 +4,11 @@
 //! transactions. Draft state remains private and publication consumes the
 //! prepared capability.
 
+mod calculation;
 mod cell;
 mod change;
 mod command;
+mod dependency;
 mod engine;
 mod error;
 mod formula;

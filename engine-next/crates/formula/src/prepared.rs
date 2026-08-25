@@ -40,6 +40,13 @@ pub trait PreparationEnvironment: BindingEnvironment {
 pub enum PreparedCellTarget {
     /// Exact cell in the prepared workbook version.
     Resolved(CellAddress),
+    /// Stable sheet identity no longer belongs to the candidate workbook.
+    MissingSheet {
+        /// Deleted or otherwise absent stable worksheet identity.
+        sheet_id: SheetId,
+        /// Placement-resolved coordinate retained for diagnostics.
+        coordinate: CellCoordinate,
+    },
     /// Coordinate retained while the explicit sheet lookup remains missing.
     UnresolvedSheet {
         /// Prepared-runtime symbol for the missing sheet.
@@ -189,13 +196,6 @@ pub enum FormulaPreparationError {
     },
     /// Placement sheet does not belong to the captured workbook version.
     UnknownPlacementSheet(SheetId),
-    /// An explicit stable sheet identity is foreign or stale.
-    UnknownSheet {
-        /// Reference occurrence containing the identity.
-        node: FormulaNodeId,
-        /// Unknown stable sheet identity.
-        sheet_id: SheetId,
-    },
     /// An explicit stable defined-name identity is foreign or stale.
     UnknownDefinedName {
         /// Reference occurrence containing the identity.

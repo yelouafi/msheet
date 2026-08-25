@@ -7,8 +7,8 @@ use msheet_next_formula::{
     AxisReference, BinaryOperator, BindingEnvironment, CanonicalCellReference, CanonicalFormula,
     CanonicalNameReference, CanonicalReference, CanonicalSheetReference, FormulaDependency,
     FormulaFunctionId, FormulaIrVersion, FormulaLookupName, FormulaNode, FormulaNodeId,
-    FormulaNodeKind, FormulaPlacement, FormulaPreparationError, FormulaPreparer,
-    PreparationEnvironment, PreparedCellTarget, PreparedNameTarget, PreparedReferenceTarget,
+    FormulaNodeKind, FormulaPlacement, FormulaPreparer, PreparationEnvironment, PreparedCellTarget,
+    PreparedNameTarget, PreparedReferenceTarget,
 };
 use msheet_next_semantics::{
     CellAddress, CellCoordinate, DefinedNameId, NameBindingSymbolId, ReadIdentity, RuntimeId,
@@ -306,7 +306,7 @@ fn invalid_relative_target_is_not_a_dependency() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn foreign_stable_target_is_rejected() -> Result<(), Box<dyn Error>> {
+fn missing_stable_target_prepares_as_a_broken_reference() -> Result<(), Box<dyn Error>> {
     let foreign = SheetId::new(99)?;
     let canonical = Arc::new(formula(cell_reference(
         CanonicalSheetReference::Explicit(foreign),
@@ -315,14 +315,17 @@ fn foreign_stable_target_is_rejected() -> Result<(), Box<dyn Error>> {
     ))?);
     let environment = environment()?;
 
-    let result = FormulaPreparer::prepare(canonical, placement(1, 0, 0)?, &environment);
+    let prepared = FormulaPreparer::prepare(canonical, placement(1, 0, 0)?, &environment)?;
 
     assert_eq!(
-        result.err(),
-        Some(FormulaPreparationError::UnknownSheet {
-            node: FormulaNodeId::new(0),
-            sheet_id: foreign,
-        })
+        prepared_target(&prepared, 0),
+        Some(&PreparedReferenceTarget::Cell(
+            PreparedCellTarget::MissingSheet {
+                sheet_id: foreign,
+                coordinate: CellCoordinate::new(0, 0),
+            }
+        ))
     );
+    assert!(prepared.dependencies().is_empty());
     Ok(())
 }

@@ -3,10 +3,10 @@
 use std::error::Error;
 
 use msheet_next_formula::{
-    AxisReference, BinaryOperator, CanonicalFormula, FormulaArgument, FormulaFunctionId,
-    FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind, LosslessFormulaSyntax,
-    PresentationOrigin, ReferenceFreeFormulaError, SyntaxToken, SyntaxTokenRole,
-    UnboundCellReference, UnboundFormula, UnboundReference, UnboundSheetReference,
+    AxisReference, BinaryOperator, CanonicalFormula, DirectCellFormulaError, FormulaArgument,
+    FormulaFunctionId, FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind,
+    LosslessFormulaSyntax, PresentationOrigin, SyntaxToken, SyntaxTokenRole, UnboundCellReference,
+    UnboundFormula, UnboundReference, UnboundSheetReference,
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, DateOrder, DateSystem, DeterministicRandomSeed,
@@ -256,12 +256,10 @@ fn mixed_batches_are_atomic_and_formula_writes_coalesce_base_to_final() -> Resul
 }
 
 #[test]
-fn unsupported_formula_in_a_batch_discards_prior_literal_and_clear_writes()
--> Result<(), Box<dyn Error>> {
-    let engine = engine()?;
+fn direct_reference_in_a_batch_is_supported() -> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
     let literal = address(6, 0)?;
     let formula_target = address(6, 1)?;
-    let retained = engine.current_version();
     let reference = UnboundReference::Cell(UnboundCellReference::new(
         UnboundSheetReference::Current,
         AxisReference::Absolute(0),
@@ -290,19 +288,21 @@ fn unsupported_formula_in_a_batch_discards_prior_literal_and_clear_writes()
         epoch(2)?,
     );
 
-    assert_eq!(
-        prepared.err(),
-        Some(PrepareError::UnsupportedFormula(
-            ReferenceFreeFormulaError::Reference {
-                node: FormulaNodeId::new(0),
-            }
-        ))
-    );
-    assert_eq!(engine.current_version().id(), retained.id());
+    let publication = engine.publish(prepared?)?;
     assert_eq!(engine.current_version().canonical().cell(literal), None);
+    assert!(
+        engine
+            .current_version()
+            .canonical()
+            .cell(formula_target)
+            .is_some()
+    );
     assert_eq!(
-        engine.current_version().canonical().cell(formula_target),
-        None
+        publication
+            .version()
+            .calculation()
+            .cell_value(formula_target),
+        Some(&ScalarValue::Blank)
     );
     Ok(())
 }
@@ -343,7 +343,7 @@ fn functions_and_non_arithmetic_operators_fail_candidate_validation() -> Result<
     assert_eq!(
         function_error.err(),
         Some(PrepareError::UnsupportedFormula(
-            ReferenceFreeFormulaError::Function {
+            DirectCellFormulaError::Function {
                 node: FormulaNodeId::new(0),
             }
         ))
@@ -351,7 +351,7 @@ fn functions_and_non_arithmetic_operators_fail_candidate_validation() -> Result<
     assert_eq!(
         operator_error.err(),
         Some(PrepareError::UnsupportedFormula(
-            ReferenceFreeFormulaError::UnsupportedBinaryOperator {
+            DirectCellFormulaError::UnsupportedBinaryOperator {
                 node: FormulaNodeId::new(2),
                 operator: BinaryOperator::Concatenate,
             }

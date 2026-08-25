@@ -3,14 +3,14 @@
 use std::fmt;
 
 use msheet_next_formula::{
-    CanonicalValidationError, FormulaBindingError, ReferenceFreeFormulaError,
+    CanonicalValidationError, DirectCellFormulaError, FormulaBindingError, FormulaPreparationError,
 };
 use msheet_next_semantics::{RuntimeId, SemanticContractVersion, SheetId, WorkbookVersionId};
 
 use crate::SheetName;
 
 /// Failure to construct an internally coherent workbook engine.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum EngineCreationError {
     /// The initial calculation epoch uses a different semantic contract.
     SemanticContractMismatch {
@@ -23,6 +23,8 @@ pub enum EngineCreationError {
     VersionIdentityExhausted,
     /// The highest initial worksheet identity leaves no identity for additions.
     SheetIdentityExhausted,
+    /// Initial canonical formula preparation failed.
+    FormulaPreparation(FormulaPreparationError),
 }
 
 /// Failure to prepare a complete transaction candidate.
@@ -49,8 +51,10 @@ pub enum PrepareError {
     FormulaBinding(FormulaBindingError),
     /// Direct canonical formula input failed candidate-time validation.
     CanonicalFormulaValidation(CanonicalValidationError),
-    /// Formula meaning is outside the current reference-free arithmetic subset.
-    UnsupportedFormula(ReferenceFreeFormulaError),
+    /// Formula meaning is outside the direct-cell-reference arithmetic subset.
+    UnsupportedFormula(DirectCellFormulaError),
+    /// Candidate-time placement preparation failed.
+    FormulaPreparation(FormulaPreparationError),
 }
 
 /// Failure to publish a sealed transaction.

@@ -3,14 +3,16 @@
 use std::collections::BTreeMap;
 
 use msheet_next_formula::{
-    BindingEnvironment, DeterministicFormulaPrinter, FormulaBinder, FormulaDisplayNames,
-    FormulaFunctionId, FormulaLookupName, FormulaPlacement, ReferenceFreeFormulaEvaluator,
+    BindingEnvironment, DeterministicFormulaPrinter, DirectCellFormulaValidator, FormulaBinder,
+    FormulaDisplayNames, FormulaFunctionId, FormulaLookupName, FormulaPlacement,
 };
-use msheet_next_semantics::{CellAddress, DefinedNameId, ScalarValue, SheetId, SpreadsheetError};
+use msheet_next_semantics::{CellAddress, DefinedNameId, ScalarValue, SheetId};
 use msheet_next_workbook::{
     CellContent, CommandResult, EngineCreationError, FormulaCommandInput, PrepareError, SheetName,
     WorkbookCommand, Worksheet,
 };
+
+use crate::oracle_calculation::recalculate;
 
 /// Eager reference model for validating worksheet, literal, and formula commands.
 #[derive(Clone, Debug)]
@@ -51,7 +53,7 @@ impl EagerWorkbookOracle {
     pub fn apply(&mut self, command: WorkbookCommand) -> Result<CommandResult, PrepareError> {
         let mut candidate = self.clone();
         let result = candidate.apply_to_candidate(command)?;
-        candidate.recalculate();
+        candidate.recalculate()?;
         *self = candidate;
         Ok(result)
     }
@@ -128,7 +130,7 @@ impl EagerWorkbookOracle {
                 formula,
                 presentation,
             } => {
-                ReferenceFreeFormulaEvaluator::validate(&formula)
+                DirectCellFormulaValidator::validate_unbound(&formula)
                     .map_err(PrepareError::UnsupportedFormula)?;
                 let canonical = FormulaBinder::bind(&formula, placement, self)
                     .map_err(PrepareError::FormulaBinding)?;
@@ -138,7 +140,7 @@ impl EagerWorkbookOracle {
                 formula,
                 presentation,
             } => {
-                ReferenceFreeFormulaEvaluator::validate(&formula)
+                DirectCellFormulaValidator::validate_canonical(&formula)
                     .map_err(PrepareError::UnsupportedFormula)?;
                 let canonical = FormulaBinder::validate_canonical(&formula, placement, self)
                     .map_err(PrepareError::CanonicalFormulaValidation)?;
@@ -239,24 +241,10 @@ impl EagerWorkbookOracle {
             .ok_or(PrepareError::UnknownSheet(sheet_id))
     }
 
-    fn recalculate(&mut self) {
-        self.calculated = self
-            .cells
-            .iter()
-            .map(|(address, content)| (*address, calculate(content)))
-            .collect();
-    }
-}
-
-fn calculate(content: &CellContent) -> ScalarValue {
-    match content {
-        CellContent::Literal(value) => value.clone(),
-        CellContent::Formula { canonical, .. } => {
-            match ReferenceFreeFormulaEvaluator::evaluate(canonical) {
-                Ok(value) => value,
-                Err(_) => ScalarValue::Error(SpreadsheetError::Calculation),
-            }
-        }
+    fn recalculate(&mut self) -> Result<(), PrepareError> {
+        self.calculated =
+            recalculate(&self.sheets, &self.cells).map_err(PrepareError::FormulaPreparation)?;
+        Ok(())
     }
 }
 

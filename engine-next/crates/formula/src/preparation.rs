@@ -58,6 +58,7 @@ struct PreparationOutput {
 
 enum PreparedSheet {
     Resolved(SheetId),
+    Missing(SheetId),
     Unresolved(msheet_next_semantics::UnresolvedSheetSymbolId),
 }
 
@@ -129,9 +130,9 @@ impl<Environment: PreparationEnvironment> PreparationSession<'_, '_, Environment
         reference: &CanonicalReference,
     ) -> Result<PreparedReferenceTarget, FormulaPreparationError> {
         match reference {
-            CanonicalReference::Cell(cell) => self
-                .prepare_cell(node_id, cell)
-                .map(PreparedReferenceTarget::Cell),
+            CanonicalReference::Cell(cell) => Ok(PreparedReferenceTarget::Cell(
+                self.prepare_cell(node_id, cell),
+            )),
             CanonicalReference::Name(name) => self
                 .prepare_name(node_id, name)
                 .map(PreparedReferenceTarget::Name),
@@ -142,12 +143,12 @@ impl<Environment: PreparationEnvironment> PreparationSession<'_, '_, Environment
         &mut self,
         node_id: FormulaNodeId,
         cell: &CanonicalCellReference,
-    ) -> Result<PreparedCellTarget, FormulaPreparationError> {
-        let prepared_sheet = self.prepare_sheet(node_id, cell.sheet())?;
+    ) -> PreparedCellTarget {
+        let prepared_sheet = self.prepare_sheet(node_id, cell.sheet());
         let Some(coordinate) =
             resolve_coordinate(self.placement.coordinate(), cell.row(), cell.column())
         else {
-            return Ok(PreparedCellTarget::InvalidReference);
+            return PreparedCellTarget::InvalidReference;
         };
         match prepared_sheet {
             PreparedSheet::Resolved(sheet_id) => {
@@ -155,16 +156,20 @@ impl<Environment: PreparationEnvironment> PreparationSession<'_, '_, Environment
                 self.output
                     .dependencies
                     .push(FormulaDependency::Cell(address));
-                Ok(PreparedCellTarget::Resolved(address))
+                PreparedCellTarget::Resolved(address)
             }
+            PreparedSheet::Missing(sheet_id) => PreparedCellTarget::MissingSheet {
+                sheet_id,
+                coordinate,
+            },
             PreparedSheet::Unresolved(symbol_id) => {
                 self.output
                     .dependencies
                     .push(FormulaDependency::UnresolvedSheet(symbol_id));
-                Ok(PreparedCellTarget::UnresolvedSheet {
+                PreparedCellTarget::UnresolvedSheet {
                     symbol_id,
                     coordinate,
-                })
+                }
             }
         }
     }
@@ -173,23 +178,18 @@ impl<Environment: PreparationEnvironment> PreparationSession<'_, '_, Environment
         &self,
         node_id: FormulaNodeId,
         sheet: &CanonicalSheetReference,
-    ) -> Result<PreparedSheet, FormulaPreparationError> {
+    ) -> PreparedSheet {
         match sheet {
-            CanonicalSheetReference::Current => {
-                Ok(PreparedSheet::Resolved(self.placement.sheet_id()))
-            }
+            CanonicalSheetReference::Current => PreparedSheet::Resolved(self.placement.sheet_id()),
             CanonicalSheetReference::Explicit(sheet_id) => {
                 if self.environment.contains_sheet(*sheet_id) {
-                    Ok(PreparedSheet::Resolved(*sheet_id))
+                    PreparedSheet::Resolved(*sheet_id)
                 } else {
-                    Err(FormulaPreparationError::UnknownSheet {
-                        node: node_id,
-                        sheet_id: *sheet_id,
-                    })
+                    PreparedSheet::Missing(*sheet_id)
                 }
             }
             CanonicalSheetReference::Unresolved(name) => {
-                Ok(self.environment.resolve_sheet(name).map_or_else(
+                self.environment.resolve_sheet(name).map_or_else(
                     || {
                         PreparedSheet::Unresolved(self.environment.unresolved_sheet_symbol(
                             node_id,
@@ -198,7 +198,7 @@ impl<Environment: PreparationEnvironment> PreparationSession<'_, '_, Environment
                         ))
                     },
                     PreparedSheet::Resolved,
-                ))
+                )
             }
         }
     }
@@ -220,7 +220,7 @@ impl<Environment: PreparationEnvironment> PreparationSession<'_, '_, Environment
                 self.prepare_explicit_name(node_id, *name_id)
             }
             CanonicalNameReference::Unresolved { scope, name } => {
-                self.prepare_unresolved_name(node_id, scope, name)
+                Ok(self.prepare_unresolved_name(node_id, scope, name))
             }
         }
     }
@@ -247,10 +247,10 @@ impl<Environment: PreparationEnvironment> PreparationSession<'_, '_, Environment
         node_id: FormulaNodeId,
         scope: &CanonicalNameScope,
         name: &FormulaLookupName,
-    ) -> Result<PreparedNameTarget, FormulaPreparationError> {
+    ) -> PreparedNameTarget {
         let resolved = match scope {
             CanonicalNameScope::Workbook => self.environment.resolve_workbook_name(name),
-            CanonicalNameScope::Worksheet(sheet) => match self.prepare_sheet(node_id, sheet)? {
+            CanonicalNameScope::Worksheet(sheet) => match self.prepare_sheet(node_id, sheet) {
                 PreparedSheet::Resolved(sheet_id) => {
                     self.environment.resolve_worksheet_name(sheet_id, name)
                 }
@@ -260,9 +260,10 @@ impl<Environment: PreparationEnvironment> PreparationSession<'_, '_, Environment
                         .push(FormulaDependency::UnresolvedSheet(symbol_id));
                     None
                 }
+                PreparedSheet::Missing(_) => None,
             },
         };
-        Ok(self.prepare_name_result(node_id, name, resolved))
+        self.prepare_name_result(node_id, name, resolved)
     }
 
     fn prepare_name_result(

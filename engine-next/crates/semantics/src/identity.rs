@@ -22,6 +22,12 @@ macro_rules! define_identity {
         pub struct $name(NonZeroU128);
 
         impl $name {
+            /// Constructs the typed identity from an already validated token.
+            #[must_use]
+            pub const fn from_non_zero(token: NonZeroU128) -> Self {
+                Self(token)
+            }
+
             /// Constructs the typed identity from an opaque non-zero token.
             ///
             /// Token generation and durable encoding belong to the identity's

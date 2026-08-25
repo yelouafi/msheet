@@ -4,10 +4,11 @@ use std::sync::Arc;
 
 use msheet_next_semantics::{CalculationEpoch, ReadIdentity, RuntimeId, WorkbookVersionId};
 
+use crate::calculation::rebuild;
 use crate::change::ChangeSet;
 use crate::command::{CommandResult, WorkbookCommand};
 use crate::error::{EngineCreationError, PrepareError, PublishError};
-use crate::state::{CalculationSnapshot, CanonicalWorkbook, PreparedRuntime, WorkbookVersion};
+use crate::state::{CanonicalWorkbook, PreparedRuntime, WorkbookVersion};
 use crate::transaction::{CommandPreparation, PreparedTransaction};
 
 /// Coherent result of one successful atomic publication.
@@ -78,16 +79,15 @@ impl WorkbookEngine {
             .max()
             .and_then(|token| token.checked_add(1))
             .ok_or(EngineCreationError::SheetIdentityExhausted)?;
-        let calculation = Arc::new(CalculationSnapshot::calculate(
-            initial_version_id,
-            initial_epoch,
-            &canonical,
-        ));
+        let (calculation, current_runtime) =
+            rebuild(runtime_id, initial_version_id, initial_epoch, &canonical)
+                .map_err(EngineCreationError::FormulaPreparation)?;
+        let calculation = Arc::new(calculation);
         let canonical = Arc::new(canonical);
         Ok(Self {
             runtime_id,
             current: WorkbookVersion::new(initial_version_id, canonical, calculation),
-            current_runtime: PreparedRuntime::new(runtime_id, initial_version_id),
+            current_runtime,
             next_version_token: Some(next_version_token),
             next_sheet_token: Some(next_sheet_token),
         })
@@ -114,6 +114,30 @@ impl WorkbookEngine {
         )
     }
 
+    /// Returns exact direct-cell precedents rebuilt for the current version.
+    #[must_use]
+    pub fn current_precedents(
+        &self,
+        address: msheet_next_semantics::CellAddress,
+    ) -> &[msheet_next_semantics::CellAddress] {
+        self.current_runtime.precedents(address)
+    }
+
+    /// Returns exact direct-cell dependents rebuilt for the current version.
+    #[must_use]
+    pub fn current_dependents(
+        &self,
+        address: msheet_next_semantics::CellAddress,
+    ) -> &[msheet_next_semantics::CellAddress] {
+        self.current_runtime.dependents(address)
+    }
+
+    /// Returns the number of formula placements rebuilt for the current version.
+    #[must_use]
+    pub fn current_formula_count(&self) -> usize {
+        self.current_runtime.formula_count()
+    }
+
     /// Fully prepares and seals a deterministic recalculation transaction.
     ///
     /// # Errors
@@ -126,13 +150,13 @@ impl WorkbookEngine {
     ) -> Result<PreparedTransaction, PrepareError> {
         self.validate_epoch(&epoch)?;
         let next_version_id = self.next_version_id()?;
-        Ok(PreparedTransaction::for_recalculation(
+        PreparedTransaction::for_recalculation(
             self.runtime_id,
             &self.current,
             next_version_id,
             epoch,
             self.next_sheet_token,
-        ))
+        )
     }
 
     /// Prepares a typed command against one captured immutable base version.

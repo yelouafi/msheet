@@ -98,7 +98,7 @@ fn validate_node<Target>(node: &FormulaNode<Target>) -> Result<(), ReferenceFree
     }
 }
 
-const fn is_basic_arithmetic(operator: BinaryOperator) -> bool {
+pub(crate) const fn is_basic_arithmetic(operator: BinaryOperator) -> bool {
     matches!(
         operator,
         BinaryOperator::Add
@@ -131,7 +131,7 @@ fn evaluate_node<Target>(node: &FormulaNode<Target>) -> ScalarValue {
     }
 }
 
-fn evaluate_unary(operator: UnaryOperator, value: &ScalarValue) -> ScalarValue {
+pub(crate) fn evaluate_unary(operator: UnaryOperator, value: &ScalarValue) -> ScalarValue {
     let number = match numeric_operand(value) {
         Ok(number) => number,
         Err(error) => return ScalarValue::Error(error),
@@ -144,7 +144,7 @@ fn evaluate_unary(operator: UnaryOperator, value: &ScalarValue) -> ScalarValue {
     numeric_result(result)
 }
 
-fn evaluate_binary(
+pub(crate) fn evaluate_binary(
     operator: BinaryOperator,
     left: &ScalarValue,
     right: &ScalarValue,

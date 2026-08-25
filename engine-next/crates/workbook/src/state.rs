@@ -3,12 +3,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use msheet_next_formula::ReferenceFreeFormulaEvaluator;
 use msheet_next_semantics::{
-    CalculationEpoch, CellAddress, RuntimeId, ScalarValue, SheetId, SpreadsheetError,
-    WorkbookSemanticSettings, WorkbookVersionId,
+    CalculationEpoch, CellAddress, RuntimeId, ScalarValue, SheetId, WorkbookSemanticSettings,
+    WorkbookVersionId,
 };
 
+use crate::dependency::DependencyIndex;
 use crate::{CellContent, SheetName, Worksheet};
 
 /// Authored and durable workbook meaning implemented by this milestone.
@@ -130,23 +130,11 @@ pub struct CalculationSnapshot {
 }
 
 impl CalculationSnapshot {
-    pub(crate) fn calculate(
+    pub(crate) fn new(
         version_id: WorkbookVersionId,
         epoch: CalculationEpoch,
-        canonical: &CanonicalWorkbook,
+        values: BTreeMap<CellAddress, ScalarValue>,
     ) -> Self {
-        let values = canonical
-            .sheets()
-            .iter()
-            .flat_map(|sheet| {
-                sheet.cells().iter().map(move |(coordinate, content)| {
-                    (
-                        CellAddress::new(sheet.id(), *coordinate),
-                        calculate_cell(content),
-                    )
-                })
-            })
-            .collect();
         Self {
             version_id,
             epoch,
@@ -171,18 +159,6 @@ impl CalculationSnapshot {
     #[must_use]
     pub fn cell_value(&self, address: CellAddress) -> Option<&ScalarValue> {
         self.values.get(&address)
-    }
-}
-
-fn calculate_cell(content: &CellContent) -> ScalarValue {
-    match content {
-        CellContent::Literal(value) => value.clone(),
-        CellContent::Formula { canonical, .. } => {
-            match ReferenceFreeFormulaEvaluator::evaluate(canonical) {
-                Ok(value) => value,
-                Err(_) => ScalarValue::Error(SpreadsheetError::Calculation),
-            }
-        }
     }
 }
 
@@ -241,13 +217,22 @@ impl WorkbookVersion {
 pub(crate) struct PreparedRuntime {
     runtime_id: RuntimeId,
     version_id: WorkbookVersionId,
+    programs: BTreeMap<CellAddress, msheet_next_formula::PreparedFormula>,
+    dependencies: DependencyIndex,
 }
 
 impl PreparedRuntime {
-    pub(crate) const fn new(runtime_id: RuntimeId, version_id: WorkbookVersionId) -> Self {
+    pub(crate) fn new(
+        runtime_id: RuntimeId,
+        version_id: WorkbookVersionId,
+        programs: BTreeMap<CellAddress, msheet_next_formula::PreparedFormula>,
+        dependencies: DependencyIndex,
+    ) -> Self {
         Self {
             runtime_id,
             version_id,
+            programs,
+            dependencies,
         }
     }
 
@@ -257,6 +242,18 @@ impl PreparedRuntime {
 
     pub(crate) const fn version_id(&self) -> WorkbookVersionId {
         self.version_id
+    }
+
+    pub(crate) fn precedents(&self, address: CellAddress) -> &[CellAddress] {
+        self.dependencies.precedents(address)
+    }
+
+    pub(crate) fn dependents(&self, address: CellAddress) -> &[CellAddress] {
+        self.dependencies.dependents(address)
+    }
+
+    pub(crate) fn formula_count(&self) -> usize {
+        self.programs.len()
     }
 }
 

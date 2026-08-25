@@ -1,9 +1,9 @@
 //! Workbook-bound formula command input and canonical cell preparation.
 
 use msheet_next_formula::{
-    BindingEnvironment, CanonicalFormula, DeterministicFormulaPrinter, FormulaBinder,
-    FormulaDisplayNames, FormulaFunctionId, FormulaLookupName, FormulaPlacement,
-    LosslessFormulaSyntax, ReferenceFreeFormulaEvaluator, UnboundFormula,
+    BindingEnvironment, CanonicalFormula, DeterministicFormulaPrinter, DirectCellFormulaValidator,
+    FormulaBinder, FormulaDisplayNames, FormulaFunctionId, FormulaLookupName, FormulaPlacement,
+    LosslessFormulaSyntax, UnboundFormula,
 };
 use msheet_next_semantics::{DefinedNameId, SheetId};
 
@@ -64,7 +64,7 @@ pub(crate) fn prepare_formula(
             formula,
             presentation,
         } => {
-            ReferenceFreeFormulaEvaluator::validate(&formula)
+            DirectCellFormulaValidator::validate_unbound(&formula)
                 .map_err(PrepareError::UnsupportedFormula)?;
             let formula = FormulaBinder::bind(&formula, placement, canonical)
                 .map_err(PrepareError::FormulaBinding)?;
@@ -74,7 +74,7 @@ pub(crate) fn prepare_formula(
             formula,
             presentation,
         } => {
-            ReferenceFreeFormulaEvaluator::validate(&formula)
+            DirectCellFormulaValidator::validate_canonical(&formula)
                 .map_err(PrepareError::UnsupportedFormula)?;
             let formula = FormulaBinder::validate_canonical(&formula, placement, canonical)
                 .map_err(PrepareError::CanonicalFormulaValidation)?;

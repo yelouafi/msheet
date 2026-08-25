@@ -6,6 +6,7 @@
 //! workbook state or accept localized source text as workbook meaning.
 
 mod binding;
+mod direct_cell;
 mod evaluation;
 mod formula;
 mod preparation;
@@ -18,6 +19,9 @@ mod validation;
 
 pub use binding::{
     BindingEnvironment, CanonicalValidationError, FormulaBinder, FormulaBindingError,
+};
+pub use direct_cell::{
+    DirectCellFormulaError, DirectCellFormulaValidator, PreparedFormulaEvaluator,
 };
 pub use evaluation::{ReferenceFreeFormulaError, ReferenceFreeFormulaEvaluator};
 pub use formula::{
