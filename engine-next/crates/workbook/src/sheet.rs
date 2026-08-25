@@ -1,9 +1,13 @@
-//! Canonical worksheet identity and naming values.
+//! Canonical worksheet identity, naming, and sparse cell storage.
 
+use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 use msheet_next_formula::FormulaLookupName;
-use msheet_next_semantics::SheetId;
+use msheet_next_semantics::{CellCoordinate, ScalarValue, SheetId};
+
+use crate::CellContent;
 
 /// Failure to construct a canonical worksheet name.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -74,33 +78,75 @@ impl SheetName {
     }
 }
 
-/// One canonical worksheet in workbook order.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Worksheet {
+#[derive(Clone, Debug, PartialEq)]
+struct WorksheetData {
     id: SheetId,
     name: SheetName,
+    cells: BTreeMap<CellCoordinate, CellContent>,
+}
+
+/// One canonical worksheet in workbook order.
+///
+/// Clones share immutable worksheet storage. The first edit to a cloned
+/// worksheet makes only that worksheet private, leaving unaffected worksheets
+/// shared between workbook versions.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Worksheet {
+    data: Arc<WorksheetData>,
 }
 
 impl Worksheet {
-    /// Constructs a worksheet with stable identity and canonical name.
+    /// Constructs an empty worksheet with stable identity and canonical name.
     #[must_use]
-    pub const fn new(id: SheetId, name: SheetName) -> Self {
-        Self { id, name }
+    pub fn new(id: SheetId, name: SheetName) -> Self {
+        Self {
+            data: Arc::new(WorksheetData {
+                id,
+                name,
+                cells: BTreeMap::new(),
+            }),
+        }
     }
 
     /// Returns the stable worksheet identity.
     #[must_use]
-    pub const fn id(&self) -> SheetId {
-        self.id
+    pub fn id(&self) -> SheetId {
+        self.data.id
     }
 
     /// Returns the canonical worksheet name.
     #[must_use]
-    pub const fn name(&self) -> &SheetName {
-        &self.name
+    pub fn name(&self) -> &SheetName {
+        &self.data.name
+    }
+
+    /// Returns canonical content at a coordinate, or `None` when no authored
+    /// content entry exists.
+    #[must_use]
+    pub fn cell(&self, coordinate: CellCoordinate) -> Option<&CellContent> {
+        self.data.cells.get(&coordinate)
     }
 
     pub(crate) fn rename(&mut self, name: SheetName) {
-        self.name = name;
+        Arc::make_mut(&mut self.data).name = name;
+    }
+
+    pub(crate) fn set_literal(&mut self, coordinate: CellCoordinate, value: ScalarValue) {
+        Arc::make_mut(&mut self.data)
+            .cells
+            .insert(coordinate, CellContent::Literal(value));
+    }
+
+    pub(crate) fn clear_cell(&mut self, coordinate: CellCoordinate) {
+        Arc::make_mut(&mut self.data).cells.remove(&coordinate);
+    }
+
+    pub(crate) fn cells(&self) -> &BTreeMap<CellCoordinate, CellContent> {
+        &self.data.cells
+    }
+
+    #[cfg(test)]
+    pub(crate) fn shares_storage_with(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.data, &other.data)
     }
 }

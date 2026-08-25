@@ -4,6 +4,7 @@
 //! transactions. Draft state remains private and publication consumes the
 //! prepared capability.
 
+mod cell;
 mod change;
 mod command;
 mod engine;
@@ -12,6 +13,7 @@ mod sheet;
 mod state;
 mod transaction;
 
+pub use cell::CellContent;
 pub use change::{Change, ChangeSet};
 pub use command::{CommandResult, WorkbookCommand};
 pub use engine::{Publication, WorkbookEngine};

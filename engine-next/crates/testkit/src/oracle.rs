@@ -1,18 +1,21 @@
-//! Deliberately simple worksheet lifecycle reference implementation.
+//! Deliberately simple eager workbook reference implementation.
 
-use msheet_next_semantics::SheetId;
+use std::collections::BTreeMap;
+
+use msheet_next_semantics::{CellAddress, ScalarValue, SheetId};
 use msheet_next_workbook::{
     CommandResult, EngineCreationError, PrepareError, SheetName, WorkbookCommand, Worksheet,
 };
 
-/// Eager reference model for validating worksheet command behavior.
+/// Eager reference model for validating worksheet and literal-cell commands.
 #[derive(Clone, Debug)]
-pub struct SheetLifecycleOracle {
+pub struct EagerWorkbookOracle {
     sheets: Vec<Worksheet>,
+    cells: BTreeMap<CellAddress, ScalarValue>,
     next_sheet_token: Option<u128>,
 }
 
-impl SheetLifecycleOracle {
+impl EagerWorkbookOracle {
     /// Constructs the oracle from one required initial worksheet.
     ///
     /// # Errors
@@ -27,6 +30,7 @@ impl SheetLifecycleOracle {
             .ok_or(EngineCreationError::SheetIdentityExhausted)?;
         Ok(Self {
             sheets: vec![initial_sheet],
+            cells: BTreeMap::new(),
             next_sheet_token: Some(next_sheet_token),
         })
     }
@@ -50,16 +54,49 @@ impl SheetLifecycleOracle {
         &self.sheets
     }
 
+    /// Returns the authored literal at an address, or `None` for no canonical
+    /// content entry.
+    #[must_use]
+    pub fn cell(&self, address: CellAddress) -> Option<&ScalarValue> {
+        self.cells.get(&address)
+    }
+
+    /// Returns all authored literals in deterministic address order.
+    #[must_use]
+    pub const fn cells(&self) -> &BTreeMap<CellAddress, ScalarValue> {
+        &self.cells
+    }
+
     fn apply_to_candidate(
         &mut self,
         command: WorkbookCommand,
     ) -> Result<CommandResult, PrepareError> {
         match command {
+            WorkbookCommand::SetCellLiteral { address, value } => {
+                self.set_cell_literal(address, value)
+            }
+            WorkbookCommand::ClearCell { address } => self.clear_cell(address),
             WorkbookCommand::AddSheet { name } => self.add_sheet(name),
             WorkbookCommand::RenameSheet { sheet_id, name } => self.rename_sheet(sheet_id, name),
             WorkbookCommand::DeleteSheet { sheet_id } => self.delete_sheet(sheet_id),
             WorkbookCommand::Batch { commands } => self.apply_batch(commands),
         }
+    }
+
+    fn set_cell_literal(
+        &mut self,
+        address: CellAddress,
+        value: ScalarValue,
+    ) -> Result<CommandResult, PrepareError> {
+        self.ensure_sheet_exists(address.sheet_id())?;
+        self.cells.insert(address, value);
+        Ok(CommandResult::CellLiteralSet { address })
+    }
+
+    fn clear_cell(&mut self, address: CellAddress) -> Result<CommandResult, PrepareError> {
+        self.ensure_sheet_exists(address.sheet_id())?;
+        self.cells.remove(&address);
+        Ok(CommandResult::CellCleared { address })
     }
 
     fn add_sheet(&mut self, name: SheetName) -> Result<CommandResult, PrepareError> {
@@ -100,6 +137,8 @@ impl SheetLifecycleOracle {
             return Err(PrepareError::CannotDeleteOnlySheet);
         }
         self.sheets.remove(index);
+        self.cells
+            .retain(|address, _| address.sheet_id() != sheet_id);
         Ok(CommandResult::SheetDeleted { sheet_id })
     }
 
@@ -128,4 +167,15 @@ impl SheetLifecycleOracle {
             Ok(())
         }
     }
+
+    fn ensure_sheet_exists(&self, sheet_id: SheetId) -> Result<(), PrepareError> {
+        self.sheets
+            .iter()
+            .any(|sheet| sheet.id() == sheet_id)
+            .then_some(())
+            .ok_or(PrepareError::UnknownSheet(sheet_id))
+    }
 }
+
+/// Compatibility name for the oracle introduced with worksheet lifecycle.
+pub type SheetLifecycleOracle = EagerWorkbookOracle;

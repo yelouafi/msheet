@@ -2,4 +2,4 @@
 
 mod oracle;
 
-pub use oracle::SheetLifecycleOracle;
+pub use oracle::{EagerWorkbookOracle, SheetLifecycleOracle};

@@ -12,7 +12,7 @@ use crate::state::{CalculationSnapshot, CanonicalWorkbook, PreparedRuntime, Work
 struct OwnedDraft {
     next_version_id: WorkbookVersionId,
     canonical: Arc<CanonicalWorkbook>,
-    calculation: Arc<CalculationSnapshot>,
+    epoch: CalculationEpoch,
 }
 
 struct SealMetadata {
@@ -39,14 +39,18 @@ impl OwnedDraft {
         Self {
             next_version_id,
             canonical: base.canonical_arc(),
-            calculation: Arc::new(CalculationSnapshot::new(next_version_id, epoch)),
+            epoch,
         }
     }
 
     fn seal(self, change_set: ChangeSet, metadata: SealMetadata) -> PreparedTransaction {
         let prepared_runtime = PreparedRuntime::new(metadata.runtime_id, self.next_version_id);
-        let candidate =
-            WorkbookVersion::new(self.next_version_id, self.canonical, self.calculation);
+        let calculation = Arc::new(CalculationSnapshot::calculate(
+            self.next_version_id,
+            self.epoch,
+            &self.canonical,
+        ));
+        let candidate = WorkbookVersion::new(self.next_version_id, self.canonical, calculation);
         PreparedTransaction {
             runtime_id: metadata.runtime_id,
             base_version_id: metadata.base_version_id,
@@ -129,10 +133,7 @@ impl PreparedTransaction {
             preparation.next_version_id,
             base.canonical(),
             &draft.canonical,
-            (
-                base.calculation().epoch().id(),
-                draft.calculation.epoch().id(),
-            ),
+            (base.calculation().epoch().id(), draft.epoch.id()),
         );
         Ok(draft.seal(
             change_set,

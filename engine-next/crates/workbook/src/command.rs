@@ -1,12 +1,24 @@
 //! Typed worksheet commands and their deterministic semantic results.
 
-use msheet_next_semantics::SheetId;
+use msheet_next_semantics::{CellAddress, ScalarValue, SheetId};
 
 use crate::{CanonicalWorkbook, PrepareError, SheetName, Worksheet};
 
 /// Typed semantic intent accepted by the current workbook command boundary.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum WorkbookCommand {
+    /// Stores a present, authored typed literal at a positional address.
+    SetCellLiteral {
+        /// Stable worksheet identity and zero-based cell coordinate.
+        address: CellAddress,
+        /// Literal value to store and calculate.
+        value: ScalarValue,
+    },
+    /// Removes canonical content at a positional address.
+    ClearCell {
+        /// Stable worksheet identity and zero-based cell coordinate.
+        address: CellAddress,
+    },
     /// Appends a new worksheet in workbook order.
     AddSheet {
         /// Canonical display name and normalized lookup key.
@@ -32,8 +44,18 @@ pub enum WorkbookCommand {
 }
 
 /// Deterministic semantic output of a prepared command.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CommandResult {
+    /// A typed literal was stored at an existing worksheet address.
+    CellLiteralSet {
+        /// Address whose final command write succeeded.
+        address: CellAddress,
+    },
+    /// Canonical content was removed from an existing worksheet address.
+    CellCleared {
+        /// Address whose final command clear succeeded.
+        address: CellAddress,
+    },
     /// A worksheet was allocated and appended.
     SheetAdded {
         /// Allocated stable worksheet identity.
@@ -66,6 +88,10 @@ pub(crate) fn execute_command(
     next_sheet_token: Option<u128>,
 ) -> Result<CommandExecution, PrepareError> {
     match command {
+        WorkbookCommand::SetCellLiteral { address, value } => {
+            set_cell_literal(canonical, address, value, next_sheet_token)
+        }
+        WorkbookCommand::ClearCell { address } => clear_cell(canonical, address, next_sheet_token),
         WorkbookCommand::AddSheet { name } => add_sheet(canonical, name, next_sheet_token),
         WorkbookCommand::RenameSheet { sheet_id, name } => {
             rename_sheet(canonical, sheet_id, name, next_sheet_token)
@@ -75,6 +101,33 @@ pub(crate) fn execute_command(
         }
         WorkbookCommand::Batch { commands } => execute_batch(canonical, commands, next_sheet_token),
     }
+}
+
+fn set_cell_literal(
+    canonical: &mut CanonicalWorkbook,
+    address: CellAddress,
+    value: ScalarValue,
+    next_sheet_token: Option<u128>,
+) -> Result<CommandExecution, PrepareError> {
+    ensure_sheet_exists(canonical, address.sheet_id())?;
+    canonical.set_cell_literal(address, value);
+    Ok(CommandExecution {
+        result: CommandResult::CellLiteralSet { address },
+        next_sheet_token,
+    })
+}
+
+fn clear_cell(
+    canonical: &mut CanonicalWorkbook,
+    address: CellAddress,
+    next_sheet_token: Option<u128>,
+) -> Result<CommandExecution, PrepareError> {
+    ensure_sheet_exists(canonical, address.sheet_id())?;
+    canonical.clear_cell(address);
+    Ok(CommandExecution {
+        result: CommandResult::CellCleared { address },
+        next_sheet_token,
+    })
 }
 
 fn add_sheet(
@@ -157,4 +210,14 @@ fn ensure_unique_name(
     } else {
         Ok(())
     }
+}
+
+fn ensure_sheet_exists(
+    canonical: &CanonicalWorkbook,
+    sheet_id: SheetId,
+) -> Result<(), PrepareError> {
+    canonical
+        .sheet(sheet_id)
+        .map(|_| ())
+        .ok_or(PrepareError::UnknownSheet(sheet_id))
 }

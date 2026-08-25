@@ -1,12 +1,23 @@
 //! Deterministic observable differences between adjacent versions.
 
-use msheet_next_semantics::{EpochId, SheetId, WorkbookVersionId};
+use std::collections::BTreeSet;
 
-use crate::{CanonicalWorkbook, SheetName};
+use msheet_next_semantics::{CellAddress, EpochId, SheetId, WorkbookVersionId};
+
+use crate::{CanonicalWorkbook, CellContent, SheetName};
 
 /// One coalesced observable semantic change.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Change {
+    /// Canonical content at one positional cell differs from the base version.
+    CellChanged {
+        /// Stable worksheet identity and positional coordinate.
+        address: CellAddress,
+        /// Content observed in the base version, if present.
+        previous: Option<CellContent>,
+        /// Final content observed in the candidate version, if present.
+        next: Option<CellContent>,
+    },
     /// A worksheet was appended to canonical workbook order.
     SheetAdded {
         /// Stable identity of the added worksheet.
@@ -44,7 +55,7 @@ pub enum Change {
 }
 
 /// Final deterministic difference between two adjacent published versions.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ChangeSet {
     base_version_id: WorkbookVersionId,
     next_version_id: WorkbookVersionId,
@@ -61,6 +72,7 @@ impl ChangeSet {
     ) -> Self {
         let mut changes = deleted_sheets(base, candidate);
         changes.extend(added_and_renamed_sheets(base, candidate));
+        changes.extend(changed_cells(base, candidate));
         if epochs.0 != epochs.1 {
             changes.push(Change::Recalculated {
                 previous_epoch_id: epochs.0,
@@ -107,6 +119,31 @@ impl ChangeSet {
     pub fn changes(&self) -> &[Change] {
         &self.changes
     }
+}
+
+fn changed_cells(base: &CanonicalWorkbook, candidate: &CanonicalWorkbook) -> Vec<Change> {
+    candidate
+        .sheets()
+        .iter()
+        .flat_map(|sheet| {
+            let previous = base.sheet(sheet.id());
+            let coordinates: BTreeSet<_> = sheet
+                .cells()
+                .keys()
+                .chain(previous.into_iter().flat_map(|value| value.cells().keys()))
+                .copied()
+                .collect();
+            coordinates.into_iter().filter_map(move |coordinate| {
+                let previous_content = previous.and_then(|value| value.cell(coordinate));
+                let next_content = sheet.cell(coordinate);
+                (previous_content != next_content).then(|| Change::CellChanged {
+                    address: CellAddress::new(sheet.id(), coordinate),
+                    previous: previous_content.cloned(),
+                    next: next_content.cloned(),
+                })
+            })
+        })
+        .collect()
 }
 
 fn deleted_sheets(base: &CanonicalWorkbook, candidate: &CanonicalWorkbook) -> Vec<Change> {

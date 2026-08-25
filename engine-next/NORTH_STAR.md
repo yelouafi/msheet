@@ -6,9 +6,10 @@ Status: authoritative living specification for the successor headless workbook e
 
 Implementation state: Phase 0 is complete and Phase 1 has begun; workspace
 scaffolding, core semantic algebra, immutable prepare/publish ownership,
-formula-stage contracts, typed sheet lifecycle commands, atomic batches,
-coalesced change sets, and the initial eager oracle are implemented; sparse
-cells, formula evaluation, and the broader reference kernel remain
+formula-stage contracts, typed sheet lifecycle and literal-cell commands,
+atomic batches, coalesced change sets, sparse literal calculation snapshots,
+limited worksheet copy-on-write sharing, and the eager oracle are implemented;
+formula evaluation and the broader reference kernel remain
 
 ## Authority and Purpose
 
@@ -1156,9 +1157,10 @@ that:
 
 The oracle is an architectural component, not temporary test scaffolding.
 
-The initial implemented oracle covers sheet lifecycle with eager ordered storage
-and atomic candidate copying. A fixed seeded command sequence differentially
-checks production results, failures, identities, names, and sheet order.
+The initial implemented oracle covers sheet lifecycle and sparse typed-literal
+cells with eager ordered storage and atomic candidate copying. Fixed seeded
+command sequences differentially check production results, failures, identities,
+names, sheet order, canonical cell content, and literal calculation results.
 
 ### Required differential properties
 
@@ -1586,6 +1588,17 @@ publish through the sealed ownership spine. Commands target stable `SheetId`
 values; names carry display text plus explicit normalized lookup keys. Change
 sets compare base with final candidate, and the eager testkit oracle checks
 seeded command sequences independently.
+
+### 2026-08-25: Sparse typed literals establish the cell vertical
+
+Decision record:
+[`0008-sparse-typed-literal-cell-vertical.md`](docs/decisions/0008-sparse-typed-literal-cell-vertical.md).
+
+Worksheets own sparse canonical cell-content maps. Typed literal set and clear
+commands validate `SheetId`, calculate one matching sparse snapshot after the
+whole candidate succeeds, and derive coalesced cell changes from base to final.
+Workbook order and unaffected worksheets remain shared while only the edited
+worksheet becomes private.
 
 ### 2026-08-23: Oracle before optimization
 

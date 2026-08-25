@@ -72,14 +72,18 @@ impl WorkbookEngine {
             .checked_add(1)
             .ok_or(EngineCreationError::VersionIdentityExhausted)?;
         let next_sheet_token = canonical
-            .sheets()
+            .sheet_order()
             .iter()
-            .map(|sheet| sheet.id().token())
+            .map(|sheet_id| sheet_id.token())
             .max()
             .and_then(|token| token.checked_add(1))
             .ok_or(EngineCreationError::SheetIdentityExhausted)?;
+        let calculation = Arc::new(CalculationSnapshot::calculate(
+            initial_version_id,
+            initial_epoch,
+            &canonical,
+        ));
         let canonical = Arc::new(canonical);
-        let calculation = Arc::new(CalculationSnapshot::new(initial_version_id, initial_epoch));
         Ok(Self {
             runtime_id,
             current: WorkbookVersion::new(initial_version_id, canonical, calculation),
