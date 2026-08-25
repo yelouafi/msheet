@@ -1,9 +1,7 @@
-//! Formula versions, identities, placement, and operators.
+//! Formula versions, identities, and operators.
 
 use std::fmt;
 use std::num::NonZeroU32;
-
-use msheet_next_semantics::{CellCoordinate, SheetId};
 
 /// Version of the durable canonical formula schema.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -103,36 +101,6 @@ impl FormulaLookupName {
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
-    }
-}
-
-/// Concrete anchor at which one formula is bound or prepared.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub struct FormulaPlacement {
-    sheet_id: SheetId,
-    coordinate: CellCoordinate,
-}
-
-impl FormulaPlacement {
-    /// Constructs a formula placement.
-    #[must_use]
-    pub const fn new(sheet_id: SheetId, coordinate: CellCoordinate) -> Self {
-        Self {
-            sheet_id,
-            coordinate,
-        }
-    }
-
-    /// Returns the anchor sheet identity.
-    #[must_use]
-    pub const fn sheet_id(self) -> SheetId {
-        self.sheet_id
-    }
-
-    /// Returns the anchor cell coordinate.
-    #[must_use]
-    pub const fn coordinate(self) -> CellCoordinate {
-        self.coordinate
     }
 }
 

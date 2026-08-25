@@ -2,9 +2,7 @@
 
 use std::fmt;
 
-use msheet_next_formula::{
-    CanonicalValidationError, DirectCellFormulaError, FormulaBindingError, FormulaPreparationError,
-};
+use msheet_next_formula::{CanonicalValidationError, DirectCellFormulaError};
 use msheet_next_semantics::{RuntimeId, SemanticContractVersion, SheetId, WorkbookVersionId};
 
 use crate::SheetName;
@@ -23,8 +21,6 @@ pub enum EngineCreationError {
     VersionIdentityExhausted,
     /// The highest initial worksheet identity leaves no identity for additions.
     SheetIdentityExhausted,
-    /// Initial canonical formula preparation failed.
-    FormulaPreparation(FormulaPreparationError),
 }
 
 /// Failure to prepare a complete transaction candidate.
@@ -47,14 +43,10 @@ pub enum PrepareError {
     DuplicateSheetName(SheetName),
     /// A canonical workbook must retain at least one worksheet.
     CannotDeleteOnlySheet,
-    /// An unbound formula could not be bound against the candidate workbook.
-    FormulaBinding(FormulaBindingError),
     /// Direct canonical formula input failed candidate-time validation.
     CanonicalFormulaValidation(CanonicalValidationError),
     /// Formula meaning is outside the direct-cell-reference arithmetic subset.
     UnsupportedFormula(DirectCellFormulaError),
-    /// Candidate-time placement preparation failed.
-    FormulaPreparation(FormulaPreparationError),
 }
 
 /// Failure to publish a sealed transaction.

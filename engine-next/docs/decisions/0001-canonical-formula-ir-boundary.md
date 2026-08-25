@@ -2,7 +2,7 @@
 
 Date: 2026-08-24
 
-Status: accepted
+Status: accepted; command-input and prepared-runtime portions superseded by Decision 0011
 
 ## Context
 

@@ -1,10 +1,10 @@
 //! Typed worksheet commands and their deterministic semantic results.
 
-use msheet_next_formula::FormulaPlacement;
+use msheet_next_formula::{CanonicalFormula, LosslessFormulaSyntax};
 use msheet_next_semantics::{CellAddress, ScalarValue, SheetId};
 
 use crate::formula::prepare_formula;
-use crate::{CanonicalWorkbook, FormulaCommandInput, PrepareError, SheetName, Worksheet};
+use crate::{CanonicalWorkbook, PrepareError, SheetName, Worksheet};
 
 /// Typed semantic intent accepted by the current workbook command boundary.
 #[derive(Clone, Debug, PartialEq)]
@@ -20,8 +20,10 @@ pub enum WorkbookCommand {
     SetCellFormula {
         /// Stable worksheet identity and zero-based cell coordinate.
         address: CellAddress,
-        /// Locale-neutral unbound or direct canonical formula input.
-        input: FormulaCommandInput,
+        /// Durable locale-neutral formula meaning.
+        formula: CanonicalFormula,
+        /// Optional validated lossless presentation for this exact tree.
+        presentation: Option<LosslessFormulaSyntax>,
     },
     /// Removes canonical content at a positional address.
     ClearCell {
@@ -105,9 +107,11 @@ pub(crate) fn execute_command(
         WorkbookCommand::SetCellLiteral { address, value } => {
             set_cell_literal(canonical, address, value, next_sheet_token)
         }
-        WorkbookCommand::SetCellFormula { address, input } => {
-            set_cell_formula(canonical, address, input, next_sheet_token)
-        }
+        WorkbookCommand::SetCellFormula {
+            address,
+            formula,
+            presentation,
+        } => set_cell_formula(canonical, address, &formula, presentation, next_sheet_token),
         WorkbookCommand::ClearCell { address } => clear_cell(canonical, address, next_sheet_token),
         WorkbookCommand::AddSheet { name } => add_sheet(canonical, name, next_sheet_token),
         WorkbookCommand::RenameSheet { sheet_id, name } => {
@@ -123,12 +127,12 @@ pub(crate) fn execute_command(
 fn set_cell_formula(
     canonical: &mut CanonicalWorkbook,
     address: CellAddress,
-    input: FormulaCommandInput,
+    formula: &CanonicalFormula,
+    presentation: Option<LosslessFormulaSyntax>,
     next_sheet_token: Option<u128>,
 ) -> Result<CommandExecution, PrepareError> {
     ensure_sheet_exists(canonical, address.sheet_id())?;
-    let placement = FormulaPlacement::new(address.sheet_id(), address.coordinate());
-    let content = prepare_formula(input, placement, canonical)?;
+    let content = prepare_formula(formula, presentation, address, canonical)?;
     canonical.set_cell_content(address, content);
     Ok(CommandExecution {
         result: CommandResult::CellFormulaSet { address },

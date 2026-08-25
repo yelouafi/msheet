@@ -15,7 +15,7 @@ use msheet_next_semantics::{
 };
 use msheet_next_testkit::EagerWorkbookOracle;
 use msheet_next_workbook::{
-    CanonicalWorkbook, FormulaCommandInput, SheetName, WorkbookCommand, WorkbookEngine, Worksheet,
+    CanonicalWorkbook, SheetName, WorkbookCommand, WorkbookEngine, Worksheet,
 };
 
 fn settings() -> Result<WorkbookSemanticSettings, Box<dyn Error>> {
@@ -133,7 +133,8 @@ fn apply_and_compare(
 fn set_formula(address: CellAddress, formula: CanonicalFormula) -> WorkbookCommand {
     WorkbookCommand::SetCellFormula {
         address,
-        input: FormulaCommandInput::canonical(formula, None),
+        formula,
+        presentation: None,
     }
 }
 

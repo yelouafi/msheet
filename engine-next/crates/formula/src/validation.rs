@@ -3,25 +3,26 @@
 use crate::{
     BindingEnvironment, CanonicalCellReference, CanonicalFormula, CanonicalNameReference,
     CanonicalNameScope, CanonicalReference, CanonicalSheetReference, CanonicalValidationError,
-    FormulaBinder, FormulaFunctionId, FormulaLookupName, FormulaNodeId, FormulaPlacement,
+    FormulaBinder, FormulaFunctionId, FormulaLookupName, FormulaNodeId,
 };
+use msheet_next_semantics::CellAddress;
 
 impl FormulaBinder {
-    /// Validates and normalizes direct canonical input for one placement.
+    /// Validates and normalizes direct canonical input for one cell address.
     ///
     /// Resolvable unresolved descriptors become stable explicit targets; truly
-    /// missing targets remain descriptors for prepared-runtime binding.
+    /// missing targets remain durable lookup descriptors for calculation rebuilds.
     ///
     /// # Errors
     ///
     /// Returns [`CanonicalValidationError`] for a contract mismatch, foreign
-    /// identity or placement, or unknown function.
+    /// identity or formula address, or unknown function.
     pub fn validate_canonical(
         formula: &CanonicalFormula,
-        placement: FormulaPlacement,
+        address: CellAddress,
         environment: &impl BindingEnvironment,
     ) -> Result<CanonicalFormula, CanonicalValidationError> {
-        validate_context(formula, placement, environment)?;
+        validate_context(formula, address, environment)?;
         formula.try_map_targets(
             &mut |node_id, reference| rebind_reference(node_id, reference, environment),
             &mut |node_id, function_id| validate_function(node_id, function_id, environment),
@@ -31,7 +32,7 @@ impl FormulaBinder {
 
 fn validate_context(
     formula: &CanonicalFormula,
-    placement: FormulaPlacement,
+    address: CellAddress,
     environment: &impl BindingEnvironment,
 ) -> Result<(), CanonicalValidationError> {
     if formula.semantic_contract() != environment.semantic_contract() {
@@ -40,9 +41,9 @@ fn validate_context(
             workbook: environment.semantic_contract(),
         });
     }
-    if !environment.contains_sheet(placement.sheet_id()) {
-        return Err(CanonicalValidationError::UnknownPlacementSheet(
-            placement.sheet_id(),
+    if !environment.contains_sheet(address.sheet_id()) {
+        return Err(CanonicalValidationError::UnknownFormulaSheet(
+            address.sheet_id(),
         ));
     }
     Ok(())

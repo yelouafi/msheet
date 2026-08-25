@@ -22,12 +22,6 @@ macro_rules! define_identity {
         pub struct $name(NonZeroU128);
 
         impl $name {
-            /// Constructs the typed identity from an already validated token.
-            #[must_use]
-            pub const fn from_non_zero(token: NonZeroU128) -> Self {
-                Self(token)
-            }
-
             /// Constructs the typed identity from an opaque non-zero token.
             ///
             /// Token generation and durable encoding belong to the identity's
@@ -63,14 +57,6 @@ define_identity!(
 );
 define_identity!(RuntimeId, "Identity of one workbook runtime instance.");
 define_identity!(EpochId, "Identity of one calculation epoch.");
-define_identity!(
-    UnresolvedSheetSymbolId,
-    "Identity of an unresolved sheet symbol in prepared runtime."
-);
-define_identity!(
-    NameBindingSymbolId,
-    "Identity of a placement-specific prepared name binding."
-);
 
 #[cfg(test)]
 mod tests {

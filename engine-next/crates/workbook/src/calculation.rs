@@ -1,79 +1,57 @@
-//! Full candidate-time preparation, dependency rebuild, and recalculation.
+//! Full candidate-time dependency rebuild and recalculation.
 
-use std::collections::BTreeMap;
-use std::num::NonZeroU128;
-use std::sync::Arc;
+use std::collections::{BTreeMap, BTreeSet};
 
 use msheet_next_formula::{
-    BindingEnvironment, FormulaFunctionId, FormulaLookupName, FormulaNodeId, FormulaPlacement,
-    FormulaPreparationError, FormulaPreparer, PreparationEnvironment, PreparedFormula,
-    PreparedFormulaEvaluator,
+    DirectCellFormulaEvaluator, DirectCellFormulaResolver, ResolvedCellReferences,
 };
-use msheet_next_semantics::{
-    CellAddress, DefinedNameId, NameBindingSymbolId, ReadIdentity, RuntimeId, ScalarValue, SheetId,
-    SpreadsheetError, UnresolvedSheetSymbolId, WorkbookVersionId,
-};
+use msheet_next_semantics::{CellAddress, ScalarValue, SpreadsheetError, WorkbookVersionId};
 
 use crate::CellContent;
 use crate::dependency::DependencyIndex;
-use crate::state::{CalculationSnapshot, CanonicalWorkbook, PreparedRuntime};
+use crate::state::{CalculationSnapshot, CanonicalWorkbook};
 
 pub(crate) fn rebuild(
-    runtime_id: RuntimeId,
     version_id: WorkbookVersionId,
     epoch: msheet_next_semantics::CalculationEpoch,
     canonical: &CanonicalWorkbook,
-) -> Result<(CalculationSnapshot, PreparedRuntime), FormulaPreparationError> {
-    let programs = prepare_all(runtime_id, version_id, canonical)?;
-    let dependencies = DependencyIndex::rebuild(&programs);
-    let groups = dependencies.evaluation_groups(&programs);
+) -> (CalculationSnapshot, DependencyIndex) {
+    let bindings = resolve_all(canonical);
+    let dependencies = DependencyIndex::rebuild(&bindings);
+    let formulas = bindings.keys().copied().collect::<BTreeSet<_>>();
+    let groups = dependencies.evaluation_groups(&formulas);
     let mut values = literal_values(canonical);
     for group in groups {
         if group.cyclic {
-            for address in group.cells {
-                values.insert(
-                    address,
-                    ScalarValue::Error(SpreadsheetError::CircularReference),
-                );
-            }
+            mark_circular(&group.cells, &mut values);
         } else {
-            evaluate_group(&group.cells, &programs, canonical, &mut values);
+            evaluate_group(&group.cells, &bindings, canonical, &mut values);
         }
     }
-    let snapshot = CalculationSnapshot::new(version_id, epoch, values);
-    let runtime = PreparedRuntime::new(runtime_id, version_id, programs, dependencies);
-    Ok((snapshot, runtime))
+    (
+        CalculationSnapshot::new(version_id, epoch, values),
+        dependencies,
+    )
 }
 
-fn prepare_all(
-    runtime_id: RuntimeId,
-    version_id: WorkbookVersionId,
-    canonical: &CanonicalWorkbook,
-) -> Result<BTreeMap<CellAddress, PreparedFormula>, FormulaPreparationError> {
-    let read_identity = ReadIdentity::new(runtime_id, version_id);
-    let formulas = canonical.sheets().iter().flat_map(|sheet| {
-        sheet
-            .cells()
-            .iter()
-            .filter_map(move |(coordinate, content)| {
-                content
-                    .as_formula()
-                    .map(|(formula, _)| (CellAddress::new(sheet.id(), *coordinate), formula))
-            })
-    });
-    let mut programs = BTreeMap::new();
-    for (ordinal, (address, formula)) in formulas.enumerate() {
-        let environment = RebuildEnvironment {
-            canonical,
-            read_identity,
-            formula_ordinal: ordinal,
-        };
-        let placement = FormulaPlacement::new(address.sheet_id(), address.coordinate());
-        let prepared =
-            FormulaPreparer::prepare(Arc::new(formula.clone()), placement, &environment)?;
-        programs.insert(address, prepared);
-    }
-    Ok(programs)
+fn resolve_all(canonical: &CanonicalWorkbook) -> BTreeMap<CellAddress, ResolvedCellReferences> {
+    canonical
+        .sheets()
+        .iter()
+        .flat_map(|sheet| {
+            sheet
+                .cells()
+                .iter()
+                .filter_map(move |(coordinate, content)| {
+                    let (formula, _) = content.as_formula()?;
+                    let address = CellAddress::new(sheet.id(), *coordinate);
+                    Some((
+                        address,
+                        DirectCellFormulaResolver::resolve(formula, address, canonical),
+                    ))
+                })
+        })
+        .collect()
 }
 
 fn literal_values(canonical: &CanonicalWorkbook) -> BTreeMap<CellAddress, ScalarValue> {
@@ -93,17 +71,29 @@ fn literal_values(canonical: &CanonicalWorkbook) -> BTreeMap<CellAddress, Scalar
         .collect()
 }
 
+fn mark_circular(cells: &[CellAddress], values: &mut BTreeMap<CellAddress, ScalarValue>) {
+    for address in cells {
+        values.insert(
+            *address,
+            ScalarValue::Error(SpreadsheetError::CircularReference),
+        );
+    }
+}
+
 fn evaluate_group(
     cells: &[CellAddress],
-    programs: &BTreeMap<CellAddress, PreparedFormula>,
+    bindings: &BTreeMap<CellAddress, ResolvedCellReferences>,
     canonical: &CanonicalWorkbook,
     values: &mut BTreeMap<CellAddress, ScalarValue>,
 ) {
     for address in cells {
-        let Some(program) = programs.get(address) else {
+        let Some((formula, _)) = canonical.cell(*address).and_then(CellContent::as_formula) else {
             continue;
         };
-        let value = PreparedFormulaEvaluator::evaluate(program, |target| {
+        let Some(references) = bindings.get(address) else {
+            continue;
+        };
+        let value = DirectCellFormulaEvaluator::evaluate(formula, references, |target| {
             read_cell(target, canonical, values)
         });
         values.insert(*address, value);
@@ -126,79 +116,4 @@ fn read_cell(
             Some(ScalarValue::Error(SpreadsheetError::Calculation))
         }
     }
-}
-
-struct RebuildEnvironment<'workbook> {
-    canonical: &'workbook CanonicalWorkbook,
-    read_identity: ReadIdentity,
-    formula_ordinal: usize,
-}
-
-impl BindingEnvironment for RebuildEnvironment<'_> {
-    fn semantic_contract(&self) -> msheet_next_semantics::SemanticContractVersion {
-        self.canonical.settings().contract()
-    }
-
-    fn contains_sheet(&self, sheet_id: SheetId) -> bool {
-        self.canonical.sheet(sheet_id).is_some()
-    }
-
-    fn resolve_sheet(&self, name: &FormulaLookupName) -> Option<SheetId> {
-        self.canonical
-            .sheets()
-            .iter()
-            .find(|sheet| sheet.name().lookup_key() == name)
-            .map(crate::Worksheet::id)
-    }
-
-    fn contains_defined_name(&self, _name_id: DefinedNameId) -> bool {
-        false
-    }
-
-    fn resolve_workbook_name(&self, _name: &FormulaLookupName) -> Option<DefinedNameId> {
-        None
-    }
-
-    fn resolve_worksheet_name(
-        &self,
-        _sheet_id: SheetId,
-        _name: &FormulaLookupName,
-    ) -> Option<DefinedNameId> {
-        None
-    }
-
-    fn contains_function(&self, _function_id: FormulaFunctionId) -> bool {
-        false
-    }
-}
-
-impl PreparationEnvironment for RebuildEnvironment<'_> {
-    fn read_identity(&self) -> ReadIdentity {
-        self.read_identity
-    }
-
-    fn unresolved_sheet_symbol(
-        &self,
-        node_id: FormulaNodeId,
-        _placement: FormulaPlacement,
-        _name: &FormulaLookupName,
-    ) -> UnresolvedSheetSymbolId {
-        UnresolvedSheetSymbolId::from_non_zero(symbol_token(self.formula_ordinal, node_id))
-    }
-
-    fn unresolved_name_symbol(
-        &self,
-        node_id: FormulaNodeId,
-        _placement: FormulaPlacement,
-        _name: &FormulaLookupName,
-    ) -> NameBindingSymbolId {
-        NameBindingSymbolId::from_non_zero(symbol_token(self.formula_ordinal, node_id))
-    }
-}
-
-fn symbol_token(formula_ordinal: usize, node_id: FormulaNodeId) -> NonZeroU128 {
-    let ordinal = u128::try_from(formula_ordinal).unwrap_or(u128::MAX >> 64);
-    let node = u128::try_from(node_id.index()).unwrap_or(u128::from(u64::MAX));
-    let token = ((ordinal.saturating_add(1)) << 64) | node.saturating_add(1);
-    NonZeroU128::new(token).unwrap_or(NonZeroU128::MIN)
 }

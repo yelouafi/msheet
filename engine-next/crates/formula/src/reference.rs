@@ -9,7 +9,7 @@ use crate::FormulaLookupName;
 pub enum AxisReference {
     /// Zero-based absolute row or column index.
     Absolute(u32),
-    /// Signed offset from the formula placement.
+    /// Signed offset from the formula cell address.
     Relative(i32),
 }
 
@@ -25,7 +25,7 @@ pub enum UnboundSheetReference {
 /// Durable canonical sheet target.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CanonicalSheetReference {
-    /// Contextual current-sheet semantics; placement supplies the sheet.
+    /// Contextual current-sheet semantics; the formula address supplies the sheet.
     Current,
     /// Explicit stable target that survives presentation rename.
     Explicit(SheetId),

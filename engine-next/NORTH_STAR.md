@@ -7,8 +7,8 @@ Status: authoritative living specification for the successor headless workbook e
 Implementation state: Phase 0 is complete and Phase 1 is in progress; workspace
 scaffolding, core semantic algebra, immutable prepare/publish ownership,
 formula-stage contracts, typed sheet lifecycle, literal and direct-cell formula
-commands, atomic batches, coalesced change sets, placement-specific reference
-preparation, full dependency rebuilding, deterministic topological evaluation,
+commands, atomic batches, coalesced change sets, address-based reference
+resolution, full dependency rebuilding, deterministic topological evaluation,
 non-recursive SCC cycle handling, matching sparse calculation snapshots, limited
 worksheet copy-on-write sharing, and the eager oracle are implemented; names,
 functions, ranges, and the broader formula kernel remain
@@ -154,8 +154,8 @@ Use these terms consistently in `engine-next`:
   canonical workbook version and calculation epoch.
 - `workbook version`: the immutable pair of canonical workbook and calculation
   snapshot exposed as one published semantic state.
-- `prepared runtime`: rebuildable semantic runtime that must match a workbook
-  version at publication, such as resolved programs and dependency indexes.
+- `derived index`: rebuildable data retained only when a current query needs it,
+  such as the exact dependency index.
 - `ephemeral runtime`: disposable caches, scratch buffers, listeners, and tasks
   that do not change spreadsheet answers.
 - `command`: typed spreadsheet intent, such as setting a cell input, renaming a
@@ -167,9 +167,8 @@ Use these terms consistently in `engine-next`:
 - `formula syntax`: lossless source-oriented representation preserving tokens,
   trivia such as whitespace, spans, and language-specific spelling. It is not
   semantic authority, but may be retained as formula presentation.
-- `unbound formula`: immutable locale-neutral input to a workbook command;
-  language syntax is normalized, but presentation names may still require
-  validation and binding against a base workbook version.
+- `unbound formula`: immutable locale-neutral authoring output that is resolved
+  to canonical meaning before a workbook command is constructed.
 - `canonical formula`: durable, serializable, immutable formula IR stored in the
   canonical workbook, using stable IDs for explicit targets, contextual lookup
   nodes where spreadsheet scope requires them, explicit reference modes, and
@@ -177,17 +176,15 @@ Use these terms consistently in `engine-next`:
 - `formula presentation`: a lossless token/syntax companion associated with
   canonical formula nodes so untouched lexical layout can survive semantic
   rewrites; it never determines calculation meaning.
-- `prepared formula program`: rebuildable executable representation of a
-  canonical formula for one exact workbook version and formula placement.
-- `formula placement`: the concrete anchor sheet and cell at which a canonical
-  formula is prepared; contextual references are bound through this placement.
+- `formula address`: the ordinary `CellAddress` containing a formula; it is the
+  anchor for current-sheet and relative reference resolution.
 - `calculation epoch`: explicit timestamp, time-zone, randomness, and semantic
   environment shared by one calculation command.
 - `oracle`: deliberately simple full-rebuild implementation used to validate
   optimized behavior.
 - `owned draft`: unpublished candidate state for which one preparation path has
   exclusive mutation authority.
-- `published graph`: canonical workbook, calculation snapshot, and prepared
+- `published graph`: canonical workbook, calculation snapshot, and derived
   semantic structures reachable from a published version. It permits structural
   sharing but no semantic interior mutation.
 - `version handle`: opaque host-visible capability that identifies one retained
@@ -295,22 +292,16 @@ canonical version and calculation epoch:
 Calculated results are derived, but they are not disposable while their version
 is published or retained in history. They must be restored exactly by undo.
 
-### 3. Prepared semantic runtime
+### 3. Derived indexes and rebuild scratch
 
-Prepared semantic runtime is fully rebuildable but must match the published
-version immediately:
+The initial engine retains only indexes needed by a current public query, such
+as exact precedents and dependents. Reference bindings, SCC components, and
+evaluation schedules are local variables of one full rebuild and are discarded
+after the calculation snapshot is complete.
 
-- prepared formula programs and placement-specific contextual bindings;
-- dependency and reverse-dependency structures;
-- range dependency indexes;
-- formula and feature owner indexes;
-- calculation schedules;
-- stable-ID lookup indexes;
-- spill blocking indexes;
-- other semantic indexes whose mismatch could produce a wrong answer.
-
-Every such structure has an owning workbook version ID and a complete rebuild
-path.
+Future indexes may be retained only for a demonstrated query or performance
+need. Every retained index has a complete rebuild path and publishes atomically
+with the version it describes.
 
 ### 4. Ephemeral runtime
 
@@ -345,10 +336,8 @@ but it does not implement session behavior.
 ### Version contract
 
 A workbook version owns one version identity, one canonical workbook, and its
-matching calculation snapshot. The matching prepared runtime carries the same
-version identity. The canonical workbook and calculation snapshot publish
-together, and a runtime with a different identity cannot be installed or
-queried.
+matching calculation snapshot. The canonical workbook, calculation snapshot,
+and any retained derived index publish together.
 
 The engine retains versions through shared immutable ownership. Holding a
 version handle keeps that exact version alive; releasing the last owner permits
@@ -411,7 +400,7 @@ Every canonical formula declares its semantic-contract and IR versions.
 
 `CanonicalFormula` is the authoritative durable meaning. It contains no
 runtime-local program IDs, graph node IDs, cache entries, evaluator objects,
-closures, or placement-specific bindings. It is validated at command boundaries
+closures, or address-specific bindings. It is validated at command boundaries
 and versioned independently enough to support explicit native-format migration.
 
 `LosslessFormulaSyntax` retains lexical tokens and trivia and associates them
@@ -425,8 +414,8 @@ surrounding whitespace remains intact.
 Renaming an identity counts its associated identifier tokens as affected even
 when the canonical formula node continues to carry the same stable ID. Conversely,
 an edit that changes only whitespace or other trivia is a durable presentation
-change but not a formula-semantic change; it may reuse the matching prepared
-runtime and calculation snapshot while publishing the new presentation version.
+change but not a formula-semantic change; it may reuse an equivalent calculation
+snapshot while publishing the new presentation version.
 
 If semantic and presentation structures cannot be reconciled, the canonical
 formula wins and a deterministic full printer regenerates presentation. A
@@ -443,9 +432,8 @@ text remains a separate open choice.
 
 Stable opaque IDs are required for semantic entities that survive rename,
 reorder, or movement. Distinct opaque identity types exist for sheets, tables,
-table columns, defined names, workbook objects, workbook versions, runtime
-instances, unresolved sheet symbols, and placement-specific name-binding
-symbols. Rust's type system prevents accidental interchange of these identity
+table columns, defined names, workbook objects, workbook versions, and runtime
+instances. Rust's type system prevents accidental interchange of these identity
 categories.
 
 Additional feature IDs will be introduced only when identity must survive a
@@ -458,13 +446,9 @@ formula use of the same spelling: an unqualified name can resolve to a
 worksheet-scoped definition on one sheet and a workbook-scoped definition on
 another.
 
-Forward references to missing sheets or names receive explicit runtime symbol
-identity as soon as programs are prepared. They are not represented as fake
-cells, magic sheet coordinates, or ordinary definitions. Binding a later
-definition updates the symbol binding and its dependencies without requiring a
-source-text rewrite. Whether unresolved symbols are durable canonical records or
-deterministically rebuilt prepared-runtime records remains an explicit open
-decision.
+Forward references to missing sheets or names remain canonical unresolved lookup
+descriptors. Each full rebuild resolves them directly against the candidate;
+they do not receive invented runtime identities.
 
 ### Cells remain positional
 
@@ -500,19 +484,15 @@ neutral unbound formula, and node correspondence. Direct programmatic or native
 canonical formulas instead pass through runtime validation of their IR version,
 semantic-contract version, and referenced identities.
 
-During workbook command preparation, the formula input is validated against one
-captured base version and target placement. Explicit targets and unresolved
-lookups are bound according to policy, producing durable canonical formula IR
-and either validated lossless presentation or deterministic regenerated
-presentation. The resulting formula belongs to the candidate canonical
-workbook.
+The authoring boundary resolves user-facing identifiers and submits durable
+canonical formula IR plus optional validated presentation. Workbook command
+preparation validates that canonical meaning against the evolving candidate and
+stores it in the target cell.
 
-For calculation, canonical formula IR is prepared for one exact workbook version
-and placement. The initial prepared form is a binding overlay keyed by formula
-occurrence ID; it shares the canonical AST rather than creating a third AST.
-Preparation derives contextual bindings and exact dependency descriptors, which
-evaluation later turns into a calculated value or array. A compiled program,
-bytecode, or DAG remains a replaceable prepared-runtime optimization.
+For calculation, the rebuild iterates formula cells. It uses each cell's ordinary
+`CellAddress` to resolve current-sheet and relative references into a temporary
+occurrence table. The same table emits dependency edges and supplies evaluation,
+then is discarded after the snapshot is complete.
 
 The workbook kernel does not accept localized formula text as its semantic
 mutation boundary and does not reparse source during rebuild or recalculation.
@@ -520,9 +500,8 @@ An optional headless authoring facade may compose parser, printer, and workbook
 commands for convenience without moving language settings into canonical
 workbook semantics.
 
-Bytecode or compact arenas are later prepared-runtime optimizations. The first
-implementation may evaluate the canonical formula tree directly through a thin
-placement context.
+The initial implementation evaluates the canonical formula tree directly.
+Bytecode or compact arenas are introduced only after measurement.
 
 ### Formula syntax
 
@@ -540,7 +519,7 @@ owned by the `msheet-next-formula` authoring and adapter APIs. Its validated los
 form may be retained beside the canonical formula, but it is never the
 authoritative cell meaning.
 
-### Unbound formula command input
+### Authoring formula input
 
 Parsing produces an immutable locale-neutral `UnboundFormula`. It has canonical
 operators and function identities and explicit relative/absolute reference
@@ -552,20 +531,11 @@ to the unbound nodes. Binding transfers that correspondence to canonical nodes
 where possible. Direct canonical input may omit presentation, in which case the
 deterministic printer creates it.
 
-An unbound formula is external input, not a trusted prepared program. During
-command preparation the workbook validates its schema and semantics version,
-resolves explicit targets against the captured base version, records durable
-unresolved lookup intent according to policy, and creates the canonical
-formula. Placement- and version-specific unresolved symbol identities are
-derived later in prepared runtime.
-Callers cannot forge stable IDs, dependency edges, placement bindings, or cache
-instructions to bypass this step.
-
-Programmatic clients and native-format loaders may instead provide a
-`CanonicalFormula` directly. The workbook still validates its IR and semantics
-versions, node invariants, function identities, stable-ID ownership, unresolved
-symbol policy, and suitability for the target placement. Direct semantic input
-skips language parsing; it does not skip transaction validation.
+An unbound formula is authoring output, not workbook command input. An adapter
+resolves it against a captured workbook and target `CellAddress`, preserving
+missing lookup intent in canonical nodes. The workbook command accepts the
+resulting `CanonicalFormula` and still validates its IR and semantics versions,
+node invariants, stable-ID ownership, and suitability for the target address.
 
 ### Canonical formula IR
 
@@ -590,9 +560,9 @@ unresolved canonical targets.
 
 Each row and column axis is explicitly absolute or relative. A sheet reference
 is explicitly current-sheet, a stable sheet identity, or a durable unresolved
-lookup descriptor whose symbol identity belongs to prepared runtime. A name
-reference is explicitly unqualified, resolved to a defined-name identity, or
-an unresolved lookup descriptor within a declared workbook or worksheet scope.
+lookup descriptor. A name reference is explicitly unqualified, resolved to a
+defined-name identity, or an unresolved lookup descriptor within a declared
+workbook or worksheet scope.
 
 An unqualified cell reference such as `A1` uses current-sheet semantics.
 Copying or sharing its program on another sheet therefore preserves spreadsheet
@@ -603,9 +573,8 @@ An unqualified name reference performs worksheet-scope lookup for the formula
 placement first and workbook-scope lookup second. It is not permanently bound
 to one `DefinedNameId` in a shareable program. A successfully resolved explicit
 qualification may carry its `DefinedNameId`; a missing explicit target carries
-an unresolved lookup descriptor. Prepared runtime records the resulting
-definition or binding symbol and dependency for every unqualified formula
-placement.
+an unresolved lookup descriptor. Rebuilding calculation resolves that descriptor
+from the formula cell's address without making the result canonical state.
 
 Structural edits transform canonical formula nodes directly. A lossless
 presentation rewriter then updates affected semantic tokens while carrying
@@ -613,20 +582,20 @@ forward untouched tokens and trivia. A deterministic full printer is the
 fallback when correspondence is unavailable or unsafe. Source text is never
 patched as the authoritative operation.
 
-### Canonical and prepared sharing
+### Canonical formula sharing
 
 Canonical formulas are immutable values and may be hash-consed or interned so
 equivalent whole formulas in many cells share one in-memory or storage
 representation. Nodes within one canonical AST remain distinct semantic
-occurrences; common-subexpression DAGs belong only to rebuildable prepared
-programs.
+occurrences. Any later common-subexpression representation is rebuildable and
+unobservable.
 A fill such as `=A1+1`, `=A2+1`, and onward can therefore share the canonical
-relative formula while each cell supplies its own placement.
+relative formula while each cell supplies its own address.
 
 Sharing does not give a formula durable object identity and is never observable
-as aliasing. Each formula cell separately owns its placement and lossless
+as aliasing. Each formula cell separately owns its address and lossless
 presentation; its contextual bindings, dependencies, and calculated result are
-placement-specific. Editing one cell creates or selects another immutable
+address-specific. Editing one cell creates or selects another immutable
 canonical value and cannot mutate any other cell that shared the previous value.
 
 Presentation is not part of canonical-formula equivalence. Cells with different
@@ -634,39 +603,13 @@ whitespace or token layout may share the same canonical formula. Interning may b
 enabled, disabled, rebuilt, or represented differently in persistence without
 changing workbook meaning.
 
-Prepared formula programs are immutable and may be interned. Filled formulas
-with the same canonical relative shape should be able to share one program
-across placements.
+The initial engine has no prepared-program identity or cache. Each full rebuild
+walks canonical formulas directly, resolves references from the containing
+`CellAddress`, and discards those temporary bindings after evaluation. A later
+compiled representation requires measurement and must remain unobservable.
 
-The initial reference implementation does not require a distinct executable
-AST. It pairs a shared canonical formula with exact read identity, placement,
-and a deterministic binding overlay. Evaluation may walk the canonical tree and
-consult that overlay. Later compilation may replace this representation without
-changing the canonical formula or its presentation.
-
-Program IDs are runtime identities, not durable semantic object IDs. Programs
-are rebuildable from canonical formulas plus the exact semantic environment and
-formula placement.
-
-Program interning uses normalized canonical formula shape. Source-parser caches
-belong to the authoring boundary and cannot affect workbook answers. At minimum,
-a prepared-program cache key accounts for:
-
-- relative and absolute reference modes and normalized offsets;
-- canonical function and operator identities;
-- canonical formula IR and semantics versions;
-- function-registry version;
-- formula-placement scope where contextual binding changes meaning;
-- only workbook settings that affect binding or evaluation.
-
-An authoring-parser cache instead keys source, grammar/dialect, formula-language
-settings, and parser version. Those keys and entries never enter canonical
-formula identity or prepared calculation semantics.
-
-Dependency extraction and contextual binding occur per formula placement even
-when the immutable program is shared. Cache entries are bounded or reclaimable,
-have explicit invalidation rules, and never double as command history or an undo
-heap.
+Source-parser caches belong to the authoring boundary and cannot affect workbook
+answers. They never enter canonical formula identity or calculation semantics.
 
 ### Functions and coercion
 
@@ -784,15 +727,8 @@ Imported XLSX calculation chains are never used as the engine dependency graph.
 Commands are typed semantic intent. Initial command families set typed literals
 or formulas, clear cells, add, rename, or delete sheets, perform structural
 edits, execute ordered batches, and request recalculation. Formula commands
-accept either an unbound formula or validated direct canonical formula input.
-
-`SetCellFormulaCommand` carries `FormulaCommandInput`, not localized source text
-and not a caller-authored prepared program. Formula-text convenience APIs parse
-outside the workbook and dispatch the unbound variant with its lossless
-presentation correspondence. Programmatic semantic clients and native loaders
-may dispatch the canonical variant. Preparation runtime-validates either variant
-and is the sole path that installs a `CanonicalFormula` and coherent presentation
-in the candidate version.
+carry a `CanonicalFormula` and optional validated lossless presentation, never
+localized source text, dependency patches, or executable runtime objects.
 
 Ergonomic methods may construct commands, but there is one implementation path.
 
@@ -822,7 +758,7 @@ Command preparation:
 4. creates a new candidate through persistent transformations or an exclusively
    owned draft whose storage primitives enforce copy-on-write;
 5. applies canonical semantic changes;
-6. rebuilds or updates the calculated snapshot and prepared runtime;
+6. rebuilds the dependency index and calculated snapshot;
 7. validates the complete candidate;
 8. seals a prepared transaction.
 
@@ -832,14 +768,14 @@ published state was never mutated.
 Command code receives published state through shared immutable references. It
 cannot request mutable access to that state. Draft ownership is moved into the
 sealed transaction, so the preparer cannot retain a usable alias after sealing.
-Interior mutability is forbidden in canonical, calculated, and prepared semantic
-graphs; version-aware caches are separate ephemeral state.
+Interior mutability is forbidden in canonical and calculated graphs;
+version-aware caches are separate ephemeral state.
 
 ### Prepared transaction
 
 A prepared transaction is an engine-issued sealed capability containing the
 base runtime identity and version identity, the next workbook version, its
-matching prepared runtime, and the final change set.
+matching dependency index, and the final change set.
 
 The change set reports the final observable difference between the base and
 candidate versions. Repeated writes to one cell are coalesced to one final
@@ -993,9 +929,9 @@ Storage policy may vary by sheet, region, or workload and may adapt as density
 changes. A one-time dense-versus-sparse choice based only on initial contents is
 not a durable semantic or performance contract.
 
-Authoring-parser caches, canonical-formula interners, prepared-program interners,
-range aggregate caches, criterion caches, lookup indexes, and calculation-value
-caches are separate mechanisms.
+Authoring-parser caches, canonical-formula interners, any later compiled-formula
+caches, range aggregate caches, criterion caches, lookup indexes, and
+calculation-value caches are separate mechanisms.
 Each has one owner and an explicit key, bound, version dependency, invalidation
 rule, observability classification, and rebuild path. Enabling or disabling any
 ephemeral optimization must not change spreadsheet answers.
@@ -1178,7 +1114,6 @@ At minimum, differential properties establish that:
 - parsing, unbound printing, and reparsing preserve unbound formula semantics;
 - canonical-formula serialization and loading preserve canonical formula IR;
 - saving and loading preserve canonical state;
-- prepared-program evaluation equals direct canonical-tree evaluation;
 - validated direct canonical input equals equivalent parsed-and-bound input;
 - enabling canonical-formula interning does not change results;
 - changing lossless presentation does not change canonical formula meaning;
@@ -1188,10 +1123,9 @@ At minimum, differential properties establish that:
 - presentation-only edits reuse equivalent formula meaning and calculation;
 - resolved dependencies equal dependencies rebuilt from canonical formula IR;
 - semantic dependency queries equal the dependencies implied by formula IR and
-  placement;
-- a shared program evaluated at different placements equals independently
-  prepared formula meaning;
-- cached evaluation equals evaluation with ephemeral caches disabled;
+  address;
+- a shared formula evaluated at different addresses equals independent direct
+  canonical-tree evaluation;
 - every published calculation snapshot belongs to its published canonical
   version;
 - stale asynchronous or versioned work cannot publish.
@@ -1203,10 +1137,10 @@ Focused generated properties also cover:
 - identifier tokens may normalize after semantic rename while unrelated lexical
   layout remains preserved;
 - editing one cell cannot change another cell sharing its canonical formula;
-- unqualified cell references use the formula placement's sheet;
+- unqualified cell references use the formula address's sheet;
 - explicit sheet references survive rename through `SheetId`;
 - worksheet-scoped names shadow workbook-scoped names only where applicable;
-- unresolved sheet and name symbols bind without source-text rewrites;
+- unresolved sheet and name descriptors resolve without source-text rewrites;
 - a reference value cannot read through a foreign runtime identity;
 - cyclic SCCs produce cycle values without preventing unrelated evaluation;
 - repeated writes in a batch produce one deterministic final change entry.
@@ -1223,7 +1157,7 @@ Focused generated properties also cover:
 Seeded generators should eventually cover:
 
 - add, rename, reorder, and delete sheet;
-- set typed literal and unbound or canonical formula;
+- set typed literal or canonical formula;
 - clear cell;
 - define and rename name;
 - insert/delete rows and columns;
@@ -1256,8 +1190,8 @@ Deliverables:
 - semantic target and compatibility policy;
 - value, error, identity, range, and reference algebra;
 - contextual current-sheet and scoped-name reference algebra;
-- unbound-formula, canonical-formula, and prepared-program boundaries;
-- canonical-formula sharing versus cell-owned placement and presentation;
+- authoring-formula and canonical-formula boundaries;
+- canonical-formula sharing versus cell-owned address and presentation;
 - lossless token/trivia presentation ownership, node correspondence, rewrite,
   and full-printer fallback contracts;
 - canonical/calculated/runtime state classification;
@@ -1485,9 +1419,8 @@ stable IDs. Cells remain positional slots identified by sheet ID and coordinates
 Decision record:
 [`0001-canonical-formula-ir-boundary.md`](docs/decisions/0001-canonical-formula-ir-boundary.md).
 
-Localized source text and formula-language settings belong to authoring and
-format boundaries. The workbook accepts locale-neutral unbound formulas or
-direct canonical formulas through semantic commands and stores validated,
+Localized source text, formula-language settings, and unbound formulas belong to
+authoring and format boundaries. Workbook commands accept validated,
 immutable, serializable, versioned `CanonicalFormula` IR as authoritative cell
 content. A lossless token/syntax companion preserves authored layout but cannot
 determine calculation meaning.
@@ -1495,9 +1428,9 @@ determine calculation meaning.
 Canonical formula IR uses stable IDs for explicit targets, contextual
 current-sheet and scoped-name lookups where workbook semantics require them, and
 explicit relative/absolute axes. `DefinedNameId` identifies a definition, not
-every unqualified use of its spelling. Placement-specific bindings,
-dependencies, graph identities, caches, and executable program details belong
-to rebuildable prepared runtime rather than canonical data.
+every unqualified use of its spelling. Address-resolved bindings and schedules
+are temporary rebuild data; exact dependency indexes are derived rather than
+canonical.
 
 Semantic rewrites update canonical formula nodes first. The presentation
 rewriter preserves tokens and trivia associated with unchanged nodes and
@@ -1513,9 +1446,9 @@ the value.
 
 ### 2026-08-23: Calculation-kernel constraints from mature-engine evidence
 
-The initial oracle uses non-recursive SCC cycle discovery, lazy version-bound
-reference views, placement-specific dependency binding, typed batch commands,
-and deterministic change coalescing. Later optimized graphs represent large
+The initial oracle uses non-recursive SCC cycle discovery, address-based
+reference resolution, typed batch commands, and deterministic change
+coalescing. Later optimized graphs represent large
 ranges without one edge per cell and remain distinct from the exact semantic
 dependency-query contract. Caches and indexes are bounded or reclaimable,
 version-aware, independently rebuildable, and never part of undo correctness.
@@ -1542,15 +1475,15 @@ handles, semantic commands, change sets, and coarse bulk read models. JavaScript
 never receives a view into canonical or calculated storage. Zero-copy views, if
 introduced, are limited to disposable non-semantic output buffers.
 
-### 2026-08-24: Unresolved formula symbols are prepared-runtime identities
+### 2026-08-24: Unresolved formula descriptors remain canonical lookup intent
 
 Decision record:
 [`0003-unresolved-formula-symbol-ownership.md`](docs/decisions/0003-unresolved-formula-symbol-ownership.md).
 
-Canonical formulas durably retain normalized unresolved lookup intent and
-declared scope. Prepared runtime derives placement- and version-bound unresolved
-symbol identities. Missing targets never receive fake sheet, name, or cell
-identities, and source presentation never controls rebinding.
+Superseded in part by Decision 0011. Canonical formulas durably retain normalized
+unresolved lookup intent and declared scope. Rebuilds resolve that intent directly
+without allocating runtime symbol identities. Missing targets never receive fake
+sheet, name, or cell identities, and source presentation never controls rebinding.
 
 ### 2026-08-24: Initial formula presentation preserves validated no-op layout
 
@@ -1569,18 +1502,17 @@ Decision record:
 
 Unbound and canonical formulas instantiate the same generic AST with different
 reference-target types. Binding preserves occurrence IDs and tree shape.
-Canonical nodes are not shared within a formula; whole-formula interning and
-prepared-program DAG optimization remain separate and unobservable.
+Canonical nodes are not shared within a formula; whole-formula interning and any
+later execution optimization remain separate and unobservable.
 
 ### 2026-08-24: Prepared formulas use a placement-specific binding overlay
 
 Decision record:
 [`0006-prepared-formula-binding-overlay.md`](docs/decisions/0006-prepared-formula-binding-overlay.md).
 
-Prepared formulas share their canonical AST and add exact read identity,
-placement, per-occurrence target bindings, and dependency descriptors. They are
-not a third authoritative AST. Bytecode, DAGs, scheduling edges, and evaluator
-caches remain later derived-runtime concerns.
+Superseded by Decision 0011. The initial implementation no longer retains
+prepared formula objects; it uses rebuild-local resolved-reference tables keyed
+by the formula cell's ordinary `CellAddress`.
 
 ### 2026-08-24: Sheet lifecycle establishes the first command vertical
 
@@ -1610,9 +1542,10 @@ Decision record:
 [`0009-reference-free-canonical-formula-vertical.md`](docs/decisions/0009-reference-free-canonical-formula-vertical.md).
 
 Formula cells now store canonical meaning with lossless presentation.
-`SetCellFormula` validates and binds unbound or direct canonical input against
-the private candidate, eagerly evaluates scalar constants, unary operators, and
-basic arithmetic, and publishes results in the matching calculation snapshot.
+`SetCellFormula` accepts validated canonical input, eagerly evaluates scalar
+constants, unary operators, and basic arithmetic, and publishes results in the
+matching calculation snapshot. Authoring adapters bind unbound formulas before
+issuing the workbook command.
 References, names, functions, dependency graphs, and SCC handling remain the
 next reference-kernel slice.
 
@@ -1621,12 +1554,22 @@ next reference-kernel slice.
 Decision record:
 [`0010-direct-cell-reference-dependency-vertical.md`](docs/decisions/0010-direct-cell-reference-dependency-vertical.md).
 
-Every successful candidate now rebuilds all formula placements, exact direct
+Every successful candidate now rebuilds all formula cells, exact direct
 cell dependency indexes, SCCs, deterministic evaluation groups, and calculated
 results. Current-sheet and stable explicit sheet references resolve absolute or
-relative axes per placement; invalid, unresolved, and deleted targets calculate
+relative axes from each formula address; invalid, unresolved, and deleted targets calculate
 as `#REF!`, while cyclic SCCs calculate as `#CIRCULAR!`. Names, functions,
 ranges, incremental invalidation, and iterative calculation remain later work.
+
+### 2026-08-25: The reference kernel keeps only necessary state
+
+Decision record:
+[`0011-minimal-reference-rebuild-state.md`](docs/decisions/0011-minimal-reference-rebuild-state.md).
+
+Workbook commands accept canonical formulas directly. Formula addresses are
+ordinary `CellAddress` values. Resolved reference tables, SCC components, and
+evaluation schedules exist only during a full rebuild; publication retains the
+canonical workbook, calculation snapshot, and exact dependency index.
 
 ### 2026-08-23: Oracle before optimization
 

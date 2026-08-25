@@ -1,86 +1,24 @@
-//! Workbook-bound formula command input and canonical cell preparation.
+//! Canonical formula cell preparation and workbook display-name services.
 
 use msheet_next_formula::{
     BindingEnvironment, CanonicalFormula, DeterministicFormulaPrinter, DirectCellFormulaValidator,
-    FormulaBinder, FormulaDisplayNames, FormulaFunctionId, FormulaLookupName, FormulaPlacement,
-    LosslessFormulaSyntax, UnboundFormula,
+    FormulaBinder, FormulaDisplayNames, FormulaFunctionId, FormulaLookupName,
+    LosslessFormulaSyntax,
 };
-use msheet_next_semantics::{DefinedNameId, SheetId};
+use msheet_next_semantics::{CellAddress, DefinedNameId, SheetId};
 
 use crate::{CanonicalWorkbook, CellContent, PrepareError};
 
-/// Locale-neutral semantic input accepted by [`crate::WorkbookCommand::SetCellFormula`].
-#[derive(Clone, Debug, PartialEq)]
-pub enum FormulaCommandInput {
-    /// Formula meaning that still requires workbook binding.
-    Unbound {
-        /// Locale-neutral occurrence-preserving formula tree.
-        formula: UnboundFormula,
-        /// Validated lossless syntax supplied by the authoring boundary.
-        presentation: Option<LosslessFormulaSyntax>,
-    },
-    /// Direct durable formula meaning supplied by a semantic client or loader.
-    Canonical {
-        /// Canonical formula tree that still requires runtime validation.
-        formula: CanonicalFormula,
-        /// Optional validated lossless presentation for this exact tree.
-        presentation: Option<LosslessFormulaSyntax>,
-    },
-}
-
-impl FormulaCommandInput {
-    /// Constructs an unbound input and optional retained presentation.
-    #[must_use]
-    pub const fn unbound(
-        formula: UnboundFormula,
-        presentation: Option<LosslessFormulaSyntax>,
-    ) -> Self {
-        Self::Unbound {
-            formula,
-            presentation,
-        }
-    }
-
-    /// Constructs direct canonical input and optional retained presentation.
-    #[must_use]
-    pub const fn canonical(
-        formula: CanonicalFormula,
-        presentation: Option<LosslessFormulaSyntax>,
-    ) -> Self {
-        Self::Canonical {
-            formula,
-            presentation,
-        }
-    }
-}
-
 pub(crate) fn prepare_formula(
-    input: FormulaCommandInput,
-    placement: FormulaPlacement,
+    formula: &CanonicalFormula,
+    presentation: Option<LosslessFormulaSyntax>,
+    address: CellAddress,
     canonical: &CanonicalWorkbook,
 ) -> Result<CellContent, PrepareError> {
-    let (formula, presentation) = match input {
-        FormulaCommandInput::Unbound {
-            formula,
-            presentation,
-        } => {
-            DirectCellFormulaValidator::validate_unbound(&formula)
-                .map_err(PrepareError::UnsupportedFormula)?;
-            let formula = FormulaBinder::bind(&formula, placement, canonical)
-                .map_err(PrepareError::FormulaBinding)?;
-            (formula, presentation)
-        }
-        FormulaCommandInput::Canonical {
-            formula,
-            presentation,
-        } => {
-            DirectCellFormulaValidator::validate_canonical(&formula)
-                .map_err(PrepareError::UnsupportedFormula)?;
-            let formula = FormulaBinder::validate_canonical(&formula, placement, canonical)
-                .map_err(PrepareError::CanonicalFormulaValidation)?;
-            (formula, presentation)
-        }
-    };
+    DirectCellFormulaValidator::validate_canonical(formula)
+        .map_err(PrepareError::UnsupportedFormula)?;
+    let formula = FormulaBinder::validate_canonical(formula, address, canonical)
+        .map_err(PrepareError::CanonicalFormulaValidation)?;
     let presentation = DeterministicFormulaPrinter::reconcile(&formula, presentation, canonical);
     Ok(CellContent::Formula {
         canonical: formula,

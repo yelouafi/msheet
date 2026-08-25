@@ -7,12 +7,13 @@ use msheet_next_formula::{
     CanonicalNameReference, CanonicalReference, CanonicalSheetReference, CanonicalValidationError,
     DeterministicFormulaPrinter, FormulaArgument, FormulaBinder, FormulaDisplayNames,
     FormulaFunctionId, FormulaIrVersion, FormulaLookupName, FormulaNode, FormulaNodeId,
-    FormulaNodeKind, FormulaPlacement, FormulaTreeError, LosslessFormulaSyntax, PresentationOrigin,
-    SyntaxToken, SyntaxTokenRole, UnboundCellReference, UnboundFormula, UnboundNameReference,
-    UnboundReference, UnboundSheetReference,
+    FormulaNodeKind, FormulaTreeError, LosslessFormulaSyntax, PresentationOrigin, SyntaxToken,
+    SyntaxTokenRole, UnboundCellReference, UnboundFormula, UnboundNameReference, UnboundReference,
+    UnboundSheetReference,
 };
 use msheet_next_semantics::{
-    CellCoordinate, DefinedNameId, ScalarValue, SemanticContractVersion, SheetId, SpreadsheetNumber,
+    CellAddress, CellCoordinate, DefinedNameId, ScalarValue, SemanticContractVersion, SheetId,
+    SpreadsheetNumber,
 };
 
 #[derive(Clone, Debug)]
@@ -84,8 +85,8 @@ fn environment() -> TestEnvironment {
     }
 }
 
-fn placement(sheet_token: u128) -> Result<FormulaPlacement, Box<dyn Error>> {
-    Ok(FormulaPlacement::new(
+fn formula_address(sheet_token: u128) -> Result<CellAddress, Box<dyn Error>> {
+    Ok(CellAddress::new(
         SheetId::new(sheet_token)?,
         CellCoordinate::new(4, 5),
     ))
@@ -203,10 +204,10 @@ fn tree_rejects_reused_and_non_contiguous_occurrence_ids() -> Result<(), Box<dyn
 }
 
 #[test]
-fn current_sheet_references_remain_contextual_across_placements() -> Result<(), Box<dyn Error>> {
+fn current_sheet_references_remain_contextual_across_addresses() -> Result<(), Box<dyn Error>> {
     let formula = unbound_reference_formula(UnboundSheetReference::Current)?;
-    let first = FormulaBinder::bind(&formula, placement(1)?, &environment())?;
-    let second = FormulaBinder::bind(&formula, placement(2)?, &environment())?;
+    let first = FormulaBinder::bind(&formula, formula_address(1)?, &environment())?;
+    let second = FormulaBinder::bind(&formula, formula_address(2)?, &environment())?;
 
     assert_eq!(first, second);
     assert!(matches!(
@@ -222,13 +223,13 @@ fn explicit_sheet_lookup_binds_to_stable_identity() -> Result<(), Box<dyn Error>
     let formula = unbound_reference_formula(UnboundSheetReference::Named(
         FormulaLookupName::from_normalized("revenue")?,
     ))?;
-    let canonical = FormulaBinder::bind(&formula, placement(1)?, &environment())?;
+    let canonical = FormulaBinder::bind(&formula, formula_address(1)?, &environment())?;
     let renamed_environment = TestEnvironment {
         resolve_revenue_sheet: false,
         resolve_budget_name: true,
     };
     let validated =
-        FormulaBinder::validate_canonical(&canonical, placement(1)?, &renamed_environment)?;
+        FormulaBinder::validate_canonical(&canonical, formula_address(1)?, &renamed_environment)?;
 
     assert_eq!(canonical, validated);
     assert!(matches!(
@@ -248,8 +249,9 @@ fn unresolved_lookup_rebinds_without_runtime_symbol() -> Result<(), Box<dyn Erro
         resolve_revenue_sheet: false,
         resolve_budget_name: false,
     };
-    let unresolved = FormulaBinder::bind(&formula, placement(1)?, &missing_environment)?;
-    let rebound = FormulaBinder::validate_canonical(&unresolved, placement(1)?, &environment())?;
+    let unresolved = FormulaBinder::bind(&formula, formula_address(1)?, &missing_environment)?;
+    let rebound =
+        FormulaBinder::validate_canonical(&unresolved, formula_address(1)?, &environment())?;
 
     assert!(matches!(
         unresolved.root().kind(),
@@ -274,7 +276,7 @@ fn unqualified_names_remain_contextual() -> Result<(), Box<dyn Error>> {
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(FormulaNodeId::new(0), FormulaNodeKind::Reference(reference)),
     )?;
-    let canonical = FormulaBinder::bind(&formula, placement(1)?, &environment())?;
+    let canonical = FormulaBinder::bind(&formula, formula_address(1)?, &environment())?;
 
     assert!(matches!(
         canonical.root().kind(),
@@ -298,7 +300,7 @@ fn foreign_stable_ids_fail_direct_validation() -> Result<(), Box<dyn Error>> {
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(FormulaNodeId::new(0), FormulaNodeKind::Reference(reference)),
     )?;
-    let result = FormulaBinder::validate_canonical(&formula, placement(1)?, &environment());
+    let result = FormulaBinder::validate_canonical(&formula, formula_address(1)?, &environment());
 
     assert_eq!(
         result.err(),
@@ -334,7 +336,7 @@ fn presentation_layout_is_separate_from_formula_identity() -> Result<(), Box<dyn
 #[test]
 fn no_op_binding_preserves_tree_and_token_occurrences() -> Result<(), Box<dyn Error>> {
     let unbound = unbound_binary_formula()?;
-    let canonical = FormulaBinder::bind(&unbound, placement(1)?, &environment())?;
+    let canonical = FormulaBinder::bind(&unbound, formula_address(1)?, &environment())?;
     let authored = retained_binary_syntax(true)?;
     let presentation =
         DeterministicFormulaPrinter::reconcile(&canonical, Some(authored.clone()), &environment());
@@ -360,7 +362,7 @@ fn unknown_function_identity_fails_during_binding() -> Result<(), Box<dyn Error>
             },
         ),
     )?;
-    let result = FormulaBinder::bind(&formula, placement(1)?, &environment());
+    let result = FormulaBinder::bind(&formula, formula_address(1)?, &environment());
 
     assert!(matches!(
         result,

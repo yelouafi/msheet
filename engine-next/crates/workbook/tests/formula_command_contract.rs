@@ -3,10 +3,10 @@
 use std::error::Error;
 
 use msheet_next_formula::{
-    AxisReference, BinaryOperator, CanonicalFormula, DirectCellFormulaError, FormulaArgument,
-    FormulaFunctionId, FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind,
-    LosslessFormulaSyntax, PresentationOrigin, SyntaxToken, SyntaxTokenRole, UnboundCellReference,
-    UnboundFormula, UnboundReference, UnboundSheetReference,
+    AxisReference, BinaryOperator, CanonicalCellReference, CanonicalFormula, CanonicalReference,
+    CanonicalSheetReference, DirectCellFormulaError, FormulaArgument, FormulaFunctionId,
+    FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind, LosslessFormulaSyntax,
+    PresentationOrigin, SyntaxToken, SyntaxTokenRole,
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, DateOrder, DateSystem, DeterministicRandomSeed,
@@ -14,8 +14,8 @@ use msheet_next_semantics::{
     SpreadsheetNumber, TimeZoneId, WorkbookSemanticSettings, WorkbookVersionId,
 };
 use msheet_next_workbook::{
-    CanonicalWorkbook, CellContent, Change, CommandResult, FormulaCommandInput, PrepareError,
-    SheetName, WorkbookCommand, WorkbookEngine, Worksheet,
+    CanonicalWorkbook, CellContent, Change, CommandResult, PrepareError, SheetName,
+    WorkbookCommand, WorkbookEngine, Worksheet,
 };
 
 fn settings() -> Result<WorkbookSemanticSettings, Box<dyn Error>> {
@@ -109,18 +109,19 @@ fn publish(
 }
 
 #[test]
-fn unbound_formula_is_canonicalized_with_lossless_presentation_and_result()
--> Result<(), Box<dyn Error>> {
+fn canonical_formula_preserves_lossless_presentation_and_calculates() -> Result<(), Box<dyn Error>>
+{
     let mut engine = engine()?;
     let target = address(2, 3)?;
-    let formula: UnboundFormula = binary(BinaryOperator::Add, 1.0, 2.0)?;
+    let formula: CanonicalFormula = binary(BinaryOperator::Add, 1.0, 2.0)?;
     let presentation = retained_sum()?;
 
     let publication = publish(
         &mut engine,
         WorkbookCommand::SetCellFormula {
             address: target,
-            input: FormulaCommandInput::unbound(formula, Some(presentation.clone())),
+            formula,
+            presentation: Some(presentation.clone()),
         },
         2,
     )?;
@@ -168,11 +169,13 @@ fn direct_canonical_arithmetic_generates_presentation_and_spreadsheet_errors()
             commands: vec![
                 WorkbookCommand::SetCellFormula {
                     address: quotient,
-                    input: FormulaCommandInput::canonical(quotient_formula, None),
+                    formula: quotient_formula,
+                    presentation: None,
                 },
                 WorkbookCommand::SetCellFormula {
                     address: power,
-                    input: FormulaCommandInput::canonical(power_formula, None),
+                    formula: power_formula,
+                    presentation: None,
                 },
             ],
         },
@@ -218,7 +221,8 @@ fn mixed_batches_are_atomic_and_formula_writes_coalesce_base_to_final() -> Resul
                 },
                 WorkbookCommand::SetCellFormula {
                     address: formula_cell,
-                    input: FormulaCommandInput::canonical(final_formula.clone(), None),
+                    formula: final_formula.clone(),
+                    presentation: None,
                 },
                 WorkbookCommand::SetCellLiteral {
                     address: literal_cell,
@@ -260,12 +264,12 @@ fn direct_reference_in_a_batch_is_supported() -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let literal = address(6, 0)?;
     let formula_target = address(6, 1)?;
-    let reference = UnboundReference::Cell(UnboundCellReference::new(
-        UnboundSheetReference::Current,
+    let reference = CanonicalReference::Cell(CanonicalCellReference::new(
+        CanonicalSheetReference::Current,
         AxisReference::Absolute(0),
         AxisReference::Absolute(0),
     ));
-    let formula = UnboundFormula::new(
+    let formula = CanonicalFormula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(FormulaNodeId::new(0), FormulaNodeKind::Reference(reference)),
@@ -281,7 +285,8 @@ fn direct_reference_in_a_batch_is_supported() -> Result<(), Box<dyn Error>> {
                 WorkbookCommand::ClearCell { address: literal },
                 WorkbookCommand::SetCellFormula {
                     address: formula_target,
-                    input: FormulaCommandInput::unbound(formula, None),
+                    formula,
+                    presentation: None,
                 },
             ],
         },
@@ -312,14 +317,14 @@ fn functions_and_non_arithmetic_operators_fail_candidate_validation() -> Result<
 {
     let engine = engine()?;
     let target = address(7, 0)?;
-    let function = UnboundFormula::new(
+    let function = CanonicalFormula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(
             FormulaNodeId::new(0),
             FormulaNodeKind::Function {
                 function_id: FormulaFunctionId::new(1)?,
-                arguments: Vec::<FormulaArgument<UnboundReference>>::new(),
+                arguments: Vec::<FormulaArgument<CanonicalReference>>::new(),
             },
         ),
     )?;
@@ -328,14 +333,16 @@ fn functions_and_non_arithmetic_operators_fail_candidate_validation() -> Result<
     let function_error = engine.prepare_command(
         WorkbookCommand::SetCellFormula {
             address: target,
-            input: FormulaCommandInput::unbound(function, None),
+            formula: function,
+            presentation: None,
         },
         epoch(2)?,
     );
     let operator_error = engine.prepare_command(
         WorkbookCommand::SetCellFormula {
             address: target,
-            input: FormulaCommandInput::canonical(concatenation, None),
+            formula: concatenation,
+            presentation: None,
         },
         epoch(2)?,
     );
@@ -370,7 +377,8 @@ fn later_formula_and_literal_edits_cannot_affect_a_retained_formula_version()
         &mut engine,
         WorkbookCommand::SetCellFormula {
             address: target,
-            input: FormulaCommandInput::canonical(first_formula.clone(), None),
+            formula: first_formula.clone(),
+            presentation: None,
         },
         2,
     )?;

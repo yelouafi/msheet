@@ -2,13 +2,12 @@
 
 use std::fmt;
 
-use msheet_next_semantics::{DefinedNameId, SemanticContractVersion, SheetId};
+use msheet_next_semantics::{CellAddress, DefinedNameId, SemanticContractVersion, SheetId};
 
 use crate::{
     CanonicalCellReference, CanonicalFormula, CanonicalNameReference, CanonicalNameScope,
     CanonicalReference, CanonicalSheetReference, FormulaFunctionId, FormulaLookupName,
-    FormulaNodeId, FormulaPlacement, UnboundFormula, UnboundNameReference, UnboundReference,
-    UnboundSheetReference,
+    FormulaNodeId, UnboundFormula, UnboundNameReference, UnboundReference, UnboundSheetReference,
 };
 
 /// Narrow workbook lookup boundary required for formula binding.
@@ -49,8 +48,8 @@ pub enum FormulaBindingError {
         /// Contract of the captured workbook version.
         workbook: SemanticContractVersion,
     },
-    /// The formula placement sheet does not belong to the captured version.
-    UnknownPlacementSheet(SheetId),
+    /// The formula address sheet does not belong to the captured version.
+    UnknownFormulaSheet(SheetId),
     /// A function identity is absent from the captured registry.
     UnknownFunction {
         /// Node containing the invocation.
@@ -78,8 +77,8 @@ pub enum CanonicalValidationError {
         /// Contract of the captured workbook version.
         workbook: SemanticContractVersion,
     },
-    /// The formula placement sheet does not belong to the captured version.
-    UnknownPlacementSheet(SheetId),
+    /// The formula address sheet does not belong to the captured version.
+    UnknownFormulaSheet(SheetId),
     /// A stable sheet target does not belong to the captured version.
     UnknownSheet {
         /// Node containing the reference.
@@ -116,7 +115,7 @@ impl std::error::Error for CanonicalValidationError {}
 pub struct FormulaBinder;
 
 impl FormulaBinder {
-    /// Binds locale-neutral input against one captured workbook and placement.
+    /// Binds locale-neutral input against one captured workbook and cell address.
     ///
     /// Missing explicit targets become durable unresolved lookup descriptors.
     /// Contextual references remain contextual. Binding preserves occurrence
@@ -126,13 +125,13 @@ impl FormulaBinder {
     /// # Errors
     ///
     /// Returns [`FormulaBindingError`] for a contract mismatch, foreign
-    /// placement, or unknown function.
+    /// formula address, or unknown function.
     pub fn bind(
         formula: &UnboundFormula,
-        placement: FormulaPlacement,
+        address: CellAddress,
         environment: &impl BindingEnvironment,
     ) -> Result<CanonicalFormula, FormulaBindingError> {
-        validate_binding_context(formula, placement, environment)?;
+        validate_binding_context(formula, address, environment)?;
         formula.try_map_targets(
             &mut |_node_id, reference| Ok(bind_reference(reference, environment)),
             &mut |node_id, function_id| validate_function(node_id, function_id, environment),
@@ -142,7 +141,7 @@ impl FormulaBinder {
 
 fn validate_binding_context(
     formula: &UnboundFormula,
-    placement: FormulaPlacement,
+    address: CellAddress,
     environment: &impl BindingEnvironment,
 ) -> Result<(), FormulaBindingError> {
     if formula.semantic_contract() != environment.semantic_contract() {
@@ -151,10 +150,8 @@ fn validate_binding_context(
             workbook: environment.semantic_contract(),
         });
     }
-    if !environment.contains_sheet(placement.sheet_id()) {
-        return Err(FormulaBindingError::UnknownPlacementSheet(
-            placement.sheet_id(),
-        ));
+    if !environment.contains_sheet(address.sheet_id()) {
+        return Err(FormulaBindingError::UnknownFormulaSheet(address.sheet_id()));
     }
     Ok(())
 }

@@ -14,8 +14,8 @@ mod value;
 pub use address::{CellAddress, CellCoordinate, CellRange, RangeError};
 pub use epoch::{CalculationEpoch, DeterministicRandomSeed, TimeZoneId, TimeZoneIdError};
 pub use identity::{
-    DefinedNameId, EpochId, IdentityError, NameBindingSymbolId, RuntimeId, SheetId, TableColumnId,
-    TableId, UnresolvedSheetSymbolId, WorkbookObjectId, WorkbookVersionId,
+    DefinedNameId, EpochId, IdentityError, RuntimeId, SheetId, TableColumnId, TableId,
+    WorkbookObjectId, WorkbookVersionId,
 };
 pub use reference::{ReadIdentity, ReferenceError, ReferenceValue};
 pub use settings::{

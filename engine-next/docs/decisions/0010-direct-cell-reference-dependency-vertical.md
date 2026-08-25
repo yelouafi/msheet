@@ -2,7 +2,7 @@
 
 Date: 2026-08-25
 
-Status: accepted
+Status: accepted; retained-runtime portion superseded by Decision 0011
 
 ## Context
 

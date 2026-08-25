@@ -3,13 +3,14 @@
 use std::collections::BTreeMap;
 
 use msheet_next_formula::{
-    BindingEnvironment, DeterministicFormulaPrinter, DirectCellFormulaValidator, FormulaBinder,
-    FormulaDisplayNames, FormulaFunctionId, FormulaLookupName, FormulaPlacement,
+    BindingEnvironment, CanonicalFormula, DeterministicFormulaPrinter, DirectCellFormulaValidator,
+    FormulaBinder, FormulaDisplayNames, FormulaFunctionId, FormulaLookupName,
+    LosslessFormulaSyntax,
 };
 use msheet_next_semantics::{CellAddress, DefinedNameId, ScalarValue, SheetId};
 use msheet_next_workbook::{
-    CellContent, CommandResult, EngineCreationError, FormulaCommandInput, PrepareError, SheetName,
-    WorkbookCommand, Worksheet,
+    CellContent, CommandResult, EngineCreationError, PrepareError, SheetName, WorkbookCommand,
+    Worksheet,
 };
 
 use crate::oracle_calculation::recalculate;
@@ -53,7 +54,7 @@ impl EagerWorkbookOracle {
     pub fn apply(&mut self, command: WorkbookCommand) -> Result<CommandResult, PrepareError> {
         let mut candidate = self.clone();
         let result = candidate.apply_to_candidate(command)?;
-        candidate.recalculate()?;
+        candidate.recalculate();
         *self = candidate;
         Ok(result)
     }
@@ -97,9 +98,11 @@ impl EagerWorkbookOracle {
             WorkbookCommand::SetCellLiteral { address, value } => {
                 self.set_cell_literal(address, value)
             }
-            WorkbookCommand::SetCellFormula { address, input } => {
-                self.set_cell_formula(address, input)
-            }
+            WorkbookCommand::SetCellFormula {
+                address,
+                formula,
+                presentation,
+            } => self.set_cell_formula(address, &formula, presentation),
             WorkbookCommand::ClearCell { address } => self.clear_cell(address),
             WorkbookCommand::AddSheet { name } => self.add_sheet(name),
             WorkbookCommand::RenameSheet { sheet_id, name } => self.rename_sheet(sheet_id, name),
@@ -121,33 +124,15 @@ impl EagerWorkbookOracle {
     fn set_cell_formula(
         &mut self,
         address: CellAddress,
-        input: FormulaCommandInput,
+        formula: &CanonicalFormula,
+        presentation: Option<LosslessFormulaSyntax>,
     ) -> Result<CommandResult, PrepareError> {
         self.ensure_sheet_exists(address.sheet_id())?;
-        let placement = FormulaPlacement::new(address.sheet_id(), address.coordinate());
-        let (canonical, retained) = match input {
-            FormulaCommandInput::Unbound {
-                formula,
-                presentation,
-            } => {
-                DirectCellFormulaValidator::validate_unbound(&formula)
-                    .map_err(PrepareError::UnsupportedFormula)?;
-                let canonical = FormulaBinder::bind(&formula, placement, self)
-                    .map_err(PrepareError::FormulaBinding)?;
-                (canonical, presentation)
-            }
-            FormulaCommandInput::Canonical {
-                formula,
-                presentation,
-            } => {
-                DirectCellFormulaValidator::validate_canonical(&formula)
-                    .map_err(PrepareError::UnsupportedFormula)?;
-                let canonical = FormulaBinder::validate_canonical(&formula, placement, self)
-                    .map_err(PrepareError::CanonicalFormulaValidation)?;
-                (canonical, presentation)
-            }
-        };
-        let presentation = DeterministicFormulaPrinter::reconcile(&canonical, retained, self);
+        DirectCellFormulaValidator::validate_canonical(formula)
+            .map_err(PrepareError::UnsupportedFormula)?;
+        let canonical = FormulaBinder::validate_canonical(formula, address, self)
+            .map_err(PrepareError::CanonicalFormulaValidation)?;
+        let presentation = DeterministicFormulaPrinter::reconcile(&canonical, presentation, self);
         self.cells.insert(
             address,
             CellContent::Formula {
@@ -241,10 +226,8 @@ impl EagerWorkbookOracle {
             .ok_or(PrepareError::UnknownSheet(sheet_id))
     }
 
-    fn recalculate(&mut self) -> Result<(), PrepareError> {
-        self.calculated =
-            recalculate(&self.sheets, &self.cells).map_err(PrepareError::FormulaPreparation)?;
-        Ok(())
+    fn recalculate(&mut self) {
+        self.calculated = recalculate(&self.sheets, &self.cells);
     }
 }
 

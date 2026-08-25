@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use msheet_next_formula::{FormulaDependency, PreparedFormula};
+use msheet_next_formula::ResolvedCellReferences;
 use msheet_next_semantics::CellAddress;
 
 #[derive(Debug)]
@@ -12,21 +12,14 @@ pub(crate) struct DependencyIndex {
 }
 
 impl DependencyIndex {
-    pub(crate) fn rebuild(programs: &BTreeMap<CellAddress, PreparedFormula>) -> Self {
-        let precedents = programs
+    pub(crate) fn rebuild(bindings: &BTreeMap<CellAddress, ResolvedCellReferences>) -> Self {
+        let precedents = bindings
             .iter()
-            .map(|(placement, formula)| {
-                let cells = formula
-                    .dependencies()
-                    .iter()
-                    .filter_map(|dependency| match dependency {
-                        FormulaDependency::Cell(address) => Some(*address),
-                        FormulaDependency::DefinedName(_)
-                        | FormulaDependency::UnresolvedSheet(_)
-                        | FormulaDependency::UnresolvedName(_) => None,
-                    })
-                    .collect::<Vec<_>>();
-                (*placement, cells)
+            .map(|(address, references)| {
+                let mut cells = references.resolved_cells().collect::<Vec<_>>();
+                cells.sort_unstable();
+                cells.dedup();
+                (*address, cells)
             })
             .collect::<BTreeMap<_, _>>();
         let mut dependents = BTreeMap::<CellAddress, Vec<CellAddress>>::new();
@@ -49,11 +42,15 @@ impl DependencyIndex {
         self.dependents.get(&address).map_or(&[], Vec::as_slice)
     }
 
+    pub(crate) fn formula_count(&self) -> usize {
+        self.precedents.len()
+    }
+
     pub(crate) fn evaluation_groups(
         &self,
-        programs: &BTreeMap<CellAddress, PreparedFormula>,
+        formulas: &BTreeSet<CellAddress>,
     ) -> Vec<EvaluationGroup> {
-        let graph = formula_graph(&self.precedents, programs);
+        let graph = formula_graph(&self.precedents, formulas);
         let components = strongly_connected_components(&graph);
         topological_groups(&graph, &components)
     }
@@ -66,17 +63,17 @@ pub(crate) struct EvaluationGroup {
 
 fn formula_graph(
     precedents: &BTreeMap<CellAddress, Vec<CellAddress>>,
-    programs: &BTreeMap<CellAddress, PreparedFormula>,
+    formulas: &BTreeSet<CellAddress>,
 ) -> BTreeMap<CellAddress, Vec<CellAddress>> {
     precedents
         .iter()
-        .map(|(placement, dependencies)| {
+        .map(|(formula_address, dependencies)| {
             let formula_dependencies = dependencies
                 .iter()
-                .filter(|address| programs.contains_key(address))
+                .filter(|address| formulas.contains(address))
                 .copied()
                 .collect();
-            (*placement, formula_dependencies)
+            (*formula_address, formula_dependencies)
         })
         .collect()
 }

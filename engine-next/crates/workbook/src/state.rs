@@ -4,11 +4,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use msheet_next_semantics::{
-    CalculationEpoch, CellAddress, RuntimeId, ScalarValue, SheetId, WorkbookSemanticSettings,
+    CalculationEpoch, CellAddress, ScalarValue, SheetId, WorkbookSemanticSettings,
     WorkbookVersionId,
 };
 
-use crate::dependency::DependencyIndex;
 use crate::{CellContent, SheetName, Worksheet};
 
 /// Authored and durable workbook meaning implemented by this milestone.
@@ -210,50 +209,6 @@ impl WorkbookVersion {
 
     pub(crate) fn canonical_arc(&self) -> Arc<CanonicalWorkbook> {
         Arc::clone(&self.data.canonical)
-    }
-}
-
-#[derive(Debug)]
-pub(crate) struct PreparedRuntime {
-    runtime_id: RuntimeId,
-    version_id: WorkbookVersionId,
-    programs: BTreeMap<CellAddress, msheet_next_formula::PreparedFormula>,
-    dependencies: DependencyIndex,
-}
-
-impl PreparedRuntime {
-    pub(crate) fn new(
-        runtime_id: RuntimeId,
-        version_id: WorkbookVersionId,
-        programs: BTreeMap<CellAddress, msheet_next_formula::PreparedFormula>,
-        dependencies: DependencyIndex,
-    ) -> Self {
-        Self {
-            runtime_id,
-            version_id,
-            programs,
-            dependencies,
-        }
-    }
-
-    pub(crate) const fn runtime_id(&self) -> RuntimeId {
-        self.runtime_id
-    }
-
-    pub(crate) const fn version_id(&self) -> WorkbookVersionId {
-        self.version_id
-    }
-
-    pub(crate) fn precedents(&self, address: CellAddress) -> &[CellAddress] {
-        self.dependencies.precedents(address)
-    }
-
-    pub(crate) fn dependents(&self, address: CellAddress) -> &[CellAddress] {
-        self.dependencies.dependents(address)
-    }
-
-    pub(crate) fn formula_count(&self) -> usize {
-        self.programs.len()
     }
 }
 

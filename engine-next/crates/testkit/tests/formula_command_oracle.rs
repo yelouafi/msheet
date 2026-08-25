@@ -14,7 +14,7 @@ use msheet_next_semantics::{
 };
 use msheet_next_testkit::EagerWorkbookOracle;
 use msheet_next_workbook::{
-    CanonicalWorkbook, FormulaCommandInput, SheetName, WorkbookCommand, WorkbookEngine, Worksheet,
+    CanonicalWorkbook, SheetName, WorkbookCommand, WorkbookEngine, Worksheet,
 };
 
 const SEED: u64 = 0x5eed_f04d_cafe_2026;
@@ -121,7 +121,8 @@ fn generated_command(
         },
         1 | 2 => WorkbookCommand::SetCellFormula {
             address: target,
-            input: FormulaCommandInput::canonical(formula(arithmetic, left, right)?, None),
+            formula: formula(arithmetic, left, right)?,
+            presentation: None,
         },
         3 => WorkbookCommand::ClearCell { address: target },
         4 => WorkbookCommand::Batch {
@@ -132,7 +133,8 @@ fn generated_command(
                 },
                 WorkbookCommand::SetCellFormula {
                     address: target,
-                    input: FormulaCommandInput::canonical(formula(arithmetic, left, right)?, None),
+                    formula: formula(arithmetic, left, right)?,
+                    presentation: None,
                 },
             ],
         },
@@ -141,10 +143,8 @@ fn generated_command(
                 WorkbookCommand::ClearCell { address: target },
                 WorkbookCommand::SetCellFormula {
                     address: target,
-                    input: FormulaCommandInput::canonical(
-                        formula(BinaryOperator::Concatenate, left, right)?,
-                        None,
-                    ),
+                    formula: formula(BinaryOperator::Concatenate, left, right)?,
+                    presentation: None,
                 },
             ],
         },

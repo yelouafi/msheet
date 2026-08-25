@@ -21,7 +21,6 @@ pub use change::{Change, ChangeSet};
 pub use command::{CommandResult, WorkbookCommand};
 pub use engine::{Publication, WorkbookEngine};
 pub use error::{EngineCreationError, PrepareError, PublishError};
-pub use formula::FormulaCommandInput;
 pub use sheet::{SheetName, SheetNameError, Worksheet};
 pub use state::{CalculationSnapshot, CanonicalWorkbook, WorkbookVersion};
 pub use transaction::PreparedTransaction;

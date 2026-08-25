@@ -1,26 +1,21 @@
 //! Independent eager full-rebuild calculation used by the command oracle.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::num::NonZeroU128;
-use std::sync::Arc;
 
 use msheet_next_formula::{
-    BindingEnvironment, FormulaDependency, FormulaFunctionId, FormulaLookupName, FormulaNodeId,
-    FormulaPlacement, FormulaPreparationError, FormulaPreparer, PreparationEnvironment,
-    PreparedFormula, PreparedFormulaEvaluator,
+    BindingEnvironment, DirectCellFormulaEvaluator, DirectCellFormulaResolver, FormulaFunctionId,
+    FormulaLookupName, ResolvedCellReferences,
 };
-use msheet_next_semantics::{
-    CellAddress, DefinedNameId, NameBindingSymbolId, ReadIdentity, RuntimeId, ScalarValue, SheetId,
-    SpreadsheetError, UnresolvedSheetSymbolId, WorkbookVersionId,
-};
+use msheet_next_semantics::{CellAddress, DefinedNameId, ScalarValue, SheetId, SpreadsheetError};
 use msheet_next_workbook::{CellContent, Worksheet};
 
 pub(crate) fn recalculate(
     sheets: &[Worksheet],
     cells: &BTreeMap<CellAddress, CellContent>,
-) -> Result<BTreeMap<CellAddress, ScalarValue>, FormulaPreparationError> {
-    let programs = prepare_all(sheets, cells)?;
-    let dependencies = formula_dependencies(&programs);
+) -> BTreeMap<CellAddress, ScalarValue> {
+    let environment = OracleEnvironment { sheets };
+    let bindings = resolve_all(cells, &environment);
+    let dependencies = formula_dependencies(&bindings);
     let mut dependents = reverse_dependencies(&dependencies);
     let mut pending = dependencies
         .iter()
@@ -32,16 +27,8 @@ pub(crate) fn recalculate(
         .collect::<BTreeSet<_>>();
     let mut values = literal_values(cells);
     while let Some(address) = ready.pop_first() {
-        evaluate(address, &programs, sheets, cells, &mut values);
-        for dependent in dependents.remove(&address).unwrap_or_default() {
-            let Some(count) = pending.get_mut(&dependent) else {
-                continue;
-            };
-            *count = count.saturating_sub(1);
-            if *count == 0 {
-                ready.insert(dependent);
-            }
-        }
+        evaluate(address, &bindings, sheets, cells, &mut values);
+        release_dependents(address, &mut dependents, &mut pending, &mut ready);
         pending.remove(&address);
     }
     for address in pending.keys() {
@@ -50,45 +37,34 @@ pub(crate) fn recalculate(
             ScalarValue::Error(SpreadsheetError::CircularReference),
         );
     }
-    Ok(values)
+    values
 }
 
-fn prepare_all(
-    sheets: &[Worksheet],
+fn resolve_all(
     cells: &BTreeMap<CellAddress, CellContent>,
-) -> Result<BTreeMap<CellAddress, PreparedFormula>, FormulaPreparationError> {
-    let environment = OracleEnvironment { sheets };
-    let mut programs = BTreeMap::new();
-    for (address, content) in cells {
-        let Some((canonical, _)) = content.as_formula() else {
-            continue;
-        };
-        let placement = FormulaPlacement::new(address.sheet_id(), address.coordinate());
-        let prepared =
-            FormulaPreparer::prepare(Arc::new(canonical.clone()), placement, &environment)?;
-        programs.insert(*address, prepared);
-    }
-    Ok(programs)
+    environment: &OracleEnvironment<'_>,
+) -> BTreeMap<CellAddress, ResolvedCellReferences> {
+    cells
+        .iter()
+        .filter_map(|(address, content)| {
+            let (formula, _) = content.as_formula()?;
+            Some((
+                *address,
+                DirectCellFormulaResolver::resolve(formula, *address, environment),
+            ))
+        })
+        .collect()
 }
 
 fn formula_dependencies(
-    programs: &BTreeMap<CellAddress, PreparedFormula>,
+    bindings: &BTreeMap<CellAddress, ResolvedCellReferences>,
 ) -> BTreeMap<CellAddress, Vec<CellAddress>> {
-    programs
+    bindings
         .iter()
-        .map(|(address, program)| {
-            let dependencies = program
-                .dependencies()
-                .iter()
-                .filter_map(|dependency| match dependency {
-                    FormulaDependency::Cell(target) if programs.contains_key(target) => {
-                        Some(*target)
-                    }
-                    FormulaDependency::Cell(_)
-                    | FormulaDependency::DefinedName(_)
-                    | FormulaDependency::UnresolvedSheet(_)
-                    | FormulaDependency::UnresolvedName(_) => None,
-                })
+        .map(|(address, references)| {
+            let dependencies = references
+                .resolved_cells()
+                .filter(|target| bindings.contains_key(target))
                 .collect();
             (*address, dependencies)
         })
@@ -107,6 +83,23 @@ fn reverse_dependencies(
     reverse
 }
 
+fn release_dependents(
+    address: CellAddress,
+    dependents: &mut BTreeMap<CellAddress, Vec<CellAddress>>,
+    pending: &mut BTreeMap<CellAddress, usize>,
+    ready: &mut BTreeSet<CellAddress>,
+) {
+    for dependent in dependents.remove(&address).unwrap_or_default() {
+        let Some(count) = pending.get_mut(&dependent) else {
+            continue;
+        };
+        *count = count.saturating_sub(1);
+        if *count == 0 {
+            ready.insert(dependent);
+        }
+    }
+}
+
 fn literal_values(
     cells: &BTreeMap<CellAddress, CellContent>,
 ) -> BTreeMap<CellAddress, ScalarValue> {
@@ -120,15 +113,18 @@ fn literal_values(
 
 fn evaluate(
     address: CellAddress,
-    programs: &BTreeMap<CellAddress, PreparedFormula>,
+    bindings: &BTreeMap<CellAddress, ResolvedCellReferences>,
     sheets: &[Worksheet],
     cells: &BTreeMap<CellAddress, CellContent>,
     values: &mut BTreeMap<CellAddress, ScalarValue>,
 ) {
-    let Some(program) = programs.get(&address) else {
+    let Some((formula, _)) = cells.get(&address).and_then(CellContent::as_formula) else {
         return;
     };
-    let value = PreparedFormulaEvaluator::evaluate(program, |target| {
+    let Some(references) = bindings.get(&address) else {
+        return;
+    };
+    let value = DirectCellFormulaEvaluator::evaluate(formula, references, |target| {
         read_cell(target, sheets, cells, values)
     });
     values.insert(address, value);
@@ -195,38 +191,4 @@ impl BindingEnvironment for OracleEnvironment<'_> {
     fn contains_function(&self, _function_id: FormulaFunctionId) -> bool {
         false
     }
-}
-
-impl PreparationEnvironment for OracleEnvironment<'_> {
-    fn read_identity(&self) -> ReadIdentity {
-        ReadIdentity::new(
-            RuntimeId::from_non_zero(NonZeroU128::MIN),
-            WorkbookVersionId::from_non_zero(NonZeroU128::MIN),
-        )
-    }
-
-    fn unresolved_sheet_symbol(
-        &self,
-        node_id: FormulaNodeId,
-        _placement: FormulaPlacement,
-        _name: &FormulaLookupName,
-    ) -> UnresolvedSheetSymbolId {
-        UnresolvedSheetSymbolId::from_non_zero(node_token(node_id))
-    }
-
-    fn unresolved_name_symbol(
-        &self,
-        node_id: FormulaNodeId,
-        _placement: FormulaPlacement,
-        _name: &FormulaLookupName,
-    ) -> NameBindingSymbolId {
-        NameBindingSymbolId::from_non_zero(node_token(node_id))
-    }
-}
-
-fn node_token(node_id: FormulaNodeId) -> NonZeroU128 {
-    let token = u128::try_from(node_id.index())
-        .unwrap_or(u128::MAX)
-        .saturating_add(1);
-    NonZeroU128::new(token).unwrap_or(NonZeroU128::MIN)
 }
