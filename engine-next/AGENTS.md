@@ -8,38 +8,56 @@ own specifications and decision records.
 
 - Optimize first for correctness, explicit ownership, readability, and ease of
   change. Optimize runtime performance only with evidence.
+- Minimize complexity across the whole system, especially the knowledge and
+  coordination required of callers. Spend design effort when it can remove that
+  complexity rather than merely relocate it.
 - Make invalid states hard to construct with types and validated constructors.
 - Prefer a small complete change over speculative frameworks, placeholder APIs,
   or abstractions for imagined future use.
 - Keep the workspace warning-free. Do not hide a design problem with a lint
   suppression, clone, lock, callback, or catch-all context object.
 
-## Size and complexity budgets
+## Module depth, cohesion, and complexity
 
-- One module owns one coherent responsibility. Crate roots declare modules and
-  intentional re-exports; they do not accumulate implementation logic.
-- A handwritten production source file should stay below 400 lines. Do not
-  create or grow one beyond 600 lines without explicit user approval and a
-  written decomposition rationale. Isolate generated code, fixtures, and large
-  declarative tables and never hand-edit generated files.
-- Functions should normally stay below 40 lines and must be reconsidered before
-  80 lines. Keep nesting to three levels and parameters to five where practical.
-  Extract named phases or cohesive parameter types; do not replace one long
-  function with dozens of trivial forwarding methods.
-- Treat 20 inherent methods on one type as a design-review trigger. Split state
-  and behavior by responsibility when a type becomes a manager of unrelated
-  concerns. Splitting a giant implementation into several implementation blocks
-  without changing ownership does not count as decomposition.
+- Design each module around one coherent responsibility and the knowledge it
+  hides. Crate roots declare modules and intentional re-exports; they do not
+  accumulate implementation logic.
+- Prefer deep modules: a small, stable interface may hide substantial cohesive
+  implementation complexity. A module is not improved merely by making its file,
+  functions, or types smaller.
+- Judge an interface by the knowledge and coordination it demands from callers,
+  not only by its item or parameter count. Pull representation choices,
+  sequencing, invariants, and recoverable special cases into the module that owns
+  them when doing so simplifies its callers.
+- Treat duplicated knowledge across modules as information leakage. Callers
+  should not reconstruct an owner's representation, repeat its policy, or know
+  the order of private implementation steps.
+- Split a module when responsibilities or hidden design decisions are genuinely
+  independent. Keep related state and behavior together when separating them
+  would expose internals, create coordination, or produce forwarding layers.
+- Line counts, function length, nesting, parameter count, and method count are
+  review signals, not design goals. Review handwritten files above 400 lines,
+  functions approaching 80 lines, and types approaching 20 inherent methods;
+  keep a cohesive implementation intact when decomposition would make the
+  interface shallower or the system harder to understand.
+- Extract named phases, cohesive parameter types, or independently meaningful
+  abstractions. Do not replace a readable linear operation with fragments,
+  trivial forwarding methods, or types that exist only to satisfy a metric.
+- Avoid shallow wrappers, long delegation chains, and callback bags. Adjacent
+  layers should normally provide different abstractions; pure forwarding is
+  justified only by a concrete boundary such as validation, translation,
+  ownership, or external integration.
 - Avoid `util`, `common`, `helpers`, `manager`, `service`, or `context` dumping
   grounds. Such names are acceptable only when the responsibility remains narrow
   and is stated in module or type documentation.
-- Avoid long delegation chains and callback bags. Coordinators should invoke a
-  small number of meaningful operations through narrow interfaces.
 
 ## Modules and APIs
 
 - Keep items private by default. Prefer `pub(crate)` to `pub`; expose only the
   smallest stable surface required by a caller.
+- Make the common operation simple and complete. Prefer a few meaningful
+  operations that enforce the module's invariants over a collection of granular
+  operations that requires callers to orchestrate its internals.
 - Public structs keep fields private unless they are intentionally passive data.
   Constructors validate invariants. Use newtypes and enums instead of primitive
   IDs, boolean mode flags, or magic sentinel values.
@@ -72,6 +90,9 @@ own specifications and decision records.
 
 - Use typed `Result` errors for recoverable failure and preserve useful sources
   and context. Validate untrusted input at boundaries.
+- Prefer interface semantics that eliminate avoidable failure cases or keep
+  transient implementation conditions private. Do not make every internal
+  exceptional condition part of the caller's error-handling contract.
 - Do not use `unwrap`, `expect`, `panic!`, unchecked indexing, or unreachable
   assertions in production paths. Prefer propagation, explicit matching, checked
   access, and types that establish the invariant.
@@ -108,6 +129,9 @@ own specifications and decision records.
 - Add crate and module documentation that states responsibility and boundaries.
   Document public items, invariants, ownership, error cases, and panic or safety
   contracts where applicable. Keep examples executable as documentation tests.
+- Explain hidden design decisions, non-obvious constraints, and why the interface
+  takes its shape. Comments should help a future maintainer preserve the
+  abstraction without requiring callers to learn the implementation.
 - Put focused unit tests near private logic and integration tests behind public
   APIs. Every bug fix gets a regression test that fails without the fix.
 - Use property or generated tests for algebraic laws, parsers, state machines,
@@ -126,13 +150,15 @@ own specifications and decision records.
   lints rather than enabling the entire restriction group.
 - At minimum, enforce production-code lints for unwrap, expect, panic, todo,
   unimplemented code, and debugging macros. Configure Clippy thresholds of 80
-  lines per function, five arguments, and four nesting levels.
+  lines per function, five arguments, and four nesting levels as review signals;
+  a narrow, reasoned exception is preferable to artificial decomposition.
 - Lint exceptions must be narrow and include a reason. Do not add crate-wide
   allowances merely to land a change.
 - The automated local verification entrypoint must check formatting,
   compilation, lints, tests, documentation, supported targets, and the
   repository's dependency/security policy. Include a lightweight source-size
-  check for the handwritten-file budget.
+  report that flags unusually large handwritten files for review without making
+  line count an architectural acceptance criterion.
 
 Before handing off a Rust change, run the applicable workspace equivalents of
 `cargo fmt --all -- --check`, `cargo check --workspace --all-targets --all-features`,
@@ -142,6 +168,7 @@ warnings denied. If a command cannot run, report the exact reason.
 
 ## Reference baseline
 
+- John Ousterhout, *A Philosophy of Software Design*, 2nd edition
 - [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/checklist.html)
 - [Rust modules and growing projects](https://doc.rust-lang.org/book/ch07-00-managing-growing-projects-with-packages-crates-and-modules.html)
 - [Rust Style Guide](https://doc.rust-lang.org/style-guide/)
