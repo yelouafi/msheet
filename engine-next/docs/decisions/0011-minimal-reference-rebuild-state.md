@@ -2,7 +2,7 @@
 
 Date: 2026-08-25
 
-Status: accepted
+Status: accepted; formula command-input terminology superseded by Decision 0012
 
 ## Context
 

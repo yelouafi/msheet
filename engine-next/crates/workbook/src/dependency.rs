@@ -12,8 +12,8 @@ pub(crate) struct DependencyIndex {
 }
 
 impl DependencyIndex {
-    pub(crate) fn rebuild(bindings: &BTreeMap<CellAddress, ResolvedCellReferences>) -> Self {
-        let precedents = bindings
+    pub(crate) fn rebuild(resolved: &BTreeMap<CellAddress, ResolvedCellReferences>) -> Self {
+        let precedents = resolved
             .iter()
             .map(|(address, references)| {
                 let mut cells = references.resolved_cells().collect::<Vec<_>>();

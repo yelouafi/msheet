@@ -1,12 +1,12 @@
-//! Deterministic full-printer fallback for canonical formulas.
+//! Deterministic full-printer fallback for stored formulas.
 
 use msheet_next_semantics::{DefinedNameId, ScalarValue, SheetId, SpreadsheetError};
 
 use crate::{
-    AxisReference, BinaryOperator, CanonicalFormula, CanonicalNameReference, CanonicalNameScope,
-    CanonicalReference, CanonicalSheetReference, FormulaArgument, FormulaFunctionId, FormulaNode,
-    FormulaNodeId, FormulaNodeKind, FormulaPresentation, LosslessFormulaSyntax, SyntaxToken,
-    SyntaxTokenRole, UnaryOperator,
+    AxisReference, BinaryOperator, Formula, FormulaArgument, FormulaFunctionId,
+    FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeId, FormulaNodeKind,
+    FormulaPresentation, FormulaReference, FormulaSheetReference, LosslessFormulaSyntax,
+    SyntaxToken, SyntaxTokenRole, UnaryOperator,
 };
 
 /// Presentation-name boundary used only by deterministic formula printing.
@@ -17,7 +17,7 @@ pub trait FormulaDisplayNames {
     /// Returns the current display name for a stable defined-name identity.
     fn defined_name(&self, name_id: DefinedNameId) -> Option<String>;
 
-    /// Returns the canonical display spelling for a stable function identity.
+    /// Returns the display spelling for a stable function identity.
     fn function_name(&self, function_id: FormulaFunctionId) -> Option<String>;
 }
 
@@ -26,7 +26,7 @@ struct RenderedNode {
     tokens: Vec<SyntaxToken>,
 }
 
-/// Stateless deterministic canonical full printer.
+/// Stateless deterministic formula full printer.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DeterministicFormulaPrinter;
 
@@ -34,7 +34,7 @@ impl DeterministicFormulaPrinter {
     /// Preserves valid retained syntax or regenerates the complete presentation.
     #[must_use]
     pub fn reconcile(
-        formula: &CanonicalFormula,
+        formula: &Formula,
         retained: Option<LosslessFormulaSyntax>,
         names: &impl FormulaDisplayNames,
     ) -> FormulaPresentation {
@@ -46,12 +46,9 @@ impl DeterministicFormulaPrinter {
         FormulaPresentation::generated(Self::print(formula, names))
     }
 
-    /// Regenerates a complete deterministic presentation from canonical IR.
+    /// Regenerates a complete deterministic presentation from stored meaning.
     #[must_use]
-    pub fn print(
-        formula: &CanonicalFormula,
-        names: &impl FormulaDisplayNames,
-    ) -> LosslessFormulaSyntax {
+    pub fn print(formula: &Formula, names: &impl FormulaDisplayNames) -> LosslessFormulaSyntax {
         let root = render_node(formula.root(), names);
         let mut tokens = vec![token(SyntaxTokenRole::Punctuation, "=", None)];
         tokens.extend(root.tokens);
@@ -60,7 +57,7 @@ impl DeterministicFormulaPrinter {
 }
 
 fn render_node(
-    node: &FormulaNode<CanonicalReference>,
+    node: &FormulaNode<FormulaReference>,
     names: &impl FormulaDisplayNames,
 ) -> RenderedNode {
     let tokens = match node.kind() {
@@ -112,7 +109,7 @@ const fn error_spelling(error: SpreadsheetError) -> &'static str {
 fn render_unary(
     node_id: FormulaNodeId,
     operator: UnaryOperator,
-    operand: &FormulaNode<CanonicalReference>,
+    operand: &FormulaNode<FormulaReference>,
     names: &impl FormulaDisplayNames,
 ) -> Vec<SyntaxToken> {
     let mut operand_tokens = render_node(operand, names).tokens;
@@ -142,8 +139,8 @@ const fn unary_spelling(operator: UnaryOperator) -> &'static str {
 fn render_binary(
     node_id: FormulaNodeId,
     operator: BinaryOperator,
-    left: &FormulaNode<CanonicalReference>,
-    right: &FormulaNode<CanonicalReference>,
+    left: &FormulaNode<FormulaReference>,
+    right: &FormulaNode<FormulaReference>,
     names: &impl FormulaDisplayNames,
 ) -> Vec<SyntaxToken> {
     let mut tokens = vec![token(SyntaxTokenRole::Punctuation, "(", None)];
@@ -178,7 +175,7 @@ const fn binary_spelling(operator: BinaryOperator) -> &'static str {
 fn render_function(
     node_id: FormulaNodeId,
     function_id: FormulaFunctionId,
-    arguments: &[FormulaArgument<CanonicalReference>],
+    arguments: &[FormulaArgument<FormulaReference>],
     names: &impl FormulaDisplayNames,
 ) -> Vec<SyntaxToken> {
     let function_name = names
@@ -202,33 +199,29 @@ fn render_function(
 
 fn render_reference(
     node_id: FormulaNodeId,
-    reference: &CanonicalReference,
+    reference: &FormulaReference,
     names: &impl FormulaDisplayNames,
 ) -> Vec<SyntaxToken> {
     let spelling = match reference {
-        CanonicalReference::Cell(cell) => format!(
+        FormulaReference::Cell(cell) => format!(
             "{}{}{}",
             sheet_prefix(cell.sheet(), names),
             axis_spelling('R', cell.row()),
             axis_spelling('C', cell.column())
         ),
-        CanonicalReference::Name(name) => name_spelling(name, names),
+        FormulaReference::Name(name) => name_spelling(name, names),
     };
     vec![token(SyntaxTokenRole::Reference, spelling, Some(node_id))]
 }
 
-fn sheet_prefix(sheet: &CanonicalSheetReference, names: &impl FormulaDisplayNames) -> String {
+fn sheet_prefix(sheet: &FormulaSheetReference, names: &impl FormulaDisplayNames) -> String {
     match sheet {
-        CanonicalSheetReference::Current => String::new(),
-        CanonicalSheetReference::Explicit(sheet_id) => {
-            let name = names
-                .sheet_name(*sheet_id)
-                .unwrap_or_else(|| format!("SHEET_{}", sheet_id.token()));
-            format!("{}!", quoted_identifier(&name))
-        }
-        CanonicalSheetReference::Unresolved(name) => {
-            format!("{}!", quoted_identifier(name.as_str()))
-        }
+        FormulaSheetReference::Current => String::new(),
+        FormulaSheetReference::Sheet(sheet_id) => names.sheet_name(*sheet_id).map_or_else(
+            || "#REF!".to_owned(),
+            |name| format!("{}!", quoted_identifier(&name)),
+        ),
+        FormulaSheetReference::Broken => "#REF!".to_owned(),
     }
 }
 
@@ -239,15 +232,15 @@ fn axis_spelling(axis: char, reference: AxisReference) -> String {
     }
 }
 
-fn name_spelling(reference: &CanonicalNameReference, names: &impl FormulaDisplayNames) -> String {
+fn name_spelling(reference: &FormulaNameReference, names: &impl FormulaDisplayNames) -> String {
     match reference {
-        CanonicalNameReference::Contextual(name) => name.as_str().to_owned(),
-        CanonicalNameReference::Explicit(name_id) => names
+        FormulaNameReference::Contextual(name) => name.as_str().to_owned(),
+        FormulaNameReference::Explicit(name_id) => names
             .defined_name(*name_id)
             .unwrap_or_else(|| format!("NAME_{}", name_id.token())),
-        CanonicalNameReference::Unresolved { scope, name } => match scope {
-            CanonicalNameScope::Workbook => format!("WORKBOOK!{}", name.as_str()),
-            CanonicalNameScope::Worksheet(sheet) => {
+        FormulaNameReference::Unresolved { scope, name } => match scope {
+            FormulaNameScope::Workbook => format!("WORKBOOK!{}", name.as_str()),
+            FormulaNameScope::Worksheet(sheet) => {
                 format!("{}{}", sheet_prefix(sheet, names), name.as_str())
             }
         },

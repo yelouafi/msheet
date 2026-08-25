@@ -16,16 +16,16 @@ pub(crate) fn rebuild(
     epoch: msheet_next_semantics::CalculationEpoch,
     canonical: &CanonicalWorkbook,
 ) -> (CalculationSnapshot, DependencyIndex) {
-    let bindings = resolve_all(canonical);
-    let dependencies = DependencyIndex::rebuild(&bindings);
-    let formulas = bindings.keys().copied().collect::<BTreeSet<_>>();
+    let resolved = resolve_all(canonical);
+    let dependencies = DependencyIndex::rebuild(&resolved);
+    let formulas = resolved.keys().copied().collect::<BTreeSet<_>>();
     let groups = dependencies.evaluation_groups(&formulas);
     let mut values = literal_values(canonical);
     for group in groups {
         if group.cyclic {
             mark_circular(&group.cells, &mut values);
         } else {
-            evaluate_group(&group.cells, &bindings, canonical, &mut values);
+            evaluate_group(&group.cells, &resolved, canonical, &mut values);
         }
     }
     (
@@ -47,7 +47,9 @@ fn resolve_all(canonical: &CanonicalWorkbook) -> BTreeMap<CellAddress, ResolvedC
                     let address = CellAddress::new(sheet.id(), *coordinate);
                     Some((
                         address,
-                        DirectCellFormulaResolver::resolve(formula, address, canonical),
+                        DirectCellFormulaResolver::resolve(formula, address, |sheet_id| {
+                            canonical.sheet(sheet_id).is_some()
+                        }),
                     ))
                 })
         })
@@ -82,7 +84,7 @@ fn mark_circular(cells: &[CellAddress], values: &mut BTreeMap<CellAddress, Scala
 
 fn evaluate_group(
     cells: &[CellAddress],
-    bindings: &BTreeMap<CellAddress, ResolvedCellReferences>,
+    resolved: &BTreeMap<CellAddress, ResolvedCellReferences>,
     canonical: &CanonicalWorkbook,
     values: &mut BTreeMap<CellAddress, ScalarValue>,
 ) {
@@ -90,7 +92,7 @@ fn evaluate_group(
         let Some((formula, _)) = canonical.cell(*address).and_then(CellContent::as_formula) else {
             continue;
         };
-        let Some(references) = bindings.get(address) else {
+        let Some(references) = resolved.get(address) else {
             continue;
         };
         let value = DirectCellFormulaEvaluator::evaluate(formula, references, |target| {

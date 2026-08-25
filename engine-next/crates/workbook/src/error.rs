@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use msheet_next_formula::{CanonicalValidationError, DirectCellFormulaError};
+use msheet_next_formula::{DirectCellFormulaError, FormulaResolutionError};
 use msheet_next_semantics::{RuntimeId, SemanticContractVersion, SheetId, WorkbookVersionId};
 
 use crate::SheetName;
@@ -43,8 +43,8 @@ pub enum PrepareError {
     DuplicateSheetName(SheetName),
     /// A canonical workbook must retain at least one worksheet.
     CannotDeleteOnlySheet,
-    /// Direct canonical formula input failed candidate-time validation.
-    CanonicalFormulaValidation(CanonicalValidationError),
+    /// Parsed formula input could not resolve against the evolving candidate.
+    FormulaResolution(FormulaResolutionError),
     /// Formula meaning is outside the direct-cell-reference arithmetic subset.
     UnsupportedFormula(DirectCellFormulaError),
 }

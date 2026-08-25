@@ -5,7 +5,7 @@ use std::error::Error;
 use std::io;
 
 use msheet_next_formula::{
-    BinaryOperator, CanonicalFormula, FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind,
+    BinaryOperator, FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedFormula,
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, DateOrder, DateSystem, DeterministicRandomSeed,
@@ -76,10 +76,10 @@ fn formula(
     operator: BinaryOperator,
     left: f64,
     right: f64,
-) -> Result<CanonicalFormula, Box<dyn Error>> {
+) -> Result<ParsedFormula, Box<dyn Error>> {
     let left = SpreadsheetNumber::new(left).ok_or("left fixture must be finite")?;
     let right = SpreadsheetNumber::new(right).ok_or("right fixture must be finite")?;
-    Ok(CanonicalFormula::new(
+    Ok(ParsedFormula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(

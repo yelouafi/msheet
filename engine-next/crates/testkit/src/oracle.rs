@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use msheet_next_formula::{
-    BindingEnvironment, CanonicalFormula, DeterministicFormulaPrinter, DirectCellFormulaValidator,
-    FormulaBinder, FormulaDisplayNames, FormulaFunctionId, FormulaLookupName,
-    LosslessFormulaSyntax,
+    DeterministicFormulaPrinter, DirectCellFormulaValidator, FormulaDisplayNames,
+    FormulaEnvironment, FormulaFunctionId, FormulaLookupName, FormulaResolver,
+    LosslessFormulaSyntax, ParsedFormula,
 };
 use msheet_next_semantics::{CellAddress, DefinedNameId, ScalarValue, SheetId};
 use msheet_next_workbook::{
@@ -124,19 +124,24 @@ impl EagerWorkbookOracle {
     fn set_cell_formula(
         &mut self,
         address: CellAddress,
-        formula: &CanonicalFormula,
+        formula: &ParsedFormula,
         presentation: Option<LosslessFormulaSyntax>,
     ) -> Result<CommandResult, PrepareError> {
         self.ensure_sheet_exists(address.sheet_id())?;
-        DirectCellFormulaValidator::validate_canonical(formula)
+        DirectCellFormulaValidator::validate_parsed(formula)
             .map_err(PrepareError::UnsupportedFormula)?;
-        let canonical = FormulaBinder::validate_canonical(formula, address, self)
-            .map_err(PrepareError::CanonicalFormulaValidation)?;
-        let presentation = DeterministicFormulaPrinter::reconcile(&canonical, presentation, self);
+        let formula = FormulaResolver::resolve(formula, address, self)
+            .map_err(PrepareError::FormulaResolution)?;
+        let presentation = if formula.has_broken_sheet_reference() {
+            None
+        } else {
+            presentation
+        };
+        let presentation = DeterministicFormulaPrinter::reconcile(&formula, presentation, self);
         self.cells.insert(
             address,
             CellContent::Formula {
-                canonical,
+                formula,
                 presentation,
             },
         );
@@ -170,9 +175,18 @@ impl EagerWorkbookOracle {
             .iter()
             .position(|sheet| sheet.id() == sheet_id)
             .ok_or(PrepareError::UnknownSheet(sheet_id))?;
+        let previous_display = self
+            .sheets
+            .get(index)
+            .map(|sheet| sheet.name().display().to_owned())
+            .ok_or(PrepareError::UnknownSheet(sheet_id))?;
         self.ensure_unique_name(&name, Some(sheet_id))?;
+        let presentation_changed = previous_display != name.display();
         if let Some(sheet) = self.sheets.get_mut(index) {
             *sheet = Worksheet::new(sheet_id, name);
+        }
+        if presentation_changed {
+            self.refresh_sheet_reference_presentations(sheet_id);
         }
         Ok(CommandResult::SheetRenamed { sheet_id })
     }
@@ -189,6 +203,7 @@ impl EagerWorkbookOracle {
         self.sheets.remove(index);
         self.cells
             .retain(|address, _| address.sheet_id() != sheet_id);
+        self.refresh_sheet_reference_presentations(sheet_id);
         Ok(CommandResult::SheetDeleted { sheet_id })
     }
 
@@ -229,9 +244,34 @@ impl EagerWorkbookOracle {
     fn recalculate(&mut self) {
         self.calculated = recalculate(&self.sheets, &self.cells);
     }
+
+    fn refresh_sheet_reference_presentations(&mut self, sheet_id: SheetId) {
+        let affected = self
+            .cells
+            .iter()
+            .filter_map(|(address, content)| {
+                let (formula, _) = content.as_formula()?;
+                formula.references_sheet(sheet_id).then_some(*address)
+            })
+            .collect::<Vec<_>>();
+        for address in affected {
+            let Some(formula) = self
+                .cells
+                .get(&address)
+                .and_then(CellContent::as_formula)
+                .map(|(formula, _)| formula.clone())
+            else {
+                continue;
+            };
+            let replacement = DeterministicFormulaPrinter::reconcile(&formula, None, self);
+            if let Some(CellContent::Formula { presentation, .. }) = self.cells.get_mut(&address) {
+                *presentation = replacement;
+            }
+        }
+    }
 }
 
-impl BindingEnvironment for EagerWorkbookOracle {
+impl FormulaEnvironment for EagerWorkbookOracle {
     fn semantic_contract(&self) -> msheet_next_semantics::SemanticContractVersion {
         msheet_next_semantics::SemanticContractVersion::MsheetFormulaV1
     }

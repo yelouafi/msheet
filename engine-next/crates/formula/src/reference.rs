@@ -1,4 +1,4 @@
-//! Explicit reference modes before and after workbook binding.
+//! Explicit reference modes before and after formula entry.
 
 use msheet_next_semantics::{DefinedNameId, SheetId};
 
@@ -13,48 +13,48 @@ pub enum AxisReference {
     Relative(i32),
 }
 
-/// Sheet target accepted from a locale-neutral unbound formula.
+/// Sheet target produced by locale-neutral parsing.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum UnboundSheetReference {
+pub enum ParsedSheetReference {
     /// Contextual current-sheet semantics.
     Current,
-    /// Explicit sheet lookup requiring workbook binding.
+    /// Explicit sheet lookup resolved when the formula enters a workbook.
     Named(FormulaLookupName),
 }
 
-/// Durable canonical sheet target.
+/// Durable sheet target stored in a workbook formula.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum CanonicalSheetReference {
+pub enum FormulaSheetReference {
     /// Contextual current-sheet semantics; the formula address supplies the sheet.
     Current,
     /// Explicit stable target that survives presentation rename.
-    Explicit(SheetId),
-    /// Durable lookup intent for a currently missing explicit target.
-    Unresolved(FormulaLookupName),
+    Sheet(SheetId),
+    /// Explicit sheet lookup that failed when the formula entered the workbook.
+    Broken,
 }
 
-/// Unbound positional cell reference.
+/// Parsed positional cell reference.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct UnboundCellReference {
-    sheet: UnboundSheetReference,
+pub struct ParsedCellReference {
+    sheet: ParsedSheetReference,
     row: AxisReference,
     column: AxisReference,
 }
 
-impl UnboundCellReference {
-    /// Constructs an unbound cell reference with explicit axis modes.
+impl ParsedCellReference {
+    /// Constructs a parsed cell reference with explicit axis modes.
     #[must_use]
     pub const fn new(
-        sheet: UnboundSheetReference,
+        sheet: ParsedSheetReference,
         row: AxisReference,
         column: AxisReference,
     ) -> Self {
         Self { sheet, row, column }
     }
 
-    /// Returns the unbound sheet target.
+    /// Returns the parsed sheet target.
     #[must_use]
-    pub const fn sheet(&self) -> &UnboundSheetReference {
+    pub const fn sheet(&self) -> &ParsedSheetReference {
         &self.sheet
     }
 
@@ -71,28 +71,28 @@ impl UnboundCellReference {
     }
 }
 
-/// Canonical positional cell reference.
+/// Durable positional cell reference.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CanonicalCellReference {
-    sheet: CanonicalSheetReference,
+pub struct FormulaCellReference {
+    sheet: FormulaSheetReference,
     row: AxisReference,
     column: AxisReference,
 }
 
-impl CanonicalCellReference {
-    /// Constructs a canonical cell reference with explicit axis modes.
+impl FormulaCellReference {
+    /// Constructs a durable cell reference with explicit axis modes.
     #[must_use]
     pub const fn new(
-        sheet: CanonicalSheetReference,
+        sheet: FormulaSheetReference,
         row: AxisReference,
         column: AxisReference,
     ) -> Self {
         Self { sheet, row, column }
     }
 
-    /// Returns the canonical sheet target.
+    /// Returns the durable sheet target.
     #[must_use]
-    pub const fn sheet(&self) -> &CanonicalSheetReference {
+    pub const fn sheet(&self) -> &FormulaSheetReference {
         &self.sheet
     }
 
@@ -109,9 +109,9 @@ impl CanonicalCellReference {
     }
 }
 
-/// Name lookup accepted from an unbound formula.
+/// Name lookup accepted from a parsed formula.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum UnboundNameReference {
+pub enum ParsedNameReference {
     /// Placement-contextual worksheet-first, then workbook lookup.
     Contextual(FormulaLookupName),
     /// Explicit workbook-scope lookup.
@@ -127,16 +127,16 @@ pub enum UnboundNameReference {
 
 /// Declared scope of a durable unresolved name lookup.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum CanonicalNameScope {
+pub enum FormulaNameScope {
     /// Explicit workbook scope.
     Workbook,
     /// Explicit worksheet scope, which may itself remain unresolved.
-    Worksheet(CanonicalSheetReference),
+    Worksheet(FormulaSheetReference),
 }
 
-/// Durable canonical name reference.
+/// Durable formula name reference.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum CanonicalNameReference {
+pub enum FormulaNameReference {
     /// Placement-contextual worksheet-first, then workbook lookup.
     Contextual(FormulaLookupName),
     /// Explicit stable defined-name target.
@@ -144,26 +144,26 @@ pub enum CanonicalNameReference {
     /// Durable lookup intent for a currently missing explicit target.
     Unresolved {
         /// Declared lookup scope.
-        scope: CanonicalNameScope,
+        scope: FormulaNameScope,
         /// Normalized lookup key.
         name: FormulaLookupName,
     },
 }
 
-/// Reference expression accepted from an unbound formula.
+/// Reference expression accepted from a parsed formula.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum UnboundReference {
+pub enum ParsedReference {
     /// Positional cell reference.
-    Cell(UnboundCellReference),
+    Cell(ParsedCellReference),
     /// Defined-name reference.
-    Name(UnboundNameReference),
+    Name(ParsedNameReference),
 }
 
-/// Durable canonical reference expression.
+/// Durable workbook formula reference expression.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub enum CanonicalReference {
+pub enum FormulaReference {
     /// Positional cell reference.
-    Cell(CanonicalCellReference),
+    Cell(FormulaCellReference),
     /// Defined-name reference.
-    Name(CanonicalNameReference),
+    Name(FormulaNameReference),
 }

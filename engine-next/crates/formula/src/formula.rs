@@ -2,11 +2,11 @@
 
 use std::fmt;
 
-use msheet_next_semantics::{ScalarValue, SemanticContractVersion};
+use msheet_next_semantics::{ScalarValue, SemanticContractVersion, SheetId};
 
 use crate::{
-    BinaryOperator, CanonicalReference, FormulaFunctionId, FormulaIrVersion, FormulaNodeId,
-    UnaryOperator, UnboundReference,
+    BinaryOperator, FormulaFunctionId, FormulaIrVersion, FormulaNodeId, FormulaReference,
+    FormulaSheetReference, ParsedReference, UnaryOperator,
 };
 
 /// Function argument preserving an explicit omitted-argument distinction.
@@ -18,21 +18,21 @@ pub enum FormulaArgument<Target> {
     Expression(Box<FormulaNode<Target>>),
 }
 
-/// Expression shape shared by unbound and canonical formulas.
+/// Expression shape shared by parsed and stored formulas.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FormulaNodeKind<Target> {
     /// Typed scalar literal.
     Scalar(ScalarValue),
     /// Unary operator application.
     Unary {
-        /// Canonical operator identity.
+        /// Locale-neutral operator identity.
         operator: UnaryOperator,
         /// Exclusively owned operand occurrence.
         operand: Box<FormulaNode<Target>>,
     },
     /// Binary operator application.
     Binary {
-        /// Canonical operator identity.
+        /// Locale-neutral operator identity.
         operator: BinaryOperator,
         /// Exclusively owned left occurrence.
         left: Box<FormulaNode<Target>>,
@@ -46,7 +46,7 @@ pub enum FormulaNodeKind<Target> {
         /// Ordered arguments, including omitted positions.
         arguments: Vec<FormulaArgument<Target>>,
     },
-    /// Reference target specific to the formula's binding stage.
+    /// Reference target specific to the formula's entry state.
     Reference(Target),
 }
 
@@ -172,11 +172,47 @@ impl<Target> FormulaAst<Target> {
     }
 }
 
-/// Locale-neutral formula AST awaiting workbook target binding.
-pub type UnboundFormula = FormulaAst<UnboundReference>;
+/// Locale-neutral formula AST awaiting workbook name resolution.
+pub type ParsedFormula = FormulaAst<ParsedReference>;
 
-/// Durable formula AST containing stable, contextual, or unresolved targets.
-pub type CanonicalFormula = FormulaAst<CanonicalReference>;
+/// Durable formula AST containing stable, contextual, or broken targets.
+pub type Formula = FormulaAst<FormulaReference>;
+
+impl FormulaAst<FormulaReference> {
+    /// Returns whether this formula explicitly targets one stable worksheet.
+    #[must_use]
+    pub fn references_sheet(&self, sheet_id: SheetId) -> bool {
+        let mut pending = vec![self.root()];
+        while let Some(node) = pending.pop() {
+            if matches!(
+                node.kind(),
+                FormulaNodeKind::Reference(FormulaReference::Cell(cell))
+                    if cell.sheet() == &FormulaSheetReference::Sheet(sheet_id)
+            ) {
+                return true;
+            }
+            push_children(node.kind(), &mut pending);
+        }
+        false
+    }
+
+    /// Returns whether this formula contains a sheet lookup that failed at entry.
+    #[must_use]
+    pub fn has_broken_sheet_reference(&self) -> bool {
+        let mut pending = vec![self.root()];
+        while let Some(node) = pending.pop() {
+            if matches!(
+                node.kind(),
+                FormulaNodeKind::Reference(FormulaReference::Cell(cell))
+                    if cell.sheet() == &FormulaSheetReference::Broken
+            ) {
+                return true;
+            }
+            push_children(node.kind(), &mut pending);
+        }
+        false
+    }
+}
 
 fn collect_node_ids<Target>(root: &FormulaNode<Target>) -> Vec<FormulaNodeId> {
     let mut node_ids = Vec::new();

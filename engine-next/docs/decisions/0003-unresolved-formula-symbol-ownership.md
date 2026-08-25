@@ -2,7 +2,7 @@
 
 Date: 2026-08-24
 
-Status: superseded by Decision 0011
+Status: superseded by Decisions 0011 and 0012
 
 ## Context
 

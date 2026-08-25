@@ -56,14 +56,13 @@ production_sources=(
   crates/workbook/src
 )
 
-canonical_formula_sources=(
-  crates/formula/src/binding.rs
+formula_sources=(
   crates/formula/src/formula.rs
   crates/formula/src/presentation.rs
   crates/formula/src/printer.rs
   crates/formula/src/reference.rs
+  crates/formula/src/resolution.rs
   crates/formula/src/types.rs
-  crates/formula/src/validation.rs
 )
 
 if forbidden_mutability=$(rg -n \
@@ -84,8 +83,8 @@ fi
 
 if formula_runtime_identity=$(rg -n \
   '\b(PreparedFormula|PreparedBinding|PreparedReferenceTarget|ReadIdentity|RuntimeId|WorkbookVersionId|UnresolvedSheetSymbolId|NameBindingSymbolId)\b' \
-  "${canonical_formula_sources[@]}"); then
-  printf 'error: canonical formula code contains prepared-runtime identity types:\n%s\n' \
+  "${formula_sources[@]}"); then
+  printf 'error: formula code contains prepared-runtime identity types:\n%s\n' \
     "$formula_runtime_identity" >&2
   exit 1
 fi
@@ -93,7 +92,7 @@ fi
 if formula_dag_model=$(rg -n \
   '\b(FormulaGraph|FormulaGraphError|UnboundFormulaNode|CanonicalFormulaNode)\b|\b(Arc|Rc)\s*<\s*FormulaNode' \
   crates/formula/src); then
-  printf 'error: canonical formula code reintroduces a stage-duplicated or shared-node DAG model:\n%s\n' \
+  printf 'error: formula code reintroduces a stage-duplicated or shared-node DAG model:\n%s\n' \
     "$formula_dag_model" >&2
   exit 1
 fi

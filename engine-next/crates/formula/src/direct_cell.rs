@@ -2,13 +2,12 @@
 
 use std::fmt;
 
-use msheet_next_semantics::{CellAddress, CellCoordinate, ScalarValue, SpreadsheetError};
+use msheet_next_semantics::{CellAddress, CellCoordinate, ScalarValue, SheetId, SpreadsheetError};
 
 use crate::evaluation::{evaluate_binary, evaluate_unary, is_basic_arithmetic};
 use crate::{
-    AxisReference, BindingEnvironment, CanonicalCellReference, CanonicalFormula,
-    CanonicalReference, CanonicalSheetReference, FormulaAst, FormulaNode, FormulaNodeId,
-    FormulaNodeKind, UnboundReference,
+    AxisReference, Formula, FormulaCellReference, FormulaNode, FormulaNodeId, FormulaNodeKind,
+    FormulaReference, FormulaSheetReference, ParsedFormula, ParsedReference,
 };
 
 /// Formula shape excluded from direct-cell-reference calculation.
@@ -28,7 +27,7 @@ pub enum DirectCellFormulaError {
     UnsupportedBinaryOperator {
         /// Occurrence containing the operator.
         node: FormulaNodeId,
-        /// Unsupported canonical operator.
+        /// Unsupported locale-neutral operator.
         operator: crate::BinaryOperator,
     },
 }
@@ -46,26 +45,24 @@ impl std::error::Error for DirectCellFormulaError {}
 pub struct DirectCellFormulaValidator;
 
 impl DirectCellFormulaValidator {
-    /// Validates locale-neutral input before workbook binding.
+    /// Validates locale-neutral parsed input before workbook resolution.
     ///
     /// # Errors
     ///
     /// Returns [`DirectCellFormulaError`] for names, functions, or unsupported
     /// operators.
-    pub fn validate_unbound(
-        formula: &FormulaAst<UnboundReference>,
-    ) -> Result<(), DirectCellFormulaError> {
-        validate_node(formula.root(), &is_unbound_cell)
+    pub fn validate_parsed(formula: &ParsedFormula) -> Result<(), DirectCellFormulaError> {
+        validate_node(formula.root(), &is_parsed_cell)
     }
 
-    /// Validates durable canonical input.
+    /// Validates a durable stored formula.
     ///
     /// # Errors
     ///
     /// Returns [`DirectCellFormulaError`] for names, functions, or unsupported
     /// operators.
-    pub fn validate_canonical(formula: &CanonicalFormula) -> Result<(), DirectCellFormulaError> {
-        validate_node(formula.root(), &is_canonical_cell)
+    pub fn validate_formula(formula: &Formula) -> Result<(), DirectCellFormulaError> {
+        validate_node(formula.root(), &is_formula_cell)
     }
 }
 
@@ -78,33 +75,33 @@ pub enum ResolvedCellTarget {
     Invalid,
 }
 
-/// Rebuild-local occurrence bindings for one formula cell.
+/// Rebuild-local resolved occurrence targets for one formula cell.
 #[derive(Clone, Debug)]
 pub struct ResolvedCellReferences {
-    bindings: Vec<(FormulaNodeId, ResolvedCellTarget)>,
+    targets: Vec<(FormulaNodeId, ResolvedCellTarget)>,
 }
 
 impl ResolvedCellReferences {
-    /// Returns the target of one canonical reference occurrence.
+    /// Returns the target of one stored reference occurrence.
     #[must_use]
     pub fn target(&self, node_id: FormulaNodeId) -> Option<ResolvedCellTarget> {
-        self.bindings
-            .binary_search_by_key(&node_id, |binding| binding.0)
+        self.targets
+            .binary_search_by_key(&node_id, |target| target.0)
             .ok()
-            .and_then(|index| self.bindings.get(index))
-            .map(|binding| binding.1)
+            .and_then(|index| self.targets.get(index))
+            .map(|target| target.1)
     }
 
     /// Iterates exact resolved cell dependencies in occurrence order.
     pub fn resolved_cells(&self) -> impl Iterator<Item = CellAddress> + '_ {
-        self.bindings.iter().filter_map(|binding| match binding.1 {
+        self.targets.iter().filter_map(|target| match target.1 {
             ResolvedCellTarget::Cell(address) => Some(address),
             ResolvedCellTarget::Invalid => None,
         })
     }
 }
 
-/// Resolves canonical direct references from their containing cell address.
+/// Resolves stored direct references from their containing cell address.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DirectCellFormulaResolver;
 
@@ -112,18 +109,18 @@ impl DirectCellFormulaResolver {
     /// Resolves every reference occurrence against the candidate workbook.
     #[must_use]
     pub fn resolve(
-        formula: &CanonicalFormula,
+        formula: &Formula,
         address: CellAddress,
-        environment: &impl BindingEnvironment,
+        mut contains_sheet: impl FnMut(SheetId) -> bool,
     ) -> ResolvedCellReferences {
-        let mut bindings = Vec::new();
-        resolve_node(formula.root(), address, environment, &mut bindings);
-        bindings.sort_by_key(|binding| binding.0);
-        ResolvedCellReferences { bindings }
+        let mut targets = Vec::new();
+        resolve_node(formula.root(), address, &mut contains_sheet, &mut targets);
+        targets.sort_by_key(|target| target.0);
+        ResolvedCellReferences { targets }
     }
 }
 
-/// Evaluates a canonical formula using its rebuild-local resolved references.
+/// Evaluates a stored formula using its rebuild-local resolved references.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DirectCellFormulaEvaluator;
 
@@ -131,7 +128,7 @@ impl DirectCellFormulaEvaluator {
     /// Evaluates a formula whose formula precedents have already calculated.
     #[must_use]
     pub fn evaluate(
-        formula: &CanonicalFormula,
+        formula: &Formula,
         references: &ResolvedCellReferences,
         mut read_cell: impl FnMut(CellAddress) -> Option<ScalarValue>,
     ) -> ScalarValue {
@@ -170,42 +167,42 @@ fn validate_node<Target>(
     }
 }
 
-const fn is_unbound_cell(reference: &UnboundReference) -> bool {
-    matches!(reference, UnboundReference::Cell(_))
+const fn is_parsed_cell(reference: &ParsedReference) -> bool {
+    matches!(reference, ParsedReference::Cell(_))
 }
 
-const fn is_canonical_cell(reference: &CanonicalReference) -> bool {
-    matches!(reference, CanonicalReference::Cell(_))
+const fn is_formula_cell(reference: &FormulaReference) -> bool {
+    matches!(reference, FormulaReference::Cell(_))
 }
 
 fn resolve_node(
-    node: &FormulaNode<CanonicalReference>,
+    node: &FormulaNode<FormulaReference>,
     address: CellAddress,
-    environment: &impl BindingEnvironment,
-    bindings: &mut Vec<(FormulaNodeId, ResolvedCellTarget)>,
+    contains_sheet: &mut impl FnMut(SheetId) -> bool,
+    targets: &mut Vec<(FormulaNodeId, ResolvedCellTarget)>,
 ) {
     match node.kind() {
         FormulaNodeKind::Scalar(_) | FormulaNodeKind::Function { .. } => {}
         FormulaNodeKind::Unary { operand, .. } => {
-            resolve_node(operand, address, environment, bindings);
+            resolve_node(operand, address, contains_sheet, targets);
         }
         FormulaNodeKind::Binary { left, right, .. } => {
-            resolve_node(left, address, environment, bindings);
-            resolve_node(right, address, environment, bindings);
+            resolve_node(left, address, contains_sheet, targets);
+            resolve_node(right, address, contains_sheet, targets);
         }
-        FormulaNodeKind::Reference(CanonicalReference::Cell(reference)) => {
-            bindings.push((node.id(), resolve_cell(reference, address, environment)));
+        FormulaNodeKind::Reference(FormulaReference::Cell(reference)) => {
+            targets.push((node.id(), resolve_cell(reference, address, contains_sheet)));
         }
-        FormulaNodeKind::Reference(CanonicalReference::Name(_)) => {
-            bindings.push((node.id(), ResolvedCellTarget::Invalid));
+        FormulaNodeKind::Reference(FormulaReference::Name(_)) => {
+            targets.push((node.id(), ResolvedCellTarget::Invalid));
         }
     }
 }
 
 fn resolve_cell(
-    reference: &CanonicalCellReference,
+    reference: &FormulaCellReference,
     address: CellAddress,
-    environment: &impl BindingEnvironment,
+    contains_sheet: &mut impl FnMut(SheetId) -> bool,
 ) -> ResolvedCellTarget {
     let Some(coordinate) =
         resolve_coordinate(address.coordinate(), reference.row(), reference.column())
@@ -213,11 +210,9 @@ fn resolve_cell(
         return ResolvedCellTarget::Invalid;
     };
     let sheet_id = match reference.sheet() {
-        CanonicalSheetReference::Current => Some(address.sheet_id()),
-        CanonicalSheetReference::Explicit(sheet_id) => {
-            environment.contains_sheet(*sheet_id).then_some(*sheet_id)
-        }
-        CanonicalSheetReference::Unresolved(name) => environment.resolve_sheet(name),
+        FormulaSheetReference::Current => Some(address.sheet_id()),
+        FormulaSheetReference::Sheet(sheet_id) => contains_sheet(*sheet_id).then_some(*sheet_id),
+        FormulaSheetReference::Broken => None,
     };
     sheet_id.map_or(ResolvedCellTarget::Invalid, |sheet_id| {
         ResolvedCellTarget::Cell(CellAddress::new(sheet_id, coordinate))
@@ -245,7 +240,7 @@ fn resolve_axis(anchor: u32, reference: AxisReference) -> Option<u32> {
 }
 
 fn evaluate_node(
-    node: &FormulaNode<CanonicalReference>,
+    node: &FormulaNode<FormulaReference>,
     references: &ResolvedCellReferences,
     read_cell: &mut impl FnMut(CellAddress) -> Option<ScalarValue>,
 ) -> ScalarValue {

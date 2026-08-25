@@ -1,12 +1,12 @@
-//! Black-box contracts for the reference-free canonical-formula vertical.
+//! Black-box contracts for formula commands and retained presentation.
 
 use std::error::Error;
 
 use msheet_next_formula::{
-    AxisReference, BinaryOperator, CanonicalCellReference, CanonicalFormula, CanonicalReference,
-    CanonicalSheetReference, DirectCellFormulaError, FormulaArgument, FormulaFunctionId,
+    AxisReference, BinaryOperator, DirectCellFormulaError, FormulaArgument, FormulaFunctionId,
     FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind, LosslessFormulaSyntax,
-    PresentationOrigin, SyntaxToken, SyntaxTokenRole,
+    ParsedCellReference, ParsedFormula, ParsedReference, ParsedSheetReference, PresentationOrigin,
+    SyntaxToken, SyntaxTokenRole,
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, DateOrder, DateSystem, DeterministicRandomSeed,
@@ -109,11 +109,10 @@ fn publish(
 }
 
 #[test]
-fn canonical_formula_preserves_lossless_presentation_and_calculates() -> Result<(), Box<dyn Error>>
-{
+fn parsed_formula_preserves_lossless_presentation_and_calculates() -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let target = address(2, 3)?;
-    let formula: CanonicalFormula = binary(BinaryOperator::Add, 1.0, 2.0)?;
+    let formula: ParsedFormula = binary(BinaryOperator::Add, 1.0, 2.0)?;
     let presentation = retained_sum()?;
 
     let publication = publish(
@@ -127,14 +126,14 @@ fn canonical_formula_preserves_lossless_presentation_and_calculates() -> Result<
     )?;
 
     let Some(CellContent::Formula {
-        canonical,
+        formula,
         presentation: stored,
     }) = publication.version().canonical().cell(target)
     else {
         return Err("formula content was not stored".into());
     };
     assert_eq!(
-        canonical.semantic_contract(),
+        formula.semantic_contract(),
         SemanticContractVersion::MsheetFormulaV1
     );
     assert_eq!(stored.origin(), PresentationOrigin::Preserved);
@@ -155,13 +154,12 @@ fn canonical_formula_preserves_lossless_presentation_and_calculates() -> Result<
 }
 
 #[test]
-fn direct_canonical_arithmetic_generates_presentation_and_spreadsheet_errors()
--> Result<(), Box<dyn Error>> {
+fn parsed_arithmetic_generates_presentation_and_spreadsheet_errors() -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let quotient = address(0, 0)?;
     let power = address(0, 1)?;
-    let quotient_formula: CanonicalFormula = binary(BinaryOperator::Divide, 7.0, 0.0)?;
-    let power_formula: CanonicalFormula = binary(BinaryOperator::Power, 2.0, 3.0)?;
+    let quotient_formula: ParsedFormula = binary(BinaryOperator::Divide, 7.0, 0.0)?;
+    let power_formula: ParsedFormula = binary(BinaryOperator::Power, 2.0, 3.0)?;
 
     let publication = publish(
         &mut engine,
@@ -206,7 +204,7 @@ fn mixed_batches_are_atomic_and_formula_writes_coalesce_base_to_final() -> Resul
     let mut engine = engine()?;
     let formula_cell = address(4, 0)?;
     let literal_cell = address(4, 1)?;
-    let final_formula: CanonicalFormula = binary(BinaryOperator::Multiply, 3.0, 4.0)?;
+    let final_formula: ParsedFormula = binary(BinaryOperator::Multiply, 3.0, 4.0)?;
 
     let publication = publish(
         &mut engine,
@@ -248,8 +246,8 @@ fn mixed_batches_are_atomic_and_formula_writes_coalesce_base_to_final() -> Resul
         Change::CellChanged {
             address,
             previous: None,
-            next: Some(CellContent::Formula { canonical, .. }),
-        } if *address == formula_cell && canonical == &final_formula
+            next: Some(CellContent::Formula { .. }),
+        } if *address == formula_cell
     ));
     assert_eq!(publication.version().canonical().cell(literal_cell), None);
     assert_eq!(
@@ -264,12 +262,12 @@ fn direct_reference_in_a_batch_is_supported() -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let literal = address(6, 0)?;
     let formula_target = address(6, 1)?;
-    let reference = CanonicalReference::Cell(CanonicalCellReference::new(
-        CanonicalSheetReference::Current,
+    let reference = ParsedReference::Cell(ParsedCellReference::new(
+        ParsedSheetReference::Current,
         AxisReference::Absolute(0),
         AxisReference::Absolute(0),
     ));
-    let formula = CanonicalFormula::new(
+    let formula = ParsedFormula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(FormulaNodeId::new(0), FormulaNodeKind::Reference(reference)),
@@ -317,18 +315,18 @@ fn functions_and_non_arithmetic_operators_fail_candidate_validation() -> Result<
 {
     let engine = engine()?;
     let target = address(7, 0)?;
-    let function = CanonicalFormula::new(
+    let function = ParsedFormula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(
             FormulaNodeId::new(0),
             FormulaNodeKind::Function {
                 function_id: FormulaFunctionId::new(1)?,
-                arguments: Vec::<FormulaArgument<CanonicalReference>>::new(),
+                arguments: Vec::<FormulaArgument<ParsedReference>>::new(),
             },
         ),
     )?;
-    let concatenation: CanonicalFormula = binary(BinaryOperator::Concatenate, 1.0, 2.0)?;
+    let concatenation: ParsedFormula = binary(BinaryOperator::Concatenate, 1.0, 2.0)?;
 
     let function_error = engine.prepare_command(
         WorkbookCommand::SetCellFormula {
@@ -372,7 +370,7 @@ fn later_formula_and_literal_edits_cannot_affect_a_retained_formula_version()
 -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let target = address(8, 8)?;
-    let first_formula: CanonicalFormula = binary(BinaryOperator::Subtract, 10.0, 3.0)?;
+    let first_formula: ParsedFormula = binary(BinaryOperator::Subtract, 10.0, 3.0)?;
     let first = publish(
         &mut engine,
         WorkbookCommand::SetCellFormula {
@@ -400,7 +398,7 @@ fn later_formula_and_literal_edits_cannot_affect_a_retained_formula_version()
 
     assert!(matches!(
         retained.canonical().cell(target),
-        Some(CellContent::Formula { canonical, .. }) if canonical == &first_formula
+        Some(CellContent::Formula { .. })
     ));
     assert_eq!(
         retained.calculation().cell_value(target),

@@ -1,9 +1,9 @@
 //! Typed worksheet commands and their deterministic semantic results.
 
-use msheet_next_formula::{CanonicalFormula, LosslessFormulaSyntax};
+use msheet_next_formula::{LosslessFormulaSyntax, ParsedFormula};
 use msheet_next_semantics::{CellAddress, ScalarValue, SheetId};
 
-use crate::formula::prepare_formula;
+use crate::formula::{prepare_formula, refresh_sheet_reference_presentations};
 use crate::{CanonicalWorkbook, PrepareError, SheetName, Worksheet};
 
 /// Typed semantic intent accepted by the current workbook command boundary.
@@ -16,12 +16,12 @@ pub enum WorkbookCommand {
         /// Literal value to store and calculate.
         value: ScalarValue,
     },
-    /// Validates and stores canonical formula meaning at a positional address.
+    /// Resolves and stores parsed formula meaning at a positional address.
     SetCellFormula {
         /// Stable worksheet identity and zero-based cell coordinate.
         address: CellAddress,
-        /// Durable locale-neutral formula meaning.
-        formula: CanonicalFormula,
+        /// Locale-neutral parsed formula meaning.
+        formula: ParsedFormula,
         /// Optional validated lossless presentation for this exact tree.
         presentation: Option<LosslessFormulaSyntax>,
     },
@@ -127,7 +127,7 @@ pub(crate) fn execute_command(
 fn set_cell_formula(
     canonical: &mut CanonicalWorkbook,
     address: CellAddress,
-    formula: &CanonicalFormula,
+    formula: &ParsedFormula,
     presentation: Option<LosslessFormulaSyntax>,
     next_sheet_token: Option<u128>,
 ) -> Result<CommandExecution, PrepareError> {
@@ -188,11 +188,18 @@ fn rename_sheet(
     name: SheetName,
     next_sheet_token: Option<u128>,
 ) -> Result<CommandExecution, PrepareError> {
-    if canonical.sheet(sheet_id).is_none() {
-        return Err(PrepareError::UnknownSheet(sheet_id));
-    }
+    let previous_display = canonical
+        .sheet(sheet_id)
+        .ok_or(PrepareError::UnknownSheet(sheet_id))?
+        .name()
+        .display()
+        .to_owned();
     ensure_unique_name(canonical, &name, Some(sheet_id))?;
+    let presentation_changed = previous_display != name.display();
     canonical.rename_sheet(sheet_id, name);
+    if presentation_changed {
+        refresh_sheet_reference_presentations(canonical, sheet_id);
+    }
     Ok(CommandExecution {
         result: CommandResult::SheetRenamed { sheet_id },
         next_sheet_token,
@@ -211,6 +218,7 @@ fn delete_sheet(
         return Err(PrepareError::CannotDeleteOnlySheet);
     }
     canonical.remove_sheet(sheet_id);
+    refresh_sheet_reference_presentations(canonical, sheet_id);
     Ok(CommandExecution {
         result: CommandResult::SheetDeleted { sheet_id },
         next_sheet_token,

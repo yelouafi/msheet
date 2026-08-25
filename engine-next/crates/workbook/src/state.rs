@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use msheet_next_formula::FormulaPresentation;
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, ScalarValue, SheetId, WorkbookSemanticSettings,
     WorkbookVersionId,
@@ -111,6 +112,20 @@ impl CanonicalWorkbook {
             .find(|sheet| sheet.id() == address.sheet_id())
         {
             sheet.clear_cell(address.coordinate());
+        }
+    }
+
+    pub(crate) fn replace_formula_presentation(
+        &mut self,
+        address: CellAddress,
+        presentation: FormulaPresentation,
+    ) {
+        if let Some(sheet) = self
+            .sheets
+            .iter_mut()
+            .find(|sheet| sheet.id() == address.sheet_id())
+        {
+            sheet.replace_formula_presentation(address.coordinate(), presentation);
         }
     }
 

@@ -1,32 +1,69 @@
-//! Canonical formula cell preparation and workbook display-name services.
+//! Formula entry resolution and workbook display-name services.
 
 use msheet_next_formula::{
-    BindingEnvironment, CanonicalFormula, DeterministicFormulaPrinter, DirectCellFormulaValidator,
-    FormulaBinder, FormulaDisplayNames, FormulaFunctionId, FormulaLookupName,
-    LosslessFormulaSyntax,
+    DeterministicFormulaPrinter, DirectCellFormulaValidator, FormulaDisplayNames,
+    FormulaEnvironment, FormulaFunctionId, FormulaLookupName, FormulaResolver,
+    LosslessFormulaSyntax, ParsedFormula,
 };
 use msheet_next_semantics::{CellAddress, DefinedNameId, SheetId};
 
 use crate::{CanonicalWorkbook, CellContent, PrepareError};
 
 pub(crate) fn prepare_formula(
-    formula: &CanonicalFormula,
+    formula: &ParsedFormula,
     presentation: Option<LosslessFormulaSyntax>,
     address: CellAddress,
     canonical: &CanonicalWorkbook,
 ) -> Result<CellContent, PrepareError> {
-    DirectCellFormulaValidator::validate_canonical(formula)
+    DirectCellFormulaValidator::validate_parsed(formula)
         .map_err(PrepareError::UnsupportedFormula)?;
-    let formula = FormulaBinder::validate_canonical(formula, address, canonical)
-        .map_err(PrepareError::CanonicalFormulaValidation)?;
+    let formula = FormulaResolver::resolve(formula, address, canonical)
+        .map_err(PrepareError::FormulaResolution)?;
+    let presentation = if formula.has_broken_sheet_reference() {
+        None
+    } else {
+        presentation
+    };
     let presentation = DeterministicFormulaPrinter::reconcile(&formula, presentation, canonical);
     Ok(CellContent::Formula {
-        canonical: formula,
+        formula,
         presentation,
     })
 }
 
-impl BindingEnvironment for CanonicalWorkbook {
+pub(crate) fn refresh_sheet_reference_presentations(
+    canonical: &mut CanonicalWorkbook,
+    sheet_id: SheetId,
+) {
+    let affected = canonical
+        .sheets()
+        .iter()
+        .flat_map(|sheet| {
+            sheet
+                .cells()
+                .iter()
+                .filter_map(move |(coordinate, content)| {
+                    let (formula, _) = content.as_formula()?;
+                    formula
+                        .references_sheet(sheet_id)
+                        .then_some(CellAddress::new(sheet.id(), *coordinate))
+                })
+        })
+        .collect::<Vec<_>>();
+    for address in affected {
+        let Some(formula) = canonical
+            .cell(address)
+            .and_then(CellContent::as_formula)
+            .map(|(formula, _)| formula.clone())
+        else {
+            continue;
+        };
+        let presentation = DeterministicFormulaPrinter::reconcile(&formula, None, canonical);
+        canonical.replace_formula_presentation(address, presentation);
+    }
+}
+
+impl FormulaEnvironment for CanonicalWorkbook {
     fn semantic_contract(&self) -> msheet_next_semantics::SemanticContractVersion {
         self.settings().contract()
     }

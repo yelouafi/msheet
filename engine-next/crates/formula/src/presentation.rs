@@ -1,8 +1,8 @@
-//! Lossless lexical presentation kept separate from canonical meaning.
+//! Lossless lexical presentation kept separate from stored formula meaning.
 
 use std::fmt;
 
-use crate::{CanonicalFormula, FormulaNodeId};
+use crate::{Formula, FormulaNodeId};
 
 /// Lexical role of one retained formula token.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -30,7 +30,7 @@ impl SyntaxTokenRole {
     }
 }
 
-/// One immutable lexical token and its optional canonical-node correspondence.
+/// One immutable lexical token and its optional formula-node correspondence.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SyntaxToken {
     role: SyntaxTokenRole,
@@ -114,12 +114,12 @@ impl fmt::Display for LosslessSyntaxError {
 
 impl std::error::Error for LosslessSyntaxError {}
 
-/// Invalid correspondence between retained syntax and one canonical formula.
+/// Invalid correspondence between retained syntax and one stored formula.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PresentationCorrespondenceError {
-    /// A token points outside the canonical formula AST.
+    /// A token points outside the stored formula AST.
     NodeOutOfBounds(FormulaNodeId),
-    /// A canonical node has no linked semantic token.
+    /// A formula node has no linked semantic token.
     UnrepresentedNode(FormulaNodeId),
 }
 
@@ -174,7 +174,7 @@ impl LosslessFormulaSyntax {
 
     pub(crate) fn validate_for(
         &self,
-        formula: &CanonicalFormula,
+        formula: &Formula,
     ) -> Result<(), PresentationCorrespondenceError> {
         let mut represented = vec![false; formula.node_count()];
         for token in &self.tokens {
@@ -208,7 +208,7 @@ pub enum PresentationOrigin {
     Generated,
 }
 
-/// Cell-owned presentation companion for one canonical formula.
+/// Cell-owned presentation companion for one stored formula.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FormulaPresentation {
     syntax: LosslessFormulaSyntax,

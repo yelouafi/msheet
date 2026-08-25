@@ -3,10 +3,10 @@
 use std::fmt;
 use std::num::NonZeroU32;
 
-/// Version of the durable canonical formula schema.
+/// Version of the durable stored formula schema.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum FormulaIrVersion {
-    /// Initial canonical formula representation.
+    /// Initial stored formula representation.
     V1,
 }
 

@@ -3,19 +3,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use msheet_next_formula::{
-    BindingEnvironment, DirectCellFormulaEvaluator, DirectCellFormulaResolver, FormulaFunctionId,
-    FormulaLookupName, ResolvedCellReferences,
+    DirectCellFormulaEvaluator, DirectCellFormulaResolver, ResolvedCellReferences,
 };
-use msheet_next_semantics::{CellAddress, DefinedNameId, ScalarValue, SheetId, SpreadsheetError};
+use msheet_next_semantics::{CellAddress, ScalarValue, SpreadsheetError};
 use msheet_next_workbook::{CellContent, Worksheet};
 
 pub(crate) fn recalculate(
     sheets: &[Worksheet],
     cells: &BTreeMap<CellAddress, CellContent>,
 ) -> BTreeMap<CellAddress, ScalarValue> {
-    let environment = OracleEnvironment { sheets };
-    let bindings = resolve_all(cells, &environment);
-    let dependencies = formula_dependencies(&bindings);
+    let resolved = resolve_all(sheets, cells);
+    let dependencies = formula_dependencies(&resolved);
     let mut dependents = reverse_dependencies(&dependencies);
     let mut pending = dependencies
         .iter()
@@ -27,7 +25,7 @@ pub(crate) fn recalculate(
         .collect::<BTreeSet<_>>();
     let mut values = literal_values(cells);
     while let Some(address) = ready.pop_first() {
-        evaluate(address, &bindings, sheets, cells, &mut values);
+        evaluate(address, &resolved, sheets, cells, &mut values);
         release_dependents(address, &mut dependents, &mut pending, &mut ready);
         pending.remove(&address);
     }
@@ -41,8 +39,8 @@ pub(crate) fn recalculate(
 }
 
 fn resolve_all(
+    sheets: &[Worksheet],
     cells: &BTreeMap<CellAddress, CellContent>,
-    environment: &OracleEnvironment<'_>,
 ) -> BTreeMap<CellAddress, ResolvedCellReferences> {
     cells
         .iter()
@@ -50,21 +48,23 @@ fn resolve_all(
             let (formula, _) = content.as_formula()?;
             Some((
                 *address,
-                DirectCellFormulaResolver::resolve(formula, *address, environment),
+                DirectCellFormulaResolver::resolve(formula, *address, |sheet_id| {
+                    sheets.iter().any(|sheet| sheet.id() == sheet_id)
+                }),
             ))
         })
         .collect()
 }
 
 fn formula_dependencies(
-    bindings: &BTreeMap<CellAddress, ResolvedCellReferences>,
+    resolved: &BTreeMap<CellAddress, ResolvedCellReferences>,
 ) -> BTreeMap<CellAddress, Vec<CellAddress>> {
-    bindings
+    resolved
         .iter()
         .map(|(address, references)| {
             let dependencies = references
                 .resolved_cells()
-                .filter(|target| bindings.contains_key(target))
+                .filter(|target| resolved.contains_key(target))
                 .collect();
             (*address, dependencies)
         })
@@ -113,7 +113,7 @@ fn literal_values(
 
 fn evaluate(
     address: CellAddress,
-    bindings: &BTreeMap<CellAddress, ResolvedCellReferences>,
+    resolved: &BTreeMap<CellAddress, ResolvedCellReferences>,
     sheets: &[Worksheet],
     cells: &BTreeMap<CellAddress, CellContent>,
     values: &mut BTreeMap<CellAddress, ScalarValue>,
@@ -121,7 +121,7 @@ fn evaluate(
     let Some((formula, _)) = cells.get(&address).and_then(CellContent::as_formula) else {
         return;
     };
-    let Some(references) = bindings.get(&address) else {
+    let Some(references) = resolved.get(&address) else {
         return;
     };
     let value = DirectCellFormulaEvaluator::evaluate(formula, references, |target| {
@@ -149,46 +149,5 @@ fn read_cell(
         Some(CellContent::Formula { .. }) => {
             Some(ScalarValue::Error(SpreadsheetError::Calculation))
         }
-    }
-}
-
-struct OracleEnvironment<'sheets> {
-    sheets: &'sheets [Worksheet],
-}
-
-impl BindingEnvironment for OracleEnvironment<'_> {
-    fn semantic_contract(&self) -> msheet_next_semantics::SemanticContractVersion {
-        msheet_next_semantics::SemanticContractVersion::MsheetFormulaV1
-    }
-
-    fn contains_sheet(&self, sheet_id: SheetId) -> bool {
-        self.sheets.iter().any(|sheet| sheet.id() == sheet_id)
-    }
-
-    fn resolve_sheet(&self, name: &FormulaLookupName) -> Option<SheetId> {
-        self.sheets
-            .iter()
-            .find(|sheet| sheet.name().lookup_key() == name)
-            .map(Worksheet::id)
-    }
-
-    fn contains_defined_name(&self, _name_id: DefinedNameId) -> bool {
-        false
-    }
-
-    fn resolve_workbook_name(&self, _name: &FormulaLookupName) -> Option<DefinedNameId> {
-        None
-    }
-
-    fn resolve_worksheet_name(
-        &self,
-        _sheet_id: SheetId,
-        _name: &FormulaLookupName,
-    ) -> Option<DefinedNameId> {
-        None
-    }
-
-    fn contains_function(&self, _function_id: FormulaFunctionId) -> bool {
-        false
     }
 }

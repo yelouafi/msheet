@@ -2,7 +2,7 @@
 
 Date: 2026-08-25
 
-Status: accepted; command-input portion superseded by Decision 0011
+Status: accepted; formula command boundary superseded by Decision 0012
 
 ## Context
 

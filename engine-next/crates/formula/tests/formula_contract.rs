@@ -1,15 +1,14 @@
-//! Black-box contracts for formula trees, binding, and presentation.
+//! Black-box contracts for formula trees, entry resolution, and presentation.
 
 use std::error::Error;
 
 use msheet_next_formula::{
-    AxisReference, BinaryOperator, BindingEnvironment, CanonicalCellReference, CanonicalFormula,
-    CanonicalNameReference, CanonicalReference, CanonicalSheetReference, CanonicalValidationError,
-    DeterministicFormulaPrinter, FormulaArgument, FormulaBinder, FormulaDisplayNames,
-    FormulaFunctionId, FormulaIrVersion, FormulaLookupName, FormulaNode, FormulaNodeId,
-    FormulaNodeKind, FormulaTreeError, LosslessFormulaSyntax, PresentationOrigin, SyntaxToken,
-    SyntaxTokenRole, UnboundCellReference, UnboundFormula, UnboundNameReference, UnboundReference,
-    UnboundSheetReference,
+    AxisReference, BinaryOperator, DeterministicFormulaPrinter, Formula, FormulaArgument,
+    FormulaDisplayNames, FormulaEnvironment, FormulaFunctionId, FormulaIrVersion,
+    FormulaLookupName, FormulaNameReference, FormulaNode, FormulaNodeId, FormulaNodeKind,
+    FormulaReference, FormulaResolver, FormulaSheetReference, FormulaTreeError,
+    LosslessFormulaSyntax, ParsedCellReference, ParsedFormula, ParsedNameReference,
+    ParsedReference, ParsedSheetReference, PresentationOrigin, SyntaxToken, SyntaxTokenRole,
 };
 use msheet_next_semantics::{
     CellAddress, CellCoordinate, DefinedNameId, ScalarValue, SemanticContractVersion, SheetId,
@@ -22,7 +21,7 @@ struct TestEnvironment {
     resolve_budget_name: bool,
 }
 
-impl BindingEnvironment for TestEnvironment {
+impl FormulaEnvironment for TestEnvironment {
     fn semantic_contract(&self) -> SemanticContractVersion {
         SemanticContractVersion::MsheetFormulaV1
     }
@@ -92,15 +91,13 @@ fn formula_address(sheet_token: u128) -> Result<CellAddress, Box<dyn Error>> {
     ))
 }
 
-fn unbound_reference_formula(
-    sheet: UnboundSheetReference,
-) -> Result<UnboundFormula, Box<dyn Error>> {
-    let reference = UnboundReference::Cell(UnboundCellReference::new(
+fn parsed_reference_formula(sheet: ParsedSheetReference) -> Result<ParsedFormula, Box<dyn Error>> {
+    let reference = ParsedReference::Cell(ParsedCellReference::new(
         sheet,
         AxisReference::Relative(-1),
         AxisReference::Absolute(2),
     ));
-    Ok(UnboundFormula::new(
+    Ok(ParsedFormula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(FormulaNodeId::new(0), FormulaNodeKind::Reference(reference)),
@@ -126,16 +123,16 @@ fn binary_root<Target>() -> Result<FormulaNode<Target>, Box<dyn Error>> {
     ))
 }
 
-fn canonical_binary_formula() -> Result<CanonicalFormula, Box<dyn Error>> {
-    Ok(CanonicalFormula::new(
+fn stored_binary_formula() -> Result<Formula, Box<dyn Error>> {
+    Ok(Formula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         binary_root()?,
     )?)
 }
 
-fn unbound_binary_formula() -> Result<UnboundFormula, Box<dyn Error>> {
-    Ok(UnboundFormula::new(
+fn parsed_binary_formula() -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         binary_root()?,
@@ -172,13 +169,13 @@ fn retained_binary_syntax(spaced: bool) -> Result<LosslessFormulaSyntax, Box<dyn
 fn tree_rejects_reused_and_non_contiguous_occurrence_ids() -> Result<(), Box<dyn Error>> {
     let duplicate_root = FormulaNode::new(
         FormulaNodeId::new(1),
-        FormulaNodeKind::<CanonicalReference>::Binary {
+        FormulaNodeKind::<FormulaReference>::Binary {
             operator: BinaryOperator::Add,
             left: Box::new(scalar_node(0, 1.0)?),
             right: Box::new(scalar_node(0, 1.0)?),
         },
     );
-    let duplicate = CanonicalFormula::new(
+    let duplicate = Formula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         duplicate_root,
@@ -188,7 +185,7 @@ fn tree_rejects_reused_and_non_contiguous_occurrence_ids() -> Result<(), Box<dyn
         Some(FormulaTreeError::DuplicateNodeId(FormulaNodeId::new(0)))
     );
 
-    let gap = CanonicalFormula::new(
+    let gap = Formula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         scalar_node(2, 1.0)?,
@@ -205,116 +202,76 @@ fn tree_rejects_reused_and_non_contiguous_occurrence_ids() -> Result<(), Box<dyn
 
 #[test]
 fn current_sheet_references_remain_contextual_across_addresses() -> Result<(), Box<dyn Error>> {
-    let formula = unbound_reference_formula(UnboundSheetReference::Current)?;
-    let first = FormulaBinder::bind(&formula, formula_address(1)?, &environment())?;
-    let second = FormulaBinder::bind(&formula, formula_address(2)?, &environment())?;
+    let formula = parsed_reference_formula(ParsedSheetReference::Current)?;
+    let first = FormulaResolver::resolve(&formula, formula_address(1)?, &environment())?;
+    let second = FormulaResolver::resolve(&formula, formula_address(2)?, &environment())?;
 
     assert_eq!(first, second);
     assert!(matches!(
         first.root().kind(),
-        FormulaNodeKind::Reference(CanonicalReference::Cell(cell))
-            if cell.sheet() == &CanonicalSheetReference::Current
+        FormulaNodeKind::Reference(FormulaReference::Cell(cell))
+            if cell.sheet() == &FormulaSheetReference::Current
     ));
     Ok(())
 }
 
 #[test]
-fn explicit_sheet_lookup_binds_to_stable_identity() -> Result<(), Box<dyn Error>> {
-    let formula = unbound_reference_formula(UnboundSheetReference::Named(
+fn explicit_sheet_lookup_resolves_once_to_stable_identity() -> Result<(), Box<dyn Error>> {
+    let formula = parsed_reference_formula(ParsedSheetReference::Named(
         FormulaLookupName::from_normalized("revenue")?,
     ))?;
-    let canonical = FormulaBinder::bind(&formula, formula_address(1)?, &environment())?;
-    let renamed_environment = TestEnvironment {
-        resolve_revenue_sheet: false,
-        resolve_budget_name: true,
-    };
-    let validated =
-        FormulaBinder::validate_canonical(&canonical, formula_address(1)?, &renamed_environment)?;
-
-    assert_eq!(canonical, validated);
+    let stored = FormulaResolver::resolve(&formula, formula_address(1)?, &environment())?;
     assert!(matches!(
-        canonical.root().kind(),
-        FormulaNodeKind::Reference(CanonicalReference::Cell(cell))
-            if cell.sheet() == &CanonicalSheetReference::Explicit(SheetId::new(2)?)
+        stored.root().kind(),
+        FormulaNodeKind::Reference(FormulaReference::Cell(cell))
+            if cell.sheet() == &FormulaSheetReference::Sheet(SheetId::new(2)?)
     ));
     Ok(())
 }
 
 #[test]
-fn unresolved_lookup_rebinds_without_runtime_symbol() -> Result<(), Box<dyn Error>> {
-    let formula = unbound_reference_formula(UnboundSheetReference::Named(
+fn missing_sheet_lookup_becomes_permanently_broken() -> Result<(), Box<dyn Error>> {
+    let formula = parsed_reference_formula(ParsedSheetReference::Named(
         FormulaLookupName::from_normalized("revenue")?,
     ))?;
     let missing_environment = TestEnvironment {
         resolve_revenue_sheet: false,
         resolve_budget_name: false,
     };
-    let unresolved = FormulaBinder::bind(&formula, formula_address(1)?, &missing_environment)?;
-    let rebound =
-        FormulaBinder::validate_canonical(&unresolved, formula_address(1)?, &environment())?;
+    let broken = FormulaResolver::resolve(&formula, formula_address(1)?, &missing_environment)?;
 
     assert!(matches!(
-        unresolved.root().kind(),
-        FormulaNodeKind::Reference(CanonicalReference::Cell(cell))
-            if matches!(cell.sheet(), CanonicalSheetReference::Unresolved(name) if name.as_str() == "revenue")
-    ));
-    assert!(matches!(
-        rebound.root().kind(),
-        FormulaNodeKind::Reference(CanonicalReference::Cell(cell))
-            if cell.sheet() == &CanonicalSheetReference::Explicit(SheetId::new(2)?)
+        broken.root().kind(),
+        FormulaNodeKind::Reference(FormulaReference::Cell(cell))
+            if cell.sheet() == &FormulaSheetReference::Broken
     ));
     Ok(())
 }
 
 #[test]
 fn unqualified_names_remain_contextual() -> Result<(), Box<dyn Error>> {
-    let reference = UnboundReference::Name(UnboundNameReference::Contextual(
+    let reference = ParsedReference::Name(ParsedNameReference::Contextual(
         FormulaLookupName::from_normalized("budget")?,
     ));
-    let formula = UnboundFormula::new(
+    let formula = ParsedFormula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(FormulaNodeId::new(0), FormulaNodeKind::Reference(reference)),
     )?;
-    let canonical = FormulaBinder::bind(&formula, formula_address(1)?, &environment())?;
+    let stored = FormulaResolver::resolve(&formula, formula_address(1)?, &environment())?;
 
     assert!(matches!(
-        canonical.root().kind(),
-        FormulaNodeKind::Reference(CanonicalReference::Name(
-            CanonicalNameReference::Contextual(name)
+        stored.root().kind(),
+        FormulaNodeKind::Reference(FormulaReference::Name(
+            FormulaNameReference::Contextual(name)
         )) if name.as_str() == "budget"
     ));
     Ok(())
 }
 
 #[test]
-fn foreign_stable_ids_fail_direct_validation() -> Result<(), Box<dyn Error>> {
-    let foreign_sheet = SheetId::new(99)?;
-    let reference = CanonicalReference::Cell(CanonicalCellReference::new(
-        CanonicalSheetReference::Explicit(foreign_sheet),
-        AxisReference::Absolute(0),
-        AxisReference::Absolute(0),
-    ));
-    let formula = CanonicalFormula::new(
-        FormulaIrVersion::V1,
-        SemanticContractVersion::MsheetFormulaV1,
-        FormulaNode::new(FormulaNodeId::new(0), FormulaNodeKind::Reference(reference)),
-    )?;
-    let result = FormulaBinder::validate_canonical(&formula, formula_address(1)?, &environment());
-
-    assert_eq!(
-        result.err(),
-        Some(CanonicalValidationError::UnknownSheet {
-            node: FormulaNodeId::new(0),
-            sheet_id: foreign_sheet,
-        })
-    );
-    Ok(())
-}
-
-#[test]
 fn presentation_layout_is_separate_from_formula_identity() -> Result<(), Box<dyn Error>> {
-    let formula = canonical_binary_formula()?;
+    let formula = stored_binary_formula()?;
     let compact = DeterministicFormulaPrinter::reconcile(
         &formula,
         Some(retained_binary_syntax(false)?),
@@ -334,24 +291,24 @@ fn presentation_layout_is_separate_from_formula_identity() -> Result<(), Box<dyn
 }
 
 #[test]
-fn no_op_binding_preserves_tree_and_token_occurrences() -> Result<(), Box<dyn Error>> {
-    let unbound = unbound_binary_formula()?;
-    let canonical = FormulaBinder::bind(&unbound, formula_address(1)?, &environment())?;
+fn no_op_resolution_preserves_tree_and_token_occurrences() -> Result<(), Box<dyn Error>> {
+    let parsed = parsed_binary_formula()?;
+    let stored = FormulaResolver::resolve(&parsed, formula_address(1)?, &environment())?;
     let authored = retained_binary_syntax(true)?;
     let presentation =
-        DeterministicFormulaPrinter::reconcile(&canonical, Some(authored.clone()), &environment());
+        DeterministicFormulaPrinter::reconcile(&stored, Some(authored.clone()), &environment());
 
-    assert_eq!(canonical.node_count(), unbound.node_count());
-    assert_eq!(canonical.root().id(), unbound.root().id());
+    assert_eq!(stored.node_count(), parsed.node_count());
+    assert_eq!(stored.root().id(), parsed.root().id());
     assert_eq!(presentation.origin(), PresentationOrigin::Preserved);
     assert_eq!(presentation.syntax(), &authored);
     Ok(())
 }
 
 #[test]
-fn unknown_function_identity_fails_during_binding() -> Result<(), Box<dyn Error>> {
+fn unknown_function_identity_fails_during_resolution() -> Result<(), Box<dyn Error>> {
     let function_id = FormulaFunctionId::new(99)?;
-    let formula = UnboundFormula::new(
+    let formula = ParsedFormula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(
@@ -362,11 +319,11 @@ fn unknown_function_identity_fails_during_binding() -> Result<(), Box<dyn Error>
             },
         ),
     )?;
-    let result = FormulaBinder::bind(&formula, formula_address(1)?, &environment());
+    let result = FormulaResolver::resolve(&formula, formula_address(1)?, &environment());
 
     assert!(matches!(
         result,
-        Err(msheet_next_formula::FormulaBindingError::UnknownFunction {
+        Err(msheet_next_formula::FormulaResolutionError::UnknownFunction {
             node,
             function_id: missing,
         }) if node == FormulaNodeId::new(0) && missing == function_id
@@ -376,7 +333,7 @@ fn unknown_function_identity_fails_during_binding() -> Result<(), Box<dyn Error>
 
 #[test]
 fn invalid_correspondence_uses_deterministic_full_printer() -> Result<(), Box<dyn Error>> {
-    let formula = canonical_binary_formula()?;
+    let formula = stored_binary_formula()?;
     let incomplete = LosslessFormulaSyntax::new(vec![SyntaxToken::new(
         SyntaxTokenRole::Literal,
         "wrong",

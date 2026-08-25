@@ -2,7 +2,7 @@
 
 Date: 2026-08-24
 
-Status: accepted
+Status: accepted; formula type-state terminology superseded by Decision 0012
 
 ## Context
 

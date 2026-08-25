@@ -2,7 +2,7 @@
 
 Date: 2026-08-24
 
-Status: accepted; command-input and prepared-runtime portions superseded by Decision 0011
+Status: accepted; formula-entry terminology and behavior superseded by Decision 0012
 
 ## Context
 

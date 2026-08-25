@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 use std::error::Error;
 
 use msheet_next_formula::{
-    AxisReference, BinaryOperator, CanonicalCellReference, CanonicalFormula, CanonicalReference,
-    CanonicalSheetReference, FormulaIrVersion, FormulaLookupName, FormulaNode, FormulaNodeId,
-    FormulaNodeKind,
+    AxisReference, BinaryOperator, FormulaIrVersion, FormulaLookupName, FormulaNode, FormulaNodeId,
+    FormulaNodeKind, LosslessFormulaSyntax, ParsedCellReference, ParsedFormula, ParsedReference,
+    ParsedSheetReference, SyntaxToken, SyntaxTokenRole,
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, DateOrder, DateSystem, DeterministicRandomSeed,
@@ -58,26 +58,37 @@ fn number(value: f64) -> Result<ScalarValue, Box<dyn Error>> {
 }
 
 fn cell_reference(
-    sheet: CanonicalSheetReference,
+    sheet: ParsedSheetReference,
     row: AxisReference,
     column: AxisReference,
-) -> CanonicalReference {
-    CanonicalReference::Cell(CanonicalCellReference::new(sheet, row, column))
+) -> ParsedReference {
+    ParsedReference::Cell(ParsedCellReference::new(sheet, row, column))
 }
 
-fn reference_formula(reference: CanonicalReference) -> Result<CanonicalFormula, Box<dyn Error>> {
-    Ok(CanonicalFormula::new(
+fn reference_formula(reference: ParsedReference) -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(FormulaNodeId::new(0), FormulaNodeKind::Reference(reference)),
     )?)
 }
 
+fn retained_reference(source: &str) -> Result<LosslessFormulaSyntax, Box<dyn Error>> {
+    Ok(LosslessFormulaSyntax::new(vec![
+        SyntaxToken::new(SyntaxTokenRole::Punctuation, "=", None)?,
+        SyntaxToken::new(
+            SyntaxTokenRole::Reference,
+            source,
+            Some(FormulaNodeId::new(0)),
+        )?,
+    ])?)
+}
+
 fn add_formula(
-    left: CanonicalReference,
-    right: FormulaNodeKind<CanonicalReference>,
-) -> Result<CanonicalFormula, Box<dyn Error>> {
-    Ok(CanonicalFormula::new(
+    left: ParsedReference,
+    right: FormulaNodeKind<ParsedReference>,
+) -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(
@@ -94,9 +105,9 @@ fn add_formula(
     )?)
 }
 
-fn absolute_current(row: u32, column: u32) -> CanonicalReference {
+fn absolute_current(row: u32, column: u32) -> ParsedReference {
     cell_reference(
-        CanonicalSheetReference::Current,
+        ParsedSheetReference::Current,
         AxisReference::Absolute(row),
         AxisReference::Absolute(column),
     )
@@ -130,7 +141,7 @@ fn apply_and_compare(
     Ok(())
 }
 
-fn set_formula(address: CellAddress, formula: CanonicalFormula) -> WorkbookCommand {
+fn set_formula(address: CellAddress, formula: ParsedFormula) -> WorkbookCommand {
     WorkbookCommand::SetCellFormula {
         address,
         formula,
@@ -145,7 +156,7 @@ fn set_number(address: CellAddress, value: f64) -> Result<WorkbookCommand, Box<d
     })
 }
 
-fn add_scalar(row: u32, column: u32, value: f64) -> Result<CanonicalFormula, Box<dyn Error>> {
+fn add_scalar(row: u32, column: u32, value: f64) -> Result<ParsedFormula, Box<dyn Error>> {
     add_formula(
         absolute_current(row, column),
         FormulaNodeKind::Scalar(number(value)?),
@@ -236,12 +247,12 @@ fn cross_sheet_relative_and_rename_reads_match() -> Result<(), Box<dyn Error>> {
     let cross_sheet = address(1, 1, 0)?;
     let relative = address(1, 2, 2)?;
     let cross_reference = cell_reference(
-        CanonicalSheetReference::Explicit(SheetId::new(2)?),
+        ParsedSheetReference::Named(FormulaLookupName::from_normalized("data")?),
         AxisReference::Absolute(0),
         AxisReference::Absolute(0),
     );
     let relative_reference = cell_reference(
-        CanonicalSheetReference::Current,
+        ParsedSheetReference::Current,
         AxisReference::Relative(-2),
         AxisReference::Relative(-2),
     );
@@ -251,11 +262,19 @@ fn cross_sheet_relative_and_rename_reads_match() -> Result<(), Box<dyn Error>> {
             set_number(data_a1, 7.0)?,
             set_formula(cross_sheet, reference_formula(cross_reference)?),
             set_formula(relative, reference_formula(relative_reference)?),
-            WorkbookCommand::RenameSheet {
-                sheet_id: SheetId::new(2)?,
-                name: SheetName::from_normalized("renamed-data")?,
-            },
         ],
+    })?;
+    let retained = harness.engine.current_version();
+    let (_, retained_presentation) = retained
+        .canonical()
+        .cell(cross_sheet)
+        .and_then(msheet_next_workbook::CellContent::as_formula)
+        .ok_or("cross-sheet formula was not stored")?;
+    assert_eq!(retained_presentation.syntax().source(), "='data'!R1C1");
+
+    harness.apply(WorkbookCommand::RenameSheet {
+        sheet_id: SheetId::new(2)?,
+        name: SheetName::from_normalized("renamed-data")?,
     })?;
     assert_eq!(
         harness
@@ -272,6 +291,66 @@ fn cross_sheet_relative_and_rename_reads_match() -> Result<(), Box<dyn Error>> {
             .calculation()
             .cell_value(relative),
         Some(&number(10.0)?)
+    );
+    let current = harness.engine.current_version();
+    let (_, current_presentation) = current
+        .canonical()
+        .cell(cross_sheet)
+        .and_then(msheet_next_workbook::CellContent::as_formula)
+        .ok_or("renamed cross-sheet formula was not stored")?;
+    assert_eq!(
+        current_presentation.syntax().source(),
+        "='renamed-data'!R1C1"
+    );
+    assert_eq!(retained_presentation.syntax().source(), "='data'!R1C1");
+    Ok(())
+}
+
+#[test]
+fn ordered_batches_resolve_sheet_names_at_formula_entry() -> Result<(), Box<dyn Error>> {
+    let mut harness = Harness::new()?;
+    let broken = address(1, 0, 4)?;
+    let resolved = address(1, 0, 5)?;
+    let future_value = address(2, 0, 0)?;
+    let later_value = address(3, 0, 0)?;
+    let future_reference = || {
+        reference_formula(cell_reference(
+            ParsedSheetReference::Named(FormulaLookupName::from_normalized("future")?),
+            AxisReference::Absolute(0),
+            AxisReference::Absolute(0),
+        ))
+    };
+    let later_reference = || {
+        reference_formula(cell_reference(
+            ParsedSheetReference::Named(FormulaLookupName::from_normalized("later")?),
+            AxisReference::Absolute(0),
+            AxisReference::Absolute(0),
+        ))
+    };
+
+    harness.apply(WorkbookCommand::Batch {
+        commands: vec![
+            set_formula(broken, future_reference()?),
+            WorkbookCommand::AddSheet {
+                name: SheetName::from_normalized("future")?,
+            },
+            set_number(future_value, 11.0)?,
+            WorkbookCommand::AddSheet {
+                name: SheetName::from_normalized("later")?,
+            },
+            set_number(later_value, 13.0)?,
+            set_formula(resolved, later_reference()?),
+        ],
+    })?;
+
+    let current = harness.engine.current_version();
+    assert_eq!(
+        current.calculation().cell_value(broken),
+        Some(&ScalarValue::Error(SpreadsheetError::Reference))
+    );
+    assert_eq!(
+        current.calculation().cell_value(resolved),
+        Some(&number(13.0)?)
     );
     Ok(())
 }
@@ -319,7 +398,7 @@ fn missing_invalid_and_deleted_targets_are_reference_errors() -> Result<(), Box<
     let invalid = address(1, 0, 8)?;
     let missing = address(1, 0, 9)?;
     let explicit = cell_reference(
-        CanonicalSheetReference::Explicit(SheetId::new(2)?),
+        ParsedSheetReference::Named(FormulaLookupName::from_normalized("data")?),
         AxisReference::Absolute(0),
         AxisReference::Absolute(0),
     );
@@ -330,19 +409,24 @@ fn missing_invalid_and_deleted_targets_are_reference_errors() -> Result<(), Box<
         ],
     })?;
     let invalid_reference = cell_reference(
-        CanonicalSheetReference::Current,
+        ParsedSheetReference::Current,
         AxisReference::Relative(-1),
         AxisReference::Absolute(0),
     );
     let missing_reference = cell_reference(
-        CanonicalSheetReference::Unresolved(FormulaLookupName::from_normalized("missing")?),
+        ParsedSheetReference::Named(FormulaLookupName::from_normalized("missing")?),
         AxisReference::Absolute(0),
         AxisReference::Absolute(0),
     );
+    let missing_presentation = retained_reference("'missing'!R1C1")?;
     harness.apply(WorkbookCommand::Batch {
         commands: vec![
             set_formula(invalid, reference_formula(invalid_reference)?),
-            set_formula(missing, reference_formula(missing_reference)?),
+            WorkbookCommand::SetCellFormula {
+                address: missing,
+                formula: reference_formula(missing_reference)?,
+                presentation: Some(missing_presentation),
+            },
             WorkbookCommand::ClearCell { address: data_a1 },
             set_number(data_a1, 9.0)?,
             WorkbookCommand::DeleteSheet {
@@ -366,5 +450,65 @@ fn missing_invalid_and_deleted_targets_are_reference_errors() -> Result<(), Box<
     );
     assert_eq!(current.calculation().cell_value(missing), reference_error);
     assert_eq!(harness.engine.current_formula_count(), 3);
+
+    let (_, deleted_presentation) = current
+        .canonical()
+        .cell(cross_sheet)
+        .and_then(msheet_next_workbook::CellContent::as_formula)
+        .ok_or("deleted-sheet formula was not stored")?;
+    let (_, missing_presentation) = current
+        .canonical()
+        .cell(missing)
+        .and_then(msheet_next_workbook::CellContent::as_formula)
+        .ok_or("missing-sheet formula was not stored")?;
+    assert_eq!(deleted_presentation.syntax().source(), "=#REF!R1C1");
+    assert_eq!(missing_presentation.syntax().source(), "=#REF!R1C1");
+
+    Ok(())
+}
+
+#[test]
+fn same_name_creation_never_repairs_old_references() -> Result<(), Box<dyn Error>> {
+    let mut harness = Harness::new()?;
+    harness.apply(WorkbookCommand::AddSheet {
+        name: SheetName::from_normalized("data")?,
+    })?;
+    let deleted_reference = address(1, 2, 0)?;
+    let initially_broken = address(1, 2, 1)?;
+    let named_reference = |name: &str| {
+        reference_formula(cell_reference(
+            ParsedSheetReference::Named(FormulaLookupName::from_normalized(name)?),
+            AxisReference::Absolute(0),
+            AxisReference::Absolute(0),
+        ))
+    };
+    harness.apply(WorkbookCommand::Batch {
+        commands: vec![
+            set_formula(deleted_reference, named_reference("data")?),
+            set_formula(initially_broken, named_reference("future")?),
+            WorkbookCommand::DeleteSheet {
+                sheet_id: SheetId::new(2)?,
+            },
+            WorkbookCommand::AddSheet {
+                name: SheetName::from_normalized("data")?,
+            },
+            set_number(address(3, 0, 0)?, 17.0)?,
+            WorkbookCommand::AddSheet {
+                name: SheetName::from_normalized("future")?,
+            },
+            set_number(address(4, 0, 0)?, 19.0)?,
+        ],
+    })?;
+
+    let current = harness.engine.current_version();
+    let reference_error = Some(&ScalarValue::Error(SpreadsheetError::Reference));
+    assert_eq!(
+        current.calculation().cell_value(deleted_reference),
+        reference_error
+    );
+    assert_eq!(
+        current.calculation().cell_value(initially_broken),
+        reference_error
+    );
     Ok(())
 }

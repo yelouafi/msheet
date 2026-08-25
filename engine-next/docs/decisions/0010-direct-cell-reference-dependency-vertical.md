@@ -2,7 +2,7 @@
 
 Date: 2026-08-25
 
-Status: accepted; retained-runtime portion superseded by Decision 0011
+Status: accepted; unresolved-sheet behavior superseded by Decision 0012
 
 ## Context
 

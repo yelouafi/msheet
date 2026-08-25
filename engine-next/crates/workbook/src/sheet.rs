@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
-use msheet_next_formula::FormulaLookupName;
+use msheet_next_formula::{FormulaLookupName, FormulaPresentation};
 use msheet_next_semantics::{CellCoordinate, ScalarValue, SheetId};
 
 use crate::CellContent;
@@ -143,6 +143,16 @@ impl Worksheet {
 
     pub(crate) fn clear_cell(&mut self, coordinate: CellCoordinate) {
         Arc::make_mut(&mut self.data).cells.remove(&coordinate);
+    }
+
+    pub(crate) fn replace_formula_presentation(
+        &mut self,
+        coordinate: CellCoordinate,
+        presentation: FormulaPresentation,
+    ) {
+        if let Some(content) = Arc::make_mut(&mut self.data).cells.get_mut(&coordinate) {
+            content.replace_formula_presentation(presentation);
+        }
     }
 
     pub(crate) fn cells(&self) -> &BTreeMap<CellCoordinate, CellContent> {
