@@ -110,6 +110,38 @@ fn absent_blank_and_empty_text_remain_distinct_in_canonical_and_calculated_state
 }
 
 #[test]
+fn equal_epoch_ids_do_not_hide_changed_calculation_inputs() -> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
+    let target = address(1, 0, 0)?;
+    let changed_epoch = CalculationEpoch::new(
+        EpochId::new(1)?,
+        999,
+        TimeZoneId::new("Africa/Casablanca")?,
+        DeterministicRandomSeed::new([9; 32]),
+        SemanticContractVersion::MsheetFormulaV1,
+    );
+    let prepared = engine.prepare_command(
+        WorkbookCommand::SetCellLiteral {
+            address: target,
+            value: ScalarValue::Blank,
+        },
+        changed_epoch,
+    )?;
+    let publication = engine.publish(prepared)?;
+
+    assert!(publication.change_set().changes().iter().any(|change| {
+        matches!(
+            change,
+            Change::Recalculated {
+                previous_epoch_id,
+                next_epoch_id,
+            } if previous_epoch_id == next_epoch_id
+        )
+    }));
+    Ok(())
+}
+
+#[test]
 fn clear_removes_the_sparse_entry_and_reports_a_cell_result() -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let target = address(1, 4, 7)?;

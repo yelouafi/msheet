@@ -7,7 +7,6 @@ use msheet_next_semantics::{CalculationEpoch, RuntimeId, WorkbookVersionId};
 use crate::calculation::rebuild;
 use crate::change::ChangeSet;
 use crate::command::{CommandResult, WorkbookCommand};
-use crate::dependency::DependencyIndex;
 use crate::error::{EngineCreationError, PrepareError, PublishError};
 use crate::state::{CanonicalWorkbook, WorkbookVersion};
 use crate::transaction::{CommandPreparation, PreparedTransaction};
@@ -45,7 +44,6 @@ impl Publication {
 pub struct WorkbookEngine {
     runtime_id: RuntimeId,
     current: WorkbookVersion,
-    current_dependencies: DependencyIndex,
     next_version_token: Option<u128>,
     next_sheet_token: Option<u128>,
 }
@@ -80,14 +78,12 @@ impl WorkbookEngine {
             .max()
             .and_then(|token| token.checked_add(1))
             .ok_or(EngineCreationError::SheetIdentityExhausted)?;
-        let (calculation, current_dependencies) =
-            rebuild(initial_version_id, initial_epoch, &canonical);
+        let (calculation, dependencies) = rebuild(initial_version_id, initial_epoch, &canonical);
         let calculation = Arc::new(calculation);
         let canonical = Arc::new(canonical);
         Ok(Self {
             runtime_id,
-            current: WorkbookVersion::new(initial_version_id, canonical, calculation),
-            current_dependencies,
+            current: WorkbookVersion::new(initial_version_id, canonical, calculation, dependencies),
             next_version_token: Some(next_version_token),
             next_sheet_token: Some(next_sheet_token),
         })
@@ -103,30 +99,6 @@ impl WorkbookEngine {
     #[must_use]
     pub fn current_version(&self) -> WorkbookVersion {
         self.current.clone()
-    }
-
-    /// Returns exact direct-cell precedents rebuilt for the current version.
-    #[must_use]
-    pub fn current_precedents(
-        &self,
-        address: msheet_next_semantics::CellAddress,
-    ) -> &[msheet_next_semantics::CellAddress] {
-        self.current_dependencies.precedents(address)
-    }
-
-    /// Returns exact direct-cell dependents rebuilt for the current version.
-    #[must_use]
-    pub fn current_dependents(
-        &self,
-        address: msheet_next_semantics::CellAddress,
-    ) -> &[msheet_next_semantics::CellAddress] {
-        self.current_dependencies.dependents(address)
-    }
-
-    /// Returns the number of formula cells rebuilt for the current version.
-    #[must_use]
-    pub fn current_formula_count(&self) -> usize {
-        self.current_dependencies.formula_count()
     }
 
     /// Fully prepares and seals a deterministic recalculation transaction.
@@ -198,7 +170,6 @@ impl WorkbookEngine {
             });
         }
         self.current = transaction.candidate;
-        self.current_dependencies = transaction.dependencies;
         self.next_version_token = self.current.id().token().checked_add(1);
         self.next_sheet_token = transaction.next_sheet_token;
         Ok(Publication {

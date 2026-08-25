@@ -149,10 +149,11 @@ impl Worksheet {
         &mut self,
         coordinate: CellCoordinate,
         presentation: FormulaPresentation,
-    ) {
-        if let Some(content) = Arc::make_mut(&mut self.data).cells.get_mut(&coordinate) {
-            content.replace_formula_presentation(presentation);
-        }
+    ) -> bool {
+        Arc::make_mut(&mut self.data)
+            .cells
+            .get_mut(&coordinate)
+            .is_some_and(|content| content.replace_formula_presentation(presentation))
     }
 
     pub(crate) fn cells(&self) -> &BTreeMap<CellCoordinate, CellContent> {

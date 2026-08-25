@@ -3,13 +3,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use msheet_next_formula::FormulaPresentation;
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, ScalarValue, SheetId, WorkbookSemanticSettings,
     WorkbookVersionId,
 };
 
-use crate::{CellContent, SheetName, Worksheet};
+use crate::dependency::DependencyIndex;
+use crate::{CellContent, Worksheet};
 
 /// Authored and durable workbook meaning implemented by this milestone.
 #[derive(Clone, Debug, PartialEq)]
@@ -54,6 +54,13 @@ impl CanonicalWorkbook {
         self.sheets.iter().find(|sheet| sheet.id() == sheet_id)
     }
 
+    pub(crate) fn sheet_mut(
+        &mut self,
+        sheet_id: msheet_next_semantics::SheetId,
+    ) -> Option<&mut Worksheet> {
+        self.sheets.iter_mut().find(|sheet| sheet.id() == sheet_id)
+    }
+
     /// Returns canonical content at an address, or `None` when either the
     /// worksheet or sparse content entry is absent.
     #[must_use]
@@ -67,66 +74,18 @@ impl CanonicalWorkbook {
         debug_assert_eq!(self.sheet_order.len(), self.sheets.len());
     }
 
-    pub(crate) fn rename_sheet(
+    pub(crate) fn remove_sheet(
         &mut self,
         sheet_id: msheet_next_semantics::SheetId,
-        name: SheetName,
-    ) {
-        if let Some(sheet) = self.sheets.iter_mut().find(|sheet| sheet.id() == sheet_id) {
-            sheet.rename(name);
-        }
-    }
-
-    pub(crate) fn remove_sheet(&mut self, sheet_id: msheet_next_semantics::SheetId) {
-        if let Some(index) = self.sheets.iter().position(|sheet| sheet.id() == sheet_id) {
-            self.sheets.remove(index);
-            Arc::make_mut(&mut self.sheet_order).remove(index);
-            debug_assert_eq!(self.sheet_order.len(), self.sheets.len());
-        }
-    }
-
-    pub(crate) fn set_cell_literal(&mut self, address: CellAddress, value: ScalarValue) {
-        if let Some(sheet) = self
+    ) -> Option<Worksheet> {
+        let index = self
             .sheets
-            .iter_mut()
-            .find(|sheet| sheet.id() == address.sheet_id())
-        {
-            sheet.set_literal(address.coordinate(), value);
-        }
-    }
-
-    pub(crate) fn set_cell_content(&mut self, address: CellAddress, content: CellContent) {
-        if let Some(sheet) = self
-            .sheets
-            .iter_mut()
-            .find(|sheet| sheet.id() == address.sheet_id())
-        {
-            sheet.set_content(address.coordinate(), content);
-        }
-    }
-
-    pub(crate) fn clear_cell(&mut self, address: CellAddress) {
-        if let Some(sheet) = self
-            .sheets
-            .iter_mut()
-            .find(|sheet| sheet.id() == address.sheet_id())
-        {
-            sheet.clear_cell(address.coordinate());
-        }
-    }
-
-    pub(crate) fn replace_formula_presentation(
-        &mut self,
-        address: CellAddress,
-        presentation: FormulaPresentation,
-    ) {
-        if let Some(sheet) = self
-            .sheets
-            .iter_mut()
-            .find(|sheet| sheet.id() == address.sheet_id())
-        {
-            sheet.replace_formula_presentation(address.coordinate(), presentation);
-        }
+            .iter()
+            .position(|sheet| sheet.id() == sheet_id)?;
+        let removed = self.sheets.remove(index);
+        Arc::make_mut(&mut self.sheet_order).remove(index);
+        debug_assert_eq!(self.sheet_order.len(), self.sheets.len());
+        Some(removed)
     }
 
     #[cfg(test)]
@@ -181,6 +140,7 @@ pub(crate) struct PublishedVersionData {
     pub(crate) id: WorkbookVersionId,
     pub(crate) canonical: Arc<CanonicalWorkbook>,
     pub(crate) calculation: Arc<CalculationSnapshot>,
+    pub(crate) dependencies: DependencyIndex,
 }
 
 /// Shared immutable handle to one exact published workbook version.
@@ -194,12 +154,14 @@ impl WorkbookVersion {
         id: WorkbookVersionId,
         canonical: Arc<CanonicalWorkbook>,
         calculation: Arc<CalculationSnapshot>,
+        dependencies: DependencyIndex,
     ) -> Self {
         Self {
             data: Arc::new(PublishedVersionData {
                 id,
                 canonical,
                 calculation,
+                dependencies,
             }),
         }
     }
@@ -222,6 +184,24 @@ impl WorkbookVersion {
         &self.data.calculation
     }
 
+    /// Returns exact direct-cell precedents rebuilt for this version.
+    #[must_use]
+    pub fn precedents(&self, address: CellAddress) -> &[CellAddress] {
+        self.data.dependencies.precedents(address)
+    }
+
+    /// Returns exact direct-cell dependents rebuilt for this version.
+    #[must_use]
+    pub fn dependents(&self, address: CellAddress) -> &[CellAddress] {
+        self.data.dependencies.dependents(address)
+    }
+
+    /// Returns the number of formula cells rebuilt for this version.
+    #[must_use]
+    pub fn formula_count(&self) -> usize {
+        self.data.dependencies.formula_count()
+    }
+
     pub(crate) fn canonical_arc(&self) -> Arc<CanonicalWorkbook> {
         Arc::clone(&self.data.canonical)
     }
@@ -230,8 +210,8 @@ impl WorkbookVersion {
 #[cfg(test)]
 mod tests {
     use msheet_next_semantics::{
-        CellAddress, CellCoordinate, DateOrder, DateSystem, LocaleId, ScalarValue,
-        SemanticContractVersion, SheetId, WorkbookSemanticSettings,
+        CellCoordinate, DateOrder, DateSystem, LocaleId, ScalarValue, SemanticContractVersion,
+        SheetId, WorkbookSemanticSettings,
     };
 
     use crate::{CanonicalWorkbook, SheetName, Worksheet};
@@ -257,13 +237,10 @@ mod tests {
         let mut base = CanonicalWorkbook::new(settings(), sheet(1, "sheet1"));
         base.push_sheet(sheet(2, "sheet2"));
         let mut candidate = base.clone();
-        candidate.set_cell_literal(
-            CellAddress::new(
-                SheetId::new(1).expect("fixture identity is non-zero"),
-                CellCoordinate::new(3, 4),
-            ),
-            ScalarValue::Blank,
-        );
+        candidate
+            .sheet_mut(SheetId::new(1).expect("fixture identity is non-zero"))
+            .expect("fixture sheet exists")
+            .set_literal(CellCoordinate::new(3, 4), ScalarValue::Blank);
 
         assert!(base.shares_sheet_order_with(&candidate));
         assert_eq!(base.sheet_order(), candidate.sheet_order());

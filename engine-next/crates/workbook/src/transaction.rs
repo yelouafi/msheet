@@ -6,8 +6,7 @@ use msheet_next_semantics::{CalculationEpoch, RuntimeId, WorkbookVersionId};
 
 use crate::calculation::rebuild;
 use crate::change::ChangeSet;
-use crate::command::{CommandResult, WorkbookCommand, execute_command};
-use crate::dependency::DependencyIndex;
+use crate::command::{CommandResult, SheetIdAllocator, WorkbookCommand, execute_command};
 use crate::error::PrepareError;
 use crate::state::{CanonicalWorkbook, WorkbookVersion};
 
@@ -15,13 +14,13 @@ struct OwnedDraft {
     next_version_id: WorkbookVersionId,
     canonical: Arc<CanonicalWorkbook>,
     epoch: CalculationEpoch,
+    sheet_ids: SheetIdAllocator,
 }
 
 struct SealMetadata {
     runtime_id: RuntimeId,
     base_version_id: WorkbookVersionId,
     command_result: CommandResult,
-    next_sheet_token: Option<u128>,
 }
 
 pub(crate) struct CommandPreparation {
@@ -37,32 +36,43 @@ impl OwnedDraft {
         base: &WorkbookVersion,
         next_version_id: WorkbookVersionId,
         epoch: CalculationEpoch,
+        next_sheet_token: Option<u128>,
     ) -> Self {
         Self {
             next_version_id,
             canonical: base.canonical_arc(),
             epoch,
+            sheet_ids: SheetIdAllocator::new(next_sheet_token),
         }
     }
 
     fn seal(self, change_set: ChangeSet, metadata: SealMetadata) -> PreparedTransaction {
+        let next_sheet_token = self.sheet_ids.next_token();
         let (calculation, dependencies) =
             rebuild(self.next_version_id, self.epoch, &self.canonical);
         let calculation = Arc::new(calculation);
-        let candidate = WorkbookVersion::new(self.next_version_id, self.canonical, calculation);
+        let candidate = WorkbookVersion::new(
+            self.next_version_id,
+            self.canonical,
+            calculation,
+            dependencies,
+        );
         PreparedTransaction {
             runtime_id: metadata.runtime_id,
             base_version_id: metadata.base_version_id,
             candidate,
-            dependencies,
             change_set,
             command_result: metadata.command_result,
-            next_sheet_token: metadata.next_sheet_token,
+            next_sheet_token,
         }
     }
 
-    fn canonical_mut(&mut self) -> &mut CanonicalWorkbook {
-        Arc::make_mut(&mut self.canonical)
+    fn execute_command(&mut self, command: WorkbookCommand) -> Result<CommandResult, PrepareError> {
+        execute_command(
+            Arc::make_mut(&mut self.canonical),
+            command,
+            &mut self.sheet_ids,
+        )
     }
 }
 
@@ -85,7 +95,6 @@ pub struct PreparedTransaction {
     pub(crate) runtime_id: RuntimeId,
     pub(crate) base_version_id: WorkbookVersionId,
     pub(crate) candidate: WorkbookVersion,
-    pub(crate) dependencies: DependencyIndex,
     pub(crate) change_set: ChangeSet,
     pub(crate) command_result: CommandResult,
     pub(crate) next_sheet_token: Option<u128>,
@@ -105,13 +114,12 @@ impl PreparedTransaction {
             base.calculation().epoch().id(),
             epoch.id(),
         );
-        OwnedDraft::for_recalculation(base, next_version_id, epoch).seal(
+        OwnedDraft::for_recalculation(base, next_version_id, epoch, next_sheet_token).seal(
             change_set,
             SealMetadata {
                 runtime_id,
                 base_version_id: base.id(),
                 command_result: CommandResult::Recalculated,
-                next_sheet_token,
             },
         )
     }
@@ -120,27 +128,26 @@ impl PreparedTransaction {
         base: &WorkbookVersion,
         preparation: CommandPreparation,
     ) -> Result<Self, PrepareError> {
-        let mut draft =
-            OwnedDraft::for_recalculation(base, preparation.next_version_id, preparation.epoch);
-        let execution = execute_command(
-            draft.canonical_mut(),
-            preparation.command,
+        let mut draft = OwnedDraft::for_recalculation(
+            base,
+            preparation.next_version_id,
+            preparation.epoch,
             preparation.next_sheet_token,
-        )?;
+        );
+        let command_result = draft.execute_command(preparation.command)?;
         let change_set = ChangeSet::between(
             base.id(),
             preparation.next_version_id,
             base.canonical(),
             &draft.canonical,
-            (base.calculation().epoch().id(), draft.epoch.id()),
+            (base.calculation().epoch(), &draft.epoch),
         );
         Ok(draft.seal(
             change_set,
             SealMetadata {
                 runtime_id: preparation.runtime_id,
                 base_version_id: base.id(),
-                command_result: execution.result,
-                next_sheet_token: execution.next_sheet_token,
+                command_result,
             },
         ))
     }

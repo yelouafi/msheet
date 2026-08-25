@@ -93,34 +93,48 @@ pub enum CommandResult {
     Recalculated,
 }
 
-pub(crate) struct CommandExecution {
-    pub(crate) result: CommandResult,
-    pub(crate) next_sheet_token: Option<u128>,
+pub(crate) struct SheetIdAllocator {
+    next_token: Option<u128>,
+}
+
+impl SheetIdAllocator {
+    pub(crate) const fn new(next_token: Option<u128>) -> Self {
+        Self { next_token }
+    }
+
+    pub(crate) fn allocate(&mut self) -> Result<SheetId, PrepareError> {
+        let token = self
+            .next_token
+            .ok_or(PrepareError::SheetIdentityExhausted)?;
+        let sheet_id = SheetId::new(token).map_err(|_| PrepareError::SheetIdentityExhausted)?;
+        self.next_token = token.checked_add(1);
+        Ok(sheet_id)
+    }
+
+    pub(crate) const fn next_token(&self) -> Option<u128> {
+        self.next_token
+    }
 }
 
 pub(crate) fn execute_command(
     canonical: &mut CanonicalWorkbook,
     command: WorkbookCommand,
-    next_sheet_token: Option<u128>,
-) -> Result<CommandExecution, PrepareError> {
+    sheet_ids: &mut SheetIdAllocator,
+) -> Result<CommandResult, PrepareError> {
     match command {
         WorkbookCommand::SetCellLiteral { address, value } => {
-            set_cell_literal(canonical, address, value, next_sheet_token)
+            set_cell_literal(canonical, address, value)
         }
         WorkbookCommand::SetCellFormula {
             address,
             formula,
             presentation,
-        } => set_cell_formula(canonical, address, &formula, presentation, next_sheet_token),
-        WorkbookCommand::ClearCell { address } => clear_cell(canonical, address, next_sheet_token),
-        WorkbookCommand::AddSheet { name } => add_sheet(canonical, name, next_sheet_token),
-        WorkbookCommand::RenameSheet { sheet_id, name } => {
-            rename_sheet(canonical, sheet_id, name, next_sheet_token)
-        }
-        WorkbookCommand::DeleteSheet { sheet_id } => {
-            delete_sheet(canonical, sheet_id, next_sheet_token)
-        }
-        WorkbookCommand::Batch { commands } => execute_batch(canonical, commands, next_sheet_token),
+        } => set_cell_formula(canonical, address, &formula, presentation),
+        WorkbookCommand::ClearCell { address } => clear_cell(canonical, address),
+        WorkbookCommand::AddSheet { name } => add_sheet(canonical, name, sheet_ids),
+        WorkbookCommand::RenameSheet { sheet_id, name } => rename_sheet(canonical, sheet_id, name),
+        WorkbookCommand::DeleteSheet { sheet_id } => delete_sheet(canonical, sheet_id),
+        WorkbookCommand::Batch { commands } => execute_batch(canonical, commands, sheet_ids),
     }
 }
 
@@ -129,65 +143,55 @@ fn set_cell_formula(
     address: CellAddress,
     formula: &ParsedFormula,
     presentation: Option<LosslessFormulaSyntax>,
-    next_sheet_token: Option<u128>,
-) -> Result<CommandExecution, PrepareError> {
+) -> Result<CommandResult, PrepareError> {
     ensure_sheet_exists(canonical, address.sheet_id())?;
     let content = prepare_formula(formula, presentation, address, canonical)?;
-    canonical.set_cell_content(address, content);
-    Ok(CommandExecution {
-        result: CommandResult::CellFormulaSet { address },
-        next_sheet_token,
-    })
+    canonical
+        .sheet_mut(address.sheet_id())
+        .ok_or(PrepareError::UnknownSheet(address.sheet_id()))?
+        .set_content(address.coordinate(), content);
+    Ok(CommandResult::CellFormulaSet { address })
 }
 
 fn set_cell_literal(
     canonical: &mut CanonicalWorkbook,
     address: CellAddress,
     value: ScalarValue,
-    next_sheet_token: Option<u128>,
-) -> Result<CommandExecution, PrepareError> {
-    ensure_sheet_exists(canonical, address.sheet_id())?;
-    canonical.set_cell_literal(address, value);
-    Ok(CommandExecution {
-        result: CommandResult::CellLiteralSet { address },
-        next_sheet_token,
-    })
+) -> Result<CommandResult, PrepareError> {
+    canonical
+        .sheet_mut(address.sheet_id())
+        .ok_or(PrepareError::UnknownSheet(address.sheet_id()))?
+        .set_literal(address.coordinate(), value);
+    Ok(CommandResult::CellLiteralSet { address })
 }
 
 fn clear_cell(
     canonical: &mut CanonicalWorkbook,
     address: CellAddress,
-    next_sheet_token: Option<u128>,
-) -> Result<CommandExecution, PrepareError> {
-    ensure_sheet_exists(canonical, address.sheet_id())?;
-    canonical.clear_cell(address);
-    Ok(CommandExecution {
-        result: CommandResult::CellCleared { address },
-        next_sheet_token,
-    })
+) -> Result<CommandResult, PrepareError> {
+    canonical
+        .sheet_mut(address.sheet_id())
+        .ok_or(PrepareError::UnknownSheet(address.sheet_id()))?
+        .clear_cell(address.coordinate());
+    Ok(CommandResult::CellCleared { address })
 }
 
 fn add_sheet(
     canonical: &mut CanonicalWorkbook,
     name: SheetName,
-    next_sheet_token: Option<u128>,
-) -> Result<CommandExecution, PrepareError> {
+    sheet_ids: &mut SheetIdAllocator,
+) -> Result<CommandResult, PrepareError> {
     ensure_unique_name(canonical, &name, None)?;
-    let token = next_sheet_token.ok_or(PrepareError::SheetIdentityExhausted)?;
-    let sheet_id = SheetId::new(token).map_err(|_| PrepareError::SheetIdentityExhausted)?;
+    let sheet_id = sheet_ids.allocate()?;
     canonical.push_sheet(Worksheet::new(sheet_id, name));
-    Ok(CommandExecution {
-        result: CommandResult::SheetAdded { sheet_id },
-        next_sheet_token: token.checked_add(1),
-    })
+    Ok(CommandResult::SheetAdded { sheet_id })
 }
 
 fn rename_sheet(
     canonical: &mut CanonicalWorkbook,
     sheet_id: SheetId,
     name: SheetName,
-    next_sheet_token: Option<u128>,
-) -> Result<CommandExecution, PrepareError> {
+) -> Result<CommandResult, PrepareError> {
     let previous_display = canonical
         .sheet(sheet_id)
         .ok_or(PrepareError::UnknownSheet(sheet_id))?
@@ -196,50 +200,43 @@ fn rename_sheet(
         .to_owned();
     ensure_unique_name(canonical, &name, Some(sheet_id))?;
     let presentation_changed = previous_display != name.display();
-    canonical.rename_sheet(sheet_id, name);
+    canonical
+        .sheet_mut(sheet_id)
+        .ok_or(PrepareError::UnknownSheet(sheet_id))?
+        .rename(name);
     if presentation_changed {
         refresh_sheet_reference_presentations(canonical, sheet_id);
     }
-    Ok(CommandExecution {
-        result: CommandResult::SheetRenamed { sheet_id },
-        next_sheet_token,
-    })
+    Ok(CommandResult::SheetRenamed { sheet_id })
 }
 
 fn delete_sheet(
     canonical: &mut CanonicalWorkbook,
     sheet_id: SheetId,
-    next_sheet_token: Option<u128>,
-) -> Result<CommandExecution, PrepareError> {
+) -> Result<CommandResult, PrepareError> {
     if canonical.sheet(sheet_id).is_none() {
         return Err(PrepareError::UnknownSheet(sheet_id));
     }
     if canonical.sheets().len() == 1 {
         return Err(PrepareError::CannotDeleteOnlySheet);
     }
-    canonical.remove_sheet(sheet_id);
+    canonical
+        .remove_sheet(sheet_id)
+        .ok_or(PrepareError::UnknownSheet(sheet_id))?;
     refresh_sheet_reference_presentations(canonical, sheet_id);
-    Ok(CommandExecution {
-        result: CommandResult::SheetDeleted { sheet_id },
-        next_sheet_token,
-    })
+    Ok(CommandResult::SheetDeleted { sheet_id })
 }
 
 fn execute_batch(
     canonical: &mut CanonicalWorkbook,
     commands: Vec<WorkbookCommand>,
-    mut next_sheet_token: Option<u128>,
-) -> Result<CommandExecution, PrepareError> {
+    sheet_ids: &mut SheetIdAllocator,
+) -> Result<CommandResult, PrepareError> {
     let mut results = Vec::with_capacity(commands.len());
     for command in commands {
-        let execution = execute_command(canonical, command, next_sheet_token)?;
-        results.push(execution.result);
-        next_sheet_token = execution.next_sheet_token;
+        results.push(execute_command(canonical, command, sheet_ids)?);
     }
-    Ok(CommandExecution {
-        result: CommandResult::Batch(results),
-        next_sheet_token,
-    })
+    Ok(CommandResult::Batch(results))
 }
 
 fn ensure_unique_name(

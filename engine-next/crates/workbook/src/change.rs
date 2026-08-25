@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use msheet_next_semantics::{CellAddress, EpochId, SheetId, WorkbookVersionId};
+use msheet_next_semantics::{CalculationEpoch, CellAddress, EpochId, SheetId, WorkbookVersionId};
 
 use crate::{CanonicalWorkbook, CellContent, SheetName};
 
@@ -68,15 +68,15 @@ impl ChangeSet {
         next_version_id: WorkbookVersionId,
         base: &CanonicalWorkbook,
         candidate: &CanonicalWorkbook,
-        epochs: (EpochId, EpochId),
+        epochs: (&CalculationEpoch, &CalculationEpoch),
     ) -> Self {
         let mut changes = deleted_sheets(base, candidate);
         changes.extend(added_and_renamed_sheets(base, candidate));
         changes.extend(changed_cells(base, candidate));
         if epochs.0 != epochs.1 {
             changes.push(Change::Recalculated {
-                previous_epoch_id: epochs.0,
-                next_epoch_id: epochs.1,
+                previous_epoch_id: epochs.0.id(),
+                next_epoch_id: epochs.1.id(),
             });
         }
         Self {

@@ -4,11 +4,12 @@ use std::error::Error;
 
 use msheet_next_formula::{
     AxisReference, BinaryOperator, DeterministicFormulaPrinter, Formula, FormulaArgument,
-    FormulaDisplayNames, FormulaEnvironment, FormulaFunctionId, FormulaIrVersion,
-    FormulaLookupName, FormulaNameReference, FormulaNode, FormulaNodeId, FormulaNodeKind,
-    FormulaReference, FormulaResolver, FormulaSheetReference, FormulaTreeError,
-    LosslessFormulaSyntax, ParsedCellReference, ParsedFormula, ParsedNameReference,
-    ParsedReference, ParsedSheetReference, PresentationOrigin, SyntaxToken, SyntaxTokenRole,
+    FormulaDisplayNames, FormulaEnvironment, FormulaFunctionEnvironment, FormulaFunctionId,
+    FormulaIrVersion, FormulaLookupName, FormulaNameEnvironment, FormulaNameReference, FormulaNode,
+    FormulaNodeId, FormulaNodeKind, FormulaReference, FormulaResolver, FormulaSheetReference,
+    FormulaTreeError, LosslessFormulaSyntax, ParsedCellReference, ParsedFormula,
+    ParsedNameReference, ParsedReference, ParsedSheetReference, PresentationOrigin, SyntaxToken,
+    SyntaxTokenRole,
 };
 use msheet_next_semantics::{
     CellAddress, CellCoordinate, DefinedNameId, ScalarValue, SemanticContractVersion, SheetId,
@@ -37,11 +38,9 @@ impl FormulaEnvironment for TestEnvironment {
             None
         }
     }
+}
 
-    fn contains_defined_name(&self, name_id: DefinedNameId) -> bool {
-        name_id.token() == 10
-    }
-
+impl FormulaNameEnvironment for TestEnvironment {
     fn resolve_workbook_name(&self, name: &FormulaLookupName) -> Option<DefinedNameId> {
         if self.resolve_budget_name && name.as_str() == "budget" {
             DefinedNameId::new(10).ok()
@@ -57,7 +56,9 @@ impl FormulaEnvironment for TestEnvironment {
     ) -> Option<DefinedNameId> {
         None
     }
+}
 
+impl FormulaFunctionEnvironment for TestEnvironment {
     fn contains_function(&self, function_id: FormulaFunctionId) -> bool {
         function_id.token() == 1
     }

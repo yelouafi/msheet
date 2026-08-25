@@ -1,6 +1,6 @@
 # Engine Next North Star
 
-Updated: 2026-08-25
+Updated: 2026-08-26
 
 Status: authoritative living specification for the successor headless workbook engine
 
@@ -35,6 +35,8 @@ It is not the architectural foundation of `engine-next`.
 
 Related documents remain important evidence:
 
+- [`DEFERRED_ISSUES.md`](DEFERRED_ISSUES.md) records accepted engineering
+  findings that remain intentionally unresolved.
 - [`../docs/immutable-workbook-command-transaction-refactor.md`](../docs/immutable-workbook-command-transaction-refactor.md)
   establishes the immutable-version and command/transaction direction.
 - [`../docs/workbook-architecture-risk-assessment.md`](../docs/workbook-architecture-risk-assessment.md)

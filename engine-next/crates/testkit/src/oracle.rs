@@ -130,7 +130,7 @@ impl EagerWorkbookOracle {
         self.ensure_sheet_exists(address.sheet_id())?;
         DirectCellFormulaValidator::validate_parsed(formula)
             .map_err(PrepareError::UnsupportedFormula)?;
-        let formula = FormulaResolver::resolve(formula, address, self)
+        let formula = FormulaResolver::resolve_direct_cells(formula, address, self)
             .map_err(PrepareError::FormulaResolution)?;
         let presentation = if formula.has_broken_sheet_reference() {
             None
@@ -285,26 +285,6 @@ impl FormulaEnvironment for EagerWorkbookOracle {
             .iter()
             .find(|sheet| sheet.name().lookup_key() == name)
             .map(Worksheet::id)
-    }
-
-    fn contains_defined_name(&self, _name_id: DefinedNameId) -> bool {
-        false
-    }
-
-    fn resolve_workbook_name(&self, _name: &FormulaLookupName) -> Option<DefinedNameId> {
-        None
-    }
-
-    fn resolve_worksheet_name(
-        &self,
-        _sheet_id: SheetId,
-        _name: &FormulaLookupName,
-    ) -> Option<DefinedNameId> {
-        None
-    }
-
-    fn contains_function(&self, _function_id: FormulaFunctionId) -> bool {
-        false
     }
 }
 

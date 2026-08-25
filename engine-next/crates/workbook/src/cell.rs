@@ -43,9 +43,15 @@ impl CellContent {
         }
     }
 
-    pub(crate) fn replace_formula_presentation(&mut self, replacement: FormulaPresentation) {
+    pub(crate) fn replace_formula_presentation(
+        &mut self,
+        replacement: FormulaPresentation,
+    ) -> bool {
         if let Self::Formula { presentation, .. } = self {
             *presentation = replacement;
+            true
+        } else {
+            false
         }
     }
 }

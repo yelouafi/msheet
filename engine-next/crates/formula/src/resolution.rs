@@ -10,7 +10,7 @@ use crate::{
     ParsedNameReference, ParsedReference, ParsedSheetReference,
 };
 
-/// Narrow workbook lookup boundary required when a formula enters a workbook.
+/// Sheet lookup boundary required when any formula enters a workbook.
 pub trait FormulaEnvironment {
     /// Returns the exact semantic contract of the captured workbook version.
     fn semantic_contract(&self) -> SemanticContractVersion;
@@ -20,10 +20,10 @@ pub trait FormulaEnvironment {
 
     /// Resolves a normalized explicit sheet lookup.
     fn resolve_sheet(&self, name: &FormulaLookupName) -> Option<SheetId>;
+}
 
-    /// Returns whether a stable defined-name identity belongs to the version.
-    fn contains_defined_name(&self, name_id: DefinedNameId) -> bool;
-
+/// Defined-name lookup capability used only by formulas that contain names.
+pub trait FormulaNameEnvironment {
     /// Resolves an explicit workbook-scoped name lookup.
     fn resolve_workbook_name(&self, name: &FormulaLookupName) -> Option<DefinedNameId>;
 
@@ -33,7 +33,10 @@ pub trait FormulaEnvironment {
         sheet_id: SheetId,
         name: &FormulaLookupName,
     ) -> Option<DefinedNameId>;
+}
 
+/// Function-registry capability used only by formulas that invoke functions.
+pub trait FormulaFunctionEnvironment {
     /// Returns whether the captured function registry contains an identity.
     fn contains_function(&self, function_id: FormulaFunctionId) -> bool;
 }
@@ -55,6 +58,18 @@ pub enum FormulaResolutionError {
         /// Node containing the invocation.
         node: FormulaNodeId,
         /// Missing stable function identity.
+        function_id: FormulaFunctionId,
+    },
+    /// A name reached the direct-cell-only resolution boundary.
+    UnsupportedName {
+        /// Node containing the unsupported name.
+        node: FormulaNodeId,
+    },
+    /// A function reached the direct-cell-only resolution boundary.
+    UnsupportedFunction {
+        /// Node containing the unsupported invocation.
+        node: FormulaNodeId,
+        /// Function identity outside the direct-cell subset.
         function_id: FormulaFunctionId,
     },
 }
@@ -83,15 +98,41 @@ impl FormulaResolver {
     ///
     /// Returns [`FormulaResolutionError`] for a contract mismatch, foreign
     /// formula address, or unknown function.
-    pub fn resolve(
+    pub fn resolve<Environment>(
+        formula: &ParsedFormula,
+        address: CellAddress,
+        environment: &Environment,
+    ) -> Result<Formula, FormulaResolutionError>
+    where
+        Environment: FormulaEnvironment + FormulaNameEnvironment + FormulaFunctionEnvironment,
+    {
+        validate_resolution_context(formula, address, environment)?;
+        formula.try_map_targets(
+            &mut |_node_id, reference| Ok(resolve_reference(reference, environment)),
+            &mut |node_id, function_id| validate_function(node_id, function_id, environment),
+        )
+    }
+
+    /// Resolves a formula already validated as belonging to the direct-cell
+    /// subset without requiring name or function-registry capabilities.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FormulaResolutionError`] for a context mismatch or if the
+    /// caller supplies a name or function outside the validated subset.
+    pub fn resolve_direct_cells(
         formula: &ParsedFormula,
         address: CellAddress,
         environment: &impl FormulaEnvironment,
     ) -> Result<Formula, FormulaResolutionError> {
         validate_resolution_context(formula, address, environment)?;
         formula.try_map_targets(
-            &mut |_node_id, reference| Ok(resolve_reference(reference, environment)),
-            &mut |node_id, function_id| validate_function(node_id, function_id, environment),
+            &mut |node_id, reference| {
+                resolve_direct_cell_reference(node_id, reference, environment)
+            },
+            &mut |node, function_id| {
+                Err(FormulaResolutionError::UnsupportedFunction { node, function_id })
+            },
         )
     }
 }
@@ -118,7 +159,7 @@ fn validate_resolution_context(
 fn validate_function(
     node_id: FormulaNodeId,
     function_id: FormulaFunctionId,
-    environment: &impl FormulaEnvironment,
+    environment: &impl FormulaFunctionEnvironment,
 ) -> Result<(), FormulaResolutionError> {
     if environment.contains_function(function_id) {
         Ok(())
@@ -130,10 +171,13 @@ fn validate_function(
     }
 }
 
-fn resolve_reference(
+fn resolve_reference<Environment>(
     reference: &ParsedReference,
-    environment: &impl FormulaEnvironment,
-) -> FormulaReference {
+    environment: &Environment,
+) -> FormulaReference
+where
+    Environment: FormulaEnvironment + FormulaNameEnvironment,
+{
     match reference {
         ParsedReference::Cell(cell) => FormulaReference::Cell(FormulaCellReference::new(
             resolve_sheet_reference(cell.sheet(), environment),
@@ -143,6 +187,21 @@ fn resolve_reference(
         ParsedReference::Name(name) => {
             FormulaReference::Name(resolve_name_reference(name, environment))
         }
+    }
+}
+
+fn resolve_direct_cell_reference(
+    node: FormulaNodeId,
+    reference: &ParsedReference,
+    environment: &impl FormulaEnvironment,
+) -> Result<FormulaReference, FormulaResolutionError> {
+    match reference {
+        ParsedReference::Cell(cell) => Ok(FormulaReference::Cell(FormulaCellReference::new(
+            resolve_sheet_reference(cell.sheet(), environment),
+            cell.row(),
+            cell.column(),
+        ))),
+        ParsedReference::Name(_) => Err(FormulaResolutionError::UnsupportedName { node }),
     }
 }
 
@@ -159,10 +218,13 @@ fn resolve_sheet_reference(
     }
 }
 
-fn resolve_name_reference(
+fn resolve_name_reference<Environment>(
     name: &ParsedNameReference,
-    environment: &impl FormulaEnvironment,
-) -> FormulaNameReference {
+    environment: &Environment,
+) -> FormulaNameReference
+where
+    Environment: FormulaEnvironment + FormulaNameEnvironment,
+{
     match name {
         ParsedNameReference::Contextual(name) => FormulaNameReference::Contextual(name.clone()),
         ParsedNameReference::WorkbookQualified(name) => {
@@ -180,11 +242,14 @@ fn resolve_name_reference(
     }
 }
 
-fn resolve_worksheet_name_reference(
+fn resolve_worksheet_name_reference<Environment>(
     sheet: &FormulaLookupName,
     name: &FormulaLookupName,
-    environment: &impl FormulaEnvironment,
-) -> FormulaNameReference {
+    environment: &Environment,
+) -> FormulaNameReference
+where
+    Environment: FormulaEnvironment + FormulaNameEnvironment,
+{
     let Some(sheet_id) = environment.resolve_sheet(sheet) else {
         return FormulaNameReference::Unresolved {
             scope: FormulaNameScope::Worksheet(FormulaSheetReference::Broken),

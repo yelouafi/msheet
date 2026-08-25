@@ -17,7 +17,7 @@ pub(crate) fn prepare_formula(
 ) -> Result<CellContent, PrepareError> {
     DirectCellFormulaValidator::validate_parsed(formula)
         .map_err(PrepareError::UnsupportedFormula)?;
-    let formula = FormulaResolver::resolve(formula, address, canonical)
+    let formula = FormulaResolver::resolve_direct_cells(formula, address, canonical)
         .map_err(PrepareError::FormulaResolution)?;
     let presentation = if formula.has_broken_sheet_reference() {
         None
@@ -59,7 +59,12 @@ pub(crate) fn refresh_sheet_reference_presentations(
             continue;
         };
         let presentation = DeterministicFormulaPrinter::reconcile(&formula, None, canonical);
-        canonical.replace_formula_presentation(address, presentation);
+        let replaced = canonical
+            .sheet_mut(address.sheet_id())
+            .is_some_and(|sheet| {
+                sheet.replace_formula_presentation(address.coordinate(), presentation)
+            });
+        debug_assert!(replaced, "collected formula address must remain valid");
     }
 }
 
@@ -77,26 +82,6 @@ impl FormulaEnvironment for CanonicalWorkbook {
             .iter()
             .find(|sheet| sheet.name().lookup_key() == name)
             .map(crate::Worksheet::id)
-    }
-
-    fn contains_defined_name(&self, _name_id: DefinedNameId) -> bool {
-        false
-    }
-
-    fn resolve_workbook_name(&self, _name: &FormulaLookupName) -> Option<DefinedNameId> {
-        None
-    }
-
-    fn resolve_worksheet_name(
-        &self,
-        _sheet_id: SheetId,
-        _name: &FormulaLookupName,
-    ) -> Option<DefinedNameId> {
-        None
-    }
-
-    fn contains_function(&self, _function_id: FormulaFunctionId) -> bool {
-        false
     }
 }
 

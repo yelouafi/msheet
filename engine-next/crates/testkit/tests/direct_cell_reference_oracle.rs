@@ -220,9 +220,9 @@ fn chains_diamonds_batch_order_and_retained_versions_match() -> Result<(), Box<d
             .cell_value(d1),
         Some(&number(5.0)?)
     );
-    assert_eq!(harness.engine.current_precedents(d1), &[b1, c1]);
-    assert_eq!(harness.engine.current_dependents(a1), &[b1, c1]);
     let retained = harness.engine.current_version();
+    assert_eq!(retained.precedents(d1), &[b1, c1]);
+    assert_eq!(retained.dependents(a1), &[b1, c1]);
     harness.apply(set_number(a1, 10.0)?)?;
     assert_eq!(
         harness
@@ -233,6 +233,8 @@ fn chains_diamonds_batch_order_and_retained_versions_match() -> Result<(), Box<d
         Some(&number(23.0)?)
     );
     assert_eq!(retained.calculation().cell_value(d1), Some(&number(5.0)?));
+    assert_eq!(retained.precedents(d1), &[b1, c1]);
+    assert_eq!(retained.dependents(a1), &[b1, c1]);
     Ok(())
 }
 
@@ -449,7 +451,7 @@ fn missing_invalid_and_deleted_targets_are_reference_errors() -> Result<(), Box<
         reference_error
     );
     assert_eq!(current.calculation().cell_value(missing), reference_error);
-    assert_eq!(harness.engine.current_formula_count(), 3);
+    assert_eq!(current.formula_count(), 3);
 
     let (_, deleted_presentation) = current
         .canonical()

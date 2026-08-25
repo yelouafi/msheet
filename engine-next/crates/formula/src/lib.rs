@@ -33,7 +33,10 @@ pub use reference::{
     FormulaSheetReference, ParsedCellReference, ParsedNameReference, ParsedReference,
     ParsedSheetReference,
 };
-pub use resolution::{FormulaEnvironment, FormulaResolutionError, FormulaResolver};
+pub use resolution::{
+    FormulaEnvironment, FormulaFunctionEnvironment, FormulaNameEnvironment, FormulaResolutionError,
+    FormulaResolver,
+};
 pub use types::{
     BinaryOperator, FormulaFunctionId, FormulaFunctionIdError, FormulaIrVersion, FormulaLookupName,
     FormulaLookupNameError, FormulaNodeId, UnaryOperator,
