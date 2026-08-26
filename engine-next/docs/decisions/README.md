@@ -1,0 +1,58 @@
+# Engine Next Decision Index
+
+Decision records explain why settled choices were made. They are historical
+evidence, not a second copy of the live specification. Current normative
+contracts belong to [`../../NORTH_STAR.md`](../../NORTH_STAR.md) and the routed
+architecture detail documents.
+
+When an accepted decision changes architecture or semantics, update its owning
+normative document in the same change. Superseded records remain immutable
+evidence and point to their replacements.
+
+## Records
+
+- [`0001`](0001-canonical-formula-ir-boundary.md): canonical formula IR boundary;
+  formula-entry terminology and behavior later refined by 0012.
+- [`0002`](0002-rust-kernel-and-wasm-boundary.md): Rust semantic kernel and Wasm
+  boundary.
+- [`0003`](0003-unresolved-formula-symbol-ownership.md): unresolved formula
+  symbol ownership; superseded by 0011 and 0012.
+- [`0004`](0004-initial-formula-presentation-preservation.md): initial formula
+  presentation preservation scope.
+- [`0005`](0005-generic-formula-ast-occurrence-model.md): generic occurrence AST;
+  formula type-state terminology later refined by 0012.
+- [`0006`](0006-prepared-formula-binding-overlay.md): prepared formula binding
+  overlay; superseded by 0011.
+- [`0007`](0007-sheet-lifecycle-command-vertical.md): sheet lifecycle command
+  vertical.
+- [`0008`](0008-sparse-typed-literal-cell-vertical.md): sparse typed-literal cell
+  vertical.
+- [`0009`](0009-reference-free-canonical-formula-vertical.md): reference-free
+  canonical formula vertical; command boundary later refined by 0012.
+- [`0010`](0010-direct-cell-reference-dependency-vertical.md): direct-cell
+  dependency vertical; sheet behavior refined by 0012 and reference scope
+  extended by 0013.
+- [`0011`](0011-minimal-reference-rebuild-state.md): minimal retained reference
+  rebuild state.
+- [`0012`](0012-sheet-name-resolution-and-lifecycle.md): sheet-name resolution and
+  lifecycle.
+- [`0013`](0013-defined-name-lifecycle-and-contextual-resolution.md): defined-name
+  lifecycle and contextual resolution.
+- [`0014`](0014-exact-retained-version-restoration.md): exact retained-version
+  restoration with ABA-safe runtime publication revisions.
+
+## Foundational Decisions Without Dedicated Records
+
+The following cross-cutting choices are retained directly in the master and
+their owning details:
+
+- the successor remains isolated under `engine-next` until explicit cutover;
+- the initial kernel is headless;
+- msheet semantics are versioned rather than delegated to a moving external
+  application;
+- canonical workbook state and calculated snapshots are distinct but publish
+  atomically;
+- stable identity is selective and cells remain positional;
+- the full rebuild is the correctness oracle before optimization;
+- persistence is a host effect;
+- the initial workspace has four ownership-enforcing crates.

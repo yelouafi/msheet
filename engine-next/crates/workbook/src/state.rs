@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use msheet_next_formula::FormulaLookupName;
 use msheet_next_semantics::{
-    CalculationEpoch, CellAddress, DefinedNameId, ScalarValue, SheetId, WorkbookSemanticSettings,
-    WorkbookVersionId,
+    CalculationEpoch, CellAddress, DefinedNameId, RuntimeId, ScalarValue, SheetId,
+    WorkbookSemanticSettings, WorkbookVersionId,
 };
 
 use crate::dependency::DependencyIndex;
@@ -199,6 +199,7 @@ impl CalculationSnapshot {
 
 #[derive(Debug)]
 pub(crate) struct PublishedVersionData {
+    pub(crate) runtime_id: RuntimeId,
     pub(crate) id: WorkbookVersionId,
     pub(crate) canonical: Arc<CanonicalWorkbook>,
     pub(crate) calculation: Arc<CalculationSnapshot>,
@@ -213,6 +214,7 @@ pub struct WorkbookVersion {
 
 impl WorkbookVersion {
     pub(crate) fn new(
+        runtime_id: RuntimeId,
         id: WorkbookVersionId,
         canonical: Arc<CanonicalWorkbook>,
         calculation: Arc<CalculationSnapshot>,
@@ -220,6 +222,7 @@ impl WorkbookVersion {
     ) -> Self {
         Self {
             data: Arc::new(PublishedVersionData {
+                runtime_id,
                 id,
                 canonical,
                 calculation,
@@ -232,6 +235,12 @@ impl WorkbookVersion {
     #[must_use]
     pub fn id(&self) -> WorkbookVersionId {
         self.data.id
+    }
+
+    /// Returns the runtime that issued this retained version handle.
+    #[must_use]
+    pub fn runtime_id(&self) -> RuntimeId {
+        self.data.runtime_id
     }
 
     /// Returns the canonical workbook paired with this version.

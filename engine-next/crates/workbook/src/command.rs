@@ -75,6 +75,9 @@ pub enum WorkbookCommand {
         /// Stable identity of the worksheet to remove.
         sheet_id: SheetId,
     },
+    /// Rebuilds calculated results for the supplied calculation epoch without
+    /// changing canonical workbook state.
+    Recalculate,
     /// Applies ordered commands to one unpublished candidate atomically.
     Batch {
         /// Commands evaluated against the evolving private candidate.
@@ -187,6 +190,7 @@ pub(crate) fn execute_command(
         WorkbookCommand::AddSheet { name } => add_sheet(canonical, name, sheet_ids),
         WorkbookCommand::RenameSheet { sheet_id, name } => rename_sheet(canonical, sheet_id, name),
         WorkbookCommand::DeleteSheet { sheet_id } => delete_sheet(canonical, sheet_id),
+        WorkbookCommand::Recalculate => Ok(CommandResult::Recalculated),
         WorkbookCommand::Batch { commands } => {
             execute_batch(canonical, commands, sheet_ids, defined_name_ids)
         }

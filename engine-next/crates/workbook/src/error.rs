@@ -7,6 +7,7 @@ use msheet_next_semantics::{
     DefinedNameId, RuntimeId, SemanticContractVersion, SheetId, WorkbookVersionId,
 };
 
+use crate::RuntimeRevision;
 use crate::{DefinedNameName, DefinedNameScope, SheetName};
 
 /// Failure to construct an internally coherent workbook engine.
@@ -37,6 +38,8 @@ pub enum PrepareError {
     },
     /// This runtime exhausted its local version-identity sequence.
     VersionIdentityExhausted,
+    /// This runtime exhausted its monotonic publication-revision sequence.
+    RuntimeRevisionExhausted,
     /// This runtime exhausted its local worksheet-identity sequence.
     SheetIdentityExhausted,
     /// This runtime exhausted its local defined-name identity sequence.
@@ -62,22 +65,40 @@ pub enum PrepareError {
     UnsupportedFormula(DirectCellFormulaError),
 }
 
+/// Failure to prepare exact publication of a retained workbook version.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RestorationError {
+    /// The retained version was issued by another runtime.
+    ForeignRuntime {
+        /// Runtime receiving the restoration request.
+        expected: RuntimeId,
+        /// Runtime that issued the retained version.
+        actual: RuntimeId,
+    },
+    /// This runtime exhausted its monotonic publication-revision sequence.
+    RuntimeRevisionExhausted,
+}
+
 /// Failure to publish a sealed transaction.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PublishError {
-    /// The transaction was prepared by a different runtime.
+    /// The publication capability was prepared by a different runtime.
     ForeignRuntime {
-        /// Runtime receiving the transaction.
+        /// Runtime receiving the publication capability.
         expected: RuntimeId,
-        /// Runtime that prepared the transaction.
+        /// Runtime that prepared the capability.
         actual: RuntimeId,
     },
-    /// The runtime advanced after the transaction was prepared.
-    StaleBaseVersion {
+    /// The runtime advanced after the publication capability was prepared.
+    StaleBase {
         /// Runtime's current published version.
-        current: WorkbookVersionId,
-        /// Version against which the transaction was prepared.
-        transaction_base: WorkbookVersionId,
+        current_version: WorkbookVersionId,
+        /// Version against which the capability was prepared.
+        prepared_base_version: WorkbookVersionId,
+        /// Runtime revision at the attempted publication.
+        current_revision: RuntimeRevision,
+        /// Runtime revision captured during preparation.
+        prepared_base_revision: RuntimeRevision,
     },
 }
 
@@ -95,4 +116,5 @@ macro_rules! display_with_debug {
 
 display_with_debug!(EngineCreationError, "workbook engine creation failed");
 display_with_debug!(PrepareError, "transaction preparation failed");
-display_with_debug!(PublishError, "transaction publication failed");
+display_with_debug!(RestorationError, "version restoration preparation failed");
+display_with_debug!(PublishError, "publication failed");

@@ -1,0 +1,195 @@
+# Commands, Structural Editing, and History
+
+Status: normative architecture detail
+
+Read [`../../NORTH_STAR.md`](../../NORTH_STAR.md) first. This document owns
+command preparation/publication, structural edit compilation, and exact retained
+version restoration semantics.
+
+## Command and Transaction Model
+
+### Commands
+
+Commands are typed semantic intent. Initial command families set typed literals
+or formulas, clear cells, add, rename, or delete sheets, perform structural
+edits, execute ordered batches, and request recalculation. Formula commands
+carry a `ParsedFormula` and optional validated lossless presentation, never
+localized source text, dependency patches, or executable runtime objects.
+
+Ergonomic methods may construct commands, but there is one implementation path.
+
+Commands do not contain caller-supplied dirty roots, dependency patches, cache
+instructions, or other incremental-correctness obligations.
+
+The first implemented command vertical is worksheet lifecycle. Add, rename, and
+delete target stable identities and apply through the same sealed transaction
+boundary as recalculation. A canonical sheet name pairs display text with an
+explicitly boundary-normalized lookup key; the kernel never consults ambient
+locale to derive that key. The canonical workbook retains at least one sheet.
+
+`BatchWorkbookCommand` contains an ordered sequence of typed commands. Its
+specified semantics match executing that sequence against one evolving
+candidate, but it performs one calculation, one validation, and one publication
+after all canonical edits are staged. No intermediate dirty candidate is
+published. The public API does not expose an arbitrary callback that can mutate
+engine internals while calculation is suspended.
+
+The initial defined-name commands create, rename, and delete stable definitions.
+Definitions have workbook or worksheet scope and initially target one direct
+cell. Explicit qualified formula references bind against the candidate visible
+when their formula command executes. Contextual unqualified references remain
+live lookups and observe the final candidate during the batch's one rebuild.
+
+### Preparation
+
+Command preparation:
+
+1. captures one immutable base version;
+2. normalizes intent;
+3. validates preconditions;
+4. creates a new candidate through persistent transformations or an exclusively
+   owned draft whose storage primitives enforce copy-on-write;
+5. applies canonical semantic changes;
+6. rebuilds the dependency index and calculated snapshot;
+7. validates the complete candidate;
+8. seals a prepared transaction.
+
+Failure discards the candidate. It does not roll back published state because
+published state was never mutated.
+
+Command code receives published state through shared immutable references. It
+cannot request mutable access to that state. Draft ownership is moved into the
+sealed transaction, so the preparer cannot retain a usable alias after sealing.
+Interior mutability is forbidden in canonical and calculated graphs;
+version-aware caches are separate ephemeral state.
+
+### Prepared transaction
+
+A prepared transaction is an engine-issued sealed capability containing the
+base runtime identity, base runtime revision, and version identity, the next
+workbook version, its matching dependency index, and the final change set.
+
+The change set reports the final observable difference between the base and
+candidate versions. Repeated writes to one cell are coalesced to one final
+entry; range-level entries may replace covered per-cell entries when their
+semantics are equivalent. Ordering and compaction rules are deterministic and
+part of the public change-set contract.
+
+Prepared transactions are engine-issued, runtime-local sealed capabilities.
+They cannot be forged, serialized, reused, committed to a foreign runtime, or
+committed after their base version becomes stale.
+
+Publication freshness is guarded by a monotonic runtime revision rather than
+only `WorkbookVersionId`. Restoring an older version may move the current
+workbook version identity backward, and redo may move it forward to an identity
+that was current before. The runtime revision advances across both operations,
+so prepared work from the earlier publication cannot become current again
+through this ABA sequence.
+
+Sealing and publication consume ownership. Rust's move semantics make reuse of
+the draft or prepared transaction a compile-time error in ordinary safe code.
+
+### Publication
+
+The publisher:
+
+1. verifies transaction ownership and base version;
+2. performs a no-domain-failure atomic installation of the version and matching
+   runtime;
+3. advances runtime revision;
+4. emits one coherent change set/notification;
+5. schedules only version-bound follow-up work.
+
+The publisher does not:
+
+- parse formula source, resolve parsed formulas, or prepare formula programs;
+- recalculate;
+- resize tables;
+- transform ranges;
+- allocate semantic IDs;
+- perform persistence I/O;
+- invoke command-specific feature logic.
+
+Listener failure does not undo a committed workbook version. Listener errors are
+isolated and reported through an explicit host policy.
+
+## Structural Edit Compiler
+
+Structural edits are command-specific compilers built on the generic transaction
+spine.
+
+Distinct command kinds remain explicit:
+
+- insert rows;
+- delete rows;
+- insert columns;
+- delete columns;
+- insert cells down;
+- insert cells right;
+- delete cells up;
+- delete cells left;
+- move range;
+- copy range where copy semantics differ from move semantics.
+
+They do not collapse into a generic `shift(dx, dy)` operation.
+
+The structural compiler normalizes the command, constructs one coordinate
+transform, preflights bounds and indivisible owners, projects stable identity-
+bearing structures, applies explicit feature policies, transforms semantic
+formula and name references, assembles a detached canonical candidate,
+calculates and validates it, and finally seals a generic prepared transaction.
+
+Every participant reads the same before-version. Participants never derive
+answers from partially mutated candidate state unless an explicit planning phase
+publishes a typed projection for later participants.
+
+Shared geometry does not imply one generic feature policy. Tables, formulas,
+names, validations, conditional formats, merges, borders, objects, and future
+Pivots retain explicit semantics.
+
+### Future lazy transformation constraints
+
+The initial oracle applies structural transformations eagerly while preparing a
+detached candidate. A later optimized engine may retain a versioned persistent
+transform chain, but only under these constraints:
+
+- reading a published version never mutates that version or command history;
+- every lazily transformed value is keyed by source version and transform
+  version, and stale results cannot publish;
+- compaction occurs during candidate preparation or explicit maintenance, not
+  as a surprise side effect of an ordinary read;
+- compaction has a measured memory and latency budget and a rebuild path;
+- irreversible transformations do not rely on an unbounded parser cache to make
+  undo possible;
+- dynamic-array and other derived footprints are fully coherent at publication
+  and are never repaired lazily by a reader.
+
+Lazy transformation is therefore a measured representation optimization, not a
+change to command semantics, immutability, or exact version restoration.
+
+## History and Version Restoration
+
+The future session owns the undo/redo timeline, but the engine provides exact,
+opaque version restoration capabilities.
+
+Undo publishes a retained previous version and its exact calculation snapshot;
+redo publishes the retained next version and its exact calculation snapshot.
+
+Undo does not execute an approximate inverse command and does not recalculate
+volatile formulas merely to reconstruct a previous view.
+
+Restoration uses a separate sealed publication capability rather than a
+semantic workbook command. The retained version is bound to its issuing runtime.
+Preparation derives the deterministic current-to-target change set and captures
+the current runtime revision. Publication verifies the runtime and revision,
+then installs the retained canonical workbook, calculation snapshot, epoch, and
+dependency index together without parsing, recalculation, or semantic ID
+allocation.
+
+Runtime publication revision and identity-allocation high-water marks never
+rewind. A command after undo receives a fresh workbook version identity and
+fresh sheet or defined-name identities even when retained redo versions still
+contain the earlier allocations.
+
+Initial history should retain bounded structurally shared versions. A patch or
+command log is not required for the first engine.

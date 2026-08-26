@@ -6,7 +6,10 @@ use msheet_next_semantics::{
     CalculationEpoch, DateOrder, DateSystem, DeterministicRandomSeed, EpochId, LocaleId, RuntimeId,
     SemanticContractVersion, SheetId, TimeZoneId, WorkbookSemanticSettings, WorkbookVersionId,
 };
-use msheet_next_workbook::{CanonicalWorkbook, PublishError, SheetName, WorkbookEngine, Worksheet};
+use msheet_next_workbook::{
+    CanonicalWorkbook, Change, CommandResult, PublishError, SheetName, WorkbookCommand,
+    WorkbookEngine, Worksheet,
+};
 
 fn settings() -> Result<WorkbookSemanticSettings, Box<dyn Error>> {
     Ok(WorkbookSemanticSettings::new(
@@ -44,10 +47,18 @@ fn engine(runtime_token: u128) -> Result<WorkbookEngine, Box<dyn Error>> {
 fn retained_versions_never_observe_later_publications() -> Result<(), Box<dyn Error>> {
     let mut engine = engine(10)?;
     let retained = engine.current_version();
-    let transaction = engine.prepare_recalculation(epoch(2, 2_000)?)?;
+    let transaction = engine.prepare_command(WorkbookCommand::Recalculate, epoch(2, 2_000)?)?;
     let publication = engine.publish(transaction)?;
 
     assert_ne!(retained.id(), publication.version().id());
+    assert_eq!(publication.command_result(), &CommandResult::Recalculated);
+    assert_eq!(
+        publication.change_set().changes(),
+        &[Change::Recalculated {
+            previous_epoch_id: EpochId::new(1)?,
+            next_epoch_id: EpochId::new(2)?,
+        }]
+    );
     assert_eq!(retained.calculation().epoch().id(), EpochId::new(1)?);
     assert_eq!(
         retained.calculation().epoch().timestamp_milliseconds(),
@@ -61,28 +72,29 @@ fn retained_versions_never_observe_later_publications() -> Result<(), Box<dyn Er
             .timestamp_milliseconds(),
         2_000
     );
-    assert_eq!(
-        retained.canonical().settings(),
-        publication.version().canonical().settings()
-    );
+    assert_eq!(retained.canonical(), publication.version().canonical());
     Ok(())
 }
 
 #[test]
 fn stale_transactions_fail_before_publication() -> Result<(), Box<dyn Error>> {
     let mut engine = engine(10)?;
-    let first = engine.prepare_recalculation(epoch(2, 2_000)?)?;
-    let stale = engine.prepare_recalculation(epoch(3, 3_000)?)?;
+    let first = engine.prepare_command(WorkbookCommand::Recalculate, epoch(2, 2_000)?)?;
+    let stale = engine.prepare_command(WorkbookCommand::Recalculate, epoch(3, 3_000)?)?;
+    let stale_base_revision = engine.runtime_revision();
     engine.publish(first)?;
     let current_before_failure = engine.current_version();
+    let current_revision = engine.runtime_revision();
 
     let result = engine.publish(stale);
 
     assert_eq!(
         result.err(),
-        Some(PublishError::StaleBaseVersion {
-            current: current_before_failure.id(),
-            transaction_base: WorkbookVersionId::new(1)?,
+        Some(PublishError::StaleBase {
+            current_version: current_before_failure.id(),
+            prepared_base_version: WorkbookVersionId::new(1)?,
+            current_revision,
+            prepared_base_revision: stale_base_revision,
         })
     );
     assert_eq!(engine.current_version().id(), current_before_failure.id());
@@ -101,7 +113,8 @@ fn stale_transactions_fail_before_publication() -> Result<(), Box<dyn Error>> {
 fn foreign_transactions_cannot_publish() -> Result<(), Box<dyn Error>> {
     let first_engine = engine(10)?;
     let mut other_engine = engine(20)?;
-    let transaction = first_engine.prepare_recalculation(epoch(2, 2_000)?)?;
+    let transaction =
+        first_engine.prepare_command(WorkbookCommand::Recalculate, epoch(2, 2_000)?)?;
     let other_before_failure = other_engine.current_version();
 
     let result = other_engine.publish(transaction);
@@ -124,7 +137,7 @@ fn foreign_transactions_cannot_publish() -> Result<(), Box<dyn Error>> {
 fn prepared_change_set_is_tied_to_base_and_candidate() -> Result<(), Box<dyn Error>> {
     let engine = engine(10)?;
     let base = engine.current_version();
-    let transaction = engine.prepare_recalculation(epoch(2, 2_000)?)?;
+    let transaction = engine.prepare_command(WorkbookCommand::Recalculate, epoch(2, 2_000)?)?;
 
     assert_eq!(transaction.base_version_id(), base.id());
     assert_eq!(transaction.change_set().base_version_id(), base.id());

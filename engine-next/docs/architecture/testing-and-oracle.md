@@ -1,0 +1,117 @@
+# Testing and Oracle Strategy
+
+Status: normative architecture detail
+
+Read [`../../NORTH_STAR.md`](../../NORTH_STAR.md) first. This document owns the
+slow oracle, differential properties, generated sequences, diagnostics, and
+external compatibility evidence.
+
+## Testing Strategy
+
+### Slow oracle
+
+`msheet-next-testkit` contains a deliberately simple reference implementation
+that:
+
+- uses straightforward sparse storage;
+- rebuilds all formula programs;
+- rebuilds all dependencies;
+- recalculates every formula;
+- applies structural edits directly and clearly;
+- favors inspectability over performance.
+
+The oracle is an architectural component, not temporary test scaffolding.
+
+The implemented oracle covers sheet lifecycle, sparse typed literals,
+reference-free formulas, direct cell references, and direct-cell defined names
+with eager ordered storage, full dependency rebuilding, full scalar
+recalculation, and atomic candidate copying. Fixed seeded command sequences
+differentially check production results, failures, identities, names, sheet
+order, canonical cell content, formula presentation, dependencies, cycles, and
+calculation results.
+
+Focused engine contracts additionally cover exact retained-version undo/redo,
+calculation-epoch restoration, foreign-version rejection, stale restoration,
+runtime-revision ABA protection, and allocator non-reuse after branching from
+undo. Restoration itself reuses the retained immutable graph and therefore has
+no alternate calculation algorithm for the eager oracle to reproduce.
+
+### Required differential properties
+
+At minimum, differential properties establish that:
+
+- incremental calculation equals full rebuild;
+- optimized storage equals naive storage;
+- a command batch equals its specified command sequence;
+- command followed by undo restores the exact original version;
+- redo after undo restores the exact edited version;
+- parsing, printing, and reparsing preserve parsed formula semantics;
+- formula serialization and loading preserve stored formula meaning;
+- saving and loading preserve canonical state;
+- enabling formula interning does not change results;
+- changing lossless presentation does not change stored formula meaning;
+- no-op entry resolution preserves authored tokens and trivia;
+- semantic rewrites preserve tokens and trivia outside affected nodes;
+- the full-printer fallback reparses to the rewritten formula;
+- presentation-only edits reuse equivalent formula meaning and calculation;
+- resolved dependencies equal dependencies rebuilt from stored formula meaning;
+- semantic dependency queries equal the dependencies implied by formula IR and
+  address;
+- a shared formula evaluated at different addresses equals independent direct
+  stored-tree evaluation;
+- every published calculation snapshot belongs to its published canonical
+  version;
+- stale asynchronous or versioned work cannot publish.
+
+Focused generated properties also cover:
+
+- different formula-language spellings parse to the same parsed formula where
+  the compatibility contract declares them equivalent;
+- identifier tokens may normalize after semantic rename while unrelated lexical
+  layout remains preserved;
+- editing one cell cannot change another cell sharing its formula;
+- unqualified cell references use the formula address's sheet;
+- explicit sheet references survive rename through `SheetId`;
+- worksheet-scoped names shadow workbook-scoped names only where applicable;
+- explicit missing or deleted names never rebind after same-spelling creation;
+- contextual names may bind, shadow, or fall back after definition lifecycle
+  commands;
+- missing sheet names become broken once and never auto-rebind;
+- deletion followed by same-name recreation does not retarget old formulas;
+- rename preserves stable target identity and updates affected presentation;
+- ordered batches resolve names against the candidate state visible at the
+  formula command;
+- a reference value cannot read through a foreign runtime identity;
+- cyclic SCCs produce cycle values without preventing unrelated evaluation;
+- repeated writes in a batch produce one deterministic final change entry.
+- retaining an old version while executing arbitrary command sequences never
+  changes any value observable through the old handle;
+- sealing consumes draft ownership and the public crate API offers no path from
+  a published version to mutable semantic state;
+- Wasm handles cannot cross runtimes, outlive release, or resolve to a reused
+  generation;
+- mutating a disposable Wasm output buffer cannot change workbook answers.
+
+### Generated command sequences
+
+Seeded generators should eventually cover:
+
+- add, rename, reorder, and delete sheet;
+- set typed literal or parsed formula;
+- clear cell;
+- define, rename, and delete name;
+- insert/delete rows and columns;
+- insert/delete bounded cell lanes;
+- copy and move range;
+- undo and redo;
+- recalculate with a new epoch;
+- serialize and reload canonical state.
+
+Every failure prints the seed, minimized sequence, semantic version, and
+calculation epoch.
+
+### External compatibility evidence
+
+Excel and LibreOffice fixtures validate claimed external behavior. The current
+engine may be used as a differential source only for behavior already known to
+be correct. Current behavior is never automatically the oracle.

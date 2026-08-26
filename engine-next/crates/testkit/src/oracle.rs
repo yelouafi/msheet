@@ -126,6 +126,7 @@ impl EagerWorkbookOracle {
             WorkbookCommand::AddSheet { name } => self.add_sheet(name),
             WorkbookCommand::RenameSheet { sheet_id, name } => self.rename_sheet(sheet_id, name),
             WorkbookCommand::DeleteSheet { sheet_id } => self.delete_sheet(sheet_id),
+            WorkbookCommand::Recalculate => Ok(CommandResult::Recalculated),
             WorkbookCommand::Batch { commands } => self.apply_batch(commands),
         }
     }

@@ -7,9 +7,13 @@ use msheet_next_semantics::{CalculationEpoch, RuntimeId, WorkbookVersionId};
 use crate::calculation::rebuild;
 use crate::change::ChangeSet;
 use crate::command::{CommandResult, WorkbookCommand};
-use crate::error::{EngineCreationError, PrepareError, PublishError};
+use crate::error::{EngineCreationError, PrepareError, PublishError, RestorationError};
+use crate::restoration::PreparedRestoration;
+use crate::revision::{PublicationGuard, RuntimeRevision};
 use crate::state::{CanonicalWorkbook, WorkbookVersion};
-use crate::transaction::{CommandPreparation, NextIdentityTokens, PreparedTransaction};
+use crate::transaction::{
+    CommandPreparation, NextIdentityTokens, PreparedTransaction, TransactionPreparation,
+};
 
 /// Coherent result of one successful atomic publication.
 #[derive(Clone, Debug)]
@@ -17,6 +21,27 @@ pub struct Publication {
     version: WorkbookVersion,
     change_set: ChangeSet,
     command_result: CommandResult,
+}
+
+/// Coherent result of publishing one exact retained workbook version.
+#[derive(Clone, Debug)]
+pub struct RestorationPublication {
+    version: WorkbookVersion,
+    change_set: ChangeSet,
+}
+
+impl RestorationPublication {
+    /// Returns a retained handle to the restored version.
+    #[must_use]
+    pub const fn version(&self) -> &WorkbookVersion {
+        &self.version
+    }
+
+    /// Returns the observable difference from the previously current version.
+    #[must_use]
+    pub const fn change_set(&self) -> &ChangeSet {
+        &self.change_set
+    }
 }
 
 impl Publication {
@@ -43,6 +68,7 @@ impl Publication {
 #[derive(Debug)]
 pub struct WorkbookEngine {
     runtime_id: RuntimeId,
+    runtime_revision: RuntimeRevision,
     current: WorkbookVersion,
     next_version_token: Option<u128>,
     next_sheet_token: Option<u128>,
@@ -84,7 +110,14 @@ impl WorkbookEngine {
         let canonical = Arc::new(canonical);
         Ok(Self {
             runtime_id,
-            current: WorkbookVersion::new(initial_version_id, canonical, calculation, dependencies),
+            runtime_revision: RuntimeRevision::INITIAL,
+            current: WorkbookVersion::new(
+                runtime_id,
+                initial_version_id,
+                canonical,
+                calculation,
+                dependencies,
+            ),
             next_version_token: Some(next_version_token),
             next_sheet_token: Some(next_sheet_token),
             next_defined_name_token: Some(1),
@@ -97,34 +130,16 @@ impl WorkbookEngine {
         self.runtime_id
     }
 
+    /// Returns the monotonic revision of this runtime's current publication.
+    #[must_use]
+    pub const fn runtime_revision(&self) -> RuntimeRevision {
+        self.runtime_revision
+    }
+
     /// Returns a retained handle to the current immutable version.
     #[must_use]
     pub fn current_version(&self) -> WorkbookVersion {
         self.current.clone()
-    }
-
-    /// Fully prepares and seals a deterministic recalculation transaction.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`PrepareError`] when the epoch contract differs from the
-    /// workbook or the local version sequence is exhausted.
-    pub fn prepare_recalculation(
-        &self,
-        epoch: CalculationEpoch,
-    ) -> Result<PreparedTransaction, PrepareError> {
-        self.validate_epoch(&epoch)?;
-        let next_version_id = self.next_version_id()?;
-        Ok(PreparedTransaction::for_recalculation(
-            self.runtime_id,
-            &self.current,
-            next_version_id,
-            epoch,
-            NextIdentityTokens {
-                sheet: self.next_sheet_token,
-                defined_name: self.next_defined_name_token,
-            },
-        ))
     }
 
     /// Prepares a typed command against one captured immutable base version.
@@ -140,19 +155,60 @@ impl WorkbookEngine {
         epoch: CalculationEpoch,
     ) -> Result<PreparedTransaction, PrepareError> {
         self.validate_epoch(&epoch)?;
+        let guard = self
+            .prepare_publication_guard()
+            .ok_or(PrepareError::RuntimeRevisionExhausted)?;
         PreparedTransaction::for_command(
             &self.current,
             CommandPreparation {
-                runtime_id: self.runtime_id,
-                next_version_id: self.next_version_id()?,
-                epoch,
                 command,
-                identity_tokens: NextIdentityTokens {
-                    sheet: self.next_sheet_token,
-                    defined_name: self.next_defined_name_token,
+                transaction: TransactionPreparation {
+                    guard,
+                    next_version_id: self.next_version_id()?,
+                    epoch,
+                    identity_tokens: NextIdentityTokens {
+                        sheet: self.next_sheet_token,
+                        defined_name: self.next_defined_name_token,
+                    },
                 },
             },
         )
+    }
+
+    /// Prepares exact publication of one retained version from this runtime.
+    ///
+    /// The retained canonical workbook, calculation snapshot, epoch, and
+    /// dependency index are reused as one immutable unit. Preparation performs
+    /// no parsing or recalculation and does not rewind identity allocators.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RestorationError`] when another runtime issued the version or
+    /// the runtime publication-revision sequence is exhausted.
+    pub fn prepare_restoration(
+        &self,
+        target: &WorkbookVersion,
+    ) -> Result<PreparedRestoration, RestorationError> {
+        if target.runtime_id() != self.runtime_id {
+            return Err(RestorationError::ForeignRuntime {
+                expected: self.runtime_id,
+                actual: target.runtime_id(),
+            });
+        }
+        let guard = self
+            .prepare_publication_guard()
+            .ok_or(RestorationError::RuntimeRevisionExhausted)?;
+        let change_set = ChangeSet::between(
+            self.current.id(),
+            target.id(),
+            self.current.canonical(),
+            target.canonical(),
+            (
+                self.current.calculation().epoch(),
+                target.calculation().epoch(),
+            ),
+        );
+        Ok(PreparedRestoration::new(guard, target.clone(), change_set))
     }
 
     /// Atomically publishes a sealed transaction and consumes its capability.
@@ -165,19 +221,7 @@ impl WorkbookEngine {
         &mut self,
         transaction: PreparedTransaction,
     ) -> Result<Publication, PublishError> {
-        if transaction.runtime_id != self.runtime_id {
-            return Err(PublishError::ForeignRuntime {
-                expected: self.runtime_id,
-                actual: transaction.runtime_id,
-            });
-        }
-        if transaction.base_version_id != self.current.id() {
-            return Err(PublishError::StaleBaseVersion {
-                current: self.current.id(),
-                transaction_base: transaction.base_version_id,
-            });
-        }
-        self.current = transaction.candidate;
+        self.install_publication(transaction.guard, transaction.candidate)?;
         self.next_version_token = self.current.id().token().checked_add(1);
         self.next_sheet_token = transaction.next_sheet_token;
         self.next_defined_name_token = transaction.next_defined_name_token;
@@ -185,6 +229,27 @@ impl WorkbookEngine {
             version: self.current.clone(),
             change_set: transaction.change_set,
             command_result: transaction.command_result,
+        })
+    }
+
+    /// Atomically publishes a prepared exact retained-version restoration.
+    ///
+    /// Restoration does not recalculate, mint a workbook version identity, or
+    /// rewind any semantic identity allocator. The prepared capability is
+    /// consumed even when publication rejects it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PublishError`] when another runtime prepared the capability or
+    /// when this runtime advanced after preparation.
+    pub fn publish_restoration(
+        &mut self,
+        restoration: PreparedRestoration,
+    ) -> Result<RestorationPublication, PublishError> {
+        self.install_publication(restoration.guard, restoration.target)?;
+        Ok(RestorationPublication {
+            version: self.current.clone(),
+            change_set: restoration.change_set,
         })
     }
 
@@ -205,5 +270,45 @@ impl WorkbookEngine {
             .next_version_token
             .ok_or(PrepareError::VersionIdentityExhausted)?;
         WorkbookVersionId::new(token).map_err(|_| PrepareError::VersionIdentityExhausted)
+    }
+
+    fn prepare_publication_guard(&self) -> Option<PublicationGuard> {
+        Some(PublicationGuard::new(
+            self.runtime_id,
+            self.current.id(),
+            self.runtime_revision,
+            self.runtime_revision.next()?,
+        ))
+    }
+
+    fn install_publication(
+        &mut self,
+        guard: PublicationGuard,
+        version: WorkbookVersion,
+    ) -> Result<(), PublishError> {
+        self.validate_publication(guard)?;
+        self.current = version;
+        self.runtime_revision = guard.next_revision;
+        Ok(())
+    }
+
+    fn validate_publication(&self, guard: PublicationGuard) -> Result<(), PublishError> {
+        if guard.runtime_id != self.runtime_id {
+            return Err(PublishError::ForeignRuntime {
+                expected: self.runtime_id,
+                actual: guard.runtime_id,
+            });
+        }
+        if guard.base_revision != self.runtime_revision
+            || guard.base_version_id != self.current.id()
+        {
+            return Err(PublishError::StaleBase {
+                current_version: self.current.id(),
+                prepared_base_version: guard.base_version_id,
+                current_revision: self.runtime_revision,
+                prepared_base_revision: guard.base_revision,
+            });
+        }
+        Ok(())
     }
 }

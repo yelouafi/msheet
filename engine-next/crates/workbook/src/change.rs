@@ -121,22 +121,6 @@ impl ChangeSet {
         }
     }
 
-    pub(crate) fn recalculated(
-        base_version_id: WorkbookVersionId,
-        next_version_id: WorkbookVersionId,
-        previous_epoch_id: EpochId,
-        next_epoch_id: EpochId,
-    ) -> Self {
-        Self {
-            base_version_id,
-            next_version_id,
-            changes: vec![Change::Recalculated {
-                previous_epoch_id,
-                next_epoch_id,
-            }],
-        }
-    }
-
     /// Returns the version against which the change was prepared.
     #[must_use]
     pub const fn base_version_id(&self) -> WorkbookVersionId {
