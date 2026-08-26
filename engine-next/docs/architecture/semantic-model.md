@@ -107,8 +107,16 @@ Rules:
 
 - all `NOW` and `TODAY` calls in one epoch observe the same timestamp and time
   zone;
-- `RAND`, `RANDBETWEEN`, `RANDARRAY`, and future random functions consume an
-  injected deterministic stream;
+- `RAND`, `RANDBETWEEN`, `RANDARRAY`, and future random functions consume
+  explicit deterministic random input;
+- under `msheet-formula-v1`, a random value is derived lazily from the epoch
+  seed, function domain, containing cell address, formula-local node identity,
+  and draw index, so dependency scheduling and unrelated occurrences cannot
+  change it;
+- the exact `RAND` contract is fixed by
+  [Decision 0015](../decisions/0015-deterministic-rand-vertical.md) and its keyed
+  generation refinement in
+  [Decision 0016](../decisions/0016-occurrence-keyed-randomness.md);
 - production semantic code does not obtain randomness from the host environment;
 - production semantic code does not obtain the current time directly;
 - tests can reproduce any calculation from its canonical workbook and epoch;

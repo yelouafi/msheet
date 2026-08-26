@@ -45,6 +45,9 @@ impl std::error::Error for FormulaFunctionIdError {}
 pub struct FormulaFunctionId(NonZeroU32);
 
 impl FormulaFunctionId {
+    /// Stable semantic identity of the phase-one `RAND` function.
+    pub const RAND: Self = Self(NonZeroU32::MIN);
+
     /// Constructs a function identity from a registry-owned token.
     ///
     /// # Errors

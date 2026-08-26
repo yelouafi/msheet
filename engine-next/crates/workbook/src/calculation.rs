@@ -3,9 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use msheet_next_formula::{
-    DirectCellFormulaEvaluator, DirectCellFormulaResolver, ResolvedCellReferences,
+    DeterministicRandomGenerator, ReferenceKernelFormulaEvaluator, ReferenceKernelFormulaResolver,
+    ResolvedCellReferences,
 };
-use msheet_next_semantics::{CellAddress, ScalarValue, SpreadsheetError, WorkbookVersionId};
+use msheet_next_semantics::{
+    CalculationEpoch, CellAddress, ScalarValue, SpreadsheetError, SpreadsheetNumber,
+    WorkbookVersionId,
+};
 
 use crate::CellContent;
 use crate::dependency::DependencyIndex;
@@ -13,10 +17,11 @@ use crate::state::{CalculationSnapshot, CanonicalWorkbook};
 
 pub(crate) fn rebuild(
     version_id: WorkbookVersionId,
-    epoch: msheet_next_semantics::CalculationEpoch,
+    epoch: CalculationEpoch,
     canonical: &CanonicalWorkbook,
 ) -> (CalculationSnapshot, DependencyIndex) {
     let resolved = resolve_all(canonical);
+    let random = DeterministicRandomGenerator::new(epoch.random_seed());
     let dependencies = DependencyIndex::rebuild(&resolved);
     let formulas = resolved.keys().copied().collect::<BTreeSet<_>>();
     let groups = dependencies.evaluation_groups(&formulas);
@@ -25,7 +30,7 @@ pub(crate) fn rebuild(
         if group.cyclic {
             mark_circular(&group.cells, &mut values);
         } else {
-            evaluate_group(&group.cells, &resolved, canonical, &mut values);
+            evaluate_group(&group.cells, &resolved, random, canonical, &mut values);
         }
     }
     (
@@ -47,7 +52,7 @@ fn resolve_all(canonical: &CanonicalWorkbook) -> BTreeMap<CellAddress, ResolvedC
                     let address = CellAddress::new(sheet.id(), *coordinate);
                     Some((
                         address,
-                        DirectCellFormulaResolver::resolve_with_names(formula, address, canonical),
+                        ReferenceKernelFormulaResolver::resolve(formula, address, canonical),
                     ))
                 })
         })
@@ -83,6 +88,7 @@ fn mark_circular(cells: &[CellAddress], values: &mut BTreeMap<CellAddress, Scala
 fn evaluate_group(
     cells: &[CellAddress],
     resolved: &BTreeMap<CellAddress, ResolvedCellReferences>,
+    random: DeterministicRandomGenerator,
     canonical: &CanonicalWorkbook,
     values: &mut BTreeMap<CellAddress, ScalarValue>,
 ) {
@@ -93,9 +99,15 @@ fn evaluate_group(
         let Some(references) = resolved.get(address) else {
             continue;
         };
-        let value = DirectCellFormulaEvaluator::evaluate(formula, references, |target| {
-            read_cell(target, canonical, values)
-        });
+        let value = ReferenceKernelFormulaEvaluator::evaluate(
+            formula,
+            references,
+            |target| read_cell(target, canonical, values),
+            |node_id| {
+                let value = random.unit_interval(*address, node_id, 0)?;
+                SpreadsheetNumber::new(value).map(ScalarValue::Number)
+            },
+        );
         values.insert(*address, value);
     }
 }

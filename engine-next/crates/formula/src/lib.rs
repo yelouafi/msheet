@@ -5,21 +5,17 @@
 //! presentation correspondence, and deterministic printing. It does not own
 //! workbook state or accept localized source text as workbook meaning.
 
-mod direct_cell;
 mod evaluation;
 mod formula;
 mod presentation;
 mod printer;
+mod random;
 mod reference;
+mod reference_kernel;
 mod resolution;
 mod types;
+mod validation;
 
-pub use direct_cell::{
-    DirectCellFormulaError, DirectCellFormulaEvaluator, DirectCellFormulaResolver,
-    DirectCellFormulaValidator, DirectReferenceEnvironment, DirectReferenceFormulaValidator,
-    ResolvedCellReferences, ResolvedCellTarget,
-};
-pub use evaluation::{ReferenceFreeFormulaError, ReferenceFreeFormulaEvaluator};
 pub use formula::{
     Formula, FormulaArgument, FormulaAst, FormulaNode, FormulaNodeKind, FormulaTreeError,
     ParsedFormula,
@@ -29,10 +25,15 @@ pub use presentation::{
     PresentationCorrespondenceError, PresentationOrigin, SyntaxToken, SyntaxTokenRole,
 };
 pub use printer::{DeterministicFormulaPrinter, FormulaDisplayNames};
+pub use random::{DeterministicRandomGenerator, function_name};
 pub use reference::{
     AxisReference, FormulaCellReference, FormulaNameReference, FormulaNameScope, FormulaReference,
     FormulaSheetReference, ParsedCellReference, ParsedNameReference, ParsedReference,
     ParsedSheetReference,
+};
+pub use reference_kernel::{
+    ReferenceKernelEnvironment, ReferenceKernelFormulaEvaluator, ReferenceKernelFormulaResolver,
+    ResolvedCellReferences, ResolvedCellTarget,
 };
 pub use resolution::{
     FormulaEnvironment, FormulaFunctionEnvironment, FormulaNameEnvironment, FormulaResolutionError,
@@ -42,3 +43,4 @@ pub use types::{
     BinaryOperator, FormulaFunctionId, FormulaFunctionIdError, FormulaIrVersion, FormulaLookupName,
     FormulaLookupNameError, FormulaNodeId, UnaryOperator,
 };
+pub use validation::{ReferenceKernelFormulaError, ReferenceKernelFormulaValidator};

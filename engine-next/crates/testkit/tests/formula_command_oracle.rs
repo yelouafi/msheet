@@ -5,7 +5,8 @@ use std::error::Error;
 use std::io;
 
 use msheet_next_formula::{
-    BinaryOperator, FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedFormula,
+    BinaryOperator, FormulaFunctionId, FormulaIrVersion, FormulaNode, FormulaNodeId,
+    FormulaNodeKind, ParsedFormula,
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, DateOrder, DateSystem, DeterministicRandomSeed,
@@ -99,6 +100,20 @@ fn formula(
     )?)
 }
 
+fn rand_formula() -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(0),
+            FormulaNodeKind::Function {
+                function_id: FormulaFunctionId::RAND,
+                arguments: Vec::new(),
+            },
+        ),
+    )?)
+}
+
 fn generated_command(
     state: &mut u64,
     step: usize,
@@ -114,7 +129,7 @@ fn generated_command(
         3 => BinaryOperator::Divide,
         _ => BinaryOperator::Power,
     };
-    let command = match random % 6 {
+    let command = match random % 8 {
         0 => WorkbookCommand::SetCellLiteral {
             address: target,
             value: ScalarValue::Boolean(step.is_multiple_of(2)),
@@ -138,6 +153,12 @@ fn generated_command(
                 },
             ],
         },
+        5 => WorkbookCommand::SetCellFormula {
+            address: target,
+            formula: rand_formula()?,
+            presentation: None,
+        },
+        6 => WorkbookCommand::Recalculate,
         _ => WorkbookCommand::Batch {
             commands: vec![
                 WorkbookCommand::ClearCell { address: target },
@@ -163,8 +184,9 @@ fn seeded_formula_sequences_match_the_eager_oracle() -> Result<(), Box<dyn Error
         let (command, command_addresses) = generated_command(&mut random_state, step)?;
         touched.extend(command_addresses);
         let retained = engine.current_version();
-        let expected = oracle.apply(command.clone());
-        let prepared = engine.prepare_command(command, epoch(u128::try_from(step)? + 2)?);
+        let calculation_epoch = epoch(u128::try_from(step)? + 2)?;
+        let expected = oracle.apply(command.clone(), &calculation_epoch);
+        let prepared = engine.prepare_command(command, calculation_epoch);
 
         match (prepared, expected) {
             (Ok(transaction), Ok(expected_result)) => {

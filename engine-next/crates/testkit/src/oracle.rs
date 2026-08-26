@@ -3,11 +3,12 @@
 use std::collections::BTreeMap;
 
 use msheet_next_formula::{
-    DeterministicFormulaPrinter, DirectReferenceEnvironment, DirectReferenceFormulaValidator,
-    FormulaDisplayNames, FormulaEnvironment, FormulaFunctionId, FormulaLookupName,
-    FormulaNameEnvironment, FormulaResolver, LosslessFormulaSyntax, ParsedFormula,
+    DeterministicFormulaPrinter, FormulaDisplayNames, FormulaEnvironment,
+    FormulaFunctionEnvironment, FormulaFunctionId, FormulaLookupName, FormulaNameEnvironment,
+    FormulaResolver, LosslessFormulaSyntax, ParsedFormula, ReferenceKernelEnvironment,
+    ReferenceKernelFormulaValidator, function_name,
 };
-use msheet_next_semantics::{CellAddress, DefinedNameId, ScalarValue, SheetId};
+use msheet_next_semantics::{CalculationEpoch, CellAddress, DefinedNameId, ScalarValue, SheetId};
 use msheet_next_workbook::{
     CellContent, CommandResult, DefinedName, DefinedNameName, DefinedNameScope,
     EngineCreationError, PrepareError, SheetName, WorkbookCommand, Worksheet,
@@ -55,10 +56,14 @@ impl EagerWorkbookOracle {
     ///
     /// Returns the same semantic precondition categories as the production
     /// command boundary. The oracle remains unchanged on failure.
-    pub fn apply(&mut self, command: WorkbookCommand) -> Result<CommandResult, PrepareError> {
+    pub fn apply(
+        &mut self,
+        command: WorkbookCommand,
+        epoch: &CalculationEpoch,
+    ) -> Result<CommandResult, PrepareError> {
         let mut candidate = self.clone();
         let result = candidate.apply_to_candidate(command)?;
-        candidate.recalculate();
+        candidate.recalculate(epoch);
         *self = candidate;
         Ok(result)
     }
@@ -148,9 +153,9 @@ impl EagerWorkbookOracle {
         presentation: Option<LosslessFormulaSyntax>,
     ) -> Result<CommandResult, PrepareError> {
         self.ensure_sheet_exists(address.sheet_id())?;
-        DirectReferenceFormulaValidator::validate_parsed(formula)
+        ReferenceKernelFormulaValidator::validate_parsed(formula)
             .map_err(PrepareError::UnsupportedFormula)?;
-        let formula = FormulaResolver::resolve_direct_references(formula, address, self)
+        let formula = FormulaResolver::resolve(formula, address, self)
             .map_err(PrepareError::FormulaResolution)?;
         let presentation = if formula.has_broken_sheet_reference() {
             None
@@ -356,8 +361,8 @@ impl EagerWorkbookOracle {
             .ok_or(PrepareError::UnknownSheet(sheet_id))
     }
 
-    fn recalculate(&mut self) {
-        self.calculated = recalculate(&self.sheets, &self.defined_names, &self.cells);
+    fn recalculate(&mut self, epoch: &CalculationEpoch) {
+        self.calculated = recalculate(&self.sheets, &self.defined_names, &self.cells, epoch);
     }
 
     fn refresh_sheet_reference_presentations(&mut self, sheet_id: SheetId) {
@@ -445,7 +450,13 @@ impl FormulaNameEnvironment for EagerWorkbookOracle {
     }
 }
 
-impl DirectReferenceEnvironment for EagerWorkbookOracle {
+impl FormulaFunctionEnvironment for EagerWorkbookOracle {
+    fn contains_function(&self, function_id: FormulaFunctionId) -> bool {
+        function_id == FormulaFunctionId::RAND
+    }
+}
+
+impl ReferenceKernelEnvironment for EagerWorkbookOracle {
     fn contains_sheet(&self, sheet_id: SheetId) -> bool {
         self.sheets.iter().any(|sheet| sheet.id() == sheet_id)
     }
@@ -493,8 +504,8 @@ impl FormulaDisplayNames for EagerWorkbookOracle {
             .map(|definition| definition.name().display().to_owned())
     }
 
-    fn function_name(&self, _function_id: FormulaFunctionId) -> Option<String> {
-        None
+    fn function_name(&self, function_id: FormulaFunctionId) -> Option<String> {
+        function_name(function_id).map(str::to_owned)
     }
 }
 

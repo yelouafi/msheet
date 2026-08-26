@@ -150,8 +150,9 @@ fn seeded_cell_sequences_match_the_eager_oracle() -> Result<(), Box<dyn Error>> 
         let (command, command_addresses) = generated_command(&mut random_state, step)?;
         touched.extend(command_addresses);
         let retained = engine.current_version();
-        let expected = oracle.apply(command.clone());
-        let prepared = engine.prepare_command(command, epoch(u128::try_from(step)? + 2)?);
+        let calculation_epoch = epoch(u128::try_from(step)? + 2)?;
+        let expected = oracle.apply(command.clone(), &calculation_epoch);
+        let prepared = engine.prepare_command(command, calculation_epoch);
 
         match (prepared, expected) {
             (Ok(transaction), Ok(expected_result)) => {

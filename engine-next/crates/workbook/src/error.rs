@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use msheet_next_formula::{DirectCellFormulaError, FormulaResolutionError};
+use msheet_next_formula::{FormulaResolutionError, ReferenceKernelFormulaError};
 use msheet_next_semantics::{
     DefinedNameId, RuntimeId, SemanticContractVersion, SheetId, WorkbookVersionId,
 };
@@ -61,8 +61,8 @@ pub enum PrepareError {
     CannotDeleteOnlySheet,
     /// Parsed formula input could not resolve against the evolving candidate.
     FormulaResolution(FormulaResolutionError),
-    /// Formula meaning is outside the direct-cell-reference arithmetic subset.
-    UnsupportedFormula(DirectCellFormulaError),
+    /// Formula meaning is outside the phase-one reference-kernel subset.
+    UnsupportedFormula(ReferenceKernelFormulaError),
 }
 
 /// Failure to prepare exact publication of a retained workbook version.

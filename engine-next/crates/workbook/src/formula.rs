@@ -1,9 +1,10 @@
 //! Formula entry resolution and workbook display-name services.
 
 use msheet_next_formula::{
-    DeterministicFormulaPrinter, DirectReferenceEnvironment, DirectReferenceFormulaValidator,
-    FormulaDisplayNames, FormulaEnvironment, FormulaFunctionId, FormulaLookupName,
-    FormulaNameEnvironment, FormulaResolver, LosslessFormulaSyntax, ParsedFormula,
+    DeterministicFormulaPrinter, FormulaDisplayNames, FormulaEnvironment,
+    FormulaFunctionEnvironment, FormulaFunctionId, FormulaLookupName, FormulaNameEnvironment,
+    FormulaResolver, LosslessFormulaSyntax, ParsedFormula, ReferenceKernelEnvironment,
+    ReferenceKernelFormulaValidator, function_name,
 };
 use msheet_next_semantics::{CellAddress, DefinedNameId, SheetId};
 
@@ -15,9 +16,9 @@ pub(crate) fn prepare_formula(
     address: CellAddress,
     canonical: &CanonicalWorkbook,
 ) -> Result<CellContent, PrepareError> {
-    DirectReferenceFormulaValidator::validate_parsed(formula)
+    ReferenceKernelFormulaValidator::validate_parsed(formula)
         .map_err(PrepareError::UnsupportedFormula)?;
-    let formula = FormulaResolver::resolve_direct_references(formula, address, canonical)
+    let formula = FormulaResolver::resolve(formula, address, canonical)
         .map_err(PrepareError::FormulaResolution)?;
     let presentation = if formula.has_broken_sheet_reference() {
         None
@@ -126,7 +127,13 @@ impl FormulaNameEnvironment for CanonicalWorkbook {
     }
 }
 
-impl DirectReferenceEnvironment for CanonicalWorkbook {
+impl FormulaFunctionEnvironment for CanonicalWorkbook {
+    fn contains_function(&self, function_id: FormulaFunctionId) -> bool {
+        function_id == FormulaFunctionId::RAND
+    }
+}
+
+impl ReferenceKernelEnvironment for CanonicalWorkbook {
     fn contains_sheet(&self, sheet_id: SheetId) -> bool {
         self.sheet(sheet_id).is_some()
     }
@@ -157,7 +164,7 @@ impl FormulaDisplayNames for CanonicalWorkbook {
             .map(|name| name.name().display().to_owned())
     }
 
-    fn function_name(&self, _function_id: FormulaFunctionId) -> Option<String> {
-        None
+    fn function_name(&self, function_id: FormulaFunctionId) -> Option<String> {
+        function_name(function_id).map(str::to_owned)
     }
 }

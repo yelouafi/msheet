@@ -40,6 +40,11 @@ evidence and point to their replacements.
   lifecycle and contextual resolution.
 - [`0014`](0014-exact-retained-version-restoration.md): exact retained-version
   restoration with ABA-safe runtime publication revisions.
+- [`0015`](0015-deterministic-rand-vertical.md): deterministic `RAND` stream,
+  original allocation order, formula vertical, and independent oracle; global
+  allocation superseded by 0016.
+- [`0016`](0016-occurrence-keyed-randomness.md): lazy occurrence-keyed random
+  generation without a global discovery or allocation pass.
 
 ## Foundational Decisions Without Dedicated Records
 

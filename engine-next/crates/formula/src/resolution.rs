@@ -60,18 +60,6 @@ pub enum FormulaResolutionError {
         /// Missing stable function identity.
         function_id: FormulaFunctionId,
     },
-    /// A name reached the direct-cell-only resolution boundary.
-    UnsupportedName {
-        /// Node containing the unsupported name.
-        node: FormulaNodeId,
-    },
-    /// A function reached the direct-cell-only resolution boundary.
-    UnsupportedFunction {
-        /// Node containing the unsupported invocation.
-        node: FormulaNodeId,
-        /// Function identity outside the direct-cell subset.
-        function_id: FormulaFunctionId,
-    },
 }
 
 impl fmt::Display for FormulaResolutionError {
@@ -110,56 +98,6 @@ impl FormulaResolver {
         formula.try_map_targets(
             &mut |_node_id, reference| Ok(resolve_reference(reference, environment)),
             &mut |node_id, function_id| validate_function(node_id, function_id, environment),
-        )
-    }
-
-    /// Resolves a formula already validated as belonging to the direct-cell
-    /// subset without requiring name or function-registry capabilities.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`FormulaResolutionError`] for a context mismatch or if the
-    /// caller supplies a name or function outside the validated subset.
-    pub fn resolve_direct_cells(
-        formula: &ParsedFormula,
-        address: CellAddress,
-        environment: &impl FormulaEnvironment,
-    ) -> Result<Formula, FormulaResolutionError> {
-        validate_resolution_context(formula, address, environment)?;
-        formula.try_map_targets(
-            &mut |node_id, reference| {
-                resolve_direct_cell_reference(node_id, reference, environment)
-            },
-            &mut |node, function_id| {
-                Err(FormulaResolutionError::UnsupportedFunction { node, function_id })
-            },
-        )
-    }
-
-    /// Resolves the direct-cell subset extended with defined-name references.
-    ///
-    /// Explicit qualified names bind once to a stable definition identity.
-    /// Contextual unqualified names retain their lookup spelling for
-    /// placement-specific rebuild resolution.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`FormulaResolutionError`] for a context mismatch or a function
-    /// outside this subset.
-    pub fn resolve_direct_references<Environment>(
-        formula: &ParsedFormula,
-        address: CellAddress,
-        environment: &Environment,
-    ) -> Result<Formula, FormulaResolutionError>
-    where
-        Environment: FormulaEnvironment + FormulaNameEnvironment,
-    {
-        validate_resolution_context(formula, address, environment)?;
-        formula.try_map_targets(
-            &mut |_node_id, reference| Ok(resolve_reference(reference, environment)),
-            &mut |node, function_id| {
-                Err(FormulaResolutionError::UnsupportedFunction { node, function_id })
-            },
         )
     }
 }
@@ -214,21 +152,6 @@ where
         ParsedReference::Name(name) => {
             FormulaReference::Name(resolve_name_reference(name, environment))
         }
-    }
-}
-
-fn resolve_direct_cell_reference(
-    node: FormulaNodeId,
-    reference: &ParsedReference,
-    environment: &impl FormulaEnvironment,
-) -> Result<FormulaReference, FormulaResolutionError> {
-    match reference {
-        ParsedReference::Cell(cell) => Ok(FormulaReference::Cell(FormulaCellReference::new(
-            resolve_sheet_reference(cell.sheet(), environment),
-            cell.row(),
-            cell.column(),
-        ))),
-        ParsedReference::Name(_) => Err(FormulaResolutionError::UnsupportedName { node }),
     }
 }
 

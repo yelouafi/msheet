@@ -16,13 +16,19 @@ neutral `ParsedFormula`, and node correspondence.
 
 `SetCellFormula` carries that parsed meaning plus optional validated
 presentation. While executing against the evolving private candidate, workbook
-preparation resolves explicit sheet names once into stable `SheetId` targets or
-durable broken references, then stores a `Formula` in the target cell.
+preparation uses the single active reference-kernel validator and formula-entry
+resolver. It resolves explicit sheet names once into stable `SheetId` targets or
+durable broken references, then stores a `Formula` in the target cell. Earlier
+reference-free and progressively broader subset validators and resolver entry
+points are not retained as parallel public paths.
 
 For calculation, the rebuild iterates formula cells. It uses each cell's ordinary
 `CellAddress` to resolve current-sheet and relative references plus contextual
 defined names into a temporary occurrence table. The same table emits dependency
-edges and supplies evaluation, then is discarded after the snapshot is complete.
+edges and supplies the single reference-kernel evaluator, then is discarded
+after the snapshot is complete. Entry resolution and rebuild resolution remain
+separate because the former creates durable formula meaning while the latter
+binds placement-contextual dependencies for one candidate calculation.
 
 The workbook kernel does not accept localized formula text as its semantic
 mutation boundary and does not reparse source during rebuild or recalculation.
@@ -88,8 +94,9 @@ and occurrence IDs while replacing parsed sheet names with stable or broken
 stored targets.
 
 Each row and column axis is explicitly absolute or relative. A sheet reference
-is explicitly current-sheet, a stable sheet identity, or broken. Name-reference
-semantics remain outside the direct-cell-reference vertical.
+is explicitly current-sheet, a stable sheet identity, or broken. Explicit and
+contextual defined-name references retain distinct binding semantics while both
+resolve to concrete cell dependencies for this Phase 1 kernel.
 
 An unqualified cell reference such as `A1` uses current-sheet semantics.
 Copying or sharing its program on another sheet therefore preserves spreadsheet
@@ -147,6 +154,13 @@ Function metadata describes at least:
 
 Individual function implementations must not invent their own variants of
 generic spreadsheet coercion.
+
+The Phase 1 subset contains only zero-argument `RAND`. Formula evaluation
+derives its value on demand from the explicit epoch seed and stable occurrence
+key. Full rebuild performs no random-occurrence discovery or allocation pass;
+ambient randomness, dependency scheduling, and unrelated formula occurrences
+cannot affect the result. Broader function metadata and families remain Phase 3
+work.
 
 Reference-returning functions such as `OFFSET` and reference forms of `INDEX`
 remain references until a consuming operation explicitly dereferences them.

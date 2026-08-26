@@ -44,7 +44,7 @@ impl TimeZoneId {
     }
 }
 
-/// Seed for the deterministic random stream of one calculation epoch.
+/// Seed for deterministic random generation in one calculation epoch.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct DeterministicRandomSeed([u8; 32]);
 

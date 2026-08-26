@@ -74,8 +74,9 @@ fn apply_and_compare(
     command: WorkbookCommand,
     token: u128,
 ) -> Result<(), Box<dyn Error>> {
-    let expected = oracle.apply(command.clone())?;
-    let transaction = engine.prepare_command(command, epoch(token)?)?;
+    let calculation_epoch = epoch(token)?;
+    let expected = oracle.apply(command.clone(), &calculation_epoch)?;
+    let transaction = engine.prepare_command(command, calculation_epoch)?;
     let publication = engine.publish(transaction)?;
     assert_eq!(publication.command_result(), &expected);
     let version = publication.version();

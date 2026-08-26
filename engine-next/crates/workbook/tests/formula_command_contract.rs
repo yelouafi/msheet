@@ -3,10 +3,10 @@
 use std::error::Error;
 
 use msheet_next_formula::{
-    AxisReference, BinaryOperator, DirectCellFormulaError, FormulaArgument, FormulaFunctionId,
-    FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind, LosslessFormulaSyntax,
-    ParsedCellReference, ParsedFormula, ParsedReference, ParsedSheetReference, PresentationOrigin,
-    SyntaxToken, SyntaxTokenRole,
+    AxisReference, BinaryOperator, FormulaArgument, FormulaFunctionId, FormulaIrVersion,
+    FormulaNode, FormulaNodeId, FormulaNodeKind, LosslessFormulaSyntax, ParsedCellReference,
+    ParsedFormula, ParsedReference, ParsedSheetReference, PresentationOrigin,
+    ReferenceKernelFormulaError, SyntaxToken, SyntaxTokenRole, UnaryOperator,
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, DateOrder, DateSystem, DeterministicRandomSeed,
@@ -15,7 +15,7 @@ use msheet_next_semantics::{
 };
 use msheet_next_workbook::{
     CanonicalWorkbook, CellContent, Change, CommandResult, PrepareError, SheetName,
-    WorkbookCommand, WorkbookEngine, Worksheet,
+    WorkbookCommand, WorkbookEngine, WorkbookVersion, Worksheet,
 };
 
 fn settings() -> Result<WorkbookSemanticSettings, Box<dyn Error>> {
@@ -28,13 +28,58 @@ fn settings() -> Result<WorkbookSemanticSettings, Box<dyn Error>> {
 }
 
 fn epoch(token: u128) -> Result<CalculationEpoch, Box<dyn Error>> {
+    epoch_with_seed(token, u8::try_from(token)?)
+}
+
+fn epoch_with_seed(token: u128, seed_byte: u8) -> Result<CalculationEpoch, Box<dyn Error>> {
     Ok(CalculationEpoch::new(
         EpochId::new(token)?,
         i64::try_from(token)?,
         TimeZoneId::new("UTC")?,
-        DeterministicRandomSeed::new([u8::try_from(token)?; 32]),
+        DeterministicRandomSeed::new([seed_byte; 32]),
         SemanticContractVersion::MsheetFormulaV1,
     ))
+}
+
+fn rand_formula() -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(0),
+            FormulaNodeKind::Function {
+                function_id: FormulaFunctionId::RAND,
+                arguments: Vec::new(),
+            },
+        ),
+    )?)
+}
+
+fn rand_difference_formula() -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(2),
+            FormulaNodeKind::Binary {
+                operator: BinaryOperator::Subtract,
+                left: Box::new(FormulaNode::new(
+                    FormulaNodeId::new(0),
+                    FormulaNodeKind::Function {
+                        function_id: FormulaFunctionId::RAND,
+                        arguments: Vec::new(),
+                    },
+                )),
+                right: Box::new(FormulaNode::new(
+                    FormulaNodeId::new(1),
+                    FormulaNodeKind::Function {
+                        function_id: FormulaFunctionId::RAND,
+                        arguments: Vec::new(),
+                    },
+                )),
+            },
+        ),
+    )?)
 }
 
 fn engine() -> Result<WorkbookEngine, Box<dyn Error>> {
@@ -60,6 +105,13 @@ fn number(value: f64) -> Result<ScalarValue, Box<dyn Error>> {
     SpreadsheetNumber::new(value)
         .map(ScalarValue::Number)
         .ok_or_else(|| "fixture number must be finite".into())
+}
+
+fn number_bits(value: Option<&ScalarValue>) -> Option<u64> {
+    match value {
+        Some(ScalarValue::Number(value)) => Some(value.get().to_bits()),
+        _ => None,
+    }
 }
 
 fn scalar<Target>(id: usize, value: f64) -> Result<FormulaNode<Target>, Box<dyn Error>> {
@@ -88,6 +140,50 @@ fn binary<Target>(
     )?)
 }
 
+fn nested_unary_formula() -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(4),
+            FormulaNodeKind::Unary {
+                operator: UnaryOperator::Negate,
+                operand: Box::new(FormulaNode::new(
+                    FormulaNodeId::new(3),
+                    FormulaNodeKind::Unary {
+                        operator: UnaryOperator::Percent,
+                        operand: Box::new(FormulaNode::new(
+                            FormulaNodeId::new(2),
+                            FormulaNodeKind::Binary {
+                                operator: BinaryOperator::Add,
+                                left: Box::new(scalar(0, 4.0)?),
+                                right: Box::new(scalar(1, 2.0)?),
+                            },
+                        )),
+                    },
+                )),
+            },
+        ),
+    )?)
+}
+
+fn unary_text_formula() -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(1),
+            FormulaNodeKind::Unary {
+                operator: UnaryOperator::Positive,
+                operand: Box::new(FormulaNode::new(
+                    FormulaNodeId::new(0),
+                    FormulaNodeKind::Scalar(ScalarValue::Text(String::from("not a number"))),
+                )),
+            },
+        ),
+    )?)
+}
+
 fn retained_sum() -> Result<LosslessFormulaSyntax, Box<dyn Error>> {
     Ok(LosslessFormulaSyntax::new(vec![
         SyntaxToken::new(SyntaxTokenRole::Punctuation, "=", None)?,
@@ -106,6 +202,35 @@ fn publish(
 ) -> Result<msheet_next_workbook::Publication, Box<dyn Error>> {
     let prepared = engine.prepare_command(command, epoch(epoch_token)?)?;
     Ok(engine.publish(prepared)?)
+}
+
+fn publish_rand_fixture(
+    engine: &mut WorkbookEngine,
+    reverse_command_order: bool,
+) -> Result<WorkbookVersion, Box<dyn Error>> {
+    let mut commands = vec![
+        WorkbookCommand::SetCellFormula {
+            address: address(0, 0)?,
+            formula: rand_formula()?,
+            presentation: None,
+        },
+        WorkbookCommand::SetCellFormula {
+            address: address(9, 9)?,
+            formula: rand_formula()?,
+            presentation: None,
+        },
+        WorkbookCommand::SetCellFormula {
+            address: address(10, 10)?,
+            formula: rand_difference_formula()?,
+            presentation: None,
+        },
+    ];
+    if reverse_command_order {
+        commands.reverse();
+    }
+    let prepared =
+        engine.prepare_command(WorkbookCommand::Batch { commands }, epoch_with_seed(2, 7)?)?;
+    Ok(engine.publish(prepared)?.version().clone())
 }
 
 #[test]
@@ -158,6 +283,8 @@ fn parsed_arithmetic_generates_presentation_and_spreadsheet_errors() -> Result<(
     let mut engine = engine()?;
     let quotient = address(0, 0)?;
     let power = address(0, 1)?;
+    let nested_unary = address(0, 2)?;
+    let type_error = address(0, 3)?;
     let quotient_formula: ParsedFormula = binary(BinaryOperator::Divide, 7.0, 0.0)?;
     let power_formula: ParsedFormula = binary(BinaryOperator::Power, 2.0, 3.0)?;
 
@@ -175,6 +302,16 @@ fn parsed_arithmetic_generates_presentation_and_spreadsheet_errors() -> Result<(
                     formula: power_formula,
                     presentation: None,
                 },
+                WorkbookCommand::SetCellFormula {
+                    address: nested_unary,
+                    formula: nested_unary_formula()?,
+                    presentation: None,
+                },
+                WorkbookCommand::SetCellFormula {
+                    address: type_error,
+                    formula: unary_text_formula()?,
+                    presentation: None,
+                },
             ],
         },
         2,
@@ -187,6 +324,14 @@ fn parsed_arithmetic_generates_presentation_and_spreadsheet_errors() -> Result<(
     assert_eq!(
         publication.version().calculation().cell_value(power),
         Some(&number(8.0)?)
+    );
+    assert_eq!(
+        publication.version().calculation().cell_value(nested_unary),
+        Some(&number(-0.06)?)
+    );
+    assert_eq!(
+        publication.version().calculation().cell_value(type_error),
+        Some(&ScalarValue::Error(SpreadsheetError::Value))
     );
     let Some(CellContent::Formula { presentation, .. }) =
         publication.version().canonical().cell(power)
@@ -311,8 +456,8 @@ fn direct_reference_in_a_batch_is_supported() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
-fn functions_and_non_arithmetic_operators_fail_candidate_validation() -> Result<(), Box<dyn Error>>
-{
+fn unsupported_functions_and_non_arithmetic_operators_fail_candidate_validation()
+-> Result<(), Box<dyn Error>> {
     let engine = engine()?;
     let target = address(7, 0)?;
     let function = ParsedFormula::new(
@@ -321,7 +466,7 @@ fn functions_and_non_arithmetic_operators_fail_candidate_validation() -> Result<
         FormulaNode::new(
             FormulaNodeId::new(0),
             FormulaNodeKind::Function {
-                function_id: FormulaFunctionId::new(1)?,
+                function_id: FormulaFunctionId::new(99)?,
                 arguments: Vec::<FormulaArgument<ParsedReference>>::new(),
             },
         ),
@@ -348,20 +493,170 @@ fn functions_and_non_arithmetic_operators_fail_candidate_validation() -> Result<
     assert_eq!(
         function_error.err(),
         Some(PrepareError::UnsupportedFormula(
-            DirectCellFormulaError::Function {
+            ReferenceKernelFormulaError::Function {
                 node: FormulaNodeId::new(0),
+                function_id: FormulaFunctionId::new(99)?,
             }
         ))
     );
     assert_eq!(
         operator_error.err(),
         Some(PrepareError::UnsupportedFormula(
-            DirectCellFormulaError::UnsupportedBinaryOperator {
+            ReferenceKernelFormulaError::UnsupportedBinaryOperator {
                 node: FormulaNodeId::new(2),
                 operator: BinaryOperator::Concatenate,
             }
         ))
     );
+    Ok(())
+}
+
+#[test]
+fn rand_values_use_occurrence_keys_not_command_order() -> Result<(), Box<dyn Error>> {
+    let lower = address(0, 0)?;
+    let higher = address(9, 9)?;
+    let nested = address(10, 10)?;
+    let mut reverse_command_engine = engine()?;
+    let reverse = publish_rand_fixture(&mut reverse_command_engine, true)?;
+    let reverse_lower = reverse.calculation().cell_value(lower).cloned();
+    let reverse_higher = reverse.calculation().cell_value(higher).cloned();
+    let reverse_nested = reverse.calculation().cell_value(nested).cloned();
+    assert_ne!(reverse_lower, reverse_higher);
+    assert_eq!(
+        number_bits(reverse_lower.as_ref()),
+        Some(0x3fef_17ef_64e2_b9a9)
+    );
+    assert_eq!(
+        number_bits(reverse_higher.as_ref()),
+        Some(0x3fc4_7185_e32a_c82c)
+    );
+    assert_eq!(
+        number_bits(reverse_nested.as_ref()),
+        Some(0x3fe8_db3d_382a_f033)
+    );
+    let Some(CellContent::Formula { presentation, .. }) = reverse.canonical().cell(lower) else {
+        return Err("RAND formula content was not stored".into());
+    };
+    assert_eq!(presentation.syntax().source(), "=RAND()");
+
+    let mut forward_command_engine = engine()?;
+    let forward = publish_rand_fixture(&mut forward_command_engine, false)?;
+    assert_eq!(
+        forward.calculation().cell_value(lower),
+        reverse_lower.as_ref()
+    );
+    assert_eq!(
+        forward.calculation().cell_value(higher),
+        reverse_higher.as_ref()
+    );
+    assert_eq!(
+        forward.calculation().cell_value(nested),
+        reverse_nested.as_ref()
+    );
+    Ok(())
+}
+
+#[test]
+fn unrelated_rand_edits_do_not_shift_an_existing_occurrence() -> Result<(), Box<dyn Error>> {
+    let earlier = address(0, 0)?;
+    let retained = address(9, 9)?;
+    let mut engine = engine()?;
+    let first = engine.prepare_command(
+        WorkbookCommand::SetCellFormula {
+            address: retained,
+            formula: rand_formula()?,
+            presentation: None,
+        },
+        epoch_with_seed(2, 7)?,
+    )?;
+    let first = engine.publish(first)?;
+    let retained_value = first.version().calculation().cell_value(retained).cloned();
+
+    let inserted = engine.prepare_command(
+        WorkbookCommand::SetCellFormula {
+            address: earlier,
+            formula: rand_formula()?,
+            presentation: None,
+        },
+        epoch_with_seed(3, 7)?,
+    )?;
+    let inserted = engine.publish(inserted)?;
+
+    assert_eq!(
+        inserted.version().calculation().cell_value(retained),
+        retained_value.as_ref()
+    );
+    assert_ne!(
+        inserted.version().calculation().cell_value(earlier),
+        retained_value.as_ref()
+    );
+    Ok(())
+}
+
+#[test]
+fn rand_recalculation_and_restoration_follow_the_recorded_seed() -> Result<(), Box<dyn Error>> {
+    let lower = address(0, 0)?;
+    let mut engine = engine()?;
+    let retained = publish_rand_fixture(&mut engine, false)?;
+    let retained_value = retained.calculation().cell_value(lower).cloned();
+
+    let same_seed = engine.prepare_command(WorkbookCommand::Recalculate, epoch_with_seed(3, 7)?)?;
+    let same_seed = engine.publish(same_seed)?;
+    assert_eq!(
+        same_seed.version().calculation().cell_value(lower),
+        retained_value.as_ref()
+    );
+    let different_seed =
+        engine.prepare_command(WorkbookCommand::Recalculate, epoch_with_seed(4, 8)?)?;
+    let different_seed = engine.publish(different_seed)?;
+    assert_ne!(
+        different_seed.version().calculation().cell_value(lower),
+        retained_value.as_ref()
+    );
+
+    let restoration = engine.prepare_restoration(&retained)?;
+    let restored = engine.publish_restoration(restoration)?;
+    assert_eq!(restored.version().calculation(), retained.calculation());
+    Ok(())
+}
+
+#[test]
+fn rand_rejects_arguments_without_changing_the_runtime() -> Result<(), Box<dyn Error>> {
+    let engine = engine()?;
+    let retained = engine.current_version();
+    let formula = ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(1),
+            FormulaNodeKind::Function {
+                function_id: FormulaFunctionId::RAND,
+                arguments: vec![FormulaArgument::Expression(Box::new(scalar(0, 1.0)?))],
+            },
+        ),
+    )?;
+
+    let result = engine.prepare_command(
+        WorkbookCommand::SetCellFormula {
+            address: address(0, 0)?,
+            formula,
+            presentation: None,
+        },
+        epoch(2)?,
+    );
+
+    assert_eq!(
+        result.err(),
+        Some(PrepareError::UnsupportedFormula(
+            ReferenceKernelFormulaError::InvalidFunctionArity {
+                node: FormulaNodeId::new(1),
+                function_id: FormulaFunctionId::RAND,
+                expected: 0,
+                actual: 1,
+            }
+        ))
+    );
+    assert_eq!(engine.current_version().id(), retained.id());
     Ok(())
 }
 

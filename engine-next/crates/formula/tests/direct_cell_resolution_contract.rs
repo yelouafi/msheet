@@ -3,14 +3,33 @@
 use std::error::Error;
 
 use msheet_next_formula::{
-    AxisReference, DirectCellFormulaResolver, Formula, FormulaCellReference, FormulaIrVersion,
-    FormulaNode, FormulaNodeId, FormulaNodeKind, FormulaReference, FormulaSheetReference,
-    ResolvedCellTarget,
+    AxisReference, Formula, FormulaCellReference, FormulaIrVersion, FormulaLookupName, FormulaNode,
+    FormulaNodeId, FormulaNodeKind, FormulaReference, FormulaSheetReference,
+    ReferenceKernelEnvironment, ReferenceKernelFormulaResolver, ResolvedCellTarget,
 };
-use msheet_next_semantics::{CellAddress, CellCoordinate, SemanticContractVersion, SheetId};
+use msheet_next_semantics::{
+    CellAddress, CellCoordinate, DefinedNameId, SemanticContractVersion, SheetId,
+};
 
-fn contains_sheet(sheet_id: SheetId) -> bool {
-    matches!(sheet_id.token(), 1 | 2)
+#[derive(Clone, Copy)]
+struct TestEnvironment;
+
+impl ReferenceKernelEnvironment for TestEnvironment {
+    fn contains_sheet(&self, sheet_id: SheetId) -> bool {
+        matches!(sheet_id.token(), 1 | 2)
+    }
+
+    fn resolve_explicit_name(&self, _name_id: DefinedNameId) -> Option<CellAddress> {
+        None
+    }
+
+    fn resolve_contextual_name(
+        &self,
+        _sheet_id: SheetId,
+        _name: &FormulaLookupName,
+    ) -> Option<CellAddress> {
+        None
+    }
 }
 
 fn address(sheet: u128, row: u32, column: u32) -> Result<CellAddress, Box<dyn Error>> {
@@ -44,8 +63,10 @@ fn current_sheet_and_relative_axes_resolve_from_the_cell_address() -> Result<(),
         AxisReference::Relative(-1),
         AxisReference::Absolute(3),
     )?;
-    let first = DirectCellFormulaResolver::resolve(&stored, address(1, 5, 6)?, contains_sheet);
-    let second = DirectCellFormulaResolver::resolve(&stored, address(2, 8, 9)?, contains_sheet);
+    let first =
+        ReferenceKernelFormulaResolver::resolve(&stored, address(1, 5, 6)?, &TestEnvironment);
+    let second =
+        ReferenceKernelFormulaResolver::resolve(&stored, address(2, 8, 9)?, &TestEnvironment);
 
     assert_eq!(
         first.target(FormulaNodeId::new(0)),
@@ -71,12 +92,14 @@ fn stable_sheet_resolves_and_broken_reference_does_not() -> Result<(), Box<dyn E
         AxisReference::Absolute(4),
     )?;
 
-    let resolved = DirectCellFormulaResolver::resolve(&stable, address(1, 0, 0)?, contains_sheet);
+    let resolved =
+        ReferenceKernelFormulaResolver::resolve(&stable, address(1, 0, 0)?, &TestEnvironment);
     assert_eq!(
         resolved.target(FormulaNodeId::new(0)),
         Some(ResolvedCellTarget::Cell(address(2, 2, 4)?))
     );
-    let unresolved = DirectCellFormulaResolver::resolve(&broken, address(1, 0, 0)?, contains_sheet);
+    let unresolved =
+        ReferenceKernelFormulaResolver::resolve(&broken, address(1, 0, 0)?, &TestEnvironment);
     assert_eq!(
         unresolved.target(FormulaNodeId::new(0)),
         Some(ResolvedCellTarget::Invalid)
@@ -99,7 +122,7 @@ fn missing_sheets_and_invalid_relative_axes_are_invalid_targets() -> Result<(), 
 
     for stored in [&missing, &invalid] {
         let resolved =
-            DirectCellFormulaResolver::resolve(stored, address(1, 0, 0)?, contains_sheet);
+            ReferenceKernelFormulaResolver::resolve(stored, address(1, 0, 0)?, &TestEnvironment);
         assert_eq!(
             resolved.target(FormulaNodeId::new(0)),
             Some(ResolvedCellTarget::Invalid)

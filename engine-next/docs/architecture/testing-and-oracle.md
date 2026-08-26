@@ -23,12 +23,16 @@ that:
 The oracle is an architectural component, not temporary test scaffolding.
 
 The implemented oracle covers sheet lifecycle, sparse typed literals,
-reference-free formulas, direct cell references, and direct-cell defined names
-with eager ordered storage, full dependency rebuilding, full scalar
-recalculation, and atomic candidate copying. Fixed seeded command sequences
-differentially check production results, failures, identities, names, sheet
-order, canonical cell content, formula presentation, dependencies, cycles, and
-calculation results.
+reference-free formulas, direct cell references, direct-cell defined names, and
+deterministic occurrence-keyed `RAND`, full dependency rebuilding,
+full scalar recalculation, and atomic candidate copying. Fixed seeded command
+sequences differentially check production results, failures, identities, names,
+sheet order, canonical cell content, formula presentation, dependencies, cycles,
+and calculation results. The oracle independently reproduces the specified
+random-key derivation without calling production generation code; generated
+formula sequences include volatile formulas and recalculation with explicit
+epochs. Focused contracts verify that unrelated random occurrences do not shift
+an existing result.
 
 Focused engine contracts additionally cover exact retained-version undo/redo,
 calculation-epoch restoration, foreign-version rejection, stale restoration,
