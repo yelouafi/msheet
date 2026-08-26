@@ -140,6 +140,58 @@ fn binary<Target>(
     )?)
 }
 
+fn scalar_formula(value: f64) -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        scalar(0, value)?,
+    )?)
+}
+
+fn reference_node(id: usize, row: u32, column: u32) -> FormulaNode<ParsedReference> {
+    FormulaNode::new(
+        FormulaNodeId::new(id),
+        FormulaNodeKind::Reference(ParsedReference::Cell(ParsedCellReference::new(
+            ParsedSheetReference::Current,
+            AxisReference::Absolute(row),
+            AxisReference::Absolute(column),
+        ))),
+    )
+}
+
+fn reference_sum(left: (u32, u32), right: (u32, u32)) -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(2),
+            FormulaNodeKind::Binary {
+                operator: BinaryOperator::Add,
+                left: Box::new(reference_node(0, left.0, left.1)),
+                right: Box::new(reference_node(1, right.0, right.1)),
+            },
+        ),
+    )?)
+}
+
+fn reference_plus_number(
+    reference: (u32, u32),
+    value: f64,
+) -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(2),
+            FormulaNodeKind::Binary {
+                operator: BinaryOperator::Add,
+                left: Box::new(reference_node(0, reference.0, reference.1)),
+                right: Box::new(scalar(1, value)?),
+            },
+        ),
+    )?)
+}
+
 fn nested_unary_formula() -> Result<ParsedFormula, Box<dyn Error>> {
     Ok(ParsedFormula::new(
         FormulaIrVersion::V1,
@@ -275,6 +327,43 @@ fn parsed_formula_preserves_lossless_presentation_and_calculates() -> Result<(),
         publication.version().calculation().version_id(),
         publication.version().id()
     );
+    Ok(())
+}
+
+#[test]
+fn converging_formula_dag_is_not_classified_as_circular() -> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
+    let a1 = address(0, 0)?;
+    let b1 = address(0, 1)?;
+    let c1 = address(0, 2)?;
+    let publication = publish(
+        &mut engine,
+        WorkbookCommand::Batch {
+            commands: vec![
+                WorkbookCommand::SetCellFormula {
+                    address: a1,
+                    formula: reference_sum((0, 1), (0, 2))?,
+                    presentation: None,
+                },
+                WorkbookCommand::SetCellFormula {
+                    address: b1,
+                    formula: reference_plus_number((0, 2), 1.0)?,
+                    presentation: None,
+                },
+                WorkbookCommand::SetCellFormula {
+                    address: c1,
+                    formula: scalar_formula(1.0)?,
+                    presentation: None,
+                },
+            ],
+        },
+        2,
+    )?;
+
+    let calculation = publication.version().calculation();
+    assert_eq!(calculation.cell_value(a1), Some(&number(3.0)?));
+    assert_eq!(calculation.cell_value(b1), Some(&number(2.0)?));
+    assert_eq!(calculation.cell_value(c1), Some(&number(1.0)?));
     Ok(())
 }
 

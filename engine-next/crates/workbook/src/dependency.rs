@@ -108,14 +108,19 @@ fn finishing_order(graph: &BTreeMap<CellAddress, Vec<CellAddress>>) -> Vec<CellA
         if !visited.insert(root) {
             continue;
         }
-        let mut pending = vec![(root, false)];
-        while let Some((node, expanded)) = pending.pop() {
-            if expanded {
-                order.push(node);
-                continue;
+        let mut pending = vec![(root, 0)];
+        while let Some((node, next_neighbor)) = pending.last_mut() {
+            let neighbor = graph
+                .get(node)
+                .and_then(|neighbors| neighbors.get(*next_neighbor))
+                .copied();
+            *next_neighbor += usize::from(neighbor.is_some());
+            let should_visit = neighbor.is_some_and(|neighbor| visited.insert(neighbor));
+            match (neighbor, should_visit) {
+                (Some(neighbor), true) => pending.push((neighbor, 0)),
+                (Some(_), false) => {}
+                (None, _) => order.extend(pending.pop().map(|entry| entry.0)),
             }
-            pending.push((node, true));
-            push_unvisited_neighbors(node, graph, &mut visited, &mut pending);
         }
     }
     order
@@ -148,22 +153,6 @@ fn push_unassigned_neighbors(
     for neighbor in neighbors.iter().rev() {
         if assigned.insert(*neighbor) {
             pending.push(*neighbor);
-        }
-    }
-}
-
-fn push_unvisited_neighbors(
-    node: CellAddress,
-    graph: &BTreeMap<CellAddress, Vec<CellAddress>>,
-    visited: &mut BTreeSet<CellAddress>,
-    pending: &mut Vec<(CellAddress, bool)>,
-) {
-    let Some(neighbors) = graph.get(&node) else {
-        return;
-    };
-    for neighbor in neighbors.iter().rev() {
-        if visited.insert(*neighbor) {
-            pending.push((*neighbor, false));
         }
     }
 }
