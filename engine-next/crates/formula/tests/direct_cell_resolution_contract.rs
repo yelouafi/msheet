@@ -3,12 +3,14 @@
 use std::error::Error;
 
 use msheet_next_formula::{
-    AxisReference, Formula, FormulaCellReference, FormulaIrVersion, FormulaLookupName, FormulaNode,
-    FormulaNodeId, FormulaNodeKind, FormulaReference, FormulaSheetReference,
-    ReferenceKernelEnvironment, ReferenceKernelFormulaResolver, ResolvedCellTarget,
+    AxisReference, Formula, FormulaCellReference, FormulaIrVersion, FormulaLookupName,
+    FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeId, FormulaNodeKind,
+    FormulaReference, FormulaSheetReference, ReferenceKernelEnvironment,
+    ReferenceKernelFormulaEvaluator, ReferenceKernelFormulaResolver, ResolvedCellTarget,
 };
 use msheet_next_semantics::{
-    CellAddress, CellCoordinate, DefinedNameId, SemanticContractVersion, SheetId,
+    CellAddress, CellCoordinate, DefinedNameId, ScalarValue, SemanticContractVersion, SheetId,
+    SpreadsheetError,
 };
 
 #[derive(Clone, Copy)]
@@ -52,6 +54,20 @@ fn formula(
             FormulaNodeKind::Reference(FormulaReference::Cell(FormulaCellReference::new(
                 sheet, row, column,
             ))),
+        ),
+    )?)
+}
+
+fn unresolved_name_formula(sheet: FormulaSheetReference) -> Result<Formula, Box<dyn Error>> {
+    Ok(Formula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(0),
+            FormulaNodeKind::Reference(FormulaReference::Name(FormulaNameReference::Unresolved {
+                scope: FormulaNameScope::Worksheet(sheet),
+                name: FormulaLookupName::from_normalized("budget")?,
+            })),
         ),
     )?)
 }
@@ -129,5 +145,46 @@ fn missing_sheets_and_invalid_relative_axes_are_invalid_targets() -> Result<(), 
         );
         assert_eq!(resolved.resolved_cells().count(), 0);
     }
+    Ok(())
+}
+
+#[test]
+fn unresolved_worksheet_names_distinguish_missing_names_from_missing_sheets()
+-> Result<(), Box<dyn Error>> {
+    let existing = unresolved_name_formula(FormulaSheetReference::Sheet(SheetId::new(2)?))?;
+    let deleted = unresolved_name_formula(FormulaSheetReference::Sheet(SheetId::new(99)?))?;
+    let broken = unresolved_name_formula(FormulaSheetReference::Broken)?;
+
+    for (stored, expected_target, expected_error) in [
+        (
+            &existing,
+            ResolvedCellTarget::MissingName,
+            SpreadsheetError::Name,
+        ),
+        (
+            &deleted,
+            ResolvedCellTarget::Invalid,
+            SpreadsheetError::Reference,
+        ),
+        (
+            &broken,
+            ResolvedCellTarget::Invalid,
+            SpreadsheetError::Reference,
+        ),
+    ] {
+        let references =
+            ReferenceKernelFormulaResolver::resolve(stored, address(1, 0, 0)?, &TestEnvironment);
+        assert_eq!(
+            references.target(FormulaNodeId::new(0)),
+            Some(expected_target)
+        );
+        assert_eq!(
+            ReferenceKernelFormulaEvaluator::evaluate(stored, &references, |_| None, |_| None),
+            ScalarValue::Error(expected_error)
+        );
+    }
+
+    assert!(existing.references_sheet(SheetId::new(2)?));
+    assert!(!existing.references_sheet(SheetId::new(1)?));
     Ok(())
 }

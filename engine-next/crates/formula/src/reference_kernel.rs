@@ -7,8 +7,8 @@ use msheet_next_semantics::{
 use crate::evaluation::{evaluate_binary, evaluate_unary};
 use crate::{
     AxisReference, Formula, FormulaCellReference, FormulaFunctionId, FormulaLookupName,
-    FormulaNameReference, FormulaNode, FormulaNodeId, FormulaNodeKind, FormulaReference,
-    FormulaSheetReference,
+    FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeId, FormulaNodeKind,
+    FormulaReference, FormulaSheetReference,
 };
 
 /// Concrete result of resolving one direct cell-reference occurrence.
@@ -144,7 +144,20 @@ fn resolve_name(
             environment.resolve_contextual_name(address.sheet_id(), name)
         }
         FormulaNameReference::Explicit(name_id) => environment.resolve_explicit_name(*name_id),
-        FormulaNameReference::Unresolved { .. } => None,
+        FormulaNameReference::Unresolved { scope, .. } => {
+            return match scope {
+                FormulaNameScope::Workbook => ResolvedCellTarget::MissingName,
+                FormulaNameScope::Worksheet(FormulaSheetReference::Broken) => {
+                    ResolvedCellTarget::Invalid
+                }
+                FormulaNameScope::Worksheet(FormulaSheetReference::Current) => {
+                    unresolved_worksheet_name(address.sheet_id(), environment)
+                }
+                FormulaNameScope::Worksheet(FormulaSheetReference::Sheet(sheet_id)) => {
+                    unresolved_worksheet_name(*sheet_id, environment)
+                }
+            };
+        }
     };
     target.map_or(ResolvedCellTarget::MissingName, |target| {
         if environment.contains_sheet(target.sheet_id()) {
@@ -153,6 +166,17 @@ fn resolve_name(
             ResolvedCellTarget::Invalid
         }
     })
+}
+
+fn unresolved_worksheet_name(
+    sheet_id: SheetId,
+    environment: &impl ReferenceKernelEnvironment,
+) -> ResolvedCellTarget {
+    if environment.contains_sheet(sheet_id) {
+        ResolvedCellTarget::MissingName
+    } else {
+        ResolvedCellTarget::Invalid
+    }
 }
 
 fn resolve_cell(

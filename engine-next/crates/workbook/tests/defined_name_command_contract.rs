@@ -405,6 +405,95 @@ fn deleting_a_sheet_removes_its_scoped_names_but_not_workbook_definitions()
 }
 
 #[test]
+fn deleting_a_qualifying_sheet_refreshes_an_unresolved_worksheet_name() -> Result<(), Box<dyn Error>>
+{
+    let mut engine = engine()?;
+    publish(
+        &mut engine,
+        WorkbookCommand::AddSheet {
+            name: SheetName::from_normalized("sheet2")?,
+        },
+        2,
+    )?;
+    let formula_address = address(1, 0, 0)?;
+    publish(
+        &mut engine,
+        WorkbookCommand::SetCellFormula {
+            address: formula_address,
+            formula: name_formula(ParsedNameReference::WorksheetQualified {
+                sheet: FormulaLookupName::from_normalized("sheet2")?,
+                name: FormulaLookupName::from_normalized("missing")?,
+            })?,
+            presentation: None,
+        },
+        3,
+    )?;
+    assert_eq!(
+        engine
+            .current_version()
+            .calculation()
+            .cell_value(formula_address),
+        Some(&ScalarValue::Error(SpreadsheetError::Name))
+    );
+    assert_eq!(
+        formula_presentation_text(&engine.current_version(), formula_address)?,
+        "='sheet2'!missing"
+    );
+
+    publish(
+        &mut engine,
+        WorkbookCommand::DeleteSheet {
+            sheet_id: SheetId::new(2)?,
+        },
+        4,
+    )?;
+    assert_eq!(
+        engine
+            .current_version()
+            .calculation()
+            .cell_value(formula_address),
+        Some(&ScalarValue::Error(SpreadsheetError::Reference))
+    );
+    assert_eq!(
+        formula_presentation_text(&engine.current_version(), formula_address)?,
+        "=#REF!missing"
+    );
+    Ok(())
+}
+
+#[test]
+fn missing_qualifying_sheet_calculates_and_prints_a_reference_error() -> Result<(), Box<dyn Error>>
+{
+    let mut engine = engine()?;
+    let formula_address = address(1, 0, 0)?;
+    publish(
+        &mut engine,
+        WorkbookCommand::SetCellFormula {
+            address: formula_address,
+            formula: name_formula(ParsedNameReference::WorksheetQualified {
+                sheet: FormulaLookupName::from_normalized("missing_sheet")?,
+                name: FormulaLookupName::from_normalized("budget")?,
+            })?,
+            presentation: None,
+        },
+        2,
+    )?;
+
+    assert_eq!(
+        engine
+            .current_version()
+            .calculation()
+            .cell_value(formula_address),
+        Some(&ScalarValue::Error(SpreadsheetError::Reference))
+    );
+    assert_eq!(
+        formula_presentation_text(&engine.current_version(), formula_address)?,
+        "=#REF!budget"
+    );
+    Ok(())
+}
+
+#[test]
 fn batches_bind_explicit_names_at_formula_command_order() -> Result<(), Box<dyn Error>> {
     let target = address(1, 0, 0)?;
     let formula_address = address(1, 0, 1)?;

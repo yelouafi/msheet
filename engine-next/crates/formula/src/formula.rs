@@ -188,6 +188,14 @@ impl FormulaAst<FormulaReference> {
                 node.kind(),
                 FormulaNodeKind::Reference(FormulaReference::Cell(cell))
                     if cell.sheet() == &FormulaSheetReference::Sheet(sheet_id)
+            ) || matches!(
+                node.kind(),
+                FormulaNodeKind::Reference(FormulaReference::Name(
+                    FormulaNameReference::Unresolved {
+                        scope: FormulaNameScope::Worksheet(FormulaSheetReference::Sheet(target)),
+                        ..
+                    }
+                )) if *target == sheet_id
             ) {
                 return true;
             }
