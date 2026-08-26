@@ -47,9 +47,7 @@ fn resolve_all(canonical: &CanonicalWorkbook) -> BTreeMap<CellAddress, ResolvedC
                     let address = CellAddress::new(sheet.id(), *coordinate);
                     Some((
                         address,
-                        DirectCellFormulaResolver::resolve(formula, address, |sheet_id| {
-                            canonical.sheet(sheet_id).is_some()
-                        }),
+                        DirectCellFormulaResolver::resolve_with_names(formula, address, canonical),
                     ))
                 })
         })

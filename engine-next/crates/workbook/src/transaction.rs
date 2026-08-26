@@ -7,6 +7,7 @@ use msheet_next_semantics::{CalculationEpoch, RuntimeId, WorkbookVersionId};
 use crate::calculation::rebuild;
 use crate::change::ChangeSet;
 use crate::command::{CommandResult, SheetIdAllocator, WorkbookCommand, execute_command};
+use crate::defined_name::DefinedNameIdAllocator;
 use crate::error::PrepareError;
 use crate::state::{CanonicalWorkbook, WorkbookVersion};
 
@@ -15,6 +16,7 @@ struct OwnedDraft {
     canonical: Arc<CanonicalWorkbook>,
     epoch: CalculationEpoch,
     sheet_ids: SheetIdAllocator,
+    defined_name_ids: DefinedNameIdAllocator,
 }
 
 struct SealMetadata {
@@ -28,7 +30,13 @@ pub(crate) struct CommandPreparation {
     pub(crate) next_version_id: WorkbookVersionId,
     pub(crate) epoch: CalculationEpoch,
     pub(crate) command: WorkbookCommand,
-    pub(crate) next_sheet_token: Option<u128>,
+    pub(crate) identity_tokens: NextIdentityTokens,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct NextIdentityTokens {
+    pub(crate) sheet: Option<u128>,
+    pub(crate) defined_name: Option<u128>,
 }
 
 impl OwnedDraft {
@@ -36,18 +44,20 @@ impl OwnedDraft {
         base: &WorkbookVersion,
         next_version_id: WorkbookVersionId,
         epoch: CalculationEpoch,
-        next_sheet_token: Option<u128>,
+        identity_tokens: NextIdentityTokens,
     ) -> Self {
         Self {
             next_version_id,
             canonical: base.canonical_arc(),
             epoch,
-            sheet_ids: SheetIdAllocator::new(next_sheet_token),
+            sheet_ids: SheetIdAllocator::new(identity_tokens.sheet),
+            defined_name_ids: DefinedNameIdAllocator::new(identity_tokens.defined_name),
         }
     }
 
     fn seal(self, change_set: ChangeSet, metadata: SealMetadata) -> PreparedTransaction {
         let next_sheet_token = self.sheet_ids.next_token();
+        let next_defined_name_token = self.defined_name_ids.next_token();
         let (calculation, dependencies) =
             rebuild(self.next_version_id, self.epoch, &self.canonical);
         let calculation = Arc::new(calculation);
@@ -64,6 +74,7 @@ impl OwnedDraft {
             change_set,
             command_result: metadata.command_result,
             next_sheet_token,
+            next_defined_name_token,
         }
     }
 
@@ -72,6 +83,7 @@ impl OwnedDraft {
             Arc::make_mut(&mut self.canonical),
             command,
             &mut self.sheet_ids,
+            &mut self.defined_name_ids,
         )
     }
 }
@@ -98,6 +110,7 @@ pub struct PreparedTransaction {
     pub(crate) change_set: ChangeSet,
     pub(crate) command_result: CommandResult,
     pub(crate) next_sheet_token: Option<u128>,
+    pub(crate) next_defined_name_token: Option<u128>,
 }
 
 impl PreparedTransaction {
@@ -106,7 +119,7 @@ impl PreparedTransaction {
         base: &WorkbookVersion,
         next_version_id: WorkbookVersionId,
         epoch: CalculationEpoch,
-        next_sheet_token: Option<u128>,
+        identity_tokens: NextIdentityTokens,
     ) -> Self {
         let change_set = ChangeSet::recalculated(
             base.id(),
@@ -114,7 +127,7 @@ impl PreparedTransaction {
             base.calculation().epoch().id(),
             epoch.id(),
         );
-        OwnedDraft::for_recalculation(base, next_version_id, epoch, next_sheet_token).seal(
+        OwnedDraft::for_recalculation(base, next_version_id, epoch, identity_tokens).seal(
             change_set,
             SealMetadata {
                 runtime_id,
@@ -132,7 +145,7 @@ impl PreparedTransaction {
             base,
             preparation.next_version_id,
             preparation.epoch,
-            preparation.next_sheet_token,
+            preparation.identity_tokens,
         );
         let command_result = draft.execute_command(preparation.command)?;
         let change_set = ChangeSet::between(

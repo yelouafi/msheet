@@ -2,7 +2,8 @@
 
 Date: 2026-08-25
 
-Status: accepted; unresolved-sheet behavior superseded by Decision 0012
+Status: accepted; unresolved-sheet behavior superseded by Decision 0012 and
+the supported reference subset extended by Decision 0013
 
 ## Context
 

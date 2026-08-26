@@ -3,13 +3,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use msheet_next_formula::FormulaLookupName;
 use msheet_next_semantics::{
-    CalculationEpoch, CellAddress, ScalarValue, SheetId, WorkbookSemanticSettings,
+    CalculationEpoch, CellAddress, DefinedNameId, ScalarValue, SheetId, WorkbookSemanticSettings,
     WorkbookVersionId,
 };
 
 use crate::dependency::DependencyIndex;
-use crate::{CellContent, Worksheet};
+use crate::{CellContent, DefinedName, DefinedNameScope, Worksheet};
 
 /// Authored and durable workbook meaning implemented by this milestone.
 #[derive(Clone, Debug, PartialEq)]
@@ -17,6 +18,7 @@ pub struct CanonicalWorkbook {
     settings: WorkbookSemanticSettings,
     sheet_order: Arc<Vec<SheetId>>,
     sheets: Vec<Worksheet>,
+    defined_names: Arc<Vec<DefinedName>>,
 }
 
 impl CanonicalWorkbook {
@@ -27,6 +29,7 @@ impl CanonicalWorkbook {
             settings,
             sheet_order: Arc::new(vec![initial_sheet.id()]),
             sheets: vec![initial_sheet],
+            defined_names: Arc::new(Vec::new()),
         }
     }
 
@@ -46,6 +49,18 @@ impl CanonicalWorkbook {
     #[must_use]
     pub fn sheet_order(&self) -> &[SheetId] {
         &self.sheet_order
+    }
+
+    /// Returns defined names in stable creation order.
+    #[must_use]
+    pub fn defined_names(&self) -> &[DefinedName] {
+        &self.defined_names
+    }
+
+    /// Returns one defined name by stable identity.
+    #[must_use]
+    pub fn defined_name(&self, name_id: DefinedNameId) -> Option<&DefinedName> {
+        self.defined_names.iter().find(|name| name.id() == name_id)
     }
 
     /// Returns a worksheet by stable identity.
@@ -86,6 +101,53 @@ impl CanonicalWorkbook {
         Arc::make_mut(&mut self.sheet_order).remove(index);
         debug_assert_eq!(self.sheet_order.len(), self.sheets.len());
         Some(removed)
+    }
+
+    pub(crate) fn push_defined_name(&mut self, name: DefinedName) {
+        Arc::make_mut(&mut self.defined_names).push(name);
+    }
+
+    pub(crate) fn defined_name_mut(&mut self, name_id: DefinedNameId) -> Option<&mut DefinedName> {
+        Arc::make_mut(&mut self.defined_names)
+            .iter_mut()
+            .find(|name| name.id() == name_id)
+    }
+
+    pub(crate) fn remove_defined_name(&mut self, name_id: DefinedNameId) -> Option<DefinedName> {
+        let index = self
+            .defined_names
+            .iter()
+            .position(|name| name.id() == name_id)?;
+        Some(Arc::make_mut(&mut self.defined_names).remove(index))
+    }
+
+    pub(crate) fn remove_worksheet_names(&mut self, sheet_id: SheetId) -> Vec<DefinedNameId> {
+        let removed = self
+            .defined_names
+            .iter()
+            .filter(|name| name.scope() == DefinedNameScope::Worksheet(sheet_id))
+            .map(DefinedName::id)
+            .collect::<Vec<_>>();
+        Arc::make_mut(&mut self.defined_names)
+            .retain(|name| name.scope() != DefinedNameScope::Worksheet(sheet_id));
+        removed
+    }
+
+    pub(crate) fn resolve_workbook_name(&self, lookup: &FormulaLookupName) -> Option<&DefinedName> {
+        self.defined_names.iter().find(|name| {
+            name.scope() == DefinedNameScope::Workbook && name.name().lookup_key() == lookup
+        })
+    }
+
+    pub(crate) fn resolve_worksheet_name(
+        &self,
+        sheet_id: SheetId,
+        lookup: &FormulaLookupName,
+    ) -> Option<&DefinedName> {
+        self.defined_names.iter().find(|name| {
+            name.scope() == DefinedNameScope::Worksheet(sheet_id)
+                && name.name().lookup_key() == lookup
+        })
     }
 
     #[cfg(test)]

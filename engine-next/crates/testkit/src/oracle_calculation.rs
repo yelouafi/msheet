@@ -3,16 +3,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use msheet_next_formula::{
-    DirectCellFormulaEvaluator, DirectCellFormulaResolver, ResolvedCellReferences,
+    DirectCellFormulaEvaluator, DirectCellFormulaResolver, DirectReferenceEnvironment,
+    FormulaLookupName, ResolvedCellReferences,
 };
-use msheet_next_semantics::{CellAddress, ScalarValue, SpreadsheetError};
-use msheet_next_workbook::{CellContent, Worksheet};
+use msheet_next_semantics::{CellAddress, DefinedNameId, ScalarValue, SheetId, SpreadsheetError};
+use msheet_next_workbook::{CellContent, DefinedName, DefinedNameScope, Worksheet};
 
 pub(crate) fn recalculate(
     sheets: &[Worksheet],
+    defined_names: &[DefinedName],
     cells: &BTreeMap<CellAddress, CellContent>,
 ) -> BTreeMap<CellAddress, ScalarValue> {
-    let resolved = resolve_all(sheets, cells);
+    let resolved = resolve_all(sheets, defined_names, cells);
     let dependencies = formula_dependencies(&resolved);
     let mut dependents = reverse_dependencies(&dependencies);
     let mut pending = dependencies
@@ -40,20 +42,61 @@ pub(crate) fn recalculate(
 
 fn resolve_all(
     sheets: &[Worksheet],
+    defined_names: &[DefinedName],
     cells: &BTreeMap<CellAddress, CellContent>,
 ) -> BTreeMap<CellAddress, ResolvedCellReferences> {
+    let environment = OracleReferenceEnvironment {
+        sheets,
+        defined_names,
+    };
     cells
         .iter()
         .filter_map(|(address, content)| {
             let (formula, _) = content.as_formula()?;
             Some((
                 *address,
-                DirectCellFormulaResolver::resolve(formula, *address, |sheet_id| {
-                    sheets.iter().any(|sheet| sheet.id() == sheet_id)
-                }),
+                DirectCellFormulaResolver::resolve_with_names(formula, *address, &environment),
             ))
         })
         .collect()
+}
+
+struct OracleReferenceEnvironment<'candidate> {
+    sheets: &'candidate [Worksheet],
+    defined_names: &'candidate [DefinedName],
+}
+
+impl DirectReferenceEnvironment for OracleReferenceEnvironment<'_> {
+    fn contains_sheet(&self, sheet_id: SheetId) -> bool {
+        self.sheets.iter().any(|sheet| sheet.id() == sheet_id)
+    }
+
+    fn resolve_explicit_name(&self, name_id: DefinedNameId) -> Option<CellAddress> {
+        self.defined_names
+            .iter()
+            .find(|definition| definition.id() == name_id)
+            .map(DefinedName::target)
+    }
+
+    fn resolve_contextual_name(
+        &self,
+        sheet_id: SheetId,
+        name: &FormulaLookupName,
+    ) -> Option<CellAddress> {
+        self.defined_names
+            .iter()
+            .find(|definition| {
+                definition.scope() == DefinedNameScope::Worksheet(sheet_id)
+                    && definition.name().lookup_key() == name
+            })
+            .or_else(|| {
+                self.defined_names.iter().find(|definition| {
+                    definition.scope() == DefinedNameScope::Workbook
+                        && definition.name().lookup_key() == name
+                })
+            })
+            .map(DefinedName::target)
+    }
 }
 
 fn formula_dependencies(

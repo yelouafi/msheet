@@ -135,6 +135,33 @@ impl FormulaResolver {
             },
         )
     }
+
+    /// Resolves the direct-cell subset extended with defined-name references.
+    ///
+    /// Explicit qualified names bind once to a stable definition identity.
+    /// Contextual unqualified names retain their lookup spelling for
+    /// placement-specific rebuild resolution.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FormulaResolutionError`] for a context mismatch or a function
+    /// outside this subset.
+    pub fn resolve_direct_references<Environment>(
+        formula: &ParsedFormula,
+        address: CellAddress,
+        environment: &Environment,
+    ) -> Result<Formula, FormulaResolutionError>
+    where
+        Environment: FormulaEnvironment + FormulaNameEnvironment,
+    {
+        validate_resolution_context(formula, address, environment)?;
+        formula.try_map_targets(
+            &mut |_node_id, reference| Ok(resolve_reference(reference, environment)),
+            &mut |node, function_id| {
+                Err(FormulaResolutionError::UnsupportedFunction { node, function_id })
+            },
+        )
+    }
 }
 
 fn validate_resolution_context(

@@ -1,10 +1,17 @@
 //! Typed worksheet commands and their deterministic semantic results.
 
 use msheet_next_formula::{LosslessFormulaSyntax, ParsedFormula};
-use msheet_next_semantics::{CellAddress, ScalarValue, SheetId};
+use msheet_next_semantics::{CellAddress, DefinedNameId, ScalarValue, SheetId};
 
-use crate::formula::{prepare_formula, refresh_sheet_reference_presentations};
-use crate::{CanonicalWorkbook, PrepareError, SheetName, Worksheet};
+use crate::defined_name::{
+    DefinedNameIdAllocator, define_name, delete_defined_name, rename_defined_name,
+};
+use crate::formula::{
+    prepare_formula, refresh_defined_name_presentations, refresh_sheet_reference_presentations,
+};
+use crate::{
+    CanonicalWorkbook, DefinedNameName, DefinedNameScope, PrepareError, SheetName, Worksheet,
+};
 
 /// Typed semantic intent accepted by the current workbook command boundary.
 #[derive(Clone, Debug, PartialEq)]
@@ -29,6 +36,27 @@ pub enum WorkbookCommand {
     ClearCell {
         /// Stable worksheet identity and zero-based cell coordinate.
         address: CellAddress,
+    },
+    /// Creates one stable defined name targeting a direct cell.
+    DefineName {
+        /// Canonical display name and normalized lookup key.
+        name: DefinedNameName,
+        /// Workbook or worksheet lookup scope.
+        scope: DefinedNameScope,
+        /// Direct-cell target owned by the definition.
+        target: CellAddress,
+    },
+    /// Renames one definition without changing its stable identity.
+    RenameDefinedName {
+        /// Stable identity of the definition.
+        name_id: DefinedNameId,
+        /// Replacement canonical spelling.
+        name: DefinedNameName,
+    },
+    /// Deletes one definition by stable identity.
+    DeleteDefinedName {
+        /// Stable identity of the definition to remove.
+        name_id: DefinedNameId,
     },
     /// Appends a new worksheet in workbook order.
     AddSheet {
@@ -71,6 +99,21 @@ pub enum CommandResult {
     CellCleared {
         /// Address whose final command clear succeeded.
         address: CellAddress,
+    },
+    /// A stable direct-cell defined name was created.
+    NameDefined {
+        /// Allocated definition identity.
+        name_id: DefinedNameId,
+    },
+    /// A definition retained its stable identity under rename.
+    DefinedNameRenamed {
+        /// Renamed definition identity.
+        name_id: DefinedNameId,
+    },
+    /// A definition was deleted.
+    DefinedNameDeleted {
+        /// Deleted definition identity.
+        name_id: DefinedNameId,
     },
     /// A worksheet was allocated and appended.
     SheetAdded {
@@ -120,6 +163,7 @@ pub(crate) fn execute_command(
     canonical: &mut CanonicalWorkbook,
     command: WorkbookCommand,
     sheet_ids: &mut SheetIdAllocator,
+    defined_name_ids: &mut DefinedNameIdAllocator,
 ) -> Result<CommandResult, PrepareError> {
     match command {
         WorkbookCommand::SetCellLiteral { address, value } => {
@@ -131,10 +175,21 @@ pub(crate) fn execute_command(
             presentation,
         } => set_cell_formula(canonical, address, &formula, presentation),
         WorkbookCommand::ClearCell { address } => clear_cell(canonical, address),
+        WorkbookCommand::DefineName {
+            name,
+            scope,
+            target,
+        } => define_name(canonical, name, scope, target, defined_name_ids),
+        WorkbookCommand::RenameDefinedName { name_id, name } => {
+            rename_defined_name(canonical, name_id, name)
+        }
+        WorkbookCommand::DeleteDefinedName { name_id } => delete_defined_name(canonical, name_id),
         WorkbookCommand::AddSheet { name } => add_sheet(canonical, name, sheet_ids),
         WorkbookCommand::RenameSheet { sheet_id, name } => rename_sheet(canonical, sheet_id, name),
         WorkbookCommand::DeleteSheet { sheet_id } => delete_sheet(canonical, sheet_id),
-        WorkbookCommand::Batch { commands } => execute_batch(canonical, commands, sheet_ids),
+        WorkbookCommand::Batch { commands } => {
+            execute_batch(canonical, commands, sheet_ids, defined_name_ids)
+        }
     }
 }
 
@@ -223,7 +278,11 @@ fn delete_sheet(
     canonical
         .remove_sheet(sheet_id)
         .ok_or(PrepareError::UnknownSheet(sheet_id))?;
+    let removed_names = canonical.remove_worksheet_names(sheet_id);
     refresh_sheet_reference_presentations(canonical, sheet_id);
+    for name_id in removed_names {
+        refresh_defined_name_presentations(canonical, name_id);
+    }
     Ok(CommandResult::SheetDeleted { sheet_id })
 }
 
@@ -231,10 +290,16 @@ fn execute_batch(
     canonical: &mut CanonicalWorkbook,
     commands: Vec<WorkbookCommand>,
     sheet_ids: &mut SheetIdAllocator,
+    defined_name_ids: &mut DefinedNameIdAllocator,
 ) -> Result<CommandResult, PrepareError> {
     let mut results = Vec::with_capacity(commands.len());
     for command in commands {
-        results.push(execute_command(canonical, command, sheet_ids)?);
+        results.push(execute_command(
+            canonical,
+            command,
+            sheet_ids,
+            defined_name_ids,
+        )?);
     }
     Ok(CommandResult::Batch(results))
 }

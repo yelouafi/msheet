@@ -5,8 +5,8 @@ use std::fmt;
 use msheet_next_semantics::{ScalarValue, SemanticContractVersion, SheetId};
 
 use crate::{
-    BinaryOperator, FormulaFunctionId, FormulaIrVersion, FormulaNodeId, FormulaReference,
-    FormulaSheetReference, ParsedReference, UnaryOperator,
+    BinaryOperator, FormulaFunctionId, FormulaIrVersion, FormulaNameReference, FormulaNameScope,
+    FormulaNodeId, FormulaReference, FormulaSheetReference, ParsedReference, UnaryOperator,
 };
 
 /// Function argument preserving an explicit omitted-argument distinction.
@@ -196,6 +196,24 @@ impl FormulaAst<FormulaReference> {
         false
     }
 
+    /// Returns whether this formula explicitly targets one stable definition.
+    #[must_use]
+    pub fn references_defined_name(&self, name_id: msheet_next_semantics::DefinedNameId) -> bool {
+        let mut pending = vec![self.root()];
+        while let Some(node) = pending.pop() {
+            if matches!(
+                node.kind(),
+                FormulaNodeKind::Reference(FormulaReference::Name(
+                    FormulaNameReference::Explicit(target)
+                )) if *target == name_id
+            ) {
+                return true;
+            }
+            push_children(node.kind(), &mut pending);
+        }
+        false
+    }
+
     /// Returns whether this formula contains a sheet lookup that failed at entry.
     #[must_use]
     pub fn has_broken_sheet_reference(&self) -> bool {
@@ -205,6 +223,14 @@ impl FormulaAst<FormulaReference> {
                 node.kind(),
                 FormulaNodeKind::Reference(FormulaReference::Cell(cell))
                     if cell.sheet() == &FormulaSheetReference::Broken
+            ) || matches!(
+                node.kind(),
+                FormulaNodeKind::Reference(FormulaReference::Name(
+                    FormulaNameReference::Unresolved {
+                        scope: FormulaNameScope::Worksheet(FormulaSheetReference::Broken),
+                        ..
+                    }
+                ))
             ) {
                 return true;
             }

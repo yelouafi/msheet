@@ -2,18 +2,21 @@
 
 use std::fmt;
 
-use msheet_next_semantics::{CellAddress, CellCoordinate, ScalarValue, SheetId, SpreadsheetError};
+use msheet_next_semantics::{
+    CellAddress, CellCoordinate, DefinedNameId, ScalarValue, SheetId, SpreadsheetError,
+};
 
 use crate::evaluation::{evaluate_binary, evaluate_unary, is_basic_arithmetic};
 use crate::{
-    AxisReference, Formula, FormulaCellReference, FormulaNode, FormulaNodeId, FormulaNodeKind,
-    FormulaReference, FormulaSheetReference, ParsedFormula, ParsedReference,
+    AxisReference, Formula, FormulaCellReference, FormulaLookupName, FormulaNameReference,
+    FormulaNode, FormulaNodeId, FormulaNodeKind, FormulaReference, FormulaSheetReference,
+    ParsedFormula,
 };
 
 /// Formula shape excluded from direct-cell-reference calculation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DirectCellFormulaError {
-    /// Defined names are outside this vertical.
+    /// Defined names are outside the direct-cell-only subset.
     NameReference {
         /// Occurrence containing the name.
         node: FormulaNodeId,
@@ -66,6 +69,32 @@ impl DirectCellFormulaValidator {
     }
 }
 
+/// Validator for arithmetic formulas whose references resolve to direct cells.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DirectReferenceFormulaValidator;
+
+impl DirectReferenceFormulaValidator {
+    /// Validates locale-neutral parsed input containing cells or defined names.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DirectCellFormulaError`] for functions or unsupported
+    /// operators.
+    pub fn validate_parsed(formula: &ParsedFormula) -> Result<(), DirectCellFormulaError> {
+        validate_node(formula.root(), &supports_any_reference)
+    }
+
+    /// Validates durable formula meaning containing cells or defined names.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DirectCellFormulaError`] for functions or unsupported
+    /// operators.
+    pub fn validate_formula(formula: &Formula) -> Result<(), DirectCellFormulaError> {
+        validate_node(formula.root(), &supports_any_reference)
+    }
+}
+
 /// Concrete result of resolving one direct cell-reference occurrence.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ResolvedCellTarget {
@@ -73,6 +102,8 @@ pub enum ResolvedCellTarget {
     Cell(CellAddress),
     /// Missing sheet or out-of-domain relative coordinate.
     Invalid,
+    /// Missing explicit definition or unresolved contextual lookup.
+    MissingName,
 }
 
 /// Rebuild-local resolved occurrence targets for one formula cell.
@@ -96,9 +127,25 @@ impl ResolvedCellReferences {
     pub fn resolved_cells(&self) -> impl Iterator<Item = CellAddress> + '_ {
         self.targets.iter().filter_map(|target| match target.1 {
             ResolvedCellTarget::Cell(address) => Some(address),
-            ResolvedCellTarget::Invalid => None,
+            ResolvedCellTarget::Invalid | ResolvedCellTarget::MissingName => None,
         })
     }
+}
+
+/// Candidate lookup boundary for direct-cell definitions.
+pub trait DirectReferenceEnvironment {
+    /// Returns whether a stable sheet identity belongs to the candidate.
+    fn contains_sheet(&self, sheet_id: SheetId) -> bool;
+
+    /// Returns the target of one exact retained definition identity.
+    fn resolve_explicit_name(&self, name_id: DefinedNameId) -> Option<CellAddress>;
+
+    /// Resolves a placement-contextual worksheet-first, then workbook lookup.
+    fn resolve_contextual_name(
+        &self,
+        sheet_id: SheetId,
+        name: &FormulaLookupName,
+    ) -> Option<CellAddress>;
 }
 
 /// Resolves stored direct references from their containing cell address.
@@ -115,6 +162,19 @@ impl DirectCellFormulaResolver {
     ) -> ResolvedCellReferences {
         let mut targets = Vec::new();
         resolve_node(formula.root(), address, &mut contains_sheet, &mut targets);
+        targets.sort_by_key(|target| target.0);
+        ResolvedCellReferences { targets }
+    }
+
+    /// Resolves direct cell and defined-name occurrences against a candidate.
+    #[must_use]
+    pub fn resolve_with_names(
+        formula: &Formula,
+        address: CellAddress,
+        environment: &impl DirectReferenceEnvironment,
+    ) -> ResolvedCellReferences {
+        let mut targets = Vec::new();
+        resolve_node_with_names(formula.root(), address, environment, &mut targets);
         targets.sort_by_key(|target| target.0);
         ResolvedCellReferences { targets }
     }
@@ -138,11 +198,11 @@ impl DirectCellFormulaEvaluator {
 
 fn validate_node<Target>(
     node: &FormulaNode<Target>,
-    is_cell: &impl Fn(&Target) -> bool,
+    supports_reference: &impl Fn(&Target) -> bool,
 ) -> Result<(), DirectCellFormulaError> {
     match node.kind() {
         FormulaNodeKind::Scalar(_) => Ok(()),
-        FormulaNodeKind::Unary { operand, .. } => validate_node(operand, is_cell),
+        FormulaNodeKind::Unary { operand, .. } => validate_node(operand, supports_reference),
         FormulaNodeKind::Binary {
             operator,
             left,
@@ -154,25 +214,29 @@ fn validate_node<Target>(
                     operator: *operator,
                 });
             }
-            validate_node(left, is_cell)?;
-            validate_node(right, is_cell)
+            validate_node(left, supports_reference)?;
+            validate_node(right, supports_reference)
         }
         FormulaNodeKind::Function { .. } => {
             Err(DirectCellFormulaError::Function { node: node.id() })
         }
-        FormulaNodeKind::Reference(target) if is_cell(target) => Ok(()),
+        FormulaNodeKind::Reference(target) if supports_reference(target) => Ok(()),
         FormulaNodeKind::Reference(_) => {
             Err(DirectCellFormulaError::NameReference { node: node.id() })
         }
     }
 }
 
-const fn is_parsed_cell(reference: &ParsedReference) -> bool {
-    matches!(reference, ParsedReference::Cell(_))
+const fn is_parsed_cell(reference: &crate::ParsedReference) -> bool {
+    matches!(reference, crate::ParsedReference::Cell(_))
 }
 
 const fn is_formula_cell(reference: &FormulaReference) -> bool {
     matches!(reference, FormulaReference::Cell(_))
+}
+
+const fn supports_any_reference<Target>(_reference: &Target) -> bool {
+    true
 }
 
 fn resolve_node(
@@ -197,6 +261,56 @@ fn resolve_node(
             targets.push((node.id(), ResolvedCellTarget::Invalid));
         }
     }
+}
+
+fn resolve_node_with_names(
+    node: &FormulaNode<FormulaReference>,
+    address: CellAddress,
+    environment: &impl DirectReferenceEnvironment,
+    targets: &mut Vec<(FormulaNodeId, ResolvedCellTarget)>,
+) {
+    match node.kind() {
+        FormulaNodeKind::Scalar(_) | FormulaNodeKind::Function { .. } => {}
+        FormulaNodeKind::Unary { operand, .. } => {
+            resolve_node_with_names(operand, address, environment, targets);
+        }
+        FormulaNodeKind::Binary { left, right, .. } => {
+            resolve_node_with_names(left, address, environment, targets);
+            resolve_node_with_names(right, address, environment, targets);
+        }
+        FormulaNodeKind::Reference(FormulaReference::Cell(reference)) => {
+            targets.push((
+                node.id(),
+                resolve_cell(reference, address, &mut |sheet_id| {
+                    environment.contains_sheet(sheet_id)
+                }),
+            ));
+        }
+        FormulaNodeKind::Reference(FormulaReference::Name(reference)) => {
+            targets.push((node.id(), resolve_name(reference, address, environment)));
+        }
+    }
+}
+
+fn resolve_name(
+    reference: &FormulaNameReference,
+    address: CellAddress,
+    environment: &impl DirectReferenceEnvironment,
+) -> ResolvedCellTarget {
+    let target = match reference {
+        FormulaNameReference::Contextual(name) => {
+            environment.resolve_contextual_name(address.sheet_id(), name)
+        }
+        FormulaNameReference::Explicit(name_id) => environment.resolve_explicit_name(*name_id),
+        FormulaNameReference::Unresolved { .. } => None,
+    };
+    target.map_or(ResolvedCellTarget::MissingName, |target| {
+        if environment.contains_sheet(target.sheet_id()) {
+            ResolvedCellTarget::Cell(target)
+        } else {
+            ResolvedCellTarget::Invalid
+        }
+    })
 }
 
 fn resolve_cell(
@@ -273,6 +387,7 @@ fn evaluate_reference(
             read_cell(address).unwrap_or(ScalarValue::Error(SpreadsheetError::Reference))
         }
         Some(ResolvedCellTarget::Invalid) => ScalarValue::Error(SpreadsheetError::Reference),
+        Some(ResolvedCellTarget::MissingName) => ScalarValue::Error(SpreadsheetError::Name),
         None => ScalarValue::Error(SpreadsheetError::Calculation),
     }
 }

@@ -237,7 +237,7 @@ fn name_spelling(reference: &FormulaNameReference, names: &impl FormulaDisplayNa
         FormulaNameReference::Contextual(name) => name.as_str().to_owned(),
         FormulaNameReference::Explicit(name_id) => names
             .defined_name(*name_id)
-            .unwrap_or_else(|| format!("NAME_{}", name_id.token())),
+            .unwrap_or_else(|| "#NAME?".to_owned()),
         FormulaNameReference::Unresolved { scope, name } => match scope {
             FormulaNameScope::Workbook => format!("WORKBOOK!{}", name.as_str()),
             FormulaNameScope::Worksheet(sheet) => {

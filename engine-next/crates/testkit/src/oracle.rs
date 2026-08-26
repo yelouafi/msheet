@@ -3,14 +3,14 @@
 use std::collections::BTreeMap;
 
 use msheet_next_formula::{
-    DeterministicFormulaPrinter, DirectCellFormulaValidator, FormulaDisplayNames,
-    FormulaEnvironment, FormulaFunctionId, FormulaLookupName, FormulaResolver,
-    LosslessFormulaSyntax, ParsedFormula,
+    DeterministicFormulaPrinter, DirectReferenceEnvironment, DirectReferenceFormulaValidator,
+    FormulaDisplayNames, FormulaEnvironment, FormulaFunctionId, FormulaLookupName,
+    FormulaNameEnvironment, FormulaResolver, LosslessFormulaSyntax, ParsedFormula,
 };
 use msheet_next_semantics::{CellAddress, DefinedNameId, ScalarValue, SheetId};
 use msheet_next_workbook::{
-    CellContent, CommandResult, EngineCreationError, PrepareError, SheetName, WorkbookCommand,
-    Worksheet,
+    CellContent, CommandResult, DefinedName, DefinedNameName, DefinedNameScope,
+    EngineCreationError, PrepareError, SheetName, WorkbookCommand, Worksheet,
 };
 
 use crate::oracle_calculation::recalculate;
@@ -20,8 +20,10 @@ use crate::oracle_calculation::recalculate;
 pub struct EagerWorkbookOracle {
     sheets: Vec<Worksheet>,
     cells: BTreeMap<CellAddress, CellContent>,
+    defined_names: Vec<DefinedName>,
     calculated: BTreeMap<CellAddress, ScalarValue>,
     next_sheet_token: Option<u128>,
+    next_defined_name_token: Option<u128>,
 }
 
 impl EagerWorkbookOracle {
@@ -40,8 +42,10 @@ impl EagerWorkbookOracle {
         Ok(Self {
             sheets: vec![initial_sheet],
             cells: BTreeMap::new(),
+            defined_names: Vec::new(),
             calculated: BTreeMap::new(),
             next_sheet_token: Some(next_sheet_token),
+            next_defined_name_token: Some(1),
         })
     }
 
@@ -84,6 +88,12 @@ impl EagerWorkbookOracle {
         &self.cells
     }
 
+    /// Returns defined names in stable creation order.
+    #[must_use]
+    pub fn defined_names(&self) -> &[DefinedName] {
+        &self.defined_names
+    }
+
     /// Returns the current eager calculated value at an address.
     #[must_use]
     pub fn calculated_value(&self, address: CellAddress) -> Option<&ScalarValue> {
@@ -104,6 +114,15 @@ impl EagerWorkbookOracle {
                 presentation,
             } => self.set_cell_formula(address, &formula, presentation),
             WorkbookCommand::ClearCell { address } => self.clear_cell(address),
+            WorkbookCommand::DefineName {
+                name,
+                scope,
+                target,
+            } => self.define_name(name, scope, target),
+            WorkbookCommand::RenameDefinedName { name_id, name } => {
+                self.rename_defined_name(name_id, name)
+            }
+            WorkbookCommand::DeleteDefinedName { name_id } => self.delete_defined_name(name_id),
             WorkbookCommand::AddSheet { name } => self.add_sheet(name),
             WorkbookCommand::RenameSheet { sheet_id, name } => self.rename_sheet(sheet_id, name),
             WorkbookCommand::DeleteSheet { sheet_id } => self.delete_sheet(sheet_id),
@@ -128,9 +147,9 @@ impl EagerWorkbookOracle {
         presentation: Option<LosslessFormulaSyntax>,
     ) -> Result<CommandResult, PrepareError> {
         self.ensure_sheet_exists(address.sheet_id())?;
-        DirectCellFormulaValidator::validate_parsed(formula)
+        DirectReferenceFormulaValidator::validate_parsed(formula)
             .map_err(PrepareError::UnsupportedFormula)?;
-        let formula = FormulaResolver::resolve_direct_cells(formula, address, self)
+        let formula = FormulaResolver::resolve_direct_references(formula, address, self)
             .map_err(PrepareError::FormulaResolution)?;
         let presentation = if formula.has_broken_sheet_reference() {
             None
@@ -152,6 +171,62 @@ impl EagerWorkbookOracle {
         self.ensure_sheet_exists(address.sheet_id())?;
         self.cells.remove(&address);
         Ok(CommandResult::CellCleared { address })
+    }
+
+    fn define_name(
+        &mut self,
+        name: DefinedNameName,
+        scope: DefinedNameScope,
+        target: CellAddress,
+    ) -> Result<CommandResult, PrepareError> {
+        self.ensure_scope_exists(scope)?;
+        self.ensure_sheet_exists(target.sheet_id())?;
+        self.ensure_unique_defined_name(&name, scope, None)?;
+        let token = self
+            .next_defined_name_token
+            .ok_or(PrepareError::DefinedNameIdentityExhausted)?;
+        let name_id =
+            DefinedNameId::new(token).map_err(|_| PrepareError::DefinedNameIdentityExhausted)?;
+        self.next_defined_name_token = token.checked_add(1);
+        self.defined_names
+            .push(DefinedName::new(name_id, name, scope, target));
+        Ok(CommandResult::NameDefined { name_id })
+    }
+
+    fn rename_defined_name(
+        &mut self,
+        name_id: DefinedNameId,
+        name: DefinedNameName,
+    ) -> Result<CommandResult, PrepareError> {
+        let scope = self
+            .defined_names
+            .iter()
+            .find(|definition| definition.id() == name_id)
+            .ok_or(PrepareError::UnknownDefinedName(name_id))?
+            .scope();
+        self.ensure_unique_defined_name(&name, scope, Some(name_id))?;
+        let definition = self
+            .defined_names
+            .iter_mut()
+            .find(|definition| definition.id() == name_id)
+            .ok_or(PrepareError::UnknownDefinedName(name_id))?;
+        *definition = DefinedName::new(name_id, name, scope, definition.target());
+        self.refresh_defined_name_presentations(name_id);
+        Ok(CommandResult::DefinedNameRenamed { name_id })
+    }
+
+    fn delete_defined_name(
+        &mut self,
+        name_id: DefinedNameId,
+    ) -> Result<CommandResult, PrepareError> {
+        let index = self
+            .defined_names
+            .iter()
+            .position(|definition| definition.id() == name_id)
+            .ok_or(PrepareError::UnknownDefinedName(name_id))?;
+        self.defined_names.remove(index);
+        self.refresh_defined_name_presentations(name_id);
+        Ok(CommandResult::DefinedNameDeleted { name_id })
     }
 
     fn add_sheet(&mut self, name: SheetName) -> Result<CommandResult, PrepareError> {
@@ -203,7 +278,18 @@ impl EagerWorkbookOracle {
         self.sheets.remove(index);
         self.cells
             .retain(|address, _| address.sheet_id() != sheet_id);
+        let removed_names = self
+            .defined_names
+            .iter()
+            .filter(|name| name.scope() == DefinedNameScope::Worksheet(sheet_id))
+            .map(DefinedName::id)
+            .collect::<Vec<_>>();
+        self.defined_names
+            .retain(|name| name.scope() != DefinedNameScope::Worksheet(sheet_id));
         self.refresh_sheet_reference_presentations(sheet_id);
+        for name_id in removed_names {
+            self.refresh_defined_name_presentations(name_id);
+        }
         Ok(CommandResult::SheetDeleted { sheet_id })
     }
 
@@ -233,6 +319,34 @@ impl EagerWorkbookOracle {
         }
     }
 
+    fn ensure_scope_exists(&self, scope: DefinedNameScope) -> Result<(), PrepareError> {
+        match scope {
+            DefinedNameScope::Workbook => Ok(()),
+            DefinedNameScope::Worksheet(sheet_id) => self.ensure_sheet_exists(sheet_id),
+        }
+    }
+
+    fn ensure_unique_defined_name(
+        &self,
+        name: &DefinedNameName,
+        scope: DefinedNameScope,
+        excluded_name: Option<DefinedNameId>,
+    ) -> Result<(), PrepareError> {
+        let duplicate = self.defined_names.iter().any(|definition| {
+            Some(definition.id()) != excluded_name
+                && definition.scope() == scope
+                && definition.name().lookup_key() == name.lookup_key()
+        });
+        if duplicate {
+            Err(PrepareError::DuplicateDefinedName {
+                scope,
+                name: name.clone(),
+            })
+        } else {
+            Ok(())
+        }
+    }
+
     fn ensure_sheet_exists(&self, sheet_id: SheetId) -> Result<(), PrepareError> {
         self.sheets
             .iter()
@@ -242,7 +356,7 @@ impl EagerWorkbookOracle {
     }
 
     fn recalculate(&mut self) {
-        self.calculated = recalculate(&self.sheets, &self.cells);
+        self.calculated = recalculate(&self.sheets, &self.defined_names, &self.cells);
     }
 
     fn refresh_sheet_reference_presentations(&mut self, sheet_id: SheetId) {
@@ -254,6 +368,22 @@ impl EagerWorkbookOracle {
                 formula.references_sheet(sheet_id).then_some(*address)
             })
             .collect::<Vec<_>>();
+        self.refresh_presentations(affected);
+    }
+
+    fn refresh_defined_name_presentations(&mut self, name_id: DefinedNameId) {
+        let affected = self
+            .cells
+            .iter()
+            .filter_map(|(address, content)| {
+                let (formula, _) = content.as_formula()?;
+                formula.references_defined_name(name_id).then_some(*address)
+            })
+            .collect::<Vec<_>>();
+        self.refresh_presentations(affected);
+    }
+
+    fn refresh_presentations(&mut self, affected: Vec<CellAddress>) {
         for address in affected {
             let Some(formula) = self
                 .cells
@@ -288,6 +418,65 @@ impl FormulaEnvironment for EagerWorkbookOracle {
     }
 }
 
+impl FormulaNameEnvironment for EagerWorkbookOracle {
+    fn resolve_workbook_name(&self, name: &FormulaLookupName) -> Option<DefinedNameId> {
+        self.defined_names
+            .iter()
+            .find(|definition| {
+                definition.scope() == DefinedNameScope::Workbook
+                    && definition.name().lookup_key() == name
+            })
+            .map(DefinedName::id)
+    }
+
+    fn resolve_worksheet_name(
+        &self,
+        sheet_id: SheetId,
+        name: &FormulaLookupName,
+    ) -> Option<DefinedNameId> {
+        self.defined_names
+            .iter()
+            .find(|definition| {
+                definition.scope() == DefinedNameScope::Worksheet(sheet_id)
+                    && definition.name().lookup_key() == name
+            })
+            .map(DefinedName::id)
+    }
+}
+
+impl DirectReferenceEnvironment for EagerWorkbookOracle {
+    fn contains_sheet(&self, sheet_id: SheetId) -> bool {
+        self.sheets.iter().any(|sheet| sheet.id() == sheet_id)
+    }
+
+    fn resolve_explicit_name(&self, name_id: DefinedNameId) -> Option<CellAddress> {
+        self.defined_names
+            .iter()
+            .find(|definition| definition.id() == name_id)
+            .map(DefinedName::target)
+    }
+
+    fn resolve_contextual_name(
+        &self,
+        sheet_id: SheetId,
+        name: &FormulaLookupName,
+    ) -> Option<CellAddress> {
+        self.defined_names
+            .iter()
+            .find(|definition| {
+                definition.scope() == DefinedNameScope::Worksheet(sheet_id)
+                    && definition.name().lookup_key() == name
+            })
+            .or_else(|| {
+                self.defined_names.iter().find(|definition| {
+                    definition.scope() == DefinedNameScope::Workbook
+                        && definition.name().lookup_key() == name
+                })
+            })
+            .map(DefinedName::target)
+    }
+}
+
 impl FormulaDisplayNames for EagerWorkbookOracle {
     fn sheet_name(&self, sheet_id: SheetId) -> Option<String> {
         self.sheets
@@ -296,8 +485,11 @@ impl FormulaDisplayNames for EagerWorkbookOracle {
             .map(|sheet| sheet.name().display().to_owned())
     }
 
-    fn defined_name(&self, _name_id: DefinedNameId) -> Option<String> {
-        None
+    fn defined_name(&self, name_id: DefinedNameId) -> Option<String> {
+        self.defined_names
+            .iter()
+            .find(|definition| definition.id() == name_id)
+            .map(|definition| definition.name().display().to_owned())
     }
 
     fn function_name(&self, _function_id: FormulaFunctionId) -> Option<String> {

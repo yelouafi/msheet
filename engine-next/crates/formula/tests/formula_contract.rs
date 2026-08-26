@@ -3,7 +3,8 @@
 use std::error::Error;
 
 use msheet_next_formula::{
-    AxisReference, BinaryOperator, DeterministicFormulaPrinter, Formula, FormulaArgument,
+    AxisReference, BinaryOperator, DeterministicFormulaPrinter, DirectCellFormulaError,
+    DirectCellFormulaValidator, DirectReferenceFormulaValidator, Formula, FormulaArgument,
     FormulaDisplayNames, FormulaEnvironment, FormulaFunctionEnvironment, FormulaFunctionId,
     FormulaIrVersion, FormulaLookupName, FormulaNameEnvironment, FormulaNameReference, FormulaNode,
     FormulaNodeId, FormulaNodeKind, FormulaReference, FormulaResolver, FormulaSheetReference,
@@ -259,6 +260,13 @@ fn unqualified_names_remain_contextual() -> Result<(), Box<dyn Error>> {
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(FormulaNodeId::new(0), FormulaNodeKind::Reference(reference)),
     )?;
+    assert_eq!(
+        DirectCellFormulaValidator::validate_parsed(&formula),
+        Err(DirectCellFormulaError::NameReference {
+            node: FormulaNodeId::new(0)
+        })
+    );
+    DirectReferenceFormulaValidator::validate_parsed(&formula)?;
     let stored = FormulaResolver::resolve(&formula, formula_address(1)?, &environment())?;
 
     assert!(matches!(

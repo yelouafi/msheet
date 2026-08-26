@@ -10,7 +10,8 @@ formula-stage contracts, typed sheet lifecycle, literal and direct-cell formula
 commands, atomic batches, coalesced change sets, address-based reference
 resolution, full dependency rebuilding, deterministic topological evaluation,
 non-recursive SCC cycle handling, matching sparse calculation snapshots, limited
-worksheet copy-on-write sharing, and the eager oracle are implemented; names,
+worksheet copy-on-write sharing, direct-cell defined names with stable explicit
+binding and contextual scoped lookup, and the eager oracle are implemented;
 functions, ranges, and the broader formula kernel remain
 
 ## Authority and Purpose
@@ -450,7 +451,11 @@ another.
 An explicit sheet name resolves exactly once when a formula command executes.
 A missing sheet becomes a durable broken reference. Calculation does not rebind
 broken references when a later sheet reuses that name. Defined-name lookup
-semantics remain a separate future decision.
+distinguishes explicit and contextual intent. Qualified names resolve once to a
+stable `DefinedNameId` or durable unresolved intent and never rebind after
+same-spelling creation. Unqualified names remain contextual: rebuild resolves
+the formula worksheet's scope first and then workbook scope, so later definition
+changes may deliberately change their target.
 
 ### Cells remain positional
 
@@ -490,9 +495,9 @@ preparation resolves explicit sheet names once into stable `SheetId` targets or
 durable broken references, then stores a `Formula` in the target cell.
 
 For calculation, the rebuild iterates formula cells. It uses each cell's ordinary
-`CellAddress` to resolve current-sheet and relative references into a temporary
-occurrence table. The same table emits dependency edges and supplies evaluation,
-then is discarded after the snapshot is complete.
+`CellAddress` to resolve current-sheet and relative references plus contextual
+defined names into a temporary occurrence table. The same table emits dependency
+edges and supplies evaluation, then is discarded after the snapshot is complete.
 
 The workbook kernel does not accept localized formula text as its semantic
 mutation boundary and does not reparse source during rebuild or recalculation.
@@ -738,6 +743,12 @@ candidate, but it performs one calculation, one validation, and one publication
 after all canonical edits are staged. No intermediate dirty candidate is
 published. The public API does not expose an arbitrary callback that can mutate
 engine internals while calculation is suspended.
+
+The initial defined-name commands create, rename, and delete stable definitions.
+Definitions have workbook or worksheet scope and initially target one direct
+cell. Explicit qualified formula references bind against the candidate visible
+when their formula command executes. Contextual unqualified references remain
+live lookups and observe the final candidate during the batch's one rebuild.
 
 ### Preparation
 
@@ -1086,12 +1097,13 @@ that:
 
 The oracle is an architectural component, not temporary test scaffolding.
 
-The initial implemented oracle covers sheet lifecycle, sparse typed literals,
-and the reference-free formula vertical with eager ordered storage,
-full scalar recalculation, and atomic candidate copying. Fixed seeded command
-sequences differentially check production results, failures, identities, names,
-sheet order, canonical cell content, formula presentation, and calculation
-results.
+The implemented oracle covers sheet lifecycle, sparse typed literals,
+reference-free formulas, direct cell references, and direct-cell defined names
+with eager ordered storage, full dependency rebuilding, full scalar
+recalculation, and atomic candidate copying. Fixed seeded command sequences
+differentially check production results, failures, identities, names, sheet
+order, canonical cell content, formula presentation, dependencies, cycles, and
+calculation results.
 
 ### Required differential properties
 
@@ -1130,6 +1142,9 @@ Focused generated properties also cover:
 - unqualified cell references use the formula address's sheet;
 - explicit sheet references survive rename through `SheetId`;
 - worksheet-scoped names shadow workbook-scoped names only where applicable;
+- explicit missing or deleted names never rebind after same-spelling creation;
+- contextual names may bind, shadow, or fall back after definition lifecycle
+  commands;
 - missing sheet names become broken once and never auto-rebind;
 - deletion followed by same-name recreation does not retarget old formulas;
 - rename preserves stable target identity and updates affected presentation;
@@ -1153,7 +1168,7 @@ Seeded generators should eventually cover:
 - add, rename, reorder, and delete sheet;
 - set typed literal or parsed formula;
 - clear cell;
-- define and rename name;
+- define, rename, and delete name;
 - insert/delete rows and columns;
 - insert/delete bounded cell lanes;
 - copy and move range;
@@ -1216,6 +1231,7 @@ Deliverables:
 - canonical workbook and immutable version types;
 - add/rename/delete sheet commands;
 - set typed-literal, semantic formula-input, and clear-cell commands;
+- define/rename/delete direct-cell names with workbook and worksheet scope;
 - a deliberately small stored formula subset and optional authoring parser
   facade for its source syntax;
 - lossless formula presentation preserved through no-op resolution and
@@ -1576,6 +1592,18 @@ formula command executes. Stored references are `Current`, `Sheet(SheetId)`, or
 `Broken`; calculation never performs name lookup. Rename preserves identity and
 updates affected presentation. Deletion and same-name recreation never retarget
 old formulas, and initially broken references require an explicit edit to repair.
+
+### 2026-08-26: Defined names distinguish stable and contextual lookup
+
+Decision record:
+[`0013-defined-name-lifecycle-and-contextual-resolution.md`](docs/decisions/0013-defined-name-lifecycle-and-contextual-resolution.md).
+
+Canonical direct-cell definitions have stable identities and workbook or
+worksheet scope. Explicit qualified uses resolve once and never rebind after
+deletion or same-spelling creation. Unqualified uses remain contextual and
+resolve worksheet-first, then workbook during each rebuild, so definition
+lifecycle may intentionally change their dependencies and results. Name targets
+participate in exact dependency rebuilding and SCC cycle handling.
 
 ### 2026-08-23: Oracle before optimization
 

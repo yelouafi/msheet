@@ -3,9 +3,11 @@
 use std::fmt;
 
 use msheet_next_formula::{DirectCellFormulaError, FormulaResolutionError};
-use msheet_next_semantics::{RuntimeId, SemanticContractVersion, SheetId, WorkbookVersionId};
+use msheet_next_semantics::{
+    DefinedNameId, RuntimeId, SemanticContractVersion, SheetId, WorkbookVersionId,
+};
 
-use crate::SheetName;
+use crate::{DefinedNameName, DefinedNameScope, SheetName};
 
 /// Failure to construct an internally coherent workbook engine.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -37,10 +39,21 @@ pub enum PrepareError {
     VersionIdentityExhausted,
     /// This runtime exhausted its local worksheet-identity sequence.
     SheetIdentityExhausted,
+    /// This runtime exhausted its local defined-name identity sequence.
+    DefinedNameIdentityExhausted,
     /// The command targets a worksheet absent from its captured base.
     UnknownSheet(SheetId),
     /// Another worksheet already owns the normalized lookup key.
     DuplicateSheetName(SheetName),
+    /// The command targets a defined name absent from its captured base.
+    UnknownDefinedName(DefinedNameId),
+    /// Another definition in the same scope owns the normalized lookup key.
+    DuplicateDefinedName {
+        /// Scope containing the conflicting definition.
+        scope: DefinedNameScope,
+        /// Rejected canonical name.
+        name: DefinedNameName,
+    },
     /// A canonical workbook must retain at least one worksheet.
     CannotDeleteOnlySheet,
     /// Parsed formula input could not resolve against the evolving candidate.

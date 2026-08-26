@@ -9,7 +9,7 @@ use crate::change::ChangeSet;
 use crate::command::{CommandResult, WorkbookCommand};
 use crate::error::{EngineCreationError, PrepareError, PublishError};
 use crate::state::{CanonicalWorkbook, WorkbookVersion};
-use crate::transaction::{CommandPreparation, PreparedTransaction};
+use crate::transaction::{CommandPreparation, NextIdentityTokens, PreparedTransaction};
 
 /// Coherent result of one successful atomic publication.
 #[derive(Clone, Debug)]
@@ -46,6 +46,7 @@ pub struct WorkbookEngine {
     current: WorkbookVersion,
     next_version_token: Option<u128>,
     next_sheet_token: Option<u128>,
+    next_defined_name_token: Option<u128>,
 }
 
 impl WorkbookEngine {
@@ -86,6 +87,7 @@ impl WorkbookEngine {
             current: WorkbookVersion::new(initial_version_id, canonical, calculation, dependencies),
             next_version_token: Some(next_version_token),
             next_sheet_token: Some(next_sheet_token),
+            next_defined_name_token: Some(1),
         })
     }
 
@@ -118,7 +120,10 @@ impl WorkbookEngine {
             &self.current,
             next_version_id,
             epoch,
-            self.next_sheet_token,
+            NextIdentityTokens {
+                sheet: self.next_sheet_token,
+                defined_name: self.next_defined_name_token,
+            },
         ))
     }
 
@@ -142,7 +147,10 @@ impl WorkbookEngine {
                 next_version_id: self.next_version_id()?,
                 epoch,
                 command,
-                next_sheet_token: self.next_sheet_token,
+                identity_tokens: NextIdentityTokens {
+                    sheet: self.next_sheet_token,
+                    defined_name: self.next_defined_name_token,
+                },
             },
         )
     }
@@ -172,6 +180,7 @@ impl WorkbookEngine {
         self.current = transaction.candidate;
         self.next_version_token = self.current.id().token().checked_add(1);
         self.next_sheet_token = transaction.next_sheet_token;
+        self.next_defined_name_token = transaction.next_defined_name_token;
         Ok(Publication {
             version: self.current.clone(),
             change_set: transaction.change_set,

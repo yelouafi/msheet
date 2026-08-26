@@ -2,9 +2,11 @@
 
 use std::collections::BTreeSet;
 
-use msheet_next_semantics::{CalculationEpoch, CellAddress, EpochId, SheetId, WorkbookVersionId};
+use msheet_next_semantics::{
+    CalculationEpoch, CellAddress, DefinedNameId, EpochId, SheetId, WorkbookVersionId,
+};
 
-use crate::{CanonicalWorkbook, CellContent, SheetName};
+use crate::{CanonicalWorkbook, CellContent, DefinedNameName, DefinedNameScope, SheetName};
 
 /// One coalesced observable semantic change.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,6 +47,37 @@ pub enum Change {
         /// Final name observed in the candidate version.
         next_name: SheetName,
     },
+    /// A defined name was added to canonical state.
+    DefinedNameAdded {
+        /// Stable identity of the new definition.
+        name_id: DefinedNameId,
+        /// Final canonical spelling.
+        name: DefinedNameName,
+        /// Lookup scope of the definition.
+        scope: DefinedNameScope,
+        /// Final direct-cell target.
+        target: CellAddress,
+    },
+    /// A defined name was removed from canonical state.
+    DefinedNameDeleted {
+        /// Stable identity of the removed definition.
+        name_id: DefinedNameId,
+        /// Canonical spelling observed in the base version.
+        name: DefinedNameName,
+        /// Lookup scope observed in the base version.
+        scope: DefinedNameScope,
+        /// Direct-cell target observed in the base version.
+        target: CellAddress,
+    },
+    /// A retained defined-name identity changed canonical spelling.
+    DefinedNameRenamed {
+        /// Stable identity of the renamed definition.
+        name_id: DefinedNameId,
+        /// Spelling observed in the base version.
+        previous_name: DefinedNameName,
+        /// Final spelling observed in the candidate version.
+        next_name: DefinedNameName,
+    },
     /// Calculation was rebuilt for an explicit epoch.
     Recalculated {
         /// Epoch observed by the base version.
@@ -72,6 +105,8 @@ impl ChangeSet {
     ) -> Self {
         let mut changes = deleted_sheets(base, candidate);
         changes.extend(added_and_renamed_sheets(base, candidate));
+        changes.extend(deleted_defined_names(base, candidate));
+        changes.extend(added_and_renamed_defined_names(base, candidate));
         changes.extend(changed_cells(base, candidate));
         if epochs.0 != epochs.1 {
             changes.push(Change::Recalculated {
@@ -119,6 +154,43 @@ impl ChangeSet {
     pub fn changes(&self) -> &[Change] {
         &self.changes
     }
+}
+
+fn deleted_defined_names(base: &CanonicalWorkbook, candidate: &CanonicalWorkbook) -> Vec<Change> {
+    base.defined_names()
+        .iter()
+        .filter(|name| candidate.defined_name(name.id()).is_none())
+        .map(|name| Change::DefinedNameDeleted {
+            name_id: name.id(),
+            name: name.name().clone(),
+            scope: name.scope(),
+            target: name.target(),
+        })
+        .collect()
+}
+
+fn added_and_renamed_defined_names(
+    base: &CanonicalWorkbook,
+    candidate: &CanonicalWorkbook,
+) -> Vec<Change> {
+    candidate
+        .defined_names()
+        .iter()
+        .filter_map(|name| match base.defined_name(name.id()) {
+            None => Some(Change::DefinedNameAdded {
+                name_id: name.id(),
+                name: name.name().clone(),
+                scope: name.scope(),
+                target: name.target(),
+            }),
+            Some(previous) if previous.name() != name.name() => Some(Change::DefinedNameRenamed {
+                name_id: name.id(),
+                previous_name: previous.name().clone(),
+                next_name: name.name().clone(),
+            }),
+            Some(_) => None,
+        })
+        .collect()
 }
 
 fn changed_cells(base: &CanonicalWorkbook, candidate: &CanonicalWorkbook) -> Vec<Change> {

@@ -16,7 +16,8 @@ mod types;
 
 pub use direct_cell::{
     DirectCellFormulaError, DirectCellFormulaEvaluator, DirectCellFormulaResolver,
-    DirectCellFormulaValidator, ResolvedCellReferences, ResolvedCellTarget,
+    DirectCellFormulaValidator, DirectReferenceEnvironment, DirectReferenceFormulaValidator,
+    ResolvedCellReferences, ResolvedCellTarget,
 };
 pub use evaluation::{ReferenceFreeFormulaError, ReferenceFreeFormulaEvaluator};
 pub use formula::{

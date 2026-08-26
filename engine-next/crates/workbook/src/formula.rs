@@ -1,9 +1,9 @@
 //! Formula entry resolution and workbook display-name services.
 
 use msheet_next_formula::{
-    DeterministicFormulaPrinter, DirectCellFormulaValidator, FormulaDisplayNames,
-    FormulaEnvironment, FormulaFunctionId, FormulaLookupName, FormulaResolver,
-    LosslessFormulaSyntax, ParsedFormula,
+    DeterministicFormulaPrinter, DirectReferenceEnvironment, DirectReferenceFormulaValidator,
+    FormulaDisplayNames, FormulaEnvironment, FormulaFunctionId, FormulaLookupName,
+    FormulaNameEnvironment, FormulaResolver, LosslessFormulaSyntax, ParsedFormula,
 };
 use msheet_next_semantics::{CellAddress, DefinedNameId, SheetId};
 
@@ -15,9 +15,9 @@ pub(crate) fn prepare_formula(
     address: CellAddress,
     canonical: &CanonicalWorkbook,
 ) -> Result<CellContent, PrepareError> {
-    DirectCellFormulaValidator::validate_parsed(formula)
+    DirectReferenceFormulaValidator::validate_parsed(formula)
         .map_err(PrepareError::UnsupportedFormula)?;
-    let formula = FormulaResolver::resolve_direct_cells(formula, address, canonical)
+    let formula = FormulaResolver::resolve_direct_references(formula, address, canonical)
         .map_err(PrepareError::FormulaResolution)?;
     let presentation = if formula.has_broken_sheet_reference() {
         None
@@ -29,6 +29,28 @@ pub(crate) fn prepare_formula(
         formula,
         presentation,
     })
+}
+
+pub(crate) fn refresh_defined_name_presentations(
+    canonical: &mut CanonicalWorkbook,
+    name_id: DefinedNameId,
+) {
+    let affected = canonical
+        .sheets()
+        .iter()
+        .flat_map(|sheet| {
+            sheet
+                .cells()
+                .iter()
+                .filter_map(move |(coordinate, content)| {
+                    let (formula, _) = content.as_formula()?;
+                    formula
+                        .references_defined_name(name_id)
+                        .then_some(CellAddress::new(sheet.id(), *coordinate))
+                })
+        })
+        .collect::<Vec<_>>();
+    refresh_presentations(canonical, affected);
 }
 
 pub(crate) fn refresh_sheet_reference_presentations(
@@ -50,6 +72,10 @@ pub(crate) fn refresh_sheet_reference_presentations(
                 })
         })
         .collect::<Vec<_>>();
+    refresh_presentations(canonical, affected);
+}
+
+fn refresh_presentations(canonical: &mut CanonicalWorkbook, affected: Vec<CellAddress>) {
     for address in affected {
         let Some(formula) = canonical
             .cell(address)
@@ -85,14 +111,50 @@ impl FormulaEnvironment for CanonicalWorkbook {
     }
 }
 
+impl FormulaNameEnvironment for CanonicalWorkbook {
+    fn resolve_workbook_name(&self, name: &FormulaLookupName) -> Option<DefinedNameId> {
+        self.resolve_workbook_name(name).map(crate::DefinedName::id)
+    }
+
+    fn resolve_worksheet_name(
+        &self,
+        sheet_id: SheetId,
+        name: &FormulaLookupName,
+    ) -> Option<DefinedNameId> {
+        self.resolve_worksheet_name(sheet_id, name)
+            .map(crate::DefinedName::id)
+    }
+}
+
+impl DirectReferenceEnvironment for CanonicalWorkbook {
+    fn contains_sheet(&self, sheet_id: SheetId) -> bool {
+        self.sheet(sheet_id).is_some()
+    }
+
+    fn resolve_explicit_name(&self, name_id: DefinedNameId) -> Option<CellAddress> {
+        self.defined_name(name_id).map(crate::DefinedName::target)
+    }
+
+    fn resolve_contextual_name(
+        &self,
+        sheet_id: SheetId,
+        name: &FormulaLookupName,
+    ) -> Option<CellAddress> {
+        self.resolve_worksheet_name(sheet_id, name)
+            .or_else(|| self.resolve_workbook_name(name))
+            .map(crate::DefinedName::target)
+    }
+}
+
 impl FormulaDisplayNames for CanonicalWorkbook {
     fn sheet_name(&self, sheet_id: SheetId) -> Option<String> {
         self.sheet(sheet_id)
             .map(|sheet| sheet.name().display().to_owned())
     }
 
-    fn defined_name(&self, _name_id: DefinedNameId) -> Option<String> {
-        None
+    fn defined_name(&self, name_id: DefinedNameId) -> Option<String> {
+        self.defined_name(name_id)
+            .map(|name| name.name().display().to_owned())
     }
 
     fn function_name(&self, _function_id: FormulaFunctionId) -> Option<String> {
