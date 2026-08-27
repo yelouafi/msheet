@@ -187,6 +187,19 @@ Dynamic arrays are first-class:
 - writes and structural edits preflight against the published footprint;
 - changing the anchor removes or replaces the derived footprint atomically.
 
+Full recalculation produces all anchor results before spill projection. A valid
+array footprint includes its anchor and every row-major element, including a
+one-cell array's one-cell footprint. Projection fails when the footprint exceeds
+the coordinate domain or any non-anchor address has ordinary canonical cell
+content. A blocked anchor publishes scalar `#SPILL!` with no footprint or spill
+children.
+
+Desired footprints are planned as one set. When two desired array footprints
+overlap, every involved anchor publishes `#SPILL!`; evaluation order never
+selects a winner. Successful footprints, their visible scalar elements, and
+their address-to-anchor ownership publish together. See
+[Decision 0017](../decisions/0017-atomic-spill-projection.md).
+
 ## Calculation Model
 
 ### Oracle first

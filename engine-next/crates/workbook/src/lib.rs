@@ -16,6 +16,7 @@ mod formula;
 mod restoration;
 mod revision;
 mod sheet;
+mod spill;
 mod state;
 mod transaction;
 
@@ -28,5 +29,6 @@ pub use error::{EngineCreationError, PrepareError, PublishError, RestorationErro
 pub use restoration::PreparedRestoration;
 pub use revision::RuntimeRevision;
 pub use sheet::{SheetName, SheetNameError, Worksheet};
+pub use spill::SpillFootprint;
 pub use state::{CalculationSnapshot, CanonicalWorkbook, WorkbookVersion};
 pub use transaction::PreparedTransaction;

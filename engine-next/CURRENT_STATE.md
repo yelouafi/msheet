@@ -1,6 +1,6 @@
 # Engine Next Current State
 
-Updated: 2026-08-26
+Updated: 2026-08-27
 
 Status: Phase 0 complete; Phase 1 in progress
 
@@ -31,7 +31,8 @@ document map to load only the details relevant to the task.
   presentation, and exact retained restoration;
 - full dependency rebuilding, exact precedent/dependent queries, deterministic
   topological evaluation, and non-recursive SCC cycle handling;
-- matching sparse scalar calculation snapshots and limited worksheet
+- matching sparse scalar and array-capable calculation snapshots, deterministic
+  atomic spill footprints, spill-child write protection, and limited worksheet
   copy-on-write sharing;
 - deterministic change coalescing and retained-version immutability;
 - independent eager oracle coverage for implemented command and reference
@@ -52,14 +53,19 @@ Complete:
 - retained old-version isolation;
 - scoped-name placement, shadowing, and explicit non-rebinding contracts;
 - volatile random calculation reproducible from the recorded epoch;
+- array anchor results, visible spill cells, deterministic blocker and overlap
+  handling, footprint change reporting, and batch-aware spill-child protection;
 - seeded and focused differential oracle coverage.
 
 Partial:
 
-- dynamic-array algebra exists as `ArrayValue`, but calculation snapshots remain
-  scalar-only and do not publish spill footprints;
 - formula sharing is semantically specified, but whole-formula interning and its
   differential isolation property are not implemented.
+
+The active Phase 1 formula subset deliberately remains scalar-producing. Spill
+projection contracts use precomputed array results at the calculation-snapshot
+boundary; array-producing functions and spill-aware dependency aliases belong
+to later formula verticals.
 
 Phase 1 is therefore substantially complete but has not met every exit
 criterion. Functions and ranges remain broadly unimplemented; most of that
@@ -69,8 +75,8 @@ deferred pending the explicit time-zone contract.
 
 ## Recommended Closeout Order
 
-1. Array-valued calculation snapshots and spill-footprint foundation.
-2. Formula-sharing differential property and Phase 1 exit review.
+1. Formula-sharing differential property.
+2. Phase 1 exit review.
 
 Do not begin Phase 2 structural commands until the Phase 1 exit review either
 passes or explicitly amends the delivery plan.

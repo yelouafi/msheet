@@ -10,6 +10,7 @@ use crate::command::{CommandResult, SheetIdAllocator, WorkbookCommand, execute_c
 use crate::defined_name::DefinedNameIdAllocator;
 use crate::error::PrepareError;
 use crate::revision::PublicationGuard;
+use crate::spill::SpillProtection;
 use crate::state::{CanonicalWorkbook, WorkbookVersion};
 
 struct OwnedDraft {
@@ -18,6 +19,7 @@ struct OwnedDraft {
     epoch: CalculationEpoch,
     sheet_ids: SheetIdAllocator,
     defined_name_ids: DefinedNameIdAllocator,
+    spill_protection: SpillProtection,
 }
 
 struct SealMetadata {
@@ -56,6 +58,7 @@ impl OwnedDraft {
             epoch,
             sheet_ids: SheetIdAllocator::new(identity_tokens.sheet),
             defined_name_ids: DefinedNameIdAllocator::new(identity_tokens.defined_name),
+            spill_protection: base.calculation().spill_protection(),
         }
     }
 
@@ -89,6 +92,7 @@ impl OwnedDraft {
             command,
             &mut self.sheet_ids,
             &mut self.defined_name_ids,
+            &mut self.spill_protection,
         )
     }
 }

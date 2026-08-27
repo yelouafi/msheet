@@ -1,0 +1,367 @@
+//! Deterministic projection of array anchors into immutable spill footprints.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use msheet_next_semantics::{
+    ArrayValue, CalculatedValue, CellAddress, CellCoordinate, ScalarValue, SheetId,
+    SpreadsheetError,
+};
+
+use crate::CanonicalWorkbook;
+
+/// Derived rectangular footprint owned by one calculated array anchor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SpillFootprint {
+    anchor: CellAddress,
+    rows: u32,
+    columns: u32,
+}
+
+impl SpillFootprint {
+    fn for_array(anchor: CellAddress, value: &ArrayValue) -> Option<Self> {
+        let rows = u32::try_from(value.rows()).ok()?;
+        let columns = u32::try_from(value.columns()).ok()?;
+        let last_row_offset = rows.checked_sub(1)?;
+        let last_column_offset = columns.checked_sub(1)?;
+        anchor.coordinate().row().checked_add(last_row_offset)?;
+        anchor
+            .coordinate()
+            .column()
+            .checked_add(last_column_offset)?;
+        Some(Self {
+            anchor,
+            rows,
+            columns,
+        })
+    }
+
+    /// Returns the formula cell that owns this derived footprint.
+    #[must_use]
+    pub const fn anchor(self) -> CellAddress {
+        self.anchor
+    }
+
+    /// Returns the footprint height in cells.
+    #[must_use]
+    pub const fn rows(self) -> u32 {
+        self.rows
+    }
+
+    /// Returns the footprint width in cells.
+    #[must_use]
+    pub const fn columns(self) -> u32 {
+        self.columns
+    }
+
+    /// Returns whether an address belongs to this exact derived footprint.
+    #[must_use]
+    pub fn contains(self, address: CellAddress) -> bool {
+        if address.sheet_id() != self.anchor.sheet_id() {
+            return false;
+        }
+        let coordinate = address.coordinate();
+        let anchor = self.anchor.coordinate();
+        let Some(row_offset) = coordinate.row().checked_sub(anchor.row()) else {
+            return false;
+        };
+        let Some(column_offset) = coordinate.column().checked_sub(anchor.column()) else {
+            return false;
+        };
+        row_offset < self.rows && column_offset < self.columns
+    }
+
+    fn addresses(self) -> impl Iterator<Item = CellAddress> {
+        let sheet_id = self.anchor.sheet_id();
+        let start = self.anchor.coordinate();
+        (0..self.rows).flat_map(move |row_offset| {
+            (0..self.columns).map(move |column_offset| {
+                CellAddress::new(
+                    sheet_id,
+                    CellCoordinate::new(start.row() + row_offset, start.column() + column_offset),
+                )
+            })
+        })
+    }
+}
+
+pub(crate) struct ProjectedCalculation {
+    pub(crate) anchors: BTreeMap<CellAddress, CalculatedValue>,
+    pub(crate) visible: BTreeMap<CellAddress, ScalarValue>,
+    pub(crate) footprints: BTreeMap<CellAddress, SpillFootprint>,
+    pub(crate) owners: BTreeMap<CellAddress, CellAddress>,
+}
+
+struct PlannedArray {
+    value: ArrayValue,
+    footprint: SpillFootprint,
+}
+
+pub(crate) fn project_calculated_values(
+    canonical: &CanonicalWorkbook,
+    calculated: BTreeMap<CellAddress, CalculatedValue>,
+) -> ProjectedCalculation {
+    let mut projection = ProjectedCalculation {
+        anchors: BTreeMap::new(),
+        visible: BTreeMap::new(),
+        footprints: BTreeMap::new(),
+        owners: BTreeMap::new(),
+    };
+    let mut planned = BTreeMap::<CellAddress, PlannedArray>::new();
+
+    for (anchor, value) in calculated {
+        match value {
+            CalculatedValue::Scalar(value) => insert_scalar(&mut projection, anchor, value),
+            CalculatedValue::Array(value) => {
+                let footprint = SpillFootprint::for_array(anchor, &value);
+                if let Some(footprint) = footprint
+                    && !canonical_blocks(canonical, footprint)
+                {
+                    planned.insert(anchor, PlannedArray { value, footprint });
+                } else {
+                    insert_spill_error(&mut projection, anchor);
+                }
+            }
+        }
+    }
+
+    let conflicts = overlapping_anchors(&planned);
+    for (anchor, plan) in planned {
+        if conflicts.contains(&anchor) {
+            insert_spill_error(&mut projection, anchor);
+        } else {
+            insert_array(&mut projection, anchor, plan);
+        }
+    }
+    projection
+}
+
+fn canonical_blocks(canonical: &CanonicalWorkbook, footprint: SpillFootprint) -> bool {
+    footprint
+        .addresses()
+        .any(|address| address != footprint.anchor() && canonical.cell(address).is_some())
+}
+
+fn overlapping_anchors(planned: &BTreeMap<CellAddress, PlannedArray>) -> BTreeSet<CellAddress> {
+    let mut claims = BTreeMap::<CellAddress, Vec<CellAddress>>::new();
+    for (anchor, plan) in planned {
+        for address in plan.footprint.addresses() {
+            claims.entry(address).or_default().push(*anchor);
+        }
+    }
+    claims
+        .values()
+        .filter(|anchors| anchors.len() > 1)
+        .flatten()
+        .copied()
+        .collect()
+}
+
+fn insert_scalar(projection: &mut ProjectedCalculation, anchor: CellAddress, value: ScalarValue) {
+    projection.visible.insert(anchor, value.clone());
+    projection
+        .anchors
+        .insert(anchor, CalculatedValue::Scalar(value));
+}
+
+fn insert_spill_error(projection: &mut ProjectedCalculation, anchor: CellAddress) {
+    insert_scalar(
+        projection,
+        anchor,
+        ScalarValue::Error(SpreadsheetError::Spill),
+    );
+}
+
+fn insert_array(projection: &mut ProjectedCalculation, anchor: CellAddress, plan: PlannedArray) {
+    for (address, value) in plan.footprint.addresses().zip(plan.value.elements()) {
+        projection.visible.insert(address, value.clone());
+        projection.owners.insert(address, anchor);
+    }
+    projection.footprints.insert(anchor, plan.footprint);
+    projection
+        .anchors
+        .insert(anchor, CalculatedValue::Array(plan.value));
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct SpillProtection {
+    children: BTreeMap<CellAddress, CellAddress>,
+}
+
+impl SpillProtection {
+    pub(crate) fn from_owners(owners: &BTreeMap<CellAddress, CellAddress>) -> Self {
+        let children = owners
+            .iter()
+            .filter(|(address, anchor)| address != anchor)
+            .map(|(address, anchor)| (*address, *anchor))
+            .collect();
+        Self { children }
+    }
+
+    pub(crate) fn protecting_anchor(&self, address: CellAddress) -> Option<CellAddress> {
+        self.children.get(&address).copied()
+    }
+
+    pub(crate) fn release_anchor(&mut self, anchor: CellAddress) {
+        self.children.retain(|_, owner| *owner != anchor);
+    }
+
+    pub(crate) fn remove_sheet(&mut self, sheet_id: SheetId) {
+        self.children.retain(|address, anchor| {
+            address.sheet_id() != sheet_id && anchor.sheet_id() != sheet_id
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::error::Error;
+
+    use msheet_next_semantics::{
+        ArrayValue, CalculatedValue, CellAddress, CellCoordinate, DateOrder, DateSystem, LocaleId,
+        ScalarValue, SemanticContractVersion, SheetId, SpreadsheetError, WorkbookSemanticSettings,
+    };
+
+    use super::{SpillProtection, project_calculated_values};
+    use crate::{CanonicalWorkbook, SheetName, Worksheet};
+
+    fn workbook() -> Result<CanonicalWorkbook, Box<dyn Error>> {
+        let settings = WorkbookSemanticSettings::new(
+            SemanticContractVersion::MsheetFormulaV1,
+            DateSystem::Excel1900,
+            LocaleId::new("en-US")?,
+            DateOrder::MonthDayYear,
+        );
+        Ok(CanonicalWorkbook::new(
+            settings,
+            Worksheet::new(SheetId::new(1)?, SheetName::from_normalized("sheet1")?),
+        ))
+    }
+
+    fn address(row: u32, column: u32) -> Result<CellAddress, Box<dyn Error>> {
+        Ok(CellAddress::new(
+            SheetId::new(1)?,
+            CellCoordinate::new(row, column),
+        ))
+    }
+
+    fn array(rows: usize, columns: usize) -> Result<ArrayValue, Box<dyn Error>> {
+        let elements = (0..rows * columns)
+            .map(|index| ScalarValue::Text(index.to_string()))
+            .collect();
+        Ok(ArrayValue::new(rows, columns, elements)?)
+    }
+
+    #[test]
+    fn array_anchor_publishes_one_footprint_and_visible_scalar_cells() -> Result<(), Box<dyn Error>>
+    {
+        let canonical = workbook()?;
+        let anchor = address(2, 3)?;
+        let mut calculated = BTreeMap::new();
+        calculated.insert(anchor, CalculatedValue::Array(array(2, 2)?));
+
+        let projection = project_calculated_values(&canonical, calculated);
+        let child = address(3, 4)?;
+        let footprint = projection
+            .footprints
+            .get(&anchor)
+            .ok_or("expected spill footprint")?;
+
+        assert_eq!(footprint.rows(), 2);
+        assert_eq!(footprint.columns(), 2);
+        assert!(footprint.contains(anchor));
+        assert!(footprint.contains(child));
+        assert_eq!(projection.owners.get(&child), Some(&anchor));
+        assert_eq!(
+            projection.visible.get(&child),
+            Some(&ScalarValue::Text("3".to_owned()))
+        );
+        assert!(matches!(
+            projection.anchors.get(&anchor),
+            Some(CalculatedValue::Array(value)) if value.rows() == 2 && value.columns() == 2
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn canonical_content_blocks_the_complete_spill() -> Result<(), Box<dyn Error>> {
+        let mut canonical = workbook()?;
+        let anchor = address(0, 0)?;
+        let blocker = address(0, 1)?;
+        canonical
+            .sheet_mut(SheetId::new(1)?)
+            .ok_or("fixture sheet exists")?
+            .set_literal(blocker.coordinate(), ScalarValue::Blank);
+        let mut calculated = BTreeMap::new();
+        calculated.insert(anchor, CalculatedValue::Array(array(1, 2)?));
+        calculated.insert(blocker, CalculatedValue::Scalar(ScalarValue::Blank));
+
+        let projection = project_calculated_values(&canonical, calculated);
+
+        assert_eq!(
+            projection.visible.get(&anchor),
+            Some(&ScalarValue::Error(SpreadsheetError::Spill))
+        );
+        assert_eq!(projection.visible.get(&blocker), Some(&ScalarValue::Blank));
+        assert!(projection.footprints.is_empty());
+        assert!(projection.owners.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn projections_past_the_coordinate_domain_publish_spill_error() -> Result<(), Box<dyn Error>> {
+        let canonical = workbook()?;
+        let anchor = address(u32::MAX, 0)?;
+        let mut calculated = BTreeMap::new();
+        calculated.insert(anchor, CalculatedValue::Array(array(2, 1)?));
+
+        let projection = project_calculated_values(&canonical, calculated);
+
+        assert_eq!(
+            projection.visible.get(&anchor),
+            Some(&ScalarValue::Error(SpreadsheetError::Spill))
+        );
+        assert!(projection.footprints.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn overlapping_array_claims_block_every_involved_anchor() -> Result<(), Box<dyn Error>> {
+        let canonical = workbook()?;
+        let upper_right = address(0, 2)?;
+        let lower_left = address(1, 0)?;
+        let mut calculated = BTreeMap::new();
+        calculated.insert(upper_right, CalculatedValue::Array(array(3, 2)?));
+        calculated.insert(lower_left, CalculatedValue::Array(array(2, 4)?));
+
+        let projection = project_calculated_values(&canonical, calculated);
+
+        assert_eq!(
+            projection.visible.get(&upper_right),
+            Some(&ScalarValue::Error(SpreadsheetError::Spill))
+        );
+        assert_eq!(
+            projection.visible.get(&lower_left),
+            Some(&ScalarValue::Error(SpreadsheetError::Spill))
+        );
+        assert!(projection.footprints.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn releasing_an_anchor_removes_its_child_write_protection() -> Result<(), Box<dyn Error>> {
+        let canonical = workbook()?;
+        let anchor = address(0, 0)?;
+        let child = address(0, 1)?;
+        let mut calculated = BTreeMap::new();
+        calculated.insert(anchor, CalculatedValue::Array(array(1, 2)?));
+        let projection = project_calculated_values(&canonical, calculated);
+        let mut write_guard = SpillProtection::from_owners(&projection.owners);
+
+        assert_eq!(write_guard.protecting_anchor(child), Some(anchor));
+        assert_eq!(write_guard.protecting_anchor(anchor), None);
+        write_guard.release_anchor(anchor);
+        assert_eq!(write_guard.protecting_anchor(child), None);
+        Ok(())
+    }
+}

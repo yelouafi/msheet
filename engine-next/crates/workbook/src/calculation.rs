@@ -7,8 +7,8 @@ use msheet_next_formula::{
     ResolvedCellReferences,
 };
 use msheet_next_semantics::{
-    CalculationEpoch, CellAddress, ScalarValue, SpreadsheetError, SpreadsheetNumber,
-    WorkbookVersionId,
+    CalculatedValue, CalculationEpoch, CellAddress, ScalarValue, SpreadsheetError,
+    SpreadsheetNumber, WorkbookVersionId,
 };
 
 use crate::CellContent;
@@ -34,7 +34,15 @@ pub(crate) fn rebuild(
         }
     }
     (
-        CalculationSnapshot::new(version_id, epoch, values),
+        CalculationSnapshot::new(
+            version_id,
+            epoch,
+            canonical,
+            values
+                .into_iter()
+                .map(|(address, value)| (address, CalculatedValue::from(value)))
+                .collect(),
+        ),
         dependencies,
     )
 }

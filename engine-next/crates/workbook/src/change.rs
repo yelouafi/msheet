@@ -8,7 +8,7 @@ use msheet_next_semantics::{
 
 use crate::{
     CalculationSnapshot, CanonicalWorkbook, CellContent, DefinedNameName, DefinedNameScope,
-    SheetName, WorkbookVersion,
+    SheetName, SpillFootprint, WorkbookVersion,
 };
 
 /// One coalesced observable semantic change.
@@ -31,6 +31,16 @@ pub enum Change {
         previous: Option<ScalarValue>,
         /// Final calculated output observed in the candidate version, if present.
         next: Option<ScalarValue>,
+    },
+    /// A calculated array anchor added, removed, or resized its derived spill
+    /// footprint.
+    SpillFootprintChanged {
+        /// Canonical result address that owns the footprint.
+        anchor: CellAddress,
+        /// Footprint observed in the base version, if successfully projected.
+        previous: Option<SpillFootprint>,
+        /// Footprint observed in the candidate version, if successfully projected.
+        next: Option<SpillFootprint>,
     },
     /// A worksheet was appended to canonical workbook order.
     SheetAdded {
@@ -126,6 +136,10 @@ impl ChangeSet {
             base.calculation(),
             candidate.calculation(),
         ));
+        changes.extend(changed_spill_footprints(
+            base.calculation(),
+            candidate.calculation(),
+        ));
         if base.calculation().epoch() != candidate.calculation().epoch() {
             changes.push(Change::Recalculated {
                 previous_epoch_id: base.calculation().epoch().id(),
@@ -156,6 +170,28 @@ impl ChangeSet {
     pub fn changes(&self) -> &[Change] {
         &self.changes
     }
+}
+
+fn changed_spill_footprints(
+    base: &CalculationSnapshot,
+    candidate: &CalculationSnapshot,
+) -> Vec<Change> {
+    let anchors: BTreeSet<_> = base
+        .spill_anchors()
+        .chain(candidate.spill_anchors())
+        .collect();
+    anchors
+        .into_iter()
+        .filter_map(|anchor| {
+            let previous = base.spill_footprint(anchor).copied();
+            let next = candidate.spill_footprint(anchor).copied();
+            (previous != next).then_some(Change::SpillFootprintChanged {
+                anchor,
+                previous,
+                next,
+            })
+        })
+        .collect()
 }
 
 fn changed_calculated_cells(
@@ -274,4 +310,76 @@ fn added_and_renamed_sheets(
             Some(_) => None,
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use msheet_next_semantics::{
+        ArrayValue, CalculatedValue, CalculationEpoch, CellAddress, CellCoordinate, DateOrder,
+        DateSystem, DeterministicRandomSeed, EpochId, LocaleId, ScalarValue,
+        SemanticContractVersion, SheetId, TimeZoneId, WorkbookSemanticSettings, WorkbookVersionId,
+    };
+
+    use super::{Change, changed_calculated_cells, changed_spill_footprints};
+    use crate::{CalculationSnapshot, CanonicalWorkbook, SheetName, Worksheet};
+
+    fn canonical() -> CanonicalWorkbook {
+        CanonicalWorkbook::new(
+            WorkbookSemanticSettings::new(
+                SemanticContractVersion::MsheetFormulaV1,
+                DateSystem::Excel1900,
+                LocaleId::new("en-US").expect("fixture locale is valid"),
+                DateOrder::MonthDayYear,
+            ),
+            Worksheet::new(
+                SheetId::new(1).expect("fixture identity is non-zero"),
+                SheetName::from_normalized("sheet1").expect("fixture name is valid"),
+            ),
+        )
+    }
+
+    fn epoch() -> CalculationEpoch {
+        CalculationEpoch::new(
+            EpochId::new(1).expect("fixture identity is non-zero"),
+            0,
+            TimeZoneId::new("UTC").expect("fixture time zone is valid"),
+            DeterministicRandomSeed::new([1; 32]),
+            SemanticContractVersion::MsheetFormulaV1,
+        )
+    }
+
+    #[test]
+    fn scalar_to_equal_one_cell_array_reports_the_new_footprint() {
+        let canonical = canonical();
+        let anchor = CellAddress::new(
+            SheetId::new(1).expect("fixture identity is non-zero"),
+            CellCoordinate::new(0, 0),
+        );
+        let base = CalculationSnapshot::new(
+            WorkbookVersionId::new(1).expect("fixture identity is non-zero"),
+            epoch(),
+            &canonical,
+            BTreeMap::from([(anchor, CalculatedValue::Scalar(ScalarValue::Boolean(true)))]),
+        );
+        let array = ArrayValue::new(1, 1, vec![ScalarValue::Boolean(true)])
+            .expect("fixture array is rectangular");
+        let candidate = CalculationSnapshot::new(
+            WorkbookVersionId::new(2).expect("fixture identity is non-zero"),
+            epoch(),
+            &canonical,
+            BTreeMap::from([(anchor, CalculatedValue::Array(array))]),
+        );
+
+        assert!(changed_calculated_cells(&base, &candidate).is_empty());
+        assert!(matches!(
+            changed_spill_footprints(&base, &candidate).as_slice(),
+            [Change::SpillFootprintChanged {
+                anchor: changed_anchor,
+                previous: None,
+                next: Some(footprint),
+            }] if *changed_anchor == anchor && footprint.rows() == 1 && footprint.columns() == 1
+        ));
+    }
 }

@@ -40,6 +40,13 @@ cell. Explicit qualified formula references bind against the candidate visible
 when their formula command executes. Contextual unqualified references remain
 live lookups and observe the final candidate during the batch's one rebuild.
 
+A cell mutation targeting a derived child in the captured published spill
+footprint fails with a typed spill-child destination error. Mutating its array
+anchor is allowed and releases that footprint's protection for subsequent
+commands in the same ordered batch. Recalculation then derives the final
+candidate's complete footprint atomically; commands never materialize or patch
+spill children in canonical storage.
+
 ### Preparation
 
 Command preparation:

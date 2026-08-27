@@ -22,4 +22,6 @@ pub use settings::{
     CalculationMode, DateOrder, DateSystem, LocaleId, LocaleIdError, SemanticContractVersion,
     WorkbookSemanticSettings,
 };
-pub use value::{ArrayValue, ArrayValueError, ScalarValue, SpreadsheetError, SpreadsheetNumber};
+pub use value::{
+    ArrayValue, ArrayValueError, CalculatedValue, ScalarValue, SpreadsheetError, SpreadsheetNumber,
+};

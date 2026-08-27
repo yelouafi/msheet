@@ -60,6 +60,25 @@ pub enum ScalarValue {
     Error(SpreadsheetError),
 }
 
+/// Published calculated output owned by one canonical result address.
+///
+/// Scalar values occupy only their address. Array values remain attached to
+/// their formula anchor; the workbook calculation snapshot derives their
+/// visible scalar cells and spill footprint.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CalculatedValue {
+    /// One scalar calculated result.
+    Scalar(ScalarValue),
+    /// One non-empty rectangular result awaiting spill projection.
+    Array(ArrayValue),
+}
+
+impl From<ScalarValue> for CalculatedValue {
+    fn from(value: ScalarValue) -> Self {
+        Self::Scalar(value)
+    }
+}
+
 /// Failure to construct a rectangular array value.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ArrayValueError {
@@ -142,7 +161,7 @@ impl ArrayValue {
 
 #[cfg(test)]
 mod tests {
-    use super::{ArrayValue, ArrayValueError, ScalarValue, SpreadsheetNumber};
+    use super::{ArrayValue, ArrayValueError, CalculatedValue, ScalarValue, SpreadsheetNumber};
 
     #[test]
     fn only_finite_numbers_can_be_published() {
@@ -169,6 +188,16 @@ mod tests {
         assert_eq!(
             ArrayValue::new(0, 1, Vec::new()),
             Err(ArrayValueError::ZeroDimension)
+        );
+    }
+
+    #[test]
+    fn scalar_results_convert_without_losing_value_distinctions() {
+        let empty_text = ScalarValue::Text(String::new());
+
+        assert_eq!(
+            CalculatedValue::from(empty_text.clone()),
+            CalculatedValue::Scalar(empty_text)
         );
     }
 }

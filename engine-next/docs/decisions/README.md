@@ -45,6 +45,8 @@ evidence and point to their replacements.
   allocation superseded by 0016.
 - [`0016`](0016-occurrence-keyed-randomness.md): lazy occurrence-keyed random
   generation without a global discovery or allocation pass.
+- [`0017`](0017-atomic-spill-projection.md): atomic order-independent dynamic-array
+  spill projection and child write protection.
 
 ## Foundational Decisions Without Dedicated Records
 

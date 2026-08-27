@@ -5,12 +5,13 @@ use std::sync::Arc;
 
 use msheet_next_formula::FormulaLookupName;
 use msheet_next_semantics::{
-    CalculationEpoch, CellAddress, DefinedNameId, RuntimeId, ScalarValue, SheetId,
+    CalculatedValue, CalculationEpoch, CellAddress, DefinedNameId, RuntimeId, ScalarValue, SheetId,
     WorkbookSemanticSettings, WorkbookVersionId,
 };
 
 use crate::dependency::DependencyIndex;
 use crate::revision::RuntimeBinding;
+use crate::spill::{SpillFootprint, SpillProtection, project_calculated_values};
 use crate::{CellContent, DefinedName, DefinedNameScope, Worksheet};
 
 /// Authored and durable workbook meaning implemented by this milestone.
@@ -162,19 +163,27 @@ impl CanonicalWorkbook {
 pub struct CalculationSnapshot {
     version_id: WorkbookVersionId,
     epoch: CalculationEpoch,
-    values: BTreeMap<CellAddress, ScalarValue>,
+    anchor_values: BTreeMap<CellAddress, CalculatedValue>,
+    visible_values: BTreeMap<CellAddress, ScalarValue>,
+    spill_footprints: BTreeMap<CellAddress, SpillFootprint>,
+    spill_owners: BTreeMap<CellAddress, CellAddress>,
 }
 
 impl CalculationSnapshot {
     pub(crate) fn new(
         version_id: WorkbookVersionId,
         epoch: CalculationEpoch,
-        values: BTreeMap<CellAddress, ScalarValue>,
+        canonical: &CanonicalWorkbook,
+        values: BTreeMap<CellAddress, CalculatedValue>,
     ) -> Self {
+        let projection = project_calculated_values(canonical, values);
         Self {
             version_id,
             epoch,
-            values,
+            anchor_values: projection.anchors,
+            visible_values: projection.visible,
+            spill_footprints: projection.footprints,
+            spill_owners: projection.owners,
         }
     }
 
@@ -190,15 +199,54 @@ impl CalculationSnapshot {
         &self.epoch
     }
 
-    /// Returns the calculated scalar at an address. An absent entry means the
-    /// canonical cell has no content.
+    /// Returns the visible calculated scalar at an address.
+    ///
+    /// For a successful array result this returns the corresponding projected
+    /// element at both its anchor and spill children. An absent entry means
+    /// there is neither a canonical result nor a derived spill result.
     #[must_use]
     pub fn cell_value(&self, address: CellAddress) -> Option<&ScalarValue> {
-        self.values.get(&address)
+        self.visible_values.get(&address)
+    }
+
+    /// Returns the scalar or array result owned by one canonical result
+    /// address. Spill children do not own anchor values.
+    #[must_use]
+    pub fn anchor_value(&self, address: CellAddress) -> Option<&CalculatedValue> {
+        self.anchor_values.get(&address)
+    }
+
+    /// Returns the successful derived spill footprint owned by an array
+    /// anchor. Blocked arrays publish `#SPILL!` and have no footprint.
+    #[must_use]
+    pub fn spill_footprint(&self, anchor: CellAddress) -> Option<&SpillFootprint> {
+        self.spill_footprints.get(&anchor)
+    }
+
+    /// Returns the array anchor owning a visible spill address, including when
+    /// the supplied address is the anchor itself.
+    #[must_use]
+    pub fn spill_anchor(&self, address: CellAddress) -> Option<CellAddress> {
+        self.spill_owners.get(&address).copied()
+    }
+
+    /// Returns whether an address is a derived child of an array anchor.
+    #[must_use]
+    pub fn is_spill_child(&self, address: CellAddress) -> bool {
+        self.spill_anchor(address)
+            .is_some_and(|anchor| anchor != address)
     }
 
     pub(crate) fn addresses(&self) -> impl Iterator<Item = CellAddress> + '_ {
-        self.values.keys().copied()
+        self.visible_values.keys().copied()
+    }
+
+    pub(crate) fn spill_anchors(&self) -> impl Iterator<Item = CellAddress> + '_ {
+        self.spill_footprints.keys().copied()
+    }
+
+    pub(crate) fn spill_protection(&self) -> SpillProtection {
+        SpillProtection::from_owners(&self.spill_owners)
     }
 }
 
@@ -292,49 +340,4 @@ impl WorkbookVersion {
 }
 
 #[cfg(test)]
-mod tests {
-    use msheet_next_semantics::{
-        CellCoordinate, DateOrder, DateSystem, LocaleId, ScalarValue, SemanticContractVersion,
-        SheetId, WorkbookSemanticSettings,
-    };
-
-    use crate::{CanonicalWorkbook, SheetName, Worksheet};
-
-    fn settings() -> WorkbookSemanticSettings {
-        WorkbookSemanticSettings::new(
-            SemanticContractVersion::MsheetFormulaV1,
-            DateSystem::Excel1900,
-            LocaleId::new("en-US").expect("fixture locale is valid"),
-            DateOrder::MonthDayYear,
-        )
-    }
-
-    fn sheet(token: u128, name: &str) -> Worksheet {
-        Worksheet::new(
-            SheetId::new(token).expect("fixture identity is non-zero"),
-            SheetName::from_normalized(name).expect("fixture name is valid"),
-        )
-    }
-
-    #[test]
-    fn one_cell_edit_shares_order_and_unaffected_worksheets() {
-        let mut base = CanonicalWorkbook::new(settings(), sheet(1, "sheet1"));
-        base.push_sheet(sheet(2, "sheet2"));
-        let mut candidate = base.clone();
-        candidate
-            .sheet_mut(SheetId::new(1).expect("fixture identity is non-zero"))
-            .expect("fixture sheet exists")
-            .set_literal(CellCoordinate::new(3, 4), ScalarValue::Blank);
-
-        assert!(base.shares_sheet_order_with(&candidate));
-        assert_eq!(base.sheet_order(), candidate.sheet_order());
-        assert!(
-            !base.sheets()[0].shares_storage_with(&candidate.sheets()[0]),
-            "the edited worksheet must become private"
-        );
-        assert!(
-            base.sheets()[1].shares_storage_with(&candidate.sheets()[1]),
-            "the unaffected worksheet must remain shared"
-        );
-    }
-}
+mod tests;
