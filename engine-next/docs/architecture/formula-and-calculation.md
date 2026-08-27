@@ -190,8 +190,9 @@ Dynamic arrays are first-class:
 - one formula anchor;
 - one calculated array value;
 - one derived spill footprint;
-- no ordinary canonical input in spill-child positions;
-- writes and structural edits preflight against the published footprint;
+- ordinary canonical input may replace a published spill child and block its
+  former anchor;
+- structural edits preflight separately against the published footprint;
 - changing the anchor removes or replaces the derived footprint atomically.
 
 Full recalculation produces all anchor results before spill projection. A valid
@@ -201,11 +202,14 @@ the coordinate domain or any non-anchor address has ordinary canonical cell
 content. A blocked anchor publishes scalar `#SPILL!` with no footprint or spill
 children.
 
-Desired footprints are planned as one set. When two desired array footprints
-overlap, every involved anchor publishes `#SPILL!`; evaluation order never
-selects a winner. Successful footprints, their visible scalar elements, and
-their address-to-anchor ownership publish together. See
-[Decision 0017](../decisions/0017-atomic-spill-projection.md).
+Desired footprints are planned as one set and installed in captured claim
+priority. Successful claims from the base snapshot are attempted before new or
+previously failed contenders. The first accepted footprint keeps every claimed
+address; each later overlapping anchor publishes `#SPILL!`. A canonical write
+to an incumbent anchor or child invalidates that claim, while clearing an
+untouched derived child is a no-op. Successful footprints, their visible scalar
+elements, address-to-anchor ownership, and claim order publish together. See
+[Decision 0019](../decisions/0019-incumbent-spill-claims.md).
 
 ## Calculation Model
 

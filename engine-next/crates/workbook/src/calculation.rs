@@ -13,12 +13,14 @@ use msheet_next_semantics::{
 
 use crate::CellContent;
 use crate::dependency::DependencyIndex;
+use crate::spill::SpillClaims;
 use crate::state::{CalculationSnapshot, CanonicalWorkbook};
 
 pub(crate) fn rebuild(
     version_id: WorkbookVersionId,
     epoch: CalculationEpoch,
     canonical: &CanonicalWorkbook,
+    spill_claims: &SpillClaims,
 ) -> (CalculationSnapshot, DependencyIndex) {
     let resolved = resolve_all(canonical);
     let random = DeterministicRandomGenerator::new(epoch.random_seed());
@@ -42,6 +44,7 @@ pub(crate) fn rebuild(
                 .into_iter()
                 .map(|(address, value)| (address, CalculatedValue::from(value)))
                 .collect(),
+            spill_claims,
         ),
         dependencies,
     )

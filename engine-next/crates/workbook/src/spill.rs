@@ -1,4 +1,4 @@
-//! Deterministic projection of array anchors into immutable spill footprints.
+//! Incumbent-first projection of array anchors into immutable spill footprints.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -89,6 +89,7 @@ pub(crate) struct ProjectedCalculation {
     pub(crate) visible: BTreeMap<CellAddress, ScalarValue>,
     pub(crate) footprints: BTreeMap<CellAddress, SpillFootprint>,
     pub(crate) owners: BTreeMap<CellAddress, CellAddress>,
+    pub(crate) claim_order: Vec<CellAddress>,
 }
 
 struct PlannedArray {
@@ -100,12 +101,14 @@ struct PlannedArray {
 pub(crate) fn project_calculated_values(
     canonical: &CanonicalWorkbook,
     calculated: BTreeMap<CellAddress, CalculatedValue>,
+    claims: &SpillClaims,
 ) -> ProjectedCalculation {
     let mut projection = ProjectedCalculation {
         anchors: BTreeMap::new(),
         visible: BTreeMap::new(),
         footprints: BTreeMap::new(),
         owners: BTreeMap::new(),
+        claim_order: Vec::new(),
     };
     let mut planned = BTreeMap::<CellAddress, PlannedArray>::new();
 
@@ -130,11 +133,33 @@ pub(crate) fn project_calculated_values(
         }
     }
 
-    let conflicts = overlapping_anchors(&planned);
-    for (anchor, plan) in planned {
-        if plan.canonical_blocked || conflicts.contains(&anchor) {
+    let mut occupied = BTreeSet::new();
+    let mut projection_order = claims
+        .priority()
+        .iter()
+        .copied()
+        .filter(|anchor| planned.contains_key(anchor))
+        .collect::<Vec<_>>();
+    let prioritized = projection_order.iter().copied().collect::<BTreeSet<_>>();
+    projection_order.extend(
+        planned
+            .keys()
+            .copied()
+            .filter(|anchor| !prioritized.contains(anchor)),
+    );
+
+    for anchor in projection_order {
+        let Some(plan) = planned.remove(&anchor) else {
+            continue;
+        };
+        let overlaps_incumbent = plan
+            .footprint
+            .addresses()
+            .any(|address| occupied.contains(&address));
+        if plan.canonical_blocked || overlaps_incumbent {
             insert_spill_error(&mut projection, anchor);
         } else {
+            occupied.extend(plan.footprint.addresses());
             insert_array(&mut projection, anchor, plan);
         }
     }
@@ -145,21 +170,6 @@ fn canonical_blocks(canonical: &CanonicalWorkbook, footprint: SpillFootprint) ->
     footprint
         .addresses()
         .any(|address| address != footprint.anchor() && canonical.cell(address).is_some())
-}
-
-fn overlapping_anchors(planned: &BTreeMap<CellAddress, PlannedArray>) -> BTreeSet<CellAddress> {
-    let mut claims = BTreeMap::<CellAddress, Vec<CellAddress>>::new();
-    for (anchor, plan) in planned {
-        for address in plan.footprint.addresses() {
-            claims.entry(address).or_default().push(*anchor);
-        }
-    }
-    claims
-        .values()
-        .filter(|anchors| anchors.len() > 1)
-        .flatten()
-        .copied()
-        .collect()
 }
 
 fn insert_scalar(projection: &mut ProjectedCalculation, anchor: CellAddress, value: ScalarValue) {
@@ -183,35 +193,70 @@ fn insert_array(projection: &mut ProjectedCalculation, anchor: CellAddress, plan
         projection.owners.insert(address, anchor);
     }
     projection.footprints.insert(anchor, plan.footprint);
+    projection.claim_order.push(anchor);
     projection
         .anchors
         .insert(anchor, CalculatedValue::Array(plan.value));
 }
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SpillProtection {
+/// Candidate-time spill precedence plus the previous footprint ownership needed
+/// to interpret commands that target derived children.
+pub(crate) struct SpillClaims {
+    priority: Vec<CellAddress>,
     children: BTreeMap<CellAddress, CellAddress>,
 }
 
-impl SpillProtection {
-    pub(crate) fn from_owners(owners: &BTreeMap<CellAddress, CellAddress>) -> Self {
+impl SpillClaims {
+    pub(crate) fn from_projection(
+        priority: Vec<CellAddress>,
+        owners: &BTreeMap<CellAddress, CellAddress>,
+    ) -> Self {
         let children = owners
             .iter()
             .filter(|(address, anchor)| address != anchor)
             .map(|(address, anchor)| (*address, *anchor))
             .collect();
-        Self { children }
+        Self { priority, children }
     }
 
-    pub(crate) fn protecting_anchor(&self, address: CellAddress) -> Option<CellAddress> {
+    pub(crate) fn child_owner(&self, address: CellAddress) -> Option<CellAddress> {
         self.children.get(&address).copied()
     }
 
-    pub(crate) fn release_anchor(&mut self, anchor: CellAddress) {
+    pub(crate) fn priority(&self) -> &[CellAddress] {
+        &self.priority
+    }
+
+    pub(crate) fn invalidate_anchor(&mut self, anchor: CellAddress) {
+        self.priority.retain(|candidate| *candidate != anchor);
         self.children.retain(|_, owner| *owner != anchor);
     }
 
+    pub(crate) fn note_formula_write(&mut self, address: CellAddress) {
+        if let Some(anchor) = self.child_owner(address) {
+            self.invalidate_anchor(anchor);
+        }
+        self.invalidate_anchor(address);
+        self.priority.push(address);
+    }
+
+    pub(crate) fn note_literal_write(&mut self, address: CellAddress) {
+        if let Some(anchor) = self.child_owner(address) {
+            self.invalidate_anchor(anchor);
+        }
+        self.invalidate_anchor(address);
+    }
+
+    pub(crate) fn note_clear(&mut self, address: CellAddress) {
+        if self.child_owner(address).is_none() {
+            self.invalidate_anchor(address);
+        }
+    }
+
     pub(crate) fn remove_sheet(&mut self, sheet_id: SheetId) {
+        self.priority
+            .retain(|address| address.sheet_id() != sheet_id);
         self.children.retain(|address, anchor| {
             address.sheet_id() != sheet_id && anchor.sheet_id() != sheet_id
         });
@@ -231,7 +276,7 @@ mod tests {
         ScalarValue, SemanticContractVersion, SheetId, SpreadsheetError, WorkbookSemanticSettings,
     };
 
-    use super::{SpillProtection, project_calculated_values};
+    use super::{SpillClaims, project_calculated_values};
     use crate::formula::{FormulaInterner, prepare_formula};
     use crate::{CanonicalWorkbook, SheetName, Worksheet};
 
@@ -291,7 +336,7 @@ mod tests {
         let mut calculated = BTreeMap::new();
         calculated.insert(anchor, CalculatedValue::Array(array(2, 2)?));
 
-        let projection = project_calculated_values(&canonical, calculated);
+        let projection = project_calculated_values(&canonical, calculated, &SpillClaims::default());
         let child = address(3, 4)?;
         let footprint = projection
             .footprints
@@ -327,7 +372,7 @@ mod tests {
         calculated.insert(anchor, CalculatedValue::Array(array(1, 2)?));
         calculated.insert(blocker, CalculatedValue::Scalar(ScalarValue::Blank));
 
-        let projection = project_calculated_values(&canonical, calculated);
+        let projection = project_calculated_values(&canonical, calculated, &SpillClaims::default());
 
         assert_eq!(
             projection.visible.get(&anchor),
@@ -346,7 +391,7 @@ mod tests {
         let mut calculated = BTreeMap::new();
         calculated.insert(anchor, CalculatedValue::Array(array(2, 1)?));
 
-        let projection = project_calculated_values(&canonical, calculated);
+        let projection = project_calculated_values(&canonical, calculated, &SpillClaims::default());
 
         assert_eq!(
             projection.visible.get(&anchor),
@@ -357,7 +402,8 @@ mod tests {
     }
 
     #[test]
-    fn overlapping_array_claims_block_every_involved_anchor() -> Result<(), Box<dyn Error>> {
+    fn first_projected_array_claim_blocks_later_overlapping_anchors() -> Result<(), Box<dyn Error>>
+    {
         let canonical = workbook()?;
         let upper_right = address(0, 2)?;
         let lower_left = address(1, 0)?;
@@ -365,69 +411,165 @@ mod tests {
         calculated.insert(upper_right, CalculatedValue::Array(array(3, 2)?));
         calculated.insert(lower_left, CalculatedValue::Array(array(2, 4)?));
 
-        let projection = project_calculated_values(&canonical, calculated);
+        let projection = project_calculated_values(&canonical, calculated, &SpillClaims::default());
 
-        assert_eq!(
-            projection.visible.get(&upper_right),
-            Some(&ScalarValue::Error(SpreadsheetError::Spill))
-        );
+        assert!(matches!(
+            projection.anchors.get(&upper_right),
+            Some(CalculatedValue::Array(_))
+        ));
         assert_eq!(
             projection.visible.get(&lower_left),
             Some(&ScalarValue::Error(SpreadsheetError::Spill))
         );
-        assert!(projection.footprints.is_empty());
+        assert_eq!(projection.claim_order, vec![upper_right]);
         Ok(())
     }
 
     #[test]
-    fn canonical_array_anchors_do_not_hide_overlap_in_either_input_order()
-    -> Result<(), Box<dyn Error>> {
+    fn ordered_formula_writes_supply_new_claim_precedence() -> Result<(), Box<dyn Error>> {
+        let canonical = workbook()?;
+        let upper_right = address(0, 2)?;
+        let lower_left = address(1, 0)?;
+        let calculated = BTreeMap::from([
+            (upper_right, CalculatedValue::Array(array(3, 2)?)),
+            (lower_left, CalculatedValue::Array(array(2, 4)?)),
+        ]);
+        let mut claims = SpillClaims::default();
+        claims.note_formula_write(lower_left);
+        claims.note_formula_write(upper_right);
+
+        let projection = project_calculated_values(&canonical, calculated, &claims);
+
+        assert!(matches!(
+            projection.anchors.get(&lower_left),
+            Some(CalculatedValue::Array(_))
+        ));
+        assert_eq!(
+            projection.visible.get(&upper_right),
+            Some(&ScalarValue::Error(SpreadsheetError::Spill))
+        );
+        assert_eq!(projection.claim_order, vec![lower_left]);
+        Ok(())
+    }
+
+    #[test]
+    fn canonical_formula_anchor_is_an_ordinary_spill_obstruction() -> Result<(), Box<dyn Error>> {
         let mut canonical = workbook()?;
         let left = address(0, 0)?;
         let right = address(0, 1)?;
         set_formula(&mut canonical, left)?;
         set_formula(&mut canonical, right)?;
 
-        for calculated in [
-            BTreeMap::from([
-                (left, CalculatedValue::Array(array(1, 2)?)),
-                (right, CalculatedValue::Array(array(1, 2)?)),
-            ]),
-            BTreeMap::from([
-                (right, CalculatedValue::Array(array(1, 2)?)),
-                (left, CalculatedValue::Array(array(1, 2)?)),
-            ]),
-        ] {
-            let projection = project_calculated_values(&canonical, calculated);
+        let calculated = BTreeMap::from([
+            (left, CalculatedValue::Array(array(1, 2)?)),
+            (right, CalculatedValue::Array(array(1, 2)?)),
+        ]);
+        let projection = project_calculated_values(&canonical, calculated, &SpillClaims::default());
 
-            assert_eq!(
-                projection.visible.get(&left),
-                Some(&ScalarValue::Error(SpreadsheetError::Spill))
-            );
-            assert_eq!(
-                projection.visible.get(&right),
-                Some(&ScalarValue::Error(SpreadsheetError::Spill))
-            );
-            assert!(projection.footprints.is_empty());
-            assert!(projection.owners.is_empty());
-        }
+        assert_eq!(
+            projection.visible.get(&left),
+            Some(&ScalarValue::Error(SpreadsheetError::Spill))
+        );
+        assert!(matches!(
+            projection.anchors.get(&right),
+            Some(CalculatedValue::Array(_))
+        ));
+        assert_eq!(projection.claim_order, vec![right]);
         Ok(())
     }
 
     #[test]
-    fn releasing_an_anchor_removes_its_child_write_protection() -> Result<(), Box<dyn Error>> {
+    fn incumbent_claim_survives_recalculation_until_its_anchor_is_removed()
+    -> Result<(), Box<dyn Error>> {
+        let mut canonical = workbook()?;
+        let old_anchor = address(0, 2)?;
+        let overlap = address(1, 2)?;
+        let blocker = address(3, 2)?;
+        let new_anchor = address(1, 0)?;
+        set_formula(&mut canonical, old_anchor)?;
+
+        let first = project_calculated_values(
+            &canonical,
+            BTreeMap::from([(old_anchor, CalculatedValue::Array(array(4, 1)?))]),
+            &SpillClaims::default(),
+        );
+        assert_eq!(first.owners.get(&overlap), Some(&old_anchor));
+        let mut old_claim = SpillClaims::from_projection(first.claim_order, &first.owners);
+
+        canonical
+            .sheet_mut(old_anchor.sheet_id())
+            .ok_or("fixture sheet exists")?
+            .set_literal(
+                blocker.coordinate(),
+                ScalarValue::Text("blocker".to_owned()),
+            );
+        old_claim.note_literal_write(blocker);
+        set_formula(&mut canonical, new_anchor)?;
+        old_claim.note_formula_write(new_anchor);
+        let second = project_calculated_values(
+            &canonical,
+            BTreeMap::from([
+                (old_anchor, CalculatedValue::Array(array(4, 1)?)),
+                (new_anchor, CalculatedValue::Array(array(1, 3)?)),
+            ]),
+            &old_claim,
+        );
+        assert_eq!(
+            second.visible.get(&old_anchor),
+            Some(&ScalarValue::Error(SpreadsheetError::Spill))
+        );
+        assert_eq!(second.owners.get(&overlap), Some(&new_anchor));
+        let mut new_claim = SpillClaims::from_projection(second.claim_order, &second.owners);
+
+        canonical
+            .sheet_mut(old_anchor.sheet_id())
+            .ok_or("fixture sheet exists")?
+            .clear_cell(blocker.coordinate());
+        new_claim.note_clear(blocker);
+        let third = project_calculated_values(
+            &canonical,
+            BTreeMap::from([
+                (old_anchor, CalculatedValue::Array(array(4, 1)?)),
+                (new_anchor, CalculatedValue::Array(array(1, 3)?)),
+            ]),
+            &new_claim,
+        );
+        assert_eq!(
+            third.visible.get(&old_anchor),
+            Some(&ScalarValue::Error(SpreadsheetError::Spill))
+        );
+        assert_eq!(third.owners.get(&overlap), Some(&new_anchor));
+
+        canonical
+            .sheet_mut(old_anchor.sheet_id())
+            .ok_or("fixture sheet exists")?
+            .clear_cell(new_anchor.coordinate());
+        let mut restored_claims = SpillClaims::from_projection(third.claim_order, &third.owners);
+        restored_claims.note_clear(new_anchor);
+        let restored = project_calculated_values(
+            &canonical,
+            BTreeMap::from([(old_anchor, CalculatedValue::Array(array(4, 1)?))]),
+            &restored_claims,
+        );
+        assert_eq!(restored.owners.get(&overlap), Some(&old_anchor));
+        Ok(())
+    }
+
+    #[test]
+    fn invalidating_an_anchor_removes_its_child_ownership() -> Result<(), Box<dyn Error>> {
         let canonical = workbook()?;
         let anchor = address(0, 0)?;
         let child = address(0, 1)?;
         let mut calculated = BTreeMap::new();
         calculated.insert(anchor, CalculatedValue::Array(array(1, 2)?));
-        let projection = project_calculated_values(&canonical, calculated);
-        let mut write_guard = SpillProtection::from_owners(&projection.owners);
+        let projection = project_calculated_values(&canonical, calculated, &SpillClaims::default());
+        let mut claims = SpillClaims::from_projection(projection.claim_order, &projection.owners);
 
-        assert_eq!(write_guard.protecting_anchor(child), Some(anchor));
-        assert_eq!(write_guard.protecting_anchor(anchor), None);
-        write_guard.release_anchor(anchor);
-        assert_eq!(write_guard.protecting_anchor(child), None);
+        assert_eq!(claims.child_owner(child), Some(anchor));
+        assert_eq!(claims.child_owner(anchor), None);
+        claims.invalidate_anchor(anchor);
+        assert_eq!(claims.child_owner(child), None);
+        assert!(claims.priority().is_empty());
         Ok(())
     }
 }

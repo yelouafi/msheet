@@ -10,6 +10,7 @@ use crate::command::{CommandResult, WorkbookCommand, validate_command_boundary};
 use crate::error::{EngineCreationError, PrepareError, PublishError, RestorationError};
 use crate::restoration::PreparedRestoration;
 use crate::revision::{PublicationGuard, RuntimeBinding, RuntimeRevision};
+use crate::spill::SpillClaims;
 use crate::state::{CanonicalWorkbook, WorkbookVersion};
 use crate::transaction::{
     CommandPreparation, NextIdentityTokens, PreparedTransaction, TransactionPreparation,
@@ -105,7 +106,12 @@ impl WorkbookEngine {
             .max()
             .and_then(|token| token.checked_add(1))
             .ok_or(EngineCreationError::SheetIdentityExhausted)?;
-        let (calculation, dependencies) = rebuild(initial_version_id, initial_epoch, &canonical);
+        let (calculation, dependencies) = rebuild(
+            initial_version_id,
+            initial_epoch,
+            &canonical,
+            &SpillClaims::default(),
+        );
         let calculation = Arc::new(calculation);
         let canonical = Arc::new(canonical);
         let runtime = RuntimeBinding::new(runtime_id);

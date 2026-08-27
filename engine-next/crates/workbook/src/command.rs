@@ -10,7 +10,7 @@ use crate::formula::{
     FormulaInterner, prepare_formula, refresh_defined_name_presentations,
     refresh_sheet_reference_presentations,
 };
-use crate::spill::SpillProtection;
+use crate::spill::SpillClaims;
 use crate::{
     CanonicalWorkbook, DefinedNameName, DefinedNameScope, PrepareError, SheetName, Worksheet,
 };
@@ -150,7 +150,7 @@ pub(crate) struct SheetIdAllocator {
 struct CommandExecutionState<'a> {
     sheet_ids: &'a mut SheetIdAllocator,
     defined_name_ids: &'a mut DefinedNameIdAllocator,
-    spill_protection: &'a mut SpillProtection,
+    spill_claims: &'a mut SpillClaims,
     formula_interner: FormulaInterner,
 }
 
@@ -178,12 +178,12 @@ pub(crate) fn execute_command(
     command: WorkbookCommand,
     sheet_ids: &mut SheetIdAllocator,
     defined_name_ids: &mut DefinedNameIdAllocator,
-    spill_protection: &mut SpillProtection,
+    spill_claims: &mut SpillClaims,
 ) -> Result<CommandResult, PrepareError> {
     let mut state = CommandExecutionState {
         sheet_ids,
         defined_name_ids,
-        spill_protection,
+        spill_claims,
         formula_interner: FormulaInterner::from_canonical(canonical),
     };
     execute_command_with_state(canonical, command, &mut state)
@@ -224,7 +224,7 @@ fn execute_non_batch_command(
 ) -> Result<CommandResult, PrepareError> {
     match command {
         WorkbookCommand::SetCellLiteral { address, value } => {
-            set_cell_literal(canonical, address, value, state.spill_protection)
+            set_cell_literal(canonical, address, value, state.spill_claims)
         }
         WorkbookCommand::SetCellFormula {
             address,
@@ -232,7 +232,7 @@ fn execute_non_batch_command(
             presentation,
         } => set_cell_formula(canonical, address, &formula, presentation, state),
         WorkbookCommand::ClearCell { address } => {
-            clear_cell(canonical, address, state.spill_protection)
+            clear_cell(canonical, address, state.spill_claims)
         }
         WorkbookCommand::DefineName {
             name,
@@ -246,7 +246,7 @@ fn execute_non_batch_command(
         WorkbookCommand::AddSheet { name } => add_sheet(canonical, name, state.sheet_ids),
         WorkbookCommand::RenameSheet { sheet_id, name } => rename_sheet(canonical, sheet_id, name),
         WorkbookCommand::DeleteSheet { sheet_id } => {
-            delete_sheet(canonical, sheet_id, state.spill_protection)
+            delete_sheet(canonical, sheet_id, state.spill_claims)
         }
         WorkbookCommand::Recalculate => Ok(CommandResult::Recalculated),
         WorkbookCommand::Batch { commands } => {
@@ -264,7 +264,6 @@ fn set_cell_formula(
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
     ensure_sheet_exists(canonical, address.sheet_id())?;
-    ensure_not_spill_child(address, state.spill_protection)?;
     let content = prepare_formula(
         formula,
         presentation,
@@ -276,7 +275,7 @@ fn set_cell_formula(
         .sheet_mut(address.sheet_id())
         .ok_or(PrepareError::UnknownSheet(address.sheet_id()))?
         .set_content(address.coordinate(), content);
-    state.spill_protection.release_anchor(address);
+    state.spill_claims.note_formula_write(address);
     Ok(CommandResult::CellFormulaSet { address })
 }
 
@@ -284,30 +283,28 @@ fn set_cell_literal(
     canonical: &mut CanonicalWorkbook,
     address: CellAddress,
     value: ScalarValue,
-    spill_protection: &mut SpillProtection,
+    spill_claims: &mut SpillClaims,
 ) -> Result<CommandResult, PrepareError> {
     ensure_sheet_exists(canonical, address.sheet_id())?;
-    ensure_not_spill_child(address, spill_protection)?;
     canonical
         .sheet_mut(address.sheet_id())
         .ok_or(PrepareError::UnknownSheet(address.sheet_id()))?
         .set_literal(address.coordinate(), value);
-    spill_protection.release_anchor(address);
+    spill_claims.note_literal_write(address);
     Ok(CommandResult::CellLiteralSet { address })
 }
 
 fn clear_cell(
     canonical: &mut CanonicalWorkbook,
     address: CellAddress,
-    spill_protection: &mut SpillProtection,
+    spill_claims: &mut SpillClaims,
 ) -> Result<CommandResult, PrepareError> {
     ensure_sheet_exists(canonical, address.sheet_id())?;
-    ensure_not_spill_child(address, spill_protection)?;
     canonical
         .sheet_mut(address.sheet_id())
         .ok_or(PrepareError::UnknownSheet(address.sheet_id()))?
         .clear_cell(address.coordinate());
-    spill_protection.release_anchor(address);
+    spill_claims.note_clear(address);
     Ok(CommandResult::CellCleared { address })
 }
 
@@ -348,7 +345,7 @@ fn rename_sheet(
 fn delete_sheet(
     canonical: &mut CanonicalWorkbook,
     sheet_id: SheetId,
-    spill_protection: &mut SpillProtection,
+    spill_claims: &mut SpillClaims,
 ) -> Result<CommandResult, PrepareError> {
     if canonical.sheet(sheet_id).is_none() {
         return Err(PrepareError::UnknownSheet(sheet_id));
@@ -364,7 +361,7 @@ fn delete_sheet(
     for name_id in removed_names {
         refresh_defined_name_presentations(canonical, name_id);
     }
-    spill_protection.remove_sheet(sheet_id);
+    spill_claims.remove_sheet(sheet_id);
     Ok(CommandResult::SheetDeleted { sheet_id })
 }
 
@@ -394,17 +391,6 @@ fn discard_command_tree(command: WorkbookCommand) {
             pending.append(&mut commands);
         }
     }
-}
-
-fn ensure_not_spill_child(
-    address: CellAddress,
-    spill_protection: &SpillProtection,
-) -> Result<(), PrepareError> {
-    spill_protection
-        .protecting_anchor(address)
-        .map_or(Ok(()), |anchor| {
-            Err(PrepareError::SpillChildDestination { address, anchor })
-        })
 }
 
 fn ensure_unique_name(

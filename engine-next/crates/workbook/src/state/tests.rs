@@ -7,6 +7,7 @@ use msheet_next_semantics::{
 };
 
 use super::{CalculationSnapshot, CanonicalWorkbook};
+use crate::spill::SpillClaims;
 use crate::{SheetName, Worksheet};
 
 fn settings() -> WorkbookSemanticSettings {
@@ -74,6 +75,7 @@ fn calculation_snapshot_separates_array_anchor_and_visible_spill_values() {
         epoch(),
         &canonical,
         BTreeMap::from([(anchor, CalculatedValue::Array(array.clone()))]),
+        &SpillClaims::default(),
     );
 
     assert_eq!(

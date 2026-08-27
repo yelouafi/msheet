@@ -32,7 +32,7 @@ document map to load only the details relevant to the task.
 - full dependency rebuilding, exact precedent/dependent queries, deterministic
   topological evaluation, and non-recursive SCC cycle handling;
 - matching sparse scalar and array-capable calculation snapshots, deterministic
-  atomic spill footprints, spill-child write protection, and limited worksheet
+  atomic spill footprints, incumbent spill claims, and limited worksheet
   copy-on-write sharing;
 - draft-local structural-equality formula interning with immutable whole-tree
   sharing, cell-owned presentation, and placement-specific rebuild bindings;
@@ -55,8 +55,9 @@ Complete:
 - retained old-version isolation;
 - scoped-name placement, shadowing, and explicit non-rebinding contracts;
 - volatile random calculation reproducible from the recorded epoch;
-- array anchor results, visible spill cells, deterministic blocker and overlap
-  handling, footprint change reporting, and batch-aware spill-child protection;
+- array anchor results, visible spill cells, incumbent-first blocker and overlap
+  handling, footprint change reporting, and accepted canonical spill-child
+  writes;
 - equivalent whole-formula sharing with focused storage, placement, edit
   isolation, and independent-oracle coverage;
 - seeded and focused differential oracle coverage.

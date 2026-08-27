@@ -1,5 +1,8 @@
 use std::collections::BTreeMap;
 
+use msheet_next_formula::{
+    FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedFormula,
+};
 use msheet_next_semantics::{
     CellAddress, CellCoordinate, DateOrder, DateSystem, LocaleId, ScalarValue,
     SemanticContractVersion, SheetId, WorkbookSemanticSettings,
@@ -7,8 +10,8 @@ use msheet_next_semantics::{
 
 use super::{CommandResult, SheetIdAllocator, WorkbookCommand, execute_command};
 use crate::defined_name::DefinedNameIdAllocator;
-use crate::spill::SpillProtection;
-use crate::{CanonicalWorkbook, CellContent, PrepareError, SheetName, Worksheet};
+use crate::spill::SpillClaims;
+use crate::{CanonicalWorkbook, CellContent, SheetName, Worksheet};
 
 fn workbook() -> CanonicalWorkbook {
     CanonicalWorkbook::new(
@@ -32,16 +35,28 @@ fn address(row: u32, column: u32) -> CellAddress {
     )
 }
 
-fn spill_protection(anchor: CellAddress, child: CellAddress) -> SpillProtection {
-    SpillProtection::from_owners(&BTreeMap::from([(anchor, anchor), (child, anchor)]))
+fn spill_claims(anchor: CellAddress, child: CellAddress) -> SpillClaims {
+    SpillClaims::from_projection(
+        vec![anchor],
+        &BTreeMap::from([(anchor, anchor), (child, anchor)]),
+    )
+}
+
+fn scalar_formula(value: ScalarValue) -> ParsedFormula {
+    ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(FormulaNodeId::new(0), FormulaNodeKind::Scalar(value)),
+    )
+    .expect("fixture formula is valid")
 }
 
 #[test]
-fn direct_write_to_a_published_spill_child_is_rejected() {
+fn direct_write_to_a_published_spill_child_becomes_canonical_content() {
     let mut canonical = workbook();
     let anchor = address(0, 0);
     let child = address(0, 1);
-    let mut protection = spill_protection(anchor, child);
+    let mut claims = spill_claims(anchor, child);
     let mut sheet_ids = SheetIdAllocator::new(Some(2));
     let mut name_ids = DefinedNameIdAllocator::new(Some(1));
 
@@ -53,17 +68,69 @@ fn direct_write_to_a_published_spill_child_is_rejected() {
         },
         &mut sheet_ids,
         &mut name_ids,
-        &mut protection,
+        &mut claims,
     );
 
+    assert_eq!(result, Ok(CommandResult::CellLiteralSet { address: child }));
     assert_eq!(
-        result,
-        Err(PrepareError::SpillChildDestination {
-            address: child,
-            anchor,
-        })
+        canonical.cell(child),
+        Some(&CellContent::Literal(ScalarValue::Boolean(true)))
     );
+    assert!(claims.priority().is_empty());
+    assert_eq!(claims.child_owner(child), None);
+}
+
+#[test]
+fn direct_formula_write_to_a_spill_child_becomes_a_new_contender() {
+    let mut canonical = workbook();
+    let anchor = address(0, 0);
+    let child = address(0, 1);
+    let mut claims = spill_claims(anchor, child);
+    let mut sheet_ids = SheetIdAllocator::new(Some(2));
+    let mut name_ids = DefinedNameIdAllocator::new(Some(1));
+
+    let result = execute_command(
+        &mut canonical,
+        WorkbookCommand::SetCellFormula {
+            address: child,
+            formula: scalar_formula(ScalarValue::Boolean(true)),
+            presentation: None,
+        },
+        &mut sheet_ids,
+        &mut name_ids,
+        &mut claims,
+    );
+
+    assert_eq!(result, Ok(CommandResult::CellFormulaSet { address: child }));
+    assert!(matches!(
+        canonical.cell(child),
+        Some(CellContent::Formula { .. })
+    ));
+    assert_eq!(claims.priority(), &[child]);
+    assert_eq!(claims.child_owner(child), None);
+}
+
+#[test]
+fn clearing_a_published_spill_child_is_a_no_op_for_the_claim() {
+    let mut canonical = workbook();
+    let anchor = address(0, 0);
+    let child = address(0, 1);
+    let mut claims = spill_claims(anchor, child);
+    let mut sheet_ids = SheetIdAllocator::new(Some(2));
+    let mut name_ids = DefinedNameIdAllocator::new(Some(1));
+
+    let result = execute_command(
+        &mut canonical,
+        WorkbookCommand::ClearCell { address: child },
+        &mut sheet_ids,
+        &mut name_ids,
+        &mut claims,
+    );
+
+    assert_eq!(result, Ok(CommandResult::CellCleared { address: child }));
     assert_eq!(canonical.cell(child), None);
+    assert_eq!(claims.priority(), &[anchor]);
+    assert_eq!(claims.child_owner(child), Some(anchor));
 }
 
 #[test]
@@ -75,7 +142,7 @@ fn batch_may_replace_an_anchor_before_writing_its_former_child() {
         .sheet_mut(anchor.sheet_id())
         .expect("fixture sheet exists")
         .set_literal(anchor.coordinate(), ScalarValue::Boolean(true));
-    let mut protection = spill_protection(anchor, child);
+    let mut claims = spill_claims(anchor, child);
     let mut sheet_ids = SheetIdAllocator::new(Some(2));
     let mut name_ids = DefinedNameIdAllocator::new(Some(1));
 
@@ -92,7 +159,7 @@ fn batch_may_replace_an_anchor_before_writing_its_former_child() {
         },
         &mut sheet_ids,
         &mut name_ids,
-        &mut protection,
+        &mut claims,
     );
 
     assert_eq!(

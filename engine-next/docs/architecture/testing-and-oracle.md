@@ -45,8 +45,9 @@ no alternate calculation algorithm for the eager oracle to reproduce.
 
 Focused production contracts feed precomputed array results into the snapshot
 projection boundary. They cover visible row-major values, anchor ownership,
-canonical blockers, coordinate overflow, order-independent overlapping claims,
-footprint-only change reporting, and spill-child write protection. The active
+canonical blockers, coordinate overflow, incumbent overlap arbitration and
+blocker lifecycle, footprint-only change
+reporting, accepted spill-child writes, and no-op spill-child clears. The active
 Phase 1 formula subset remains scalar-producing, so generated command sequences
 do not yet require an independent array-function or spill-dependency oracle.
 

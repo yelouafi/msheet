@@ -4,7 +4,7 @@ use std::fmt;
 
 use msheet_next_formula::{FormulaResolutionError, ReferenceKernelFormulaError};
 use msheet_next_semantics::{
-    CellAddress, DefinedNameId, RuntimeId, SemanticContractVersion, SheetId, WorkbookVersionId,
+    DefinedNameId, RuntimeId, SemanticContractVersion, SheetId, WorkbookVersionId,
 };
 
 use crate::RuntimeRevision;
@@ -61,14 +61,6 @@ pub enum PrepareError {
     CannotDeleteOnlySheet,
     /// A batch contained another batch instead of a non-batch command.
     NestedBatch,
-    /// A cell mutation targeted a derived spill child instead of its array
-    /// anchor.
-    SpillChildDestination {
-        /// Rejected derived child address.
-        address: CellAddress,
-        /// Array anchor that owns the published footprint.
-        anchor: CellAddress,
-    },
     /// Parsed formula input could not resolve against the evolving candidate.
     FormulaResolution(FormulaResolutionError),
     /// Formula meaning is outside the phase-one reference-kernel subset.

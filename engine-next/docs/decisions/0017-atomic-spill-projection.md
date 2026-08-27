@@ -2,7 +2,7 @@
 
 Date: 2026-08-27
 
-Status: accepted
+Status: superseded by [Decision 0019](0019-incumbent-spill-claims.md)
 
 ## Context
 

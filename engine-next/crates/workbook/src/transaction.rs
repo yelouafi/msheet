@@ -10,7 +10,7 @@ use crate::command::{CommandResult, SheetIdAllocator, WorkbookCommand, execute_c
 use crate::defined_name::DefinedNameIdAllocator;
 use crate::error::PrepareError;
 use crate::revision::PublicationGuard;
-use crate::spill::SpillProtection;
+use crate::spill::SpillClaims;
 use crate::state::{CanonicalWorkbook, WorkbookVersion};
 
 struct OwnedDraft {
@@ -19,7 +19,7 @@ struct OwnedDraft {
     epoch: CalculationEpoch,
     sheet_ids: SheetIdAllocator,
     defined_name_ids: DefinedNameIdAllocator,
-    spill_protection: SpillProtection,
+    spill_claims: SpillClaims,
 }
 
 struct SealMetadata {
@@ -58,15 +58,19 @@ impl OwnedDraft {
             epoch,
             sheet_ids: SheetIdAllocator::new(identity_tokens.sheet),
             defined_name_ids: DefinedNameIdAllocator::new(identity_tokens.defined_name),
-            spill_protection: base.calculation().spill_protection(),
+            spill_claims: base.calculation().spill_claims(),
         }
     }
 
     fn seal(self, base: &WorkbookVersion, metadata: SealMetadata) -> PreparedTransaction {
         let next_sheet_token = self.sheet_ids.next_token();
         let next_defined_name_token = self.defined_name_ids.next_token();
-        let (calculation, dependencies) =
-            rebuild(self.next_version_id, self.epoch, &self.canonical);
+        let (calculation, dependencies) = rebuild(
+            self.next_version_id,
+            self.epoch,
+            &self.canonical,
+            &self.spill_claims,
+        );
         let calculation = Arc::new(calculation);
         let candidate = WorkbookVersion::new(
             metadata.guard.runtime.clone(),
@@ -92,7 +96,7 @@ impl OwnedDraft {
             command,
             &mut self.sheet_ids,
             &mut self.defined_name_ids,
-            &mut self.spill_protection,
+            &mut self.spill_claims,
         )
     }
 }

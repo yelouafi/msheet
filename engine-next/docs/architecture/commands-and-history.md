@@ -41,12 +41,15 @@ cell. Explicit qualified formula references bind against the candidate visible
 when their formula command executes. Contextual unqualified references remain
 live lookups and observe the final candidate during the batch's one rebuild.
 
-A cell mutation targeting a derived child in the captured published spill
-footprint fails with a typed spill-child destination error. Mutating its array
-anchor is allowed and releases that footprint's protection for subsequent
-commands in the same ordered batch. Recalculation then derives the final
-candidate's complete footprint atomically; commands never materialize or patch
-spill children in canonical storage.
+A literal or formula write targeting a derived child in the captured published
+spill footprint is accepted as ordinary canonical content. It invalidates the
+incumbent claim, so recalculation blocks the former anchor and derives no former
+children. Clearing an untouched derived child is a successful no-op because no
+canonical content exists there; clearing an anchor invalidates its claim.
+Ordered formula writes become contenders in command order. Recalculation then
+derives the final candidate's complete footprints atomically; commands never
+materialize or patch spill children in canonical storage. See
+[Decision 0019](../decisions/0019-incumbent-spill-claims.md).
 
 ### Preparation
 

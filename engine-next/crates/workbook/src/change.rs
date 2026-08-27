@@ -323,6 +323,7 @@ mod tests {
     };
 
     use super::{Change, changed_calculated_cells, changed_spill_footprints};
+    use crate::spill::SpillClaims;
     use crate::{CalculationSnapshot, CanonicalWorkbook, SheetName, Worksheet};
 
     fn canonical() -> CanonicalWorkbook {
@@ -362,6 +363,7 @@ mod tests {
             epoch(),
             &canonical,
             BTreeMap::from([(anchor, CalculatedValue::Scalar(ScalarValue::Boolean(true)))]),
+            &SpillClaims::default(),
         );
         let array = ArrayValue::new(1, 1, vec![ScalarValue::Boolean(true)])
             .expect("fixture array is rectangular");
@@ -370,6 +372,7 @@ mod tests {
             epoch(),
             &canonical,
             BTreeMap::from([(anchor, CalculatedValue::Array(array))]),
+            &SpillClaims::default(),
         );
 
         assert!(changed_calculated_cells(&base, &candidate).is_empty());

@@ -11,7 +11,7 @@ use msheet_next_semantics::{
 
 use crate::dependency::DependencyIndex;
 use crate::revision::RuntimeBinding;
-use crate::spill::{SpillFootprint, SpillProtection, project_calculated_values};
+use crate::spill::{SpillClaims, SpillFootprint, project_calculated_values};
 use crate::{CellContent, DefinedName, DefinedNameScope, Worksheet};
 
 /// Authored and durable workbook meaning implemented by this milestone.
@@ -167,6 +167,7 @@ pub struct CalculationSnapshot {
     visible_values: BTreeMap<CellAddress, ScalarValue>,
     spill_footprints: BTreeMap<CellAddress, SpillFootprint>,
     spill_owners: BTreeMap<CellAddress, CellAddress>,
+    spill_claim_order: Vec<CellAddress>,
 }
 
 impl CalculationSnapshot {
@@ -175,8 +176,9 @@ impl CalculationSnapshot {
         epoch: CalculationEpoch,
         canonical: &CanonicalWorkbook,
         values: BTreeMap<CellAddress, CalculatedValue>,
+        claims: &SpillClaims,
     ) -> Self {
-        let projection = project_calculated_values(canonical, values);
+        let projection = project_calculated_values(canonical, values, claims);
         Self {
             version_id,
             epoch,
@@ -184,6 +186,7 @@ impl CalculationSnapshot {
             visible_values: projection.visible,
             spill_footprints: projection.footprints,
             spill_owners: projection.owners,
+            spill_claim_order: projection.claim_order,
         }
     }
 
@@ -245,8 +248,8 @@ impl CalculationSnapshot {
         self.spill_footprints.keys().copied()
     }
 
-    pub(crate) fn spill_protection(&self) -> SpillProtection {
-        SpillProtection::from_owners(&self.spill_owners)
+    pub(crate) fn spill_claims(&self) -> SpillClaims {
+        SpillClaims::from_projection(self.spill_claim_order.clone(), &self.spill_owners)
     }
 }
 
