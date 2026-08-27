@@ -3,6 +3,7 @@
 Date: 2026-08-25
 
 Status: accepted; formula command-input terminology superseded by Decision 0012
+and snapshot reproducibility inputs refined by Decision 0019
 
 ## Context
 
@@ -40,9 +41,9 @@ prepared-program/cache identity in the initial engine.
 
 ## Consequences
 
-- Every published snapshot remains reproducible solely from its canonical
-  workbook and epoch; the retained dependency index is also independently
-  reproducible from those inputs.
+- Every published snapshot remains reproducible from its canonical workbook,
+  epoch, and captured spill-claim seed. The retained dependency index remains
+  independently reproducible from canonical workbook meaning alone.
 - Relative and current-sheet references remain address-dependent without
   acquiring another durable identity concept.
 - Canonical formula sharing is preserved because rebuild scratch never mutates

@@ -61,7 +61,8 @@ Command preparation:
 4. creates a new candidate through persistent transformations or an exclusively
    owned draft whose storage primitives enforce copy-on-write;
 5. applies canonical semantic changes;
-6. rebuilds the dependency index and calculated snapshot;
+6. rebuilds the dependency index and calculated snapshot from the canonical
+   candidate, command epoch, and captured spill-claim seed;
 7. validates the complete candidate;
 8. seals a prepared transaction.
 
@@ -85,8 +86,10 @@ candidate versions. Repeated writes to one cell are coalesced to one final
 entry; range-level entries may replace covered per-cell entries when their
 semantics are equivalent. Canonical cell changes and calculated-result changes
 are reported separately so unchanged dependent formulas still report changed
-observable outputs. Ordering and compaction rules are deterministic and part of
-the public change-set contract.
+observable outputs. A spill-claim-order entry reports precedence changes even
+when current calculated values and footprints are equal, because that retained
+input can change a later overlap winner. Ordering and compaction rules are
+deterministic and part of the public change-set contract.
 
 Prepared transactions are engine-issued, runtime-local sealed capabilities.
 They cannot be forged, serialized, reused, committed to a foreign runtime, or

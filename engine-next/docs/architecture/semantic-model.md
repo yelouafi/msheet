@@ -13,7 +13,9 @@ Use these terms consistently in `engine-next`:
 - `canonical workbook`: authored and durable spreadsheet meaning that cannot be
   reconstructed from other canonical data.
 - `calculation snapshot`: immutable observable results calculated for one exact
-  canonical workbook version and calculation epoch.
+  canonical workbook version, calculation epoch, and captured spill-claim
+  seed; it retains successful spill order as an explicit input to the next
+  rebuild.
 - `workbook version`: the immutable pair of canonical workbook and calculation
   snapshot exposed as one published semantic state.
 - `derived index`: rebuildable data retained only when a current query needs it,
@@ -103,6 +105,14 @@ Volatile functions receive an explicit calculation epoch containing a stable
 epoch identity, timestamp, time zone, deterministic random seed, and semantic-
 contract version.
 
+Every full rebuild receives exactly three semantic inputs: the canonical
+workbook, the calculation epoch, and a captured spill-claim seed. The seed is
+the ordered successful claim list from the base calculation snapshot after
+candidate commands invalidate incumbents and append formula-write contenders.
+It is not ambient scheduling state or canonical authored content. Identifying it
+explicitly preserves the North Star invariant that calculation is deterministic
+from canonical state plus explicit calculation inputs.
+
 Rules:
 
 - all `NOW` and `TODAY` calls in one epoch observe the same timestamp and time
@@ -119,7 +129,12 @@ Rules:
   [Decision 0016](../decisions/0016-occurrence-keyed-randomness.md);
 - production semantic code does not obtain randomness from the host environment;
 - production semantic code does not obtain the current time directly;
-- tests can reproduce any calculation from its canonical workbook and epoch;
+- tests can reproduce any calculation from its canonical workbook, epoch, and
+  captured spill-claim seed;
+- construction or import with no retained claim metadata uses the deterministic
+  empty seed; successful unseeded array anchors are then attempted in stable
+  address order, and the resulting successful order becomes the next captured
+  seed;
 - a recalculation command may deliberately create a new epoch;
 - undo restores the old calculation snapshot and epoch rather than recalculating
   volatile formulas.
@@ -144,17 +159,20 @@ The canonical workbook contains authored and durable meaning:
 - durable object and Pivot definitions when those features are introduced.
 
 It does not contain authoritative formula results, source syntax as semantic
-authority, prepared programs, dependency graphs, spill children, or calculation
-schedules.
+authority, prepared programs, dependency graphs, spill children, successful
+spill-claim order, or calculation schedules.
 
 ### 2. Calculation snapshot
 
 The calculation snapshot contains user-observable results for one exact
-canonical version and calculation epoch:
+canonical version, calculation epoch, and captured spill-claim seed:
 
 - calculated scalar and array values;
 - formula errors;
 - dynamic-array anchor results and spill footprints;
+- ordered successful spill claims, classified as retained calculation input for
+  later rebuilds even when current values and footprints do not expose an order
+  difference;
 - visible generated results such as future Pivot output;
 - explicit dirty/unavailable status in manual calculation mode, if supported.
 

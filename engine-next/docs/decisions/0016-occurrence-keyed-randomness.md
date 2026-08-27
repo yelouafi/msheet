@@ -57,9 +57,10 @@ canonical workbook and explicit epoch.
 - Adding or removing an unrelated `RAND` does not change existing occurrences.
   Moving or copying a formula to a different address changes its random key;
   changing formula structure may change its node identity.
-- The same canonical workbook and epoch reproduce exactly. A normal
-  recalculation still produces fresh user-visible values when the host supplies
-  a new seed.
+- The same canonical formula occurrences and epoch reproduce the same random
+  values. Complete snapshot reproduction additionally receives the captured
+  spill-claim seed fixed by Decision 0019. A normal recalculation still produces
+  fresh user-visible values when the host supplies a new random seed.
 - Cyclic or otherwise unevaluated formulas need no allocated random value; their
   published error remains deterministic.
 - Exact retained-version restoration continues to restore the prior calculation

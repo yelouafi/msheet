@@ -42,6 +42,14 @@ pub enum Change {
         /// Footprint observed in the candidate version, if successfully projected.
         next: Option<SpillFootprint>,
     },
+    /// Successful spill precedence changed even though the currently visible
+    /// values and footprints may be identical.
+    SpillClaimOrderChanged {
+        /// Successful anchor order observed in the base version.
+        previous: Vec<CellAddress>,
+        /// Successful anchor order observed in the candidate version.
+        next: Vec<CellAddress>,
+    },
     /// A worksheet was appended to canonical workbook order.
     SheetAdded {
         /// Stable identity of the added worksheet.
@@ -140,6 +148,12 @@ impl ChangeSet {
             base.calculation(),
             candidate.calculation(),
         ));
+        if base.calculation().spill_claim_order() != candidate.calculation().spill_claim_order() {
+            changes.push(Change::SpillClaimOrderChanged {
+                previous: base.calculation().spill_claim_order().to_vec(),
+                next: candidate.calculation().spill_claim_order().to_vec(),
+            });
+        }
         if base.calculation().epoch() != candidate.calculation().epoch() {
             changes.push(Change::Recalculated {
                 previous_epoch_id: base.calculation().epoch().id(),

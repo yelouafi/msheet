@@ -56,8 +56,9 @@ Complete:
 - scoped-name placement, shadowing, and explicit non-rebinding contracts;
 - volatile random calculation reproducible from the recorded epoch;
 - array anchor results, visible spill cells, incumbent-first blocker and overlap
-  handling, footprint change reporting, and accepted canonical spill-child
-  writes;
+  handling, footprint and claim-order change reporting, accepted canonical
+  spill-child writes, snapshot-seeded candidate preparation, deterministic
+  empty-seed initialization, and exact claim-order restoration;
 - equivalent whole-formula sharing with focused storage, placement, edit
   isolation, and independent-oracle coverage;
 - seeded and focused differential oracle coverage.

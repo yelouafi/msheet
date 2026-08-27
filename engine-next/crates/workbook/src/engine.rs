@@ -314,3 +314,6 @@ impl WorkbookEngine {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests;

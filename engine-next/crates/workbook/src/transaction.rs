@@ -165,3 +165,6 @@ impl PreparedTransaction {
         &self.command_result
     }
 }
+
+#[cfg(test)]
+mod tests;

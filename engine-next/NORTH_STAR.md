@@ -58,9 +58,10 @@ draft; publication consumes the prepared transaction. Published semantic graphs
 contain no interior mutability.
 
 The correctness oracle uses persistent immutable transformations, full
-dependency rebuilding, and full recalculation. Optimized storage, transients,
-and incremental calculation require measurement, an explicit decision, and
-differential proof against the oracle.
+dependency rebuilding, and full recalculation from the same explicit
+calculation inputs. Optimized storage, transients, and incremental calculation
+require measurement, an explicit decision, and differential proof against the
+oracle.
 
 ## Non-Negotiable Invariants
 
@@ -116,7 +117,8 @@ One workbook version atomically owns:
 
 - a canonical workbook containing authored and durable meaning;
 - a calculation snapshot containing observable results for that exact canonical
-  version and calculation epoch;
+  version and calculation epoch, plus successful spill-claim order retained as
+  an explicit input to the next rebuild;
 - retained derived indexes required by public queries, currently exact
   dependencies.
 
@@ -133,9 +135,11 @@ locale-neutral `ParsedFormula`. Formula commands resolve workbook-dependent
 explicit targets once and store durable versioned formula IR plus optional
 lossless presentation. Calculation never reparses source to recover meaning.
 
-Each rebuild resolves placement-specific current-sheet, relative, and contextual
-name occurrences; derives exact dependencies; discovers SCCs non-recursively;
-evaluates deterministically; and publishes a complete matching snapshot.
+Each rebuild receives the canonical workbook, calculation epoch, and captured
+spill-claim seed as explicit calculation inputs. It resolves placement-specific
+current-sheet, relative, and contextual name occurrences; derives exact
+dependencies; discovers SCCs non-recursively; evaluates deterministically; and
+publishes a complete matching snapshot.
 
 See
 [`docs/architecture/formula-and-calculation.md`](docs/architecture/formula-and-calculation.md).

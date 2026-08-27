@@ -46,16 +46,31 @@ no alternate calculation algorithm for the eager oracle to reproduce.
 Focused production contracts feed precomputed array results into the snapshot
 projection boundary. They cover visible row-major values, anchor ownership,
 canonical blockers, coordinate overflow, incumbent overlap arbitration and
-blocker lifecycle, footprint-only change
-reporting, accepted spill-child writes, and no-op spill-child clears. The active
-Phase 1 formula subset remains scalar-producing, so generated command sequences
-do not yet require an independent array-function or spill-dependency oracle.
+blocker lifecycle, footprint-only and claim-order-only change reporting,
+snapshot-to-candidate claim seeding, ordered spill-child writes and clears,
+empty-seed address-order initialization, exact retained restoration, and old-
+version isolation. Equal current outputs and footprints are explicitly tested
+to retain different precedence and produce different later overlap winners.
+
+The active Phase 1 formula subset remains scalar-producing, so no valid public
+formula command can yet publish a newly evaluated array result. A complete
+prepare/rebuild/publish transaction with array-producing formulas therefore
+cannot be exercised without adding out-of-scope formula behavior, a test-only
+production evaluator, or a fixture that falsely claims the scalar evaluator
+produced an array. Phase 1 instead uses canonical formula anchors with
+precomputed arrays only at the existing calculation-snapshot boundary, and
+separately covers every currently real path: snapshot seed extraction,
+candidate preparation and command mutation, deterministic projection,
+`ChangeSet::between`, restoration publication, and retained-version isolation.
+Generated command sequences do not yet require an independent array-function or
+spill-dependency oracle.
 
 ### Required differential properties
 
 At minimum, differential properties establish that:
 
-- incremental calculation equals full rebuild;
+- incremental calculation equals full rebuild for the same canonical workbook,
+  epoch, and captured spill-claim seed;
 - optimized storage equals naive storage;
 - a command batch equals its specified command sequence;
 - command followed by undo restores the exact original version;

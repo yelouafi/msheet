@@ -22,8 +22,14 @@ document will serialize versioned stored formula IR rather than requiring
 formula source to reconstruct workbook meaning. It also carries the lossless
 token/syntax presentation associated with understood formulas and may carry an
 explicitly labeled calculation snapshot/cache for fast reopening and exact
-visible preservation. Presentation and cached results never become authoritative
-over canonical inputs.
+visible preservation. Exact semantic reopening also requires successful spill-
+claim order, or equivalent calculation-chain metadata, because that order is an
+explicit input to future spill arbitration even when current outputs are equal.
+A format that omits it must initialize with the deterministic empty seed and
+stable address-order fallback and cannot claim exact precedence preservation.
+Presentation and cached results never become authoritative over canonical
+inputs; the spill-claim seed is retained calculation input rather than a cached
+result.
 
 XLSX remains a lossy adapter. On import it parses SpreadsheetML formula text to
 parsed formulas and submits semantic workbook commands; on export it prints

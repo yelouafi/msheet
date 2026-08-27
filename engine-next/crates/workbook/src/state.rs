@@ -240,6 +240,17 @@ impl CalculationSnapshot {
             .is_some_and(|anchor| anchor != address)
     }
 
+    /// Returns successful array anchors in their retained arbitration order.
+    ///
+    /// This order is a calculation input for the next rebuild: currently
+    /// successful incumbents are attempted before new contenders. It may
+    /// therefore differ between snapshots whose current values and footprints
+    /// are otherwise equal.
+    #[must_use]
+    pub fn spill_claim_order(&self) -> &[CellAddress] {
+        &self.spill_claim_order
+    }
+
     pub(crate) fn addresses(&self) -> impl Iterator<Item = CellAddress> + '_ {
         self.visible_values.keys().copied()
     }

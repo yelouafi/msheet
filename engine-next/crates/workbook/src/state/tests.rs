@@ -1,5 +1,8 @@
 use std::collections::BTreeMap;
 
+use msheet_next_formula::{
+    FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedFormula,
+};
 use msheet_next_semantics::{
     ArrayValue, CalculatedValue, CalculationEpoch, CellAddress, CellCoordinate, DateOrder,
     DateSystem, DeterministicRandomSeed, EpochId, LocaleId, ScalarValue, SemanticContractVersion,
@@ -7,6 +10,7 @@ use msheet_next_semantics::{
 };
 
 use super::{CalculationSnapshot, CanonicalWorkbook};
+use crate::formula::{FormulaInterner, prepare_formula};
 use crate::spill::SpillClaims;
 use crate::{SheetName, Worksheet};
 
@@ -34,6 +38,34 @@ fn epoch() -> CalculationEpoch {
         DeterministicRandomSeed::new([1; 32]),
         SemanticContractVersion::MsheetFormulaV1,
     )
+}
+
+fn set_formula(canonical: &mut CanonicalWorkbook, address: CellAddress) {
+    let parsed = ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(0),
+            FormulaNodeKind::Scalar(ScalarValue::Blank),
+        ),
+    )
+    .expect("fixture formula is valid");
+    let mut interner = FormulaInterner::from_canonical(canonical);
+    let content = prepare_formula(&parsed, None, address, canonical, &mut interner)
+        .expect("fixture formula prepares");
+    canonical
+        .sheet_mut(address.sheet_id())
+        .expect("fixture sheet exists")
+        .set_content(address.coordinate(), content);
+}
+
+fn array(rows: usize, columns: usize, value: bool) -> ArrayValue {
+    ArrayValue::new(
+        rows,
+        columns,
+        vec![ScalarValue::Boolean(value); rows * columns],
+    )
+    .expect("fixture array is rectangular")
 }
 
 #[test]
@@ -105,4 +137,61 @@ fn calculation_snapshot_separates_array_anchor_and_visible_spill_values() {
             .map(|value| value.columns()),
         Some(2)
     );
+}
+
+#[test]
+fn retained_claim_seed_reprojects_in_order_and_empty_seed_uses_address_order() {
+    let mut canonical = CanonicalWorkbook::new(settings(), sheet(1, "sheet1"));
+    let sheet_id = SheetId::new(1).expect("fixture identity is non-zero");
+    let upper_right = CellAddress::new(sheet_id, CellCoordinate::new(0, 2));
+    let lower_left = CellAddress::new(sheet_id, CellCoordinate::new(1, 0));
+    set_formula(&mut canonical, upper_right);
+    set_formula(&mut canonical, lower_left);
+
+    let disjoint = BTreeMap::from([
+        (upper_right, CalculatedValue::Array(array(1, 1, true))),
+        (lower_left, CalculatedValue::Array(array(1, 1, false))),
+    ]);
+    let mut reverse_priority = SpillClaims::default();
+    reverse_priority.note_formula_write(lower_left);
+    reverse_priority.note_formula_write(upper_right);
+    let retained = CalculationSnapshot::new(
+        WorkbookVersionId::new(1).expect("fixture identity is non-zero"),
+        epoch(),
+        &canonical,
+        disjoint.clone(),
+        &reverse_priority,
+    );
+    let reprojected = CalculationSnapshot::new(
+        WorkbookVersionId::new(2).expect("fixture identity is non-zero"),
+        epoch(),
+        &canonical,
+        disjoint,
+        &retained.spill_claims(),
+    );
+
+    assert_eq!(retained.spill_claim_order(), &[lower_left, upper_right]);
+    assert_eq!(reprojected.spill_claim_order(), &[lower_left, upper_right]);
+
+    let overlapping = BTreeMap::from([
+        (upper_right, CalculatedValue::Array(array(3, 2, true))),
+        (lower_left, CalculatedValue::Array(array(2, 4, false))),
+    ]);
+    let incumbent_first = CalculationSnapshot::new(
+        WorkbookVersionId::new(3).expect("fixture identity is non-zero"),
+        epoch(),
+        &canonical,
+        overlapping.clone(),
+        &retained.spill_claims(),
+    );
+    let empty_seed = CalculationSnapshot::new(
+        WorkbookVersionId::new(4).expect("fixture identity is non-zero"),
+        epoch(),
+        &canonical,
+        overlapping,
+        &SpillClaims::default(),
+    );
+
+    assert_eq!(incumbent_first.spill_claim_order(), &[lower_left]);
+    assert_eq!(empty_seed.spill_claim_order(), &[upper_right]);
 }

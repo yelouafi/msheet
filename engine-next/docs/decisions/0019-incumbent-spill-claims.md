@@ -28,7 +28,8 @@ child is a no-op because the child has no canonical content to clear.
 ## Decision
 
 - A calculation snapshot records the ordered anchors of its successful spill
-  claims. Spill children and their values remain derived snapshot state.
+  claims and classifies that order as retained calculation input for the next
+  rebuild. Spill children and their values remain derived snapshot state.
 - Candidate recalculation seeds projection with the base snapshot's still-live
   successful claims. Incumbents are attempted before unclaimed array anchors.
 - An array succeeds only when its footprint fits the coordinate domain, has no
@@ -44,6 +45,9 @@ child is a no-op because the child has no canonical content to clear.
 - Ordered batch formula writes retain command order as their contender order.
   Array anchors with no retained or command-derived priority use stable address
   order as the deterministic import/initialization fallback.
+- Initial construction and import without retained claim metadata pass an empty
+  seed. The resulting successful address-ordered claims are captured in the new
+  snapshot rather than relying on an ambient calculation schedule.
 - Claim priority belongs to a successful spill, not permanently to a formula
   revision. Failed anchors remain eligible and can succeed after the incumbent
   or other obstruction disappears.
@@ -57,6 +61,8 @@ child is a no-op because the child has no canonical content to clear.
   immutable calculation snapshots. A future persistence format that promises
   exact Excel-compatible reopening must serialize successful claim order, or
   equivalent calculation-chain metadata, without materializing spill children.
+  A format that omits the seed has deterministic empty-seed initialization but
+  does not preserve exact incumbent precedence.
 - Command handling accepts writes to spill children. Other operations that need
   structural preflight may still protect complete spill footprints separately.
 - The initial formula evaluator can remain scalar-producing; focused projection

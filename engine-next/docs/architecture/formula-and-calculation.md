@@ -211,6 +211,14 @@ untouched derived child is a no-op. Successful footprints, their visible scalar
 elements, address-to-anchor ownership, and claim order publish together. See
 [Decision 0019](../decisions/0019-incumbent-spill-claims.md).
 
+The captured claim seed is an explicit calculation input, not an evaluation
+schedule or hidden cache. Initial workbook construction and imports without
+retained claim metadata supply an empty seed. After seeded contenders are
+attempted, remaining array anchors use stable address order; the successful
+projection order is captured in the resulting `CalculationSnapshot` for the
+next rebuild. Exact persistence must preserve this seed as described in
+[`boundaries-and-storage.md`](boundaries-and-storage.md).
+
 ## Calculation Model
 
 ### Oracle first
@@ -220,8 +228,9 @@ after every semantic mutation. It prioritizes clarity and diagnostic power over
 speed.
 
 The core invariant for every later optimization is that optimized calculation
-for a canonical workbook and epoch produces exactly the same observable result
-as rebuilding and recalculating everything for that workbook and epoch.
+for a canonical workbook, epoch, and captured spill-claim seed produces exactly
+the same observable result as rebuilding and recalculating everything with
+those same three inputs.
 
 No incremental algorithm is accepted without a rebuild comparison path.
 
@@ -229,15 +238,18 @@ No incremental algorithm is accepted without a rebuild comparison path.
 
 The initial implementation:
 
-1. iterates every stored formula from its ordinary `CellAddress`;
-2. resolves current-sheet, stable-sheet, absolute, and relative targets into
+1. captures the base snapshot's successful spill-claim seed and applies ordered
+   command invalidations and new formula contenders;
+2. iterates every stored formula from its ordinary `CellAddress`;
+3. resolves current-sheet, stable-sheet, absolute, and relative targets into
    rebuild-local occurrence tables;
-3. rebuilds the exact dependency index;
-4. finds strongly connected components with a non-recursive algorithm;
-5. evaluates in a deterministic order;
-6. constructs the complete calculation snapshot;
-7. validates spills and published value invariants;
-8. returns either a valid snapshot or explicit command failure/diagnostics.
+4. rebuilds the exact dependency index;
+5. finds strongly connected components with a non-recursive algorithm;
+6. evaluates in a deterministic order;
+7. projects arrays in captured-seed order followed by stable address order and
+   constructs the complete calculation snapshot;
+8. validates spills and published value invariants;
+9. returns either a valid snapshot or explicit command failure/diagnostics.
 
 Cycle discovery uses strongly connected components from the first oracle
 implementation. It is not deferred until incremental calculation. A cyclic SCC

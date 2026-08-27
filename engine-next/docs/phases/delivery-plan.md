@@ -69,7 +69,8 @@ Exit criteria:
 
 - old published versions remain unchanged;
 - invalid commands have zero observable effects;
-- calculated snapshots always match their canonical version and epoch;
+- calculated snapshots always match their canonical version, epoch, and
+  captured spill-claim seed;
 - stable-ID rename behavior works without semantic name rebinding;
 - unqualified current-sheet and scoped-name behavior passes placement tests;
 - presentation-only layout differences leave stored formula meaning and results
@@ -137,7 +138,8 @@ Deliverables:
 
 Exit criteria:
 
-- optimized behavior equals full rebuild on generated suites;
+- optimized behavior equals full rebuild with the same explicit calculation
+  inputs on generated suites;
 - one-cell edits are not O(total populated cells);
 - large range dependencies avoid pathological edge expansion;
 - the Wasm boundary does not require per-cell calls or whole-workbook object
