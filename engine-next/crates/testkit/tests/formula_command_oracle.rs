@@ -5,8 +5,8 @@ use std::error::Error;
 use std::io;
 
 use msheet_next_formula::{
-    BinaryOperator, FormulaFunctionId, FormulaIrVersion, FormulaNode, FormulaNodeId,
-    FormulaNodeKind, ParsedFormula,
+    AxisReference, BinaryOperator, FormulaFunctionId, FormulaIrVersion, FormulaNode, FormulaNodeId,
+    FormulaNodeKind, ParsedCellReference, ParsedFormula, ParsedReference, ParsedSheetReference,
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, DateOrder, DateSystem, DeterministicRandomSeed,
@@ -73,6 +73,19 @@ fn address(random: u64) -> Result<CellAddress, Box<dyn Error>> {
     ))
 }
 
+fn fixed_address(row: u32, column: u32) -> Result<CellAddress, Box<dyn Error>> {
+    Ok(CellAddress::new(
+        SheetId::new(1)?,
+        CellCoordinate::new(row, column),
+    ))
+}
+
+fn number(value: f64) -> Result<ScalarValue, Box<dyn Error>> {
+    SpreadsheetNumber::new(value)
+        .map(ScalarValue::Number)
+        .ok_or_else(|| "fixture number must be finite".into())
+}
+
 fn formula(
     operator: BinaryOperator,
     left: f64,
@@ -110,6 +123,21 @@ fn rand_formula() -> Result<ParsedFormula, Box<dyn Error>> {
                 function_id: FormulaFunctionId::RAND,
                 arguments: Vec::new(),
             },
+        ),
+    )?)
+}
+
+fn relative_precedent_formula() -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(0),
+            FormulaNodeKind::Reference(ParsedReference::Cell(ParsedCellReference::new(
+                ParsedSheetReference::Current,
+                AxisReference::Relative(-1),
+                AxisReference::Relative(0),
+            ))),
         ),
     )?)
 }
@@ -219,5 +247,85 @@ fn seeded_formula_sequences_match_the_eager_oracle() -> Result<(), Box<dyn Error
             );
         }
     }
+    Ok(())
+}
+
+#[test]
+fn shared_relative_formulas_match_the_independent_oracle_after_one_is_edited()
+-> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
+    let mut oracle = EagerWorkbookOracle::new(initial_sheet()?)?;
+    let left_source = fixed_address(0, 0)?;
+    let right_source = fixed_address(0, 2)?;
+    let left_formula = fixed_address(1, 0)?;
+    let right_formula = fixed_address(1, 2)?;
+    let addresses = [left_source, right_source, left_formula, right_formula];
+
+    let initial = WorkbookCommand::Batch {
+        commands: vec![
+            WorkbookCommand::SetCellLiteral {
+                address: left_source,
+                value: number(10.0)?,
+            },
+            WorkbookCommand::SetCellLiteral {
+                address: right_source,
+                value: number(20.0)?,
+            },
+            WorkbookCommand::SetCellFormula {
+                address: left_formula,
+                formula: relative_precedent_formula()?,
+                presentation: None,
+            },
+            WorkbookCommand::SetCellFormula {
+                address: right_formula,
+                formula: relative_precedent_formula()?,
+                presentation: None,
+            },
+        ],
+    };
+    let initial_epoch = epoch(2)?;
+    let expected = oracle.apply(initial.clone(), &initial_epoch)?;
+    let publication = engine.publish(engine.prepare_command(initial, initial_epoch)?)?;
+    assert_eq!(publication.command_result(), &expected);
+
+    for address in addresses {
+        assert!(
+            oracle.content_matches(address, publication.version().canonical().cell(address)),
+            "canonical mismatch after shared-formula entry at {address:?}"
+        );
+        assert_eq!(
+            publication.version().calculation().cell_value(address),
+            oracle.calculated_value(address),
+            "calculation mismatch after shared-formula entry at {address:?}"
+        );
+    }
+
+    let replacement = WorkbookCommand::SetCellLiteral {
+        address: left_formula,
+        value: number(99.0)?,
+    };
+    let replacement_epoch = epoch(3)?;
+    let expected = oracle.apply(replacement.clone(), &replacement_epoch)?;
+    let publication = engine.publish(engine.prepare_command(replacement, replacement_epoch)?)?;
+    assert_eq!(publication.command_result(), &expected);
+
+    for address in addresses {
+        assert!(
+            oracle.content_matches(address, publication.version().canonical().cell(address)),
+            "canonical mismatch after isolated edit at {address:?}"
+        );
+        assert_eq!(
+            publication.version().calculation().cell_value(address),
+            oracle.calculated_value(address),
+            "calculation mismatch after isolated edit at {address:?}"
+        );
+    }
+    assert_eq!(
+        publication
+            .version()
+            .calculation()
+            .cell_value(right_formula),
+        Some(&number(20.0)?)
+    );
     Ok(())
 }

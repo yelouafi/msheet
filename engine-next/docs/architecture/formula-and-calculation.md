@@ -130,6 +130,13 @@ or token layout may share the same formula. Interning may be
 enabled, disabled, rebuilt, or represented differently in persistence without
 changing workbook meaning.
 
+An interner, when used, owns only a draft-local pool keyed by structural stored
+formula equality. It is seeded from the captured canonical version, may reuse
+one immutable whole-formula allocation while commands evolve the private
+candidate, and is discarded before sealing. Rebuilding or omitting that pool
+must not change canonical formulas, cell-owned presentation, dependencies, or
+calculated outputs.
+
 The initial engine has no prepared-program identity or cache. Each full rebuild
 walks stored formulas directly, resolves references from the containing
 `CellAddress`, and discards those temporary bindings after evaluation. A later

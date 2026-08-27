@@ -1,11 +1,12 @@
 //! Black-box contracts for formula commands and retained presentation.
 
 use std::error::Error;
+use std::sync::Arc;
 
 use msheet_next_formula::{
     AxisReference, BinaryOperator, FormulaArgument, FormulaFunctionId, FormulaIrVersion,
-    FormulaNode, FormulaNodeId, FormulaNodeKind, LosslessFormulaSyntax, ParsedCellReference,
-    ParsedFormula, ParsedReference, ParsedSheetReference, PresentationOrigin,
+    FormulaNode, FormulaNodeId, FormulaNodeKind, FormulaPresentation, LosslessFormulaSyntax,
+    ParsedCellReference, ParsedFormula, ParsedReference, ParsedSheetReference, PresentationOrigin,
     ReferenceKernelFormulaError, SyntaxToken, SyntaxTokenRole, UnaryOperator,
 };
 use msheet_next_semantics::{
@@ -174,6 +175,33 @@ fn reference_sum(left: (u32, u32), right: (u32, u32)) -> Result<ParsedFormula, B
     )?)
 }
 
+fn relative_precedent_formula() -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(0),
+            FormulaNodeKind::Reference(ParsedReference::Cell(ParsedCellReference::new(
+                ParsedSheetReference::Current,
+                AxisReference::Relative(-1),
+                AxisReference::Relative(0),
+            ))),
+        ),
+    )?)
+}
+
+fn retained_relative_precedent(spacing: &str) -> Result<LosslessFormulaSyntax, Box<dyn Error>> {
+    Ok(LosslessFormulaSyntax::new(vec![
+        SyntaxToken::new(SyntaxTokenRole::Punctuation, "=", None)?,
+        SyntaxToken::new(SyntaxTokenRole::Trivia, spacing, None)?,
+        SyntaxToken::new(
+            SyntaxTokenRole::Reference,
+            "R[-1]C",
+            Some(FormulaNodeId::new(0)),
+        )?,
+    ])?)
+}
+
 fn reference_plus_number(
     reference: (u32, u32),
     value: f64,
@@ -285,6 +313,29 @@ fn publish_rand_fixture(
     Ok(engine.publish(prepared)?.version().clone())
 }
 
+fn stored_formula(
+    version: &WorkbookVersion,
+    address: CellAddress,
+) -> Result<(&Arc<msheet_next_formula::Formula>, &FormulaPresentation), Box<dyn Error>> {
+    match version.canonical().cell(address) {
+        Some(CellContent::Formula {
+            formula,
+            presentation,
+        }) => Ok((formula, presentation)),
+        Some(CellContent::Literal(_)) | None => Err("formula content was not stored".into()),
+    }
+}
+
+fn assert_formula_context(
+    version: &WorkbookVersion,
+    formula: CellAddress,
+    precedent: CellAddress,
+    expected: &ScalarValue,
+) {
+    assert_eq!(version.precedents(formula), &[precedent]);
+    assert_eq!(version.calculation().cell_value(formula), Some(expected));
+}
+
 #[test]
 fn parsed_formula_preserves_lossless_presentation_and_calculates() -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
@@ -326,6 +377,80 @@ fn parsed_formula_preserves_lossless_presentation_and_calculates() -> Result<(),
     assert_eq!(
         publication.version().calculation().version_id(),
         publication.version().id()
+    );
+    Ok(())
+}
+
+#[test]
+fn equivalent_relative_formulas_share_storage_without_sharing_context_or_presentation()
+-> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
+    let left_source = address(0, 0)?;
+    let right_source = address(0, 2)?;
+    let left_formula = address(1, 0)?;
+    let right_formula = address(1, 2)?;
+    let left_presentation = retained_relative_precedent(" ")?;
+    let right_presentation = retained_relative_precedent("  ")?;
+
+    let publication = publish(
+        &mut engine,
+        WorkbookCommand::Batch {
+            commands: vec![
+                WorkbookCommand::SetCellLiteral {
+                    address: left_source,
+                    value: number(10.0)?,
+                },
+                WorkbookCommand::SetCellLiteral {
+                    address: right_source,
+                    value: number(20.0)?,
+                },
+                WorkbookCommand::SetCellFormula {
+                    address: left_formula,
+                    formula: relative_precedent_formula()?,
+                    presentation: Some(left_presentation.clone()),
+                },
+                WorkbookCommand::SetCellFormula {
+                    address: right_formula,
+                    formula: relative_precedent_formula()?,
+                    presentation: Some(right_presentation.clone()),
+                },
+            ],
+        },
+        2,
+    )?;
+    let retained = publication.version().clone();
+    let (left_stored, left_stored_presentation) = stored_formula(&retained, left_formula)?;
+    let (right_stored, right_stored_presentation) = stored_formula(&retained, right_formula)?;
+
+    assert_eq!(left_stored, right_stored);
+    assert!(Arc::ptr_eq(left_stored, right_stored));
+    assert_eq!(left_stored_presentation.syntax(), &left_presentation);
+    assert_eq!(right_stored_presentation.syntax(), &right_presentation);
+    assert_formula_context(&retained, left_formula, left_source, &number(10.0)?);
+    assert_formula_context(&retained, right_formula, right_source, &number(20.0)?);
+
+    let replacement = publish(
+        &mut engine,
+        WorkbookCommand::SetCellLiteral {
+            address: left_formula,
+            value: number(99.0)?,
+        },
+        3,
+    )?;
+    let (current_right, current_right_presentation) =
+        stored_formula(replacement.version(), right_formula)?;
+
+    assert!(Arc::ptr_eq(right_stored, current_right));
+    assert_eq!(current_right_presentation.syntax(), &right_presentation);
+    assert_formula_context(
+        replacement.version(),
+        right_formula,
+        right_source,
+        &number(20.0)?,
+    );
+    assert_eq!(
+        retained.calculation().cell_value(left_formula),
+        Some(&number(10.0)?)
     );
     Ok(())
 }

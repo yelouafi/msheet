@@ -1,5 +1,7 @@
 //! Formula entry resolution and workbook display-name services.
 
+use std::sync::Arc;
+
 use msheet_next_formula::{
     DeterministicFormulaPrinter, FormulaDefinedNameDisplay, FormulaDefinedNameScope,
     FormulaDisplayNames, FormulaEnvironment, FormulaFunctionEnvironment, FormulaFunctionId,
@@ -10,16 +12,72 @@ use msheet_next_semantics::{CellAddress, DefinedNameId, SheetId};
 
 use crate::{CanonicalWorkbook, CellContent, DefinedNameScope, PrepareError};
 
+/// Draft-local reuse pool for immutable stored formulas.
+///
+/// The pool is seeded from the canonical base and discarded after one command
+/// preparation. It is therefore not semantic state: an equivalent formula
+/// remains equivalent whether this pool reuses an existing representation or
+/// allocates a new one. Reused cells share only one immutable whole-formula
+/// allocation; every formula tree retains exclusively owned AST nodes, and
+/// every cell retains its own address and presentation.
+#[derive(Default)]
+pub(crate) struct FormulaInterner {
+    formulas: Vec<Arc<msheet_next_formula::Formula>>,
+}
+
+impl FormulaInterner {
+    pub(crate) fn from_canonical(canonical: &CanonicalWorkbook) -> Self {
+        let mut interner = Self::default();
+        for formula in canonical
+            .sheets()
+            .iter()
+            .flat_map(|sheet| sheet.cells().values())
+            .filter_map(CellContent::formula_storage)
+        {
+            interner.seed(Arc::clone(formula));
+        }
+        interner
+    }
+
+    pub(crate) fn intern(
+        &mut self,
+        formula: msheet_next_formula::Formula,
+    ) -> Arc<msheet_next_formula::Formula> {
+        if let Some(existing) = self
+            .formulas
+            .iter()
+            .find(|existing| existing.as_ref() == &formula)
+        {
+            return Arc::clone(existing);
+        }
+        let formula = Arc::new(formula);
+        self.formulas.push(Arc::clone(&formula));
+        formula
+    }
+
+    fn seed(&mut self, formula: Arc<msheet_next_formula::Formula>) {
+        if self
+            .formulas
+            .iter()
+            .all(|existing| existing.as_ref() != formula.as_ref())
+        {
+            self.formulas.push(formula);
+        }
+    }
+}
+
 pub(crate) fn prepare_formula(
     formula: &ParsedFormula,
     presentation: Option<LosslessFormulaSyntax>,
     address: CellAddress,
     canonical: &CanonicalWorkbook,
+    interner: &mut FormulaInterner,
 ) -> Result<CellContent, PrepareError> {
     ReferenceKernelFormulaValidator::validate_parsed(formula)
         .map_err(PrepareError::UnsupportedFormula)?;
     let formula = FormulaResolver::resolve(formula, address, canonical)
         .map_err(PrepareError::FormulaResolution)?;
+    let formula = interner.intern(formula);
     let presentation = if formula.has_broken_sheet_reference() {
         None
     } else {

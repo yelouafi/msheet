@@ -2,7 +2,7 @@
 
 Updated: 2026-08-27
 
-Status: Phase 0 complete; Phase 1 in progress
+Status: Phase 0 complete; Phase 1 implementation complete, exit review pending
 
 This is the short mutable handoff for the successor engine. Read
 [`NORTH_STAR.md`](NORTH_STAR.md) first for cross-cutting invariants, then use its
@@ -34,6 +34,8 @@ document map to load only the details relevant to the task.
 - matching sparse scalar and array-capable calculation snapshots, deterministic
   atomic spill footprints, spill-child write protection, and limited worksheet
   copy-on-write sharing;
+- draft-local structural-equality formula interning with immutable whole-tree
+  sharing, cell-owned presentation, and placement-specific rebuild bindings;
 - deterministic change coalescing and retained-version immutability;
 - independent eager oracle coverage for implemented command and reference
   verticals.
@@ -55,28 +57,24 @@ Complete:
 - volatile random calculation reproducible from the recorded epoch;
 - array anchor results, visible spill cells, deterministic blocker and overlap
   handling, footprint change reporting, and batch-aware spill-child protection;
+- equivalent whole-formula sharing with focused storage, placement, edit
+  isolation, and independent-oracle coverage;
 - seeded and focused differential oracle coverage.
-
-Partial:
-
-- formula sharing is semantically specified, but whole-formula interning and its
-  differential isolation property are not implemented.
 
 The active Phase 1 formula subset deliberately remains scalar-producing. Spill
 projection contracts use precomputed array results at the calculation-snapshot
 boundary; array-producing functions and spill-aware dependency aliases belong
 to later formula verticals.
 
-Phase 1 is therefore substantially complete but has not met every exit
-criterion. Functions and ranges remain broadly unimplemented; most of that
-surface belongs to Phase 3. The completed `RAND` vertical supplies the Phase 1
-proof of volatile epoch reproducibility; time-based volatile functions remain
-deferred pending the explicit time-zone contract.
+Phase 1 implementation is complete, but its exit review has not yet assessed
+every delivery-plan criterion. Functions and ranges remain broadly unimplemented;
+most of that surface belongs to Phase 3. The completed `RAND` vertical supplies
+the Phase 1 proof of volatile epoch reproducibility; time-based volatile
+functions remain deferred pending the explicit time-zone contract.
 
 ## Recommended Closeout Order
 
-1. Formula-sharing differential property.
-2. Phase 1 exit review.
+1. Phase 1 exit review.
 
 Do not begin Phase 2 structural commands until the Phase 1 exit review either
 passes or explicitly amends the delivery plan.
