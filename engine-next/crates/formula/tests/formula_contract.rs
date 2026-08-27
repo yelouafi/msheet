@@ -4,12 +4,12 @@ use std::error::Error;
 
 use msheet_next_formula::{
     AxisReference, BinaryOperator, DeterministicFormulaPrinter, Formula, FormulaArgument,
-    FormulaDisplayNames, FormulaEnvironment, FormulaFunctionEnvironment, FormulaFunctionId,
-    FormulaIrVersion, FormulaLookupName, FormulaNameEnvironment, FormulaNameReference, FormulaNode,
-    FormulaNodeId, FormulaNodeKind, FormulaReference, FormulaResolver, FormulaSheetReference,
-    FormulaTreeError, LosslessFormulaSyntax, ParsedCellReference, ParsedFormula,
-    ParsedNameReference, ParsedReference, ParsedSheetReference, PresentationOrigin, SyntaxToken,
-    SyntaxTokenRole,
+    FormulaDefinedNameDisplay, FormulaDefinedNameScope, FormulaDisplayNames, FormulaEnvironment,
+    FormulaFunctionEnvironment, FormulaFunctionId, FormulaIrVersion, FormulaLookupName,
+    FormulaNameEnvironment, FormulaNameReference, FormulaNode, FormulaNodeId, FormulaNodeKind,
+    FormulaReference, FormulaResolver, FormulaSheetReference, FormulaTreeError,
+    LosslessFormulaSyntax, ParsedCellReference, ParsedFormula, ParsedNameReference,
+    ParsedReference, ParsedSheetReference, PresentationOrigin, SyntaxToken, SyntaxTokenRole,
 };
 use msheet_next_semantics::{
     CellAddress, CellCoordinate, DefinedNameId, ScalarValue, SemanticContractVersion, SheetId,
@@ -51,10 +51,12 @@ impl FormulaNameEnvironment for TestEnvironment {
 
     fn resolve_worksheet_name(
         &self,
-        _sheet_id: SheetId,
-        _name: &FormulaLookupName,
+        sheet_id: SheetId,
+        name: &FormulaLookupName,
     ) -> Option<DefinedNameId> {
-        None
+        (self.resolve_budget_name && sheet_id.token() == 2 && name.as_str() == "budget")
+            .then(|| DefinedNameId::new(11).ok())
+            .flatten()
     }
 }
 
@@ -69,8 +71,18 @@ impl FormulaDisplayNames for TestEnvironment {
         (sheet_id.token() == 2).then(|| String::from("Revenue 2026"))
     }
 
-    fn defined_name(&self, name_id: DefinedNameId) -> Option<String> {
-        (name_id.token() == 10).then(|| String::from("Budget"))
+    fn defined_name(&self, name_id: DefinedNameId) -> Option<FormulaDefinedNameDisplay> {
+        match name_id.token() {
+            10 => Some(FormulaDefinedNameDisplay::new(
+                "Budget",
+                FormulaDefinedNameScope::Workbook,
+            )),
+            11 => Some(FormulaDefinedNameDisplay::new(
+                "Budget",
+                FormulaDefinedNameScope::Worksheet(SheetId::new(2).ok()?),
+            )),
+            _ => None,
+        }
     }
 
     fn function_name(&self, function_id: FormulaFunctionId) -> Option<String> {
@@ -102,6 +114,30 @@ fn parsed_reference_formula(sheet: ParsedSheetReference) -> Result<ParsedFormula
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(FormulaNodeId::new(0), FormulaNodeKind::Reference(reference)),
+    )?)
+}
+
+fn parsed_name_formula(reference: ParsedNameReference) -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(0),
+            FormulaNodeKind::Reference(ParsedReference::Name(reference)),
+        ),
+    )?)
+}
+
+fn explicit_name_formula(name_id: DefinedNameId) -> Result<Formula, Box<dyn Error>> {
+    Ok(Formula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(0),
+            FormulaNodeKind::Reference(FormulaReference::Name(FormulaNameReference::Explicit(
+                name_id,
+            ))),
+        ),
     )?)
 }
 
@@ -267,6 +303,44 @@ fn unqualified_names_remain_contextual() -> Result<(), Box<dyn Error>> {
             FormulaNameReference::Contextual(name)
         )) if name.as_str() == "budget"
     ));
+    assert_eq!(
+        DeterministicFormulaPrinter::print(&stored, &environment()).source(),
+        "=budget"
+    );
+    Ok(())
+}
+
+#[test]
+fn full_printed_explicit_names_reenter_with_the_same_scope() -> Result<(), Box<dyn Error>> {
+    let environment = environment();
+    let cases = [
+        (
+            DefinedNameId::new(10)?,
+            ParsedNameReference::WorkbookQualified(FormulaLookupName::from_normalized("budget")?),
+            "=WORKBOOK!Budget",
+        ),
+        (
+            DefinedNameId::new(11)?,
+            ParsedNameReference::WorksheetQualified {
+                sheet: FormulaLookupName::from_normalized("revenue")?,
+                name: FormulaLookupName::from_normalized("budget")?,
+            },
+            "='Revenue 2026'!Budget",
+        ),
+    ];
+
+    for (name_id, parsed_reference, expected_source) in cases {
+        let stored = explicit_name_formula(name_id)?;
+        let printed = DeterministicFormulaPrinter::print(&stored, &environment);
+        assert_eq!(printed.source(), expected_source);
+
+        let reentered = FormulaResolver::resolve(
+            &parsed_name_formula(parsed_reference)?,
+            formula_address(1)?,
+            &environment,
+        )?;
+        assert_eq!(reentered, stored);
+    }
     Ok(())
 }
 

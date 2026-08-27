@@ -29,10 +29,13 @@ full scalar recalculation, and atomic candidate copying. Fixed seeded command
 sequences differentially check production results, failures, identities, names,
 sheet order, canonical cell content, formula presentation, dependencies, cycles,
 and calculation results. The oracle independently reproduces the specified
-random-key derivation without calling production generation code; generated
-formula sequences include volatile formulas and recalculation with explicit
-epochs. Focused contracts verify that unrelated random occurrences do not shift
-an existing result.
+formula subset validation, formula-entry binding, reference inspection,
+rebuild-time target resolution, scalar evaluation and coercion, deterministic
+presentation generation, and random-key derivation without calling production
+semantic services. A source audit prevents the testkit oracle from importing or
+calling those production paths. Generated formula sequences include volatile
+formulas and recalculation with explicit epochs. Focused contracts verify that
+unrelated random occurrences do not shift an existing result.
 
 Focused engine contracts additionally cover exact retained-version undo/redo,
 calculation-epoch restoration, foreign-version rejection, stale restoration,

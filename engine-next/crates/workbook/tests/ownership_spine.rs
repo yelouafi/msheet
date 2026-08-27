@@ -134,6 +134,30 @@ fn foreign_transactions_cannot_publish() -> Result<(), Box<dyn Error>> {
 }
 
 #[test]
+fn reused_runtime_id_does_not_transfer_prepared_transactions() -> Result<(), Box<dyn Error>> {
+    let first_engine = engine(10)?;
+    let mut other_engine = engine(10)?;
+    let transaction =
+        first_engine.prepare_command(WorkbookCommand::Recalculate, epoch(2, 2_000)?)?;
+    let other_before_failure = other_engine.current_version();
+    let other_revision = other_engine.runtime_revision();
+
+    assert_eq!(
+        other_engine.publish(transaction).err(),
+        Some(PublishError::ForeignRuntime {
+            expected: RuntimeId::new(10)?,
+            actual: RuntimeId::new(10)?,
+        })
+    );
+    assert_eq!(
+        other_engine.current_version().id(),
+        other_before_failure.id()
+    );
+    assert_eq!(other_engine.runtime_revision(), other_revision);
+    Ok(())
+}
+
+#[test]
 fn prepared_change_set_is_tied_to_base_and_candidate() -> Result<(), Box<dyn Error>> {
     let engine = engine(10)?;
     let base = engine.current_version();

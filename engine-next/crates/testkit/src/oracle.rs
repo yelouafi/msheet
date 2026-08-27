@@ -2,12 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use msheet_next_formula::{
-    DeterministicFormulaPrinter, FormulaDisplayNames, FormulaEnvironment,
-    FormulaFunctionEnvironment, FormulaFunctionId, FormulaLookupName, FormulaNameEnvironment,
-    FormulaResolver, LosslessFormulaSyntax, ParsedFormula, ReferenceKernelEnvironment,
-    ReferenceKernelFormulaValidator, function_name,
-};
+use msheet_next_formula::{LosslessFormulaSyntax, ParsedFormula};
 use msheet_next_semantics::{CalculationEpoch, CellAddress, DefinedNameId, ScalarValue, SheetId};
 use msheet_next_workbook::{
     CellContent, CommandResult, DefinedName, DefinedNameName, DefinedNameScope,
@@ -15,12 +10,15 @@ use msheet_next_workbook::{
 };
 
 use crate::oracle_calculation::recalculate;
+use crate::oracle_cell::OracleCellContent;
+use crate::oracle_formula::{bind_formula, references_defined_name, references_sheet};
+use crate::oracle_presentation::reconcile;
 
 /// Eager reference model for validating worksheet, literal, and formula commands.
 #[derive(Clone, Debug)]
 pub struct EagerWorkbookOracle {
     sheets: Vec<Worksheet>,
-    cells: BTreeMap<CellAddress, CellContent>,
+    cells: BTreeMap<CellAddress, OracleCellContent>,
     defined_names: Vec<DefinedName>,
     calculated: BTreeMap<CellAddress, ScalarValue>,
     next_sheet_token: Option<u128>,
@@ -78,18 +76,29 @@ impl EagerWorkbookOracle {
     /// content entry.
     #[must_use]
     pub fn cell(&self, address: CellAddress) -> Option<&ScalarValue> {
-        self.content(address).and_then(CellContent::as_literal)
+        self.content(address)
+            .and_then(OracleCellContent::as_literal)
     }
 
     /// Returns authored canonical content at an address.
     #[must_use]
-    pub fn content(&self, address: CellAddress) -> Option<&CellContent> {
+    pub fn content(&self, address: CellAddress) -> Option<&OracleCellContent> {
         self.cells.get(&address)
+    }
+
+    /// Compares independently stored oracle content with a production cell view.
+    #[must_use]
+    pub fn content_matches(&self, address: CellAddress, actual: Option<&CellContent>) -> bool {
+        match (self.content(address), actual) {
+            (None, None) => true,
+            (Some(expected), Some(actual)) => expected == actual,
+            (None, Some(_)) | (Some(_), None) => false,
+        }
     }
 
     /// Returns all authored cell content in deterministic address order.
     #[must_use]
-    pub const fn cells(&self) -> &BTreeMap<CellAddress, CellContent> {
+    pub const fn cells(&self) -> &BTreeMap<CellAddress, OracleCellContent> {
         &self.cells
     }
 
@@ -142,7 +151,8 @@ impl EagerWorkbookOracle {
         value: ScalarValue,
     ) -> Result<CommandResult, PrepareError> {
         self.ensure_sheet_exists(address.sheet_id())?;
-        self.cells.insert(address, CellContent::Literal(value));
+        self.cells
+            .insert(address, OracleCellContent::Literal(value));
         Ok(CommandResult::CellLiteralSet { address })
     }
 
@@ -153,19 +163,11 @@ impl EagerWorkbookOracle {
         presentation: Option<LosslessFormulaSyntax>,
     ) -> Result<CommandResult, PrepareError> {
         self.ensure_sheet_exists(address.sheet_id())?;
-        ReferenceKernelFormulaValidator::validate_parsed(formula)
-            .map_err(PrepareError::UnsupportedFormula)?;
-        let formula = FormulaResolver::resolve(formula, address, self)
-            .map_err(PrepareError::FormulaResolution)?;
-        let presentation = if formula.has_broken_sheet_reference() {
-            None
-        } else {
-            presentation
-        };
-        let presentation = DeterministicFormulaPrinter::reconcile(&formula, presentation, self);
+        let formula = bind_formula(formula, address, &self.sheets, &self.defined_names)?;
+        let presentation = reconcile(&formula, presentation, &self.sheets, &self.defined_names);
         self.cells.insert(
             address,
-            CellContent::Formula {
+            OracleCellContent::Formula {
                 formula,
                 presentation,
             },
@@ -366,12 +368,22 @@ impl EagerWorkbookOracle {
     }
 
     fn refresh_sheet_reference_presentations(&mut self, sheet_id: SheetId) {
+        let scoped_names = self
+            .defined_names
+            .iter()
+            .filter(|definition| definition.scope() == DefinedNameScope::Worksheet(sheet_id))
+            .map(DefinedName::id)
+            .collect::<Vec<_>>();
         let affected = self
             .cells
             .iter()
             .filter_map(|(address, content)| {
                 let (formula, _) = content.as_formula()?;
-                formula.references_sheet(sheet_id).then_some(*address)
+                (references_sheet(formula, sheet_id)
+                    || scoped_names
+                        .iter()
+                        .any(|name_id| references_defined_name(formula, *name_id)))
+                .then_some(*address)
             })
             .collect::<Vec<_>>();
         self.refresh_presentations(affected);
@@ -383,7 +395,7 @@ impl EagerWorkbookOracle {
             .iter()
             .filter_map(|(address, content)| {
                 let (formula, _) = content.as_formula()?;
-                formula.references_defined_name(name_id).then_some(*address)
+                references_defined_name(formula, name_id).then_some(*address)
             })
             .collect::<Vec<_>>();
         self.refresh_presentations(affected);
@@ -394,118 +406,18 @@ impl EagerWorkbookOracle {
             let Some(formula) = self
                 .cells
                 .get(&address)
-                .and_then(CellContent::as_formula)
+                .and_then(OracleCellContent::as_formula)
                 .map(|(formula, _)| formula.clone())
             else {
                 continue;
             };
-            let replacement = DeterministicFormulaPrinter::reconcile(&formula, None, self);
-            if let Some(CellContent::Formula { presentation, .. }) = self.cells.get_mut(&address) {
+            let replacement = reconcile(&formula, None, &self.sheets, &self.defined_names);
+            if let Some(OracleCellContent::Formula { presentation, .. }) =
+                self.cells.get_mut(&address)
+            {
                 *presentation = replacement;
             }
         }
-    }
-}
-
-impl FormulaEnvironment for EagerWorkbookOracle {
-    fn semantic_contract(&self) -> msheet_next_semantics::SemanticContractVersion {
-        msheet_next_semantics::SemanticContractVersion::MsheetFormulaV1
-    }
-
-    fn contains_sheet(&self, sheet_id: SheetId) -> bool {
-        self.sheets.iter().any(|sheet| sheet.id() == sheet_id)
-    }
-
-    fn resolve_sheet(&self, name: &FormulaLookupName) -> Option<SheetId> {
-        self.sheets
-            .iter()
-            .find(|sheet| sheet.name().lookup_key() == name)
-            .map(Worksheet::id)
-    }
-}
-
-impl FormulaNameEnvironment for EagerWorkbookOracle {
-    fn resolve_workbook_name(&self, name: &FormulaLookupName) -> Option<DefinedNameId> {
-        self.defined_names
-            .iter()
-            .find(|definition| {
-                definition.scope() == DefinedNameScope::Workbook
-                    && definition.name().lookup_key() == name
-            })
-            .map(DefinedName::id)
-    }
-
-    fn resolve_worksheet_name(
-        &self,
-        sheet_id: SheetId,
-        name: &FormulaLookupName,
-    ) -> Option<DefinedNameId> {
-        self.defined_names
-            .iter()
-            .find(|definition| {
-                definition.scope() == DefinedNameScope::Worksheet(sheet_id)
-                    && definition.name().lookup_key() == name
-            })
-            .map(DefinedName::id)
-    }
-}
-
-impl FormulaFunctionEnvironment for EagerWorkbookOracle {
-    fn contains_function(&self, function_id: FormulaFunctionId) -> bool {
-        function_id == FormulaFunctionId::RAND
-    }
-}
-
-impl ReferenceKernelEnvironment for EagerWorkbookOracle {
-    fn contains_sheet(&self, sheet_id: SheetId) -> bool {
-        self.sheets.iter().any(|sheet| sheet.id() == sheet_id)
-    }
-
-    fn resolve_explicit_name(&self, name_id: DefinedNameId) -> Option<CellAddress> {
-        self.defined_names
-            .iter()
-            .find(|definition| definition.id() == name_id)
-            .map(DefinedName::target)
-    }
-
-    fn resolve_contextual_name(
-        &self,
-        sheet_id: SheetId,
-        name: &FormulaLookupName,
-    ) -> Option<CellAddress> {
-        self.defined_names
-            .iter()
-            .find(|definition| {
-                definition.scope() == DefinedNameScope::Worksheet(sheet_id)
-                    && definition.name().lookup_key() == name
-            })
-            .or_else(|| {
-                self.defined_names.iter().find(|definition| {
-                    definition.scope() == DefinedNameScope::Workbook
-                        && definition.name().lookup_key() == name
-                })
-            })
-            .map(DefinedName::target)
-    }
-}
-
-impl FormulaDisplayNames for EagerWorkbookOracle {
-    fn sheet_name(&self, sheet_id: SheetId) -> Option<String> {
-        self.sheets
-            .iter()
-            .find(|sheet| sheet.id() == sheet_id)
-            .map(|sheet| sheet.name().display().to_owned())
-    }
-
-    fn defined_name(&self, name_id: DefinedNameId) -> Option<String> {
-        self.defined_names
-            .iter()
-            .find(|definition| definition.id() == name_id)
-            .map(|definition| definition.name().display().to_owned())
-    }
-
-    fn function_name(&self, function_id: FormulaFunctionId) -> Option<String> {
-        function_name(function_id).map(str::to_owned)
     }
 }
 

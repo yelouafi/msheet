@@ -368,6 +368,67 @@ fn converging_formula_dag_is_not_classified_as_circular() -> Result<(), Box<dyn 
 }
 
 #[test]
+fn same_epoch_precedent_edit_reports_changed_dependent_calculation() -> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
+    let precedent = address(0, 0)?;
+    let dependent = address(0, 1)?;
+    publish(
+        &mut engine,
+        WorkbookCommand::Batch {
+            commands: vec![
+                WorkbookCommand::SetCellLiteral {
+                    address: precedent,
+                    value: number(1.0)?,
+                },
+                WorkbookCommand::SetCellFormula {
+                    address: dependent,
+                    formula: reference_plus_number((0, 0), 1.0)?,
+                    presentation: None,
+                },
+            ],
+        },
+        2,
+    )?;
+
+    let publication = publish(
+        &mut engine,
+        WorkbookCommand::SetCellLiteral {
+            address: precedent,
+            value: number(7.0)?,
+        },
+        2,
+    )?;
+    let calculated_changes = publication
+        .change_set()
+        .changes()
+        .iter()
+        .filter(|change| matches!(change, Change::CalculatedCellChanged { .. }))
+        .cloned()
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        calculated_changes,
+        vec![
+            Change::CalculatedCellChanged {
+                address: precedent,
+                previous: Some(number(1.0)?),
+                next: Some(number(7.0)?),
+            },
+            Change::CalculatedCellChanged {
+                address: dependent,
+                previous: Some(number(2.0)?),
+                next: Some(number(8.0)?),
+            },
+        ]
+    );
+    assert!(publication.change_set().changes().iter().all(|change| {
+        !matches!(change, Change::CellChanged { address, .. } if *address == dependent)
+            && !matches!(change, Change::Recalculated { .. })
+    }));
+    Ok(())
+}
+
+#[test]
 fn parsed_arithmetic_generates_presentation_and_spreadsheet_errors() -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let quotient = address(0, 0)?;
@@ -695,6 +756,13 @@ fn rand_recalculation_and_restoration_follow_the_recorded_seed() -> Result<(), B
         same_seed.version().calculation().cell_value(lower),
         retained_value.as_ref()
     );
+    assert!(
+        same_seed
+            .change_set()
+            .changes()
+            .iter()
+            .all(|change| !matches!(change, Change::CalculatedCellChanged { .. }))
+    );
     let different_seed =
         engine.prepare_command(WorkbookCommand::Recalculate, epoch_with_seed(4, 8)?)?;
     let different_seed = engine.publish(different_seed)?;
@@ -702,6 +770,12 @@ fn rand_recalculation_and_restoration_follow_the_recorded_seed() -> Result<(), B
         different_seed.version().calculation().cell_value(lower),
         retained_value.as_ref()
     );
+    assert!(different_seed.change_set().changes().iter().any(|change| {
+        matches!(
+            change,
+            Change::CalculatedCellChanged { address, .. } if *address == lower
+        )
+    }));
 
     let restoration = engine.prepare_restoration(&retained)?;
     let restored = engine.publish_restoration(restoration)?;

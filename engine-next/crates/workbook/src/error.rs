@@ -68,7 +68,10 @@ pub enum PrepareError {
 /// Failure to prepare exact publication of a retained workbook version.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RestorationError {
-    /// The retained version was issued by another runtime.
+    /// The retained version was issued by another runtime instance.
+    ///
+    /// The diagnostic IDs may be equal when a caller reused one token for two
+    /// separately constructed engines.
     ForeignRuntime {
         /// Runtime receiving the restoration request.
         expected: RuntimeId,
@@ -82,7 +85,10 @@ pub enum RestorationError {
 /// Failure to publish a sealed transaction.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PublishError {
-    /// The publication capability was prepared by a different runtime.
+    /// The publication capability was prepared by a different runtime instance.
+    ///
+    /// The diagnostic IDs may be equal when a caller reused one token for two
+    /// separately constructed engines.
     ForeignRuntime {
         /// Runtime receiving the publication capability.
         expected: RuntimeId,

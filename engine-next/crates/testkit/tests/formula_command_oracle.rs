@@ -208,9 +208,8 @@ fn seeded_formula_sequences_match_the_eager_oracle() -> Result<(), Box<dyn Error
         let version = engine.current_version();
         assert_eq!(version.calculation().version_id(), version.id());
         for address in &touched {
-            assert_eq!(
-                version.canonical().cell(*address),
-                oracle.content(*address),
+            assert!(
+                oracle.content_matches(*address, version.canonical().cell(*address)),
                 "canonical divergence at seed {SEED}, step {step}, address {address:?}"
             );
             assert_eq!(

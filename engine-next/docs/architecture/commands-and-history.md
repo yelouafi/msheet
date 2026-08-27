@@ -72,8 +72,10 @@ workbook version, its matching dependency index, and the final change set.
 The change set reports the final observable difference between the base and
 candidate versions. Repeated writes to one cell are coalesced to one final
 entry; range-level entries may replace covered per-cell entries when their
-semantics are equivalent. Ordering and compaction rules are deterministic and
-part of the public change-set contract.
+semantics are equivalent. Canonical cell changes and calculated-result changes
+are reported separately so unchanged dependent formulas still report changed
+observable outputs. Ordering and compaction rules are deterministic and part of
+the public change-set contract.
 
 Prepared transactions are engine-issued, runtime-local sealed capabilities.
 They cannot be forged, serialized, reused, committed to a foreign runtime, or

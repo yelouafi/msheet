@@ -3,10 +3,13 @@
 use std::collections::BTreeSet;
 
 use msheet_next_semantics::{
-    CalculationEpoch, CellAddress, DefinedNameId, EpochId, SheetId, WorkbookVersionId,
+    CellAddress, DefinedNameId, EpochId, ScalarValue, SheetId, WorkbookVersionId,
 };
 
-use crate::{CanonicalWorkbook, CellContent, DefinedNameName, DefinedNameScope, SheetName};
+use crate::{
+    CalculationSnapshot, CanonicalWorkbook, CellContent, DefinedNameName, DefinedNameScope,
+    SheetName, WorkbookVersion,
+};
 
 /// One coalesced observable semantic change.
 #[derive(Clone, Debug, PartialEq)]
@@ -19,6 +22,15 @@ pub enum Change {
         previous: Option<CellContent>,
         /// Final content observed in the candidate version, if present.
         next: Option<CellContent>,
+    },
+    /// Calculated scalar output at one positional cell differs from the base version.
+    CalculatedCellChanged {
+        /// Stable worksheet identity and positional coordinate.
+        address: CellAddress,
+        /// Calculated output observed in the base version, if present.
+        previous: Option<ScalarValue>,
+        /// Final calculated output observed in the candidate version, if present.
+        next: Option<ScalarValue>,
     },
     /// A worksheet was appended to canonical workbook order.
     SheetAdded {
@@ -96,27 +108,33 @@ pub struct ChangeSet {
 }
 
 impl ChangeSet {
-    pub(crate) fn between(
-        base_version_id: WorkbookVersionId,
-        next_version_id: WorkbookVersionId,
-        base: &CanonicalWorkbook,
-        candidate: &CanonicalWorkbook,
-        epochs: (&CalculationEpoch, &CalculationEpoch),
-    ) -> Self {
-        let mut changes = deleted_sheets(base, candidate);
-        changes.extend(added_and_renamed_sheets(base, candidate));
-        changes.extend(deleted_defined_names(base, candidate));
-        changes.extend(added_and_renamed_defined_names(base, candidate));
-        changes.extend(changed_cells(base, candidate));
-        if epochs.0 != epochs.1 {
+    pub(crate) fn between(base: &WorkbookVersion, candidate: &WorkbookVersion) -> Self {
+        let base_canonical = base.canonical();
+        let candidate_canonical = candidate.canonical();
+        let mut changes = deleted_sheets(base_canonical, candidate_canonical);
+        changes.extend(added_and_renamed_sheets(
+            base_canonical,
+            candidate_canonical,
+        ));
+        changes.extend(deleted_defined_names(base_canonical, candidate_canonical));
+        changes.extend(added_and_renamed_defined_names(
+            base_canonical,
+            candidate_canonical,
+        ));
+        changes.extend(changed_cells(base_canonical, candidate_canonical));
+        changes.extend(changed_calculated_cells(
+            base.calculation(),
+            candidate.calculation(),
+        ));
+        if base.calculation().epoch() != candidate.calculation().epoch() {
             changes.push(Change::Recalculated {
-                previous_epoch_id: epochs.0.id(),
-                next_epoch_id: epochs.1.id(),
+                previous_epoch_id: base.calculation().epoch().id(),
+                next_epoch_id: candidate.calculation().epoch().id(),
             });
         }
         Self {
-            base_version_id,
-            next_version_id,
+            base_version_id: base.id(),
+            next_version_id: candidate.id(),
             changes,
         }
     }
@@ -138,6 +156,25 @@ impl ChangeSet {
     pub fn changes(&self) -> &[Change] {
         &self.changes
     }
+}
+
+fn changed_calculated_cells(
+    base: &CalculationSnapshot,
+    candidate: &CalculationSnapshot,
+) -> Vec<Change> {
+    let addresses: BTreeSet<_> = base.addresses().chain(candidate.addresses()).collect();
+    addresses
+        .into_iter()
+        .filter_map(|address| {
+            let previous = base.cell_value(address);
+            let next = candidate.cell_value(address);
+            (previous != next).then(|| Change::CalculatedCellChanged {
+                address,
+                previous: previous.cloned(),
+                next: next.cloned(),
+            })
+        })
+        .collect()
 }
 
 fn deleted_defined_names(base: &CanonicalWorkbook, candidate: &CanonicalWorkbook) -> Vec<Change> {

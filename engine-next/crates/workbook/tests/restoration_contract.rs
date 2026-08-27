@@ -12,7 +12,7 @@ use msheet_next_semantics::{
     WorkbookSemanticSettings, WorkbookVersionId,
 };
 use msheet_next_workbook::{
-    CanonicalWorkbook, CommandResult, DefinedNameName, DefinedNameScope, PublishError,
+    CanonicalWorkbook, Change, CommandResult, DefinedNameName, DefinedNameScope, PublishError,
     RestorationError, SheetName, WorkbookCommand, WorkbookEngine, Worksheet,
 };
 
@@ -109,6 +109,16 @@ fn undo_and_redo_publish_the_exact_retained_versions() -> Result<(), Box<dyn Err
     assert_eq!(undo.target_version_id(), initial.id());
     assert_eq!(undo.change_set().base_version_id(), edited.id());
     assert_eq!(undo.change_set().next_version_id(), initial.id());
+    assert!(undo.change_set().changes().iter().any(|change| {
+        matches!(
+            change,
+            Change::CalculatedCellChanged {
+                address,
+                previous: Some(ScalarValue::Text(previous)),
+                next: None,
+            } if *address == dependent && previous == "edited"
+        )
+    }));
     let undone = engine.publish_restoration(undo)?;
 
     assert_eq!(undone.version().id(), initial.id());
@@ -124,6 +134,16 @@ fn undo_and_redo_publish_the_exact_retained_versions() -> Result<(), Box<dyn Err
     assert_eq!(undone.version().dependents(target), &[]);
 
     let redo = engine.prepare_restoration(&edited)?;
+    assert!(redo.change_set().changes().iter().any(|change| {
+        matches!(
+            change,
+            Change::CalculatedCellChanged {
+                address,
+                previous: None,
+                next: Some(ScalarValue::Text(next)),
+            } if *address == dependent && next == "edited"
+        )
+    }));
     let redone = engine.publish_restoration(redo)?;
 
     assert_eq!(redone.version().id(), edited.id());
@@ -282,6 +302,37 @@ fn foreign_versions_and_restoration_capabilities_are_rejected() -> Result<(), Bo
         second.publish_restoration(prepared_by_first).err(),
         Some(PublishError::ForeignRuntime {
             expected: RuntimeId::new(20)?,
+            actual: RuntimeId::new(10)?,
+        })
+    );
+    assert_eq!(second.current_version().id(), second_before.id());
+    assert_eq!(second.runtime_revision(), second_revision);
+    Ok(())
+}
+
+#[test]
+fn reused_runtime_id_does_not_transfer_versions_or_restorations() -> Result<(), Box<dyn Error>> {
+    let first = engine(10)?;
+    let mut second = engine(10)?;
+    let foreign = first.current_version();
+    let second_before = second.current_version();
+    let second_revision = second.runtime_revision();
+
+    assert_eq!(
+        second.prepare_restoration(&foreign).err(),
+        Some(RestorationError::ForeignRuntime {
+            expected: RuntimeId::new(10)?,
+            actual: RuntimeId::new(10)?,
+        })
+    );
+    assert_eq!(second.current_version().id(), second_before.id());
+    assert_eq!(second.runtime_revision(), second_revision);
+
+    let prepared_by_first = first.prepare_restoration(&foreign)?;
+    assert_eq!(
+        second.publish_restoration(prepared_by_first).err(),
+        Some(PublishError::ForeignRuntime {
+            expected: RuntimeId::new(10)?,
             actual: RuntimeId::new(10)?,
         })
     );

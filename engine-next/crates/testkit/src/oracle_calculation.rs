@@ -3,19 +3,24 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use msheet_next_formula::{
-    FormulaLookupName, FormulaNodeId, ReferenceKernelEnvironment, ReferenceKernelFormulaEvaluator,
-    ReferenceKernelFormulaResolver, ResolvedCellReferences,
+    BinaryOperator, FormulaFunctionId, FormulaNode, FormulaNodeId, FormulaNodeKind,
+    FormulaReference, UnaryOperator,
 };
 use msheet_next_semantics::{
-    CalculationEpoch, CellAddress, DefinedNameId, DeterministicRandomSeed, ScalarValue, SheetId,
-    SpreadsheetError, SpreadsheetNumber,
+    CalculationEpoch, CellAddress, DeterministicRandomSeed, ScalarValue, SpreadsheetError,
+    SpreadsheetNumber,
 };
-use msheet_next_workbook::{CellContent, DefinedName, DefinedNameScope, Worksheet};
+use msheet_next_workbook::{DefinedName, Worksheet};
+
+use crate::oracle_cell::OracleCellContent;
+use crate::oracle_reference::{
+    OracleResolvedReferences, OracleResolvedTarget, formula_dependencies, resolve_all,
+};
 
 pub(crate) fn recalculate(
     sheets: &[Worksheet],
     defined_names: &[DefinedName],
-    cells: &BTreeMap<CellAddress, CellContent>,
+    cells: &BTreeMap<CellAddress, OracleCellContent>,
     epoch: &CalculationEpoch,
 ) -> BTreeMap<CellAddress, ScalarValue> {
     let resolved = resolve_all(sheets, defined_names, cells);
@@ -54,7 +59,200 @@ pub(crate) fn recalculate(
 #[derive(Clone, Copy)]
 struct OracleWorkbookView<'workbook> {
     sheets: &'workbook [Worksheet],
-    cells: &'workbook BTreeMap<CellAddress, CellContent>,
+    cells: &'workbook BTreeMap<CellAddress, OracleCellContent>,
+}
+
+fn reverse_dependencies(
+    dependencies: &BTreeMap<CellAddress, Vec<CellAddress>>,
+) -> BTreeMap<CellAddress, Vec<CellAddress>> {
+    let mut reverse = BTreeMap::<CellAddress, Vec<CellAddress>>::new();
+    for (dependent, precedents) in dependencies {
+        for precedent in precedents {
+            reverse.entry(*precedent).or_default().push(*dependent);
+        }
+    }
+    reverse
+}
+
+fn release_dependents(
+    address: CellAddress,
+    dependents: &mut BTreeMap<CellAddress, Vec<CellAddress>>,
+    pending: &mut BTreeMap<CellAddress, usize>,
+    ready: &mut BTreeSet<CellAddress>,
+) {
+    for dependent in dependents.remove(&address).unwrap_or_default() {
+        let Some(count) = pending.get_mut(&dependent) else {
+            continue;
+        };
+        let Some(next) = count.checked_sub(1) else {
+            continue;
+        };
+        *count = next;
+        if next == 0 {
+            ready.insert(dependent);
+        }
+    }
+}
+
+fn literal_values(
+    cells: &BTreeMap<CellAddress, OracleCellContent>,
+) -> BTreeMap<CellAddress, ScalarValue> {
+    cells
+        .iter()
+        .filter_map(|(address, content)| {
+            content.as_literal().map(|value| (*address, value.clone()))
+        })
+        .collect()
+}
+
+fn evaluate(
+    address: CellAddress,
+    resolved: &BTreeMap<CellAddress, OracleResolvedReferences>,
+    random_seed: DeterministicRandomSeed,
+    workbook: OracleWorkbookView<'_>,
+    values: &mut BTreeMap<CellAddress, ScalarValue>,
+) {
+    let Some((formula, _)) = workbook
+        .cells
+        .get(&address)
+        .and_then(OracleCellContent::as_formula)
+    else {
+        return;
+    };
+    let Some(references) = resolved.get(&address) else {
+        return;
+    };
+    let context = EvaluationContext {
+        address,
+        random_seed,
+        references,
+        workbook,
+        values,
+    };
+    values.insert(address, evaluate_node(formula.root(), &context));
+}
+
+struct EvaluationContext<'calculation> {
+    address: CellAddress,
+    random_seed: DeterministicRandomSeed,
+    references: &'calculation OracleResolvedReferences,
+    workbook: OracleWorkbookView<'calculation>,
+    values: &'calculation BTreeMap<CellAddress, ScalarValue>,
+}
+
+fn evaluate_node(
+    node: &FormulaNode<FormulaReference>,
+    context: &EvaluationContext<'_>,
+) -> ScalarValue {
+    match node.kind() {
+        FormulaNodeKind::Scalar(value) => value.clone(),
+        FormulaNodeKind::Unary { operator, operand } => {
+            evaluate_unary(*operator, &evaluate_node(operand, context))
+        }
+        FormulaNodeKind::Binary {
+            operator,
+            left,
+            right,
+        } => evaluate_binary(
+            *operator,
+            &evaluate_node(left, context),
+            &evaluate_node(right, context),
+        ),
+        FormulaNodeKind::Reference(_) => evaluate_reference(node.id(), context),
+        FormulaNodeKind::Function {
+            function_id,
+            arguments,
+        } if *function_id == FormulaFunctionId::RAND && arguments.is_empty() => {
+            random_value(node.id(), context)
+                .unwrap_or(ScalarValue::Error(SpreadsheetError::Calculation))
+        }
+        FormulaNodeKind::Function { .. } => ScalarValue::Error(SpreadsheetError::Calculation),
+    }
+}
+
+fn evaluate_reference(node_id: FormulaNodeId, context: &EvaluationContext<'_>) -> ScalarValue {
+    match context.references.target(node_id) {
+        Some(OracleResolvedTarget::Cell(address)) => read_cell(
+            address,
+            context.workbook.sheets,
+            context.workbook.cells,
+            context.values,
+        )
+        .unwrap_or(ScalarValue::Error(SpreadsheetError::Reference)),
+        Some(OracleResolvedTarget::Invalid) => ScalarValue::Error(SpreadsheetError::Reference),
+        Some(OracleResolvedTarget::MissingName) => ScalarValue::Error(SpreadsheetError::Name),
+        None => ScalarValue::Error(SpreadsheetError::Calculation),
+    }
+}
+
+fn evaluate_unary(operator: UnaryOperator, value: &ScalarValue) -> ScalarValue {
+    let number = match numeric_operand(value) {
+        Ok(number) => number,
+        Err(error) => return ScalarValue::Error(error),
+    };
+    let result = match operator {
+        UnaryOperator::Positive => number,
+        UnaryOperator::Negate => -number,
+        UnaryOperator::Percent => number / 100.0,
+    };
+    numeric_result(result)
+}
+
+fn evaluate_binary(
+    operator: BinaryOperator,
+    left: &ScalarValue,
+    right: &ScalarValue,
+) -> ScalarValue {
+    let left = match numeric_operand(left) {
+        Ok(number) => number,
+        Err(error) => return ScalarValue::Error(error),
+    };
+    let right = match numeric_operand(right) {
+        Ok(number) => number,
+        Err(error) => return ScalarValue::Error(error),
+    };
+    if operator == BinaryOperator::Divide && right == 0.0 {
+        return ScalarValue::Error(SpreadsheetError::DivisionByZero);
+    }
+    let result = match operator {
+        BinaryOperator::Add => left + right,
+        BinaryOperator::Subtract => left - right,
+        BinaryOperator::Multiply => left * right,
+        BinaryOperator::Divide => left / right,
+        BinaryOperator::Power => left.powf(right),
+        BinaryOperator::Concatenate
+        | BinaryOperator::Equal
+        | BinaryOperator::NotEqual
+        | BinaryOperator::LessThan
+        | BinaryOperator::LessThanOrEqual
+        | BinaryOperator::GreaterThan
+        | BinaryOperator::GreaterThanOrEqual => {
+            return ScalarValue::Error(SpreadsheetError::Calculation);
+        }
+    };
+    numeric_result(result)
+}
+
+fn numeric_operand(value: &ScalarValue) -> Result<f64, SpreadsheetError> {
+    match value {
+        ScalarValue::Blank => Ok(0.0),
+        ScalarValue::Number(number) => Ok(number.get()),
+        ScalarValue::Boolean(value) => Ok(if *value { 1.0 } else { 0.0 }),
+        ScalarValue::Text(_) => Err(SpreadsheetError::Value),
+        ScalarValue::Error(error) => Err(*error),
+    }
+}
+
+fn numeric_result(value: f64) -> ScalarValue {
+    SpreadsheetNumber::new(value).map_or(
+        ScalarValue::Error(SpreadsheetError::Number),
+        ScalarValue::Number,
+    )
+}
+
+fn random_value(node_id: FormulaNodeId, context: &EvaluationContext<'_>) -> Option<ScalarValue> {
+    let value = random_unit_interval(context.random_seed, context.address, node_id, 0)?;
+    SpreadsheetNumber::new(value).map(ScalarValue::Number)
 }
 
 fn random_unit_interval(
@@ -101,153 +299,10 @@ const fn oracle_mix(mut value: u64) -> u64 {
     value ^ (value >> 31)
 }
 
-fn resolve_all(
-    sheets: &[Worksheet],
-    defined_names: &[DefinedName],
-    cells: &BTreeMap<CellAddress, CellContent>,
-) -> BTreeMap<CellAddress, ResolvedCellReferences> {
-    let environment = OracleReferenceEnvironment {
-        sheets,
-        defined_names,
-    };
-    cells
-        .iter()
-        .filter_map(|(address, content)| {
-            let (formula, _) = content.as_formula()?;
-            Some((
-                *address,
-                ReferenceKernelFormulaResolver::resolve(formula, *address, &environment),
-            ))
-        })
-        .collect()
-}
-
-struct OracleReferenceEnvironment<'candidate> {
-    sheets: &'candidate [Worksheet],
-    defined_names: &'candidate [DefinedName],
-}
-
-impl ReferenceKernelEnvironment for OracleReferenceEnvironment<'_> {
-    fn contains_sheet(&self, sheet_id: SheetId) -> bool {
-        self.sheets.iter().any(|sheet| sheet.id() == sheet_id)
-    }
-
-    fn resolve_explicit_name(&self, name_id: DefinedNameId) -> Option<CellAddress> {
-        self.defined_names
-            .iter()
-            .find(|definition| definition.id() == name_id)
-            .map(DefinedName::target)
-    }
-
-    fn resolve_contextual_name(
-        &self,
-        sheet_id: SheetId,
-        name: &FormulaLookupName,
-    ) -> Option<CellAddress> {
-        self.defined_names
-            .iter()
-            .find(|definition| {
-                definition.scope() == DefinedNameScope::Worksheet(sheet_id)
-                    && definition.name().lookup_key() == name
-            })
-            .or_else(|| {
-                self.defined_names.iter().find(|definition| {
-                    definition.scope() == DefinedNameScope::Workbook
-                        && definition.name().lookup_key() == name
-                })
-            })
-            .map(DefinedName::target)
-    }
-}
-
-fn formula_dependencies(
-    resolved: &BTreeMap<CellAddress, ResolvedCellReferences>,
-) -> BTreeMap<CellAddress, Vec<CellAddress>> {
-    resolved
-        .iter()
-        .map(|(address, references)| {
-            let dependencies = references
-                .resolved_cells()
-                .filter(|target| resolved.contains_key(target))
-                .collect();
-            (*address, dependencies)
-        })
-        .collect()
-}
-
-fn reverse_dependencies(
-    dependencies: &BTreeMap<CellAddress, Vec<CellAddress>>,
-) -> BTreeMap<CellAddress, Vec<CellAddress>> {
-    let mut reverse = BTreeMap::<CellAddress, Vec<CellAddress>>::new();
-    for (dependent, precedents) in dependencies {
-        for precedent in precedents {
-            reverse.entry(*precedent).or_default().push(*dependent);
-        }
-    }
-    reverse
-}
-
-fn release_dependents(
-    address: CellAddress,
-    dependents: &mut BTreeMap<CellAddress, Vec<CellAddress>>,
-    pending: &mut BTreeMap<CellAddress, usize>,
-    ready: &mut BTreeSet<CellAddress>,
-) {
-    for dependent in dependents.remove(&address).unwrap_or_default() {
-        let Some(count) = pending.get_mut(&dependent) else {
-            continue;
-        };
-        *count = count.saturating_sub(1);
-        if *count == 0 {
-            ready.insert(dependent);
-        }
-    }
-}
-
-fn literal_values(
-    cells: &BTreeMap<CellAddress, CellContent>,
-) -> BTreeMap<CellAddress, ScalarValue> {
-    cells
-        .iter()
-        .filter_map(|(address, content)| {
-            content.as_literal().map(|value| (*address, value.clone()))
-        })
-        .collect()
-}
-
-fn evaluate(
-    address: CellAddress,
-    resolved: &BTreeMap<CellAddress, ResolvedCellReferences>,
-    random_seed: DeterministicRandomSeed,
-    workbook: OracleWorkbookView<'_>,
-    values: &mut BTreeMap<CellAddress, ScalarValue>,
-) {
-    let Some((formula, _)) = workbook
-        .cells
-        .get(&address)
-        .and_then(CellContent::as_formula)
-    else {
-        return;
-    };
-    let Some(references) = resolved.get(&address) else {
-        return;
-    };
-    let value = ReferenceKernelFormulaEvaluator::evaluate(
-        formula,
-        references,
-        |target| read_cell(target, workbook.sheets, workbook.cells, values),
-        |node_id| {
-            let value = random_unit_interval(random_seed, address, node_id, 0)?;
-            SpreadsheetNumber::new(value).map(ScalarValue::Number)
-        },
-    );
-    values.insert(address, value);
-}
-
 fn read_cell(
     address: CellAddress,
     sheets: &[Worksheet],
-    cells: &BTreeMap<CellAddress, CellContent>,
+    cells: &BTreeMap<CellAddress, OracleCellContent>,
     values: &BTreeMap<CellAddress, ScalarValue>,
 ) -> Option<ScalarValue> {
     sheets
@@ -259,8 +314,8 @@ fn read_cell(
     }
     match cells.get(&address) {
         None => Some(ScalarValue::Blank),
-        Some(CellContent::Literal(value)) => Some(value.clone()),
-        Some(CellContent::Formula { .. }) => {
+        Some(OracleCellContent::Literal(value)) => Some(value.clone()),
+        Some(OracleCellContent::Formula { .. }) => {
             Some(ScalarValue::Error(SpreadsheetError::Calculation))
         }
     }

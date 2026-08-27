@@ -1,14 +1,14 @@
 //! Formula entry resolution and workbook display-name services.
 
 use msheet_next_formula::{
-    DeterministicFormulaPrinter, FormulaDisplayNames, FormulaEnvironment,
-    FormulaFunctionEnvironment, FormulaFunctionId, FormulaLookupName, FormulaNameEnvironment,
-    FormulaResolver, LosslessFormulaSyntax, ParsedFormula, ReferenceKernelEnvironment,
-    ReferenceKernelFormulaValidator, function_name,
+    DeterministicFormulaPrinter, FormulaDefinedNameDisplay, FormulaDefinedNameScope,
+    FormulaDisplayNames, FormulaEnvironment, FormulaFunctionEnvironment, FormulaFunctionId,
+    FormulaLookupName, FormulaNameEnvironment, FormulaResolver, LosslessFormulaSyntax,
+    ParsedFormula, ReferenceKernelEnvironment, ReferenceKernelFormulaValidator, function_name,
 };
 use msheet_next_semantics::{CellAddress, DefinedNameId, SheetId};
 
-use crate::{CanonicalWorkbook, CellContent, PrepareError};
+use crate::{CanonicalWorkbook, CellContent, DefinedNameScope, PrepareError};
 
 pub(crate) fn prepare_formula(
     formula: &ParsedFormula,
@@ -58,18 +58,27 @@ pub(crate) fn refresh_sheet_reference_presentations(
     canonical: &mut CanonicalWorkbook,
     sheet_id: SheetId,
 ) {
+    let scoped_names = canonical
+        .defined_names()
+        .iter()
+        .filter(|name| name.scope() == DefinedNameScope::Worksheet(sheet_id))
+        .map(crate::DefinedName::id)
+        .collect::<Vec<_>>();
     let affected = canonical
         .sheets()
         .iter()
         .flat_map(|sheet| {
+            let scoped_names = &scoped_names;
             sheet
                 .cells()
                 .iter()
                 .filter_map(move |(coordinate, content)| {
                     let (formula, _) = content.as_formula()?;
-                    formula
-                        .references_sheet(sheet_id)
-                        .then_some(CellAddress::new(sheet.id(), *coordinate))
+                    (formula.references_sheet(sheet_id)
+                        || scoped_names
+                            .iter()
+                            .any(|name_id| formula.references_defined_name(*name_id)))
+                    .then_some(CellAddress::new(sheet.id(), *coordinate))
                 })
         })
         .collect::<Vec<_>>();
@@ -159,9 +168,16 @@ impl FormulaDisplayNames for CanonicalWorkbook {
             .map(|sheet| sheet.name().display().to_owned())
     }
 
-    fn defined_name(&self, name_id: DefinedNameId) -> Option<String> {
-        self.defined_name(name_id)
-            .map(|name| name.name().display().to_owned())
+    fn defined_name(&self, name_id: DefinedNameId) -> Option<FormulaDefinedNameDisplay> {
+        self.defined_name(name_id).map(|name| {
+            let scope = match name.scope() {
+                DefinedNameScope::Workbook => FormulaDefinedNameScope::Workbook,
+                DefinedNameScope::Worksheet(sheet_id) => {
+                    FormulaDefinedNameScope::Worksheet(sheet_id)
+                }
+            };
+            FormulaDefinedNameDisplay::new(name.name().display(), scope)
+        })
     }
 
     fn function_name(&self, function_id: FormulaFunctionId) -> Option<String> {

@@ -9,13 +9,52 @@ use crate::{
     SyntaxToken, SyntaxTokenRole, UnaryOperator,
 };
 
+/// Definition scope required to print one stable explicit name reference.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FormulaDefinedNameScope {
+    /// The definition belongs to workbook scope.
+    Workbook,
+    /// The definition belongs to one stable worksheet scope.
+    Worksheet(SheetId),
+}
+
+/// Current presentation data for one stable defined-name identity.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FormulaDefinedNameDisplay {
+    name: String,
+    scope: FormulaDefinedNameScope,
+}
+
+impl FormulaDefinedNameDisplay {
+    /// Creates presentation data for one defined name.
+    #[must_use]
+    pub fn new(name: impl Into<String>, scope: FormulaDefinedNameScope) -> Self {
+        Self {
+            name: name.into(),
+            scope,
+        }
+    }
+
+    /// Returns the current display spelling.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Returns the definition scope required for explicit qualification.
+    #[must_use]
+    pub const fn scope(&self) -> FormulaDefinedNameScope {
+        self.scope
+    }
+}
+
 /// Presentation-name boundary used only by deterministic formula printing.
 pub trait FormulaDisplayNames {
     /// Returns the current display name for a stable sheet identity.
     fn sheet_name(&self, sheet_id: SheetId) -> Option<String>;
 
-    /// Returns the current display name for a stable defined-name identity.
-    fn defined_name(&self, name_id: DefinedNameId) -> Option<String>;
+    /// Returns the current display name and scope for a stable definition.
+    fn defined_name(&self, name_id: DefinedNameId) -> Option<FormulaDefinedNameDisplay>;
 
     /// Returns the display spelling for a stable function identity.
     fn function_name(&self, function_id: FormulaFunctionId) -> Option<String>;
@@ -235,9 +274,19 @@ fn axis_spelling(axis: char, reference: AxisReference) -> String {
 fn name_spelling(reference: &FormulaNameReference, names: &impl FormulaDisplayNames) -> String {
     match reference {
         FormulaNameReference::Contextual(name) => name.as_str().to_owned(),
-        FormulaNameReference::Explicit(name_id) => names
-            .defined_name(*name_id)
-            .unwrap_or_else(|| "#NAME?".to_owned()),
+        FormulaNameReference::Explicit(name_id) => names.defined_name(*name_id).map_or_else(
+            || "#NAME?".to_owned(),
+            |display| match display.scope() {
+                FormulaDefinedNameScope::Workbook => {
+                    format!("WORKBOOK!{}", display.name())
+                }
+                FormulaDefinedNameScope::Worksheet(sheet_id) => format!(
+                    "{}{}",
+                    sheet_prefix(&FormulaSheetReference::Sheet(sheet_id), names),
+                    display.name()
+                ),
+            },
+        ),
         FormulaNameReference::Unresolved { scope, name } => match scope {
             FormulaNameScope::Workbook => format!("WORKBOOK!{}", name.as_str()),
             FormulaNameScope::Worksheet(sheet) => {

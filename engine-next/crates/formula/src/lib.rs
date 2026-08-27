@@ -24,7 +24,10 @@ pub use presentation::{
     FormulaPresentation, LosslessFormulaSyntax, LosslessSyntaxError,
     PresentationCorrespondenceError, PresentationOrigin, SyntaxToken, SyntaxTokenRole,
 };
-pub use printer::{DeterministicFormulaPrinter, FormulaDisplayNames};
+pub use printer::{
+    DeterministicFormulaPrinter, FormulaDefinedNameDisplay, FormulaDefinedNameScope,
+    FormulaDisplayNames,
+};
 pub use random::{DeterministicRandomGenerator, function_name};
 pub use reference::{
     AxisReference, FormulaCellReference, FormulaNameReference, FormulaNameScope, FormulaReference,

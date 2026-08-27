@@ -59,19 +59,20 @@ impl OwnedDraft {
         }
     }
 
-    fn seal(self, change_set: ChangeSet, metadata: SealMetadata) -> PreparedTransaction {
+    fn seal(self, base: &WorkbookVersion, metadata: SealMetadata) -> PreparedTransaction {
         let next_sheet_token = self.sheet_ids.next_token();
         let next_defined_name_token = self.defined_name_ids.next_token();
         let (calculation, dependencies) =
             rebuild(self.next_version_id, self.epoch, &self.canonical);
         let calculation = Arc::new(calculation);
         let candidate = WorkbookVersion::new(
-            metadata.guard.runtime_id,
+            metadata.guard.runtime.clone(),
             self.next_version_id,
             self.canonical,
             calculation,
             dependencies,
         );
+        let change_set = ChangeSet::between(base, &candidate);
         PreparedTransaction {
             guard: metadata.guard,
             candidate,
@@ -129,15 +130,8 @@ impl PreparedTransaction {
             transaction.identity_tokens,
         );
         let command_result = draft.execute_command(preparation.command)?;
-        let change_set = ChangeSet::between(
-            base.id(),
-            transaction.next_version_id,
-            base.canonical(),
-            &draft.canonical,
-            (base.calculation().epoch(), &draft.epoch),
-        );
         Ok(draft.seal(
-            change_set,
+            base,
             SealMetadata {
                 guard: transaction.guard,
                 command_result,

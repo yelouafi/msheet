@@ -10,6 +10,7 @@ use msheet_next_semantics::{
 };
 
 use crate::dependency::DependencyIndex;
+use crate::revision::RuntimeBinding;
 use crate::{CellContent, DefinedName, DefinedNameScope, Worksheet};
 
 /// Authored and durable workbook meaning implemented by this milestone.
@@ -195,11 +196,15 @@ impl CalculationSnapshot {
     pub fn cell_value(&self, address: CellAddress) -> Option<&ScalarValue> {
         self.values.get(&address)
     }
+
+    pub(crate) fn addresses(&self) -> impl Iterator<Item = CellAddress> + '_ {
+        self.values.keys().copied()
+    }
 }
 
 #[derive(Debug)]
 pub(crate) struct PublishedVersionData {
-    pub(crate) runtime_id: RuntimeId,
+    pub(crate) runtime: RuntimeBinding,
     pub(crate) id: WorkbookVersionId,
     pub(crate) canonical: Arc<CanonicalWorkbook>,
     pub(crate) calculation: Arc<CalculationSnapshot>,
@@ -214,7 +219,7 @@ pub struct WorkbookVersion {
 
 impl WorkbookVersion {
     pub(crate) fn new(
-        runtime_id: RuntimeId,
+        runtime: RuntimeBinding,
         id: WorkbookVersionId,
         canonical: Arc<CanonicalWorkbook>,
         calculation: Arc<CalculationSnapshot>,
@@ -222,7 +227,7 @@ impl WorkbookVersion {
     ) -> Self {
         Self {
             data: Arc::new(PublishedVersionData {
-                runtime_id,
+                runtime,
                 id,
                 canonical,
                 calculation,
@@ -237,10 +242,14 @@ impl WorkbookVersion {
         self.data.id
     }
 
-    /// Returns the runtime that issued this retained version handle.
+    /// Returns the diagnostic and transport identity supplied for the runtime
+    /// that issued this retained version handle.
+    ///
+    /// Equal IDs do not make handles from separately constructed engines
+    /// interchangeable.
     #[must_use]
     pub fn runtime_id(&self) -> RuntimeId {
-        self.data.runtime_id
+        self.data.runtime.runtime_id()
     }
 
     /// Returns the canonical workbook paired with this version.
@@ -275,6 +284,10 @@ impl WorkbookVersion {
 
     pub(crate) fn canonical_arc(&self) -> Arc<CanonicalWorkbook> {
         Arc::clone(&self.data.canonical)
+    }
+
+    pub(crate) fn belongs_to(&self, runtime: &RuntimeBinding) -> bool {
+        self.data.runtime.is_same_instance(runtime)
     }
 }
 

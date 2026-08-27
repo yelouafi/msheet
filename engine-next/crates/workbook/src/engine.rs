@@ -9,7 +9,7 @@ use crate::change::ChangeSet;
 use crate::command::{CommandResult, WorkbookCommand};
 use crate::error::{EngineCreationError, PrepareError, PublishError, RestorationError};
 use crate::restoration::PreparedRestoration;
-use crate::revision::{PublicationGuard, RuntimeRevision};
+use crate::revision::{PublicationGuard, RuntimeBinding, RuntimeRevision};
 use crate::state::{CanonicalWorkbook, WorkbookVersion};
 use crate::transaction::{
     CommandPreparation, NextIdentityTokens, PreparedTransaction, TransactionPreparation,
@@ -67,7 +67,7 @@ impl Publication {
 /// Runtime that prepares and atomically publishes immutable workbook versions.
 #[derive(Debug)]
 pub struct WorkbookEngine {
-    runtime_id: RuntimeId,
+    runtime: RuntimeBinding,
     runtime_revision: RuntimeRevision,
     current: WorkbookVersion,
     next_version_token: Option<u128>,
@@ -108,11 +108,12 @@ impl WorkbookEngine {
         let (calculation, dependencies) = rebuild(initial_version_id, initial_epoch, &canonical);
         let calculation = Arc::new(calculation);
         let canonical = Arc::new(canonical);
+        let runtime = RuntimeBinding::new(runtime_id);
         Ok(Self {
-            runtime_id,
+            runtime: runtime.clone(),
             runtime_revision: RuntimeRevision::INITIAL,
             current: WorkbookVersion::new(
-                runtime_id,
+                runtime,
                 initial_version_id,
                 canonical,
                 calculation,
@@ -124,10 +125,13 @@ impl WorkbookEngine {
         })
     }
 
-    /// Returns this runtime's identity.
+    /// Returns this runtime's caller-supplied diagnostic and transport identity.
+    ///
+    /// Equal IDs do not make separately constructed engines interchangeable;
+    /// prepared capabilities and retained versions remain instance-local.
     #[must_use]
     pub const fn runtime_id(&self) -> RuntimeId {
-        self.runtime_id
+        self.runtime.runtime_id()
     }
 
     /// Returns the monotonic revision of this runtime's current publication.
@@ -189,25 +193,16 @@ impl WorkbookEngine {
         &self,
         target: &WorkbookVersion,
     ) -> Result<PreparedRestoration, RestorationError> {
-        if target.runtime_id() != self.runtime_id {
+        if !target.belongs_to(&self.runtime) {
             return Err(RestorationError::ForeignRuntime {
-                expected: self.runtime_id,
+                expected: self.runtime_id(),
                 actual: target.runtime_id(),
             });
         }
         let guard = self
             .prepare_publication_guard()
             .ok_or(RestorationError::RuntimeRevisionExhausted)?;
-        let change_set = ChangeSet::between(
-            self.current.id(),
-            target.id(),
-            self.current.canonical(),
-            target.canonical(),
-            (
-                self.current.calculation().epoch(),
-                target.calculation().epoch(),
-            ),
-        );
+        let change_set = ChangeSet::between(&self.current, target);
         Ok(PreparedRestoration::new(guard, target.clone(), change_set))
     }
 
@@ -221,7 +216,7 @@ impl WorkbookEngine {
         &mut self,
         transaction: PreparedTransaction,
     ) -> Result<Publication, PublishError> {
-        self.install_publication(transaction.guard, transaction.candidate)?;
+        self.install_publication(&transaction.guard, transaction.candidate)?;
         self.next_version_token = self.current.id().token().checked_add(1);
         self.next_sheet_token = transaction.next_sheet_token;
         self.next_defined_name_token = transaction.next_defined_name_token;
@@ -246,7 +241,7 @@ impl WorkbookEngine {
         &mut self,
         restoration: PreparedRestoration,
     ) -> Result<RestorationPublication, PublishError> {
-        self.install_publication(restoration.guard, restoration.target)?;
+        self.install_publication(&restoration.guard, restoration.target)?;
         Ok(RestorationPublication {
             version: self.current.clone(),
             change_set: restoration.change_set,
@@ -274,7 +269,7 @@ impl WorkbookEngine {
 
     fn prepare_publication_guard(&self) -> Option<PublicationGuard> {
         Some(PublicationGuard::new(
-            self.runtime_id,
+            self.runtime.clone(),
             self.current.id(),
             self.runtime_revision,
             self.runtime_revision.next()?,
@@ -283,7 +278,7 @@ impl WorkbookEngine {
 
     fn install_publication(
         &mut self,
-        guard: PublicationGuard,
+        guard: &PublicationGuard,
         version: WorkbookVersion,
     ) -> Result<(), PublishError> {
         self.validate_publication(guard)?;
@@ -292,11 +287,11 @@ impl WorkbookEngine {
         Ok(())
     }
 
-    fn validate_publication(&self, guard: PublicationGuard) -> Result<(), PublishError> {
-        if guard.runtime_id != self.runtime_id {
+    fn validate_publication(&self, guard: &PublicationGuard) -> Result<(), PublishError> {
+        if !guard.runtime.is_same_instance(&self.runtime) {
             return Err(PublishError::ForeignRuntime {
-                expected: self.runtime_id,
-                actual: guard.runtime_id,
+                expected: self.runtime_id(),
+                actual: guard.runtime.runtime_id(),
             });
         }
         if guard.base_revision != self.runtime_revision

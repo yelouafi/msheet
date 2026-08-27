@@ -330,7 +330,74 @@ fn explicit_rename_preserves_identity_updates_presentation_and_dependencies()
     );
     assert_eq!(
         formula_presentation_text(renamed.version(), dependent)?,
-        "=forecast"
+        "=WORKBOOK!forecast"
+    );
+    Ok(())
+}
+
+#[test]
+fn worksheet_scoped_explicit_names_keep_qualification_through_renames() -> Result<(), Box<dyn Error>>
+{
+    let mut engine = engine()?;
+    publish(
+        &mut engine,
+        WorkbookCommand::AddSheet {
+            name: SheetName::from_normalized("sheet2")?,
+        },
+        2,
+    )?;
+    let name_id = define(
+        &mut engine,
+        "budget",
+        DefinedNameScope::Worksheet(SheetId::new(2)?),
+        address(2, 0, 0)?,
+        3,
+    )?;
+    let dependent = address(1, 0, 0)?;
+    publish(
+        &mut engine,
+        WorkbookCommand::SetCellFormula {
+            address: dependent,
+            formula: name_formula(ParsedNameReference::WorksheetQualified {
+                sheet: FormulaLookupName::from_normalized("sheet2")?,
+                name: FormulaLookupName::from_normalized("budget")?,
+            })?,
+            presentation: None,
+        },
+        4,
+    )?;
+    assert_eq!(
+        formula_presentation_text(&engine.current_version(), dependent)?,
+        "='sheet2'!budget"
+    );
+
+    publish(
+        &mut engine,
+        WorkbookCommand::RenameDefinedName {
+            name_id,
+            name: DefinedNameName::from_normalized("forecast")?,
+        },
+        5,
+    )?;
+    assert_eq!(
+        formula_presentation_text(&engine.current_version(), dependent)?,
+        "='sheet2'!forecast"
+    );
+
+    publish(
+        &mut engine,
+        WorkbookCommand::RenameSheet {
+            sheet_id: SheetId::new(2)?,
+            name: SheetName::new(
+                "Revenue 2026",
+                FormulaLookupName::from_normalized("revenue")?,
+            )?,
+        },
+        6,
+    )?;
+    assert_eq!(
+        formula_presentation_text(&engine.current_version(), dependent)?,
+        "='Revenue 2026'!forecast"
     );
     Ok(())
 }

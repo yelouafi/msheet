@@ -95,7 +95,7 @@ fn apply_and_compare(
         .chain(oracle.cells().keys().copied())
         .collect::<BTreeSet<_>>();
     for address in addresses {
-        assert_eq!(version.canonical().cell(address), oracle.content(address));
+        assert!(oracle.content_matches(address, version.canonical().cell(address)));
         assert_eq!(
             version.calculation().cell_value(address),
             oracle.calculated_value(address),
