@@ -1,4 +1,4 @@
-//! Seeded differential coverage for reference-free formula commands.
+//! Seeded differential coverage for formula commands and exact dependencies.
 
 use std::collections::BTreeSet;
 use std::error::Error;
@@ -142,6 +142,24 @@ fn relative_precedent_formula() -> Result<ParsedFormula, Box<dyn Error>> {
     )?)
 }
 
+fn generated_reference_formula(
+    row: AxisReference,
+    column: AxisReference,
+) -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(0),
+            FormulaNodeKind::Reference(ParsedReference::Cell(ParsedCellReference::new(
+                ParsedSheetReference::Current,
+                row,
+                column,
+            ))),
+        ),
+    )?)
+}
+
 fn generated_command(
     state: &mut u64,
     step: usize,
@@ -157,7 +175,12 @@ fn generated_command(
         3 => BinaryOperator::Divide,
         _ => BinaryOperator::Power,
     };
-    let command = match random % 8 {
+    let precedent = fixed_address(
+        u32::try_from((random >> 12) % 8)?,
+        u32::try_from((random >> 20) % 8)?,
+    )?;
+    let choice = random % 10;
+    let command = match choice {
         0 => WorkbookCommand::SetCellLiteral {
             address: target,
             value: ScalarValue::Boolean(step.is_multiple_of(2)),
@@ -187,7 +210,7 @@ fn generated_command(
             presentation: None,
         },
         6 => WorkbookCommand::Recalculate,
-        _ => WorkbookCommand::Batch {
+        7 => WorkbookCommand::Batch {
             commands: vec![
                 WorkbookCommand::ClearCell { address: target },
                 WorkbookCommand::SetCellFormula {
@@ -197,8 +220,29 @@ fn generated_command(
                 },
             ],
         },
+        8 => WorkbookCommand::SetCellFormula {
+            address: target,
+            formula: generated_reference_formula(
+                AxisReference::Absolute(precedent.coordinate().row()),
+                AxisReference::Absolute(precedent.coordinate().column()),
+            )?,
+            presentation: None,
+        },
+        _ => WorkbookCommand::SetCellFormula {
+            address: target,
+            formula: generated_reference_formula(
+                AxisReference::Relative(-20),
+                AxisReference::Absolute(precedent.coordinate().column()),
+            )?,
+            presentation: None,
+        },
     };
-    Ok((command, vec![target]))
+    let addresses = match choice {
+        6 => Vec::new(),
+        8 => vec![target, precedent],
+        _ => vec![target],
+    };
+    Ok((command, addresses))
 }
 
 #[test]
@@ -244,6 +288,16 @@ fn seeded_formula_sequences_match_the_eager_oracle() -> Result<(), Box<dyn Error
                 version.calculation().cell_value(*address),
                 oracle.calculated_value(*address),
                 "calculation divergence at seed {SEED}, step {step}, address {address:?}"
+            );
+            assert_eq!(
+                version.precedents(*address),
+                oracle.precedents(*address),
+                "precedent divergence at seed {SEED}, step {step}, address {address:?}"
+            );
+            assert_eq!(
+                version.dependents(*address),
+                oracle.dependents(*address),
+                "dependent divergence at seed {SEED}, step {step}, address {address:?}"
             );
         }
     }

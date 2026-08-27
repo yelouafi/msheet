@@ -47,6 +47,8 @@ evidence and point to their replacements.
   generation without a global discovery or allocation pass.
 - [`0017`](0017-atomic-spill-projection.md): atomic order-independent dynamic-array
   spill projection and child write protection.
+- [`0018`](0018-reject-nested-batches.md): reject nested batches at the command
+  boundary and dismantle rejected command trees iteratively.
 
 ## Foundational Decisions Without Dedicated Records
 

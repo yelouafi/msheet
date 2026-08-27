@@ -59,6 +59,8 @@ pub enum PrepareError {
     },
     /// A canonical workbook must retain at least one worksheet.
     CannotDeleteOnlySheet,
+    /// A batch contained another batch instead of a non-batch command.
+    NestedBatch,
     /// A cell mutation targeted a derived spill child instead of its array
     /// anchor.
     SpillChildDestination {

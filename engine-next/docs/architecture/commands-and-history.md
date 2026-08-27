@@ -27,12 +27,13 @@ boundary as recalculation. A canonical sheet name pairs display text with an
 explicitly boundary-normalized lookup key; the kernel never consults ambient
 locale to derive that key. The canonical workbook retains at least one sheet.
 
-`BatchWorkbookCommand` contains an ordered sequence of typed commands. Its
-specified semantics match executing that sequence against one evolving
-candidate, but it performs one calculation, one validation, and one publication
-after all canonical edits are staged. No intermediate dirty candidate is
-published. The public API does not expose an arbitrary callback that can mutate
-engine internals while calculation is suspended.
+`BatchWorkbookCommand` contains an ordered sequence of non-batch typed commands.
+Nested batches are rejected at the command boundary with a typed error before
+candidate execution. A batch's specified semantics match executing its sequence
+against one evolving candidate, but it performs one calculation, one validation,
+and one publication after all canonical edits are staged. No intermediate dirty
+candidate is published. The public API does not expose an arbitrary callback
+that can mutate engine internals while calculation is suspended.
 
 The initial defined-name commands create, rename, and delete stable definitions.
 Definitions have workbook or worksheet scope and initially target one direct

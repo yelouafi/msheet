@@ -80,9 +80,11 @@ pub enum WorkbookCommand {
     /// Rebuilds calculated results for the supplied calculation epoch without
     /// changing canonical workbook state.
     Recalculate,
-    /// Applies ordered commands to one unpublished candidate atomically.
+    /// Applies ordered non-batch commands to one unpublished candidate
+    /// atomically.
     Batch {
-        /// Commands evaluated against the evolving private candidate.
+        /// Commands evaluated against the evolving private candidate. Nested
+        /// batches are rejected at preparation.
         commands: Vec<Self>,
     },
 }
@@ -187,7 +189,35 @@ pub(crate) fn execute_command(
     execute_command_with_state(canonical, command, &mut state)
 }
 
+pub(crate) fn validate_command_boundary(
+    command: WorkbookCommand,
+) -> Result<WorkbookCommand, PrepareError> {
+    let contains_nested_batch = match &command {
+        WorkbookCommand::Batch { commands } => commands
+            .iter()
+            .any(|command| matches!(command, WorkbookCommand::Batch { .. })),
+        _ => false,
+    };
+    if contains_nested_batch {
+        discard_command_tree(command);
+        Err(PrepareError::NestedBatch)
+    } else {
+        Ok(command)
+    }
+}
+
 fn execute_command_with_state(
+    canonical: &mut CanonicalWorkbook,
+    command: WorkbookCommand,
+    state: &mut CommandExecutionState<'_>,
+) -> Result<CommandResult, PrepareError> {
+    match command {
+        WorkbookCommand::Batch { commands } => execute_batch(canonical, commands, state),
+        command => execute_non_batch_command(canonical, command, state),
+    }
+}
+
+fn execute_non_batch_command(
     canonical: &mut CanonicalWorkbook,
     command: WorkbookCommand,
     state: &mut CommandExecutionState<'_>,
@@ -219,7 +249,10 @@ fn execute_command_with_state(
             delete_sheet(canonical, sheet_id, state.spill_protection)
         }
         WorkbookCommand::Recalculate => Ok(CommandResult::Recalculated),
-        WorkbookCommand::Batch { commands } => execute_batch(canonical, commands, state),
+        WorkbookCommand::Batch { commands } => {
+            discard_command_tree(WorkbookCommand::Batch { commands });
+            Err(PrepareError::NestedBatch)
+        }
     }
 }
 
@@ -340,11 +373,27 @@ fn execute_batch(
     commands: Vec<WorkbookCommand>,
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
+    if commands
+        .iter()
+        .any(|command| matches!(command, WorkbookCommand::Batch { .. }))
+    {
+        discard_command_tree(WorkbookCommand::Batch { commands });
+        return Err(PrepareError::NestedBatch);
+    }
     let mut results = Vec::with_capacity(commands.len());
     for command in commands {
-        results.push(execute_command_with_state(canonical, command, state)?);
+        results.push(execute_non_batch_command(canonical, command, state)?);
     }
     Ok(CommandResult::Batch(results))
+}
+
+fn discard_command_tree(command: WorkbookCommand) {
+    let mut pending = vec![command];
+    while let Some(command) = pending.pop() {
+        if let WorkbookCommand::Batch { mut commands } = command {
+            pending.append(&mut commands);
+        }
+    }
 }
 
 fn ensure_not_spill_child(

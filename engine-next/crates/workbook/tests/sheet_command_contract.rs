@@ -40,6 +40,16 @@ fn engine() -> Result<WorkbookEngine, Box<dyn Error>> {
     )?)
 }
 
+fn nested_recalculation_batches(depth: usize) -> WorkbookCommand {
+    let mut command = WorkbookCommand::Recalculate;
+    for _ in 0..depth {
+        command = WorkbookCommand::Batch {
+            commands: vec![command],
+        };
+    }
+    command
+}
+
 #[test]
 fn rename_preserves_identity_and_retained_version() -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
@@ -170,6 +180,69 @@ fn batch_publishes_once_and_reports_only_final_differences() -> Result<(), Box<d
             if *sheet_id == SheetId::new(2)? && name.display() == "final"
     ));
     assert!(matches!(&changes[2], Change::Recalculated { .. }));
+    Ok(())
+}
+
+#[test]
+fn one_batch_level_is_accepted() -> Result<(), Box<dyn Error>> {
+    let engine = engine()?;
+    let transaction = engine.prepare_command(
+        WorkbookCommand::Batch {
+            commands: vec![WorkbookCommand::Recalculate],
+        },
+        epoch(2)?,
+    )?;
+
+    assert_eq!(
+        transaction.command_result(),
+        &CommandResult::Batch(vec![CommandResult::Recalculated])
+    );
+    Ok(())
+}
+
+#[test]
+fn nested_batch_is_rejected_before_any_outer_command_effect() -> Result<(), Box<dyn Error>> {
+    let engine = engine()?;
+    let retained = engine.current_version();
+    let failed = engine.prepare_command(
+        WorkbookCommand::Batch {
+            commands: vec![
+                WorkbookCommand::AddSheet {
+                    name: SheetName::from_normalized("unpublished")?,
+                },
+                nested_recalculation_batches(1),
+            ],
+        },
+        epoch(2)?,
+    );
+
+    assert_eq!(failed.err(), Some(PrepareError::NestedBatch));
+    assert_eq!(engine.current_version().id(), retained.id());
+    assert_eq!(engine.current_version().canonical().sheets().len(), 1);
+
+    let next = engine.prepare_command(
+        WorkbookCommand::AddSheet {
+            name: SheetName::from_normalized("available")?,
+        },
+        epoch(2)?,
+    )?;
+    assert_eq!(
+        next.command_result(),
+        &CommandResult::SheetAdded {
+            sheet_id: SheetId::new(2)?
+        }
+    );
+    Ok(())
+}
+
+#[test]
+fn deeply_nested_batch_is_rejected_and_dismantled_iteratively() -> Result<(), Box<dyn Error>> {
+    let engine = engine()?;
+
+    let failed = engine.prepare_command(nested_recalculation_batches(32_768), epoch(2)?);
+
+    assert_eq!(failed.err(), Some(PrepareError::NestedBatch));
+    assert_eq!(engine.current_version().id(), WorkbookVersionId::new(1)?);
     Ok(())
 }
 

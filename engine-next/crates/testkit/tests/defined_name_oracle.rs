@@ -101,6 +101,23 @@ fn apply_and_compare(
             oracle.calculated_value(address),
             "calculation mismatch at {address:?}"
         );
+        assert_eq!(
+            version.precedents(address),
+            oracle.precedents(address),
+            "precedent mismatch at {address:?}"
+        );
+        assert_eq!(
+            version.dependents(address),
+            oracle.dependents(address),
+            "dependent mismatch at {address:?}"
+        );
+        for precedent in oracle.precedents(address) {
+            assert_eq!(
+                version.dependents(*precedent),
+                oracle.dependents(*precedent),
+                "reverse-edge mismatch at {precedent:?}"
+            );
+        }
     }
     Ok(())
 }

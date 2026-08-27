@@ -228,7 +228,7 @@ fn resolve_contextual_name(
         .map(DefinedName::target)
 }
 
-pub(crate) fn formula_dependencies(
+pub(crate) fn semantic_dependencies(
     resolved: &BTreeMap<CellAddress, OracleResolvedReferences>,
 ) -> BTreeMap<CellAddress, Vec<CellAddress>> {
     resolved
@@ -236,7 +236,6 @@ pub(crate) fn formula_dependencies(
         .map(|(address, references)| {
             let dependencies = references
                 .resolved_cells()
-                .filter(|target| resolved.contains_key(target))
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect();

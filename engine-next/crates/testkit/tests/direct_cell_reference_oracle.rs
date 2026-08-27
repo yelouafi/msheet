@@ -138,6 +138,23 @@ fn apply_and_compare(
             oracle.calculated_value(address),
             "calculation mismatch at {address:?}"
         );
+        assert_eq!(
+            version.precedents(address),
+            oracle.precedents(address),
+            "precedent mismatch at {address:?}"
+        );
+        assert_eq!(
+            version.dependents(address),
+            oracle.dependents(address),
+            "dependent mismatch at {address:?}"
+        );
+        for precedent in oracle.precedents(address) {
+            assert_eq!(
+                version.dependents(*precedent),
+                oracle.dependents(*precedent),
+                "reverse-edge mismatch at {precedent:?}"
+            );
+        }
     }
     Ok(())
 }
@@ -236,6 +253,53 @@ fn chains_diamonds_batch_order_and_retained_versions_match() -> Result<(), Box<d
     assert_eq!(retained.calculation().cell_value(d1), Some(&number(5.0)?));
     assert_eq!(retained.precedents(d1), &[b1, c1]);
     assert_eq!(retained.dependents(a1), &[b1, c1]);
+    Ok(())
+}
+
+#[test]
+fn exact_dependencies_cover_empty_literal_invalid_and_removed_targets() -> Result<(), Box<dyn Error>>
+{
+    let mut harness = Harness::new()?;
+    let empty_target = address(1, 0, 0)?;
+    let dependent = address(1, 0, 1)?;
+    let invalid = address(1, 0, 2)?;
+
+    harness.apply(set_formula(
+        dependent,
+        reference_formula(absolute_current(0, 0))?,
+    ))?;
+    let version = harness.engine.current_version();
+    assert_eq!(version.precedents(dependent), &[empty_target]);
+    assert_eq!(version.dependents(empty_target), &[dependent]);
+
+    harness.apply(set_number(empty_target, 7.0)?)?;
+    assert_eq!(
+        harness.engine.current_version().precedents(dependent),
+        &[empty_target]
+    );
+
+    harness.apply(set_formula(
+        invalid,
+        reference_formula(cell_reference(
+            ParsedSheetReference::Current,
+            AxisReference::Relative(-1),
+            AxisReference::Absolute(0),
+        ))?,
+    ))?;
+    assert!(
+        harness
+            .engine
+            .current_version()
+            .precedents(invalid)
+            .is_empty()
+    );
+
+    harness.apply(set_number(dependent, 9.0)?)?;
+    let version = harness.engine.current_version();
+    assert!(version.precedents(dependent).is_empty());
+    assert!(version.dependents(empty_target).is_empty());
+    assert!(harness.oracle.precedents(dependent).is_empty());
+    assert!(harness.oracle.dependents(empty_target).is_empty());
     Ok(())
 }
 
@@ -386,6 +450,46 @@ fn cycles_do_not_block_unrelated_evaluation() -> Result<(), Box<dyn Error>> {
             .calculation()
             .cell_value(unrelated),
         Some(&number(5.0)?)
+    );
+    Ok(())
+}
+
+#[test]
+fn formulas_downstream_of_cycles_still_evaluate_error_precedence() -> Result<(), Box<dyn Error>> {
+    let mut harness = Harness::new()?;
+    let cycle_a = address(1, 4, 0)?;
+    let cycle_b = address(1, 4, 1)?;
+    let downstream = address(1, 5, 0)?;
+    let invalid_reference = cell_reference(
+        ParsedSheetReference::Current,
+        AxisReference::Relative(-10),
+        AxisReference::Absolute(0),
+    );
+    harness.apply(WorkbookCommand::Batch {
+        commands: vec![
+            set_formula(cycle_a, add_scalar(4, 1, 1.0)?),
+            set_formula(cycle_b, add_scalar(4, 0, 1.0)?),
+            set_formula(
+                downstream,
+                add_formula(
+                    invalid_reference,
+                    FormulaNodeKind::Reference(absolute_current(4, 0)),
+                )?,
+            ),
+        ],
+    })?;
+
+    assert_eq!(
+        harness
+            .engine
+            .current_version()
+            .calculation()
+            .cell_value(downstream),
+        Some(&ScalarValue::Error(SpreadsheetError::Reference))
+    );
+    assert_eq!(
+        harness.oracle.calculated_value(downstream),
+        Some(&ScalarValue::Error(SpreadsheetError::Reference))
     );
     Ok(())
 }

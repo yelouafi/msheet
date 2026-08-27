@@ -94,6 +94,7 @@ pub(crate) struct ProjectedCalculation {
 struct PlannedArray {
     value: ArrayValue,
     footprint: SpillFootprint,
+    canonical_blocked: bool,
 }
 
 pub(crate) fn project_calculated_values(
@@ -113,10 +114,15 @@ pub(crate) fn project_calculated_values(
             CalculatedValue::Scalar(value) => insert_scalar(&mut projection, anchor, value),
             CalculatedValue::Array(value) => {
                 let footprint = SpillFootprint::for_array(anchor, &value);
-                if let Some(footprint) = footprint
-                    && !canonical_blocks(canonical, footprint)
-                {
-                    planned.insert(anchor, PlannedArray { value, footprint });
+                if let Some(footprint) = footprint {
+                    planned.insert(
+                        anchor,
+                        PlannedArray {
+                            value,
+                            footprint,
+                            canonical_blocked: canonical_blocks(canonical, footprint),
+                        },
+                    );
                 } else {
                     insert_spill_error(&mut projection, anchor);
                 }
@@ -126,7 +132,7 @@ pub(crate) fn project_calculated_values(
 
     let conflicts = overlapping_anchors(&planned);
     for (anchor, plan) in planned {
-        if conflicts.contains(&anchor) {
+        if plan.canonical_blocked || conflicts.contains(&anchor) {
             insert_spill_error(&mut projection, anchor);
         } else {
             insert_array(&mut projection, anchor, plan);
@@ -217,12 +223,16 @@ mod tests {
     use std::collections::BTreeMap;
     use std::error::Error;
 
+    use msheet_next_formula::{
+        FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedFormula,
+    };
     use msheet_next_semantics::{
         ArrayValue, CalculatedValue, CellAddress, CellCoordinate, DateOrder, DateSystem, LocaleId,
         ScalarValue, SemanticContractVersion, SheetId, SpreadsheetError, WorkbookSemanticSettings,
     };
 
     use super::{SpillProtection, project_calculated_values};
+    use crate::formula::{FormulaInterner, prepare_formula};
     use crate::{CanonicalWorkbook, SheetName, Worksheet};
 
     fn workbook() -> Result<CanonicalWorkbook, Box<dyn Error>> {
@@ -250,6 +260,27 @@ mod tests {
             .map(|index| ScalarValue::Text(index.to_string()))
             .collect();
         Ok(ArrayValue::new(rows, columns, elements)?)
+    }
+
+    fn set_formula(
+        canonical: &mut CanonicalWorkbook,
+        address: CellAddress,
+    ) -> Result<(), Box<dyn Error>> {
+        let formula = ParsedFormula::new(
+            FormulaIrVersion::V1,
+            SemanticContractVersion::MsheetFormulaV1,
+            FormulaNode::new(
+                FormulaNodeId::new(0),
+                FormulaNodeKind::Scalar(ScalarValue::Blank),
+            ),
+        )?;
+        let mut interner = FormulaInterner::from_canonical(canonical);
+        let content = prepare_formula(&formula, None, address, canonical, &mut interner)?;
+        canonical
+            .sheet_mut(address.sheet_id())
+            .ok_or("fixture sheet exists")?
+            .set_content(address.coordinate(), content);
+        Ok(())
     }
 
     #[test]
@@ -345,6 +376,41 @@ mod tests {
             Some(&ScalarValue::Error(SpreadsheetError::Spill))
         );
         assert!(projection.footprints.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn canonical_array_anchors_do_not_hide_overlap_in_either_input_order()
+    -> Result<(), Box<dyn Error>> {
+        let mut canonical = workbook()?;
+        let left = address(0, 0)?;
+        let right = address(0, 1)?;
+        set_formula(&mut canonical, left)?;
+        set_formula(&mut canonical, right)?;
+
+        for calculated in [
+            BTreeMap::from([
+                (left, CalculatedValue::Array(array(1, 2)?)),
+                (right, CalculatedValue::Array(array(1, 2)?)),
+            ]),
+            BTreeMap::from([
+                (right, CalculatedValue::Array(array(1, 2)?)),
+                (left, CalculatedValue::Array(array(1, 2)?)),
+            ]),
+        ] {
+            let projection = project_calculated_values(&canonical, calculated);
+
+            assert_eq!(
+                projection.visible.get(&left),
+                Some(&ScalarValue::Error(SpreadsheetError::Spill))
+            );
+            assert_eq!(
+                projection.visible.get(&right),
+                Some(&ScalarValue::Error(SpreadsheetError::Spill))
+            );
+            assert!(projection.footprints.is_empty());
+            assert!(projection.owners.is_empty());
+        }
         Ok(())
     }
 

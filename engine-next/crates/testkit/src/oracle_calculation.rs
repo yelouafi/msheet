@@ -14,27 +14,54 @@ use msheet_next_workbook::{DefinedName, Worksheet};
 
 use crate::oracle_cell::OracleCellContent;
 use crate::oracle_reference::{
-    OracleResolvedReferences, OracleResolvedTarget, formula_dependencies, resolve_all,
+    OracleResolvedReferences, OracleResolvedTarget, resolve_all, semantic_dependencies,
 };
+
+pub(crate) struct OracleRebuild {
+    pub(crate) values: BTreeMap<CellAddress, ScalarValue>,
+    pub(crate) precedents: BTreeMap<CellAddress, Vec<CellAddress>>,
+    pub(crate) dependents: BTreeMap<CellAddress, Vec<CellAddress>>,
+}
 
 pub(crate) fn recalculate(
     sheets: &[Worksheet],
     defined_names: &[DefinedName],
     cells: &BTreeMap<CellAddress, OracleCellContent>,
     epoch: &CalculationEpoch,
-) -> BTreeMap<CellAddress, ScalarValue> {
+) -> OracleRebuild {
     let resolved = resolve_all(sheets, defined_names, cells);
-    let dependencies = formula_dependencies(&resolved);
-    let mut dependents = reverse_dependencies(&dependencies);
-    let mut pending = dependencies
+    let precedents = semantic_dependencies(&resolved);
+    let dependents = reverse_dependencies(&precedents);
+    let scheduling_dependencies = formula_scheduling_dependencies(&precedents);
+    let cyclic = cyclic_formula_addresses(&scheduling_dependencies);
+    let acyclic_dependencies = scheduling_dependencies
         .iter()
-        .map(|(address, values)| (*address, values.len()))
+        .filter(|(address, _)| !cyclic.contains(address))
+        .map(|(address, dependencies)| {
+            let dependencies = dependencies
+                .iter()
+                .filter(|dependency| !cyclic.contains(dependency))
+                .copied()
+                .collect();
+            (*address, dependencies)
+        })
+        .collect::<BTreeMap<_, Vec<_>>>();
+    let mut scheduling_dependents = reverse_dependencies(&acyclic_dependencies);
+    let mut pending = acyclic_dependencies
+        .iter()
+        .map(|(address, dependencies)| (*address, dependencies.len()))
         .collect::<BTreeMap<_, _>>();
     let mut ready = pending
         .iter()
         .filter_map(|(address, count)| (*count == 0).then_some(*address))
         .collect::<BTreeSet<_>>();
     let mut values = literal_values(cells);
+    for address in cyclic {
+        values.insert(
+            address,
+            ScalarValue::Error(SpreadsheetError::CircularReference),
+        );
+    }
     let workbook = OracleWorkbookView { sheets, cells };
     while let Some(address) = ready.pop_first() {
         evaluate(
@@ -44,16 +71,22 @@ pub(crate) fn recalculate(
             workbook,
             &mut values,
         );
-        release_dependents(address, &mut dependents, &mut pending, &mut ready);
+        release_dependents(
+            address,
+            &mut scheduling_dependents,
+            &mut pending,
+            &mut ready,
+        );
         pending.remove(&address);
     }
-    for address in pending.keys() {
-        values.insert(
-            *address,
-            ScalarValue::Error(SpreadsheetError::CircularReference),
-        );
+    for address in pending.into_keys() {
+        values.insert(address, ScalarValue::Error(SpreadsheetError::Calculation));
     }
-    values
+    OracleRebuild {
+        values,
+        precedents,
+        dependents,
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -72,6 +105,94 @@ fn reverse_dependencies(
         }
     }
     reverse
+}
+
+fn formula_scheduling_dependencies(
+    precedents: &BTreeMap<CellAddress, Vec<CellAddress>>,
+) -> BTreeMap<CellAddress, Vec<CellAddress>> {
+    precedents
+        .iter()
+        .map(|(address, targets)| {
+            let formula_targets = targets
+                .iter()
+                .filter(|target| precedents.contains_key(target))
+                .copied()
+                .collect();
+            (*address, formula_targets)
+        })
+        .collect()
+}
+
+fn cyclic_formula_addresses(
+    dependencies: &BTreeMap<CellAddress, Vec<CellAddress>>,
+) -> BTreeSet<CellAddress> {
+    let mut visited = BTreeSet::new();
+    let mut finish_order = Vec::with_capacity(dependencies.len());
+    for start in dependencies.keys().copied() {
+        if visited.insert(start) {
+            finish_depth_first(start, dependencies, &mut visited, &mut finish_order);
+        }
+    }
+
+    let reverse = reverse_dependencies(dependencies);
+    visited.clear();
+    let mut cyclic = BTreeSet::new();
+    while let Some(start) = finish_order.pop() {
+        if !visited.insert(start) {
+            continue;
+        }
+        let component = collect_component(start, &reverse, &mut visited);
+        let has_self_loop = component.len() == 1
+            && dependencies
+                .get(&start)
+                .is_some_and(|targets| targets.contains(&start));
+        if component.len() > 1 || has_self_loop {
+            cyclic.extend(component);
+        }
+    }
+    cyclic
+}
+
+fn finish_depth_first(
+    start: CellAddress,
+    dependencies: &BTreeMap<CellAddress, Vec<CellAddress>>,
+    visited: &mut BTreeSet<CellAddress>,
+    finish_order: &mut Vec<CellAddress>,
+) {
+    let mut stack = vec![(start, 0_usize)];
+    while let Some((address, next_target)) = stack.pop() {
+        let targets = dependencies.get(&address).map_or(&[][..], Vec::as_slice);
+        if next_target == targets.len() {
+            finish_order.push(address);
+            continue;
+        }
+        stack.push((address, next_target + 1));
+        let target = targets[next_target];
+        if visited.insert(target) {
+            stack.push((target, 0));
+        }
+    }
+}
+
+fn collect_component(
+    start: CellAddress,
+    reverse: &BTreeMap<CellAddress, Vec<CellAddress>>,
+    visited: &mut BTreeSet<CellAddress>,
+) -> Vec<CellAddress> {
+    let mut component = Vec::new();
+    let mut stack = vec![start];
+    while let Some(address) = stack.pop() {
+        component.push(address);
+        let Some(targets) = reverse.get(&address) else {
+            continue;
+        };
+        for target in targets.iter().rev() {
+            if visited.insert(*target) {
+                stack.push(*target);
+            }
+        }
+    }
+    component
 }
 
 fn release_dependents(

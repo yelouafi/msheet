@@ -6,7 +6,7 @@ use msheet_next_semantics::{CalculationEpoch, RuntimeId, WorkbookVersionId};
 
 use crate::calculation::rebuild;
 use crate::change::ChangeSet;
-use crate::command::{CommandResult, WorkbookCommand};
+use crate::command::{CommandResult, WorkbookCommand, validate_command_boundary};
 use crate::error::{EngineCreationError, PrepareError, PublishError, RestorationError};
 use crate::restoration::PreparedRestoration;
 use crate::revision::{PublicationGuard, RuntimeBinding, RuntimeRevision};
@@ -158,6 +158,7 @@ impl WorkbookEngine {
         command: WorkbookCommand,
         epoch: CalculationEpoch,
     ) -> Result<PreparedTransaction, PrepareError> {
+        let command = validate_command_boundary(command)?;
         self.validate_epoch(&epoch)?;
         let guard = self
             .prepare_publication_guard()

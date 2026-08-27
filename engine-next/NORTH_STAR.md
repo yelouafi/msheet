@@ -1,11 +1,11 @@
 # Engine Next North Star
 
-Updated: 2026-08-26
+Updated: 2026-08-27
 
 Status: authoritative master specification for the successor headless workbook
 engine
 
-Current delivery state: Phase 0 complete; Phase 1 in progress. See
+Current delivery state: Phases 0 and 1 complete; Phase 2 not started. See
 [`CURRENT_STATE.md`](CURRENT_STATE.md) for the mutable implementation handoff.
 
 ## Purpose and Authority

@@ -21,6 +21,8 @@ pub struct EagerWorkbookOracle {
     cells: BTreeMap<CellAddress, OracleCellContent>,
     defined_names: Vec<DefinedName>,
     calculated: BTreeMap<CellAddress, ScalarValue>,
+    precedents: BTreeMap<CellAddress, Vec<CellAddress>>,
+    dependents: BTreeMap<CellAddress, Vec<CellAddress>>,
     next_sheet_token: Option<u128>,
     next_defined_name_token: Option<u128>,
 }
@@ -43,6 +45,8 @@ impl EagerWorkbookOracle {
             cells: BTreeMap::new(),
             defined_names: Vec::new(),
             calculated: BTreeMap::new(),
+            precedents: BTreeMap::new(),
+            dependents: BTreeMap::new(),
             next_sheet_token: Some(next_sheet_token),
             next_defined_name_token: Some(1),
         })
@@ -59,6 +63,7 @@ impl EagerWorkbookOracle {
         command: WorkbookCommand,
         epoch: &CalculationEpoch,
     ) -> Result<CommandResult, PrepareError> {
+        let command = validate_command_boundary(command)?;
         let mut candidate = self.clone();
         let result = candidate.apply_to_candidate(command)?;
         candidate.recalculate(epoch);
@@ -112,6 +117,20 @@ impl EagerWorkbookOracle {
     #[must_use]
     pub fn calculated_value(&self, address: CellAddress) -> Option<&ScalarValue> {
         self.calculated.get(&address)
+    }
+
+    /// Returns exact semantic precedents rebuilt independently for the current
+    /// oracle state.
+    #[must_use]
+    pub fn precedents(&self, address: CellAddress) -> &[CellAddress] {
+        self.precedents.get(&address).map_or(&[], Vec::as_slice)
+    }
+
+    /// Returns exact semantic dependents rebuilt independently for the current
+    /// oracle state.
+    #[must_use]
+    pub fn dependents(&self, address: CellAddress) -> &[CellAddress] {
+        self.dependents.get(&address).map_or(&[], Vec::as_slice)
     }
 
     fn apply_to_candidate(
@@ -307,6 +326,10 @@ impl EagerWorkbookOracle {
     ) -> Result<CommandResult, PrepareError> {
         let mut results = Vec::with_capacity(commands.len());
         for command in commands {
+            if matches!(&command, WorkbookCommand::Batch { .. }) {
+                discard_command_tree(command);
+                return Err(PrepareError::NestedBatch);
+            }
             results.push(self.apply_to_candidate(command)?);
         }
         Ok(CommandResult::Batch(results))
@@ -364,7 +387,10 @@ impl EagerWorkbookOracle {
     }
 
     fn recalculate(&mut self, epoch: &CalculationEpoch) {
-        self.calculated = recalculate(&self.sheets, &self.defined_names, &self.cells, epoch);
+        let rebuild = recalculate(&self.sheets, &self.defined_names, &self.cells, epoch);
+        self.calculated = rebuild.values;
+        self.precedents = rebuild.precedents;
+        self.dependents = rebuild.dependents;
     }
 
     fn refresh_sheet_reference_presentations(&mut self, sheet_id: SheetId) {
@@ -417,6 +443,30 @@ impl EagerWorkbookOracle {
             {
                 *presentation = replacement;
             }
+        }
+    }
+}
+
+fn validate_command_boundary(command: WorkbookCommand) -> Result<WorkbookCommand, PrepareError> {
+    let contains_nested_batch = match &command {
+        WorkbookCommand::Batch { commands } => commands
+            .iter()
+            .any(|command| matches!(command, WorkbookCommand::Batch { .. })),
+        _ => false,
+    };
+    if contains_nested_batch {
+        discard_command_tree(command);
+        Err(PrepareError::NestedBatch)
+    } else {
+        Ok(command)
+    }
+}
+
+fn discard_command_tree(command: WorkbookCommand) {
+    let mut pending = vec![command];
+    while let Some(command) = pending.pop() {
+        if let WorkbookCommand::Batch { mut commands } = command {
+            pending.append(&mut commands);
         }
     }
 }

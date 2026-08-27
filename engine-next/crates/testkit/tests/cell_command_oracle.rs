@@ -11,7 +11,8 @@ use msheet_next_semantics::{
 };
 use msheet_next_testkit::EagerWorkbookOracle;
 use msheet_next_workbook::{
-    CanonicalWorkbook, CellContent, SheetName, WorkbookCommand, WorkbookEngine, Worksheet,
+    CanonicalWorkbook, CellContent, PrepareError, SheetName, WorkbookCommand, WorkbookEngine,
+    Worksheet,
 };
 
 const SEED: u64 = 0xCE11_5EED_2026_0825;
@@ -137,6 +138,73 @@ fn generated_command(
         ),
     };
     Ok((command, touched))
+}
+
+fn nested_batch_with_leading_sheet(depth: usize) -> Result<WorkbookCommand, Box<dyn Error>> {
+    let mut nested = WorkbookCommand::Recalculate;
+    for _ in 0..depth {
+        nested = WorkbookCommand::Batch {
+            commands: vec![nested],
+        };
+    }
+    Ok(WorkbookCommand::Batch {
+        commands: vec![
+            WorkbookCommand::AddSheet {
+                name: SheetName::from_normalized("must-not-exist")?,
+            },
+            nested,
+        ],
+    })
+}
+
+#[test]
+fn nested_batches_match_the_oracle_error_without_effects() -> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
+    let mut oracle = EagerWorkbookOracle::new(initial_sheet()?)?;
+    let retained = engine.current_version();
+    let calculation_epoch = epoch(2)?;
+
+    let actual = engine
+        .prepare_command(
+            nested_batch_with_leading_sheet(32_768)?,
+            calculation_epoch.clone(),
+        )
+        .err();
+    let expected = oracle
+        .apply(nested_batch_with_leading_sheet(32_768)?, &calculation_epoch)
+        .err();
+
+    assert_eq!(actual, Some(PrepareError::NestedBatch));
+    assert_eq!(expected, actual);
+    assert_eq!(engine.current_version().id(), retained.id());
+    assert_eq!(engine.current_version().canonical().sheets().len(), 1);
+    assert_eq!(oracle.sheets().len(), 1);
+    assert!(oracle.cells().is_empty());
+
+    let followup_epoch = epoch(3)?;
+    let expected = oracle.apply(
+        WorkbookCommand::AddSheet {
+            name: SheetName::from_normalized("available")?,
+        },
+        &followup_epoch,
+    )?;
+    let transaction = engine.prepare_command(
+        WorkbookCommand::AddSheet {
+            name: SheetName::from_normalized("available")?,
+        },
+        followup_epoch,
+    )?;
+    assert_eq!(transaction.command_result(), &expected);
+    assert_eq!(
+        transaction.command_result(),
+        &msheet_next_workbook::CommandResult::SheetAdded {
+            sheet_id: SheetId::new(2)?,
+        }
+    );
+    engine.publish(transaction)?;
+    assert_eq!(engine.current_version().canonical().sheets().len(), 2);
+    assert_eq!(oracle.sheets().len(), 2);
+    Ok(())
 }
 
 #[test]

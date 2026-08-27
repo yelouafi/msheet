@@ -2,7 +2,7 @@
 
 Updated: 2026-08-27
 
-Status: Phase 0 complete; Phase 1 implementation complete, exit review pending
+Status: Phases 0 and 1 complete; Phase 2 not started
 
 This is the short mutable handoff for the successor engine. Read
 [`NORTH_STAR.md`](NORTH_STAR.md) first for cross-cutting invariants, then use its
@@ -66,18 +66,22 @@ projection contracts use precomputed array results at the calculation-snapshot
 boundary; array-producing functions and spill-aware dependency aliases belong
 to later formula verticals.
 
-Phase 1 implementation is complete, but its exit review has not yet assessed
-every delivery-plan criterion. Functions and ranges remain broadly unimplemented;
-most of that surface belongs to Phase 3. The completed `RAND` vertical supplies
-the Phase 1 proof of volatile epoch reproducibility; time-based volatile
-functions remain deferred pending the explicit time-zone contract.
+The Phase 1 exit review passed on 2026-08-27 after independently assessing every
+delivery-plan criterion. The review added differential coverage for exact
+semantic dependency queries, rejected recursively nested batch commands through
+a stack-safe typed boundary, corrected array-conflict planning when desired
+footprints cover canonical formula anchors, and made the eager oracle continue
+acyclic evaluation downstream of cyclic SCCs. Two consecutive fresh assessments
+were clear and the complete verification entrypoint passed.
 
-## Recommended Closeout Order
+Functions and ranges remain broadly unimplemented; most of that surface belongs
+to Phase 3. The completed `RAND` vertical supplies the Phase 1 proof of volatile
+epoch reproducibility; time-based volatile functions remain deferred pending the
+explicit time-zone contract.
 
-1. Phase 1 exit review.
+## Recommended Next Work
 
-Do not begin Phase 2 structural commands until the Phase 1 exit review either
-passes or explicitly amends the delivery plan.
+1. Begin Phase 2 structural-compiler planning from the normalized edit algebra.
 
 ## Verification
 
