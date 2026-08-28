@@ -94,7 +94,6 @@ fn direct_formula_write_to_a_spill_child_becomes_a_new_contender() {
         WorkbookCommand::SetCellFormula {
             address: child,
             formula: scalar_formula(ScalarValue::Boolean(true)),
-            presentation: None,
         },
         &mut sheet_ids,
         &mut name_ids,

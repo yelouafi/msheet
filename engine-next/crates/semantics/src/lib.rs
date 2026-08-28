@@ -9,6 +9,7 @@ mod epoch;
 mod identity;
 mod reference;
 mod settings;
+mod structural;
 mod value;
 
 pub use address::{CellAddress, CellCoordinate, CellRange, RangeError};
@@ -22,6 +23,7 @@ pub use settings::{
     CalculationMode, DateOrder, DateSystem, LocaleId, LocaleIdError, SemanticContractVersion,
     WorkbookSemanticSettings,
 };
+pub use structural::RowInsertion;
 pub use value::{
     ArrayValue, ArrayValueError, CalculatedValue, ScalarValue, SpreadsheetError, SpreadsheetNumber,
 };

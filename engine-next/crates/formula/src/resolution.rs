@@ -79,8 +79,8 @@ impl FormulaResolver {
     ///
     /// Missing explicit sheet targets become permanently broken references.
     /// Contextual references remain contextual. Resolution preserves occurrence
-    /// IDs and tree shape so validated presentation correspondence can transfer
-    /// without reparsing source.
+    /// IDs and tree shape, including stable keys for occurrence-sensitive
+    /// semantics such as deterministic volatility.
     ///
     /// # Errors
     ///

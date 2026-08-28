@@ -2,7 +2,8 @@
 
 Date: 2026-08-25
 
-Status: accepted; formula command boundary superseded by Decision 0012
+Status: accepted; formula command boundary superseded by Decision 0012 and
+presentation storage superseded by Decision 0021
 
 ## Context
 

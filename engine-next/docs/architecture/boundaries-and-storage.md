@@ -19,17 +19,18 @@ form one atomic primitive.
 The future native `.msheet` format will require a new versioned schema and
 migration from the current combined `CellData` representation. Its durable
 document will serialize versioned stored formula IR rather than requiring
-formula source to reconstruct workbook meaning. It also carries the lossless
-token/syntax presentation associated with understood formulas and may carry an
-explicitly labeled calculation snapshot/cache for fast reopening and exact
-visible preservation. Exact semantic reopening also requires successful spill-
+formula source to reconstruct workbook meaning. The current canonical contract
+does not retain understood formula source or generated formula text. A future
+lossless-source milestone may extend the native schema explicitly without
+making source authoritative. The format may carry an explicitly labeled
+calculation snapshot/cache for fast reopening and exact visible preservation.
+Exact semantic reopening also requires successful spill-
 claim order, or equivalent calculation-chain metadata, because that order is an
 explicit input to future spill arbitration even when current outputs are equal.
 A format that omits it must initialize with the deterministic empty seed and
 stable address-order fallback and cannot claim exact precedence preservation.
-Presentation and cached results never become authoritative over canonical
-inputs; the spill-claim seed is retained calculation input rather than a cached
-result.
+Source text and cached results never become authoritative over canonical inputs;
+the spill-claim seed is retained calculation input rather than a cached result.
 
 XLSX remains a lossy adapter. On import it parses SpreadsheetML formula text to
 parsed formulas and submits semantic workbook commands; on export it prints
@@ -59,9 +60,9 @@ Storage policy may vary by sheet, region, or workload and may adapt as density
 changes. A one-time dense-versus-sparse choice based only on initial contents is
 not a durable semantic or performance contract.
 
-Authoring-parser caches, formula interners, any later compiled-formula
-caches, range aggregate caches, criterion caches, lookup indexes, and
-calculation-value caches are separate mechanisms.
+Authoring-parser caches, derived formula-text caches, formula interners, any
+later compiled-formula caches, range aggregate caches, criterion caches, lookup
+indexes, and calculation-value caches are separate mechanisms.
 Each has one owner and an explicit key, bound, version dependency, invalidation
 rule, observability classification, and rebuild path. Enabling or disabling any
 ephemeral optimization must not change spreadsheet answers.

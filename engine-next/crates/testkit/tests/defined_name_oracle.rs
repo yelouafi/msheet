@@ -158,7 +158,6 @@ fn name_lifecycle_shadowing_and_non_rebinding_match_oracle() -> Result<(), Box<d
         WorkbookCommand::SetCellFormula {
             address: address(2, 0, 1)?,
             formula: contextual,
-            presentation: None,
         },
         WorkbookCommand::DefineName {
             name: DefinedNameName::from_normalized("budget")?,
@@ -168,7 +167,6 @@ fn name_lifecycle_shadowing_and_non_rebinding_match_oracle() -> Result<(), Box<d
         WorkbookCommand::SetCellFormula {
             address: address(1, 0, 1)?,
             formula: explicit,
-            presentation: None,
         },
         WorkbookCommand::DefineName {
             name: DefinedNameName::from_normalized("future")?,
@@ -229,7 +227,6 @@ fn a_name_targeting_its_formula_participates_in_cycle_detection() -> Result<(), 
             formula: name_formula(ParsedNameReference::Contextual(
                 FormulaLookupName::from_normalized("self")?,
             ))?,
-            presentation: None,
         },
         3,
     )?;

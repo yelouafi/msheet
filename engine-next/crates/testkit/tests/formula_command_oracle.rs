@@ -188,7 +188,6 @@ fn generated_command(
         1 | 2 => WorkbookCommand::SetCellFormula {
             address: target,
             formula: formula(arithmetic, left, right)?,
-            presentation: None,
         },
         3 => WorkbookCommand::ClearCell { address: target },
         4 => WorkbookCommand::Batch {
@@ -200,14 +199,12 @@ fn generated_command(
                 WorkbookCommand::SetCellFormula {
                     address: target,
                     formula: formula(arithmetic, left, right)?,
-                    presentation: None,
                 },
             ],
         },
         5 => WorkbookCommand::SetCellFormula {
             address: target,
             formula: rand_formula()?,
-            presentation: None,
         },
         6 => WorkbookCommand::Recalculate,
         7 => WorkbookCommand::Batch {
@@ -216,7 +213,6 @@ fn generated_command(
                 WorkbookCommand::SetCellFormula {
                     address: target,
                     formula: formula(BinaryOperator::Concatenate, left, right)?,
-                    presentation: None,
                 },
             ],
         },
@@ -226,7 +222,6 @@ fn generated_command(
                 AxisReference::Absolute(precedent.coordinate().row()),
                 AxisReference::Absolute(precedent.coordinate().column()),
             )?,
-            presentation: None,
         },
         _ => WorkbookCommand::SetCellFormula {
             address: target,
@@ -234,7 +229,6 @@ fn generated_command(
                 AxisReference::Relative(-20),
                 AxisReference::Absolute(precedent.coordinate().column()),
             )?,
-            presentation: None,
         },
     };
     let addresses = match choice {
@@ -328,12 +322,10 @@ fn shared_relative_formulas_match_the_independent_oracle_after_one_is_edited()
             WorkbookCommand::SetCellFormula {
                 address: left_formula,
                 formula: relative_precedent_formula()?,
-                presentation: None,
             },
             WorkbookCommand::SetCellFormula {
                 address: right_formula,
                 formula: relative_precedent_formula()?,
-                presentation: None,
             },
         ],
     };

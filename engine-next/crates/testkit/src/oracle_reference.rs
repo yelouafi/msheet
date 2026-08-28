@@ -45,7 +45,7 @@ pub(crate) fn resolve_all(
     cells
         .iter()
         .filter_map(|(address, content)| {
-            let (formula, _) = content.as_formula()?;
+            let formula = content.as_formula()?;
             Some((
                 *address,
                 resolve_formula(formula, *address, sheets, defined_names),

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use msheet_next_semantics::{
-    ArrayValue, CalculatedValue, CellAddress, CellCoordinate, ScalarValue, SheetId,
+    ArrayValue, CalculatedValue, CellAddress, CellCoordinate, RowInsertion, ScalarValue, SheetId,
     SpreadsheetError,
 };
 
@@ -207,6 +207,12 @@ pub(crate) struct SpillClaims {
     children: BTreeMap<CellAddress, CellAddress>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SpillRowInsertionError {
+    AddressOverflow(CellAddress),
+    SplitFootprint(CellAddress),
+}
+
 impl SpillClaims {
     pub(crate) fn from_projection(
         priority: Vec<CellAddress>,
@@ -261,22 +267,62 @@ impl SpillClaims {
             address.sheet_id() != sheet_id && anchor.sheet_id() != sheet_id
         });
     }
+
+    pub(crate) fn insert_rows(
+        &self,
+        insertion: RowInsertion,
+    ) -> Result<Self, SpillRowInsertionError> {
+        for (child, anchor) in &self.children {
+            if anchor.sheet_id() == insertion.sheet_id()
+                && anchor.coordinate().row() < insertion.start_row()
+                && child.coordinate().row() >= insertion.start_row()
+            {
+                return Err(SpillRowInsertionError::SplitFootprint(*anchor));
+            }
+        }
+        let priority = self
+            .priority
+            .iter()
+            .copied()
+            .map(|address| {
+                insertion
+                    .transform_address(address)
+                    .ok_or(SpillRowInsertionError::AddressOverflow(address))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let children = self
+            .children
+            .iter()
+            .map(|(child, anchor)| {
+                let transformed_child = insertion
+                    .transform_address(*child)
+                    .ok_or(SpillRowInsertionError::AddressOverflow(*child))?;
+                let transformed_anchor = insertion
+                    .transform_address(*anchor)
+                    .ok_or(SpillRowInsertionError::AddressOverflow(*anchor))?;
+                Ok((transformed_child, transformed_anchor))
+            })
+            .collect::<Result<BTreeMap<_, _>, _>>()?;
+        Ok(Self { priority, children })
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
     use std::error::Error;
+    use std::num::NonZeroU32;
 
     use msheet_next_formula::{
         FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedFormula,
     };
     use msheet_next_semantics::{
         ArrayValue, CalculatedValue, CellAddress, CellCoordinate, DateOrder, DateSystem, LocaleId,
-        ScalarValue, SemanticContractVersion, SheetId, SpreadsheetError, WorkbookSemanticSettings,
+        RowInsertion, ScalarValue, SemanticContractVersion, SheetId, SpreadsheetError,
+        WorkbookSemanticSettings,
     };
 
-    use super::{SpillClaims, project_calculated_values};
+    use super::{SpillClaims, SpillRowInsertionError, project_calculated_values};
     use crate::formula::{FormulaInterner, prepare_formula};
     use crate::{CanonicalWorkbook, SheetName, Worksheet};
 
@@ -320,11 +366,39 @@ mod tests {
             ),
         )?;
         let mut interner = FormulaInterner::from_canonical(canonical);
-        let content = prepare_formula(&formula, None, address, canonical, &mut interner)?;
+        let content = prepare_formula(&formula, address, canonical, &mut interner)?;
         canonical
             .sheet_mut(address.sheet_id())
             .ok_or("fixture sheet exists")?
             .set_content(address.coordinate(), content);
+        Ok(())
+    }
+
+    #[test]
+    fn row_insertion_shifts_complete_claims_and_rejects_split_footprints()
+    -> Result<(), Box<dyn Error>> {
+        let canonical = workbook()?;
+        let anchor = address(2, 0)?;
+        let mut calculated = BTreeMap::new();
+        calculated.insert(anchor, CalculatedValue::Array(array(3, 1)?));
+        let projection = project_calculated_values(&canonical, calculated, &SpillClaims::default());
+        let claims = SpillClaims::from_projection(projection.claim_order, &projection.owners);
+
+        let split = RowInsertion::new(SheetId::new(1)?, 3, NonZeroU32::MIN);
+        assert_eq!(
+            claims.insert_rows(split).err(),
+            Some(SpillRowInsertionError::SplitFootprint(anchor))
+        );
+
+        let before = RowInsertion::new(SheetId::new(1)?, 2, NonZeroU32::MIN);
+        let shifted = match claims.insert_rows(before) {
+            Ok(shifted) => shifted,
+            Err(error) => return Err(format!("claim transformation failed: {error:?}").into()),
+        };
+        let shifted_anchor = address(3, 0)?;
+        assert_eq!(shifted.priority(), &[shifted_anchor]);
+        assert_eq!(shifted.child_owner(address(4, 0)?), Some(shifted_anchor));
+        assert_eq!(shifted.child_owner(address(5, 0)?), Some(shifted_anchor));
         Ok(())
     }
 

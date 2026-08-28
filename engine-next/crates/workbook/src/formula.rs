@@ -5,8 +5,8 @@ use std::sync::Arc;
 use msheet_next_formula::{
     DeterministicFormulaPrinter, FormulaDefinedNameDisplay, FormulaDefinedNameScope,
     FormulaDisplayNames, FormulaEnvironment, FormulaFunctionEnvironment, FormulaFunctionId,
-    FormulaLookupName, FormulaNameEnvironment, FormulaResolver, LosslessFormulaSyntax,
-    ParsedFormula, ReferenceKernelEnvironment, ReferenceKernelFormulaValidator, function_name,
+    FormulaLookupName, FormulaNameEnvironment, FormulaResolver, ParsedFormula,
+    ReferenceKernelEnvironment, ReferenceKernelFormulaValidator, function_name,
 };
 use msheet_next_semantics::{CellAddress, DefinedNameId, SheetId};
 
@@ -19,7 +19,7 @@ use crate::{CanonicalWorkbook, CellContent, DefinedNameScope, PrepareError};
 /// remains equivalent whether this pool reuses an existing representation or
 /// allocates a new one. Reused cells share only one immutable whole-formula
 /// allocation; every formula tree retains exclusively owned AST nodes, and
-/// every cell retains its own address and presentation.
+/// every cell retains its own address.
 #[derive(Default)]
 pub(crate) struct FormulaInterner {
     formulas: Vec<Arc<msheet_next_formula::Formula>>,
@@ -68,7 +68,6 @@ impl FormulaInterner {
 
 pub(crate) fn prepare_formula(
     formula: &ParsedFormula,
-    presentation: Option<LosslessFormulaSyntax>,
     address: CellAddress,
     canonical: &CanonicalWorkbook,
     interner: &mut FormulaInterner,
@@ -78,87 +77,19 @@ pub(crate) fn prepare_formula(
     let formula = FormulaResolver::resolve(formula, address, canonical)
         .map_err(PrepareError::FormulaResolution)?;
     let formula = interner.intern(formula);
-    let presentation = if formula.has_broken_sheet_reference() {
-        None
-    } else {
-        presentation
-    };
-    let presentation = DeterministicFormulaPrinter::reconcile(&formula, presentation, canonical);
-    Ok(CellContent::Formula {
-        formula,
-        presentation,
-    })
+    Ok(CellContent::Formula { formula })
 }
 
-pub(crate) fn refresh_defined_name_presentations(
-    canonical: &mut CanonicalWorkbook,
-    name_id: DefinedNameId,
-) {
-    let affected = canonical
-        .sheets()
-        .iter()
-        .flat_map(|sheet| {
-            sheet
-                .cells()
-                .iter()
-                .filter_map(move |(coordinate, content)| {
-                    let (formula, _) = content.as_formula()?;
-                    formula
-                        .references_defined_name(name_id)
-                        .then_some(CellAddress::new(sheet.id(), *coordinate))
-                })
-        })
-        .collect::<Vec<_>>();
-    refresh_presentations(canonical, affected);
-}
-
-pub(crate) fn refresh_sheet_reference_presentations(
-    canonical: &mut CanonicalWorkbook,
-    sheet_id: SheetId,
-) {
-    let scoped_names = canonical
-        .defined_names()
-        .iter()
-        .filter(|name| name.scope() == DefinedNameScope::Worksheet(sheet_id))
-        .map(crate::DefinedName::id)
-        .collect::<Vec<_>>();
-    let affected = canonical
-        .sheets()
-        .iter()
-        .flat_map(|sheet| {
-            let scoped_names = &scoped_names;
-            sheet
-                .cells()
-                .iter()
-                .filter_map(move |(coordinate, content)| {
-                    let (formula, _) = content.as_formula()?;
-                    (formula.references_sheet(sheet_id)
-                        || scoped_names
-                            .iter()
-                            .any(|name_id| formula.references_defined_name(*name_id)))
-                    .then_some(CellAddress::new(sheet.id(), *coordinate))
-                })
-        })
-        .collect::<Vec<_>>();
-    refresh_presentations(canonical, affected);
-}
-
-fn refresh_presentations(canonical: &mut CanonicalWorkbook, affected: Vec<CellAddress>) {
-    for address in affected {
-        let Some(formula) = canonical
-            .cell(address)
-            .and_then(CellContent::as_formula)
-            .map(|(formula, _)| formula.clone())
-        else {
-            continue;
-        };
-        let presentation = DeterministicFormulaPrinter::reconcile(&formula, None, canonical);
-        let replaced = canonical
-            .sheet_mut(address.sheet_id())
-            .is_some_and(|sheet| {
-                sheet.replace_formula_presentation(address.coordinate(), presentation)
-            });
-        debug_assert!(replaced, "collected formula address must remain valid");
+impl CanonicalWorkbook {
+    /// Renders a formula's current deterministic text on demand.
+    ///
+    /// The result is derived from durable formula meaning and this exact
+    /// workbook snapshot's current sheet, defined-name, and function display
+    /// names. Formula text is not stored in canonical cells.
+    #[must_use]
+    pub fn formula_text(&self, address: CellAddress) -> Option<String> {
+        let formula = self.cell(address)?.as_formula()?;
+        Some(DeterministicFormulaPrinter::print(formula, self))
     }
 }
 

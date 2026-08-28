@@ -95,7 +95,6 @@ fn undo_and_redo_publish_the_exact_retained_versions() -> Result<(), Box<dyn Err
                 WorkbookCommand::SetCellFormula {
                     address: dependent,
                     formula: direct_reference_formula(0, 0)?,
-                    presentation: None,
                 },
             ],
         },

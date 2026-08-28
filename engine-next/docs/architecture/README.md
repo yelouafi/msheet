@@ -6,7 +6,7 @@ Each document below owns one non-overlapping part of the normative design.
 - [`semantic-model.md`](semantic-model.md): vocabulary, compatibility, state,
   values, cells, identities, addresses, and ranges.
 - [`formula-and-calculation.md`](formula-and-calculation.md): formula IR,
-  presentation, functions/coercion constraints, references, arrays, dependency
+  printing, functions/coercion constraints, references, arrays, dependency
   rebuilding, and later calculation optimization.
 - [`commands-and-history.md`](commands-and-history.md): command preparation and
   publication, structural edit compilation, and exact version restoration.

@@ -60,7 +60,7 @@ fn base_version() -> Result<WorkbookVersion, Box<dyn Error>> {
     );
     let anchor = address(0)?;
     let mut interner = FormulaInterner::from_canonical(&canonical);
-    let content = prepare_formula(&formula()?, None, anchor, &canonical, &mut interner)?;
+    let content = prepare_formula(&formula()?, anchor, &canonical, &mut interner)?;
     canonical
         .sheet_mut(anchor.sheet_id())
         .ok_or("fixture sheet exists")?
@@ -123,7 +123,6 @@ fn candidate_preparation_seeds_claims_before_ordered_child_write_and_clear()
         draft.execute_command(WorkbookCommand::SetCellFormula {
             address: child,
             formula: formula()?,
-            presentation: None,
         })?,
         CommandResult::CellFormulaSet { address: child }
     );

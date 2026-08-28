@@ -21,9 +21,8 @@ Deliverables:
 - value, error, identity, range, and reference algebra;
 - contextual current-sheet and scoped-name reference algebra;
 - parsed-formula and stored-formula boundaries;
-- formula sharing versus cell-owned address and presentation;
-- lossless token/trivia presentation ownership, node correspondence, rewrite,
-  and full-printer fallback contracts;
+- formula sharing versus cell-owned address and placement context;
+- semantic-only canonical formulas and deterministic on-demand printing;
 - canonical/calculated/runtime state classification;
 - calculation epoch and determinism contract;
 - program-cache, graph-cache, and index lifetime contracts;
@@ -55,8 +54,8 @@ Deliverables:
 - define/rename/delete direct-cell names with workbook and worksheet scope;
 - a deliberately small stored formula subset and optional authoring parser
   facade for its source syntax;
-- lossless formula presentation preserved through no-op resolution and
-  regenerated for affected sheet rename/deletion;
+- deterministic formula text derived from stored meaning and one exact workbook
+  snapshot;
 - full formula rebuild and full recalculation;
 - non-recursive SCC cycle discovery with continued acyclic evaluation;
 - typed batch commands with one calculation and coalesced change set;
@@ -73,10 +72,10 @@ Exit criteria:
   captured spill-claim seed;
 - stable-ID rename behavior works without semantic name rebinding;
 - unqualified current-sheet and scoped-name behavior passes placement tests;
-- presentation-only layout differences leave stored formula meaning and results
-  unchanged;
+- formula text is not stored canonical state and printing does not mutate a
+  published version;
 - equivalent filled formulas may share stored meaning without sharing address,
-  presentation, dependencies, or results;
+  placement-specific dependencies, or results;
 - volatile calculation is reproducible from the recorded epoch;
 - retaining a shared handle to any previous version prevents all later commands
   from changing its observable state;
@@ -195,9 +194,9 @@ records before their answers become implementation dependencies:
 3. Exact time-zone contract for date/time volatile functions and parsing.
 4. ID generation strategy and whether imported durable IDs must be UUIDs,
    deterministic IDs, or validated opaque strings.
-5. Remaining lossless-presentation preservation matrix for identity rename,
-   copy/fill, and each structural rewrite category beyond the initial no-op and
-   full-printer policy.
+5. Whether and where a future lossless authored-formula source companion should
+   be retained, including its persistence, identity-rename, copy/fill, and
+   structural-rewrite contracts.
 6. Initial dependency semantics for conditionally evaluated branches and the
    circular-reference contract beyond explicit cycle errors.
 7. Canonical representation of row/column metadata and formatting ranges.

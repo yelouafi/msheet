@@ -1,12 +1,11 @@
-//! Deterministic full-printer fallback for stored formulas.
+//! Deterministic on-demand printing for stored formulas.
 
 use msheet_next_semantics::{DefinedNameId, ScalarValue, SheetId, SpreadsheetError};
 
 use crate::{
     AxisReference, BinaryOperator, Formula, FormulaArgument, FormulaFunctionId,
-    FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeId, FormulaNodeKind,
-    FormulaPresentation, FormulaReference, FormulaSheetReference, LosslessFormulaSyntax,
-    SyntaxToken, SyntaxTokenRole, UnaryOperator,
+    FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeKind, FormulaReference,
+    FormulaSheetReference, UnaryOperator,
 };
 
 /// Definition scope required to print one stable explicit name reference.
@@ -18,7 +17,7 @@ pub enum FormulaDefinedNameScope {
     Worksheet(SheetId),
 }
 
-/// Current presentation data for one stable defined-name identity.
+/// Current display data for one stable defined-name identity.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FormulaDefinedNameDisplay {
     name: String,
@@ -26,7 +25,7 @@ pub struct FormulaDefinedNameDisplay {
 }
 
 impl FormulaDefinedNameDisplay {
-    /// Creates presentation data for one defined name.
+    /// Creates display data for one defined name.
     #[must_use]
     pub fn new(name: impl Into<String>, scope: FormulaDefinedNameScope) -> Self {
         Self {
@@ -60,74 +59,45 @@ pub trait FormulaDisplayNames {
     fn function_name(&self, function_id: FormulaFunctionId) -> Option<String>;
 }
 
-#[derive(Clone, Debug)]
-struct RenderedNode {
-    tokens: Vec<SyntaxToken>,
-}
-
 /// Stateless deterministic formula full printer.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DeterministicFormulaPrinter;
 
 impl DeterministicFormulaPrinter {
-    /// Preserves valid retained syntax or regenerates the complete presentation.
+    /// Renders complete deterministic text from stored meaning and current
+    /// display names.
     #[must_use]
-    pub fn reconcile(
-        formula: &Formula,
-        retained: Option<LosslessFormulaSyntax>,
-        names: &impl FormulaDisplayNames,
-    ) -> FormulaPresentation {
-        if let Some(syntax) = retained
-            && syntax.validate_for(formula).is_ok()
-        {
-            return FormulaPresentation::preserved(syntax);
-        }
-        FormulaPresentation::generated(Self::print(formula, names))
-    }
-
-    /// Regenerates a complete deterministic presentation from stored meaning.
-    #[must_use]
-    pub fn print(formula: &Formula, names: &impl FormulaDisplayNames) -> LosslessFormulaSyntax {
-        let root = render_node(formula.root(), names);
-        let mut tokens = vec![token(SyntaxTokenRole::Punctuation, "=", None)];
-        tokens.extend(root.tokens);
-        LosslessFormulaSyntax::generated(tokens)
+    pub fn print(formula: &Formula, names: &impl FormulaDisplayNames) -> String {
+        format!("={}", render_node(formula.root(), names))
     }
 }
 
-fn render_node(
-    node: &FormulaNode<FormulaReference>,
-    names: &impl FormulaDisplayNames,
-) -> RenderedNode {
-    let tokens = match node.kind() {
-        FormulaNodeKind::Scalar(value) => render_scalar(node.id(), value),
-        FormulaNodeKind::Unary { operator, operand } => {
-            render_unary(node.id(), *operator, operand, names)
-        }
+fn render_node(node: &FormulaNode<FormulaReference>, names: &impl FormulaDisplayNames) -> String {
+    match node.kind() {
+        FormulaNodeKind::Scalar(value) => render_scalar(value),
+        FormulaNodeKind::Unary { operator, operand } => render_unary(*operator, operand, names),
         FormulaNodeKind::Binary {
             operator,
             left,
             right,
-        } => render_binary(node.id(), *operator, left, right, names),
+        } => render_binary(*operator, left, right, names),
         FormulaNodeKind::Function {
             function_id,
             arguments,
-        } => render_function(node.id(), *function_id, arguments, names),
-        FormulaNodeKind::Reference(reference) => render_reference(node.id(), reference, names),
-    };
-    RenderedNode { tokens }
+        } => render_function(*function_id, arguments, names),
+        FormulaNodeKind::Reference(reference) => render_reference(reference, names),
+    }
 }
 
-fn render_scalar(node_id: FormulaNodeId, value: &ScalarValue) -> Vec<SyntaxToken> {
-    let spelling = match value {
+fn render_scalar(value: &ScalarValue) -> String {
+    match value {
         ScalarValue::Blank => String::from("__MSHEET_BLANK()"),
         ScalarValue::Number(number) => number.get().to_string(),
         ScalarValue::Text(text) => format!("\"{}\"", text.replace('"', "\"\"")),
         ScalarValue::Boolean(true) => String::from("TRUE"),
         ScalarValue::Boolean(false) => String::from("FALSE"),
         ScalarValue::Error(error) => error_spelling(*error).to_owned(),
-    };
-    vec![token(SyntaxTokenRole::Literal, spelling, Some(node_id))]
+    }
 }
 
 const fn error_spelling(error: SpreadsheetError) -> &'static str {
@@ -146,24 +116,15 @@ const fn error_spelling(error: SpreadsheetError) -> &'static str {
 }
 
 fn render_unary(
-    node_id: FormulaNodeId,
     operator: UnaryOperator,
     operand: &FormulaNode<FormulaReference>,
     names: &impl FormulaDisplayNames,
-) -> Vec<SyntaxToken> {
-    let mut operand_tokens = render_node(operand, names).tokens;
-    let operator_token = token(
-        SyntaxTokenRole::Operator,
-        unary_spelling(operator),
-        Some(node_id),
-    );
+) -> String {
+    let operand = render_node(operand, names);
     if operator == UnaryOperator::Percent {
-        operand_tokens.push(operator_token);
-        operand_tokens
+        format!("{operand}{}", unary_spelling(operator))
     } else {
-        let mut tokens = vec![operator_token];
-        tokens.extend(operand_tokens);
-        tokens
+        format!("{}{operand}", unary_spelling(operator))
     }
 }
 
@@ -176,22 +137,17 @@ const fn unary_spelling(operator: UnaryOperator) -> &'static str {
 }
 
 fn render_binary(
-    node_id: FormulaNodeId,
     operator: BinaryOperator,
     left: &FormulaNode<FormulaReference>,
     right: &FormulaNode<FormulaReference>,
     names: &impl FormulaDisplayNames,
-) -> Vec<SyntaxToken> {
-    let mut tokens = vec![token(SyntaxTokenRole::Punctuation, "(", None)];
-    tokens.extend(render_node(left, names).tokens);
-    tokens.push(token(
-        SyntaxTokenRole::Operator,
+) -> String {
+    format!(
+        "({}{}{})",
+        render_node(left, names),
         binary_spelling(operator),
-        Some(node_id),
-    ));
-    tokens.extend(render_node(right, names).tokens);
-    tokens.push(token(SyntaxTokenRole::Punctuation, ")", None));
-    tokens
+        render_node(right, names)
+    )
 }
 
 const fn binary_spelling(operator: BinaryOperator) -> &'static str {
@@ -212,36 +168,28 @@ const fn binary_spelling(operator: BinaryOperator) -> &'static str {
 }
 
 fn render_function(
-    node_id: FormulaNodeId,
     function_id: FormulaFunctionId,
     arguments: &[FormulaArgument<FormulaReference>],
     names: &impl FormulaDisplayNames,
-) -> Vec<SyntaxToken> {
+) -> String {
     let function_name = names
         .function_name(function_id)
         .unwrap_or_else(|| format!("FUNCTION_{}", function_id.token()));
-    let mut tokens = vec![
-        token(SyntaxTokenRole::FunctionName, function_name, Some(node_id)),
-        token(SyntaxTokenRole::Punctuation, "(", None),
-    ];
+    let mut rendered = format!("{function_name}(");
     for (index, argument) in arguments.iter().enumerate() {
         if index > 0 {
-            tokens.push(token(SyntaxTokenRole::Punctuation, ",", None));
+            rendered.push(',');
         }
         if let FormulaArgument::Expression(expression) = argument {
-            tokens.extend(render_node(expression, names).tokens);
+            rendered.push_str(&render_node(expression, names));
         }
     }
-    tokens.push(token(SyntaxTokenRole::Punctuation, ")", None));
-    tokens
+    rendered.push(')');
+    rendered
 }
 
-fn render_reference(
-    node_id: FormulaNodeId,
-    reference: &FormulaReference,
-    names: &impl FormulaDisplayNames,
-) -> Vec<SyntaxToken> {
-    let spelling = match reference {
+fn render_reference(reference: &FormulaReference, names: &impl FormulaDisplayNames) -> String {
+    match reference {
         FormulaReference::Cell(cell) => format!(
             "{}{}{}",
             sheet_prefix(cell.sheet(), names),
@@ -249,8 +197,7 @@ fn render_reference(
             axis_spelling('C', cell.column())
         ),
         FormulaReference::Name(name) => name_spelling(name, names),
-    };
-    vec![token(SyntaxTokenRole::Reference, spelling, Some(node_id))]
+    }
 }
 
 fn sheet_prefix(sheet: &FormulaSheetReference, names: &impl FormulaDisplayNames) -> String {
@@ -298,12 +245,4 @@ fn name_spelling(reference: &FormulaNameReference, names: &impl FormulaDisplayNa
 
 fn quoted_identifier(identifier: &str) -> String {
     format!("'{}'", identifier.replace('\'', "''"))
-}
-
-fn token(
-    role: SyntaxTokenRole,
-    text: impl Into<String>,
-    node_id: Option<FormulaNodeId>,
-) -> SyntaxToken {
-    SyntaxToken::generated(role, text.into(), node_id)
 }

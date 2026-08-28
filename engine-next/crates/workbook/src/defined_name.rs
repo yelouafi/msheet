@@ -5,7 +5,6 @@ use std::fmt;
 use msheet_next_formula::FormulaLookupName;
 use msheet_next_semantics::{CellAddress, DefinedNameId, SheetId};
 
-use crate::formula::refresh_defined_name_presentations;
 use crate::{CanonicalWorkbook, CommandResult, PrepareError};
 
 /// Failure to construct a canonical defined-name spelling.
@@ -140,6 +139,10 @@ impl DefinedName {
     pub(crate) fn rename(&mut self, name: DefinedNameName) {
         self.name = name;
     }
+
+    pub(crate) const fn retarget(&mut self, target: CellAddress) {
+        self.target = target;
+    }
 }
 
 pub(crate) struct DefinedNameIdAllocator {
@@ -195,7 +198,6 @@ pub(crate) fn rename_defined_name(
         .defined_name_mut(name_id)
         .ok_or(PrepareError::UnknownDefinedName(name_id))?
         .rename(name);
-    refresh_defined_name_presentations(canonical, name_id);
     Ok(CommandResult::DefinedNameRenamed { name_id })
 }
 
@@ -206,7 +208,6 @@ pub(crate) fn delete_defined_name(
     canonical
         .remove_defined_name(name_id)
         .ok_or(PrepareError::UnknownDefinedName(name_id))?;
-    refresh_defined_name_presentations(canonical, name_id);
     Ok(CommandResult::DefinedNameDeleted { name_id })
 }
 

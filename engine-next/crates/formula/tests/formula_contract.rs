@@ -1,4 +1,4 @@
-//! Black-box contracts for formula trees, entry resolution, and presentation.
+//! Black-box contracts for formula trees, entry resolution, and printing.
 
 use std::error::Error;
 
@@ -8,8 +8,7 @@ use msheet_next_formula::{
     FormulaFunctionEnvironment, FormulaFunctionId, FormulaIrVersion, FormulaLookupName,
     FormulaNameEnvironment, FormulaNameReference, FormulaNode, FormulaNodeId, FormulaNodeKind,
     FormulaReference, FormulaResolver, FormulaSheetReference, FormulaTreeError,
-    LosslessFormulaSyntax, ParsedCellReference, ParsedFormula, ParsedNameReference,
-    ParsedReference, ParsedSheetReference, PresentationOrigin, SyntaxToken, SyntaxTokenRole,
+    ParsedCellReference, ParsedFormula, ParsedNameReference, ParsedReference, ParsedSheetReference,
 };
 use msheet_next_semantics::{
     CellAddress, CellCoordinate, DefinedNameId, ScalarValue, SemanticContractVersion, SheetId,
@@ -168,40 +167,6 @@ fn stored_binary_formula() -> Result<Formula, Box<dyn Error>> {
     )?)
 }
 
-fn parsed_binary_formula() -> Result<ParsedFormula, Box<dyn Error>> {
-    Ok(ParsedFormula::new(
-        FormulaIrVersion::V1,
-        SemanticContractVersion::MsheetFormulaV1,
-        binary_root()?,
-    )?)
-}
-
-fn retained_binary_syntax(spaced: bool) -> Result<LosslessFormulaSyntax, Box<dyn Error>> {
-    let mut tokens = vec![SyntaxToken::new(SyntaxTokenRole::Punctuation, "=", None)?];
-    tokens.push(SyntaxToken::new(
-        SyntaxTokenRole::Literal,
-        "1",
-        Some(FormulaNodeId::new(0)),
-    )?);
-    if spaced {
-        tokens.push(SyntaxToken::new(SyntaxTokenRole::Trivia, " ", None)?);
-    }
-    tokens.push(SyntaxToken::new(
-        SyntaxTokenRole::Operator,
-        "+",
-        Some(FormulaNodeId::new(2)),
-    )?);
-    if spaced {
-        tokens.push(SyntaxToken::new(SyntaxTokenRole::Trivia, " ", None)?);
-    }
-    tokens.push(SyntaxToken::new(
-        SyntaxTokenRole::Literal,
-        "2",
-        Some(FormulaNodeId::new(1)),
-    )?);
-    Ok(LosslessFormulaSyntax::new(tokens)?)
-}
-
 #[test]
 fn tree_rejects_reused_and_non_contiguous_occurrence_ids() -> Result<(), Box<dyn Error>> {
     let duplicate_root = FormulaNode::new(
@@ -304,7 +269,7 @@ fn unqualified_names_remain_contextual() -> Result<(), Box<dyn Error>> {
         )) if name.as_str() == "budget"
     ));
     assert_eq!(
-        DeterministicFormulaPrinter::print(&stored, &environment()).source(),
+        DeterministicFormulaPrinter::print(&stored, &environment()),
         "=budget"
     );
     Ok(())
@@ -332,7 +297,7 @@ fn full_printed_explicit_names_reenter_with_the_same_scope() -> Result<(), Box<d
     for (name_id, parsed_reference, expected_source) in cases {
         let stored = explicit_name_formula(name_id)?;
         let printed = DeterministicFormulaPrinter::print(&stored, &environment);
-        assert_eq!(printed.source(), expected_source);
+        assert_eq!(printed, expected_source);
 
         let reentered = FormulaResolver::resolve(
             &parsed_name_formula(parsed_reference)?,
@@ -345,38 +310,13 @@ fn full_printed_explicit_names_reenter_with_the_same_scope() -> Result<(), Box<d
 }
 
 #[test]
-fn presentation_layout_is_separate_from_formula_identity() -> Result<(), Box<dyn Error>> {
+fn deterministic_printing_is_derived_from_formula_meaning() -> Result<(), Box<dyn Error>> {
     let formula = stored_binary_formula()?;
-    let compact = DeterministicFormulaPrinter::reconcile(
-        &formula,
-        Some(retained_binary_syntax(false)?),
-        &environment(),
-    );
-    let spaced = DeterministicFormulaPrinter::reconcile(
-        &formula,
-        Some(retained_binary_syntax(true)?),
-        &environment(),
-    );
+    let first = DeterministicFormulaPrinter::print(&formula, &environment());
+    let second = DeterministicFormulaPrinter::print(&formula, &environment());
 
-    assert_eq!(compact.origin(), PresentationOrigin::Preserved);
-    assert_eq!(spaced.origin(), PresentationOrigin::Preserved);
-    assert_eq!(compact.syntax().source(), "=1+2");
-    assert_eq!(spaced.syntax().source(), "=1 + 2");
-    Ok(())
-}
-
-#[test]
-fn no_op_resolution_preserves_tree_and_token_occurrences() -> Result<(), Box<dyn Error>> {
-    let parsed = parsed_binary_formula()?;
-    let stored = FormulaResolver::resolve(&parsed, formula_address(1)?, &environment())?;
-    let authored = retained_binary_syntax(true)?;
-    let presentation =
-        DeterministicFormulaPrinter::reconcile(&stored, Some(authored.clone()), &environment());
-
-    assert_eq!(stored.node_count(), parsed.node_count());
-    assert_eq!(stored.root().id(), parsed.root().id());
-    assert_eq!(presentation.origin(), PresentationOrigin::Preserved);
-    assert_eq!(presentation.syntax(), &authored);
+    assert_eq!(first, "=(1+2)");
+    assert_eq!(second, first);
     Ok(())
 }
 
@@ -403,23 +343,5 @@ fn unknown_function_identity_fails_during_resolution() -> Result<(), Box<dyn Err
             function_id: missing,
         }) if node == FormulaNodeId::new(0) && missing == function_id
     ));
-    Ok(())
-}
-
-#[test]
-fn invalid_correspondence_uses_deterministic_full_printer() -> Result<(), Box<dyn Error>> {
-    let formula = stored_binary_formula()?;
-    let incomplete = LosslessFormulaSyntax::new(vec![SyntaxToken::new(
-        SyntaxTokenRole::Literal,
-        "wrong",
-        Some(FormulaNodeId::new(0)),
-    )?])?;
-    let presentation =
-        DeterministicFormulaPrinter::reconcile(&formula, Some(incomplete), &environment());
-    let repeated = DeterministicFormulaPrinter::print(&formula, &environment());
-
-    assert_eq!(presentation.origin(), PresentationOrigin::Generated);
-    assert_eq!(presentation.syntax(), &repeated);
-    assert_eq!(presentation.syntax().source(), "=(1+2)");
     Ok(())
 }

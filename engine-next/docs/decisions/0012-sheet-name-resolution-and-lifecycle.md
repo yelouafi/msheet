@@ -2,7 +2,7 @@
 
 Date: 2026-08-25
 
-Status: accepted
+Status: accepted; formula-presentation provisions superseded by Decision 0021
 
 ## Context
 

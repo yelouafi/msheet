@@ -18,6 +18,7 @@ mod revision;
 mod sheet;
 mod spill;
 mod state;
+mod structural;
 mod transaction;
 
 pub use cell::CellContent;

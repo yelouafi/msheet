@@ -13,8 +13,8 @@ version restoration semantics.
 Commands are typed semantic intent. Initial command families set typed literals
 or formulas, clear cells, add, rename, or delete sheets, perform structural
 edits, execute ordered batches, and request recalculation. Formula commands
-carry a `ParsedFormula` and optional validated lossless presentation, never
-localized source text, dependency patches, or executable runtime objects.
+carry a `ParsedFormula`, never localized source text, retained lexical syntax,
+dependency patches, or executable runtime objects.
 
 Ergonomic methods may construct commands, but there is one implementation path.
 
@@ -162,6 +162,23 @@ publishes a typed projection for later participants.
 Shared geometry does not imply one generic feature policy. Tables, formulas,
 names, validations, conditional formats, merges, borders, objects, and future
 Pivots retain explicit semantics.
+
+### Initial whole-row insertion vertical
+
+The first Phase 2 command is `InsertRows`, normalized as one stable worksheet,
+one zero-based start row, and a non-zero row count. The initial planner eagerly
+projects every current participant from one pre-insertion candidate: sparse
+cell positions, formula references, direct-cell defined-name targets, and
+retained spill claims. It assembles final replacements before changing the
+owned draft. Commands later in the same ordered batch use the post-insertion
+coordinate space, while the batch still performs one rebuild and publication.
+
+Coordinates at or after the insertion move down; other sheets and earlier rows
+remain fixed. Coordinate or relative-reference overflow rejects the complete
+command. A retained spill footprint is indivisible: a complete footprint may
+move, but insertion through its rows is rejected. No generic future-feature
+participant registry is part of this vertical. See
+[Decision 0020](../decisions/0020-whole-row-insertion-vertical.md).
 
 ### Future lazy transformation constraints
 

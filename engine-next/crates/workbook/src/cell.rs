@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use msheet_next_formula::{Formula, FormulaPresentation};
+use msheet_next_formula::Formula;
 use msheet_next_semantics::ScalarValue;
 
 /// Durable content authored into one positional worksheet cell.
@@ -14,12 +14,10 @@ use msheet_next_semantics::ScalarValue;
 pub enum CellContent {
     /// A typed scalar literal supplied by an authoring or import boundary.
     Literal(ScalarValue),
-    /// Durable formula meaning and its non-authoritative lossless presentation.
+    /// Durable locale-neutral formula meaning.
     Formula {
         /// Durable locale-neutral semantic formula tree.
         formula: Arc<Formula>,
-        /// Lossless preserved syntax or deterministic regenerated presentation.
-        presentation: FormulaPresentation,
     },
 }
 
@@ -33,15 +31,12 @@ impl CellContent {
         }
     }
 
-    /// Returns durable formula meaning and presentation for formula content.
+    /// Returns durable formula meaning for formula content.
     #[must_use]
-    pub fn as_formula(&self) -> Option<(&Formula, &FormulaPresentation)> {
+    pub fn as_formula(&self) -> Option<&Formula> {
         match self {
             Self::Literal(_) => None,
-            Self::Formula {
-                formula,
-                presentation,
-            } => Some((formula.as_ref(), presentation)),
+            Self::Formula { formula } => Some(formula.as_ref()),
         }
     }
 
@@ -49,18 +44,6 @@ impl CellContent {
         match self {
             Self::Literal(_) => None,
             Self::Formula { formula, .. } => Some(formula),
-        }
-    }
-
-    pub(crate) fn replace_formula_presentation(
-        &mut self,
-        replacement: FormulaPresentation,
-    ) -> bool {
-        if let Self::Formula { presentation, .. } = self {
-            *presentation = replacement;
-            true
-        } else {
-            false
         }
     }
 }

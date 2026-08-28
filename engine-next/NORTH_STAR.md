@@ -1,11 +1,11 @@
 # Engine Next North Star
 
-Updated: 2026-08-27
+Updated: 2026-08-28
 
 Status: authoritative master specification for the successor headless workbook
 engine
 
-Current delivery state: Phases 0 and 1 complete; Phase 2 not started. See
+Current delivery state: Phases 0 and 1 complete; Phase 2 in progress. See
 [`CURRENT_STATE.md`](CURRENT_STATE.md) for the mutable implementation handoff.
 
 ## Purpose and Authority
@@ -82,8 +82,8 @@ oracle.
 11. Undo and redo restore exact retained versions and calculation snapshots.
 12. File formats adapt to the engine model; the engine does not mirror OOXML.
 13. Formula source and language settings remain authoring/adapter concerns.
-    Durable formula meaning is semantic IR; retained lexical layout is
-    non-authoritative presentation.
+    Durable formula meaning is semantic IR; formula text is derived
+    deterministically on demand and is not canonical state.
 14. Safe ordinary Rust cannot obtain mutable access to published semantic state
     or retain draft authority after publication.
 15. JavaScript integration uses opaque validated handles and coarse read models;
@@ -130,10 +130,11 @@ for the complete state, value, identity, address, and compatibility contracts.
 
 ### Formula meaning and calculation
 
-Authoring boundaries parse localized source into lossless syntax and a
-locale-neutral `ParsedFormula`. Formula commands resolve workbook-dependent
-explicit targets once and store durable versioned formula IR plus optional
-lossless presentation. Calculation never reparses source to recover meaning.
+Authoring boundaries parse localized source into a locale-neutral
+`ParsedFormula`. Formula commands resolve workbook-dependent explicit targets
+once and store only durable versioned formula IR. Deterministic formula text is
+printed lazily from one exact workbook snapshot; calculation never reparses
+source to recover meaning.
 
 Each rebuild receives the canonical workbook, calculation epoch, and captured
 spill-claim seed as explicit calculation inputs. It resolves placement-specific
@@ -185,7 +186,7 @@ The initial workspace contains four crates:
 
 - `msheet-next-semantics`: values, errors, identities, addresses, ranges,
   references, settings, and calculation epochs;
-- `msheet-next-formula`: formula syntax and presentation, parsed/stored IR,
+- `msheet-next-formula`: parsed/stored formula IR, deterministic printing,
   resolution, evaluation, coercion, function definitions, and migrated function
   families;
 - `msheet-next-workbook`: canonical state, versions, commands, transactions,
@@ -237,7 +238,7 @@ needed for the task:
 | Task concern | Required detail |
 | --- | --- |
 | Values, settings, state classification, identities, cells, ranges | [`semantic-model.md`](docs/architecture/semantic-model.md) |
-| Formula IR, presentation, names, functions, references, arrays, calculation | [`formula-and-calculation.md`](docs/architecture/formula-and-calculation.md) |
+| Formula IR, printing, names, functions, references, arrays, calculation | [`formula-and-calculation.md`](docs/architecture/formula-and-calculation.md) |
 | Commands, batches, structural edits, undo/redo restoration | [`commands-and-history.md`](docs/architecture/commands-and-history.md) |
 | Storage, crates, persistence, formats, isolation, Rust/Wasm boundary | [`boundaries-and-storage.md`](docs/architecture/boundaries-and-storage.md) |
 | Tests, oracle, generators, compatibility evidence | [`testing-and-oracle.md`](docs/architecture/testing-and-oracle.md) |

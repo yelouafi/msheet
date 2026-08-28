@@ -48,7 +48,7 @@ fn set_formula(
         ),
     )?;
     let mut interner = FormulaInterner::from_canonical(canonical);
-    let content = prepare_formula(&parsed, None, address, canonical, &mut interner)?;
+    let content = prepare_formula(&parsed, address, canonical, &mut interner)?;
     canonical
         .sheet_mut(address.sheet_id())
         .ok_or("fixture sheet exists")?

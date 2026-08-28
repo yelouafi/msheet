@@ -4,7 +4,7 @@ use std::fmt;
 
 use msheet_next_formula::{FormulaResolutionError, ReferenceKernelFormulaError};
 use msheet_next_semantics::{
-    DefinedNameId, RuntimeId, SemanticContractVersion, SheetId, WorkbookVersionId,
+    CellAddress, DefinedNameId, RuntimeId, SemanticContractVersion, SheetId, WorkbookVersionId,
 };
 
 use crate::RuntimeRevision;
@@ -61,6 +61,19 @@ pub enum PrepareError {
     CannotDeleteOnlySheet,
     /// A batch contained another batch instead of a non-batch command.
     NestedBatch,
+    /// A structural edit would move authored or retained calculated state
+    /// outside the coordinate domain.
+    StructuralEditCoordinateOverflow(CellAddress),
+    /// A structural edit cannot encode one transformed direct-cell formula reference.
+    StructuralFormulaReferenceOverflow {
+        /// Before-edit address of the formula whose transformed reference failed.
+        formula_address: CellAddress,
+    },
+    /// A structural edit boundary crosses one retained dynamic-array footprint.
+    StructuralEditSplitsSpill {
+        /// Before-edit formula anchor owning the indivisible footprint.
+        anchor: CellAddress,
+    },
     /// Parsed formula input could not resolve against the evolving candidate.
     FormulaResolution(FormulaResolutionError),
     /// Formula meaning is outside the phase-one reference-kernel subset.

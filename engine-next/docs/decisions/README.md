@@ -17,8 +17,8 @@ evidence and point to their replacements.
   boundary.
 - [`0003`](0003-unresolved-formula-symbol-ownership.md): unresolved formula
   symbol ownership; superseded by 0011 and 0012.
-- [`0004`](0004-initial-formula-presentation-preservation.md): initial formula
-  presentation preservation scope.
+- [`0004`](0004-initial-formula-presentation-preservation.md): superseded initial
+  formula-presentation preservation scope.
 - [`0005`](0005-generic-formula-ast-occurrence-model.md): generic occurrence AST;
   formula type-state terminology later refined by 0012.
 - [`0006`](0006-prepared-formula-binding-overlay.md): prepared formula binding
@@ -51,6 +51,10 @@ evidence and point to their replacements.
   boundary and dismantle rejected command trees iteratively.
 - [`0019`](0019-incumbent-spill-claims.md): Excel-compatible incumbent spill
   claims and canonical writes into spill children.
+- [`0020`](0020-whole-row-insertion-vertical.md): normalized whole-row insertion,
+  before-state planning, formula/name transformation, and spill preflight.
+- [`0021`](0021-semantic-only-formulas-and-on-demand-printing.md): semantic-only
+  canonical formula cells and deterministic on-demand formula text.
 
 ## Foundational Decisions Without Dedicated Records
 

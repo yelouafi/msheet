@@ -18,9 +18,7 @@ const FORBIDDEN: &[&str] = &[
     "FormulaNameEnvironment",
     "FormulaFunctionEnvironment",
     "ReferenceKernelEnvironment",
-    ".references_sheet(",
-    ".references_defined_name(",
-    ".has_broken_sheet_reference(",
+    "formula.insert_rows(",
     "function_name(",
 ];
 

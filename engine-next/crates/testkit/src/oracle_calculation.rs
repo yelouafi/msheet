@@ -233,7 +233,7 @@ fn evaluate(
     workbook: OracleWorkbookView<'_>,
     values: &mut BTreeMap<CellAddress, ScalarValue>,
 ) {
-    let Some((formula, _)) = workbook
+    let Some(formula) = workbook
         .cells
         .get(&address)
         .and_then(OracleCellContent::as_formula)

@@ -12,7 +12,7 @@ use msheet_next_semantics::{
     EpochId, LocaleId, RuntimeId, ScalarValue, SemanticContractVersion, SheetId, SpreadsheetError,
     SpreadsheetNumber, TimeZoneId, WorkbookSemanticSettings, WorkbookVersionId,
 };
-use msheet_next_testkit::{EagerWorkbookOracle, OracleCellContent};
+use msheet_next_testkit::EagerWorkbookOracle;
 use msheet_next_workbook::{
     CanonicalWorkbook, DefinedNameName, DefinedNameScope, PrepareError, SheetName, WorkbookCommand,
     WorkbookEngine, Worksheet,
@@ -127,11 +127,7 @@ fn name_formula(reference: ParsedNameReference) -> Result<ParsedFormula, Box<dyn
 }
 
 fn set_formula(address: CellAddress, formula: ParsedFormula) -> WorkbookCommand {
-    WorkbookCommand::SetCellFormula {
-        address,
-        formula,
-        presentation: None,
-    }
+    WorkbookCommand::SetCellFormula { address, formula }
 }
 
 fn binary_formula(
@@ -155,11 +151,8 @@ fn binary_formula(
     ))
 }
 
-fn oracle_source(oracle: &EagerWorkbookOracle, address: CellAddress) -> Option<String> {
-    let OracleCellContent::Formula { presentation, .. } = oracle.content(address)? else {
-        return None;
-    };
-    Some(presentation.syntax().source())
+fn formula_text(engine: &WorkbookEngine, address: CellAddress) -> Option<String> {
+    engine.current_version().canonical().formula_text(address)
 }
 
 struct ReferenceFixture {
@@ -298,19 +291,19 @@ fn broken_qualifiers_relative_underflow_and_scoped_names_match() -> Result<(), B
         Some(&ScalarValue::Error(SpreadsheetError::Reference))
     );
     assert_eq!(
-        oracle_source(&harness.oracle, fixture.contextual).as_deref(),
+        formula_text(&harness.engine, fixture.contextual).as_deref(),
         Some("=budget")
     );
     assert_eq!(
-        oracle_source(&harness.oracle, fixture.workbook).as_deref(),
+        formula_text(&harness.engine, fixture.workbook).as_deref(),
         Some("=WORKBOOK!budget")
     );
     assert_eq!(
-        oracle_source(&harness.oracle, fixture.worksheet).as_deref(),
+        formula_text(&harness.engine, fixture.worksheet).as_deref(),
         Some("='Revenue 2026'!budget")
     );
     assert_eq!(
-        oracle_source(&harness.oracle, fixture.broken).as_deref(),
+        formula_text(&harness.engine, fixture.broken).as_deref(),
         Some("=#REF!budget")
     );
     rename_scoped_fixture(&mut harness)?;
@@ -319,11 +312,11 @@ fn broken_qualifiers_relative_underflow_and_scoped_names_match() -> Result<(), B
         Some(&ScalarValue::Error(SpreadsheetError::Name))
     );
     assert_eq!(
-        oracle_source(&harness.oracle, fixture.workbook).as_deref(),
+        formula_text(&harness.engine, fixture.workbook).as_deref(),
         Some("=WORKBOOK!forecast")
     );
     assert_eq!(
-        oracle_source(&harness.oracle, fixture.worksheet).as_deref(),
+        formula_text(&harness.engine, fixture.worksheet).as_deref(),
         Some("='Revenue Final'!local")
     );
     Ok(())

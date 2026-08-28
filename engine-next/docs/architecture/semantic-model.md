@@ -28,17 +28,16 @@ Use these terms consistently in `engine-next`:
   publication; it contains no unresolved spreadsheet policy.
 - `change set`: plain data describing the observable difference between adjacent
   published versions.
-- `formula syntax`: lossless source-oriented representation preserving tokens,
-  trivia such as whitespace, spans, and language-specific spelling. It is not
-  semantic authority, but may be retained as formula presentation.
+- `formula source`: authoring- or adapter-owned text interpreted under explicit
+  language settings before it reaches the workbook command boundary.
 - `parsed formula`: immutable locale-neutral authoring output whose sheet names
   resolve when its formula command executes against the private candidate.
 - `formula`: durable, serializable, immutable formula meaning stored in the
   canonical workbook, using stable IDs for explicit targets, contextual modes
   where spreadsheet scope requires them, and explicit reference axes.
-- `formula presentation`: a lossless token/syntax companion associated with
-  formula nodes so untouched lexical layout can survive semantic
-  rewrites; it never determines calculation meaning.
+- `formula text`: deterministic source derived on demand from stored formula
+  meaning and the current names in one exact workbook snapshot; it is not
+  canonical state.
 - `formula address`: the ordinary `CellAddress` containing a formula; it is the
   anchor for current-sheet and relative reference resolution.
 - `calculation epoch`: explicit timestamp, time-zone, randomness, and semantic
@@ -91,9 +90,8 @@ settled:
   inputs to authoring/import parsers, not workbook calculation settings;
 - literal input is parsed outside the workbook and enters commands as a typed
   value;
-- formula presentation retains the lossless tokens, trivia, language, and
-  dialect needed to preserve untouched authored layout without making it
-  semantic authority;
+- authored formula source, lexical trivia, language, and dialect remain outside
+  canonical workbook state in the current kernel;
 - import adapters resolve format defaults before constructing a canonical
   workbook;
 - semantic settings that affect calculation are versioned and durable;
@@ -147,8 +145,7 @@ The canonical workbook contains authored and durable meaning:
 
 - workbook semantics and feature-version metadata;
 - stable sheets and sheet order;
-- typed literal inputs, formulas, lossless non-authoritative formula
-  presentation, and cell-owned durable metadata;
+- typed literal inputs, formulas, and cell-owned durable metadata;
 - row and column metadata;
 - names and their scopes;
 - tables and stable table-column identities;
@@ -288,37 +285,26 @@ Rules:
 ### Canonical cell content
 
 Canonical cell content is separate from calculated output. A cell is
-canonically empty, a typed literal with optional authored presentation, or a
-formula containing durable formula meaning and its lossless presentation
-companion. Every stored formula declares its semantic-contract and IR versions.
+canonically empty, a typed literal, or a formula containing durable formula
+meaning. Every stored formula declares its semantic-contract and IR versions.
 
 `Formula` is the authoritative durable formula meaning. It contains no
 runtime-local program IDs, graph node IDs, cache entries, evaluator objects,
 closures, or address-specific bindings. It is validated at command boundaries
 and versioned independently enough to support explicit native-format migration.
 
-`LosslessFormulaSyntax` retains lexical tokens and trivia and associates them
-with formula nodes. It is not an unrelated source string and is never
-reparsed to determine calculation meaning. A semantic rewrite happens first;
-the presentation rewriter then preserves token slices and trivia for unchanged
-nodes and regenerates only affected tokens from current semantic identities and
-printer rules. Identifier spelling or casing may therefore normalize while
-surrounding whitespace remains intact.
+Canonical formula cells do not retain authored source, tokens, trivia, or
+generated text. `CanonicalWorkbook::formula_text` derives complete deterministic
+text lazily from the stored `Formula` and that exact snapshot's current sheet,
+defined-name, and function display names. Printing never mutates or caches into
+the published graph.
 
-Renaming an identity counts its associated identifier tokens as affected even
-when the formula node continues to carry the same stable ID. Conversely,
-an edit that changes only whitespace or other trivia is a durable presentation
-change but not a formula-semantic change; it may reuse an equivalent calculation
-snapshot while publishing the new presentation version.
-
-If semantic and presentation structures cannot be reconciled, stored formula
-meaning wins and a deterministic full printer regenerates presentation. A
-mismatch never changes calculation meaning or blocks a valid semantic command.
-
-The exact preservation promise after each rewrite category remains semantic-
-contract work. The dual semantic-plus-lossless-presentation architecture is
-settled before the native format is designed. Preservation of authored literal
-text remains a separate open choice.
+Consequently, semantically equivalent authored spellings normalize immediately,
+and sheet or defined-name renames require no formula-cell rewrite. A retained
+old version prints through its retained old names, while a newer version prints
+through its newer names. Lossless lexical preservation, if later required, is a
+separate authoring/persistence milestone and must not make source authoritative
+over formula IR.
 
 ## Identity and Address Model
 
@@ -331,7 +317,7 @@ instances. Rust's type system prevents accidental interchange of these identity
 categories.
 
 Additional feature IDs will be introduced only when identity must survive a
-presentation or structural change.
+rename or structural change.
 
 Names are presentation and lookup keys. They are not semantic identity.
 

@@ -5,8 +5,7 @@ use std::error::Error;
 
 use msheet_next_formula::{
     AxisReference, BinaryOperator, FormulaIrVersion, FormulaLookupName, FormulaNode, FormulaNodeId,
-    FormulaNodeKind, LosslessFormulaSyntax, ParsedCellReference, ParsedFormula, ParsedReference,
-    ParsedSheetReference, SyntaxToken, SyntaxTokenRole,
+    FormulaNodeKind, ParsedCellReference, ParsedFormula, ParsedReference, ParsedSheetReference,
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, DateOrder, DateSystem, DeterministicRandomSeed,
@@ -71,17 +70,6 @@ fn reference_formula(reference: ParsedReference) -> Result<ParsedFormula, Box<dy
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(FormulaNodeId::new(0), FormulaNodeKind::Reference(reference)),
     )?)
-}
-
-fn retained_reference(source: &str) -> Result<LosslessFormulaSyntax, Box<dyn Error>> {
-    Ok(LosslessFormulaSyntax::new(vec![
-        SyntaxToken::new(SyntaxTokenRole::Punctuation, "=", None)?,
-        SyntaxToken::new(
-            SyntaxTokenRole::Reference,
-            source,
-            Some(FormulaNodeId::new(0)),
-        )?,
-    ])?)
 }
 
 fn add_formula(
@@ -160,11 +148,7 @@ fn apply_and_compare(
 }
 
 fn set_formula(address: CellAddress, formula: ParsedFormula) -> WorkbookCommand {
-    WorkbookCommand::SetCellFormula {
-        address,
-        formula,
-        presentation: None,
-    }
+    WorkbookCommand::SetCellFormula { address, formula }
 }
 
 fn set_number(address: CellAddress, value: f64) -> Result<WorkbookCommand, Box<dyn Error>> {
@@ -332,12 +316,11 @@ fn cross_sheet_relative_and_rename_reads_match() -> Result<(), Box<dyn Error>> {
         ],
     })?;
     let retained = harness.engine.current_version();
-    let (_, retained_presentation) = retained
+    let retained_text = retained
         .canonical()
-        .cell(cross_sheet)
-        .and_then(msheet_next_workbook::CellContent::as_formula)
+        .formula_text(cross_sheet)
         .ok_or("cross-sheet formula was not stored")?;
-    assert_eq!(retained_presentation.syntax().source(), "='data'!R1C1");
+    assert_eq!(retained_text, "='data'!R1C1");
 
     harness.apply(WorkbookCommand::RenameSheet {
         sheet_id: SheetId::new(2)?,
@@ -360,16 +343,15 @@ fn cross_sheet_relative_and_rename_reads_match() -> Result<(), Box<dyn Error>> {
         Some(&number(10.0)?)
     );
     let current = harness.engine.current_version();
-    let (_, current_presentation) = current
-        .canonical()
-        .cell(cross_sheet)
-        .and_then(msheet_next_workbook::CellContent::as_formula)
-        .ok_or("renamed cross-sheet formula was not stored")?;
     assert_eq!(
-        current_presentation.syntax().source(),
-        "='renamed-data'!R1C1"
+        current.canonical().cell(cross_sheet),
+        retained.canonical().cell(cross_sheet)
     );
-    assert_eq!(retained_presentation.syntax().source(), "='data'!R1C1");
+    assert_eq!(
+        current.canonical().formula_text(cross_sheet).as_deref(),
+        Some("='renamed-data'!R1C1")
+    );
+    assert_eq!(retained_text, "='data'!R1C1");
     Ok(())
 }
 
@@ -525,15 +507,10 @@ fn missing_invalid_and_deleted_targets_are_reference_errors() -> Result<(), Box<
         AxisReference::Absolute(0),
         AxisReference::Absolute(0),
     );
-    let missing_presentation = retained_reference("'missing'!R1C1")?;
     harness.apply(WorkbookCommand::Batch {
         commands: vec![
             set_formula(invalid, reference_formula(invalid_reference)?),
-            WorkbookCommand::SetCellFormula {
-                address: missing,
-                formula: reference_formula(missing_reference)?,
-                presentation: Some(missing_presentation),
-            },
+            set_formula(missing, reference_formula(missing_reference)?),
             WorkbookCommand::ClearCell { address: data_a1 },
             set_number(data_a1, 9.0)?,
             WorkbookCommand::DeleteSheet {
@@ -558,18 +535,14 @@ fn missing_invalid_and_deleted_targets_are_reference_errors() -> Result<(), Box<
     assert_eq!(current.calculation().cell_value(missing), reference_error);
     assert_eq!(current.formula_count(), 3);
 
-    let (_, deleted_presentation) = current
-        .canonical()
-        .cell(cross_sheet)
-        .and_then(msheet_next_workbook::CellContent::as_formula)
-        .ok_or("deleted-sheet formula was not stored")?;
-    let (_, missing_presentation) = current
-        .canonical()
-        .cell(missing)
-        .and_then(msheet_next_workbook::CellContent::as_formula)
-        .ok_or("missing-sheet formula was not stored")?;
-    assert_eq!(deleted_presentation.syntax().source(), "=#REF!R1C1");
-    assert_eq!(missing_presentation.syntax().source(), "=#REF!R1C1");
+    assert_eq!(
+        current.canonical().formula_text(cross_sheet).as_deref(),
+        Some("=#REF!R1C1")
+    );
+    assert_eq!(
+        current.canonical().formula_text(missing).as_deref(),
+        Some("=#REF!R1C1")
+    );
 
     Ok(())
 }

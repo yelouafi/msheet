@@ -102,19 +102,11 @@ fn define(
     }
 }
 
-fn formula_presentation_text(
-    version: &WorkbookVersion,
-    address: CellAddress,
-) -> Result<String, Box<dyn Error>> {
-    let Some(CellContent::Formula { presentation, .. }) = version.canonical().cell(address) else {
-        return Err("expected formula presentation".into());
-    };
-    Ok(presentation
-        .syntax()
-        .tokens()
-        .iter()
-        .map(msheet_next_formula::SyntaxToken::text)
-        .collect())
+fn formula_text(version: &WorkbookVersion, address: CellAddress) -> Result<String, Box<dyn Error>> {
+    version
+        .canonical()
+        .formula_text(address)
+        .ok_or_else(|| "expected formula text".into())
 }
 
 #[test]
@@ -158,7 +150,6 @@ fn contextual_add_delete_and_shadowing_rebind_existing_formulas() -> Result<(), 
         WorkbookCommand::SetCellFormula {
             address: address(2, 0, 1)?,
             formula: contextual,
-            presentation: None,
         },
         5,
     )?;
@@ -221,7 +212,6 @@ fn unresolved_and_deleted_explicit_names_never_rebind_on_add() -> Result<(), Box
         WorkbookCommand::SetCellFormula {
             address: formula_address,
             formula: explicit.clone(),
-            presentation: None,
         },
         3,
     )?;
@@ -239,7 +229,6 @@ fn unresolved_and_deleted_explicit_names_never_rebind_on_add() -> Result<(), Box
         WorkbookCommand::SetCellFormula {
             address: formula_address,
             formula: explicit,
-            presentation: None,
         },
         5,
     )?;
@@ -271,7 +260,7 @@ fn unresolved_and_deleted_explicit_names_never_rebind_on_add() -> Result<(), Box
         Some(&ScalarValue::Error(SpreadsheetError::Name))
     );
     assert_eq!(
-        formula_presentation_text(&engine.current_version(), formula_address)?,
+        formula_text(&engine.current_version(), formula_address)?,
         "=#NAME?"
     );
     assert_eq!(
@@ -282,7 +271,7 @@ fn unresolved_and_deleted_explicit_names_never_rebind_on_add() -> Result<(), Box
 }
 
 #[test]
-fn explicit_rename_preserves_identity_updates_presentation_and_dependencies()
+fn explicit_rename_preserves_identity_updates_on_demand_text_and_dependencies()
 -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let precedent = address(1, 2, 3)?;
@@ -309,10 +298,10 @@ fn explicit_rename_preserves_identity_updates_presentation_and_dependencies()
             formula: name_formula(ParsedNameReference::WorkbookQualified(
                 FormulaLookupName::from_normalized("budget")?,
             ))?,
-            presentation: None,
         },
         4,
     )?;
+    let before_rename = engine.current_version();
     let renamed = publish(
         &mut engine,
         WorkbookCommand::RenameDefinedName {
@@ -325,11 +314,16 @@ fn explicit_rename_preserves_identity_updates_presentation_and_dependencies()
     assert_eq!(renamed.version().precedents(dependent), &[precedent]);
     assert_eq!(renamed.version().dependents(precedent), &[dependent]);
     assert_eq!(
+        renamed.version().canonical().cell(dependent),
+        before_rename.canonical().cell(dependent)
+    );
+    assert_eq!(formula_text(&before_rename, dependent)?, "=WORKBOOK!budget");
+    assert_eq!(
         renamed.version().calculation().cell_value(dependent),
         Some(&number(11.0)?)
     );
     assert_eq!(
-        formula_presentation_text(renamed.version(), dependent)?,
+        formula_text(renamed.version(), dependent)?,
         "=WORKBOOK!forecast"
     );
     Ok(())
@@ -362,12 +356,11 @@ fn worksheet_scoped_explicit_names_keep_qualification_through_renames() -> Resul
                 sheet: FormulaLookupName::from_normalized("sheet2")?,
                 name: FormulaLookupName::from_normalized("budget")?,
             })?,
-            presentation: None,
         },
         4,
     )?;
     assert_eq!(
-        formula_presentation_text(&engine.current_version(), dependent)?,
+        formula_text(&engine.current_version(), dependent)?,
         "='sheet2'!budget"
     );
 
@@ -380,7 +373,7 @@ fn worksheet_scoped_explicit_names_keep_qualification_through_renames() -> Resul
         5,
     )?;
     assert_eq!(
-        formula_presentation_text(&engine.current_version(), dependent)?,
+        formula_text(&engine.current_version(), dependent)?,
         "='sheet2'!forecast"
     );
 
@@ -396,7 +389,7 @@ fn worksheet_scoped_explicit_names_keep_qualification_through_renames() -> Resul
         6,
     )?;
     assert_eq!(
-        formula_presentation_text(&engine.current_version(), dependent)?,
+        formula_text(&engine.current_version(), dependent)?,
         "='Revenue 2026'!forecast"
     );
     Ok(())
@@ -436,7 +429,6 @@ fn deleting_a_sheet_removes_its_scoped_names_but_not_workbook_definitions()
                     formula: name_formula(ParsedNameReference::WorkbookQualified(
                         FormulaLookupName::from_normalized("work_target")?,
                     ))?,
-                    presentation: None,
                 },
                 WorkbookCommand::SetCellFormula {
                     address: address(1, 0, 1)?,
@@ -444,7 +436,6 @@ fn deleting_a_sheet_removes_its_scoped_names_but_not_workbook_definitions()
                         sheet: FormulaLookupName::from_normalized("sheet2")?,
                         name: FormulaLookupName::from_normalized("local_target")?,
                     })?,
-                    presentation: None,
                 },
             ],
         },
@@ -491,7 +482,6 @@ fn deleting_a_qualifying_sheet_refreshes_an_unresolved_worksheet_name() -> Resul
                 sheet: FormulaLookupName::from_normalized("sheet2")?,
                 name: FormulaLookupName::from_normalized("missing")?,
             })?,
-            presentation: None,
         },
         3,
     )?;
@@ -503,7 +493,7 @@ fn deleting_a_qualifying_sheet_refreshes_an_unresolved_worksheet_name() -> Resul
         Some(&ScalarValue::Error(SpreadsheetError::Name))
     );
     assert_eq!(
-        formula_presentation_text(&engine.current_version(), formula_address)?,
+        formula_text(&engine.current_version(), formula_address)?,
         "='sheet2'!missing"
     );
 
@@ -522,7 +512,7 @@ fn deleting_a_qualifying_sheet_refreshes_an_unresolved_worksheet_name() -> Resul
         Some(&ScalarValue::Error(SpreadsheetError::Reference))
     );
     assert_eq!(
-        formula_presentation_text(&engine.current_version(), formula_address)?,
+        formula_text(&engine.current_version(), formula_address)?,
         "=#REF!missing"
     );
     Ok(())
@@ -541,7 +531,6 @@ fn missing_qualifying_sheet_calculates_and_prints_a_reference_error() -> Result<
                 sheet: FormulaLookupName::from_normalized("missing_sheet")?,
                 name: FormulaLookupName::from_normalized("budget")?,
             })?,
-            presentation: None,
         },
         2,
     )?;
@@ -554,7 +543,7 @@ fn missing_qualifying_sheet_calculates_and_prints_a_reference_error() -> Result<
         Some(&ScalarValue::Error(SpreadsheetError::Reference))
     );
     assert_eq!(
-        formula_presentation_text(&engine.current_version(), formula_address)?,
+        formula_text(&engine.current_version(), formula_address)?,
         "=#REF!budget"
     );
     Ok(())
@@ -582,7 +571,6 @@ fn batches_bind_explicit_names_at_formula_command_order() -> Result<(), Box<dyn 
                 WorkbookCommand::SetCellFormula {
                     address: formula_address,
                     formula: explicit()?,
-                    presentation: None,
                 },
                 WorkbookCommand::DefineName {
                     name: DefinedNameName::from_normalized("ordered")?,
@@ -618,7 +606,6 @@ fn batches_bind_explicit_names_at_formula_command_order() -> Result<(), Box<dyn 
                 WorkbookCommand::SetCellFormula {
                     address: formula_address,
                     formula: explicit()?,
-                    presentation: None,
                 },
             ],
         },

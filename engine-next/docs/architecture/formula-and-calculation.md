@@ -3,7 +3,7 @@
 Status: normative architecture detail
 
 Read [`../../NORTH_STAR.md`](../../NORTH_STAR.md) first. This document owns the
-formula pipeline and IR, presentation, sharing, function/coercion constraints,
+formula pipeline and IR, deterministic printing, sharing, function/coercion constraints,
 dynamic references and arrays, full-rebuild oracle, and later graph rules.
 
 ## Formula Architecture
@@ -11,16 +11,16 @@ dynamic references and arrays, full-rebuild oracle, and later graph rules.
 ### Pipeline
 
 At an authoring or format boundary, authored source and explicit formula-language
-settings pass through the lexer and parser to produce lossless syntax, a locale-
-neutral `ParsedFormula`, and node correspondence.
+settings pass through a lexer and parser to produce a locale-neutral
+`ParsedFormula`.
 
-`SetCellFormula` carries that parsed meaning plus optional validated
-presentation. While executing against the evolving private candidate, workbook
-preparation uses the single active reference-kernel validator and formula-entry
-resolver. It resolves explicit sheet names once into stable `SheetId` targets or
-durable broken references, then stores a `Formula` in the target cell. Earlier
-reference-free and progressively broader subset validators and resolver entry
-points are not retained as parallel public paths.
+`SetCellFormula` carries only that parsed meaning. While executing against the
+evolving private candidate, workbook preparation uses the single active
+reference-kernel validator and formula-entry resolver. It resolves explicit
+sheet names once into stable `SheetId` targets or durable broken references,
+then stores a `Formula` in the target cell. Earlier reference-free and
+progressively broader subset validators and resolver entry points are not
+retained as parallel public paths.
 
 For calculation, the rebuild iterates formula cells. It uses each cell's ordinary
 `CellAddress` to resolve current-sheet and relative references plus contextual
@@ -32,14 +32,15 @@ binds placement-contextual dependencies for one candidate calculation.
 
 The workbook kernel does not accept localized formula text as its semantic
 mutation boundary and does not reparse source during rebuild or recalculation.
-An optional headless authoring facade may compose parser, printer, and workbook
-commands for convenience without moving language settings into canonical
-workbook semantics.
+`CanonicalWorkbook::formula_text` derives deterministic text lazily from stored
+meaning and the names in that exact workbook snapshot. An optional headless
+authoring facade may compose parser, printer, and workbook commands for
+convenience without moving language settings into canonical workbook semantics.
 
 The initial implementation evaluates the stored formula tree directly.
 Bytecode or compact arenas are introduced only after measurement.
 
-### Formula syntax
+### Formula source and printing
 
 The syntax layer owns:
 
@@ -51,9 +52,13 @@ The syntax layer owns:
 - parser and printer behavior.
 
 It may contain presentation names because it represents source text. It is
-owned by the `msheet-next-formula` authoring and adapter APIs. Its validated lossless
-form may be retained beside the stored formula, but it is never the
-authoritative cell meaning.
+owned by authoring and adapter boundaries. The current canonical workbook does
+not retain it.
+
+The formula crate provides a deterministic full printer for stored `Formula`
+meaning. Printing receives current display names explicitly and returns complete
+normalized text. It is a pure read: generated text is not stored in canonical
+cells or written back into a published version.
 
 ### Authoring formula input
 
@@ -61,11 +66,6 @@ Parsing produces an immutable locale-neutral `ParsedFormula`. It has stable
 operators and function identities and explicit relative/absolute reference
 modes, but may still contain user-facing sheet, table, column, or name tokens
 that require workbook context.
-
-The parser also produces lossless token/trivia presentation with correspondence
-to the parsed nodes. Entry resolution preserves that correspondence in the
-stored formula. Input may omit presentation, in which case the deterministic
-printer creates it.
 
 A parsed formula is workbook command input. The ordered command resolves its
 sheet names against the evolving candidate and target `CellAddress`. Successful
@@ -82,16 +82,15 @@ The stored formula owns:
 - resolved operator and function IDs;
 - typed node kinds;
 - explicit reference values;
-- structural correspondence needed to reconcile lossless presentation without
-  making lexical layout semantic.
+- dense formula-local occurrence identities required by occurrence-sensitive
+  semantics such as deterministic volatility.
 
 Parsed and stored formulas use the same occurrence-preserving generic AST shape,
-parameterized only by reference-target representation. Each source
-occurrence has one exclusively owned tree node and a formula-local occurrence
-ID for presentation correspondence. Stored AST nodes do not form a DAG and do
-not contain calculation dependency edges. Entry resolution preserves tree shape
-and occurrence IDs while replacing parsed sheet names with stable or broken
-stored targets.
+parameterized only by reference-target representation. Each semantic occurrence
+has one exclusively owned tree node and a formula-local occurrence ID. Stored
+AST nodes do not form a DAG and do not contain calculation dependency edges.
+Entry resolution preserves tree shape and occurrence IDs while replacing parsed
+sheet names with stable or broken stored targets.
 
 Each row and column axis is explicitly absolute or relative. A sheet reference
 is explicitly current-sheet, a stable sheet identity, or broken. Explicit and
@@ -103,11 +102,14 @@ Copying or sharing its program on another sheet therefore preserves spreadsheet
 meaning. An explicitly qualified reference such as `Revenue!A1` carries the
 stable `SheetId`, so renaming the sheet does not rewrite program semantics.
 
-Structural edits transform stored formula nodes directly. A lossless
-presentation rewriter then updates affected semantic tokens while carrying
-forward untouched tokens and trivia. A deterministic full printer is the
-fallback when correspondence is unavailable or unsafe. Source text is never
-patched as the authoritative operation.
+Structural edits transform stored formula nodes directly. They do not rewrite
+or regenerate formula text because text is derived only when requested.
+
+For the initial whole-row insertion vertical, the old formula address and each
+valid old direct-cell target transform independently from the same before-state.
+The transformed reference preserves its absolute or relative axis mode and is
+re-encoded against the transformed formula placement. Already-invalid relative
+targets keep their encoded invalid meaning.
 
 ### Formula sharing
 
@@ -120,30 +122,32 @@ A fill such as `=A1+1`, `=A2+1`, and onward can therefore share the stored
 relative formula while each cell supplies its own address.
 
 Sharing does not give a formula durable object identity and is never observable
-as aliasing. Each formula cell separately owns its address and lossless
-presentation; its contextual bindings, dependencies, and calculated result are
-address-specific. Editing one cell creates or selects another immutable
-formula value and cannot mutate any other cell that shared the previous value.
+as aliasing. Each formula cell separately owns its address; its contextual
+bindings, dependencies, calculated result, and lazily printed text are
+address- or snapshot-specific. Editing one cell creates or selects another
+immutable formula value and cannot mutate any other cell that shared the
+previous value.
 
-Presentation is not part of formula equivalence. Cells with different whitespace
-or token layout may share the same formula. Interning may be
-enabled, disabled, rebuilt, or represented differently in persistence without
-changing workbook meaning.
+Authored source is not part of formula equivalence. Semantically equivalent
+inputs may share the same formula. Interning may be enabled, disabled, rebuilt,
+or represented differently in persistence without changing workbook meaning.
 
 An interner, when used, owns only a draft-local pool keyed by structural stored
 formula equality. It is seeded from the captured canonical version, may reuse
 one immutable whole-formula allocation while commands evolve the private
 candidate, and is discarded before sealing. Rebuilding or omitting that pool
-must not change canonical formulas, cell-owned presentation, dependencies, or
-calculated outputs.
+must not change canonical formulas, derived text, dependencies, or calculated
+outputs.
 
 The initial engine has no prepared-program identity or cache. Each full rebuild
 walks stored formulas directly, resolves references from the containing
 `CellAddress`, and discards those temporary bindings after evaluation. A later
 compiled representation requires measurement and must remain unobservable.
 
-Source-parser caches belong to the authoring boundary and cannot affect workbook
-answers. They never enter formula identity or calculation semantics.
+Source-parser and derived-text caches belong outside canonical state and cannot
+affect workbook answers. They never enter formula identity or calculation
+semantics and must be keyed by the exact workbook version when names affect
+printing.
 
 ### Functions and coercion
 

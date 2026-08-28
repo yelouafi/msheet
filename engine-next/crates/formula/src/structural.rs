@@ -1,0 +1,138 @@
+//! Formula-reference transformation for implemented structural edits.
+
+use std::fmt;
+
+use msheet_next_semantics::{CellAddress, CellCoordinate, RowInsertion, SheetId};
+
+use crate::{
+    AxisReference, FormulaAst, FormulaCellReference, FormulaReference, FormulaSheetReference,
+};
+
+/// Failure to transform durable formula references through a structural edit.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FormulaStructuralTransformError {
+    /// A formula address or referenced target would leave the coordinate domain.
+    CoordinateOverflow,
+    /// A transformed relative reference cannot be represented by its `i32` offset.
+    RelativeOffsetOverflow,
+}
+
+impl fmt::Display for FormulaStructuralTransformError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "formula structural transform failed: {self:?}")
+    }
+}
+
+impl std::error::Error for FormulaStructuralTransformError {}
+
+impl FormulaAst<FormulaReference> {
+    /// Transforms this formula's direct-cell references through a whole-row insertion.
+    ///
+    /// The containing formula address and every valid referenced target are
+    /// projected independently from the same before-edit coordinate space.
+    /// Absolute axes retain absolute mode and relative axes are re-encoded from
+    /// the transformed formula address. A reference whose old relative axes are
+    /// already outside the coordinate domain keeps its encoded invalid meaning.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FormulaStructuralTransformError`] when a mapped address leaves
+    /// the coordinate domain or a relative offset cannot be represented.
+    pub fn insert_rows(
+        &self,
+        formula_address: CellAddress,
+        insertion: RowInsertion,
+    ) -> Result<Self, FormulaStructuralTransformError> {
+        let transformed_formula_address = insertion
+            .transform_address(formula_address)
+            .ok_or(FormulaStructuralTransformError::CoordinateOverflow)?;
+        let mut transform_reference = |_, reference: &FormulaReference| {
+            transform_reference_for_row_insertion(
+                reference,
+                formula_address,
+                transformed_formula_address,
+                insertion,
+            )
+        };
+        let mut retain_function = |_, _| Ok(());
+        self.try_map_targets(&mut transform_reference, &mut retain_function)
+    }
+}
+
+fn transform_reference_for_row_insertion(
+    reference: &FormulaReference,
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+    insertion: RowInsertion,
+) -> Result<FormulaReference, FormulaStructuralTransformError> {
+    let FormulaReference::Cell(cell) = reference else {
+        return Ok(reference.clone());
+    };
+    let Some(target_sheet) = reference_sheet(cell.sheet(), formula_address.sheet_id()) else {
+        return Ok(reference.clone());
+    };
+    let Some(target_coordinate) = resolve_reference_coordinate(formula_address.coordinate(), cell)
+    else {
+        return Ok(reference.clone());
+    };
+    let target = CellAddress::new(target_sheet, target_coordinate);
+    let transformed_target = insertion
+        .transform_address(target)
+        .ok_or(FormulaStructuralTransformError::CoordinateOverflow)?;
+    Ok(FormulaReference::Cell(FormulaCellReference::new(
+        cell.sheet().clone(),
+        encode_axis(
+            cell.row(),
+            transformed_formula_address.coordinate().row(),
+            transformed_target.coordinate().row(),
+        )?,
+        encode_axis(
+            cell.column(),
+            transformed_formula_address.coordinate().column(),
+            transformed_target.coordinate().column(),
+        )?,
+    )))
+}
+
+fn reference_sheet(reference: &FormulaSheetReference, current: SheetId) -> Option<SheetId> {
+    match reference {
+        FormulaSheetReference::Current => Some(current),
+        FormulaSheetReference::Sheet(sheet_id) => Some(*sheet_id),
+        FormulaSheetReference::Broken => None,
+    }
+}
+
+fn resolve_reference_coordinate(
+    anchor: CellCoordinate,
+    reference: &FormulaCellReference,
+) -> Option<CellCoordinate> {
+    Some(CellCoordinate::new(
+        resolve_axis(anchor.row(), reference.row())?,
+        resolve_axis(anchor.column(), reference.column())?,
+    ))
+}
+
+fn resolve_axis(anchor: u32, reference: AxisReference) -> Option<u32> {
+    match reference {
+        AxisReference::Absolute(index) => Some(index),
+        AxisReference::Relative(offset) => {
+            u32::try_from(i64::from(anchor) + i64::from(offset)).ok()
+        }
+    }
+}
+
+fn encode_axis(
+    original: AxisReference,
+    transformed_anchor: u32,
+    transformed_target: u32,
+) -> Result<AxisReference, FormulaStructuralTransformError> {
+    match original {
+        AxisReference::Absolute(_) => Ok(AxisReference::Absolute(transformed_target)),
+        AxisReference::Relative(_) => {
+            let offset = i64::from(transformed_target) - i64::from(transformed_anchor);
+            Ok(AxisReference::Relative(i32::try_from(offset).map_err(
+                |_| FormulaStructuralTransformError::RelativeOffsetOverflow,
+            )?))
+        }
+    }
+}

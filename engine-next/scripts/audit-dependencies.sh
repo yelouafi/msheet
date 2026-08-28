@@ -58,7 +58,6 @@ production_sources=(
 
 formula_sources=(
   crates/formula/src/formula.rs
-  crates/formula/src/presentation.rs
   crates/formula/src/printer.rs
   crates/formula/src/reference.rs
   crates/formula/src/resolution.rs

@@ -1,16 +1,16 @@
 //! Typed worksheet commands and their deterministic semantic results.
 
-use msheet_next_formula::{LosslessFormulaSyntax, ParsedFormula};
-use msheet_next_semantics::{CellAddress, DefinedNameId, ScalarValue, SheetId};
+use std::num::NonZeroU32;
+
+use msheet_next_formula::ParsedFormula;
+use msheet_next_semantics::{CellAddress, DefinedNameId, RowInsertion, ScalarValue, SheetId};
 
 use crate::defined_name::{
     DefinedNameIdAllocator, define_name, delete_defined_name, rename_defined_name,
 };
-use crate::formula::{
-    FormulaInterner, prepare_formula, refresh_defined_name_presentations,
-    refresh_sheet_reference_presentations,
-};
+use crate::formula::{FormulaInterner, prepare_formula};
 use crate::spill::SpillClaims;
+use crate::structural::InsertRowsPlan;
 use crate::{
     CanonicalWorkbook, DefinedNameName, DefinedNameScope, PrepareError, SheetName, Worksheet,
 };
@@ -31,8 +31,6 @@ pub enum WorkbookCommand {
         address: CellAddress,
         /// Locale-neutral parsed formula meaning.
         formula: ParsedFormula,
-        /// Optional validated lossless presentation for this exact tree.
-        presentation: Option<LosslessFormulaSyntax>,
     },
     /// Removes canonical content at a positional address.
     ClearCell {
@@ -76,6 +74,15 @@ pub enum WorkbookCommand {
     DeleteSheet {
         /// Stable identity of the worksheet to remove.
         sheet_id: SheetId,
+    },
+    /// Inserts whole empty rows and transforms every implemented positional participant.
+    InsertRows {
+        /// Stable identity of the worksheet receiving the inserted rows.
+        sheet_id: SheetId,
+        /// First inserted zero-based row.
+        start_row: u32,
+        /// Non-zero number of inserted rows.
+        count: NonZeroU32,
     },
     /// Rebuilds calculated results for the supplied calculation epoch without
     /// changing canonical workbook state.
@@ -136,6 +143,15 @@ pub enum CommandResult {
     SheetDeleted {
         /// Removed stable worksheet identity.
         sheet_id: SheetId,
+    },
+    /// Whole rows were inserted after complete structural planning.
+    RowsInserted {
+        /// Stable identity of the edited worksheet.
+        sheet_id: SheetId,
+        /// First inserted zero-based row.
+        start_row: u32,
+        /// Non-zero number of inserted rows.
+        count: NonZeroU32,
     },
     /// Ordered results corresponding to an atomic batch's commands.
     Batch(Vec<Self>),
@@ -226,11 +242,9 @@ fn execute_non_batch_command(
         WorkbookCommand::SetCellLiteral { address, value } => {
             set_cell_literal(canonical, address, value, state.spill_claims)
         }
-        WorkbookCommand::SetCellFormula {
-            address,
-            formula,
-            presentation,
-        } => set_cell_formula(canonical, address, &formula, presentation, state),
+        WorkbookCommand::SetCellFormula { address, formula } => {
+            set_cell_formula(canonical, address, &formula, state)
+        }
         WorkbookCommand::ClearCell { address } => {
             clear_cell(canonical, address, state.spill_claims)
         }
@@ -248,6 +262,11 @@ fn execute_non_batch_command(
         WorkbookCommand::DeleteSheet { sheet_id } => {
             delete_sheet(canonical, sheet_id, state.spill_claims)
         }
+        WorkbookCommand::InsertRows {
+            sheet_id,
+            start_row,
+            count,
+        } => insert_rows(canonical, sheet_id, start_row, count, state),
         WorkbookCommand::Recalculate => Ok(CommandResult::Recalculated),
         WorkbookCommand::Batch { commands } => {
             discard_command_tree(WorkbookCommand::Batch { commands });
@@ -256,21 +275,36 @@ fn execute_non_batch_command(
     }
 }
 
+fn insert_rows(
+    canonical: &mut CanonicalWorkbook,
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
+    state: &mut CommandExecutionState<'_>,
+) -> Result<CommandResult, PrepareError> {
+    let insertion = RowInsertion::new(sheet_id, start_row, count);
+    let plan = InsertRowsPlan::prepare(
+        canonical,
+        insertion,
+        state.spill_claims,
+        &mut state.formula_interner,
+    )?;
+    plan.apply(canonical, state.spill_claims);
+    Ok(CommandResult::RowsInserted {
+        sheet_id,
+        start_row,
+        count,
+    })
+}
+
 fn set_cell_formula(
     canonical: &mut CanonicalWorkbook,
     address: CellAddress,
     formula: &ParsedFormula,
-    presentation: Option<LosslessFormulaSyntax>,
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
     ensure_sheet_exists(canonical, address.sheet_id())?;
-    let content = prepare_formula(
-        formula,
-        presentation,
-        address,
-        canonical,
-        &mut state.formula_interner,
-    )?;
+    let content = prepare_formula(formula, address, canonical, &mut state.formula_interner)?;
     canonical
         .sheet_mut(address.sheet_id())
         .ok_or(PrepareError::UnknownSheet(address.sheet_id()))?
@@ -324,21 +358,14 @@ fn rename_sheet(
     sheet_id: SheetId,
     name: SheetName,
 ) -> Result<CommandResult, PrepareError> {
-    let previous_display = canonical
+    canonical
         .sheet(sheet_id)
-        .ok_or(PrepareError::UnknownSheet(sheet_id))?
-        .name()
-        .display()
-        .to_owned();
+        .ok_or(PrepareError::UnknownSheet(sheet_id))?;
     ensure_unique_name(canonical, &name, Some(sheet_id))?;
-    let presentation_changed = previous_display != name.display();
     canonical
         .sheet_mut(sheet_id)
         .ok_or(PrepareError::UnknownSheet(sheet_id))?
         .rename(name);
-    if presentation_changed {
-        refresh_sheet_reference_presentations(canonical, sheet_id);
-    }
     Ok(CommandResult::SheetRenamed { sheet_id })
 }
 
@@ -356,11 +383,7 @@ fn delete_sheet(
     canonical
         .remove_sheet(sheet_id)
         .ok_or(PrepareError::UnknownSheet(sheet_id))?;
-    let removed_names = canonical.remove_worksheet_names(sheet_id);
-    refresh_sheet_reference_presentations(canonical, sheet_id);
-    for name_id in removed_names {
-        refresh_defined_name_presentations(canonical, name_id);
-    }
+    canonical.remove_worksheet_names(sheet_id);
     spill_claims.remove_sheet(sheet_id);
     Ok(CommandResult::SheetDeleted { sheet_id })
 }

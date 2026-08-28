@@ -1,8 +1,8 @@
 # Engine Next Current State
 
-Updated: 2026-08-27
+Updated: 2026-08-28
 
-Status: Phases 0 and 1 complete; Phase 2 not started
+Status: Phases 0 and 1 complete; Phase 2 in progress
 
 This is the short mutable handoff for the successor engine. Read
 [`NORTH_STAR.md`](NORTH_STAR.md) first for cross-cutting invariants, then use its
@@ -18,8 +18,7 @@ document map to load only the details relevant to the task.
   ownership;
 - typed sheet lifecycle, sparse typed-literal, formula, clear-cell, recalculation,
   and ordered batch commands;
-- canonical occurrence-preserving formula IR with lossless non-authoritative
-  presentation;
+- canonical occurrence-preserving formula IR with deterministic on-demand text;
 - scalar arithmetic and direct-cell references with relative/absolute axes,
   exposed through one active reference-kernel validation/resolution/evaluation
   path;
@@ -27,18 +26,31 @@ document map to load only the details relevant to the task.
 - direct-cell defined names with stable explicit binding and live contextual
   worksheet-first lookup;
 - zero-argument `RAND` with versioned lazy occurrence-keyed generation, no
-  global discovery or allocation pass, epoch-seed reproducibility, generated
-  presentation, and exact retained restoration;
+  global discovery or allocation pass, epoch-seed reproducibility,
+  deterministic text, and exact retained restoration;
 - full dependency rebuilding, exact precedent/dependent queries, deterministic
   topological evaluation, and non-recursive SCC cycle handling;
 - matching sparse scalar and array-capable calculation snapshots, deterministic
   atomic spill footprints, incumbent spill claims, and limited worksheet
   copy-on-write sharing;
 - draft-local structural-equality formula interning with immutable whole-tree
-  sharing, cell-owned presentation, and placement-specific rebuild bindings;
+  sharing and placement-specific rebuild bindings;
 - deterministic change coalescing and retained-version immutability;
 - independent eager oracle coverage for implemented command and reference
-  verticals.
+  verticals;
+- normalized whole-row insertion with before-state planning for sparse cells,
+  direct-cell formulas and names, retained spill claims, ordered batches, and
+  independent seeded oracle coverage;
+- semantic-only canonical formula cells and commands, with deterministic text
+  derived lazily from each exact workbook snapshot.
+
+## Phase 2 Status
+
+In progress:
+
+- the `InsertRows` vertical is complete for every currently implemented
+  positional participant;
+- row deletion, column edits, bounded cell lanes, move, and copy remain.
 
 ## Phase 1 Status
 
@@ -46,7 +58,7 @@ Complete:
 
 - canonical workbook and immutable version types;
 - sheet, cell, formula, direct-cell defined-name, and batch command verticals;
-- lossless formula presentation for implemented rewrite categories;
+- deterministic on-demand formula printing for the implemented semantic subset;
 - full rebuild/recalculation and non-recursive cycle handling;
 - sealed preparation/publication and stale-transaction rejection;
 - exact runtime-local retained-version restoration with matching calculation
@@ -83,7 +95,9 @@ explicit time-zone contract.
 
 ## Recommended Next Work
 
-1. Begin Phase 2 structural-compiler planning from the normalized edit algebra.
+1. Settle the durable removed-cell reference representation and implement the
+   `DeleteRows` structural-command vertical on the same before-state planner
+   contract.
 
 ## Verification
 
@@ -91,11 +105,11 @@ The latest complete `./scripts/check.sh` run passes formatting, dependency and
 architecture audits, native and Wasm compilation, Clippy with warnings denied,
 tests, documentation tests, and warning-denied documentation generation.
 
-The source-size report emits one informational review notice for the cohesive
-eager oracle module. It is not a check failure.
+The source-size report emits informational review notices for cohesive modules.
+They are not check failures.
 
 ## Known Deferred Engineering Issues
 
 See [`DEFERRED_ISSUES.md`](DEFERRED_ISSUES.md) for accepted unresolved findings.
-They must be revisited before accepting untrusted formula input or exposing
-formula presentation through a production host boundary.
+They must be revisited before accepting untrusted formula input or exposing the
+affected behavior through a production host boundary.

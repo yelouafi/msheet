@@ -51,7 +51,7 @@ fn set_formula(canonical: &mut CanonicalWorkbook, address: CellAddress) {
     )
     .expect("fixture formula is valid");
     let mut interner = FormulaInterner::from_canonical(canonical);
-    let content = prepare_formula(&parsed, None, address, canonical, &mut interner)
+    let content = prepare_formula(&parsed, address, canonical, &mut interner)
         .expect("fixture formula prepares");
     canonical
         .sheet_mut(address.sheet_id())

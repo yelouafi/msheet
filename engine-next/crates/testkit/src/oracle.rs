@@ -1,9 +1,12 @@
 //! Deliberately simple eager workbook reference implementation.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
-use msheet_next_formula::{LosslessFormulaSyntax, ParsedFormula};
-use msheet_next_semantics::{CalculationEpoch, CellAddress, DefinedNameId, ScalarValue, SheetId};
+use msheet_next_formula::ParsedFormula;
+use msheet_next_semantics::{
+    CalculationEpoch, CellAddress, CellCoordinate, DefinedNameId, ScalarValue, SheetId,
+};
 use msheet_next_workbook::{
     CellContent, CommandResult, DefinedName, DefinedNameName, DefinedNameScope,
     EngineCreationError, PrepareError, SheetName, WorkbookCommand, Worksheet,
@@ -11,8 +14,8 @@ use msheet_next_workbook::{
 
 use crate::oracle_calculation::recalculate;
 use crate::oracle_cell::OracleCellContent;
-use crate::oracle_formula::{bind_formula, references_defined_name, references_sheet};
-use crate::oracle_presentation::reconcile;
+use crate::oracle_formula::bind_formula;
+use crate::oracle_structural_formula::insert_rows as transform_formula_for_insert_rows;
 
 /// Eager reference model for validating worksheet, literal, and formula commands.
 #[derive(Clone, Debug)]
@@ -25,6 +28,13 @@ pub struct EagerWorkbookOracle {
     dependents: BTreeMap<CellAddress, Vec<CellAddress>>,
     next_sheet_token: Option<u128>,
     next_defined_name_token: Option<u128>,
+}
+
+#[derive(Clone, Copy)]
+struct OracleRowInsertion {
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
 }
 
 impl EagerWorkbookOracle {
@@ -141,11 +151,9 @@ impl EagerWorkbookOracle {
             WorkbookCommand::SetCellLiteral { address, value } => {
                 self.set_cell_literal(address, value)
             }
-            WorkbookCommand::SetCellFormula {
-                address,
-                formula,
-                presentation,
-            } => self.set_cell_formula(address, &formula, presentation),
+            WorkbookCommand::SetCellFormula { address, formula } => {
+                self.set_cell_formula(address, &formula)
+            }
             WorkbookCommand::ClearCell { address } => self.clear_cell(address),
             WorkbookCommand::DefineName {
                 name,
@@ -159,6 +167,11 @@ impl EagerWorkbookOracle {
             WorkbookCommand::AddSheet { name } => self.add_sheet(name),
             WorkbookCommand::RenameSheet { sheet_id, name } => self.rename_sheet(sheet_id, name),
             WorkbookCommand::DeleteSheet { sheet_id } => self.delete_sheet(sheet_id),
+            WorkbookCommand::InsertRows {
+                sheet_id,
+                start_row,
+                count,
+            } => self.insert_rows(sheet_id, start_row, count),
             WorkbookCommand::Recalculate => Ok(CommandResult::Recalculated),
             WorkbookCommand::Batch { commands } => self.apply_batch(commands),
         }
@@ -179,18 +192,11 @@ impl EagerWorkbookOracle {
         &mut self,
         address: CellAddress,
         formula: &ParsedFormula,
-        presentation: Option<LosslessFormulaSyntax>,
     ) -> Result<CommandResult, PrepareError> {
         self.ensure_sheet_exists(address.sheet_id())?;
         let formula = bind_formula(formula, address, &self.sheets, &self.defined_names)?;
-        let presentation = reconcile(&formula, presentation, &self.sheets, &self.defined_names);
-        self.cells.insert(
-            address,
-            OracleCellContent::Formula {
-                formula,
-                presentation,
-            },
-        );
+        self.cells
+            .insert(address, OracleCellContent::Formula { formula });
         Ok(CommandResult::CellFormulaSet { address })
     }
 
@@ -238,7 +244,6 @@ impl EagerWorkbookOracle {
             .find(|definition| definition.id() == name_id)
             .ok_or(PrepareError::UnknownDefinedName(name_id))?;
         *definition = DefinedName::new(name_id, name, scope, definition.target());
-        self.refresh_defined_name_presentations(name_id);
         Ok(CommandResult::DefinedNameRenamed { name_id })
     }
 
@@ -252,7 +257,6 @@ impl EagerWorkbookOracle {
             .position(|definition| definition.id() == name_id)
             .ok_or(PrepareError::UnknownDefinedName(name_id))?;
         self.defined_names.remove(index);
-        self.refresh_defined_name_presentations(name_id);
         Ok(CommandResult::DefinedNameDeleted { name_id })
     }
 
@@ -277,18 +281,9 @@ impl EagerWorkbookOracle {
             .iter()
             .position(|sheet| sheet.id() == sheet_id)
             .ok_or(PrepareError::UnknownSheet(sheet_id))?;
-        let previous_display = self
-            .sheets
-            .get(index)
-            .map(|sheet| sheet.name().display().to_owned())
-            .ok_or(PrepareError::UnknownSheet(sheet_id))?;
         self.ensure_unique_name(&name, Some(sheet_id))?;
-        let presentation_changed = previous_display != name.display();
         if let Some(sheet) = self.sheets.get_mut(index) {
             *sheet = Worksheet::new(sheet_id, name);
-        }
-        if presentation_changed {
-            self.refresh_sheet_reference_presentations(sheet_id);
         }
         Ok(CommandResult::SheetRenamed { sheet_id })
     }
@@ -305,19 +300,73 @@ impl EagerWorkbookOracle {
         self.sheets.remove(index);
         self.cells
             .retain(|address, _| address.sheet_id() != sheet_id);
-        let removed_names = self
-            .defined_names
-            .iter()
-            .filter(|name| name.scope() == DefinedNameScope::Worksheet(sheet_id))
-            .map(DefinedName::id)
-            .collect::<Vec<_>>();
         self.defined_names
             .retain(|name| name.scope() != DefinedNameScope::Worksheet(sheet_id));
-        self.refresh_sheet_reference_presentations(sheet_id);
-        for name_id in removed_names {
-            self.refresh_defined_name_presentations(name_id);
-        }
         Ok(CommandResult::SheetDeleted { sheet_id })
+    }
+
+    fn insert_rows(
+        &mut self,
+        sheet_id: SheetId,
+        start_row: u32,
+        count: NonZeroU32,
+    ) -> Result<CommandResult, PrepareError> {
+        self.ensure_sheet_exists(sheet_id)?;
+        let insertion = OracleRowInsertion {
+            sheet_id,
+            start_row,
+            count,
+        };
+        let mut cells = BTreeMap::new();
+        for (old_address, content) in &self.cells {
+            let new_address = transform_address(*old_address, insertion)?;
+            let transformed_content =
+                Self::transform_content_for_row_insertion(content, *old_address, insertion)?;
+            cells.insert(new_address, transformed_content);
+        }
+        let defined_names = self
+            .defined_names
+            .iter()
+            .map(|name| {
+                let target = transform_address(name.target(), insertion)?;
+                Ok(DefinedName::new(
+                    name.id(),
+                    name.name().clone(),
+                    name.scope(),
+                    target,
+                ))
+            })
+            .collect::<Result<Vec<_>, PrepareError>>()?;
+        self.cells = cells;
+        self.defined_names = defined_names;
+        Ok(CommandResult::RowsInserted {
+            sheet_id,
+            start_row,
+            count,
+        })
+    }
+
+    fn transform_content_for_row_insertion(
+        content: &OracleCellContent,
+        old_address: CellAddress,
+        insertion: OracleRowInsertion,
+    ) -> Result<OracleCellContent, PrepareError> {
+        let OracleCellContent::Formula { formula, .. } = content else {
+            return Ok(content.clone());
+        };
+        let transformed = transform_formula_for_insert_rows(
+            formula,
+            old_address,
+            insertion.sheet_id,
+            insertion.start_row,
+            insertion.count,
+        )?;
+        if transformed == *formula {
+            return Ok(content.clone());
+        }
+        Ok(OracleCellContent::Formula {
+            formula: transformed,
+        })
     }
 
     fn apply_batch(
@@ -392,59 +441,25 @@ impl EagerWorkbookOracle {
         self.precedents = rebuild.precedents;
         self.dependents = rebuild.dependents;
     }
+}
 
-    fn refresh_sheet_reference_presentations(&mut self, sheet_id: SheetId) {
-        let scoped_names = self
-            .defined_names
-            .iter()
-            .filter(|definition| definition.scope() == DefinedNameScope::Worksheet(sheet_id))
-            .map(DefinedName::id)
-            .collect::<Vec<_>>();
-        let affected = self
-            .cells
-            .iter()
-            .filter_map(|(address, content)| {
-                let (formula, _) = content.as_formula()?;
-                (references_sheet(formula, sheet_id)
-                    || scoped_names
-                        .iter()
-                        .any(|name_id| references_defined_name(formula, *name_id)))
-                .then_some(*address)
-            })
-            .collect::<Vec<_>>();
-        self.refresh_presentations(affected);
+fn transform_address(
+    address: CellAddress,
+    insertion: OracleRowInsertion,
+) -> Result<CellAddress, PrepareError> {
+    if address.sheet_id() != insertion.sheet_id || address.coordinate().row() < insertion.start_row
+    {
+        return Ok(address);
     }
-
-    fn refresh_defined_name_presentations(&mut self, name_id: DefinedNameId) {
-        let affected = self
-            .cells
-            .iter()
-            .filter_map(|(address, content)| {
-                let (formula, _) = content.as_formula()?;
-                references_defined_name(formula, name_id).then_some(*address)
-            })
-            .collect::<Vec<_>>();
-        self.refresh_presentations(affected);
-    }
-
-    fn refresh_presentations(&mut self, affected: Vec<CellAddress>) {
-        for address in affected {
-            let Some(formula) = self
-                .cells
-                .get(&address)
-                .and_then(OracleCellContent::as_formula)
-                .map(|(formula, _)| formula.clone())
-            else {
-                continue;
-            };
-            let replacement = reconcile(&formula, None, &self.sheets, &self.defined_names);
-            if let Some(OracleCellContent::Formula { presentation, .. }) =
-                self.cells.get_mut(&address)
-            {
-                *presentation = replacement;
-            }
-        }
-    }
+    let row = address
+        .coordinate()
+        .row()
+        .checked_add(insertion.count.get())
+        .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))?;
+    Ok(CellAddress::new(
+        insertion.sheet_id,
+        CellCoordinate::new(row, address.coordinate().column()),
+    ))
 }
 
 fn validate_command_boundary(command: WorkbookCommand) -> Result<WorkbookCommand, PrepareError> {

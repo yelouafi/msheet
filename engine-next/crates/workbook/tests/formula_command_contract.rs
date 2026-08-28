@@ -1,13 +1,12 @@
-//! Black-box contracts for formula commands and retained presentation.
+//! Black-box contracts for formula commands and on-demand printing.
 
 use std::error::Error;
 use std::sync::Arc;
 
 use msheet_next_formula::{
     AxisReference, BinaryOperator, FormulaArgument, FormulaFunctionId, FormulaIrVersion,
-    FormulaNode, FormulaNodeId, FormulaNodeKind, FormulaPresentation, LosslessFormulaSyntax,
-    ParsedCellReference, ParsedFormula, ParsedReference, ParsedSheetReference, PresentationOrigin,
-    ReferenceKernelFormulaError, SyntaxToken, SyntaxTokenRole, UnaryOperator,
+    FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedCellReference, ParsedFormula,
+    ParsedReference, ParsedSheetReference, ReferenceKernelFormulaError, UnaryOperator,
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, DateOrder, DateSystem, DeterministicRandomSeed,
@@ -190,18 +189,6 @@ fn relative_precedent_formula() -> Result<ParsedFormula, Box<dyn Error>> {
     )?)
 }
 
-fn retained_relative_precedent(spacing: &str) -> Result<LosslessFormulaSyntax, Box<dyn Error>> {
-    Ok(LosslessFormulaSyntax::new(vec![
-        SyntaxToken::new(SyntaxTokenRole::Punctuation, "=", None)?,
-        SyntaxToken::new(SyntaxTokenRole::Trivia, spacing, None)?,
-        SyntaxToken::new(
-            SyntaxTokenRole::Reference,
-            "R[-1]C",
-            Some(FormulaNodeId::new(0)),
-        )?,
-    ])?)
-}
-
 fn reference_plus_number(
     reference: (u32, u32),
     value: f64,
@@ -264,17 +251,6 @@ fn unary_text_formula() -> Result<ParsedFormula, Box<dyn Error>> {
     )?)
 }
 
-fn retained_sum() -> Result<LosslessFormulaSyntax, Box<dyn Error>> {
-    Ok(LosslessFormulaSyntax::new(vec![
-        SyntaxToken::new(SyntaxTokenRole::Punctuation, "=", None)?,
-        SyntaxToken::new(SyntaxTokenRole::Literal, "1", Some(FormulaNodeId::new(0)))?,
-        SyntaxToken::new(SyntaxTokenRole::Trivia, " ", None)?,
-        SyntaxToken::new(SyntaxTokenRole::Operator, "+", Some(FormulaNodeId::new(2)))?,
-        SyntaxToken::new(SyntaxTokenRole::Trivia, "  ", None)?,
-        SyntaxToken::new(SyntaxTokenRole::Literal, "2", Some(FormulaNodeId::new(1)))?,
-    ])?)
-}
-
 fn publish(
     engine: &mut WorkbookEngine,
     command: WorkbookCommand,
@@ -292,17 +268,14 @@ fn publish_rand_fixture(
         WorkbookCommand::SetCellFormula {
             address: address(0, 0)?,
             formula: rand_formula()?,
-            presentation: None,
         },
         WorkbookCommand::SetCellFormula {
             address: address(9, 9)?,
             formula: rand_formula()?,
-            presentation: None,
         },
         WorkbookCommand::SetCellFormula {
             address: address(10, 10)?,
             formula: rand_difference_formula()?,
-            presentation: None,
         },
     ];
     if reverse_command_order {
@@ -316,12 +289,9 @@ fn publish_rand_fixture(
 fn stored_formula(
     version: &WorkbookVersion,
     address: CellAddress,
-) -> Result<(&Arc<msheet_next_formula::Formula>, &FormulaPresentation), Box<dyn Error>> {
+) -> Result<&Arc<msheet_next_formula::Formula>, Box<dyn Error>> {
     match version.canonical().cell(address) {
-        Some(CellContent::Formula {
-            formula,
-            presentation,
-        }) => Ok((formula, presentation)),
+        Some(CellContent::Formula { formula }) => Ok(formula),
         Some(CellContent::Literal(_)) | None => Err("formula content was not stored".into()),
     }
 }
@@ -337,26 +307,20 @@ fn assert_formula_context(
 }
 
 #[test]
-fn parsed_formula_preserves_lossless_presentation_and_calculates() -> Result<(), Box<dyn Error>> {
+fn parsed_formula_stores_semantics_prints_on_demand_and_calculates() -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let target = address(2, 3)?;
     let formula: ParsedFormula = binary(BinaryOperator::Add, 1.0, 2.0)?;
-    let presentation = retained_sum()?;
-
     let publication = publish(
         &mut engine,
         WorkbookCommand::SetCellFormula {
             address: target,
             formula,
-            presentation: Some(presentation.clone()),
         },
         2,
     )?;
 
-    let Some(CellContent::Formula {
-        formula,
-        presentation: stored,
-    }) = publication.version().canonical().cell(target)
+    let Some(CellContent::Formula { formula }) = publication.version().canonical().cell(target)
     else {
         return Err("formula content was not stored".into());
     };
@@ -364,8 +328,10 @@ fn parsed_formula_preserves_lossless_presentation_and_calculates() -> Result<(),
         formula.semantic_contract(),
         SemanticContractVersion::MsheetFormulaV1
     );
-    assert_eq!(stored.origin(), PresentationOrigin::Preserved);
-    assert_eq!(stored.syntax(), &presentation);
+    assert_eq!(
+        publication.version().canonical().formula_text(target),
+        Some(String::from("=(1+2)"))
+    );
     assert_eq!(
         publication.version().calculation().cell_value(target),
         Some(&number(3.0)?)
@@ -382,16 +348,13 @@ fn parsed_formula_preserves_lossless_presentation_and_calculates() -> Result<(),
 }
 
 #[test]
-fn equivalent_relative_formulas_share_storage_without_sharing_context_or_presentation()
--> Result<(), Box<dyn Error>> {
+fn equivalent_relative_formulas_share_storage_without_sharing_context() -> Result<(), Box<dyn Error>>
+{
     let mut engine = engine()?;
     let left_source = address(0, 0)?;
     let right_source = address(0, 2)?;
     let left_formula = address(1, 0)?;
     let right_formula = address(1, 2)?;
-    let left_presentation = retained_relative_precedent(" ")?;
-    let right_presentation = retained_relative_precedent("  ")?;
-
     let publication = publish(
         &mut engine,
         WorkbookCommand::Batch {
@@ -407,25 +370,29 @@ fn equivalent_relative_formulas_share_storage_without_sharing_context_or_present
                 WorkbookCommand::SetCellFormula {
                     address: left_formula,
                     formula: relative_precedent_formula()?,
-                    presentation: Some(left_presentation.clone()),
                 },
                 WorkbookCommand::SetCellFormula {
                     address: right_formula,
                     formula: relative_precedent_formula()?,
-                    presentation: Some(right_presentation.clone()),
                 },
             ],
         },
         2,
     )?;
     let retained = publication.version().clone();
-    let (left_stored, left_stored_presentation) = stored_formula(&retained, left_formula)?;
-    let (right_stored, right_stored_presentation) = stored_formula(&retained, right_formula)?;
+    let left_stored = stored_formula(&retained, left_formula)?;
+    let right_stored = stored_formula(&retained, right_formula)?;
 
     assert_eq!(left_stored, right_stored);
     assert!(Arc::ptr_eq(left_stored, right_stored));
-    assert_eq!(left_stored_presentation.syntax(), &left_presentation);
-    assert_eq!(right_stored_presentation.syntax(), &right_presentation);
+    assert_eq!(
+        retained.canonical().formula_text(left_formula),
+        Some(String::from("=R[-1]C[0]"))
+    );
+    assert_eq!(
+        retained.canonical().formula_text(right_formula),
+        Some(String::from("=R[-1]C[0]"))
+    );
     assert_formula_context(&retained, left_formula, left_source, &number(10.0)?);
     assert_formula_context(&retained, right_formula, right_source, &number(20.0)?);
 
@@ -437,11 +404,9 @@ fn equivalent_relative_formulas_share_storage_without_sharing_context_or_present
         },
         3,
     )?;
-    let (current_right, current_right_presentation) =
-        stored_formula(replacement.version(), right_formula)?;
+    let current_right = stored_formula(replacement.version(), right_formula)?;
 
     assert!(Arc::ptr_eq(right_stored, current_right));
-    assert_eq!(current_right_presentation.syntax(), &right_presentation);
     assert_formula_context(
         replacement.version(),
         right_formula,
@@ -468,17 +433,14 @@ fn converging_formula_dag_is_not_classified_as_circular() -> Result<(), Box<dyn 
                 WorkbookCommand::SetCellFormula {
                     address: a1,
                     formula: reference_sum((0, 1), (0, 2))?,
-                    presentation: None,
                 },
                 WorkbookCommand::SetCellFormula {
                     address: b1,
                     formula: reference_plus_number((0, 2), 1.0)?,
-                    presentation: None,
                 },
                 WorkbookCommand::SetCellFormula {
                     address: c1,
                     formula: scalar_formula(1.0)?,
-                    presentation: None,
                 },
             ],
         },
@@ -508,7 +470,6 @@ fn same_epoch_precedent_edit_reports_changed_dependent_calculation() -> Result<(
                 WorkbookCommand::SetCellFormula {
                     address: dependent,
                     formula: reference_plus_number((0, 0), 1.0)?,
-                    presentation: None,
                 },
             ],
         },
@@ -554,7 +515,8 @@ fn same_epoch_precedent_edit_reports_changed_dependent_calculation() -> Result<(
 }
 
 #[test]
-fn parsed_arithmetic_generates_presentation_and_spreadsheet_errors() -> Result<(), Box<dyn Error>> {
+fn parsed_arithmetic_prints_on_demand_and_produces_spreadsheet_errors() -> Result<(), Box<dyn Error>>
+{
     let mut engine = engine()?;
     let quotient = address(0, 0)?;
     let power = address(0, 1)?;
@@ -570,22 +532,18 @@ fn parsed_arithmetic_generates_presentation_and_spreadsheet_errors() -> Result<(
                 WorkbookCommand::SetCellFormula {
                     address: quotient,
                     formula: quotient_formula,
-                    presentation: None,
                 },
                 WorkbookCommand::SetCellFormula {
                     address: power,
                     formula: power_formula,
-                    presentation: None,
                 },
                 WorkbookCommand::SetCellFormula {
                     address: nested_unary,
                     formula: nested_unary_formula()?,
-                    presentation: None,
                 },
                 WorkbookCommand::SetCellFormula {
                     address: type_error,
                     formula: unary_text_formula()?,
-                    presentation: None,
                 },
             ],
         },
@@ -608,13 +566,10 @@ fn parsed_arithmetic_generates_presentation_and_spreadsheet_errors() -> Result<(
         publication.version().calculation().cell_value(type_error),
         Some(&ScalarValue::Error(SpreadsheetError::Value))
     );
-    let Some(CellContent::Formula { presentation, .. }) =
-        publication.version().canonical().cell(power)
-    else {
-        return Err("formula content was not stored".into());
-    };
-    assert_eq!(presentation.origin(), PresentationOrigin::Generated);
-    assert_eq!(presentation.syntax().source(), "=(2^3)");
+    assert_eq!(
+        publication.version().canonical().formula_text(power),
+        Some(String::from("=(2^3)"))
+    );
     Ok(())
 }
 
@@ -640,7 +595,6 @@ fn mixed_batches_are_atomic_and_formula_writes_coalesce_base_to_final() -> Resul
                 WorkbookCommand::SetCellFormula {
                     address: formula_cell,
                     formula: final_formula.clone(),
-                    presentation: None,
                 },
                 WorkbookCommand::SetCellLiteral {
                     address: literal_cell,
@@ -704,7 +658,6 @@ fn direct_reference_in_a_batch_is_supported() -> Result<(), Box<dyn Error>> {
                 WorkbookCommand::SetCellFormula {
                     address: formula_target,
                     formula,
-                    presentation: None,
                 },
             ],
         },
@@ -752,7 +705,6 @@ fn unsupported_functions_and_non_arithmetic_operators_fail_candidate_validation(
         WorkbookCommand::SetCellFormula {
             address: target,
             formula: function,
-            presentation: None,
         },
         epoch(2)?,
     );
@@ -760,7 +712,6 @@ fn unsupported_functions_and_non_arithmetic_operators_fail_candidate_validation(
         WorkbookCommand::SetCellFormula {
             address: target,
             formula: concatenation,
-            presentation: None,
         },
         epoch(2)?,
     );
@@ -809,10 +760,10 @@ fn rand_values_use_occurrence_keys_not_command_order() -> Result<(), Box<dyn Err
         number_bits(reverse_nested.as_ref()),
         Some(0x3fe8_db3d_382a_f033)
     );
-    let Some(CellContent::Formula { presentation, .. }) = reverse.canonical().cell(lower) else {
-        return Err("RAND formula content was not stored".into());
-    };
-    assert_eq!(presentation.syntax().source(), "=RAND()");
+    assert_eq!(
+        reverse.canonical().formula_text(lower),
+        Some(String::from("=RAND()"))
+    );
 
     let mut forward_command_engine = engine()?;
     let forward = publish_rand_fixture(&mut forward_command_engine, false)?;
@@ -840,7 +791,6 @@ fn unrelated_rand_edits_do_not_shift_an_existing_occurrence() -> Result<(), Box<
         WorkbookCommand::SetCellFormula {
             address: retained,
             formula: rand_formula()?,
-            presentation: None,
         },
         epoch_with_seed(2, 7)?,
     )?;
@@ -851,7 +801,6 @@ fn unrelated_rand_edits_do_not_shift_an_existing_occurrence() -> Result<(), Box<
         WorkbookCommand::SetCellFormula {
             address: earlier,
             formula: rand_formula()?,
-            presentation: None,
         },
         epoch_with_seed(3, 7)?,
     )?;
@@ -928,7 +877,6 @@ fn rand_rejects_arguments_without_changing_the_runtime() -> Result<(), Box<dyn E
         WorkbookCommand::SetCellFormula {
             address: address(0, 0)?,
             formula,
-            presentation: None,
         },
         epoch(2)?,
     );
@@ -959,7 +907,6 @@ fn later_formula_and_literal_edits_cannot_affect_a_retained_formula_version()
         WorkbookCommand::SetCellFormula {
             address: target,
             formula: first_formula.clone(),
-            presentation: None,
         },
         2,
     )?;

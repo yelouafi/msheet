@@ -28,41 +28,6 @@ pub(crate) fn bind_formula(
     Ok(formula)
 }
 
-pub(crate) fn has_broken_sheet_reference(formula: &Formula) -> bool {
-    any_reference(formula, |reference| match reference {
-        FormulaReference::Cell(cell) => cell.sheet() == &FormulaSheetReference::Broken,
-        FormulaReference::Name(FormulaNameReference::Unresolved { scope, .. }) => matches!(
-            scope,
-            FormulaNameScope::Worksheet(FormulaSheetReference::Broken)
-        ),
-        FormulaReference::Name(
-            FormulaNameReference::Contextual(_) | FormulaNameReference::Explicit(_),
-        ) => false,
-    })
-}
-
-pub(crate) fn references_sheet(formula: &Formula, sheet_id: SheetId) -> bool {
-    any_reference(formula, |reference| match reference {
-        FormulaReference::Cell(cell) => cell.sheet() == &FormulaSheetReference::Sheet(sheet_id),
-        FormulaReference::Name(FormulaNameReference::Unresolved { scope, .. }) => matches!(
-            scope,
-            FormulaNameScope::Worksheet(FormulaSheetReference::Sheet(target)) if *target == sheet_id
-        ),
-        FormulaReference::Name(
-            FormulaNameReference::Contextual(_) | FormulaNameReference::Explicit(_),
-        ) => false,
-    })
-}
-
-pub(crate) fn references_defined_name(formula: &Formula, name_id: DefinedNameId) -> bool {
-    any_reference(formula, |reference| {
-        matches!(
-            reference,
-            FormulaReference::Name(FormulaNameReference::Explicit(target)) if *target == name_id
-        )
-    })
-}
-
 fn validate_node<Target>(node: &FormulaNode<Target>) -> Result<(), ReferenceKernelFormulaError> {
     match node.kind() {
         FormulaNodeKind::Scalar(_) | FormulaNodeKind::Reference(_) => Ok(()),
@@ -273,30 +238,4 @@ fn find_name(
         .iter()
         .find(|definition| definition.scope() == scope && definition.name().lookup_key() == name)
         .map(DefinedName::id)
-}
-
-fn any_reference(formula: &Formula, mut predicate: impl FnMut(&FormulaReference) -> bool) -> bool {
-    let mut pending = vec![formula.root()];
-    while let Some(node) = pending.pop() {
-        match node.kind() {
-            FormulaNodeKind::Scalar(_) => {}
-            FormulaNodeKind::Unary { operand, .. } => pending.push(operand),
-            FormulaNodeKind::Binary { left, right, .. } => {
-                pending.push(right);
-                pending.push(left);
-            }
-            FormulaNodeKind::Function { arguments, .. } => {
-                pending.extend(arguments.iter().filter_map(|argument| match argument {
-                    FormulaArgument::Omitted => None,
-                    FormulaArgument::Expression(expression) => Some(expression.as_ref()),
-                }));
-            }
-            FormulaNodeKind::Reference(reference) => {
-                if predicate(reference) {
-                    return true;
-                }
-            }
-        }
-    }
-    false
 }

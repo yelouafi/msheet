@@ -59,7 +59,7 @@ fn resolve_all(canonical: &CanonicalWorkbook) -> BTreeMap<CellAddress, ResolvedC
                 .cells()
                 .iter()
                 .filter_map(move |(coordinate, content)| {
-                    let (formula, _) = content.as_formula()?;
+                    let formula = content.as_formula()?;
                     let address = CellAddress::new(sheet.id(), *coordinate);
                     Some((
                         address,
@@ -104,7 +104,7 @@ fn evaluate_group(
     values: &mut BTreeMap<CellAddress, ScalarValue>,
 ) {
     for address in cells {
-        let Some((formula, _)) = canonical.cell(*address).and_then(CellContent::as_formula) else {
+        let Some(formula) = canonical.cell(*address).and_then(CellContent::as_formula) else {
             continue;
         };
         let Some(references) = resolved.get(address) else {

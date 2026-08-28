@@ -123,16 +123,9 @@ impl CanonicalWorkbook {
         Some(Arc::make_mut(&mut self.defined_names).remove(index))
     }
 
-    pub(crate) fn remove_worksheet_names(&mut self, sheet_id: SheetId) -> Vec<DefinedNameId> {
-        let removed = self
-            .defined_names
-            .iter()
-            .filter(|name| name.scope() == DefinedNameScope::Worksheet(sheet_id))
-            .map(DefinedName::id)
-            .collect::<Vec<_>>();
+    pub(crate) fn remove_worksheet_names(&mut self, sheet_id: SheetId) {
         Arc::make_mut(&mut self.defined_names)
             .retain(|name| name.scope() != DefinedNameScope::Worksheet(sheet_id));
-        removed
     }
 
     pub(crate) fn resolve_workbook_name(&self, lookup: &FormulaLookupName) -> Option<&DefinedName> {

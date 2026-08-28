@@ -183,8 +183,5 @@ fn unresolved_worksheet_names_distinguish_missing_names_from_missing_sheets()
             ScalarValue::Error(expected_error)
         );
     }
-
-    assert!(existing.references_sheet(SheetId::new(2)?));
-    assert!(!existing.references_sheet(SheetId::new(1)?));
     Ok(())
 }

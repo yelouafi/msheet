@@ -27,15 +27,22 @@ reference-free formulas, direct cell references, direct-cell defined names, and
 deterministic occurrence-keyed `RAND`, full dependency rebuilding,
 full scalar recalculation, and atomic candidate copying. Fixed seeded command
 sequences differentially check production results, failures, identities, names,
-sheet order, canonical cell content, formula presentation, dependencies, cycles,
-and calculation results. The oracle independently reproduces the specified
+sheet order, canonical cell content, dependencies, cycles, and calculation
+results. The oracle independently reproduces the specified
 formula subset validation, formula-entry binding, reference inspection,
-rebuild-time target resolution, scalar evaluation and coercion, deterministic
-presentation generation, and random-key derivation without calling production
-semantic services. A source audit prevents the testkit oracle from importing or
+rebuild-time target resolution, scalar evaluation and coercion, and random-key
+derivation without calling production semantic services. A source audit
+prevents the testkit oracle from importing or
 calling those production paths. Generated formula sequences include volatile
 formulas and recalculation with explicit epochs. Focused contracts verify that
 unrelated random occurrences do not shift an existing result.
+
+The implemented oracle also covers whole-row insertion independently. Seeded
+mixed sequences eagerly move sparse cells, transform formula anchors and direct
+targets, retarget defined names, rebuild dependencies, and recalculate. Focused
+production contracts separately cover retained spill-claim movement and
+split-footprint rejection because the current public formula subset cannot
+produce arrays end to end.
 
 Focused engine contracts additionally cover exact retained-version undo/redo,
 calculation-epoch restoration, foreign-version rejection, stale restoration,
@@ -79,11 +86,11 @@ At minimum, differential properties establish that:
 - formula serialization and loading preserve stored formula meaning;
 - saving and loading preserve canonical state;
 - enabling formula interning does not change results;
-- changing lossless presentation does not change stored formula meaning;
-- no-op entry resolution preserves authored tokens and trivia;
-- semantic rewrites preserve tokens and trivia outside affected nodes;
-- the full-printer fallback reparses to the rewritten formula;
-- presentation-only edits reuse equivalent formula meaning and calculation;
+- deterministic printing is a pure read of stored meaning and one exact
+  workbook snapshot;
+- printed formula text reflects that snapshot's current display names without
+  rewriting canonical formula cells;
+- printing equivalent stored meaning repeatedly produces identical text;
 - resolved dependencies equal dependencies rebuilt from stored formula meaning;
 - semantic dependency queries equal the dependencies implied by formula IR and
   address;
@@ -97,8 +104,8 @@ Focused generated properties also cover:
 
 - different formula-language spellings parse to the same parsed formula where
   the compatibility contract declares them equivalent;
-- identifier tokens may normalize after semantic rename while unrelated lexical
-  layout remains preserved;
+- deterministic formula text reflects semantic identity rename in the new
+  snapshot while retained versions continue printing their retained names;
 - editing one cell cannot change another cell sharing its formula;
 - unqualified cell references use the formula address's sheet;
 - explicit sheet references survive rename through `SheetId`;
@@ -108,7 +115,7 @@ Focused generated properties also cover:
   commands;
 - missing sheet names become broken once and never auto-rebind;
 - deletion followed by same-name recreation does not retarget old formulas;
-- rename preserves stable target identity and updates affected presentation;
+- rename preserves stable target identity and affects only derived formula text;
 - ordered batches resolve names against the candidate state visible at the
   formula command;
 - a reference value cannot read through a foreign runtime identity;

@@ -2,11 +2,11 @@
 
 use std::fmt;
 
-use msheet_next_semantics::{ScalarValue, SemanticContractVersion, SheetId};
+use msheet_next_semantics::{ScalarValue, SemanticContractVersion};
 
 use crate::{
-    BinaryOperator, FormulaFunctionId, FormulaIrVersion, FormulaNameReference, FormulaNameScope,
-    FormulaNodeId, FormulaReference, FormulaSheetReference, ParsedReference, UnaryOperator,
+    BinaryOperator, FormulaFunctionId, FormulaIrVersion, FormulaNodeId, FormulaReference,
+    ParsedReference, UnaryOperator,
 };
 
 /// Function argument preserving an explicit omitted-argument distinction.
@@ -64,7 +64,7 @@ impl<Target> FormulaNode<Target> {
         Self { id, kind }
     }
 
-    /// Returns the formula-local presentation-correspondence identity.
+    /// Returns the formula-local semantic occurrence identity.
     #[must_use]
     pub const fn id(&self) -> FormulaNodeId {
         self.id
@@ -82,7 +82,7 @@ impl<Target> FormulaNode<Target> {
 pub enum FormulaTreeError {
     /// Two distinct occurrences carry the same formula-local identity.
     DuplicateNodeId(FormulaNodeId),
-    /// Occurrence IDs must be dense from zero for compact correspondence.
+    /// Occurrence IDs must be dense from zero for compact occurrence indexing.
     NonContiguousNodeId {
         /// Identity expected at this sorted position.
         expected: FormulaNodeId,
@@ -177,76 +177,6 @@ pub type ParsedFormula = FormulaAst<ParsedReference>;
 
 /// Durable formula AST containing stable, contextual, or broken targets.
 pub type Formula = FormulaAst<FormulaReference>;
-
-impl FormulaAst<FormulaReference> {
-    /// Returns whether this formula explicitly targets one stable worksheet.
-    #[must_use]
-    pub fn references_sheet(&self, sheet_id: SheetId) -> bool {
-        let mut pending = vec![self.root()];
-        while let Some(node) = pending.pop() {
-            if matches!(
-                node.kind(),
-                FormulaNodeKind::Reference(FormulaReference::Cell(cell))
-                    if cell.sheet() == &FormulaSheetReference::Sheet(sheet_id)
-            ) || matches!(
-                node.kind(),
-                FormulaNodeKind::Reference(FormulaReference::Name(
-                    FormulaNameReference::Unresolved {
-                        scope: FormulaNameScope::Worksheet(FormulaSheetReference::Sheet(target)),
-                        ..
-                    }
-                )) if *target == sheet_id
-            ) {
-                return true;
-            }
-            push_children(node.kind(), &mut pending);
-        }
-        false
-    }
-
-    /// Returns whether this formula explicitly targets one stable definition.
-    #[must_use]
-    pub fn references_defined_name(&self, name_id: msheet_next_semantics::DefinedNameId) -> bool {
-        let mut pending = vec![self.root()];
-        while let Some(node) = pending.pop() {
-            if matches!(
-                node.kind(),
-                FormulaNodeKind::Reference(FormulaReference::Name(
-                    FormulaNameReference::Explicit(target)
-                )) if *target == name_id
-            ) {
-                return true;
-            }
-            push_children(node.kind(), &mut pending);
-        }
-        false
-    }
-
-    /// Returns whether this formula contains a sheet lookup that failed at entry.
-    #[must_use]
-    pub fn has_broken_sheet_reference(&self) -> bool {
-        let mut pending = vec![self.root()];
-        while let Some(node) = pending.pop() {
-            if matches!(
-                node.kind(),
-                FormulaNodeKind::Reference(FormulaReference::Cell(cell))
-                    if cell.sheet() == &FormulaSheetReference::Broken
-            ) || matches!(
-                node.kind(),
-                FormulaNodeKind::Reference(FormulaReference::Name(
-                    FormulaNameReference::Unresolved {
-                        scope: FormulaNameScope::Worksheet(FormulaSheetReference::Broken),
-                        ..
-                    }
-                ))
-            ) {
-                return true;
-            }
-            push_children(node.kind(), &mut pending);
-        }
-        false
-    }
-}
 
 fn collect_node_ids<Target>(root: &FormulaNode<Target>) -> Vec<FormulaNodeId> {
     let mut node_ids = Vec::new();
