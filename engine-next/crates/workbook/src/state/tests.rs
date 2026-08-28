@@ -10,7 +10,7 @@ use msheet_next_semantics::{
 };
 
 use super::{CalculationSnapshot, CanonicalWorkbook};
-use crate::formula::{FormulaInterner, prepare_formula};
+use crate::formula::prepare_formula;
 use crate::spill::SpillClaims;
 use crate::{SheetName, Worksheet};
 
@@ -50,9 +50,7 @@ fn set_formula(canonical: &mut CanonicalWorkbook, address: CellAddress) {
         ),
     )
     .expect("fixture formula is valid");
-    let mut interner = FormulaInterner::from_canonical(canonical);
-    let content = prepare_formula(&parsed, address, canonical, &mut interner)
-        .expect("fixture formula prepares");
+    let content = prepare_formula(&parsed, address, canonical).expect("fixture formula prepares");
     canonical
         .sheet_mut(address.sheet_id())
         .expect("fixture sheet exists")
@@ -69,25 +67,23 @@ fn array(rows: usize, columns: usize, value: bool) -> ArrayValue {
 }
 
 #[test]
-fn one_cell_edit_shares_order_and_unaffected_worksheets() {
+fn one_cell_edit_preserves_the_base_and_unaffected_worksheet() {
     let mut base = CanonicalWorkbook::new(settings(), sheet(1, "sheet1"));
     base.push_sheet(sheet(2, "sheet2"));
     let mut candidate = base.clone();
+    let coordinate = CellCoordinate::new(3, 4);
     candidate
         .sheet_mut(SheetId::new(1).expect("fixture identity is non-zero"))
         .expect("fixture sheet exists")
-        .set_literal(CellCoordinate::new(3, 4), ScalarValue::Blank);
+        .set_literal(coordinate, ScalarValue::Blank);
 
-    assert!(base.shares_sheet_order_with(&candidate));
     assert_eq!(base.sheet_order(), candidate.sheet_order());
-    assert!(
-        !base.sheets()[0].shares_storage_with(&candidate.sheets()[0]),
-        "the edited worksheet must become private"
+    assert_eq!(base.sheets()[0].cell(coordinate), None);
+    assert_eq!(
+        candidate.sheets()[0].cell(coordinate),
+        Some(&crate::CellContent::Literal(ScalarValue::Blank))
     );
-    assert!(
-        base.sheets()[1].shares_storage_with(&candidate.sheets()[1]),
-        "the unaffected worksheet must remain shared"
-    );
+    assert_eq!(base.sheets()[1], candidate.sheets()[1]);
 }
 
 #[test]

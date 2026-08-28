@@ -3,8 +3,9 @@
 Status: normative architecture detail
 
 Read [`../../NORTH_STAR.md`](../../NORTH_STAR.md) first. This document owns the
-formula pipeline and IR, deterministic printing, sharing, function/coercion constraints,
-dynamic references and arrays, full-rebuild oracle, and later graph rules.
+formula pipeline and IR, deterministic printing, formula ownership,
+function/coercion constraints, dynamic references and arrays, full-rebuild
+oracle, and later graph rules.
 
 ## Formula Architecture
 
@@ -98,8 +99,8 @@ contextual defined-name references retain distinct binding semantics while both
 resolve to concrete cell dependencies for this Phase 1 kernel.
 
 An unqualified cell reference such as `A1` uses current-sheet semantics.
-Copying or sharing its program on another sheet therefore preserves spreadsheet
-meaning. An explicitly qualified reference such as `Revenue!A1` carries the
+Storing equivalent formula meaning on another sheet therefore preserves
+spreadsheet meaning. An explicitly qualified reference such as `Revenue!A1` carries the
 stable `SheetId`, so renaming the sheet does not rewrite program semantics.
 
 Structural edits transform stored formula nodes directly. They do not rewrite
@@ -129,33 +130,19 @@ targets, broken sheet targets, and permanent deleted-cell occurrences retain
 their encoded meaning. See
 [Decision 0025](../decisions/0025-bounded-insert-cells-down-vertical.md).
 
-### Formula sharing
+### Formula ownership
 
-Stored formulas are immutable values and may be hash-consed or interned so
-equivalent whole formulas in many cells share one in-memory or storage
-representation. Nodes within one stored AST remain distinct semantic
-occurrences. Any later common-subexpression representation is rebuildable and
-unobservable.
-A fill such as `=A1+1`, `=A2+1`, and onward can therefore share the stored
-relative formula while each cell supplies its own address.
+Each canonical formula cell stores one ordinary owned immutable `Formula`
+value. Formula equality compares complete semantic trees, never allocation or
+pointer identity. Equivalent formulas remain separate values in the initial
+engine, and each cell independently supplies its address, contextual bindings,
+dependencies, calculated result, and lazily printed text.
 
-Sharing does not give a formula durable object identity and is never observable
-as aliasing. Each formula cell separately owns its address; its contextual
-bindings, dependencies, calculated result, and lazily printed text are
-address- or snapshot-specific. Editing one cell creates or selects another
-immutable formula value and cannot mutate any other cell that shared the
-previous value.
-
-Authored source is not part of formula equivalence. Semantically equivalent
-inputs may share the same formula. Interning may be enabled, disabled, rebuilt,
-or represented differently in persistence without changing workbook meaning.
-
-An interner, when used, owns only a draft-local pool keyed by structural stored
-formula equality. It is seeded from the captured canonical version, may reuse
-one immutable whole-formula allocation while commands evolve the private
-candidate, and is discarded before sealing. Rebuilding or omitting that pool
-must not change canonical formulas, derived text, dependencies, or calculated
-outputs.
+The initial engine deliberately performs no formula interning, hash-consing, or
+common-subexpression sharing. Those are later measured storage or prepared-
+runtime optimizations. If introduced, they must remain rebuildable,
+unobservable, and differentially equivalent to the owned-value reference model.
+Nodes within one stored AST always remain distinct semantic occurrences.
 
 The initial engine has no prepared-program identity or cache. Each full rebuild
 walks stored formulas directly, resolves references from the containing

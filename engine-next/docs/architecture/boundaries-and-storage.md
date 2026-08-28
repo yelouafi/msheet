@@ -60,8 +60,8 @@ Storage policy may vary by sheet, region, or workload and may adapt as density
 changes. A one-time dense-versus-sparse choice based only on initial contents is
 not a durable semantic or performance contract.
 
-Authoring-parser caches, derived formula-text caches, formula interners, any
-later compiled-formula caches, range aggregate caches, criterion caches, lookup
+Authoring-parser caches, derived formula-text caches, any later compiled-formula
+caches, range aggregate caches, criterion caches, lookup
 indexes, and calculation-value caches are separate mechanisms.
 Each has one owner and an explicit key, bound, version dependency, invalidation
 rule, observability classification, and rebuild path. Enabling or disabling any

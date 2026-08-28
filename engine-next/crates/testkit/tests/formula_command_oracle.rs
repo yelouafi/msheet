@@ -299,7 +299,7 @@ fn seeded_formula_sequences_match_the_eager_oracle() -> Result<(), Box<dyn Error
 }
 
 #[test]
-fn shared_relative_formulas_match_the_independent_oracle_after_one_is_edited()
+fn equal_relative_formulas_match_the_independent_oracle_after_one_is_edited()
 -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let mut oracle = EagerWorkbookOracle::new(initial_sheet()?)?;

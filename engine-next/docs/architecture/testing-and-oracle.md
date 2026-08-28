@@ -88,7 +88,6 @@ At minimum, differential properties establish that:
 - parsing, printing, and reparsing preserve parsed formula semantics;
 - formula serialization and loading preserve stored formula meaning;
 - saving and loading preserve canonical state;
-- enabling formula interning does not change results;
 - deterministic printing is a pure read of stored meaning and one exact
   workbook snapshot;
 - printed formula text reflects that snapshot's current display names without
@@ -97,7 +96,7 @@ At minimum, differential properties establish that:
 - resolved dependencies equal dependencies rebuilt from stored formula meaning;
 - semantic dependency queries equal the dependencies implied by formula IR and
   address;
-- a shared formula evaluated at different addresses equals independent direct
+- equal formula meaning evaluated at different addresses equals independent direct
   stored-tree evaluation;
 - every published calculation snapshot belongs to its published canonical
   version;
@@ -109,7 +108,7 @@ Focused generated properties also cover:
   the compatibility contract declares them equivalent;
 - deterministic formula text reflects semantic identity rename in the new
   snapshot while retained versions continue printing their retained names;
-- editing one cell cannot change another cell sharing its formula;
+- editing one formula cell cannot change another formula cell;
 - unqualified cell references use the formula address's sheet;
 - explicit sheet references survive rename through `SheetId`;
 - worksheet-scoped names shadow workbook-scoped names only where applicable;

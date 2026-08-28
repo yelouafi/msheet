@@ -8,7 +8,6 @@ use msheet_next_semantics::{
     DefinedNameId, RowDeletion, RowInsertion, SheetId,
 };
 
-use crate::formula::FormulaInterner;
 use crate::spill::{
     SpillCellsDownInsertionError, SpillClaims, SpillColumnDeletionError, SpillColumnInsertionError,
     SpillRowDeletionError, SpillRowInsertionError,
@@ -55,7 +54,6 @@ impl InsertCellsDownPlan {
         before: &CanonicalWorkbook,
         insertion: CellsDownInsertion,
         claims: &SpillClaims,
-        interner: &mut FormulaInterner,
     ) -> Result<Self, PrepareError> {
         if before.sheet(insertion.sheet_id()).is_none() {
             return Err(PrepareError::UnknownSheet(insertion.sheet_id()));
@@ -70,7 +68,7 @@ impl InsertCellsDownPlan {
                 .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
         })?;
         let worksheets = plan_worksheet_replacements(before, |sheet_id| {
-            plan_inserted_cells_down(before, sheet_id, insertion, interner)
+            plan_inserted_cells_down(before, sheet_id, insertion)
         })?;
         Ok(Self {
             worksheets,
@@ -95,7 +93,6 @@ impl InsertRowsPlan {
         before: &CanonicalWorkbook,
         insertion: RowInsertion,
         claims: &SpillClaims,
-        interner: &mut FormulaInterner,
     ) -> Result<Self, PrepareError> {
         if before.sheet(insertion.sheet_id()).is_none() {
             return Err(PrepareError::UnknownSheet(insertion.sheet_id()));
@@ -110,7 +107,7 @@ impl InsertRowsPlan {
                 .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
         })?;
         let worksheets = plan_worksheet_replacements(before, |sheet_id| {
-            plan_inserted_worksheet_cells(before, sheet_id, insertion, interner)
+            plan_inserted_worksheet_cells(before, sheet_id, insertion)
         })?;
         Ok(Self {
             worksheets,
@@ -135,7 +132,6 @@ impl InsertColumnsPlan {
         before: &CanonicalWorkbook,
         insertion: ColumnInsertion,
         claims: &SpillClaims,
-        interner: &mut FormulaInterner,
     ) -> Result<Self, PrepareError> {
         if before.sheet(insertion.sheet_id()).is_none() {
             return Err(PrepareError::UnknownSheet(insertion.sheet_id()));
@@ -150,7 +146,7 @@ impl InsertColumnsPlan {
                 .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
         })?;
         let worksheets = plan_worksheet_replacements(before, |sheet_id| {
-            plan_inserted_column_cells(before, sheet_id, insertion, interner)
+            plan_inserted_column_cells(before, sheet_id, insertion)
         })?;
         Ok(Self {
             worksheets,
@@ -175,7 +171,6 @@ impl DeleteColumnsPlan {
         before: &CanonicalWorkbook,
         deletion: ColumnDeletion,
         claims: &SpillClaims,
-        interner: &mut FormulaInterner,
     ) -> Result<Self, PrepareError> {
         if before.sheet(deletion.sheet_id()).is_none() {
             return Err(PrepareError::UnknownSheet(deletion.sheet_id()));
@@ -189,7 +184,7 @@ impl DeleteColumnsPlan {
                 .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell))
         })?;
         let worksheets = plan_worksheet_replacements(before, |sheet_id| {
-            plan_deleted_column_cells(before, sheet_id, deletion, interner)
+            plan_deleted_column_cells(before, sheet_id, deletion)
         })?;
         Ok(Self {
             worksheets,
@@ -214,7 +209,6 @@ impl DeleteRowsPlan {
         before: &CanonicalWorkbook,
         deletion: RowDeletion,
         claims: &SpillClaims,
-        interner: &mut FormulaInterner,
     ) -> Result<Self, PrepareError> {
         if before.sheet(deletion.sheet_id()).is_none() {
             return Err(PrepareError::UnknownSheet(deletion.sheet_id()));
@@ -228,7 +222,7 @@ impl DeleteRowsPlan {
                 .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell))
         })?;
         let worksheets = plan_worksheet_replacements(before, |sheet_id| {
-            plan_deleted_worksheet_cells(before, sheet_id, deletion, interner)
+            plan_deleted_worksheet_cells(before, sheet_id, deletion)
         })?;
         Ok(Self {
             worksheets,
@@ -315,14 +309,13 @@ fn plan_inserted_worksheet_cells(
     before: &CanonicalWorkbook,
     sheet_id: SheetId,
     insertion: RowInsertion,
-    interner: &mut FormulaInterner,
 ) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
     let sheet = before
         .sheet(sheet_id)
         .ok_or(PrepareError::UnknownSheet(sheet_id))?;
     if sheet_id != insertion.sheet_id() {
         return plan_formula_rewrites(sheet, |content, address| {
-            transform_content_for_insertion(content, address, insertion, interner).map(Some)
+            transform_content_for_insertion(content, address, insertion).map(Some)
         });
     }
     let cells = sheet
@@ -333,8 +326,7 @@ fn plan_inserted_worksheet_cells(
             let new_address = insertion
                 .transform_address(old_address)
                 .ok_or(PrepareError::StructuralEditCoordinateOverflow(old_address))?;
-            let content =
-                transform_content_for_insertion(content, old_address, insertion, interner)?;
+            let content = transform_content_for_insertion(content, old_address, insertion)?;
             Ok((new_address.coordinate(), content))
         })
         .collect::<Result<_, _>>()?;
@@ -345,49 +337,13 @@ fn plan_inserted_cells_down(
     before: &CanonicalWorkbook,
     sheet_id: SheetId,
     insertion: CellsDownInsertion,
-    interner: &mut FormulaInterner,
 ) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
     let sheet = before
         .sheet(sheet_id)
         .ok_or(PrepareError::UnknownSheet(sheet_id))?;
     if sheet_id != insertion.sheet_id() {
         return plan_formula_rewrites(sheet, |content, address| {
-            transform_content_for_cells_down_insertion(content, address, insertion, interner)
-                .map(Some)
-        });
-    }
-    let cells = sheet
-        .cells()
-        .iter()
-        .map(|(coordinate, content)| {
-            let old_address = CellAddress::new(sheet_id, *coordinate);
-            let new_address = insertion
-                .transform_address(old_address)
-                .ok_or(PrepareError::StructuralEditCoordinateOverflow(old_address))?;
-            let content = transform_content_for_cells_down_insertion(
-                content,
-                old_address,
-                insertion,
-                interner,
-            )?;
-            Ok((new_address.coordinate(), content))
-        })
-        .collect::<Result<_, _>>()?;
-    Ok(replacement_if_changed(sheet, cells))
-}
-
-fn plan_inserted_column_cells(
-    before: &CanonicalWorkbook,
-    sheet_id: SheetId,
-    insertion: ColumnInsertion,
-    interner: &mut FormulaInterner,
-) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
-    let sheet = before
-        .sheet(sheet_id)
-        .ok_or(PrepareError::UnknownSheet(sheet_id))?;
-    if sheet_id != insertion.sheet_id() {
-        return plan_formula_rewrites(sheet, |content, address| {
-            transform_content_for_column_insertion(content, address, insertion, interner).map(Some)
+            transform_content_for_cells_down_insertion(content, address, insertion).map(Some)
         });
     }
     let cells = sheet
@@ -399,7 +355,35 @@ fn plan_inserted_column_cells(
                 .transform_address(old_address)
                 .ok_or(PrepareError::StructuralEditCoordinateOverflow(old_address))?;
             let content =
-                transform_content_for_column_insertion(content, old_address, insertion, interner)?;
+                transform_content_for_cells_down_insertion(content, old_address, insertion)?;
+            Ok((new_address.coordinate(), content))
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(replacement_if_changed(sheet, cells))
+}
+
+fn plan_inserted_column_cells(
+    before: &CanonicalWorkbook,
+    sheet_id: SheetId,
+    insertion: ColumnInsertion,
+) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
+    let sheet = before
+        .sheet(sheet_id)
+        .ok_or(PrepareError::UnknownSheet(sheet_id))?;
+    if sheet_id != insertion.sheet_id() {
+        return plan_formula_rewrites(sheet, |content, address| {
+            transform_content_for_column_insertion(content, address, insertion).map(Some)
+        });
+    }
+    let cells = sheet
+        .cells()
+        .iter()
+        .map(|(coordinate, content)| {
+            let old_address = CellAddress::new(sheet_id, *coordinate);
+            let new_address = insertion
+                .transform_address(old_address)
+                .ok_or(PrepareError::StructuralEditCoordinateOverflow(old_address))?;
+            let content = transform_content_for_column_insertion(content, old_address, insertion)?;
             Ok((new_address.coordinate(), content))
         })
         .collect::<Result<_, _>>()?;
@@ -410,14 +394,13 @@ fn plan_deleted_column_cells(
     before: &CanonicalWorkbook,
     sheet_id: SheetId,
     deletion: ColumnDeletion,
-    interner: &mut FormulaInterner,
 ) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
     let sheet = before
         .sheet(sheet_id)
         .ok_or(PrepareError::UnknownSheet(sheet_id))?;
     if sheet_id != deletion.sheet_id() {
         return plan_formula_rewrites(sheet, |content, address| {
-            transform_content_for_column_deletion(content, address, deletion, interner)
+            transform_content_for_column_deletion(content, address, deletion)
         });
     }
     let mut cells = BTreeMap::new();
@@ -426,8 +409,7 @@ fn plan_deleted_column_cells(
         let Some(new_address) = deletion.transform_address(old_address) else {
             continue;
         };
-        let Some(content) =
-            transform_content_for_column_deletion(content, old_address, deletion, interner)?
+        let Some(content) = transform_content_for_column_deletion(content, old_address, deletion)?
         else {
             continue;
         };
@@ -440,14 +422,13 @@ fn plan_deleted_worksheet_cells(
     before: &CanonicalWorkbook,
     sheet_id: SheetId,
     deletion: RowDeletion,
-    interner: &mut FormulaInterner,
 ) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
     let sheet = before
         .sheet(sheet_id)
         .ok_or(PrepareError::UnknownSheet(sheet_id))?;
     if sheet_id != deletion.sheet_id() {
         return plan_formula_rewrites(sheet, |content, address| {
-            transform_content_for_deletion(content, address, deletion, interner)
+            transform_content_for_deletion(content, address, deletion)
         });
     }
     let mut cells = BTreeMap::new();
@@ -456,9 +437,7 @@ fn plan_deleted_worksheet_cells(
         let Some(new_address) = deletion.transform_address(old_address) else {
             continue;
         };
-        let Some(content) =
-            transform_content_for_deletion(content, old_address, deletion, interner)?
-        else {
+        let Some(content) = transform_content_for_deletion(content, old_address, deletion)? else {
             continue;
         };
         cells.insert(new_address.coordinate(), content);
@@ -505,7 +484,6 @@ fn transform_content_for_insertion(
     content: &CellContent,
     old_address: CellAddress,
     insertion: RowInsertion,
-    interner: &mut FormulaInterner,
 ) -> Result<CellContent, PrepareError> {
     let Some(formula) = content.as_formula() else {
         return Ok(content.clone());
@@ -517,7 +495,7 @@ fn transform_content_for_insertion(
         return Ok(content.clone());
     }
     Ok(CellContent::Formula {
-        formula: interner.intern(transformed),
+        formula: transformed,
     })
 }
 
@@ -525,7 +503,6 @@ fn transform_content_for_cells_down_insertion(
     content: &CellContent,
     old_address: CellAddress,
     insertion: CellsDownInsertion,
-    interner: &mut FormulaInterner,
 ) -> Result<CellContent, PrepareError> {
     let Some(formula) = content.as_formula() else {
         return Ok(content.clone());
@@ -537,7 +514,7 @@ fn transform_content_for_cells_down_insertion(
         return Ok(content.clone());
     }
     Ok(CellContent::Formula {
-        formula: interner.intern(transformed),
+        formula: transformed,
     })
 }
 
@@ -545,7 +522,6 @@ fn transform_content_for_column_insertion(
     content: &CellContent,
     old_address: CellAddress,
     insertion: ColumnInsertion,
-    interner: &mut FormulaInterner,
 ) -> Result<CellContent, PrepareError> {
     let Some(formula) = content.as_formula() else {
         return Ok(content.clone());
@@ -557,7 +533,7 @@ fn transform_content_for_column_insertion(
         return Ok(content.clone());
     }
     Ok(CellContent::Formula {
-        formula: interner.intern(transformed),
+        formula: transformed,
     })
 }
 
@@ -565,7 +541,6 @@ fn transform_content_for_column_deletion(
     content: &CellContent,
     old_address: CellAddress,
     deletion: ColumnDeletion,
-    interner: &mut FormulaInterner,
 ) -> Result<Option<CellContent>, PrepareError> {
     let Some(formula) = content.as_formula() else {
         return Ok(Some(content.clone()));
@@ -580,7 +555,7 @@ fn transform_content_for_column_deletion(
         return Ok(Some(content.clone()));
     }
     Ok(Some(CellContent::Formula {
-        formula: interner.intern(transformed),
+        formula: transformed,
     }))
 }
 
@@ -588,7 +563,6 @@ fn transform_content_for_deletion(
     content: &CellContent,
     old_address: CellAddress,
     deletion: RowDeletion,
-    interner: &mut FormulaInterner,
 ) -> Result<Option<CellContent>, PrepareError> {
     let Some(formula) = content.as_formula() else {
         return Ok(Some(content.clone()));
@@ -603,7 +577,7 @@ fn transform_content_for_deletion(
         return Ok(Some(content.clone()));
     }
     Ok(Some(CellContent::Formula {
-        formula: interner.intern(transformed),
+        formula: transformed,
     }))
 }
 

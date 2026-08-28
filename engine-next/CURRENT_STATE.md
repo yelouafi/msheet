@@ -31,11 +31,10 @@ document map to load only the details relevant to the task.
 - full dependency rebuilding, exact precedent/dependent queries, deterministic
   topological evaluation, and non-recursive SCC cycle handling;
 - matching sparse scalar and array-capable calculation snapshots, deterministic
-  atomic spill footprints, incumbent spill claims, and limited worksheet
-  copy-on-write sharing, including preservation of structurally unchanged
-  worksheet storage during row, column, and bounded-lane edits;
-- draft-local structural-equality formula interning with immutable whole-tree
-  sharing and placement-specific rebuild bindings;
+  atomic spill footprints, incumbent spill claims, and coarse per-worksheet
+  copy-on-write ownership for retained-version isolation;
+- ordinary owned immutable formula values with placement-specific rebuild
+  bindings;
 - deterministic change coalescing and retained-version immutability;
 - independent eager oracle coverage for implemented command and reference
   verticals;
@@ -85,8 +84,8 @@ Complete:
   handling, footprint and claim-order change reporting, accepted canonical
   spill-child writes, snapshot-seeded candidate preparation, deterministic
   empty-seed initialization, and exact claim-order restoration;
-- equivalent whole-formula sharing with focused storage, placement, edit
-  isolation, and independent-oracle coverage;
+- equivalent formula meaning with placement and edit isolation plus
+  independent-oracle coverage;
 - seeded and focused differential oracle coverage.
 
 The active Phase 1 formula subset deliberately remains scalar-producing. Spill

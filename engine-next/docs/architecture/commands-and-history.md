@@ -165,13 +165,20 @@ Pivots retain explicit semantics.
 
 Worksheet replacement is narrower than workbook-wide reference inspection. The
 edited worksheet projects its sparse cells, while other worksheets inspect only
-formula cells that may reference the edit. A worksheet receives replacement
-storage only when its final canonical cell map differs; otherwise its
-copy-on-write storage remains shared with the before-version. Direct-cell names
-are transformed only when their target belongs to the edited worksheet.
+formula cells that may reference the edit. A worksheet receives a replacement
+only when its final canonical cell map differs; storage identity is not command
+semantics. Direct-cell names are transformed only when their target belongs to
+the edited worksheet.
 Retained spill preflight and coordinate transformation likewise apply only to
 claims on the edited worksheet, while claims on other worksheets and their
 positions in the complete workbook claim order are preserved verbatim.
+
+The initial reference path discovers formula owners by exhaustively scanning
+the sparse worksheet maps, compares complete before/candidate state when
+deriving changes, and carries the complete retained spill-claim projection.
+Formula indexes, identity-aware diff skipping, partitioned spill storage, and
+change-aware AST visitors are deferred optimizations rather than command
+semantics.
 
 ### Initial whole-row insertion vertical
 

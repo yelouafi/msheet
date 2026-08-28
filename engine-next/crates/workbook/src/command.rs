@@ -11,7 +11,7 @@ use msheet_next_semantics::{
 use crate::defined_name::{
     DefinedNameIdAllocator, define_name, delete_defined_name, rename_defined_name,
 };
-use crate::formula::{FormulaInterner, prepare_formula};
+use crate::formula::prepare_formula;
 use crate::spill::SpillClaims;
 use crate::structural::{
     DeleteColumnsPlan, DeleteRowsPlan, InsertCellsDownPlan, InsertColumnsPlan, InsertRowsPlan,
@@ -252,7 +252,6 @@ struct CommandExecutionState<'a> {
     sheet_ids: &'a mut SheetIdAllocator,
     defined_name_ids: &'a mut DefinedNameIdAllocator,
     spill_claims: &'a mut SpillClaims,
-    formula_interner: FormulaInterner,
 }
 
 impl SheetIdAllocator {
@@ -285,7 +284,6 @@ pub(crate) fn execute_command(
         sheet_ids,
         defined_name_ids,
         spill_claims,
-        formula_interner: FormulaInterner::from_canonical(canonical),
     };
     execute_command_with_state(canonical, command, &mut state)
 }
@@ -394,12 +392,7 @@ fn insert_rows(
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
     let insertion = RowInsertion::new(sheet_id, start_row, count);
-    let plan = InsertRowsPlan::prepare(
-        canonical,
-        insertion,
-        state.spill_claims,
-        &mut state.formula_interner,
-    )?;
+    let plan = InsertRowsPlan::prepare(canonical, insertion, state.spill_claims)?;
     plan.apply(canonical, state.spill_claims);
     Ok(CommandResult::RowsInserted {
         sheet_id,
@@ -413,12 +406,7 @@ fn insert_cells_down(
     insertion: CellsDownInsertion,
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
-    let plan = InsertCellsDownPlan::prepare(
-        canonical,
-        insertion,
-        state.spill_claims,
-        &mut state.formula_interner,
-    )?;
+    let plan = InsertCellsDownPlan::prepare(canonical, insertion, state.spill_claims)?;
     plan.apply(canonical, state.spill_claims);
     Ok(CommandResult::CellsInsertedDown {
         sheet_id: insertion.sheet_id(),
@@ -437,12 +425,7 @@ fn insert_columns(
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
     let insertion = ColumnInsertion::new(sheet_id, start_column, count);
-    let plan = InsertColumnsPlan::prepare(
-        canonical,
-        insertion,
-        state.spill_claims,
-        &mut state.formula_interner,
-    )?;
+    let plan = InsertColumnsPlan::prepare(canonical, insertion, state.spill_claims)?;
     plan.apply(canonical, state.spill_claims);
     Ok(CommandResult::ColumnsInserted {
         sheet_id,
@@ -459,12 +442,7 @@ fn delete_columns(
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
     let deletion = ColumnDeletion::new(sheet_id, start_column, count);
-    let plan = DeleteColumnsPlan::prepare(
-        canonical,
-        deletion,
-        state.spill_claims,
-        &mut state.formula_interner,
-    )?;
+    let plan = DeleteColumnsPlan::prepare(canonical, deletion, state.spill_claims)?;
     plan.apply(canonical, state.spill_claims);
     Ok(CommandResult::ColumnsDeleted {
         sheet_id,
@@ -481,12 +459,7 @@ fn delete_rows(
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
     let deletion = RowDeletion::new(sheet_id, start_row, count);
-    let plan = DeleteRowsPlan::prepare(
-        canonical,
-        deletion,
-        state.spill_claims,
-        &mut state.formula_interner,
-    )?;
+    let plan = DeleteRowsPlan::prepare(canonical, deletion, state.spill_claims)?;
     plan.apply(canonical, state.spill_claims);
     Ok(CommandResult::RowsDeleted {
         sheet_id,
@@ -502,7 +475,7 @@ fn set_cell_formula(
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
     ensure_sheet_exists(canonical, address.sheet_id())?;
-    let content = prepare_formula(formula, address, canonical, &mut state.formula_interner)?;
+    let content = prepare_formula(formula, address, canonical)?;
     canonical
         .sheet_mut(address.sheet_id())
         .ok_or(PrepareError::UnknownSheet(address.sheet_id()))?

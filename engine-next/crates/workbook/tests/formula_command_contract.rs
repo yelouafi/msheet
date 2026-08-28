@@ -1,7 +1,6 @@
 //! Black-box contracts for formula commands and on-demand printing.
 
 use std::error::Error;
-use std::sync::Arc;
 
 use msheet_next_formula::{
     AxisReference, BinaryOperator, FormulaArgument, FormulaFunctionId, FormulaIrVersion,
@@ -289,7 +288,7 @@ fn publish_rand_fixture(
 fn stored_formula(
     version: &WorkbookVersion,
     address: CellAddress,
-) -> Result<&Arc<msheet_next_formula::Formula>, Box<dyn Error>> {
+) -> Result<&msheet_next_formula::Formula, Box<dyn Error>> {
     match version.canonical().cell(address) {
         Some(CellContent::Formula { formula }) => Ok(formula),
         Some(CellContent::Literal(_)) | None => Err("formula content was not stored".into()),
@@ -348,8 +347,7 @@ fn parsed_formula_stores_semantics_prints_on_demand_and_calculates() -> Result<(
 }
 
 #[test]
-fn equivalent_relative_formulas_share_storage_without_sharing_context() -> Result<(), Box<dyn Error>>
-{
+fn equivalent_relative_formulas_keep_independent_context() -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let left_source = address(0, 0)?;
     let right_source = address(0, 2)?;
@@ -384,7 +382,6 @@ fn equivalent_relative_formulas_share_storage_without_sharing_context() -> Resul
     let right_stored = stored_formula(&retained, right_formula)?;
 
     assert_eq!(left_stored, right_stored);
-    assert!(Arc::ptr_eq(left_stored, right_stored));
     assert_eq!(
         retained.canonical().formula_text(left_formula),
         Some(String::from("=R[-1]C[0]"))
@@ -406,7 +403,7 @@ fn equivalent_relative_formulas_share_storage_without_sharing_context() -> Resul
     )?;
     let current_right = stored_formula(replacement.version(), right_formula)?;
 
-    assert!(Arc::ptr_eq(right_stored, current_right));
+    assert_eq!(right_stored, current_right);
     assert_formula_context(
         replacement.version(),
         right_formula,

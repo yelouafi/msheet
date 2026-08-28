@@ -1,7 +1,5 @@
 //! Canonical authored cell content.
 
-use std::sync::Arc;
-
 use msheet_next_formula::Formula;
 use msheet_next_semantics::ScalarValue;
 
@@ -17,7 +15,7 @@ pub enum CellContent {
     /// Durable locale-neutral formula meaning.
     Formula {
         /// Durable locale-neutral semantic formula tree.
-        formula: Arc<Formula>,
+        formula: Formula,
     },
 }
 
@@ -36,14 +34,7 @@ impl CellContent {
     pub fn as_formula(&self) -> Option<&Formula> {
         match self {
             Self::Literal(_) => None,
-            Self::Formula { formula } => Some(formula.as_ref()),
-        }
-    }
-
-    pub(crate) const fn formula_storage(&self) -> Option<&Arc<Formula>> {
-        match self {
-            Self::Literal(_) => None,
-            Self::Formula { formula, .. } => Some(formula),
+            Self::Formula { formula } => Some(formula),
         }
     }
 }

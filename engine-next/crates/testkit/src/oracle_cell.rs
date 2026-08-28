@@ -43,7 +43,7 @@ impl PartialEq<CellContent> for OracleCellContent {
                 CellContent::Formula {
                     formula: actual_formula,
                 },
-            ) => expected_formula == actual_formula.as_ref(),
+            ) => expected_formula == actual_formula,
             (Self::Literal(_), CellContent::Formula { .. })
             | (Self::Formula { .. }, CellContent::Literal(_)) => false,
         }

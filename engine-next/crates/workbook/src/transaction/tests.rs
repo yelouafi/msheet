@@ -15,7 +15,7 @@ use msheet_next_semantics::{
 
 use super::{NextIdentityTokens, OwnedDraft};
 use crate::calculation::rebuild;
-use crate::formula::{FormulaInterner, prepare_formula};
+use crate::formula::prepare_formula;
 use crate::revision::RuntimeBinding;
 use crate::spill::SpillClaims;
 use crate::state::{CalculationSnapshot, CanonicalWorkbook, WorkbookVersion};
@@ -68,8 +68,7 @@ fn base_version() -> Result<WorkbookVersion, Box<dyn Error>> {
         Worksheet::new(SheetId::new(1)?, SheetName::from_normalized("sheet1")?),
     );
     let anchor = address(0)?;
-    let mut interner = FormulaInterner::from_canonical(&canonical);
-    let content = prepare_formula(&formula()?, anchor, &canonical, &mut interner)?;
+    let content = prepare_formula(&formula()?, anchor, &canonical)?;
     canonical
         .sheet_mut(anchor.sheet_id())
         .ok_or("fixture sheet exists")?
@@ -142,8 +141,7 @@ fn structural_base_version() -> Result<WorkbookVersion, Box<dyn Error>> {
             ))),
         ),
     )?;
-    let mut interner = FormulaInterner::from_canonical(&canonical);
-    let content = prepare_formula(&parsed, formula_address, &canonical, &mut interner)?;
+    let content = prepare_formula(&parsed, formula_address, &canonical)?;
     canonical
         .sheet_mut(formula_address.sheet_id())
         .ok_or("fixture reference sheet exists")?
@@ -296,7 +294,7 @@ fn candidate_preparation_seeds_claims_before_ordered_child_write_and_clear()
 }
 
 #[test]
-fn structural_commands_rewrite_cross_sheet_formulas_without_copying_unrelated_sheets()
+fn structural_commands_rewrite_cross_sheet_formulas_and_preserve_unrelated_content()
 -> Result<(), Box<dyn Error>> {
     let formula_address = address_on(2, 0, 0)?;
 
@@ -314,29 +312,22 @@ fn structural_commands_rewrite_cross_sheet_formulas_without_copying_unrelated_sh
 
         draft.execute_command(command)?;
 
-        assert!(
-            !base.canonical().sheets()[0].shares_storage_with(&draft.canonical.sheets()[0]),
-            "{label} must make the edited worksheet private"
-        );
-        assert!(
-            !base.canonical().sheets()[1].shares_storage_with(&draft.canonical.sheets()[1]),
-            "{label} must rewrite a cross-sheet formula owner"
-        );
         assert_ne!(
             base.canonical().cell(formula_address),
             draft.canonical.cell(formula_address),
             "{label} must transform the cross-sheet formula"
         );
-        assert!(
-            base.canonical().sheets()[2].shares_storage_with(&draft.canonical.sheets()[2]),
-            "{label} must preserve unrelated worksheet storage"
+        assert_eq!(
+            base.canonical().sheets()[2],
+            draft.canonical.sheets()[2],
+            "{label} must preserve unrelated worksheet content"
         );
     }
     Ok(())
 }
 
 #[test]
-fn structurally_noop_commands_preserve_all_worksheet_storage() -> Result<(), Box<dyn Error>> {
+fn structurally_noop_commands_preserve_canonical_content() -> Result<(), Box<dyn Error>> {
     for command in structurally_noop_commands(SheetId::new(1)?) {
         let base = structural_base_version()?;
         let mut draft = OwnedDraft::from_base(
@@ -351,14 +342,7 @@ fn structurally_noop_commands_preserve_all_worksheet_storage() -> Result<(), Box
 
         draft.execute_command(command)?;
 
-        for (before, after) in base
-            .canonical()
-            .sheets()
-            .iter()
-            .zip(draft.canonical.sheets())
-        {
-            assert!(before.shares_storage_with(after));
-        }
+        assert_eq!(base.canonical(), draft.canonical.as_ref());
     }
     Ok(())
 }

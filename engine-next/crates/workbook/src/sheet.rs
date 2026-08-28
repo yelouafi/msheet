@@ -146,15 +146,14 @@ impl Worksheet {
     }
 
     pub(crate) fn replace_cells(&mut self, cells: BTreeMap<CellCoordinate, CellContent>) {
-        Arc::make_mut(&mut self.data).cells = cells;
+        self.data = Arc::new(WorksheetData {
+            id: self.data.id,
+            name: self.data.name.clone(),
+            cells,
+        });
     }
 
     pub(crate) fn cells(&self) -> &BTreeMap<CellCoordinate, CellContent> {
         &self.data.cells
-    }
-
-    #[cfg(test)]
-    pub(crate) fn shares_storage_with(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.data, &other.data)
     }
 }

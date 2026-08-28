@@ -13,7 +13,7 @@ use msheet_next_semantics::{
 
 use super::WorkbookEngine;
 use crate::calculation::rebuild;
-use crate::formula::{FormulaInterner, prepare_formula};
+use crate::formula::prepare_formula;
 use crate::spill::SpillClaims;
 use crate::state::{CalculationSnapshot, CanonicalWorkbook, WorkbookVersion};
 use crate::{Change, SheetName, Worksheet};
@@ -47,8 +47,7 @@ fn set_formula(
             FormulaNodeKind::Scalar(ScalarValue::Blank),
         ),
     )?;
-    let mut interner = FormulaInterner::from_canonical(canonical);
-    let content = prepare_formula(&parsed, address, canonical, &mut interner)?;
+    let content = prepare_formula(&parsed, address, canonical)?;
     canonical
         .sheet_mut(address.sheet_id())
         .ok_or("fixture sheet exists")?

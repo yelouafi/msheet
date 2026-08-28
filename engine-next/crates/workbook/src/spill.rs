@@ -527,7 +527,7 @@ mod tests {
         SpillColumnInsertionError, SpillRowDeletionError, SpillRowInsertionError,
         project_calculated_values,
     };
-    use crate::formula::{FormulaInterner, prepare_formula};
+    use crate::formula::prepare_formula;
     use crate::{CanonicalWorkbook, SheetName, Worksheet};
 
     fn workbook() -> Result<CanonicalWorkbook, Box<dyn Error>> {
@@ -573,8 +573,7 @@ mod tests {
                 FormulaNodeKind::Scalar(ScalarValue::Blank),
             ),
         )?;
-        let mut interner = FormulaInterner::from_canonical(canonical);
-        let content = prepare_formula(&formula, address, canonical, &mut interner)?;
+        let content = prepare_formula(&formula, address, canonical)?;
         canonical
             .sheet_mut(address.sheet_id())
             .ok_or("fixture sheet exists")?

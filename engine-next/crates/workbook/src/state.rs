@@ -144,11 +144,6 @@ impl CanonicalWorkbook {
                 && name.name().lookup_key() == lookup
         })
     }
-
-    #[cfg(test)]
-    pub(crate) fn shares_sheet_order_with(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.sheet_order, &other.sheet_order)
-    }
 }
 
 /// Immutable calculated results and epoch for one exact canonical version.

@@ -21,7 +21,7 @@ Deliverables:
 - value, error, identity, range, and reference algebra;
 - contextual current-sheet and scoped-name reference algebra;
 - parsed-formula and stored-formula boundaries;
-- formula sharing versus cell-owned address and placement context;
+- formula value ownership versus cell-owned address and placement context;
 - semantic-only canonical formulas and deterministic on-demand printing;
 - canonical/calculated/runtime state classification;
 - calculation epoch and determinism contract;
@@ -74,8 +74,8 @@ Exit criteria:
 - unqualified current-sheet and scoped-name behavior passes placement tests;
 - formula text is not stored canonical state and printing does not mutate a
   published version;
-- equivalent filled formulas may share stored meaning without sharing address,
-  placement-specific dependencies, or results;
+- equivalent filled formulas retain equal stored meaning while keeping
+  address, placement-specific dependencies, and results independent;
 - volatile calculation is reproducible from the recorded epoch;
 - retaining a shared handle to any previous version prevents all later commands
   from changing its observable state;
