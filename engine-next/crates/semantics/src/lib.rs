@@ -23,7 +23,7 @@ pub use settings::{
     CalculationMode, DateOrder, DateSystem, LocaleId, LocaleIdError, SemanticContractVersion,
     WorkbookSemanticSettings,
 };
-pub use structural::RowInsertion;
+pub use structural::{RowDeletion, RowInsertion};
 pub use value::{
     ArrayValue, ArrayValueError, CalculatedValue, ScalarValue, SpreadsheetError, SpreadsheetNumber,
 };

@@ -4,13 +4,13 @@ use std::sync::Arc;
 
 use msheet_next_formula::{
     DeterministicFormulaPrinter, FormulaDefinedNameDisplay, FormulaDefinedNameScope,
-    FormulaDisplayNames, FormulaEnvironment, FormulaFunctionEnvironment, FormulaFunctionId,
-    FormulaLookupName, FormulaNameEnvironment, FormulaResolver, ParsedFormula,
+    FormulaDefinedNameTarget, FormulaDisplayNames, FormulaEnvironment, FormulaFunctionEnvironment,
+    FormulaFunctionId, FormulaLookupName, FormulaNameEnvironment, FormulaResolver, ParsedFormula,
     ReferenceKernelEnvironment, ReferenceKernelFormulaValidator, function_name,
 };
 use msheet_next_semantics::{CellAddress, DefinedNameId, SheetId};
 
-use crate::{CanonicalWorkbook, CellContent, DefinedNameScope, PrepareError};
+use crate::{CanonicalWorkbook, CellContent, DefinedNameScope, DefinedNameTarget, PrepareError};
 
 /// Draft-local reuse pool for immutable stored formulas.
 ///
@@ -136,18 +136,28 @@ impl ReferenceKernelEnvironment for CanonicalWorkbook {
         self.sheet(sheet_id).is_some()
     }
 
-    fn resolve_explicit_name(&self, name_id: DefinedNameId) -> Option<CellAddress> {
-        self.defined_name(name_id).map(crate::DefinedName::target)
+    fn resolve_explicit_name(&self, name_id: DefinedNameId) -> Option<FormulaDefinedNameTarget> {
+        self.defined_name(name_id)
+            .map(crate::DefinedName::target)
+            .map(map_defined_name_target)
     }
 
     fn resolve_contextual_name(
         &self,
         sheet_id: SheetId,
         name: &FormulaLookupName,
-    ) -> Option<CellAddress> {
+    ) -> Option<FormulaDefinedNameTarget> {
         self.resolve_worksheet_name(sheet_id, name)
             .or_else(|| self.resolve_workbook_name(name))
             .map(crate::DefinedName::target)
+            .map(map_defined_name_target)
+    }
+}
+
+const fn map_defined_name_target(target: DefinedNameTarget) -> FormulaDefinedNameTarget {
+    match target {
+        DefinedNameTarget::Cell(address) => FormulaDefinedNameTarget::Cell(address),
+        DefinedNameTarget::DeletedCell => FormulaDefinedNameTarget::DeletedCell,
     }
 }
 

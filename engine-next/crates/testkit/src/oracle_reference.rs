@@ -8,7 +8,7 @@ use msheet_next_formula::{
     FormulaSheetReference,
 };
 use msheet_next_semantics::{CellAddress, CellCoordinate, DefinedNameId, SheetId};
-use msheet_next_workbook::{DefinedName, DefinedNameScope, Worksheet};
+use msheet_next_workbook::{DefinedName, DefinedNameScope, DefinedNameTarget, Worksheet};
 
 use crate::oracle_cell::OracleCellContent;
 
@@ -121,6 +121,7 @@ fn resolve_reference(
                 OracleResolvedTarget::Cell(CellAddress::new(sheet_id, coordinate))
             })
         }
+        FormulaReference::DeletedCell => OracleResolvedTarget::Invalid,
         FormulaReference::Name(name) => resolve_name(name, address, sheets, defined_names),
     }
 }
@@ -140,13 +141,17 @@ fn resolve_name(
             return unresolved_name_scope(scope, address, sheets);
         }
     };
-    target.map_or(OracleResolvedTarget::MissingName, |target| {
-        if contains_sheet(sheets, target.sheet_id()) {
-            OracleResolvedTarget::Cell(target)
-        } else {
-            OracleResolvedTarget::Invalid
+    match target {
+        None => OracleResolvedTarget::MissingName,
+        Some(DefinedNameTarget::DeletedCell) => OracleResolvedTarget::Invalid,
+        Some(DefinedNameTarget::Cell(target)) => {
+            if contains_sheet(sheets, target.sheet_id()) {
+                OracleResolvedTarget::Cell(target)
+            } else {
+                OracleResolvedTarget::Invalid
+            }
         }
-    })
+    }
 }
 
 fn unresolved_name_scope(
@@ -201,7 +206,7 @@ fn contains_sheet(sheets: &[Worksheet], sheet_id: SheetId) -> bool {
 fn resolve_explicit_name(
     defined_names: &[DefinedName],
     name_id: DefinedNameId,
-) -> Option<CellAddress> {
+) -> Option<DefinedNameTarget> {
     defined_names
         .iter()
         .find(|definition| definition.id() == name_id)
@@ -212,7 +217,7 @@ fn resolve_contextual_name(
     defined_names: &[DefinedName],
     sheet_id: SheetId,
     name: &FormulaLookupName,
-) -> Option<CellAddress> {
+) -> Option<DefinedNameTarget> {
     defined_names
         .iter()
         .find(|definition| {

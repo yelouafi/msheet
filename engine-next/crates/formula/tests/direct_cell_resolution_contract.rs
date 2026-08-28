@@ -3,9 +3,9 @@
 use std::error::Error;
 
 use msheet_next_formula::{
-    AxisReference, Formula, FormulaCellReference, FormulaIrVersion, FormulaLookupName,
-    FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeId, FormulaNodeKind,
-    FormulaReference, FormulaSheetReference, ReferenceKernelEnvironment,
+    AxisReference, Formula, FormulaCellReference, FormulaDefinedNameTarget, FormulaIrVersion,
+    FormulaLookupName, FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeId,
+    FormulaNodeKind, FormulaReference, FormulaSheetReference, ReferenceKernelEnvironment,
     ReferenceKernelFormulaEvaluator, ReferenceKernelFormulaResolver, ResolvedCellTarget,
 };
 use msheet_next_semantics::{
@@ -21,7 +21,7 @@ impl ReferenceKernelEnvironment for TestEnvironment {
         matches!(sheet_id.token(), 1 | 2)
     }
 
-    fn resolve_explicit_name(&self, _name_id: DefinedNameId) -> Option<CellAddress> {
+    fn resolve_explicit_name(&self, _name_id: DefinedNameId) -> Option<FormulaDefinedNameTarget> {
         None
     }
 
@@ -29,7 +29,7 @@ impl ReferenceKernelEnvironment for TestEnvironment {
         &self,
         _sheet_id: SheetId,
         _name: &FormulaLookupName,
-    ) -> Option<CellAddress> {
+    ) -> Option<FormulaDefinedNameTarget> {
         None
     }
 }

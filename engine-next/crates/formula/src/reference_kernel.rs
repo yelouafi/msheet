@@ -22,6 +22,15 @@ pub enum ResolvedCellTarget {
     MissingName,
 }
 
+/// Candidate result of resolving one retained defined-name identity or lookup.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FormulaDefinedNameTarget {
+    /// Current direct-cell target.
+    Cell(CellAddress),
+    /// Once-valid target permanently invalidated by structural deletion.
+    DeletedCell,
+}
+
 /// Rebuild-local resolved occurrence targets for one formula cell.
 #[derive(Clone, Debug)]
 pub struct ResolvedCellReferences {
@@ -54,14 +63,14 @@ pub trait ReferenceKernelEnvironment {
     fn contains_sheet(&self, sheet_id: SheetId) -> bool;
 
     /// Returns the target of one exact retained definition identity.
-    fn resolve_explicit_name(&self, name_id: DefinedNameId) -> Option<CellAddress>;
+    fn resolve_explicit_name(&self, name_id: DefinedNameId) -> Option<FormulaDefinedNameTarget>;
 
     /// Resolves a placement-contextual worksheet-first, then workbook lookup.
     fn resolve_contextual_name(
         &self,
         sheet_id: SheetId,
         name: &FormulaLookupName,
-    ) -> Option<CellAddress>;
+    ) -> Option<FormulaDefinedNameTarget>;
 }
 
 /// Resolves stored references from their containing cell address.
@@ -128,6 +137,9 @@ fn resolve_node(
                 }),
             ));
         }
+        FormulaNodeKind::Reference(FormulaReference::DeletedCell) => {
+            targets.push((node.id(), ResolvedCellTarget::Invalid));
+        }
         FormulaNodeKind::Reference(FormulaReference::Name(reference)) => {
             targets.push((node.id(), resolve_name(reference, address, environment)));
         }
@@ -159,13 +171,17 @@ fn resolve_name(
             };
         }
     };
-    target.map_or(ResolvedCellTarget::MissingName, |target| {
-        if environment.contains_sheet(target.sheet_id()) {
-            ResolvedCellTarget::Cell(target)
-        } else {
-            ResolvedCellTarget::Invalid
+    match target {
+        None => ResolvedCellTarget::MissingName,
+        Some(FormulaDefinedNameTarget::DeletedCell) => ResolvedCellTarget::Invalid,
+        Some(FormulaDefinedNameTarget::Cell(target)) => {
+            if environment.contains_sheet(target.sheet_id()) {
+                ResolvedCellTarget::Cell(target)
+            } else {
+                ResolvedCellTarget::Invalid
+            }
         }
-    })
+    }
 }
 
 fn unresolved_worksheet_name(

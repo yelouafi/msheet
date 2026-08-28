@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use msheet_next_semantics::{
-    ArrayValue, CalculatedValue, CellAddress, CellCoordinate, RowInsertion, ScalarValue, SheetId,
-    SpreadsheetError,
+    ArrayValue, CalculatedValue, CellAddress, CellCoordinate, RowDeletion, RowInsertion,
+    ScalarValue, SheetId, SpreadsheetError,
 };
 
 use crate::CanonicalWorkbook;
@@ -213,6 +213,11 @@ pub(crate) enum SpillRowInsertionError {
     SplitFootprint(CellAddress),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SpillRowDeletionError {
+    SplitFootprint(CellAddress),
+}
+
 impl SpillClaims {
     pub(crate) fn from_projection(
         priority: Vec<CellAddress>,
@@ -305,6 +310,31 @@ impl SpillClaims {
             .collect::<Result<BTreeMap<_, _>, _>>()?;
         Ok(Self { priority, children })
     }
+
+    pub(crate) fn delete_rows(&self, deletion: RowDeletion) -> Result<Self, SpillRowDeletionError> {
+        for (child, anchor) in &self.children {
+            if deletion.transform_address(*anchor).is_some()
+                && deletion.transform_address(*child).is_none()
+            {
+                return Err(SpillRowDeletionError::SplitFootprint(*anchor));
+            }
+        }
+        let priority = self
+            .priority
+            .iter()
+            .filter_map(|address| deletion.transform_address(*address))
+            .collect();
+        let children = self
+            .children
+            .iter()
+            .filter_map(|(child, anchor)| {
+                let transformed_anchor = deletion.transform_address(*anchor)?;
+                let transformed_child = deletion.transform_address(*child)?;
+                Some((transformed_child, transformed_anchor))
+            })
+            .collect();
+        Ok(Self { priority, children })
+    }
 }
 
 #[cfg(test)]
@@ -318,11 +348,13 @@ mod tests {
     };
     use msheet_next_semantics::{
         ArrayValue, CalculatedValue, CellAddress, CellCoordinate, DateOrder, DateSystem, LocaleId,
-        RowInsertion, ScalarValue, SemanticContractVersion, SheetId, SpreadsheetError,
+        RowDeletion, RowInsertion, ScalarValue, SemanticContractVersion, SheetId, SpreadsheetError,
         WorkbookSemanticSettings,
     };
 
-    use super::{SpillClaims, SpillRowInsertionError, project_calculated_values};
+    use super::{
+        SpillClaims, SpillRowDeletionError, SpillRowInsertionError, project_calculated_values,
+    };
     use crate::formula::{FormulaInterner, prepare_formula};
     use crate::{CanonicalWorkbook, SheetName, Worksheet};
 
@@ -399,6 +431,40 @@ mod tests {
         assert_eq!(shifted.priority(), &[shifted_anchor]);
         assert_eq!(shifted.child_owner(address(4, 0)?), Some(shifted_anchor));
         assert_eq!(shifted.child_owner(address(5, 0)?), Some(shifted_anchor));
+        Ok(())
+    }
+
+    #[test]
+    fn row_deletion_shifts_drops_or_rejects_claims_by_anchor_ownership()
+    -> Result<(), Box<dyn Error>> {
+        let canonical = workbook()?;
+        let anchor = address(2, 0)?;
+        let mut calculated = BTreeMap::new();
+        calculated.insert(anchor, CalculatedValue::Array(array(3, 1)?));
+        let projection = project_calculated_values(&canonical, calculated, &SpillClaims::default());
+        let claims = SpillClaims::from_projection(projection.claim_order, &projection.owners);
+
+        let split = RowDeletion::new(SheetId::new(1)?, 3, NonZeroU32::MIN);
+        assert_eq!(
+            claims.delete_rows(split).err(),
+            Some(SpillRowDeletionError::SplitFootprint(anchor))
+        );
+
+        let remove_anchor = RowDeletion::new(SheetId::new(1)?, 2, NonZeroU32::MIN);
+        let dropped = claims
+            .delete_rows(remove_anchor)
+            .map_err(|error| format!("claim deletion failed: {error:?}"))?;
+        assert!(dropped.priority().is_empty());
+        assert_eq!(dropped.child_owner(address(2, 0)?), None);
+
+        let before = RowDeletion::new(SheetId::new(1)?, 0, NonZeroU32::MIN);
+        let shifted = claims
+            .delete_rows(before)
+            .map_err(|error| format!("claim deletion failed: {error:?}"))?;
+        let shifted_anchor = address(1, 0)?;
+        assert_eq!(shifted.priority(), &[shifted_anchor]);
+        assert_eq!(shifted.child_owner(address(2, 0)?), Some(shifted_anchor));
+        assert_eq!(shifted.child_owner(address(3, 0)?), Some(shifted_anchor));
         Ok(())
     }
 

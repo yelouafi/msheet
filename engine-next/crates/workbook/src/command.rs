@@ -3,14 +3,16 @@
 use std::num::NonZeroU32;
 
 use msheet_next_formula::ParsedFormula;
-use msheet_next_semantics::{CellAddress, DefinedNameId, RowInsertion, ScalarValue, SheetId};
+use msheet_next_semantics::{
+    CellAddress, DefinedNameId, RowDeletion, RowInsertion, ScalarValue, SheetId,
+};
 
 use crate::defined_name::{
     DefinedNameIdAllocator, define_name, delete_defined_name, rename_defined_name,
 };
 use crate::formula::{FormulaInterner, prepare_formula};
 use crate::spill::SpillClaims;
-use crate::structural::InsertRowsPlan;
+use crate::structural::{DeleteRowsPlan, InsertRowsPlan};
 use crate::{
     CanonicalWorkbook, DefinedNameName, DefinedNameScope, PrepareError, SheetName, Worksheet,
 };
@@ -84,6 +86,15 @@ pub enum WorkbookCommand {
         /// Non-zero number of inserted rows.
         count: NonZeroU32,
     },
+    /// Deletes whole rows and transforms every implemented positional participant.
+    DeleteRows {
+        /// Stable identity of the worksheet losing the rows.
+        sheet_id: SheetId,
+        /// First deleted zero-based row.
+        start_row: u32,
+        /// Non-zero number of deleted rows.
+        count: NonZeroU32,
+    },
     /// Rebuilds calculated results for the supplied calculation epoch without
     /// changing canonical workbook state.
     Recalculate,
@@ -151,6 +162,15 @@ pub enum CommandResult {
         /// First inserted zero-based row.
         start_row: u32,
         /// Non-zero number of inserted rows.
+        count: NonZeroU32,
+    },
+    /// Whole rows were deleted after complete structural planning.
+    RowsDeleted {
+        /// Stable identity of the edited worksheet.
+        sheet_id: SheetId,
+        /// First deleted zero-based row.
+        start_row: u32,
+        /// Non-zero number of deleted rows.
         count: NonZeroU32,
     },
     /// Ordered results corresponding to an atomic batch's commands.
@@ -267,6 +287,11 @@ fn execute_non_batch_command(
             start_row,
             count,
         } => insert_rows(canonical, sheet_id, start_row, count, state),
+        WorkbookCommand::DeleteRows {
+            sheet_id,
+            start_row,
+            count,
+        } => delete_rows(canonical, sheet_id, start_row, count, state),
         WorkbookCommand::Recalculate => Ok(CommandResult::Recalculated),
         WorkbookCommand::Batch { commands } => {
             discard_command_tree(WorkbookCommand::Batch { commands });
@@ -291,6 +316,28 @@ fn insert_rows(
     )?;
     plan.apply(canonical, state.spill_claims);
     Ok(CommandResult::RowsInserted {
+        sheet_id,
+        start_row,
+        count,
+    })
+}
+
+fn delete_rows(
+    canonical: &mut CanonicalWorkbook,
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
+    state: &mut CommandExecutionState<'_>,
+) -> Result<CommandResult, PrepareError> {
+    let deletion = RowDeletion::new(sheet_id, start_row, count);
+    let plan = DeleteRowsPlan::prepare(
+        canonical,
+        deletion,
+        state.spill_claims,
+        &mut state.formula_interner,
+    )?;
+    plan.apply(canonical, state.spill_claims);
+    Ok(CommandResult::RowsDeleted {
         sheet_id,
         start_row,
         count,

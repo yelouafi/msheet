@@ -164,6 +164,8 @@ pub enum ParsedReference {
 pub enum FormulaReference {
     /// Positional cell reference.
     Cell(FormulaCellReference),
+    /// Cell reference permanently invalidated by structural deletion.
+    DeletedCell,
     /// Defined-name reference.
     Name(FormulaNameReference),
 }

@@ -8,14 +8,17 @@ use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, DefinedNameId, ScalarValue, SheetId,
 };
 use msheet_next_workbook::{
-    CellContent, CommandResult, DefinedName, DefinedNameName, DefinedNameScope,
+    CellContent, CommandResult, DefinedName, DefinedNameName, DefinedNameScope, DefinedNameTarget,
     EngineCreationError, PrepareError, SheetName, WorkbookCommand, Worksheet,
 };
 
 use crate::oracle_calculation::recalculate;
 use crate::oracle_cell::OracleCellContent;
 use crate::oracle_formula::bind_formula;
-use crate::oracle_structural_formula::insert_rows as transform_formula_for_insert_rows;
+use crate::oracle_structural_formula::{
+    delete_rows as transform_formula_for_delete_rows,
+    insert_rows as transform_formula_for_insert_rows,
+};
 
 /// Eager reference model for validating worksheet, literal, and formula commands.
 #[derive(Clone, Debug)]
@@ -32,6 +35,13 @@ pub struct EagerWorkbookOracle {
 
 #[derive(Clone, Copy)]
 struct OracleRowInsertion {
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
+}
+
+#[derive(Clone, Copy)]
+struct OracleRowDeletion {
     sheet_id: SheetId,
     start_row: u32,
     count: NonZeroU32,
@@ -172,6 +182,11 @@ impl EagerWorkbookOracle {
                 start_row,
                 count,
             } => self.insert_rows(sheet_id, start_row, count),
+            WorkbookCommand::DeleteRows {
+                sheet_id,
+                start_row,
+                count,
+            } => self.delete_rows(sheet_id, start_row, count),
             WorkbookCommand::Recalculate => Ok(CommandResult::Recalculated),
             WorkbookCommand::Batch { commands } => self.apply_batch(commands),
         }
@@ -243,7 +258,7 @@ impl EagerWorkbookOracle {
             .iter_mut()
             .find(|definition| definition.id() == name_id)
             .ok_or(PrepareError::UnknownDefinedName(name_id))?;
-        *definition = DefinedName::new(name_id, name, scope, definition.target());
+        *definition = DefinedName::from_target(name_id, name, scope, definition.target());
         Ok(CommandResult::DefinedNameRenamed { name_id })
     }
 
@@ -328,8 +343,13 @@ impl EagerWorkbookOracle {
             .defined_names
             .iter()
             .map(|name| {
-                let target = transform_address(name.target(), insertion)?;
-                Ok(DefinedName::new(
+                let target = match name.target() {
+                    DefinedNameTarget::Cell(address) => {
+                        DefinedNameTarget::Cell(transform_address(address, insertion)?)
+                    }
+                    DefinedNameTarget::DeletedCell => DefinedNameTarget::DeletedCell,
+                };
+                Ok(DefinedName::from_target(
                     name.id(),
                     name.name().clone(),
                     name.scope(),
@@ -340,6 +360,53 @@ impl EagerWorkbookOracle {
         self.cells = cells;
         self.defined_names = defined_names;
         Ok(CommandResult::RowsInserted {
+            sheet_id,
+            start_row,
+            count,
+        })
+    }
+
+    fn delete_rows(
+        &mut self,
+        sheet_id: SheetId,
+        start_row: u32,
+        count: NonZeroU32,
+    ) -> Result<CommandResult, PrepareError> {
+        self.ensure_sheet_exists(sheet_id)?;
+        let deletion = OracleRowDeletion {
+            sheet_id,
+            start_row,
+            count,
+        };
+        let mut cells = BTreeMap::new();
+        for (old_address, content) in &self.cells {
+            let Some(new_address) = transform_deleted_address(*old_address, deletion) else {
+                continue;
+            };
+            let Some(transformed_content) =
+                Self::transform_content_for_row_deletion(content, *old_address, deletion)?
+            else {
+                continue;
+            };
+            cells.insert(new_address, transformed_content);
+        }
+        let defined_names = self
+            .defined_names
+            .iter()
+            .map(|name| {
+                let target = match name.target() {
+                    DefinedNameTarget::Cell(address) => {
+                        transform_deleted_address(address, deletion)
+                            .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell)
+                    }
+                    DefinedNameTarget::DeletedCell => DefinedNameTarget::DeletedCell,
+                };
+                DefinedName::from_target(name.id(), name.name().clone(), name.scope(), target)
+            })
+            .collect();
+        self.cells = cells;
+        self.defined_names = defined_names;
+        Ok(CommandResult::RowsDeleted {
             sheet_id,
             start_row,
             count,
@@ -367,6 +434,32 @@ impl EagerWorkbookOracle {
         Ok(OracleCellContent::Formula {
             formula: transformed,
         })
+    }
+
+    fn transform_content_for_row_deletion(
+        content: &OracleCellContent,
+        old_address: CellAddress,
+        deletion: OracleRowDeletion,
+    ) -> Result<Option<OracleCellContent>, PrepareError> {
+        let OracleCellContent::Formula { formula, .. } = content else {
+            return Ok(Some(content.clone()));
+        };
+        let transformed = transform_formula_for_delete_rows(
+            formula,
+            old_address,
+            deletion.sheet_id,
+            deletion.start_row,
+            deletion.count,
+        )?;
+        let Some(transformed) = transformed else {
+            return Ok(None);
+        };
+        if transformed == *formula {
+            return Ok(Some(content.clone()));
+        }
+        Ok(Some(OracleCellContent::Formula {
+            formula: transformed,
+        }))
     }
 
     fn apply_batch(
@@ -459,6 +552,26 @@ fn transform_address(
     Ok(CellAddress::new(
         insertion.sheet_id,
         CellCoordinate::new(row, address.coordinate().column()),
+    ))
+}
+
+fn transform_deleted_address(
+    address: CellAddress,
+    deletion: OracleRowDeletion,
+) -> Option<CellAddress> {
+    if address.sheet_id() != deletion.sheet_id || address.coordinate().row() < deletion.start_row {
+        return Some(address);
+    }
+    let offset = address.coordinate().row() - deletion.start_row;
+    if offset < deletion.count.get() {
+        return None;
+    }
+    Some(CellAddress::new(
+        deletion.sheet_id,
+        CellCoordinate::new(
+            address.coordinate().row() - deletion.count.get(),
+            address.coordinate().column(),
+        ),
     ))
 }
 

@@ -24,7 +24,9 @@ mod transaction;
 pub use cell::CellContent;
 pub use change::{Change, ChangeSet};
 pub use command::{CommandResult, WorkbookCommand};
-pub use defined_name::{DefinedName, DefinedNameName, DefinedNameNameError, DefinedNameScope};
+pub use defined_name::{
+    DefinedName, DefinedNameName, DefinedNameNameError, DefinedNameScope, DefinedNameTarget,
+};
 pub use engine::{Publication, RestorationPublication, WorkbookEngine};
 pub use error::{EngineCreationError, PrepareError, PublishError, RestorationError};
 pub use restoration::PreparedRestoration;

@@ -31,8 +31,8 @@ pub use reference::{
     ParsedSheetReference,
 };
 pub use reference_kernel::{
-    ReferenceKernelEnvironment, ReferenceKernelFormulaEvaluator, ReferenceKernelFormulaResolver,
-    ResolvedCellReferences, ResolvedCellTarget,
+    FormulaDefinedNameTarget, ReferenceKernelEnvironment, ReferenceKernelFormulaEvaluator,
+    ReferenceKernelFormulaResolver, ResolvedCellReferences, ResolvedCellTarget,
 };
 pub use resolution::{
     FormulaEnvironment, FormulaFunctionEnvironment, FormulaNameEnvironment, FormulaResolutionError,

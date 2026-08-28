@@ -16,6 +16,82 @@ pub struct RowInsertion {
     count: NonZeroU32,
 }
 
+/// One normalized whole-row deletion on a stable worksheet.
+///
+/// Coordinates before `start_row` remain fixed. Coordinates inside the
+/// deleted interval are removed. Later coordinates move up by `count`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RowDeletion {
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
+}
+
+impl RowDeletion {
+    /// Constructs a normalized whole-row deletion.
+    #[must_use]
+    pub const fn new(sheet_id: SheetId, start_row: u32, count: NonZeroU32) -> Self {
+        Self {
+            sheet_id,
+            start_row,
+            count,
+        }
+    }
+
+    /// Returns the worksheet whose rows are deleted.
+    #[must_use]
+    pub const fn sheet_id(self) -> SheetId {
+        self.sheet_id
+    }
+
+    /// Returns the first deleted zero-based row.
+    #[must_use]
+    pub const fn start_row(self) -> u32 {
+        self.start_row
+    }
+
+    /// Returns the non-zero number of deleted rows.
+    #[must_use]
+    pub const fn count(self) -> NonZeroU32 {
+        self.count
+    }
+
+    /// Returns whether a row belongs to the deleted before-state interval.
+    #[must_use]
+    pub fn removes_row(self, row: u32) -> bool {
+        row >= self.start_row
+            && u64::from(row) < u64::from(self.start_row) + u64::from(self.count.get())
+    }
+
+    /// Maps one before-edit coordinate, returning `None` when it is deleted.
+    #[must_use]
+    pub fn transform_coordinate(self, coordinate: CellCoordinate) -> Option<CellCoordinate> {
+        let row = coordinate.row();
+        if row < self.start_row {
+            return Some(coordinate);
+        }
+        if self.removes_row(row) {
+            return None;
+        }
+        Some(CellCoordinate::new(
+            row - self.count.get(),
+            coordinate.column(),
+        ))
+    }
+
+    /// Maps one before-edit workbook address, returning `None` when deleted.
+    #[must_use]
+    pub fn transform_address(self, address: CellAddress) -> Option<CellAddress> {
+        if address.sheet_id() != self.sheet_id {
+            return Some(address);
+        }
+        Some(CellAddress::new(
+            self.sheet_id,
+            self.transform_coordinate(address.coordinate())?,
+        ))
+    }
+}
+
 impl RowInsertion {
     /// Constructs a normalized whole-row insertion.
     #[must_use]
@@ -74,7 +150,7 @@ impl RowInsertion {
 mod tests {
     use std::num::NonZeroU32;
 
-    use crate::{CellAddress, CellCoordinate, RowInsertion, SheetId};
+    use crate::{CellAddress, CellCoordinate, RowDeletion, RowInsertion, SheetId};
 
     fn sheet(token: u128) -> SheetId {
         SheetId::new(token).expect("fixture identity is non-zero")
@@ -82,6 +158,14 @@ mod tests {
 
     fn insertion() -> RowInsertion {
         RowInsertion::new(
+            sheet(1),
+            3,
+            NonZeroU32::new(2).expect("fixture count is non-zero"),
+        )
+    }
+
+    fn deletion() -> RowDeletion {
+        RowDeletion::new(
             sheet(1),
             3,
             NonZeroU32::new(2).expect("fixture count is non-zero"),
@@ -117,5 +201,35 @@ mod tests {
         let last = CellAddress::new(sheet(1), CellCoordinate::new(u32::MAX, 0));
 
         assert_eq!(insertion().transform_address(last), None);
+    }
+
+    #[test]
+    fn row_deletion_removes_its_interval_and_shifts_later_rows() {
+        let before = CellAddress::new(sheet(1), CellCoordinate::new(2, 4));
+        let first_deleted = CellAddress::new(sheet(1), CellCoordinate::new(3, 4));
+        let last_deleted = CellAddress::new(sheet(1), CellCoordinate::new(4, 4));
+        let after = CellAddress::new(sheet(1), CellCoordinate::new(8, 1));
+        let other = CellAddress::new(sheet(2), CellCoordinate::new(3, 4));
+
+        assert_eq!(deletion().transform_address(before), Some(before));
+        assert_eq!(deletion().transform_address(first_deleted), None);
+        assert_eq!(deletion().transform_address(last_deleted), None);
+        assert_eq!(
+            deletion().transform_address(after),
+            Some(CellAddress::new(sheet(1), CellCoordinate::new(6, 1)))
+        );
+        assert_eq!(deletion().transform_address(other), Some(other));
+    }
+
+    #[test]
+    fn deletion_interval_near_the_coordinate_limit_is_widened_safely() {
+        let deletion = RowDeletion::new(
+            sheet(1),
+            u32::MAX,
+            NonZeroU32::new(2).expect("fixture count is non-zero"),
+        );
+        let last = CellAddress::new(sheet(1), CellCoordinate::new(u32::MAX, 0));
+
+        assert_eq!(deletion.transform_address(last), None);
     }
 }

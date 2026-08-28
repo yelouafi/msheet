@@ -86,13 +86,33 @@ pub enum DefinedNameScope {
     Worksheet(SheetId),
 }
 
+/// Canonical target of one direct-cell defined name.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DefinedNameTarget {
+    /// Current positional cell target.
+    Cell(CellAddress),
+    /// Target permanently invalidated by structural deletion.
+    DeletedCell,
+}
+
+impl DefinedNameTarget {
+    /// Returns the current cell address, or `None` for a deleted target.
+    #[must_use]
+    pub const fn cell_address(self) -> Option<CellAddress> {
+        match self {
+            Self::Cell(address) => Some(address),
+            Self::DeletedCell => None,
+        }
+    }
+}
+
 /// One stable canonical definition targeting a direct cell.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DefinedName {
     id: DefinedNameId,
     name: DefinedNameName,
     scope: DefinedNameScope,
-    target: CellAddress,
+    target: DefinedNameTarget,
 }
 
 impl DefinedName {
@@ -103,6 +123,22 @@ impl DefinedName {
         name: DefinedNameName,
         scope: DefinedNameScope,
         target: CellAddress,
+    ) -> Self {
+        Self {
+            id,
+            name,
+            scope,
+            target: DefinedNameTarget::Cell(target),
+        }
+    }
+
+    /// Constructs one canonical definition from an existing target state.
+    #[must_use]
+    pub const fn from_target(
+        id: DefinedNameId,
+        name: DefinedNameName,
+        scope: DefinedNameScope,
+        target: DefinedNameTarget,
     ) -> Self {
         Self {
             id,
@@ -130,9 +166,9 @@ impl DefinedName {
         self.scope
     }
 
-    /// Returns the direct-cell target.
+    /// Returns the direct-cell target state.
     #[must_use]
-    pub const fn target(&self) -> CellAddress {
+    pub const fn target(&self) -> DefinedNameTarget {
         self.target
     }
 
@@ -140,7 +176,7 @@ impl DefinedName {
         self.name = name;
     }
 
-    pub(crate) const fn retarget(&mut self, target: CellAddress) {
+    pub(crate) const fn retarget(&mut self, target: DefinedNameTarget) {
         self.target = target;
     }
 }

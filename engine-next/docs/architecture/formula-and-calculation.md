@@ -111,6 +111,15 @@ The transformed reference preserves its absolute or relative axis mode and is
 re-encoded against the transformed formula placement. Already-invalid relative
 targets keep their encoded invalid meaning.
 
+For whole-row deletion, a surviving formula and every valid direct-cell target
+again transform independently from the same before-state. A removed target
+becomes a payload-free durable `DeletedCell` occurrence. That occurrence always
+resolves and prints as `#REF!`, contributes no dependency, remains unchanged by
+later structural edits, and never rebinds when a coordinate is reused. This
+marker is distinct from entry-time broken sheet resolution and from an
+already-invalid relative coordinate. See
+[Decision 0022](../decisions/0022-whole-row-deletion-and-deleted-cell-tombstones.md).
+
 ### Formula sharing
 
 Stored formulas are immutable values and may be hash-consed or interned so

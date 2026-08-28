@@ -55,6 +55,9 @@ evidence and point to their replacements.
   before-state planning, formula/name transformation, and spill preflight.
 - [`0021`](0021-semantic-only-formulas-and-on-demand-printing.md): semantic-only
   canonical formula cells and deterministic on-demand formula text.
+- [`0022`](0022-whole-row-deletion-and-deleted-cell-tombstones.md): normalized
+  whole-row deletion, payload-free permanent deleted-cell markers, defined-name
+  target invalidation, and spill-claim policy.
 
 ## Foundational Decisions Without Dedicated Records
 

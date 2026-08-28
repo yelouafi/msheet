@@ -36,6 +36,36 @@ pub(crate) fn insert_rows(
     )
 }
 
+pub(crate) fn delete_rows(
+    formula: &Formula,
+    formula_address: CellAddress,
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
+) -> Result<Option<Formula>, PrepareError> {
+    let Some(transformed_formula_address) =
+        transform_deleted_address(formula_address, sheet_id, start_row, count)
+    else {
+        return Ok(None);
+    };
+    let context = RowDeletionContext {
+        formula_address,
+        transformed_formula_address,
+        sheet_id,
+        start_row,
+        count,
+    };
+    let root = transform_deleted_node(formula.root(), &context)?;
+    #[allow(
+        clippy::expect_used,
+        reason = "structural mapping preserves the validated formula's occurrence IDs"
+    )]
+    Ok(Some(
+        Formula::new(formula.ir_version(), formula.semantic_contract(), root)
+            .expect("oracle structural mapping preserves formula-tree identity invariants"),
+    ))
+}
+
 #[derive(Clone, Copy)]
 struct RowInsertionContext {
     formula_address: CellAddress,
@@ -43,6 +73,116 @@ struct RowInsertionContext {
     sheet_id: SheetId,
     start_row: u32,
     count: NonZeroU32,
+}
+
+#[derive(Clone, Copy)]
+struct RowDeletionContext {
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
+}
+
+fn transform_deleted_node(
+    node: &FormulaNode<FormulaReference>,
+    context: &RowDeletionContext,
+) -> Result<FormulaNode<FormulaReference>, PrepareError> {
+    let kind = match node.kind() {
+        FormulaNodeKind::Scalar(value) => FormulaNodeKind::Scalar(value.clone()),
+        FormulaNodeKind::Unary { operator, operand } => FormulaNodeKind::Unary {
+            operator: *operator,
+            operand: Box::new(transform_deleted_node(operand, context)?),
+        },
+        FormulaNodeKind::Binary {
+            operator,
+            left,
+            right,
+        } => FormulaNodeKind::Binary {
+            operator: *operator,
+            left: Box::new(transform_deleted_node(left, context)?),
+            right: Box::new(transform_deleted_node(right, context)?),
+        },
+        FormulaNodeKind::Function {
+            function_id,
+            arguments,
+        } => FormulaNodeKind::Function {
+            function_id: *function_id,
+            arguments: arguments
+                .iter()
+                .map(|argument| match argument {
+                    FormulaArgument::Omitted => Ok(FormulaArgument::Omitted),
+                    FormulaArgument::Expression(expression) => Ok(FormulaArgument::Expression(
+                        Box::new(transform_deleted_node(expression, context)?),
+                    )),
+                })
+                .collect::<Result<Vec<_>, PrepareError>>()?,
+        },
+        FormulaNodeKind::Reference(reference) => {
+            FormulaNodeKind::Reference(transform_deleted_reference(reference, context)?)
+        }
+    };
+    Ok(FormulaNode::new(node.id(), kind))
+}
+
+fn transform_deleted_reference(
+    reference: &FormulaReference,
+    context: &RowDeletionContext,
+) -> Result<FormulaReference, PrepareError> {
+    let FormulaReference::Cell(cell) = reference else {
+        return Ok(reference.clone());
+    };
+    let Some(target_sheet) = reference_sheet(cell.sheet(), context.formula_address.sheet_id())
+    else {
+        return Ok(reference.clone());
+    };
+    let Some(target_coordinate) = resolve_coordinate(context.formula_address.coordinate(), cell)
+    else {
+        return Ok(reference.clone());
+    };
+    let target = CellAddress::new(target_sheet, target_coordinate);
+    let Some(transformed_target) =
+        transform_deleted_address(target, context.sheet_id, context.start_row, context.count)
+    else {
+        return Ok(FormulaReference::DeletedCell);
+    };
+    Ok(FormulaReference::Cell(FormulaCellReference::new(
+        cell.sheet().clone(),
+        encode_axis(
+            cell.row(),
+            context.transformed_formula_address.coordinate().row(),
+            transformed_target.coordinate().row(),
+            context.formula_address,
+        )?,
+        encode_axis(
+            cell.column(),
+            context.transformed_formula_address.coordinate().column(),
+            transformed_target.coordinate().column(),
+            context.formula_address,
+        )?,
+    )))
+}
+
+fn transform_deleted_address(
+    address: CellAddress,
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
+) -> Option<CellAddress> {
+    if address.sheet_id() != sheet_id || address.coordinate().row() < start_row {
+        return Some(address);
+    }
+    let offset = address.coordinate().row() - start_row;
+    if offset < count.get() {
+        return None;
+    }
+    Some(CellAddress::new(
+        sheet_id,
+        CellCoordinate::new(
+            address.coordinate().row() - count.get(),
+            address.coordinate().column(),
+        ),
+    ))
 }
 
 fn transform_node(

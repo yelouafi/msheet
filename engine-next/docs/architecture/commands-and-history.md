@@ -180,6 +180,25 @@ move, but insertion through its rows is rejected. No generic future-feature
 participant registry is part of this vertical. See
 [Decision 0020](../decisions/0020-whole-row-insertion-vertical.md).
 
+### Whole-row deletion vertical
+
+`DeleteRows` is normalized as one stable worksheet, one zero-based start row,
+and a non-zero row count. Every current participant again plans from one
+pre-deletion candidate. Cells inside the interval are removed, later cells move
+up, surviving formulas transform from their old placements, direct-cell targets
+inside the interval become permanent deleted-cell tombstones, and direct-cell
+defined names retain identity while their removed targets become deleted target
+states.
+
+A deleted formula or defined-name target stores one payload-free `DeletedCell`
+state that always resolves as `#REF!`; formula occurrences also print as
+`#REF!`. Deleted targets cannot rebind after coordinate reuse or transform
+through later structural edits. Retained spill claims move when complete,
+disappear when their anchor is deleted, and reject a deletion that removes
+children while leaving the anchor. Later batch commands use the post-deletion
+coordinate space. See
+[Decision 0022](../decisions/0022-whole-row-deletion-and-deleted-cell-tombstones.md).
+
 ### Future lazy transformation constraints
 
 The initial oracle applies structural transformations eagerly while preparing a

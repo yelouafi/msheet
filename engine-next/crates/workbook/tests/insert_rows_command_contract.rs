@@ -13,8 +13,8 @@ use msheet_next_semantics::{
     TimeZoneId, WorkbookSemanticSettings, WorkbookVersionId,
 };
 use msheet_next_workbook::{
-    CanonicalWorkbook, CommandResult, DefinedNameName, DefinedNameScope, PrepareError, SheetName,
-    WorkbookCommand, WorkbookEngine, Worksheet,
+    CanonicalWorkbook, CommandResult, DefinedNameName, DefinedNameScope, DefinedNameTarget,
+    PrepareError, SheetName, WorkbookCommand, WorkbookEngine, Worksheet,
 };
 
 fn settings() -> Result<WorkbookSemanticSettings, Box<dyn Error>> {
@@ -196,7 +196,7 @@ fn insertion_moves_cells_names_and_formula_targets_from_one_before_state()
     assert_eq!(version.precedents(cross_sheet_formula), &[moved_source]);
     assert_eq!(
         version.canonical().defined_names()[0].target(),
-        moved_source
+        DefinedNameTarget::Cell(moved_source)
     );
     assert_eq!(
         version.canonical().formula_text(moved_local_formula),
@@ -214,7 +214,10 @@ fn insertion_moves_cells_names_and_formula_targets_from_one_before_state()
             .and_then(|cell| cell.as_literal()),
         Some(&number(10.0)?)
     );
-    assert_eq!(before.canonical().defined_names()[0].target(), source);
+    assert_eq!(
+        before.canonical().defined_names()[0].target(),
+        DefinedNameTarget::Cell(source)
+    );
 
     let restoration = engine.prepare_restoration(&before)?;
     let restored = engine.publish_restoration(restoration)?;

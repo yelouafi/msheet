@@ -343,6 +343,14 @@ sheet identity plus its row and column coordinates.
 A cell is a slot in a sheet. Commands define how slot content and references
 transform during insertion, deletion, copy, cut, move, sort, and fill.
 
+When deletion removes a once-valid direct-cell formula or defined-name target,
+canonical state retains a typed deleted-cell tombstone rather than an ordinary
+coordinate or a generic broken marker. The payload-free tombstone is permanently
+invalid for calculation and cannot rebind after coordinate reuse. Exact undo
+restores the retained prior version rather than interpreting this tombstone as
+an inverse operation. Lossless deletion provenance, if later required by an
+adapter or diagnostic surface, remains separate from formula meaning.
+
 Adding a stable identity to every cell would create ambiguous copy semantics and
 permanent coordinate indirection without removing the need for spreadsheet
 reference-transform rules.
