@@ -64,6 +64,9 @@ evidence and point to their replacements.
 - [`0024`](0024-whole-column-deletion-vertical.md): normalized whole-column
   deletion using the permanent deleted-cell contract, before-state planning,
   and column-oriented spill ownership policy.
+- [`0025`](0025-bounded-insert-cells-down-vertical.md): normalized bounded
+  downward cell insertion, lane-aware formula/name transformation, and atomic
+  spill-footprint policy.
 
 ## Foundational Decisions Without Dedicated Records
 

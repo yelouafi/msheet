@@ -120,6 +120,15 @@ is reused. This marker is distinct from entry-time broken sheet resolution and
 from an already-invalid relative coordinate. See
 [Decision 0022](../decisions/0022-whole-row-deletion-and-deleted-cell-tombstones.md).
 
+For bounded downward cell insertion, formula placement and every valid old
+direct-cell target project independently through the lane-aware transform.
+Formula owners outside the lane still update references to moved targets, while
+owners moved inside the lane re-encode relative axes to targets that stayed
+fixed. Absolute and relative modes remain unchanged. Already-invalid relative
+targets, broken sheet targets, and permanent deleted-cell occurrences retain
+their encoded meaning. See
+[Decision 0025](../decisions/0025-bounded-insert-cells-down-vertical.md).
+
 ### Formula sharing
 
 Stored formulas are immutable values and may be hash-consed or interned so

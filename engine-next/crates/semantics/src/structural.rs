@@ -4,6 +4,20 @@ use std::num::NonZeroU32;
 
 use crate::{CellAddress, CellCoordinate, SheetId};
 
+/// One normalized bounded insertion that shifts cells down within a column lane.
+///
+/// Coordinates on another worksheet, outside the bounded column lane, or above
+/// `start_row` remain fixed. Other coordinates move down by `count`; a mapping
+/// outside the `u32` coordinate domain is rejected by returning `None`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CellsDownInsertion {
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
+    start_column: u32,
+    column_count: NonZeroU32,
+}
+
 /// One normalized whole-column insertion on a stable worksheet.
 ///
 /// Coordinates before `start_column` remain fixed. Coordinates at or after the
@@ -48,6 +62,93 @@ pub struct RowDeletion {
     sheet_id: SheetId,
     start_row: u32,
     count: NonZeroU32,
+}
+
+impl CellsDownInsertion {
+    /// Constructs a normalized bounded downward cell insertion.
+    #[must_use]
+    pub const fn new(
+        sheet_id: SheetId,
+        start_row: u32,
+        count: NonZeroU32,
+        start_column: u32,
+        column_count: NonZeroU32,
+    ) -> Self {
+        Self {
+            sheet_id,
+            start_row,
+            count,
+            start_column,
+            column_count,
+        }
+    }
+
+    /// Returns the worksheet containing the bounded lane.
+    #[must_use]
+    pub const fn sheet_id(self) -> SheetId {
+        self.sheet_id
+    }
+
+    /// Returns the first zero-based row shifted within the lane.
+    #[must_use]
+    pub const fn start_row(self) -> u32 {
+        self.start_row
+    }
+
+    /// Returns the non-zero downward shift count.
+    #[must_use]
+    pub const fn count(self) -> NonZeroU32 {
+        self.count
+    }
+
+    /// Returns the first zero-based column in the bounded lane.
+    #[must_use]
+    pub const fn start_column(self) -> u32 {
+        self.start_column
+    }
+
+    /// Returns the non-zero number of columns in the bounded lane.
+    #[must_use]
+    pub const fn column_count(self) -> NonZeroU32 {
+        self.column_count
+    }
+
+    /// Returns whether a column belongs to the bounded lane.
+    #[must_use]
+    pub fn contains_column(self, column: u32) -> bool {
+        column >= self.start_column
+            && u64::from(column) < u64::from(self.start_column) + u64::from(self.column_count.get())
+    }
+
+    /// Returns whether a coordinate moves through this insertion.
+    #[must_use]
+    pub fn affects_coordinate(self, coordinate: CellCoordinate) -> bool {
+        coordinate.row() >= self.start_row && self.contains_column(coordinate.column())
+    }
+
+    /// Maps one before-edit coordinate on the edited worksheet.
+    #[must_use]
+    pub fn transform_coordinate(self, coordinate: CellCoordinate) -> Option<CellCoordinate> {
+        if !self.affects_coordinate(coordinate) {
+            return Some(coordinate);
+        }
+        Some(CellCoordinate::new(
+            coordinate.row().checked_add(self.count.get())?,
+            coordinate.column(),
+        ))
+    }
+
+    /// Maps one before-edit workbook address.
+    #[must_use]
+    pub fn transform_address(self, address: CellAddress) -> Option<CellAddress> {
+        if address.sheet_id() != self.sheet_id {
+            return Some(address);
+        }
+        Some(CellAddress::new(
+            self.sheet_id,
+            self.transform_coordinate(address.coordinate())?,
+        ))
+    }
 }
 
 impl ColumnInsertion {
@@ -293,8 +394,8 @@ mod tests {
     use std::num::NonZeroU32;
 
     use crate::{
-        CellAddress, CellCoordinate, ColumnDeletion, ColumnInsertion, RowDeletion, RowInsertion,
-        SheetId,
+        CellAddress, CellCoordinate, CellsDownInsertion, ColumnDeletion, ColumnInsertion,
+        RowDeletion, RowInsertion, SheetId,
     };
 
     fn sheet(token: u128) -> SheetId {
@@ -331,6 +432,54 @@ mod tests {
             3,
             NonZeroU32::new(2).expect("fixture count is non-zero"),
         )
+    }
+
+    fn cells_down_insertion() -> CellsDownInsertion {
+        CellsDownInsertion::new(
+            sheet(1),
+            3,
+            NonZeroU32::new(2).expect("fixture count is non-zero"),
+            4,
+            NonZeroU32::new(3).expect("fixture width is non-zero"),
+        )
+    }
+
+    #[test]
+    fn bounded_downward_insertion_only_moves_its_vertical_lane() {
+        let insertion = cells_down_insertion();
+        let moved = CellAddress::new(sheet(1), CellCoordinate::new(3, 4));
+        let later = CellAddress::new(sheet(1), CellCoordinate::new(9, 6));
+        let above = CellAddress::new(sheet(1), CellCoordinate::new(2, 4));
+        let before_lane = CellAddress::new(sheet(1), CellCoordinate::new(3, 3));
+        let after_lane = CellAddress::new(sheet(1), CellCoordinate::new(3, 7));
+
+        assert_eq!(
+            insertion.transform_address(moved),
+            Some(CellAddress::new(sheet(1), CellCoordinate::new(5, 4)))
+        );
+        assert_eq!(
+            insertion.transform_address(later),
+            Some(CellAddress::new(sheet(1), CellCoordinate::new(11, 6)))
+        );
+        assert_eq!(insertion.transform_address(above), Some(above));
+        assert_eq!(insertion.transform_address(before_lane), Some(before_lane));
+        assert_eq!(insertion.transform_address(after_lane), Some(after_lane));
+    }
+
+    #[test]
+    fn bounded_lane_membership_uses_a_widened_non_wrapping_interval() {
+        let insertion = CellsDownInsertion::new(
+            sheet(1),
+            0,
+            NonZeroU32::MIN,
+            u32::MAX,
+            NonZeroU32::new(2).expect("fixture width is non-zero"),
+        );
+        let last = CellAddress::new(sheet(1), CellCoordinate::new(u32::MAX, u32::MAX));
+
+        assert!(insertion.contains_column(u32::MAX));
+        assert!(!insertion.contains_column(0));
+        assert_eq!(insertion.transform_address(last), None);
     }
 
     #[test]

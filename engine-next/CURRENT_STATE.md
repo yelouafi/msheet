@@ -32,7 +32,8 @@ document map to load only the details relevant to the task.
   topological evaluation, and non-recursive SCC cycle handling;
 - matching sparse scalar and array-capable calculation snapshots, deterministic
   atomic spill footprints, incumbent spill claims, and limited worksheet
-  copy-on-write sharing;
+  copy-on-write sharing, including preservation of structurally unchanged
+  worksheet storage during row, column, and bounded-lane edits;
 - draft-local structural-equality formula interning with immutable whole-tree
   sharing and placement-specific rebuild bindings;
 - deterministic change coalescing and retained-version immutability;
@@ -50,6 +51,9 @@ document map to load only the details relevant to the task.
 - normalized whole-column deletion with permanent deleted-cell formula and
   defined-name markers, before-state planning, retained spill-claim policies,
   ordered batches, exact restoration, and independent seeded oracle coverage;
+- normalized bounded downward cell insertion with lane-aware sparse-cell,
+  formula, direct-name, and retained spill-claim projection, ordered batches,
+  exact restoration, and independent seeded oracle coverage;
 - semantic-only canonical formula cells and commands, with deterministic text
   derived lazily from each exact workbook snapshot.
 
@@ -59,7 +63,8 @@ In progress:
 
 - whole-row and whole-column insertion and deletion are complete for every
   currently implemented positional participant;
-- bounded cell lanes, move, and copy remain.
+- bounded downward cell insertion is complete;
+- the complementary bounded cell-lane commands, move, and copy remain.
 
 ## Phase 1 Status
 
@@ -104,9 +109,9 @@ explicit time-zone contract.
 
 ## Recommended Next Work
 
-1. Implement the bounded `InsertCellsDown` structural-command vertical, settling
-   lane-range normalization and spill-footprint policy without broadening the
-   command into a generic coordinate shift.
+1. Implement the bounded `InsertCellsRight` structural-command vertical by
+   applying the settled lane and spill-owner contracts across the other axis
+   while retaining a distinct command identity.
 
 ## Verification
 

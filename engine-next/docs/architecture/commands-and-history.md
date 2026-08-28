@@ -163,6 +163,16 @@ Shared geometry does not imply one generic feature policy. Tables, formulas,
 names, validations, conditional formats, merges, borders, objects, and future
 Pivots retain explicit semantics.
 
+Worksheet replacement is narrower than workbook-wide reference inspection. The
+edited worksheet projects its sparse cells, while other worksheets inspect only
+formula cells that may reference the edit. A worksheet receives replacement
+storage only when its final canonical cell map differs; otherwise its
+copy-on-write storage remains shared with the before-version. Direct-cell names
+are transformed only when their target belongs to the edited worksheet.
+Retained spill preflight and coordinate transformation likewise apply only to
+claims on the edited worksheet, while claims on other worksheets and their
+positions in the complete workbook claim order are preserved verbatim.
+
 ### Initial whole-row insertion vertical
 
 The first Phase 2 command is `InsertRows`, normalized as one stable worksheet,
@@ -230,6 +240,28 @@ spill claims move when complete, disappear when their anchor is deleted, and
 reject a deletion that removes children while leaving the anchor. Later batch
 commands use the post-deletion coordinate space. See
 [Decision 0024](../decisions/0024-whole-column-deletion-vertical.md).
+
+### Bounded insert-cells-down vertical
+
+`InsertCellsDown` is normalized as one stable worksheet, one zero-based start
+row, a non-zero downward shift count, one zero-based start column, and a
+non-zero lane column count. The row and column counts describe the selected
+rectangle's height and width. Lane membership uses widened interval arithmetic
+and cannot wrap near the coordinate limit.
+
+Only coordinates on the edited worksheet, within the bounded column lane, and
+at or below the start row move down. Every worksheet formula still plans from
+the same before-state because an owner outside the lane or on another sheet may
+target a moved cell. Formula placements and valid direct targets transform
+independently, relative axes are re-encoded, and direct-cell defined names use
+the same bounded transform.
+
+A retained spill footprint moves only when its anchor and every child receive
+the same transform. If the start-row or lane-column boundary would move only
+part of the footprint, preparation rejects the command as an indivisible-owner
+conflict. Coordinate or relative-reference overflow also rejects the complete
+candidate. Later batch commands use the post-insertion coordinate space. See
+[Decision 0025](../decisions/0025-bounded-insert-cells-down-vertical.md).
 
 ### Future lazy transformation constraints
 

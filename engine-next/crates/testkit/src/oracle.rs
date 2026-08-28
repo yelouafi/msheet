@@ -16,8 +16,10 @@ use crate::oracle_calculation::recalculate;
 use crate::oracle_cell::OracleCellContent;
 use crate::oracle_formula::bind_formula;
 use crate::oracle_structural_formula::{
+    OracleCellsDownInsertion as OracleFormulaCellsDownInsertion,
     delete_columns as transform_formula_for_delete_columns,
     delete_rows as transform_formula_for_delete_rows,
+    insert_cells_down as transform_formula_for_insert_cells_down,
     insert_columns as transform_formula_for_insert_columns,
     insert_rows as transform_formula_for_insert_rows,
 };
@@ -40,6 +42,15 @@ struct OracleRowInsertion {
     sheet_id: SheetId,
     start_row: u32,
     count: NonZeroU32,
+}
+
+#[derive(Clone, Copy)]
+struct OracleCellsDownInsertion {
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
+    start_column: u32,
+    column_count: NonZeroU32,
 }
 
 #[derive(Clone, Copy)]
@@ -198,6 +209,19 @@ impl EagerWorkbookOracle {
                 start_row,
                 count,
             } => self.insert_rows(sheet_id, start_row, count),
+            WorkbookCommand::InsertCellsDown {
+                sheet_id,
+                start_row,
+                count,
+                start_column,
+                column_count,
+            } => self.insert_cells_down(OracleCellsDownInsertion {
+                sheet_id,
+                start_row,
+                count,
+                start_column,
+                column_count,
+            }),
             WorkbookCommand::InsertColumns {
                 sheet_id,
                 start_column,
@@ -392,6 +416,47 @@ impl EagerWorkbookOracle {
         })
     }
 
+    fn insert_cells_down(
+        &mut self,
+        insertion: OracleCellsDownInsertion,
+    ) -> Result<CommandResult, PrepareError> {
+        self.ensure_sheet_exists(insertion.sheet_id)?;
+        let mut cells = BTreeMap::new();
+        for (old_address, content) in &self.cells {
+            let new_address = transform_cells_down_address(*old_address, insertion)?;
+            let transformed_content =
+                Self::transform_content_for_cells_down_insertion(content, *old_address, insertion)?;
+            cells.insert(new_address, transformed_content);
+        }
+        let defined_names = self
+            .defined_names
+            .iter()
+            .map(|name| {
+                let target = match name.target() {
+                    DefinedNameTarget::Cell(address) => {
+                        DefinedNameTarget::Cell(transform_cells_down_address(address, insertion)?)
+                    }
+                    DefinedNameTarget::DeletedCell => DefinedNameTarget::DeletedCell,
+                };
+                Ok(DefinedName::from_target(
+                    name.id(),
+                    name.name().clone(),
+                    name.scope(),
+                    target,
+                ))
+            })
+            .collect::<Result<Vec<_>, PrepareError>>()?;
+        self.cells = cells;
+        self.defined_names = defined_names;
+        Ok(CommandResult::CellsInsertedDown {
+            sheet_id: insertion.sheet_id,
+            start_row: insertion.start_row,
+            count: insertion.count,
+            start_column: insertion.start_column,
+            column_count: insertion.column_count,
+        })
+    }
+
     fn delete_rows(
         &mut self,
         sheet_id: SheetId,
@@ -546,6 +611,33 @@ impl EagerWorkbookOracle {
             insertion.sheet_id,
             insertion.start_row,
             insertion.count,
+        )?;
+        if transformed == *formula {
+            return Ok(content.clone());
+        }
+        Ok(OracleCellContent::Formula {
+            formula: transformed,
+        })
+    }
+
+    fn transform_content_for_cells_down_insertion(
+        content: &OracleCellContent,
+        old_address: CellAddress,
+        insertion: OracleCellsDownInsertion,
+    ) -> Result<OracleCellContent, PrepareError> {
+        let OracleCellContent::Formula { formula, .. } = content else {
+            return Ok(content.clone());
+        };
+        let transformed = transform_formula_for_insert_cells_down(
+            formula,
+            old_address,
+            OracleFormulaCellsDownInsertion::new(
+                insertion.sheet_id,
+                insertion.start_row,
+                insertion.count,
+                insertion.start_column,
+                insertion.column_count,
+            ),
         )?;
         if transformed == *formula {
             return Ok(content.clone());
@@ -720,6 +812,31 @@ fn transform_address(
     Ok(CellAddress::new(
         insertion.sheet_id,
         CellCoordinate::new(row, address.coordinate().column()),
+    ))
+}
+
+fn transform_cells_down_address(
+    address: CellAddress,
+    insertion: OracleCellsDownInsertion,
+) -> Result<CellAddress, PrepareError> {
+    let column = address.coordinate().column();
+    let in_lane = column >= insertion.start_column
+        && u64::from(column)
+            < u64::from(insertion.start_column) + u64::from(insertion.column_count.get());
+    if address.sheet_id() != insertion.sheet_id
+        || address.coordinate().row() < insertion.start_row
+        || !in_lane
+    {
+        return Ok(address);
+    }
+    let row = address
+        .coordinate()
+        .row()
+        .checked_add(insertion.count.get())
+        .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))?;
+    Ok(CellAddress::new(
+        insertion.sheet_id,
+        CellCoordinate::new(row, column),
     ))
 }
 

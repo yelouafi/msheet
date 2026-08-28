@@ -4,8 +4,8 @@ use std::num::NonZeroU32;
 
 use msheet_next_formula::ParsedFormula;
 use msheet_next_semantics::{
-    CellAddress, ColumnDeletion, ColumnInsertion, DefinedNameId, RowDeletion, RowInsertion,
-    ScalarValue, SheetId,
+    CellAddress, CellsDownInsertion, ColumnDeletion, ColumnInsertion, DefinedNameId, RowDeletion,
+    RowInsertion, ScalarValue, SheetId,
 };
 
 use crate::defined_name::{
@@ -13,7 +13,9 @@ use crate::defined_name::{
 };
 use crate::formula::{FormulaInterner, prepare_formula};
 use crate::spill::SpillClaims;
-use crate::structural::{DeleteColumnsPlan, DeleteRowsPlan, InsertColumnsPlan, InsertRowsPlan};
+use crate::structural::{
+    DeleteColumnsPlan, DeleteRowsPlan, InsertCellsDownPlan, InsertColumnsPlan, InsertRowsPlan,
+};
 use crate::{
     CanonicalWorkbook, DefinedNameName, DefinedNameScope, PrepareError, SheetName, Worksheet,
 };
@@ -86,6 +88,19 @@ pub enum WorkbookCommand {
         start_row: u32,
         /// Non-zero number of inserted rows.
         count: NonZeroU32,
+    },
+    /// Inserts empty cells and shifts the bounded column lane downward.
+    InsertCellsDown {
+        /// Stable identity of the worksheet receiving the inserted cells.
+        sheet_id: SheetId,
+        /// First zero-based row shifted within the lane.
+        start_row: u32,
+        /// Non-zero downward shift count.
+        count: NonZeroU32,
+        /// First zero-based column in the bounded lane.
+        start_column: u32,
+        /// Non-zero number of columns in the bounded lane.
+        column_count: NonZeroU32,
     },
     /// Inserts whole empty columns and transforms every implemented positional participant.
     InsertColumns {
@@ -182,6 +197,19 @@ pub enum CommandResult {
         start_row: u32,
         /// Non-zero number of inserted rows.
         count: NonZeroU32,
+    },
+    /// Empty cells were inserted and one bounded column lane shifted down.
+    CellsInsertedDown {
+        /// Stable identity of the edited worksheet.
+        sheet_id: SheetId,
+        /// First zero-based row shifted within the lane.
+        start_row: u32,
+        /// Non-zero downward shift count.
+        count: NonZeroU32,
+        /// First zero-based column in the bounded lane.
+        start_column: u32,
+        /// Non-zero number of columns in the bounded lane.
+        column_count: NonZeroU32,
     },
     /// Whole columns were inserted after complete structural planning.
     ColumnsInserted {
@@ -324,6 +352,17 @@ fn execute_non_batch_command(
             start_row,
             count,
         } => insert_rows(canonical, sheet_id, start_row, count, state),
+        WorkbookCommand::InsertCellsDown {
+            sheet_id,
+            start_row,
+            count,
+            start_column,
+            column_count,
+        } => insert_cells_down(
+            canonical,
+            CellsDownInsertion::new(sheet_id, start_row, count, start_column, column_count),
+            state,
+        ),
         WorkbookCommand::InsertColumns {
             sheet_id,
             start_column,
@@ -366,6 +405,27 @@ fn insert_rows(
         sheet_id,
         start_row,
         count,
+    })
+}
+
+fn insert_cells_down(
+    canonical: &mut CanonicalWorkbook,
+    insertion: CellsDownInsertion,
+    state: &mut CommandExecutionState<'_>,
+) -> Result<CommandResult, PrepareError> {
+    let plan = InsertCellsDownPlan::prepare(
+        canonical,
+        insertion,
+        state.spill_claims,
+        &mut state.formula_interner,
+    )?;
+    plan.apply(canonical, state.spill_claims);
+    Ok(CommandResult::CellsInsertedDown {
+        sheet_id: insertion.sheet_id(),
+        start_row: insertion.start_row(),
+        count: insertion.count(),
+        start_column: insertion.start_column(),
+        column_count: insertion.column_count(),
     })
 }
 

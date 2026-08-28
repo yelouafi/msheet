@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 use std::error::Error;
+use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use msheet_next_formula::{
-    FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedFormula,
+    AxisReference, FormulaIrVersion, FormulaLookupName, FormulaNode, FormulaNodeId,
+    FormulaNodeKind, ParsedCellReference, ParsedFormula, ParsedReference, ParsedSheetReference,
 };
 use msheet_next_semantics::{
     ArrayValue, CalculatedValue, CalculationEpoch, CellAddress, CellCoordinate, DateOrder,
@@ -33,6 +35,13 @@ fn address(column: u32) -> Result<CellAddress, Box<dyn Error>> {
     Ok(CellAddress::new(
         SheetId::new(1)?,
         CellCoordinate::new(0, column),
+    ))
+}
+
+fn address_on(sheet: u128, row: u32, column: u32) -> Result<CellAddress, Box<dyn Error>> {
+    Ok(CellAddress::new(
+        SheetId::new(sheet)?,
+        CellCoordinate::new(row, column),
     ))
 }
 
@@ -95,6 +104,152 @@ fn base_version() -> Result<WorkbookVersion, Box<dyn Error>> {
     ))
 }
 
+fn structural_base_version() -> Result<WorkbookVersion, Box<dyn Error>> {
+    let settings = WorkbookSemanticSettings::new(
+        SemanticContractVersion::MsheetFormulaV1,
+        DateSystem::Excel1900,
+        LocaleId::new("en-US")?,
+        DateOrder::MonthDayYear,
+    );
+    let mut canonical = CanonicalWorkbook::new(
+        settings,
+        Worksheet::new(SheetId::new(1)?, SheetName::from_normalized("sheet1")?),
+    );
+    canonical.push_sheet(Worksheet::new(
+        SheetId::new(2)?,
+        SheetName::from_normalized("references")?,
+    ));
+    canonical.push_sheet(Worksheet::new(
+        SheetId::new(3)?,
+        SheetName::from_normalized("unrelated")?,
+    ));
+
+    let target = address_on(1, 2, 2)?;
+    canonical
+        .sheet_mut(target.sheet_id())
+        .ok_or("fixture target sheet exists")?
+        .set_literal(target.coordinate(), ScalarValue::Boolean(true));
+    let formula_address = address_on(2, 0, 0)?;
+    let parsed = ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(0),
+            FormulaNodeKind::Reference(ParsedReference::Cell(ParsedCellReference::new(
+                ParsedSheetReference::Named(FormulaLookupName::from_normalized("sheet1")?),
+                AxisReference::Absolute(2),
+                AxisReference::Absolute(2),
+            ))),
+        ),
+    )?;
+    let mut interner = FormulaInterner::from_canonical(&canonical);
+    let content = prepare_formula(&parsed, formula_address, &canonical, &mut interner)?;
+    canonical
+        .sheet_mut(formula_address.sheet_id())
+        .ok_or("fixture reference sheet exists")?
+        .set_content(formula_address.coordinate(), content);
+    let unrelated = address_on(3, 4, 4)?;
+    canonical
+        .sheet_mut(unrelated.sheet_id())
+        .ok_or("fixture unrelated sheet exists")?
+        .set_literal(unrelated.coordinate(), ScalarValue::Boolean(false));
+
+    let version_id = WorkbookVersionId::new(1)?;
+    let calculation_epoch = epoch()?;
+    let (calculation, dependencies) = rebuild(
+        version_id,
+        calculation_epoch,
+        &canonical,
+        &SpillClaims::default(),
+    );
+    Ok(WorkbookVersion::new(
+        RuntimeBinding::new(RuntimeId::new(1)?),
+        version_id,
+        Arc::new(canonical),
+        Arc::new(calculation),
+        dependencies,
+    ))
+}
+
+fn structural_commands(sheet_id: SheetId) -> [(&'static str, WorkbookCommand); 5] {
+    [
+        (
+            "insert rows",
+            WorkbookCommand::InsertRows {
+                sheet_id,
+                start_row: 1,
+                count: NonZeroU32::MIN,
+            },
+        ),
+        (
+            "delete rows",
+            WorkbookCommand::DeleteRows {
+                sheet_id,
+                start_row: 2,
+                count: NonZeroU32::MIN,
+            },
+        ),
+        (
+            "insert columns",
+            WorkbookCommand::InsertColumns {
+                sheet_id,
+                start_column: 1,
+                count: NonZeroU32::MIN,
+            },
+        ),
+        (
+            "delete columns",
+            WorkbookCommand::DeleteColumns {
+                sheet_id,
+                start_column: 2,
+                count: NonZeroU32::MIN,
+            },
+        ),
+        (
+            "insert cells down",
+            WorkbookCommand::InsertCellsDown {
+                sheet_id,
+                start_row: 1,
+                count: NonZeroU32::MIN,
+                start_column: 2,
+                column_count: NonZeroU32::MIN,
+            },
+        ),
+    ]
+}
+
+fn structurally_noop_commands(sheet_id: SheetId) -> [WorkbookCommand; 5] {
+    [
+        WorkbookCommand::InsertRows {
+            sheet_id,
+            start_row: 10,
+            count: NonZeroU32::MIN,
+        },
+        WorkbookCommand::DeleteRows {
+            sheet_id,
+            start_row: 10,
+            count: NonZeroU32::MIN,
+        },
+        WorkbookCommand::InsertColumns {
+            sheet_id,
+            start_column: 10,
+            count: NonZeroU32::MIN,
+        },
+        WorkbookCommand::DeleteColumns {
+            sheet_id,
+            start_column: 10,
+            count: NonZeroU32::MIN,
+        },
+        WorkbookCommand::InsertCellsDown {
+            sheet_id,
+            start_row: 10,
+            count: NonZeroU32::MIN,
+            start_column: 10,
+            column_count: NonZeroU32::MIN,
+        },
+    ]
+}
+
 #[test]
 fn candidate_preparation_seeds_claims_before_ordered_child_write_and_clear()
 -> Result<(), Box<dyn Error>> {
@@ -137,5 +292,73 @@ fn candidate_preparation_seeds_claims_before_ordered_child_write_and_clear()
     assert_eq!(draft.canonical.cell(child), None);
     assert_eq!(base.calculation().spill_claim_order(), &[anchor]);
     assert_eq!(base.calculation().spill_anchor(child), Some(anchor));
+    Ok(())
+}
+
+#[test]
+fn structural_commands_rewrite_cross_sheet_formulas_without_copying_unrelated_sheets()
+-> Result<(), Box<dyn Error>> {
+    let formula_address = address_on(2, 0, 0)?;
+
+    for (label, command) in structural_commands(SheetId::new(1)?) {
+        let base = structural_base_version()?;
+        let mut draft = OwnedDraft::from_base(
+            &base,
+            WorkbookVersionId::new(2)?,
+            epoch()?,
+            NextIdentityTokens {
+                sheet: Some(4),
+                defined_name: Some(1),
+            },
+        );
+
+        draft.execute_command(command)?;
+
+        assert!(
+            !base.canonical().sheets()[0].shares_storage_with(&draft.canonical.sheets()[0]),
+            "{label} must make the edited worksheet private"
+        );
+        assert!(
+            !base.canonical().sheets()[1].shares_storage_with(&draft.canonical.sheets()[1]),
+            "{label} must rewrite a cross-sheet formula owner"
+        );
+        assert_ne!(
+            base.canonical().cell(formula_address),
+            draft.canonical.cell(formula_address),
+            "{label} must transform the cross-sheet formula"
+        );
+        assert!(
+            base.canonical().sheets()[2].shares_storage_with(&draft.canonical.sheets()[2]),
+            "{label} must preserve unrelated worksheet storage"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn structurally_noop_commands_preserve_all_worksheet_storage() -> Result<(), Box<dyn Error>> {
+    for command in structurally_noop_commands(SheetId::new(1)?) {
+        let base = structural_base_version()?;
+        let mut draft = OwnedDraft::from_base(
+            &base,
+            WorkbookVersionId::new(2)?,
+            epoch()?,
+            NextIdentityTokens {
+                sheet: Some(4),
+                defined_name: Some(1),
+            },
+        );
+
+        draft.execute_command(command)?;
+
+        for (before, after) in base
+            .canonical()
+            .sheets()
+            .iter()
+            .zip(draft.canonical.sheets())
+        {
+            assert!(before.shares_storage_with(after));
+        }
+    }
     Ok(())
 }
