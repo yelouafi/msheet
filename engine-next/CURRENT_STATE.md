@@ -55,6 +55,9 @@ document map to load only the details relevant to the task.
 - normalized bounded downward cell insertion with lane-aware sparse-cell,
   formula, direct-name, and retained spill-claim projection, ordered batches,
   exact restoration, and independent seeded oracle coverage;
+- normalized bounded rightward cell insertion with the corresponding row-lane
+  sparse-cell, formula, direct-name, and retained spill-claim projection,
+  ordered batches, exact restoration, and independent seeded oracle coverage;
 - semantic-only canonical formula cells and commands, with deterministic text
   derived lazily from each exact workbook snapshot.
 
@@ -64,8 +67,8 @@ In progress:
 
 - whole-row and whole-column insertion and deletion are complete for every
   currently implemented positional participant;
-- bounded downward cell insertion is complete;
-- the complementary bounded cell-lane commands, move, and copy remain.
+- bounded downward and rightward cell insertion are complete;
+- bounded cell-lane deletion, move, and copy remain.
 
 ## Phase 1 Status
 
@@ -110,9 +113,9 @@ explicit time-zone contract.
 
 ## Recommended Next Work
 
-1. Implement the bounded `InsertCellsRight` structural-command vertical by
-   applying the settled lane and spill-owner contracts across the other axis
-   while retaining a distinct command identity.
+1. Implement the bounded `DeleteCellsUp` structural-command vertical with
+   permanent deleted-cell reference markers and explicit partial-spill-owner
+   rejection.
 
 ## Verification
 

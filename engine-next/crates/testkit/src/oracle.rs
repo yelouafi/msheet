@@ -17,9 +17,11 @@ use crate::oracle_cell::OracleCellContent;
 use crate::oracle_formula::bind_formula;
 use crate::oracle_structural_formula::{
     OracleCellsDownInsertion as OracleFormulaCellsDownInsertion,
+    OracleCellsRightInsertion as OracleFormulaCellsRightInsertion,
     delete_columns as transform_formula_for_delete_columns,
     delete_rows as transform_formula_for_delete_rows,
     insert_cells_down as transform_formula_for_insert_cells_down,
+    insert_cells_right as transform_formula_for_insert_cells_right,
     insert_columns as transform_formula_for_insert_columns,
     insert_rows as transform_formula_for_insert_rows,
 };
@@ -51,6 +53,15 @@ struct OracleCellsDownInsertion {
     count: NonZeroU32,
     start_column: u32,
     column_count: NonZeroU32,
+}
+
+#[derive(Clone, Copy)]
+struct OracleCellsRightInsertion {
+    sheet_id: SheetId,
+    start_row: u32,
+    row_count: NonZeroU32,
+    start_column: u32,
+    count: NonZeroU32,
 }
 
 #[derive(Clone, Copy)]
@@ -221,6 +232,19 @@ impl EagerWorkbookOracle {
                 count,
                 start_column,
                 column_count,
+            }),
+            WorkbookCommand::InsertCellsRight {
+                sheet_id,
+                start_row,
+                row_count,
+                start_column,
+                count,
+            } => self.insert_cells_right(OracleCellsRightInsertion {
+                sheet_id,
+                start_row,
+                row_count,
+                start_column,
+                count,
             }),
             WorkbookCommand::InsertColumns {
                 sheet_id,
@@ -457,6 +481,50 @@ impl EagerWorkbookOracle {
         })
     }
 
+    fn insert_cells_right(
+        &mut self,
+        insertion: OracleCellsRightInsertion,
+    ) -> Result<CommandResult, PrepareError> {
+        self.ensure_sheet_exists(insertion.sheet_id)?;
+        let mut cells = BTreeMap::new();
+        for (old_address, content) in &self.cells {
+            let new_address = transform_cells_right_address(*old_address, insertion)?;
+            let transformed_content = Self::transform_content_for_cells_right_insertion(
+                content,
+                *old_address,
+                insertion,
+            )?;
+            cells.insert(new_address, transformed_content);
+        }
+        let defined_names = self
+            .defined_names
+            .iter()
+            .map(|name| {
+                let target = match name.target() {
+                    DefinedNameTarget::Cell(address) => {
+                        DefinedNameTarget::Cell(transform_cells_right_address(address, insertion)?)
+                    }
+                    DefinedNameTarget::DeletedCell => DefinedNameTarget::DeletedCell,
+                };
+                Ok(DefinedName::from_target(
+                    name.id(),
+                    name.name().clone(),
+                    name.scope(),
+                    target,
+                ))
+            })
+            .collect::<Result<Vec<_>, PrepareError>>()?;
+        self.cells = cells;
+        self.defined_names = defined_names;
+        Ok(CommandResult::CellsInsertedRight {
+            sheet_id: insertion.sheet_id,
+            start_row: insertion.start_row,
+            row_count: insertion.row_count,
+            start_column: insertion.start_column,
+            count: insertion.count,
+        })
+    }
+
     fn delete_rows(
         &mut self,
         sheet_id: SheetId,
@@ -637,6 +705,33 @@ impl EagerWorkbookOracle {
                 insertion.count,
                 insertion.start_column,
                 insertion.column_count,
+            ),
+        )?;
+        if transformed == *formula {
+            return Ok(content.clone());
+        }
+        Ok(OracleCellContent::Formula {
+            formula: transformed,
+        })
+    }
+
+    fn transform_content_for_cells_right_insertion(
+        content: &OracleCellContent,
+        old_address: CellAddress,
+        insertion: OracleCellsRightInsertion,
+    ) -> Result<OracleCellContent, PrepareError> {
+        let OracleCellContent::Formula { formula, .. } = content else {
+            return Ok(content.clone());
+        };
+        let transformed = transform_formula_for_insert_cells_right(
+            formula,
+            old_address,
+            OracleFormulaCellsRightInsertion::new(
+                insertion.sheet_id,
+                insertion.start_row,
+                insertion.row_count,
+                insertion.start_column,
+                insertion.count,
             ),
         )?;
         if transformed == *formula {
@@ -832,6 +927,30 @@ fn transform_cells_down_address(
     let row = address
         .coordinate()
         .row()
+        .checked_add(insertion.count.get())
+        .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))?;
+    Ok(CellAddress::new(
+        insertion.sheet_id,
+        CellCoordinate::new(row, column),
+    ))
+}
+
+fn transform_cells_right_address(
+    address: CellAddress,
+    insertion: OracleCellsRightInsertion,
+) -> Result<CellAddress, PrepareError> {
+    let row = address.coordinate().row();
+    let in_lane = row >= insertion.start_row
+        && u64::from(row) < u64::from(insertion.start_row) + u64::from(insertion.row_count.get());
+    if address.sheet_id() != insertion.sheet_id
+        || address.coordinate().column() < insertion.start_column
+        || !in_lane
+    {
+        return Ok(address);
+    }
+    let column = address
+        .coordinate()
+        .column()
         .checked_add(insertion.count.get())
         .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))?;
     Ok(CellAddress::new(

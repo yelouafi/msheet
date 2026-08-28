@@ -67,6 +67,9 @@ evidence and point to their replacements.
 - [`0025`](0025-bounded-insert-cells-down-vertical.md): normalized bounded
   downward cell insertion, lane-aware formula/name transformation, and atomic
   spill-footprint policy.
+- [`0026`](0026-bounded-insert-cells-right-vertical.md): normalized bounded
+  rightward cell insertion, row-lane-aware formula/name transformation, and
+  atomic spill-footprint policy.
 
 ## Foundational Decisions Without Dedicated Records
 

@@ -4,13 +4,14 @@ use std::collections::BTreeMap;
 
 use msheet_next_formula::FormulaStructuralTransformError;
 use msheet_next_semantics::{
-    CellAddress, CellCoordinate, CellsDownInsertion, ColumnDeletion, ColumnInsertion, RowDeletion,
-    RowInsertion, SheetId,
+    CellAddress, CellCoordinate, CellsDownInsertion, CellsRightInsertion, ColumnDeletion,
+    ColumnInsertion, RowDeletion, RowInsertion, SheetId,
 };
 
 use crate::spill::{
-    SpillCellsDownInsertionError, SpillClaims, SpillColumnDeletionError, SpillColumnInsertionError,
-    SpillRowDeletionError, SpillRowInsertionError,
+    SpillCellsDownInsertionError, SpillCellsRightInsertionError, SpillClaims,
+    SpillColumnDeletionError, SpillColumnInsertionError, SpillRowDeletionError,
+    SpillRowInsertionError,
 };
 use crate::{CanonicalWorkbook, CellContent, DefinedNameTarget, PrepareError, Worksheet};
 
@@ -24,6 +25,26 @@ pub(crate) fn insert_cells_down(
         .insert_cells_down(insertion)
         .map_err(map_cells_down_insertion_spill_error)?;
     transform_worksheets(canonical, |sheet| inserted_cells_down(sheet, insertion))?;
+    transform_defined_names(canonical, insertion.sheet_id(), |address| {
+        insertion
+            .transform_address(address)
+            .map(DefinedNameTarget::Cell)
+            .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
+    })?;
+    *claims = replacement_claims;
+    Ok(())
+}
+
+pub(crate) fn insert_cells_right(
+    canonical: &mut CanonicalWorkbook,
+    claims: &mut SpillClaims,
+    insertion: CellsRightInsertion,
+) -> Result<(), PrepareError> {
+    ensure_sheet_exists(canonical, insertion.sheet_id())?;
+    let replacement_claims = claims
+        .insert_cells_right(insertion)
+        .map_err(map_cells_right_insertion_spill_error)?;
+    transform_worksheets(canonical, |sheet| inserted_cells_right(sheet, insertion))?;
     transform_defined_names(canonical, insertion.sheet_id(), |address| {
         insertion
             .transform_address(address)
@@ -209,6 +230,32 @@ fn inserted_cells_down(
     Ok(replacement_if_changed(sheet, cells))
 }
 
+fn inserted_cells_right(
+    sheet: &Worksheet,
+    insertion: CellsRightInsertion,
+) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
+    let sheet_id = sheet.id();
+    if sheet_id != insertion.sheet_id() {
+        return rewritten_formula_cells(sheet, |content, address| {
+            transform_content_for_cells_right_insertion(content, address, insertion).map(Some)
+        });
+    }
+    let cells = sheet
+        .cells()
+        .iter()
+        .map(|(coordinate, content)| {
+            let old_address = CellAddress::new(sheet_id, *coordinate);
+            let new_address = insertion
+                .transform_address(old_address)
+                .ok_or(PrepareError::StructuralEditCoordinateOverflow(old_address))?;
+            let content =
+                transform_content_for_cells_right_insertion(content, old_address, insertion)?;
+            Ok((new_address.coordinate(), content))
+        })
+        .collect::<Result<_, _>>()?;
+    Ok(replacement_if_changed(sheet, cells))
+}
+
 fn inserted_column_cells(
     sheet: &Worksheet,
     insertion: ColumnInsertion,
@@ -356,6 +403,25 @@ fn transform_content_for_cells_down_insertion(
     })
 }
 
+fn transform_content_for_cells_right_insertion(
+    content: &CellContent,
+    old_address: CellAddress,
+    insertion: CellsRightInsertion,
+) -> Result<CellContent, PrepareError> {
+    let Some(formula) = content.as_formula() else {
+        return Ok(content.clone());
+    };
+    let transformed = formula
+        .insert_cells_right(old_address, insertion)
+        .map_err(|error| map_formula_error(old_address, error))?;
+    if transformed == *formula {
+        return Ok(content.clone());
+    }
+    Ok(CellContent::Formula {
+        formula: transformed,
+    })
+}
+
 fn transform_content_for_column_insertion(
     content: &CellContent,
     old_address: CellAddress,
@@ -448,6 +514,19 @@ const fn map_cells_down_insertion_spill_error(error: SpillCellsDownInsertionErro
             PrepareError::StructuralEditCoordinateOverflow(address)
         }
         SpillCellsDownInsertionError::SplitFootprint(anchor) => {
+            PrepareError::StructuralEditSplitsSpill { anchor }
+        }
+    }
+}
+
+const fn map_cells_right_insertion_spill_error(
+    error: SpillCellsRightInsertionError,
+) -> PrepareError {
+    match error {
+        SpillCellsRightInsertionError::AddressOverflow(address) => {
+            PrepareError::StructuralEditCoordinateOverflow(address)
+        }
+        SpillCellsRightInsertionError::SplitFootprint(anchor) => {
             PrepareError::StructuralEditSplitsSpill { anchor }
         }
     }

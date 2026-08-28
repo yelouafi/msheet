@@ -271,6 +271,28 @@ conflict. Coordinate or relative-reference overflow also rejects the complete
 candidate. Later batch commands use the post-insertion coordinate space. See
 [Decision 0025](../decisions/0025-bounded-insert-cells-down-vertical.md).
 
+### Bounded insert-cells-right vertical
+
+`InsertCellsRight` is normalized as one stable worksheet, one zero-based start
+row, a non-zero row-lane count, one zero-based start column, and a non-zero
+rightward shift count. The row and column counts describe the selected
+rectangle's height and width. Row-lane membership uses widened interval
+arithmetic and cannot wrap near the coordinate limit.
+
+Only coordinates on the edited worksheet, within the bounded row lane, and at
+or right of the start column move right. Every worksheet formula transforms its
+own old meaning with the same fixed transform because an owner outside the lane
+or on another sheet may target a moved cell. Formula placements and valid direct
+targets transform independently, relative axes are re-encoded, and direct-cell
+defined names use the same bounded transform.
+
+A retained spill footprint moves only when its anchor and every child receive
+the same transform. If the start-column or lane-row boundary would move only
+part of the footprint, preparation rejects the command as an indivisible-owner
+conflict. Coordinate or relative-reference overflow also rejects the complete
+candidate. Later batch commands use the post-insertion coordinate space. See
+[Decision 0026](../decisions/0026-bounded-insert-cells-right-vertical.md).
+
 ### Future lazy transformation constraints
 
 The initial oracle applies structural transformations eagerly while preparing a

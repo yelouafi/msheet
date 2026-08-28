@@ -18,6 +18,15 @@ pub(crate) struct OracleCellsDownInsertion {
     column_count: NonZeroU32,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct OracleCellsRightInsertion {
+    sheet_id: SheetId,
+    start_row: u32,
+    row_count: NonZeroU32,
+    start_column: u32,
+    count: NonZeroU32,
+}
+
 impl OracleCellsDownInsertion {
     pub(crate) const fn new(
         sheet_id: SheetId,
@@ -32,6 +41,24 @@ impl OracleCellsDownInsertion {
             count,
             start_column,
             column_count,
+        }
+    }
+}
+
+impl OracleCellsRightInsertion {
+    pub(crate) const fn new(
+        sheet_id: SheetId,
+        start_row: u32,
+        row_count: NonZeroU32,
+        start_column: u32,
+        count: NonZeroU32,
+    ) -> Self {
+        Self {
+            sheet_id,
+            start_row,
+            row_count,
+            start_column,
+            count,
         }
     }
 }
@@ -76,6 +103,29 @@ pub(crate) fn insert_cells_down(
         insertion,
     };
     let root = transform_cells_down_node(formula.root(), &context)?;
+    #[allow(
+        clippy::expect_used,
+        reason = "structural mapping preserves the validated formula's occurrence IDs"
+    )]
+    Ok(
+        Formula::new(formula.ir_version(), formula.semantic_contract(), root)
+            .expect("oracle structural mapping preserves formula-tree identity invariants"),
+    )
+}
+
+pub(crate) fn insert_cells_right(
+    formula: &Formula,
+    formula_address: CellAddress,
+    insertion: OracleCellsRightInsertion,
+) -> Result<Formula, PrepareError> {
+    let transformed_formula_address =
+        transform_cells_right_address(formula_address, insertion, formula_address)?;
+    let context = CellsRightInsertionContext {
+        formula_address,
+        transformed_formula_address,
+        insertion,
+    };
+    let root = transform_cells_right_node(formula.root(), &context)?;
     #[allow(
         clippy::expect_used,
         reason = "structural mapping preserves the validated formula's occurrence IDs"
@@ -192,6 +242,13 @@ struct CellsDownInsertionContext {
     formula_address: CellAddress,
     transformed_formula_address: CellAddress,
     insertion: OracleCellsDownInsertion,
+}
+
+#[derive(Clone, Copy)]
+struct CellsRightInsertionContext {
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+    insertion: OracleCellsRightInsertion,
 }
 
 #[derive(Clone, Copy)]
@@ -315,6 +372,107 @@ fn transform_cells_down_address(
     let row = address
         .coordinate()
         .row()
+        .checked_add(insertion.count.get())
+        .ok_or(PrepareError::StructuralFormulaReferenceOverflow { formula_address })?;
+    Ok(CellAddress::new(
+        insertion.sheet_id,
+        CellCoordinate::new(row, column),
+    ))
+}
+
+fn transform_cells_right_node(
+    node: &FormulaNode<FormulaReference>,
+    context: &CellsRightInsertionContext,
+) -> Result<FormulaNode<FormulaReference>, PrepareError> {
+    let kind = match node.kind() {
+        FormulaNodeKind::Scalar(value) => FormulaNodeKind::Scalar(value.clone()),
+        FormulaNodeKind::Unary { operator, operand } => FormulaNodeKind::Unary {
+            operator: *operator,
+            operand: Box::new(transform_cells_right_node(operand, context)?),
+        },
+        FormulaNodeKind::Binary {
+            operator,
+            left,
+            right,
+        } => FormulaNodeKind::Binary {
+            operator: *operator,
+            left: Box::new(transform_cells_right_node(left, context)?),
+            right: Box::new(transform_cells_right_node(right, context)?),
+        },
+        FormulaNodeKind::Function {
+            function_id,
+            arguments,
+        } => FormulaNodeKind::Function {
+            function_id: *function_id,
+            arguments: arguments
+                .iter()
+                .map(|argument| match argument {
+                    FormulaArgument::Omitted => Ok(FormulaArgument::Omitted),
+                    FormulaArgument::Expression(expression) => Ok(FormulaArgument::Expression(
+                        Box::new(transform_cells_right_node(expression, context)?),
+                    )),
+                })
+                .collect::<Result<Vec<_>, PrepareError>>()?,
+        },
+        FormulaNodeKind::Reference(reference) => {
+            FormulaNodeKind::Reference(transform_cells_right_reference(reference, context)?)
+        }
+    };
+    Ok(FormulaNode::new(node.id(), kind))
+}
+
+fn transform_cells_right_reference(
+    reference: &FormulaReference,
+    context: &CellsRightInsertionContext,
+) -> Result<FormulaReference, PrepareError> {
+    let FormulaReference::Cell(cell) = reference else {
+        return Ok(reference.clone());
+    };
+    let Some(target_sheet) = reference_sheet(cell.sheet(), context.formula_address.sheet_id())
+    else {
+        return Ok(reference.clone());
+    };
+    let Some(target_coordinate) = resolve_coordinate(context.formula_address.coordinate(), cell)
+    else {
+        return Ok(reference.clone());
+    };
+    let target = CellAddress::new(target_sheet, target_coordinate);
+    let transformed_target =
+        transform_cells_right_address(target, context.insertion, context.formula_address)?;
+    Ok(FormulaReference::Cell(FormulaCellReference::new(
+        cell.sheet().clone(),
+        encode_axis(
+            cell.row(),
+            context.transformed_formula_address.coordinate().row(),
+            transformed_target.coordinate().row(),
+            context.formula_address,
+        )?,
+        encode_axis(
+            cell.column(),
+            context.transformed_formula_address.coordinate().column(),
+            transformed_target.coordinate().column(),
+            context.formula_address,
+        )?,
+    )))
+}
+
+fn transform_cells_right_address(
+    address: CellAddress,
+    insertion: OracleCellsRightInsertion,
+    formula_address: CellAddress,
+) -> Result<CellAddress, PrepareError> {
+    let row = address.coordinate().row();
+    let in_lane = row >= insertion.start_row
+        && u64::from(row) < u64::from(insertion.start_row) + u64::from(insertion.row_count.get());
+    if address.sheet_id() != insertion.sheet_id
+        || address.coordinate().column() < insertion.start_column
+        || !in_lane
+    {
+        return Ok(address);
+    }
+    let column = address
+        .coordinate()
+        .column()
         .checked_add(insertion.count.get())
         .ok_or(PrepareError::StructuralFormulaReferenceOverflow { formula_address })?;
     Ok(CellAddress::new(

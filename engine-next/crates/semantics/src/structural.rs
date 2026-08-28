@@ -18,6 +18,20 @@ pub struct CellsDownInsertion {
     column_count: NonZeroU32,
 }
 
+/// One normalized bounded insertion that shifts cells right within a row lane.
+///
+/// Coordinates on another worksheet, outside the bounded row lane, or before
+/// `start_column` remain fixed. Other coordinates move right by `count`; a
+/// mapping outside the `u32` coordinate domain is rejected by returning `None`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CellsRightInsertion {
+    sheet_id: SheetId,
+    start_row: u32,
+    row_count: NonZeroU32,
+    start_column: u32,
+    count: NonZeroU32,
+}
+
 /// One normalized whole-column insertion on a stable worksheet.
 ///
 /// Coordinates before `start_column` remain fixed. Coordinates at or after the
@@ -135,6 +149,93 @@ impl CellsDownInsertion {
         Some(CellCoordinate::new(
             coordinate.row().checked_add(self.count.get())?,
             coordinate.column(),
+        ))
+    }
+
+    /// Maps one before-edit workbook address.
+    #[must_use]
+    pub fn transform_address(self, address: CellAddress) -> Option<CellAddress> {
+        if address.sheet_id() != self.sheet_id {
+            return Some(address);
+        }
+        Some(CellAddress::new(
+            self.sheet_id,
+            self.transform_coordinate(address.coordinate())?,
+        ))
+    }
+}
+
+impl CellsRightInsertion {
+    /// Constructs a normalized bounded rightward cell insertion.
+    #[must_use]
+    pub const fn new(
+        sheet_id: SheetId,
+        start_row: u32,
+        row_count: NonZeroU32,
+        start_column: u32,
+        count: NonZeroU32,
+    ) -> Self {
+        Self {
+            sheet_id,
+            start_row,
+            row_count,
+            start_column,
+            count,
+        }
+    }
+
+    /// Returns the worksheet containing the bounded lane.
+    #[must_use]
+    pub const fn sheet_id(self) -> SheetId {
+        self.sheet_id
+    }
+
+    /// Returns the first zero-based row in the bounded lane.
+    #[must_use]
+    pub const fn start_row(self) -> u32 {
+        self.start_row
+    }
+
+    /// Returns the non-zero number of rows in the bounded lane.
+    #[must_use]
+    pub const fn row_count(self) -> NonZeroU32 {
+        self.row_count
+    }
+
+    /// Returns the first zero-based column shifted within the lane.
+    #[must_use]
+    pub const fn start_column(self) -> u32 {
+        self.start_column
+    }
+
+    /// Returns the non-zero rightward shift count.
+    #[must_use]
+    pub const fn count(self) -> NonZeroU32 {
+        self.count
+    }
+
+    /// Returns whether a row belongs to the bounded lane.
+    #[must_use]
+    pub fn contains_row(self, row: u32) -> bool {
+        row >= self.start_row
+            && u64::from(row) < u64::from(self.start_row) + u64::from(self.row_count.get())
+    }
+
+    /// Returns whether a coordinate moves through this insertion.
+    #[must_use]
+    pub fn affects_coordinate(self, coordinate: CellCoordinate) -> bool {
+        coordinate.column() >= self.start_column && self.contains_row(coordinate.row())
+    }
+
+    /// Maps one before-edit coordinate on the edited worksheet.
+    #[must_use]
+    pub fn transform_coordinate(self, coordinate: CellCoordinate) -> Option<CellCoordinate> {
+        if !self.affects_coordinate(coordinate) {
+            return Some(coordinate);
+        }
+        Some(CellCoordinate::new(
+            coordinate.row(),
+            coordinate.column().checked_add(self.count.get())?,
         ))
     }
 
@@ -394,8 +495,8 @@ mod tests {
     use std::num::NonZeroU32;
 
     use crate::{
-        CellAddress, CellCoordinate, CellsDownInsertion, ColumnDeletion, ColumnInsertion,
-        RowDeletion, RowInsertion, SheetId,
+        CellAddress, CellCoordinate, CellsDownInsertion, CellsRightInsertion, ColumnDeletion,
+        ColumnInsertion, RowDeletion, RowInsertion, SheetId,
     };
 
     fn sheet(token: u128) -> SheetId {
@@ -444,6 +545,16 @@ mod tests {
         )
     }
 
+    fn cells_right_insertion() -> CellsRightInsertion {
+        CellsRightInsertion::new(
+            sheet(1),
+            4,
+            NonZeroU32::new(3).expect("fixture height is non-zero"),
+            3,
+            NonZeroU32::new(2).expect("fixture count is non-zero"),
+        )
+    }
+
     #[test]
     fn bounded_downward_insertion_only_moves_its_vertical_lane() {
         let insertion = cells_down_insertion();
@@ -479,6 +590,44 @@ mod tests {
 
         assert!(insertion.contains_column(u32::MAX));
         assert!(!insertion.contains_column(0));
+        assert_eq!(insertion.transform_address(last), None);
+    }
+
+    #[test]
+    fn bounded_rightward_insertion_only_moves_its_horizontal_lane() {
+        let insertion = cells_right_insertion();
+        let moved = CellAddress::new(sheet(1), CellCoordinate::new(4, 3));
+        let later = CellAddress::new(sheet(1), CellCoordinate::new(6, 9));
+        let before = CellAddress::new(sheet(1), CellCoordinate::new(4, 2));
+        let above_lane = CellAddress::new(sheet(1), CellCoordinate::new(3, 3));
+        let below_lane = CellAddress::new(sheet(1), CellCoordinate::new(7, 3));
+
+        assert_eq!(
+            insertion.transform_address(moved),
+            Some(CellAddress::new(sheet(1), CellCoordinate::new(4, 5)))
+        );
+        assert_eq!(
+            insertion.transform_address(later),
+            Some(CellAddress::new(sheet(1), CellCoordinate::new(6, 11)))
+        );
+        assert_eq!(insertion.transform_address(before), Some(before));
+        assert_eq!(insertion.transform_address(above_lane), Some(above_lane));
+        assert_eq!(insertion.transform_address(below_lane), Some(below_lane));
+    }
+
+    #[test]
+    fn bounded_row_lane_membership_uses_a_widened_non_wrapping_interval() {
+        let insertion = CellsRightInsertion::new(
+            sheet(1),
+            u32::MAX,
+            NonZeroU32::new(2).expect("fixture height is non-zero"),
+            0,
+            NonZeroU32::MIN,
+        );
+        let last = CellAddress::new(sheet(1), CellCoordinate::new(u32::MAX, u32::MAX));
+
+        assert!(insertion.contains_row(u32::MAX));
+        assert!(!insertion.contains_row(0));
         assert_eq!(insertion.transform_address(last), None);
     }
 

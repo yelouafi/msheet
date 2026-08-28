@@ -38,14 +38,14 @@ formulas and recalculation with explicit epochs. Focused contracts verify that
 unrelated random occurrences do not shift an existing result.
 
 The implemented oracle also covers whole-row and whole-column insertion and
-deletion plus bounded downward cell insertion independently. Seeded mixed
+deletion plus bounded downward and rightward cell insertion independently. Seeded mixed
 sequences eagerly move or remove sparse cells, transform formula anchors and
 direct targets, retarget or invalidate defined-name targets, rebuild
 dependencies, and recalculate. Bounded sequences vary lane position, width,
-start row, shift count, formula placement, and command order. Focused production
-contracts separately cover retained spill-claim movement, removal, and
-split-footprint rejection because the current public formula subset cannot
-produce arrays end to end.
+height, start row or column, shift count, formula placement, and command order.
+Focused production contracts separately cover retained spill-claim movement,
+removal, and split-footprint rejection because the current public formula subset
+cannot produce arrays end to end.
 
 Focused engine contracts additionally cover exact retained-version undo/redo,
 calculation-epoch restoration, foreign-version rejection, stale restoration,

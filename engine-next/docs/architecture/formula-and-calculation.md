@@ -130,6 +130,14 @@ targets, broken sheet targets, and permanent deleted-cell occurrences retain
 their encoded meaning. See
 [Decision 0025](../decisions/0025-bounded-insert-cells-down-vertical.md).
 
+For bounded rightward cell insertion, formula placement and every valid old
+direct-cell target likewise project independently through the row-lane-aware
+transform. Formula owners outside the lane still update references to moved
+targets, while owners moved inside the lane re-encode relative axes to targets
+that stayed fixed. The same invalid, broken, and deleted-target preservation
+rules apply. See
+[Decision 0026](../decisions/0026-bounded-insert-cells-right-vertical.md).
+
 ### Formula ownership
 
 Each canonical formula cell stores one ordinary owned immutable `Formula`

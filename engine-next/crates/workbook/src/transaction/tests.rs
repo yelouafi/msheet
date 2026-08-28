@@ -169,7 +169,7 @@ fn structural_base_version() -> Result<WorkbookVersion, Box<dyn Error>> {
     ))
 }
 
-fn structural_commands(sheet_id: SheetId) -> [(&'static str, WorkbookCommand); 5] {
+fn structural_commands(sheet_id: SheetId) -> [(&'static str, WorkbookCommand); 6] {
     [
         (
             "insert rows",
@@ -213,10 +213,20 @@ fn structural_commands(sheet_id: SheetId) -> [(&'static str, WorkbookCommand); 5
                 column_count: NonZeroU32::MIN,
             },
         ),
+        (
+            "insert cells right",
+            WorkbookCommand::InsertCellsRight {
+                sheet_id,
+                start_row: 2,
+                row_count: NonZeroU32::MIN,
+                start_column: 1,
+                count: NonZeroU32::MIN,
+            },
+        ),
     ]
 }
 
-fn structurally_noop_commands(sheet_id: SheetId) -> [WorkbookCommand; 5] {
+fn structurally_noop_commands(sheet_id: SheetId) -> [WorkbookCommand; 6] {
     [
         WorkbookCommand::InsertRows {
             sheet_id,
@@ -244,6 +254,13 @@ fn structurally_noop_commands(sheet_id: SheetId) -> [WorkbookCommand; 5] {
             count: NonZeroU32::MIN,
             start_column: 10,
             column_count: NonZeroU32::MIN,
+        },
+        WorkbookCommand::InsertCellsRight {
+            sheet_id,
+            start_row: 10,
+            row_count: NonZeroU32::MIN,
+            start_column: 10,
+            count: NonZeroU32::MIN,
         },
     ]
 }

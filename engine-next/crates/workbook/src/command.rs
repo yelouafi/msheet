@@ -4,8 +4,8 @@ use std::num::NonZeroU32;
 
 use msheet_next_formula::ParsedFormula;
 use msheet_next_semantics::{
-    CellAddress, CellsDownInsertion, ColumnDeletion, ColumnInsertion, DefinedNameId, RowDeletion,
-    RowInsertion, ScalarValue, SheetId,
+    CellAddress, CellsDownInsertion, CellsRightInsertion, ColumnDeletion, ColumnInsertion,
+    DefinedNameId, RowDeletion, RowInsertion, ScalarValue, SheetId,
 };
 
 use crate::defined_name::{
@@ -99,6 +99,19 @@ pub enum WorkbookCommand {
         start_column: u32,
         /// Non-zero number of columns in the bounded lane.
         column_count: NonZeroU32,
+    },
+    /// Inserts empty cells and shifts the bounded row lane rightward.
+    InsertCellsRight {
+        /// Stable identity of the worksheet receiving the inserted cells.
+        sheet_id: SheetId,
+        /// First zero-based row in the bounded lane.
+        start_row: u32,
+        /// Non-zero number of rows in the bounded lane.
+        row_count: NonZeroU32,
+        /// First zero-based column shifted within the lane.
+        start_column: u32,
+        /// Non-zero rightward shift count.
+        count: NonZeroU32,
     },
     /// Inserts whole empty columns and transforms every implemented positional participant.
     InsertColumns {
@@ -208,6 +221,19 @@ pub enum CommandResult {
         start_column: u32,
         /// Non-zero number of columns in the bounded lane.
         column_count: NonZeroU32,
+    },
+    /// Empty cells were inserted and one bounded row lane shifted right.
+    CellsInsertedRight {
+        /// Stable identity of the edited worksheet.
+        sheet_id: SheetId,
+        /// First zero-based row in the bounded lane.
+        start_row: u32,
+        /// Non-zero number of rows in the bounded lane.
+        row_count: NonZeroU32,
+        /// First zero-based column shifted within the lane.
+        start_column: u32,
+        /// Non-zero rightward shift count.
+        count: NonZeroU32,
     },
     /// Whole columns were inserted after complete structural planning.
     ColumnsInserted {
@@ -359,6 +385,17 @@ fn execute_non_batch_command(
             CellsDownInsertion::new(sheet_id, start_row, count, start_column, column_count),
             state,
         ),
+        WorkbookCommand::InsertCellsRight {
+            sheet_id,
+            start_row,
+            row_count,
+            start_column,
+            count,
+        } => insert_cells_right(
+            canonical,
+            CellsRightInsertion::new(sheet_id, start_row, row_count, start_column, count),
+            state,
+        ),
         WorkbookCommand::InsertColumns {
             sheet_id,
             start_column,
@@ -410,6 +447,21 @@ fn insert_cells_down(
         count: insertion.count(),
         start_column: insertion.start_column(),
         column_count: insertion.column_count(),
+    })
+}
+
+fn insert_cells_right(
+    canonical: &mut CanonicalWorkbook,
+    insertion: CellsRightInsertion,
+    state: &mut CommandExecutionState<'_>,
+) -> Result<CommandResult, PrepareError> {
+    structural::insert_cells_right(canonical, state.spill_claims, insertion)?;
+    Ok(CommandResult::CellsInsertedRight {
+        sheet_id: insertion.sheet_id(),
+        start_row: insertion.start_row(),
+        row_count: insertion.row_count(),
+        start_column: insertion.start_column(),
+        count: insertion.count(),
     })
 }
 
