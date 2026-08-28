@@ -1,14 +1,16 @@
-//! Whole-row structural command planning from one immutable before-state.
+//! Structural command planning from one immutable before-state.
 
 use std::collections::BTreeMap;
 
 use msheet_next_formula::FormulaStructuralTransformError;
 use msheet_next_semantics::{
-    CellAddress, CellCoordinate, DefinedNameId, RowDeletion, RowInsertion, SheetId,
+    CellAddress, CellCoordinate, ColumnInsertion, DefinedNameId, RowDeletion, RowInsertion, SheetId,
 };
 
 use crate::formula::FormulaInterner;
-use crate::spill::{SpillClaims, SpillRowDeletionError, SpillRowInsertionError};
+use crate::spill::{
+    SpillClaims, SpillColumnInsertionError, SpillRowDeletionError, SpillRowInsertionError,
+};
 use crate::{CanonicalWorkbook, CellContent, DefinedNameTarget, PrepareError};
 
 struct PlannedWorksheetCells {
@@ -17,6 +19,12 @@ struct PlannedWorksheetCells {
 }
 
 pub(crate) struct InsertRowsPlan {
+    worksheets: Vec<PlannedWorksheetCells>,
+    defined_names: Vec<(DefinedNameId, DefinedNameTarget)>,
+    spill_claims: SpillClaims,
+}
+
+pub(crate) struct InsertColumnsPlan {
     worksheets: Vec<PlannedWorksheetCells>,
     defined_names: Vec<(DefinedNameId, DefinedNameTarget)>,
     spill_claims: SpillClaims,
@@ -65,6 +73,63 @@ impl InsertRowsPlan {
                         cells,
                     },
                 )
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Self {
+            worksheets,
+            defined_names,
+            spill_claims,
+        })
+    }
+
+    pub(crate) fn apply(self, canonical: &mut CanonicalWorkbook, spill_claims: &mut SpillClaims) {
+        apply_replacements(
+            self.worksheets,
+            self.defined_names,
+            self.spill_claims,
+            canonical,
+            spill_claims,
+        );
+    }
+}
+
+impl InsertColumnsPlan {
+    pub(crate) fn prepare(
+        before: &CanonicalWorkbook,
+        insertion: ColumnInsertion,
+        claims: &SpillClaims,
+        interner: &mut FormulaInterner,
+    ) -> Result<Self, PrepareError> {
+        if before.sheet(insertion.sheet_id()).is_none() {
+            return Err(PrepareError::UnknownSheet(insertion.sheet_id()));
+        }
+        let spill_claims = claims
+            .insert_columns(insertion)
+            .map_err(map_column_insertion_spill_error)?;
+        let defined_names = before
+            .defined_names()
+            .iter()
+            .map(|name| {
+                let target = match name.target() {
+                    DefinedNameTarget::Cell(address) => insertion
+                        .transform_address(address)
+                        .map(DefinedNameTarget::Cell)
+                        .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))?,
+                    DefinedNameTarget::DeletedCell => DefinedNameTarget::DeletedCell,
+                };
+                Ok((name.id(), target))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let worksheets = before
+            .sheets()
+            .iter()
+            .map(|sheet| {
+                plan_inserted_column_cells(before, sheet.id(), insertion, interner).map(|cells| {
+                    PlannedWorksheetCells {
+                        sheet_id: sheet.id(),
+                        cells,
+                    }
+                })
             })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
@@ -191,6 +256,30 @@ fn plan_inserted_worksheet_cells(
         .collect()
 }
 
+fn plan_inserted_column_cells(
+    before: &CanonicalWorkbook,
+    sheet_id: SheetId,
+    insertion: ColumnInsertion,
+    interner: &mut FormulaInterner,
+) -> Result<BTreeMap<CellCoordinate, CellContent>, PrepareError> {
+    let sheet = before
+        .sheet(sheet_id)
+        .ok_or(PrepareError::UnknownSheet(sheet_id))?;
+    sheet
+        .cells()
+        .iter()
+        .map(|(coordinate, content)| {
+            let old_address = CellAddress::new(sheet_id, *coordinate);
+            let new_address = insertion
+                .transform_address(old_address)
+                .ok_or(PrepareError::StructuralEditCoordinateOverflow(old_address))?;
+            let content =
+                transform_content_for_column_insertion(content, old_address, insertion, interner)?;
+            Ok((new_address.coordinate(), content))
+        })
+        .collect()
+}
+
 fn plan_deleted_worksheet_cells(
     before: &CanonicalWorkbook,
     sheet_id: SheetId,
@@ -227,6 +316,26 @@ fn transform_content_for_insertion(
     };
     let transformed = formula
         .insert_rows(old_address, insertion)
+        .map_err(|error| map_formula_error(old_address, error))?;
+    if transformed == *formula {
+        return Ok(content.clone());
+    }
+    Ok(CellContent::Formula {
+        formula: interner.intern(transformed),
+    })
+}
+
+fn transform_content_for_column_insertion(
+    content: &CellContent,
+    old_address: CellAddress,
+    insertion: ColumnInsertion,
+    interner: &mut FormulaInterner,
+) -> Result<CellContent, PrepareError> {
+    let Some(formula) = content.as_formula() else {
+        return Ok(content.clone());
+    };
+    let transformed = formula
+        .insert_columns(old_address, insertion)
         .map_err(|error| map_formula_error(old_address, error))?;
     if transformed == *formula {
         return Ok(content.clone());
@@ -277,6 +386,17 @@ const fn map_insertion_spill_error(error: SpillRowInsertionError) -> PrepareErro
             PrepareError::StructuralEditCoordinateOverflow(address)
         }
         SpillRowInsertionError::SplitFootprint(anchor) => {
+            PrepareError::StructuralEditSplitsSpill { anchor }
+        }
+    }
+}
+
+const fn map_column_insertion_spill_error(error: SpillColumnInsertionError) -> PrepareError {
+    match error {
+        SpillColumnInsertionError::AddressOverflow(address) => {
+            PrepareError::StructuralEditCoordinateOverflow(address)
+        }
+        SpillColumnInsertionError::SplitFootprint(anchor) => {
             PrepareError::StructuralEditSplitsSpill { anchor }
         }
     }

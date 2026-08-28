@@ -4,7 +4,7 @@ use std::num::NonZeroU32;
 
 use msheet_next_formula::ParsedFormula;
 use msheet_next_semantics::{
-    CellAddress, DefinedNameId, RowDeletion, RowInsertion, ScalarValue, SheetId,
+    CellAddress, ColumnInsertion, DefinedNameId, RowDeletion, RowInsertion, ScalarValue, SheetId,
 };
 
 use crate::defined_name::{
@@ -12,7 +12,7 @@ use crate::defined_name::{
 };
 use crate::formula::{FormulaInterner, prepare_formula};
 use crate::spill::SpillClaims;
-use crate::structural::{DeleteRowsPlan, InsertRowsPlan};
+use crate::structural::{DeleteRowsPlan, InsertColumnsPlan, InsertRowsPlan};
 use crate::{
     CanonicalWorkbook, DefinedNameName, DefinedNameScope, PrepareError, SheetName, Worksheet,
 };
@@ -84,6 +84,15 @@ pub enum WorkbookCommand {
         /// First inserted zero-based row.
         start_row: u32,
         /// Non-zero number of inserted rows.
+        count: NonZeroU32,
+    },
+    /// Inserts whole empty columns and transforms every implemented positional participant.
+    InsertColumns {
+        /// Stable identity of the worksheet receiving the inserted columns.
+        sheet_id: SheetId,
+        /// First inserted zero-based column.
+        start_column: u32,
+        /// Non-zero number of inserted columns.
         count: NonZeroU32,
     },
     /// Deletes whole rows and transforms every implemented positional participant.
@@ -162,6 +171,15 @@ pub enum CommandResult {
         /// First inserted zero-based row.
         start_row: u32,
         /// Non-zero number of inserted rows.
+        count: NonZeroU32,
+    },
+    /// Whole columns were inserted after complete structural planning.
+    ColumnsInserted {
+        /// Stable identity of the edited worksheet.
+        sheet_id: SheetId,
+        /// First inserted zero-based column.
+        start_column: u32,
+        /// Non-zero number of inserted columns.
         count: NonZeroU32,
     },
     /// Whole rows were deleted after complete structural planning.
@@ -287,6 +305,11 @@ fn execute_non_batch_command(
             start_row,
             count,
         } => insert_rows(canonical, sheet_id, start_row, count, state),
+        WorkbookCommand::InsertColumns {
+            sheet_id,
+            start_column,
+            count,
+        } => insert_columns(canonical, sheet_id, start_column, count, state),
         WorkbookCommand::DeleteRows {
             sheet_id,
             start_row,
@@ -318,6 +341,28 @@ fn insert_rows(
     Ok(CommandResult::RowsInserted {
         sheet_id,
         start_row,
+        count,
+    })
+}
+
+fn insert_columns(
+    canonical: &mut CanonicalWorkbook,
+    sheet_id: SheetId,
+    start_column: u32,
+    count: NonZeroU32,
+    state: &mut CommandExecutionState<'_>,
+) -> Result<CommandResult, PrepareError> {
+    let insertion = ColumnInsertion::new(sheet_id, start_column, count);
+    let plan = InsertColumnsPlan::prepare(
+        canonical,
+        insertion,
+        state.spill_claims,
+        &mut state.formula_interner,
+    )?;
+    plan.apply(canonical, state.spill_claims);
+    Ok(CommandResult::ColumnsInserted {
+        sheet_id,
+        start_column,
         count,
     })
 }

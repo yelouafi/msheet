@@ -4,6 +4,18 @@ use std::num::NonZeroU32;
 
 use crate::{CellAddress, CellCoordinate, SheetId};
 
+/// One normalized whole-column insertion on a stable worksheet.
+///
+/// Coordinates before `start_column` remain fixed. Coordinates at or after the
+/// insertion move right by `count`; a mapping outside the `u32` coordinate
+/// domain is rejected by returning `None`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ColumnInsertion {
+    sheet_id: SheetId,
+    start_column: u32,
+    count: NonZeroU32,
+}
+
 /// One normalized whole-row insertion on a stable worksheet.
 ///
 /// Coordinates before `start_row` remain fixed. Coordinates at or after the
@@ -25,6 +37,60 @@ pub struct RowDeletion {
     sheet_id: SheetId,
     start_row: u32,
     count: NonZeroU32,
+}
+
+impl ColumnInsertion {
+    /// Constructs a normalized whole-column insertion.
+    #[must_use]
+    pub const fn new(sheet_id: SheetId, start_column: u32, count: NonZeroU32) -> Self {
+        Self {
+            sheet_id,
+            start_column,
+            count,
+        }
+    }
+
+    /// Returns the worksheet whose columns are inserted.
+    #[must_use]
+    pub const fn sheet_id(self) -> SheetId {
+        self.sheet_id
+    }
+
+    /// Returns the first inserted zero-based column.
+    #[must_use]
+    pub const fn start_column(self) -> u32 {
+        self.start_column
+    }
+
+    /// Returns the non-zero number of inserted columns.
+    #[must_use]
+    pub const fn count(self) -> NonZeroU32 {
+        self.count
+    }
+
+    /// Maps one before-edit coordinate on the edited worksheet.
+    #[must_use]
+    pub fn transform_coordinate(self, coordinate: CellCoordinate) -> Option<CellCoordinate> {
+        if coordinate.column() < self.start_column {
+            return Some(coordinate);
+        }
+        Some(CellCoordinate::new(
+            coordinate.row(),
+            coordinate.column().checked_add(self.count.get())?,
+        ))
+    }
+
+    /// Maps one before-edit workbook address.
+    #[must_use]
+    pub fn transform_address(self, address: CellAddress) -> Option<CellAddress> {
+        if address.sheet_id() != self.sheet_id {
+            return Some(address);
+        }
+        Some(CellAddress::new(
+            self.sheet_id,
+            self.transform_coordinate(address.coordinate())?,
+        ))
+    }
 }
 
 impl RowDeletion {
@@ -150,7 +216,7 @@ impl RowInsertion {
 mod tests {
     use std::num::NonZeroU32;
 
-    use crate::{CellAddress, CellCoordinate, RowDeletion, RowInsertion, SheetId};
+    use crate::{CellAddress, CellCoordinate, ColumnInsertion, RowDeletion, RowInsertion, SheetId};
 
     fn sheet(token: u128) -> SheetId {
         SheetId::new(token).expect("fixture identity is non-zero")
@@ -166,6 +232,14 @@ mod tests {
 
     fn deletion() -> RowDeletion {
         RowDeletion::new(
+            sheet(1),
+            3,
+            NonZeroU32::new(2).expect("fixture count is non-zero"),
+        )
+    }
+
+    fn column_insertion() -> ColumnInsertion {
+        ColumnInsertion::new(
             sheet(1),
             3,
             NonZeroU32::new(2).expect("fixture count is non-zero"),
@@ -201,6 +275,32 @@ mod tests {
         let last = CellAddress::new(sheet(1), CellCoordinate::new(u32::MAX, 0));
 
         assert_eq!(insertion().transform_address(last), None);
+    }
+
+    #[test]
+    fn columns_at_and_after_the_insertion_shift_from_before_coordinates() {
+        let before = CellAddress::new(sheet(1), CellCoordinate::new(4, 2));
+        let at = CellAddress::new(sheet(1), CellCoordinate::new(4, 3));
+        let after = CellAddress::new(sheet(1), CellCoordinate::new(1, 8));
+        let other = CellAddress::new(sheet(2), CellCoordinate::new(4, 3));
+
+        assert_eq!(column_insertion().transform_address(before), Some(before));
+        assert_eq!(
+            column_insertion().transform_address(at),
+            Some(CellAddress::new(sheet(1), CellCoordinate::new(4, 5)))
+        );
+        assert_eq!(
+            column_insertion().transform_address(after),
+            Some(CellAddress::new(sheet(1), CellCoordinate::new(1, 10)))
+        );
+        assert_eq!(column_insertion().transform_address(other), Some(other));
+    }
+
+    #[test]
+    fn column_coordinate_overflow_is_explicit() {
+        let last = CellAddress::new(sheet(1), CellCoordinate::new(0, u32::MAX));
+
+        assert_eq!(column_insertion().transform_address(last), None);
     }
 
     #[test]

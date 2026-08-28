@@ -17,6 +17,7 @@ use crate::oracle_cell::OracleCellContent;
 use crate::oracle_formula::bind_formula;
 use crate::oracle_structural_formula::{
     delete_rows as transform_formula_for_delete_rows,
+    insert_columns as transform_formula_for_insert_columns,
     insert_rows as transform_formula_for_insert_rows,
 };
 
@@ -37,6 +38,13 @@ pub struct EagerWorkbookOracle {
 struct OracleRowInsertion {
     sheet_id: SheetId,
     start_row: u32,
+    count: NonZeroU32,
+}
+
+#[derive(Clone, Copy)]
+struct OracleColumnInsertion {
+    sheet_id: SheetId,
+    start_column: u32,
     count: NonZeroU32,
 }
 
@@ -182,6 +190,11 @@ impl EagerWorkbookOracle {
                 start_row,
                 count,
             } => self.insert_rows(sheet_id, start_row, count),
+            WorkbookCommand::InsertColumns {
+                sheet_id,
+                start_column,
+                count,
+            } => self.insert_columns(sheet_id, start_column, count),
             WorkbookCommand::DeleteRows {
                 sheet_id,
                 start_row,
@@ -413,6 +426,52 @@ impl EagerWorkbookOracle {
         })
     }
 
+    fn insert_columns(
+        &mut self,
+        sheet_id: SheetId,
+        start_column: u32,
+        count: NonZeroU32,
+    ) -> Result<CommandResult, PrepareError> {
+        self.ensure_sheet_exists(sheet_id)?;
+        let insertion = OracleColumnInsertion {
+            sheet_id,
+            start_column,
+            count,
+        };
+        let mut cells = BTreeMap::new();
+        for (old_address, content) in &self.cells {
+            let new_address = transform_column_address(*old_address, insertion)?;
+            let transformed_content =
+                Self::transform_content_for_column_insertion(content, *old_address, insertion)?;
+            cells.insert(new_address, transformed_content);
+        }
+        let defined_names = self
+            .defined_names
+            .iter()
+            .map(|name| {
+                let target = match name.target() {
+                    DefinedNameTarget::Cell(address) => {
+                        DefinedNameTarget::Cell(transform_column_address(address, insertion)?)
+                    }
+                    DefinedNameTarget::DeletedCell => DefinedNameTarget::DeletedCell,
+                };
+                Ok(DefinedName::from_target(
+                    name.id(),
+                    name.name().clone(),
+                    name.scope(),
+                    target,
+                ))
+            })
+            .collect::<Result<Vec<_>, PrepareError>>()?;
+        self.cells = cells;
+        self.defined_names = defined_names;
+        Ok(CommandResult::ColumnsInserted {
+            sheet_id,
+            start_column,
+            count,
+        })
+    }
+
     fn transform_content_for_row_insertion(
         content: &OracleCellContent,
         old_address: CellAddress,
@@ -426,6 +485,29 @@ impl EagerWorkbookOracle {
             old_address,
             insertion.sheet_id,
             insertion.start_row,
+            insertion.count,
+        )?;
+        if transformed == *formula {
+            return Ok(content.clone());
+        }
+        Ok(OracleCellContent::Formula {
+            formula: transformed,
+        })
+    }
+
+    fn transform_content_for_column_insertion(
+        content: &OracleCellContent,
+        old_address: CellAddress,
+        insertion: OracleColumnInsertion,
+    ) -> Result<OracleCellContent, PrepareError> {
+        let OracleCellContent::Formula { formula, .. } = content else {
+            return Ok(content.clone());
+        };
+        let transformed = transform_formula_for_insert_columns(
+            formula,
+            old_address,
+            insertion.sheet_id,
+            insertion.start_column,
             insertion.count,
         )?;
         if transformed == *formula {
@@ -552,6 +634,26 @@ fn transform_address(
     Ok(CellAddress::new(
         insertion.sheet_id,
         CellCoordinate::new(row, address.coordinate().column()),
+    ))
+}
+
+fn transform_column_address(
+    address: CellAddress,
+    insertion: OracleColumnInsertion,
+) -> Result<CellAddress, PrepareError> {
+    if address.sheet_id() != insertion.sheet_id
+        || address.coordinate().column() < insertion.start_column
+    {
+        return Ok(address);
+    }
+    let column = address
+        .coordinate()
+        .column()
+        .checked_add(insertion.count.get())
+        .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))?;
+    Ok(CellAddress::new(
+        insertion.sheet_id,
+        CellCoordinate::new(address.coordinate().row(), column),
     ))
 }
 

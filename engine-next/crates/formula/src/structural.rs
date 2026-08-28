@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-use msheet_next_semantics::{CellAddress, CellCoordinate, RowDeletion, RowInsertion, SheetId};
+use msheet_next_semantics::{
+    CellAddress, CellCoordinate, ColumnInsertion, RowDeletion, RowInsertion, SheetId,
+};
 
 use crate::{
     AxisReference, FormulaAst, FormulaCellReference, FormulaReference, FormulaSheetReference,
@@ -26,6 +28,38 @@ impl fmt::Display for FormulaStructuralTransformError {
 impl std::error::Error for FormulaStructuralTransformError {}
 
 impl FormulaAst<FormulaReference> {
+    /// Transforms this formula's direct-cell references through a whole-column insertion.
+    ///
+    /// The containing formula address and every valid referenced target are
+    /// projected independently from the same before-edit coordinate space.
+    /// Absolute axes retain absolute mode and relative axes are re-encoded from
+    /// the transformed formula address. A reference whose old relative axes are
+    /// already outside the coordinate domain keeps its encoded invalid meaning.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FormulaStructuralTransformError`] when a mapped address leaves
+    /// the coordinate domain or a relative offset cannot be represented.
+    pub fn insert_columns(
+        &self,
+        formula_address: CellAddress,
+        insertion: ColumnInsertion,
+    ) -> Result<Self, FormulaStructuralTransformError> {
+        let transformed_formula_address = insertion
+            .transform_address(formula_address)
+            .ok_or(FormulaStructuralTransformError::CoordinateOverflow)?;
+        let mut transform_reference = |_, reference: &FormulaReference| {
+            transform_reference_for_column_insertion(
+                reference,
+                formula_address,
+                transformed_formula_address,
+                insertion,
+            )
+        };
+        let mut retain_function = |_, _| Ok(());
+        self.try_map_targets(&mut transform_reference, &mut retain_function)
+    }
+
     /// Transforms this formula's direct-cell references through a whole-row insertion.
     ///
     /// The containing formula address and every valid referenced target are
@@ -90,6 +124,41 @@ impl FormulaAst<FormulaReference> {
         self.try_map_targets(&mut transform_reference, &mut retain_function)
             .map(Some)
     }
+}
+
+fn transform_reference_for_column_insertion(
+    reference: &FormulaReference,
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+    insertion: ColumnInsertion,
+) -> Result<FormulaReference, FormulaStructuralTransformError> {
+    let FormulaReference::Cell(cell) = reference else {
+        return Ok(reference.clone());
+    };
+    let Some(target_sheet) = reference_sheet(cell.sheet(), formula_address.sheet_id()) else {
+        return Ok(reference.clone());
+    };
+    let Some(target_coordinate) = resolve_reference_coordinate(formula_address.coordinate(), cell)
+    else {
+        return Ok(reference.clone());
+    };
+    let target = CellAddress::new(target_sheet, target_coordinate);
+    let transformed_target = insertion
+        .transform_address(target)
+        .ok_or(FormulaStructuralTransformError::CoordinateOverflow)?;
+    Ok(FormulaReference::Cell(FormulaCellReference::new(
+        cell.sheet().clone(),
+        encode_axis(
+            cell.row(),
+            transformed_formula_address.coordinate().row(),
+            transformed_target.coordinate().row(),
+        )?,
+        encode_axis(
+            cell.column(),
+            transformed_formula_address.coordinate().column(),
+            transformed_target.coordinate().column(),
+        )?,
+    )))
 }
 
 fn transform_reference_for_row_insertion(

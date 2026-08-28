@@ -58,6 +58,9 @@ evidence and point to their replacements.
 - [`0022`](0022-whole-row-deletion-and-deleted-cell-tombstones.md): normalized
   whole-row deletion, payload-free permanent deleted-cell markers, defined-name
   target invalidation, and spill-claim policy.
+- [`0023`](0023-whole-column-insertion-vertical.md): normalized whole-column
+  insertion using the settled before-state planner, formula/name transformation,
+  and column-oriented spill preflight.
 
 ## Foundational Decisions Without Dedicated Records
 

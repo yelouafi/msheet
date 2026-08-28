@@ -105,9 +105,9 @@ stable `SheetId`, so renaming the sheet does not rewrite program semantics.
 Structural edits transform stored formula nodes directly. They do not rewrite
 or regenerate formula text because text is derived only when requested.
 
-For the initial whole-row insertion vertical, the old formula address and each
-valid old direct-cell target transform independently from the same before-state.
-The transformed reference preserves its absolute or relative axis mode and is
+For whole-row and whole-column insertion, the old formula address and each valid
+old direct-cell target transform independently from the same before-state. The
+transformed reference preserves each absolute or relative axis mode and is
 re-encoded against the transformed formula placement. Already-invalid relative
 targets keep their encoded invalid meaning.
 

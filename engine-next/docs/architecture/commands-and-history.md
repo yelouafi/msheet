@@ -199,6 +199,23 @@ children while leaving the anchor. Later batch commands use the post-deletion
 coordinate space. See
 [Decision 0022](../decisions/0022-whole-row-deletion-and-deleted-cell-tombstones.md).
 
+### Whole-column insertion vertical
+
+`InsertColumns` is normalized as one stable worksheet, one zero-based start
+column, and a non-zero column count. It reuses the settled before-state planning
+contract while remaining a distinct command. Sparse cells, formula placements
+and direct-cell references, direct-cell defined-name targets, and retained spill
+claims all project from the same pre-insertion candidate.
+
+Coordinates at or after the insertion move right; other sheets and earlier
+columns remain fixed. Absolute and relative formula axes retain their modes and
+are re-encoded against the transformed formula placement. Coordinate or
+relative-reference overflow rejects the complete command. A retained spill
+footprint is indivisible: a complete footprint may move, but insertion through
+its columns is rejected. Later batch commands use the post-insertion coordinate
+space. See
+[Decision 0023](../decisions/0023-whole-column-insertion-vertical.md).
+
 ### Future lazy transformation constraints
 
 The initial oracle applies structural transformations eagerly while preparing a
