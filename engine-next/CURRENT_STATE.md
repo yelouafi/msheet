@@ -47,6 +47,9 @@ document map to load only the details relevant to the task.
 - normalized whole-column insertion with before-state planning for sparse cells,
   direct-cell formulas and names, retained spill claims, ordered batches, exact
   restoration, and independent seeded oracle coverage;
+- normalized whole-column deletion with permanent deleted-cell formula and
+  defined-name markers, before-state planning, retained spill-claim policies,
+  ordered batches, exact restoration, and independent seeded oracle coverage;
 - semantic-only canonical formula cells and commands, with deterministic text
   derived lazily from each exact workbook snapshot.
 
@@ -54,9 +57,9 @@ document map to load only the details relevant to the task.
 
 In progress:
 
-- the `InsertRows`, `DeleteRows`, and `InsertColumns` verticals are complete for
-  every currently implemented positional participant;
-- column deletion, bounded cell lanes, move, and copy remain.
+- whole-row and whole-column insertion and deletion are complete for every
+  currently implemented positional participant;
+- bounded cell lanes, move, and copy remain.
 
 ## Phase 1 Status
 
@@ -101,9 +104,9 @@ explicit time-zone contract.
 
 ## Recommended Next Work
 
-1. Implement the `DeleteColumns` structural-command vertical by extending the
-   settled deletion and payload-free `DeletedCell` contracts across the column
-   axis.
+1. Implement the bounded `InsertCellsDown` structural-command vertical, settling
+   lane-range normalization and spill-footprint policy without broadening the
+   command into a generic coordinate shift.
 
 ## Verification
 

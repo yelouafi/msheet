@@ -1,4 +1,4 @@
-//! Seeded differential coverage for whole-column insertion and reference rewriting.
+//! Seeded differential coverage for whole-column structural edits and reference rewriting.
 
 use std::error::Error;
 use std::io;
@@ -99,33 +99,51 @@ fn insertion(random: u64) -> Result<WorkbookCommand, Box<dyn Error>> {
     })
 }
 
+fn deletion(random: u64) -> Result<WorkbookCommand, Box<dyn Error>> {
+    Ok(WorkbookCommand::DeleteColumns {
+        sheet_id: SheetId::new(1)?,
+        start_column: u32::try_from((random >> 24) % 20)?,
+        count: NonZeroU32::MIN,
+    })
+}
+
 fn generated_command(state: &mut u64, step: usize) -> Result<WorkbookCommand, Box<dyn Error>> {
     let random = next_random(state);
     let row = u32::try_from((random >> 8) % u64::from(CHECKED_ROWS))?;
     let column = u32::try_from((random >> 16) % 20)?;
     let target = address(row, column)?;
-    Ok(match random % 8 {
+    Ok(match random % 10 {
         0 => insertion(random)?,
-        1 => WorkbookCommand::SetCellLiteral {
+        1 => deletion(random)?,
+        2 => WorkbookCommand::SetCellLiteral {
             address: target,
             value: ScalarValue::Text(format!("value-{step}")),
         },
-        2 => WorkbookCommand::ClearCell { address: target },
-        3 => WorkbookCommand::SetCellFormula {
+        3 => WorkbookCommand::ClearCell { address: target },
+        4 => WorkbookCommand::SetCellFormula {
             address: target,
             formula: reference_formula(
                 AxisReference::Absolute(u32::try_from((random >> 32) % u64::from(CHECKED_ROWS))?),
                 AxisReference::Absolute(u32::try_from((random >> 40) % 20)?),
             )?,
         },
-        4 => WorkbookCommand::SetCellFormula {
+        5 => WorkbookCommand::SetCellFormula {
             address: target,
             formula: reference_formula(
                 AxisReference::Relative(i32::try_from((random >> 32) % 5)? - 2),
                 AxisReference::Relative(i32::try_from((random >> 40) % 9)? - 4),
             )?,
         },
-        5 => WorkbookCommand::Batch {
+        6 => WorkbookCommand::Batch {
+            commands: vec![
+                WorkbookCommand::SetCellLiteral {
+                    address: target,
+                    value: ScalarValue::Boolean(step.is_multiple_of(2)),
+                },
+                deletion(random)?,
+            ],
+        },
+        7 => WorkbookCommand::Batch {
             commands: vec![
                 WorkbookCommand::SetCellLiteral {
                     address: target,
@@ -134,9 +152,9 @@ fn generated_command(state: &mut u64, step: usize) -> Result<WorkbookCommand, Bo
                 insertion(random)?,
             ],
         },
-        6 => WorkbookCommand::Batch {
+        8 => WorkbookCommand::Batch {
             commands: vec![
-                insertion(random)?,
+                deletion(random)?,
                 WorkbookCommand::SetCellLiteral {
                     address: target,
                     value: ScalarValue::Boolean(step.is_multiple_of(2)),
@@ -177,7 +195,7 @@ fn compare_state(
 }
 
 #[test]
-fn seeded_column_insertion_sequences_match_the_independent_eager_oracle()
+fn seeded_column_structural_sequences_match_the_independent_eager_oracle()
 -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let mut oracle = EagerWorkbookOracle::new(initial_sheet()?)?;

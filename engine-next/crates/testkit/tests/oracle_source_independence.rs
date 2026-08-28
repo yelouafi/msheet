@@ -20,6 +20,7 @@ const FORBIDDEN: &[&str] = &[
     "ReferenceKernelEnvironment",
     "formula.insert_rows(",
     "formula.insert_columns(",
+    "formula.delete_columns(",
     "formula.delete_rows(",
     "function_name(",
 ];

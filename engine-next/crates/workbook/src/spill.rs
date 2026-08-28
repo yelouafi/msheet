@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use msheet_next_semantics::{
-    ArrayValue, CalculatedValue, CellAddress, CellCoordinate, ColumnInsertion, RowDeletion,
-    RowInsertion, ScalarValue, SheetId, SpreadsheetError,
+    ArrayValue, CalculatedValue, CellAddress, CellCoordinate, ColumnDeletion, ColumnInsertion,
+    RowDeletion, RowInsertion, ScalarValue, SheetId, SpreadsheetError,
 };
 
 use crate::CanonicalWorkbook;
@@ -220,6 +220,11 @@ pub(crate) enum SpillColumnInsertionError {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SpillColumnDeletionError {
+    SplitFootprint(CellAddress),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SpillRowDeletionError {
     SplitFootprint(CellAddress),
 }
@@ -355,6 +360,34 @@ impl SpillClaims {
         Ok(Self { priority, children })
     }
 
+    pub(crate) fn delete_columns(
+        &self,
+        deletion: ColumnDeletion,
+    ) -> Result<Self, SpillColumnDeletionError> {
+        for (child, anchor) in &self.children {
+            if deletion.transform_address(*anchor).is_some()
+                && deletion.transform_address(*child).is_none()
+            {
+                return Err(SpillColumnDeletionError::SplitFootprint(*anchor));
+            }
+        }
+        let priority = self
+            .priority
+            .iter()
+            .filter_map(|address| deletion.transform_address(*address))
+            .collect();
+        let children = self
+            .children
+            .iter()
+            .filter_map(|(child, anchor)| {
+                let transformed_anchor = deletion.transform_address(*anchor)?;
+                let transformed_child = deletion.transform_address(*child)?;
+                Some((transformed_child, transformed_anchor))
+            })
+            .collect();
+        Ok(Self { priority, children })
+    }
+
     pub(crate) fn delete_rows(&self, deletion: RowDeletion) -> Result<Self, SpillRowDeletionError> {
         for (child, anchor) in &self.children {
             if deletion.transform_address(*anchor).is_some()
@@ -391,14 +424,14 @@ mod tests {
         FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedFormula,
     };
     use msheet_next_semantics::{
-        ArrayValue, CalculatedValue, CellAddress, CellCoordinate, ColumnInsertion, DateOrder,
-        DateSystem, LocaleId, RowDeletion, RowInsertion, ScalarValue, SemanticContractVersion,
-        SheetId, SpreadsheetError, WorkbookSemanticSettings,
+        ArrayValue, CalculatedValue, CellAddress, CellCoordinate, ColumnDeletion, ColumnInsertion,
+        DateOrder, DateSystem, LocaleId, RowDeletion, RowInsertion, ScalarValue,
+        SemanticContractVersion, SheetId, SpreadsheetError, WorkbookSemanticSettings,
     };
 
     use super::{
-        SpillClaims, SpillColumnInsertionError, SpillRowDeletionError, SpillRowInsertionError,
-        project_calculated_values,
+        SpillClaims, SpillColumnDeletionError, SpillColumnInsertionError, SpillRowDeletionError,
+        SpillRowInsertionError, project_calculated_values,
     };
     use crate::formula::{FormulaInterner, prepare_formula};
     use crate::{CanonicalWorkbook, SheetName, Worksheet};
@@ -537,6 +570,40 @@ mod tests {
         assert_eq!(shifted.priority(), &[shifted_anchor]);
         assert_eq!(shifted.child_owner(address(0, 4)?), Some(shifted_anchor));
         assert_eq!(shifted.child_owner(address(0, 5)?), Some(shifted_anchor));
+        Ok(())
+    }
+
+    #[test]
+    fn column_deletion_shifts_drops_or_rejects_claims_by_anchor_ownership()
+    -> Result<(), Box<dyn Error>> {
+        let canonical = workbook()?;
+        let anchor = address(0, 2)?;
+        let mut calculated = BTreeMap::new();
+        calculated.insert(anchor, CalculatedValue::Array(array(1, 3)?));
+        let projection = project_calculated_values(&canonical, calculated, &SpillClaims::default());
+        let claims = SpillClaims::from_projection(projection.claim_order, &projection.owners);
+
+        let split = ColumnDeletion::new(SheetId::new(1)?, 3, NonZeroU32::MIN);
+        assert_eq!(
+            claims.delete_columns(split).err(),
+            Some(SpillColumnDeletionError::SplitFootprint(anchor))
+        );
+
+        let remove_anchor = ColumnDeletion::new(SheetId::new(1)?, 2, NonZeroU32::MIN);
+        let dropped = claims
+            .delete_columns(remove_anchor)
+            .map_err(|error| format!("claim deletion failed: {error:?}"))?;
+        assert!(dropped.priority().is_empty());
+        assert_eq!(dropped.child_owner(address(0, 2)?), None);
+
+        let before = ColumnDeletion::new(SheetId::new(1)?, 0, NonZeroU32::MIN);
+        let shifted = claims
+            .delete_columns(before)
+            .map_err(|error| format!("claim deletion failed: {error:?}"))?;
+        let shifted_anchor = address(0, 1)?;
+        assert_eq!(shifted.priority(), &[shifted_anchor]);
+        assert_eq!(shifted.child_owner(address(0, 2)?), Some(shifted_anchor));
+        assert_eq!(shifted.child_owner(address(0, 3)?), Some(shifted_anchor));
         Ok(())
     }
 

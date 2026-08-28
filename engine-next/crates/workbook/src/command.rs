@@ -4,7 +4,8 @@ use std::num::NonZeroU32;
 
 use msheet_next_formula::ParsedFormula;
 use msheet_next_semantics::{
-    CellAddress, ColumnInsertion, DefinedNameId, RowDeletion, RowInsertion, ScalarValue, SheetId,
+    CellAddress, ColumnDeletion, ColumnInsertion, DefinedNameId, RowDeletion, RowInsertion,
+    ScalarValue, SheetId,
 };
 
 use crate::defined_name::{
@@ -12,7 +13,7 @@ use crate::defined_name::{
 };
 use crate::formula::{FormulaInterner, prepare_formula};
 use crate::spill::SpillClaims;
-use crate::structural::{DeleteRowsPlan, InsertColumnsPlan, InsertRowsPlan};
+use crate::structural::{DeleteColumnsPlan, DeleteRowsPlan, InsertColumnsPlan, InsertRowsPlan};
 use crate::{
     CanonicalWorkbook, DefinedNameName, DefinedNameScope, PrepareError, SheetName, Worksheet,
 };
@@ -93,6 +94,15 @@ pub enum WorkbookCommand {
         /// First inserted zero-based column.
         start_column: u32,
         /// Non-zero number of inserted columns.
+        count: NonZeroU32,
+    },
+    /// Deletes whole columns and transforms every implemented positional participant.
+    DeleteColumns {
+        /// Stable identity of the worksheet losing the columns.
+        sheet_id: SheetId,
+        /// First deleted zero-based column.
+        start_column: u32,
+        /// Non-zero number of deleted columns.
         count: NonZeroU32,
     },
     /// Deletes whole rows and transforms every implemented positional participant.
@@ -180,6 +190,15 @@ pub enum CommandResult {
         /// First inserted zero-based column.
         start_column: u32,
         /// Non-zero number of inserted columns.
+        count: NonZeroU32,
+    },
+    /// Whole columns were deleted after complete structural planning.
+    ColumnsDeleted {
+        /// Stable identity of the edited worksheet.
+        sheet_id: SheetId,
+        /// First deleted zero-based column.
+        start_column: u32,
+        /// Non-zero number of deleted columns.
         count: NonZeroU32,
     },
     /// Whole rows were deleted after complete structural planning.
@@ -310,6 +329,11 @@ fn execute_non_batch_command(
             start_column,
             count,
         } => insert_columns(canonical, sheet_id, start_column, count, state),
+        WorkbookCommand::DeleteColumns {
+            sheet_id,
+            start_column,
+            count,
+        } => delete_columns(canonical, sheet_id, start_column, count, state),
         WorkbookCommand::DeleteRows {
             sheet_id,
             start_row,
@@ -361,6 +385,28 @@ fn insert_columns(
     )?;
     plan.apply(canonical, state.spill_claims);
     Ok(CommandResult::ColumnsInserted {
+        sheet_id,
+        start_column,
+        count,
+    })
+}
+
+fn delete_columns(
+    canonical: &mut CanonicalWorkbook,
+    sheet_id: SheetId,
+    start_column: u32,
+    count: NonZeroU32,
+    state: &mut CommandExecutionState<'_>,
+) -> Result<CommandResult, PrepareError> {
+    let deletion = ColumnDeletion::new(sheet_id, start_column, count);
+    let plan = DeleteColumnsPlan::prepare(
+        canonical,
+        deletion,
+        state.spill_claims,
+        &mut state.formula_interner,
+    )?;
+    plan.apply(canonical, state.spill_claims);
+    Ok(CommandResult::ColumnsDeleted {
         sheet_id,
         start_column,
         count,

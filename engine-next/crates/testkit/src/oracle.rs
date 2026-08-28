@@ -16,6 +16,7 @@ use crate::oracle_calculation::recalculate;
 use crate::oracle_cell::OracleCellContent;
 use crate::oracle_formula::bind_formula;
 use crate::oracle_structural_formula::{
+    delete_columns as transform_formula_for_delete_columns,
     delete_rows as transform_formula_for_delete_rows,
     insert_columns as transform_formula_for_insert_columns,
     insert_rows as transform_formula_for_insert_rows,
@@ -43,6 +44,13 @@ struct OracleRowInsertion {
 
 #[derive(Clone, Copy)]
 struct OracleColumnInsertion {
+    sheet_id: SheetId,
+    start_column: u32,
+    count: NonZeroU32,
+}
+
+#[derive(Clone, Copy)]
+struct OracleColumnDeletion {
     sheet_id: SheetId,
     start_column: u32,
     count: NonZeroU32,
@@ -195,6 +203,11 @@ impl EagerWorkbookOracle {
                 start_column,
                 count,
             } => self.insert_columns(sheet_id, start_column, count),
+            WorkbookCommand::DeleteColumns {
+                sheet_id,
+                start_column,
+                count,
+            } => self.delete_columns(sheet_id, start_column, count),
             WorkbookCommand::DeleteRows {
                 sheet_id,
                 start_row,
@@ -472,6 +485,53 @@ impl EagerWorkbookOracle {
         })
     }
 
+    fn delete_columns(
+        &mut self,
+        sheet_id: SheetId,
+        start_column: u32,
+        count: NonZeroU32,
+    ) -> Result<CommandResult, PrepareError> {
+        self.ensure_sheet_exists(sheet_id)?;
+        let deletion = OracleColumnDeletion {
+            sheet_id,
+            start_column,
+            count,
+        };
+        let mut cells = BTreeMap::new();
+        for (old_address, content) in &self.cells {
+            let Some(new_address) = transform_deleted_column_address(*old_address, deletion) else {
+                continue;
+            };
+            let Some(transformed_content) =
+                Self::transform_content_for_column_deletion(content, *old_address, deletion)?
+            else {
+                continue;
+            };
+            cells.insert(new_address, transformed_content);
+        }
+        let defined_names = self
+            .defined_names
+            .iter()
+            .map(|name| {
+                let target = match name.target() {
+                    DefinedNameTarget::Cell(address) => {
+                        transform_deleted_column_address(address, deletion)
+                            .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell)
+                    }
+                    DefinedNameTarget::DeletedCell => DefinedNameTarget::DeletedCell,
+                };
+                DefinedName::from_target(name.id(), name.name().clone(), name.scope(), target)
+            })
+            .collect();
+        self.cells = cells;
+        self.defined_names = defined_names;
+        Ok(CommandResult::ColumnsDeleted {
+            sheet_id,
+            start_column,
+            count,
+        })
+    }
+
     fn transform_content_for_row_insertion(
         content: &OracleCellContent,
         old_address: CellAddress,
@@ -516,6 +576,32 @@ impl EagerWorkbookOracle {
         Ok(OracleCellContent::Formula {
             formula: transformed,
         })
+    }
+
+    fn transform_content_for_column_deletion(
+        content: &OracleCellContent,
+        old_address: CellAddress,
+        deletion: OracleColumnDeletion,
+    ) -> Result<Option<OracleCellContent>, PrepareError> {
+        let OracleCellContent::Formula { formula, .. } = content else {
+            return Ok(Some(content.clone()));
+        };
+        let transformed = transform_formula_for_delete_columns(
+            formula,
+            old_address,
+            deletion.sheet_id,
+            deletion.start_column,
+            deletion.count,
+        )?;
+        let Some(transformed) = transformed else {
+            return Ok(None);
+        };
+        if transformed == *formula {
+            return Ok(Some(content.clone()));
+        }
+        Ok(Some(OracleCellContent::Formula {
+            formula: transformed,
+        }))
     }
 
     fn transform_content_for_row_deletion(
@@ -654,6 +740,28 @@ fn transform_column_address(
     Ok(CellAddress::new(
         insertion.sheet_id,
         CellCoordinate::new(address.coordinate().row(), column),
+    ))
+}
+
+fn transform_deleted_column_address(
+    address: CellAddress,
+    deletion: OracleColumnDeletion,
+) -> Option<CellAddress> {
+    if address.sheet_id() != deletion.sheet_id
+        || address.coordinate().column() < deletion.start_column
+    {
+        return Some(address);
+    }
+    let offset = address.coordinate().column() - deletion.start_column;
+    if offset < deletion.count.get() {
+        return None;
+    }
+    Some(CellAddress::new(
+        deletion.sheet_id,
+        CellCoordinate::new(
+            address.coordinate().row(),
+            address.coordinate().column() - deletion.count.get(),
+        ),
     ))
 }
 

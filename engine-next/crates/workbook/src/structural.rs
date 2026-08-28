@@ -4,12 +4,14 @@ use std::collections::BTreeMap;
 
 use msheet_next_formula::FormulaStructuralTransformError;
 use msheet_next_semantics::{
-    CellAddress, CellCoordinate, ColumnInsertion, DefinedNameId, RowDeletion, RowInsertion, SheetId,
+    CellAddress, CellCoordinate, ColumnDeletion, ColumnInsertion, DefinedNameId, RowDeletion,
+    RowInsertion, SheetId,
 };
 
 use crate::formula::FormulaInterner;
 use crate::spill::{
-    SpillClaims, SpillColumnInsertionError, SpillRowDeletionError, SpillRowInsertionError,
+    SpillClaims, SpillColumnDeletionError, SpillColumnInsertionError, SpillRowDeletionError,
+    SpillRowInsertionError,
 };
 use crate::{CanonicalWorkbook, CellContent, DefinedNameTarget, PrepareError};
 
@@ -25,6 +27,12 @@ pub(crate) struct InsertRowsPlan {
 }
 
 pub(crate) struct InsertColumnsPlan {
+    worksheets: Vec<PlannedWorksheetCells>,
+    defined_names: Vec<(DefinedNameId, DefinedNameTarget)>,
+    spill_claims: SpillClaims,
+}
+
+pub(crate) struct DeleteColumnsPlan {
     worksheets: Vec<PlannedWorksheetCells>,
     defined_names: Vec<(DefinedNameId, DefinedNameTarget)>,
     spill_claims: SpillClaims,
@@ -125,6 +133,62 @@ impl InsertColumnsPlan {
             .iter()
             .map(|sheet| {
                 plan_inserted_column_cells(before, sheet.id(), insertion, interner).map(|cells| {
+                    PlannedWorksheetCells {
+                        sheet_id: sheet.id(),
+                        cells,
+                    }
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Self {
+            worksheets,
+            defined_names,
+            spill_claims,
+        })
+    }
+
+    pub(crate) fn apply(self, canonical: &mut CanonicalWorkbook, spill_claims: &mut SpillClaims) {
+        apply_replacements(
+            self.worksheets,
+            self.defined_names,
+            self.spill_claims,
+            canonical,
+            spill_claims,
+        );
+    }
+}
+
+impl DeleteColumnsPlan {
+    pub(crate) fn prepare(
+        before: &CanonicalWorkbook,
+        deletion: ColumnDeletion,
+        claims: &SpillClaims,
+        interner: &mut FormulaInterner,
+    ) -> Result<Self, PrepareError> {
+        if before.sheet(deletion.sheet_id()).is_none() {
+            return Err(PrepareError::UnknownSheet(deletion.sheet_id()));
+        }
+        let spill_claims = claims
+            .delete_columns(deletion)
+            .map_err(map_column_deletion_spill_error)?;
+        let defined_names = before
+            .defined_names()
+            .iter()
+            .map(|name| {
+                let target = match name.target() {
+                    DefinedNameTarget::Cell(address) => deletion
+                        .transform_address(address)
+                        .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell),
+                    DefinedNameTarget::DeletedCell => DefinedNameTarget::DeletedCell,
+                };
+                (name.id(), target)
+            })
+            .collect();
+        let worksheets = before
+            .sheets()
+            .iter()
+            .map(|sheet| {
+                plan_deleted_column_cells(before, sheet.id(), deletion, interner).map(|cells| {
                     PlannedWorksheetCells {
                         sheet_id: sheet.id(),
                         cells,
@@ -280,6 +344,31 @@ fn plan_inserted_column_cells(
         .collect()
 }
 
+fn plan_deleted_column_cells(
+    before: &CanonicalWorkbook,
+    sheet_id: SheetId,
+    deletion: ColumnDeletion,
+    interner: &mut FormulaInterner,
+) -> Result<BTreeMap<CellCoordinate, CellContent>, PrepareError> {
+    let sheet = before
+        .sheet(sheet_id)
+        .ok_or(PrepareError::UnknownSheet(sheet_id))?;
+    let mut cells = BTreeMap::new();
+    for (coordinate, content) in sheet.cells() {
+        let old_address = CellAddress::new(sheet_id, *coordinate);
+        let Some(new_address) = deletion.transform_address(old_address) else {
+            continue;
+        };
+        let Some(content) =
+            transform_content_for_column_deletion(content, old_address, deletion, interner)?
+        else {
+            continue;
+        };
+        cells.insert(new_address.coordinate(), content);
+    }
+    Ok(cells)
+}
+
 fn plan_deleted_worksheet_cells(
     before: &CanonicalWorkbook,
     sheet_id: SheetId,
@@ -345,6 +434,29 @@ fn transform_content_for_column_insertion(
     })
 }
 
+fn transform_content_for_column_deletion(
+    content: &CellContent,
+    old_address: CellAddress,
+    deletion: ColumnDeletion,
+    interner: &mut FormulaInterner,
+) -> Result<Option<CellContent>, PrepareError> {
+    let Some(formula) = content.as_formula() else {
+        return Ok(Some(content.clone()));
+    };
+    let transformed = formula
+        .delete_columns(old_address, deletion)
+        .map_err(|error| map_formula_error(old_address, error))?;
+    let Some(transformed) = transformed else {
+        return Ok(None);
+    };
+    if transformed == *formula {
+        return Ok(Some(content.clone()));
+    }
+    Ok(Some(CellContent::Formula {
+        formula: interner.intern(transformed),
+    }))
+}
+
 fn transform_content_for_deletion(
     content: &CellContent,
     old_address: CellAddress,
@@ -397,6 +509,14 @@ const fn map_column_insertion_spill_error(error: SpillColumnInsertionError) -> P
             PrepareError::StructuralEditCoordinateOverflow(address)
         }
         SpillColumnInsertionError::SplitFootprint(anchor) => {
+            PrepareError::StructuralEditSplitsSpill { anchor }
+        }
+    }
+}
+
+const fn map_column_deletion_spill_error(error: SpillColumnDeletionError) -> PrepareError {
+    match error {
+        SpillColumnDeletionError::SplitFootprint(anchor) => {
             PrepareError::StructuralEditSplitsSpill { anchor }
         }
     }

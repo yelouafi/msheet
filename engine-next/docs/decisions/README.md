@@ -61,6 +61,9 @@ evidence and point to their replacements.
 - [`0023`](0023-whole-column-insertion-vertical.md): normalized whole-column
   insertion using the settled before-state planner, formula/name transformation,
   and column-oriented spill preflight.
+- [`0024`](0024-whole-column-deletion-vertical.md): normalized whole-column
+  deletion using the permanent deleted-cell contract, before-state planning,
+  and column-oriented spill ownership policy.
 
 ## Foundational Decisions Without Dedicated Records
 

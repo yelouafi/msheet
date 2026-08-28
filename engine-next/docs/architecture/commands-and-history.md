@@ -216,6 +216,21 @@ its columns is rejected. Later batch commands use the post-insertion coordinate
 space. See
 [Decision 0023](../decisions/0023-whole-column-insertion-vertical.md).
 
+### Whole-column deletion vertical
+
+`DeleteColumns` is normalized as one stable worksheet, one zero-based start
+column, and a non-zero column count. Every current participant plans from one
+pre-deletion candidate. Cells inside the interval are removed, later cells move
+left, surviving formulas transform from their old placements, and removed
+direct-cell formula or defined-name targets become the same permanent
+payload-free `DeletedCell` state used by row deletion.
+
+Deleted targets remain `#REF!` and cannot rebind or transform later. Retained
+spill claims move when complete, disappear when their anchor is deleted, and
+reject a deletion that removes children while leaving the anchor. Later batch
+commands use the post-deletion coordinate space. See
+[Decision 0024](../decisions/0024-whole-column-deletion-vertical.md).
+
 ### Future lazy transformation constraints
 
 The initial oracle applies structural transformations eagerly while preparing a

@@ -37,12 +37,12 @@ calling those production paths. Generated formula sequences include volatile
 formulas and recalculation with explicit epochs. Focused contracts verify that
 unrelated random occurrences do not shift an existing result.
 
-The implemented oracle also covers whole-row insertion and deletion plus
-whole-column insertion independently. Seeded mixed sequences eagerly move or
-remove sparse cells, transform formula anchors and direct targets, retarget or
-invalidate defined-name targets, rebuild dependencies, and recalculate. Focused
-production contracts separately cover retained spill-claim movement, removal,
-and split-footprint rejection because the current public formula subset cannot
+The implemented oracle also covers whole-row and whole-column insertion and
+deletion independently. Seeded mixed sequences eagerly move or remove sparse
+cells, transform formula anchors and direct targets, retarget or invalidate
+defined-name targets, rebuild dependencies, and recalculate. Focused production
+contracts separately cover retained spill-claim movement, removal, and
+split-footprint rejection because the current public formula subset cannot
 produce arrays end to end.
 
 Focused engine contracts additionally cover exact retained-version undo/redo,
