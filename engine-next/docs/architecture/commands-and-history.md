@@ -155,9 +155,9 @@ bearing structures, applies explicit feature policies, transforms semantic
 formula and name references, assembles a detached canonical candidate,
 calculates and validates it, and finally seals a generic prepared transaction.
 
-Every participant reads the same before-version. Participants never derive
-answers from partially mutated candidate state unless an explicit planning phase
-publishes a typed projection for later participants.
+Every participant transforms its own old value with the command's one fixed
+coordinate transform. A participant never queries an already transformed
+participant to derive its result.
 
 Shared geometry does not imply one generic feature policy. Tables, formulas,
 names, validations, conditional formats, merges, borders, objects, and future
@@ -183,12 +183,13 @@ semantics.
 ### Initial whole-row insertion vertical
 
 The first Phase 2 command is `InsertRows`, normalized as one stable worksheet,
-one zero-based start row, and a non-zero row count. The initial planner eagerly
-projects every current participant from one pre-insertion candidate: sparse
-cell positions, formula references, direct-cell defined-name targets, and
-retained spill claims. It assembles final replacements before changing the
-owned draft. Commands later in the same ordered batch use the post-insertion
-coordinate space, while the batch still performs one rebuild and publication.
+one zero-based start row, and a non-zero row count. The implementation directly
+transforms the disposable private draft: each worksheet replacement is derived
+from that worksheet's old cell map, direct-cell names transform from their old
+targets, and retained spill claims project from their captured state. Any error
+discards the complete draft. Commands later in the same ordered batch use the
+post-insertion coordinate space, while the batch still performs one rebuild and
+publication.
 
 Coordinates at or after the insertion move down; other sheets and earlier rows
 remain fixed. Coordinate or relative-reference overflow rejects the complete
@@ -200,12 +201,12 @@ participant registry is part of this vertical. See
 ### Whole-row deletion vertical
 
 `DeleteRows` is normalized as one stable worksheet, one zero-based start row,
-and a non-zero row count. Every current participant again plans from one
-pre-deletion candidate. Cells inside the interval are removed, later cells move
-up, surviving formulas transform from their old placements, direct-cell targets
-inside the interval become permanent deleted-cell tombstones, and direct-cell
-defined names retain identity while their removed targets become deleted target
-states.
+and a non-zero row count. Every current participant transforms its own old
+value with the same deletion transform. Cells inside the interval are removed,
+later cells move up, surviving formulas transform from their old placements,
+direct-cell targets inside the interval become permanent deleted-cell
+tombstones, and direct-cell defined names retain identity while their removed
+targets become deleted target states.
 
 A deleted formula or defined-name target stores one payload-free `DeletedCell`
 state that always resolves as `#REF!`; formula occurrences also print as
@@ -219,10 +220,10 @@ coordinate space. See
 ### Whole-column insertion vertical
 
 `InsertColumns` is normalized as one stable worksheet, one zero-based start
-column, and a non-zero column count. It reuses the settled before-state planning
-contract while remaining a distinct command. Sparse cells, formula placements
-and direct-cell references, direct-cell defined-name targets, and retained spill
-claims all project from the same pre-insertion candidate.
+column, and a non-zero column count. It reuses the settled direct-draft
+transformation contract while remaining a distinct command. Sparse cells,
+formula placements and direct-cell references, direct-cell defined-name targets,
+and retained spill claims all project from the same pre-insertion candidate.
 
 Coordinates at or after the insertion move right; other sheets and earlier
 columns remain fixed. Absolute and relative formula axes retain their modes and
@@ -236,11 +237,11 @@ space. See
 ### Whole-column deletion vertical
 
 `DeleteColumns` is normalized as one stable worksheet, one zero-based start
-column, and a non-zero column count. Every current participant plans from one
-pre-deletion candidate. Cells inside the interval are removed, later cells move
-left, surviving formulas transform from their old placements, and removed
-direct-cell formula or defined-name targets become the same permanent
-payload-free `DeletedCell` state used by row deletion.
+column, and a non-zero column count. Every current participant transforms its
+own old value with the same deletion transform. Cells inside the interval are
+removed, later cells move left, surviving formulas transform from their old
+placements, and removed direct-cell formula or defined-name targets become the
+same permanent payload-free `DeletedCell` state used by row deletion.
 
 Deleted targets remain `#REF!` and cannot rebind or transform later. Retained
 spill claims move when complete, disappear when their anchor is deleted, and
@@ -257,11 +258,11 @@ rectangle's height and width. Lane membership uses widened interval arithmetic
 and cannot wrap near the coordinate limit.
 
 Only coordinates on the edited worksheet, within the bounded column lane, and
-at or below the start row move down. Every worksheet formula still plans from
-the same before-state because an owner outside the lane or on another sheet may
-target a moved cell. Formula placements and valid direct targets transform
-independently, relative axes are re-encoded, and direct-cell defined names use
-the same bounded transform.
+at or below the start row move down. Every worksheet formula still transforms
+its own old meaning with the same fixed transform because an owner outside the
+lane or on another sheet may target a moved cell. Formula placements and valid
+direct targets transform independently, relative axes are re-encoded, and
+direct-cell defined names use the same bounded transform.
 
 A retained spill footprint moves only when its anchor and every child receive
 the same transform. If the start-row or lane-column boundary would move only

@@ -13,9 +13,7 @@ use crate::defined_name::{
 };
 use crate::formula::prepare_formula;
 use crate::spill::SpillClaims;
-use crate::structural::{
-    DeleteColumnsPlan, DeleteRowsPlan, InsertCellsDownPlan, InsertColumnsPlan, InsertRowsPlan,
-};
+use crate::structural;
 use crate::{
     CanonicalWorkbook, DefinedNameName, DefinedNameScope, PrepareError, SheetName, Worksheet,
 };
@@ -392,8 +390,7 @@ fn insert_rows(
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
     let insertion = RowInsertion::new(sheet_id, start_row, count);
-    let plan = InsertRowsPlan::prepare(canonical, insertion, state.spill_claims)?;
-    plan.apply(canonical, state.spill_claims);
+    structural::insert_rows(canonical, state.spill_claims, insertion)?;
     Ok(CommandResult::RowsInserted {
         sheet_id,
         start_row,
@@ -406,8 +403,7 @@ fn insert_cells_down(
     insertion: CellsDownInsertion,
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
-    let plan = InsertCellsDownPlan::prepare(canonical, insertion, state.spill_claims)?;
-    plan.apply(canonical, state.spill_claims);
+    structural::insert_cells_down(canonical, state.spill_claims, insertion)?;
     Ok(CommandResult::CellsInsertedDown {
         sheet_id: insertion.sheet_id(),
         start_row: insertion.start_row(),
@@ -425,8 +421,7 @@ fn insert_columns(
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
     let insertion = ColumnInsertion::new(sheet_id, start_column, count);
-    let plan = InsertColumnsPlan::prepare(canonical, insertion, state.spill_claims)?;
-    plan.apply(canonical, state.spill_claims);
+    structural::insert_columns(canonical, state.spill_claims, insertion)?;
     Ok(CommandResult::ColumnsInserted {
         sheet_id,
         start_column,
@@ -442,8 +437,7 @@ fn delete_columns(
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
     let deletion = ColumnDeletion::new(sheet_id, start_column, count);
-    let plan = DeleteColumnsPlan::prepare(canonical, deletion, state.spill_claims)?;
-    plan.apply(canonical, state.spill_claims);
+    structural::delete_columns(canonical, state.spill_claims, deletion)?;
     Ok(CommandResult::ColumnsDeleted {
         sheet_id,
         start_column,
@@ -459,8 +453,7 @@ fn delete_rows(
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
     let deletion = RowDeletion::new(sheet_id, start_row, count);
-    let plan = DeleteRowsPlan::prepare(canonical, deletion, state.spill_claims)?;
-    plan.apply(canonical, state.spill_claims);
+    structural::delete_rows(canonical, state.spill_claims, deletion)?;
     Ok(CommandResult::RowsDeleted {
         sheet_id,
         start_row,

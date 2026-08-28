@@ -1,11 +1,11 @@
-//! Structural command planning from one immutable before-state.
+//! Structural command execution on one disposable private draft.
 
 use std::collections::BTreeMap;
 
 use msheet_next_formula::FormulaStructuralTransformError;
 use msheet_next_semantics::{
-    CellAddress, CellCoordinate, CellsDownInsertion, ColumnDeletion, ColumnInsertion,
-    DefinedNameId, RowDeletion, RowInsertion, SheetId,
+    CellAddress, CellCoordinate, CellsDownInsertion, ColumnDeletion, ColumnInsertion, RowDeletion,
+    RowInsertion, SheetId,
 };
 
 use crate::spill::{
@@ -14,241 +14,120 @@ use crate::spill::{
 };
 use crate::{CanonicalWorkbook, CellContent, DefinedNameTarget, PrepareError, Worksheet};
 
-struct PlannedWorksheetCells {
+pub(crate) fn insert_cells_down(
+    canonical: &mut CanonicalWorkbook,
+    claims: &mut SpillClaims,
+    insertion: CellsDownInsertion,
+) -> Result<(), PrepareError> {
+    ensure_sheet_exists(canonical, insertion.sheet_id())?;
+    let replacement_claims = claims
+        .insert_cells_down(insertion)
+        .map_err(map_cells_down_insertion_spill_error)?;
+    transform_worksheets(canonical, |sheet| inserted_cells_down(sheet, insertion))?;
+    transform_defined_names(canonical, insertion.sheet_id(), |address| {
+        insertion
+            .transform_address(address)
+            .map(DefinedNameTarget::Cell)
+            .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
+    })?;
+    *claims = replacement_claims;
+    Ok(())
+}
+
+pub(crate) fn insert_rows(
+    canonical: &mut CanonicalWorkbook,
+    claims: &mut SpillClaims,
+    insertion: RowInsertion,
+) -> Result<(), PrepareError> {
+    ensure_sheet_exists(canonical, insertion.sheet_id())?;
+    let replacement_claims = claims
+        .insert_rows(insertion)
+        .map_err(map_insertion_spill_error)?;
+    transform_worksheets(canonical, |sheet| inserted_row_cells(sheet, insertion))?;
+    transform_defined_names(canonical, insertion.sheet_id(), |address| {
+        insertion
+            .transform_address(address)
+            .map(DefinedNameTarget::Cell)
+            .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
+    })?;
+    *claims = replacement_claims;
+    Ok(())
+}
+
+pub(crate) fn insert_columns(
+    canonical: &mut CanonicalWorkbook,
+    claims: &mut SpillClaims,
+    insertion: ColumnInsertion,
+) -> Result<(), PrepareError> {
+    ensure_sheet_exists(canonical, insertion.sheet_id())?;
+    let replacement_claims = claims
+        .insert_columns(insertion)
+        .map_err(map_column_insertion_spill_error)?;
+    transform_worksheets(canonical, |sheet| inserted_column_cells(sheet, insertion))?;
+    transform_defined_names(canonical, insertion.sheet_id(), |address| {
+        insertion
+            .transform_address(address)
+            .map(DefinedNameTarget::Cell)
+            .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
+    })?;
+    *claims = replacement_claims;
+    Ok(())
+}
+
+pub(crate) fn delete_columns(
+    canonical: &mut CanonicalWorkbook,
+    claims: &mut SpillClaims,
+    deletion: ColumnDeletion,
+) -> Result<(), PrepareError> {
+    ensure_sheet_exists(canonical, deletion.sheet_id())?;
+    let replacement_claims = claims
+        .delete_columns(deletion)
+        .map_err(map_column_deletion_spill_error)?;
+    transform_worksheets(canonical, |sheet| deleted_column_cells(sheet, deletion))?;
+    transform_defined_names(canonical, deletion.sheet_id(), |address| {
+        Ok(deletion
+            .transform_address(address)
+            .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell))
+    })?;
+    *claims = replacement_claims;
+    Ok(())
+}
+
+pub(crate) fn delete_rows(
+    canonical: &mut CanonicalWorkbook,
+    claims: &mut SpillClaims,
+    deletion: RowDeletion,
+) -> Result<(), PrepareError> {
+    ensure_sheet_exists(canonical, deletion.sheet_id())?;
+    let replacement_claims = claims
+        .delete_rows(deletion)
+        .map_err(map_deletion_spill_error)?;
+    transform_worksheets(canonical, |sheet| deleted_row_cells(sheet, deletion))?;
+    transform_defined_names(canonical, deletion.sheet_id(), |address| {
+        Ok(deletion
+            .transform_address(address)
+            .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell))
+    })?;
+    *claims = replacement_claims;
+    Ok(())
+}
+
+fn ensure_sheet_exists(
+    canonical: &CanonicalWorkbook,
     sheet_id: SheetId,
-    cells: BTreeMap<CellCoordinate, CellContent>,
+) -> Result<(), PrepareError> {
+    canonical
+        .sheet(sheet_id)
+        .map(|_| ())
+        .ok_or(PrepareError::UnknownSheet(sheet_id))
 }
 
-pub(crate) struct InsertRowsPlan {
-    worksheets: Vec<PlannedWorksheetCells>,
-    defined_names: Vec<(DefinedNameId, DefinedNameTarget)>,
-    spill_claims: SpillClaims,
-}
-
-pub(crate) struct InsertCellsDownPlan {
-    worksheets: Vec<PlannedWorksheetCells>,
-    defined_names: Vec<(DefinedNameId, DefinedNameTarget)>,
-    spill_claims: SpillClaims,
-}
-
-pub(crate) struct InsertColumnsPlan {
-    worksheets: Vec<PlannedWorksheetCells>,
-    defined_names: Vec<(DefinedNameId, DefinedNameTarget)>,
-    spill_claims: SpillClaims,
-}
-
-pub(crate) struct DeleteColumnsPlan {
-    worksheets: Vec<PlannedWorksheetCells>,
-    defined_names: Vec<(DefinedNameId, DefinedNameTarget)>,
-    spill_claims: SpillClaims,
-}
-
-pub(crate) struct DeleteRowsPlan {
-    worksheets: Vec<PlannedWorksheetCells>,
-    defined_names: Vec<(DefinedNameId, DefinedNameTarget)>,
-    spill_claims: SpillClaims,
-}
-
-impl InsertCellsDownPlan {
-    pub(crate) fn prepare(
-        before: &CanonicalWorkbook,
-        insertion: CellsDownInsertion,
-        claims: &SpillClaims,
-    ) -> Result<Self, PrepareError> {
-        if before.sheet(insertion.sheet_id()).is_none() {
-            return Err(PrepareError::UnknownSheet(insertion.sheet_id()));
-        }
-        let spill_claims = claims
-            .insert_cells_down(insertion)
-            .map_err(map_cells_down_insertion_spill_error)?;
-        let defined_names = plan_changed_defined_names(before, insertion.sheet_id(), |address| {
-            insertion
-                .transform_address(address)
-                .map(DefinedNameTarget::Cell)
-                .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
-        })?;
-        let worksheets = plan_worksheet_replacements(before, |sheet_id| {
-            plan_inserted_cells_down(before, sheet_id, insertion)
-        })?;
-        Ok(Self {
-            worksheets,
-            defined_names,
-            spill_claims,
-        })
-    }
-
-    pub(crate) fn apply(self, canonical: &mut CanonicalWorkbook, spill_claims: &mut SpillClaims) {
-        apply_replacements(
-            self.worksheets,
-            self.defined_names,
-            self.spill_claims,
-            canonical,
-            spill_claims,
-        );
-    }
-}
-
-impl InsertRowsPlan {
-    pub(crate) fn prepare(
-        before: &CanonicalWorkbook,
-        insertion: RowInsertion,
-        claims: &SpillClaims,
-    ) -> Result<Self, PrepareError> {
-        if before.sheet(insertion.sheet_id()).is_none() {
-            return Err(PrepareError::UnknownSheet(insertion.sheet_id()));
-        }
-        let spill_claims = claims
-            .insert_rows(insertion)
-            .map_err(map_insertion_spill_error)?;
-        let defined_names = plan_changed_defined_names(before, insertion.sheet_id(), |address| {
-            insertion
-                .transform_address(address)
-                .map(DefinedNameTarget::Cell)
-                .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
-        })?;
-        let worksheets = plan_worksheet_replacements(before, |sheet_id| {
-            plan_inserted_worksheet_cells(before, sheet_id, insertion)
-        })?;
-        Ok(Self {
-            worksheets,
-            defined_names,
-            spill_claims,
-        })
-    }
-
-    pub(crate) fn apply(self, canonical: &mut CanonicalWorkbook, spill_claims: &mut SpillClaims) {
-        apply_replacements(
-            self.worksheets,
-            self.defined_names,
-            self.spill_claims,
-            canonical,
-            spill_claims,
-        );
-    }
-}
-
-impl InsertColumnsPlan {
-    pub(crate) fn prepare(
-        before: &CanonicalWorkbook,
-        insertion: ColumnInsertion,
-        claims: &SpillClaims,
-    ) -> Result<Self, PrepareError> {
-        if before.sheet(insertion.sheet_id()).is_none() {
-            return Err(PrepareError::UnknownSheet(insertion.sheet_id()));
-        }
-        let spill_claims = claims
-            .insert_columns(insertion)
-            .map_err(map_column_insertion_spill_error)?;
-        let defined_names = plan_changed_defined_names(before, insertion.sheet_id(), |address| {
-            insertion
-                .transform_address(address)
-                .map(DefinedNameTarget::Cell)
-                .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
-        })?;
-        let worksheets = plan_worksheet_replacements(before, |sheet_id| {
-            plan_inserted_column_cells(before, sheet_id, insertion)
-        })?;
-        Ok(Self {
-            worksheets,
-            defined_names,
-            spill_claims,
-        })
-    }
-
-    pub(crate) fn apply(self, canonical: &mut CanonicalWorkbook, spill_claims: &mut SpillClaims) {
-        apply_replacements(
-            self.worksheets,
-            self.defined_names,
-            self.spill_claims,
-            canonical,
-            spill_claims,
-        );
-    }
-}
-
-impl DeleteColumnsPlan {
-    pub(crate) fn prepare(
-        before: &CanonicalWorkbook,
-        deletion: ColumnDeletion,
-        claims: &SpillClaims,
-    ) -> Result<Self, PrepareError> {
-        if before.sheet(deletion.sheet_id()).is_none() {
-            return Err(PrepareError::UnknownSheet(deletion.sheet_id()));
-        }
-        let spill_claims = claims
-            .delete_columns(deletion)
-            .map_err(map_column_deletion_spill_error)?;
-        let defined_names = plan_changed_defined_names(before, deletion.sheet_id(), |address| {
-            Ok(deletion
-                .transform_address(address)
-                .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell))
-        })?;
-        let worksheets = plan_worksheet_replacements(before, |sheet_id| {
-            plan_deleted_column_cells(before, sheet_id, deletion)
-        })?;
-        Ok(Self {
-            worksheets,
-            defined_names,
-            spill_claims,
-        })
-    }
-
-    pub(crate) fn apply(self, canonical: &mut CanonicalWorkbook, spill_claims: &mut SpillClaims) {
-        apply_replacements(
-            self.worksheets,
-            self.defined_names,
-            self.spill_claims,
-            canonical,
-            spill_claims,
-        );
-    }
-}
-
-impl DeleteRowsPlan {
-    pub(crate) fn prepare(
-        before: &CanonicalWorkbook,
-        deletion: RowDeletion,
-        claims: &SpillClaims,
-    ) -> Result<Self, PrepareError> {
-        if before.sheet(deletion.sheet_id()).is_none() {
-            return Err(PrepareError::UnknownSheet(deletion.sheet_id()));
-        }
-        let spill_claims = claims
-            .delete_rows(deletion)
-            .map_err(map_deletion_spill_error)?;
-        let defined_names = plan_changed_defined_names(before, deletion.sheet_id(), |address| {
-            Ok(deletion
-                .transform_address(address)
-                .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell))
-        })?;
-        let worksheets = plan_worksheet_replacements(before, |sheet_id| {
-            plan_deleted_worksheet_cells(before, sheet_id, deletion)
-        })?;
-        Ok(Self {
-            worksheets,
-            defined_names,
-            spill_claims,
-        })
-    }
-
-    pub(crate) fn apply(self, canonical: &mut CanonicalWorkbook, spill_claims: &mut SpillClaims) {
-        apply_replacements(
-            self.worksheets,
-            self.defined_names,
-            self.spill_claims,
-            canonical,
-            spill_claims,
-        );
-    }
-}
-
-fn plan_changed_defined_names(
-    before: &CanonicalWorkbook,
+fn transform_defined_names(
+    canonical: &mut CanonicalWorkbook,
     edited_sheet_id: SheetId,
     mut transform: impl FnMut(CellAddress) -> Result<DefinedNameTarget, PrepareError>,
-) -> Result<Vec<(DefinedNameId, DefinedNameTarget)>, PrepareError> {
-    let mut replacements = Vec::new();
-    for name in before.defined_names() {
+) -> Result<(), PrepareError> {
+    for name in canonical.defined_names_mut() {
         let DefinedNameTarget::Cell(address) = name.target() else {
             continue;
         };
@@ -257,64 +136,35 @@ fn plan_changed_defined_names(
         }
         let target = transform(address)?;
         if target != name.target() {
-            replacements.push((name.id(), target));
-        }
-    }
-    Ok(replacements)
-}
-
-fn plan_worksheet_replacements(
-    before: &CanonicalWorkbook,
-    mut plan: impl FnMut(SheetId) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError>,
-) -> Result<Vec<PlannedWorksheetCells>, PrepareError> {
-    let mut replacements = Vec::new();
-    for sheet in before.sheets() {
-        if let Some(cells) = plan(sheet.id())? {
-            replacements.push(PlannedWorksheetCells {
-                sheet_id: sheet.id(),
-                cells,
-            });
-        }
-    }
-    Ok(replacements)
-}
-
-fn apply_replacements(
-    worksheets: Vec<PlannedWorksheetCells>,
-    defined_names: Vec<(DefinedNameId, DefinedNameTarget)>,
-    replacement_claims: SpillClaims,
-    canonical: &mut CanonicalWorkbook,
-    spill_claims: &mut SpillClaims,
-) {
-    for worksheet in worksheets {
-        let replaced = canonical
-            .sheet_mut(worksheet.sheet_id)
-            .is_some_and(|sheet| {
-                sheet.replace_cells(worksheet.cells);
-                true
-            });
-        debug_assert!(replaced, "planned worksheet must remain present");
-    }
-    for (name_id, target) in defined_names {
-        let replaced = canonical.defined_name_mut(name_id).is_some_and(|name| {
             name.retarget(target);
-            true
-        });
-        debug_assert!(replaced, "planned defined name must remain present");
+        }
     }
-    *spill_claims = replacement_claims;
+    Ok(())
 }
 
-fn plan_inserted_worksheet_cells(
-    before: &CanonicalWorkbook,
-    sheet_id: SheetId,
+fn transform_worksheets(
+    canonical: &mut CanonicalWorkbook,
+    mut transform: impl FnMut(
+        &Worksheet,
+    )
+        -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError>,
+) -> Result<(), PrepareError> {
+    for sheet in canonical.sheets_mut() {
+        let replacement = transform(sheet)?;
+        if let Some(cells) = replacement {
+            sheet.replace_cells(cells);
+        }
+    }
+    Ok(())
+}
+
+fn inserted_row_cells(
+    sheet: &Worksheet,
     insertion: RowInsertion,
 ) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
-    let sheet = before
-        .sheet(sheet_id)
-        .ok_or(PrepareError::UnknownSheet(sheet_id))?;
+    let sheet_id = sheet.id();
     if sheet_id != insertion.sheet_id() {
-        return plan_formula_rewrites(sheet, |content, address| {
+        return rewritten_formula_cells(sheet, |content, address| {
             transform_content_for_insertion(content, address, insertion).map(Some)
         });
     }
@@ -333,16 +183,13 @@ fn plan_inserted_worksheet_cells(
     Ok(replacement_if_changed(sheet, cells))
 }
 
-fn plan_inserted_cells_down(
-    before: &CanonicalWorkbook,
-    sheet_id: SheetId,
+fn inserted_cells_down(
+    sheet: &Worksheet,
     insertion: CellsDownInsertion,
 ) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
-    let sheet = before
-        .sheet(sheet_id)
-        .ok_or(PrepareError::UnknownSheet(sheet_id))?;
+    let sheet_id = sheet.id();
     if sheet_id != insertion.sheet_id() {
-        return plan_formula_rewrites(sheet, |content, address| {
+        return rewritten_formula_cells(sheet, |content, address| {
             transform_content_for_cells_down_insertion(content, address, insertion).map(Some)
         });
     }
@@ -362,16 +209,13 @@ fn plan_inserted_cells_down(
     Ok(replacement_if_changed(sheet, cells))
 }
 
-fn plan_inserted_column_cells(
-    before: &CanonicalWorkbook,
-    sheet_id: SheetId,
+fn inserted_column_cells(
+    sheet: &Worksheet,
     insertion: ColumnInsertion,
 ) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
-    let sheet = before
-        .sheet(sheet_id)
-        .ok_or(PrepareError::UnknownSheet(sheet_id))?;
+    let sheet_id = sheet.id();
     if sheet_id != insertion.sheet_id() {
-        return plan_formula_rewrites(sheet, |content, address| {
+        return rewritten_formula_cells(sheet, |content, address| {
             transform_content_for_column_insertion(content, address, insertion).map(Some)
         });
     }
@@ -390,16 +234,13 @@ fn plan_inserted_column_cells(
     Ok(replacement_if_changed(sheet, cells))
 }
 
-fn plan_deleted_column_cells(
-    before: &CanonicalWorkbook,
-    sheet_id: SheetId,
+fn deleted_column_cells(
+    sheet: &Worksheet,
     deletion: ColumnDeletion,
 ) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
-    let sheet = before
-        .sheet(sheet_id)
-        .ok_or(PrepareError::UnknownSheet(sheet_id))?;
+    let sheet_id = sheet.id();
     if sheet_id != deletion.sheet_id() {
-        return plan_formula_rewrites(sheet, |content, address| {
+        return rewritten_formula_cells(sheet, |content, address| {
             transform_content_for_column_deletion(content, address, deletion)
         });
     }
@@ -418,16 +259,13 @@ fn plan_deleted_column_cells(
     Ok(replacement_if_changed(sheet, cells))
 }
 
-fn plan_deleted_worksheet_cells(
-    before: &CanonicalWorkbook,
-    sheet_id: SheetId,
+fn deleted_row_cells(
+    sheet: &Worksheet,
     deletion: RowDeletion,
 ) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
-    let sheet = before
-        .sheet(sheet_id)
-        .ok_or(PrepareError::UnknownSheet(sheet_id))?;
+    let sheet_id = sheet.id();
     if sheet_id != deletion.sheet_id() {
-        return plan_formula_rewrites(sheet, |content, address| {
+        return rewritten_formula_cells(sheet, |content, address| {
             transform_content_for_deletion(content, address, deletion)
         });
     }
@@ -452,7 +290,7 @@ fn replacement_if_changed(
     (sheet.cells() != &cells).then_some(cells)
 }
 
-fn plan_formula_rewrites(
+fn rewritten_formula_cells(
     sheet: &Worksheet,
     mut transform: impl FnMut(&CellContent, CellAddress) -> Result<Option<CellContent>, PrepareError>,
 ) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {

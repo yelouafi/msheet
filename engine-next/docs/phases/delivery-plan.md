@@ -96,7 +96,8 @@ Deliverables:
 
 Exit criteria:
 
-- every participant plans from one before-version;
+- every participant transforms its own old value with the command's one fixed
+  coordinate transform;
 - commit performs no feature semantics;
 - edit plus undo restores the exact original version;
 - reference behavior passes generated and compatibility fixtures.

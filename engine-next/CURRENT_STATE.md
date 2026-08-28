@@ -38,18 +38,20 @@ document map to load only the details relevant to the task.
 - deterministic change coalescing and retained-version immutability;
 - independent eager oracle coverage for implemented command and reference
   verticals;
-- normalized whole-row insertion with before-state planning for sparse cells,
-  direct-cell formulas and names, retained spill claims, ordered batches, and
-  independent seeded oracle coverage;
+- normalized whole-row insertion with direct draft transformation of sparse
+  cells, direct-cell formulas and names, retained spill claims, ordered batches,
+  and independent seeded oracle coverage;
 - normalized whole-row deletion with permanent deleted-cell formula and
-  defined-name markers, before-state planning, retained spill-claim policies,
-  ordered batches, exact restoration, and independent seeded oracle coverage;
-- normalized whole-column insertion with before-state planning for sparse cells,
-  direct-cell formulas and names, retained spill claims, ordered batches, exact
-  restoration, and independent seeded oracle coverage;
+  defined-name markers, direct draft transformation, retained spill-claim
+  policies, ordered batches, exact restoration, and independent seeded oracle
+  coverage;
+- normalized whole-column insertion with direct draft transformation of sparse
+  cells, direct-cell formulas and names, retained spill claims, ordered batches,
+  exact restoration, and independent seeded oracle coverage;
 - normalized whole-column deletion with permanent deleted-cell formula and
-  defined-name markers, before-state planning, retained spill-claim policies,
-  ordered batches, exact restoration, and independent seeded oracle coverage;
+  defined-name markers, direct draft transformation, retained spill-claim
+  policies, ordered batches, exact restoration, and independent seeded oracle
+  coverage;
 - normalized bounded downward cell insertion with lane-aware sparse-cell,
   formula, direct-name, and retained spill-claim projection, ordered batches,
   exact restoration, and independent seeded oracle coverage;

@@ -47,6 +47,10 @@ impl CanonicalWorkbook {
         &self.sheets
     }
 
+    pub(crate) fn sheets_mut(&mut self) -> &mut [Worksheet] {
+        self.sheets.as_mut_slice()
+    }
+
     /// Returns stable worksheet identities in canonical workbook order.
     #[must_use]
     pub fn sheet_order(&self) -> &[SheetId] {
@@ -57,6 +61,10 @@ impl CanonicalWorkbook {
     #[must_use]
     pub fn defined_names(&self) -> &[DefinedName] {
         &self.defined_names
+    }
+
+    pub(crate) fn defined_names_mut(&mut self) -> &mut [DefinedName] {
+        Arc::make_mut(&mut self.defined_names).as_mut_slice()
     }
 
     /// Returns one defined name by stable identity.

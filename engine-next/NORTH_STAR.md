@@ -68,7 +68,7 @@ oracle.
 1. Spreadsheet semantics are explicit and versioned.
 2. Published workbook versions are immutable.
 3. Every mutation enters through a typed semantic command.
-4. Every command plans against exactly one before-version.
+4. Every command derives its result from exactly one before-version.
 5. Canonical data and observable calculated results publish atomically.
 6. Performance structures are derived, revision-bound, and rebuildable.
 7. Explicit formula targets use stable identities; current-sheet and unqualified
