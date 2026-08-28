@@ -58,6 +58,10 @@ document map to load only the details relevant to the task.
 - normalized bounded rightward cell insertion with the corresponding row-lane
   sparse-cell, formula, direct-name, and retained spill-claim projection,
   ordered batches, exact restoration, and independent seeded oracle coverage;
+- normalized bounded upward cell deletion with permanent deleted-cell formula
+  and defined-name markers, column-lane sparse-cell projection, anchor-owned
+  spill removal, partial-footprint rejection, ordered batches, exact
+  restoration, and independent seeded oracle coverage;
 - semantic-only canonical formula cells and commands, with deterministic text
   derived lazily from each exact workbook snapshot.
 
@@ -68,7 +72,8 @@ In progress:
 - whole-row and whole-column insertion and deletion are complete for every
   currently implemented positional participant;
 - bounded downward and rightward cell insertion are complete;
-- bounded cell-lane deletion, move, and copy remain.
+- bounded upward cell deletion is complete;
+- bounded leftward cell deletion, move, and copy remain.
 
 ## Phase 1 Status
 
@@ -113,9 +118,9 @@ explicit time-zone contract.
 
 ## Recommended Next Work
 
-1. Implement the bounded `DeleteCellsUp` structural-command vertical with
-   permanent deleted-cell reference markers and explicit partial-spill-owner
-   rejection.
+1. Implement the bounded `DeleteCellsLeft` structural-command vertical by
+   applying the settled deletion-tombstone and partial-spill-owner contracts
+   across the other axis while retaining a distinct command identity.
 
 ## Verification
 

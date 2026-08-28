@@ -4,13 +4,13 @@ use std::collections::BTreeMap;
 
 use msheet_next_formula::FormulaStructuralTransformError;
 use msheet_next_semantics::{
-    CellAddress, CellCoordinate, CellsDownInsertion, CellsRightInsertion, ColumnDeletion,
-    ColumnInsertion, RowDeletion, RowInsertion, SheetId,
+    CellAddress, CellCoordinate, CellsDownInsertion, CellsRightInsertion, CellsUpDeletion,
+    ColumnDeletion, ColumnInsertion, RowDeletion, RowInsertion, SheetId,
 };
 
 use crate::spill::{
-    SpillCellsDownInsertionError, SpillCellsRightInsertionError, SpillClaims,
-    SpillColumnDeletionError, SpillColumnInsertionError, SpillRowDeletionError,
+    SpillCellsDownInsertionError, SpillCellsRightInsertionError, SpillCellsUpDeletionError,
+    SpillClaims, SpillColumnDeletionError, SpillColumnInsertionError, SpillRowDeletionError,
     SpillRowInsertionError,
 };
 use crate::{CanonicalWorkbook, CellContent, DefinedNameTarget, PrepareError, Worksheet};
@@ -50,6 +50,25 @@ pub(crate) fn insert_cells_right(
             .transform_address(address)
             .map(DefinedNameTarget::Cell)
             .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
+    })?;
+    *claims = replacement_claims;
+    Ok(())
+}
+
+pub(crate) fn delete_cells_up(
+    canonical: &mut CanonicalWorkbook,
+    claims: &mut SpillClaims,
+    deletion: CellsUpDeletion,
+) -> Result<(), PrepareError> {
+    ensure_sheet_exists(canonical, deletion.sheet_id())?;
+    let replacement_claims = claims
+        .delete_cells_up(deletion)
+        .map_err(map_cells_up_deletion_spill_error)?;
+    transform_worksheets(canonical, |sheet| deleted_cells_up(sheet, deletion))?;
+    transform_defined_names(canonical, deletion.sheet_id(), |address| {
+        Ok(deletion
+            .transform_address(address)
+            .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell))
     })?;
     *claims = replacement_claims;
     Ok(())
@@ -256,6 +275,32 @@ fn inserted_cells_right(
     Ok(replacement_if_changed(sheet, cells))
 }
 
+fn deleted_cells_up(
+    sheet: &Worksheet,
+    deletion: CellsUpDeletion,
+) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
+    let sheet_id = sheet.id();
+    if sheet_id != deletion.sheet_id() {
+        return rewritten_formula_cells(sheet, |content, address| {
+            transform_content_for_cells_up_deletion(content, address, deletion)
+        });
+    }
+    let mut cells = BTreeMap::new();
+    for (coordinate, content) in sheet.cells() {
+        let old_address = CellAddress::new(sheet_id, *coordinate);
+        let Some(new_address) = deletion.transform_address(old_address) else {
+            continue;
+        };
+        let Some(content) =
+            transform_content_for_cells_up_deletion(content, old_address, deletion)?
+        else {
+            continue;
+        };
+        cells.insert(new_address.coordinate(), content);
+    }
+    Ok(replacement_if_changed(sheet, cells))
+}
+
 fn inserted_column_cells(
     sheet: &Worksheet,
     insertion: ColumnInsertion,
@@ -422,6 +467,28 @@ fn transform_content_for_cells_right_insertion(
     })
 }
 
+fn transform_content_for_cells_up_deletion(
+    content: &CellContent,
+    old_address: CellAddress,
+    deletion: CellsUpDeletion,
+) -> Result<Option<CellContent>, PrepareError> {
+    let Some(formula) = content.as_formula() else {
+        return Ok(Some(content.clone()));
+    };
+    let transformed = formula
+        .delete_cells_up(old_address, deletion)
+        .map_err(|error| map_formula_error(old_address, error))?;
+    let Some(transformed) = transformed else {
+        return Ok(None);
+    };
+    if transformed == *formula {
+        return Ok(Some(content.clone()));
+    }
+    Ok(Some(CellContent::Formula {
+        formula: transformed,
+    }))
+}
+
 fn transform_content_for_column_insertion(
     content: &CellContent,
     old_address: CellAddress,
@@ -527,6 +594,14 @@ const fn map_cells_right_insertion_spill_error(
             PrepareError::StructuralEditCoordinateOverflow(address)
         }
         SpillCellsRightInsertionError::SplitFootprint(anchor) => {
+            PrepareError::StructuralEditSplitsSpill { anchor }
+        }
+    }
+}
+
+const fn map_cells_up_deletion_spill_error(error: SpillCellsUpDeletionError) -> PrepareError {
+    match error {
+        SpillCellsUpDeletionError::SplitFootprint(anchor) => {
             PrepareError::StructuralEditSplitsSpill { anchor }
         }
     }

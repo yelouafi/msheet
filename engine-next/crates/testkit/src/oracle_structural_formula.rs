@@ -27,6 +27,15 @@ pub(crate) struct OracleCellsRightInsertion {
     count: NonZeroU32,
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct OracleCellsUpDeletion {
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
+    start_column: u32,
+    column_count: NonZeroU32,
+}
+
 impl OracleCellsDownInsertion {
     pub(crate) const fn new(
         sheet_id: SheetId,
@@ -59,6 +68,24 @@ impl OracleCellsRightInsertion {
             row_count,
             start_column,
             count,
+        }
+    }
+}
+
+impl OracleCellsUpDeletion {
+    pub(crate) const fn new(
+        sheet_id: SheetId,
+        start_row: u32,
+        count: NonZeroU32,
+        start_column: u32,
+        column_count: NonZeroU32,
+    ) -> Self {
+        Self {
+            sheet_id,
+            start_row,
+            count,
+            start_column,
+            column_count,
         }
     }
 }
@@ -134,6 +161,31 @@ pub(crate) fn insert_cells_right(
         Formula::new(formula.ir_version(), formula.semantic_contract(), root)
             .expect("oracle structural mapping preserves formula-tree identity invariants"),
     )
+}
+
+pub(crate) fn delete_cells_up(
+    formula: &Formula,
+    formula_address: CellAddress,
+    deletion: OracleCellsUpDeletion,
+) -> Result<Option<Formula>, PrepareError> {
+    let Some(transformed_formula_address) = transform_cells_up_address(formula_address, deletion)
+    else {
+        return Ok(None);
+    };
+    let context = CellsUpDeletionContext {
+        formula_address,
+        transformed_formula_address,
+        deletion,
+    };
+    let root = transform_cells_up_node(formula.root(), &context)?;
+    #[allow(
+        clippy::expect_used,
+        reason = "structural mapping preserves the validated formula's occurrence IDs"
+    )]
+    Ok(Some(
+        Formula::new(formula.ir_version(), formula.semantic_contract(), root)
+            .expect("oracle structural mapping preserves formula-tree identity invariants"),
+    ))
 }
 
 pub(crate) fn insert_columns(
@@ -249,6 +301,13 @@ struct CellsRightInsertionContext {
     formula_address: CellAddress,
     transformed_formula_address: CellAddress,
     insertion: OracleCellsRightInsertion,
+}
+
+#[derive(Clone, Copy)]
+struct CellsUpDeletionContext {
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+    deletion: OracleCellsUpDeletion,
 }
 
 #[derive(Clone, Copy)]
@@ -478,6 +537,107 @@ fn transform_cells_right_address(
     Ok(CellAddress::new(
         insertion.sheet_id,
         CellCoordinate::new(row, column),
+    ))
+}
+
+fn transform_cells_up_node(
+    node: &FormulaNode<FormulaReference>,
+    context: &CellsUpDeletionContext,
+) -> Result<FormulaNode<FormulaReference>, PrepareError> {
+    let kind = match node.kind() {
+        FormulaNodeKind::Scalar(value) => FormulaNodeKind::Scalar(value.clone()),
+        FormulaNodeKind::Unary { operator, operand } => FormulaNodeKind::Unary {
+            operator: *operator,
+            operand: Box::new(transform_cells_up_node(operand, context)?),
+        },
+        FormulaNodeKind::Binary {
+            operator,
+            left,
+            right,
+        } => FormulaNodeKind::Binary {
+            operator: *operator,
+            left: Box::new(transform_cells_up_node(left, context)?),
+            right: Box::new(transform_cells_up_node(right, context)?),
+        },
+        FormulaNodeKind::Function {
+            function_id,
+            arguments,
+        } => FormulaNodeKind::Function {
+            function_id: *function_id,
+            arguments: arguments
+                .iter()
+                .map(|argument| match argument {
+                    FormulaArgument::Omitted => Ok(FormulaArgument::Omitted),
+                    FormulaArgument::Expression(expression) => Ok(FormulaArgument::Expression(
+                        Box::new(transform_cells_up_node(expression, context)?),
+                    )),
+                })
+                .collect::<Result<Vec<_>, PrepareError>>()?,
+        },
+        FormulaNodeKind::Reference(reference) => {
+            FormulaNodeKind::Reference(transform_cells_up_reference(reference, context)?)
+        }
+    };
+    Ok(FormulaNode::new(node.id(), kind))
+}
+
+fn transform_cells_up_reference(
+    reference: &FormulaReference,
+    context: &CellsUpDeletionContext,
+) -> Result<FormulaReference, PrepareError> {
+    let FormulaReference::Cell(cell) = reference else {
+        return Ok(reference.clone());
+    };
+    let Some(target_sheet) = reference_sheet(cell.sheet(), context.formula_address.sheet_id())
+    else {
+        return Ok(reference.clone());
+    };
+    let Some(target_coordinate) = resolve_coordinate(context.formula_address.coordinate(), cell)
+    else {
+        return Ok(reference.clone());
+    };
+    let target = CellAddress::new(target_sheet, target_coordinate);
+    let Some(transformed_target) = transform_cells_up_address(target, context.deletion) else {
+        return Ok(FormulaReference::DeletedCell);
+    };
+    Ok(FormulaReference::Cell(FormulaCellReference::new(
+        cell.sheet().clone(),
+        encode_axis(
+            cell.row(),
+            context.transformed_formula_address.coordinate().row(),
+            transformed_target.coordinate().row(),
+            context.formula_address,
+        )?,
+        encode_axis(
+            cell.column(),
+            context.transformed_formula_address.coordinate().column(),
+            transformed_target.coordinate().column(),
+            context.formula_address,
+        )?,
+    )))
+}
+
+fn transform_cells_up_address(
+    address: CellAddress,
+    deletion: OracleCellsUpDeletion,
+) -> Option<CellAddress> {
+    let column = address.coordinate().column();
+    let in_lane = column >= deletion.start_column
+        && u64::from(column)
+            < u64::from(deletion.start_column) + u64::from(deletion.column_count.get());
+    if address.sheet_id() != deletion.sheet_id
+        || address.coordinate().row() < deletion.start_row
+        || !in_lane
+    {
+        return Some(address);
+    }
+    let offset = address.coordinate().row() - deletion.start_row;
+    if offset < deletion.count.get() {
+        return None;
+    }
+    Some(CellAddress::new(
+        deletion.sheet_id,
+        CellCoordinate::new(address.coordinate().row() - deletion.count.get(), column),
     ))
 }
 

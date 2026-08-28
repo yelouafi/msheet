@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use msheet_next_semantics::{
     ArrayValue, CalculatedValue, CellAddress, CellCoordinate, CellsDownInsertion,
-    CellsRightInsertion, ColumnDeletion, ColumnInsertion, RowDeletion, RowInsertion, ScalarValue,
-    SheetId, SpreadsheetError,
+    CellsRightInsertion, CellsUpDeletion, ColumnDeletion, ColumnInsertion, RowDeletion,
+    RowInsertion, ScalarValue, SheetId, SpreadsheetError,
 };
 
 use crate::CanonicalWorkbook;
@@ -227,6 +227,11 @@ pub(crate) enum SpillCellsRightInsertionError {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SpillCellsUpDeletionError {
+    SplitFootprint(CellAddress),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SpillColumnInsertionError {
     AddressOverflow(CellAddress),
     SplitFootprint(CellAddress),
@@ -441,6 +446,50 @@ impl SpillClaims {
         Ok(Self { priority, children })
     }
 
+    pub(crate) fn delete_cells_up(
+        &self,
+        deletion: CellsUpDeletion,
+    ) -> Result<Self, SpillCellsUpDeletionError> {
+        for (child, anchor) in &self.children {
+            if anchor.sheet_id() != deletion.sheet_id() {
+                continue;
+            }
+            let Some(transformed_anchor) = deletion.transform_address(*anchor) else {
+                continue;
+            };
+            let Some(transformed_child) = deletion.transform_address(*child) else {
+                return Err(SpillCellsUpDeletionError::SplitFootprint(*anchor));
+            };
+            if (transformed_anchor != *anchor) != (transformed_child != *child) {
+                return Err(SpillCellsUpDeletionError::SplitFootprint(*anchor));
+            }
+        }
+        let priority = self
+            .priority
+            .iter()
+            .filter_map(|address| {
+                if address.sheet_id() == deletion.sheet_id() {
+                    deletion.transform_address(*address)
+                } else {
+                    Some(*address)
+                }
+            })
+            .collect();
+        let children = self
+            .children
+            .iter()
+            .filter_map(|(child, anchor)| {
+                if anchor.sheet_id() != deletion.sheet_id() {
+                    return Some((*child, *anchor));
+                }
+                let transformed_anchor = deletion.transform_address(*anchor)?;
+                let transformed_child = deletion.transform_address(*child)?;
+                Some((transformed_child, transformed_anchor))
+            })
+            .collect();
+        Ok(Self { priority, children })
+    }
+
     pub(crate) fn insert_columns(
         &self,
         insertion: ColumnInsertion,
@@ -574,14 +623,14 @@ mod tests {
     };
     use msheet_next_semantics::{
         ArrayValue, CalculatedValue, CellAddress, CellCoordinate, CellsDownInsertion,
-        CellsRightInsertion, ColumnDeletion, ColumnInsertion, DateOrder, DateSystem, LocaleId,
-        RowDeletion, RowInsertion, ScalarValue, SemanticContractVersion, SheetId, SpreadsheetError,
-        WorkbookSemanticSettings,
+        CellsRightInsertion, CellsUpDeletion, ColumnDeletion, ColumnInsertion, DateOrder,
+        DateSystem, LocaleId, RowDeletion, RowInsertion, ScalarValue, SemanticContractVersion,
+        SheetId, SpreadsheetError, WorkbookSemanticSettings,
     };
 
     use super::{
-        SpillCellsDownInsertionError, SpillCellsRightInsertionError, SpillClaims,
-        SpillColumnDeletionError, SpillColumnInsertionError, SpillRowDeletionError,
+        SpillCellsDownInsertionError, SpillCellsRightInsertionError, SpillCellsUpDeletionError,
+        SpillClaims, SpillColumnDeletionError, SpillColumnInsertionError, SpillRowDeletionError,
         SpillRowInsertionError, project_calculated_values,
     };
     use crate::formula::prepare_formula;
@@ -757,6 +806,59 @@ mod tests {
     }
 
     #[test]
+    fn cells_up_deletion_moves_drops_or_rejects_claims_by_anchor_ownership()
+    -> Result<(), Box<dyn Error>> {
+        let canonical = workbook()?;
+        let anchor = address(2, 2)?;
+        let mut calculated = BTreeMap::new();
+        calculated.insert(anchor, CalculatedValue::Array(array(3, 3)?));
+        let projection = project_calculated_values(&canonical, calculated, &SpillClaims::default());
+        let claims = SpillClaims::from_projection(projection.claim_order, &projection.owners);
+
+        let deleted_child = CellsUpDeletion::new(
+            SheetId::new(1)?,
+            3,
+            NonZeroU32::MIN,
+            2,
+            NonZeroU32::new(3).ok_or("fixture width is non-zero")?,
+        );
+        assert_eq!(
+            claims.delete_cells_up(deleted_child).err(),
+            Some(SpillCellsUpDeletionError::SplitFootprint(anchor))
+        );
+
+        let lane_split =
+            CellsUpDeletion::new(SheetId::new(1)?, 0, NonZeroU32::MIN, 3, NonZeroU32::MIN);
+        assert_eq!(
+            claims.delete_cells_up(lane_split).err(),
+            Some(SpillCellsUpDeletionError::SplitFootprint(anchor))
+        );
+
+        let remove_anchor =
+            CellsUpDeletion::new(SheetId::new(1)?, 2, NonZeroU32::MIN, 2, NonZeroU32::MIN);
+        let dropped = claims
+            .delete_cells_up(remove_anchor)
+            .map_err(|error| format!("claim transformation failed: {error:?}"))?;
+        assert!(dropped.priority().is_empty());
+        assert_eq!(dropped.child_owner(address(4, 4)?), None);
+
+        let complete = CellsUpDeletion::new(
+            SheetId::new(1)?,
+            0,
+            NonZeroU32::MIN,
+            2,
+            NonZeroU32::new(3).ok_or("fixture width is non-zero")?,
+        );
+        let shifted = claims
+            .delete_cells_up(complete)
+            .map_err(|error| format!("claim transformation failed: {error:?}"))?;
+        let shifted_anchor = address(1, 2)?;
+        assert_eq!(shifted.priority(), &[shifted_anchor]);
+        assert_eq!(shifted.child_owner(address(3, 4)?), Some(shifted_anchor));
+        Ok(())
+    }
+
+    #[test]
     fn structural_edits_preserve_other_sheet_claims_and_global_priority()
     -> Result<(), Box<dyn Error>> {
         let edited_anchor = address_on(1, 2, 2)?;
@@ -789,6 +891,15 @@ mod tests {
                     sheet_id,
                     2,
                     NonZeroU32::new(2).ok_or("fixture height is non-zero")?,
+                    2,
+                    NonZeroU32::MIN,
+                ))
+                .map_err(|error| format!("claim transformation failed: {error:?}"))?,
+            claims
+                .delete_cells_up(CellsUpDeletion::new(
+                    sheet_id,
+                    0,
+                    NonZeroU32::MIN,
                     2,
                     NonZeroU32::MIN,
                 ))

@@ -293,6 +293,28 @@ conflict. Coordinate or relative-reference overflow also rejects the complete
 candidate. Later batch commands use the post-insertion coordinate space. See
 [Decision 0026](../decisions/0026-bounded-insert-cells-right-vertical.md).
 
+### Bounded delete-cells-up vertical
+
+`DeleteCellsUp` is normalized as one stable worksheet, one zero-based start
+row, a non-zero deletion and upward-shift count, one zero-based start column,
+and a non-zero lane column count. Only coordinates within the edited
+worksheet's bounded column lane participate: cells inside the row interval are
+removed, later cells move up, and other coordinates remain fixed. Lane and
+deletion-interval membership use widened arithmetic.
+
+Every worksheet formula transforms its own old meaning with the same fixed
+transform. Removed formula and direct-name targets become the permanent
+payload-free deleted-cell states used by whole-row and whole-column deletion.
+Surviving formula placements and valid targets transform independently, so
+formula owners outside the lane still observe target deletion or movement.
+
+A retained spill claim whose anchor is deleted is discarded with all of its
+derived children. If the anchor survives, every child must also survive and
+receive the same movement; deleting only children or shifting only the part of
+a footprint inside the bounded lane rejects the complete command. Later batch
+commands use the post-deletion coordinate space. See
+[Decision 0027](../decisions/0027-bounded-delete-cells-up-vertical.md).
+
 ### Future lazy transformation constraints
 
 The initial oracle applies structural transformations eagerly while preparing a

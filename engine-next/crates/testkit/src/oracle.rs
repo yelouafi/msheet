@@ -18,6 +18,8 @@ use crate::oracle_formula::bind_formula;
 use crate::oracle_structural_formula::{
     OracleCellsDownInsertion as OracleFormulaCellsDownInsertion,
     OracleCellsRightInsertion as OracleFormulaCellsRightInsertion,
+    OracleCellsUpDeletion as OracleFormulaCellsUpDeletion,
+    delete_cells_up as transform_formula_for_delete_cells_up,
     delete_columns as transform_formula_for_delete_columns,
     delete_rows as transform_formula_for_delete_rows,
     insert_cells_down as transform_formula_for_insert_cells_down,
@@ -62,6 +64,15 @@ struct OracleCellsRightInsertion {
     row_count: NonZeroU32,
     start_column: u32,
     count: NonZeroU32,
+}
+
+#[derive(Clone, Copy)]
+struct OracleCellsUpDeletion {
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
+    start_column: u32,
+    column_count: NonZeroU32,
 }
 
 #[derive(Clone, Copy)]
@@ -191,6 +202,10 @@ impl EagerWorkbookOracle {
         self.dependents.get(&address).map_or(&[], Vec::as_slice)
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one exhaustive oracle dispatch mirrors the public command vocabulary without sharing production routing"
+    )]
     fn apply_to_candidate(
         &mut self,
         command: WorkbookCommand,
@@ -245,6 +260,19 @@ impl EagerWorkbookOracle {
                 row_count,
                 start_column,
                 count,
+            }),
+            WorkbookCommand::DeleteCellsUp {
+                sheet_id,
+                start_row,
+                count,
+                start_column,
+                column_count,
+            } => self.delete_cells_up(OracleCellsUpDeletion {
+                sheet_id,
+                start_row,
+                count,
+                start_column,
+                column_count,
             }),
             WorkbookCommand::InsertColumns {
                 sheet_id,
@@ -525,6 +553,48 @@ impl EagerWorkbookOracle {
         })
     }
 
+    fn delete_cells_up(
+        &mut self,
+        deletion: OracleCellsUpDeletion,
+    ) -> Result<CommandResult, PrepareError> {
+        self.ensure_sheet_exists(deletion.sheet_id)?;
+        let mut cells = BTreeMap::new();
+        for (old_address, content) in &self.cells {
+            let Some(new_address) = transform_cells_up_address(*old_address, deletion) else {
+                continue;
+            };
+            let Some(transformed_content) =
+                Self::transform_content_for_cells_up_deletion(content, *old_address, deletion)?
+            else {
+                continue;
+            };
+            cells.insert(new_address, transformed_content);
+        }
+        let defined_names = self
+            .defined_names
+            .iter()
+            .map(|name| {
+                let target = match name.target() {
+                    DefinedNameTarget::Cell(address) => {
+                        transform_cells_up_address(address, deletion)
+                            .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell)
+                    }
+                    DefinedNameTarget::DeletedCell => DefinedNameTarget::DeletedCell,
+                };
+                DefinedName::from_target(name.id(), name.name().clone(), name.scope(), target)
+            })
+            .collect();
+        self.cells = cells;
+        self.defined_names = defined_names;
+        Ok(CommandResult::CellsDeletedUp {
+            sheet_id: deletion.sheet_id,
+            start_row: deletion.start_row,
+            count: deletion.count,
+            start_column: deletion.start_column,
+            column_count: deletion.column_count,
+        })
+    }
+
     fn delete_rows(
         &mut self,
         sheet_id: SheetId,
@@ -742,6 +812,36 @@ impl EagerWorkbookOracle {
         })
     }
 
+    fn transform_content_for_cells_up_deletion(
+        content: &OracleCellContent,
+        old_address: CellAddress,
+        deletion: OracleCellsUpDeletion,
+    ) -> Result<Option<OracleCellContent>, PrepareError> {
+        let OracleCellContent::Formula { formula, .. } = content else {
+            return Ok(Some(content.clone()));
+        };
+        let transformed = transform_formula_for_delete_cells_up(
+            formula,
+            old_address,
+            OracleFormulaCellsUpDeletion::new(
+                deletion.sheet_id,
+                deletion.start_row,
+                deletion.count,
+                deletion.start_column,
+                deletion.column_count,
+            ),
+        )?;
+        let Some(transformed) = transformed else {
+            return Ok(None);
+        };
+        if transformed == *formula {
+            return Ok(Some(content.clone()));
+        }
+        Ok(Some(OracleCellContent::Formula {
+            formula: transformed,
+        }))
+    }
+
     fn transform_content_for_column_insertion(
         content: &OracleCellContent,
         old_address: CellAddress,
@@ -956,6 +1056,30 @@ fn transform_cells_right_address(
     Ok(CellAddress::new(
         insertion.sheet_id,
         CellCoordinate::new(row, column),
+    ))
+}
+
+fn transform_cells_up_address(
+    address: CellAddress,
+    deletion: OracleCellsUpDeletion,
+) -> Option<CellAddress> {
+    let column = address.coordinate().column();
+    let in_lane = column >= deletion.start_column
+        && u64::from(column)
+            < u64::from(deletion.start_column) + u64::from(deletion.column_count.get());
+    if address.sheet_id() != deletion.sheet_id
+        || address.coordinate().row() < deletion.start_row
+        || !in_lane
+    {
+        return Some(address);
+    }
+    let offset = address.coordinate().row() - deletion.start_row;
+    if offset < deletion.count.get() {
+        return None;
+    }
+    Some(CellAddress::new(
+        deletion.sheet_id,
+        CellCoordinate::new(address.coordinate().row() - deletion.count.get(), column),
     ))
 }
 

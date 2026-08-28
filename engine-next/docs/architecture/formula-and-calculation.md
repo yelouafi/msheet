@@ -138,6 +138,14 @@ that stayed fixed. The same invalid, broken, and deleted-target preservation
 rules apply. See
 [Decision 0026](../decisions/0026-bounded-insert-cells-right-vertical.md).
 
+For bounded upward cell deletion, a formula whose placement is removed leaves
+canonical state. Each valid direct-cell target removed by the bounded transform
+becomes the same permanent `DeletedCell` occurrence used by whole-row and
+whole-column deletion. Surviving placements and targets transform independently
+and relative axes are re-encoded; owners outside the lane still observe moved
+or deleted targets. See
+[Decision 0027](../decisions/0027-bounded-delete-cells-up-vertical.md).
+
 ### Formula ownership
 
 Each canonical formula cell stores one ordinary owned immutable `Formula`

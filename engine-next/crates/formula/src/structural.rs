@@ -3,8 +3,8 @@
 use std::fmt;
 
 use msheet_next_semantics::{
-    CellAddress, CellCoordinate, CellsDownInsertion, CellsRightInsertion, ColumnDeletion,
-    ColumnInsertion, RowDeletion, RowInsertion, SheetId,
+    CellAddress, CellCoordinate, CellsDownInsertion, CellsRightInsertion, CellsUpDeletion,
+    ColumnDeletion, ColumnInsertion, RowDeletion, RowInsertion, SheetId,
 };
 
 use crate::{
@@ -93,6 +93,39 @@ impl FormulaAst<FormulaReference> {
         };
         let mut retain_function = |_, _| Ok(());
         self.try_map_targets(&mut transform_reference, &mut retain_function)
+    }
+
+    /// Transforms this formula and its direct-cell references through a bounded
+    /// upward cell deletion.
+    ///
+    /// A deleted containing address removes the formula and returns `None`. A
+    /// surviving reference whose resolved target is deleted becomes a durable
+    /// `DeletedCell` marker. Existing markers remain unchanged and can never
+    /// rebind.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FormulaStructuralTransformError`] when a transformed relative
+    /// reference cannot be represented.
+    pub fn delete_cells_up(
+        &self,
+        formula_address: CellAddress,
+        deletion: CellsUpDeletion,
+    ) -> Result<Option<Self>, FormulaStructuralTransformError> {
+        let Some(transformed_formula_address) = deletion.transform_address(formula_address) else {
+            return Ok(None);
+        };
+        let mut transform_reference = |_, reference: &FormulaReference| {
+            transform_reference_for_cells_up_deletion(
+                reference,
+                formula_address,
+                transformed_formula_address,
+                deletion,
+            )
+        };
+        let mut retain_function = |_, _| Ok(());
+        self.try_map_targets(&mut transform_reference, &mut retain_function)
+            .map(Some)
     }
 
     /// Transforms this formula and its direct-cell references through a
@@ -281,6 +314,41 @@ fn transform_reference_for_cells_right_insertion(
     let transformed_target = insertion
         .transform_address(target)
         .ok_or(FormulaStructuralTransformError::CoordinateOverflow)?;
+    Ok(FormulaReference::Cell(FormulaCellReference::new(
+        cell.sheet().clone(),
+        encode_axis(
+            cell.row(),
+            transformed_formula_address.coordinate().row(),
+            transformed_target.coordinate().row(),
+        )?,
+        encode_axis(
+            cell.column(),
+            transformed_formula_address.coordinate().column(),
+            transformed_target.coordinate().column(),
+        )?,
+    )))
+}
+
+fn transform_reference_for_cells_up_deletion(
+    reference: &FormulaReference,
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+    deletion: CellsUpDeletion,
+) -> Result<FormulaReference, FormulaStructuralTransformError> {
+    let FormulaReference::Cell(cell) = reference else {
+        return Ok(reference.clone());
+    };
+    let Some(target_sheet) = reference_sheet(cell.sheet(), formula_address.sheet_id()) else {
+        return Ok(reference.clone());
+    };
+    let Some(target_coordinate) = resolve_reference_coordinate(formula_address.coordinate(), cell)
+    else {
+        return Ok(reference.clone());
+    };
+    let target = CellAddress::new(target_sheet, target_coordinate);
+    let Some(transformed_target) = deletion.transform_address(target) else {
+        return Ok(FormulaReference::DeletedCell);
+    };
     Ok(FormulaReference::Cell(FormulaCellReference::new(
         cell.sheet().clone(),
         encode_axis(

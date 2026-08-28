@@ -4,8 +4,8 @@ use std::num::NonZeroU32;
 
 use msheet_next_formula::ParsedFormula;
 use msheet_next_semantics::{
-    CellAddress, CellsDownInsertion, CellsRightInsertion, ColumnDeletion, ColumnInsertion,
-    DefinedNameId, RowDeletion, RowInsertion, ScalarValue, SheetId,
+    CellAddress, CellsDownInsertion, CellsRightInsertion, CellsUpDeletion, ColumnDeletion,
+    ColumnInsertion, DefinedNameId, RowDeletion, RowInsertion, ScalarValue, SheetId,
 };
 
 use crate::defined_name::{
@@ -112,6 +112,19 @@ pub enum WorkbookCommand {
         start_column: u32,
         /// Non-zero rightward shift count.
         count: NonZeroU32,
+    },
+    /// Deletes cells and shifts the bounded column lane upward.
+    DeleteCellsUp {
+        /// Stable identity of the worksheet losing the cells.
+        sheet_id: SheetId,
+        /// First zero-based deleted row within the lane.
+        start_row: u32,
+        /// Non-zero number of deleted rows and upward shift count.
+        count: NonZeroU32,
+        /// First zero-based column in the bounded lane.
+        start_column: u32,
+        /// Non-zero number of columns in the bounded lane.
+        column_count: NonZeroU32,
     },
     /// Inserts whole empty columns and transforms every implemented positional participant.
     InsertColumns {
@@ -235,6 +248,19 @@ pub enum CommandResult {
         /// Non-zero rightward shift count.
         count: NonZeroU32,
     },
+    /// Cells were deleted and one bounded column lane shifted up.
+    CellsDeletedUp {
+        /// Stable identity of the edited worksheet.
+        sheet_id: SheetId,
+        /// First zero-based deleted row within the lane.
+        start_row: u32,
+        /// Non-zero number of deleted rows and upward shift count.
+        count: NonZeroU32,
+        /// First zero-based column in the bounded lane.
+        start_column: u32,
+        /// Non-zero number of columns in the bounded lane.
+        column_count: NonZeroU32,
+    },
     /// Whole columns were inserted after complete structural planning.
     ColumnsInserted {
         /// Stable identity of the edited worksheet.
@@ -340,6 +366,10 @@ fn execute_command_with_state(
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one exhaustive typed command dispatch keeps command routing visible without shallow forwarding layers"
+)]
 fn execute_non_batch_command(
     canonical: &mut CanonicalWorkbook,
     command: WorkbookCommand,
@@ -394,6 +424,17 @@ fn execute_non_batch_command(
         } => insert_cells_right(
             canonical,
             CellsRightInsertion::new(sheet_id, start_row, row_count, start_column, count),
+            state,
+        ),
+        WorkbookCommand::DeleteCellsUp {
+            sheet_id,
+            start_row,
+            count,
+            start_column,
+            column_count,
+        } => delete_cells_up(
+            canonical,
+            CellsUpDeletion::new(sheet_id, start_row, count, start_column, column_count),
             state,
         ),
         WorkbookCommand::InsertColumns {
@@ -462,6 +503,21 @@ fn insert_cells_right(
         row_count: insertion.row_count(),
         start_column: insertion.start_column(),
         count: insertion.count(),
+    })
+}
+
+fn delete_cells_up(
+    canonical: &mut CanonicalWorkbook,
+    deletion: CellsUpDeletion,
+    state: &mut CommandExecutionState<'_>,
+) -> Result<CommandResult, PrepareError> {
+    structural::delete_cells_up(canonical, state.spill_claims, deletion)?;
+    Ok(CommandResult::CellsDeletedUp {
+        sheet_id: deletion.sheet_id(),
+        start_row: deletion.start_row(),
+        count: deletion.count(),
+        start_column: deletion.start_column(),
+        column_count: deletion.column_count(),
     })
 }
 

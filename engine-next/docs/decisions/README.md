@@ -70,6 +70,9 @@ evidence and point to their replacements.
 - [`0026`](0026-bounded-insert-cells-right-vertical.md): normalized bounded
   rightward cell insertion, row-lane-aware formula/name transformation, and
   atomic spill-footprint policy.
+- [`0027`](0027-bounded-delete-cells-up-vertical.md): normalized bounded upward
+  cell deletion, permanent deleted-cell targets, and anchor-owned spill removal
+  with partial-footprint rejection.
 
 ## Foundational Decisions Without Dedicated Records
 

@@ -169,7 +169,7 @@ fn structural_base_version() -> Result<WorkbookVersion, Box<dyn Error>> {
     ))
 }
 
-fn structural_commands(sheet_id: SheetId) -> [(&'static str, WorkbookCommand); 6] {
+fn structural_commands(sheet_id: SheetId) -> [(&'static str, WorkbookCommand); 7] {
     [
         (
             "insert rows",
@@ -223,10 +223,20 @@ fn structural_commands(sheet_id: SheetId) -> [(&'static str, WorkbookCommand); 6
                 count: NonZeroU32::MIN,
             },
         ),
+        (
+            "delete cells up",
+            WorkbookCommand::DeleteCellsUp {
+                sheet_id,
+                start_row: 2,
+                count: NonZeroU32::MIN,
+                start_column: 2,
+                column_count: NonZeroU32::MIN,
+            },
+        ),
     ]
 }
 
-fn structurally_noop_commands(sheet_id: SheetId) -> [WorkbookCommand; 6] {
+fn structurally_noop_commands(sheet_id: SheetId) -> [WorkbookCommand; 7] {
     [
         WorkbookCommand::InsertRows {
             sheet_id,
@@ -261,6 +271,13 @@ fn structurally_noop_commands(sheet_id: SheetId) -> [WorkbookCommand; 6] {
             row_count: NonZeroU32::MIN,
             start_column: 10,
             count: NonZeroU32::MIN,
+        },
+        WorkbookCommand::DeleteCellsUp {
+            sheet_id,
+            start_row: 10,
+            count: NonZeroU32::MIN,
+            start_column: 10,
+            column_count: NonZeroU32::MIN,
         },
     ]
 }

@@ -32,6 +32,20 @@ pub struct CellsRightInsertion {
     count: NonZeroU32,
 }
 
+/// One normalized bounded deletion that shifts cells up within a column lane.
+///
+/// Coordinates on another worksheet, outside the bounded column lane, or above
+/// `start_row` remain fixed. Coordinates inside the deleted row interval are
+/// removed; later coordinates move up by `count`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CellsUpDeletion {
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
+    start_column: u32,
+    column_count: NonZeroU32,
+}
+
 /// One normalized whole-column insertion on a stable worksheet.
 ///
 /// Coordinates before `start_column` remain fixed. Coordinates at or after the
@@ -240,6 +254,97 @@ impl CellsRightInsertion {
     }
 
     /// Maps one before-edit workbook address.
+    #[must_use]
+    pub fn transform_address(self, address: CellAddress) -> Option<CellAddress> {
+        if address.sheet_id() != self.sheet_id {
+            return Some(address);
+        }
+        Some(CellAddress::new(
+            self.sheet_id,
+            self.transform_coordinate(address.coordinate())?,
+        ))
+    }
+}
+
+impl CellsUpDeletion {
+    /// Constructs a normalized bounded upward cell deletion.
+    #[must_use]
+    pub const fn new(
+        sheet_id: SheetId,
+        start_row: u32,
+        count: NonZeroU32,
+        start_column: u32,
+        column_count: NonZeroU32,
+    ) -> Self {
+        Self {
+            sheet_id,
+            start_row,
+            count,
+            start_column,
+            column_count,
+        }
+    }
+
+    /// Returns the worksheet containing the bounded lane.
+    #[must_use]
+    pub const fn sheet_id(self) -> SheetId {
+        self.sheet_id
+    }
+
+    /// Returns the first zero-based deleted row within the lane.
+    #[must_use]
+    pub const fn start_row(self) -> u32 {
+        self.start_row
+    }
+
+    /// Returns the non-zero number of deleted rows and upward shift count.
+    #[must_use]
+    pub const fn count(self) -> NonZeroU32 {
+        self.count
+    }
+
+    /// Returns the first zero-based column in the bounded lane.
+    #[must_use]
+    pub const fn start_column(self) -> u32 {
+        self.start_column
+    }
+
+    /// Returns the non-zero number of columns in the bounded lane.
+    #[must_use]
+    pub const fn column_count(self) -> NonZeroU32 {
+        self.column_count
+    }
+
+    /// Returns whether a column belongs to the bounded lane.
+    #[must_use]
+    pub fn contains_column(self, column: u32) -> bool {
+        column >= self.start_column
+            && u64::from(column) < u64::from(self.start_column) + u64::from(self.column_count.get())
+    }
+
+    /// Returns whether a row belongs to the deleted before-state interval.
+    #[must_use]
+    pub fn removes_row(self, row: u32) -> bool {
+        row >= self.start_row
+            && u64::from(row) < u64::from(self.start_row) + u64::from(self.count.get())
+    }
+
+    /// Maps one before-edit coordinate, returning `None` when it is deleted.
+    #[must_use]
+    pub fn transform_coordinate(self, coordinate: CellCoordinate) -> Option<CellCoordinate> {
+        if !self.contains_column(coordinate.column()) || coordinate.row() < self.start_row {
+            return Some(coordinate);
+        }
+        if self.removes_row(coordinate.row()) {
+            return None;
+        }
+        Some(CellCoordinate::new(
+            coordinate.row() - self.count.get(),
+            coordinate.column(),
+        ))
+    }
+
+    /// Maps one before-edit workbook address, returning `None` when deleted.
     #[must_use]
     pub fn transform_address(self, address: CellAddress) -> Option<CellAddress> {
         if address.sheet_id() != self.sheet_id {
@@ -495,8 +600,8 @@ mod tests {
     use std::num::NonZeroU32;
 
     use crate::{
-        CellAddress, CellCoordinate, CellsDownInsertion, CellsRightInsertion, ColumnDeletion,
-        ColumnInsertion, RowDeletion, RowInsertion, SheetId,
+        CellAddress, CellCoordinate, CellsDownInsertion, CellsRightInsertion, CellsUpDeletion,
+        ColumnDeletion, ColumnInsertion, RowDeletion, RowInsertion, SheetId,
     };
 
     fn sheet(token: u128) -> SheetId {
@@ -552,6 +657,16 @@ mod tests {
             NonZeroU32::new(3).expect("fixture height is non-zero"),
             3,
             NonZeroU32::new(2).expect("fixture count is non-zero"),
+        )
+    }
+
+    fn cells_up_deletion() -> CellsUpDeletion {
+        CellsUpDeletion::new(
+            sheet(1),
+            3,
+            NonZeroU32::new(2).expect("fixture count is non-zero"),
+            4,
+            NonZeroU32::new(3).expect("fixture width is non-zero"),
         )
     }
 
@@ -629,6 +744,43 @@ mod tests {
         assert!(insertion.contains_row(u32::MAX));
         assert!(!insertion.contains_row(0));
         assert_eq!(insertion.transform_address(last), None);
+    }
+
+    #[test]
+    fn bounded_upward_deletion_removes_and_shifts_only_its_vertical_lane() {
+        let deletion = cells_up_deletion();
+        let first_deleted = CellAddress::new(sheet(1), CellCoordinate::new(3, 4));
+        let last_deleted = CellAddress::new(sheet(1), CellCoordinate::new(4, 6));
+        let later = CellAddress::new(sheet(1), CellCoordinate::new(9, 5));
+        let above = CellAddress::new(sheet(1), CellCoordinate::new(2, 4));
+        let before_lane = CellAddress::new(sheet(1), CellCoordinate::new(5, 3));
+        let after_lane = CellAddress::new(sheet(1), CellCoordinate::new(5, 7));
+
+        assert_eq!(deletion.transform_address(first_deleted), None);
+        assert_eq!(deletion.transform_address(last_deleted), None);
+        assert_eq!(
+            deletion.transform_address(later),
+            Some(CellAddress::new(sheet(1), CellCoordinate::new(7, 5)))
+        );
+        assert_eq!(deletion.transform_address(above), Some(above));
+        assert_eq!(deletion.transform_address(before_lane), Some(before_lane));
+        assert_eq!(deletion.transform_address(after_lane), Some(after_lane));
+    }
+
+    #[test]
+    fn bounded_upward_deletion_intervals_use_widened_non_wrapping_arithmetic() {
+        let deletion = CellsUpDeletion::new(
+            sheet(1),
+            u32::MAX,
+            NonZeroU32::new(2).expect("fixture count is non-zero"),
+            u32::MAX,
+            NonZeroU32::new(2).expect("fixture width is non-zero"),
+        );
+        let last = CellAddress::new(sheet(1), CellCoordinate::new(u32::MAX, u32::MAX));
+
+        assert!(deletion.contains_column(u32::MAX));
+        assert!(deletion.removes_row(u32::MAX));
+        assert_eq!(deletion.transform_address(last), None);
     }
 
     #[test]
