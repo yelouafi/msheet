@@ -104,7 +104,8 @@ fn cross_sheet_relative_target_is_reencoded_when_only_the_formula_moves()
 }
 
 #[test]
-fn an_already_invalid_relative_target_keeps_its_encoded_meaning() -> Result<(), Box<dyn Error>> {
+fn relocating_an_already_invalid_relative_target_makes_invalidity_durable()
+-> Result<(), Box<dyn Error>> {
     let original = formula(FormulaCellReference::new(
         FormulaSheetReference::Current,
         AxisReference::Relative(-1),
@@ -113,7 +114,10 @@ fn an_already_invalid_relative_target_keeps_its_encoded_meaning() -> Result<(), 
 
     let transformed = original.insert_rows(address(1, 0)?, insertion(1, 0, 1)?)?;
 
-    assert_eq!(transformed, original);
+    assert!(matches!(
+        transformed.root().kind(),
+        FormulaNodeKind::Reference(FormulaReference::InvalidCell)
+    ));
     Ok(())
 }
 

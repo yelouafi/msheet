@@ -180,6 +180,32 @@ Formula indexes, identity-aware diff skipping, partitioned spill storage, and
 change-aware AST visitors are deferred optimizations rather than command
 semantics.
 
+### Invalid direct-cell references by command
+
+Formula IR distinguishes a raw `Cell` whose relative encoding currently
+resolves outside the coordinate domain from durable `InvalidCell` and
+`DeletedCell` markers. A meaning-preserving structural transform retains the raw
+encoding while its formula owner stays fixed, but materializes `InvalidCell`
+when it relocates that owner so the old offset cannot heal. Copy is deliberately
+different: it preserves raw encoding so relative references rebase. Existing
+durable markers are invariant under every command. The complete V1
+representation and future serialization contract are owned by
+[`formula-and-calculation.md`](formula-and-calculation.md) and
+[Decision 0031](../decisions/0031-v1-invalid-cell-reference-markers.md).
+
+| Command | Raw placement-invalid `Cell` | Other direct-cell outcome |
+| --- | --- | --- |
+| `InsertRows` | Keep the raw encoding when the owner stays fixed; materialize `InvalidCell` when the owner moves. | Transform valid targets; preserve existing durable markers. |
+| `InsertColumns` | Keep the raw encoding when the owner stays fixed; materialize `InvalidCell` when the owner moves. | Transform valid targets; preserve existing durable markers. |
+| `InsertCellsDown` | Keep the raw encoding when the owner stays fixed; materialize `InvalidCell` when the owner moves within the lane. | Transform valid targets through the lane; preserve existing durable markers. |
+| `InsertCellsRight` | Keep the raw encoding when the owner stays fixed; materialize `InvalidCell` when the owner moves within the lane. | Transform valid targets through the lane; preserve existing durable markers. |
+| `DeleteRows` | Remove the occurrence with a deleted owner; otherwise keep the raw encoding for a fixed owner or materialize `InvalidCell` for a moved owner. | A removed valid target becomes `DeletedCell`; preserve existing durable markers. |
+| `DeleteColumns` | Remove the occurrence with a deleted owner; otherwise keep the raw encoding for a fixed owner or materialize `InvalidCell` for a moved owner. | A removed valid target becomes `DeletedCell`; preserve existing durable markers. |
+| `DeleteCellsUp` | Remove the occurrence with a deleted owner; otherwise keep the raw encoding for a fixed owner or materialize `InvalidCell` for a moved owner. | A removed valid target becomes `DeletedCell`; preserve existing durable markers. |
+| `DeleteCellsLeft` | Remove the occurrence with a deleted owner; otherwise keep the raw encoding for a fixed owner or materialize `InvalidCell` for a moved owner. | A removed valid target becomes `DeletedCell`; preserve existing durable markers. |
+| `MoveRange` | Remove the occurrence with an overwritten owner; otherwise keep the raw encoding for a fixed owner or materialize `InvalidCell` for a moved owner. | Source targets follow, destination-only targets become `DeletedCell`, and existing durable markers remain unchanged. |
+| `CopyRange` | Copy the raw encoding unchanged; relative rebasing may make it valid at the destination. | Copy existing `InvalidCell` and `DeletedCell` unchanged; do not inspect source resolution to create a marker. |
+
 ### Initial whole-row insertion vertical
 
 The first Phase 2 command is `InsertRows`, normalized as one stable worksheet,

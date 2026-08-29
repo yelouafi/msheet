@@ -106,19 +106,42 @@ stable `SheetId`, so renaming the sheet does not rewrite program semantics.
 Structural edits transform stored formula nodes directly. They do not rewrite
 or regenerate formula text because text is derived only when requested.
 
+`FormulaIrVersion::V1` distinguishes three direct-cell states:
+
+- `Cell` retains absolute indexes or relative offsets. A relative coordinate
+  that currently resolves outside the domain is raw placement-dependent invalid
+  encoding and may resolve differently under formula-copy rebasing.
+- `InvalidCell` is a payload-free durable marker created when a
+  meaning-preserving structural edit relocates the formula owner while its raw
+  direct-cell encoding is already invalid. It prevents the old offset from
+  becoming valid at the new placement.
+- `DeletedCell` is a payload-free durable marker for a once-valid target removed
+  or invalidated by deletion or destination overwrite.
+
+Both markers always resolve and print as `#REF!`, contribute no dependency,
+remain unchanged by every later structural command, and never rebind. They are
+distinct from one another, from broken sheet identity, and from unresolved-name
+intent. V1 includes all three states. No native stored-formula serializer or
+migration currently exists; the future native schema must encode the states
+distinctly and any incompatible semantic change requires an explicit formula-IR
+version and migration decision. See
+[Decision 0031](../decisions/0031-v1-invalid-cell-reference-markers.md).
+
 For whole-row and whole-column insertion, the old formula address and each valid
 old direct-cell target transform independently from the same before-state. The
 transformed reference preserves each absolute or relative axis mode and is
-re-encoded against the transformed formula placement. Already-invalid relative
-targets keep their encoded invalid meaning.
+re-encoded against the transformed formula placement. A raw invalid reference
+keeps its encoding when the owner stays fixed and becomes `InvalidCell` when the
+owner moves. Existing durable markers remain unchanged.
 
 For whole-row and whole-column deletion, a surviving formula and every valid
 direct-cell target again transform independently from the same before-state. A
 removed target becomes a payload-free durable `DeletedCell` occurrence. That
 occurrence always resolves and prints as `#REF!`, contributes no dependency,
 remains unchanged by later structural edits, and never rebinds when a coordinate
-is reused. This marker is distinct from entry-time broken sheet resolution and
-from an already-invalid relative coordinate. See
+is reused. For a raw invalid reference in a surviving formula, unchanged owner
+placement preserves the encoding and relocated owner placement materializes
+`InvalidCell`. Existing durable markers remain unchanged. See
 [Decision 0022](../decisions/0022-whole-row-deletion-and-deleted-cell-tombstones.md).
 
 For bounded downward cell insertion, formula placement and every valid old
@@ -126,16 +149,16 @@ direct-cell target project independently through the lane-aware transform.
 Formula owners outside the lane still update references to moved targets, while
 owners moved inside the lane re-encode relative axes to targets that stayed
 fixed. Absolute and relative modes remain unchanged. Already-invalid relative
-targets, broken sheet targets, and permanent deleted-cell occurrences retain
-their encoded meaning. See
+targets keep their raw encoding when the owner stays fixed and materialize as
+`InvalidCell` when the owner moves; broken sheet targets and durable markers
+retain their representations. See
 [Decision 0025](../decisions/0025-bounded-insert-cells-down-vertical.md).
 
 For bounded rightward cell insertion, formula placement and every valid old
 direct-cell target likewise project independently through the row-lane-aware
 transform. Formula owners outside the lane still update references to moved
 targets, while owners moved inside the lane re-encode relative axes to targets
-that stayed fixed. The same invalid, broken, and deleted-target preservation
-rules apply. See
+that stayed fixed. The same raw-invalid and durable-marker policy applies. See
 [Decision 0026](../decisions/0026-bounded-insert-cells-right-vertical.md).
 
 For bounded upward cell deletion, a formula whose placement is removed leaves
@@ -143,7 +166,9 @@ canonical state. Each valid direct-cell target removed by the bounded transform
 becomes the same permanent `DeletedCell` occurrence used by whole-row and
 whole-column deletion. Surviving placements and targets transform independently
 and relative axes are re-encoded; owners outside the lane still observe moved
-or deleted targets. See
+or deleted targets. In a surviving formula, a raw invalid reference remains raw
+when its owner stays fixed and becomes `InvalidCell` when its owner moves;
+existing durable markers remain unchanged. See
 [Decision 0027](../decisions/0027-bounded-delete-cells-up-vertical.md).
 
 For bounded leftward cell deletion, the same deletion contract projects through
@@ -151,7 +176,8 @@ the row-lane-aware horizontal transform. Removed formula placements leave
 canonical state, removed valid direct-cell targets become permanent
 `DeletedCell` occurrences, and surviving placements and targets transform
 independently with relative axes re-encoded. Formula owners outside the lane
-still observe moved or deleted targets. See
+still observe moved or deleted targets. The same surviving raw-invalid and
+durable-marker policy applies. See
 [Decision 0028](../decisions/0028-bounded-delete-cells-left-vertical.md).
 
 For range move, formula placement and every valid direct-cell target again
@@ -162,7 +188,9 @@ same-sheet overlap. Relative axes are re-encoded, current-sheet cell references
 become explicit when placement and target land on different worksheets, and
 originally explicit sheet references stay explicit. This geometric target rule
 also applies to selected spill-child coordinates even though a derived child is
-not itself canonical move payload.
+not itself canonical move payload. A raw invalid reference remains raw when the
+formula owner stays fixed and materializes as `InvalidCell` when the owner moves;
+existing durable markers remain unchanged.
 
 When a formula owner moves across worksheets, contextual defined-name references
 freeze to the definition resolved from the old placement. A currently missing
@@ -173,8 +201,11 @@ rather than rebinding at the destination. See
 For range copy, stored cell-reference encoding and formula-local occurrence IDs
 are copied unchanged. Relative axes therefore rebase through the copied
 formula's new placement, while absolute axes, explicit sheet identities,
-explicit defined-name identities, broken references, and deleted-cell markers
-retain their encoded meaning. External formulas are not rewritten.
+explicit defined-name identities, broken references, and durable cell markers
+retain their encoded meaning. In particular, a raw relative reference invalid
+at the source may become valid at the copied placement, while an existing
+`InvalidCell` or `DeletedCell` remains invalid. Copy never materializes a marker
+by inspecting source resolution. External formulas are not rewritten.
 
 A cross-sheet copied contextual name remains contextual. Workbook preparation
 clones a referenced source worksheet-local definition into target worksheet

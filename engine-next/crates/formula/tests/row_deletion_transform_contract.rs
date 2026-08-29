@@ -96,3 +96,19 @@ fn relative_reference_is_unchanged_when_formula_and_target_move_together()
     assert_eq!(transformed, original);
     Ok(())
 }
+
+#[test]
+fn relocation_cannot_make_an_overflow_invalid_relative_target_valid() -> Result<(), Box<dyn Error>>
+{
+    let original = formula(FormulaReference::Cell(cell(AxisReference::Relative(1))))?;
+
+    let transformed = original
+        .delete_rows(address(1, u32::MAX)?, deletion(0, 1)?)?
+        .ok_or("formula survives")?;
+
+    assert!(matches!(
+        transformed.root().kind(),
+        FormulaNodeKind::Reference(FormulaReference::InvalidCell)
+    ));
+    Ok(())
+}

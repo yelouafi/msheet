@@ -52,24 +52,29 @@ evidence and point to their replacements.
 - [`0019`](0019-incumbent-spill-claims.md): Excel-compatible incumbent spill
   claims and canonical writes into spill children.
 - [`0020`](0020-whole-row-insertion-vertical.md): normalized whole-row insertion,
-  before-state planning, formula/name transformation, and spill preflight.
+  before-state planning, formula/name transformation, and spill preflight;
+  invalid-relative-reference handling superseded by 0031.
 - [`0021`](0021-semantic-only-formulas-and-on-demand-printing.md): semantic-only
   canonical formula cells and deterministic on-demand formula text.
 - [`0022`](0022-whole-row-deletion-and-deleted-cell-tombstones.md): normalized
   whole-row deletion, payload-free permanent deleted-cell markers, defined-name
-  target invalidation, and spill-claim policy.
+  target invalidation, and spill-claim policy; invalid-relative-reference
+  handling superseded by 0031.
 - [`0023`](0023-whole-column-insertion-vertical.md): normalized whole-column
   insertion using the settled before-state planner, formula/name transformation,
-  and column-oriented spill preflight.
+  and column-oriented spill preflight; invalid-relative-reference handling
+  superseded by 0031.
 - [`0024`](0024-whole-column-deletion-vertical.md): normalized whole-column
   deletion using the permanent deleted-cell contract, before-state planning,
   and column-oriented spill ownership policy.
 - [`0025`](0025-bounded-insert-cells-down-vertical.md): normalized bounded
   downward cell insertion, lane-aware formula/name transformation, and atomic
-  spill-footprint policy.
+  spill-footprint policy; invalid-relative-reference handling superseded by
+  0031.
 - [`0026`](0026-bounded-insert-cells-right-vertical.md): normalized bounded
   rightward cell insertion, row-lane-aware formula/name transformation, and
-  atomic spill-footprint policy.
+  atomic spill-footprint policy; invalid-relative-reference handling superseded
+  by 0031.
 - [`0027`](0027-bounded-delete-cells-up-vertical.md): normalized bounded upward
   cell deletion, permanent deleted-cell targets, and anchor-owned spill removal
   with partial-footprint rejection.
@@ -83,6 +88,9 @@ evidence and point to their replacements.
 - [`0030`](0030-range-copy-vertical.md): source-retaining rectangular range copy,
   placement-rebased formulas, fixed external targets, Excel-compatible spill
   ownership, and explicit worksheet-local-name conflict resolution.
+- [`0031`](0031-v1-invalid-cell-reference-markers.md): V1 durable invalid-cell
+  markers, raw-invalid versus copied-marker behavior, and complete structural-
+  command and future native-serialization policy.
 
 ## Foundational Decisions Without Dedicated Records
 

@@ -557,7 +557,11 @@ fn transform_cells_down_reference(
     };
     let Some(target_coordinate) = resolve_coordinate(context.formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            context.formula_address,
+            context.transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let transformed_target =
@@ -659,7 +663,11 @@ fn transform_cells_right_reference(
     };
     let Some(target_coordinate) = resolve_coordinate(context.formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            context.formula_address,
+            context.transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let transformed_target =
@@ -760,7 +768,11 @@ fn transform_cells_up_reference(
     };
     let Some(target_coordinate) = resolve_coordinate(context.formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            context.formula_address,
+            context.transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let Some(transformed_target) = transform_cells_up_address(target, context.deletion) else {
@@ -861,7 +873,11 @@ fn transform_cells_left_reference(
     };
     let Some(target_coordinate) = resolve_coordinate(context.formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            context.formula_address,
+            context.transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let Some(transformed_target) = transform_cells_left_address(target, context.deletion) else {
@@ -968,7 +984,11 @@ where
             let Some(target_coordinate) =
                 resolve_coordinate(context.formula_address.coordinate(), cell)
             else {
-                return Ok(reference.clone());
+                return Ok(preserve_invalid_cell_after_relocation(
+                    reference,
+                    context.formula_address,
+                    context.transformed_formula_address,
+                ));
             };
             let Some(transformed_target) = transform_range_move_target_address(
                 CellAddress::new(target_sheet, target_coordinate),
@@ -1002,6 +1022,7 @@ where
             context.transformed_formula_address,
             context.resolve_contextual_name,
         ))),
+        FormulaReference::InvalidCell => Ok(FormulaReference::InvalidCell),
         FormulaReference::DeletedCell => Ok(FormulaReference::DeletedCell),
     }
 }
@@ -1148,7 +1169,11 @@ fn transform_deleted_reference(
     };
     let Some(target_coordinate) = resolve_coordinate(context.formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            context.formula_address,
+            context.transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let Some(transformed_target) =
@@ -1249,7 +1274,11 @@ fn transform_column_reference(
     };
     let Some(target_coordinate) = resolve_coordinate(context.formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            context.formula_address,
+            context.transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let transformed_target = transform_column_address(
@@ -1351,7 +1380,11 @@ fn transform_deleted_column_reference(
     };
     let Some(target_coordinate) = resolve_coordinate(context.formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            context.formula_address,
+            context.transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let Some(transformed_target) = transform_deleted_column_address(
@@ -1455,7 +1488,11 @@ fn transform_reference(
     };
     let Some(target_coordinate) = resolve_coordinate(context.formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            context.formula_address,
+            context.transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let transformed_target = transform_address(
@@ -1508,6 +1545,18 @@ fn reference_sheet(reference: &FormulaSheetReference, current: SheetId) -> Optio
         FormulaSheetReference::Current => Some(current),
         FormulaSheetReference::Sheet(sheet_id) => Some(*sheet_id),
         FormulaSheetReference::Broken => None,
+    }
+}
+
+fn preserve_invalid_cell_after_relocation(
+    reference: &FormulaReference,
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+) -> FormulaReference {
+    if formula_address == transformed_formula_address {
+        reference.clone()
+    } else {
+        FormulaReference::InvalidCell
     }
 }
 

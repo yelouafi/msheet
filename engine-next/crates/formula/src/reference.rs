@@ -164,6 +164,9 @@ pub enum ParsedReference {
 pub enum FormulaReference {
     /// Positional cell reference.
     Cell(FormulaCellReference),
+    /// Cell reference whose relative coordinate was already invalid when a
+    /// structural edit relocated its containing formula.
+    InvalidCell,
     /// Cell reference permanently invalidated by structural deletion.
     DeletedCell,
     /// Defined-name reference.

@@ -2,7 +2,7 @@
 
 Updated: 2026-08-29
 
-Status: Phases 0 and 1 complete; Phase 2 in progress
+Status: Phases 0, 1, and 2 complete; Phase 3 not started
 
 This is the short mutable handoff for the successor engine. Read
 [`NORTH_STAR.md`](NORTH_STAR.md) first for cross-cutting invariants, then use its
@@ -82,14 +82,24 @@ document map to load only the details relevant to the task.
 
 ## Phase 2 Status
 
-In progress:
+Complete:
 
 - whole-row and whole-column insertion and deletion are complete for every
   currently implemented positional participant;
 - bounded downward and rightward cell insertion are complete;
 - bounded upward and leftward cell deletion are complete;
 - range move and range copy are complete;
-- the Phase 2 implementation surface is complete pending its exit review.
+- every Phase 2 delivery-plan criterion has passed its exit review.
+
+The Phase 2 exit review passed on 2026-08-29 after independently assessing every
+delivery-plan criterion. The review made already-invalid relative references
+durable across meaning-preserving structural relocation, preserved retained
+spill priority when moved and stationary footprints overlap before a batch
+rebuild, recorded the resulting V1 formula-IR contract in Decision 0031, added
+copy and exact-restoration coverage for raw versus durable invalid references,
+and completed the oracle source-independence guard for every structural command.
+Two consecutive fresh assessments were clear and the complete verification
+entrypoint passed.
 
 ## Phase 1 Status
 
@@ -134,10 +144,8 @@ explicit time-zone contract.
 
 ## Recommended Next Work
 
-1. Run the Phase 2 exit review against every delivery-plan criterion, resolve
-   any findings, and record whether the structural-compiler phase is complete.
-2. If the review is clear, begin Phase 3 with one evidence-backed formula
-   function-family vertical using centralized metadata and coercion.
+1. Begin Phase 3 with one evidence-backed formula function-family vertical using
+   centralized metadata and coercion.
 
 ## Verification
 

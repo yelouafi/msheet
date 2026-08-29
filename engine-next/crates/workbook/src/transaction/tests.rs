@@ -114,6 +114,61 @@ fn base_version() -> Result<WorkbookVersion, Box<dyn Error>> {
     ))
 }
 
+fn overlapping_move_base_version() -> Result<WorkbookVersion, Box<dyn Error>> {
+    let settings = WorkbookSemanticSettings::new(
+        SemanticContractVersion::MsheetFormulaV1,
+        DateSystem::Excel1900,
+        LocaleId::new("en-US")?,
+        DateOrder::MonthDayYear,
+    );
+    let mut canonical = CanonicalWorkbook::new(
+        settings,
+        Worksheet::new(SheetId::new(1)?, SheetName::from_normalized("sheet1")?),
+    );
+    let incumbent = address_on(1, 5, 5)?;
+    let moved = address_on(1, 10, 10)?;
+    for anchor in [incumbent, moved] {
+        let content = prepare_formula(&formula()?, anchor, &canonical)?;
+        canonical
+            .sheet_mut(anchor.sheet_id())
+            .ok_or("fixture sheet exists")?
+            .set_content(anchor.coordinate(), content);
+    }
+
+    let array = ArrayValue::new(
+        3,
+        3,
+        (0..9)
+            .map(|index| ScalarValue::Text(index.to_string()))
+            .collect(),
+    )?;
+    let version_id = WorkbookVersionId::new(1)?;
+    let calculation_epoch = epoch()?;
+    let calculation = CalculationSnapshot::new(
+        version_id,
+        calculation_epoch.clone(),
+        &canonical,
+        BTreeMap::from([
+            (incumbent, CalculatedValue::Array(array.clone())),
+            (moved, CalculatedValue::Array(array)),
+        ]),
+        &SpillClaims::default(),
+    );
+    let (_, dependencies) = rebuild(
+        version_id,
+        calculation_epoch,
+        &canonical,
+        &SpillClaims::default(),
+    );
+    Ok(WorkbookVersion::new(
+        RuntimeBinding::new(RuntimeId::new(1)?),
+        version_id,
+        Arc::new(canonical),
+        Arc::new(calculation),
+        dependencies,
+    ))
+}
+
 fn structural_base_version() -> Result<WorkbookVersion, Box<dyn Error>> {
     let settings = WorkbookSemanticSettings::new(
         SemanticContractVersion::MsheetFormulaV1,
@@ -492,6 +547,72 @@ fn range_move_uses_excel_spill_owner_semantics_in_the_candidate() -> Result<(), 
     })?;
     assert_eq!(blank_over_anchor.canonical.cell(anchor), None);
     assert!(blank_over_anchor.spill_claims.priority().is_empty());
+    Ok(())
+}
+
+#[test]
+fn range_move_keeps_retained_priority_for_overlapping_child_write_and_clear()
+-> Result<(), Box<dyn Error>> {
+    let base = overlapping_move_base_version()?;
+    let incumbent = address_on(1, 5, 5)?;
+    let old_moved = address_on(1, 10, 10)?;
+    let moved = address_on(1, 3, 6)?;
+    let overlap = address_on(1, 5, 6)?;
+    assert_eq!(
+        base.calculation().spill_claim_order(),
+        &[incumbent, old_moved]
+    );
+
+    let mut draft = OwnedDraft::from_base(
+        &base,
+        WorkbookVersionId::new(2)?,
+        epoch()?,
+        NextIdentityTokens {
+            sheet: Some(2),
+            defined_name: Some(1),
+        },
+    );
+    draft.execute_command(WorkbookCommand::MoveRange {
+        source: single_cell_range(old_moved)?,
+        target_start: moved,
+    })?;
+    assert_eq!(draft.spill_claims.priority(), &[incumbent, moved]);
+    assert_eq!(draft.spill_claims.child_owner(overlap), Some(incumbent));
+
+    draft.execute_command(WorkbookCommand::SetCellLiteral {
+        address: overlap,
+        value: ScalarValue::Text("temporary blocker".to_owned()),
+    })?;
+    assert_eq!(draft.spill_claims.priority(), &[moved]);
+    draft.execute_command(WorkbookCommand::ClearCell { address: overlap })?;
+    assert_eq!(draft.spill_claims.priority(), &[moved]);
+
+    let array = ArrayValue::new(
+        3,
+        3,
+        (0..9)
+            .map(|index| ScalarValue::Text(index.to_string()))
+            .collect(),
+    )?;
+    let projection = CalculationSnapshot::new(
+        WorkbookVersionId::new(2)?,
+        epoch()?,
+        &draft.canonical,
+        BTreeMap::from([
+            (incumbent, CalculatedValue::Array(array.clone())),
+            (moved, CalculatedValue::Array(array)),
+        ]),
+        &draft.spill_claims,
+    );
+
+    assert_eq!(
+        projection.cell_value(incumbent),
+        Some(&ScalarValue::Error(
+            msheet_next_semantics::SpreadsheetError::Spill
+        ))
+    );
+    assert_eq!(projection.spill_anchor(overlap), Some(moved));
+    assert_eq!(projection.spill_claim_order(), &[moved]);
     Ok(())
 }
 

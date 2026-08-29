@@ -196,7 +196,7 @@ fn render_reference(reference: &FormulaReference, names: &impl FormulaDisplayNam
             axis_spelling('R', cell.row()),
             axis_spelling('C', cell.column())
         ),
-        FormulaReference::DeletedCell => "#REF!".to_owned(),
+        FormulaReference::InvalidCell | FormulaReference::DeletedCell => "#REF!".to_owned(),
         FormulaReference::Name(name) => name_spelling(name, names),
     }
 }

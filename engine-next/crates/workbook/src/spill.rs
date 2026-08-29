@@ -594,18 +594,36 @@ impl SpillClaims {
                 Some(RangeMoveClaimDisposition::Stay) | None => Some(*anchor),
             })
             .collect();
-        let children = self
+        let priority_rank = self
+            .priority
+            .iter()
+            .enumerate()
+            .map(|(rank, anchor)| (*anchor, rank))
+            .collect::<BTreeMap<_, _>>();
+        // A moved footprint may overlap a stationary retained footprint before
+        // the batch's single rebuild. The child index has one owner, so retain
+        // the first owner in claim priority instead of address iteration order.
+        let mut transformed_children = self
             .children
             .iter()
-            .filter_map(|(child, anchor)| match dispositions.get(anchor) {
-                Some(RangeMoveClaimDisposition::Move) => {
-                    let transformed_anchor = movement.transform_address(*anchor);
-                    translate_claim_address(*child, *anchor, transformed_anchor)
-                        .map(|transformed_child| (transformed_child, transformed_anchor))
+            .filter_map(|(child, anchor)| {
+                let rank = *priority_rank.get(anchor)?;
+                match dispositions.get(anchor) {
+                    Some(RangeMoveClaimDisposition::Move) => {
+                        let transformed_anchor = movement.transform_address(*anchor);
+                        translate_claim_address(*child, *anchor, transformed_anchor)
+                            .map(|child| (child, transformed_anchor, rank))
+                    }
+                    Some(RangeMoveClaimDisposition::Drop) => None,
+                    Some(RangeMoveClaimDisposition::Stay) | None => Some((*child, *anchor, rank)),
                 }
-                Some(RangeMoveClaimDisposition::Drop) => None,
-                Some(RangeMoveClaimDisposition::Stay) | None => Some((*child, *anchor)),
             })
+            .collect::<Vec<_>>();
+        transformed_children.sort_by_key(|(child, _, rank)| (*child, *rank));
+        transformed_children.dedup_by_key(|(child, _, _)| *child);
+        let children = transformed_children
+            .into_iter()
+            .map(|(child, owner, _)| (child, owner))
             .collect();
         Self { priority, children }
     }

@@ -137,7 +137,9 @@ fn resolve_node(
                 }),
             ));
         }
-        FormulaNodeKind::Reference(FormulaReference::DeletedCell) => {
+        FormulaNodeKind::Reference(
+            FormulaReference::InvalidCell | FormulaReference::DeletedCell,
+        ) => {
             targets.push((node.id(), ResolvedCellTarget::Invalid));
         }
         FormulaNodeKind::Reference(FormulaReference::Name(reference)) => {

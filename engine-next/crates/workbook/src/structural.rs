@@ -393,6 +393,7 @@ fn collect_contextual_formula_names(formula: &Formula, lookups: &mut BTreeSet<Fo
             FormulaNodeKind::Scalar(_)
             | FormulaNodeKind::Reference(
                 FormulaReference::Cell(_)
+                | FormulaReference::InvalidCell
                 | FormulaReference::DeletedCell
                 | FormulaReference::Name(_),
             ) => {}

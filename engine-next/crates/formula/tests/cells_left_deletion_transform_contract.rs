@@ -133,6 +133,16 @@ fn invalid_and_deleted_targets_keep_their_encoded_meaning() -> Result<(), Box<dy
         .ok_or("formula survives")?;
     assert_eq!(transformed, invalid);
 
+    let overflow_invalid = formula(cell(AxisReference::Relative(0), AxisReference::Relative(1)))?;
+    let relocation = CellsLeftDeletion::new(sheet(1)?, 3, NonZeroU32::MIN, 0, NonZeroU32::MIN);
+    let transformed = overflow_invalid
+        .delete_cells_left(address(1, 3, u32::MAX)?, relocation)?
+        .ok_or("formula survives")?;
+    assert!(matches!(
+        transformed.root().kind(),
+        FormulaNodeKind::Reference(FormulaReference::InvalidCell)
+    ));
+
     let deleted = formula(FormulaReference::DeletedCell)?;
     let transformed = deleted
         .delete_cells_left(address(1, 3, 4)?, deletion()?)?

@@ -121,7 +121,9 @@ fn resolve_reference(
                 OracleResolvedTarget::Cell(CellAddress::new(sheet_id, coordinate))
             })
         }
-        FormulaReference::DeletedCell => OracleResolvedTarget::Invalid,
+        FormulaReference::InvalidCell | FormulaReference::DeletedCell => {
+            OracleResolvedTarget::Invalid
+        }
         FormulaReference::Name(name) => resolve_name(name, address, sheets, defined_names),
     }
 }

@@ -38,8 +38,8 @@ impl FormulaAst<FormulaReference> {
     /// The containing formula address and every valid referenced target are
     /// projected independently from the same before-edit coordinate space.
     /// Absolute axes retain absolute mode and relative axes are re-encoded from
-    /// the transformed formula address. A reference whose old relative axes are
-    /// already outside the coordinate domain keeps its encoded invalid meaning.
+    /// the transformed formula address. An already-invalid relative target
+    /// becomes durably invalid when the edit relocates the formula.
     ///
     /// # Errors
     ///
@@ -71,8 +71,8 @@ impl FormulaAst<FormulaReference> {
     /// The containing formula address and every valid referenced target are
     /// projected independently from the same before-edit coordinate space.
     /// Absolute axes retain absolute mode and relative axes are re-encoded from
-    /// the transformed formula address. A reference whose old relative axes are
-    /// already outside the coordinate domain keeps its encoded invalid meaning.
+    /// the transformed formula address. An already-invalid relative target
+    /// becomes durably invalid when the edit relocates the formula.
     ///
     /// # Errors
     ///
@@ -218,6 +218,7 @@ impl FormulaAst<FormulaReference> {
                     )
                 }
                 FormulaReference::Cell(_)
+                | FormulaReference::InvalidCell
                 | FormulaReference::DeletedCell
                 | FormulaReference::Name(_) => reference.clone(),
             };
@@ -268,8 +269,8 @@ impl FormulaAst<FormulaReference> {
     /// The containing formula address and every valid referenced target are
     /// projected independently from the same before-edit coordinate space.
     /// Absolute axes retain absolute mode and relative axes are re-encoded from
-    /// the transformed formula address. A reference whose old relative axes are
-    /// already outside the coordinate domain keeps its encoded invalid meaning.
+    /// the transformed formula address. An already-invalid relative target
+    /// becomes durably invalid when the edit relocates the formula.
     ///
     /// # Errors
     ///
@@ -300,8 +301,8 @@ impl FormulaAst<FormulaReference> {
     /// The containing formula address and every valid referenced target are
     /// projected independently from the same before-edit coordinate space.
     /// Absolute axes retain absolute mode and relative axes are re-encoded from
-    /// the transformed formula address. A reference whose old relative axes are
-    /// already outside the coordinate domain keeps its encoded invalid meaning.
+    /// the transformed formula address. An already-invalid relative target
+    /// becomes durably invalid when the edit relocates the formula.
     ///
     /// # Errors
     ///
@@ -375,7 +376,11 @@ fn transform_reference_for_cells_down_insertion(
     };
     let Some(target_coordinate) = resolve_reference_coordinate(formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            formula_address,
+            transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let transformed_target = insertion
@@ -410,7 +415,11 @@ fn transform_reference_for_cells_right_insertion(
     };
     let Some(target_coordinate) = resolve_reference_coordinate(formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            formula_address,
+            transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let transformed_target = insertion
@@ -445,7 +454,11 @@ fn transform_reference_for_cells_up_deletion(
     };
     let Some(target_coordinate) = resolve_reference_coordinate(formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            formula_address,
+            transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let Some(transformed_target) = deletion.transform_address(target) else {
@@ -480,7 +493,11 @@ fn transform_reference_for_cells_left_deletion(
     };
     let Some(target_coordinate) = resolve_reference_coordinate(formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            formula_address,
+            transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let Some(transformed_target) = deletion.transform_address(target) else {
@@ -517,7 +534,11 @@ fn transform_reference_for_range_move(
             let Some(target_coordinate) =
                 resolve_reference_coordinate(formula_address.coordinate(), cell)
             else {
-                return Ok(reference.clone());
+                return Ok(preserve_invalid_cell_after_relocation(
+                    reference,
+                    formula_address,
+                    transformed_formula_address,
+                ));
             };
             let Some(transformed_target) = movement
                 .transform_target_address(CellAddress::new(target_sheet, target_coordinate))
@@ -548,6 +569,7 @@ fn transform_reference_for_range_move(
             transformed_formula_address,
             resolve_contextual_name,
         ))),
+        FormulaReference::InvalidCell => Ok(FormulaReference::InvalidCell),
         FormulaReference::DeletedCell => Ok(FormulaReference::DeletedCell),
     }
 }
@@ -618,7 +640,11 @@ fn transform_reference_for_column_deletion(
     };
     let Some(target_coordinate) = resolve_reference_coordinate(formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            formula_address,
+            transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let Some(transformed_target) = deletion.transform_address(target) else {
@@ -653,7 +679,11 @@ fn transform_reference_for_column_insertion(
     };
     let Some(target_coordinate) = resolve_reference_coordinate(formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            formula_address,
+            transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let transformed_target = insertion
@@ -688,7 +718,11 @@ fn transform_reference_for_row_insertion(
     };
     let Some(target_coordinate) = resolve_reference_coordinate(formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            formula_address,
+            transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let transformed_target = insertion
@@ -723,7 +757,11 @@ fn transform_reference_for_row_deletion(
     };
     let Some(target_coordinate) = resolve_reference_coordinate(formula_address.coordinate(), cell)
     else {
-        return Ok(reference.clone());
+        return Ok(preserve_invalid_cell_after_relocation(
+            reference,
+            formula_address,
+            transformed_formula_address,
+        ));
     };
     let target = CellAddress::new(target_sheet, target_coordinate);
     let Some(transformed_target) = deletion.transform_address(target) else {
@@ -749,6 +787,18 @@ fn reference_sheet(reference: &FormulaSheetReference, current: SheetId) -> Optio
         FormulaSheetReference::Current => Some(current),
         FormulaSheetReference::Sheet(sheet_id) => Some(*sheet_id),
         FormulaSheetReference::Broken => None,
+    }
+}
+
+fn preserve_invalid_cell_after_relocation(
+    reference: &FormulaReference,
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+) -> FormulaReference {
+    if formula_address == transformed_formula_address {
+        reference.clone()
+    } else {
+        FormulaReference::InvalidCell
     }
 }
 

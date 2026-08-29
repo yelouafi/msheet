@@ -206,6 +206,7 @@ fn cross_sheet_move_freezes_contextual_name_binding_and_old_unresolved_scope()
 #[test]
 fn invalid_markers_stay_durable_and_relative_overflow_is_typed() -> Result<(), Box<dyn Error>> {
     for reference in [
+        FormulaReference::InvalidCell,
         FormulaReference::DeletedCell,
         cell(
             FormulaSheetReference::Broken,
@@ -219,6 +220,18 @@ fn invalid_markers_stay_durable_and_relative_overflow_is_typed() -> Result<(), B
             original
         );
     }
+
+    let invalid_relative = formula(cell(
+        FormulaSheetReference::Current,
+        AxisReference::Relative(-2),
+        AxisReference::Relative(0),
+    ))?;
+    let transformed =
+        invalid_relative.move_range(address(1, 1, 1)?, movement(1, 4, 5)?, &mut |_, _| None)?;
+    assert_eq!(
+        only_reference(&transformed)?,
+        &FormulaReference::InvalidCell
+    );
 
     let original = formula(cell(
         FormulaSheetReference::Current,
