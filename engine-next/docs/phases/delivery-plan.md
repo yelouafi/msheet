@@ -183,10 +183,11 @@ Before replacing the current engine:
 - the current mutation architecture can be removed rather than maintained as a
   permanent second production path.
 
-## Open Decisions
+## Open Questions
 
-These questions are intentionally unresolved and must receive explicit decision
-records before their answers become implementation dependencies:
+These questions are intentionally unresolved. Before an answer becomes an
+implementation dependency, it must be settled in the owning normative document,
+recorded in the slice history, and covered by enforceable tests where possible:
 
 1. Exact canonical representation for literal authored text versus normalized
    typed values.
@@ -218,4 +219,4 @@ records before their answers become implementation dependencies:
     or behind a worker-oriented asynchronous host facade.
 
 An unresolved item may be prototyped, but a prototype does not silently settle
-the decision.
+the contract.

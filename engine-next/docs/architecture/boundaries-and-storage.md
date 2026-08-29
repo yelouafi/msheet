@@ -93,7 +93,7 @@ Storage is selected only after benchmarks cover:
 ## Repository and Crate Layout
 
 The successor lives under one top-level Cargo workspace boundary. It contains
-the North Star and decision records plus initial `semantics`, `formula`,
+the North Star, routed architecture, and concise slice history plus initial `semantics`, `formula`,
 `workbook`, and test-only `testkit` crates under `engine-next/crates/`. A
 `wasm-bridge` crate is introduced only when the reference kernel is ready for
 host-boundary prototyping; it is not part of the semantic dependency graph.
@@ -150,7 +150,7 @@ Until an explicit cutover phase:
 2. Current production packages do not import the Rust kernel or generated Wasm
    bridge until an explicit integration phase.
 3. Existing fixtures may be copied or consumed only from test tooling.
-4. Ported code records provenance in the commit or decision record and is
+4. Ported code records provenance in the commit or slice history and is
    adapted to new contracts rather than mechanically preserved.
 5. No current `WorkbookDocument`, `CellData`, `WorkbookKernelContext`,
    `DocumentMutationOptions`, or recalc-plan type crosses into the new model.

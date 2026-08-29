@@ -1,6 +1,6 @@
 # Engine Next North Star
 
-Updated: 2026-08-29
+Updated: 2026-08-30
 
 Status: authoritative master specification for the successor headless workbook
 engine
@@ -23,14 +23,15 @@ Documentation has single ownership:
 - this master owns cross-cutting invariants and boundaries;
 - each architecture detail owns the subsystem named in its preamble;
 - the delivery plan owns phase and cutover acceptance criteria;
-- decision records explain settled choices but do not duplicate the live spec;
+- the slice history records concise rationale and delivery chronology but is
+  never normative;
 - `CURRENT_STATE.md` reports implementation progress and is descriptive, not
   normative;
 - `DEFERRED_ISSUES.md` records accepted unresolved engineering findings.
 
-If two documents conflict, treat that as documentation drift. Stop and reconcile
-the owning documents through an explicit decision rather than choosing whichever
-text is convenient.
+If two normative documents conflict, treat that as documentation drift. Stop
+and reconcile the owning documents explicitly rather than choosing whichever
+text is convenient. Historical slice entries never resolve such a conflict.
 
 ## Executive Decision
 
@@ -246,8 +247,8 @@ needed for the task:
 | Commands, batches, structural edits, undo/redo restoration | [`commands-and-history.md`](docs/architecture/commands-and-history.md) |
 | Storage, crates, persistence, formats, isolation, Rust/Wasm boundary | [`boundaries-and-storage.md`](docs/architecture/boundaries-and-storage.md) |
 | Tests, oracle, generators, compatibility evidence | [`testing-and-oracle.md`](docs/architecture/testing-and-oracle.md) |
-| Phase scope, exit review, cutover, open decisions | [`delivery-plan.md`](docs/phases/delivery-plan.md) |
-| Rationale or supersession of a settled choice | [`decisions/README.md`](docs/decisions/README.md) and the applicable record |
+| Phase scope, exit review, cutover, open questions | [`delivery-plan.md`](docs/phases/delivery-plan.md) |
+| Historical rationale and completed slice chronology | [`slices.md`](docs/slices.md) |
 
 Related evidence from the current engine should be loaded only when the task
 needs it:
@@ -265,16 +266,18 @@ For a settled architectural or semantic change:
 
 1. state the problem and evidence;
 2. list meaningful alternatives;
-3. record the choice and consequences in a new decision record;
-4. update the one normative document that owns the changed contract;
+3. update the one normative document that owns the final contract;
+4. append one concise outcome to the slice history, including material evidence
+   and any prior behavior it changed;
 5. update this master only when a cross-cutting invariant or route changed;
 6. update `CURRENT_STATE.md` when implementation progress changed;
 7. add or update enforceable architecture, semantic, or differential tests.
 
-Do not copy full decision summaries into this master. Do not let current status
-leak into normative detail documents. Open implementation details may be refined
-without a decision record only when they do not change ownership, semantics,
-public contracts, determinism, or migration strategy.
+Do not duplicate the final contract in the historical log or this master.
+Historical entries are append-only evidence: correct an earlier choice by
+updating the normative owner and appending a new slice, never by making readers
+resolve competing historical descriptions. Do not let current status leak into
+normative detail documents.
 
 ## Session Restart Contract
 
@@ -284,9 +287,11 @@ At the start of future AI coding work:
 2. read `CURRENT_STATE.md` completely;
 3. use the progressive disclosure map to select relevant detail documents;
 4. read the active phase criteria before proposing or implementing a slice;
-5. read applicable decision records when changing settled semantics;
+5. consult the applicable slice-history entries only when historical rationale
+   or compatibility evidence is needed;
 6. inspect `DEFERRED_ISSUES.md` when touching a referenced area;
 7. run the checks required by `AGENTS.md` before handoff.
 
-Do not load every historical decision or detail document by default. Do not
-infer authority from document length or recency; follow the ownership map above.
+Do not load the complete slice history or every detail document by default. Do
+not infer authority from document length or recency; follow the ownership map
+above.

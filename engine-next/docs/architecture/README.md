@@ -15,6 +15,10 @@ Each document below owns one non-overlapping part of the normative design.
 - [`testing-and-oracle.md`](testing-and-oracle.md): oracle responsibilities,
   differential properties, generated sequences, and compatibility evidence.
 
+Completed design and implementation chronology lives in the concise
+[`slice history`](../slices.md). It is useful for rationale and
+evidence but is never required to reconstruct current behavior.
+
 Details elaborate the master but must not duplicate or override its
 cross-cutting invariants. A conflict is documentation drift and must be resolved
 before implementation proceeds.

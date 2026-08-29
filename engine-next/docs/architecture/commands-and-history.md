@@ -49,7 +49,7 @@ canonical content exists there; clearing an anchor invalidates its claim.
 Ordered formula writes become contenders in command order. Recalculation then
 derives the final candidate's complete footprints atomically; commands never
 materialize or patch spill children in canonical storage. See
-[Decision 0019](../decisions/0019-incumbent-spill-claims.md).
+[slice 0019](../slices.md#slice-0019).
 
 ### Preparation
 
@@ -191,7 +191,7 @@ different: it preserves raw encoding so relative references rebase. Existing
 durable markers are invariant under every command. The complete V1
 representation and future serialization contract are owned by
 [`formula-and-calculation.md`](formula-and-calculation.md) and
-[Decision 0031](../decisions/0031-v1-invalid-cell-reference-markers.md).
+[slice 0031](../slices.md#slice-0031).
 
 | Command | Raw placement-invalid `Cell` | Other direct-cell outcome |
 | --- | --- | --- |
@@ -222,7 +222,7 @@ remain fixed. Coordinate or relative-reference overflow rejects the complete
 command. A retained spill footprint is indivisible: a complete footprint may
 move, but insertion through its rows is rejected. No generic future-feature
 participant registry is part of this vertical. See
-[Decision 0020](../decisions/0020-whole-row-insertion-vertical.md).
+[slice 0020](../slices.md#slice-0020).
 
 ### Whole-row deletion vertical
 
@@ -241,7 +241,7 @@ through later structural edits. Retained spill claims move when complete,
 disappear when their anchor is deleted, and reject a deletion that removes
 children while leaving the anchor. Later batch commands use the post-deletion
 coordinate space. See
-[Decision 0022](../decisions/0022-whole-row-deletion-and-deleted-cell-tombstones.md).
+[slice 0022](../slices.md#slice-0022).
 
 ### Whole-column insertion vertical
 
@@ -258,7 +258,7 @@ relative-reference overflow rejects the complete command. A retained spill
 footprint is indivisible: a complete footprint may move, but insertion through
 its columns is rejected. Later batch commands use the post-insertion coordinate
 space. See
-[Decision 0023](../decisions/0023-whole-column-insertion-vertical.md).
+[slice 0023](../slices.md#slice-0023).
 
 ### Whole-column deletion vertical
 
@@ -273,7 +273,7 @@ Deleted targets remain `#REF!` and cannot rebind or transform later. Retained
 spill claims move when complete, disappear when their anchor is deleted, and
 reject a deletion that removes children while leaving the anchor. Later batch
 commands use the post-deletion coordinate space. See
-[Decision 0024](../decisions/0024-whole-column-deletion-vertical.md).
+[slice 0024](../slices.md#slice-0024).
 
 ### Bounded insert-cells-down vertical
 
@@ -295,7 +295,7 @@ the same transform. If the start-row or lane-column boundary would move only
 part of the footprint, preparation rejects the command as an indivisible-owner
 conflict. Coordinate or relative-reference overflow also rejects the complete
 candidate. Later batch commands use the post-insertion coordinate space. See
-[Decision 0025](../decisions/0025-bounded-insert-cells-down-vertical.md).
+[slice 0025](../slices.md#slice-0025).
 
 ### Bounded insert-cells-right vertical
 
@@ -317,7 +317,7 @@ the same transform. If the start-column or lane-row boundary would move only
 part of the footprint, preparation rejects the command as an indivisible-owner
 conflict. Coordinate or relative-reference overflow also rejects the complete
 candidate. Later batch commands use the post-insertion coordinate space. See
-[Decision 0026](../decisions/0026-bounded-insert-cells-right-vertical.md).
+[slice 0026](../slices.md#slice-0026).
 
 ### Bounded delete-cells-up vertical
 
@@ -339,7 +339,7 @@ derived children. If the anchor survives, every child must also survive and
 receive the same movement; deleting only children or shifting only the part of
 a footprint inside the bounded lane rejects the complete command. Later batch
 commands use the post-deletion coordinate space. See
-[Decision 0027](../decisions/0027-bounded-delete-cells-up-vertical.md).
+[slice 0027](../slices.md#slice-0027).
 
 ### Bounded delete-cells-left vertical
 
@@ -361,7 +361,7 @@ derived children. If the anchor survives, every child must also survive and
 receive the same movement; deleting only children or shifting only the part of
 a footprint inside the bounded lane rejects the complete command. Later batch
 commands use the post-deletion coordinate space. See
-[Decision 0028](../decisions/0028-bounded-delete-cells-left-vertical.md).
+[slice 0028](../slices.md#slice-0028).
 
 ### Range-move vertical
 
@@ -395,7 +395,7 @@ stationary derived child leaves its claim intact; canonical payload written onto
 a child invalidates the old claim and blocks its anchor, while overwriting the
 canonical anchor removes the claim. These cases succeed rather than rejecting
 the whole move. Later batch commands observe the post-move coordinate space. See
-[Decision 0029](../decisions/0029-range-move-vertical.md).
+[slice 0029](../slices.md#slice-0029).
 
 ### Range-copy vertical
 
@@ -431,7 +431,7 @@ blank source position over a destination child leaves its incumbent claim
 intact; canonical copied content on a child invalidates that claim, and any
 target covering the incumbent anchor removes it. Later batch commands observe
 the copied canonical destination. See
-[Decision 0030](../decisions/0030-range-copy-vertical.md).
+[slice 0030](../slices.md#slice-0030).
 
 ### Future lazy transformation constraints
 

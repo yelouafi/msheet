@@ -122,9 +122,9 @@ Rules:
   and draw index, so dependency scheduling and unrelated occurrences cannot
   change it;
 - the exact `RAND` contract is fixed by
-  [Decision 0015](../decisions/0015-deterministic-rand-vertical.md) and its keyed
+  [slice 0015](../slices.md#slice-0015) and its keyed
   generation refinement in
-  [Decision 0016](../decisions/0016-occurrence-keyed-randomness.md);
+  [slice 0016](../slices.md#slice-0016);
 - production semantic code does not obtain randomness from the host environment;
 - production semantic code does not obtain the current time directly;
 - tests can reproduce any calculation from its canonical workbook, epoch, and

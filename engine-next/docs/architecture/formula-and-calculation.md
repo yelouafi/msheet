@@ -125,7 +125,7 @@ intent. V1 includes all three states. No native stored-formula serializer or
 migration currently exists; the future native schema must encode the states
 distinctly and any incompatible semantic change requires an explicit formula-IR
 version and migration decision. See
-[Decision 0031](../decisions/0031-v1-invalid-cell-reference-markers.md).
+[slice 0031](../slices.md#slice-0031).
 
 For whole-row and whole-column insertion, the old formula address and each valid
 old direct-cell target transform independently from the same before-state. The
@@ -142,7 +142,7 @@ remains unchanged by later structural edits, and never rebinds when a coordinate
 is reused. For a raw invalid reference in a surviving formula, unchanged owner
 placement preserves the encoding and relocated owner placement materializes
 `InvalidCell`. Existing durable markers remain unchanged. See
-[Decision 0022](../decisions/0022-whole-row-deletion-and-deleted-cell-tombstones.md).
+[slice 0022](../slices.md#slice-0022).
 
 For bounded downward cell insertion, formula placement and every valid old
 direct-cell target project independently through the lane-aware transform.
@@ -152,14 +152,14 @@ fixed. Absolute and relative modes remain unchanged. Already-invalid relative
 targets keep their raw encoding when the owner stays fixed and materialize as
 `InvalidCell` when the owner moves; broken sheet targets and durable markers
 retain their representations. See
-[Decision 0025](../decisions/0025-bounded-insert-cells-down-vertical.md).
+[slice 0025](../slices.md#slice-0025).
 
 For bounded rightward cell insertion, formula placement and every valid old
 direct-cell target likewise project independently through the row-lane-aware
 transform. Formula owners outside the lane still update references to moved
 targets, while owners moved inside the lane re-encode relative axes to targets
 that stayed fixed. The same raw-invalid and durable-marker policy applies. See
-[Decision 0026](../decisions/0026-bounded-insert-cells-right-vertical.md).
+[slice 0026](../slices.md#slice-0026).
 
 For bounded upward cell deletion, a formula whose placement is removed leaves
 canonical state. Each valid direct-cell target removed by the bounded transform
@@ -169,7 +169,7 @@ and relative axes are re-encoded; owners outside the lane still observe moved
 or deleted targets. In a surviving formula, a raw invalid reference remains raw
 when its owner stays fixed and becomes `InvalidCell` when its owner moves;
 existing durable markers remain unchanged. See
-[Decision 0027](../decisions/0027-bounded-delete-cells-up-vertical.md).
+[slice 0027](../slices.md#slice-0027).
 
 For bounded leftward cell deletion, the same deletion contract projects through
 the row-lane-aware horizontal transform. Removed formula placements leave
@@ -178,7 +178,7 @@ canonical state, removed valid direct-cell targets become permanent
 independently with relative axes re-encoded. Formula owners outside the lane
 still observe moved or deleted targets. The same surviving raw-invalid and
 durable-marker policy applies. See
-[Decision 0028](../decisions/0028-bounded-delete-cells-left-vertical.md).
+[slice 0028](../slices.md#slice-0028).
 
 For range move, formula placement and every valid direct-cell target again
 transform independently. Source targets follow to the corresponding destination
@@ -196,7 +196,7 @@ When a formula owner moves across worksheets, contextual defined-name references
 freeze to the definition resolved from the old placement. A currently missing
 lookup becomes durable unresolved intent explicitly scoped to the old worksheet
 rather than rebinding at the destination. See
-[Decision 0029](../decisions/0029-range-move-vertical.md).
+[slice 0029](../slices.md#slice-0029).
 
 For range copy, stored cell-reference encoding and formula-local occurrence IDs
 are copied unchanged. Relative axes therefore rebase through the copied
@@ -212,7 +212,7 @@ clones a referenced source worksheet-local definition into target worksheet
 scope when that lookup is absent there. A same-lookup target-local conflict is
 resolved explicitly either by using the destination definition or by creating a
 caller-renamed workbook definition and rewriting only those copied contextual
-occurrences. See [Decision 0030](../decisions/0030-range-copy-vertical.md).
+occurrences. See [slice 0030](../slices.md#slice-0030).
 
 ### Formula ownership
 
@@ -302,7 +302,7 @@ address; each later overlapping anchor publishes `#SPILL!`. A canonical write
 to an incumbent anchor or child invalidates that claim, while clearing an
 untouched derived child is a no-op. Successful footprints, their visible scalar
 elements, address-to-anchor ownership, and claim order publish together. See
-[Decision 0019](../decisions/0019-incumbent-spill-claims.md).
+[slice 0019](../slices.md#slice-0019).
 
 The captured claim seed is an explicit calculation input, not an evaluation
 schedule or hidden cache. Initial workbook construction and imports without

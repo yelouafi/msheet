@@ -1,6 +1,6 @@
 # Engine Next Current State
 
-Updated: 2026-08-29
+Updated: 2026-08-30
 
 Status: Phases 0, 1, and 2 complete; Phase 3 not started
 
@@ -95,7 +95,8 @@ The Phase 2 exit review passed on 2026-08-29 after independently assessing every
 delivery-plan criterion. The review made already-invalid relative references
 durable across meaning-preserving structural relocation, preserved retained
 spill priority when moved and stationary footprints overlap before a batch
-rebuild, recorded the resulting V1 formula-IR contract in Decision 0031, added
+rebuild, recorded the resulting V1 formula-IR contract in
+[`slice 0031`](docs/slices.md#slice-0031), added
 copy and exact-restoration coverage for raw versus durable invalid references,
 and completed the oracle source-independence guard for every structural command.
 Two consecutive fresh assessments were clear and the complete verification

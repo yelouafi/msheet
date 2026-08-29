@@ -1,0 +1,321 @@
+# Engine Next Slice History
+
+Status: historical, non-normative, append-only
+
+This file is the concise chronological record of the design and implementation
+slices that produced the current engine. Current behavior belongs only to
+[`NORTH_STAR.md`](../NORTH_STAR.md), the routed
+[`architecture`](architecture/README.md) documents, and the
+[`delivery plan`](phases/delivery-plan.md).
+
+These entries preserve why and when a slice landed without asking readers to
+resolve a chain of historical documents. An entry never overrides the current
+specification. When a later slice changes an earlier choice, append the new
+outcome here and update the one normative owner. Git history retains the former
+long-form decision records and their rejected alternatives when deeper
+archaeology is required.
+
+## Phase 0 — Constitution and scaffolding
+
+<a id="slice-0001"></a>
+### Slice 0001 — Canonical formula IR boundary
+
+Date: 2026-08-24
+
+Selected durable, versioned semantic formula IR as canonical meaning. Authored
+source and placement-specific executable state remain outside canonical formula
+identity. Later slices refined the parsed/stored boundary and removed retained
+formula presentation.
+
+<a id="slice-0002"></a>
+### Slice 0002 — Rust kernel and Wasm boundary
+
+Date: 2026-08-24
+
+Selected a safe-Rust semantic kernel that publishes immutable workbook versions
+through sealed transactions. A future Wasm adapter uses opaque validated handles
+and coarse copied read models; JavaScript never observes canonical Rust memory.
+
+<a id="slice-0003"></a>
+### Slice 0003 — Unresolved formula symbol ownership
+
+Date: 2026-08-24
+
+Explored retained identities for unresolved symbols. Slices 0011 and 0012
+replaced that design with rebuild-local bindings, durable broken explicit sheet
+targets, and deliberately contextual lookup where spreadsheet semantics require
+rebinding.
+
+<a id="slice-0004"></a>
+### Slice 0004 — Formula presentation preservation prototype
+
+Date: 2026-08-24
+
+Explored cell-owned lexical presentation beside semantic IR. Slice 0021 removed
+that companion from canonical state in favor of deterministic on-demand
+printing; lossless authored source remains a future adapter concern.
+
+<a id="slice-0005"></a>
+### Slice 0005 — Owned formula AST and occurrence identity
+
+Date: 2026-08-24
+
+Selected an owned generic AST whose nodes are distinct semantic occurrences with
+dense formula-local IDs. Stored trees are not DAGs, and equivalent formulas do
+not share mutable or placement-specific state.
+
+<a id="slice-0006"></a>
+### Slice 0006 — Prepared-formula overlay prototype
+
+Date: 2026-08-24
+
+Explored retaining placement-bound prepared formulas. Slice 0011 replaced the
+overlay with rebuild-local reference occurrence tables so published formulas
+remain ordinary placement-neutral canonical values.
+
+## Phase 1 — Reference kernel
+
+<a id="slice-0007"></a>
+### Slice 0007 — Sheet lifecycle command vertical
+
+Date: 2026-08-24
+
+Added typed sheet add, rename, and delete commands through the sealed
+prepare/publish spine. Stable `SheetId` identity survives presentation rename,
+and the workbook retains at least one sheet.
+
+<a id="slice-0008"></a>
+### Slice 0008 — Sparse typed-literal cells
+
+Date: 2026-08-25
+
+Added sparse canonical literal cells, calculated values, atomic cell commands,
+coalesced change reporting, and retained-version isolation.
+
+<a id="slice-0009"></a>
+### Slice 0009 — Reference-free canonical formulas
+
+Date: 2026-08-25
+
+Added semantic formula commands, arithmetic evaluation, deterministic formula
+handling, batching, and retained-version coverage. Slices 0012 and 0021 later
+settled the final entry and presentation boundaries.
+
+<a id="slice-0010"></a>
+### Slice 0010 — Direct-cell references and dependencies
+
+Date: 2026-08-25
+
+Added direct-cell references, full dependency rebuilding, deterministic
+evaluation, cycle handling, and dependency queries. Later slices settled final
+sheet and defined-name binding behavior.
+
+<a id="slice-0011"></a>
+### Slice 0011 — Minimal rebuild-local reference state
+
+Date: 2026-08-25
+
+Removed retained prepared-formula and unresolved-symbol runtime graphs.
+Placement-specific resolution, dependency emission, and evaluation bindings now
+exist only during one rebuild.
+
+<a id="slice-0012"></a>
+### Slice 0012 — Sheet-name resolution and lifecycle
+
+Date: 2026-08-25
+
+Separated immutable parsed input from stored formula meaning. Explicit sheet
+names resolve once to stable identity or a durable broken target when the
+formula command executes; current-sheet references remain contextual.
+
+<a id="slice-0013"></a>
+### Slice 0013 — Defined names and contextual resolution
+
+Date: 2026-08-26
+
+Added stable defined-name identities, workbook and worksheet scope, explicit
+non-rebinding references, and live worksheet-first contextual lookup.
+
+<a id="slice-0014"></a>
+### Slice 0014 — Exact retained-version restoration
+
+Date: 2026-08-26
+
+Added runtime-bound restoration capabilities that reinstall exact retained
+canonical, calculated, dependency, and epoch state. A monotonic publication
+revision prevents ABA stale work, and identity high-water marks never rewind.
+
+<a id="slice-0015"></a>
+### Slice 0015 — Deterministic `RAND` vertical
+
+Date: 2026-08-26
+
+Added zero-argument `RAND`, explicit epoch randomness, stable function identity,
+arity validation, and reproducible results. Its original global allocation
+order was replaced by slice 0016.
+
+<a id="slice-0016"></a>
+### Slice 0016 — Occurrence-keyed randomness
+
+Date: 2026-08-26
+
+Replaced global random-stream allocation with lazy values keyed by epoch seed,
+function domain, cell address, formula-local occurrence, and draw index.
+Scheduling and unrelated formulas cannot shift an existing result.
+
+<a id="slice-0017"></a>
+### Slice 0017 — Initial atomic spill projection
+
+Date: 2026-08-27
+
+Established array anchors, atomic footprints, blockers, and derived spill
+children. Its order-independent conflict policy was replaced by the
+Excel-compatible incumbent policy in slice 0019.
+
+<a id="slice-0018"></a>
+### Slice 0018 — Reject nested batches
+
+Date: 2026-08-27
+
+Kept batches one level deep and rejected nested command trees at the typed
+boundary. Rejected deep trees are dismantled iteratively, preserving stack
+safety and one-rebuild batch semantics.
+
+<a id="slice-0019"></a>
+### Slice 0019 — Incumbent spill claims
+
+Date: 2026-08-27
+
+Replaced order-independent overlap failure with retained successful-claim
+priority. Writes to an incumbent anchor or child invalidate that claim, clears
+of untouched derived children are no-ops, and claim order is explicit retained
+calculation input. The policy was established from repeatable Excel behavior and
+frozen in focused projection tests.
+
+## Phase 2 — Structural compiler
+
+<a id="slice-0020"></a>
+### Slice 0020 — Whole-row insertion
+
+Date: 2026-08-27
+
+Added normalized row insertion using one before-state transform for sparse
+cells, formula placements and targets, defined names, and retained spill claims.
+Ordered batches continue in post-insertion coordinates.
+
+<a id="slice-0021"></a>
+### Slice 0021 — Semantic-only formula cells
+
+Date: 2026-08-28
+
+Removed retained formula presentation from canonical cells and commands.
+Formula text is now a deterministic pure read derived from stored meaning and
+one exact workbook snapshot.
+
+<a id="slice-0022"></a>
+### Slice 0022 — Whole-row deletion and tombstones
+
+Date: 2026-08-28
+
+Added row deletion and payload-free `DeletedCell` states for once-valid formula
+and defined-name targets removed by the edit. Tombstones never rebind; exact
+undo restores the retained earlier version.
+
+<a id="slice-0023"></a>
+### Slice 0023 — Whole-column insertion
+
+Date: 2026-08-28
+
+Extended the fixed before-state insertion contract to columns while preserving
+distinct command identity, reference-axis modes, defined names, and indivisible
+spill footprints.
+
+<a id="slice-0024"></a>
+### Slice 0024 — Whole-column deletion
+
+Date: 2026-08-28
+
+Extended deletion, permanent target invalidation, and anchor-owned spill policy
+to columns without collapsing row and column commands into a generic shift.
+
+<a id="slice-0025"></a>
+### Slice 0025 — Bounded insert cells down
+
+Date: 2026-08-28
+
+Added finite column-lane insertion with widened interval arithmetic,
+placement/target-independent formula transformation, name projection, overflow
+failure, and partial-spill rejection.
+
+<a id="slice-0026"></a>
+### Slice 0026 — Bounded insert cells right
+
+Date: 2026-08-28
+
+Added the row-lane horizontal insertion counterpart with the same fixed-transform
+discipline and explicit command-specific geometry.
+
+<a id="slice-0027"></a>
+### Slice 0027 — Bounded delete cells up
+
+Date: 2026-08-28
+
+Added finite column-lane deletion, permanent target tombstones, anchor-owned
+spill removal, and rejection when a surviving footprint would be split.
+
+<a id="slice-0028"></a>
+### Slice 0028 — Bounded delete cells left
+
+Date: 2026-08-28
+
+Added the row-lane horizontal deletion counterpart with matching permanent
+target and spill-owner semantics.
+
+<a id="slice-0029"></a>
+### Slice 0029 — Range move
+
+Date: 2026-08-29
+
+Added same- and cross-sheet rectangular move with full before-state overlap,
+canonical destination overwrite, source-following and destination-invalidating
+targets, contextual-name freezing, and anchor-owned spill handling. The contract
+was checked against Microsoft Excel desktop 16.111.3 on 2026-08-29 using native
+cut/paste across ordinary, overlap, blank, reference, name, and spill cases.
+
+<a id="slice-0030"></a>
+### Slice 0030 — Range copy
+
+Date: 2026-08-29
+
+Added source-retaining range copy with relative formula rebasing, fixed external
+targets, spill-owner handling, target-local name cloning, and explicit
+use-destination or rename-copied conflict choices. Microsoft Excel desktop
+16.111.3 compatibility probes on 2026-08-29 covered overlap, cross-sheet names,
+references, blanks, and source/destination spills.
+
+<a id="slice-0031"></a>
+### Slice 0031 — Durable invalid-cell markers and Phase 2 exit review
+
+Date: 2026-08-29
+
+Added payload-free V1 `InvalidCell` for an already-invalid relative target whose
+owner moves under meaning-preserving structural semantics. Raw invalid relative
+encoding remains copy-rebasable; `InvalidCell` and `DeletedCell` never heal.
+The exit review also preserved retained spill priority across pre-rebuild move
+overlaps, completed raw-versus-durable copy/restoration fixtures, and guarded
+the independent oracle from every production structural transform. Phase 2
+passed after two consecutive fresh assessments and the complete verification
+entrypoint.
+
+## Cross-phase maintenance
+
+<a id="slice-0032"></a>
+### Slice 0032 — Current-spec documentation consolidation
+
+Date: 2026-08-30
+
+Consolidated 31 long-form decision records into this single append-only history.
+The master, five routed architecture owners, and delivery plan now contain the
+complete current contract without requiring supersession archaeology. Material
+compatibility evidence remains here and in the testing specification; Git
+history retains the former detailed rationale and rejected alternatives.

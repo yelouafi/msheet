@@ -4,17 +4,18 @@
 
 Before changing `engine-next`, read `NORTH_STAR.md` and `CURRENT_STATE.md`
 completely. Use the progressive disclosure map in `NORTH_STAR.md` to load only
-the architecture details, active phase criteria, deferred issues, and decision
-records relevant to the task.
+the architecture details, active phase criteria, deferred issues, and slice
+history relevant to the task.
 
-Do not read every historical decision by default. Decision records explain
-rationale; current normative behavior belongs to the master and its routed
-detail documents. Treat conflicts between them as documentation drift that must
-be reconciled before implementation.
+Do not read the complete historical slice log by default. It explains rationale;
+current normative behavior belongs to the master and its routed detail
+documents. Historical entries never override those owners. Treat conflicts
+between normative documents as drift that must be reconciled before
+implementation.
 
 These instructions apply to all handwritten Rust code in this subtree. They are
 generic engineering rules; architecture and product behavior belong in their
-own specifications and decision records.
+own specifications and concise historical slice records.
 
 ## Priorities
 
