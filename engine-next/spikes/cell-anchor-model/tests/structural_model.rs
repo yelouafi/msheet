@@ -4,8 +4,8 @@ use std::error::Error;
 use std::num::NonZeroU32;
 
 use msheet_next_cell_anchor_spike::{
-    AnchorModel, AnchorModelError, AnchorState, AxisMode, EffectiveSheetReference, FormulaShape,
-    PrototypeContent, ReferenceDescriptor, ResolvedReference, SheetIntent,
+    AnchorModel, AnchorState, AxisMode, EffectiveSheetReference, FormulaShape, PrototypeContent,
+    ReferenceDescriptor, ResolvedReference, SheetIntent,
 };
 use msheet_next_semantics::{
     CellAddress, CellCoordinate, CellRange, CellsDownInsertion, CellsLeftDeletion,
@@ -353,7 +353,7 @@ fn every_positional_projection_relocates_the_same_lineage() -> Result<(), Box<dy
 }
 
 #[test]
-fn failed_copy_transport_is_atomic() -> Result<(), Box<dyn Error>> {
+fn copied_invalid_relative_encoding_can_resolve_in_a_later_copy() -> Result<(), Box<dyn Error>> {
     let sheet = SheetId::new(1)?;
     let target = address(sheet, 0, 0);
     let source_owner = address(sheet, 0, 1);
@@ -369,12 +369,19 @@ fn failed_copy_transport_is_atomic() -> Result<(), Box<dyn Error>> {
             SheetIntent::Current,
         ),
     )?;
-    let before = model.clone();
-
+    model.copy_range(RangeCopy::new(single_cell_range(source_owner)?, target)?)?;
     assert_eq!(
-        model.copy_range(RangeCopy::new(single_cell_range(source_owner)?, target,)?),
-        Err(AnchorModelError::RelativeReferenceOverflow)
+        model.resolve_formula_reference(target),
+        Some(ResolvedReference::InvalidRelative)
     );
-    assert_eq!(model, before);
+    assert_eq!(model.formula_text(target).as_deref(), Some("=#REF!"));
+
+    let recovered_owner = address(sheet, 0, 2);
+    model.copy_range(RangeCopy::new(single_cell_range(target)?, recovered_owner)?)?;
+    assert_eq!(
+        model.resolve_formula_reference(recovered_owner),
+        Some(ResolvedReference::Cell(source_owner))
+    );
+    assert_eq!(model.formula_text(recovered_owner).as_deref(), Some("=B1"));
     Ok(())
 }

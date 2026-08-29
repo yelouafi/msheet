@@ -295,17 +295,18 @@ The later range stage must cover at least:
 - whole-row, whole-column, union, intersection, and spill-range forms when those
   enter scope.
 
-Likely candidates include boundary anchors with directional affinity, a typed
-rectangular binding with structural policies, or retention of positional range
-transforms. Representing a range as every covered cell anchor is not acceptable
-without evidence because it destroys sparse large-range behavior.
+The rectangular-cell subset now favors a typed rectangular anchor with explicit
+structural policies. Boundary cell anchors and per-covered-cell membership are
+both unnecessary for the observed Excel rules. Whole-row, whole-column, union,
+intersection, and spill-range forms remain outside this conclusion.
 
 ## Prototype Boundary
 
 The first disposable non-production crate lives under
 [`engine-next/spikes/cell-anchor-model/`](../../spikes/cell-anchor-model/). It
 depends only on the semantics crate for addresses and normalized structural
-geometry. Production crates do not depend on it.
+geometry. Its differential tests use the production formula and workbook crates
+as development-only oracles; production crates do not depend on the spike.
 
 The first executable subset contains only:
 
@@ -318,13 +319,35 @@ The first executable subset contains only:
 - same- and cross-sheet range move/copy;
 - deterministic normalized reference rendering and resolved-target queries.
 
+The second executable subset adds normalized rectangular-cell range anchors,
+authored endpoint orientation, independent absolute/relative modes on all four
+endpoint axes, and range-specific insert/delete/move/copy projection.
+
 Do not add evaluation, general functions, persistence, Wasm, UI, optimized
 collections, or production integration to the first prototype.
 
-## First Executable Result
+## Direct-Cell Differential Result
 
-The initial direct-cell model and eight focused contracts pass. This is useful
-evidence for the hypothesis, but it is not yet the required differential proof.
+The direct-cell model passes eight focused contracts plus a deterministic
+differential harness against the accepted positional workbook engine. Four
+fixed seeds each execute 96 sequential commands, for 384 generated steps. The
+corpus exercises every implemented command class: content set/clear, formula
+entry, whole and bounded insert/delete, and same- or cross-sheet range move and
+copy.
+
+After every command, the harness compares:
+
+- canonical blank, literal, and formula content by address;
+- stored formula sheet and axis encoding;
+- independently derived deterministic formula text;
+- resolved direct precedents and reverse dependents;
+- formula count; and
+- command outcome, with both candidates required to remain unchanged on a
+  shared rejection.
+
+A focused production differential also proves that copied invalid relative
+intent remains encoded and can resolve again after a later copy to another
+placement.
 
 The prototype demonstrates:
 
@@ -339,8 +362,9 @@ The prototype demonstrates:
 - a reusable formula shape remains equal across copy while its placement-owned
   binding targets a different anchor;
 - coordinate reuse after deletion allocates a fresh lineage and cannot revive a
-  tombstoned reference;
-- copy-transport overflow rejects atomically.
+  tombstoned reference; and
+- an out-of-domain copied relative reference retains its encoded axes rather
+  than collapsing to a permanent deletion marker.
 
 One necessary qualification to the original hypothesis emerged. A cross-sheet
 move can change a current-sheet occurrence into an explicit-sheet occurrence,
@@ -349,6 +373,13 @@ worksheet. That requires a small formula-instance edge transition. The
 prototype finds only owners incident to moved anchors through a reverse target
 index; it does not scan or rewrite unrelated formula trees.
 
+A second qualification came from the production differential. Range copy does
+not reject merely because an unchanged relative encoding is invalid at the
+destination. The instance binding must retain the row and column encodings in a
+typed invalid state, because copying that formula again can make the same
+encoding valid. This is still local to the copied edge and does not require
+rewriting unrelated formulas.
+
 The prototype currently projects the simple `BTreeMap` of all materialized live
 anchors for each structural command. It therefore proves representation and
 semantic locality, not an asymptotic performance improvement. A production
@@ -356,13 +387,67 @@ design would still need measured spatial indexing or persistent partitioning.
 
 Still unproven:
 
-- differential equivalence against the production engine or eager oracle;
-- sequential generated command behavior;
+- coordinate-boundary rejection cases and a larger generated corpus;
 - contextual names and spill-child participation;
 - immutable retained-version storage costs;
-- range-reference representation and partial-overlap behavior.
+- cross-sheet range-instance qualification transitions;
+- whole-row, whole-column, union, intersection, and spill-range representation;
+- measured spatial and range-interval indexing.
 
-## Differential Test Plan
+## Rectangular Range Result
+
+The second slice implements a distinct `RangeAnchorId` whose live state is one
+normalized `CellRange`. Area does not affect representation size: a
+million-cell rectangle and its reversed endpoint spelling share one range
+anchor, while each formula instance retains its own endpoint orientation and
+four independent axis modes.
+
+The model implements:
+
+- whole-row and whole-column insert/delete;
+- bounded down/right insert and up/left delete, applied only when the edit lane
+  covers the rectangle's complete perpendicular extent;
+- range move by complete source/destination containment;
+- formula-copy transport for relative, absolute, mixed, and reversed endpoints;
+- retained invalid-relative endpoint encodings that can resolve after a later
+  copy; and
+- permanent range tombstones after complete deletion or destination overwrite.
+
+Six focused contracts pass. Four fixed seeds also run 128 sequential structural
+commands against an independent eager-coordinate oracle, for 512 generated
+steps covering all nine implemented range-anchor transform classes.
+
+### Excel compatibility evidence
+
+The range policy was probed on 2026-08-29 against Microsoft Excel desktop
+16.111.3 through the documented AppleScript procedure. The probe used only a
+new disposable unsaved workbook, closed that exact workbook with `saving no`,
+and verified that the pre-existing `Book3` remained the only open workbook.
+
+For a formula referencing one rectangle, Excel produced these rules:
+
+- moving a source that contains the complete referenced rectangle translates
+  the rectangle, including same-sheet overlap and a source strictly containing
+  it;
+- moving only an interior, leading, or other strict subrange leaves the
+  referenced rectangle unchanged;
+- a destination containing the complete referenced rectangle changes it to
+  `#REF!`, while partial destination overlap leaves it unchanged;
+- insertion before the rectangle shifts it, insertion inside expands it, and
+  insertion after it leaves it unchanged;
+- deletion of the first, last, or interior rows shrinks it, while complete
+  deletion changes it to `#REF!`; and
+- a bounded insertion spanning the rectangle's full width expands it, while a
+  partial-width lane leaves it unchanged.
+
+These results resolve the feared partial-move non-rectangle: Excel treats a
+rectangular reference as one structural area, not as the set of member cell
+lineages. Stable point anchors and stable rectangular anchors therefore form a
+coherent provisional hybrid. Range anchors still require their own interval
+index in production; the disposable model currently scans all materialized
+range anchors.
+
+## Differential Test Contract
 
 Each fixture or generated sequence runs against both:
 

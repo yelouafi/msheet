@@ -93,8 +93,22 @@ pub enum ReferenceBinding {
     Anchor(CellSlotAnchorId),
     /// Explicit worksheet resolution failed when the formula entered.
     BrokenSheet,
-    /// A relative coordinate was already outside the coordinate domain.
-    InvalidRelative,
+    /// The retained encoded axes currently resolve outside the coordinate domain.
+    InvalidRelative {
+        /// Retained row encoding used by later copy transport.
+        row: EncodedAxis,
+        /// Retained column encoding used by later copy transport.
+        column: EncodedAxis,
+    },
+}
+
+/// Coordinate encoding retained when a relative reference has no live target.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EncodedAxis {
+    /// Zero-based absolute coordinate.
+    Absolute(u32),
+    /// Signed displacement from the formula owner.
+    Relative(i32),
 }
 
 /// Effective sheet behavior after any required structural transition.

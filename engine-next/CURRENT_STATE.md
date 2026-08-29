@@ -132,13 +132,30 @@ to Phase 3. The completed `RAND` vertical supplies the Phase 1 proof of volatile
 epoch reproducibility; time-based volatile functions remain deferred pending the
 explicit time-zone contract.
 
+The standalone stable cell-slot anchor spike now matches the accepted
+positional engine across 384 deterministic sequential direct-cell steps covering
+every implemented structural command class, plus a focused invalid-relative
+copy/recovery case. The comparison checks canonical content, formula encoding
+and text, precedents, dependents, formula count, and command outcomes after each
+step. This is positive evidence for stable point anchors; range identity and
+partial-overlap semantics were the decisive next representation question.
+
+The rectangular-range slice now passes six focused Excel-derived contracts and
+512 generated structural steps against an independent eager-coordinate oracle.
+A range of any area uses one typed normalized range anchor plus per-instance
+endpoint orientation and axis modes. Excel 16.111.3 confirmed that complete
+source containment moves the range, complete destination containment deletes
+it, and partial source or destination overlap leaves it unchanged. This avoids
+per-cell expansion and supports a provisional hybrid of stable point-slot and
+stable rectangular-range anchors.
+
 ## Recommended Next Work
 
-1. Differentially compare the first executable
-   [stable cell-slot anchor spike](docs/spikes/stable-cell-slot-anchors.md)
-   against the accepted positional engine/oracle, including sequential
-   cross-sheet move/copy and blank-target cases, before range references or
-   Phase 3 formula work further entrench the current eager rewrite model.
+1. Turn the provisional point-plus-rectangle hybrid in the
+   [stable cell-slot anchor spike](docs/spikes/stable-cell-slot-anchors.md) into
+   an explicit decision record and bounded production migration plan, including
+   spatial/interval indexes, cross-sheet range qualification, retained-version
+   storage, and fallback policy for future non-rectangular reference forms.
 2. Run the Phase 2 exit review against every delivery-plan criterion, resolve
    any findings, and record whether the structural-compiler phase is complete.
 

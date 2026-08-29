@@ -5,12 +5,18 @@
 //! it, and its public API exists only to support differential experiments.
 
 mod model;
+mod range;
 mod reference;
 
 pub use model::{
     AnchorModel, AnchorModelError, AnchorState, CellSlotAnchorId, PrototypeContent, TransformStats,
 };
+pub use range::{
+    EncodedRangeEndpoints, RangeAnchorError, RangeAnchorId, RangeAnchorModel, RangeAnchorState,
+    RangeEndpointDescriptor, RangeFormulaInstance, RangeFormulaShape, RangeOrientation,
+    RangeReferenceBinding, RangeReferenceDescriptor, RangeTransformStats, ResolvedRangeReference,
+};
 pub use reference::{
-    AxisMode, EffectiveSheetReference, FormulaInstance, FormulaShape, ReferenceBinding,
-    ReferenceDescriptor, ResolvedReference, SheetIntent,
+    AxisMode, EffectiveSheetReference, EncodedAxis, FormulaInstance, FormulaShape,
+    ReferenceBinding, ReferenceDescriptor, ResolvedReference, SheetIntent,
 };

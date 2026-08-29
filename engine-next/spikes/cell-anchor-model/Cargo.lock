@@ -6,9 +6,26 @@ version = 4
 name = "msheet-next-cell-anchor-spike"
 version = "0.1.0"
 dependencies = [
+ "msheet-next-formula",
+ "msheet-next-semantics",
+ "msheet-next-workbook",
+]
+
+[[package]]
+name = "msheet-next-formula"
+version = "0.1.0"
+dependencies = [
  "msheet-next-semantics",
 ]
 
 [[package]]
 name = "msheet-next-semantics"
 version = "0.1.0"
+
+[[package]]
+name = "msheet-next-workbook"
+version = "0.1.0"
+dependencies = [
+ "msheet-next-formula",
+ "msheet-next-semantics",
+]

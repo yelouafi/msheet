@@ -11,8 +11,8 @@ use msheet_next_semantics::{
 };
 
 use crate::reference::{
-    AxisMode, EffectiveSheetReference, FormulaInstance, FormulaShape, ReferenceBinding,
-    ResolvedReference, SheetIntent,
+    AxisMode, EffectiveSheetReference, EncodedAxis, FormulaInstance, FormulaShape,
+    ReferenceBinding, ResolvedReference, SheetIntent,
 };
 
 /// Stable identity of one referenceable cell-slot lineage in the prototype.
@@ -178,6 +178,7 @@ impl AnchorModel {
         shape: FormulaShape,
     ) -> Result<(), AnchorModelError> {
         validate_entry_sheet(owner_address, target_address, shape)?;
+        let _ = encode_reference(shape, owner_address, target_address)?;
         let mut candidate = self.clone();
         let owner = candidate.materialize(owner_address)?;
         let target = candidate.materialize(target_address)?;
@@ -375,9 +376,10 @@ impl AnchorModel {
     ///
     /// # Errors
     ///
-    /// Returns an error when a transported relative reference leaves the
-    /// coordinate domain, identity allocation is exhausted, or an invariant
-    /// fails. Failure leaves the model unchanged.
+    /// Returns an error when a live relative binding cannot be encoded, identity
+    /// allocation is exhausted, or an invariant fails. An encoded relative
+    /// reference outside the destination coordinate domain is retained as
+    /// invalid intent. Failure leaves the model unchanged.
     pub fn copy_range(&mut self, copying: RangeCopy) -> Result<TransformStats, AnchorModelError> {
         if copying.is_identity() {
             return Ok(TransformStats::default());
@@ -595,7 +597,7 @@ impl AnchorModel {
                 Some(AnchorState::Deleted) | None => ResolvedReference::Deleted,
             },
             ReferenceBinding::BrokenSheet => ResolvedReference::BrokenSheet,
-            ReferenceBinding::InvalidRelative => ResolvedReference::InvalidRelative,
+            ReferenceBinding::InvalidRelative { .. } => ResolvedReference::InvalidRelative,
         }
     }
 
@@ -674,36 +676,41 @@ impl AnchorModel {
         let PrototypeContent::Formula(formula) = content else {
             return Ok((content, false));
         };
-        let ReferenceBinding::Anchor(target_anchor) = formula.binding() else {
-            return Ok((PrototypeContent::Formula(formula), true));
-        };
-        let Some(AnchorState::Live(old_target)) = copy_plan.before.anchor_state(target_anchor)
-        else {
-            return Ok((PrototypeContent::Formula(formula), true));
+        let encoding = match formula.binding() {
+            ReferenceBinding::Anchor(target_anchor) => {
+                let Some(AnchorState::Live(old_target)) =
+                    copy_plan.before.anchor_state(target_anchor)
+                else {
+                    return Ok((PrototypeContent::Formula(formula), true));
+                };
+                encode_reference(formula.shape(), copy_plan.source_owner, old_target)?
+            }
+            ReferenceBinding::InvalidRelative { row, column } => (row, column),
+            ReferenceBinding::BrokenSheet => {
+                return Ok((PrototypeContent::Formula(formula), true));
+            }
         };
         let sheet = match formula.effective_sheet() {
             EffectiveSheetReference::Current => copy_plan.target_owner.sheet_id(),
             EffectiveSheetReference::Explicit(sheet) => sheet,
         };
-        let descriptor = formula.shape().reference();
-        let row = transport_axis(
-            descriptor.row(),
-            copy_plan.source_owner.coordinate().row(),
-            copy_plan.target_owner.coordinate().row(),
-            old_target.coordinate().row(),
-        )?;
-        let column = transport_axis(
-            descriptor.column(),
-            copy_plan.source_owner.coordinate().column(),
-            copy_plan.target_owner.coordinate().column(),
-            old_target.coordinate().column(),
-        )?;
-        let copied_target = CellAddress::new(sheet, CellCoordinate::new(row, column));
-        let copied_target_anchor = self.materialize(copied_target)?;
+        let binding = match (
+            resolve_encoded_axis(encoding.0, copy_plan.target_owner.coordinate().row()),
+            resolve_encoded_axis(encoding.1, copy_plan.target_owner.coordinate().column()),
+        ) {
+            (Some(row), Some(column)) => {
+                let copied_target = CellAddress::new(sheet, CellCoordinate::new(row, column));
+                ReferenceBinding::Anchor(self.materialize(copied_target)?)
+            }
+            _ => ReferenceBinding::InvalidRelative {
+                row: encoding.0,
+                column: encoding.1,
+            },
+        };
         Ok((
             PrototypeContent::Formula(FormulaInstance::new(
                 formula.shape(),
-                ReferenceBinding::Anchor(copied_target_anchor),
+                binding,
                 formula.effective_sheet(),
             )),
             true,
@@ -856,18 +863,44 @@ fn snapshot_copy_payload(
     payload
 }
 
-fn transport_axis(
-    mode: AxisMode,
-    source_owner: u32,
-    target_owner: u32,
-    source_target: u32,
-) -> Result<u32, AnchorModelError> {
+fn encode_reference(
+    shape: FormulaShape,
+    owner: CellAddress,
+    target: CellAddress,
+) -> Result<(EncodedAxis, EncodedAxis), AnchorModelError> {
+    let descriptor = shape.reference();
+    Ok((
+        encode_axis(
+            descriptor.row(),
+            owner.coordinate().row(),
+            target.coordinate().row(),
+        )?,
+        encode_axis(
+            descriptor.column(),
+            owner.coordinate().column(),
+            target.coordinate().column(),
+        )?,
+    ))
+}
+
+fn encode_axis(mode: AxisMode, owner: u32, target: u32) -> Result<EncodedAxis, AnchorModelError> {
     if mode == AxisMode::Absolute {
-        return Ok(source_target);
+        return Ok(EncodedAxis::Absolute(target));
     }
-    let offset = i64::from(source_target) - i64::from(source_owner);
-    let transported = i64::from(target_owner) + offset;
-    u32::try_from(transported).map_err(|_| AnchorModelError::RelativeReferenceOverflow)
+    let offset = i64::from(target) - i64::from(owner);
+    i32::try_from(offset)
+        .map(EncodedAxis::Relative)
+        .map_err(|_| AnchorModelError::RelativeReferenceOverflow)
+}
+
+fn resolve_encoded_axis(axis: EncodedAxis, owner: u32) -> Option<u32> {
+    match axis {
+        EncodedAxis::Absolute(coordinate) => Some(coordinate),
+        EncodedAxis::Relative(offset) => {
+            let coordinate = i64::from(owner) + i64::from(offset);
+            u32::try_from(coordinate).ok()
+        }
+    }
 }
 
 fn render_coordinate(coordinate: CellCoordinate, row: AxisMode, column: AxisMode) -> String {
