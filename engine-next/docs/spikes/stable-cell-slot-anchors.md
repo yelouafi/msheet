@@ -302,10 +302,10 @@ without evidence because it destroys sparse large-range behavior.
 
 ## Prototype Boundary
 
-If this written model survives review, create a disposable non-production crate
-under `engine-next/spikes/cell-anchor-model/`. It may depend on the semantics
-crate for addresses and normalized structural geometry, but production crates
-must not depend on it.
+The first disposable non-production crate lives under
+[`engine-next/spikes/cell-anchor-model/`](../../spikes/cell-anchor-model/). It
+depends only on the semantics crate for addresses and normalized structural
+geometry. Production crates do not depend on it.
 
 The first executable subset contains only:
 
@@ -320,6 +320,47 @@ The first executable subset contains only:
 
 Do not add evaluation, general functions, persistence, Wasm, UI, optimized
 collections, or production integration to the first prototype.
+
+## First Executable Result
+
+The initial direct-cell model and eight focused contracts pass. This is useful
+evidence for the hypothesis, but it is not yet the required differential proof.
+
+The prototype demonstrates:
+
+- whole-row/column and bounded insert/delete relocate or tombstone materialized
+  slot anchors without modifying unrelated formula shapes or bindings;
+- references to blank coordinates work because binding materializes the blank
+  slot lineage independently of canonical content;
+- range move relocates source anchors, retires destination-only anchors, and
+  leaves source-following or destination-invalidated target bindings untouched;
+- range copy preserves destination slot identity and transports only cloned
+  formula bindings, including mixed absolute and relative axes;
+- a reusable formula shape remains equal across copy while its placement-owned
+  binding targets a different anchor;
+- coordinate reuse after deletion allocates a fresh lineage and cannot revive a
+  tombstoned reference;
+- copy-transport overflow rejects atomically.
+
+One necessary qualification to the original hypothesis emerged. A cross-sheet
+move can change a current-sheet occurrence into an explicit-sheet occurrence,
+and an originally explicit occurrence follows a moved target to its new stable
+worksheet. That requires a small formula-instance edge transition. The
+prototype finds only owners incident to moved anchors through a reverse target
+index; it does not scan or rewrite unrelated formula trees.
+
+The prototype currently projects the simple `BTreeMap` of all materialized live
+anchors for each structural command. It therefore proves representation and
+semantic locality, not an asymptotic performance improvement. A production
+design would still need measured spatial indexing or persistent partitioning.
+
+Still unproven:
+
+- differential equivalence against the production engine or eager oracle;
+- sequential generated command behavior;
+- contextual names and spill-child participation;
+- immutable retained-version storage costs;
+- range-reference representation and partial-overlap behavior.
 
 ## Differential Test Plan
 
