@@ -25,6 +25,8 @@ Documentation has single ownership:
 - the delivery plan owns phase and cutover acceptance criteria;
 - the slice history records concise rationale and delivery chronology but is
   never normative;
+- the immutable decision archive preserves deeper historical rationale and
+  rejected alternatives but never defines current behavior;
 - `CURRENT_STATE.md` reports implementation progress and is descriptive, not
   normative;
 - `DEFERRED_ISSUES.md` records accepted unresolved engineering findings.
@@ -249,6 +251,7 @@ needed for the task:
 | Tests, oracle, generators, compatibility evidence | [`testing-and-oracle.md`](docs/architecture/testing-and-oracle.md) |
 | Phase scope, exit review, cutover, open questions | [`delivery-plan.md`](docs/phases/delivery-plan.md) |
 | Historical rationale and completed slice chronology | [`slices.md`](docs/slices.md) |
+| Deep historical rationale or rejected alternatives | [`archived decisions`](docs/decisions/README.md) |
 
 Related evidence from the current engine should be loaded only when the task
 needs it:
@@ -279,6 +282,11 @@ updating the normative owner and appending a new slice, never by making readers
 resolve competing historical descriptions. Do not let current status leak into
 normative detail documents.
 
+Most slices do not need a new long-form decision record. Add one only when the
+evidence, alternatives, or compatibility matrix cannot remain useful in the
+concise slice entry. Once added, it is immutable, non-normative, and indexed in
+the decision archive.
+
 ## Session Restart Contract
 
 At the start of future AI coding work:
@@ -289,8 +297,9 @@ At the start of future AI coding work:
 4. read the active phase criteria before proposing or implementing a slice;
 5. consult the applicable slice-history entries only when historical rationale
    or compatibility evidence is needed;
-6. inspect `DEFERRED_ISSUES.md` when touching a referenced area;
-7. run the checks required by `AGENTS.md` before handoff.
+6. consult an archived decision only when the slice entry lacks needed depth;
+7. inspect `DEFERRED_ISSUES.md` when touching a referenced area;
+8. run the checks required by `AGENTS.md` before handoff.
 
 Do not load the complete slice history or every detail document by default. Do
 not infer authority from document length or recency; follow the ownership map

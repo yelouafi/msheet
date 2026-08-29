@@ -18,6 +18,8 @@ Each document below owns one non-overlapping part of the normative design.
 Completed design and implementation chronology lives in the concise
 [`slice history`](../slices.md). It is useful for rationale and
 evidence but is never required to reconstruct current behavior.
+The immutable [`decision archive`](../decisions/README.md) is available only
+when deeper historical reasoning or rejected alternatives are needed.
 
 Details elaborate the master but must not duplicate or override its
 cross-cutting invariants. A conflict is documentation drift and must be resolved

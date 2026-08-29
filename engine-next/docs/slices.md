@@ -11,9 +11,9 @@ slices that produced the current engine. Current behavior belongs only to
 These entries preserve why and when a slice landed without asking readers to
 resolve a chain of historical documents. An entry never overrides the current
 specification. When a later slice changes an earlier choice, append the new
-outcome here and update the one normative owner. Git history retains the former
-long-form decision records and their rejected alternatives when deeper
-archaeology is required.
+outcome here and update the one normative owner. The immutable
+[`decision archive`](decisions/README.md) retains deeper rationale, evidence,
+and rejected alternatives when needed.
 
 ## Phase 0 — Constitution and scaffolding
 
@@ -314,8 +314,8 @@ entrypoint.
 
 Date: 2026-08-30
 
-Consolidated 31 long-form decision records into this single append-only history.
-The master, five routed architecture owners, and delivery plan now contain the
-complete current contract without requiring supersession archaeology. Material
-compatibility evidence remains here and in the testing specification; Git
-history retains the former detailed rationale and rejected alternatives.
+Consolidated the chronology of 31 long-form decision records into this single
+append-only history. The master, five routed architecture owners, and delivery
+plan now contain the complete current contract without requiring supersession
+archaeology. The original records remain unchanged in the non-normative decision
+archive for deeper consultation.

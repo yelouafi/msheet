@@ -9,9 +9,10 @@ history relevant to the task.
 
 Do not read the complete historical slice log by default. It explains rationale;
 current normative behavior belongs to the master and its routed detail
-documents. Historical entries never override those owners. Treat conflicts
-between normative documents as drift that must be reconciled before
-implementation.
+documents. Historical entries and archived decisions never override those
+owners. Consult an archived decision only when the concise slice entry lacks
+needed rationale or evidence. Treat conflicts between normative documents as
+drift that must be reconciled before implementation.
 
 These instructions apply to all handwritten Rust code in this subtree. They are
 generic engineering rules; architecture and product behavior belong in their
