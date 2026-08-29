@@ -177,6 +177,10 @@ Optimizations and migrated features must match the oracle on generated command
 sequences and focused semantic fixtures. Excel and LibreOffice evidence validates
 only behavior the versioned msheet contract explicitly claims.
 
+When Excel behavior is uncertain, use the repeatable real-Excel compatibility
+probe procedure—including the macOS AppleScript native cut/paste path—rather
+than inferring behavior from file formats or the current engine.
+
 See
 [`docs/architecture/testing-and-oracle.md`](docs/architecture/testing-and-oracle.md).
 

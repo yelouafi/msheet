@@ -47,8 +47,9 @@ vary lane position, width, height, start row or column, shift count, formula
 placement, and command order. Range-move sequences vary source and destination
 worksheet, rectangle shape, overlap, destination overwrite, and contextual-name
 placement. Focused production contracts separately cover retained spill-claim
-movement, removal, and split-footprint rejection because the current public
-formula subset cannot produce arrays end to end.
+movement and removal, edit-specific split-footprint rejection, and range-move
+owner semantics because the current public formula subset cannot produce arrays
+end to end.
 
 Focused engine contracts additionally cover exact retained-version undo/redo,
 calculation-epoch restoration, foreign-version rejection, stale restoration,
@@ -164,3 +165,86 @@ cross-sheet transfer, formula references, defined names, source spill children,
 source spill anchors, and destination spill anchors and children. The committed
 contracts encode the resulting owner and target rules independently of the
 external application.
+
+### Probing real Excel on macOS with AppleScript
+
+Use AppleScript when a semantic question can be expressed through Excel's object
+model. This is programmatic and repeatable, but not headless: `osascript` drives
+the installed Excel application and therefore exercises Excel's own command and
+calculation behavior. Prefer it to mouse/keyboard automation; use visible UI
+control only when the object model cannot expose the operation or result.
+
+Before probing:
+
+- record the date and exact Excel version with
+  `osascript -e 'tell application "Microsoft Excel" to version'`;
+- list the already open workbook names with
+  `osascript -e 'tell application "Microsoft Excel" to name of every workbook'`
+  and treat all of them as user data;
+- expect macOS to request Automation permission for the process driving Excel;
+- use only newly created, disposable, unsaved workbooks;
+- retain an explicit workbook reference and close exactly that workbook with
+  `saving no`, including on errors;
+- never issue a blanket close command or operate on a workbook that existed
+  before the probe.
+
+The minimal native move is `cut` followed by `paste worksheet ... destination`.
+This invokes Excel's move semantics rather than emulating them with reads,
+writes, and clears:
+
+```applescript
+tell application "Microsoft Excel"
+    set wb to make new workbook
+    try
+        set sourceWs to active sheet of wb
+        set value2 of range "B3" of sourceWs to "ordinary"
+        set formula2 local of range "D2" of sourceWs to "={10;11;12}"
+        calculate full rebuild
+
+        cut (range "B3:D3" of sourceWs)
+        paste worksheet sourceWs destination (range "H3" of sourceWs)
+        calculate full rebuild
+
+        -- Snapshot `string value`, `formula2`, and named-item references here.
+        close wb saving no
+    on error errorMessage number errorNumber
+        try
+            close wb saving no
+        end try
+        error errorMessage number errorNumber
+    end try
+end tell
+```
+
+For cross-sheet probes, create the required worksheet count in the disposable
+workbook and pass the target worksheet to `paste worksheet`. Restore Excel's
+`sheets in new workbook` preference immediately if a script temporarily changes
+it. Snapshot both visible results and stored meaning: use `string value` for the
+calculated display, `formula2` for formulas, and the `references` property on
+each named item for defined-name targets. Iterate named items by index when
+lookup by name is unreliable. To target a spill child with a defined name,
+create the named item with an explicit reference string; assigning the range's
+`name` property may fail for a derived child.
+
+Formula entry is locale-sensitive. `formula2 local` plus a small dynamic-array
+constant is a reliable way to create a spill without depending on localized
+function names. If a function such as `SEQUENCE` produces `#NAME?` through
+automation, do not treat that as evidence about move semantics; use an array
+constant or first settle the formula-language boundary separately.
+
+Every compatibility run should use a matrix, not a single anecdote. Include the
+ordinary baseline, overlap, blank payload, same- and cross-sheet movement,
+source and destination references, direct defined names, source spill child,
+source spill anchor, destination spill child, and destination spill anchor.
+After the run, verify that only the pre-existing workbooks remain open. Record
+the durable conclusion and Excel version/date in the owning decision, then
+encode the behavior in production contracts and the independent oracle. Probe
+scripts may remain disposable; the repository tests and decision are the
+lasting specification.
+
+Office Scripts can be an alternative when an authenticated Excel environment is
+available; its range move operation is suitable for the same kind of matrix.
+Open XML libraries and direct `.xlsx` editing are not alternatives for semantic
+probing because they manipulate stored files without executing Excel's move,
+reference-rewrite, spill, or recalculation rules. On Windows, Excel COM
+automation is the corresponding real-application path.
