@@ -24,8 +24,8 @@ pub use settings::{
     WorkbookSemanticSettings,
 };
 pub use structural::{
-    CellsDownInsertion, CellsRightInsertion, CellsUpDeletion, ColumnDeletion, ColumnInsertion,
-    RowDeletion, RowInsertion,
+    CellsDownInsertion, CellsLeftDeletion, CellsRightInsertion, CellsUpDeletion, ColumnDeletion,
+    ColumnInsertion, RangeMove, RangeMoveError, RowDeletion, RowInsertion,
 };
 pub use value::{
     ArrayValue, ArrayValueError, CalculatedValue, ScalarValue, SpreadsheetError, SpreadsheetNumber,

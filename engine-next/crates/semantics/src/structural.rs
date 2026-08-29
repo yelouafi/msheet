@@ -1,8 +1,36 @@
 //! Normalized positional algebra for implemented structural edits.
 
+use std::fmt;
 use std::num::NonZeroU32;
 
-use crate::{CellAddress, CellCoordinate, SheetId};
+use crate::{CellAddress, CellCoordinate, CellRange, SheetId};
+
+/// Failure to normalize a rectangular range move.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RangeMoveError {
+    /// The same-shaped target rectangle leaves the representable range domain.
+    TargetOutOfBounds,
+}
+
+impl fmt::Display for RangeMoveError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("range-move target leaves the coordinate domain")
+    }
+}
+
+impl std::error::Error for RangeMoveError {}
+
+/// One normalized rectangular move from a source range to a same-shaped target.
+///
+/// Formula placement maps source addresses to corresponding target addresses
+/// and leaves all others fixed. Direct-cell targets use the separate
+/// [`RangeMove::transform_target_address`] projection because destination-only
+/// cells are overwritten rather than retained at their old identity.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RangeMove {
+    source: CellRange,
+    target: CellRange,
+}
 
 /// One normalized bounded insertion that shifts cells down within a column lane.
 ///
@@ -44,6 +72,20 @@ pub struct CellsUpDeletion {
     count: NonZeroU32,
     start_column: u32,
     column_count: NonZeroU32,
+}
+
+/// One normalized bounded deletion that shifts cells left within a row lane.
+///
+/// Coordinates on another worksheet, outside the bounded row lane, or before
+/// `start_column` remain fixed. Coordinates inside the deleted column interval
+/// are removed; later coordinates move left by `count`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CellsLeftDeletion {
+    sheet_id: SheetId,
+    start_row: u32,
+    row_count: NonZeroU32,
+    start_column: u32,
+    count: NonZeroU32,
 }
 
 /// One normalized whole-column insertion on a stable worksheet.
@@ -90,6 +132,90 @@ pub struct RowDeletion {
     sheet_id: SheetId,
     start_row: u32,
     count: NonZeroU32,
+}
+
+impl RangeMove {
+    /// Constructs a normalized range move from a source and target top-left.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RangeMoveError::TargetOutOfBounds`] when the same-shaped target
+    /// rectangle cannot be represented.
+    pub fn new(source: CellRange, target_start: CellAddress) -> Result<Self, RangeMoveError> {
+        let row_count = source.end_exclusive().row() - source.start().row();
+        let column_count = source.end_exclusive().column() - source.start().column();
+        let target_end = CellCoordinate::new(
+            target_start
+                .coordinate()
+                .row()
+                .checked_add(row_count)
+                .ok_or(RangeMoveError::TargetOutOfBounds)?,
+            target_start
+                .coordinate()
+                .column()
+                .checked_add(column_count)
+                .ok_or(RangeMoveError::TargetOutOfBounds)?,
+        );
+        let target = CellRange::new(
+            target_start.sheet_id(),
+            target_start.coordinate(),
+            target_end,
+        )
+        .map_err(|_| RangeMoveError::TargetOutOfBounds)?;
+        Ok(Self { source, target })
+    }
+
+    /// Returns the before-state source rectangle.
+    #[must_use]
+    pub const fn source(self) -> CellRange {
+        self.source
+    }
+
+    /// Returns the same-shaped destination rectangle.
+    #[must_use]
+    pub const fn target(self) -> CellRange {
+        self.target
+    }
+
+    /// Returns whether source and target are the identical rectangle.
+    #[must_use]
+    pub fn is_identity(self) -> bool {
+        self.source == self.target
+    }
+
+    /// Maps one before-edit address through the move's semantic target transform.
+    #[must_use]
+    pub fn transform_address(self, address: CellAddress) -> CellAddress {
+        if !self.source.contains(address) {
+            return address;
+        }
+        let row_offset = address.coordinate().row() - self.source.start().row();
+        let column_offset = address.coordinate().column() - self.source.start().column();
+        CellAddress::new(
+            self.target.sheet_id(),
+            CellCoordinate::new(
+                self.target.start().row() + row_offset,
+                self.target.start().column() + column_offset,
+            ),
+        )
+    }
+
+    /// Maps one direct-cell target through source-following and destination
+    /// overwrite.
+    ///
+    /// Source membership wins for overlapping moves. A source target follows
+    /// to its corresponding destination, a destination-only target is removed,
+    /// and every other target remains fixed.
+    #[must_use]
+    pub fn transform_target_address(self, address: CellAddress) -> Option<CellAddress> {
+        if self.source.contains(address) {
+            return Some(self.transform_address(address));
+        }
+        if self.target.contains(address) {
+            return None;
+        }
+        Some(address)
+    }
 }
 
 impl CellsDownInsertion {
@@ -357,6 +483,97 @@ impl CellsUpDeletion {
     }
 }
 
+impl CellsLeftDeletion {
+    /// Constructs a normalized bounded leftward cell deletion.
+    #[must_use]
+    pub const fn new(
+        sheet_id: SheetId,
+        start_row: u32,
+        row_count: NonZeroU32,
+        start_column: u32,
+        count: NonZeroU32,
+    ) -> Self {
+        Self {
+            sheet_id,
+            start_row,
+            row_count,
+            start_column,
+            count,
+        }
+    }
+
+    /// Returns the worksheet containing the bounded lane.
+    #[must_use]
+    pub const fn sheet_id(self) -> SheetId {
+        self.sheet_id
+    }
+
+    /// Returns the first zero-based row in the bounded lane.
+    #[must_use]
+    pub const fn start_row(self) -> u32 {
+        self.start_row
+    }
+
+    /// Returns the non-zero number of rows in the bounded lane.
+    #[must_use]
+    pub const fn row_count(self) -> NonZeroU32 {
+        self.row_count
+    }
+
+    /// Returns the first zero-based deleted column within the lane.
+    #[must_use]
+    pub const fn start_column(self) -> u32 {
+        self.start_column
+    }
+
+    /// Returns the non-zero number of deleted columns and leftward shift count.
+    #[must_use]
+    pub const fn count(self) -> NonZeroU32 {
+        self.count
+    }
+
+    /// Returns whether a row belongs to the bounded lane.
+    #[must_use]
+    pub fn contains_row(self, row: u32) -> bool {
+        row >= self.start_row
+            && u64::from(row) < u64::from(self.start_row) + u64::from(self.row_count.get())
+    }
+
+    /// Returns whether a column belongs to the deleted before-state interval.
+    #[must_use]
+    pub fn removes_column(self, column: u32) -> bool {
+        column >= self.start_column
+            && u64::from(column) < u64::from(self.start_column) + u64::from(self.count.get())
+    }
+
+    /// Maps one before-edit coordinate, returning `None` when it is deleted.
+    #[must_use]
+    pub fn transform_coordinate(self, coordinate: CellCoordinate) -> Option<CellCoordinate> {
+        if !self.contains_row(coordinate.row()) || coordinate.column() < self.start_column {
+            return Some(coordinate);
+        }
+        if self.removes_column(coordinate.column()) {
+            return None;
+        }
+        Some(CellCoordinate::new(
+            coordinate.row(),
+            coordinate.column() - self.count.get(),
+        ))
+    }
+
+    /// Maps one before-edit workbook address, returning `None` when deleted.
+    #[must_use]
+    pub fn transform_address(self, address: CellAddress) -> Option<CellAddress> {
+        if address.sheet_id() != self.sheet_id {
+            return Some(address);
+        }
+        Some(CellAddress::new(
+            self.sheet_id,
+            self.transform_coordinate(address.coordinate())?,
+        ))
+    }
+}
+
 impl ColumnInsertion {
     /// Constructs a normalized whole-column insertion.
     #[must_use]
@@ -600,8 +817,9 @@ mod tests {
     use std::num::NonZeroU32;
 
     use crate::{
-        CellAddress, CellCoordinate, CellsDownInsertion, CellsRightInsertion, CellsUpDeletion,
-        ColumnDeletion, ColumnInsertion, RowDeletion, RowInsertion, SheetId,
+        CellAddress, CellCoordinate, CellsDownInsertion, CellsLeftDeletion, CellsRightInsertion,
+        CellsUpDeletion, ColumnDeletion, ColumnInsertion, RangeMove, RangeMoveError, RowDeletion,
+        RowInsertion, SheetId,
     };
 
     fn sheet(token: u128) -> SheetId {
@@ -668,6 +886,86 @@ mod tests {
             4,
             NonZeroU32::new(3).expect("fixture width is non-zero"),
         )
+    }
+
+    fn cells_left_deletion() -> CellsLeftDeletion {
+        CellsLeftDeletion::new(
+            sheet(1),
+            4,
+            NonZeroU32::new(3).expect("fixture height is non-zero"),
+            3,
+            NonZeroU32::new(2).expect("fixture count is non-zero"),
+        )
+    }
+
+    fn range_move() -> RangeMove {
+        RangeMove::new(
+            crate::CellRange::new(
+                sheet(1),
+                CellCoordinate::new(2, 3),
+                CellCoordinate::new(4, 5),
+            )
+            .expect("fixture source is normalized"),
+            CellAddress::new(sheet(2), CellCoordinate::new(7, 11)),
+        )
+        .expect("fixture target is representable")
+    }
+
+    #[test]
+    fn range_move_separates_placement_and_direct_target_projection() {
+        let movement = range_move();
+        let first = CellAddress::new(sheet(1), CellCoordinate::new(2, 3));
+        let last = CellAddress::new(sheet(1), CellCoordinate::new(3, 4));
+        let outside = CellAddress::new(sheet(1), CellCoordinate::new(4, 4));
+        let destination_only = CellAddress::new(sheet(2), CellCoordinate::new(7, 12));
+
+        assert_eq!(
+            movement.transform_address(first),
+            CellAddress::new(sheet(2), CellCoordinate::new(7, 11))
+        );
+        assert_eq!(
+            movement.transform_address(last),
+            CellAddress::new(sheet(2), CellCoordinate::new(8, 12))
+        );
+        assert_eq!(movement.transform_address(outside), outside);
+        assert_eq!(
+            movement.transform_target_address(first),
+            Some(movement.transform_address(first))
+        );
+        assert_eq!(movement.transform_target_address(destination_only), None);
+        assert_eq!(movement.transform_target_address(outside), Some(outside));
+    }
+
+    #[test]
+    fn range_move_normalization_rejects_target_extent_overflow() {
+        let source = crate::CellRange::new(
+            sheet(1),
+            CellCoordinate::new(0, 0),
+            CellCoordinate::new(2, 2),
+        )
+        .expect("fixture source is normalized");
+
+        assert_eq!(
+            RangeMove::new(
+                source,
+                CellAddress::new(sheet(2), CellCoordinate::new(u32::MAX - 1, u32::MAX))
+            ),
+            Err(RangeMoveError::TargetOutOfBounds)
+        );
+    }
+
+    #[test]
+    fn identical_range_move_is_an_explicit_identity() {
+        let source = crate::CellRange::new(
+            sheet(1),
+            CellCoordinate::new(2, 3),
+            CellCoordinate::new(4, 5),
+        )
+        .expect("fixture source is normalized");
+        let movement = RangeMove::new(source, CellAddress::new(source.sheet_id(), source.start()))
+            .expect("fixture target is representable");
+
+        assert!(movement.is_identity());
     }
 
     #[test]
@@ -780,6 +1078,43 @@ mod tests {
 
         assert!(deletion.contains_column(u32::MAX));
         assert!(deletion.removes_row(u32::MAX));
+        assert_eq!(deletion.transform_address(last), None);
+    }
+
+    #[test]
+    fn bounded_leftward_deletion_removes_and_shifts_only_its_horizontal_lane() {
+        let deletion = cells_left_deletion();
+        let first_deleted = CellAddress::new(sheet(1), CellCoordinate::new(4, 3));
+        let last_deleted = CellAddress::new(sheet(1), CellCoordinate::new(6, 4));
+        let later = CellAddress::new(sheet(1), CellCoordinate::new(5, 9));
+        let before = CellAddress::new(sheet(1), CellCoordinate::new(4, 2));
+        let above_lane = CellAddress::new(sheet(1), CellCoordinate::new(3, 5));
+        let below_lane = CellAddress::new(sheet(1), CellCoordinate::new(7, 5));
+
+        assert_eq!(deletion.transform_address(first_deleted), None);
+        assert_eq!(deletion.transform_address(last_deleted), None);
+        assert_eq!(
+            deletion.transform_address(later),
+            Some(CellAddress::new(sheet(1), CellCoordinate::new(5, 7)))
+        );
+        assert_eq!(deletion.transform_address(before), Some(before));
+        assert_eq!(deletion.transform_address(above_lane), Some(above_lane));
+        assert_eq!(deletion.transform_address(below_lane), Some(below_lane));
+    }
+
+    #[test]
+    fn bounded_leftward_deletion_intervals_use_widened_non_wrapping_arithmetic() {
+        let deletion = CellsLeftDeletion::new(
+            sheet(1),
+            u32::MAX,
+            NonZeroU32::new(2).expect("fixture height is non-zero"),
+            u32::MAX,
+            NonZeroU32::new(2).expect("fixture count is non-zero"),
+        );
+        let last = CellAddress::new(sheet(1), CellCoordinate::new(u32::MAX, u32::MAX));
+
+        assert!(deletion.contains_row(u32::MAX));
+        assert!(deletion.removes_column(u32::MAX));
         assert_eq!(deletion.transform_address(last), None);
     }
 

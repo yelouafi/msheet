@@ -1,19 +1,23 @@
 //! Structural command execution on one disposable private draft.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use msheet_next_formula::FormulaStructuralTransformError;
+use msheet_next_formula::{FormulaLookupName, FormulaStructuralTransformError};
 use msheet_next_semantics::{
-    CellAddress, CellCoordinate, CellsDownInsertion, CellsRightInsertion, CellsUpDeletion,
-    ColumnDeletion, ColumnInsertion, RowDeletion, RowInsertion, SheetId,
+    CellAddress, CellCoordinate, CellsDownInsertion, CellsLeftDeletion, CellsRightInsertion,
+    CellsUpDeletion, ColumnDeletion, ColumnInsertion, DefinedNameId, RangeMove, RowDeletion,
+    RowInsertion, SheetId,
 };
 
 use crate::spill::{
-    SpillCellsDownInsertionError, SpillCellsRightInsertionError, SpillCellsUpDeletionError,
-    SpillClaims, SpillColumnDeletionError, SpillColumnInsertionError, SpillRowDeletionError,
-    SpillRowInsertionError,
+    SpillCellsDownInsertionError, SpillCellsLeftDeletionError, SpillCellsRightInsertionError,
+    SpillCellsUpDeletionError, SpillClaims, SpillColumnDeletionError, SpillColumnInsertionError,
+    SpillRowDeletionError, SpillRowInsertionError,
 };
-use crate::{CanonicalWorkbook, CellContent, DefinedNameTarget, PrepareError, Worksheet};
+use crate::{
+    CanonicalWorkbook, CellContent, DefinedName, DefinedNameScope, DefinedNameTarget, PrepareError,
+    Worksheet,
+};
 
 pub(crate) fn insert_cells_down(
     canonical: &mut CanonicalWorkbook,
@@ -70,6 +74,57 @@ pub(crate) fn delete_cells_up(
             .transform_address(address)
             .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell))
     })?;
+    *claims = replacement_claims;
+    Ok(())
+}
+
+pub(crate) fn delete_cells_left(
+    canonical: &mut CanonicalWorkbook,
+    claims: &mut SpillClaims,
+    deletion: CellsLeftDeletion,
+) -> Result<(), PrepareError> {
+    ensure_sheet_exists(canonical, deletion.sheet_id())?;
+    let replacement_claims = claims
+        .delete_cells_left(deletion)
+        .map_err(map_cells_left_deletion_spill_error)?;
+    transform_worksheets(canonical, |sheet| deleted_cells_left(sheet, deletion))?;
+    transform_defined_names(canonical, deletion.sheet_id(), |address| {
+        Ok(deletion
+            .transform_address(address)
+            .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell))
+    })?;
+    *claims = replacement_claims;
+    Ok(())
+}
+
+pub(crate) fn move_range(
+    canonical: &mut CanonicalWorkbook,
+    claims: &mut SpillClaims,
+    movement: RangeMove,
+) -> Result<(), PrepareError> {
+    ensure_sheet_exists(canonical, movement.source().sheet_id())?;
+    ensure_sheet_exists(canonical, movement.target().sheet_id())?;
+    let source_cells = canonical
+        .sheet(movement.source().sheet_id())
+        .ok_or(PrepareError::UnknownSheet(movement.source().sheet_id()))?
+        .cells()
+        .clone();
+    let moved_canonical_targets = source_cells
+        .keys()
+        .filter_map(|coordinate| {
+            let address = CellAddress::new(movement.source().sheet_id(), *coordinate);
+            movement
+                .source()
+                .contains(address)
+                .then(|| movement.transform_address(address))
+        })
+        .collect::<BTreeSet<_>>();
+    let replacement_claims = claims.move_range(movement, &moved_canonical_targets);
+    let defined_names = canonical.defined_names().to_vec();
+    transform_worksheets(canonical, |sheet| {
+        moved_range_cells(sheet, &source_cells, &defined_names, movement)
+    })?;
+    transform_range_move_defined_names(canonical, movement);
     *claims = replacement_claims;
     Ok(())
 }
@@ -180,6 +235,20 @@ fn transform_defined_names(
         }
     }
     Ok(())
+}
+
+fn transform_range_move_defined_names(canonical: &mut CanonicalWorkbook, movement: RangeMove) {
+    for name in canonical.defined_names_mut() {
+        let DefinedNameTarget::Cell(address) = name.target() else {
+            continue;
+        };
+        let target = movement
+            .transform_target_address(address)
+            .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell);
+        if target != name.target() {
+            name.retarget(target);
+        }
+    }
 }
 
 fn transform_worksheets(
@@ -297,6 +366,63 @@ fn deleted_cells_up(
             continue;
         };
         cells.insert(new_address.coordinate(), content);
+    }
+    Ok(replacement_if_changed(sheet, cells))
+}
+
+fn deleted_cells_left(
+    sheet: &Worksheet,
+    deletion: CellsLeftDeletion,
+) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
+    let sheet_id = sheet.id();
+    if sheet_id != deletion.sheet_id() {
+        return rewritten_formula_cells(sheet, |content, address| {
+            transform_content_for_cells_left_deletion(content, address, deletion)
+        });
+    }
+    let mut cells = BTreeMap::new();
+    for (coordinate, content) in sheet.cells() {
+        let old_address = CellAddress::new(sheet_id, *coordinate);
+        let Some(new_address) = deletion.transform_address(old_address) else {
+            continue;
+        };
+        let Some(content) =
+            transform_content_for_cells_left_deletion(content, old_address, deletion)?
+        else {
+            continue;
+        };
+        cells.insert(new_address.coordinate(), content);
+    }
+    Ok(replacement_if_changed(sheet, cells))
+}
+
+fn moved_range_cells(
+    sheet: &Worksheet,
+    source_cells: &BTreeMap<CellCoordinate, CellContent>,
+    defined_names: &[DefinedName],
+    movement: RangeMove,
+) -> Result<Option<BTreeMap<CellCoordinate, CellContent>>, PrepareError> {
+    let mut cells = BTreeMap::new();
+    for (coordinate, content) in sheet.cells() {
+        let old_address = CellAddress::new(sheet.id(), *coordinate);
+        if movement.source().contains(old_address) || movement.target().contains(old_address) {
+            continue;
+        }
+        let content =
+            transform_content_for_range_move(content, old_address, defined_names, movement)?;
+        cells.insert(*coordinate, content);
+    }
+    if sheet.id() == movement.target().sheet_id() {
+        for (coordinate, content) in source_cells {
+            let old_address = CellAddress::new(movement.source().sheet_id(), *coordinate);
+            if !movement.source().contains(old_address) {
+                continue;
+            }
+            let new_address = movement.transform_address(old_address);
+            let content =
+                transform_content_for_range_move(content, old_address, defined_names, movement)?;
+            cells.insert(new_address.coordinate(), content);
+        }
     }
     Ok(replacement_if_changed(sheet, cells))
 }
@@ -489,6 +615,70 @@ fn transform_content_for_cells_up_deletion(
     }))
 }
 
+fn transform_content_for_cells_left_deletion(
+    content: &CellContent,
+    old_address: CellAddress,
+    deletion: CellsLeftDeletion,
+) -> Result<Option<CellContent>, PrepareError> {
+    let Some(formula) = content.as_formula() else {
+        return Ok(Some(content.clone()));
+    };
+    let transformed = formula
+        .delete_cells_left(old_address, deletion)
+        .map_err(|error| map_formula_error(old_address, error))?;
+    let Some(transformed) = transformed else {
+        return Ok(None);
+    };
+    if transformed == *formula {
+        return Ok(Some(content.clone()));
+    }
+    Ok(Some(CellContent::Formula {
+        formula: transformed,
+    }))
+}
+
+fn transform_content_for_range_move(
+    content: &CellContent,
+    old_address: CellAddress,
+    defined_names: &[DefinedName],
+    movement: RangeMove,
+) -> Result<CellContent, PrepareError> {
+    let Some(formula) = content.as_formula() else {
+        return Ok(content.clone());
+    };
+    let mut resolve_contextual_name = |sheet_id, lookup: &FormulaLookupName| {
+        resolve_contextual_name(defined_names, sheet_id, lookup)
+    };
+    let transformed = formula
+        .move_range(old_address, movement, &mut resolve_contextual_name)
+        .map_err(|error| map_formula_error(old_address, error))?;
+    if transformed == *formula {
+        return Ok(content.clone());
+    }
+    Ok(CellContent::Formula {
+        formula: transformed,
+    })
+}
+
+fn resolve_contextual_name(
+    defined_names: &[DefinedName],
+    sheet_id: SheetId,
+    lookup: &FormulaLookupName,
+) -> Option<DefinedNameId> {
+    defined_names
+        .iter()
+        .find(|name| {
+            name.scope() == DefinedNameScope::Worksheet(sheet_id)
+                && name.name().lookup_key() == lookup
+        })
+        .or_else(|| {
+            defined_names.iter().find(|name| {
+                name.scope() == DefinedNameScope::Workbook && name.name().lookup_key() == lookup
+            })
+        })
+        .map(DefinedName::id)
+}
+
 fn transform_content_for_column_insertion(
     content: &CellContent,
     old_address: CellAddress,
@@ -602,6 +792,14 @@ const fn map_cells_right_insertion_spill_error(
 const fn map_cells_up_deletion_spill_error(error: SpillCellsUpDeletionError) -> PrepareError {
     match error {
         SpillCellsUpDeletionError::SplitFootprint(anchor) => {
+            PrepareError::StructuralEditSplitsSpill { anchor }
+        }
+    }
+}
+
+const fn map_cells_left_deletion_spill_error(error: SpillCellsLeftDeletionError) -> PrepareError {
+    match error {
+        SpillCellsLeftDeletionError::SplitFootprint(anchor) => {
             PrepareError::StructuralEditSplitsSpill { anchor }
         }
     }

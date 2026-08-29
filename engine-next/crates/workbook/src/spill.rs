@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use msheet_next_semantics::{
     ArrayValue, CalculatedValue, CellAddress, CellCoordinate, CellsDownInsertion,
-    CellsRightInsertion, CellsUpDeletion, ColumnDeletion, ColumnInsertion, RowDeletion,
-    RowInsertion, ScalarValue, SheetId, SpreadsheetError,
+    CellsLeftDeletion, CellsRightInsertion, CellsUpDeletion, ColumnDeletion, ColumnInsertion,
+    RangeMove, RowDeletion, RowInsertion, ScalarValue, SheetId, SpreadsheetError,
 };
 
 use crate::CanonicalWorkbook;
@@ -229,6 +229,43 @@ pub(crate) enum SpillCellsRightInsertionError {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SpillCellsUpDeletionError {
     SplitFootprint(CellAddress),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SpillCellsLeftDeletionError {
+    SplitFootprint(CellAddress),
+}
+
+#[derive(Clone, Copy)]
+enum RangeMoveClaimDisposition {
+    Stay,
+    Move,
+    Drop,
+}
+
+fn translate_claim_address(
+    address: CellAddress,
+    old_anchor: CellAddress,
+    new_anchor: CellAddress,
+) -> Option<CellAddress> {
+    let row_offset = address
+        .coordinate()
+        .row()
+        .checked_sub(old_anchor.coordinate().row())?;
+    let column_offset = address
+        .coordinate()
+        .column()
+        .checked_sub(old_anchor.coordinate().column())?;
+    Some(CellAddress::new(
+        new_anchor.sheet_id(),
+        CellCoordinate::new(
+            new_anchor.coordinate().row().checked_add(row_offset)?,
+            new_anchor
+                .coordinate()
+                .column()
+                .checked_add(column_offset)?,
+        ),
+    ))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -490,6 +527,109 @@ impl SpillClaims {
         Ok(Self { priority, children })
     }
 
+    pub(crate) fn delete_cells_left(
+        &self,
+        deletion: CellsLeftDeletion,
+    ) -> Result<Self, SpillCellsLeftDeletionError> {
+        for (child, anchor) in &self.children {
+            if anchor.sheet_id() != deletion.sheet_id() {
+                continue;
+            }
+            let Some(transformed_anchor) = deletion.transform_address(*anchor) else {
+                continue;
+            };
+            let Some(transformed_child) = deletion.transform_address(*child) else {
+                return Err(SpillCellsLeftDeletionError::SplitFootprint(*anchor));
+            };
+            if (transformed_anchor != *anchor) != (transformed_child != *child) {
+                return Err(SpillCellsLeftDeletionError::SplitFootprint(*anchor));
+            }
+        }
+        let priority = self
+            .priority
+            .iter()
+            .filter_map(|address| {
+                if address.sheet_id() == deletion.sheet_id() {
+                    deletion.transform_address(*address)
+                } else {
+                    Some(*address)
+                }
+            })
+            .collect();
+        let children = self
+            .children
+            .iter()
+            .filter_map(|(child, anchor)| {
+                if anchor.sheet_id() != deletion.sheet_id() {
+                    return Some((*child, *anchor));
+                }
+                let transformed_anchor = deletion.transform_address(*anchor)?;
+                let transformed_child = deletion.transform_address(*child)?;
+                Some((transformed_child, transformed_anchor))
+            })
+            .collect();
+        Ok(Self { priority, children })
+    }
+
+    pub(crate) fn move_range(
+        &self,
+        movement: RangeMove,
+        moved_canonical_targets: &BTreeSet<CellAddress>,
+    ) -> Self {
+        if movement.is_identity() {
+            return self.clone();
+        }
+        let mut dispositions = BTreeMap::new();
+        for anchor in &self.priority {
+            let disposition =
+                self.range_move_disposition(*anchor, movement, moved_canonical_targets);
+            dispositions.insert(*anchor, disposition);
+        }
+        let priority = self
+            .priority
+            .iter()
+            .filter_map(|anchor| match dispositions.get(anchor) {
+                Some(RangeMoveClaimDisposition::Move) => Some(movement.transform_address(*anchor)),
+                Some(RangeMoveClaimDisposition::Drop) => None,
+                Some(RangeMoveClaimDisposition::Stay) | None => Some(*anchor),
+            })
+            .collect();
+        let children = self
+            .children
+            .iter()
+            .filter_map(|(child, anchor)| match dispositions.get(anchor) {
+                Some(RangeMoveClaimDisposition::Move) => {
+                    let transformed_anchor = movement.transform_address(*anchor);
+                    translate_claim_address(*child, *anchor, transformed_anchor)
+                        .map(|transformed_child| (transformed_child, transformed_anchor))
+                }
+                Some(RangeMoveClaimDisposition::Drop) => None,
+                Some(RangeMoveClaimDisposition::Stay) | None => Some((*child, *anchor)),
+            })
+            .collect();
+        Self { priority, children }
+    }
+
+    fn range_move_disposition(
+        &self,
+        anchor: CellAddress,
+        movement: RangeMove,
+        moved_canonical_targets: &BTreeSet<CellAddress>,
+    ) -> RangeMoveClaimDisposition {
+        if movement.source().contains(anchor) {
+            return RangeMoveClaimDisposition::Move;
+        }
+        if movement.target().contains(anchor)
+            || self
+                .children
+                .iter()
+                .any(|(child, owner)| *owner == anchor && moved_canonical_targets.contains(child))
+        {
+            return RangeMoveClaimDisposition::Drop;
+        }
+        RangeMoveClaimDisposition::Stay
+    }
+
     pub(crate) fn insert_columns(
         &self,
         insertion: ColumnInsertion,
@@ -614,7 +754,7 @@ impl SpillClaims {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::error::Error;
     use std::num::NonZeroU32;
 
@@ -622,16 +762,17 @@ mod tests {
         FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedFormula,
     };
     use msheet_next_semantics::{
-        ArrayValue, CalculatedValue, CellAddress, CellCoordinate, CellsDownInsertion,
-        CellsRightInsertion, CellsUpDeletion, ColumnDeletion, ColumnInsertion, DateOrder,
-        DateSystem, LocaleId, RowDeletion, RowInsertion, ScalarValue, SemanticContractVersion,
-        SheetId, SpreadsheetError, WorkbookSemanticSettings,
+        ArrayValue, CalculatedValue, CellAddress, CellCoordinate, CellRange, CellsDownInsertion,
+        CellsLeftDeletion, CellsRightInsertion, CellsUpDeletion, ColumnDeletion, ColumnInsertion,
+        DateOrder, DateSystem, LocaleId, RangeMove, RowDeletion, RowInsertion, ScalarValue,
+        SemanticContractVersion, SheetId, SpreadsheetError, WorkbookSemanticSettings,
     };
 
     use super::{
-        SpillCellsDownInsertionError, SpillCellsRightInsertionError, SpillCellsUpDeletionError,
-        SpillClaims, SpillColumnDeletionError, SpillColumnInsertionError, SpillRowDeletionError,
-        SpillRowInsertionError, project_calculated_values,
+        SpillCellsDownInsertionError, SpillCellsLeftDeletionError, SpillCellsRightInsertionError,
+        SpillCellsUpDeletionError, SpillClaims, SpillColumnDeletionError,
+        SpillColumnInsertionError, SpillRowDeletionError, SpillRowInsertionError,
+        project_calculated_values,
     };
     use crate::formula::prepare_formula;
     use crate::{CanonicalWorkbook, SheetName, Worksheet};
@@ -665,6 +806,20 @@ mod tests {
             .map(|index| ScalarValue::Text(index.to_string()))
             .collect();
         Ok(ArrayValue::new(rows, columns, elements)?)
+    }
+
+    fn range(
+        sheet: u128,
+        start_row: u32,
+        start_column: u32,
+        end_row: u32,
+        end_column: u32,
+    ) -> Result<CellRange, Box<dyn Error>> {
+        Ok(CellRange::new(
+            SheetId::new(sheet)?,
+            CellCoordinate::new(start_row, start_column),
+            CellCoordinate::new(end_row, end_column),
+        )?)
     }
 
     fn set_formula(
@@ -859,6 +1014,119 @@ mod tests {
     }
 
     #[test]
+    fn cells_left_deletion_moves_drops_or_rejects_claims_by_anchor_ownership()
+    -> Result<(), Box<dyn Error>> {
+        let canonical = workbook()?;
+        let anchor = address(2, 2)?;
+        let mut calculated = BTreeMap::new();
+        calculated.insert(anchor, CalculatedValue::Array(array(3, 3)?));
+        let projection = project_calculated_values(&canonical, calculated, &SpillClaims::default());
+        let claims = SpillClaims::from_projection(projection.claim_order, &projection.owners);
+
+        let deleted_child = CellsLeftDeletion::new(
+            SheetId::new(1)?,
+            2,
+            NonZeroU32::new(3).ok_or("fixture height is non-zero")?,
+            3,
+            NonZeroU32::MIN,
+        );
+        assert_eq!(
+            claims.delete_cells_left(deleted_child).err(),
+            Some(SpillCellsLeftDeletionError::SplitFootprint(anchor))
+        );
+
+        let lane_split =
+            CellsLeftDeletion::new(SheetId::new(1)?, 3, NonZeroU32::MIN, 0, NonZeroU32::MIN);
+        assert_eq!(
+            claims.delete_cells_left(lane_split).err(),
+            Some(SpillCellsLeftDeletionError::SplitFootprint(anchor))
+        );
+
+        let remove_anchor =
+            CellsLeftDeletion::new(SheetId::new(1)?, 2, NonZeroU32::MIN, 2, NonZeroU32::MIN);
+        let dropped = claims
+            .delete_cells_left(remove_anchor)
+            .map_err(|error| format!("claim transformation failed: {error:?}"))?;
+        assert!(dropped.priority().is_empty());
+        assert_eq!(dropped.child_owner(address(4, 4)?), None);
+
+        let complete = CellsLeftDeletion::new(
+            SheetId::new(1)?,
+            2,
+            NonZeroU32::new(3).ok_or("fixture height is non-zero")?,
+            0,
+            NonZeroU32::MIN,
+        );
+        let shifted = claims
+            .delete_cells_left(complete)
+            .map_err(|error| format!("claim transformation failed: {error:?}"))?;
+        let shifted_anchor = address(2, 1)?;
+        assert_eq!(shifted.priority(), &[shifted_anchor]);
+        assert_eq!(shifted.child_owner(address(4, 3)?), Some(shifted_anchor));
+        Ok(())
+    }
+
+    #[test]
+    fn range_move_follows_anchors_ignores_source_children_and_invalidates_written_destinations()
+    -> Result<(), Box<dyn Error>> {
+        let source_anchor = address_on(1, 2, 2)?;
+        let destination_anchor = address_on(2, 5, 5)?;
+        let owners = BTreeMap::from([
+            (source_anchor, source_anchor),
+            (address_on(1, 2, 3)?, source_anchor),
+            (address_on(1, 3, 2)?, source_anchor),
+            (address_on(1, 3, 3)?, source_anchor),
+            (destination_anchor, destination_anchor),
+            (address_on(2, 5, 6)?, destination_anchor),
+            (address_on(2, 6, 5)?, destination_anchor),
+            (address_on(2, 6, 6)?, destination_anchor),
+        ]);
+        let claims = SpillClaims::from_projection(vec![source_anchor, destination_anchor], &owners);
+
+        let source_children_only = RangeMove::new(range(1, 2, 3, 4, 4)?, address_on(2, 0, 0)?)?;
+        let unchanged = claims.move_range(source_children_only, &BTreeSet::new());
+        assert_eq!(unchanged.priority(), claims.priority());
+        assert_eq!(
+            unchanged.child_owner(address_on(1, 3, 3)?),
+            Some(source_anchor)
+        );
+
+        let source_anchor_only = RangeMove::new(range(1, 2, 2, 3, 3)?, address_on(2, 0, 0)?)?;
+        let moved = claims.move_range(source_anchor_only, &BTreeSet::new());
+        let moved_anchor = address_on(2, 0, 0)?;
+        assert_eq!(moved.priority(), &[moved_anchor, destination_anchor]);
+        assert_eq!(moved.child_owner(address_on(2, 1, 1)?), Some(moved_anchor));
+
+        let destination_child = address_on(2, 5, 6)?;
+        let partial_destination = RangeMove::new(range(1, 0, 0, 1, 1)?, destination_child)?;
+        let blank_payload = claims.move_range(partial_destination, &BTreeSet::new());
+        assert_eq!(blank_payload.priority(), claims.priority());
+        assert_eq!(
+            blank_payload.child_owner(destination_child),
+            Some(destination_anchor)
+        );
+
+        let canonical_payload =
+            claims.move_range(partial_destination, &BTreeSet::from([destination_child]));
+        assert_eq!(canonical_payload.priority(), &[source_anchor]);
+        assert_eq!(canonical_payload.child_owner(destination_child), None);
+
+        let destination_anchor_overwrite =
+            RangeMove::new(range(1, 0, 0, 1, 1)?, destination_anchor)?;
+        let overwritten = claims.move_range(destination_anchor_overwrite, &BTreeSet::new());
+        assert_eq!(overwritten.priority(), &[source_anchor]);
+
+        let identity = RangeMove::new(range(1, 2, 2, 4, 4)?, source_anchor)?;
+        let unchanged = claims.move_range(identity, &BTreeSet::new());
+        assert_eq!(unchanged.priority(), claims.priority());
+        assert_eq!(
+            unchanged.child_owner(address_on(1, 3, 3)?),
+            Some(source_anchor)
+        );
+        Ok(())
+    }
+
+    #[test]
     fn structural_edits_preserve_other_sheet_claims_and_global_priority()
     -> Result<(), Box<dyn Error>> {
         let edited_anchor = address_on(1, 2, 2)?;
@@ -905,6 +1173,15 @@ mod tests {
                 ))
                 .map_err(|error| format!("claim transformation failed: {error:?}"))?,
             claims
+                .delete_cells_left(CellsLeftDeletion::new(
+                    sheet_id,
+                    2,
+                    NonZeroU32::new(2).ok_or("fixture height is non-zero")?,
+                    0,
+                    NonZeroU32::MIN,
+                ))
+                .map_err(|error| format!("claim transformation failed: {error:?}"))?,
+            claims
                 .insert_columns(ColumnInsertion::new(sheet_id, 2, NonZeroU32::MIN))
                 .map_err(|error| format!("claim transformation failed: {error:?}"))?,
             claims
@@ -913,6 +1190,10 @@ mod tests {
             claims
                 .delete_columns(ColumnDeletion::new(sheet_id, 0, NonZeroU32::MIN))
                 .map_err(|error| format!("claim transformation failed: {error:?}"))?,
+            claims.move_range(
+                RangeMove::new(range(1, 2, 2, 4, 3)?, address_on(1, 4, 2)?)?,
+                &BTreeSet::new(),
+            ),
         ];
 
         for projected in transformed {

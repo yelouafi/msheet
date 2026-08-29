@@ -315,6 +315,62 @@ a footprint inside the bounded lane rejects the complete command. Later batch
 commands use the post-deletion coordinate space. See
 [Decision 0027](../decisions/0027-bounded-delete-cells-up-vertical.md).
 
+### Bounded delete-cells-left vertical
+
+`DeleteCellsLeft` is normalized as one stable worksheet, one zero-based start
+row, a non-zero lane row count, one zero-based start column, and a non-zero
+deletion and leftward-shift count. Only coordinates within the edited
+worksheet's bounded row lane participate: cells inside the column interval are
+removed, later cells move left, and other coordinates remain fixed. Lane and
+deletion-interval membership use widened arithmetic.
+
+Every worksheet formula transforms its own old meaning with the same fixed
+transform. Removed formula and direct-name targets become the permanent
+payload-free deleted-cell states used by the other deletion commands. Surviving
+formula placements and valid targets transform independently, so formula owners
+outside the lane still observe target deletion or movement.
+
+A retained spill claim whose anchor is deleted is discarded with all of its
+derived children. If the anchor survives, every child must also survive and
+receive the same movement; deleting only children or shifting only the part of
+a footprint inside the bounded lane rejects the complete command. Later batch
+commands use the post-deletion coordinate space. See
+[Decision 0028](../decisions/0028-bounded-delete-cells-left-vertical.md).
+
+### Range-move vertical
+
+`MoveRange` carries one non-empty half-open source range and one target top-left
+address. Normalization derives a same-shaped target range and rejects target
+extent overflow. Source and target may share a worksheet, overlap, cross
+worksheets, or be identical.
+
+Canonical cell projection is a full before-state cut: the target rectangle is
+overwritten including positions paired with blank canonical source cells,
+source-only positions are cleared, and overlapping target positions receive the
+corresponding old canonical source content. Formula owners in the source move,
+target-only owners are overwritten, and other owners stay fixed. Every surviving
+formula target and direct-cell name target inside the source follows to the
+corresponding destination. A target in destination-only space becomes the same
+permanent deleted-cell state used by deletion commands; other targets stay
+fixed. Source membership wins under overlap.
+
+Cross-sheet formula moves preserve old local meaning. Current-sheet cell
+references become explicit when their transformed target is no longer on the
+formula's transformed sheet, and contextual defined-name references freeze to
+the old placement's resolved definition or durable old-worksheet unresolved
+intent. Relative axes are re-encoded after placement and target transformation.
+
+Derived spill children are not canonical cut payload. Selecting children without
+their anchor leaves the spill owner and visible children in place, while direct
+references and names to selected child coordinates still follow geometrically.
+Selecting the anchor moves its retained ownership and complete child geometry,
+including children outside the source rectangle. A blank payload over a
+stationary derived child leaves its claim intact; canonical payload written onto
+a child invalidates the old claim and blocks its anchor, while overwriting the
+canonical anchor removes the claim. These cases succeed rather than rejecting
+the whole move. Later batch commands observe the post-move coordinate space. See
+[Decision 0029](../decisions/0029-range-move-vertical.md).
+
 ### Future lazy transformation constraints
 
 The initial oracle applies structural transformations eagerly while preparing a

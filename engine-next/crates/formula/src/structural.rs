@@ -3,12 +3,14 @@
 use std::fmt;
 
 use msheet_next_semantics::{
-    CellAddress, CellCoordinate, CellsDownInsertion, CellsRightInsertion, CellsUpDeletion,
-    ColumnDeletion, ColumnInsertion, RowDeletion, RowInsertion, SheetId,
+    CellAddress, CellCoordinate, CellsDownInsertion, CellsLeftDeletion, CellsRightInsertion,
+    CellsUpDeletion, ColumnDeletion, ColumnInsertion, DefinedNameId, RangeMove, RowDeletion,
+    RowInsertion, SheetId,
 };
 
 use crate::{
-    AxisReference, FormulaAst, FormulaCellReference, FormulaReference, FormulaSheetReference,
+    AxisReference, FormulaAst, FormulaCellReference, FormulaLookupName, FormulaNameReference,
+    FormulaNameScope, FormulaReference, FormulaSheetReference,
 };
 
 /// Failure to transform durable formula references through a structural edit.
@@ -126,6 +128,72 @@ impl FormulaAst<FormulaReference> {
         let mut retain_function = |_, _| Ok(());
         self.try_map_targets(&mut transform_reference, &mut retain_function)
             .map(Some)
+    }
+
+    /// Transforms this formula and its direct-cell references through a bounded
+    /// leftward cell deletion.
+    ///
+    /// A deleted containing address removes the formula and returns `None`. A
+    /// surviving reference whose resolved target is deleted becomes a durable
+    /// `DeletedCell` marker. Existing markers remain unchanged and can never
+    /// rebind.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FormulaStructuralTransformError`] when a transformed relative
+    /// reference cannot be represented.
+    pub fn delete_cells_left(
+        &self,
+        formula_address: CellAddress,
+        deletion: CellsLeftDeletion,
+    ) -> Result<Option<Self>, FormulaStructuralTransformError> {
+        let Some(transformed_formula_address) = deletion.transform_address(formula_address) else {
+            return Ok(None);
+        };
+        let mut transform_reference = |_, reference: &FormulaReference| {
+            transform_reference_for_cells_left_deletion(
+                reference,
+                formula_address,
+                transformed_formula_address,
+                deletion,
+            )
+        };
+        let mut retain_function = |_, _| Ok(());
+        self.try_map_targets(&mut transform_reference, &mut retain_function)
+            .map(Some)
+    }
+
+    /// Transforms this formula through one rectangular range move.
+    ///
+    /// Formula placement and every valid direct-cell target project
+    /// independently. A source target follows the moved range, a
+    /// destination-only target becomes a durable deleted-cell marker, and every
+    /// other target remains fixed. Cross-sheet placement qualifies cell
+    /// references when necessary and freezes contextual defined-name lookup to
+    /// the old placement's binding.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FormulaStructuralTransformError`] when a transformed relative
+    /// reference cannot be represented.
+    pub fn move_range(
+        &self,
+        formula_address: CellAddress,
+        movement: RangeMove,
+        resolve_contextual_name: &mut impl FnMut(SheetId, &FormulaLookupName) -> Option<DefinedNameId>,
+    ) -> Result<Self, FormulaStructuralTransformError> {
+        let transformed_formula_address = movement.transform_address(formula_address);
+        let mut transform_reference = |_, reference: &FormulaReference| {
+            transform_reference_for_range_move(
+                reference,
+                formula_address,
+                transformed_formula_address,
+                movement,
+                resolve_contextual_name,
+            )
+        };
+        let mut retain_function = |_, _| Ok(());
+        self.try_map_targets(&mut transform_reference, &mut retain_function)
     }
 
     /// Transforms this formula and its direct-cell references through a
@@ -362,6 +430,144 @@ fn transform_reference_for_cells_up_deletion(
             transformed_target.coordinate().column(),
         )?,
     )))
+}
+
+fn transform_reference_for_cells_left_deletion(
+    reference: &FormulaReference,
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+    deletion: CellsLeftDeletion,
+) -> Result<FormulaReference, FormulaStructuralTransformError> {
+    let FormulaReference::Cell(cell) = reference else {
+        return Ok(reference.clone());
+    };
+    let Some(target_sheet) = reference_sheet(cell.sheet(), formula_address.sheet_id()) else {
+        return Ok(reference.clone());
+    };
+    let Some(target_coordinate) = resolve_reference_coordinate(formula_address.coordinate(), cell)
+    else {
+        return Ok(reference.clone());
+    };
+    let target = CellAddress::new(target_sheet, target_coordinate);
+    let Some(transformed_target) = deletion.transform_address(target) else {
+        return Ok(FormulaReference::DeletedCell);
+    };
+    Ok(FormulaReference::Cell(FormulaCellReference::new(
+        cell.sheet().clone(),
+        encode_axis(
+            cell.row(),
+            transformed_formula_address.coordinate().row(),
+            transformed_target.coordinate().row(),
+        )?,
+        encode_axis(
+            cell.column(),
+            transformed_formula_address.coordinate().column(),
+            transformed_target.coordinate().column(),
+        )?,
+    )))
+}
+
+fn transform_reference_for_range_move(
+    reference: &FormulaReference,
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+    movement: RangeMove,
+    resolve_contextual_name: &mut impl FnMut(SheetId, &FormulaLookupName) -> Option<DefinedNameId>,
+) -> Result<FormulaReference, FormulaStructuralTransformError> {
+    match reference {
+        FormulaReference::Cell(cell) => {
+            let Some(target_sheet) = reference_sheet(cell.sheet(), formula_address.sheet_id())
+            else {
+                return Ok(reference.clone());
+            };
+            let Some(target_coordinate) =
+                resolve_reference_coordinate(formula_address.coordinate(), cell)
+            else {
+                return Ok(reference.clone());
+            };
+            let Some(transformed_target) = movement
+                .transform_target_address(CellAddress::new(target_sheet, target_coordinate))
+            else {
+                return Ok(FormulaReference::DeletedCell);
+            };
+            Ok(FormulaReference::Cell(FormulaCellReference::new(
+                transform_sheet_for_range_move(
+                    cell.sheet(),
+                    transformed_formula_address.sheet_id(),
+                    transformed_target.sheet_id(),
+                ),
+                encode_axis(
+                    cell.row(),
+                    transformed_formula_address.coordinate().row(),
+                    transformed_target.coordinate().row(),
+                )?,
+                encode_axis(
+                    cell.column(),
+                    transformed_formula_address.coordinate().column(),
+                    transformed_target.coordinate().column(),
+                )?,
+            )))
+        }
+        FormulaReference::Name(name) => Ok(FormulaReference::Name(transform_name_for_range_move(
+            name,
+            formula_address,
+            transformed_formula_address,
+            resolve_contextual_name,
+        ))),
+        FormulaReference::DeletedCell => Ok(FormulaReference::DeletedCell),
+    }
+}
+
+fn transform_sheet_for_range_move(
+    original: &FormulaSheetReference,
+    transformed_formula_sheet: SheetId,
+    transformed_target_sheet: SheetId,
+) -> FormulaSheetReference {
+    match original {
+        FormulaSheetReference::Current if transformed_formula_sheet == transformed_target_sheet => {
+            FormulaSheetReference::Current
+        }
+        FormulaSheetReference::Current | FormulaSheetReference::Sheet(_) => {
+            FormulaSheetReference::Sheet(transformed_target_sheet)
+        }
+        FormulaSheetReference::Broken => FormulaSheetReference::Broken,
+    }
+}
+
+fn transform_name_for_range_move(
+    reference: &FormulaNameReference,
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+    resolve_contextual_name: &mut impl FnMut(SheetId, &FormulaLookupName) -> Option<DefinedNameId>,
+) -> FormulaNameReference {
+    if formula_address.sheet_id() == transformed_formula_address.sheet_id() {
+        return reference.clone();
+    }
+    match reference {
+        FormulaNameReference::Contextual(name) => {
+            resolve_contextual_name(formula_address.sheet_id(), name).map_or_else(
+                || FormulaNameReference::Unresolved {
+                    scope: FormulaNameScope::Worksheet(FormulaSheetReference::Sheet(
+                        formula_address.sheet_id(),
+                    )),
+                    name: name.clone(),
+                },
+                FormulaNameReference::Explicit,
+            )
+        }
+        FormulaNameReference::Unresolved {
+            scope: FormulaNameScope::Worksheet(FormulaSheetReference::Current),
+            name,
+        } => FormulaNameReference::Unresolved {
+            scope: FormulaNameScope::Worksheet(FormulaSheetReference::Sheet(
+                formula_address.sheet_id(),
+            )),
+            name: name.clone(),
+        },
+        FormulaNameReference::Explicit(_) | FormulaNameReference::Unresolved { .. } => {
+            reference.clone()
+        }
+    }
 }
 
 fn transform_reference_for_column_deletion(

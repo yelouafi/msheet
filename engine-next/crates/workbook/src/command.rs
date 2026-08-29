@@ -4,8 +4,9 @@ use std::num::NonZeroU32;
 
 use msheet_next_formula::ParsedFormula;
 use msheet_next_semantics::{
-    CellAddress, CellsDownInsertion, CellsRightInsertion, CellsUpDeletion, ColumnDeletion,
-    ColumnInsertion, DefinedNameId, RowDeletion, RowInsertion, ScalarValue, SheetId,
+    CellAddress, CellRange, CellsDownInsertion, CellsLeftDeletion, CellsRightInsertion,
+    CellsUpDeletion, ColumnDeletion, ColumnInsertion, DefinedNameId, RangeMove, RangeMoveError,
+    RowDeletion, RowInsertion, ScalarValue, SheetId,
 };
 
 use crate::defined_name::{
@@ -125,6 +126,26 @@ pub enum WorkbookCommand {
         start_column: u32,
         /// Non-zero number of columns in the bounded lane.
         column_count: NonZeroU32,
+    },
+    /// Deletes cells and shifts the bounded row lane leftward.
+    DeleteCellsLeft {
+        /// Stable identity of the worksheet losing the cells.
+        sheet_id: SheetId,
+        /// First zero-based row in the bounded lane.
+        start_row: u32,
+        /// Non-zero number of rows in the bounded lane.
+        row_count: NonZeroU32,
+        /// First zero-based deleted column within the lane.
+        start_column: u32,
+        /// Non-zero number of deleted columns and leftward shift count.
+        count: NonZeroU32,
+    },
+    /// Moves one rectangular range with cut-and-overwrite semantics.
+    MoveRange {
+        /// Non-empty half-open source rectangle.
+        source: CellRange,
+        /// Target worksheet and top-left coordinate.
+        target_start: CellAddress,
     },
     /// Inserts whole empty columns and transforms every implemented positional participant.
     InsertColumns {
@@ -260,6 +281,26 @@ pub enum CommandResult {
         start_column: u32,
         /// Non-zero number of columns in the bounded lane.
         column_count: NonZeroU32,
+    },
+    /// Cells were deleted and one bounded row lane shifted left.
+    CellsDeletedLeft {
+        /// Stable identity of the edited worksheet.
+        sheet_id: SheetId,
+        /// First zero-based row in the bounded lane.
+        start_row: u32,
+        /// Non-zero number of rows in the bounded lane.
+        row_count: NonZeroU32,
+        /// First zero-based deleted column within the lane.
+        start_column: u32,
+        /// Non-zero number of deleted columns and leftward shift count.
+        count: NonZeroU32,
+    },
+    /// One rectangular range was moved after complete structural planning.
+    RangeMoved {
+        /// Before-state source rectangle.
+        source: CellRange,
+        /// Same-shaped destination rectangle.
+        target: CellRange,
     },
     /// Whole columns were inserted after complete structural planning.
     ColumnsInserted {
@@ -437,6 +478,21 @@ fn execute_non_batch_command(
             CellsUpDeletion::new(sheet_id, start_row, count, start_column, column_count),
             state,
         ),
+        WorkbookCommand::DeleteCellsLeft {
+            sheet_id,
+            start_row,
+            row_count,
+            start_column,
+            count,
+        } => delete_cells_left(
+            canonical,
+            CellsLeftDeletion::new(sheet_id, start_row, row_count, start_column, count),
+            state,
+        ),
+        WorkbookCommand::MoveRange {
+            source,
+            target_start,
+        } => move_range(canonical, source, target_start, state),
         WorkbookCommand::InsertColumns {
             sheet_id,
             start_column,
@@ -518,6 +574,39 @@ fn delete_cells_up(
         count: deletion.count(),
         start_column: deletion.start_column(),
         column_count: deletion.column_count(),
+    })
+}
+
+fn delete_cells_left(
+    canonical: &mut CanonicalWorkbook,
+    deletion: CellsLeftDeletion,
+    state: &mut CommandExecutionState<'_>,
+) -> Result<CommandResult, PrepareError> {
+    structural::delete_cells_left(canonical, state.spill_claims, deletion)?;
+    Ok(CommandResult::CellsDeletedLeft {
+        sheet_id: deletion.sheet_id(),
+        start_row: deletion.start_row(),
+        row_count: deletion.row_count(),
+        start_column: deletion.start_column(),
+        count: deletion.count(),
+    })
+}
+
+fn move_range(
+    canonical: &mut CanonicalWorkbook,
+    source: CellRange,
+    target_start: CellAddress,
+    state: &mut CommandExecutionState<'_>,
+) -> Result<CommandResult, PrepareError> {
+    let movement = RangeMove::new(source, target_start).map_err(|error| match error {
+        RangeMoveError::TargetOutOfBounds => {
+            PrepareError::StructuralEditCoordinateOverflow(target_start)
+        }
+    })?;
+    structural::move_range(canonical, state.spill_claims, movement)?;
+    Ok(CommandResult::RangeMoved {
+        source: movement.source(),
+        target: movement.target(),
     })
 }
 

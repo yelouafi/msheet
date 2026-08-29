@@ -73,6 +73,13 @@ evidence and point to their replacements.
 - [`0027`](0027-bounded-delete-cells-up-vertical.md): normalized bounded upward
   cell deletion, permanent deleted-cell targets, and anchor-owned spill removal
   with partial-footprint rejection.
+- [`0028`](0028-bounded-delete-cells-left-vertical.md): normalized bounded
+  leftward cell deletion, permanent deleted-cell targets, and the corresponding
+  row-lane spill ownership policy.
+- [`0029`](0029-range-move-vertical.md): same- or cross-sheet rectangular range
+  move with before-state overlap semantics, source-following and
+  destination-invalidating targets, and Excel-compatible anchor-owned spill
+  handling.
 
 ## Foundational Decisions Without Dedicated Records
 

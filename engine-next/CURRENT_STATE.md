@@ -1,6 +1,6 @@
 # Engine Next Current State
 
-Updated: 2026-08-28
+Updated: 2026-08-29
 
 Status: Phases 0 and 1 complete; Phase 2 in progress
 
@@ -62,6 +62,15 @@ document map to load only the details relevant to the task.
   and defined-name markers, column-lane sparse-cell projection, anchor-owned
   spill removal, partial-footprint rejection, ordered batches, exact
   restoration, and independent seeded oracle coverage;
+- normalized bounded leftward cell deletion with the corresponding row-lane
+  sparse-cell, formula, direct-name, and retained spill-claim projection,
+  permanent deleted-cell targets, ordered batches, exact restoration, and
+  independent seeded oracle coverage;
+- normalized same- and cross-sheet rectangular range move with before-state
+  overlap, full canonical destination overwrite, source-following and
+  destination-invalidating formula/name targets, contextual-name freezing,
+  Excel-compatible anchor-owned spill handling, ordered batches, exact
+  restoration, and independent seeded oracle coverage;
 - semantic-only canonical formula cells and commands, with deterministic text
   derived lazily from each exact workbook snapshot.
 
@@ -72,8 +81,9 @@ In progress:
 - whole-row and whole-column insertion and deletion are complete for every
   currently implemented positional participant;
 - bounded downward and rightward cell insertion are complete;
-- bounded upward cell deletion is complete;
-- bounded leftward cell deletion, move, and copy remain.
+- bounded upward and leftward cell deletion are complete;
+- range move is complete;
+- range copy remains.
 
 ## Phase 1 Status
 
@@ -118,9 +128,9 @@ explicit time-zone contract.
 
 ## Recommended Next Work
 
-1. Implement the bounded `DeleteCellsLeft` structural-command vertical by
-   applying the settled deletion-tombstone and partial-spill-owner contracts
-   across the other axis while retaining a distinct command identity.
+1. Implement the distinct range-copy structural-command vertical, retaining the
+   source and rebasing copied formulas without applying move's external-target
+   following policy.
 
 ## Verification
 

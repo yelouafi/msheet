@@ -8,8 +8,8 @@ use msheet_next_formula::{
     FormulaNodeKind, ParsedCellReference, ParsedFormula, ParsedReference, ParsedSheetReference,
 };
 use msheet_next_semantics::{
-    ArrayValue, CalculatedValue, CalculationEpoch, CellAddress, CellCoordinate, DateOrder,
-    DateSystem, DeterministicRandomSeed, EpochId, LocaleId, RuntimeId, ScalarValue,
+    ArrayValue, CalculatedValue, CalculationEpoch, CellAddress, CellCoordinate, CellRange,
+    DateOrder, DateSystem, DeterministicRandomSeed, EpochId, LocaleId, RuntimeId, ScalarValue,
     SemanticContractVersion, SheetId, TimeZoneId, WorkbookSemanticSettings, WorkbookVersionId,
 };
 
@@ -43,6 +43,17 @@ fn address_on(sheet: u128, row: u32, column: u32) -> Result<CellAddress, Box<dyn
         SheetId::new(sheet)?,
         CellCoordinate::new(row, column),
     ))
+}
+
+fn single_cell_range(address: CellAddress) -> Result<CellRange, Box<dyn Error>> {
+    Ok(CellRange::new(
+        address.sheet_id(),
+        address.coordinate(),
+        CellCoordinate::new(
+            address.coordinate().row() + 1,
+            address.coordinate().column() + 1,
+        ),
+    )?)
 }
 
 fn formula() -> Result<ParsedFormula, Box<dyn Error>> {
@@ -169,8 +180,14 @@ fn structural_base_version() -> Result<WorkbookVersion, Box<dyn Error>> {
     ))
 }
 
-fn structural_commands(sheet_id: SheetId) -> [(&'static str, WorkbookCommand); 7] {
-    [
+#[allow(
+    clippy::too_many_lines,
+    reason = "the exhaustive structural command fixture keeps every command identity visible"
+)]
+fn structural_commands(
+    sheet_id: SheetId,
+) -> Result<[(&'static str, WorkbookCommand); 9], Box<dyn Error>> {
+    Ok([
         (
             "insert rows",
             WorkbookCommand::InsertRows {
@@ -233,11 +250,32 @@ fn structural_commands(sheet_id: SheetId) -> [(&'static str, WorkbookCommand); 7
                 column_count: NonZeroU32::MIN,
             },
         ),
-    ]
+        (
+            "delete cells left",
+            WorkbookCommand::DeleteCellsLeft {
+                sheet_id,
+                start_row: 2,
+                row_count: NonZeroU32::MIN,
+                start_column: 2,
+                count: NonZeroU32::MIN,
+            },
+        ),
+        (
+            "move range",
+            WorkbookCommand::MoveRange {
+                source: CellRange::new(
+                    sheet_id,
+                    CellCoordinate::new(2, 2),
+                    CellCoordinate::new(3, 3),
+                )?,
+                target_start: CellAddress::new(sheet_id, CellCoordinate::new(4, 4)),
+            },
+        ),
+    ])
 }
 
-fn structurally_noop_commands(sheet_id: SheetId) -> [WorkbookCommand; 7] {
-    [
+fn structurally_noop_commands(sheet_id: SheetId) -> Result<[WorkbookCommand; 9], Box<dyn Error>> {
+    Ok([
         WorkbookCommand::InsertRows {
             sheet_id,
             start_row: 10,
@@ -279,7 +317,22 @@ fn structurally_noop_commands(sheet_id: SheetId) -> [WorkbookCommand; 7] {
             start_column: 10,
             column_count: NonZeroU32::MIN,
         },
-    ]
+        WorkbookCommand::DeleteCellsLeft {
+            sheet_id,
+            start_row: 10,
+            row_count: NonZeroU32::MIN,
+            start_column: 10,
+            count: NonZeroU32::MIN,
+        },
+        WorkbookCommand::MoveRange {
+            source: CellRange::new(
+                sheet_id,
+                CellCoordinate::new(10, 10),
+                CellCoordinate::new(11, 11),
+            )?,
+            target_start: CellAddress::new(sheet_id, CellCoordinate::new(10, 10)),
+        },
+    ])
 }
 
 #[test]
@@ -328,11 +381,126 @@ fn candidate_preparation_seeds_claims_before_ordered_child_write_and_clear()
 }
 
 #[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one candidate test keeps the measured Excel spill-owner matrix together"
+)]
+fn range_move_uses_excel_spill_owner_semantics_in_the_candidate() -> Result<(), Box<dyn Error>> {
+    let anchor = address(0)?;
+    let child = address(1)?;
+    let remote = address(3)?;
+
+    let mut child_source = OwnedDraft::from_base(
+        &base_version()?,
+        WorkbookVersionId::new(2)?,
+        epoch()?,
+        NextIdentityTokens {
+            sheet: Some(2),
+            defined_name: Some(1),
+        },
+    );
+    child_source.execute_command(WorkbookCommand::MoveRange {
+        source: single_cell_range(child)?,
+        target_start: remote,
+    })?;
+    assert!(child_source.canonical.cell(anchor).is_some());
+    assert_eq!(child_source.canonical.cell(remote), None);
+    assert_eq!(child_source.spill_claims.priority(), &[anchor]);
+    assert_eq!(child_source.spill_claims.child_owner(child), Some(anchor));
+
+    let mut anchor_source = OwnedDraft::from_base(
+        &base_version()?,
+        WorkbookVersionId::new(2)?,
+        epoch()?,
+        NextIdentityTokens {
+            sheet: Some(2),
+            defined_name: Some(1),
+        },
+    );
+    anchor_source.execute_command(WorkbookCommand::MoveRange {
+        source: single_cell_range(anchor)?,
+        target_start: remote,
+    })?;
+    let moved_child = address(4)?;
+    assert_eq!(anchor_source.canonical.cell(anchor), None);
+    assert!(anchor_source.canonical.cell(remote).is_some());
+    assert_eq!(anchor_source.spill_claims.priority(), &[remote]);
+    assert_eq!(
+        anchor_source.spill_claims.child_owner(moved_child),
+        Some(remote)
+    );
+
+    let mut blank_destination = OwnedDraft::from_base(
+        &base_version()?,
+        WorkbookVersionId::new(2)?,
+        epoch()?,
+        NextIdentityTokens {
+            sheet: Some(2),
+            defined_name: Some(1),
+        },
+    );
+    blank_destination.execute_command(WorkbookCommand::MoveRange {
+        source: single_cell_range(remote)?,
+        target_start: child,
+    })?;
+    assert_eq!(blank_destination.spill_claims.priority(), &[anchor]);
+    assert_eq!(
+        blank_destination.spill_claims.child_owner(child),
+        Some(anchor)
+    );
+
+    let mut written_destination = OwnedDraft::from_base(
+        &base_version()?,
+        WorkbookVersionId::new(2)?,
+        epoch()?,
+        NextIdentityTokens {
+            sheet: Some(2),
+            defined_name: Some(1),
+        },
+    );
+    written_destination.execute_command(WorkbookCommand::SetCellLiteral {
+        address: remote,
+        value: ScalarValue::Text("blocker".to_owned()),
+    })?;
+    written_destination.execute_command(WorkbookCommand::MoveRange {
+        source: single_cell_range(remote)?,
+        target_start: child,
+    })?;
+    assert!(written_destination.spill_claims.priority().is_empty());
+    assert_eq!(written_destination.spill_claims.child_owner(child), None);
+    assert!(written_destination.canonical.cell(anchor).is_some());
+    assert_eq!(
+        written_destination
+            .canonical
+            .cell(child)
+            .and_then(|content| content.as_literal()),
+        Some(&ScalarValue::Text("blocker".to_owned()))
+    );
+
+    let mut blank_over_anchor = OwnedDraft::from_base(
+        &base_version()?,
+        WorkbookVersionId::new(2)?,
+        epoch()?,
+        NextIdentityTokens {
+            sheet: Some(2),
+            defined_name: Some(1),
+        },
+    );
+    blank_over_anchor.execute_command(WorkbookCommand::MoveRange {
+        source: single_cell_range(remote)?,
+        target_start: anchor,
+    })?;
+    assert_eq!(blank_over_anchor.canonical.cell(anchor), None);
+    assert!(blank_over_anchor.spill_claims.priority().is_empty());
+    Ok(())
+}
+
+#[test]
 fn structural_commands_rewrite_cross_sheet_formulas_and_preserve_unrelated_content()
 -> Result<(), Box<dyn Error>> {
     let formula_address = address_on(2, 0, 0)?;
 
-    for (label, command) in structural_commands(SheetId::new(1)?) {
+    for (label, command) in structural_commands(SheetId::new(1)?)? {
         let base = structural_base_version()?;
         let mut draft = OwnedDraft::from_base(
             &base,
@@ -362,7 +530,7 @@ fn structural_commands_rewrite_cross_sheet_formulas_and_preserve_unrelated_conte
 
 #[test]
 fn structurally_noop_commands_preserve_canonical_content() -> Result<(), Box<dyn Error>> {
-    for command in structurally_noop_commands(SheetId::new(1)?) {
+    for command in structurally_noop_commands(SheetId::new(1)?)? {
         let base = structural_base_version()?;
         let mut draft = OwnedDraft::from_base(
             &base,

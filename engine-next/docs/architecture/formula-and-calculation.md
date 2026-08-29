@@ -146,6 +146,30 @@ and relative axes are re-encoded; owners outside the lane still observe moved
 or deleted targets. See
 [Decision 0027](../decisions/0027-bounded-delete-cells-up-vertical.md).
 
+For bounded leftward cell deletion, the same deletion contract projects through
+the row-lane-aware horizontal transform. Removed formula placements leave
+canonical state, removed valid direct-cell targets become permanent
+`DeletedCell` occurrences, and surviving placements and targets transform
+independently with relative axes re-encoded. Formula owners outside the lane
+still observe moved or deleted targets. See
+[Decision 0028](../decisions/0028-bounded-delete-cells-left-vertical.md).
+
+For range move, formula placement and every valid direct-cell target again
+transform independently. Source targets follow to the corresponding destination
+while destination-only targets become permanent `DeletedCell` occurrences.
+Targets outside both ranges stay fixed, and source membership wins under
+same-sheet overlap. Relative axes are re-encoded, current-sheet cell references
+become explicit when placement and target land on different worksheets, and
+originally explicit sheet references stay explicit. This geometric target rule
+also applies to selected spill-child coordinates even though a derived child is
+not itself canonical move payload.
+
+When a formula owner moves across worksheets, contextual defined-name references
+freeze to the definition resolved from the old placement. A currently missing
+lookup becomes durable unresolved intent explicitly scoped to the old worksheet
+rather than rebinding at the destination. See
+[Decision 0029](../decisions/0029-range-move-vertical.md).
+
 ### Formula ownership
 
 Each canonical formula cell stores one ordinary owned immutable `Formula`

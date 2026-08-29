@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
-use msheet_next_formula::ParsedFormula;
+use msheet_next_formula::{FormulaLookupName, ParsedFormula};
 use msheet_next_semantics::{
-    CalculationEpoch, CellAddress, CellCoordinate, DefinedNameId, ScalarValue, SheetId,
+    CalculationEpoch, CellAddress, CellCoordinate, CellRange, DefinedNameId, ScalarValue, SheetId,
 };
 use msheet_next_workbook::{
     CellContent, CommandResult, DefinedName, DefinedNameName, DefinedNameScope, DefinedNameTarget,
@@ -17,8 +17,11 @@ use crate::oracle_cell::OracleCellContent;
 use crate::oracle_formula::bind_formula;
 use crate::oracle_structural_formula::{
     OracleCellsDownInsertion as OracleFormulaCellsDownInsertion,
+    OracleCellsLeftDeletion as OracleFormulaCellsLeftDeletion,
     OracleCellsRightInsertion as OracleFormulaCellsRightInsertion,
     OracleCellsUpDeletion as OracleFormulaCellsUpDeletion,
+    OracleRangeMove as OracleFormulaRangeMove,
+    delete_cells_left as transform_formula_for_delete_cells_left,
     delete_cells_up as transform_formula_for_delete_cells_up,
     delete_columns as transform_formula_for_delete_columns,
     delete_rows as transform_formula_for_delete_rows,
@@ -26,6 +29,7 @@ use crate::oracle_structural_formula::{
     insert_cells_right as transform_formula_for_insert_cells_right,
     insert_columns as transform_formula_for_insert_columns,
     insert_rows as transform_formula_for_insert_rows,
+    move_range as transform_formula_for_move_range,
 };
 
 /// Eager reference model for validating worksheet, literal, and formula commands.
@@ -73,6 +77,21 @@ struct OracleCellsUpDeletion {
     count: NonZeroU32,
     start_column: u32,
     column_count: NonZeroU32,
+}
+
+#[derive(Clone, Copy)]
+struct OracleCellsLeftDeletion {
+    sheet_id: SheetId,
+    start_row: u32,
+    row_count: NonZeroU32,
+    start_column: u32,
+    count: NonZeroU32,
+}
+
+#[derive(Clone, Copy)]
+struct OracleRangeMove {
+    source: CellRange,
+    target: CellRange,
 }
 
 #[derive(Clone, Copy)]
@@ -274,6 +293,23 @@ impl EagerWorkbookOracle {
                 start_column,
                 column_count,
             }),
+            WorkbookCommand::DeleteCellsLeft {
+                sheet_id,
+                start_row,
+                row_count,
+                start_column,
+                count,
+            } => self.delete_cells_left(OracleCellsLeftDeletion {
+                sheet_id,
+                start_row,
+                row_count,
+                start_column,
+                count,
+            }),
+            WorkbookCommand::MoveRange {
+                source,
+                target_start,
+            } => self.move_range(source, target_start),
             WorkbookCommand::InsertColumns {
                 sheet_id,
                 start_column,
@@ -595,6 +631,111 @@ impl EagerWorkbookOracle {
         })
     }
 
+    fn delete_cells_left(
+        &mut self,
+        deletion: OracleCellsLeftDeletion,
+    ) -> Result<CommandResult, PrepareError> {
+        self.ensure_sheet_exists(deletion.sheet_id)?;
+        let mut cells = BTreeMap::new();
+        for (old_address, content) in &self.cells {
+            let Some(new_address) = transform_cells_left_address(*old_address, deletion) else {
+                continue;
+            };
+            let Some(transformed_content) =
+                Self::transform_content_for_cells_left_deletion(content, *old_address, deletion)?
+            else {
+                continue;
+            };
+            cells.insert(new_address, transformed_content);
+        }
+        let defined_names = self
+            .defined_names
+            .iter()
+            .map(|name| {
+                let target = match name.target() {
+                    DefinedNameTarget::Cell(address) => {
+                        transform_cells_left_address(address, deletion)
+                            .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell)
+                    }
+                    DefinedNameTarget::DeletedCell => DefinedNameTarget::DeletedCell,
+                };
+                DefinedName::from_target(name.id(), name.name().clone(), name.scope(), target)
+            })
+            .collect();
+        self.cells = cells;
+        self.defined_names = defined_names;
+        Ok(CommandResult::CellsDeletedLeft {
+            sheet_id: deletion.sheet_id,
+            start_row: deletion.start_row,
+            row_count: deletion.row_count,
+            start_column: deletion.start_column,
+            count: deletion.count,
+        })
+    }
+
+    fn move_range(
+        &mut self,
+        source: CellRange,
+        target_start: CellAddress,
+    ) -> Result<CommandResult, PrepareError> {
+        self.ensure_sheet_exists(source.sheet_id())?;
+        self.ensure_sheet_exists(target_start.sheet_id())?;
+        let movement = normalize_range_move(source, target_start)?;
+        let old_cells = self.cells.clone();
+        let old_defined_names = self.defined_names.clone();
+        let mut cells = BTreeMap::new();
+
+        for (old_address, content) in &old_cells {
+            if range_contains(movement.source, *old_address)
+                || range_contains(movement.target, *old_address)
+            {
+                continue;
+            }
+            cells.insert(
+                *old_address,
+                Self::transform_content_for_range_move(
+                    content,
+                    *old_address,
+                    movement,
+                    &old_defined_names,
+                )?,
+            );
+        }
+        for (old_address, content) in &old_cells {
+            if !range_contains(movement.source, *old_address) {
+                continue;
+            }
+            cells.insert(
+                transform_range_move_address(*old_address, movement),
+                Self::transform_content_for_range_move(
+                    content,
+                    *old_address,
+                    movement,
+                    &old_defined_names,
+                )?,
+            );
+        }
+
+        self.defined_names = old_defined_names
+            .iter()
+            .map(|name| {
+                let target = match name.target() {
+                    DefinedNameTarget::Cell(address) => {
+                        transform_range_move_target_address(address, movement)
+                            .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell)
+                    }
+                    DefinedNameTarget::DeletedCell => DefinedNameTarget::DeletedCell,
+                };
+                DefinedName::from_target(name.id(), name.name().clone(), name.scope(), target)
+            })
+            .collect();
+        self.cells = cells;
+        Ok(CommandResult::RangeMoved {
+            source: movement.source,
+            target: movement.target,
+        })
+    }
+
     fn delete_rows(
         &mut self,
         sheet_id: SheetId,
@@ -842,6 +983,36 @@ impl EagerWorkbookOracle {
         }))
     }
 
+    fn transform_content_for_cells_left_deletion(
+        content: &OracleCellContent,
+        old_address: CellAddress,
+        deletion: OracleCellsLeftDeletion,
+    ) -> Result<Option<OracleCellContent>, PrepareError> {
+        let OracleCellContent::Formula { formula, .. } = content else {
+            return Ok(Some(content.clone()));
+        };
+        let transformed = transform_formula_for_delete_cells_left(
+            formula,
+            old_address,
+            OracleFormulaCellsLeftDeletion::new(
+                deletion.sheet_id,
+                deletion.start_row,
+                deletion.row_count,
+                deletion.start_column,
+                deletion.count,
+            ),
+        )?;
+        let Some(transformed) = transformed else {
+            return Ok(None);
+        };
+        if transformed == *formula {
+            return Ok(Some(content.clone()));
+        }
+        Ok(Some(OracleCellContent::Formula {
+            formula: transformed,
+        }))
+    }
+
     fn transform_content_for_column_insertion(
         content: &OracleCellContent,
         old_address: CellAddress,
@@ -917,6 +1088,32 @@ impl EagerWorkbookOracle {
         }))
     }
 
+    fn transform_content_for_range_move(
+        content: &OracleCellContent,
+        old_address: CellAddress,
+        movement: OracleRangeMove,
+        old_defined_names: &[DefinedName],
+    ) -> Result<OracleCellContent, PrepareError> {
+        let OracleCellContent::Formula { formula, .. } = content else {
+            return Ok(content.clone());
+        };
+        let mut resolver = |sheet_id, name: &FormulaLookupName| {
+            resolve_contextual_name(old_defined_names, sheet_id, name)
+        };
+        let transformed = transform_formula_for_move_range(
+            formula,
+            old_address,
+            OracleFormulaRangeMove::new(movement.source, movement.target),
+            &mut resolver,
+        )?;
+        if transformed == *formula {
+            return Ok(content.clone());
+        }
+        Ok(OracleCellContent::Formula {
+            formula: transformed,
+        })
+    }
+
     fn apply_batch(
         &mut self,
         commands: Vec<WorkbookCommand>,
@@ -989,6 +1186,89 @@ impl EagerWorkbookOracle {
         self.precedents = rebuild.precedents;
         self.dependents = rebuild.dependents;
     }
+}
+
+fn normalize_range_move(
+    source: CellRange,
+    target_start: CellAddress,
+) -> Result<OracleRangeMove, PrepareError> {
+    let row_count = source.end_exclusive().row() - source.start().row();
+    let column_count = source.end_exclusive().column() - source.start().column();
+    let target_end = CellCoordinate::new(
+        target_start
+            .coordinate()
+            .row()
+            .checked_add(row_count)
+            .ok_or(PrepareError::StructuralEditCoordinateOverflow(target_start))?,
+        target_start
+            .coordinate()
+            .column()
+            .checked_add(column_count)
+            .ok_or(PrepareError::StructuralEditCoordinateOverflow(target_start))?,
+    );
+    let target = CellRange::new(
+        target_start.sheet_id(),
+        target_start.coordinate(),
+        target_end,
+    )
+    .map_err(|_| PrepareError::StructuralEditCoordinateOverflow(target_start))?;
+    Ok(OracleRangeMove { source, target })
+}
+
+fn transform_range_move_address(address: CellAddress, movement: OracleRangeMove) -> CellAddress {
+    if !range_contains(movement.source, address) {
+        return address;
+    }
+    let row_offset = address.coordinate().row() - movement.source.start().row();
+    let column_offset = address.coordinate().column() - movement.source.start().column();
+    CellAddress::new(
+        movement.target.sheet_id(),
+        CellCoordinate::new(
+            movement.target.start().row() + row_offset,
+            movement.target.start().column() + column_offset,
+        ),
+    )
+}
+
+fn transform_range_move_target_address(
+    address: CellAddress,
+    movement: OracleRangeMove,
+) -> Option<CellAddress> {
+    if range_contains(movement.source, address) {
+        return Some(transform_range_move_address(address, movement));
+    }
+    if range_contains(movement.target, address) {
+        return None;
+    }
+    Some(address)
+}
+
+fn range_contains(range: CellRange, address: CellAddress) -> bool {
+    address.sheet_id() == range.sheet_id()
+        && address.coordinate().row() >= range.start().row()
+        && address.coordinate().row() < range.end_exclusive().row()
+        && address.coordinate().column() >= range.start().column()
+        && address.coordinate().column() < range.end_exclusive().column()
+}
+
+fn resolve_contextual_name(
+    definitions: &[DefinedName],
+    sheet_id: SheetId,
+    lookup: &FormulaLookupName,
+) -> Option<DefinedNameId> {
+    definitions
+        .iter()
+        .find(|definition| {
+            definition.scope() == DefinedNameScope::Worksheet(sheet_id)
+                && definition.name().lookup_key() == lookup
+        })
+        .or_else(|| {
+            definitions.iter().find(|definition| {
+                definition.scope() == DefinedNameScope::Workbook
+                    && definition.name().lookup_key() == lookup
+            })
+        })
+        .map(DefinedName::id)
 }
 
 fn transform_address(
@@ -1080,6 +1360,29 @@ fn transform_cells_up_address(
     Some(CellAddress::new(
         deletion.sheet_id,
         CellCoordinate::new(address.coordinate().row() - deletion.count.get(), column),
+    ))
+}
+
+fn transform_cells_left_address(
+    address: CellAddress,
+    deletion: OracleCellsLeftDeletion,
+) -> Option<CellAddress> {
+    let row = address.coordinate().row();
+    let in_lane = row >= deletion.start_row
+        && u64::from(row) < u64::from(deletion.start_row) + u64::from(deletion.row_count.get());
+    if address.sheet_id() != deletion.sheet_id
+        || address.coordinate().column() < deletion.start_column
+        || !in_lane
+    {
+        return Some(address);
+    }
+    let offset = address.coordinate().column() - deletion.start_column;
+    if offset < deletion.count.get() {
+        return None;
+    }
+    Some(CellAddress::new(
+        deletion.sheet_id,
+        CellCoordinate::new(row, address.coordinate().column() - deletion.count.get()),
     ))
 }
 

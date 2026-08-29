@@ -3,10 +3,11 @@
 use std::num::NonZeroU32;
 
 use msheet_next_formula::{
-    AxisReference, Formula, FormulaArgument, FormulaCellReference, FormulaNode, FormulaNodeKind,
-    FormulaReference, FormulaSheetReference,
+    AxisReference, Formula, FormulaArgument, FormulaCellReference, FormulaLookupName,
+    FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeKind, FormulaReference,
+    FormulaSheetReference,
 };
-use msheet_next_semantics::{CellAddress, CellCoordinate, SheetId};
+use msheet_next_semantics::{CellAddress, CellCoordinate, CellRange, DefinedNameId, SheetId};
 use msheet_next_workbook::PrepareError;
 
 #[derive(Clone, Copy)]
@@ -34,6 +35,21 @@ pub(crate) struct OracleCellsUpDeletion {
     count: NonZeroU32,
     start_column: u32,
     column_count: NonZeroU32,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct OracleCellsLeftDeletion {
+    sheet_id: SheetId,
+    start_row: u32,
+    row_count: NonZeroU32,
+    start_column: u32,
+    count: NonZeroU32,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct OracleRangeMove {
+    source: CellRange,
+    target: CellRange,
 }
 
 impl OracleCellsDownInsertion {
@@ -87,6 +103,30 @@ impl OracleCellsUpDeletion {
             start_column,
             column_count,
         }
+    }
+}
+
+impl OracleCellsLeftDeletion {
+    pub(crate) const fn new(
+        sheet_id: SheetId,
+        start_row: u32,
+        row_count: NonZeroU32,
+        start_column: u32,
+        count: NonZeroU32,
+    ) -> Self {
+        Self {
+            sheet_id,
+            start_row,
+            row_count,
+            start_column,
+            count,
+        }
+    }
+}
+
+impl OracleRangeMove {
+    pub(crate) const fn new(source: CellRange, target: CellRange) -> Self {
+        Self { source, target }
     }
 }
 
@@ -186,6 +226,55 @@ pub(crate) fn delete_cells_up(
         Formula::new(formula.ir_version(), formula.semantic_contract(), root)
             .expect("oracle structural mapping preserves formula-tree identity invariants"),
     ))
+}
+
+pub(crate) fn delete_cells_left(
+    formula: &Formula,
+    formula_address: CellAddress,
+    deletion: OracleCellsLeftDeletion,
+) -> Result<Option<Formula>, PrepareError> {
+    let Some(transformed_formula_address) = transform_cells_left_address(formula_address, deletion)
+    else {
+        return Ok(None);
+    };
+    let context = CellsLeftDeletionContext {
+        formula_address,
+        transformed_formula_address,
+        deletion,
+    };
+    let root = transform_cells_left_node(formula.root(), &context)?;
+    #[allow(
+        clippy::expect_used,
+        reason = "structural mapping preserves the validated formula's occurrence IDs"
+    )]
+    Ok(Some(
+        Formula::new(formula.ir_version(), formula.semantic_contract(), root)
+            .expect("oracle structural mapping preserves formula-tree identity invariants"),
+    ))
+}
+
+pub(crate) fn move_range(
+    formula: &Formula,
+    formula_address: CellAddress,
+    movement: OracleRangeMove,
+    resolve_contextual_name: &mut impl FnMut(SheetId, &FormulaLookupName) -> Option<DefinedNameId>,
+) -> Result<Formula, PrepareError> {
+    let transformed_formula_address = transform_range_move_address(formula_address, movement);
+    let mut context = RangeMoveContext {
+        formula_address,
+        transformed_formula_address,
+        movement,
+        resolve_contextual_name,
+    };
+    let root = transform_range_move_node(formula.root(), &mut context)?;
+    #[allow(
+        clippy::expect_used,
+        reason = "structural mapping preserves the validated formula's occurrence IDs"
+    )]
+    Ok(
+        Formula::new(formula.ir_version(), formula.semantic_contract(), root)
+            .expect("oracle structural mapping preserves formula-tree identity invariants"),
+    )
 }
 
 pub(crate) fn insert_columns(
@@ -308,6 +397,20 @@ struct CellsUpDeletionContext {
     formula_address: CellAddress,
     transformed_formula_address: CellAddress,
     deletion: OracleCellsUpDeletion,
+}
+
+#[derive(Clone, Copy)]
+struct CellsLeftDeletionContext {
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+    deletion: OracleCellsLeftDeletion,
+}
+
+struct RangeMoveContext<'a, Resolver> {
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+    movement: OracleRangeMove,
+    resolve_contextual_name: &'a mut Resolver,
 }
 
 #[derive(Clone, Copy)]
@@ -639,6 +742,293 @@ fn transform_cells_up_address(
         deletion.sheet_id,
         CellCoordinate::new(address.coordinate().row() - deletion.count.get(), column),
     ))
+}
+
+fn transform_cells_left_node(
+    node: &FormulaNode<FormulaReference>,
+    context: &CellsLeftDeletionContext,
+) -> Result<FormulaNode<FormulaReference>, PrepareError> {
+    let kind = match node.kind() {
+        FormulaNodeKind::Scalar(value) => FormulaNodeKind::Scalar(value.clone()),
+        FormulaNodeKind::Unary { operator, operand } => FormulaNodeKind::Unary {
+            operator: *operator,
+            operand: Box::new(transform_cells_left_node(operand, context)?),
+        },
+        FormulaNodeKind::Binary {
+            operator,
+            left,
+            right,
+        } => FormulaNodeKind::Binary {
+            operator: *operator,
+            left: Box::new(transform_cells_left_node(left, context)?),
+            right: Box::new(transform_cells_left_node(right, context)?),
+        },
+        FormulaNodeKind::Function {
+            function_id,
+            arguments,
+        } => FormulaNodeKind::Function {
+            function_id: *function_id,
+            arguments: arguments
+                .iter()
+                .map(|argument| match argument {
+                    FormulaArgument::Omitted => Ok(FormulaArgument::Omitted),
+                    FormulaArgument::Expression(expression) => Ok(FormulaArgument::Expression(
+                        Box::new(transform_cells_left_node(expression, context)?),
+                    )),
+                })
+                .collect::<Result<Vec<_>, PrepareError>>()?,
+        },
+        FormulaNodeKind::Reference(reference) => {
+            FormulaNodeKind::Reference(transform_cells_left_reference(reference, context)?)
+        }
+    };
+    Ok(FormulaNode::new(node.id(), kind))
+}
+
+fn transform_cells_left_reference(
+    reference: &FormulaReference,
+    context: &CellsLeftDeletionContext,
+) -> Result<FormulaReference, PrepareError> {
+    let FormulaReference::Cell(cell) = reference else {
+        return Ok(reference.clone());
+    };
+    let Some(target_sheet) = reference_sheet(cell.sheet(), context.formula_address.sheet_id())
+    else {
+        return Ok(reference.clone());
+    };
+    let Some(target_coordinate) = resolve_coordinate(context.formula_address.coordinate(), cell)
+    else {
+        return Ok(reference.clone());
+    };
+    let target = CellAddress::new(target_sheet, target_coordinate);
+    let Some(transformed_target) = transform_cells_left_address(target, context.deletion) else {
+        return Ok(FormulaReference::DeletedCell);
+    };
+    Ok(FormulaReference::Cell(FormulaCellReference::new(
+        cell.sheet().clone(),
+        encode_axis(
+            cell.row(),
+            context.transformed_formula_address.coordinate().row(),
+            transformed_target.coordinate().row(),
+            context.formula_address,
+        )?,
+        encode_axis(
+            cell.column(),
+            context.transformed_formula_address.coordinate().column(),
+            transformed_target.coordinate().column(),
+            context.formula_address,
+        )?,
+    )))
+}
+
+fn transform_cells_left_address(
+    address: CellAddress,
+    deletion: OracleCellsLeftDeletion,
+) -> Option<CellAddress> {
+    let row = address.coordinate().row();
+    let in_lane = row >= deletion.start_row
+        && u64::from(row) < u64::from(deletion.start_row) + u64::from(deletion.row_count.get());
+    if address.sheet_id() != deletion.sheet_id
+        || address.coordinate().column() < deletion.start_column
+        || !in_lane
+    {
+        return Some(address);
+    }
+    let offset = address.coordinate().column() - deletion.start_column;
+    if offset < deletion.count.get() {
+        return None;
+    }
+    Some(CellAddress::new(
+        deletion.sheet_id,
+        CellCoordinate::new(row, address.coordinate().column() - deletion.count.get()),
+    ))
+}
+
+fn transform_range_move_node<Resolver>(
+    node: &FormulaNode<FormulaReference>,
+    context: &mut RangeMoveContext<'_, Resolver>,
+) -> Result<FormulaNode<FormulaReference>, PrepareError>
+where
+    Resolver: FnMut(SheetId, &FormulaLookupName) -> Option<DefinedNameId>,
+{
+    let kind = match node.kind() {
+        FormulaNodeKind::Scalar(value) => FormulaNodeKind::Scalar(value.clone()),
+        FormulaNodeKind::Unary { operator, operand } => FormulaNodeKind::Unary {
+            operator: *operator,
+            operand: Box::new(transform_range_move_node(operand, context)?),
+        },
+        FormulaNodeKind::Binary {
+            operator,
+            left,
+            right,
+        } => FormulaNodeKind::Binary {
+            operator: *operator,
+            left: Box::new(transform_range_move_node(left, context)?),
+            right: Box::new(transform_range_move_node(right, context)?),
+        },
+        FormulaNodeKind::Function {
+            function_id,
+            arguments,
+        } => FormulaNodeKind::Function {
+            function_id: *function_id,
+            arguments: arguments
+                .iter()
+                .map(|argument| match argument {
+                    FormulaArgument::Omitted => Ok(FormulaArgument::Omitted),
+                    FormulaArgument::Expression(expression) => Ok(FormulaArgument::Expression(
+                        Box::new(transform_range_move_node(expression, context)?),
+                    )),
+                })
+                .collect::<Result<Vec<_>, PrepareError>>()?,
+        },
+        FormulaNodeKind::Reference(reference) => {
+            FormulaNodeKind::Reference(transform_range_move_reference(reference, context)?)
+        }
+    };
+    Ok(FormulaNode::new(node.id(), kind))
+}
+
+fn transform_range_move_reference<Resolver>(
+    reference: &FormulaReference,
+    context: &mut RangeMoveContext<'_, Resolver>,
+) -> Result<FormulaReference, PrepareError>
+where
+    Resolver: FnMut(SheetId, &FormulaLookupName) -> Option<DefinedNameId>,
+{
+    match reference {
+        FormulaReference::Cell(cell) => {
+            let Some(target_sheet) =
+                reference_sheet(cell.sheet(), context.formula_address.sheet_id())
+            else {
+                return Ok(reference.clone());
+            };
+            let Some(target_coordinate) =
+                resolve_coordinate(context.formula_address.coordinate(), cell)
+            else {
+                return Ok(reference.clone());
+            };
+            let Some(transformed_target) = transform_range_move_target_address(
+                CellAddress::new(target_sheet, target_coordinate),
+                context.movement,
+            ) else {
+                return Ok(FormulaReference::DeletedCell);
+            };
+            Ok(FormulaReference::Cell(FormulaCellReference::new(
+                transform_range_move_sheet(
+                    cell.sheet(),
+                    context.transformed_formula_address.sheet_id(),
+                    transformed_target.sheet_id(),
+                ),
+                encode_axis(
+                    cell.row(),
+                    context.transformed_formula_address.coordinate().row(),
+                    transformed_target.coordinate().row(),
+                    context.formula_address,
+                )?,
+                encode_axis(
+                    cell.column(),
+                    context.transformed_formula_address.coordinate().column(),
+                    transformed_target.coordinate().column(),
+                    context.formula_address,
+                )?,
+            )))
+        }
+        FormulaReference::Name(name) => Ok(FormulaReference::Name(transform_range_move_name(
+            name,
+            context.formula_address,
+            context.transformed_formula_address,
+            context.resolve_contextual_name,
+        ))),
+        FormulaReference::DeletedCell => Ok(FormulaReference::DeletedCell),
+    }
+}
+
+fn transform_range_move_sheet(
+    original: &FormulaSheetReference,
+    transformed_formula_sheet: SheetId,
+    transformed_target_sheet: SheetId,
+) -> FormulaSheetReference {
+    match original {
+        FormulaSheetReference::Current if transformed_formula_sheet == transformed_target_sheet => {
+            FormulaSheetReference::Current
+        }
+        FormulaSheetReference::Current | FormulaSheetReference::Sheet(_) => {
+            FormulaSheetReference::Sheet(transformed_target_sheet)
+        }
+        FormulaSheetReference::Broken => FormulaSheetReference::Broken,
+    }
+}
+
+fn transform_range_move_name(
+    reference: &FormulaNameReference,
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+    resolve_contextual_name: &mut impl FnMut(SheetId, &FormulaLookupName) -> Option<DefinedNameId>,
+) -> FormulaNameReference {
+    if formula_address.sheet_id() == transformed_formula_address.sheet_id() {
+        return reference.clone();
+    }
+    match reference {
+        FormulaNameReference::Contextual(name) => {
+            resolve_contextual_name(formula_address.sheet_id(), name).map_or_else(
+                || FormulaNameReference::Unresolved {
+                    scope: FormulaNameScope::Worksheet(FormulaSheetReference::Sheet(
+                        formula_address.sheet_id(),
+                    )),
+                    name: name.clone(),
+                },
+                FormulaNameReference::Explicit,
+            )
+        }
+        FormulaNameReference::Unresolved {
+            scope: FormulaNameScope::Worksheet(FormulaSheetReference::Current),
+            name,
+        } => FormulaNameReference::Unresolved {
+            scope: FormulaNameScope::Worksheet(FormulaSheetReference::Sheet(
+                formula_address.sheet_id(),
+            )),
+            name: name.clone(),
+        },
+        FormulaNameReference::Explicit(_) | FormulaNameReference::Unresolved { .. } => {
+            reference.clone()
+        }
+    }
+}
+
+fn transform_range_move_address(address: CellAddress, movement: OracleRangeMove) -> CellAddress {
+    if !range_contains(movement.source, address) {
+        return address;
+    }
+    let row_offset = address.coordinate().row() - movement.source.start().row();
+    let column_offset = address.coordinate().column() - movement.source.start().column();
+    CellAddress::new(
+        movement.target.sheet_id(),
+        CellCoordinate::new(
+            movement.target.start().row() + row_offset,
+            movement.target.start().column() + column_offset,
+        ),
+    )
+}
+
+fn transform_range_move_target_address(
+    address: CellAddress,
+    movement: OracleRangeMove,
+) -> Option<CellAddress> {
+    if range_contains(movement.source, address) {
+        return Some(transform_range_move_address(address, movement));
+    }
+    if range_contains(movement.target, address) {
+        return None;
+    }
+    Some(address)
+}
+
+fn range_contains(range: CellRange, address: CellAddress) -> bool {
+    address.sheet_id() == range.sheet_id()
+        && address.coordinate().row() >= range.start().row()
+        && address.coordinate().row() < range.end_exclusive().row()
+        && address.coordinate().column() >= range.start().column()
+        && address.coordinate().column() < range.end_exclusive().column()
 }
 
 fn transform_deleted_node(

@@ -38,14 +38,17 @@ formulas and recalculation with explicit epochs. Focused contracts verify that
 unrelated random occurrences do not shift an existing result.
 
 The implemented oracle also covers whole-row and whole-column insertion and
-deletion, bounded downward and rightward cell insertion, and bounded upward cell
-deletion independently. Seeded mixed sequences eagerly move or remove sparse
-cells, transform formula anchors and direct targets, retarget or invalidate
+deletion, bounded downward and rightward cell insertion, bounded upward and
+leftward cell deletion, and same- or cross-sheet rectangular range move
+independently. Seeded mixed sequences eagerly move or remove sparse cells,
+transform formula anchors and direct targets, retarget or invalidate
 defined-name targets, rebuild dependencies, and recalculate. Bounded sequences
 vary lane position, width, height, start row or column, shift count, formula
-placement, and command order. Focused production contracts separately cover
-retained spill-claim movement, removal, and split-footprint rejection because
-the current public formula subset cannot produce arrays end to end.
+placement, and command order. Range-move sequences vary source and destination
+worksheet, rectangle shape, overlap, destination overwrite, and contextual-name
+placement. Focused production contracts separately cover retained spill-claim
+movement, removal, and split-footprint rejection because the current public
+formula subset cannot produce arrays end to end.
 
 Focused engine contracts additionally cover exact retained-version undo/redo,
 calculation-epoch restoration, foreign-version rejection, stale restoration,
@@ -154,3 +157,10 @@ calculation epoch.
 Excel and LibreOffice fixtures validate claimed external behavior. The current
 engine may be used as a differential source only for behavior already known to
 be correct. Current behavior is never automatically the oracle.
+
+Range-move compatibility includes a repeatable native cut/paste matrix against
+Excel desktop. It covers ordinary overwrite, same-sheet overlap, blank payload,
+cross-sheet transfer, formula references, defined names, source spill children,
+source spill anchors, and destination spill anchors and children. The committed
+contracts encode the resulting owner and target rules independently of the
+external application.
