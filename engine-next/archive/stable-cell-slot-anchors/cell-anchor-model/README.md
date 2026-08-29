@@ -1,9 +1,8 @@
 # Cell-Anchor Model Spike
 
-This standalone, non-production crate executes the stable cell-slot anchor
-hypothesis documented in
-[`../../docs/spikes/stable-cell-slot-anchors.md`](../../docs/spikes/stable-cell-slot-anchors.md).
-No production crate depends on it.
+This archived standalone, non-production crate executes the stable cell-slot
+anchor hypothesis documented in [`../README.md`](../README.md). No production
+crate depends on it, and it is not part of active engine planning.
 
 Run its independent checks from this directory:
 

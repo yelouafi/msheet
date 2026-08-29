@@ -6,11 +6,11 @@ rust-version = "1.98"
 version = "0.1.0"
 
 [dependencies]
-msheet-next-semantics = { path = "../../crates/semantics" }
+msheet-next-semantics = { path = "../../../crates/semantics" }
 
 [dev-dependencies]
-msheet-next-formula = { path = "../../crates/formula" }
-msheet-next-workbook = { path = "../../crates/workbook" }
+msheet-next-formula = { path = "../../../crates/formula" }
+msheet-next-workbook = { path = "../../../crates/workbook" }
 
 [lints.rust]
 missing_docs = "warn"

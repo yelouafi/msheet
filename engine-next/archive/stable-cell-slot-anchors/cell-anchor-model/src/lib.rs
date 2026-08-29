@@ -1,8 +1,8 @@
 //! Disposable executable model for stable referenceable cell-slot anchors.
 //!
 //! This crate tests the non-normative design in
-//! `docs/spikes/stable-cell-slot-anchors.md`. Production crates do not depend on
-//! it, and its public API exists only to support differential experiments.
+//! `archive/stable-cell-slot-anchors/README.md`. Production crates do not depend
+//! on it, and its public API exists only to preserve the completed experiment.
 
 mod model;
 mod range;

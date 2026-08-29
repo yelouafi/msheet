@@ -1,14 +1,15 @@
 # Stable Cell-Slot Anchors Design Spike
 
-Status: investigatory and non-normative
+Status: archived; positional baseline retained
 
 Date: 2026-08-29
 
-This spike tests whether stable identity for referenceable cell slots can replace
-most eager formula-reference rewriting during structural edits. It does not
-change the accepted positional-cell contract in
-[`semantic-model.md`](../architecture/semantic-model.md), settle a new storage
-format, or authorize production implementation.
+This historical spike tested whether stable identity for referenceable cell
+slots could replace most eager formula-reference rewriting during structural
+edits. The experiment is complete and archived. It does not change the accepted
+positional-cell contract in
+[`semantic-model.md`](../../docs/architecture/semantic-model.md), settle a new
+storage format, or authorize production implementation.
 
 ## Question
 
@@ -302,8 +303,8 @@ intersection, and spill-range forms remain outside this conclusion.
 
 ## Prototype Boundary
 
-The first disposable non-production crate lives under
-[`engine-next/spikes/cell-anchor-model/`](../../spikes/cell-anchor-model/). It
+The preserved disposable non-production crate lives under
+[`cell-anchor-model/`](cell-anchor-model/). It
 depends only on the semantics crate for addresses and normalized structural
 geometry. Its differential tests use the production formula and workbook crates
 as development-only oracles; production crates do not depend on the spike.
@@ -504,14 +505,24 @@ Range-reference failure does not automatically reject point anchors. The final
 decision may deliberately use stable point anchors and a different typed range
 binding, but that hybrid must have one coherent printing and dependency model.
 
-## Required Outcome
+## Archived Verdict
 
-The spike ends with one explicit decision record:
+The project retains the positional baseline for current production work.
 
-- adopt stable slot anchors and plan migration;
-- adopt a documented hybrid for point and range references;
-- retain the positional representation; or
-- defer with a concrete unresolved experiment and bounded next step.
+The experiment showed that a point-plus-rectangle anchor hybrid can match the
+tested semantics and eliminate formula-reference rewriting as a function of
+reference volume. It did not show that this benefit outweighs the additional
+canonical-model machinery: formula shape/instance separation, two stable target
+identity families, allocators, versioned address and range maps, reverse and
+interval indexes, tombstones, copy-specific binding creation, persistence, and
+migration.
 
-Until that decision is accepted, the North Star's positional-cell model remains
-normative and production code must not depend on this spike.
+The existing positional model is simpler to implement and already satisfies the
+accepted contracts. Anchor work should be reconsidered only if measured Phase 4
+profiling shows reference rewriting to be a material bottleneck, or if future
+reference kinds make the positional `operation × reference-kind` transform
+matrix demonstrably harder to maintain than the archived identity model.
+
+The North Star's positional-cell model remains normative. Production code must
+not depend on this archive, and active planning documents should not load it by
+default.
