@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use msheet_next_semantics::{
     ArrayValue, CalculatedValue, CellAddress, CellCoordinate, CellsDownInsertion,
     CellsLeftDeletion, CellsRightInsertion, CellsUpDeletion, ColumnDeletion, ColumnInsertion,
-    RangeMove, RowDeletion, RowInsertion, ScalarValue, SheetId, SpreadsheetError,
+    RangeCopy, RangeMove, RowDeletion, RowInsertion, ScalarValue, SheetId, SpreadsheetError,
 };
 
 use crate::CanonicalWorkbook;
@@ -610,6 +610,47 @@ impl SpillClaims {
         Self { priority, children }
     }
 
+    pub(crate) fn copy_range(
+        &self,
+        copying: RangeCopy,
+        copied_canonical_targets: &BTreeSet<CellAddress>,
+        copied_formula_targets: &BTreeSet<CellAddress>,
+    ) -> Self {
+        if copying.is_identity() {
+            return self.clone();
+        }
+        let dropped_anchors = self
+            .priority
+            .iter()
+            .copied()
+            .filter(|anchor| {
+                copying.target().contains(*anchor)
+                    || self.children.iter().any(|(child, owner)| {
+                        owner == anchor && copied_canonical_targets.contains(child)
+                    })
+            })
+            .collect::<BTreeSet<_>>();
+        let mut copied = Self {
+            priority: self
+                .priority
+                .iter()
+                .copied()
+                .filter(|anchor| !dropped_anchors.contains(anchor))
+                .collect(),
+            children: self
+                .children
+                .iter()
+                .filter(|(_, owner)| !dropped_anchors.contains(owner))
+                .map(|(child, owner)| (*child, *owner))
+                .collect(),
+        };
+        for target in copied_formula_targets {
+            copied.invalidate_anchor(*target);
+            copied.priority.push(*target);
+        }
+        copied
+    }
+
     fn range_move_disposition(
         &self,
         anchor: CellAddress,
@@ -764,8 +805,8 @@ mod tests {
     use msheet_next_semantics::{
         ArrayValue, CalculatedValue, CellAddress, CellCoordinate, CellRange, CellsDownInsertion,
         CellsLeftDeletion, CellsRightInsertion, CellsUpDeletion, ColumnDeletion, ColumnInsertion,
-        DateOrder, DateSystem, LocaleId, RangeMove, RowDeletion, RowInsertion, ScalarValue,
-        SemanticContractVersion, SheetId, SpreadsheetError, WorkbookSemanticSettings,
+        DateOrder, DateSystem, LocaleId, RangeCopy, RangeMove, RowDeletion, RowInsertion,
+        ScalarValue, SemanticContractVersion, SheetId, SpreadsheetError, WorkbookSemanticSettings,
     };
 
     use super::{
@@ -1121,6 +1162,79 @@ mod tests {
         assert_eq!(unchanged.priority(), claims.priority());
         assert_eq!(
             unchanged.child_owner(address_on(1, 3, 3)?),
+            Some(source_anchor)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn range_copy_retains_source_claims_adds_formula_contenders_and_invalidates_written_destinations()
+    -> Result<(), Box<dyn Error>> {
+        let source_anchor = address_on(1, 2, 2)?;
+        let destination_anchor = address_on(2, 5, 5)?;
+        let destination_child = address_on(2, 5, 6)?;
+        let owners = BTreeMap::from([
+            (source_anchor, source_anchor),
+            (address_on(1, 2, 3)?, source_anchor),
+            (destination_anchor, destination_anchor),
+            (destination_child, destination_anchor),
+        ]);
+        let claims = SpillClaims::from_projection(vec![source_anchor, destination_anchor], &owners);
+
+        let source_child_only = RangeCopy::new(range(1, 2, 3, 3, 4)?, address_on(2, 0, 0)?)?;
+        let unchanged = claims.copy_range(source_child_only, &BTreeSet::new(), &BTreeSet::new());
+        assert_eq!(unchanged.priority(), claims.priority());
+        assert_eq!(
+            unchanged.child_owner(address_on(1, 2, 3)?),
+            Some(source_anchor)
+        );
+
+        let source_anchor_only = RangeCopy::new(range(1, 2, 2, 3, 3)?, address_on(2, 0, 0)?)?;
+        let copied_anchor = address_on(2, 0, 0)?;
+        let copied = claims.copy_range(
+            source_anchor_only,
+            &BTreeSet::from([copied_anchor]),
+            &BTreeSet::from([copied_anchor]),
+        );
+        assert_eq!(
+            copied.priority(),
+            &[source_anchor, destination_anchor, copied_anchor]
+        );
+        assert_eq!(
+            copied.child_owner(address_on(1, 2, 3)?),
+            Some(source_anchor)
+        );
+
+        let partial_destination = RangeCopy::new(range(1, 0, 0, 1, 1)?, destination_child)?;
+        let blank_payload =
+            claims.copy_range(partial_destination, &BTreeSet::new(), &BTreeSet::new());
+        assert_eq!(blank_payload.priority(), claims.priority());
+        assert_eq!(
+            blank_payload.child_owner(destination_child),
+            Some(destination_anchor)
+        );
+
+        let canonical_payload = claims.copy_range(
+            partial_destination,
+            &BTreeSet::from([destination_child]),
+            &BTreeSet::new(),
+        );
+        assert_eq!(canonical_payload.priority(), &[source_anchor]);
+        assert_eq!(canonical_payload.child_owner(destination_child), None);
+
+        let overwrite_anchor = RangeCopy::new(range(1, 0, 0, 1, 1)?, destination_anchor)?;
+        let overwritten = claims.copy_range(overwrite_anchor, &BTreeSet::new(), &BTreeSet::new());
+        assert_eq!(overwritten.priority(), &[source_anchor]);
+
+        let identity = RangeCopy::new(range(1, 2, 2, 3, 3)?, source_anchor)?;
+        let unchanged = claims.copy_range(
+            identity,
+            &BTreeSet::from([source_anchor]),
+            &BTreeSet::from([source_anchor]),
+        );
+        assert_eq!(unchanged.priority(), claims.priority());
+        assert_eq!(
+            unchanged.child_owner(address_on(1, 2, 3)?),
             Some(source_anchor)
         );
         Ok(())

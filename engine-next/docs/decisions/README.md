@@ -80,6 +80,9 @@ evidence and point to their replacements.
   move with before-state overlap semantics, source-following and
   destination-invalidating targets, and Excel-compatible anchor-owned spill
   handling.
+- [`0030`](0030-range-copy-vertical.md): source-retaining rectangular range copy,
+  placement-rebased formulas, fixed external targets, Excel-compatible spill
+  ownership, and explicit worksheet-local-name conflict resolution.
 
 ## Foundational Decisions Without Dedicated Records
 

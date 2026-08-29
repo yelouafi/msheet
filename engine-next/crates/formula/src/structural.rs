@@ -1,5 +1,6 @@
 //! Formula-reference transformation for implemented structural edits.
 
+use std::convert::Infallible;
 use std::fmt;
 
 use msheet_next_semantics::{
@@ -194,6 +195,39 @@ impl FormulaAst<FormulaReference> {
         };
         let mut retain_function = |_, _| Ok(());
         self.try_map_targets(&mut transform_reference, &mut retain_function)
+    }
+
+    /// Copies this formula while optionally renaming contextual defined-name
+    /// lookups selected by the range-copy command.
+    ///
+    /// Cell references and formula-local occurrence identities remain encoded
+    /// unchanged. Relative axes therefore rebase naturally when the copied
+    /// formula is evaluated from its new placement, while absolute axes and
+    /// explicit sheet or defined-name identities retain their meaning.
+    #[must_use]
+    pub fn copy_range(
+        &self,
+        rename_contextual_name: &mut impl FnMut(&FormulaLookupName) -> Option<FormulaLookupName>,
+    ) -> Self {
+        let mut copy_reference = |_, reference: &FormulaReference| {
+            let copied = match reference {
+                FormulaReference::Name(FormulaNameReference::Contextual(name)) => {
+                    rename_contextual_name(name).map_or_else(
+                        || reference.clone(),
+                        |renamed| FormulaReference::Name(FormulaNameReference::Contextual(renamed)),
+                    )
+                }
+                FormulaReference::Cell(_)
+                | FormulaReference::DeletedCell
+                | FormulaReference::Name(_) => reference.clone(),
+            };
+            Ok::<_, Infallible>(copied)
+        };
+        let mut retain_function = |_, _| Ok::<_, Infallible>(());
+        match self.try_map_targets(&mut copy_reference, &mut retain_function) {
+            Ok(copied) => copied,
+            Err(error) => match error {},
+        }
     }
 
     /// Transforms this formula and its direct-cell references through a

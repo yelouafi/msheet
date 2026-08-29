@@ -1,5 +1,6 @@
 //! Independent formula-reference transformation for structural oracle commands.
 
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
 use msheet_next_formula::{
@@ -128,6 +129,68 @@ impl OracleRangeMove {
     pub(crate) const fn new(source: CellRange, target: CellRange) -> Self {
         Self { source, target }
     }
+}
+
+pub(crate) fn copy_range(
+    formula: &Formula,
+    contextual_name_renames: &BTreeMap<FormulaLookupName, FormulaLookupName>,
+) -> Formula {
+    let root = copy_range_node(formula.root(), contextual_name_renames);
+    #[allow(
+        clippy::expect_used,
+        reason = "copy mapping preserves the validated formula's occurrence IDs"
+    )]
+    Formula::new(formula.ir_version(), formula.semantic_contract(), root)
+        .expect("oracle copy mapping preserves formula-tree identity invariants")
+}
+
+fn copy_range_node(
+    node: &FormulaNode<FormulaReference>,
+    contextual_name_renames: &BTreeMap<FormulaLookupName, FormulaLookupName>,
+) -> FormulaNode<FormulaReference> {
+    let kind = match node.kind() {
+        FormulaNodeKind::Scalar(value) => FormulaNodeKind::Scalar(value.clone()),
+        FormulaNodeKind::Unary { operator, operand } => FormulaNodeKind::Unary {
+            operator: *operator,
+            operand: Box::new(copy_range_node(operand, contextual_name_renames)),
+        },
+        FormulaNodeKind::Binary {
+            operator,
+            left,
+            right,
+        } => FormulaNodeKind::Binary {
+            operator: *operator,
+            left: Box::new(copy_range_node(left, contextual_name_renames)),
+            right: Box::new(copy_range_node(right, contextual_name_renames)),
+        },
+        FormulaNodeKind::Function {
+            function_id,
+            arguments,
+        } => FormulaNodeKind::Function {
+            function_id: *function_id,
+            arguments: arguments
+                .iter()
+                .map(|argument| match argument {
+                    FormulaArgument::Omitted => FormulaArgument::Omitted,
+                    FormulaArgument::Expression(expression) => FormulaArgument::Expression(
+                        Box::new(copy_range_node(expression, contextual_name_renames)),
+                    ),
+                })
+                .collect(),
+        },
+        FormulaNodeKind::Reference(FormulaReference::Name(FormulaNameReference::Contextual(
+            lookup,
+        ))) => {
+            FormulaNodeKind::Reference(FormulaReference::Name(FormulaNameReference::Contextual(
+                contextual_name_renames
+                    .get(lookup)
+                    .cloned()
+                    .unwrap_or_else(|| lookup.clone()),
+            )))
+        }
+        FormulaNodeKind::Reference(reference) => FormulaNodeKind::Reference(reference.clone()),
+    };
+    FormulaNode::new(node.id(), kind)
 }
 
 pub(crate) fn insert_rows(

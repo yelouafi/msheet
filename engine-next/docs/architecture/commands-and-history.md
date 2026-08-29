@@ -371,6 +371,42 @@ canonical anchor removes the claim. These cases succeed rather than rejecting
 the whole move. Later batch commands observe the post-move coordinate space. See
 [Decision 0029](../decisions/0029-range-move-vertical.md).
 
+### Range-copy vertical
+
+`CopyRange` carries one non-empty half-open source range, one target top-left
+address, and zero or more explicit worksheet-local-name conflict resolutions.
+Normalization derives a same-shaped target and rejects extent overflow. Source
+and target may overlap, cross worksheets, or be identical.
+
+Canonical projection reads one complete before-state, retains the source, clears
+the complete canonical target rectangle including positions paired with absent
+source cells, then installs corresponding source content. Same-sheet overlap
+never reads an already overwritten target. External formula references and
+existing direct-cell defined-name targets remain fixed at their old coordinates.
+Copied formula IR keeps its relative offsets and absolute axes unchanged, so
+relative references naturally resolve from the new placement while explicit
+sheet and defined-name identities remain explicit.
+
+Cross-sheet contextual defined names retain Excel's copy behavior rather than
+move's freezing rule. If a copied contextual occurrence resolves to a source
+worksheet-local definition and no same-lookup target local exists, the command
+allocates one target-local copy of the definition. If the target local already
+exists, preparation requires a per-source choice: `UseDestination` keeps the
+lookup and uses that target definition; `RenameCopied` creates a caller-named
+workbook definition and rewrites only the copied contextual occurrences. A
+missing, duplicate, unused, or still-colliding resolution rejects the complete
+candidate. The command result reports every source and newly allocated name ID.
+
+Derived spill children are not canonical copy payload. Copying children without
+their anchor leaves the source spill intact and copies no child value. Copying
+the anchor retains the original claim and adds the copied formula as a new
+destination contender, whose spill is derived during the command's rebuild. A
+blank source position over a destination child leaves its incumbent claim
+intact; canonical copied content on a child invalidates that claim, and any
+target covering the incumbent anchor removes it. Later batch commands observe
+the copied canonical destination. See
+[Decision 0030](../decisions/0030-range-copy-vertical.md).
+
 ### Future lazy transformation constraints
 
 The initial oracle applies structural transformations eagerly while preparing a

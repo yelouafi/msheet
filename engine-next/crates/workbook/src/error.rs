@@ -57,6 +57,35 @@ pub enum PrepareError {
         /// Rejected canonical name.
         name: DefinedNameName,
     },
+    /// Cross-sheet copy needs a caller decision for one source local name that
+    /// already exists in the destination worksheet scope.
+    RangeCopyNameConflict {
+        /// Source worksheet-local definition referenced contextually by copied formulas.
+        source_name_id: DefinedNameId,
+        /// Same-lookup destination worksheet-local definition.
+        destination_name_id: DefinedNameId,
+        /// Worksheet whose contextual lookup would otherwise rebind.
+        destination_sheet_id: SheetId,
+    },
+    /// A range-copy command supplied more than one choice for one source name.
+    DuplicateRangeCopyNameConflictResolution {
+        /// Source definition receiving duplicate choices.
+        source_name_id: DefinedNameId,
+    },
+    /// A supplied range-copy name-conflict choice did not correspond to a
+    /// conflict in the command's captured candidate.
+    UnusedRangeCopyNameConflictResolution {
+        /// Source definition not consumed by conflict planning.
+        source_name_id: DefinedNameId,
+    },
+    /// A requested copied-name spelling would still resolve to another name at
+    /// the destination placement.
+    RangeCopyRenameConflict {
+        /// Source definition whose copied version was being renamed.
+        source_name_id: DefinedNameId,
+        /// Rejected replacement name.
+        name: DefinedNameName,
+    },
     /// A canonical workbook must retain at least one worksheet.
     CannotDeleteOnlySheet,
     /// A batch contained another batch instead of a non-batch command.

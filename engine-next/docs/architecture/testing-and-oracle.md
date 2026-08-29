@@ -39,17 +39,17 @@ unrelated random occurrences do not shift an existing result.
 
 The implemented oracle also covers whole-row and whole-column insertion and
 deletion, bounded downward and rightward cell insertion, bounded upward and
-leftward cell deletion, and same- or cross-sheet rectangular range move
-independently. Seeded mixed sequences eagerly move or remove sparse cells,
-transform formula anchors and direct targets, retarget or invalidate
-defined-name targets, rebuild dependencies, and recalculate. Bounded sequences
-vary lane position, width, height, start row or column, shift count, formula
-placement, and command order. Range-move sequences vary source and destination
-worksheet, rectangle shape, overlap, destination overwrite, and contextual-name
-placement. Focused production contracts separately cover retained spill-claim
-movement and removal, edit-specific split-footprint rejection, and range-move
-owner semantics because the current public formula subset cannot produce arrays
-end to end.
+leftward cell deletion, and same- or cross-sheet rectangular range move and
+copy independently. Seeded mixed sequences eagerly move, copy, or remove sparse
+cells, transform formula anchors and direct targets where the command requires,
+provision copied local names, rebuild dependencies, and recalculate. Bounded
+sequences vary lane position, width, height, start row or column, shift count,
+formula placement, and command order. Range sequences vary source and
+destination worksheet, rectangle shape, overlap, destination overwrite, and
+contextual-name placement or conflict resolution. Focused production contracts
+separately cover retained spill-claim movement and removal, edit-specific
+split-footprint rejection, and range move/copy owner semantics because the
+current public formula subset cannot produce arrays end to end.
 
 Focused engine contracts additionally cover exact retained-version undo/redo,
 calculation-epoch restoration, foreign-version rejection, stale restoration,
@@ -166,6 +166,12 @@ source spill anchors, and destination spill anchors and children. The committed
 contracts encode the resulting owner and target rules independently of the
 external application.
 
+Range-copy compatibility uses the same matrix through Excel's native range-copy
+command. It additionally covers relative formula rebasing and cross-sheet
+worksheet-local names: automatic target-local cloning when absent, the visible
+use-destination conflict choice, and the rename-copied choice that creates a
+workbook-scoped definition and rewrites the copied formula.
+
 ### Probing real Excel on macOS with AppleScript
 
 Use AppleScript when a semantic question can be expressed through Excel's object
@@ -215,6 +221,21 @@ tell application "Microsoft Excel"
     end try
 end tell
 ```
+
+The corresponding native copy is one range command; do not emulate it by
+reading and writing values:
+
+```applescript
+copy range (range "B3:D3" of sourceWs) destination (range "H3" of targetWs)
+```
+
+When a copied contextual worksheet-local name conflicts with the target sheet,
+Excel displays a modal choice that AppleScript does not resolve. Use visible UI
+control only for that prompt: **Yes** keeps the destination definition; **No**
+opens a rename dialog. Supplying a new name in the latter path rewrites the
+copied formula and, in Excel 16.111.3, creates a workbook-scoped definition.
+Snapshot formulas and named items after dismissing the dialog, then allow the
+waiting AppleScript probe to finish and close only its disposable workbook.
 
 For cross-sheet probes, create the required worksheet count in the disposable
 workbook and pass the target worksheet to `paste worksheet`. Restore Excel's

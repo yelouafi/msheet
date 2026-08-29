@@ -2,13 +2,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use msheet_next_formula::{FormulaLookupName, FormulaStructuralTransformError};
+use msheet_next_formula::{
+    Formula, FormulaArgument, FormulaLookupName, FormulaNameReference, FormulaNodeKind,
+    FormulaReference, FormulaStructuralTransformError,
+};
 use msheet_next_semantics::{
     CellAddress, CellCoordinate, CellsDownInsertion, CellsLeftDeletion, CellsRightInsertion,
-    CellsUpDeletion, ColumnDeletion, ColumnInsertion, DefinedNameId, RangeMove, RowDeletion,
-    RowInsertion, SheetId,
+    CellsUpDeletion, ColumnDeletion, ColumnInsertion, DefinedNameId, RangeCopy, RangeMove,
+    RowDeletion, RowInsertion, SheetId,
 };
 
+use crate::command::{RangeCopyCreatedName, RangeCopyNameConflictResolution};
+use crate::defined_name::DefinedNameIdAllocator;
 use crate::spill::{
     SpillCellsDownInsertionError, SpillCellsLeftDeletionError, SpillCellsRightInsertionError,
     SpillCellsUpDeletionError, SpillClaims, SpillColumnDeletionError, SpillColumnInsertionError,
@@ -127,6 +132,272 @@ pub(crate) fn move_range(
     transform_range_move_defined_names(canonical, movement);
     *claims = replacement_claims;
     Ok(())
+}
+
+pub(crate) fn copy_range(
+    canonical: &mut CanonicalWorkbook,
+    claims: &mut SpillClaims,
+    defined_name_ids: &mut DefinedNameIdAllocator,
+    copying: RangeCopy,
+    name_conflict_resolutions: Vec<RangeCopyNameConflictResolution>,
+) -> Result<Vec<RangeCopyCreatedName>, PrepareError> {
+    ensure_sheet_exists(canonical, copying.source().sheet_id())?;
+    ensure_sheet_exists(canonical, copying.target().sheet_id())?;
+    let source_cells = canonical
+        .sheet(copying.source().sheet_id())
+        .ok_or(PrepareError::UnknownSheet(copying.source().sheet_id()))?
+        .cells()
+        .clone();
+    let name_plan =
+        plan_range_copy_names(canonical, &source_cells, copying, name_conflict_resolutions)?;
+    if copying.is_identity() {
+        return Ok(Vec::new());
+    }
+
+    let mut created_names = Vec::with_capacity(name_plan.definitions.len());
+    for definition in name_plan.definitions {
+        let copied_name_id = defined_name_ids.allocate()?;
+        canonical.push_defined_name(DefinedName::from_target(
+            copied_name_id,
+            definition.name,
+            definition.scope,
+            definition.target,
+        ));
+        created_names.push(RangeCopyCreatedName {
+            source_name_id: definition.source_name_id,
+            copied_name_id,
+        });
+    }
+
+    let copied_canonical_targets = source_cells
+        .keys()
+        .filter_map(|coordinate| {
+            let source_address = CellAddress::new(copying.source().sheet_id(), *coordinate);
+            copying
+                .source()
+                .contains(source_address)
+                .then(|| copying.transform_source_address(source_address))
+        })
+        .collect::<BTreeSet<_>>();
+    let copied_formula_targets = source_cells
+        .iter()
+        .filter_map(|(coordinate, content)| {
+            let source_address = CellAddress::new(copying.source().sheet_id(), *coordinate);
+            (copying.source().contains(source_address) && content.as_formula().is_some())
+                .then(|| copying.transform_source_address(source_address))
+        })
+        .collect::<BTreeSet<_>>();
+    let replacement_claims =
+        claims.copy_range(copying, &copied_canonical_targets, &copied_formula_targets);
+    transform_worksheets(canonical, |sheet| {
+        Ok(copied_range_cells(
+            sheet,
+            &source_cells,
+            &name_plan.renames,
+            copying,
+        ))
+    })?;
+    *claims = replacement_claims;
+    Ok(created_names)
+}
+
+struct PlannedRangeCopyName {
+    source_name_id: DefinedNameId,
+    name: crate::DefinedNameName,
+    scope: DefinedNameScope,
+    target: DefinedNameTarget,
+}
+
+struct RangeCopyNamePlan {
+    definitions: Vec<PlannedRangeCopyName>,
+    renames: BTreeMap<FormulaLookupName, FormulaLookupName>,
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "one deterministic name plan validates every conflict before identity allocation or candidate mutation"
+)]
+fn plan_range_copy_names(
+    canonical: &CanonicalWorkbook,
+    source_cells: &BTreeMap<CellCoordinate, CellContent>,
+    copying: RangeCopy,
+    resolutions: Vec<RangeCopyNameConflictResolution>,
+) -> Result<RangeCopyNamePlan, PrepareError> {
+    let mut resolutions_by_source = BTreeMap::new();
+    for resolution in resolutions {
+        let source_name_id = resolution.source_name_id();
+        if resolutions_by_source
+            .insert(source_name_id, resolution)
+            .is_some()
+        {
+            return Err(PrepareError::DuplicateRangeCopyNameConflictResolution { source_name_id });
+        }
+    }
+
+    if copying.source().sheet_id() == copying.target().sheet_id() {
+        reject_unused_range_copy_resolution(&resolutions_by_source)?;
+        return Ok(RangeCopyNamePlan {
+            definitions: Vec::new(),
+            renames: BTreeMap::new(),
+        });
+    }
+
+    let mut contextual_lookups = BTreeSet::new();
+    for (coordinate, content) in source_cells {
+        let source_address = CellAddress::new(copying.source().sheet_id(), *coordinate);
+        if !copying.source().contains(source_address) {
+            continue;
+        }
+        if let Some(formula) = content.as_formula() {
+            collect_contextual_formula_names(formula, &mut contextual_lookups);
+        }
+    }
+
+    let source_locals = contextual_lookups
+        .iter()
+        .filter_map(|lookup| {
+            canonical
+                .resolve_worksheet_name(copying.source().sheet_id(), lookup)
+                .cloned()
+                .map(|definition| (lookup.clone(), definition))
+        })
+        .collect::<BTreeMap<_, _>>();
+    let existing_destination_locals = canonical
+        .defined_names()
+        .iter()
+        .filter(|definition| {
+            definition.scope() == DefinedNameScope::Worksheet(copying.target().sheet_id())
+        })
+        .map(|definition| (definition.name().lookup_key().clone(), definition.id()))
+        .collect::<BTreeMap<_, _>>();
+
+    let mut definitions = Vec::new();
+    let mut destination_lookups = existing_destination_locals
+        .keys()
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    for (lookup, source_definition) in &source_locals {
+        if !existing_destination_locals.contains_key(lookup) {
+            destination_lookups.insert(lookup.clone());
+            definitions.push(PlannedRangeCopyName {
+                source_name_id: source_definition.id(),
+                name: source_definition.name().clone(),
+                scope: DefinedNameScope::Worksheet(copying.target().sheet_id()),
+                target: copied_local_name_target(
+                    source_definition.target(),
+                    copying.source().sheet_id(),
+                    copying.target().sheet_id(),
+                ),
+            });
+        }
+    }
+
+    let mut workbook_lookups = canonical
+        .defined_names()
+        .iter()
+        .filter(|definition| definition.scope() == DefinedNameScope::Workbook)
+        .map(|definition| definition.name().lookup_key().clone())
+        .collect::<BTreeSet<_>>();
+    let mut renames = BTreeMap::new();
+    for (lookup, source_definition) in &source_locals {
+        let Some(destination_name_id) = existing_destination_locals.get(lookup).copied() else {
+            continue;
+        };
+        let Some(resolution) = resolutions_by_source.remove(&source_definition.id()) else {
+            return Err(PrepareError::RangeCopyNameConflict {
+                source_name_id: source_definition.id(),
+                destination_name_id,
+                destination_sheet_id: copying.target().sheet_id(),
+            });
+        };
+        match resolution {
+            RangeCopyNameConflictResolution::UseDestination { .. } => {}
+            RangeCopyNameConflictResolution::RenameCopied { name, .. } => {
+                let renamed_lookup = name.lookup_key().clone();
+                if destination_lookups.contains(&renamed_lookup)
+                    || workbook_lookups.contains(&renamed_lookup)
+                {
+                    return Err(PrepareError::RangeCopyRenameConflict {
+                        source_name_id: source_definition.id(),
+                        name,
+                    });
+                }
+                workbook_lookups.insert(renamed_lookup.clone());
+                renames.insert(lookup.clone(), renamed_lookup);
+                definitions.push(PlannedRangeCopyName {
+                    source_name_id: source_definition.id(),
+                    name,
+                    scope: DefinedNameScope::Workbook,
+                    target: copied_local_name_target(
+                        source_definition.target(),
+                        copying.source().sheet_id(),
+                        copying.target().sheet_id(),
+                    ),
+                });
+            }
+        }
+    }
+    reject_unused_range_copy_resolution(&resolutions_by_source)?;
+    definitions.sort_by_key(|definition| definition.source_name_id);
+    Ok(RangeCopyNamePlan {
+        definitions,
+        renames,
+    })
+}
+
+fn reject_unused_range_copy_resolution(
+    resolutions: &BTreeMap<DefinedNameId, RangeCopyNameConflictResolution>,
+) -> Result<(), PrepareError> {
+    resolutions
+        .keys()
+        .next()
+        .copied()
+        .map_or(Ok(()), |source_name_id| {
+            Err(PrepareError::UnusedRangeCopyNameConflictResolution { source_name_id })
+        })
+}
+
+fn copied_local_name_target(
+    target: DefinedNameTarget,
+    source_sheet_id: SheetId,
+    target_sheet_id: SheetId,
+) -> DefinedNameTarget {
+    match target {
+        DefinedNameTarget::Cell(address) if address.sheet_id() == source_sheet_id => {
+            DefinedNameTarget::Cell(CellAddress::new(target_sheet_id, address.coordinate()))
+        }
+        DefinedNameTarget::Cell(_) | DefinedNameTarget::DeletedCell => target,
+    }
+}
+
+fn collect_contextual_formula_names(formula: &Formula, lookups: &mut BTreeSet<FormulaLookupName>) {
+    let mut pending = vec![formula.root()];
+    while let Some(node) = pending.pop() {
+        match node.kind() {
+            FormulaNodeKind::Unary { operand, .. } => pending.push(operand),
+            FormulaNodeKind::Binary { left, right, .. } => {
+                pending.push(right);
+                pending.push(left);
+            }
+            FormulaNodeKind::Function { arguments, .. } => {
+                pending.extend(arguments.iter().filter_map(|argument| match argument {
+                    FormulaArgument::Omitted => None,
+                    FormulaArgument::Expression(expression) => Some(expression.as_ref()),
+                }));
+            }
+            FormulaNodeKind::Reference(FormulaReference::Name(
+                FormulaNameReference::Contextual(lookup),
+            )) => {
+                lookups.insert(lookup.clone());
+            }
+            FormulaNodeKind::Scalar(_)
+            | FormulaNodeKind::Reference(
+                FormulaReference::Cell(_)
+                | FormulaReference::DeletedCell
+                | FormulaReference::Name(_),
+            ) => {}
+        }
+    }
 }
 
 pub(crate) fn insert_rows(
@@ -425,6 +696,47 @@ fn moved_range_cells(
         }
     }
     Ok(replacement_if_changed(sheet, cells))
+}
+
+fn copied_range_cells(
+    sheet: &Worksheet,
+    source_cells: &BTreeMap<CellCoordinate, CellContent>,
+    contextual_name_renames: &BTreeMap<FormulaLookupName, FormulaLookupName>,
+    copying: RangeCopy,
+) -> Option<BTreeMap<CellCoordinate, CellContent>> {
+    if sheet.id() != copying.target().sheet_id() {
+        return None;
+    }
+    let mut cells = sheet.cells().clone();
+    cells.retain(|coordinate, _| {
+        !copying
+            .target()
+            .contains(CellAddress::new(sheet.id(), *coordinate))
+    });
+    for (coordinate, content) in source_cells {
+        let source_address = CellAddress::new(copying.source().sheet_id(), *coordinate);
+        if !copying.source().contains(source_address) {
+            continue;
+        }
+        let target_address = copying.transform_source_address(source_address);
+        let copied_content = copy_content_for_range_copy(content, contextual_name_renames);
+        cells.insert(target_address.coordinate(), copied_content);
+    }
+    replacement_if_changed(sheet, cells)
+}
+
+fn copy_content_for_range_copy(
+    content: &CellContent,
+    contextual_name_renames: &BTreeMap<FormulaLookupName, FormulaLookupName>,
+) -> CellContent {
+    let Some(formula) = content.as_formula() else {
+        return content.clone();
+    };
+    let mut rename_contextual_name =
+        |lookup: &FormulaLookupName| contextual_name_renames.get(lookup).cloned();
+    CellContent::Formula {
+        formula: formula.copy_range(&mut rename_contextual_name),
+    }
 }
 
 fn inserted_column_cells(

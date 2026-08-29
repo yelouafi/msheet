@@ -1,15 +1,19 @@
 //! Deliberately simple eager workbook reference implementation.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
-use msheet_next_formula::{FormulaLookupName, ParsedFormula};
+use msheet_next_formula::{
+    Formula, FormulaArgument, FormulaLookupName, FormulaNameReference, FormulaNodeKind,
+    FormulaReference, ParsedFormula,
+};
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, CellRange, DefinedNameId, ScalarValue, SheetId,
 };
 use msheet_next_workbook::{
     CellContent, CommandResult, DefinedName, DefinedNameName, DefinedNameScope, DefinedNameTarget,
-    EngineCreationError, PrepareError, SheetName, WorkbookCommand, Worksheet,
+    EngineCreationError, PrepareError, RangeCopyCreatedName, RangeCopyNameConflictResolution,
+    SheetName, WorkbookCommand, Worksheet,
 };
 
 use crate::oracle_calculation::recalculate;
@@ -20,7 +24,7 @@ use crate::oracle_structural_formula::{
     OracleCellsLeftDeletion as OracleFormulaCellsLeftDeletion,
     OracleCellsRightInsertion as OracleFormulaCellsRightInsertion,
     OracleCellsUpDeletion as OracleFormulaCellsUpDeletion,
-    OracleRangeMove as OracleFormulaRangeMove,
+    OracleRangeMove as OracleFormulaRangeMove, copy_range as copy_formula_for_range_copy,
     delete_cells_left as transform_formula_for_delete_cells_left,
     delete_cells_up as transform_formula_for_delete_cells_up,
     delete_columns as transform_formula_for_delete_columns,
@@ -92,6 +96,24 @@ struct OracleCellsLeftDeletion {
 struct OracleRangeMove {
     source: CellRange,
     target: CellRange,
+}
+
+#[derive(Clone, Copy)]
+struct OracleRangeCopy {
+    source: CellRange,
+    target: CellRange,
+}
+
+struct OraclePlannedRangeCopyName {
+    source_name_id: DefinedNameId,
+    name: DefinedNameName,
+    scope: DefinedNameScope,
+    target: DefinedNameTarget,
+}
+
+struct OracleRangeCopyNamePlan {
+    definitions: Vec<OraclePlannedRangeCopyName>,
+    renames: BTreeMap<FormulaLookupName, FormulaLookupName>,
 }
 
 #[derive(Clone, Copy)]
@@ -310,6 +332,11 @@ impl EagerWorkbookOracle {
                 source,
                 target_start,
             } => self.move_range(source, target_start),
+            WorkbookCommand::CopyRange {
+                source,
+                target_start,
+                name_conflict_resolutions,
+            } => self.copy_range(source, target_start, name_conflict_resolutions),
             WorkbookCommand::InsertColumns {
                 sheet_id,
                 start_column,
@@ -733,6 +760,73 @@ impl EagerWorkbookOracle {
         Ok(CommandResult::RangeMoved {
             source: movement.source,
             target: movement.target,
+        })
+    }
+
+    fn copy_range(
+        &mut self,
+        source: CellRange,
+        target_start: CellAddress,
+        name_conflict_resolutions: Vec<RangeCopyNameConflictResolution>,
+    ) -> Result<CommandResult, PrepareError> {
+        self.ensure_sheet_exists(source.sheet_id())?;
+        self.ensure_sheet_exists(target_start.sheet_id())?;
+        let copying = normalize_range_copy(source, target_start)?;
+        let old_cells = self.cells.clone();
+        let name_plan = plan_range_copy_names(
+            &self.defined_names,
+            &old_cells,
+            copying,
+            name_conflict_resolutions,
+        )?;
+        if copying.source == copying.target {
+            return Ok(CommandResult::RangeCopied {
+                source: copying.source,
+                target: copying.target,
+                created_names: Vec::new(),
+            });
+        }
+
+        let mut created_names = Vec::with_capacity(name_plan.definitions.len());
+        for definition in name_plan.definitions {
+            let token = self
+                .next_defined_name_token
+                .ok_or(PrepareError::DefinedNameIdentityExhausted)?;
+            let copied_name_id = DefinedNameId::new(token)
+                .map_err(|_| PrepareError::DefinedNameIdentityExhausted)?;
+            self.next_defined_name_token = token.checked_add(1);
+            self.defined_names.push(DefinedName::from_target(
+                copied_name_id,
+                definition.name,
+                definition.scope,
+                definition.target,
+            ));
+            created_names.push(RangeCopyCreatedName {
+                source_name_id: definition.source_name_id,
+                copied_name_id,
+            });
+        }
+
+        let mut cells = old_cells.clone();
+        cells.retain(|address, _| !range_contains(copying.target, *address));
+        for (source_address, content) in &old_cells {
+            if !range_contains(copying.source, *source_address) {
+                continue;
+            }
+            let target_address = transform_range_copy_source_address(*source_address, copying);
+            let copied_content = match content {
+                OracleCellContent::Literal(value) => OracleCellContent::Literal(value.clone()),
+                OracleCellContent::Formula { formula } => OracleCellContent::Formula {
+                    formula: copy_formula_for_range_copy(formula, &name_plan.renames),
+                },
+            };
+            cells.insert(target_address, copied_content);
+        }
+        self.cells = cells;
+        Ok(CommandResult::RangeCopied {
+            source: copying.source,
+            target: copying.target,
+            created_names,
         })
     }
 
@@ -1213,6 +1307,237 @@ fn normalize_range_move(
     )
     .map_err(|_| PrepareError::StructuralEditCoordinateOverflow(target_start))?;
     Ok(OracleRangeMove { source, target })
+}
+
+fn normalize_range_copy(
+    source: CellRange,
+    target_start: CellAddress,
+) -> Result<OracleRangeCopy, PrepareError> {
+    let row_count = source.end_exclusive().row() - source.start().row();
+    let column_count = source.end_exclusive().column() - source.start().column();
+    let target_end = CellCoordinate::new(
+        target_start
+            .coordinate()
+            .row()
+            .checked_add(row_count)
+            .ok_or(PrepareError::StructuralEditCoordinateOverflow(target_start))?,
+        target_start
+            .coordinate()
+            .column()
+            .checked_add(column_count)
+            .ok_or(PrepareError::StructuralEditCoordinateOverflow(target_start))?,
+    );
+    let target = CellRange::new(
+        target_start.sheet_id(),
+        target_start.coordinate(),
+        target_end,
+    )
+    .map_err(|_| PrepareError::StructuralEditCoordinateOverflow(target_start))?;
+    Ok(OracleRangeCopy { source, target })
+}
+
+fn transform_range_copy_source_address(
+    address: CellAddress,
+    copying: OracleRangeCopy,
+) -> CellAddress {
+    if !range_contains(copying.source, address) {
+        return address;
+    }
+    let row_offset = address.coordinate().row() - copying.source.start().row();
+    let column_offset = address.coordinate().column() - copying.source.start().column();
+    CellAddress::new(
+        copying.target.sheet_id(),
+        CellCoordinate::new(
+            copying.target.start().row() + row_offset,
+            copying.target.start().column() + column_offset,
+        ),
+    )
+}
+
+#[allow(
+    clippy::too_many_lines,
+    reason = "the independent oracle keeps its complete pre-mutation conflict plan visible and separate from production services"
+)]
+fn plan_range_copy_names(
+    defined_names: &[DefinedName],
+    cells: &BTreeMap<CellAddress, OracleCellContent>,
+    copying: OracleRangeCopy,
+    resolutions: Vec<RangeCopyNameConflictResolution>,
+) -> Result<OracleRangeCopyNamePlan, PrepareError> {
+    let mut resolutions_by_source = BTreeMap::new();
+    for resolution in resolutions {
+        let source_name_id = resolution.source_name_id();
+        if resolutions_by_source
+            .insert(source_name_id, resolution)
+            .is_some()
+        {
+            return Err(PrepareError::DuplicateRangeCopyNameConflictResolution { source_name_id });
+        }
+    }
+    if copying.source.sheet_id() == copying.target.sheet_id() {
+        reject_unused_range_copy_resolution(&resolutions_by_source)?;
+        return Ok(OracleRangeCopyNamePlan {
+            definitions: Vec::new(),
+            renames: BTreeMap::new(),
+        });
+    }
+
+    let mut contextual_lookups = BTreeSet::new();
+    for (address, content) in cells {
+        if !range_contains(copying.source, *address) {
+            continue;
+        }
+        if let Some(formula) = content.as_formula() {
+            collect_contextual_formula_names(formula, &mut contextual_lookups);
+        }
+    }
+    let source_locals = contextual_lookups
+        .iter()
+        .filter_map(|lookup| {
+            defined_names
+                .iter()
+                .find(|definition| {
+                    definition.scope() == DefinedNameScope::Worksheet(copying.source.sheet_id())
+                        && definition.name().lookup_key() == lookup
+                })
+                .cloned()
+                .map(|definition| (lookup.clone(), definition))
+        })
+        .collect::<BTreeMap<_, _>>();
+    let existing_destination_locals = defined_names
+        .iter()
+        .filter(|definition| {
+            definition.scope() == DefinedNameScope::Worksheet(copying.target.sheet_id())
+        })
+        .map(|definition| (definition.name().lookup_key().clone(), definition.id()))
+        .collect::<BTreeMap<_, _>>();
+
+    let mut definitions = Vec::new();
+    let mut destination_lookups = existing_destination_locals
+        .keys()
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    for (lookup, source_definition) in &source_locals {
+        if !existing_destination_locals.contains_key(lookup) {
+            destination_lookups.insert(lookup.clone());
+            definitions.push(OraclePlannedRangeCopyName {
+                source_name_id: source_definition.id(),
+                name: source_definition.name().clone(),
+                scope: DefinedNameScope::Worksheet(copying.target.sheet_id()),
+                target: copied_local_name_target(
+                    source_definition.target(),
+                    copying.source.sheet_id(),
+                    copying.target.sheet_id(),
+                ),
+            });
+        }
+    }
+
+    let mut workbook_lookups = defined_names
+        .iter()
+        .filter(|definition| definition.scope() == DefinedNameScope::Workbook)
+        .map(|definition| definition.name().lookup_key().clone())
+        .collect::<BTreeSet<_>>();
+    let mut renames = BTreeMap::new();
+    for (lookup, source_definition) in &source_locals {
+        let Some(destination_name_id) = existing_destination_locals.get(lookup).copied() else {
+            continue;
+        };
+        let Some(resolution) = resolutions_by_source.remove(&source_definition.id()) else {
+            return Err(PrepareError::RangeCopyNameConflict {
+                source_name_id: source_definition.id(),
+                destination_name_id,
+                destination_sheet_id: copying.target.sheet_id(),
+            });
+        };
+        match resolution {
+            RangeCopyNameConflictResolution::UseDestination { .. } => {}
+            RangeCopyNameConflictResolution::RenameCopied { name, .. } => {
+                let renamed_lookup = name.lookup_key().clone();
+                if destination_lookups.contains(&renamed_lookup)
+                    || workbook_lookups.contains(&renamed_lookup)
+                {
+                    return Err(PrepareError::RangeCopyRenameConflict {
+                        source_name_id: source_definition.id(),
+                        name,
+                    });
+                }
+                workbook_lookups.insert(renamed_lookup.clone());
+                renames.insert(lookup.clone(), renamed_lookup);
+                definitions.push(OraclePlannedRangeCopyName {
+                    source_name_id: source_definition.id(),
+                    name,
+                    scope: DefinedNameScope::Workbook,
+                    target: copied_local_name_target(
+                        source_definition.target(),
+                        copying.source.sheet_id(),
+                        copying.target.sheet_id(),
+                    ),
+                });
+            }
+        }
+    }
+    reject_unused_range_copy_resolution(&resolutions_by_source)?;
+    definitions.sort_by_key(|definition| definition.source_name_id);
+    Ok(OracleRangeCopyNamePlan {
+        definitions,
+        renames,
+    })
+}
+
+fn reject_unused_range_copy_resolution(
+    resolutions: &BTreeMap<DefinedNameId, RangeCopyNameConflictResolution>,
+) -> Result<(), PrepareError> {
+    resolutions
+        .keys()
+        .next()
+        .copied()
+        .map_or(Ok(()), |source_name_id| {
+            Err(PrepareError::UnusedRangeCopyNameConflictResolution { source_name_id })
+        })
+}
+
+fn copied_local_name_target(
+    target: DefinedNameTarget,
+    source_sheet_id: SheetId,
+    target_sheet_id: SheetId,
+) -> DefinedNameTarget {
+    match target {
+        DefinedNameTarget::Cell(address) if address.sheet_id() == source_sheet_id => {
+            DefinedNameTarget::Cell(CellAddress::new(target_sheet_id, address.coordinate()))
+        }
+        DefinedNameTarget::Cell(_) | DefinedNameTarget::DeletedCell => target,
+    }
+}
+
+fn collect_contextual_formula_names(formula: &Formula, lookups: &mut BTreeSet<FormulaLookupName>) {
+    let mut pending = vec![formula.root()];
+    while let Some(node) = pending.pop() {
+        match node.kind() {
+            FormulaNodeKind::Unary { operand, .. } => pending.push(operand),
+            FormulaNodeKind::Binary { left, right, .. } => {
+                pending.push(right);
+                pending.push(left);
+            }
+            FormulaNodeKind::Function { arguments, .. } => {
+                pending.extend(arguments.iter().filter_map(|argument| match argument {
+                    FormulaArgument::Omitted => None,
+                    FormulaArgument::Expression(expression) => Some(expression.as_ref()),
+                }));
+            }
+            FormulaNodeKind::Reference(FormulaReference::Name(
+                FormulaNameReference::Contextual(lookup),
+            )) => {
+                lookups.insert(lookup.clone());
+            }
+            FormulaNodeKind::Scalar(_)
+            | FormulaNodeKind::Reference(
+                FormulaReference::Cell(_)
+                | FormulaReference::DeletedCell
+                | FormulaReference::Name(_),
+            ) => {}
+        }
+    }
 }
 
 fn transform_range_move_address(address: CellAddress, movement: OracleRangeMove) -> CellAddress {

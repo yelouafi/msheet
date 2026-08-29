@@ -326,6 +326,12 @@ formula use of the same spelling: an unqualified name can resolve to a
 worksheet-scoped definition on one sheet and a workbook-scoped definition on
 another.
 
+Structural commands normally retain existing definition identities. Range copy
+is the explicit exception that may allocate new identities: preserving a copied
+worksheet-local contextual name can create a destination-local definition, and
+the caller-selected rename conflict branch creates a workbook definition. The
+command result reports the source-to-copy identity mapping.
+
 An explicit sheet name resolves exactly once when a formula command executes.
 A missing sheet becomes a durable broken reference. Calculation does not rebind
 broken references when a later sheet reuses that name. Defined-name lookup

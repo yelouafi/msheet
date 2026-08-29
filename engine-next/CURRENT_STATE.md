@@ -71,6 +71,12 @@ document map to load only the details relevant to the task.
   destination-invalidating formula/name targets, contextual-name freezing,
   Excel-compatible anchor-owned spill handling, ordered batches, exact
   restoration, and independent seeded oracle coverage;
+- normalized same- and cross-sheet rectangular range copy with source-retaining
+  before-state overlap, full canonical destination overwrite, placement-rebased
+  copied formulas, fixed external targets, Excel-compatible spill handling,
+  automatic local-name cloning, explicit use-destination or rename-copied
+  conflict branches, ordered batches, exact restoration, and independent seeded
+  oracle coverage;
 - semantic-only canonical formula cells and commands, with deterministic text
   derived lazily from each exact workbook snapshot.
 
@@ -82,8 +88,8 @@ In progress:
   currently implemented positional participant;
 - bounded downward and rightward cell insertion are complete;
 - bounded upward and leftward cell deletion are complete;
-- range move is complete;
-- range copy remains.
+- range move and range copy are complete;
+- the Phase 2 implementation surface is complete pending its exit review.
 
 ## Phase 1 Status
 
@@ -128,9 +134,8 @@ explicit time-zone contract.
 
 ## Recommended Next Work
 
-1. Implement the distinct range-copy structural-command vertical, retaining the
-   source and rebasing copied formulas without applying move's external-target
-   following policy.
+1. Run the Phase 2 exit review against every delivery-plan criterion, resolve
+   any findings, and record whether the structural-compiler phase is complete.
 
 ## Verification
 

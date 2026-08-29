@@ -170,6 +170,19 @@ lookup becomes durable unresolved intent explicitly scoped to the old worksheet
 rather than rebinding at the destination. See
 [Decision 0029](../decisions/0029-range-move-vertical.md).
 
+For range copy, stored cell-reference encoding and formula-local occurrence IDs
+are copied unchanged. Relative axes therefore rebase through the copied
+formula's new placement, while absolute axes, explicit sheet identities,
+explicit defined-name identities, broken references, and deleted-cell markers
+retain their encoded meaning. External formulas are not rewritten.
+
+A cross-sheet copied contextual name remains contextual. Workbook preparation
+clones a referenced source worksheet-local definition into target worksheet
+scope when that lookup is absent there. A same-lookup target-local conflict is
+resolved explicitly either by using the destination definition or by creating a
+caller-renamed workbook definition and rewriting only those copied contextual
+occurrences. See [Decision 0030](../decisions/0030-range-copy-vertical.md).
+
 ### Formula ownership
 
 Each canonical formula cell stores one ordinary owned immutable `Formula`

@@ -12,6 +12,21 @@ pub enum RangeMoveError {
     TargetOutOfBounds,
 }
 
+/// Failure to normalize a rectangular range copy.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RangeCopyError {
+    /// The same-shaped target rectangle leaves the representable range domain.
+    TargetOutOfBounds,
+}
+
+impl fmt::Display for RangeCopyError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("range-copy target leaves the coordinate domain")
+    }
+}
+
+impl std::error::Error for RangeCopyError {}
+
 impl fmt::Display for RangeMoveError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("range-move target leaves the coordinate domain")
@@ -28,6 +43,18 @@ impl std::error::Error for RangeMoveError {}
 /// cells are overwritten rather than retained at their old identity.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RangeMove {
+    source: CellRange,
+    target: CellRange,
+}
+
+/// One normalized rectangular copy from a source range to a same-shaped target.
+///
+/// The source remains in place. [`RangeCopy::transform_source_address`] maps
+/// source payload placements to corresponding destination placements and leaves
+/// addresses outside the source fixed; it is not an external-reference
+/// transform.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RangeCopy {
     source: CellRange,
     target: CellRange,
 }
@@ -215,6 +242,73 @@ impl RangeMove {
             return None;
         }
         Some(address)
+    }
+}
+
+impl RangeCopy {
+    /// Constructs a normalized range copy from a source and target top-left.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RangeCopyError::TargetOutOfBounds`] when the same-shaped target
+    /// rectangle cannot be represented.
+    pub fn new(source: CellRange, target_start: CellAddress) -> Result<Self, RangeCopyError> {
+        let row_count = source.end_exclusive().row() - source.start().row();
+        let column_count = source.end_exclusive().column() - source.start().column();
+        let target_end = CellCoordinate::new(
+            target_start
+                .coordinate()
+                .row()
+                .checked_add(row_count)
+                .ok_or(RangeCopyError::TargetOutOfBounds)?,
+            target_start
+                .coordinate()
+                .column()
+                .checked_add(column_count)
+                .ok_or(RangeCopyError::TargetOutOfBounds)?,
+        );
+        let target = CellRange::new(
+            target_start.sheet_id(),
+            target_start.coordinate(),
+            target_end,
+        )
+        .map_err(|_| RangeCopyError::TargetOutOfBounds)?;
+        Ok(Self { source, target })
+    }
+
+    /// Returns the before-state source rectangle.
+    #[must_use]
+    pub const fn source(self) -> CellRange {
+        self.source
+    }
+
+    /// Returns the same-shaped destination rectangle.
+    #[must_use]
+    pub const fn target(self) -> CellRange {
+        self.target
+    }
+
+    /// Returns whether source and target are the identical rectangle.
+    #[must_use]
+    pub fn is_identity(self) -> bool {
+        self.source == self.target
+    }
+
+    /// Maps one source payload address to its corresponding destination.
+    #[must_use]
+    pub fn transform_source_address(self, address: CellAddress) -> CellAddress {
+        if !self.source.contains(address) {
+            return address;
+        }
+        let row_offset = address.coordinate().row() - self.source.start().row();
+        let column_offset = address.coordinate().column() - self.source.start().column();
+        CellAddress::new(
+            self.target.sheet_id(),
+            CellCoordinate::new(
+                self.target.start().row() + row_offset,
+                self.target.start().column() + column_offset,
+            ),
+        )
     }
 }
 
@@ -818,8 +912,8 @@ mod tests {
 
     use crate::{
         CellAddress, CellCoordinate, CellsDownInsertion, CellsLeftDeletion, CellsRightInsertion,
-        CellsUpDeletion, ColumnDeletion, ColumnInsertion, RangeMove, RangeMoveError, RowDeletion,
-        RowInsertion, SheetId,
+        CellsUpDeletion, ColumnDeletion, ColumnInsertion, RangeCopy, RangeCopyError, RangeMove,
+        RangeMoveError, RowDeletion, RowInsertion, SheetId,
     };
 
     fn sheet(token: u128) -> SheetId {
@@ -909,6 +1003,54 @@ mod tests {
             CellAddress::new(sheet(2), CellCoordinate::new(7, 11)),
         )
         .expect("fixture target is representable")
+    }
+
+    fn range_copy() -> RangeCopy {
+        RangeCopy::new(
+            crate::CellRange::new(
+                sheet(1),
+                CellCoordinate::new(2, 3),
+                CellCoordinate::new(4, 5),
+            )
+            .expect("fixture source is normalized"),
+            CellAddress::new(sheet(2), CellCoordinate::new(7, 11)),
+        )
+        .expect("fixture target is representable")
+    }
+
+    #[test]
+    fn range_copy_maps_only_source_payload_placement() {
+        let copying = range_copy();
+        let first = CellAddress::new(sheet(1), CellCoordinate::new(2, 3));
+        let last = CellAddress::new(sheet(1), CellCoordinate::new(3, 4));
+        let outside = CellAddress::new(sheet(1), CellCoordinate::new(4, 4));
+
+        assert_eq!(
+            copying.transform_source_address(first),
+            CellAddress::new(sheet(2), CellCoordinate::new(7, 11))
+        );
+        assert_eq!(
+            copying.transform_source_address(last),
+            CellAddress::new(sheet(2), CellCoordinate::new(8, 12))
+        );
+        assert_eq!(copying.transform_source_address(outside), outside);
+    }
+
+    #[test]
+    fn range_copy_normalization_rejects_target_extent_overflow() {
+        let source = crate::CellRange::new(
+            sheet(1),
+            CellCoordinate::new(0, 0),
+            CellCoordinate::new(2, 2),
+        )
+        .expect("fixture source is normalized");
+        assert_eq!(
+            RangeCopy::new(
+                source,
+                CellAddress::new(sheet(1), CellCoordinate::new(u32::MAX, u32::MAX)),
+            ),
+            Err(RangeCopyError::TargetOutOfBounds)
+        );
     }
 
     #[test]

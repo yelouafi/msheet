@@ -25,7 +25,8 @@ pub use settings::{
 };
 pub use structural::{
     CellsDownInsertion, CellsLeftDeletion, CellsRightInsertion, CellsUpDeletion, ColumnDeletion,
-    ColumnInsertion, RangeMove, RangeMoveError, RowDeletion, RowInsertion,
+    ColumnInsertion, RangeCopy, RangeCopyError, RangeMove, RangeMoveError, RowDeletion,
+    RowInsertion,
 };
 pub use value::{
     ArrayValue, ArrayValueError, CalculatedValue, ScalarValue, SpreadsheetError, SpreadsheetNumber,

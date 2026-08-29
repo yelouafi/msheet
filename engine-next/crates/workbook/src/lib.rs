@@ -23,7 +23,9 @@ mod transaction;
 
 pub use cell::CellContent;
 pub use change::{Change, ChangeSet};
-pub use command::{CommandResult, WorkbookCommand};
+pub use command::{
+    CommandResult, RangeCopyCreatedName, RangeCopyNameConflictResolution, WorkbookCommand,
+};
 pub use defined_name::{
     DefinedName, DefinedNameName, DefinedNameNameError, DefinedNameScope, DefinedNameTarget,
 };

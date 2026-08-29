@@ -5,8 +5,8 @@ use std::num::NonZeroU32;
 use msheet_next_formula::ParsedFormula;
 use msheet_next_semantics::{
     CellAddress, CellRange, CellsDownInsertion, CellsLeftDeletion, CellsRightInsertion,
-    CellsUpDeletion, ColumnDeletion, ColumnInsertion, DefinedNameId, RangeMove, RangeMoveError,
-    RowDeletion, RowInsertion, ScalarValue, SheetId,
+    CellsUpDeletion, ColumnDeletion, ColumnInsertion, DefinedNameId, RangeCopy, RangeCopyError,
+    RangeMove, RangeMoveError, RowDeletion, RowInsertion, ScalarValue, SheetId,
 };
 
 use crate::defined_name::{
@@ -18,6 +18,46 @@ use crate::structural;
 use crate::{
     CanonicalWorkbook, DefinedNameName, DefinedNameScope, PrepareError, SheetName, Worksheet,
 };
+
+/// Caller-selected resolution for one cross-sheet range-copy conflict between
+/// a source worksheet-local name and the destination worksheet's same lookup.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RangeCopyNameConflictResolution {
+    /// Keep the contextual lookup spelling and use the destination definition.
+    UseDestination {
+        /// Stable source worksheet-local definition that encountered the conflict.
+        source_name_id: DefinedNameId,
+    },
+    /// Copy the source definition into workbook scope under a new name and
+    /// rewrite copied contextual occurrences to that name.
+    RenameCopied {
+        /// Stable source worksheet-local definition that encountered the conflict.
+        source_name_id: DefinedNameId,
+        /// Caller-supplied non-conflicting workbook name.
+        name: DefinedNameName,
+    },
+}
+
+impl RangeCopyNameConflictResolution {
+    /// Returns the source worksheet-local definition receiving this resolution.
+    #[must_use]
+    pub const fn source_name_id(&self) -> DefinedNameId {
+        match self {
+            Self::UseDestination { source_name_id } | Self::RenameCopied { source_name_id, .. } => {
+                *source_name_id
+            }
+        }
+    }
+}
+
+/// One stable defined-name identity allocated as a side effect of range copy.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RangeCopyCreatedName {
+    /// Source worksheet-local definition whose meaning was copied.
+    pub source_name_id: DefinedNameId,
+    /// Newly allocated worksheet-local or workbook definition.
+    pub copied_name_id: DefinedNameId,
+}
 
 /// Typed semantic intent accepted by the current workbook command boundary.
 #[derive(Clone, Debug, PartialEq)]
@@ -146,6 +186,15 @@ pub enum WorkbookCommand {
         source: CellRange,
         /// Target worksheet and top-left coordinate.
         target_start: CellAddress,
+    },
+    /// Copies one rectangular range with source-retaining overwrite semantics.
+    CopyRange {
+        /// Non-empty half-open source rectangle.
+        source: CellRange,
+        /// Target worksheet and top-left coordinate.
+        target_start: CellAddress,
+        /// Per-source-name choices for conflicts discovered during cross-sheet copy.
+        name_conflict_resolutions: Vec<RangeCopyNameConflictResolution>,
     },
     /// Inserts whole empty columns and transforms every implemented positional participant.
     InsertColumns {
@@ -301,6 +350,15 @@ pub enum CommandResult {
         source: CellRange,
         /// Same-shaped destination rectangle.
         target: CellRange,
+    },
+    /// One rectangular range was copied after complete structural planning.
+    RangeCopied {
+        /// Before-state source rectangle retained by the command.
+        source: CellRange,
+        /// Same-shaped destination rectangle.
+        target: CellRange,
+        /// Stable names allocated while preserving copied contextual meaning.
+        created_names: Vec<RangeCopyCreatedName>,
     },
     /// Whole columns were inserted after complete structural planning.
     ColumnsInserted {
@@ -493,6 +551,17 @@ fn execute_non_batch_command(
             source,
             target_start,
         } => move_range(canonical, source, target_start, state),
+        WorkbookCommand::CopyRange {
+            source,
+            target_start,
+            name_conflict_resolutions,
+        } => copy_range(
+            canonical,
+            source,
+            target_start,
+            name_conflict_resolutions,
+            state,
+        ),
         WorkbookCommand::InsertColumns {
             sheet_id,
             start_column,
@@ -607,6 +676,32 @@ fn move_range(
     Ok(CommandResult::RangeMoved {
         source: movement.source(),
         target: movement.target(),
+    })
+}
+
+fn copy_range(
+    canonical: &mut CanonicalWorkbook,
+    source: CellRange,
+    target_start: CellAddress,
+    name_conflict_resolutions: Vec<RangeCopyNameConflictResolution>,
+    state: &mut CommandExecutionState<'_>,
+) -> Result<CommandResult, PrepareError> {
+    let copying = RangeCopy::new(source, target_start).map_err(|error| match error {
+        RangeCopyError::TargetOutOfBounds => {
+            PrepareError::StructuralEditCoordinateOverflow(target_start)
+        }
+    })?;
+    let created_names = structural::copy_range(
+        canonical,
+        state.spill_claims,
+        state.defined_name_ids,
+        copying,
+        name_conflict_resolutions,
+    )?;
+    Ok(CommandResult::RangeCopied {
+        source: copying.source(),
+        target: copying.target(),
+        created_names,
     })
 }
 
