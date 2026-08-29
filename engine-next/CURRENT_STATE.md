@@ -134,7 +134,11 @@ explicit time-zone contract.
 
 ## Recommended Next Work
 
-1. Run the Phase 2 exit review against every delivery-plan criterion, resolve
+1. Complete the non-normative
+   [stable cell-slot anchor design spike](docs/spikes/stable-cell-slot-anchors.md)
+   before range references or Phase 3 formula work further entrench the current
+   eager structural-rewrite representation.
+2. Run the Phase 2 exit review against every delivery-plan criterion, resolve
    any findings, and record whether the structural-compiler phase is complete.
 
 ## Verification
