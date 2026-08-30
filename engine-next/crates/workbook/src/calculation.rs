@@ -3,11 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use msheet_next_formula::{
-    DeterministicRandomGenerator, ReferenceKernelFormulaEvaluator, ReferenceKernelFormulaResolver,
-    ResolvedCellReferences,
+    DeterministicRandomGenerator, FormulaReferenceReader, ReferenceKernelFormulaEvaluator,
+    ReferenceKernelFormulaResolver, ResolvedCellReferences,
 };
 use msheet_next_semantics::{
-    CalculatedValue, CalculationEpoch, CellAddress, ScalarValue, SpreadsheetError,
+    CalculatedValue, CalculationEpoch, CellAddress, CellRange, ScalarValue, SpreadsheetError,
     SpreadsheetNumber, WorkbookVersionId,
 };
 
@@ -113,7 +113,7 @@ fn evaluate_group(
         let value = ReferenceKernelFormulaEvaluator::evaluate(
             formula,
             references,
-            |target| read_cell(target, canonical, values),
+            WorkbookReferenceReader { canonical, values },
             |node_id| {
                 let value = random.unit_interval(*address, node_id, 0)?;
                 SpreadsheetNumber::new(value).map(ScalarValue::Number)
@@ -121,6 +121,49 @@ fn evaluate_group(
         );
         values.insert(*address, value);
     }
+}
+
+struct WorkbookReferenceReader<'a> {
+    canonical: &'a CanonicalWorkbook,
+    values: &'a BTreeMap<CellAddress, ScalarValue>,
+}
+
+impl FormulaReferenceReader for WorkbookReferenceReader<'_> {
+    fn read_cell(&mut self, address: CellAddress) -> Option<ScalarValue> {
+        read_cell(address, self.canonical, self.values)
+    }
+
+    fn visit_range(&mut self, range: CellRange, visitor: &mut dyn FnMut(&ScalarValue) -> bool) {
+        let Some(sheet) = self.canonical.sheet(range.sheet_id()) else {
+            return;
+        };
+        for (coordinate, content) in sheet.cells() {
+            let address = CellAddress::new(range.sheet_id(), *coordinate);
+            if !range.contains(address) {
+                continue;
+            }
+            if !visit_range_cell(address, content, self.values, visitor) {
+                break;
+            }
+        }
+    }
+}
+
+fn visit_range_cell(
+    address: CellAddress,
+    content: &CellContent,
+    values: &BTreeMap<CellAddress, ScalarValue>,
+    visitor: &mut dyn FnMut(&ScalarValue) -> bool,
+) -> bool {
+    if let Some(value) = values.get(&address) {
+        return visitor(value);
+    }
+    if matches!(content, CellContent::Formula { .. }) {
+        let value = ScalarValue::Error(SpreadsheetError::Calculation);
+        visitor(&value);
+        return false;
+    }
+    true
 }
 
 fn read_cell(

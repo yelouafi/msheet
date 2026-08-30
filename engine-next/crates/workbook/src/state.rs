@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use msheet_next_formula::FormulaLookupName;
 use msheet_next_semantics::{
-    CalculatedValue, CalculationEpoch, CellAddress, DefinedNameId, RuntimeId, ScalarValue, SheetId,
-    WorkbookSemanticSettings, WorkbookVersionId,
+    CalculatedValue, CalculationEpoch, CellAddress, CellRange, DefinedNameId, RuntimeId,
+    ScalarValue, SheetId, WorkbookSemanticSettings, WorkbookVersionId,
 };
 
 use crate::dependency::DependencyIndex;
@@ -332,6 +332,18 @@ impl WorkbookVersion {
     #[must_use]
     pub fn dependents(&self, address: CellAddress) -> &[CellAddress] {
         self.data.dependencies.dependents(address)
+    }
+
+    /// Returns bounded range precedents retained as descriptors for this formula.
+    #[must_use]
+    pub fn range_precedents(&self, address: CellAddress) -> &[CellRange] {
+        self.data.dependencies.range_precedents(address)
+    }
+
+    /// Returns formulas whose retained range descriptors contain this address.
+    #[must_use]
+    pub fn range_dependents(&self, address: CellAddress) -> Vec<CellAddress> {
+        self.data.dependencies.range_dependents(address)
     }
 
     /// Returns the number of formula cells rebuilt for this version.

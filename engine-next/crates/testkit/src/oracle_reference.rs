@@ -7,7 +7,7 @@ use msheet_next_formula::{
     FormulaNameScope, FormulaNode, FormulaNodeId, FormulaNodeKind, FormulaReference,
     FormulaSheetReference,
 };
-use msheet_next_semantics::{CellAddress, CellCoordinate, DefinedNameId, SheetId};
+use msheet_next_semantics::{CellAddress, CellCoordinate, CellRange, DefinedNameId, SheetId};
 use msheet_next_workbook::{DefinedName, DefinedNameScope, DefinedNameTarget, Worksheet};
 
 use crate::oracle_cell::OracleCellContent;
@@ -15,6 +15,7 @@ use crate::oracle_cell::OracleCellContent;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum OracleResolvedTarget {
     Cell(CellAddress),
+    Range(CellRange),
     Invalid,
     MissingName,
 }
@@ -32,7 +33,18 @@ impl OracleResolvedReferences {
     fn resolved_cells(&self) -> impl Iterator<Item = CellAddress> + '_ {
         self.targets.values().filter_map(|target| match target {
             OracleResolvedTarget::Cell(address) => Some(*address),
-            OracleResolvedTarget::Invalid | OracleResolvedTarget::MissingName => None,
+            OracleResolvedTarget::Range(_)
+            | OracleResolvedTarget::Invalid
+            | OracleResolvedTarget::MissingName => None,
+        })
+    }
+
+    fn resolved_ranges(&self) -> impl Iterator<Item = CellRange> + '_ {
+        self.targets.values().filter_map(|target| match target {
+            OracleResolvedTarget::Range(range) => Some(*range),
+            OracleResolvedTarget::Cell(_)
+            | OracleResolvedTarget::Invalid
+            | OracleResolvedTarget::MissingName => None,
         })
     }
 }
@@ -121,9 +133,48 @@ fn resolve_reference(
                 OracleResolvedTarget::Cell(CellAddress::new(sheet_id, coordinate))
             })
         }
-        FormulaReference::InvalidCell | FormulaReference::DeletedCell => {
-            OracleResolvedTarget::Invalid
+        FormulaReference::Range(range) => {
+            let Some(first) = resolve_coordinate(
+                address.coordinate(),
+                range.first_row(),
+                range.first_column(),
+            ) else {
+                return OracleResolvedTarget::Invalid;
+            };
+            let Some(second) = resolve_coordinate(
+                address.coordinate(),
+                range.second_row(),
+                range.second_column(),
+            ) else {
+                return OracleResolvedTarget::Invalid;
+            };
+            let sheet_id = match range.sheet() {
+                FormulaSheetReference::Current => Some(address.sheet_id()),
+                FormulaSheetReference::Sheet(sheet_id) => {
+                    contains_sheet(sheets, *sheet_id).then_some(*sheet_id)
+                }
+                FormulaSheetReference::Broken => None,
+            };
+            let Some(sheet_id) = sheet_id else {
+                return OracleResolvedTarget::Invalid;
+            };
+            let start = CellCoordinate::new(
+                first.row().min(second.row()),
+                first.column().min(second.column()),
+            );
+            let Some(end_row) = first.row().max(second.row()).checked_add(1) else {
+                return OracleResolvedTarget::Invalid;
+            };
+            let Some(end_column) = first.column().max(second.column()).checked_add(1) else {
+                return OracleResolvedTarget::Invalid;
+            };
+            CellRange::new(sheet_id, start, CellCoordinate::new(end_row, end_column))
+                .map_or(OracleResolvedTarget::Invalid, OracleResolvedTarget::Range)
         }
+        FormulaReference::InvalidCell
+        | FormulaReference::DeletedCell
+        | FormulaReference::InvalidRange
+        | FormulaReference::DeletedRange => OracleResolvedTarget::Invalid,
         FormulaReference::Name(name) => resolve_name(name, address, sheets, defined_names),
     }
 }
@@ -243,10 +294,21 @@ pub(crate) fn semantic_dependencies(
         .map(|(address, references)| {
             let dependencies = references
                 .resolved_cells()
+                .chain(references.resolved_ranges().flat_map(range_addresses))
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect();
             (*address, dependencies)
         })
         .collect()
+}
+
+fn range_addresses(range: CellRange) -> impl Iterator<Item = CellAddress> {
+    let rows = range.start().row()..range.end_exclusive().row();
+    let start_column = range.start().column();
+    let end_column = range.end_exclusive().column();
+    rows.flat_map(move |row| {
+        (start_column..end_column)
+            .map(move |column| CellAddress::new(range.sheet_id(), CellCoordinate::new(row, column)))
+    })
 }

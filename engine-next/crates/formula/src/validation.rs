@@ -4,8 +4,8 @@ use std::fmt;
 
 use crate::evaluation::is_basic_arithmetic;
 use crate::{
-    FormulaArgument, FormulaFunctionId, FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedFormula,
-    function_metadata,
+    FormulaArgument, FormulaFunctionId, FormulaFunctionShapePolicy, FormulaNode, FormulaNodeId,
+    FormulaNodeKind, ParsedFormula, ParsedReference, function_metadata,
 };
 
 /// Formula shape excluded from the active reference-kernel subset.
@@ -45,6 +45,11 @@ pub enum ReferenceKernelFormulaError {
         /// Unsupported locale-neutral operator.
         operator: crate::BinaryOperator,
     },
+    /// A bounded range appeared outside a reference-aware function argument.
+    UnsupportedRangeReference {
+        /// Occurrence containing the range.
+        node: FormulaNodeId,
+    },
 }
 
 impl fmt::Display for ReferenceKernelFormulaError {
@@ -67,21 +72,22 @@ impl ReferenceKernelFormulaValidator {
     /// Returns [`ReferenceKernelFormulaError`] for unsupported operators,
     /// functions, invalid arity, or omitted required arguments.
     pub fn validate_parsed(formula: &ParsedFormula) -> Result<(), ReferenceKernelFormulaError> {
-        validate_node(formula.root(), &validate_reference_kernel_function)
+        validate_node(formula.root(), false)
     }
 }
 
-fn validate_node<Target>(
-    node: &FormulaNode<Target>,
-    validate_function: &impl Fn(
-        FormulaNodeId,
-        FormulaFunctionId,
-        usize,
-    ) -> Result<crate::FormulaFunctionArity, ReferenceKernelFormulaError>,
+fn validate_node(
+    node: &FormulaNode<ParsedReference>,
+    allow_range: bool,
 ) -> Result<(), ReferenceKernelFormulaError> {
     match node.kind() {
-        FormulaNodeKind::Scalar(_) | FormulaNodeKind::Reference(_) => Ok(()),
-        FormulaNodeKind::Unary { operand, .. } => validate_node(operand, validate_function),
+        FormulaNodeKind::Scalar(_)
+        | FormulaNodeKind::Reference(ParsedReference::Cell(_) | ParsedReference::Name(_)) => Ok(()),
+        FormulaNodeKind::Reference(ParsedReference::Range(_)) if allow_range => Ok(()),
+        FormulaNodeKind::Reference(ParsedReference::Range(_)) => {
+            Err(ReferenceKernelFormulaError::UnsupportedRangeReference { node: node.id() })
+        }
+        FormulaNodeKind::Unary { operand, .. } => validate_node(operand, false),
         FormulaNodeKind::Binary {
             operator,
             left,
@@ -93,18 +99,26 @@ fn validate_node<Target>(
                     operator: *operator,
                 });
             }
-            validate_node(left, validate_function)?;
-            validate_node(right, validate_function)
+            validate_node(left, false)?;
+            validate_node(right, false)
         }
         FormulaNodeKind::Function {
             function_id,
             arguments,
         } => {
-            let arity = validate_function(node.id(), *function_id, arguments.len())?;
+            let arity =
+                validate_reference_kernel_function(node.id(), *function_id, arguments.len())?;
+            let function_accepts_range = function_metadata(*function_id).is_some_and(|metadata| {
+                metadata.shape_policy() == FormulaFunctionShapePolicy::ScalarOrReference
+            });
             for (argument_index, argument) in arguments.iter().enumerate() {
                 match argument {
                     FormulaArgument::Expression(expression) => {
-                        validate_node(expression, validate_function)?;
+                        let direct_range = matches!(
+                            expression.kind(),
+                            FormulaNodeKind::Reference(ParsedReference::Range(_))
+                        );
+                        validate_node(expression, function_accepts_range && direct_range)?;
                     }
                     FormulaArgument::Omitted if argument_index < arity.minimum() => {
                         return Err(

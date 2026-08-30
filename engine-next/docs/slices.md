@@ -366,3 +366,22 @@ publishes `#DIV/0!`. The independent eager oracle and generated formula
 sequences cover the family. The expanded release baseline measures 10,000
 formulas across sixteen scalar shapes; two recorded median recalculation
 preparation times were 12,831 and 12,823 microseconds on the development host.
+
+<a id="slice-0036"></a>
+### Slice 0036 — Bounded range references and sparse `SUM`
+
+Date: 2026-08-30
+
+Added durable single-sheet bounded ranges as two inclusive absolute/relative
+endpoint encodings, with rebuild-local normalization to one `CellRange`.
+Canonical formulas and the dependency index retain geometry rather than
+expanded cells or values. Scheduling discovers only contained formula cells,
+and `SUM` streams populated values through a read-only reference boundary.
+Whole-axis structural edits transform range intervals; fully covering lane
+edits and fully contained moves remain rectangular, while partial intersections
+reject atomically instead of silently inventing multi-area meaning. Focused
+production contracts and an independent eager oracle cover sparse aggregation,
+cycles, dependency descriptors, printing, validation, and structural policy.
+The release baseline retains 1,000 descriptors for 1,000 formulas over a
+one-million-row range with 10,000 populated values; two warmed five-sample runs
+recorded median full-rebuild times of 527,594 and 527,853 microseconds.

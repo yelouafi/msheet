@@ -87,6 +87,9 @@ impl FormulaFunctionId {
     /// Stable semantic identity of `LOG`.
     pub const LOG: Self = Self(NonZeroU32::MIN.saturating_add(13));
 
+    /// Stable semantic identity of `SUM`.
+    pub const SUM: Self = Self(NonZeroU32::MIN.saturating_add(14));
+
     /// Constructs a function identity from a registry-owned token.
     ///
     /// # Errors

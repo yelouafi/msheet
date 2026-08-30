@@ -108,6 +108,7 @@ Deliverables:
 
 - stable function metadata and centralized coercion;
 - migration of current function families in evidence-driven batches;
+- finite single-area range arguments and the first sparse aggregate vertical;
 - reference-returning and dynamic-reference functions;
 - formula conformity fixtures ported to the new contracts;
 - explicit supported/divergent/unsupported matrix.

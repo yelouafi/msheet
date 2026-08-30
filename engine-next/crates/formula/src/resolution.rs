@@ -6,8 +6,9 @@ use msheet_next_semantics::{CellAddress, DefinedNameId, SemanticContractVersion,
 
 use crate::{
     Formula, FormulaCellReference, FormulaFunctionId, FormulaLookupName, FormulaNameReference,
-    FormulaNameScope, FormulaNodeId, FormulaReference, FormulaSheetReference, ParsedFormula,
-    ParsedNameReference, ParsedReference, ParsedSheetReference,
+    FormulaNameScope, FormulaNodeId, FormulaRangeReference, FormulaReference,
+    FormulaSheetReference, ParsedFormula, ParsedNameReference, ParsedReference,
+    ParsedSheetReference,
 };
 
 /// Sheet lookup boundary required when any formula enters a workbook.
@@ -148,6 +149,13 @@ where
             resolve_sheet_reference(cell.sheet(), environment),
             cell.row(),
             cell.column(),
+        )),
+        ParsedReference::Range(range) => FormulaReference::Range(FormulaRangeReference::new(
+            resolve_sheet_reference(range.sheet(), environment),
+            range.first_row(),
+            range.first_column(),
+            range.second_row(),
+            range.second_column(),
         )),
         ParsedReference::Name(name) => {
             FormulaReference::Name(resolve_name_reference(name, environment))

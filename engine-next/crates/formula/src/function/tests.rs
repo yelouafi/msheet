@@ -2,7 +2,8 @@ use msheet_next_semantics::{ScalarValue, SpreadsheetError, SpreadsheetNumber};
 
 use super::math::INLINE_ARGUMENT_CAPACITY;
 use super::{
-    FUNCTIONS, FunctionImplementation, FunctionInput, evaluate_function, function_metadata,
+    FUNCTIONS, FunctionImplementation, FunctionInput, FunctionValue, evaluate_function,
+    function_metadata,
 };
 use crate::FormulaFunctionArity;
 use crate::{FormulaFunctionId, FormulaFunctionReadPolicy, FormulaFunctionVolatility};
@@ -19,10 +20,24 @@ fn evaluate(
     arguments: &[ScalarValue],
     random_value: Option<&ScalarValue>,
 ) -> ScalarValue {
-    evaluate_function(function_id, arguments.len(), |input| match input {
+    evaluate_inputs(function_id, arguments.len(), |input| match input {
         FunctionInput::Argument(index) => arguments.get(index).cloned(),
         FunctionInput::EpochRandom => random_value.cloned(),
     })
+}
+
+fn evaluate_inputs(
+    function_id: FormulaFunctionId,
+    argument_count: usize,
+    mut input: impl FnMut(FunctionInput) -> Option<ScalarValue>,
+) -> ScalarValue {
+    let mut reader = |_| Some(ScalarValue::Blank);
+    evaluate_function(
+        function_id,
+        argument_count,
+        |request, _| input(request).map(FunctionValue::Scalar),
+        &mut reader,
+    )
 }
 
 #[test]
@@ -187,14 +202,14 @@ fn scalar_integer_remainder_and_power_family_matches_documented_cases() {
 #[test]
 fn trunc_defaults_optional_digits_and_truncates_them_toward_zero() {
     assert_eq!(
-        evaluate_function(FormulaFunctionId::TRUNC, 1, |input| match input {
+        evaluate_inputs(FormulaFunctionId::TRUNC, 1, |input| match input {
             FunctionInput::Argument(0) => Some(number(2.5678)),
             FunctionInput::Argument(_) | FunctionInput::EpochRandom => None,
         }),
         number(2.0)
     );
     assert_eq!(
-        evaluate_function(FormulaFunctionId::TRUNC, 2, |input| match input {
+        evaluate_inputs(FormulaFunctionId::TRUNC, 2, |input| match input {
             FunctionInput::Argument(0) => Some(number(31_415.926_54)),
             FunctionInput::Argument(1) => Some(number(-2.9)),
             FunctionInput::Argument(_) | FunctionInput::EpochRandom => None,
@@ -202,7 +217,7 @@ fn trunc_defaults_optional_digits_and_truncates_them_toward_zero() {
         number(31_400.0)
     );
     assert_eq!(
-        evaluate_function(FormulaFunctionId::TRUNC, 2, |input| match input {
+        evaluate_inputs(FormulaFunctionId::TRUNC, 2, |input| match input {
             FunctionInput::Argument(0) => Some(number(-8.9)),
             FunctionInput::Argument(_) | FunctionInput::EpochRandom => None,
         }),
@@ -269,7 +284,7 @@ fn exponential_and_logarithm_family_matches_documented_scalar_cases() {
 fn log_defaults_an_absent_or_omitted_base_to_ten() {
     for argument_count in [1, 2] {
         assert_eq!(
-            evaluate_function(
+            evaluate_inputs(
                 FormulaFunctionId::LOG,
                 argument_count,
                 |input| match input {

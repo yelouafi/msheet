@@ -1,6 +1,8 @@
 //! Stable function metadata, centralized scalar coercion, and migrated functions.
 
-use msheet_next_semantics::{ScalarValue, SpreadsheetError};
+use msheet_next_semantics::{
+    CellAddress, CellRange, ScalarValue, SpreadsheetError, SpreadsheetNumber,
+};
 
 use crate::FormulaFunctionId;
 use math::{
@@ -79,6 +81,8 @@ pub enum FormulaArgumentCoercion {
 pub enum FormulaFunctionShapePolicy {
     /// Arguments and result are scalar; multi-cell references and arrays are unsupported.
     Scalar,
+    /// Scalar and bounded reference arguments are accepted; the result is scalar.
+    ScalarOrReference,
 }
 
 /// Category of value returned by a function.
@@ -197,6 +201,7 @@ const NUMERIC_AND_OPTIONAL_BASE_10: &[FormulaArgumentCoercion] = &[
 enum FunctionImplementation {
     EpochRandom,
     Scalar(ScalarFunctionImplementation),
+    Sum,
 }
 
 struct BuiltinFunction {
@@ -407,6 +412,23 @@ static FUNCTIONS: &[BuiltinFunction] = &[
         },
         implementation: FunctionImplementation::Scalar(evaluate_log),
     },
+    BuiltinFunction {
+        metadata: FormulaFunctionMetadata {
+            id: FormulaFunctionId::SUM,
+            canonical_name: "SUM",
+            arity: FormulaFunctionArity::Inclusive {
+                minimum: 1,
+                maximum: 255,
+            },
+            argument_evaluation: FormulaFunctionArgumentEvaluation::Eager,
+            argument_coercions: &[],
+            shape_policy: FormulaFunctionShapePolicy::ScalarOrReference,
+            return_category: FormulaFunctionReturnCategory::Scalar,
+            volatility: FormulaFunctionVolatility::NonVolatile,
+            read_policy: FormulaFunctionReadPolicy::ArgumentsOnly,
+        },
+        implementation: FunctionImplementation::Sum,
+    },
 ];
 
 fn builtin_function(function_id: FormulaFunctionId) -> Option<&'static BuiltinFunction> {
@@ -435,31 +457,132 @@ pub(crate) enum FunctionInput {
     EpochRandom,
 }
 
-pub(crate) fn evaluate_function(
+/// Lazy formula argument passed to a function implementation.
+pub(crate) enum FunctionValue {
+    Scalar(ScalarValue),
+    Cell(CellAddress),
+    Range(CellRange),
+}
+
+/// Workbook value boundary used by reference-aware functions.
+pub trait FormulaReferenceReader {
+    /// Reads one exact cell, returning blank for an empty valid address.
+    fn read_cell(&mut self, address: CellAddress) -> Option<ScalarValue>;
+
+    /// Visits only populated values inside a resolved range.
+    fn visit_range(&mut self, range: CellRange, visitor: &mut dyn FnMut(&ScalarValue) -> bool);
+}
+
+impl<ReadCell> FormulaReferenceReader for ReadCell
+where
+    ReadCell: FnMut(CellAddress) -> Option<ScalarValue>,
+{
+    fn read_cell(&mut self, address: CellAddress) -> Option<ScalarValue> {
+        self(address)
+    }
+
+    fn visit_range(&mut self, _range: CellRange, _visitor: &mut dyn FnMut(&ScalarValue) -> bool) {}
+}
+
+pub(crate) fn evaluate_function<Reader: FormulaReferenceReader>(
     function_id: FormulaFunctionId,
     argument_count: usize,
-    mut input: impl FnMut(FunctionInput) -> Option<ScalarValue>,
+    mut input: impl FnMut(FunctionInput, &mut Reader) -> Option<FunctionValue>,
+    reader: &mut Reader,
 ) -> ScalarValue {
     let Some(function) = builtin_function(function_id) else {
         return ScalarValue::Error(SpreadsheetError::Calculation);
     };
     let metadata = &function.metadata;
-    if !metadata.arity.accepts(argument_count)
-        || metadata.argument_coercions.len() != metadata.arity.maximum()
-    {
+    if !metadata.arity.accepts(argument_count) {
         return ScalarValue::Error(SpreadsheetError::Calculation);
     }
     match &function.implementation {
-        FunctionImplementation::EpochRandom => input(FunctionInput::EpochRandom)
-            .unwrap_or(ScalarValue::Error(SpreadsheetError::Calculation)),
+        FunctionImplementation::EpochRandom => input(FunctionInput::EpochRandom, reader)
+            .map_or(ScalarValue::Error(SpreadsheetError::Calculation), |value| {
+                scalarize(value, reader)
+            }),
         FunctionImplementation::Scalar(implementation) => {
+            if metadata.argument_coercions.len() != metadata.arity.maximum() {
+                return ScalarValue::Error(SpreadsheetError::Calculation);
+            }
             let arguments = (0..metadata.argument_coercions.len()).map(|index| {
                 (index < argument_count)
-                    .then(|| input(FunctionInput::Argument(index)))
+                    .then(|| input(FunctionInput::Argument(index), reader))
                     .flatten()
+                    .map(|value| scalarize(value, reader))
             });
             evaluate_scalar(implementation, metadata.argument_coercions, arguments)
         }
+        FunctionImplementation::Sum => evaluate_sum(argument_count, input, reader),
+    }
+}
+
+fn scalarize(value: FunctionValue, reader: &mut impl FormulaReferenceReader) -> ScalarValue {
+    match value {
+        FunctionValue::Scalar(value) => value,
+        FunctionValue::Cell(address) => reader
+            .read_cell(address)
+            .unwrap_or(ScalarValue::Error(SpreadsheetError::Reference)),
+        FunctionValue::Range(_) => ScalarValue::Error(SpreadsheetError::Value),
+    }
+}
+
+fn evaluate_sum<Reader: FormulaReferenceReader>(
+    argument_count: usize,
+    mut input: impl FnMut(FunctionInput, &mut Reader) -> Option<FunctionValue>,
+    reader: &mut Reader,
+) -> ScalarValue {
+    let mut sum = 0.0;
+    let mut error = None;
+    for index in 0..argument_count {
+        let Some(value) = input(FunctionInput::Argument(index), reader) else {
+            continue;
+        };
+        match value {
+            FunctionValue::Scalar(value) => add_direct_sum_value(&value, &mut sum, &mut error),
+            FunctionValue::Cell(address) => {
+                let value = reader
+                    .read_cell(address)
+                    .unwrap_or(ScalarValue::Error(SpreadsheetError::Reference));
+                add_referenced_sum_value(&value, &mut sum, &mut error);
+            }
+            FunctionValue::Range(range) => reader.visit_range(range, &mut |value| {
+                add_referenced_sum_value(value, &mut sum, &mut error);
+                error.is_none()
+            }),
+        }
+        if error.is_some() {
+            break;
+        }
+    }
+    if let Some(error) = error {
+        return ScalarValue::Error(error);
+    }
+    SpreadsheetNumber::new(sum).map_or(
+        ScalarValue::Error(SpreadsheetError::Number),
+        ScalarValue::Number,
+    )
+}
+
+fn add_direct_sum_value(value: &ScalarValue, sum: &mut f64, error: &mut Option<SpreadsheetError>) {
+    match value {
+        ScalarValue::Number(number) => *sum += number.get(),
+        ScalarValue::Boolean(value) => *sum += f64::from(u8::from(*value)),
+        ScalarValue::Error(value) => *error = Some(*value),
+        ScalarValue::Blank | ScalarValue::Text(_) => {}
+    }
+}
+
+fn add_referenced_sum_value(
+    value: &ScalarValue,
+    sum: &mut f64,
+    error: &mut Option<SpreadsheetError>,
+) {
+    match value {
+        ScalarValue::Number(number) => *sum += number.get(),
+        ScalarValue::Error(value) => *error = Some(*value),
+        ScalarValue::Blank | ScalarValue::Text(_) | ScalarValue::Boolean(_) => {}
     }
 }
 

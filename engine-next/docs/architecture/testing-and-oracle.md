@@ -26,7 +26,8 @@ The implemented oracle covers sheet lifecycle, sparse typed literals,
 reference-free formulas, direct cell references, direct-cell defined names,
 deterministic occurrence-keyed `RAND`, and the scalar `ABS`, `SIGN`, `SQRT`,
 `ROUND`, `INT`, `TRUNC`, `MOD`, `POWER`, `PI`, `EXP`, `LN`, `LOG10`, and `LOG`
-families, full dependency rebuilding, full scalar recalculation, and atomic
+families, plus bounded range resolution and sparse `SUM`, full dependency
+rebuilding, full scalar recalculation, and atomic
 candidate copying. Fixed seeded command
 sequences differentially check production results, failures, identities, names,
 sheet order, canonical cell content, dependencies, cycles, and calculation
@@ -39,6 +40,13 @@ prevents the testkit oracle from importing or
 calling those production paths. Generated formula sequences include volatile
 formulas and recalculation with explicit epochs. Focused contracts verify that
 unrelated random occurrences do not shift an existing result.
+
+The range oracle deliberately expands bounded descriptors into exact addresses
+because it is small and eager; production retains one descriptor and streams
+sparse values. Focused differential coverage compares sparse million-row
+meaning with only populated values, while production contracts separately
+assert descriptor retention, range cycles, structural expansion/shrinkage, and
+typed rejection of edits that would split one rectangle.
 
 The implemented oracle also covers whole-row and whole-column insertion and
 deletion, bounded downward and rightward cell insertion, bounded upward and

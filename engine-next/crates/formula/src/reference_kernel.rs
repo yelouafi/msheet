@@ -1,15 +1,15 @@
 //! Rebuild-time resolution and evaluation for the active reference kernel.
 
 use msheet_next_semantics::{
-    CellAddress, CellCoordinate, DefinedNameId, ScalarValue, SheetId, SpreadsheetError,
+    CellAddress, CellCoordinate, CellRange, DefinedNameId, ScalarValue, SheetId, SpreadsheetError,
 };
 
 use crate::evaluation::{evaluate_binary, evaluate_unary};
-use crate::function::{FunctionInput, evaluate_function};
+use crate::function::{FormulaReferenceReader, FunctionInput, FunctionValue, evaluate_function};
 use crate::{
     AxisReference, Formula, FormulaArgument, FormulaCellReference, FormulaLookupName,
     FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeId, FormulaNodeKind,
-    FormulaReference, FormulaSheetReference,
+    FormulaRangeReference, FormulaReference, FormulaSheetReference,
 };
 
 /// Concrete result of resolving one direct cell-reference occurrence.
@@ -17,6 +17,8 @@ use crate::{
 pub enum ResolvedCellTarget {
     /// Exact cell in the candidate workbook.
     Cell(CellAddress),
+    /// Exact bounded rectangular range in the candidate workbook.
+    Range(CellRange),
     /// Missing sheet or out-of-domain relative coordinate.
     Invalid,
     /// Missing explicit definition or unresolved contextual lookup.
@@ -53,7 +55,19 @@ impl ResolvedCellReferences {
     pub fn resolved_cells(&self) -> impl Iterator<Item = CellAddress> + '_ {
         self.targets.iter().filter_map(|target| match target.1 {
             ResolvedCellTarget::Cell(address) => Some(address),
-            ResolvedCellTarget::Invalid | ResolvedCellTarget::MissingName => None,
+            ResolvedCellTarget::Range(_)
+            | ResolvedCellTarget::Invalid
+            | ResolvedCellTarget::MissingName => None,
+        })
+    }
+
+    /// Iterates exact resolved range dependencies in occurrence order.
+    pub fn resolved_ranges(&self) -> impl Iterator<Item = CellRange> + '_ {
+        self.targets.iter().filter_map(|target| match target.1 {
+            ResolvedCellTarget::Range(range) => Some(range),
+            ResolvedCellTarget::Cell(_)
+            | ResolvedCellTarget::Invalid
+            | ResolvedCellTarget::MissingName => None,
         })
     }
 }
@@ -103,14 +117,12 @@ impl ReferenceKernelFormulaEvaluator {
     pub fn evaluate(
         formula: &Formula,
         references: &ResolvedCellReferences,
-        mut read_cell: impl FnMut(CellAddress) -> Option<ScalarValue>,
+        mut reader: impl FormulaReferenceReader,
         mut random_value: impl FnMut(FormulaNodeId) -> Option<ScalarValue>,
     ) -> ScalarValue {
-        evaluate_node(
-            formula.root(),
-            references,
-            &mut read_cell,
-            &mut random_value,
+        scalarize_result(
+            evaluate_node(formula.root(), references, &mut reader, &mut random_value),
+            &mut reader,
         )
     }
 }
@@ -145,8 +157,14 @@ fn resolve_node(
                 }),
             ));
         }
+        FormulaNodeKind::Reference(FormulaReference::Range(reference)) => {
+            targets.push((node.id(), resolve_range(reference, address, environment)));
+        }
         FormulaNodeKind::Reference(
-            FormulaReference::InvalidCell | FormulaReference::DeletedCell,
+            FormulaReference::InvalidCell
+            | FormulaReference::DeletedCell
+            | FormulaReference::InvalidRange
+            | FormulaReference::DeletedRange,
         ) => {
             targets.push((node.id(), ResolvedCellTarget::Invalid));
         }
@@ -154,6 +172,49 @@ fn resolve_node(
             targets.push((node.id(), resolve_name(reference, address, environment)));
         }
     }
+}
+
+fn resolve_range(
+    reference: &FormulaRangeReference,
+    address: CellAddress,
+    environment: &impl ReferenceKernelEnvironment,
+) -> ResolvedCellTarget {
+    let Some(first) = resolve_coordinate(
+        address.coordinate(),
+        reference.first_row(),
+        reference.first_column(),
+    ) else {
+        return ResolvedCellTarget::Invalid;
+    };
+    let Some(second) = resolve_coordinate(
+        address.coordinate(),
+        reference.second_row(),
+        reference.second_column(),
+    ) else {
+        return ResolvedCellTarget::Invalid;
+    };
+    let sheet_id = match reference.sheet() {
+        FormulaSheetReference::Current => Some(address.sheet_id()),
+        FormulaSheetReference::Sheet(sheet_id) => {
+            environment.contains_sheet(*sheet_id).then_some(*sheet_id)
+        }
+        FormulaSheetReference::Broken => None,
+    };
+    let Some(sheet_id) = sheet_id else {
+        return ResolvedCellTarget::Invalid;
+    };
+    let start = CellCoordinate::new(
+        first.row().min(second.row()),
+        first.column().min(second.column()),
+    );
+    let Some(end_row) = first.row().max(second.row()).checked_add(1) else {
+        return ResolvedCellTarget::Invalid;
+    };
+    let Some(end_column) = first.column().max(second.column()).checked_add(1) else {
+        return ResolvedCellTarget::Invalid;
+    };
+    CellRange::new(sheet_id, start, CellCoordinate::new(end_row, end_column))
+        .map_or(ResolvedCellTarget::Invalid, ResolvedCellTarget::Range)
 }
 
 fn resolve_name(
@@ -248,56 +309,75 @@ fn resolve_axis(anchor: u32, reference: AxisReference) -> Option<u32> {
 fn evaluate_node(
     node: &FormulaNode<FormulaReference>,
     references: &ResolvedCellReferences,
-    read_cell: &mut impl FnMut(CellAddress) -> Option<ScalarValue>,
+    reader: &mut impl FormulaReferenceReader,
     random_value: &mut impl FnMut(FormulaNodeId) -> Option<ScalarValue>,
-) -> ScalarValue {
+) -> FunctionValue {
     match node.kind() {
-        FormulaNodeKind::Scalar(value) => value.clone(),
-        FormulaNodeKind::Unary { operator, operand } => evaluate_unary(
-            *operator,
-            &evaluate_node(operand, references, read_cell, random_value),
-        ),
+        FormulaNodeKind::Scalar(value) => FunctionValue::Scalar(value.clone()),
+        FormulaNodeKind::Unary { operator, operand } => {
+            let operand = evaluate_node(operand, references, reader, random_value);
+            FunctionValue::Scalar(evaluate_unary(
+                *operator,
+                &scalarize_result(operand, reader),
+            ))
+        }
         FormulaNodeKind::Binary {
             operator,
             left,
             right,
-        } => evaluate_binary(
-            *operator,
-            &evaluate_node(left, references, read_cell, random_value),
-            &evaluate_node(right, references, read_cell, random_value),
-        ),
-        FormulaNodeKind::Reference(_) => evaluate_reference(node.id(), references, read_cell),
+        } => {
+            let left = evaluate_node(left, references, reader, random_value);
+            let left = scalarize_result(left, reader);
+            let right = evaluate_node(right, references, reader, random_value);
+            let right = scalarize_result(right, reader);
+            FunctionValue::Scalar(evaluate_binary(*operator, &left, &right))
+        }
+        FormulaNodeKind::Reference(_) => evaluate_reference(node.id(), references),
         FormulaNodeKind::Function {
             function_id,
             arguments,
-        } => evaluate_function(*function_id, arguments.len(), |input| match input {
-            FunctionInput::Argument(index) => {
-                arguments.get(index).and_then(|argument| match argument {
-                    FormulaArgument::Omitted => None,
-                    FormulaArgument::Expression(expression) => Some(evaluate_node(
-                        expression,
-                        references,
-                        read_cell,
-                        random_value,
-                    )),
-                })
-            }
-            FunctionInput::EpochRandom => random_value(node.id()),
-        }),
+        } => FunctionValue::Scalar(evaluate_function(
+            *function_id,
+            arguments.len(),
+            |input, reader| match input {
+                FunctionInput::Argument(index) => {
+                    arguments.get(index).and_then(|argument| match argument {
+                        FormulaArgument::Omitted => None,
+                        FormulaArgument::Expression(expression) => {
+                            Some(evaluate_node(expression, references, reader, random_value))
+                        }
+                    })
+                }
+                FunctionInput::EpochRandom => random_value(node.id()).map(FunctionValue::Scalar),
+            },
+            reader,
+        )),
     }
 }
 
 fn evaluate_reference(
     node_id: FormulaNodeId,
     references: &ResolvedCellReferences,
-    read_cell: &mut impl FnMut(CellAddress) -> Option<ScalarValue>,
-) -> ScalarValue {
+) -> FunctionValue {
     match references.target(node_id) {
-        Some(ResolvedCellTarget::Cell(address)) => {
-            read_cell(address).unwrap_or(ScalarValue::Error(SpreadsheetError::Reference))
+        Some(ResolvedCellTarget::Cell(address)) => FunctionValue::Cell(address),
+        Some(ResolvedCellTarget::Range(range)) => FunctionValue::Range(range),
+        Some(ResolvedCellTarget::Invalid) => {
+            FunctionValue::Scalar(ScalarValue::Error(SpreadsheetError::Reference))
         }
-        Some(ResolvedCellTarget::Invalid) => ScalarValue::Error(SpreadsheetError::Reference),
-        Some(ResolvedCellTarget::MissingName) => ScalarValue::Error(SpreadsheetError::Name),
-        None => ScalarValue::Error(SpreadsheetError::Calculation),
+        Some(ResolvedCellTarget::MissingName) => {
+            FunctionValue::Scalar(ScalarValue::Error(SpreadsheetError::Name))
+        }
+        None => FunctionValue::Scalar(ScalarValue::Error(SpreadsheetError::Calculation)),
+    }
+}
+
+fn scalarize_result(value: FunctionValue, reader: &mut impl FormulaReferenceReader) -> ScalarValue {
+    match value {
+        FunctionValue::Scalar(value) => value,
+        FunctionValue::Cell(address) => reader
+            .read_cell(address)
+            .unwrap_or(ScalarValue::Error(SpreadsheetError::Reference)),
+        FunctionValue::Range(_) => ScalarValue::Error(SpreadsheetError::Value),
     }
 }

@@ -4,14 +4,14 @@ use std::convert::Infallible;
 use std::fmt;
 
 use msheet_next_semantics::{
-    CellAddress, CellCoordinate, CellsDownInsertion, CellsLeftDeletion, CellsRightInsertion,
-    CellsUpDeletion, ColumnDeletion, ColumnInsertion, DefinedNameId, RangeMove, RowDeletion,
-    RowInsertion, SheetId,
+    CellAddress, CellCoordinate, CellRange, CellsDownInsertion, CellsLeftDeletion,
+    CellsRightInsertion, CellsUpDeletion, ColumnDeletion, ColumnInsertion, DefinedNameId,
+    RangeMove, RowDeletion, RowInsertion, SheetId,
 };
 
 use crate::{
     AxisReference, FormulaAst, FormulaCellReference, FormulaLookupName, FormulaNameReference,
-    FormulaNameScope, FormulaReference, FormulaSheetReference,
+    FormulaNameScope, FormulaRangeReference, FormulaReference, FormulaSheetReference,
 };
 
 /// Failure to transform durable formula references through a structural edit.
@@ -21,6 +21,8 @@ pub enum FormulaStructuralTransformError {
     CoordinateOverflow,
     /// A transformed relative reference cannot be represented by its `i32` offset.
     RelativeOffsetOverflow,
+    /// A bounded edit would split one rectangular reference into multiple areas.
+    NonRectangularRange,
 }
 
 impl fmt::Display for FormulaStructuralTransformError {
@@ -218,8 +220,11 @@ impl FormulaAst<FormulaReference> {
                     )
                 }
                 FormulaReference::Cell(_)
+                | FormulaReference::Range(_)
                 | FormulaReference::InvalidCell
                 | FormulaReference::DeletedCell
+                | FormulaReference::InvalidRange
+                | FormulaReference::DeletedRange
                 | FormulaReference::Name(_) => reference.clone(),
             };
             Ok::<_, Infallible>(copied)
@@ -368,6 +373,15 @@ fn transform_reference_for_cells_down_insertion(
     transformed_formula_address: CellAddress,
     insertion: CellsDownInsertion,
 ) -> Result<FormulaReference, FormulaStructuralTransformError> {
+    if let FormulaReference::Range(range) = reference {
+        return transform_range_reference(
+            range,
+            formula_address,
+            transformed_formula_address,
+            |target| transform_range_for_cells_down_insertion(target, insertion),
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -407,6 +421,15 @@ fn transform_reference_for_cells_right_insertion(
     transformed_formula_address: CellAddress,
     insertion: CellsRightInsertion,
 ) -> Result<FormulaReference, FormulaStructuralTransformError> {
+    if let FormulaReference::Range(range) = reference {
+        return transform_range_reference(
+            range,
+            formula_address,
+            transformed_formula_address,
+            |target| transform_range_for_cells_right_insertion(target, insertion),
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -446,6 +469,15 @@ fn transform_reference_for_cells_up_deletion(
     transformed_formula_address: CellAddress,
     deletion: CellsUpDeletion,
 ) -> Result<FormulaReference, FormulaStructuralTransformError> {
+    if let FormulaReference::Range(range) = reference {
+        return transform_range_reference(
+            range,
+            formula_address,
+            transformed_formula_address,
+            |target| transform_range_for_cells_up_deletion(target, deletion),
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -485,6 +517,15 @@ fn transform_reference_for_cells_left_deletion(
     transformed_formula_address: CellAddress,
     deletion: CellsLeftDeletion,
 ) -> Result<FormulaReference, FormulaStructuralTransformError> {
+    if let FormulaReference::Range(range) = reference {
+        return transform_range_reference(
+            range,
+            formula_address,
+            transformed_formula_address,
+            |target| transform_range_for_cells_left_deletion(target, deletion),
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -526,6 +567,19 @@ fn transform_reference_for_range_move(
     resolve_contextual_name: &mut impl FnMut(SheetId, &FormulaLookupName) -> Option<DefinedNameId>,
 ) -> Result<FormulaReference, FormulaStructuralTransformError> {
     match reference {
+        FormulaReference::Range(range) => transform_range_reference(
+            range,
+            formula_address,
+            transformed_formula_address,
+            |target| transform_range_for_move(target, movement),
+            |sheet, target_sheet| {
+                transform_sheet_for_range_move(
+                    sheet,
+                    transformed_formula_address.sheet_id(),
+                    target_sheet,
+                )
+            },
+        ),
         FormulaReference::Cell(cell) => {
             let Some(target_sheet) = reference_sheet(cell.sheet(), formula_address.sheet_id())
             else {
@@ -571,6 +625,8 @@ fn transform_reference_for_range_move(
         ))),
         FormulaReference::InvalidCell => Ok(FormulaReference::InvalidCell),
         FormulaReference::DeletedCell => Ok(FormulaReference::DeletedCell),
+        FormulaReference::InvalidRange => Ok(FormulaReference::InvalidRange),
+        FormulaReference::DeletedRange => Ok(FormulaReference::DeletedRange),
     }
 }
 
@@ -632,6 +688,15 @@ fn transform_reference_for_column_deletion(
     transformed_formula_address: CellAddress,
     deletion: ColumnDeletion,
 ) -> Result<FormulaReference, FormulaStructuralTransformError> {
+    if let FormulaReference::Range(range) = reference {
+        return transform_range_reference(
+            range,
+            formula_address,
+            transformed_formula_address,
+            |target| Ok(transform_range_for_column_deletion(target, deletion)),
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -671,6 +736,15 @@ fn transform_reference_for_column_insertion(
     transformed_formula_address: CellAddress,
     insertion: ColumnInsertion,
 ) -> Result<FormulaReference, FormulaStructuralTransformError> {
+    if let FormulaReference::Range(range) = reference {
+        return transform_range_reference(
+            range,
+            formula_address,
+            transformed_formula_address,
+            |target| transform_range_for_column_insertion(target, insertion).map(Some),
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -710,6 +784,15 @@ fn transform_reference_for_row_insertion(
     transformed_formula_address: CellAddress,
     insertion: RowInsertion,
 ) -> Result<FormulaReference, FormulaStructuralTransformError> {
+    if let FormulaReference::Range(range) = reference {
+        return transform_range_reference(
+            range,
+            formula_address,
+            transformed_formula_address,
+            |target| transform_range_for_row_insertion(target, insertion).map(Some),
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -749,6 +832,15 @@ fn transform_reference_for_row_deletion(
     transformed_formula_address: CellAddress,
     deletion: RowDeletion,
 ) -> Result<FormulaReference, FormulaStructuralTransformError> {
+    if let FormulaReference::Range(range) = reference {
+        return transform_range_reference(
+            range,
+            formula_address,
+            transformed_formula_address,
+            |target| Ok(transform_range_for_row_deletion(target, deletion)),
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -780,6 +872,476 @@ fn transform_reference_for_row_deletion(
             transformed_target.coordinate().column(),
         )?,
     )))
+}
+
+fn transform_range_reference(
+    reference: &FormulaRangeReference,
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+    transform: impl FnOnce(CellRange) -> Result<Option<CellRange>, FormulaStructuralTransformError>,
+    transform_sheet: impl FnOnce(&FormulaSheetReference, SheetId) -> FormulaSheetReference,
+) -> Result<FormulaReference, FormulaStructuralTransformError> {
+    let Some(sheet_id) = reference_sheet(reference.sheet(), formula_address.sheet_id()) else {
+        return Ok(FormulaReference::Range(reference.clone()));
+    };
+    let Some(first) = resolve_range_endpoint(
+        formula_address.coordinate(),
+        reference.first_row(),
+        reference.first_column(),
+    ) else {
+        return Ok(if formula_address == transformed_formula_address {
+            FormulaReference::Range(reference.clone())
+        } else {
+            FormulaReference::InvalidRange
+        });
+    };
+    let Some(second) = resolve_range_endpoint(
+        formula_address.coordinate(),
+        reference.second_row(),
+        reference.second_column(),
+    ) else {
+        return Ok(if formula_address == transformed_formula_address {
+            FormulaReference::Range(reference.clone())
+        } else {
+            FormulaReference::InvalidRange
+        });
+    };
+    let range = normalized_range(sheet_id, first, second)?;
+    let Some(transformed) = transform(range)? else {
+        return Ok(FormulaReference::DeletedRange);
+    };
+    let end = CellCoordinate::new(
+        transformed.end_exclusive().row() - 1,
+        transformed.end_exclusive().column() - 1,
+    );
+    let transformed_first = CellCoordinate::new(
+        if first.row() <= second.row() {
+            transformed.start().row()
+        } else {
+            end.row()
+        },
+        if first.column() <= second.column() {
+            transformed.start().column()
+        } else {
+            end.column()
+        },
+    );
+    let transformed_second = CellCoordinate::new(
+        if first.row() <= second.row() {
+            end.row()
+        } else {
+            transformed.start().row()
+        },
+        if first.column() <= second.column() {
+            end.column()
+        } else {
+            transformed.start().column()
+        },
+    );
+    Ok(FormulaReference::Range(FormulaRangeReference::new(
+        transform_sheet(reference.sheet(), transformed.sheet_id()),
+        encode_axis(
+            reference.first_row(),
+            transformed_formula_address.coordinate().row(),
+            transformed_first.row(),
+        )?,
+        encode_axis(
+            reference.first_column(),
+            transformed_formula_address.coordinate().column(),
+            transformed_first.column(),
+        )?,
+        encode_axis(
+            reference.second_row(),
+            transformed_formula_address.coordinate().row(),
+            transformed_second.row(),
+        )?,
+        encode_axis(
+            reference.second_column(),
+            transformed_formula_address.coordinate().column(),
+            transformed_second.column(),
+        )?,
+    )))
+}
+
+fn resolve_range_endpoint(
+    anchor: CellCoordinate,
+    row: AxisReference,
+    column: AxisReference,
+) -> Option<CellCoordinate> {
+    Some(CellCoordinate::new(
+        resolve_axis(anchor.row(), row)?,
+        resolve_axis(anchor.column(), column)?,
+    ))
+}
+
+fn normalized_range(
+    sheet_id: SheetId,
+    first: CellCoordinate,
+    second: CellCoordinate,
+) -> Result<CellRange, FormulaStructuralTransformError> {
+    let end_row = first
+        .row()
+        .max(second.row())
+        .checked_add(1)
+        .ok_or(FormulaStructuralTransformError::CoordinateOverflow)?;
+    let end_column = first
+        .column()
+        .max(second.column())
+        .checked_add(1)
+        .ok_or(FormulaStructuralTransformError::CoordinateOverflow)?;
+    CellRange::new(
+        sheet_id,
+        CellCoordinate::new(
+            first.row().min(second.row()),
+            first.column().min(second.column()),
+        ),
+        CellCoordinate::new(end_row, end_column),
+    )
+    .map_err(|_| FormulaStructuralTransformError::CoordinateOverflow)
+}
+
+fn transform_range_for_row_insertion(
+    range: CellRange,
+    insertion: RowInsertion,
+) -> Result<CellRange, FormulaStructuralTransformError> {
+    if range.sheet_id() != insertion.sheet_id() {
+        return Ok(range);
+    }
+    let (start_row, end_row) = insert_interval(
+        range.start().row(),
+        range.end_exclusive().row(),
+        insertion.start_row(),
+        insertion.count().get(),
+    )?;
+    rebuild_range(
+        range,
+        start_row,
+        end_row,
+        range.start().column(),
+        range.end_exclusive().column(),
+    )
+}
+
+fn transform_range_for_column_insertion(
+    range: CellRange,
+    insertion: ColumnInsertion,
+) -> Result<CellRange, FormulaStructuralTransformError> {
+    if range.sheet_id() != insertion.sheet_id() {
+        return Ok(range);
+    }
+    let (start_column, end_column) = insert_interval(
+        range.start().column(),
+        range.end_exclusive().column(),
+        insertion.start_column(),
+        insertion.count().get(),
+    )?;
+    rebuild_range(
+        range,
+        range.start().row(),
+        range.end_exclusive().row(),
+        start_column,
+        end_column,
+    )
+}
+
+fn transform_range_for_row_deletion(range: CellRange, deletion: RowDeletion) -> Option<CellRange> {
+    if range.sheet_id() != deletion.sheet_id() {
+        return Some(range);
+    }
+    let (start_row, end_row) = delete_interval(
+        range.start().row(),
+        range.end_exclusive().row(),
+        deletion.start_row(),
+        deletion.count().get(),
+    )?;
+    rebuild_range(
+        range,
+        start_row,
+        end_row,
+        range.start().column(),
+        range.end_exclusive().column(),
+    )
+    .ok()
+}
+
+fn transform_range_for_column_deletion(
+    range: CellRange,
+    deletion: ColumnDeletion,
+) -> Option<CellRange> {
+    if range.sheet_id() != deletion.sheet_id() {
+        return Some(range);
+    }
+    let (start_column, end_column) = delete_interval(
+        range.start().column(),
+        range.end_exclusive().column(),
+        deletion.start_column(),
+        deletion.count().get(),
+    )?;
+    rebuild_range(
+        range,
+        range.start().row(),
+        range.end_exclusive().row(),
+        start_column,
+        end_column,
+    )
+    .ok()
+}
+
+fn transform_range_for_cells_down_insertion(
+    range: CellRange,
+    insertion: CellsDownInsertion,
+) -> Result<Option<CellRange>, FormulaStructuralTransformError> {
+    if range.sheet_id() != insertion.sheet_id() {
+        return Ok(Some(range));
+    }
+    require_lane_coverage(
+        range.start().column(),
+        range.end_exclusive().column(),
+        insertion.start_column(),
+        insertion.column_count().get(),
+    )?;
+    let lane_end = insertion
+        .start_column()
+        .checked_add(insertion.column_count().get())
+        .ok_or(FormulaStructuralTransformError::CoordinateOverflow)?;
+    if range.end_exclusive().column() <= insertion.start_column()
+        || range.start().column() >= lane_end
+    {
+        return Ok(Some(range));
+    }
+    let (start_row, end_row) = insert_interval(
+        range.start().row(),
+        range.end_exclusive().row(),
+        insertion.start_row(),
+        insertion.count().get(),
+    )?;
+    rebuild_range(
+        range,
+        start_row,
+        end_row,
+        range.start().column(),
+        range.end_exclusive().column(),
+    )
+    .map(Some)
+}
+
+fn transform_range_for_cells_right_insertion(
+    range: CellRange,
+    insertion: CellsRightInsertion,
+) -> Result<Option<CellRange>, FormulaStructuralTransformError> {
+    if range.sheet_id() != insertion.sheet_id() {
+        return Ok(Some(range));
+    }
+    require_lane_coverage(
+        range.start().row(),
+        range.end_exclusive().row(),
+        insertion.start_row(),
+        insertion.row_count().get(),
+    )?;
+    let lane_end = insertion
+        .start_row()
+        .checked_add(insertion.row_count().get())
+        .ok_or(FormulaStructuralTransformError::CoordinateOverflow)?;
+    if range.end_exclusive().row() <= insertion.start_row() || range.start().row() >= lane_end {
+        return Ok(Some(range));
+    }
+    let (start_column, end_column) = insert_interval(
+        range.start().column(),
+        range.end_exclusive().column(),
+        insertion.start_column(),
+        insertion.count().get(),
+    )?;
+    rebuild_range(
+        range,
+        range.start().row(),
+        range.end_exclusive().row(),
+        start_column,
+        end_column,
+    )
+    .map(Some)
+}
+
+fn transform_range_for_cells_up_deletion(
+    range: CellRange,
+    deletion: CellsUpDeletion,
+) -> Result<Option<CellRange>, FormulaStructuralTransformError> {
+    if range.sheet_id() != deletion.sheet_id() {
+        return Ok(Some(range));
+    }
+    require_lane_coverage(
+        range.start().column(),
+        range.end_exclusive().column(),
+        deletion.start_column(),
+        deletion.column_count().get(),
+    )?;
+    let lane_end = deletion
+        .start_column()
+        .checked_add(deletion.column_count().get())
+        .ok_or(FormulaStructuralTransformError::CoordinateOverflow)?;
+    if range.end_exclusive().column() <= deletion.start_column()
+        || range.start().column() >= lane_end
+    {
+        return Ok(Some(range));
+    }
+    let Some((start_row, end_row)) = delete_interval(
+        range.start().row(),
+        range.end_exclusive().row(),
+        deletion.start_row(),
+        deletion.count().get(),
+    ) else {
+        return Ok(None);
+    };
+    rebuild_range(
+        range,
+        start_row,
+        end_row,
+        range.start().column(),
+        range.end_exclusive().column(),
+    )
+    .map(Some)
+}
+
+fn transform_range_for_cells_left_deletion(
+    range: CellRange,
+    deletion: CellsLeftDeletion,
+) -> Result<Option<CellRange>, FormulaStructuralTransformError> {
+    if range.sheet_id() != deletion.sheet_id() {
+        return Ok(Some(range));
+    }
+    require_lane_coverage(
+        range.start().row(),
+        range.end_exclusive().row(),
+        deletion.start_row(),
+        deletion.row_count().get(),
+    )?;
+    let lane_end = deletion
+        .start_row()
+        .checked_add(deletion.row_count().get())
+        .ok_or(FormulaStructuralTransformError::CoordinateOverflow)?;
+    if range.end_exclusive().row() <= deletion.start_row() || range.start().row() >= lane_end {
+        return Ok(Some(range));
+    }
+    let Some((start_column, end_column)) = delete_interval(
+        range.start().column(),
+        range.end_exclusive().column(),
+        deletion.start_column(),
+        deletion.count().get(),
+    ) else {
+        return Ok(None);
+    };
+    rebuild_range(
+        range,
+        range.start().row(),
+        range.end_exclusive().row(),
+        start_column,
+        end_column,
+    )
+    .map(Some)
+}
+
+fn transform_range_for_move(
+    range: CellRange,
+    movement: RangeMove,
+) -> Result<Option<CellRange>, FormulaStructuralTransformError> {
+    if contains_range(movement.source(), range) {
+        let start = movement.transform_address(CellAddress::new(range.sheet_id(), range.start()));
+        let end = movement.transform_address(CellAddress::new(
+            range.sheet_id(),
+            CellCoordinate::new(
+                range.end_exclusive().row() - 1,
+                range.end_exclusive().column() - 1,
+            ),
+        ));
+        return normalized_range(start.sheet_id(), start.coordinate(), end.coordinate()).map(Some);
+    }
+    if ranges_intersect(movement.source(), range) {
+        return Err(FormulaStructuralTransformError::NonRectangularRange);
+    }
+    if contains_range(movement.target(), range) {
+        return Ok(None);
+    }
+    if ranges_intersect(movement.target(), range) {
+        return Err(FormulaStructuralTransformError::NonRectangularRange);
+    }
+    Ok(Some(range))
+}
+
+fn insert_interval(
+    start: u32,
+    end: u32,
+    insertion: u32,
+    count: u32,
+) -> Result<(u32, u32), FormulaStructuralTransformError> {
+    let start = if start >= insertion {
+        start.checked_add(count)
+    } else {
+        Some(start)
+    };
+    let end = if end > insertion {
+        end.checked_add(count)
+    } else {
+        Some(end)
+    };
+    Ok((
+        start.ok_or(FormulaStructuralTransformError::CoordinateOverflow)?,
+        end.ok_or(FormulaStructuralTransformError::CoordinateOverflow)?,
+    ))
+}
+
+fn delete_interval(start: u32, end: u32, deletion: u32, count: u32) -> Option<(u32, u32)> {
+    let map_boundary = |value: u32| value - value.saturating_sub(deletion).min(count);
+    let start = map_boundary(start);
+    let end = map_boundary(end);
+    (start < end).then_some((start, end))
+}
+
+fn require_lane_coverage(
+    range_start: u32,
+    range_end: u32,
+    lane_start: u32,
+    lane_count: u32,
+) -> Result<(), FormulaStructuralTransformError> {
+    let lane_end = lane_start
+        .checked_add(lane_count)
+        .ok_or(FormulaStructuralTransformError::CoordinateOverflow)?;
+    let intersects = range_start < lane_end && lane_start < range_end;
+    let covers = lane_start <= range_start && lane_end >= range_end;
+    if intersects && !covers {
+        Err(FormulaStructuralTransformError::NonRectangularRange)
+    } else {
+        Ok(())
+    }
+}
+
+fn rebuild_range(
+    original: CellRange,
+    start_row: u32,
+    end_row: u32,
+    start_column: u32,
+    end_column: u32,
+) -> Result<CellRange, FormulaStructuralTransformError> {
+    CellRange::new(
+        original.sheet_id(),
+        CellCoordinate::new(start_row, start_column),
+        CellCoordinate::new(end_row, end_column),
+    )
+    .map_err(|_| FormulaStructuralTransformError::CoordinateOverflow)
+}
+
+fn contains_range(outer: CellRange, inner: CellRange) -> bool {
+    outer.sheet_id() == inner.sheet_id()
+        && outer.start().row() <= inner.start().row()
+        && outer.start().column() <= inner.start().column()
+        && outer.end_exclusive().row() >= inner.end_exclusive().row()
+        && outer.end_exclusive().column() >= inner.end_exclusive().column()
+}
+
+fn ranges_intersect(left: CellRange, right: CellRange) -> bool {
+    left.sheet_id() == right.sheet_id()
+        && left.start().row() < right.end_exclusive().row()
+        && right.start().row() < left.end_exclusive().row()
+        && left.start().column() < right.end_exclusive().column()
+        && right.start().column() < left.end_exclusive().column()
 }
 
 fn reference_sheet(reference: &FormulaSheetReference, current: SheetId) -> Option<SheetId> {

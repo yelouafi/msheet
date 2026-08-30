@@ -3,9 +3,9 @@
 use msheet_next_formula::{
     BinaryOperator, Formula, FormulaArgument, FormulaCellReference, FormulaFunctionArity,
     FormulaFunctionId, FormulaLookupName, FormulaNameReference, FormulaNameScope, FormulaNode,
-    FormulaNodeKind, FormulaReference, FormulaResolutionError, FormulaSheetReference,
-    ParsedFormula, ParsedNameReference, ParsedReference, ParsedSheetReference,
-    ReferenceKernelFormulaError,
+    FormulaNodeKind, FormulaRangeReference, FormulaReference, FormulaResolutionError,
+    FormulaSheetReference, ParsedFormula, ParsedNameReference, ParsedReference,
+    ParsedSheetReference, ReferenceKernelFormulaError,
 };
 use msheet_next_semantics::{CellAddress, DefinedNameId, SemanticContractVersion, SheetId};
 use msheet_next_workbook::{DefinedName, DefinedNameScope, PrepareError, Worksheet};
@@ -29,10 +29,22 @@ pub(crate) fn bind_formula(
     Ok(formula)
 }
 
-fn validate_node<Target>(node: &FormulaNode<Target>) -> Result<(), ReferenceKernelFormulaError> {
+fn validate_node(node: &FormulaNode<ParsedReference>) -> Result<(), ReferenceKernelFormulaError> {
+    validate_node_with_range_context(node, false)
+}
+
+fn validate_node_with_range_context(
+    node: &FormulaNode<ParsedReference>,
+    allow_range: bool,
+) -> Result<(), ReferenceKernelFormulaError> {
     match node.kind() {
-        FormulaNodeKind::Scalar(_) | FormulaNodeKind::Reference(_) => Ok(()),
-        FormulaNodeKind::Unary { operand, .. } => validate_node(operand),
+        FormulaNodeKind::Scalar(_)
+        | FormulaNodeKind::Reference(ParsedReference::Cell(_) | ParsedReference::Name(_)) => Ok(()),
+        FormulaNodeKind::Reference(ParsedReference::Range(_)) if allow_range => Ok(()),
+        FormulaNodeKind::Reference(ParsedReference::Range(_)) => {
+            Err(ReferenceKernelFormulaError::UnsupportedRangeReference { node: node.id() })
+        }
+        FormulaNodeKind::Unary { operand, .. } => validate_node_with_range_context(operand, false),
         FormulaNodeKind::Binary {
             operator,
             left,
@@ -44,8 +56,8 @@ fn validate_node<Target>(node: &FormulaNode<Target>) -> Result<(), ReferenceKern
                     operator: *operator,
                 });
             }
-            validate_node(left)?;
-            validate_node(right)
+            validate_node_with_range_context(left, false)?;
+            validate_node_with_range_context(right, false)
         }
         FormulaNodeKind::Function {
             function_id,
@@ -58,7 +70,16 @@ fn validate_node<Target>(node: &FormulaNode<Target>) -> Result<(), ReferenceKern
             };
             for (argument_index, argument) in arguments.iter().enumerate() {
                 match argument {
-                    FormulaArgument::Expression(expression) => validate_node(expression)?,
+                    FormulaArgument::Expression(expression) => {
+                        let direct_range = matches!(
+                            expression.kind(),
+                            FormulaNodeKind::Reference(ParsedReference::Range(_))
+                        );
+                        validate_node_with_range_context(
+                            expression,
+                            *function_id == FormulaFunctionId::SUM && direct_range,
+                        )?;
+                    }
                     FormulaArgument::Omitted if argument_index < required => {
                         return Err(
                             ReferenceKernelFormulaError::MissingRequiredFunctionArgument {
@@ -120,6 +141,11 @@ fn validate_function<Target>(
         }
     } else if function_id == FormulaFunctionId::PI {
         FormulaFunctionArity::Exact(0)
+    } else if function_id == FormulaFunctionId::SUM {
+        FormulaFunctionArity::Inclusive {
+            minimum: 1,
+            maximum: 255,
+        }
     } else {
         return Err(ReferenceKernelFormulaError::Function {
             node: node.id(),
@@ -221,6 +247,17 @@ fn bind_reference(
             },
             cell.row(),
             cell.column(),
+        )),
+        ParsedReference::Range(range) => FormulaReference::Range(FormulaRangeReference::new(
+            match range.sheet() {
+                ParsedSheetReference::Current => FormulaSheetReference::Current,
+                ParsedSheetReference::Named(name) => resolve_sheet(sheets, name)
+                    .map_or(FormulaSheetReference::Broken, FormulaSheetReference::Sheet),
+            },
+            range.first_row(),
+            range.first_column(),
+            range.second_row(),
+            range.second_column(),
         )),
         ParsedReference::Name(name) => {
             FormulaReference::Name(bind_name(name, sheets, defined_names))

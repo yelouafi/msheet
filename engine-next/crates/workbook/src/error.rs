@@ -98,6 +98,11 @@ pub enum PrepareError {
         /// Before-edit address of the formula whose transformed reference failed.
         formula_address: CellAddress,
     },
+    /// A bounded structural edit would split one rectangular formula reference.
+    StructuralEditSplitsRangeReference {
+        /// Before-edit address of the formula containing the reference.
+        formula_address: CellAddress,
+    },
     /// A structural edit boundary crosses one retained dynamic-array footprint.
     StructuralEditSplitsSpill {
         /// Before-edit formula anchor owning the indivisible footprint.

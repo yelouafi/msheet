@@ -196,7 +196,18 @@ fn render_reference(reference: &FormulaReference, names: &impl FormulaDisplayNam
             axis_spelling('R', cell.row()),
             axis_spelling('C', cell.column())
         ),
-        FormulaReference::InvalidCell | FormulaReference::DeletedCell => "#REF!".to_owned(),
+        FormulaReference::Range(range) => format!(
+            "{}{}{}:{}{}",
+            sheet_prefix(range.sheet(), names),
+            axis_spelling('R', range.first_row()),
+            axis_spelling('C', range.first_column()),
+            axis_spelling('R', range.second_row()),
+            axis_spelling('C', range.second_column())
+        ),
+        FormulaReference::InvalidCell
+        | FormulaReference::DeletedCell
+        | FormulaReference::InvalidRange
+        | FormulaReference::DeletedRange => "#REF!".to_owned(),
         FormulaReference::Name(name) => name_spelling(name, names),
     }
 }

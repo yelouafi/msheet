@@ -393,8 +393,11 @@ fn collect_contextual_formula_names(formula: &Formula, lookups: &mut BTreeSet<Fo
             FormulaNodeKind::Scalar(_)
             | FormulaNodeKind::Reference(
                 FormulaReference::Cell(_)
+                | FormulaReference::Range(_)
                 | FormulaReference::InvalidCell
                 | FormulaReference::DeletedCell
+                | FormulaReference::InvalidRange
+                | FormulaReference::DeletedRange
                 | FormulaReference::Name(_),
             ) => {}
         }
@@ -1063,6 +1066,9 @@ const fn map_formula_error(
         FormulaStructuralTransformError::CoordinateOverflow
         | FormulaStructuralTransformError::RelativeOffsetOverflow => {
             PrepareError::StructuralFormulaReferenceOverflow { formula_address }
+        }
+        FormulaStructuralTransformError::NonRectangularRange => {
+            PrepareError::StructuralEditSplitsRangeReference { formula_address }
         }
     }
 }

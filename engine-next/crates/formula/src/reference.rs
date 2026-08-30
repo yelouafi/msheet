@@ -79,6 +79,126 @@ pub struct FormulaCellReference {
     column: AxisReference,
 }
 
+/// Parsed bounded rectangular reference with one shared sheet target.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ParsedRangeReference {
+    sheet: ParsedSheetReference,
+    first_row: AxisReference,
+    first_column: AxisReference,
+    second_row: AxisReference,
+    second_column: AxisReference,
+}
+
+impl ParsedRangeReference {
+    /// Constructs a parsed range from two inclusive endpoint encodings.
+    #[must_use]
+    pub const fn new(
+        sheet: ParsedSheetReference,
+        first_row: AxisReference,
+        first_column: AxisReference,
+        second_row: AxisReference,
+        second_column: AxisReference,
+    ) -> Self {
+        Self {
+            sheet,
+            first_row,
+            first_column,
+            second_row,
+            second_column,
+        }
+    }
+
+    /// Returns the parsed sheet target shared by both endpoints.
+    #[must_use]
+    pub const fn sheet(&self) -> &ParsedSheetReference {
+        &self.sheet
+    }
+
+    /// Returns the first endpoint row encoding.
+    #[must_use]
+    pub const fn first_row(&self) -> AxisReference {
+        self.first_row
+    }
+
+    /// Returns the first endpoint column encoding.
+    #[must_use]
+    pub const fn first_column(&self) -> AxisReference {
+        self.first_column
+    }
+
+    /// Returns the second endpoint row encoding.
+    #[must_use]
+    pub const fn second_row(&self) -> AxisReference {
+        self.second_row
+    }
+
+    /// Returns the second endpoint column encoding.
+    #[must_use]
+    pub const fn second_column(&self) -> AxisReference {
+        self.second_column
+    }
+}
+
+/// Durable bounded rectangular reference with inclusive endpoint encodings.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FormulaRangeReference {
+    sheet: FormulaSheetReference,
+    first_row: AxisReference,
+    first_column: AxisReference,
+    second_row: AxisReference,
+    second_column: AxisReference,
+}
+
+impl FormulaRangeReference {
+    /// Constructs a durable range whose endpoints share one sheet target.
+    #[must_use]
+    pub const fn new(
+        sheet: FormulaSheetReference,
+        first_row: AxisReference,
+        first_column: AxisReference,
+        second_row: AxisReference,
+        second_column: AxisReference,
+    ) -> Self {
+        Self {
+            sheet,
+            first_row,
+            first_column,
+            second_row,
+            second_column,
+        }
+    }
+
+    /// Returns the durable sheet target shared by both endpoints.
+    #[must_use]
+    pub const fn sheet(&self) -> &FormulaSheetReference {
+        &self.sheet
+    }
+
+    /// Returns the first endpoint row encoding.
+    #[must_use]
+    pub const fn first_row(&self) -> AxisReference {
+        self.first_row
+    }
+
+    /// Returns the first endpoint column encoding.
+    #[must_use]
+    pub const fn first_column(&self) -> AxisReference {
+        self.first_column
+    }
+
+    /// Returns the second endpoint row encoding.
+    #[must_use]
+    pub const fn second_row(&self) -> AxisReference {
+        self.second_row
+    }
+
+    /// Returns the second endpoint column encoding.
+    #[must_use]
+    pub const fn second_column(&self) -> AxisReference {
+        self.second_column
+    }
+}
+
 impl FormulaCellReference {
     /// Constructs a durable cell reference with explicit axis modes.
     #[must_use]
@@ -155,6 +275,8 @@ pub enum FormulaNameReference {
 pub enum ParsedReference {
     /// Positional cell reference.
     Cell(ParsedCellReference),
+    /// Bounded rectangular reference.
+    Range(ParsedRangeReference),
     /// Defined-name reference.
     Name(ParsedNameReference),
 }
@@ -164,11 +286,17 @@ pub enum ParsedReference {
 pub enum FormulaReference {
     /// Positional cell reference.
     Cell(FormulaCellReference),
+    /// Bounded rectangular reference.
+    Range(FormulaRangeReference),
     /// Cell reference whose relative coordinate was already invalid when a
     /// structural edit relocated its containing formula.
     InvalidCell,
     /// Cell reference permanently invalidated by structural deletion.
     DeletedCell,
+    /// Range whose endpoint encoding became permanently invalid after relocation.
+    InvalidRange,
+    /// Range completely removed or overwritten by a structural command.
+    DeletedRange,
     /// Defined-name reference.
     Name(FormulaNameReference),
 }

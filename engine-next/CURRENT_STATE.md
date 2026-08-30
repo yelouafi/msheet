@@ -40,8 +40,13 @@ document map to load only the details relevant to the task.
 - scalar `PI`, `EXP`, `LN`, `LOG10`, and optional-base `LOG`, including exact
   base-ten defaulting, documented domain errors, overflow handling,
   deterministic printing, and independent eager-oracle coverage;
-- full dependency rebuilding, exact precedent/dependent queries, deterministic
-  topological evaluation, and non-recursive SCC cycle handling;
+- finite single-sheet bounded range references stored as endpoint geometry,
+  rebuild-local normalized descriptors, sparse `SUM` evaluation, range-aware
+  cycle scheduling and diagnostics, and explicit structural transformation or
+  typed split rejection;
+- full dependency rebuilding, exact direct-cell and range-descriptor dependency
+  queries, deterministic topological evaluation, and non-recursive SCC cycle
+  handling;
 - matching sparse scalar and array-capable calculation snapshots, deterministic
   atomic spill footprints, incumbent spill claims, and coarse per-worksheet
   copy-on-write ownership for retained-version isolation;
@@ -111,6 +116,8 @@ In progress:
   rejects non-positive domains with `#NUM!`, and reports base one as `#DIV/0!`;
 - formula references nested in function arguments participate in dependency
   rebuilding and evaluation;
+- bounded range arguments remain descriptors in canonical and dependency state;
+  `SUM` streams populated cells without allocating a rectangular value matrix;
 - formula-heavy structural preparation and mixed scalar-function recalculation
   have reproducible release benchmarks.
 
@@ -129,8 +136,17 @@ measured 12,680/12,823/12,899 microseconds. Formula construction and the initial
 47 ms and 63 ms batch preparations are outside the recalculation samples. These
 remain observations rather than performance budgets.
 
-Ranges, array lifting, aggregates, lazy/conditional argument evaluation,
-reference-returning functions, and dynamic references remain unimplemented.
+The sparse-range baseline stores 10,000 values across a one-million-row range
+and 1,000 `SUM` formulas, retaining 1,000 range descriptors rather than one
+billion cell edges. Five warmed release recalculations measured
+526,741/527,594/531,429 microseconds minimum/median/maximum; an immediate repeat
+measured 526,601/527,853/531,945 microseconds. The result makes the current
+full-rebuild sparse-map scan visible without selecting the later Phase 4 range
+index.
+
+Full-row/column and multi-area ranges, array lifting, aggregates beyond `SUM`,
+lazy/conditional argument evaluation, reference-returning functions, and
+dynamic references remain unimplemented.
 
 ## Phase 2 Status
 
@@ -197,10 +213,10 @@ contract.
 
 ## Recommended Next Work
 
-1. Settle range/reference argument values and dependency-read policy before
-   aggregates, lookup, or dynamic-reference functions.
-2. Use that contract for the first range-consuming aggregate vertical without
-   selecting the later incremental range-graph representation prematurely.
+1. Extend the borrowed function registry with the next evidence-backed
+   range-consuming aggregate family while preserving the reference reader.
+2. Keep Phase 4 range-vertex and sparse-index experiments behind the full
+   rebuild/range-descriptor oracle instead of changing canonical formula IR.
 
 ## Verification
 

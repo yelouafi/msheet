@@ -3,11 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use msheet_next_formula::ResolvedCellReferences;
-use msheet_next_semantics::CellAddress;
+use msheet_next_semantics::{CellAddress, CellRange};
 
 #[derive(Debug)]
 pub(crate) struct DependencyIndex {
     precedents: BTreeMap<CellAddress, Vec<CellAddress>>,
+    range_precedents: BTreeMap<CellAddress, Vec<CellRange>>,
     dependents: BTreeMap<CellAddress, Vec<CellAddress>>,
 }
 
@@ -22,6 +23,10 @@ impl DependencyIndex {
                 (*address, cells)
             })
             .collect::<BTreeMap<_, _>>();
+        let range_precedents = resolved
+            .iter()
+            .map(|(address, references)| (*address, unique_ranges(references)))
+            .collect::<BTreeMap<_, _>>();
         let mut dependents = BTreeMap::<CellAddress, Vec<CellAddress>>::new();
         for (dependent, dependencies) in &precedents {
             for precedent in dependencies {
@@ -30,6 +35,7 @@ impl DependencyIndex {
         }
         Self {
             precedents,
+            range_precedents,
             dependents,
         }
     }
@@ -42,6 +48,24 @@ impl DependencyIndex {
         self.dependents.get(&address).map_or(&[], Vec::as_slice)
     }
 
+    pub(crate) fn range_precedents(&self, address: CellAddress) -> &[CellRange] {
+        self.range_precedents
+            .get(&address)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn range_dependents(&self, address: CellAddress) -> Vec<CellAddress> {
+        self.range_precedents
+            .iter()
+            .filter_map(|(dependent, ranges)| {
+                ranges
+                    .iter()
+                    .any(|range| range.contains(address))
+                    .then_some(*dependent)
+            })
+            .collect()
+    }
+
     pub(crate) fn formula_count(&self) -> usize {
         self.precedents.len()
     }
@@ -50,10 +74,20 @@ impl DependencyIndex {
         &self,
         formulas: &BTreeSet<CellAddress>,
     ) -> Vec<EvaluationGroup> {
-        let graph = formula_graph(&self.precedents, formulas);
+        let graph = formula_graph(&self.precedents, &self.range_precedents, formulas);
         let components = strongly_connected_components(&graph);
         topological_groups(&graph, &components)
     }
+}
+
+fn unique_ranges(references: &ResolvedCellReferences) -> Vec<CellRange> {
+    let mut ranges = Vec::new();
+    for range in references.resolved_ranges() {
+        if !ranges.contains(&range) {
+            ranges.push(range);
+        }
+    }
+    ranges
 }
 
 pub(crate) struct EvaluationGroup {
@@ -63,16 +97,27 @@ pub(crate) struct EvaluationGroup {
 
 fn formula_graph(
     precedents: &BTreeMap<CellAddress, Vec<CellAddress>>,
+    range_precedents: &BTreeMap<CellAddress, Vec<CellRange>>,
     formulas: &BTreeSet<CellAddress>,
 ) -> BTreeMap<CellAddress, Vec<CellAddress>> {
     precedents
         .iter()
         .map(|(formula_address, dependencies)| {
-            let formula_dependencies = dependencies
+            let mut formula_dependencies = dependencies
                 .iter()
                 .filter(|address| formulas.contains(address))
                 .copied()
-                .collect();
+                .collect::<Vec<_>>();
+            if let Some(ranges) = range_precedents.get(formula_address) {
+                formula_dependencies.extend(
+                    formulas
+                        .iter()
+                        .filter(|address| ranges.iter().any(|range| range.contains(**address)))
+                        .copied(),
+                );
+            }
+            formula_dependencies.sort_unstable();
+            formula_dependencies.dedup();
             (*formula_address, formula_dependencies)
         })
         .collect()

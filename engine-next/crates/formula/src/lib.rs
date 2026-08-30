@@ -24,7 +24,8 @@ pub use formula::{
 pub use function::{
     FormulaArgumentCoercion, FormulaFunctionArgumentEvaluation, FormulaFunctionArity,
     FormulaFunctionMetadata, FormulaFunctionReadPolicy, FormulaFunctionReturnCategory,
-    FormulaFunctionShapePolicy, FormulaFunctionVolatility, function_metadata, function_name,
+    FormulaFunctionShapePolicy, FormulaFunctionVolatility, FormulaReferenceReader,
+    function_metadata, function_name,
 };
 pub use printer::{
     DeterministicFormulaPrinter, FormulaDefinedNameDisplay, FormulaDefinedNameScope,
@@ -32,9 +33,9 @@ pub use printer::{
 };
 pub use random::DeterministicRandomGenerator;
 pub use reference::{
-    AxisReference, FormulaCellReference, FormulaNameReference, FormulaNameScope, FormulaReference,
-    FormulaSheetReference, ParsedCellReference, ParsedNameReference, ParsedReference,
-    ParsedSheetReference,
+    AxisReference, FormulaCellReference, FormulaNameReference, FormulaNameScope,
+    FormulaRangeReference, FormulaReference, FormulaSheetReference, ParsedCellReference,
+    ParsedNameReference, ParsedRangeReference, ParsedReference, ParsedSheetReference,
 };
 pub use reference_kernel::{
     FormulaDefinedNameTarget, ReferenceKernelEnvironment, ReferenceKernelFormulaEvaluator,

@@ -127,6 +127,41 @@ distinctly and any incompatible semantic change requires an explicit formula-IR
 version and migration decision. See
 [slice 0031](../slices.md#slice-0031).
 
+V1 also stores one finite rectangular reference as a shared sheet target plus
+two inclusive endpoint encodings. Each endpoint axis independently retains its
+absolute index or relative offset. Rebuild resolution converts that durable
+meaning into one normalized half-open `CellRange`; canonical formulas never
+contain expanded cell addresses or captured values. `InvalidRange` and
+`DeletedRange` are the corresponding permanent payload-free `#REF!` states.
+
+The active range-consuming surface is deliberately narrow: a bounded,
+single-sheet range may appear only as a direct argument to a function whose
+metadata accepts references, currently `SUM`. Full-row and full-column
+references, unions, intersections, multi-area references, array lifting,
+dynamic references, and reference-returning functions remain unsupported.
+`SUM` streams populated cells through a read-only reference boundary without
+allocating a rectangular value matrix. Direct Boolean scalar arguments count
+as zero or one; text and blanks are ignored. Through a cell or range reference,
+only numbers count, text/Boolean/blank values are ignored, and errors propagate.
+
+The full-rebuild dependency index retains range descriptors separately from
+direct-cell edges. Scheduling discovers only formula addresses contained by a
+descriptor, so a million-row range does not create a million stored graph
+edges. Diagnostic APIs expose retained range precedents and compute range
+dependents by containment. This is a correct full-rebuild representation, not
+the Phase 4 incremental range-vertex design.
+
+Structural edits operate on resolved rectangle bounds and then re-encode the
+original endpoint axis modes. Whole-row and whole-column edits expand, move,
+shrink, or delete the rectangle. A bounded lane edit is accepted when its lane
+is disjoint from or fully covers the referenced rectangle on the orthogonal
+axis. A range move accepts a fully contained source reference, a fully
+overwritten destination reference, or a disjoint reference. Any partial lane
+or move intersection that would require a union of rectangles is rejected
+atomically as `StructuralEditSplitsRangeReference`. Copy preserves endpoint
+encodings so relative endpoints rebase naturally. See
+[slice 0036](../slices.md#slice-0036).
+
 For whole-row and whole-column insertion, the old formula address and each valid
 old direct-cell target transform independently from the same before-state. The
 transformed reference preserves each absolute or relative axis mode and is

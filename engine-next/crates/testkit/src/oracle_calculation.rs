@@ -290,6 +290,10 @@ fn evaluate_node(
         FormulaNodeKind::Function {
             function_id,
             arguments,
+        } if *function_id == FormulaFunctionId::SUM => evaluate_sum(arguments, context),
+        FormulaNodeKind::Function {
+            function_id,
+            arguments,
         } => {
             let values = arguments
                 .iter()
@@ -314,10 +318,90 @@ fn evaluate_reference(node_id: FormulaNodeId, context: &EvaluationContext<'_>) -
             context.values,
         )
         .unwrap_or(ScalarValue::Error(SpreadsheetError::Reference)),
+        Some(OracleResolvedTarget::Range(_)) => ScalarValue::Error(SpreadsheetError::Value),
         Some(OracleResolvedTarget::Invalid) => ScalarValue::Error(SpreadsheetError::Reference),
         Some(OracleResolvedTarget::MissingName) => ScalarValue::Error(SpreadsheetError::Name),
         None => ScalarValue::Error(SpreadsheetError::Calculation),
     }
+}
+
+fn evaluate_sum(
+    arguments: &[FormulaArgument<FormulaReference>],
+    context: &EvaluationContext<'_>,
+) -> ScalarValue {
+    let mut sum = 0.0;
+    for argument in arguments {
+        let FormulaArgument::Expression(expression) = argument else {
+            continue;
+        };
+        if let FormulaNodeKind::Reference(_) = expression.kind() {
+            if let Err(error) = add_sum_reference(expression.id(), context, &mut sum) {
+                return ScalarValue::Error(error);
+            }
+            continue;
+        }
+        let value = evaluate_node(expression, context);
+        match value {
+            ScalarValue::Number(number) => sum += number.get(),
+            ScalarValue::Boolean(value) => sum += f64::from(u8::from(value)),
+            ScalarValue::Error(error) => return ScalarValue::Error(error),
+            ScalarValue::Blank | ScalarValue::Text(_) => {}
+        }
+    }
+    numeric_result(sum)
+}
+
+fn add_sum_reference(
+    node_id: FormulaNodeId,
+    context: &EvaluationContext<'_>,
+    sum: &mut f64,
+) -> Result<(), SpreadsheetError> {
+    match context.references.target(node_id) {
+        Some(OracleResolvedTarget::Cell(address)) => {
+            let value = read_or_reference_error(address, context);
+            add_referenced_sum_value(&value, sum).map_or(Ok(()), Err)
+        }
+        Some(OracleResolvedTarget::Range(range)) => add_sum_range(range, context, sum),
+        Some(OracleResolvedTarget::Invalid) => Err(SpreadsheetError::Reference),
+        Some(OracleResolvedTarget::MissingName) => Err(SpreadsheetError::Name),
+        None => Err(SpreadsheetError::Calculation),
+    }
+}
+
+fn add_sum_range(
+    range: msheet_next_semantics::CellRange,
+    context: &EvaluationContext<'_>,
+    sum: &mut f64,
+) -> Result<(), SpreadsheetError> {
+    for address in context.workbook.cells.keys().copied() {
+        if !range.contains(address) {
+            continue;
+        }
+        let value = read_or_reference_error(address, context);
+        if let Some(error) = add_referenced_sum_value(&value, sum) {
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+fn read_or_reference_error(address: CellAddress, context: &EvaluationContext<'_>) -> ScalarValue {
+    read_cell(
+        address,
+        context.workbook.sheets,
+        context.workbook.cells,
+        context.values,
+    )
+    .unwrap_or(ScalarValue::Error(SpreadsheetError::Reference))
+}
+
+fn add_referenced_sum_value(value: &ScalarValue, sum: &mut f64) -> Option<SpreadsheetError> {
+    match value {
+        ScalarValue::Number(number) => *sum += number.get(),
+        ScalarValue::Error(error) => return Some(*error),
+        ScalarValue::Blank | ScalarValue::Text(_) | ScalarValue::Boolean(_) => {}
+    }
+    None
 }
 
 fn evaluate_unary(operator: UnaryOperator, value: &ScalarValue) -> ScalarValue {

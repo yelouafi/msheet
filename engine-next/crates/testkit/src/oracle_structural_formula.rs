@@ -1024,6 +1024,9 @@ where
         ))),
         FormulaReference::InvalidCell => Ok(FormulaReference::InvalidCell),
         FormulaReference::DeletedCell => Ok(FormulaReference::DeletedCell),
+        FormulaReference::Range(_) => Ok(reference.clone()),
+        FormulaReference::InvalidRange => Ok(FormulaReference::InvalidRange),
+        FormulaReference::DeletedRange => Ok(FormulaReference::DeletedRange),
     }
 }
 
