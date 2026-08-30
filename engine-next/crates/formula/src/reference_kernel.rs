@@ -5,11 +5,11 @@ use msheet_next_semantics::{
 };
 
 use crate::evaluation::{evaluate_binary, evaluate_unary};
-use crate::function::evaluate_scalar_function;
+use crate::function::{FunctionInput, evaluate_function};
 use crate::{
-    AxisReference, Formula, FormulaArgument, FormulaCellReference, FormulaFunctionId,
-    FormulaLookupName, FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeId,
-    FormulaNodeKind, FormulaReference, FormulaSheetReference,
+    AxisReference, Formula, FormulaArgument, FormulaCellReference, FormulaLookupName,
+    FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeId, FormulaNodeKind,
+    FormulaReference, FormulaSheetReference,
 };
 
 /// Concrete result of resolving one direct cell-reference occurrence.
@@ -270,27 +270,15 @@ fn evaluate_node(
         FormulaNodeKind::Function {
             function_id,
             arguments,
-        } if function_id.token() == FormulaFunctionId::RAND.token() && arguments.is_empty() => {
-            match random_value(node.id()) {
-                Some(value) => value,
-                None => ScalarValue::Error(SpreadsheetError::Calculation),
-            }
-        }
-        FormulaNodeKind::Function {
-            function_id,
-            arguments,
-        } => {
-            let evaluated = arguments
-                .iter()
-                .map(|argument| match argument {
-                    FormulaArgument::Omitted => ScalarValue::Error(SpreadsheetError::Calculation),
-                    FormulaArgument::Expression(expression) => {
-                        evaluate_node(expression, references, read_cell, random_value)
-                    }
-                })
-                .collect::<Vec<_>>();
-            evaluate_scalar_function(*function_id, &evaluated)
-        }
+        } => evaluate_function(*function_id, arguments.len(), |input| match input {
+            FunctionInput::Argument(index) => arguments.get(index).map(|argument| match argument {
+                FormulaArgument::Omitted => ScalarValue::Error(SpreadsheetError::Calculation),
+                FormulaArgument::Expression(expression) => {
+                    evaluate_node(expression, references, read_cell, random_value)
+                }
+            }),
+            FunctionInput::EpochRandom => random_value(node.id()),
+        }),
     }
 }
 

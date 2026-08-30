@@ -327,10 +327,13 @@ archive for deeper consultation.
 
 Date: 2026-08-30
 
-Introduced one stable metadata registry for function identity, names, exact
-arity, eager evaluation, scalar coercion/shape, return category, volatility,
-and declared reads. Migrated `ABS`, `SIGN`, `SQRT`, and strict two-argument
+Introduced one stable dense registry that co-locates function identity, names,
+exact arity, eager evaluation, scalar coercion/shape, return category,
+volatility, declared reads, and implementation dispatch. Migrated `ABS`,
+`SIGN`, `SQRT`, and strict two-argument
 `ROUND` with audited Microsoft Support fixtures and an independent oracle.
+Registry metadata stays borrowed and the active scalar family evaluates through
+inline argument storage without per-cell heap allocation.
 Function arguments now participate in reference resolution and dependency
 rebuilding. A reproducible 10,000-formula structural benchmark records the
 current full-rebuild/COW baseline without selecting a Phase 4 storage design.

@@ -255,12 +255,17 @@ Function metadata describes at least:
 Individual function implementations must not invent their own variants of
 generic spreadsheet coercion.
 
-The active registry contains stable metadata for `RAND`, `ABS`, `SIGN`, `SQRT`,
-and `ROUND`. Metadata is the single source for support, canonical display name,
-exact arity, argument evaluation, scalar/reference/array acceptance, coercion,
-result category, volatility, and declared workbook reads. The current shape
-policy is scalar-only and every argument is eager. Function implementations
-receive evaluated argument values and cannot inspect workbook storage.
+The active dense registry contains stable metadata and implementation dispatch
+for `RAND`, `ABS`, `SIGN`, `SQRT`, and `ROUND`. Each stable function token maps
+to one entry, so support, canonical display name, exact arity, argument
+evaluation, scalar/reference/array acceptance, coercion, result category,
+volatility, declared workbook reads, and implementation cannot drift across
+parallel registries. The current shape policy is scalar-only and every argument
+is eager. Function implementations receive evaluated argument values and cannot
+inspect workbook storage. Registry entries and metadata remain borrowed during
+dispatch. The active one- and two-argument scalar functions use inline coerced
+argument storage, avoiding per-cell heap allocation; larger future scalar
+arities retain an owned fallback rather than imposing a permanent arity limit.
 
 The shared scalar numeric coercion accepts numbers directly, converts blank to
 zero and Booleans to zero or one, propagates spreadsheet errors, and returns
