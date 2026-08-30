@@ -136,13 +136,14 @@ contain expanded cell addresses or captured values. `InvalidRange` and
 
 The active range-consuming surface is deliberately narrow: a bounded,
 single-sheet range may appear only as a direct argument to a function whose
-metadata accepts references, currently `SUM`. Full-row and full-column
-references, unions, intersections, multi-area references, array lifting,
-dynamic references, and reference-returning functions remain unsupported.
-`SUM` streams populated cells through a read-only reference boundary without
-allocating a rectangular value matrix. Direct Boolean scalar arguments count
-as zero or one; text and blanks are ignored. Through a cell or range reference,
-only numbers count, text/Boolean/blank values are ignored, and errors propagate.
+metadata accepts references, currently `SUM`, `COUNT`, `COUNTA`, `MIN`, `MAX`,
+and `AVERAGE`. Full-row and full-column references, unions, intersections,
+multi-area references, array lifting, dynamic references, and
+reference-returning functions remain unsupported. These aggregates stream
+populated cells through a read-only reference boundary without allocating a
+rectangular value matrix. Evaluation retains whether each value was supplied
+directly or read through a cell/range reference because spreadsheet coercion,
+error, and inclusion rules depend on that origin.
 
 The full-rebuild dependency index retains range descriptors separately from
 direct-cell edges. Scheduling discovers only formula addresses contained by a
@@ -292,14 +293,17 @@ generic spreadsheet coercion.
 
 The active dense registry contains stable metadata and implementation dispatch
 for `RAND`, `ABS`, `SIGN`, `SQRT`, `ROUND`, `INT`, `TRUNC`, `MOD`, `POWER`,
-`PI`, `EXP`, `LN`, `LOG10`, `LOG`, and `SUM`.
+`PI`, `EXP`, `LN`, `LOG10`, `LOG`, `SUM`, `COUNT`, `COUNTA`, `MIN`, `MAX`, and
+`AVERAGE`.
 Each stable function token maps to one entry, so support, canonical display
 name, accepted arity, argument
 evaluation, scalar/reference/array acceptance, coercion, result category,
 volatility, declared workbook reads, and implementation cannot drift across
-parallel registries. The current shape policy is scalar-only and every argument
-is eager. Function implementations receive evaluated argument values and cannot
-inspect workbook storage. Registry entries and metadata remain borrowed during
+parallel registries. Scalar functions accept scalar arguments; the aggregate
+family additionally accepts bounded references. Every current argument is
+eager. Function implementations receive evaluated scalars or opaque reference
+handles and can read referenced values only through the declared read-only
+reference boundary. Registry entries and metadata remain borrowed during
 dispatch. The active one- and two-argument scalar functions use inline coerced
 argument storage, avoiding per-cell heap allocation; larger future scalar
 arities retain an owned fallback rather than imposing a permanent arity limit.
@@ -310,8 +314,11 @@ zero and Booleans to zero or one, propagates spreadsheet errors, and returns
 locale-sensitive conversion surface and remains explicit rather than reading
 ambient locale. `SUM` likewise ignores direct text, including a numeric-looking
 text literal that Excel would coerce, while retaining distinct direct-Boolean
-and referenced-value rules. `ROUND` additionally truncates `num_digits` toward
-zero and requires both documented argument positions. `TRUNC` accepts one or two
+and referenced-value rules. `COUNT`, `MIN`, and `MAX` also retain the same
+explicit numeric-text divergence. `AVERAGE` ignores direct text rather than
+attempting locale-sensitive translation, including invalid text for which Excel
+would return an error. `ROUND` additionally truncates `num_digits` toward zero
+and requires both documented argument positions. `TRUNC` accepts one or two
 positions; its optional `num_digits` defaults to zero whether absent or
 explicitly omitted, and a supplied value is truncated toward zero. `LOG`
 likewise accepts one or two positions; an absent base defaults to ten, while an
@@ -337,16 +344,24 @@ generic-base rounding.
 | `LOG10` | 1 | Returns the base-ten logarithm for positive scalars; zero or negative input returns `#NUM!`. |
 | `LOG` | 1–2 | An absent base defaults to ten; an explicitly omitted base behaves as zero. The number and base must be positive, while base one returns `#DIV/0!`. |
 | `SUM` | 0–255 | Streams direct scalars and bounded references; zero arguments returns zero. Direct Booleans count, direct text is ignored, referenced text/Booleans/blanks are ignored, and referenced errors propagate. |
+| `COUNT` | 1–255 | Counts numbers and direct Booleans; referenced Booleans/text/blanks/errors and direct errors are ignored. Direct numeric text is an intentional no-text-coercion divergence. |
+| `COUNTA` | 1–255 | Counts every nonblank value, including empty text, Booleans, and errors, through either direct or referenced origin. |
+| `MIN` | 1–255 | Uses numbers plus direct Booleans; referenced text/Booleans/blanks are ignored, errors propagate, and no numeric candidates returns zero. Direct numeric text is an intentional divergence. |
+| `MAX` | 1–255 | Uses numbers plus direct Booleans; referenced text/Booleans/blanks are ignored, errors propagate, and no numeric candidates returns zero. Direct numeric text is an intentional divergence. |
+| `AVERAGE` | 1–255 | Averages numbers only across direct and referenced origins; Booleans/text/blanks are ignored, errors propagate, and no numeric candidates returns `#DIV/0!`. Invalid direct text is an intentional no-text-translation divergence. |
 
 The compatibility fixtures are sourced from the repository's audited Microsoft
 Support evidence for scalar math, including the documented `INT` negative-value
 distinction, `TRUNC` optional default, `MOD` identity/sign/error rules, and
-`POWER` examples, plus the audited exponential/logarithm contracts and their
-domain rules. A provisional 44-case real-Excel witness additionally covers the
-implemented scalar and `SUM` surface. Array lifting is not claimed. General
-text-to-number conversion and arrays remain explicitly unsupported; bounded
-single-sheet ranges are supported only by reference-aware functions such as
-`SUM`.
+`POWER` examples, plus the audited exponential/logarithm and aggregate
+contracts. A provisional 44-case real-Excel witness additionally covers the
+implemented scalar and `SUM` surface. A second UI witness records that a
+zero-argument workbook for the five new aggregates requires repair while the
+otherwise identical one-argument control opens cleanly; together with the
+documented 1–255 surface, their accepted arity is 1–255. Array
+lifting is not claimed. General text-to-number conversion and arrays remain
+explicitly unsupported; bounded single-sheet ranges are supported only by the
+reference-aware aggregate family.
 
 Formula evaluation derives `RAND` on demand from the explicit epoch seed and
 stable occurrence key. Full rebuild performs no random-occurrence discovery or

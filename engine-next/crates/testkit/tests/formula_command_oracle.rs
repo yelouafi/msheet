@@ -156,6 +156,34 @@ fn empty_sum_formula() -> Result<ParsedFormula, Box<dyn Error>> {
     )?)
 }
 
+fn scalar_arguments_function_formula(
+    function_id: FormulaFunctionId,
+    values: Vec<ScalarValue>,
+) -> Result<ParsedFormula, Box<dyn Error>> {
+    let arguments = values
+        .into_iter()
+        .enumerate()
+        .map(|(index, value)| {
+            FormulaArgument::Expression(Box::new(FormulaNode::new(
+                FormulaNodeId::new(index),
+                FormulaNodeKind::Scalar(value),
+            )))
+        })
+        .collect::<Vec<_>>();
+    let root_id = arguments.len();
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(root_id),
+            FormulaNodeKind::Function {
+                function_id,
+                arguments,
+            },
+        ),
+    )?)
+}
+
 fn unary_function_formula(
     function_id: FormulaFunctionId,
     argument: FormulaNode<ParsedReference>,
@@ -662,6 +690,83 @@ fn zero_argument_sum_matches_the_independent_oracle() -> Result<(), Box<dyn Erro
         publication.version().calculation().cell_value(address),
         oracle.calculated_value(address)
     );
+    Ok(())
+}
+
+#[test]
+fn direct_aggregate_origins_match_the_independent_oracle() -> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
+    let mut oracle = EagerWorkbookOracle::new(initial_sheet()?)?;
+    let cases = [
+        (
+            FormulaFunctionId::COUNT,
+            vec![
+                ScalarValue::Boolean(true),
+                ScalarValue::Text(String::from("3")),
+                ScalarValue::Error(SpreadsheetError::DivisionByZero),
+                number(4.0)?,
+            ],
+            number(2.0)?,
+        ),
+        (
+            FormulaFunctionId::COUNTA,
+            vec![
+                ScalarValue::Blank,
+                ScalarValue::Text(String::new()),
+                ScalarValue::Error(SpreadsheetError::NotAvailable),
+                ScalarValue::Boolean(false),
+            ],
+            number(3.0)?,
+        ),
+        (
+            FormulaFunctionId::MIN,
+            vec![ScalarValue::Boolean(true), number(2.0)?],
+            number(1.0)?,
+        ),
+        (
+            FormulaFunctionId::MAX,
+            vec![ScalarValue::Boolean(false), number(-2.0)?],
+            number(0.0)?,
+        ),
+        (
+            FormulaFunctionId::AVERAGE,
+            vec![
+                ScalarValue::Boolean(true),
+                ScalarValue::Text(String::from("12")),
+                number(10.0)?,
+            ],
+            number(10.0)?,
+        ),
+        (
+            FormulaFunctionId::MIN,
+            vec![ScalarValue::Text(String::from("2"))],
+            ScalarValue::Error(SpreadsheetError::Value),
+        ),
+    ];
+    let commands = cases
+        .iter()
+        .enumerate()
+        .map(|(column, (function_id, values, _))| {
+            Ok(WorkbookCommand::SetCellFormula {
+                address: fixed_address(13, u32::try_from(column)?)?,
+                formula: scalar_arguments_function_formula(*function_id, values.clone())?,
+            })
+        })
+        .collect::<Result<Vec<_>, Box<dyn Error>>>()?;
+    let calculation_epoch = epoch(2)?;
+    let command = WorkbookCommand::Batch { commands };
+    let expected_result = oracle.apply(command.clone(), &calculation_epoch)?;
+    let publication = engine.publish(engine.prepare_command(command, calculation_epoch)?)?;
+
+    assert_eq!(publication.command_result(), &expected_result);
+    for (column, (_, _, expected)) in cases.iter().enumerate() {
+        let address = fixed_address(13, u32::try_from(column)?)?;
+        assert_eq!(oracle.calculated_value(address), Some(expected));
+        assert_eq!(
+            publication.version().calculation().cell_value(address),
+            oracle.calculated_value(address)
+        );
+    }
     Ok(())
 }
 

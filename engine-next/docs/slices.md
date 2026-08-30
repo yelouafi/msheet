@@ -402,3 +402,21 @@ preserves absent versus explicitly omitted positions generically. Excel's
 numeric-text coercion remains an explicit intentional divergence from the
 locale-neutral engine policy. The run is provisional because Excel repaired
 the generated, Open-XML-valid disposable workbook before calculation.
+
+<a id="slice-0038"></a>
+### Slice 0038 — Origin-sensitive aggregate family
+
+Date: 2026-08-31
+
+Extended the borrowed dense registry and streaming reference reader with
+`COUNT`, `COUNTA`, `MIN`, `MAX`, and `AVERAGE`. One shared aggregate evaluator
+retains direct-versus-referenced origin while consuming scalars, cells, and
+bounded ranges, so each function can apply its own Boolean, text, blank, and
+error rules without materializing range matrices. The independent oracle uses
+the deliberately different eager strategy: it expands references, tags origin,
+collects values, and then folds them. Focused contracts cover sparse ranges,
+errors, empty text, no-numeric-candidate results, deterministic names, and
+missing required arguments. Microsoft Support evidence fixes arity at 1–255;
+a disposable Excel UI probe rejected the combined zero-argument workbook while
+the otherwise identical one-argument control opened cleanly. Locale-sensitive
+numeric-text translation remains an explicit divergence.

@@ -1,8 +1,6 @@
 //! Stable function metadata, centralized scalar coercion, and migrated functions.
 
-use msheet_next_semantics::{
-    CellAddress, CellRange, ScalarValue, SpreadsheetError, SpreadsheetNumber,
-};
+use msheet_next_semantics::{CellAddress, CellRange, ScalarValue, SpreadsheetError};
 
 use crate::FormulaFunctionId;
 use math::{
@@ -11,7 +9,10 @@ use math::{
     evaluate_round, evaluate_scalar, evaluate_sign, evaluate_sqrt, evaluate_trunc,
 };
 
+mod aggregate;
 mod math;
+
+use aggregate::{AggregateKind, evaluate_aggregate};
 
 /// Accepted argument-count contract for one function.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -206,7 +207,7 @@ const NUMERIC_AND_OPTIONAL_BASE_10: &[FormulaArgumentCoercion] = &[
 enum FunctionImplementation {
     EpochRandom,
     Scalar(ScalarFunctionImplementation),
-    Sum,
+    Aggregate(AggregateKind),
 }
 
 struct BuiltinFunction {
@@ -432,9 +433,49 @@ static FUNCTIONS: &[BuiltinFunction] = &[
             volatility: FormulaFunctionVolatility::NonVolatile,
             read_policy: FormulaFunctionReadPolicy::ArgumentsOnly,
         },
-        implementation: FunctionImplementation::Sum,
+        implementation: FunctionImplementation::Aggregate(AggregateKind::Sum),
+    },
+    BuiltinFunction {
+        metadata: aggregate_metadata(FormulaFunctionId::COUNT, "COUNT"),
+        implementation: FunctionImplementation::Aggregate(AggregateKind::Count),
+    },
+    BuiltinFunction {
+        metadata: aggregate_metadata(FormulaFunctionId::COUNTA, "COUNTA"),
+        implementation: FunctionImplementation::Aggregate(AggregateKind::CountA),
+    },
+    BuiltinFunction {
+        metadata: aggregate_metadata(FormulaFunctionId::MIN, "MIN"),
+        implementation: FunctionImplementation::Aggregate(AggregateKind::Min),
+    },
+    BuiltinFunction {
+        metadata: aggregate_metadata(FormulaFunctionId::MAX, "MAX"),
+        implementation: FunctionImplementation::Aggregate(AggregateKind::Max),
+    },
+    BuiltinFunction {
+        metadata: aggregate_metadata(FormulaFunctionId::AVERAGE, "AVERAGE"),
+        implementation: FunctionImplementation::Aggregate(AggregateKind::Average),
     },
 ];
+
+const fn aggregate_metadata(
+    id: FormulaFunctionId,
+    canonical_name: &'static str,
+) -> FormulaFunctionMetadata {
+    FormulaFunctionMetadata {
+        id,
+        canonical_name,
+        arity: FormulaFunctionArity::Inclusive {
+            minimum: 1,
+            maximum: 255,
+        },
+        argument_evaluation: FormulaFunctionArgumentEvaluation::Eager,
+        argument_coercions: &[],
+        shape_policy: FormulaFunctionShapePolicy::ScalarOrReference,
+        return_category: FormulaFunctionReturnCategory::Scalar,
+        volatility: FormulaFunctionVolatility::NonVolatile,
+        read_policy: FormulaFunctionReadPolicy::ArgumentsOnly,
+    }
+}
 
 fn builtin_function(function_id: FormulaFunctionId) -> Option<&'static BuiltinFunction> {
     let index = usize::try_from(function_id.token().checked_sub(1)?).ok()?;
@@ -522,7 +563,9 @@ pub(crate) fn evaluate_function<Reader: FormulaReferenceReader>(
             });
             evaluate_scalar(implementation, metadata.argument_coercions, arguments)
         }
-        FunctionImplementation::Sum => evaluate_sum(argument_count, input, reader),
+        FunctionImplementation::Aggregate(kind) => {
+            evaluate_aggregate(*kind, argument_count, input, reader)
+        }
     }
 }
 
@@ -547,64 +590,6 @@ fn scalarize(value: FunctionValue, reader: &mut impl FormulaReferenceReader) -> 
             .read_cell(address)
             .unwrap_or(ScalarValue::Error(SpreadsheetError::Reference)),
         FunctionValue::Range(_) => ScalarValue::Error(SpreadsheetError::Value),
-    }
-}
-
-fn evaluate_sum<Reader: FormulaReferenceReader>(
-    argument_count: usize,
-    mut input: impl FnMut(FunctionInput, &mut Reader) -> Option<FunctionValue>,
-    reader: &mut Reader,
-) -> ScalarValue {
-    let mut sum = 0.0;
-    let mut error = None;
-    for index in 0..argument_count {
-        let Some(value) = input(FunctionInput::Argument(index), reader) else {
-            continue;
-        };
-        match value {
-            FunctionValue::Scalar(value) => add_direct_sum_value(&value, &mut sum, &mut error),
-            FunctionValue::Cell(address) => {
-                let value = reader
-                    .read_cell(address)
-                    .unwrap_or(ScalarValue::Error(SpreadsheetError::Reference));
-                add_referenced_sum_value(&value, &mut sum, &mut error);
-            }
-            FunctionValue::Range(range) => reader.visit_range(range, &mut |value| {
-                add_referenced_sum_value(value, &mut sum, &mut error);
-                error.is_none()
-            }),
-        }
-        if error.is_some() {
-            break;
-        }
-    }
-    if let Some(error) = error {
-        return ScalarValue::Error(error);
-    }
-    SpreadsheetNumber::new(sum).map_or(
-        ScalarValue::Error(SpreadsheetError::Number),
-        ScalarValue::Number,
-    )
-}
-
-fn add_direct_sum_value(value: &ScalarValue, sum: &mut f64, error: &mut Option<SpreadsheetError>) {
-    match value {
-        ScalarValue::Number(number) => *sum += number.get(),
-        ScalarValue::Boolean(value) => *sum += f64::from(u8::from(*value)),
-        ScalarValue::Error(value) => *error = Some(*value),
-        ScalarValue::Blank | ScalarValue::Text(_) => {}
-    }
-}
-
-fn add_referenced_sum_value(
-    value: &ScalarValue,
-    sum: &mut f64,
-    error: &mut Option<SpreadsheetError>,
-) {
-    match value {
-        ScalarValue::Number(number) => *sum += number.get(),
-        ScalarValue::Error(value) => *error = Some(*value),
-        ScalarValue::Blank | ScalarValue::Text(_) | ScalarValue::Boolean(_) => {}
     }
 }
 

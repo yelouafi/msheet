@@ -77,7 +77,7 @@ fn validate_node_with_range_context(
                         );
                         validate_node_with_range_context(
                             expression,
-                            *function_id == FormulaFunctionId::SUM && direct_range,
+                            is_aggregate_function(*function_id) && direct_range,
                         )?;
                     }
                     FormulaArgument::Omitted if argument_index < required => {
@@ -141,9 +141,9 @@ fn validate_function<Target>(
         }
     } else if function_id == FormulaFunctionId::PI {
         FormulaFunctionArity::Exact(0)
-    } else if function_id == FormulaFunctionId::SUM {
+    } else if is_aggregate_function(function_id) {
         FormulaFunctionArity::Inclusive {
-            minimum: 0,
+            minimum: usize::from(function_id != FormulaFunctionId::SUM),
             maximum: 255,
         }
     } else {
@@ -168,6 +168,18 @@ fn validate_function<Target>(
             actual: argument_count,
         })
     }
+}
+
+const fn is_aggregate_function(function_id: FormulaFunctionId) -> bool {
+    matches!(
+        function_id,
+        FormulaFunctionId::SUM
+            | FormulaFunctionId::COUNT
+            | FormulaFunctionId::COUNTA
+            | FormulaFunctionId::MIN
+            | FormulaFunctionId::MAX
+            | FormulaFunctionId::AVERAGE
+    )
 }
 
 fn validate_resolution_context(

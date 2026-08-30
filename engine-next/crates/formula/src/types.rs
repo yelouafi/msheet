@@ -90,6 +90,21 @@ impl FormulaFunctionId {
     /// Stable semantic identity of `SUM`.
     pub const SUM: Self = Self(NonZeroU32::MIN.saturating_add(14));
 
+    /// Stable semantic identity of `COUNT`.
+    pub const COUNT: Self = Self(NonZeroU32::MIN.saturating_add(15));
+
+    /// Stable semantic identity of `COUNTA`.
+    pub const COUNTA: Self = Self(NonZeroU32::MIN.saturating_add(16));
+
+    /// Stable semantic identity of `MIN`.
+    pub const MIN: Self = Self(NonZeroU32::MIN.saturating_add(17));
+
+    /// Stable semantic identity of `MAX`.
+    pub const MAX: Self = Self(NonZeroU32::MIN.saturating_add(18));
+
+    /// Stable semantic identity of `AVERAGE`.
+    pub const AVERAGE: Self = Self(NonZeroU32::MIN.saturating_add(19));
+
     /// Constructs a function identity from a registry-owned token.
     ///
     /// # Errors

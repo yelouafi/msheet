@@ -1,6 +1,6 @@
 # Engine Next Current State
 
-Updated: 2026-08-30
+Updated: 2026-08-31
 
 Status: Phases 0, 1, and 2 complete; Phase 3 in progress
 
@@ -43,9 +43,13 @@ document map to load only the details relevant to the task.
   errors, overflow handling, deterministic printing, and independent
   eager-oracle coverage;
 - finite single-sheet bounded range references stored as endpoint geometry,
-  rebuild-local normalized descriptors, sparse `SUM` evaluation, range-aware
-  cycle scheduling and diagnostics, and explicit structural transformation or
-  typed split rejection;
+  rebuild-local normalized descriptors, sparse aggregate evaluation,
+  range-aware cycle scheduling and diagnostics, and explicit structural
+  transformation or typed split rejection;
+- origin-sensitive `COUNT`, `COUNTA`, `MIN`, `MAX`, and `AVERAGE` evaluation
+  through the same streaming reference reader as `SUM`, with documented arity,
+  error/coercion contracts, deterministic printing, focused production tests,
+  and an independently eager range oracle;
 - full dependency rebuilding, exact direct-cell and range-descriptor dependency
   queries, deterministic topological evaluation, and non-recursive SCC cycle
   handling;
@@ -121,6 +125,10 @@ In progress:
 - bounded range arguments remain descriptors in canonical and dependency state;
   `SUM` accepts zero to 255 arguments, returns zero for no arguments, and
   streams populated cells without allocating a rectangular value matrix;
+- `COUNT`, `COUNTA`, `MIN`, `MAX`, and `AVERAGE` accept one to 255 arguments and
+  preserve direct-versus-referenced value origin while streaming the same
+  bounded ranges; numeric-text translation remains an explicit locale-neutral
+  divergence;
 - the independent eager oracle transforms bounded ranges across every structural
   command, with seeded mixed sequences comparing canonical content, calculation,
   and exact expanded dependency meaning;
@@ -132,6 +140,11 @@ implemented scalar and `SUM` surface. It drove the three compatibility
 corrections above. Numeric-text coercion remains intentionally narrower and the
 witness remains provisional because Excel repaired the generated input before
 calculation.
+
+A focused 2026-08-31 Excel UI witness additionally rejected the combined
+zero-argument forms for the five new aggregates while the one-argument control
+opened cleanly. The committed arity evidence complements the Microsoft Support
+syntax and is not used as a result oracle.
 
 The first recorded baseline uses 10,000 formulas split evenly between the
 edited worksheet and an unrelated worksheet. On the 2026-08-30 development
@@ -156,9 +169,9 @@ measured 526,601/527,853/531,945 microseconds. The result makes the current
 full-rebuild sparse-map scan visible without selecting the later Phase 4 range
 index.
 
-Full-row/column and multi-area ranges, array lifting, aggregates beyond `SUM`,
-lazy/conditional argument evaluation, reference-returning functions, and
-dynamic references remain unimplemented.
+Full-row/column and multi-area ranges, array lifting, criteria and remaining
+aggregate families, lazy/conditional argument evaluation, reference-returning
+functions, and dynamic references remain unimplemented.
 
 ## Phase 2 Status
 
@@ -225,8 +238,8 @@ contract.
 
 ## Recommended Next Work
 
-1. Extend the borrowed function registry with the next evidence-backed
-   range-consuming aggregate family while preserving the reference reader.
+1. Settle and implement the first evidence-backed reference-returning function
+   vertical while preserving references until an explicit consuming operation.
 2. Keep Phase 4 range-vertex and sparse-index experiments behind the full
    rebuild/range-descriptor oracle instead of changing canonical formula IR.
 

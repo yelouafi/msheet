@@ -26,7 +26,8 @@ The implemented oracle covers sheet lifecycle, sparse typed literals,
 reference-free formulas, direct cell references, direct-cell defined names,
 deterministic occurrence-keyed `RAND`, and the scalar `ABS`, `SIGN`, `SQRT`,
 `ROUND`, `INT`, `TRUNC`, `MOD`, `POWER`, `PI`, `EXP`, `LN`, `LOG10`, and `LOG`
-families, plus bounded range resolution and sparse `SUM`, full dependency
+families, plus bounded range resolution and the origin-sensitive `SUM`,
+`COUNT`, `COUNTA`, `MIN`, `MAX`, and `AVERAGE` aggregate family, full dependency
 rebuilding, full scalar recalculation, and atomic
 candidate copying. Fixed seeded command
 sequences differentially check production results, failures, identities, names,
@@ -42,9 +43,11 @@ formulas and recalculation with explicit epochs. Focused contracts verify that
 unrelated random occurrences do not shift an existing result.
 
 The range oracle deliberately expands bounded descriptors into exact addresses
-because it is small and eager; production retains one descriptor and streams
-sparse values. Focused differential coverage compares sparse million-row
-meaning with only populated values. Seeded mixed structural sequences compare
+and eagerly collects values tagged as direct or referenced because it is small
+and inspectable; production retains one descriptor and streams sparse values.
+Focused differential coverage compares sparse million-row meaning with only
+populated values and verifies origin-sensitive coercion and error rules. Seeded
+mixed structural sequences compare
 independently transformed ranges, canonical content, calculation, and exact
 dependency meaning across whole-axis edits, bounded lane edits, move, and copy.
 Production contracts separately assert descriptor retention, range cycles, and
@@ -196,6 +199,14 @@ locale-neutral no-text-coercion policy. The witness is provisional because this
 unactivated Excel installation repaired the repository-generated,
 Open-XML-valid input workbook before calculation; a future clean licensed run
 should replace or promote it.
+
+Aggregate arity has a focused UI witness in
+`crates/testkit/fixtures/excel/phase3-aggregate-arity-16.111.3.tsv`. On
+2026-08-31, the five-function zero-argument workbook required Excel recovery,
+while the otherwise identical one-argument control opened cleanly, retained all
+five formulas, and displayed one for every result. This supports the audited
+Microsoft Support 1–255 arity without treating recovered cached values as
+calculation evidence.
 
 ### Probing real Excel on macOS with AppleScript
 

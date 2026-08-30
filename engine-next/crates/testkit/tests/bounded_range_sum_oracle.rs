@@ -47,14 +47,14 @@ fn sheet() -> Result<Worksheet, Box<dyn Error>> {
     ))
 }
 
-fn sum_formula() -> Result<ParsedFormula, Box<dyn Error>> {
+fn aggregate_formula(function_id: FormulaFunctionId) -> Result<ParsedFormula, Box<dyn Error>> {
     Ok(ParsedFormula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(
             FormulaNodeId::new(1),
             FormulaNodeKind::Function {
-                function_id: FormulaFunctionId::SUM,
+                function_id,
                 arguments: vec![FormulaArgument::Expression(Box::new(FormulaNode::new(
                     FormulaNodeId::new(0),
                     FormulaNodeKind::Reference(ParsedReference::Range(ParsedRangeReference::new(
@@ -85,7 +85,15 @@ fn production_matches_independent_sparse_range_oracle() -> Result<(), Box<dyn Er
         epoch(1)?,
     )?;
     let mut oracle = EagerWorkbookOracle::new(sheet()?)?;
-    let commands = vec![
+    let functions = [
+        (FormulaFunctionId::SUM, 7.0),
+        (FormulaFunctionId::COUNT, 2.0),
+        (FormulaFunctionId::COUNTA, 5.0),
+        (FormulaFunctionId::MIN, 2.0),
+        (FormulaFunctionId::MAX, 5.0),
+        (FormulaFunctionId::AVERAGE, 3.5),
+    ];
+    let mut commands = vec![
         WorkbookCommand::SetCellLiteral {
             address: address(0, 0)?,
             value: number(2.0)?,
@@ -94,11 +102,25 @@ fn production_matches_independent_sparse_range_oracle() -> Result<(), Box<dyn Er
             address: address(8_000, 0)?,
             value: number(5.0)?,
         },
-        WorkbookCommand::SetCellFormula {
-            address: address(0, 1)?,
-            formula: sum_formula()?,
+        WorkbookCommand::SetCellLiteral {
+            address: address(100, 0)?,
+            value: ScalarValue::Boolean(true),
+        },
+        WorkbookCommand::SetCellLiteral {
+            address: address(200, 0)?,
+            value: ScalarValue::Text(String::from("3")),
+        },
+        WorkbookCommand::SetCellLiteral {
+            address: address(300, 0)?,
+            value: ScalarValue::Text(String::new()),
         },
     ];
+    for (index, (function_id, _)) in functions.iter().enumerate() {
+        commands.push(WorkbookCommand::SetCellFormula {
+            address: address(0, u32::try_from(index + 1)?)?,
+            formula: aggregate_formula(*function_id)?,
+        });
+    }
     let command = WorkbookCommand::Batch {
         commands: commands.clone(),
     };
@@ -107,13 +129,13 @@ fn production_matches_independent_sparse_range_oracle() -> Result<(), Box<dyn Er
     engine.publish(prepared)?;
     oracle.apply(WorkbookCommand::Batch { commands }, &next_epoch)?;
 
-    assert_eq!(
-        engine
-            .current_version()
-            .calculation()
-            .cell_value(address(0, 1)?),
-        oracle.calculated_value(address(0, 1)?)
-    );
-    assert_eq!(oracle.calculated_value(address(0, 1)?), Some(&number(7.0)?));
+    for (index, (_, expected)) in functions.iter().enumerate() {
+        let target = address(0, u32::try_from(index + 1)?)?;
+        assert_eq!(
+            engine.current_version().calculation().cell_value(target),
+            oracle.calculated_value(target)
+        );
+        assert_eq!(oracle.calculated_value(target), Some(&number(*expected)?));
+    }
     Ok(())
 }

@@ -73,6 +73,23 @@ fn metadata_declares_reads_and_volatility_explicitly() {
             maximum: 255,
         }
     );
+    for function_id in [
+        FormulaFunctionId::COUNT,
+        FormulaFunctionId::COUNTA,
+        FormulaFunctionId::MIN,
+        FormulaFunctionId::MAX,
+        FormulaFunctionId::AVERAGE,
+    ] {
+        assert_eq!(
+            function_metadata(function_id)
+                .expect("aggregate metadata exists")
+                .arity(),
+            FormulaFunctionArity::Inclusive {
+                minimum: 1,
+                maximum: 255,
+            }
+        );
+    }
     assert!(function_metadata(FormulaFunctionId::new(99).expect("fixture ID")).is_none());
     assert!(std::ptr::eq(
         rand,

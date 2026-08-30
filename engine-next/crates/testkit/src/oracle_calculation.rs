@@ -290,7 +290,9 @@ fn evaluate_node(
         FormulaNodeKind::Function {
             function_id,
             arguments,
-        } if *function_id == FormulaFunctionId::SUM => evaluate_sum(arguments, context),
+        } if is_aggregate_function(*function_id) => {
+            evaluate_aggregate(*function_id, arguments, context)
+        }
         FormulaNodeKind::Function {
             function_id,
             arguments,
@@ -325,64 +327,83 @@ fn evaluate_reference(node_id: FormulaNodeId, context: &EvaluationContext<'_>) -
     }
 }
 
-fn evaluate_sum(
+#[derive(Clone, Copy)]
+enum OracleAggregateOrigin {
+    Direct,
+    Referenced,
+}
+
+struct OracleAggregateValue {
+    origin: OracleAggregateOrigin,
+    value: ScalarValue,
+}
+
+fn evaluate_aggregate(
+    function_id: FormulaFunctionId,
     arguments: &[FormulaArgument<FormulaReference>],
     context: &EvaluationContext<'_>,
 ) -> ScalarValue {
-    let mut sum = 0.0;
+    let mut values = Vec::new();
     for argument in arguments {
         let FormulaArgument::Expression(expression) = argument else {
             continue;
         };
         if let FormulaNodeKind::Reference(_) = expression.kind() {
-            if let Err(error) = add_sum_reference(expression.id(), context, &mut sum) {
-                return ScalarValue::Error(error);
-            }
+            collect_aggregate_reference(expression.id(), context, &mut values);
             continue;
         }
-        let value = evaluate_node(expression, context);
-        match value {
-            ScalarValue::Number(number) => sum += number.get(),
-            ScalarValue::Boolean(value) => sum += f64::from(u8::from(value)),
-            ScalarValue::Error(error) => return ScalarValue::Error(error),
-            ScalarValue::Blank | ScalarValue::Text(_) => {}
-        }
+        values.push(OracleAggregateValue {
+            origin: OracleAggregateOrigin::Direct,
+            value: evaluate_node(expression, context),
+        });
     }
-    numeric_result(sum)
+    evaluate_collected_aggregate(function_id, &values)
 }
 
-fn add_sum_reference(
+fn collect_aggregate_reference(
     node_id: FormulaNodeId,
     context: &EvaluationContext<'_>,
-    sum: &mut f64,
-) -> Result<(), SpreadsheetError> {
+    values: &mut Vec<OracleAggregateValue>,
+) {
     match context.references.target(node_id) {
         Some(OracleResolvedTarget::Cell(address)) => {
-            let value = read_or_reference_error(address, context);
-            add_referenced_sum_value(&value, sum).map_or(Ok(()), Err)
+            values.push(OracleAggregateValue {
+                origin: OracleAggregateOrigin::Referenced,
+                value: read_or_reference_error(address, context),
+            });
         }
-        Some(OracleResolvedTarget::Range(range)) => add_sum_range(range, context, sum),
-        Some(OracleResolvedTarget::Invalid) => Err(SpreadsheetError::Reference),
-        Some(OracleResolvedTarget::MissingName) => Err(SpreadsheetError::Name),
-        None => Err(SpreadsheetError::Calculation),
+        Some(OracleResolvedTarget::Range(range)) => {
+            collect_aggregate_range(range, context, values);
+        }
+        Some(OracleResolvedTarget::Invalid) => values.push(OracleAggregateValue {
+            origin: OracleAggregateOrigin::Referenced,
+            value: ScalarValue::Error(SpreadsheetError::Reference),
+        }),
+        Some(OracleResolvedTarget::MissingName) => values.push(OracleAggregateValue {
+            origin: OracleAggregateOrigin::Referenced,
+            value: ScalarValue::Error(SpreadsheetError::Name),
+        }),
+        None => values.push(OracleAggregateValue {
+            origin: OracleAggregateOrigin::Referenced,
+            value: ScalarValue::Error(SpreadsheetError::Calculation),
+        }),
     }
 }
 
-fn add_sum_range(
+fn collect_aggregate_range(
     range: msheet_next_semantics::CellRange,
     context: &EvaluationContext<'_>,
-    sum: &mut f64,
-) -> Result<(), SpreadsheetError> {
+    values: &mut Vec<OracleAggregateValue>,
+) {
     for address in context.workbook.cells.keys().copied() {
         if !range.contains(address) {
             continue;
         }
-        let value = read_or_reference_error(address, context);
-        if let Some(error) = add_referenced_sum_value(&value, sum) {
-            return Err(error);
-        }
+        values.push(OracleAggregateValue {
+            origin: OracleAggregateOrigin::Referenced,
+            value: read_or_reference_error(address, context),
+        });
     }
-    Ok(())
 }
 
 fn read_or_reference_error(address: CellAddress, context: &EvaluationContext<'_>) -> ScalarValue {
@@ -395,13 +416,98 @@ fn read_or_reference_error(address: CellAddress, context: &EvaluationContext<'_>
     .unwrap_or(ScalarValue::Error(SpreadsheetError::Reference))
 }
 
-fn add_referenced_sum_value(value: &ScalarValue, sum: &mut f64) -> Option<SpreadsheetError> {
-    match value {
-        ScalarValue::Number(number) => *sum += number.get(),
-        ScalarValue::Error(error) => return Some(*error),
-        ScalarValue::Blank | ScalarValue::Text(_) | ScalarValue::Boolean(_) => {}
+fn evaluate_collected_aggregate(
+    function_id: FormulaFunctionId,
+    values: &[OracleAggregateValue],
+) -> ScalarValue {
+    let mut sum = 0.0;
+    let mut count = 0.0;
+    let mut extremum: Option<f64> = None;
+    for item in values {
+        let direct = matches!(item.origin, OracleAggregateOrigin::Direct);
+        match function_id {
+            FormulaFunctionId::SUM => match &item.value {
+                ScalarValue::Number(number) => sum += number.get(),
+                ScalarValue::Boolean(value) if direct => {
+                    sum += f64::from(u8::from(*value));
+                }
+                ScalarValue::Error(error) => return ScalarValue::Error(*error),
+                ScalarValue::Blank | ScalarValue::Text(_) | ScalarValue::Boolean(_) => {}
+            },
+            FormulaFunctionId::COUNT => {
+                if matches!(item.value, ScalarValue::Number(_))
+                    || direct && matches!(item.value, ScalarValue::Boolean(_))
+                {
+                    count += 1.0;
+                }
+            }
+            FormulaFunctionId::COUNTA => {
+                if !matches!(item.value, ScalarValue::Blank) {
+                    count += 1.0;
+                }
+            }
+            FormulaFunctionId::MIN | FormulaFunctionId::MAX => {
+                let candidate = match &item.value {
+                    ScalarValue::Number(number) => Some(number.get()),
+                    ScalarValue::Boolean(value) if direct => Some(f64::from(u8::from(*value))),
+                    ScalarValue::Text(_) if direct => {
+                        return ScalarValue::Error(SpreadsheetError::Value);
+                    }
+                    ScalarValue::Error(error) => return ScalarValue::Error(*error),
+                    ScalarValue::Blank | ScalarValue::Text(_) | ScalarValue::Boolean(_) => None,
+                };
+                if let Some(candidate) = candidate {
+                    update_oracle_extremum(function_id, &mut extremum, candidate);
+                }
+            }
+            FormulaFunctionId::AVERAGE => match &item.value {
+                ScalarValue::Number(number) => {
+                    sum += number.get();
+                    count += 1.0;
+                }
+                ScalarValue::Error(error) => return ScalarValue::Error(*error),
+                ScalarValue::Blank | ScalarValue::Text(_) | ScalarValue::Boolean(_) => {}
+            },
+            _ => return ScalarValue::Error(SpreadsheetError::Calculation),
+        }
     }
-    None
+    if function_id == FormulaFunctionId::AVERAGE && count == 0.0 {
+        return ScalarValue::Error(SpreadsheetError::DivisionByZero);
+    }
+    let result = match function_id {
+        FormulaFunctionId::SUM => sum,
+        FormulaFunctionId::COUNT | FormulaFunctionId::COUNTA => count,
+        FormulaFunctionId::MIN | FormulaFunctionId::MAX => extremum.unwrap_or(0.0),
+        FormulaFunctionId::AVERAGE => sum / count,
+        _ => return ScalarValue::Error(SpreadsheetError::Calculation),
+    };
+    numeric_result(result)
+}
+
+fn update_oracle_extremum(
+    function_id: FormulaFunctionId,
+    extremum: &mut Option<f64>,
+    candidate: f64,
+) {
+    *extremum = Some(extremum.map_or(candidate, |current| {
+        if function_id == FormulaFunctionId::MIN {
+            current.min(candidate)
+        } else {
+            current.max(candidate)
+        }
+    }));
+}
+
+const fn is_aggregate_function(function_id: FormulaFunctionId) -> bool {
+    matches!(
+        function_id,
+        FormulaFunctionId::SUM
+            | FormulaFunctionId::COUNT
+            | FormulaFunctionId::COUNTA
+            | FormulaFunctionId::MIN
+            | FormulaFunctionId::MAX
+            | FormulaFunctionId::AVERAGE
+    )
 }
 
 fn evaluate_unary(operator: UnaryOperator, value: &ScalarValue) -> ScalarValue {
