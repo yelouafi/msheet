@@ -382,6 +382,8 @@ edits and fully contained moves remain rectangular, while partial intersections
 reject atomically instead of silently inventing multi-area meaning. Focused
 production contracts and an independent eager oracle cover sparse aggregation,
 cycles, dependency descriptors, printing, validation, and structural policy.
+Seeded mixed sequences independently transform range formulas through every
+structural command and compare canonical, calculated, and dependency outcomes.
 The release baseline retains 1,000 descriptors for 1,000 formulas over a
 one-million-row range with 10,000 populated values; two warmed five-sample runs
 recorded median full-rebuild times of 527,594 and 527,853 microseconds.

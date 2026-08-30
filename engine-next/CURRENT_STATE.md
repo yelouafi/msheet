@@ -118,6 +118,9 @@ In progress:
   rebuilding and evaluation;
 - bounded range arguments remain descriptors in canonical and dependency state;
   `SUM` streams populated cells without allocating a rectangular value matrix;
+- the independent eager oracle transforms bounded ranges across every structural
+  command, with seeded mixed sequences comparing canonical content, calculation,
+  and exact expanded dependency meaning;
 - formula-heavy structural preparation and mixed scalar-function recalculation
   have reproducible release benchmarks.
 

@@ -5,8 +5,8 @@ use std::num::NonZeroU32;
 
 use msheet_next_formula::{
     AxisReference, Formula, FormulaArgument, FormulaCellReference, FormulaLookupName,
-    FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeKind, FormulaReference,
-    FormulaSheetReference,
+    FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeKind, FormulaRangeReference,
+    FormulaReference, FormulaSheetReference,
 };
 use msheet_next_semantics::{CellAddress, CellCoordinate, CellRange, DefinedNameId, SheetId};
 use msheet_next_workbook::PrepareError;
@@ -548,6 +548,21 @@ fn transform_cells_down_reference(
     reference: &FormulaReference,
     context: &CellsDownInsertionContext,
 ) -> Result<FormulaReference, PrepareError> {
+    if let FormulaReference::Range(range) = reference {
+        return rewrite_oracle_range(
+            range,
+            context.formula_address,
+            context.transformed_formula_address,
+            |rectangle| {
+                oracle_insert_cells_down_rectangle(
+                    rectangle,
+                    context.insertion,
+                    context.formula_address,
+                )
+            },
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -654,6 +669,21 @@ fn transform_cells_right_reference(
     reference: &FormulaReference,
     context: &CellsRightInsertionContext,
 ) -> Result<FormulaReference, PrepareError> {
+    if let FormulaReference::Range(range) = reference {
+        return rewrite_oracle_range(
+            range,
+            context.formula_address,
+            context.transformed_formula_address,
+            |rectangle| {
+                oracle_insert_cells_right_rectangle(
+                    rectangle,
+                    context.insertion,
+                    context.formula_address,
+                )
+            },
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -759,6 +789,21 @@ fn transform_cells_up_reference(
     reference: &FormulaReference,
     context: &CellsUpDeletionContext,
 ) -> Result<FormulaReference, PrepareError> {
+    if let FormulaReference::Range(range) = reference {
+        return rewrite_oracle_range(
+            range,
+            context.formula_address,
+            context.transformed_formula_address,
+            |rectangle| {
+                oracle_delete_cells_up_rectangle(
+                    rectangle,
+                    context.deletion,
+                    context.formula_address,
+                )
+            },
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -864,6 +909,21 @@ fn transform_cells_left_reference(
     reference: &FormulaReference,
     context: &CellsLeftDeletionContext,
 ) -> Result<FormulaReference, PrepareError> {
+    if let FormulaReference::Range(range) = reference {
+        return rewrite_oracle_range(
+            range,
+            context.formula_address,
+            context.transformed_formula_address,
+            |rectangle| {
+                oracle_delete_cells_left_rectangle(
+                    rectangle,
+                    context.deletion,
+                    context.formula_address,
+                )
+            },
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -975,6 +1035,19 @@ where
     Resolver: FnMut(SheetId, &FormulaLookupName) -> Option<DefinedNameId>,
 {
     match reference {
+        FormulaReference::Range(range) => rewrite_oracle_range(
+            range,
+            context.formula_address,
+            context.transformed_formula_address,
+            |rectangle| oracle_move_rectangle(rectangle, context.movement, context.formula_address),
+            |sheet, target_sheet| {
+                transform_range_move_sheet(
+                    sheet,
+                    context.transformed_formula_address.sheet_id(),
+                    target_sheet,
+                )
+            },
+        ),
         FormulaReference::Cell(cell) => {
             let Some(target_sheet) =
                 reference_sheet(cell.sheet(), context.formula_address.sheet_id())
@@ -1024,7 +1097,6 @@ where
         ))),
         FormulaReference::InvalidCell => Ok(FormulaReference::InvalidCell),
         FormulaReference::DeletedCell => Ok(FormulaReference::DeletedCell),
-        FormulaReference::Range(_) => Ok(reference.clone()),
         FormulaReference::InvalidRange => Ok(FormulaReference::InvalidRange),
         FormulaReference::DeletedRange => Ok(FormulaReference::DeletedRange),
     }
@@ -1163,6 +1235,22 @@ fn transform_deleted_reference(
     reference: &FormulaReference,
     context: &RowDeletionContext,
 ) -> Result<FormulaReference, PrepareError> {
+    if let FormulaReference::Range(range) = reference {
+        return rewrite_oracle_range(
+            range,
+            context.formula_address,
+            context.transformed_formula_address,
+            |rectangle| {
+                Ok(oracle_delete_row_interval(
+                    rectangle,
+                    context.sheet_id,
+                    context.start_row,
+                    context.count,
+                ))
+            },
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -1268,6 +1356,24 @@ fn transform_column_reference(
     reference: &FormulaReference,
     context: &ColumnInsertionContext,
 ) -> Result<FormulaReference, PrepareError> {
+    if let FormulaReference::Range(range) = reference {
+        return rewrite_oracle_range(
+            range,
+            context.formula_address,
+            context.transformed_formula_address,
+            |rectangle| {
+                oracle_insert_column_interval(
+                    rectangle,
+                    context.sheet_id,
+                    context.start_column,
+                    context.count,
+                    context.formula_address,
+                )
+                .map(Some)
+            },
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -1374,6 +1480,22 @@ fn transform_deleted_column_reference(
     reference: &FormulaReference,
     context: &ColumnDeletionContext,
 ) -> Result<FormulaReference, PrepareError> {
+    if let FormulaReference::Range(range) = reference {
+        return rewrite_oracle_range(
+            range,
+            context.formula_address,
+            context.transformed_formula_address,
+            |rectangle| {
+                Ok(oracle_delete_column_interval(
+                    rectangle,
+                    context.sheet_id,
+                    context.start_column,
+                    context.count,
+                ))
+            },
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -1482,6 +1604,24 @@ fn transform_reference(
     reference: &FormulaReference,
     context: &RowInsertionContext,
 ) -> Result<FormulaReference, PrepareError> {
+    if let FormulaReference::Range(range) = reference {
+        return rewrite_oracle_range(
+            range,
+            context.formula_address,
+            context.transformed_formula_address,
+            |rectangle| {
+                oracle_insert_row_interval(
+                    rectangle,
+                    context.sheet_id,
+                    context.start_row,
+                    context.count,
+                    context.formula_address,
+                )
+                .map(Some)
+            },
+            |sheet, _| sheet.clone(),
+        );
+    }
     let FormulaReference::Cell(cell) = reference else {
         return Ok(reference.clone());
     };
@@ -1541,6 +1681,524 @@ fn transform_address(
         sheet_id,
         CellCoordinate::new(row, address.coordinate().column()),
     ))
+}
+
+fn rewrite_oracle_range(
+    reference: &FormulaRangeReference,
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+    project: impl FnOnce(CellRange) -> Result<Option<CellRange>, PrepareError>,
+    project_sheet: impl FnOnce(&FormulaSheetReference, SheetId) -> FormulaSheetReference,
+) -> Result<FormulaReference, PrepareError> {
+    let Some(sheet_id) = reference_sheet(reference.sheet(), formula_address.sheet_id()) else {
+        return Ok(FormulaReference::Range(reference.clone()));
+    };
+    let Some(first) = decode_oracle_range_endpoint(
+        formula_address.coordinate(),
+        reference.first_row(),
+        reference.first_column(),
+    ) else {
+        return Ok(oracle_invalid_range_after_owner_move(
+            reference,
+            formula_address,
+            transformed_formula_address,
+        ));
+    };
+    let Some(second) = decode_oracle_range_endpoint(
+        formula_address.coordinate(),
+        reference.second_row(),
+        reference.second_column(),
+    ) else {
+        return Ok(oracle_invalid_range_after_owner_move(
+            reference,
+            formula_address,
+            transformed_formula_address,
+        ));
+    };
+    let rectangle = oracle_rectangle(sheet_id, first, second, formula_address)?;
+    let Some(projected) = project(rectangle)? else {
+        return Ok(FormulaReference::DeletedRange);
+    };
+    let (first_after, second_after) = oracle_range_endpoints(first, second, projected);
+    Ok(FormulaReference::Range(FormulaRangeReference::new(
+        project_sheet(reference.sheet(), projected.sheet_id()),
+        encode_axis(
+            reference.first_row(),
+            transformed_formula_address.coordinate().row(),
+            first_after.row(),
+            formula_address,
+        )?,
+        encode_axis(
+            reference.first_column(),
+            transformed_formula_address.coordinate().column(),
+            first_after.column(),
+            formula_address,
+        )?,
+        encode_axis(
+            reference.second_row(),
+            transformed_formula_address.coordinate().row(),
+            second_after.row(),
+            formula_address,
+        )?,
+        encode_axis(
+            reference.second_column(),
+            transformed_formula_address.coordinate().column(),
+            second_after.column(),
+            formula_address,
+        )?,
+    )))
+}
+
+fn oracle_endpoint_axis(first_is_low: bool, low: u32, high: u32) -> u32 {
+    if first_is_low { low } else { high }
+}
+
+fn oracle_range_endpoints(
+    first: CellCoordinate,
+    second: CellCoordinate,
+    projected: CellRange,
+) -> (CellCoordinate, CellCoordinate) {
+    let last = CellCoordinate::new(
+        projected.end_exclusive().row() - 1,
+        projected.end_exclusive().column() - 1,
+    );
+    let projected_endpoint = |row_is_low, column_is_low| {
+        CellCoordinate::new(
+            oracle_endpoint_axis(row_is_low, projected.start().row(), last.row()),
+            oracle_endpoint_axis(column_is_low, projected.start().column(), last.column()),
+        )
+    };
+    (
+        projected_endpoint(
+            first.row() <= second.row(),
+            first.column() <= second.column(),
+        ),
+        projected_endpoint(first.row() > second.row(), first.column() > second.column()),
+    )
+}
+
+fn oracle_invalid_range_after_owner_move(
+    reference: &FormulaRangeReference,
+    formula_address: CellAddress,
+    transformed_formula_address: CellAddress,
+) -> FormulaReference {
+    if formula_address == transformed_formula_address {
+        FormulaReference::Range(reference.clone())
+    } else {
+        FormulaReference::InvalidRange
+    }
+}
+
+fn decode_oracle_range_endpoint(
+    anchor: CellCoordinate,
+    row: AxisReference,
+    column: AxisReference,
+) -> Option<CellCoordinate> {
+    Some(CellCoordinate::new(
+        resolve_axis(anchor.row(), row)?,
+        resolve_axis(anchor.column(), column)?,
+    ))
+}
+
+fn oracle_rectangle(
+    sheet_id: SheetId,
+    first: CellCoordinate,
+    second: CellCoordinate,
+    formula_address: CellAddress,
+) -> Result<CellRange, PrepareError> {
+    let end_row = first
+        .row()
+        .max(second.row())
+        .checked_add(1)
+        .ok_or(PrepareError::StructuralFormulaReferenceOverflow { formula_address })?;
+    let end_column = first
+        .column()
+        .max(second.column())
+        .checked_add(1)
+        .ok_or(PrepareError::StructuralFormulaReferenceOverflow { formula_address })?;
+    CellRange::new(
+        sheet_id,
+        CellCoordinate::new(
+            first.row().min(second.row()),
+            first.column().min(second.column()),
+        ),
+        CellCoordinate::new(end_row, end_column),
+    )
+    .map_err(|_| PrepareError::StructuralFormulaReferenceOverflow { formula_address })
+}
+
+fn oracle_insert_row_interval(
+    rectangle: CellRange,
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
+    formula_address: CellAddress,
+) -> Result<CellRange, PrepareError> {
+    if rectangle.sheet_id() != sheet_id {
+        return Ok(rectangle);
+    }
+    let (start, end) = oracle_insert_span(
+        rectangle.start().row(),
+        rectangle.end_exclusive().row(),
+        start_row,
+        count.get(),
+        formula_address,
+    )?;
+    oracle_rebuild_rectangle(
+        rectangle,
+        CellCoordinate::new(start, rectangle.start().column()),
+        CellCoordinate::new(end, rectangle.end_exclusive().column()),
+        formula_address,
+    )
+}
+
+fn oracle_insert_column_interval(
+    rectangle: CellRange,
+    sheet_id: SheetId,
+    start_column: u32,
+    count: NonZeroU32,
+    formula_address: CellAddress,
+) -> Result<CellRange, PrepareError> {
+    if rectangle.sheet_id() != sheet_id {
+        return Ok(rectangle);
+    }
+    let (start, end) = oracle_insert_span(
+        rectangle.start().column(),
+        rectangle.end_exclusive().column(),
+        start_column,
+        count.get(),
+        formula_address,
+    )?;
+    oracle_rebuild_rectangle(
+        rectangle,
+        CellCoordinate::new(rectangle.start().row(), start),
+        CellCoordinate::new(rectangle.end_exclusive().row(), end),
+        formula_address,
+    )
+}
+
+fn oracle_delete_row_interval(
+    rectangle: CellRange,
+    sheet_id: SheetId,
+    start_row: u32,
+    count: NonZeroU32,
+) -> Option<CellRange> {
+    if rectangle.sheet_id() != sheet_id {
+        return Some(rectangle);
+    }
+    let (start, end) = oracle_delete_span(
+        rectangle.start().row(),
+        rectangle.end_exclusive().row(),
+        start_row,
+        count.get(),
+    )?;
+    CellRange::new(
+        rectangle.sheet_id(),
+        CellCoordinate::new(start, rectangle.start().column()),
+        CellCoordinate::new(end, rectangle.end_exclusive().column()),
+    )
+    .ok()
+}
+
+fn oracle_delete_column_interval(
+    rectangle: CellRange,
+    sheet_id: SheetId,
+    start_column: u32,
+    count: NonZeroU32,
+) -> Option<CellRange> {
+    if rectangle.sheet_id() != sheet_id {
+        return Some(rectangle);
+    }
+    let (start, end) = oracle_delete_span(
+        rectangle.start().column(),
+        rectangle.end_exclusive().column(),
+        start_column,
+        count.get(),
+    )?;
+    CellRange::new(
+        rectangle.sheet_id(),
+        CellCoordinate::new(rectangle.start().row(), start),
+        CellCoordinate::new(rectangle.end_exclusive().row(), end),
+    )
+    .ok()
+}
+
+fn oracle_insert_cells_down_rectangle(
+    rectangle: CellRange,
+    insertion: OracleCellsDownInsertion,
+    formula_address: CellAddress,
+) -> Result<Option<CellRange>, PrepareError> {
+    if rectangle.sheet_id() != insertion.sheet_id {
+        return Ok(Some(rectangle));
+    }
+    oracle_require_full_lane(
+        rectangle.start().column(),
+        rectangle.end_exclusive().column(),
+        insertion.start_column,
+        insertion.column_count.get(),
+        formula_address,
+    )?;
+    if oracle_spans_disjoint(
+        rectangle.start().column(),
+        rectangle.end_exclusive().column(),
+        insertion.start_column,
+        insertion.column_count.get(),
+    ) {
+        return Ok(Some(rectangle));
+    }
+    let (start, end) = oracle_insert_span(
+        rectangle.start().row(),
+        rectangle.end_exclusive().row(),
+        insertion.start_row,
+        insertion.count.get(),
+        formula_address,
+    )?;
+    oracle_rebuild_rectangle(
+        rectangle,
+        CellCoordinate::new(start, rectangle.start().column()),
+        CellCoordinate::new(end, rectangle.end_exclusive().column()),
+        formula_address,
+    )
+    .map(Some)
+}
+
+fn oracle_insert_cells_right_rectangle(
+    rectangle: CellRange,
+    insertion: OracleCellsRightInsertion,
+    formula_address: CellAddress,
+) -> Result<Option<CellRange>, PrepareError> {
+    if rectangle.sheet_id() != insertion.sheet_id {
+        return Ok(Some(rectangle));
+    }
+    oracle_require_full_lane(
+        rectangle.start().row(),
+        rectangle.end_exclusive().row(),
+        insertion.start_row,
+        insertion.row_count.get(),
+        formula_address,
+    )?;
+    if oracle_spans_disjoint(
+        rectangle.start().row(),
+        rectangle.end_exclusive().row(),
+        insertion.start_row,
+        insertion.row_count.get(),
+    ) {
+        return Ok(Some(rectangle));
+    }
+    let (start, end) = oracle_insert_span(
+        rectangle.start().column(),
+        rectangle.end_exclusive().column(),
+        insertion.start_column,
+        insertion.count.get(),
+        formula_address,
+    )?;
+    oracle_rebuild_rectangle(
+        rectangle,
+        CellCoordinate::new(rectangle.start().row(), start),
+        CellCoordinate::new(rectangle.end_exclusive().row(), end),
+        formula_address,
+    )
+    .map(Some)
+}
+
+fn oracle_delete_cells_up_rectangle(
+    rectangle: CellRange,
+    deletion: OracleCellsUpDeletion,
+    formula_address: CellAddress,
+) -> Result<Option<CellRange>, PrepareError> {
+    if rectangle.sheet_id() != deletion.sheet_id {
+        return Ok(Some(rectangle));
+    }
+    oracle_require_full_lane(
+        rectangle.start().column(),
+        rectangle.end_exclusive().column(),
+        deletion.start_column,
+        deletion.column_count.get(),
+        formula_address,
+    )?;
+    if oracle_spans_disjoint(
+        rectangle.start().column(),
+        rectangle.end_exclusive().column(),
+        deletion.start_column,
+        deletion.column_count.get(),
+    ) {
+        return Ok(Some(rectangle));
+    }
+    let Some((start, end)) = oracle_delete_span(
+        rectangle.start().row(),
+        rectangle.end_exclusive().row(),
+        deletion.start_row,
+        deletion.count.get(),
+    ) else {
+        return Ok(None);
+    };
+    Ok(CellRange::new(
+        rectangle.sheet_id(),
+        CellCoordinate::new(start, rectangle.start().column()),
+        CellCoordinate::new(end, rectangle.end_exclusive().column()),
+    )
+    .ok())
+}
+
+fn oracle_delete_cells_left_rectangle(
+    rectangle: CellRange,
+    deletion: OracleCellsLeftDeletion,
+    formula_address: CellAddress,
+) -> Result<Option<CellRange>, PrepareError> {
+    if rectangle.sheet_id() != deletion.sheet_id {
+        return Ok(Some(rectangle));
+    }
+    oracle_require_full_lane(
+        rectangle.start().row(),
+        rectangle.end_exclusive().row(),
+        deletion.start_row,
+        deletion.row_count.get(),
+        formula_address,
+    )?;
+    if oracle_spans_disjoint(
+        rectangle.start().row(),
+        rectangle.end_exclusive().row(),
+        deletion.start_row,
+        deletion.row_count.get(),
+    ) {
+        return Ok(Some(rectangle));
+    }
+    let Some((start, end)) = oracle_delete_span(
+        rectangle.start().column(),
+        rectangle.end_exclusive().column(),
+        deletion.start_column,
+        deletion.count.get(),
+    ) else {
+        return Ok(None);
+    };
+    Ok(CellRange::new(
+        rectangle.sheet_id(),
+        CellCoordinate::new(rectangle.start().row(), start),
+        CellCoordinate::new(rectangle.end_exclusive().row(), end),
+    )
+    .ok())
+}
+
+fn oracle_move_rectangle(
+    rectangle: CellRange,
+    movement: OracleRangeMove,
+    formula_address: CellAddress,
+) -> Result<Option<CellRange>, PrepareError> {
+    if oracle_contains_rectangle(movement.source, rectangle) {
+        let start = transform_range_move_address(
+            CellAddress::new(rectangle.sheet_id(), rectangle.start()),
+            movement,
+        );
+        let old_last = CellCoordinate::new(
+            rectangle.end_exclusive().row() - 1,
+            rectangle.end_exclusive().column() - 1,
+        );
+        let end = transform_range_move_address(
+            CellAddress::new(rectangle.sheet_id(), old_last),
+            movement,
+        );
+        return oracle_rectangle(
+            start.sheet_id(),
+            start.coordinate(),
+            end.coordinate(),
+            formula_address,
+        )
+        .map(Some);
+    }
+    if oracle_rectangles_overlap(movement.source, rectangle) {
+        return Err(PrepareError::StructuralEditSplitsRangeReference { formula_address });
+    }
+    if oracle_contains_rectangle(movement.target, rectangle) {
+        return Ok(None);
+    }
+    if oracle_rectangles_overlap(movement.target, rectangle) {
+        return Err(PrepareError::StructuralEditSplitsRangeReference { formula_address });
+    }
+    Ok(Some(rectangle))
+}
+
+fn oracle_insert_span(
+    start: u32,
+    end: u32,
+    insertion: u32,
+    count: u32,
+    formula_address: CellAddress,
+) -> Result<(u32, u32), PrepareError> {
+    let start = if start >= insertion {
+        start.checked_add(count)
+    } else {
+        Some(start)
+    };
+    let end = if end > insertion {
+        end.checked_add(count)
+    } else {
+        Some(end)
+    };
+    Ok((
+        start.ok_or(PrepareError::StructuralFormulaReferenceOverflow { formula_address })?,
+        end.ok_or(PrepareError::StructuralFormulaReferenceOverflow { formula_address })?,
+    ))
+}
+
+fn oracle_delete_span(start: u32, end: u32, deletion: u32, count: u32) -> Option<(u32, u32)> {
+    let collapse = |boundary: u32| boundary - boundary.saturating_sub(deletion).min(count);
+    let start = collapse(start);
+    let end = collapse(end);
+    (start < end).then_some((start, end))
+}
+
+fn oracle_require_full_lane(
+    range_start: u32,
+    range_end: u32,
+    lane_start: u32,
+    lane_count: u32,
+    formula_address: CellAddress,
+) -> Result<(), PrepareError> {
+    let lane_end = u64::from(lane_start) + u64::from(lane_count);
+    let intersects =
+        u64::from(range_start) < lane_end && u64::from(lane_start) < u64::from(range_end);
+    let covers = lane_start <= range_start && lane_end >= u64::from(range_end);
+    if intersects && !covers {
+        Err(PrepareError::StructuralEditSplitsRangeReference { formula_address })
+    } else {
+        Ok(())
+    }
+}
+
+fn oracle_spans_disjoint(
+    range_start: u32,
+    range_end: u32,
+    lane_start: u32,
+    lane_count: u32,
+) -> bool {
+    let lane_end = u64::from(lane_start) + u64::from(lane_count);
+    u64::from(range_end) <= u64::from(lane_start) || u64::from(range_start) >= lane_end
+}
+
+fn oracle_rebuild_rectangle(
+    rectangle: CellRange,
+    start: CellCoordinate,
+    end: CellCoordinate,
+    formula_address: CellAddress,
+) -> Result<CellRange, PrepareError> {
+    CellRange::new(rectangle.sheet_id(), start, end)
+        .map_err(|_| PrepareError::StructuralFormulaReferenceOverflow { formula_address })
+}
+
+fn oracle_contains_rectangle(outer: CellRange, inner: CellRange) -> bool {
+    outer.sheet_id() == inner.sheet_id()
+        && outer.start().row() <= inner.start().row()
+        && outer.start().column() <= inner.start().column()
+        && outer.end_exclusive().row() >= inner.end_exclusive().row()
+        && outer.end_exclusive().column() >= inner.end_exclusive().column()
+}
+
+fn oracle_rectangles_overlap(left: CellRange, right: CellRange) -> bool {
+    left.sheet_id() == right.sheet_id()
+        && left.start().row() < right.end_exclusive().row()
+        && right.start().row() < left.end_exclusive().row()
+        && left.start().column() < right.end_exclusive().column()
+        && right.start().column() < left.end_exclusive().column()
 }
 
 fn reference_sheet(reference: &FormulaSheetReference, current: SheetId) -> Option<SheetId> {

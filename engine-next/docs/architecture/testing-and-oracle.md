@@ -44,8 +44,10 @@ unrelated random occurrences do not shift an existing result.
 The range oracle deliberately expands bounded descriptors into exact addresses
 because it is small and eager; production retains one descriptor and streams
 sparse values. Focused differential coverage compares sparse million-row
-meaning with only populated values, while production contracts separately
-assert descriptor retention, range cycles, structural expansion/shrinkage, and
+meaning with only populated values. Seeded mixed structural sequences compare
+independently transformed ranges, canonical content, calculation, and exact
+dependency meaning across whole-axis edits, bounded lane edits, move, and copy.
+Production contracts separately assert descriptor retention, range cycles, and
 typed rejection of edits that would split one rectangle.
 
 The implemented oracle also covers whole-row and whole-column insertion and
