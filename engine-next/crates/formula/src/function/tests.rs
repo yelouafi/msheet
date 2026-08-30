@@ -1,9 +1,10 @@
 use msheet_next_semantics::{ScalarValue, SpreadsheetError, SpreadsheetNumber};
 
+use super::math::INLINE_ARGUMENT_CAPACITY;
 use super::{
-    FUNCTIONS, FunctionImplementation, FunctionInput, INLINE_ARGUMENT_CAPACITY, evaluate_function,
-    function_metadata,
+    FUNCTIONS, FunctionImplementation, FunctionInput, evaluate_function, function_metadata,
 };
+use crate::FormulaFunctionArity;
 use crate::{FormulaFunctionId, FormulaFunctionReadPolicy, FormulaFunctionVolatility};
 
 fn number(value: f64) -> ScalarValue {
@@ -28,11 +29,27 @@ fn evaluate(
 fn metadata_declares_reads_and_volatility_explicitly() {
     let rand = function_metadata(FormulaFunctionId::RAND).expect("RAND metadata exists");
     let abs = function_metadata(FormulaFunctionId::ABS).expect("ABS metadata exists");
+    let trunc = function_metadata(FormulaFunctionId::TRUNC).expect("TRUNC metadata exists");
+    let log = function_metadata(FormulaFunctionId::LOG).expect("LOG metadata exists");
 
     assert_eq!(rand.volatility(), FormulaFunctionVolatility::Volatile);
     assert_eq!(rand.read_policy(), FormulaFunctionReadPolicy::None);
     assert_eq!(abs.volatility(), FormulaFunctionVolatility::NonVolatile);
     assert_eq!(abs.read_policy(), FormulaFunctionReadPolicy::ArgumentsOnly);
+    assert_eq!(
+        trunc.arity(),
+        FormulaFunctionArity::Inclusive {
+            minimum: 1,
+            maximum: 2,
+        }
+    );
+    assert_eq!(
+        log.arity(),
+        FormulaFunctionArity::Inclusive {
+            minimum: 1,
+            maximum: 2,
+        }
+    );
     assert!(function_metadata(FormulaFunctionId::new(99).expect("fixture ID")).is_none());
     assert!(std::ptr::eq(
         rand,
@@ -115,4 +132,152 @@ fn round_matches_documented_half_away_examples() {
         ),
         ScalarValue::Error(SpreadsheetError::Number)
     );
+}
+
+#[test]
+fn scalar_integer_remainder_and_power_family_matches_documented_cases() {
+    for (function_id, value, expected) in [
+        (FormulaFunctionId::INT, 8.9, 8.0),
+        (FormulaFunctionId::INT, -8.9, -9.0),
+        (FormulaFunctionId::TRUNC, 8.9, 8.0),
+        (FormulaFunctionId::TRUNC, -8.9, -8.0),
+    ] {
+        assert_eq!(
+            evaluate(function_id, &[number(value)], None),
+            number(expected)
+        );
+    }
+    for (number_value, divisor, expected) in [
+        (3.0, 2.0, 1.0),
+        (-3.0, 2.0, 1.0),
+        (3.0, -2.0, -1.0),
+        (-3.0, -2.0, -1.0),
+    ] {
+        assert_eq!(
+            evaluate(
+                FormulaFunctionId::MOD,
+                &[number(number_value), number(divisor)],
+                None,
+            ),
+            number(expected)
+        );
+    }
+    assert_eq!(
+        evaluate(FormulaFunctionId::MOD, &[number(5.0), number(0.0)], None),
+        ScalarValue::Error(SpreadsheetError::DivisionByZero)
+    );
+    assert_eq!(
+        evaluate(FormulaFunctionId::POWER, &[number(2.0), number(10.0)], None,),
+        number(1024.0)
+    );
+    assert_eq!(
+        evaluate(FormulaFunctionId::POWER, &[number(-1.0), number(0.5)], None,),
+        ScalarValue::Error(SpreadsheetError::Number)
+    );
+    assert_eq!(
+        evaluate(
+            FormulaFunctionId::POWER,
+            &[number(10.0), number(400.0)],
+            None,
+        ),
+        ScalarValue::Error(SpreadsheetError::Number)
+    );
+}
+
+#[test]
+fn trunc_defaults_optional_digits_and_truncates_them_toward_zero() {
+    assert_eq!(
+        evaluate_function(FormulaFunctionId::TRUNC, 1, |input| match input {
+            FunctionInput::Argument(0) => Some(number(2.5678)),
+            FunctionInput::Argument(_) | FunctionInput::EpochRandom => None,
+        }),
+        number(2.0)
+    );
+    assert_eq!(
+        evaluate_function(FormulaFunctionId::TRUNC, 2, |input| match input {
+            FunctionInput::Argument(0) => Some(number(31_415.926_54)),
+            FunctionInput::Argument(1) => Some(number(-2.9)),
+            FunctionInput::Argument(_) | FunctionInput::EpochRandom => None,
+        }),
+        number(31_400.0)
+    );
+    assert_eq!(
+        evaluate_function(FormulaFunctionId::TRUNC, 2, |input| match input {
+            FunctionInput::Argument(0) => Some(number(-8.9)),
+            FunctionInput::Argument(_) | FunctionInput::EpochRandom => None,
+        }),
+        number(-8.0)
+    );
+}
+
+#[test]
+fn exponential_and_logarithm_family_matches_documented_scalar_cases() {
+    assert_eq!(
+        evaluate(FormulaFunctionId::PI, &[], None),
+        number(std::f64::consts::PI)
+    );
+    assert_eq!(
+        evaluate(FormulaFunctionId::EXP, &[number(2.0)], None),
+        number(2.0_f64.exp())
+    );
+    assert_eq!(
+        evaluate(FormulaFunctionId::LN, &[number(2.0_f64.exp())], None),
+        number(2.0)
+    );
+    assert_eq!(
+        evaluate(FormulaFunctionId::LOG10, &[number(100_000.0)], None),
+        number(5.0)
+    );
+    assert_eq!(
+        evaluate(FormulaFunctionId::LOG, &[number(8.0), number(2.0)], None,),
+        number(3.0)
+    );
+    assert_eq!(
+        evaluate(FormulaFunctionId::LOG, &[number(8.0), number(0.5)], None,),
+        number(-3.0)
+    );
+    for (function_id, value) in [
+        (FormulaFunctionId::LN, 0.0),
+        (FormulaFunctionId::LOG10, -1.0),
+    ] {
+        assert_eq!(
+            evaluate(function_id, &[number(value)], None),
+            ScalarValue::Error(SpreadsheetError::Number)
+        );
+    }
+    assert_eq!(
+        evaluate(FormulaFunctionId::LOG, &[number(10.0), number(1.0)], None,),
+        ScalarValue::Error(SpreadsheetError::DivisionByZero)
+    );
+    for (number_value, base) in [(0.0, 10.0), (10.0, 0.0), (10.0, -2.0)] {
+        assert_eq!(
+            evaluate(
+                FormulaFunctionId::LOG,
+                &[number(number_value), number(base)],
+                None,
+            ),
+            ScalarValue::Error(SpreadsheetError::Number)
+        );
+    }
+    assert_eq!(
+        evaluate(FormulaFunctionId::EXP, &[number(1000.0)], None),
+        ScalarValue::Error(SpreadsheetError::Number)
+    );
+}
+
+#[test]
+fn log_defaults_an_absent_or_omitted_base_to_ten() {
+    for argument_count in [1, 2] {
+        assert_eq!(
+            evaluate_function(
+                FormulaFunctionId::LOG,
+                argument_count,
+                |input| match input {
+                    FunctionInput::Argument(0) => Some(number(1000.0)),
+                    FunctionInput::Argument(_) | FunctionInput::EpochRandom => None,
+                }
+            ),
+            number(3.0)
+        );
+    }
 }

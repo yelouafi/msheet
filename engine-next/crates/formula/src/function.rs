@@ -3,25 +3,47 @@
 use msheet_next_semantics::{ScalarValue, SpreadsheetError};
 
 use crate::FormulaFunctionId;
-use crate::evaluation::{numeric_operand, numeric_result};
+use math::{
+    ScalarFunctionImplementation, evaluate_abs, evaluate_exp, evaluate_int, evaluate_ln,
+    evaluate_log, evaluate_log10, evaluate_mod, evaluate_pi, evaluate_power, evaluate_round,
+    evaluate_scalar, evaluate_sign, evaluate_sqrt, evaluate_trunc,
+};
 
-/// Exact accepted argument-count contract for one function.
+mod math;
+
+/// Accepted argument-count contract for one function.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FormulaFunctionArity {
     /// The invocation must contain exactly this many argument positions.
     Exact(usize),
+    /// The invocation accepts every argument count in this inclusive interval.
+    Inclusive {
+        /// Fewest accepted argument positions.
+        minimum: usize,
+        /// Most accepted argument positions.
+        maximum: usize,
+    },
 }
 
 impl FormulaFunctionArity {
     pub(crate) const fn accepts(self, actual: usize) -> bool {
         match self {
             Self::Exact(expected) => actual == expected,
+            Self::Inclusive { minimum, maximum } => actual >= minimum && actual <= maximum,
         }
     }
 
-    pub(crate) const fn exact(self) -> usize {
+    pub(crate) const fn minimum(self) -> usize {
         match self {
             Self::Exact(expected) => expected,
+            Self::Inclusive { minimum, .. } => minimum,
+        }
+    }
+
+    pub(crate) const fn maximum(self) -> usize {
+        match self {
+            Self::Exact(expected) => expected,
+            Self::Inclusive { maximum, .. } => maximum,
         }
     }
 }
@@ -40,6 +62,16 @@ pub enum FormulaArgumentCoercion {
     NumericScalar,
     /// Apply numeric scalar coercion, then truncate toward zero to an integer.
     TruncatedInteger,
+    /// Apply truncated-integer coercion when present, or use the declared default.
+    OptionalTruncatedInteger {
+        /// Default used when the argument position is absent or explicitly omitted.
+        default: i32,
+    },
+    /// Apply numeric scalar coercion when present, or use the declared integer default.
+    OptionalNumericScalar {
+        /// Exact integer default converted to the scalar number domain.
+        default: i32,
+    },
 }
 
 /// Reference/array acceptance and broadcasting behavior.
@@ -149,8 +181,18 @@ const NUMERIC_AND_DIGITS: &[FormulaArgumentCoercion] = &[
     FormulaArgumentCoercion::NumericScalar,
     FormulaArgumentCoercion::TruncatedInteger,
 ];
-
-type ScalarFunctionImplementation = fn(&[CoercedArgument]) -> ScalarValue;
+const NUMERIC_AND_OPTIONAL_DIGITS: &[FormulaArgumentCoercion] = &[
+    FormulaArgumentCoercion::NumericScalar,
+    FormulaArgumentCoercion::OptionalTruncatedInteger { default: 0 },
+];
+const TWO_NUMERIC: &[FormulaArgumentCoercion] = &[
+    FormulaArgumentCoercion::NumericScalar,
+    FormulaArgumentCoercion::NumericScalar,
+];
+const NUMERIC_AND_OPTIONAL_BASE_10: &[FormulaArgumentCoercion] = &[
+    FormulaArgumentCoercion::NumericScalar,
+    FormulaArgumentCoercion::OptionalNumericScalar { default: 10 },
+];
 
 enum FunctionImplementation {
     EpochRandom,
@@ -233,6 +275,138 @@ static FUNCTIONS: &[BuiltinFunction] = &[
         },
         implementation: FunctionImplementation::Scalar(evaluate_round),
     },
+    BuiltinFunction {
+        metadata: FormulaFunctionMetadata {
+            id: FormulaFunctionId::INT,
+            canonical_name: "INT",
+            arity: FormulaFunctionArity::Exact(1),
+            argument_evaluation: FormulaFunctionArgumentEvaluation::Eager,
+            argument_coercions: NUMERIC,
+            shape_policy: FormulaFunctionShapePolicy::Scalar,
+            return_category: FormulaFunctionReturnCategory::Scalar,
+            volatility: FormulaFunctionVolatility::NonVolatile,
+            read_policy: FormulaFunctionReadPolicy::ArgumentsOnly,
+        },
+        implementation: FunctionImplementation::Scalar(evaluate_int),
+    },
+    BuiltinFunction {
+        metadata: FormulaFunctionMetadata {
+            id: FormulaFunctionId::TRUNC,
+            canonical_name: "TRUNC",
+            arity: FormulaFunctionArity::Inclusive {
+                minimum: 1,
+                maximum: 2,
+            },
+            argument_evaluation: FormulaFunctionArgumentEvaluation::Eager,
+            argument_coercions: NUMERIC_AND_OPTIONAL_DIGITS,
+            shape_policy: FormulaFunctionShapePolicy::Scalar,
+            return_category: FormulaFunctionReturnCategory::Scalar,
+            volatility: FormulaFunctionVolatility::NonVolatile,
+            read_policy: FormulaFunctionReadPolicy::ArgumentsOnly,
+        },
+        implementation: FunctionImplementation::Scalar(evaluate_trunc),
+    },
+    BuiltinFunction {
+        metadata: FormulaFunctionMetadata {
+            id: FormulaFunctionId::MOD,
+            canonical_name: "MOD",
+            arity: FormulaFunctionArity::Exact(2),
+            argument_evaluation: FormulaFunctionArgumentEvaluation::Eager,
+            argument_coercions: TWO_NUMERIC,
+            shape_policy: FormulaFunctionShapePolicy::Scalar,
+            return_category: FormulaFunctionReturnCategory::Scalar,
+            volatility: FormulaFunctionVolatility::NonVolatile,
+            read_policy: FormulaFunctionReadPolicy::ArgumentsOnly,
+        },
+        implementation: FunctionImplementation::Scalar(evaluate_mod),
+    },
+    BuiltinFunction {
+        metadata: FormulaFunctionMetadata {
+            id: FormulaFunctionId::POWER,
+            canonical_name: "POWER",
+            arity: FormulaFunctionArity::Exact(2),
+            argument_evaluation: FormulaFunctionArgumentEvaluation::Eager,
+            argument_coercions: TWO_NUMERIC,
+            shape_policy: FormulaFunctionShapePolicy::Scalar,
+            return_category: FormulaFunctionReturnCategory::Scalar,
+            volatility: FormulaFunctionVolatility::NonVolatile,
+            read_policy: FormulaFunctionReadPolicy::ArgumentsOnly,
+        },
+        implementation: FunctionImplementation::Scalar(evaluate_power),
+    },
+    BuiltinFunction {
+        metadata: FormulaFunctionMetadata {
+            id: FormulaFunctionId::PI,
+            canonical_name: "PI",
+            arity: FormulaFunctionArity::Exact(0),
+            argument_evaluation: FormulaFunctionArgumentEvaluation::Eager,
+            argument_coercions: &[],
+            shape_policy: FormulaFunctionShapePolicy::Scalar,
+            return_category: FormulaFunctionReturnCategory::Scalar,
+            volatility: FormulaFunctionVolatility::NonVolatile,
+            read_policy: FormulaFunctionReadPolicy::None,
+        },
+        implementation: FunctionImplementation::Scalar(evaluate_pi),
+    },
+    BuiltinFunction {
+        metadata: FormulaFunctionMetadata {
+            id: FormulaFunctionId::EXP,
+            canonical_name: "EXP",
+            arity: FormulaFunctionArity::Exact(1),
+            argument_evaluation: FormulaFunctionArgumentEvaluation::Eager,
+            argument_coercions: NUMERIC,
+            shape_policy: FormulaFunctionShapePolicy::Scalar,
+            return_category: FormulaFunctionReturnCategory::Scalar,
+            volatility: FormulaFunctionVolatility::NonVolatile,
+            read_policy: FormulaFunctionReadPolicy::ArgumentsOnly,
+        },
+        implementation: FunctionImplementation::Scalar(evaluate_exp),
+    },
+    BuiltinFunction {
+        metadata: FormulaFunctionMetadata {
+            id: FormulaFunctionId::LN,
+            canonical_name: "LN",
+            arity: FormulaFunctionArity::Exact(1),
+            argument_evaluation: FormulaFunctionArgumentEvaluation::Eager,
+            argument_coercions: NUMERIC,
+            shape_policy: FormulaFunctionShapePolicy::Scalar,
+            return_category: FormulaFunctionReturnCategory::Scalar,
+            volatility: FormulaFunctionVolatility::NonVolatile,
+            read_policy: FormulaFunctionReadPolicy::ArgumentsOnly,
+        },
+        implementation: FunctionImplementation::Scalar(evaluate_ln),
+    },
+    BuiltinFunction {
+        metadata: FormulaFunctionMetadata {
+            id: FormulaFunctionId::LOG10,
+            canonical_name: "LOG10",
+            arity: FormulaFunctionArity::Exact(1),
+            argument_evaluation: FormulaFunctionArgumentEvaluation::Eager,
+            argument_coercions: NUMERIC,
+            shape_policy: FormulaFunctionShapePolicy::Scalar,
+            return_category: FormulaFunctionReturnCategory::Scalar,
+            volatility: FormulaFunctionVolatility::NonVolatile,
+            read_policy: FormulaFunctionReadPolicy::ArgumentsOnly,
+        },
+        implementation: FunctionImplementation::Scalar(evaluate_log10),
+    },
+    BuiltinFunction {
+        metadata: FormulaFunctionMetadata {
+            id: FormulaFunctionId::LOG,
+            canonical_name: "LOG",
+            arity: FormulaFunctionArity::Inclusive {
+                minimum: 1,
+                maximum: 2,
+            },
+            argument_evaluation: FormulaFunctionArgumentEvaluation::Eager,
+            argument_coercions: NUMERIC_AND_OPTIONAL_BASE_10,
+            shape_policy: FormulaFunctionShapePolicy::Scalar,
+            return_category: FormulaFunctionReturnCategory::Scalar,
+            volatility: FormulaFunctionVolatility::NonVolatile,
+            read_policy: FormulaFunctionReadPolicy::ArgumentsOnly,
+        },
+        implementation: FunctionImplementation::Scalar(evaluate_log),
+    },
 ];
 
 fn builtin_function(function_id: FormulaFunctionId) -> Option<&'static BuiltinFunction> {
@@ -271,7 +445,7 @@ pub(crate) fn evaluate_function(
     };
     let metadata = &function.metadata;
     if !metadata.arity.accepts(argument_count)
-        || metadata.argument_coercions.len() != argument_count
+        || metadata.argument_coercions.len() != metadata.arity.maximum()
     {
         return ScalarValue::Error(SpreadsheetError::Calculation);
     }
@@ -279,159 +453,14 @@ pub(crate) fn evaluate_function(
         FunctionImplementation::EpochRandom => input(FunctionInput::EpochRandom)
             .unwrap_or(ScalarValue::Error(SpreadsheetError::Calculation)),
         FunctionImplementation::Scalar(implementation) => {
-            let arguments = (0..argument_count).map(|index| {
-                input(FunctionInput::Argument(index))
-                    .unwrap_or(ScalarValue::Error(SpreadsheetError::Calculation))
+            let arguments = (0..metadata.argument_coercions.len()).map(|index| {
+                (index < argument_count)
+                    .then(|| input(FunctionInput::Argument(index)))
+                    .flatten()
             });
-            let coerced = match CoercedArguments::new(metadata.argument_coercions, arguments) {
-                Ok(coerced) => coerced,
-                Err(error) => return ScalarValue::Error(error),
-            };
-            implementation(coerced.as_slice())
+            evaluate_scalar(implementation, metadata.argument_coercions, arguments)
         }
     }
-}
-
-#[derive(Clone, Copy)]
-enum CoercedArgument {
-    Number(f64),
-    Integer(i32),
-}
-
-const INLINE_ARGUMENT_CAPACITY: usize = 2;
-
-enum CoercedArguments {
-    Inline {
-        values: [CoercedArgument; INLINE_ARGUMENT_CAPACITY],
-        len: usize,
-    },
-    Heap(Vec<CoercedArgument>),
-}
-
-impl CoercedArguments {
-    fn new(
-        policies: &[FormulaArgumentCoercion],
-        arguments: impl ExactSizeIterator<Item = ScalarValue>,
-    ) -> Result<Self, SpreadsheetError> {
-        if arguments.len() <= INLINE_ARGUMENT_CAPACITY {
-            let mut values = [CoercedArgument::Number(0.0); INLINE_ARGUMENT_CAPACITY];
-            for (index, (policy, argument)) in policies.iter().zip(arguments).enumerate() {
-                values[index] = coerce_argument(*policy, &argument)?;
-            }
-            return Ok(Self::Inline {
-                values,
-                len: policies.len(),
-            });
-        }
-        policies
-            .iter()
-            .zip(arguments)
-            .map(|(policy, argument)| coerce_argument(*policy, &argument))
-            .collect::<Result<Vec<_>, _>>()
-            .map(Self::Heap)
-    }
-
-    fn as_slice(&self) -> &[CoercedArgument] {
-        match self {
-            Self::Inline { values, len } => &values[..*len],
-            Self::Heap(values) => values,
-        }
-    }
-}
-
-fn coerce_argument(
-    policy: FormulaArgumentCoercion,
-    value: &ScalarValue,
-) -> Result<CoercedArgument, SpreadsheetError> {
-    match policy {
-        FormulaArgumentCoercion::NumericScalar => {
-            numeric_operand(value).map(CoercedArgument::Number)
-        }
-        FormulaArgumentCoercion::TruncatedInteger => {
-            truncated_integer(value).map(CoercedArgument::Integer)
-        }
-    }
-}
-
-fn unary_number(arguments: &[CoercedArgument], operation: impl FnOnce(f64) -> f64) -> ScalarValue {
-    let [CoercedArgument::Number(argument)] = arguments else {
-        return ScalarValue::Error(SpreadsheetError::Calculation);
-    };
-    numeric_result(operation(*argument))
-}
-
-fn evaluate_abs(arguments: &[CoercedArgument]) -> ScalarValue {
-    unary_number(arguments, f64::abs)
-}
-
-fn evaluate_sign(arguments: &[CoercedArgument]) -> ScalarValue {
-    unary_number(arguments, |value| {
-        if value < 0.0 {
-            -1.0
-        } else if value > 0.0 {
-            1.0
-        } else {
-            0.0
-        }
-    })
-}
-
-fn evaluate_sqrt(arguments: &[CoercedArgument]) -> ScalarValue {
-    let [CoercedArgument::Number(value)] = arguments else {
-        return ScalarValue::Error(SpreadsheetError::Calculation);
-    };
-    if *value < 0.0 {
-        ScalarValue::Error(SpreadsheetError::Number)
-    } else {
-        numeric_result(value.sqrt())
-    }
-}
-
-fn evaluate_round(arguments: &[CoercedArgument]) -> ScalarValue {
-    let [
-        CoercedArgument::Number(number),
-        CoercedArgument::Integer(digits),
-    ] = arguments
-    else {
-        return ScalarValue::Error(SpreadsheetError::Calculation);
-    };
-    let Some(shifted) = shift_base_10(number.abs(), *digits) else {
-        return ScalarValue::Error(SpreadsheetError::Number);
-    };
-    let Some(reverse_digits) = digits.checked_neg() else {
-        return ScalarValue::Error(SpreadsheetError::Number);
-    };
-    let rounded = shifted.round().copysign(*number);
-    shift_base_10(rounded, reverse_digits)
-        .map_or(ScalarValue::Error(SpreadsheetError::Number), numeric_result)
-}
-
-fn truncated_integer(value: &ScalarValue) -> Result<i32, SpreadsheetError> {
-    let value = numeric_operand(value)?.trunc();
-    if value < f64::from(i32::MIN) || value > f64::from(i32::MAX) {
-        return Err(SpreadsheetError::Number);
-    }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the finite truncated value is range-checked against i32 immediately above"
-    )]
-    Ok(value as i32)
-}
-
-fn shift_base_10(value: f64, exponent: i32) -> Option<f64> {
-    if value == 0.0 {
-        return Some(value);
-    }
-    let spelling = value.to_string();
-    let (mantissa, source_exponent) = match spelling.split_once(['e', 'E']) {
-        Some((mantissa, exponent)) => (mantissa, exponent.parse::<i32>().ok()?),
-        None => (spelling.as_str(), 0_i32),
-    };
-    let target_exponent = source_exponent.checked_add(exponent)?;
-    let shifted = format!("{mantissa}e{target_exponent}")
-        .parse::<f64>()
-        .ok()?;
-    shifted.is_finite().then_some(shifted)
 }
 
 #[cfg(test)]

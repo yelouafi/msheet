@@ -256,8 +256,10 @@ Individual function implementations must not invent their own variants of
 generic spreadsheet coercion.
 
 The active dense registry contains stable metadata and implementation dispatch
-for `RAND`, `ABS`, `SIGN`, `SQRT`, and `ROUND`. Each stable function token maps
-to one entry, so support, canonical display name, exact arity, argument
+for `RAND`, `ABS`, `SIGN`, `SQRT`, `ROUND`, `INT`, `TRUNC`, `MOD`, `POWER`,
+`PI`, `EXP`, `LN`, `LOG10`, and `LOG`.
+Each stable function token maps to one entry, so support, canonical display
+name, accepted arity, argument
 evaluation, scalar/reference/array acceptance, coercion, result category,
 volatility, declared workbook reads, and implementation cannot drift across
 parallel registries. The current shape policy is scalar-only and every argument
@@ -272,7 +274,13 @@ zero and Booleans to zero or one, propagates spreadsheet errors, and returns
 `#VALUE!` for text. This text policy is narrower than Excel's complete
 locale-sensitive conversion surface and remains explicit rather than reading
 ambient locale. `ROUND` additionally truncates `num_digits` toward zero and
-requires both documented argument positions.
+requires both documented argument positions. `TRUNC` accepts one or two
+positions; its optional `num_digits` defaults to zero whether absent or
+explicitly omitted, and a supplied value is truncated toward zero. `LOG`
+likewise accepts one or two positions; its optional numeric base defaults to
+ten whether absent or explicitly omitted. The exact base-ten path uses the same
+primitive as `LOG10` so defaulted `LOG` and `LOG10` do not drift because of
+generic-base rounding.
 
 | Function | Arity | Semantics and compatibility status |
 | --- | ---: | --- |
@@ -281,11 +289,23 @@ requires both documented argument positions.
 | `SIGN` | 1 | Returns `-1`, `0`, or `1`; documented numeric examples aligned. |
 | `SQRT` | 1 | Positive square root; negative input returns `#NUM!`; documented numeric examples aligned. |
 | `ROUND` | 2 | Half away from zero with positive or negative digits; both Microsoft-documented arguments are required. The legacy engine's omitted-second-argument extension is intentionally not carried forward. |
+| `INT` | 1 | Rounds toward negative infinity, including negative values. |
+| `TRUNC` | 1–2 | Truncates toward zero; optional `num_digits` defaults to zero and may select digits to either side of the decimal point. |
+| `MOD` | 2 | Computes `n - d*INT(n/d)`, retains the divisor's sign, and returns `#DIV/0!` for a zero divisor. |
+| `POWER` | 2 | Raises a real scalar base to a real scalar exponent; non-finite or non-real results return `#NUM!`. |
+| `PI` | 0 | Returns the finite scalar mathematical constant π and performs no workbook reads. |
+| `EXP` | 1 | Returns `e` raised to the supplied scalar; non-finite overflow returns `#NUM!`. |
+| `LN` | 1 | Returns the natural logarithm for positive scalars; zero or negative input returns `#NUM!`. |
+| `LOG10` | 1 | Returns the base-ten logarithm for positive scalars; zero or negative input returns `#NUM!`. |
+| `LOG` | 1–2 | Uses an optional base of ten; the number and base must be positive, while base one returns `#DIV/0!`. |
 
-The compatibility fixtures are sourced from the repository's audited
-Microsoft Support evidence for scalar math. Array lifting is not claimed by
-this slice. Text-to-number conversion, ranges, and arrays remain explicitly
-unsupported rather than being labeled Excel-compatible.
+The compatibility fixtures are sourced from the repository's audited Microsoft
+Support evidence for scalar math, including the documented `INT` negative-value
+distinction, `TRUNC` optional default, `MOD` identity/sign/error rules, and
+`POWER` examples, plus the audited exponential/logarithm contracts and their
+domain rules. Array lifting is not claimed by this slice. Text-to-number
+conversion, ranges, and arrays remain explicitly unsupported rather than being
+labeled Excel-compatible.
 
 Formula evaluation derives `RAND` on demand from the explicit epoch seed and
 stable occurrence key. Full rebuild performs no random-occurrence discovery or

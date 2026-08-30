@@ -60,6 +60,33 @@ impl FormulaFunctionId {
     /// Stable semantic identity of `ROUND`.
     pub const ROUND: Self = Self(NonZeroU32::MIN.saturating_add(4));
 
+    /// Stable semantic identity of `INT`.
+    pub const INT: Self = Self(NonZeroU32::MIN.saturating_add(5));
+
+    /// Stable semantic identity of `TRUNC`.
+    pub const TRUNC: Self = Self(NonZeroU32::MIN.saturating_add(6));
+
+    /// Stable semantic identity of `MOD`.
+    pub const MOD: Self = Self(NonZeroU32::MIN.saturating_add(7));
+
+    /// Stable semantic identity of `POWER`.
+    pub const POWER: Self = Self(NonZeroU32::MIN.saturating_add(8));
+
+    /// Stable semantic identity of `PI`.
+    pub const PI: Self = Self(NonZeroU32::MIN.saturating_add(9));
+
+    /// Stable semantic identity of `EXP`.
+    pub const EXP: Self = Self(NonZeroU32::MIN.saturating_add(10));
+
+    /// Stable semantic identity of `LN`.
+    pub const LN: Self = Self(NonZeroU32::MIN.saturating_add(11));
+
+    /// Stable semantic identity of `LOG10`.
+    pub const LOG10: Self = Self(NonZeroU32::MIN.saturating_add(12));
+
+    /// Stable semantic identity of `LOG`.
+    pub const LOG: Self = Self(NonZeroU32::MIN.saturating_add(13));
+
     /// Constructs a function identity from a registry-owned token.
     ///
     /// # Errors

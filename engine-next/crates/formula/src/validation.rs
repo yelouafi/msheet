@@ -24,8 +24,8 @@ pub enum ReferenceKernelFormulaError {
         node: FormulaNodeId,
         /// Stable identity of the invoked function.
         function_id: FormulaFunctionId,
-        /// Exact argument count accepted by the function.
-        expected: usize,
+        /// Argument-count contract accepted by the function.
+        expected: crate::FormulaFunctionArity,
         /// Supplied argument count, including omitted positions.
         actual: usize,
     },
@@ -77,7 +77,7 @@ fn validate_node<Target>(
         FormulaNodeId,
         FormulaFunctionId,
         usize,
-    ) -> Result<(), ReferenceKernelFormulaError>,
+    ) -> Result<crate::FormulaFunctionArity, ReferenceKernelFormulaError>,
 ) -> Result<(), ReferenceKernelFormulaError> {
     match node.kind() {
         FormulaNodeKind::Scalar(_) | FormulaNodeKind::Reference(_) => Ok(()),
@@ -100,18 +100,23 @@ fn validate_node<Target>(
             function_id,
             arguments,
         } => {
-            validate_function(node.id(), *function_id, arguments.len())?;
+            let arity = validate_function(node.id(), *function_id, arguments.len())?;
             for (argument_index, argument) in arguments.iter().enumerate() {
-                let FormulaArgument::Expression(expression) = argument else {
-                    return Err(
-                        ReferenceKernelFormulaError::MissingRequiredFunctionArgument {
-                            node: node.id(),
-                            function_id: *function_id,
-                            argument_index,
-                        },
-                    );
-                };
-                validate_node(expression, validate_function)?;
+                match argument {
+                    FormulaArgument::Expression(expression) => {
+                        validate_node(expression, validate_function)?;
+                    }
+                    FormulaArgument::Omitted if argument_index < arity.minimum() => {
+                        return Err(
+                            ReferenceKernelFormulaError::MissingRequiredFunctionArgument {
+                                node: node.id(),
+                                function_id: *function_id,
+                                argument_index,
+                            },
+                        );
+                    }
+                    FormulaArgument::Omitted => {}
+                }
             }
             Ok(())
         }
@@ -122,7 +127,7 @@ const fn reject_function(
     node: FormulaNodeId,
     function_id: FormulaFunctionId,
     _argument_count: usize,
-) -> Result<(), ReferenceKernelFormulaError> {
+) -> Result<crate::FormulaFunctionArity, ReferenceKernelFormulaError> {
     Err(ReferenceKernelFormulaError::Function { node, function_id })
 }
 
@@ -130,17 +135,17 @@ fn validate_reference_kernel_function(
     node: FormulaNodeId,
     function_id: FormulaFunctionId,
     argument_count: usize,
-) -> Result<(), ReferenceKernelFormulaError> {
+) -> Result<crate::FormulaFunctionArity, ReferenceKernelFormulaError> {
     let Some(metadata) = function_metadata(function_id) else {
         return reject_function(node, function_id, argument_count);
     };
     if metadata.arity().accepts(argument_count) {
-        Ok(())
+        Ok(metadata.arity())
     } else {
         Err(ReferenceKernelFormulaError::InvalidFunctionArity {
             node,
             function_id,
-            expected: metadata.arity().exact(),
+            expected: metadata.arity(),
             actual: argument_count,
         })
     }

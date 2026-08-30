@@ -271,12 +271,17 @@ fn evaluate_node(
             function_id,
             arguments,
         } => evaluate_function(*function_id, arguments.len(), |input| match input {
-            FunctionInput::Argument(index) => arguments.get(index).map(|argument| match argument {
-                FormulaArgument::Omitted => ScalarValue::Error(SpreadsheetError::Calculation),
-                FormulaArgument::Expression(expression) => {
-                    evaluate_node(expression, references, read_cell, random_value)
-                }
-            }),
+            FunctionInput::Argument(index) => {
+                arguments.get(index).and_then(|argument| match argument {
+                    FormulaArgument::Omitted => None,
+                    FormulaArgument::Expression(expression) => Some(evaluate_node(
+                        expression,
+                        references,
+                        read_cell,
+                        random_value,
+                    )),
+                })
+            }
             FunctionInput::EpochRandom => random_value(node.id()),
         }),
     }

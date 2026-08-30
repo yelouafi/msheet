@@ -3,9 +3,10 @@
 use std::error::Error;
 
 use msheet_next_formula::{
-    AxisReference, BinaryOperator, FormulaArgument, FormulaFunctionId, FormulaIrVersion,
-    FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedCellReference, ParsedFormula,
-    ParsedReference, ParsedSheetReference, ReferenceKernelFormulaError, UnaryOperator,
+    AxisReference, BinaryOperator, FormulaArgument, FormulaFunctionArity, FormulaFunctionId,
+    FormulaIrVersion, FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedCellReference,
+    ParsedFormula, ParsedReference, ParsedSheetReference, ReferenceKernelFormulaError,
+    UnaryOperator,
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, DateOrder, DateSystem, DeterministicRandomSeed,
@@ -884,7 +885,7 @@ fn rand_rejects_arguments_without_changing_the_runtime() -> Result<(), Box<dyn E
             ReferenceKernelFormulaError::InvalidFunctionArity {
                 node: FormulaNodeId::new(1),
                 function_id: FormulaFunctionId::RAND,
-                expected: 0,
+                expected: FormulaFunctionArity::Exact(0),
                 actual: 1,
             }
         ))

@@ -337,3 +337,32 @@ inline argument storage without per-cell heap allocation.
 Function arguments now participate in reference resolution and dependency
 rebuilding. A reproducible 10,000-formula structural benchmark records the
 current full-rebuild/COW baseline without selecting a Phase 4 storage design.
+
+<a id="slice-0034"></a>
+### Slice 0034 — Optional arity and scalar integer/power family
+
+Date: 2026-08-30
+
+Extended the borrowed dense registry with inclusive arity and optional default
+coercion, then migrated `INT`, `TRUNC`, `MOD`, and `POWER` from audited Microsoft
+Support contracts. `TRUNC` accepts absent or explicitly omitted `num_digits`,
+`MOD` preserves divisor-sign and division-by-zero behavior, and invalid or
+overflowing `POWER` results publish `#NUM!`. Independent eager-oracle sequences
+cover the new family. A release benchmark now measures five warmed full rebuilds
+of 10,000 formulas across ten scalar function shapes; two recorded median
+preparation times were 13,437 and 13,764 microseconds on the development host.
+
+<a id="slice-0035"></a>
+### Slice 0035 — Scalar exponential and logarithm family
+
+Date: 2026-08-30
+
+Migrated `PI`, `EXP`, `LN`, `LOG10`, and optional-base `LOG` from the audited
+Microsoft Support contracts. The shared coercion layer now represents optional
+numeric defaults; an absent or explicitly omitted `LOG` base becomes ten, and
+the exact base-ten path shares `LOG10`'s numeric primitive. Non-positive
+logarithm domains and exponential overflow publish `#NUM!`, while base one
+publishes `#DIV/0!`. The independent eager oracle and generated formula
+sequences cover the family. The expanded release baseline measures 10,000
+formulas across sixteen scalar shapes; two recorded median recalculation
+preparation times were 12,831 and 12,823 microseconds on the development host.

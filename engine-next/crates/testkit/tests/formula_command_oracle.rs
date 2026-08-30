@@ -11,8 +11,8 @@ use msheet_next_formula::{
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, DateOrder, DateSystem, DeterministicRandomSeed,
-    EpochId, LocaleId, RuntimeId, ScalarValue, SemanticContractVersion, SheetId, SpreadsheetNumber,
-    TimeZoneId, WorkbookSemanticSettings, WorkbookVersionId,
+    EpochId, LocaleId, RuntimeId, ScalarValue, SemanticContractVersion, SheetId, SpreadsheetError,
+    SpreadsheetNumber, TimeZoneId, WorkbookSemanticSettings, WorkbookVersionId,
 };
 use msheet_next_testkit::EagerWorkbookOracle;
 use msheet_next_workbook::{
@@ -128,6 +128,20 @@ fn rand_formula() -> Result<ParsedFormula, Box<dyn Error>> {
     )?)
 }
 
+fn pi_formula() -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(0),
+            FormulaNodeKind::Function {
+                function_id: FormulaFunctionId::PI,
+                arguments: Vec::new(),
+            },
+        ),
+    )?)
+}
+
 fn unary_function_formula(
     function_id: FormulaFunctionId,
     argument: FormulaNode<ParsedReference>,
@@ -145,25 +159,88 @@ fn unary_function_formula(
     )?)
 }
 
+fn unary_scalar_function_formula(
+    function_id: FormulaFunctionId,
+    value: f64,
+) -> Result<ParsedFormula, Box<dyn Error>> {
+    unary_function_formula(
+        function_id,
+        FormulaNode::new(
+            FormulaNodeId::new(0),
+            FormulaNodeKind::Scalar(number(value)?),
+        ),
+    )
+}
+
 fn round_formula(value: f64, digits: f64) -> Result<ParsedFormula, Box<dyn Error>> {
-    let value = SpreadsheetNumber::new(value).ok_or("value fixture must be finite")?;
-    let digits = SpreadsheetNumber::new(digits).ok_or("digits fixture must be finite")?;
+    binary_function_formula(FormulaFunctionId::ROUND, value, digits)
+}
+
+fn binary_function_formula(
+    function_id: FormulaFunctionId,
+    left: f64,
+    right: f64,
+) -> Result<ParsedFormula, Box<dyn Error>> {
+    let left = SpreadsheetNumber::new(left).ok_or("left fixture must be finite")?;
+    let right = SpreadsheetNumber::new(right).ok_or("right fixture must be finite")?;
     Ok(ParsedFormula::new(
         FormulaIrVersion::V1,
         SemanticContractVersion::MsheetFormulaV1,
         FormulaNode::new(
             FormulaNodeId::new(2),
             FormulaNodeKind::Function {
-                function_id: FormulaFunctionId::ROUND,
+                function_id,
+                arguments: vec![
+                    FormulaArgument::Expression(Box::new(FormulaNode::new(
+                        FormulaNodeId::new(0),
+                        FormulaNodeKind::Scalar(ScalarValue::Number(left)),
+                    ))),
+                    FormulaArgument::Expression(Box::new(FormulaNode::new(
+                        FormulaNodeId::new(1),
+                        FormulaNodeKind::Scalar(ScalarValue::Number(right)),
+                    ))),
+                ],
+            },
+        ),
+    )?)
+}
+
+fn omitted_trunc_formula(value: f64) -> Result<ParsedFormula, Box<dyn Error>> {
+    let value = SpreadsheetNumber::new(value).ok_or("value fixture must be finite")?;
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(1),
+            FormulaNodeKind::Function {
+                function_id: FormulaFunctionId::TRUNC,
                 arguments: vec![
                     FormulaArgument::Expression(Box::new(FormulaNode::new(
                         FormulaNodeId::new(0),
                         FormulaNodeKind::Scalar(ScalarValue::Number(value)),
                     ))),
+                    FormulaArgument::Omitted,
+                ],
+            },
+        ),
+    )?)
+}
+
+fn omitted_log_formula(value: f64) -> Result<ParsedFormula, Box<dyn Error>> {
+    let value = SpreadsheetNumber::new(value).ok_or("value fixture must be finite")?;
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(1),
+            FormulaNodeKind::Function {
+                function_id: FormulaFunctionId::LOG,
+                arguments: vec![
                     FormulaArgument::Expression(Box::new(FormulaNode::new(
-                        FormulaNodeId::new(1),
-                        FormulaNodeKind::Scalar(ScalarValue::Number(digits)),
+                        FormulaNodeId::new(0),
+                        FormulaNodeKind::Scalar(ScalarValue::Number(value)),
                     ))),
+                    FormulaArgument::Omitted,
                 ],
             },
         ),
@@ -222,7 +299,7 @@ fn generated_command(
         u32::try_from((random >> 12) % 8)?,
         u32::try_from((random >> 20) % 8)?,
     )?;
-    let choice = random % 14;
+    let choice = random % 23;
     let command = match choice {
         0 => WorkbookCommand::SetCellLiteral {
             address: target,
@@ -305,7 +382,7 @@ fn generated_scalar_function_command(
                 FormulaNodeKind::Scalar(number(-left - 1.0)?),
             ),
         )?,
-        _ => unary_function_formula(
+        13 => unary_function_formula(
             FormulaFunctionId::SIGN,
             FormulaNode::new(
                 FormulaNodeId::new(0),
@@ -316,6 +393,45 @@ fn generated_scalar_function_command(
                 ))),
             ),
         )?,
+        14 => unary_function_formula(
+            FormulaFunctionId::INT,
+            FormulaNode::new(
+                FormulaNodeId::new(0),
+                FormulaNodeKind::Scalar(number(-left - 0.5)?),
+            ),
+        )?,
+        15 => unary_function_formula(
+            FormulaFunctionId::TRUNC,
+            FormulaNode::new(
+                FormulaNodeId::new(0),
+                FormulaNodeKind::Scalar(number(left + 0.75)?),
+            ),
+        )?,
+        16 => binary_function_formula(FormulaFunctionId::MOD, -left - 1.0, 3.0)?,
+        17 => binary_function_formula(FormulaFunctionId::POWER, left + 1.0, 2.0)?,
+        18 => pi_formula()?,
+        19 => unary_function_formula(
+            FormulaFunctionId::EXP,
+            FormulaNode::new(
+                FormulaNodeId::new(0),
+                FormulaNodeKind::Scalar(number(left)?),
+            ),
+        )?,
+        20 => unary_function_formula(
+            FormulaFunctionId::LN,
+            FormulaNode::new(
+                FormulaNodeId::new(0),
+                FormulaNodeKind::Scalar(number(left + 1.0)?),
+            ),
+        )?,
+        21 => unary_function_formula(
+            FormulaFunctionId::LOG10,
+            FormulaNode::new(
+                FormulaNodeId::new(0),
+                FormulaNodeKind::Scalar(number(left + 1.0)?),
+            ),
+        )?,
+        _ => binary_function_formula(FormulaFunctionId::LOG, left + 1.0, 2.0)?,
     };
     Ok(WorkbookCommand::SetCellFormula {
         address: target,
@@ -378,6 +494,135 @@ fn seeded_formula_sequences_match_the_eager_oracle() -> Result<(), Box<dyn Error
                 "dependent divergence at seed {SEED}, step {step}, address {address:?}"
             );
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn scalar_integer_remainder_and_power_fixtures_match_the_independent_oracle()
+-> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
+    let mut oracle = EagerWorkbookOracle::new(initial_sheet()?)?;
+    let addresses = (0..7)
+        .map(|column| fixed_address(10, column))
+        .collect::<Result<Vec<_>, _>>()?;
+    let formulas = vec![
+        unary_function_formula(
+            FormulaFunctionId::INT,
+            FormulaNode::new(
+                FormulaNodeId::new(0),
+                FormulaNodeKind::Scalar(number(-8.9)?),
+            ),
+        )?,
+        unary_function_formula(
+            FormulaFunctionId::TRUNC,
+            FormulaNode::new(
+                FormulaNodeId::new(0),
+                FormulaNodeKind::Scalar(number(-8.9)?),
+            ),
+        )?,
+        omitted_trunc_formula(2.5678)?,
+        binary_function_formula(FormulaFunctionId::MOD, 3.0, -2.0)?,
+        binary_function_formula(FormulaFunctionId::MOD, 5.0, 0.0)?,
+        binary_function_formula(FormulaFunctionId::POWER, -1.0, 0.5)?,
+        binary_function_formula(FormulaFunctionId::POWER, 10.0, 400.0)?,
+    ];
+    let command = WorkbookCommand::Batch {
+        commands: addresses
+            .iter()
+            .zip(formulas)
+            .map(|(address, formula)| WorkbookCommand::SetCellFormula {
+                address: *address,
+                formula,
+            })
+            .collect(),
+    };
+    let calculation_epoch = epoch(2)?;
+    let expected_result = oracle.apply(command.clone(), &calculation_epoch)?;
+    let publication = engine.publish(engine.prepare_command(command, calculation_epoch)?)?;
+
+    assert_eq!(publication.command_result(), &expected_result);
+    for address in &addresses {
+        assert_eq!(
+            publication.version().calculation().cell_value(*address),
+            oracle.calculated_value(*address)
+        );
+    }
+    let expected_values = [
+        number(-9.0)?,
+        number(-8.0)?,
+        number(2.0)?,
+        number(-1.0)?,
+        ScalarValue::Error(SpreadsheetError::DivisionByZero),
+        ScalarValue::Error(SpreadsheetError::Number),
+        ScalarValue::Error(SpreadsheetError::Number),
+    ];
+    for (address, expected) in addresses.iter().zip(expected_values) {
+        assert_eq!(
+            publication.version().calculation().cell_value(*address),
+            Some(&expected)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn exponential_and_logarithm_fixtures_match_the_independent_oracle() -> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
+    let mut oracle = EagerWorkbookOracle::new(initial_sheet()?)?;
+    let addresses = (0..10)
+        .map(|column| fixed_address(11, column))
+        .collect::<Result<Vec<_>, _>>()?;
+    let formulas = vec![
+        pi_formula()?,
+        unary_scalar_function_formula(FormulaFunctionId::EXP, 2.0)?,
+        unary_scalar_function_formula(FormulaFunctionId::LN, 1.0)?,
+        unary_scalar_function_formula(FormulaFunctionId::LOG10, 100_000.0)?,
+        binary_function_formula(FormulaFunctionId::LOG, 8.0, 2.0)?,
+        unary_scalar_function_formula(FormulaFunctionId::LOG, 1000.0)?,
+        omitted_log_formula(1000.0)?,
+        unary_scalar_function_formula(FormulaFunctionId::LN, 0.0)?,
+        binary_function_formula(FormulaFunctionId::LOG, 10.0, 1.0)?,
+        unary_scalar_function_formula(FormulaFunctionId::EXP, 1000.0)?,
+    ];
+    let command = WorkbookCommand::Batch {
+        commands: addresses
+            .iter()
+            .zip(formulas)
+            .map(|(address, formula)| WorkbookCommand::SetCellFormula {
+                address: *address,
+                formula,
+            })
+            .collect(),
+    };
+    let calculation_epoch = epoch(2)?;
+    let expected_result = oracle.apply(command.clone(), &calculation_epoch)?;
+    let publication = engine.publish(engine.prepare_command(command, calculation_epoch)?)?;
+
+    assert_eq!(publication.command_result(), &expected_result);
+    for address in &addresses {
+        assert_eq!(
+            publication.version().calculation().cell_value(*address),
+            oracle.calculated_value(*address)
+        );
+    }
+    let expected_values = [
+        number(std::f64::consts::PI)?,
+        number(2.0_f64.exp())?,
+        number(0.0)?,
+        number(5.0)?,
+        number(3.0)?,
+        number(3.0)?,
+        number(3.0)?,
+        ScalarValue::Error(SpreadsheetError::Number),
+        ScalarValue::Error(SpreadsheetError::DivisionByZero),
+        ScalarValue::Error(SpreadsheetError::Number),
+    ];
+    for (address, expected) in addresses.iter().zip(expected_values) {
+        assert_eq!(
+            publication.version().calculation().cell_value(*address),
+            Some(&expected)
+        );
     }
     Ok(())
 }

@@ -34,6 +34,12 @@ document map to load only the details relevant to the task.
 - the first Phase 3 scalar math family: `ABS`, `SIGN`, `SQRT`, and strict
   two-argument `ROUND`, including nested reference dependencies, deterministic
   printing, conformity fixtures, and independent eager-oracle coverage;
+- scalar `INT`, optional-digits `TRUNC`, `MOD`, and `POWER`, including explicit
+  optional-argument metadata, domain/error fixtures, deterministic printing,
+  and independent eager-oracle coverage;
+- scalar `PI`, `EXP`, `LN`, `LOG10`, and optional-base `LOG`, including exact
+  base-ten defaulting, documented domain errors, overflow handling,
+  deterministic printing, and independent eager-oracle coverage;
 - full dependency rebuilding, exact precedent/dependent queries, deterministic
   topological evaluation, and non-recursive SCC cycle handling;
 - matching sparse scalar and array-capable calculation snapshots, deterministic
@@ -90,15 +96,23 @@ document map to load only the details relevant to the task.
 
 In progress:
 
-- function dispatch now derives support, canonical names, exact arity, and
+- function dispatch now derives support, canonical names, accepted arity, and
   execution constraints from one metadata registry;
 - scalar numeric coercion is shared by arithmetic and migrated functions;
 - `ABS`, `SIGN`, and `SQRT` implement the documented scalar numeric behavior;
 - `ROUND` requires both documented arguments, truncates `num_digits` toward
   zero, and rounds halfway values away from zero;
+- `INT` rounds toward negative infinity; `TRUNC` truncates toward zero with an
+  optional zero-defaulted digit count; `MOD` follows the divisor-sign identity
+  and zero-divisor error; `POWER` maps non-real and non-finite results to
+  `#NUM!`;
+- `PI`, `EXP`, `LN`, `LOG10`, and `LOG` cover the pure-scalar exponential and
+  logarithm family; `LOG` accepts an absent or explicitly omitted base of ten,
+  rejects non-positive domains with `#NUM!`, and reports base one as `#DIV/0!`;
 - formula references nested in function arguments participate in dependency
   rebuilding and evaluation;
-- formula-heavy structural preparation has a reproducible release benchmark.
+- formula-heavy structural preparation and mixed scalar-function recalculation
+  have reproducible release benchmarks.
 
 The first recorded baseline uses 10,000 formulas split evenly between the
 edited worksheet and an unrelated worksheet. On the 2026-08-30 development
@@ -106,6 +120,14 @@ host, batch preparation took 67 ms and whole-row insertion preparation took 18
 ms in the first run; a repeat measured 62 ms and 19 ms respectively. These are
 observations, not performance budgets; Phase 4 still owns store selection and
 optimization.
+
+The focused evaluator baseline stores 10,000 formulas across sixteen scalar
+function shapes, performs one warm-up rebuild, then measures five recalculation
+preparations. On the same development host, the first final release run measured
+12,280/12,831/13,144 microseconds minimum/median/maximum; an immediate repeat
+measured 12,680/12,823/12,899 microseconds. Formula construction and the initial
+47 ms and 63 ms batch preparations are outside the recalculation samples. These
+remain observations rather than performance budgets.
 
 Ranges, array lifting, aggregates, lazy/conditional argument evaluation,
 reference-returning functions, and dynamic references remain unimplemented.
@@ -175,10 +197,10 @@ contract.
 
 ## Recommended Next Work
 
-1. Continue Phase 3 with another evidence-backed pure-scalar family while the
-   metadata and coercion contract is narrow.
-2. Settle range/reference values and dependency-read policy before aggregates,
-   lookup, or dynamic-reference functions.
+1. Settle range/reference argument values and dependency-read policy before
+   aggregates, lookup, or dynamic-reference functions.
+2. Use that contract for the first range-consuming aggregate vertical without
+   selecting the later incremental range-graph representation prematurely.
 
 ## Verification
 

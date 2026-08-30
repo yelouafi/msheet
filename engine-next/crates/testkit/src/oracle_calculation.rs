@@ -294,8 +294,10 @@ fn evaluate_node(
             let values = arguments
                 .iter()
                 .map(|argument| match argument {
-                    FormulaArgument::Omitted => ScalarValue::Error(SpreadsheetError::Calculation),
-                    FormulaArgument::Expression(expression) => evaluate_node(expression, context),
+                    FormulaArgument::Omitted => None,
+                    FormulaArgument::Expression(expression) => {
+                        Some(evaluate_node(expression, context))
+                    }
                 })
                 .collect::<Vec<_>>();
             evaluate_scalar_function(*function_id, &values)
@@ -385,7 +387,7 @@ fn numeric_result(value: f64) -> ScalarValue {
 
 fn evaluate_scalar_function(
     function_id: FormulaFunctionId,
-    arguments: &[ScalarValue],
+    arguments: &[Option<ScalarValue>],
 ) -> ScalarValue {
     if function_id == FormulaFunctionId::ABS {
         return oracle_unary_number(arguments, f64::abs);
@@ -407,14 +409,45 @@ fn evaluate_scalar_function(
     if function_id == FormulaFunctionId::ROUND {
         return oracle_round(arguments);
     }
+    if function_id == FormulaFunctionId::INT {
+        return oracle_unary_number(arguments, f64::floor);
+    }
+    if function_id == FormulaFunctionId::TRUNC {
+        return oracle_trunc(arguments);
+    }
+    if function_id == FormulaFunctionId::MOD {
+        return oracle_mod(arguments);
+    }
+    if function_id == FormulaFunctionId::POWER {
+        return oracle_power(arguments);
+    }
+    if function_id == FormulaFunctionId::PI {
+        return if arguments.is_empty() {
+            numeric_result(std::f64::consts::PI)
+        } else {
+            ScalarValue::Error(SpreadsheetError::Calculation)
+        };
+    }
+    if function_id == FormulaFunctionId::EXP {
+        return oracle_unary_number(arguments, f64::exp);
+    }
+    if function_id == FormulaFunctionId::LN {
+        return oracle_positive_logarithm(arguments, f64::ln);
+    }
+    if function_id == FormulaFunctionId::LOG10 {
+        return oracle_positive_logarithm(arguments, f64::log10);
+    }
+    if function_id == FormulaFunctionId::LOG {
+        return oracle_log(arguments);
+    }
     ScalarValue::Error(SpreadsheetError::Calculation)
 }
 
 fn oracle_unary_number(
-    arguments: &[ScalarValue],
+    arguments: &[Option<ScalarValue>],
     operation: impl FnOnce(f64) -> f64,
 ) -> ScalarValue {
-    let [argument] = arguments else {
+    let [Some(argument)] = arguments else {
         return ScalarValue::Error(SpreadsheetError::Calculation);
     };
     match numeric_operand(argument) {
@@ -423,8 +456,8 @@ fn oracle_unary_number(
     }
 }
 
-fn oracle_sqrt(arguments: &[ScalarValue]) -> ScalarValue {
-    let [argument] = arguments else {
+fn oracle_sqrt(arguments: &[Option<ScalarValue>]) -> ScalarValue {
+    let [Some(argument)] = arguments else {
         return ScalarValue::Error(SpreadsheetError::Calculation);
     };
     let value = match numeric_operand(argument) {
@@ -438,8 +471,8 @@ fn oracle_sqrt(arguments: &[ScalarValue]) -> ScalarValue {
     }
 }
 
-fn oracle_round(arguments: &[ScalarValue]) -> ScalarValue {
-    let [number, digits] = arguments else {
+fn oracle_round(arguments: &[Option<ScalarValue>]) -> ScalarValue {
+    let [Some(number), Some(digits)] = arguments else {
         return ScalarValue::Error(SpreadsheetError::Calculation);
     };
     let number = match numeric_operand(number) {
@@ -459,6 +492,118 @@ fn oracle_round(arguments: &[ScalarValue]) -> ScalarValue {
     let rounded = shifted.round().copysign(number);
     oracle_shift_base_10(rounded, reverse_digits)
         .map_or(ScalarValue::Error(SpreadsheetError::Number), numeric_result)
+}
+
+fn oracle_trunc(arguments: &[Option<ScalarValue>]) -> ScalarValue {
+    let (number, digits) = match arguments {
+        [Some(number)] | [Some(number), None] => (number, 0),
+        [Some(number), Some(digits)] => {
+            let digits = match oracle_truncated_integer(digits) {
+                Ok(value) => value,
+                Err(error) => return ScalarValue::Error(error),
+            };
+            (number, digits)
+        }
+        _ => return ScalarValue::Error(SpreadsheetError::Calculation),
+    };
+    let number = match numeric_operand(number) {
+        Ok(value) => value,
+        Err(error) => return ScalarValue::Error(error),
+    };
+    let Some(shifted) = oracle_shift_base_10(number, digits) else {
+        return ScalarValue::Error(SpreadsheetError::Number);
+    };
+    let Some(reverse_digits) = digits.checked_neg() else {
+        return ScalarValue::Error(SpreadsheetError::Number);
+    };
+    oracle_shift_base_10(shifted.trunc(), reverse_digits)
+        .map_or(ScalarValue::Error(SpreadsheetError::Number), numeric_result)
+}
+
+fn oracle_mod(arguments: &[Option<ScalarValue>]) -> ScalarValue {
+    let [Some(number), Some(divisor)] = arguments else {
+        return ScalarValue::Error(SpreadsheetError::Calculation);
+    };
+    let number = match numeric_operand(number) {
+        Ok(value) => value,
+        Err(error) => return ScalarValue::Error(error),
+    };
+    let divisor = match numeric_operand(divisor) {
+        Ok(value) => value,
+        Err(error) => return ScalarValue::Error(error),
+    };
+    if divisor == 0.0 {
+        return ScalarValue::Error(SpreadsheetError::DivisionByZero);
+    }
+    numeric_result(number - divisor * (number / divisor).floor())
+}
+
+fn oracle_power(arguments: &[Option<ScalarValue>]) -> ScalarValue {
+    let [Some(base), Some(exponent)] = arguments else {
+        return ScalarValue::Error(SpreadsheetError::Calculation);
+    };
+    let base = match numeric_operand(base) {
+        Ok(value) => value,
+        Err(error) => return ScalarValue::Error(error),
+    };
+    let exponent = match numeric_operand(exponent) {
+        Ok(value) => value,
+        Err(error) => return ScalarValue::Error(error),
+    };
+    numeric_result(base.powf(exponent))
+}
+
+fn oracle_positive_logarithm(
+    arguments: &[Option<ScalarValue>],
+    operation: impl FnOnce(f64) -> f64,
+) -> ScalarValue {
+    let [Some(argument)] = arguments else {
+        return ScalarValue::Error(SpreadsheetError::Calculation);
+    };
+    let value = match numeric_operand(argument) {
+        Ok(value) => value,
+        Err(error) => return ScalarValue::Error(error),
+    };
+    if value <= 0.0 {
+        ScalarValue::Error(SpreadsheetError::Number)
+    } else {
+        numeric_result(operation(value))
+    }
+}
+
+#[allow(
+    clippy::float_cmp,
+    reason = "the independent LOG contract treats exact bases 1 and 10 as semantic cases"
+)]
+fn oracle_log(arguments: &[Option<ScalarValue>]) -> ScalarValue {
+    let (number, base) = match arguments {
+        [Some(number)] | [Some(number), None] => (number, None),
+        [Some(number), Some(base)] => (number, Some(base)),
+        _ => return ScalarValue::Error(SpreadsheetError::Calculation),
+    };
+    let number = match numeric_operand(number) {
+        Ok(value) => value,
+        Err(error) => return ScalarValue::Error(error),
+    };
+    let base = match base {
+        Some(base) => match numeric_operand(base) {
+            Ok(value) => value,
+            Err(error) => return ScalarValue::Error(error),
+        },
+        None => 10.0,
+    };
+    if number <= 0.0 || base <= 0.0 {
+        return ScalarValue::Error(SpreadsheetError::Number);
+    }
+    if base == 1.0 {
+        return ScalarValue::Error(SpreadsheetError::DivisionByZero);
+    }
+    let result = if base == 10.0 {
+        number.log10()
+    } else {
+        number.log(base)
+    };
+    numeric_result(result)
 }
 
 fn oracle_truncated_integer(value: &ScalarValue) -> Result<i32, SpreadsheetError> {

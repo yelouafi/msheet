@@ -1,10 +1,11 @@
 //! Independent formula-entry policy for the eager workbook oracle.
 
 use msheet_next_formula::{
-    BinaryOperator, Formula, FormulaArgument, FormulaCellReference, FormulaFunctionId,
-    FormulaLookupName, FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeKind,
-    FormulaReference, FormulaResolutionError, FormulaSheetReference, ParsedFormula,
-    ParsedNameReference, ParsedReference, ParsedSheetReference, ReferenceKernelFormulaError,
+    BinaryOperator, Formula, FormulaArgument, FormulaCellReference, FormulaFunctionArity,
+    FormulaFunctionId, FormulaLookupName, FormulaNameReference, FormulaNameScope, FormulaNode,
+    FormulaNodeKind, FormulaReference, FormulaResolutionError, FormulaSheetReference,
+    ParsedFormula, ParsedNameReference, ParsedReference, ParsedSheetReference,
+    ReferenceKernelFormulaError,
 };
 use msheet_next_semantics::{CellAddress, DefinedNameId, SemanticContractVersion, SheetId};
 use msheet_next_workbook::{DefinedName, DefinedNameScope, PrepareError, Worksheet};
@@ -50,18 +51,25 @@ fn validate_node<Target>(node: &FormulaNode<Target>) -> Result<(), ReferenceKern
             function_id,
             arguments,
         } => {
-            validate_function(node, *function_id, arguments.len())?;
+            let arity = validate_function(node, *function_id, arguments.len())?;
+            let required = match arity {
+                FormulaFunctionArity::Exact(expected) => expected,
+                FormulaFunctionArity::Inclusive { minimum, .. } => minimum,
+            };
             for (argument_index, argument) in arguments.iter().enumerate() {
-                let FormulaArgument::Expression(expression) = argument else {
-                    return Err(
-                        ReferenceKernelFormulaError::MissingRequiredFunctionArgument {
-                            node: node.id(),
-                            function_id: *function_id,
-                            argument_index,
-                        },
-                    );
-                };
-                validate_node(expression)?;
+                match argument {
+                    FormulaArgument::Expression(expression) => validate_node(expression)?,
+                    FormulaArgument::Omitted if argument_index < required => {
+                        return Err(
+                            ReferenceKernelFormulaError::MissingRequiredFunctionArgument {
+                                node: node.id(),
+                                function_id: *function_id,
+                                argument_index,
+                            },
+                        );
+                    }
+                    FormulaArgument::Omitted => {}
+                }
             }
             Ok(())
         }
@@ -83,24 +91,49 @@ fn validate_function<Target>(
     node: &FormulaNode<Target>,
     function_id: FormulaFunctionId,
     argument_count: usize,
-) -> Result<(), ReferenceKernelFormulaError> {
+) -> Result<FormulaFunctionArity, ReferenceKernelFormulaError> {
     let expected = if function_id == FormulaFunctionId::RAND {
-        0
+        FormulaFunctionArity::Exact(0)
     } else if matches!(
         function_id,
-        FormulaFunctionId::ABS | FormulaFunctionId::SIGN | FormulaFunctionId::SQRT
+        FormulaFunctionId::ABS
+            | FormulaFunctionId::SIGN
+            | FormulaFunctionId::SQRT
+            | FormulaFunctionId::INT
+            | FormulaFunctionId::EXP
+            | FormulaFunctionId::LN
+            | FormulaFunctionId::LOG10
     ) {
-        1
-    } else if function_id == FormulaFunctionId::ROUND {
-        2
+        FormulaFunctionArity::Exact(1)
+    } else if matches!(
+        function_id,
+        FormulaFunctionId::ROUND | FormulaFunctionId::MOD | FormulaFunctionId::POWER
+    ) {
+        FormulaFunctionArity::Exact(2)
+    } else if matches!(
+        function_id,
+        FormulaFunctionId::TRUNC | FormulaFunctionId::LOG
+    ) {
+        FormulaFunctionArity::Inclusive {
+            minimum: 1,
+            maximum: 2,
+        }
+    } else if function_id == FormulaFunctionId::PI {
+        FormulaFunctionArity::Exact(0)
     } else {
         return Err(ReferenceKernelFormulaError::Function {
             node: node.id(),
             function_id,
         });
     };
-    if argument_count == expected {
-        Ok(())
+    let accepts = match expected {
+        FormulaFunctionArity::Exact(expected) => argument_count == expected,
+        FormulaFunctionArity::Inclusive { minimum, maximum } => {
+            argument_count >= minimum && argument_count <= maximum
+        }
+    };
+    if accepts {
+        Ok(expected)
     } else {
         Err(ReferenceKernelFormulaError::InvalidFunctionArity {
             node: node.id(),
