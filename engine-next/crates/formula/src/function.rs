@@ -6,9 +6,9 @@ use msheet_next_semantics::{
 
 use crate::FormulaFunctionId;
 use math::{
-    ScalarFunctionImplementation, evaluate_abs, evaluate_exp, evaluate_int, evaluate_ln,
-    evaluate_log, evaluate_log10, evaluate_mod, evaluate_pi, evaluate_power, evaluate_round,
-    evaluate_scalar, evaluate_sign, evaluate_sqrt, evaluate_trunc,
+    ScalarArgument, ScalarFunctionImplementation, evaluate_abs, evaluate_exp, evaluate_int,
+    evaluate_ln, evaluate_log, evaluate_log10, evaluate_mod, evaluate_pi, evaluate_power,
+    evaluate_round, evaluate_scalar, evaluate_sign, evaluate_sqrt, evaluate_trunc,
 };
 
 mod math;
@@ -69,10 +69,12 @@ pub enum FormulaArgumentCoercion {
         /// Default used when the argument position is absent or explicitly omitted.
         default: i32,
     },
-    /// Apply numeric scalar coercion when present, or use the declared integer default.
+    /// Apply numeric scalar coercion when present, or use the declared presence-sensitive default.
     OptionalNumericScalar {
-        /// Exact integer default converted to the scalar number domain.
-        default: i32,
+        /// Exact integer default used when the argument position is absent.
+        absent_default: i32,
+        /// Exact integer default used when the argument position is explicitly omitted.
+        omitted_default: i32,
     },
 }
 
@@ -195,7 +197,10 @@ const TWO_NUMERIC: &[FormulaArgumentCoercion] = &[
 ];
 const NUMERIC_AND_OPTIONAL_BASE_10: &[FormulaArgumentCoercion] = &[
     FormulaArgumentCoercion::NumericScalar,
-    FormulaArgumentCoercion::OptionalNumericScalar { default: 10 },
+    FormulaArgumentCoercion::OptionalNumericScalar {
+        absent_default: 10,
+        omitted_default: 0,
+    },
 ];
 
 enum FunctionImplementation {
@@ -417,7 +422,7 @@ static FUNCTIONS: &[BuiltinFunction] = &[
             id: FormulaFunctionId::SUM,
             canonical_name: "SUM",
             arity: FormulaFunctionArity::Inclusive {
-                minimum: 1,
+                minimum: 0,
                 maximum: 255,
             },
             argument_evaluation: FormulaFunctionArgumentEvaluation::Eager,
@@ -507,14 +512,31 @@ pub(crate) fn evaluate_function<Reader: FormulaReferenceReader>(
                 return ScalarValue::Error(SpreadsheetError::Calculation);
             }
             let arguments = (0..metadata.argument_coercions.len()).map(|index| {
-                (index < argument_count)
-                    .then(|| input(FunctionInput::Argument(index), reader))
-                    .flatten()
-                    .map(|value| scalarize(value, reader))
+                let present = index < argument_count;
+                let argument = if present {
+                    input(FunctionInput::Argument(index), reader)
+                } else {
+                    None
+                };
+                scalarize_argument(present, argument, reader)
             });
             evaluate_scalar(implementation, metadata.argument_coercions, arguments)
         }
         FunctionImplementation::Sum => evaluate_sum(argument_count, input, reader),
+    }
+}
+
+fn scalarize_argument(
+    present: bool,
+    argument: Option<FunctionValue>,
+    reader: &mut impl FormulaReferenceReader,
+) -> ScalarArgument {
+    if !present {
+        return ScalarArgument::Absent;
+    }
+    match argument {
+        None => ScalarArgument::Omitted,
+        Some(value) => ScalarArgument::Value(scalarize(value, reader)),
     }
 }
 

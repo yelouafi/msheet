@@ -35,11 +35,13 @@ document map to load only the details relevant to the task.
   two-argument `ROUND`, including nested reference dependencies, deterministic
   printing, conformity fixtures, and independent eager-oracle coverage;
 - scalar `INT`, optional-digits `TRUNC`, `MOD`, and `POWER`, including explicit
-  optional-argument metadata, domain/error fixtures, deterministic printing,
+  optional-argument metadata, Excel-witnessed zero-to-negative-power
+  `#DIV/0!`, domain/error fixtures, deterministic printing,
   and independent eager-oracle coverage;
-- scalar `PI`, `EXP`, `LN`, `LOG10`, and optional-base `LOG`, including exact
-  base-ten defaulting, documented domain errors, overflow handling,
-  deterministic printing, and independent eager-oracle coverage;
+- scalar `PI`, `EXP`, `LN`, `LOG10`, and optional-base `LOG`, including
+  absent-base defaulting, distinct explicitly omitted-base behavior, domain
+  errors, overflow handling, deterministic printing, and independent
+  eager-oracle coverage;
 - finite single-sheet bounded range references stored as endpoint geometry,
   rebuild-local normalized descriptors, sparse `SUM` evaluation, range-aware
   cycle scheduling and diagnostics, and explicit structural transformation or
@@ -110,19 +112,26 @@ In progress:
 - `INT` rounds toward negative infinity; `TRUNC` truncates toward zero with an
   optional zero-defaulted digit count; `MOD` follows the divisor-sign identity
   and zero-divisor error; `POWER` maps non-real and non-finite results to
-  `#NUM!`;
+  `#NUM!`, except zero to a negative exponent, which returns `#DIV/0!`;
 - `PI`, `EXP`, `LN`, `LOG10`, and `LOG` cover the pure-scalar exponential and
-  logarithm family; `LOG` accepts an absent or explicitly omitted base of ten,
-  rejects non-positive domains with `#NUM!`, and reports base one as `#DIV/0!`;
+  logarithm family; an absent `LOG` base defaults to ten, an explicitly omitted
+  base returns `#NUM!`, and base one returns `#DIV/0!`;
 - formula references nested in function arguments participate in dependency
   rebuilding and evaluation;
 - bounded range arguments remain descriptors in canonical and dependency state;
-  `SUM` streams populated cells without allocating a rectangular value matrix;
+  `SUM` accepts zero to 255 arguments, returns zero for no arguments, and
+  streams populated cells without allocating a rectangular value matrix;
 - the independent eager oracle transforms bounded ranges across every structural
   command, with seeded mixed sequences comparing canonical content, calculation,
   and exact expanded dependency meaning;
 - formula-heavy structural preparation and mixed scalar-function recalculation
   have reproducible release benchmarks.
+
+A provisional 44-case Microsoft Excel 16.111.3 recalculation witness covers the
+implemented scalar and `SUM` surface. It drove the three compatibility
+corrections above. Numeric-text coercion remains intentionally narrower and the
+witness remains provisional because Excel repaired the generated input before
+calculation.
 
 The first recorded baseline uses 10,000 formulas split evenly between the
 edited worksheet and an unrelated worksheet. On the 2026-08-30 development

@@ -387,3 +387,18 @@ structural command and compare canonical, calculated, and dependency outcomes.
 The release baseline retains 1,000 descriptors for 1,000 formulas over a
 one-million-row range with 10,000 populated values; two warmed five-sample runs
 recorded median full-rebuild times of 527,594 and 527,853 microseconds.
+
+<a id="slice-0037"></a>
+### Slice 0037 — Real-Excel function witness and compatibility corrections
+
+Date: 2026-08-30
+
+Recorded a provisional 44-case recalculation witness from Microsoft Excel
+desktop 16.111.3 across the migrated scalar functions and bounded-reference
+`SUM`. The witness corrected three contracts: zero to a negative power returns
+`#DIV/0!`, an explicitly omitted `LOG` base is distinct from an absent base and
+returns `#NUM!`, and zero-argument `SUM` returns zero. Scalar dispatch now
+preserves absent versus explicitly omitted positions generically. Excel's
+numeric-text coercion remains an explicit intentional divergence from the
+locale-neutral engine policy. The run is provisional because Excel repaired
+the generated, Open-XML-valid disposable workbook before calculation.

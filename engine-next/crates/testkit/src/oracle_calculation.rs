@@ -634,7 +634,11 @@ fn oracle_power(arguments: &[Option<ScalarValue>]) -> ScalarValue {
         Ok(value) => value,
         Err(error) => return ScalarValue::Error(error),
     };
-    numeric_result(base.powf(exponent))
+    if base == 0.0 && exponent < 0.0 {
+        ScalarValue::Error(SpreadsheetError::DivisionByZero)
+    } else {
+        numeric_result(base.powf(exponent))
+    }
 }
 
 fn oracle_positive_logarithm(
@@ -660,21 +664,21 @@ fn oracle_positive_logarithm(
     reason = "the independent LOG contract treats exact bases 1 and 10 as semantic cases"
 )]
 fn oracle_log(arguments: &[Option<ScalarValue>]) -> ScalarValue {
-    let (number, base) = match arguments {
-        [Some(number)] | [Some(number), None] => (number, None),
-        [Some(number), Some(base)] => (number, Some(base)),
-        _ => return ScalarValue::Error(SpreadsheetError::Calculation),
+    let ([Some(number)] | [Some(number), _]) = arguments else {
+        return ScalarValue::Error(SpreadsheetError::Calculation);
     };
     let number = match numeric_operand(number) {
         Ok(value) => value,
         Err(error) => return ScalarValue::Error(error),
     };
-    let base = match base {
-        Some(base) => match numeric_operand(base) {
+    let base = match arguments {
+        [Some(_)] => 10.0,
+        [Some(_), None] => 0.0,
+        [Some(_), Some(base)] => match numeric_operand(base) {
             Ok(value) => value,
             Err(error) => return ScalarValue::Error(error),
         },
-        None => 10.0,
+        _ => return ScalarValue::Error(SpreadsheetError::Calculation),
     };
     if number <= 0.0 || base <= 0.0 {
         return ScalarValue::Error(SpreadsheetError::Number);

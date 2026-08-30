@@ -185,6 +185,18 @@ worksheet-local names: automatic target-local cloning when absent, the visible
 use-destination conflict choice, and the rename-copied choice that creates a
 workbook-scoped definition and rewrites the copied formula.
 
+Phase 3 function compatibility has a provisional 44-case recalculation witness
+in `crates/testkit/fixtures/excel/phase3-functions-16.111.3.tsv`. Microsoft
+Excel desktop 16.111.3 (26080215) calculated the disposable workbook on
+2026-08-30 with automatic calculation and the 1900 date system. The run exposed
+three corrected contracts: `POWER(0,-1)` returns `#DIV/0!`, `LOG(100,)` returns
+`#NUM!`, and `SUM()` returns zero. It also confirms Excel's numeric-text
+coercion, which remains an explicit intentional divergence from the engine's
+locale-neutral no-text-coercion policy. The witness is provisional because this
+unactivated Excel installation repaired the repository-generated,
+Open-XML-valid input workbook before calculation; a future clean licensed run
+should replace or promote it.
+
 ### Probing real Excel on macOS with AppleScript
 
 Use AppleScript when a semantic question can be expressed through Excel's object

@@ -15,6 +15,12 @@ pub(super) type ScalarFunctionImplementation = fn(&[CoercedArgument]) -> ScalarV
 
 pub(super) const INLINE_ARGUMENT_CAPACITY: usize = 2;
 
+pub(super) enum ScalarArgument {
+    Absent,
+    Omitted,
+    Value(ScalarValue),
+}
+
 enum CoercedArguments {
     Inline {
         values: [CoercedArgument; INLINE_ARGUMENT_CAPACITY],
@@ -26,12 +32,12 @@ enum CoercedArguments {
 impl CoercedArguments {
     fn new(
         policies: &[FormulaArgumentCoercion],
-        arguments: impl ExactSizeIterator<Item = Option<ScalarValue>>,
+        arguments: impl ExactSizeIterator<Item = ScalarArgument>,
     ) -> Result<Self, SpreadsheetError> {
         if arguments.len() <= INLINE_ARGUMENT_CAPACITY {
             let mut values = [CoercedArgument::Number(0.0); INLINE_ARGUMENT_CAPACITY];
             for (index, (policy, argument)) in policies.iter().zip(arguments).enumerate() {
-                values[index] = coerce_argument(*policy, argument.as_ref())?;
+                values[index] = coerce_argument(*policy, &argument)?;
             }
             return Ok(Self::Inline {
                 values,
@@ -41,7 +47,7 @@ impl CoercedArguments {
         policies
             .iter()
             .zip(arguments)
-            .map(|(policy, argument)| coerce_argument(*policy, argument.as_ref()))
+            .map(|(policy, argument)| coerce_argument(*policy, &argument))
             .collect::<Result<Vec<_>, _>>()
             .map(Self::Heap)
     }
@@ -57,7 +63,7 @@ impl CoercedArguments {
 pub(super) fn evaluate_scalar(
     implementation: impl FnOnce(&[CoercedArgument]) -> ScalarValue,
     policies: &[FormulaArgumentCoercion],
-    arguments: impl ExactSizeIterator<Item = Option<ScalarValue>>,
+    arguments: impl ExactSizeIterator<Item = ScalarArgument>,
 ) -> ScalarValue {
     let coerced = match CoercedArguments::new(policies, arguments) {
         Ok(coerced) => coerced,
@@ -68,25 +74,40 @@ pub(super) fn evaluate_scalar(
 
 fn coerce_argument(
     policy: FormulaArgumentCoercion,
-    value: Option<&ScalarValue>,
+    argument: &ScalarArgument,
 ) -> Result<CoercedArgument, SpreadsheetError> {
     match policy {
         FormulaArgumentCoercion::NumericScalar => {
-            numeric_operand(value.ok_or(SpreadsheetError::Calculation)?)
+            numeric_operand(argument.value().ok_or(SpreadsheetError::Calculation)?)
                 .map(CoercedArgument::Number)
         }
         FormulaArgumentCoercion::TruncatedInteger => {
-            truncated_integer(value.ok_or(SpreadsheetError::Calculation)?)
+            truncated_integer(argument.value().ok_or(SpreadsheetError::Calculation)?)
                 .map(CoercedArgument::Integer)
         }
-        FormulaArgumentCoercion::OptionalTruncatedInteger { default } => value.map_or_else(
-            || Ok(CoercedArgument::Integer(default)),
-            |value| truncated_integer(value).map(CoercedArgument::Integer),
-        ),
-        FormulaArgumentCoercion::OptionalNumericScalar { default } => value.map_or_else(
-            || Ok(CoercedArgument::Number(f64::from(default))),
-            |value| numeric_operand(value).map(CoercedArgument::Number),
-        ),
+        FormulaArgumentCoercion::OptionalTruncatedInteger { default } => {
+            argument.value().map_or_else(
+                || Ok(CoercedArgument::Integer(default)),
+                |value| truncated_integer(value).map(CoercedArgument::Integer),
+            )
+        }
+        FormulaArgumentCoercion::OptionalNumericScalar {
+            absent_default,
+            omitted_default,
+        } => match argument {
+            ScalarArgument::Absent => Ok(CoercedArgument::Number(f64::from(absent_default))),
+            ScalarArgument::Omitted => Ok(CoercedArgument::Number(f64::from(omitted_default))),
+            ScalarArgument::Value(value) => numeric_operand(value).map(CoercedArgument::Number),
+        },
+    }
+}
+
+impl ScalarArgument {
+    fn value(&self) -> Option<&ScalarValue> {
+        match self {
+            Self::Value(value) => Some(value),
+            Self::Absent | Self::Omitted => None,
+        }
     }
 }
 
@@ -187,7 +208,11 @@ pub(super) fn evaluate_power(arguments: &[CoercedArgument]) -> ScalarValue {
     else {
         return ScalarValue::Error(SpreadsheetError::Calculation);
     };
-    numeric_result(base.powf(*exponent))
+    if *base == 0.0 && *exponent < 0.0 {
+        ScalarValue::Error(SpreadsheetError::DivisionByZero)
+    } else {
+        numeric_result(base.powf(*exponent))
+    }
 }
 
 pub(super) fn evaluate_pi(arguments: &[CoercedArgument]) -> ScalarValue {

@@ -292,7 +292,7 @@ generic spreadsheet coercion.
 
 The active dense registry contains stable metadata and implementation dispatch
 for `RAND`, `ABS`, `SIGN`, `SQRT`, `ROUND`, `INT`, `TRUNC`, `MOD`, `POWER`,
-`PI`, `EXP`, `LN`, `LOG10`, and `LOG`.
+`PI`, `EXP`, `LN`, `LOG10`, `LOG`, and `SUM`.
 Each stable function token maps to one entry, so support, canonical display
 name, accepted arity, argument
 evaluation, scalar/reference/array acceptance, coercion, result category,
@@ -308,12 +308,15 @@ The shared scalar numeric coercion accepts numbers directly, converts blank to
 zero and Booleans to zero or one, propagates spreadsheet errors, and returns
 `#VALUE!` for text. This text policy is narrower than Excel's complete
 locale-sensitive conversion surface and remains explicit rather than reading
-ambient locale. `ROUND` additionally truncates `num_digits` toward zero and
-requires both documented argument positions. `TRUNC` accepts one or two
+ambient locale. `SUM` likewise ignores direct text, including a numeric-looking
+text literal that Excel would coerce, while retaining distinct direct-Boolean
+and referenced-value rules. `ROUND` additionally truncates `num_digits` toward
+zero and requires both documented argument positions. `TRUNC` accepts one or two
 positions; its optional `num_digits` defaults to zero whether absent or
 explicitly omitted, and a supplied value is truncated toward zero. `LOG`
-likewise accepts one or two positions; its optional numeric base defaults to
-ten whether absent or explicitly omitted. The exact base-ten path uses the same
+likewise accepts one or two positions; an absent base defaults to ten, while an
+explicitly omitted base behaves as zero and therefore returns `#NUM!`. Scalar
+dispatch preserves that distinction. The exact base-ten path uses the same
 primitive as `LOG10` so defaulted `LOG` and `LOG10` do not drift because of
 generic-base rounding.
 
@@ -327,20 +330,23 @@ generic-base rounding.
 | `INT` | 1 | Rounds toward negative infinity, including negative values. |
 | `TRUNC` | 1–2 | Truncates toward zero; optional `num_digits` defaults to zero and may select digits to either side of the decimal point. |
 | `MOD` | 2 | Computes `n - d*INT(n/d)`, retains the divisor's sign, and returns `#DIV/0!` for a zero divisor. |
-| `POWER` | 2 | Raises a real scalar base to a real scalar exponent; non-finite or non-real results return `#NUM!`. |
+| `POWER` | 2 | Raises a real scalar base to a real scalar exponent; zero to a negative exponent returns `#DIV/0!`, while other non-finite or non-real results return `#NUM!`. |
 | `PI` | 0 | Returns the finite scalar mathematical constant π and performs no workbook reads. |
 | `EXP` | 1 | Returns `e` raised to the supplied scalar; non-finite overflow returns `#NUM!`. |
 | `LN` | 1 | Returns the natural logarithm for positive scalars; zero or negative input returns `#NUM!`. |
 | `LOG10` | 1 | Returns the base-ten logarithm for positive scalars; zero or negative input returns `#NUM!`. |
-| `LOG` | 1–2 | Uses an optional base of ten; the number and base must be positive, while base one returns `#DIV/0!`. |
+| `LOG` | 1–2 | An absent base defaults to ten; an explicitly omitted base behaves as zero. The number and base must be positive, while base one returns `#DIV/0!`. |
+| `SUM` | 0–255 | Streams direct scalars and bounded references; zero arguments returns zero. Direct Booleans count, direct text is ignored, referenced text/Booleans/blanks are ignored, and referenced errors propagate. |
 
 The compatibility fixtures are sourced from the repository's audited Microsoft
 Support evidence for scalar math, including the documented `INT` negative-value
 distinction, `TRUNC` optional default, `MOD` identity/sign/error rules, and
 `POWER` examples, plus the audited exponential/logarithm contracts and their
-domain rules. Array lifting is not claimed by this slice. Text-to-number
-conversion, ranges, and arrays remain explicitly unsupported rather than being
-labeled Excel-compatible.
+domain rules. A provisional 44-case real-Excel witness additionally covers the
+implemented scalar and `SUM` surface. Array lifting is not claimed. General
+text-to-number conversion and arrays remain explicitly unsupported; bounded
+single-sheet ranges are supported only by reference-aware functions such as
+`SUM`.
 
 Formula evaluation derives `RAND` on demand from the explicit epoch seed and
 stable occurrence key. Full rebuild performs no random-occurrence discovery or

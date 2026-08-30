@@ -143,7 +143,7 @@ fn validate_function<Target>(
         FormulaFunctionArity::Exact(0)
     } else if function_id == FormulaFunctionId::SUM {
         FormulaFunctionArity::Inclusive {
-            minimum: 1,
+            minimum: 0,
             maximum: 255,
         }
     } else {

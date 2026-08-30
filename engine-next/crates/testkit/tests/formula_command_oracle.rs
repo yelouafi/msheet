@@ -142,6 +142,20 @@ fn pi_formula() -> Result<ParsedFormula, Box<dyn Error>> {
     )?)
 }
 
+fn empty_sum_formula() -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(0),
+            FormulaNodeKind::Function {
+                function_id: FormulaFunctionId::SUM,
+                arguments: Vec::new(),
+            },
+        ),
+    )?)
+}
+
 fn unary_function_formula(
     function_id: FormulaFunctionId,
     argument: FormulaNode<ParsedReference>,
@@ -503,7 +517,7 @@ fn scalar_integer_remainder_and_power_fixtures_match_the_independent_oracle()
 -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let mut oracle = EagerWorkbookOracle::new(initial_sheet()?)?;
-    let addresses = (0..7)
+    let addresses = (0..8)
         .map(|column| fixed_address(10, column))
         .collect::<Result<Vec<_>, _>>()?;
     let formulas = vec![
@@ -526,6 +540,7 @@ fn scalar_integer_remainder_and_power_fixtures_match_the_independent_oracle()
         binary_function_formula(FormulaFunctionId::MOD, 5.0, 0.0)?,
         binary_function_formula(FormulaFunctionId::POWER, -1.0, 0.5)?,
         binary_function_formula(FormulaFunctionId::POWER, 10.0, 400.0)?,
+        binary_function_formula(FormulaFunctionId::POWER, 0.0, -1.0)?,
     ];
     let command = WorkbookCommand::Batch {
         commands: addresses
@@ -556,6 +571,7 @@ fn scalar_integer_remainder_and_power_fixtures_match_the_independent_oracle()
         ScalarValue::Error(SpreadsheetError::DivisionByZero),
         ScalarValue::Error(SpreadsheetError::Number),
         ScalarValue::Error(SpreadsheetError::Number),
+        ScalarValue::Error(SpreadsheetError::DivisionByZero),
     ];
     for (address, expected) in addresses.iter().zip(expected_values) {
         assert_eq!(
@@ -613,7 +629,7 @@ fn exponential_and_logarithm_fixtures_match_the_independent_oracle() -> Result<(
         number(5.0)?,
         number(3.0)?,
         number(3.0)?,
-        number(3.0)?,
+        ScalarValue::Error(SpreadsheetError::Number),
         ScalarValue::Error(SpreadsheetError::Number),
         ScalarValue::Error(SpreadsheetError::DivisionByZero),
         ScalarValue::Error(SpreadsheetError::Number),
@@ -624,6 +640,28 @@ fn exponential_and_logarithm_fixtures_match_the_independent_oracle() -> Result<(
             Some(&expected)
         );
     }
+    Ok(())
+}
+
+#[test]
+fn zero_argument_sum_matches_the_independent_oracle() -> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
+    let mut oracle = EagerWorkbookOracle::new(initial_sheet()?)?;
+    let address = fixed_address(12, 0)?;
+    let command = WorkbookCommand::SetCellFormula {
+        address,
+        formula: empty_sum_formula()?,
+    };
+    let calculation_epoch = epoch(2)?;
+    let expected_result = oracle.apply(command.clone(), &calculation_epoch)?;
+    let publication = engine.publish(engine.prepare_command(command, calculation_epoch)?)?;
+
+    assert_eq!(publication.command_result(), &expected_result);
+    assert_eq!(oracle.calculated_value(address), Some(&number(0.0)?));
+    assert_eq!(
+        publication.version().calculation().cell_value(address),
+        oracle.calculated_value(address)
+    );
     Ok(())
 }
 

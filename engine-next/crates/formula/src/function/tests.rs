@@ -46,6 +46,7 @@ fn metadata_declares_reads_and_volatility_explicitly() {
     let abs = function_metadata(FormulaFunctionId::ABS).expect("ABS metadata exists");
     let trunc = function_metadata(FormulaFunctionId::TRUNC).expect("TRUNC metadata exists");
     let log = function_metadata(FormulaFunctionId::LOG).expect("LOG metadata exists");
+    let sum = function_metadata(FormulaFunctionId::SUM).expect("SUM metadata exists");
 
     assert_eq!(rand.volatility(), FormulaFunctionVolatility::Volatile);
     assert_eq!(rand.read_policy(), FormulaFunctionReadPolicy::None);
@@ -63,6 +64,13 @@ fn metadata_declares_reads_and_volatility_explicitly() {
         FormulaFunctionArity::Inclusive {
             minimum: 1,
             maximum: 2,
+        }
+    );
+    assert_eq!(
+        sum.arity(),
+        FormulaFunctionArity::Inclusive {
+            minimum: 0,
+            maximum: 255,
         }
     );
     assert!(function_metadata(FormulaFunctionId::new(99).expect("fixture ID")).is_none());
@@ -190,6 +198,10 @@ fn scalar_integer_remainder_and_power_family_matches_documented_cases() {
         ScalarValue::Error(SpreadsheetError::Number)
     );
     assert_eq!(
+        evaluate(FormulaFunctionId::POWER, &[number(0.0), number(-1.0)], None,),
+        ScalarValue::Error(SpreadsheetError::DivisionByZero)
+    );
+    assert_eq!(
         evaluate(
             FormulaFunctionId::POWER,
             &[number(10.0), number(400.0)],
@@ -281,18 +293,24 @@ fn exponential_and_logarithm_family_matches_documented_scalar_cases() {
 }
 
 #[test]
-fn log_defaults_an_absent_or_omitted_base_to_ten() {
-    for argument_count in [1, 2] {
-        assert_eq!(
-            evaluate_inputs(
-                FormulaFunctionId::LOG,
-                argument_count,
-                |input| match input {
-                    FunctionInput::Argument(0) => Some(number(1000.0)),
-                    FunctionInput::Argument(_) | FunctionInput::EpochRandom => None,
-                }
-            ),
-            number(3.0)
-        );
-    }
+fn log_distinguishes_an_absent_base_from_an_explicitly_omitted_base() {
+    assert_eq!(
+        evaluate_inputs(FormulaFunctionId::LOG, 1, |input| match input {
+            FunctionInput::Argument(0) => Some(number(1000.0)),
+            FunctionInput::Argument(_) | FunctionInput::EpochRandom => None,
+        }),
+        number(3.0)
+    );
+    assert_eq!(
+        evaluate_inputs(FormulaFunctionId::LOG, 2, |input| match input {
+            FunctionInput::Argument(0) => Some(number(1000.0)),
+            FunctionInput::Argument(_) | FunctionInput::EpochRandom => None,
+        }),
+        ScalarValue::Error(SpreadsheetError::Number)
+    );
+}
+
+#[test]
+fn sum_accepts_zero_arguments_and_returns_zero() {
+    assert_eq!(evaluate(FormulaFunctionId::SUM, &[], None), number(0.0));
 }

@@ -190,7 +190,7 @@ fn exponential_and_logarithm_family_evaluates_through_the_workbook() -> Result<(
         (log10, number(5.0)?),
         (log, number(3.0)?),
         (default_log, number(3.0)?),
-        (omitted_log, number(3.0)?),
+        (omitted_log, ScalarValue::Error(SpreadsheetError::Number)),
         (invalid_ln, ScalarValue::Error(SpreadsheetError::Number)),
         (
             invalid_base,
