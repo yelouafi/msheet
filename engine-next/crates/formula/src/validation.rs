@@ -5,6 +5,7 @@ use std::fmt;
 use crate::evaluation::is_basic_arithmetic;
 use crate::{
     FormulaArgument, FormulaFunctionId, FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedFormula,
+    function_metadata,
 };
 
 /// Formula shape excluded from the active reference-kernel subset.
@@ -28,6 +29,15 @@ pub enum ReferenceKernelFormulaError {
         /// Supplied argument count, including omitted positions.
         actual: usize,
     },
+    /// A required argument position was explicitly omitted.
+    MissingRequiredFunctionArgument {
+        /// Occurrence containing the invocation.
+        node: FormulaNodeId,
+        /// Stable identity of the invoked function.
+        function_id: FormulaFunctionId,
+        /// Zero-based omitted argument position.
+        argument_index: usize,
+    },
     /// The binary operator is outside the arithmetic subset.
     UnsupportedBinaryOperator {
         /// Occurrence containing the operator.
@@ -45,17 +55,17 @@ impl fmt::Display for ReferenceKernelFormulaError {
 
 impl std::error::Error for ReferenceKernelFormulaError {}
 
-/// Validator for the complete formula subset accepted by the phase-one kernel.
+/// Validator for the complete formula subset accepted by the active kernel.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ReferenceKernelFormulaValidator;
 
 impl ReferenceKernelFormulaValidator {
-    /// Validates direct references, arithmetic, and zero-argument `RAND`.
+    /// Validates direct references, arithmetic, and registered functions.
     ///
     /// # Errors
     ///
     /// Returns [`ReferenceKernelFormulaError`] for unsupported operators,
-    /// functions, or invalid `RAND` arity.
+    /// functions, invalid arity, or omitted required arguments.
     pub fn validate_parsed(formula: &ParsedFormula) -> Result<(), ReferenceKernelFormulaError> {
         validate_node(formula.root(), &validate_reference_kernel_function)
     }
@@ -91,10 +101,17 @@ fn validate_node<Target>(
             arguments,
         } => {
             validate_function(node.id(), *function_id, arguments.len())?;
-            for argument in arguments {
-                if let FormulaArgument::Expression(expression) = argument {
-                    validate_node(expression, validate_function)?;
-                }
+            for (argument_index, argument) in arguments.iter().enumerate() {
+                let FormulaArgument::Expression(expression) = argument else {
+                    return Err(
+                        ReferenceKernelFormulaError::MissingRequiredFunctionArgument {
+                            node: node.id(),
+                            function_id: *function_id,
+                            argument_index,
+                        },
+                    );
+                };
+                validate_node(expression, validate_function)?;
             }
             Ok(())
         }
@@ -109,21 +126,21 @@ const fn reject_function(
     Err(ReferenceKernelFormulaError::Function { node, function_id })
 }
 
-const fn validate_reference_kernel_function(
+fn validate_reference_kernel_function(
     node: FormulaNodeId,
     function_id: FormulaFunctionId,
     argument_count: usize,
 ) -> Result<(), ReferenceKernelFormulaError> {
-    if function_id.token() != FormulaFunctionId::RAND.token() {
+    let Some(metadata) = function_metadata(function_id) else {
         return reject_function(node, function_id, argument_count);
-    }
-    if argument_count == 0 {
+    };
+    if metadata.arity().accepts(argument_count) {
         Ok(())
     } else {
         Err(ReferenceKernelFormulaError::InvalidFunctionArity {
             node,
             function_id,
-            expected: 0,
+            expected: metadata.arity().exact(),
             actual: argument_count,
         })
     }

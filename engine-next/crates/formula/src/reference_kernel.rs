@@ -5,10 +5,11 @@ use msheet_next_semantics::{
 };
 
 use crate::evaluation::{evaluate_binary, evaluate_unary};
+use crate::function::evaluate_scalar_function;
 use crate::{
-    AxisReference, Formula, FormulaCellReference, FormulaFunctionId, FormulaLookupName,
-    FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeId, FormulaNodeKind,
-    FormulaReference, FormulaSheetReference,
+    AxisReference, Formula, FormulaArgument, FormulaCellReference, FormulaFunctionId,
+    FormulaLookupName, FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeId,
+    FormulaNodeKind, FormulaReference, FormulaSheetReference,
 };
 
 /// Concrete result of resolving one direct cell-reference occurrence.
@@ -97,7 +98,7 @@ impl ReferenceKernelFormulaResolver {
 pub struct ReferenceKernelFormulaEvaluator;
 
 impl ReferenceKernelFormulaEvaluator {
-    /// Evaluates the phase-one subset with occurrence-keyed random values.
+    /// Evaluates registered scalar functions with occurrence-keyed random values.
     #[must_use]
     pub fn evaluate(
         formula: &Formula,
@@ -121,13 +122,20 @@ fn resolve_node(
     targets: &mut Vec<(FormulaNodeId, ResolvedCellTarget)>,
 ) {
     match node.kind() {
-        FormulaNodeKind::Scalar(_) | FormulaNodeKind::Function { .. } => {}
+        FormulaNodeKind::Scalar(_) => {}
         FormulaNodeKind::Unary { operand, .. } => {
             resolve_node(operand, address, environment, targets);
         }
         FormulaNodeKind::Binary { left, right, .. } => {
             resolve_node(left, address, environment, targets);
             resolve_node(right, address, environment, targets);
+        }
+        FormulaNodeKind::Function { arguments, .. } => {
+            for argument in arguments {
+                if let FormulaArgument::Expression(expression) = argument {
+                    resolve_node(expression, address, environment, targets);
+                }
+            }
         }
         FormulaNodeKind::Reference(FormulaReference::Cell(reference)) => {
             targets.push((
@@ -268,7 +276,21 @@ fn evaluate_node(
                 None => ScalarValue::Error(SpreadsheetError::Calculation),
             }
         }
-        FormulaNodeKind::Function { .. } => ScalarValue::Error(SpreadsheetError::Calculation),
+        FormulaNodeKind::Function {
+            function_id,
+            arguments,
+        } => {
+            let evaluated = arguments
+                .iter()
+                .map(|argument| match argument {
+                    FormulaArgument::Omitted => ScalarValue::Error(SpreadsheetError::Calculation),
+                    FormulaArgument::Expression(expression) => {
+                        evaluate_node(expression, references, read_cell, random_value)
+                    }
+                })
+                .collect::<Vec<_>>();
+            evaluate_scalar_function(*function_id, &evaluated)
+        }
     }
 }
 

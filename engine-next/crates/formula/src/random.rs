@@ -2,7 +2,7 @@
 
 use msheet_next_semantics::{CellAddress, DeterministicRandomSeed};
 
-use crate::{FormulaFunctionId, FormulaNodeId};
+use crate::FormulaNodeId;
 
 const INITIAL_STATE: u64 = 0x6a09_e667_f3bc_c909;
 const RAND_DOMAIN: u64 = 0x5241_4e44_2d76_3100;
@@ -69,16 +69,6 @@ impl DeterministicRandomGenerator {
         state = fold(state, draw_index);
         let significand = state >> 11;
         Some(significand as f64 / UNIT_DENOMINATOR)
-    }
-}
-
-/// Returns the stable canonical display name of an implemented function.
-#[must_use]
-pub const fn function_name(function_id: FormulaFunctionId) -> Option<&'static str> {
-    if function_id.token() == FormulaFunctionId::RAND.token() {
-        Some("RAND")
-    } else {
-        None
     }
 }
 

@@ -29,6 +29,7 @@ const FORBIDDEN_SUBSTRINGS: &[&str] = &[
     ".removes_row(",
     ".removes_column(",
     "function_name(",
+    "function_metadata(",
 ];
 
 const FORBIDDEN_STRUCTURAL_ALGEBRA_TYPES: &[&str] = &[

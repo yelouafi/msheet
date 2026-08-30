@@ -255,12 +255,37 @@ Function metadata describes at least:
 Individual function implementations must not invent their own variants of
 generic spreadsheet coercion.
 
-The Phase 1 subset contains only zero-argument `RAND`. Formula evaluation
-derives its value on demand from the explicit epoch seed and stable occurrence
-key. Full rebuild performs no random-occurrence discovery or allocation pass;
-ambient randomness, dependency scheduling, and unrelated formula occurrences
-cannot affect the result. Broader function metadata and families remain Phase 3
-work.
+The active registry contains stable metadata for `RAND`, `ABS`, `SIGN`, `SQRT`,
+and `ROUND`. Metadata is the single source for support, canonical display name,
+exact arity, argument evaluation, scalar/reference/array acceptance, coercion,
+result category, volatility, and declared workbook reads. The current shape
+policy is scalar-only and every argument is eager. Function implementations
+receive evaluated argument values and cannot inspect workbook storage.
+
+The shared scalar numeric coercion accepts numbers directly, converts blank to
+zero and Booleans to zero or one, propagates spreadsheet errors, and returns
+`#VALUE!` for text. This text policy is narrower than Excel's complete
+locale-sensitive conversion surface and remains explicit rather than reading
+ambient locale. `ROUND` additionally truncates `num_digits` toward zero and
+requires both documented argument positions.
+
+| Function | Arity | Semantics and compatibility status |
+| --- | ---: | --- |
+| `RAND` | 0 | Volatile scalar derived from explicit epoch and occurrence identity; no workbook reads. |
+| `ABS` | 1 | Scalar absolute value; documented numeric examples aligned. |
+| `SIGN` | 1 | Returns `-1`, `0`, or `1`; documented numeric examples aligned. |
+| `SQRT` | 1 | Positive square root; negative input returns `#NUM!`; documented numeric examples aligned. |
+| `ROUND` | 2 | Half away from zero with positive or negative digits; both Microsoft-documented arguments are required. The legacy engine's omitted-second-argument extension is intentionally not carried forward. |
+
+The compatibility fixtures are sourced from the repository's audited
+Microsoft Support evidence for scalar math. Array lifting is not claimed by
+this slice. Text-to-number conversion, ranges, and arrays remain explicitly
+unsupported rather than being labeled Excel-compatible.
+
+Formula evaluation derives `RAND` on demand from the explicit epoch seed and
+stable occurrence key. Full rebuild performs no random-occurrence discovery or
+allocation pass; ambient randomness, dependency scheduling, and unrelated
+formula occurrences cannot affect the result.
 
 Reference-returning functions such as `OFFSET` and reference forms of `INDEX`
 remain references until a consuming operation explicitly dereferences them.

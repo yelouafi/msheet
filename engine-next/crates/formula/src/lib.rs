@@ -7,6 +7,7 @@
 
 mod evaluation;
 mod formula;
+mod function;
 mod printer;
 mod random;
 mod reference;
@@ -20,11 +21,16 @@ pub use formula::{
     Formula, FormulaArgument, FormulaAst, FormulaNode, FormulaNodeKind, FormulaTreeError,
     ParsedFormula,
 };
+pub use function::{
+    FormulaArgumentCoercion, FormulaFunctionArgumentEvaluation, FormulaFunctionArity,
+    FormulaFunctionMetadata, FormulaFunctionReadPolicy, FormulaFunctionReturnCategory,
+    FormulaFunctionShapePolicy, FormulaFunctionVolatility, function_metadata, function_name,
+};
 pub use printer::{
     DeterministicFormulaPrinter, FormulaDefinedNameDisplay, FormulaDefinedNameScope,
     FormulaDisplayNames,
 };
-pub use random::{DeterministicRandomGenerator, function_name};
+pub use random::DeterministicRandomGenerator;
 pub use reference::{
     AxisReference, FormulaCellReference, FormulaNameReference, FormulaNameScope, FormulaReference,
     FormulaSheetReference, ParsedCellReference, ParsedNameReference, ParsedReference,

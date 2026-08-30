@@ -51,10 +51,17 @@ fn validate_node<Target>(node: &FormulaNode<Target>) -> Result<(), ReferenceKern
             arguments,
         } => {
             validate_function(node, *function_id, arguments.len())?;
-            for argument in arguments {
-                if let FormulaArgument::Expression(expression) = argument {
-                    validate_node(expression)?;
-                }
+            for (argument_index, argument) in arguments.iter().enumerate() {
+                let FormulaArgument::Expression(expression) = argument else {
+                    return Err(
+                        ReferenceKernelFormulaError::MissingRequiredFunctionArgument {
+                            node: node.id(),
+                            function_id: *function_id,
+                            argument_index,
+                        },
+                    );
+                };
+                validate_node(expression)?;
             }
             Ok(())
         }
@@ -77,19 +84,28 @@ fn validate_function<Target>(
     function_id: FormulaFunctionId,
     argument_count: usize,
 ) -> Result<(), ReferenceKernelFormulaError> {
-    if function_id != FormulaFunctionId::RAND {
+    let expected = if function_id == FormulaFunctionId::RAND {
+        0
+    } else if matches!(
+        function_id,
+        FormulaFunctionId::ABS | FormulaFunctionId::SIGN | FormulaFunctionId::SQRT
+    ) {
+        1
+    } else if function_id == FormulaFunctionId::ROUND {
+        2
+    } else {
         return Err(ReferenceKernelFormulaError::Function {
             node: node.id(),
             function_id,
         });
-    }
-    if argument_count == 0 {
+    };
+    if argument_count == expected {
         Ok(())
     } else {
         Err(ReferenceKernelFormulaError::InvalidFunctionArity {
             node: node.id(),
             function_id,
-            expected: 0,
+            expected,
             actual: argument_count,
         })
     }

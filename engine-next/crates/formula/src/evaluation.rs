@@ -63,7 +63,7 @@ pub(crate) fn evaluate_binary(
     numeric_result(result)
 }
 
-fn numeric_operand(value: &ScalarValue) -> Result<f64, SpreadsheetError> {
+pub(crate) fn numeric_operand(value: &ScalarValue) -> Result<f64, SpreadsheetError> {
     match value {
         ScalarValue::Blank => Ok(0.0),
         ScalarValue::Number(number) => Ok(number.get()),
@@ -73,7 +73,7 @@ fn numeric_operand(value: &ScalarValue) -> Result<f64, SpreadsheetError> {
     }
 }
 
-fn numeric_result(value: f64) -> ScalarValue {
+pub(crate) fn numeric_result(value: f64) -> ScalarValue {
     SpreadsheetNumber::new(value).map_or(
         ScalarValue::Error(SpreadsheetError::Number),
         ScalarValue::Number,

@@ -48,6 +48,18 @@ impl FormulaFunctionId {
     /// Stable semantic identity of the phase-one `RAND` function.
     pub const RAND: Self = Self(NonZeroU32::MIN);
 
+    /// Stable semantic identity of `ABS`.
+    pub const ABS: Self = Self(NonZeroU32::MIN.saturating_add(1));
+
+    /// Stable semantic identity of `SIGN`.
+    pub const SIGN: Self = Self(NonZeroU32::MIN.saturating_add(2));
+
+    /// Stable semantic identity of `SQRT`.
+    pub const SQRT: Self = Self(NonZeroU32::MIN.saturating_add(3));
+
+    /// Stable semantic identity of `ROUND`.
+    pub const ROUND: Self = Self(NonZeroU32::MIN.saturating_add(4));
+
     /// Constructs a function identity from a registry-owned token.
     ///
     /// # Errors

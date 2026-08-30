@@ -5,7 +5,7 @@ Updated: 2026-08-30
 Status: authoritative master specification for the successor headless workbook
 engine
 
-Current delivery state: Phases 0, 1, and 2 complete; Phase 3 not started. See
+Current delivery state: Phases 0, 1, and 2 complete; Phase 3 in progress. See
 [`CURRENT_STATE.md`](CURRENT_STATE.md) for the mutable implementation handoff.
 
 ## Purpose and Authority

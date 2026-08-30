@@ -2,7 +2,7 @@
 
 Updated: 2026-08-30
 
-Status: Phases 0, 1, and 2 complete; Phase 3 not started
+Status: Phases 0, 1, and 2 complete; Phase 3 in progress
 
 This is the short mutable handoff for the successor engine. Read
 [`NORTH_STAR.md`](NORTH_STAR.md) first for cross-cutting invariants, then use its
@@ -28,6 +28,12 @@ document map to load only the details relevant to the task.
 - zero-argument `RAND` with versioned lazy occurrence-keyed generation, no
   global discovery or allocation pass, epoch-seed reproducibility,
   deterministic text, and exact retained restoration;
+- centralized stable function metadata covering arity, eager argument
+  evaluation, scalar shape/coercion, return category, volatility, and declared
+  workbook reads;
+- the first Phase 3 scalar math family: `ABS`, `SIGN`, `SQRT`, and strict
+  two-argument `ROUND`, including nested reference dependencies, deterministic
+  printing, conformity fixtures, and independent eager-oracle coverage;
 - full dependency rebuilding, exact precedent/dependent queries, deterministic
   topological evaluation, and non-recursive SCC cycle handling;
 - matching sparse scalar and array-capable calculation snapshots, deterministic
@@ -79,6 +85,30 @@ document map to load only the details relevant to the task.
   oracle coverage;
 - semantic-only canonical formula cells and commands, with deterministic text
   derived lazily from each exact workbook snapshot.
+
+## Phase 3 Status
+
+In progress:
+
+- function dispatch now derives support, canonical names, exact arity, and
+  execution constraints from one metadata registry;
+- scalar numeric coercion is shared by arithmetic and migrated functions;
+- `ABS`, `SIGN`, and `SQRT` implement the documented scalar numeric behavior;
+- `ROUND` requires both documented arguments, truncates `num_digits` toward
+  zero, and rounds halfway values away from zero;
+- formula references nested in function arguments participate in dependency
+  rebuilding and evaluation;
+- formula-heavy structural preparation has a reproducible release benchmark.
+
+The first recorded baseline uses 10,000 formulas split evenly between the
+edited worksheet and an unrelated worksheet. On the 2026-08-30 development
+host, batch preparation took 67 ms and whole-row insertion preparation took 18
+ms in the first run; a repeat measured 62 ms and 19 ms respectively. These are
+observations, not performance budgets; Phase 4 still owns store selection and
+optimization.
+
+Ranges, array lifting, aggregates, lazy/conditional argument evaluation,
+reference-returning functions, and dynamic references remain unimplemented.
 
 ## Phase 2 Status
 
@@ -138,15 +168,17 @@ footprints cover canonical formula anchors, and made the eager oracle continue
 acyclic evaluation downstream of cyclic SCCs. Two consecutive fresh assessments
 were clear and the complete verification entrypoint passed.
 
-Functions and ranges remain broadly unimplemented; most of that surface belongs
-to Phase 3. The completed `RAND` vertical supplies the Phase 1 proof of volatile
-epoch reproducibility; time-based volatile functions remain deferred pending the
-explicit time-zone contract.
+Functions and ranges remain broadly unimplemented. The completed `RAND`
+vertical supplies the Phase 1 proof of volatile epoch reproducibility;
+time-based volatile functions remain deferred pending the explicit time-zone
+contract.
 
 ## Recommended Next Work
 
-1. Begin Phase 3 with one evidence-backed formula function-family vertical using
-   centralized metadata and coercion.
+1. Continue Phase 3 with another evidence-backed pure-scalar family while the
+   metadata and coercion contract is narrow.
+2. Settle range/reference values and dependency-read policy before aggregates,
+   lookup, or dynamic-reference functions.
 
 ## Verification
 

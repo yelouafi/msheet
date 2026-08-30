@@ -319,3 +319,18 @@ append-only history. The master, five routed architecture owners, and delivery
 plan now contain the complete current contract without requiring supersession
 archaeology. The original records remain unchanged in the non-normative decision
 archive for deeper consultation.
+
+## Phase 3 — Formula surface migration
+
+<a id="slice-0033"></a>
+### Slice 0033 — Scalar function metadata and math vertical
+
+Date: 2026-08-30
+
+Introduced one stable metadata registry for function identity, names, exact
+arity, eager evaluation, scalar coercion/shape, return category, volatility,
+and declared reads. Migrated `ABS`, `SIGN`, `SQRT`, and strict two-argument
+`ROUND` with audited Microsoft Support fixtures and an independent oracle.
+Function arguments now participate in reference resolution and dependency
+rebuilding. A reproducible 10,000-formula structural benchmark records the
+current full-rebuild/COW baseline without selecting a Phase 4 storage design.

@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use msheet_next_formula::{
-    BinaryOperator, FormulaFunctionId, FormulaNode, FormulaNodeId, FormulaNodeKind,
-    FormulaReference, UnaryOperator,
+    BinaryOperator, FormulaArgument, FormulaFunctionId, FormulaNode, FormulaNodeId,
+    FormulaNodeKind, FormulaReference, UnaryOperator,
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, DeterministicRandomSeed, ScalarValue, SpreadsheetError,
@@ -287,7 +287,19 @@ fn evaluate_node(
             random_value(node.id(), context)
                 .unwrap_or(ScalarValue::Error(SpreadsheetError::Calculation))
         }
-        FormulaNodeKind::Function { .. } => ScalarValue::Error(SpreadsheetError::Calculation),
+        FormulaNodeKind::Function {
+            function_id,
+            arguments,
+        } => {
+            let values = arguments
+                .iter()
+                .map(|argument| match argument {
+                    FormulaArgument::Omitted => ScalarValue::Error(SpreadsheetError::Calculation),
+                    FormulaArgument::Expression(expression) => evaluate_node(expression, context),
+                })
+                .collect::<Vec<_>>();
+            evaluate_scalar_function(*function_id, &values)
+        }
     }
 }
 
@@ -369,6 +381,112 @@ fn numeric_result(value: f64) -> ScalarValue {
         ScalarValue::Error(SpreadsheetError::Number),
         ScalarValue::Number,
     )
+}
+
+fn evaluate_scalar_function(
+    function_id: FormulaFunctionId,
+    arguments: &[ScalarValue],
+) -> ScalarValue {
+    if function_id == FormulaFunctionId::ABS {
+        return oracle_unary_number(arguments, f64::abs);
+    }
+    if function_id == FormulaFunctionId::SIGN {
+        return oracle_unary_number(arguments, |value| {
+            if value < 0.0 {
+                -1.0
+            } else if value > 0.0 {
+                1.0
+            } else {
+                0.0
+            }
+        });
+    }
+    if function_id == FormulaFunctionId::SQRT {
+        return oracle_sqrt(arguments);
+    }
+    if function_id == FormulaFunctionId::ROUND {
+        return oracle_round(arguments);
+    }
+    ScalarValue::Error(SpreadsheetError::Calculation)
+}
+
+fn oracle_unary_number(
+    arguments: &[ScalarValue],
+    operation: impl FnOnce(f64) -> f64,
+) -> ScalarValue {
+    let [argument] = arguments else {
+        return ScalarValue::Error(SpreadsheetError::Calculation);
+    };
+    match numeric_operand(argument) {
+        Ok(value) => numeric_result(operation(value)),
+        Err(error) => ScalarValue::Error(error),
+    }
+}
+
+fn oracle_sqrt(arguments: &[ScalarValue]) -> ScalarValue {
+    let [argument] = arguments else {
+        return ScalarValue::Error(SpreadsheetError::Calculation);
+    };
+    let value = match numeric_operand(argument) {
+        Ok(value) => value,
+        Err(error) => return ScalarValue::Error(error),
+    };
+    if value < 0.0 {
+        ScalarValue::Error(SpreadsheetError::Number)
+    } else {
+        numeric_result(value.sqrt())
+    }
+}
+
+fn oracle_round(arguments: &[ScalarValue]) -> ScalarValue {
+    let [number, digits] = arguments else {
+        return ScalarValue::Error(SpreadsheetError::Calculation);
+    };
+    let number = match numeric_operand(number) {
+        Ok(value) => value,
+        Err(error) => return ScalarValue::Error(error),
+    };
+    let digits = match oracle_truncated_integer(digits) {
+        Ok(value) => value,
+        Err(error) => return ScalarValue::Error(error),
+    };
+    let Some(shifted) = oracle_shift_base_10(number.abs(), digits) else {
+        return ScalarValue::Error(SpreadsheetError::Number);
+    };
+    let Some(reverse_digits) = digits.checked_neg() else {
+        return ScalarValue::Error(SpreadsheetError::Number);
+    };
+    let rounded = shifted.round().copysign(number);
+    oracle_shift_base_10(rounded, reverse_digits)
+        .map_or(ScalarValue::Error(SpreadsheetError::Number), numeric_result)
+}
+
+fn oracle_truncated_integer(value: &ScalarValue) -> Result<i32, SpreadsheetError> {
+    let value = numeric_operand(value)?.trunc();
+    if value < f64::from(i32::MIN) || value > f64::from(i32::MAX) {
+        return Err(SpreadsheetError::Number);
+    }
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "the finite truncated value is range-checked against i32 immediately above"
+    )]
+    Ok(value as i32)
+}
+
+fn oracle_shift_base_10(value: f64, exponent: i32) -> Option<f64> {
+    if value == 0.0 {
+        return Some(value);
+    }
+    let spelling = value.to_string();
+    let (mantissa, source_exponent) = match spelling.split_once(['e', 'E']) {
+        Some((mantissa, exponent)) => (mantissa, exponent.parse::<i32>().ok()?),
+        None => (spelling.as_str(), 0_i32),
+    };
+    let target_exponent = source_exponent.checked_add(exponent)?;
+    let shifted = format!("{mantissa}e{target_exponent}")
+        .parse::<f64>()
+        .ok()?;
+    shifted.is_finite().then_some(shifted)
 }
 
 fn random_value(node_id: FormulaNodeId, context: &EvaluationContext<'_>) -> Option<ScalarValue> {

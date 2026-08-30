@@ -23,15 +23,17 @@ that:
 The oracle is an architectural component, not temporary test scaffolding.
 
 The implemented oracle covers sheet lifecycle, sparse typed literals,
-reference-free formulas, direct cell references, direct-cell defined names, and
-deterministic occurrence-keyed `RAND`, full dependency rebuilding,
+reference-free formulas, direct cell references, direct-cell defined names,
+deterministic occurrence-keyed `RAND`, and the scalar `ABS`, `SIGN`, `SQRT`, and
+`ROUND` family, full dependency rebuilding,
 full scalar recalculation, and atomic candidate copying. Fixed seeded command
 sequences differentially check production results, failures, identities, names,
 sheet order, canonical cell content, dependencies, cycles, and calculation
 results. The oracle independently reproduces the specified
 formula subset validation, formula-entry binding, reference inspection,
-rebuild-time target resolution, scalar evaluation and coercion, and random-key
-derivation without calling production semantic services. A source audit
+rebuild-time target resolution, scalar evaluation and coercion, migrated scalar
+function evaluation, and random-key derivation without calling production
+semantic services. A source audit
 prevents the testkit oracle from importing or
 calling those production paths. Generated formula sequences include volatile
 formulas and recalculation with explicit epochs. Focused contracts verify that

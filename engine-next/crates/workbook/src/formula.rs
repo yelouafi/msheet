@@ -4,7 +4,7 @@ use msheet_next_formula::{
     DeterministicFormulaPrinter, FormulaDefinedNameDisplay, FormulaDefinedNameScope,
     FormulaDefinedNameTarget, FormulaDisplayNames, FormulaEnvironment, FormulaFunctionEnvironment,
     FormulaFunctionId, FormulaLookupName, FormulaNameEnvironment, FormulaResolver, ParsedFormula,
-    ReferenceKernelEnvironment, ReferenceKernelFormulaValidator, function_name,
+    ReferenceKernelEnvironment, ReferenceKernelFormulaValidator, function_metadata, function_name,
 };
 use msheet_next_semantics::{CellAddress, DefinedNameId, SheetId};
 
@@ -69,7 +69,7 @@ impl FormulaNameEnvironment for CanonicalWorkbook {
 
 impl FormulaFunctionEnvironment for CanonicalWorkbook {
     fn contains_function(&self, function_id: FormulaFunctionId) -> bool {
-        function_id == FormulaFunctionId::RAND
+        function_metadata(function_id).is_some()
     }
 }
 

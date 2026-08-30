@@ -5,8 +5,9 @@ use std::error::Error;
 use std::io;
 
 use msheet_next_formula::{
-    AxisReference, BinaryOperator, FormulaFunctionId, FormulaIrVersion, FormulaNode, FormulaNodeId,
-    FormulaNodeKind, ParsedCellReference, ParsedFormula, ParsedReference, ParsedSheetReference,
+    AxisReference, BinaryOperator, FormulaArgument, FormulaFunctionId, FormulaIrVersion,
+    FormulaNode, FormulaNodeId, FormulaNodeKind, ParsedCellReference, ParsedFormula,
+    ParsedReference, ParsedSheetReference,
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, DateOrder, DateSystem, DeterministicRandomSeed,
@@ -127,6 +128,48 @@ fn rand_formula() -> Result<ParsedFormula, Box<dyn Error>> {
     )?)
 }
 
+fn unary_function_formula(
+    function_id: FormulaFunctionId,
+    argument: FormulaNode<ParsedReference>,
+) -> Result<ParsedFormula, Box<dyn Error>> {
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(1),
+            FormulaNodeKind::Function {
+                function_id,
+                arguments: vec![FormulaArgument::Expression(Box::new(argument))],
+            },
+        ),
+    )?)
+}
+
+fn round_formula(value: f64, digits: f64) -> Result<ParsedFormula, Box<dyn Error>> {
+    let value = SpreadsheetNumber::new(value).ok_or("value fixture must be finite")?;
+    let digits = SpreadsheetNumber::new(digits).ok_or("digits fixture must be finite")?;
+    Ok(ParsedFormula::new(
+        FormulaIrVersion::V1,
+        SemanticContractVersion::MsheetFormulaV1,
+        FormulaNode::new(
+            FormulaNodeId::new(2),
+            FormulaNodeKind::Function {
+                function_id: FormulaFunctionId::ROUND,
+                arguments: vec![
+                    FormulaArgument::Expression(Box::new(FormulaNode::new(
+                        FormulaNodeId::new(0),
+                        FormulaNodeKind::Scalar(ScalarValue::Number(value)),
+                    ))),
+                    FormulaArgument::Expression(Box::new(FormulaNode::new(
+                        FormulaNodeId::new(1),
+                        FormulaNodeKind::Scalar(ScalarValue::Number(digits)),
+                    ))),
+                ],
+            },
+        ),
+    )?)
+}
+
 fn relative_precedent_formula() -> Result<ParsedFormula, Box<dyn Error>> {
     Ok(ParsedFormula::new(
         FormulaIrVersion::V1,
@@ -179,7 +222,7 @@ fn generated_command(
         u32::try_from((random >> 12) % 8)?,
         u32::try_from((random >> 20) % 8)?,
     )?;
-    let choice = random % 10;
+    let choice = random % 14;
     let command = match choice {
         0 => WorkbookCommand::SetCellLiteral {
             address: target,
@@ -223,20 +266,61 @@ fn generated_command(
                 AxisReference::Absolute(precedent.coordinate().column()),
             )?,
         },
-        _ => WorkbookCommand::SetCellFormula {
+        9 => WorkbookCommand::SetCellFormula {
             address: target,
             formula: generated_reference_formula(
                 AxisReference::Relative(-20),
                 AxisReference::Absolute(precedent.coordinate().column()),
             )?,
         },
+        _ => generated_scalar_function_command(choice, target, precedent, left)?,
     };
     let addresses = match choice {
         6 => Vec::new(),
-        8 => vec![target, precedent],
+        8 | 13 => vec![target, precedent],
         _ => vec![target],
     };
     Ok((command, addresses))
+}
+
+fn generated_scalar_function_command(
+    choice: u64,
+    target: CellAddress,
+    precedent: CellAddress,
+    left: f64,
+) -> Result<WorkbookCommand, Box<dyn Error>> {
+    let formula = match choice {
+        10 => unary_function_formula(
+            FormulaFunctionId::ABS,
+            FormulaNode::new(
+                FormulaNodeId::new(0),
+                FormulaNodeKind::Scalar(number(-left)?),
+            ),
+        )?,
+        11 => round_formula(left + 0.55, 1.0)?,
+        12 => unary_function_formula(
+            FormulaFunctionId::SQRT,
+            FormulaNode::new(
+                FormulaNodeId::new(0),
+                FormulaNodeKind::Scalar(number(-left - 1.0)?),
+            ),
+        )?,
+        _ => unary_function_formula(
+            FormulaFunctionId::SIGN,
+            FormulaNode::new(
+                FormulaNodeId::new(0),
+                FormulaNodeKind::Reference(ParsedReference::Cell(ParsedCellReference::new(
+                    ParsedSheetReference::Current,
+                    AxisReference::Absolute(precedent.coordinate().row()),
+                    AxisReference::Absolute(precedent.coordinate().column()),
+                ))),
+            ),
+        )?,
+    };
+    Ok(WorkbookCommand::SetCellFormula {
+        address: target,
+        formula,
+    })
 }
 
 #[test]
