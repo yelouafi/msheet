@@ -135,15 +135,16 @@ contain expanded cell addresses or captured values. `InvalidRange` and
 `DeletedRange` are the corresponding permanent payload-free `#REF!` states.
 
 The active range-consuming surface is deliberately narrow: a bounded,
-single-sheet range may appear only as a direct argument to a function whose
-metadata accepts references, currently `SUM`, `COUNT`, `COUNTA`, `MIN`, `MAX`,
-and `AVERAGE`. Full-row and full-column references, unions, intersections,
-multi-area references, array lifting, dynamic references, and
-reference-returning functions remain unsupported. These aggregates stream
-populated cells through a read-only reference boundary without allocating a
-rectangular value matrix. Evaluation retains whether each value was supplied
-directly or read through a cell/range reference because spreadsheet coercion,
-error, and inclusion rules depend on that origin.
+single-sheet range may appear directly in `SUM`, `COUNT`, `COUNTA`, `MIN`,
+`MAX`, and `AVERAGE`, or as the first argument of reference-form `INDEX`.
+`INDEX` accepts only a direct cell, range, or cell-valued name as its source;
+computed arrays and multi-area sources remain unsupported. Full-row and
+full-column references, unions, intersections, multi-area references, and
+array lifting remain unsupported. The aggregates stream populated cells
+through a read-only reference boundary without allocating a rectangular value
+matrix. Evaluation retains whether each value was supplied directly or read
+through a cell/range reference because spreadsheet coercion, error, and
+inclusion rules depend on that origin.
 
 The full-rebuild dependency index retains range descriptors separately from
 direct-cell edges. Scheduling discovers only formula addresses contained by a
@@ -293,8 +294,8 @@ generic spreadsheet coercion.
 
 The active dense registry contains stable metadata and implementation dispatch
 for `RAND`, `ABS`, `SIGN`, `SQRT`, `ROUND`, `INT`, `TRUNC`, `MOD`, `POWER`,
-`PI`, `EXP`, `LN`, `LOG10`, `LOG`, `SUM`, `COUNT`, `COUNTA`, `MIN`, `MAX`, and
-`AVERAGE`.
+`PI`, `EXP`, `LN`, `LOG10`, `LOG`, `SUM`, `COUNT`, `COUNTA`, `MIN`, `MAX`,
+`AVERAGE`, and `INDEX`.
 Each stable function token maps to one entry, so support, canonical display
 name, accepted arity, argument
 evaluation, scalar/reference/array acceptance, coercion, result category,
@@ -349,6 +350,7 @@ generic-base rounding.
 | `MIN` | 1–255 | Uses numbers plus direct Booleans; referenced text/Booleans/blanks are ignored, errors propagate, and no numeric candidates returns zero. Direct numeric text is an intentional divergence. |
 | `MAX` | 1–255 | Uses numbers plus direct Booleans; referenced text/Booleans/blanks are ignored, errors propagate, and no numeric candidates returns zero. Direct numeric text is an intentional divergence. |
 | `AVERAGE` | 1–255 | Averages numbers only across direct and referenced origins; Booleans/text/blanks are ignored, errors propagate, and no numeric candidates returns `#DIV/0!`. Invalid direct text is an intentional no-text-translation divergence. |
+| `INDEX` | 2–3 | Reference form over one direct bounded cell/range source. One-dimensional two-argument selection is supported; for a two-dimensional source, two arguments select a whole row. Explicit zero selects a whole row, column, or source. Negative or out-of-bounds selectors return `#REF!`. Omitted required `row_num`, multi-area/reference-list sources, computed arrays, and top-level spilling are not yet supported. |
 
 The compatibility fixtures are sourced from the repository's audited Microsoft
 Support evidence for scalar math, including the documented `INT` negative-value
@@ -360,23 +362,35 @@ zero-argument workbook for the five new aggregates requires repair while the
 otherwise identical one-argument control opens cleanly; together with the
 documented 1–255 surface, their accepted arity is 1–255. Array
 lifting is not claimed. General text-to-number conversion and arrays remain
-explicitly unsupported; bounded single-sheet ranges are supported only by the
-reference-aware aggregate family.
+explicitly unsupported; bounded single-sheet ranges are supported by the
+reference-aware aggregate family and reference-form `INDEX`.
 
 Formula evaluation derives `RAND` on demand from the explicit epoch seed and
 stable occurrence key. Full rebuild performs no random-occurrence discovery or
 allocation pass; ambient randomness, dependency scheduling, and unrelated
 formula occurrences cannot affect the result.
 
-Reference-returning functions such as `OFFSET` and reference forms of `INDEX`
-remain references until a consuming operation explicitly dereferences them.
+Reference-form `INDEX` returns an opaque cell or bounded-range handle. A scalar
+consumer or top-level one-cell result dereferences a cell; a reference-aware
+aggregate consumes either a cell or range directly. A top-level multi-cell
+result remains `#VALUE!` until array/spill semantics are selected. Future
+reference-returning functions must preserve the same boundary.
 
 ### Dynamic and indirect references
 
-Dynamic references require an explicit dependency policy:
+`INDEX` uses traced reads followed by a controlled full-rebuild dependency
+update phase. The initial graph includes selector dependencies but excludes the
+opaque source handle. Evaluation records only a selected cell or a selected
+bounded range when a consumer reads it. Rebuild repeats deterministic SCC
+scheduling and evaluation until those exact dependency sets stabilize. A
+cyclic group retains the dynamic edges that exposed its cycle; failure to
+stabilize within a formula-count-derived bound publishes `#CALC!` rather than
+silently publishing values against a mismatched graph. This is a correctness
+mechanism for the current full rebuild, not a Phase 4 incremental design.
 
-- initial conservative invalidation by sheet or structure; or
-- traced reads followed by a controlled dependency update phase.
+Conditional/lazy functions still require an explicit decision on whether their
+unselected branches are semantic dependencies. They must not inherit that
+choice accidentally from evaluator control flow.
 
 Custom functions cannot read arbitrary workbook state invisibly. Reads must be
 declared or traced. Async external-data functions remain outside the formula VM;
@@ -442,9 +456,10 @@ The initial implementation:
 2. iterates every stored formula from its ordinary `CellAddress`;
 3. resolves current-sheet, stable-sheet, absolute, and relative targets into
    rebuild-local occurrence tables;
-4. rebuilds the exact dependency index;
+4. seeds statically knowable dependencies, excluding opaque `INDEX` sources;
 5. finds strongly connected components with a non-recursive algorithm;
-6. evaluates in a deterministic order;
+6. evaluates in a deterministic order while tracing exact consumed references,
+   then repeats dependency rebuilding when those reads change;
 7. projects arrays in captured-seed order followed by stable address order and
    constructs the complete calculation snapshot;
 8. validates spills and published value invariants;
@@ -456,9 +471,10 @@ returns an explicit cycle value while iterative calculation is disabled, and
 unrelated acyclic components continue evaluating normally. Optional iterative
 calculation within cyclic SCCs is a separate future semantic feature.
 
-Whether dependency discovery is structural or branch-sensitive is also a
-separate semantic decision. The engine must not accidentally inherit that
-choice from the evaluator's control flow.
+Whether dependency discovery for future conditional branches is structural or
+branch-sensitive remains a separate semantic decision. `INDEX` selection is
+explicitly traced because its source is a returned reference, not an eagerly
+read value.
 
 ### Later incremental graph
 

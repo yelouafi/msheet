@@ -40,6 +40,51 @@ pub struct ResolvedCellReferences {
     targets: Vec<(FormulaNodeId, ResolvedCellTarget)>,
 }
 
+/// Exact cell and bounded-range dependencies observed or known for one formula.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct FormulaDependencySet {
+    cells: Vec<CellAddress>,
+    ranges: Vec<CellRange>,
+}
+
+impl FormulaDependencySet {
+    /// Iterates exact cell dependencies in deterministic order.
+    pub fn cells(&self) -> impl Iterator<Item = CellAddress> + '_ {
+        self.cells.iter().copied()
+    }
+
+    /// Iterates exact bounded-range dependencies in deterministic order.
+    pub fn ranges(&self) -> impl Iterator<Item = CellRange> + '_ {
+        self.ranges.iter().copied()
+    }
+
+    /// Returns the set union while preserving deterministic first-observation order for ranges.
+    #[must_use]
+    pub fn merged(&self, other: &Self) -> Self {
+        let mut merged = self.clone();
+        for cell in &other.cells {
+            merged.record_cell(*cell);
+        }
+        for range in &other.ranges {
+            merged.record_range(*range);
+        }
+        merged
+    }
+
+    fn record_cell(&mut self, address: CellAddress) {
+        match self.cells.binary_search(&address) {
+            Ok(_) => {}
+            Err(index) => self.cells.insert(index, address),
+        }
+    }
+
+    fn record_range(&mut self, range: CellRange) {
+        if !self.ranges.contains(&range) {
+            self.ranges.push(range);
+        }
+    }
+}
+
 impl ResolvedCellReferences {
     /// Returns the target of one stored reference occurrence.
     #[must_use]
@@ -107,6 +152,49 @@ impl ReferenceKernelFormulaResolver {
     }
 }
 
+/// Computes the dependency seed that is knowable without evaluating dynamic selectors.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ReferenceKernelFormulaDependencyResolver;
+
+impl ReferenceKernelFormulaDependencyResolver {
+    /// Collects all statically consumed references, excluding the source handle of `INDEX`.
+    #[must_use]
+    pub fn initial_dependencies(
+        formula: &Formula,
+        references: &ResolvedCellReferences,
+    ) -> FormulaDependencySet {
+        let mut dependencies = FormulaDependencySet::default();
+        collect_initial_dependencies(formula.root(), references, &mut dependencies);
+        dependencies
+    }
+}
+
+/// Scalar result and the exact workbook reads performed while evaluating it.
+pub struct ReferenceKernelEvaluation {
+    value: ScalarValue,
+    dependencies: FormulaDependencySet,
+}
+
+impl ReferenceKernelEvaluation {
+    /// Returns the calculated scalar result.
+    #[must_use]
+    pub const fn value(&self) -> &ScalarValue {
+        &self.value
+    }
+
+    /// Returns the exact references consumed during evaluation.
+    #[must_use]
+    pub const fn dependencies(&self) -> &FormulaDependencySet {
+        &self.dependencies
+    }
+
+    /// Splits the result into its calculated value and exact consumed references.
+    #[must_use]
+    pub fn into_parts(self) -> (ScalarValue, FormulaDependencySet) {
+        (self.value, self.dependencies)
+    }
+}
+
 /// Evaluates the active formula subset using rebuild-local resolved references.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ReferenceKernelFormulaEvaluator;
@@ -124,6 +212,81 @@ impl ReferenceKernelFormulaEvaluator {
             evaluate_node(formula.root(), references, &mut reader, &mut random_value),
             &mut reader,
         )
+    }
+
+    /// Evaluates a formula and records only the cell or range handles actually consumed.
+    #[must_use]
+    pub fn evaluate_with_dependencies(
+        formula: &Formula,
+        references: &ResolvedCellReferences,
+        mut reader: impl FormulaReferenceReader,
+        mut random_value: impl FnMut(FormulaNodeId) -> Option<ScalarValue>,
+    ) -> ReferenceKernelEvaluation {
+        let mut dependencies = FormulaDependencySet::default();
+        let mut reader = TracingReferenceReader {
+            inner: &mut reader,
+            dependencies: &mut dependencies,
+        };
+        let value = scalarize_result(
+            evaluate_node(formula.root(), references, &mut reader, &mut random_value),
+            &mut reader,
+        );
+        ReferenceKernelEvaluation {
+            value,
+            dependencies,
+        }
+    }
+}
+
+struct TracingReferenceReader<'a, Reader> {
+    inner: &'a mut Reader,
+    dependencies: &'a mut FormulaDependencySet,
+}
+
+impl<Reader: FormulaReferenceReader> FormulaReferenceReader for TracingReferenceReader<'_, Reader> {
+    fn read_cell(&mut self, address: CellAddress) -> Option<ScalarValue> {
+        self.dependencies.record_cell(address);
+        self.inner.read_cell(address)
+    }
+
+    fn visit_range(&mut self, range: CellRange, visitor: &mut dyn FnMut(&ScalarValue) -> bool) {
+        self.dependencies.record_range(range);
+        self.inner.visit_range(range, visitor);
+    }
+}
+
+fn collect_initial_dependencies(
+    node: &FormulaNode<FormulaReference>,
+    references: &ResolvedCellReferences,
+    dependencies: &mut FormulaDependencySet,
+) {
+    match node.kind() {
+        FormulaNodeKind::Scalar(_) => {}
+        FormulaNodeKind::Unary { operand, .. } => {
+            collect_initial_dependencies(operand, references, dependencies);
+        }
+        FormulaNodeKind::Binary { left, right, .. } => {
+            collect_initial_dependencies(left, references, dependencies);
+            collect_initial_dependencies(right, references, dependencies);
+        }
+        FormulaNodeKind::Function {
+            function_id,
+            arguments,
+        } => {
+            for (index, argument) in arguments.iter().enumerate() {
+                if *function_id == crate::FormulaFunctionId::INDEX && index == 0 {
+                    continue;
+                }
+                if let FormulaArgument::Expression(expression) = argument {
+                    collect_initial_dependencies(expression, references, dependencies);
+                }
+            }
+        }
+        FormulaNodeKind::Reference(_) => match references.target(node.id()) {
+            Some(ResolvedCellTarget::Cell(address)) => dependencies.record_cell(address),
+            Some(ResolvedCellTarget::Range(range)) => dependencies.record_range(range),
+            Some(ResolvedCellTarget::Invalid | ResolvedCellTarget::MissingName) | None => {}
+        },
     }
 }
 
@@ -336,7 +499,7 @@ fn evaluate_node(
         FormulaNodeKind::Function {
             function_id,
             arguments,
-        } => FunctionValue::Scalar(evaluate_function(
+        } => evaluate_function(
             *function_id,
             arguments.len(),
             |input, reader| match input {
@@ -351,7 +514,7 @@ fn evaluate_node(
                 FunctionInput::EpochRandom => random_value(node.id()).map(FunctionValue::Scalar),
             },
             reader,
-        )),
+        ),
     }
 }
 

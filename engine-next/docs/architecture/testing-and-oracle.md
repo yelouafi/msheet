@@ -208,6 +208,16 @@ five formulas, and displayed one for every result. This supports the audited
 Microsoft Support 1–255 arity without treating recovered cached values as
 calculation evidence.
 
+Reference-form `INDEX` is covered by a deliberately separate bounded-selection
+oracle in `crates/testkit/tests/index_reference_oracle.rs`. The oracle computes
+cell, row, column, whole-source, and out-of-bounds selections without calling
+the production formula evaluator, then compares both calculated values and the
+exact selected cell/range dependency. The compatibility contract is anchored
+to [Microsoft's `INDEX` reference-form documentation](https://support.microsoft.com/en-us/excel/functions/index-function).
+Computed arrays,
+multi-area `area_num`, omitted-row special cases, and dynamic-array spilling are
+not claimed by this slice.
+
 ### Probing real Excel on macOS with AppleScript
 
 Use AppleScript when a semantic question can be expressed through Excel's object

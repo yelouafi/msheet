@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use msheet_next_formula::ResolvedCellReferences;
+use msheet_next_formula::FormulaDependencySet;
 use msheet_next_semantics::{CellAddress, CellRange};
 
 #[derive(Debug)]
@@ -13,19 +13,19 @@ pub(crate) struct DependencyIndex {
 }
 
 impl DependencyIndex {
-    pub(crate) fn rebuild(resolved: &BTreeMap<CellAddress, ResolvedCellReferences>) -> Self {
-        let precedents = resolved
+    pub(crate) fn rebuild(dependencies: &BTreeMap<CellAddress, FormulaDependencySet>) -> Self {
+        let precedents = dependencies
             .iter()
-            .map(|(address, references)| {
-                let mut cells = references.resolved_cells().collect::<Vec<_>>();
+            .map(|(address, dependencies)| {
+                let mut cells = dependencies.cells().collect::<Vec<_>>();
                 cells.sort_unstable();
                 cells.dedup();
                 (*address, cells)
             })
             .collect::<BTreeMap<_, _>>();
-        let range_precedents = resolved
+        let range_precedents = dependencies
             .iter()
-            .map(|(address, references)| (*address, unique_ranges(references)))
+            .map(|(address, dependencies)| (*address, dependencies.ranges().collect::<Vec<_>>()))
             .collect::<BTreeMap<_, _>>();
         let mut dependents = BTreeMap::<CellAddress, Vec<CellAddress>>::new();
         for (dependent, dependencies) in &precedents {
@@ -78,16 +78,6 @@ impl DependencyIndex {
         let components = strongly_connected_components(&graph);
         topological_groups(&graph, &components)
     }
-}
-
-fn unique_ranges(references: &ResolvedCellReferences) -> Vec<CellRange> {
-    let mut ranges = Vec::new();
-    for range in references.resolved_ranges() {
-        if !ranges.contains(&range) {
-            ranges.push(range);
-        }
-    }
-    ranges
 }
 
 pub(crate) struct EvaluationGroup {

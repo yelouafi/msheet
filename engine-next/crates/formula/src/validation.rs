@@ -38,6 +38,15 @@ pub enum ReferenceKernelFormulaError {
         /// Zero-based omitted argument position.
         argument_index: usize,
     },
+    /// A function position that requires a direct reference received another expression shape.
+    DirectReferenceFunctionArgumentRequired {
+        /// Occurrence containing the invocation.
+        node: FormulaNodeId,
+        /// Stable identity of the invoked function.
+        function_id: FormulaFunctionId,
+        /// Zero-based argument position that requires a direct reference.
+        argument_index: usize,
+    },
     /// The binary operator is outside the arithmetic subset.
     UnsupportedBinaryOperator {
         /// Occurrence containing the operator.
@@ -108,6 +117,7 @@ fn validate_node(
         } => {
             let arity =
                 validate_reference_kernel_function(node.id(), *function_id, arguments.len())?;
+            validate_function_argument_shapes(node.id(), *function_id, arguments)?;
             let function_accepts_range = function_metadata(*function_id).is_some_and(|metadata| {
                 metadata.shape_policy() == FormulaFunctionShapePolicy::ScalarOrReference
             });
@@ -118,7 +128,12 @@ fn validate_node(
                             expression.kind(),
                             FormulaNodeKind::Reference(ParsedReference::Range(_))
                         );
-                        validate_node(expression, function_accepts_range && direct_range)?;
+                        let range_position_is_supported =
+                            *function_id != FormulaFunctionId::INDEX || argument_index == 0;
+                        validate_node(
+                            expression,
+                            function_accepts_range && range_position_is_supported && direct_range,
+                        )?;
                     }
                     FormulaArgument::Omitted if argument_index < arity.minimum() => {
                         return Err(
@@ -134,6 +149,37 @@ fn validate_node(
             }
             Ok(())
         }
+    }
+}
+
+fn validate_function_argument_shapes(
+    node: FormulaNodeId,
+    function_id: FormulaFunctionId,
+    arguments: &[FormulaArgument<ParsedReference>],
+) -> Result<(), ReferenceKernelFormulaError> {
+    if function_id != FormulaFunctionId::INDEX {
+        return Ok(());
+    }
+    match arguments.first() {
+        Some(FormulaArgument::Expression(expression))
+            if matches!(expression.kind(), FormulaNodeKind::Reference(_)) =>
+        {
+            Ok(())
+        }
+        Some(FormulaArgument::Omitted) | None => Err(
+            ReferenceKernelFormulaError::MissingRequiredFunctionArgument {
+                node,
+                function_id,
+                argument_index: 0,
+            },
+        ),
+        Some(FormulaArgument::Expression(_)) => Err(
+            ReferenceKernelFormulaError::DirectReferenceFunctionArgumentRequired {
+                node,
+                function_id,
+                argument_index: 0,
+            },
+        ),
     }
 }
 

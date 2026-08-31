@@ -274,7 +274,7 @@ fn positive_logarithm(
     }
 }
 
-fn truncated_integer(value: &ScalarValue) -> Result<i32, SpreadsheetError> {
+pub(super) fn truncated_integer(value: &ScalarValue) -> Result<i32, SpreadsheetError> {
     let value = numeric_operand(value)?.trunc();
     if value < f64::from(i32::MIN) || value > f64::from(i32::MAX) {
         return Err(SpreadsheetError::Number);

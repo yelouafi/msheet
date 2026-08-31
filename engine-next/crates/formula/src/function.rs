@@ -10,9 +10,11 @@ use math::{
 };
 
 mod aggregate;
+mod index;
 mod math;
 
 use aggregate::{AggregateKind, evaluate_aggregate};
+use index::evaluate_index;
 
 /// Accepted argument-count contract for one function.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -84,7 +86,7 @@ pub enum FormulaArgumentCoercion {
 pub enum FormulaFunctionShapePolicy {
     /// Arguments and result are scalar; multi-cell references and arrays are unsupported.
     Scalar,
-    /// Scalar and bounded reference arguments are accepted; the result is scalar.
+    /// Scalar and bounded reference arguments are accepted; return metadata declares the result.
     ScalarOrReference,
 }
 
@@ -93,6 +95,8 @@ pub enum FormulaFunctionShapePolicy {
 pub enum FormulaFunctionReturnCategory {
     /// The function returns one scalar value.
     Scalar,
+    /// The function returns a bounded workbook reference on success.
+    Reference,
 }
 
 /// Recalculation behavior of a function.
@@ -208,6 +212,7 @@ enum FunctionImplementation {
     EpochRandom,
     Scalar(ScalarFunctionImplementation),
     Aggregate(AggregateKind),
+    Index,
 }
 
 struct BuiltinFunction {
@@ -455,6 +460,23 @@ static FUNCTIONS: &[BuiltinFunction] = &[
         metadata: aggregate_metadata(FormulaFunctionId::AVERAGE, "AVERAGE"),
         implementation: FunctionImplementation::Aggregate(AggregateKind::Average),
     },
+    BuiltinFunction {
+        metadata: FormulaFunctionMetadata {
+            id: FormulaFunctionId::INDEX,
+            canonical_name: "INDEX",
+            arity: FormulaFunctionArity::Inclusive {
+                minimum: 2,
+                maximum: 3,
+            },
+            argument_evaluation: FormulaFunctionArgumentEvaluation::Eager,
+            argument_coercions: &[],
+            shape_policy: FormulaFunctionShapePolicy::ScalarOrReference,
+            return_category: FormulaFunctionReturnCategory::Reference,
+            volatility: FormulaFunctionVolatility::NonVolatile,
+            read_policy: FormulaFunctionReadPolicy::ArgumentsOnly,
+        },
+        implementation: FunctionImplementation::Index,
+    },
 ];
 
 const fn aggregate_metadata(
@@ -535,22 +557,24 @@ pub(crate) fn evaluate_function<Reader: FormulaReferenceReader>(
     argument_count: usize,
     mut input: impl FnMut(FunctionInput, &mut Reader) -> Option<FunctionValue>,
     reader: &mut Reader,
-) -> ScalarValue {
+) -> FunctionValue {
     let Some(function) = builtin_function(function_id) else {
-        return ScalarValue::Error(SpreadsheetError::Calculation);
+        return FunctionValue::Scalar(ScalarValue::Error(SpreadsheetError::Calculation));
     };
     let metadata = &function.metadata;
     if !metadata.arity.accepts(argument_count) {
-        return ScalarValue::Error(SpreadsheetError::Calculation);
+        return FunctionValue::Scalar(ScalarValue::Error(SpreadsheetError::Calculation));
     }
     match &function.implementation {
-        FunctionImplementation::EpochRandom => input(FunctionInput::EpochRandom, reader)
-            .map_or(ScalarValue::Error(SpreadsheetError::Calculation), |value| {
-                scalarize(value, reader)
-            }),
+        FunctionImplementation::EpochRandom => FunctionValue::Scalar(
+            input(FunctionInput::EpochRandom, reader)
+                .map_or(ScalarValue::Error(SpreadsheetError::Calculation), |value| {
+                    scalarize(value, reader)
+                }),
+        ),
         FunctionImplementation::Scalar(implementation) => {
             if metadata.argument_coercions.len() != metadata.arity.maximum() {
-                return ScalarValue::Error(SpreadsheetError::Calculation);
+                return FunctionValue::Scalar(ScalarValue::Error(SpreadsheetError::Calculation));
             }
             let arguments = (0..metadata.argument_coercions.len()).map(|index| {
                 let present = index < argument_count;
@@ -561,11 +585,16 @@ pub(crate) fn evaluate_function<Reader: FormulaReferenceReader>(
                 };
                 scalarize_argument(present, argument, reader)
             });
-            evaluate_scalar(implementation, metadata.argument_coercions, arguments)
+            FunctionValue::Scalar(evaluate_scalar(
+                implementation,
+                metadata.argument_coercions,
+                arguments,
+            ))
         }
         FunctionImplementation::Aggregate(kind) => {
-            evaluate_aggregate(*kind, argument_count, input, reader)
+            FunctionValue::Scalar(evaluate_aggregate(*kind, argument_count, input, reader))
         }
+        FunctionImplementation::Index => evaluate_index(argument_count, input, reader),
     }
 }
 

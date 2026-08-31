@@ -105,6 +105,9 @@ impl FormulaFunctionId {
     /// Stable semantic identity of `AVERAGE`.
     pub const AVERAGE: Self = Self(NonZeroU32::MIN.saturating_add(19));
 
+    /// Stable semantic identity of reference-form `INDEX`.
+    pub const INDEX: Self = Self(NonZeroU32::MIN.saturating_add(20));
+
     /// Constructs a function identity from a registry-owned token.
     ///
     /// # Errors

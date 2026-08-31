@@ -38,8 +38,10 @@ pub use reference::{
     ParsedNameReference, ParsedRangeReference, ParsedReference, ParsedSheetReference,
 };
 pub use reference_kernel::{
-    FormulaDefinedNameTarget, ReferenceKernelEnvironment, ReferenceKernelFormulaEvaluator,
-    ReferenceKernelFormulaResolver, ResolvedCellReferences, ResolvedCellTarget,
+    FormulaDefinedNameTarget, FormulaDependencySet, ReferenceKernelEnvironment,
+    ReferenceKernelEvaluation, ReferenceKernelFormulaDependencyResolver,
+    ReferenceKernelFormulaEvaluator, ReferenceKernelFormulaResolver, ResolvedCellReferences,
+    ResolvedCellTarget,
 };
 pub use resolution::{
     FormulaEnvironment, FormulaFunctionEnvironment, FormulaNameEnvironment, FormulaResolutionError,

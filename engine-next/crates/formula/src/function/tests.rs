@@ -3,10 +3,13 @@ use msheet_next_semantics::{ScalarValue, SpreadsheetError, SpreadsheetNumber};
 use super::math::INLINE_ARGUMENT_CAPACITY;
 use super::{
     FUNCTIONS, FunctionImplementation, FunctionInput, FunctionValue, evaluate_function,
-    function_metadata,
+    function_metadata, function_name, scalarize,
 };
 use crate::FormulaFunctionArity;
-use crate::{FormulaFunctionId, FormulaFunctionReadPolicy, FormulaFunctionVolatility};
+use crate::{
+    FormulaFunctionId, FormulaFunctionReadPolicy, FormulaFunctionReturnCategory,
+    FormulaFunctionShapePolicy, FormulaFunctionVolatility,
+};
 
 fn number(value: f64) -> ScalarValue {
     SpreadsheetNumber::new(value).map_or(
@@ -32,12 +35,13 @@ fn evaluate_inputs(
     mut input: impl FnMut(FunctionInput) -> Option<ScalarValue>,
 ) -> ScalarValue {
     let mut reader = |_| Some(ScalarValue::Blank);
-    evaluate_function(
+    let value = evaluate_function(
         function_id,
         argument_count,
         |request, _| input(request).map(FunctionValue::Scalar),
         &mut reader,
-    )
+    );
+    scalarize(value, &mut reader)
 }
 
 #[test]
@@ -47,6 +51,7 @@ fn metadata_declares_reads_and_volatility_explicitly() {
     let trunc = function_metadata(FormulaFunctionId::TRUNC).expect("TRUNC metadata exists");
     let log = function_metadata(FormulaFunctionId::LOG).expect("LOG metadata exists");
     let sum = function_metadata(FormulaFunctionId::SUM).expect("SUM metadata exists");
+    let index = function_metadata(FormulaFunctionId::INDEX).expect("INDEX metadata exists");
 
     assert_eq!(rand.volatility(), FormulaFunctionVolatility::Volatile);
     assert_eq!(rand.read_policy(), FormulaFunctionReadPolicy::None);
@@ -73,6 +78,22 @@ fn metadata_declares_reads_and_volatility_explicitly() {
             maximum: 255,
         }
     );
+    assert_eq!(
+        index.arity(),
+        FormulaFunctionArity::Inclusive {
+            minimum: 2,
+            maximum: 3,
+        }
+    );
+    assert_eq!(
+        index.shape_policy(),
+        FormulaFunctionShapePolicy::ScalarOrReference
+    );
+    assert_eq!(
+        index.return_category(),
+        FormulaFunctionReturnCategory::Reference
+    );
+    assert_eq!(function_name(FormulaFunctionId::INDEX), Some("INDEX"));
     for function_id in [
         FormulaFunctionId::COUNT,
         FormulaFunctionId::COUNTA,

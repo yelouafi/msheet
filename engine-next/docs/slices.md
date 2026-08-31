@@ -420,3 +420,21 @@ missing required arguments. Microsoft Support evidence fixes arity at 1–255;
 a disposable Excel UI probe rejected the combined zero-argument workbook while
 the otherwise identical one-argument control opened cleanly. Locale-sensitive
 numeric-text translation remains an explicit divergence.
+
+<a id="slice-0039"></a>
+### Slice 0039 — Reference-form `INDEX` and exact traced dependencies
+
+Date: 2026-08-31
+
+Added the first bounded reference-returning function vertical. `INDEX` accepts
+one direct cell/range source plus row and optional column selectors, returns an
+opaque cell or range handle, and leaves dereferencing to its scalar or
+reference-aware consumer. Explicit zero selects a whole row, column, or source;
+computed arrays, multi-area sources, omitted required rows, and top-level
+spilling remain outside the slice. Dependency rebuild seeds selector reads but
+not the opaque source, evaluates while tracing only consumed selected
+references, and repeats deterministic SCC scheduling until the exact graph
+stabilizes. Focused contracts cover dynamic selector replacement and the false
+cycle where a formula lies inside an unselected part of its source. A separate
+bounded-selection oracle independently computes results and exact dependency
+meaning for cell, row, column, whole-source, and error cases.
