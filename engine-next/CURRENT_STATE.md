@@ -190,6 +190,16 @@ two-dimensional sources and approximate/default modes remain deferred. Text
 `"0"` mode coercion remains an intentional locale-neutral no-text-coercion
 divergence.
 
+A focused 25-case Microsoft Excel 16.111.3 table witness now covers structured
+reference boundaries, table/column rename, row-only resize, empty tables,
+uniform translation, internal worksheet-row/column edits, partial cell shifts,
+conversion to a range, and intersecting copy/move. The implemented stable-ID
+rename/resize model and partial-cell rejection align. The witness identifies two
+foundation gaps: header-cell edits must synchronize column metadata, and table
+conversion must freeze structured references to the final ordinary cell ranges
+instead of producing `#REF!`. Excel's richer internal row/column mutation and
+data-cell copy/move behavior is recorded but remains deferred.
+
 The first recorded baseline uses 10,000 formulas split evenly between the
 edited worksheet and an unrelated worksheet. On the 2026-08-30 development
 host, batch preparation took 67 ms and whole-row insertion preparation took 18
@@ -286,9 +296,11 @@ contract.
 
 ## Recommended Next Work
 
-1. Add a focused Excel table witness for structured-reference rename/resize
-   behavior and the structural-edit cases currently rejected explicitly.
-2. Keep Phase 4 range-vertex and sparse-index experiments behind the full
+1. Add header-cell/table-column synchronization and make metadata-only table
+   deletion freeze structured references to the table's final ordinary cells.
+2. Design the explicit stable-column policy for whole-row/whole-column edits
+   inside tables before relaxing the current conservative rejection boundary.
+3. Keep Phase 4 range-vertex and sparse-index experiments behind the full
    rebuild/range-descriptor oracle instead of changing canonical formula IR.
 
 ## Verification

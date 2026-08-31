@@ -498,3 +498,23 @@ contracts and an independent eager model cover identity continuity,
 calculation, dependency meaning, structural translation, and rejection. Full
 table behavior—header synchronization, computed columns, totals, filters,
 styles, richer selectors, and file-format mapping—remains deferred.
+
+<a id="slice-0043"></a>
+### Slice 0043 — Real-Excel table-foundation witness
+
+Date: 2026-08-31
+
+Recorded a focused 25-case witness from Microsoft Excel 16.111.3 using native
+tables in disposable unsaved workbooks driven through AppleScript. Data-column
+and current-row boundaries, stable formula meaning across table/column rename,
+row-only expansion/shrink, the empty-table placeholder, and uniform structural
+translation align with the initial model. Excel also rejected partial
+single-cell insertion inside a table.
+
+The witness exposes two foundation gaps for the next slice. Editing a header
+cell synchronizes table-column metadata and rewrites dependent formulas, while
+converting a table to a range freezes structured references as ordinary final
+cell ranges. The current engine does not yet perform either rewrite. Whole
+worksheet-row/column edits inside a table and ordinary copy/move to or from data
+cells are recorded as deferred evidence for later explicit table-aware command
+policies.

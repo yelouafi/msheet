@@ -409,6 +409,14 @@ rewriting formula IR. Header/total selectors, multi-column selectors, implicit
 intersection outside the data body, computed columns, and localized structured
 reference parsing remain unsupported.
 
+A focused Excel 16.111.3 witness confirms the implemented rename and row-resize
+behavior. It also records one deletion distinction still to implement: Excel's
+convert-to-range operation rewrites a structured reference to the table's final
+ordinary cell range, preserving its result. The current `DeleteTable` command
+leaves cells intact but invalidates the bound structured identity to `#REF!`.
+Header-cell edits likewise do not yet rename canonical column metadata, although
+Excel keeps those two representations synchronized.
+
 ### Dynamic and indirect references
 
 `INDEX` uses traced reads followed by a controlled full-rebuild dependency

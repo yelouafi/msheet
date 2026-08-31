@@ -179,6 +179,14 @@ source or destination intersects a table. These are typed unsupported cases,
 not claims about final Excel behavior; richer table-aware structural semantics
 require compatibility evidence and explicit column-identity policies.
 
+The focused Excel 16.111.3 table witness narrows that future work. Excel grows
+or shrinks a table for whole worksheet-row/column edits inside its footprint and
+allows ordinary copy/move to or from data cells, while rejecting partial
+single-cell insertions inside the table. It also treats conversion to a range as
+a semantic rewrite: dependent structured references freeze to ordinary cell
+ranges. The initial `DeleteTable` invalidation and broad intersection rejection
+remain explicit temporary policies until those behaviors are implemented.
+
 Worksheet replacement is narrower than workbook-wide reference inspection. The
 edited worksheet projects its sparse cells, while other worksheets inspect only
 formula cells that may reference the edit. A worksheet receives a replacement
