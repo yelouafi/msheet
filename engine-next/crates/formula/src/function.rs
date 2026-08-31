@@ -10,10 +10,12 @@ use math::{
 };
 
 mod aggregate;
+mod exact_match;
 mod index;
 mod math;
 
 use aggregate::{AggregateKind, evaluate_aggregate};
+use exact_match::evaluate_exact_match;
 use index::evaluate_index;
 
 /// Accepted argument-count contract for one function.
@@ -213,6 +215,7 @@ enum FunctionImplementation {
     Scalar(ScalarFunctionImplementation),
     Aggregate(AggregateKind),
     Index,
+    ExactMatch,
 }
 
 struct BuiltinFunction {
@@ -477,6 +480,20 @@ static FUNCTIONS: &[BuiltinFunction] = &[
         },
         implementation: FunctionImplementation::Index,
     },
+    BuiltinFunction {
+        metadata: FormulaFunctionMetadata {
+            id: FormulaFunctionId::MATCH,
+            canonical_name: "MATCH",
+            arity: FormulaFunctionArity::Exact(3),
+            argument_evaluation: FormulaFunctionArgumentEvaluation::Eager,
+            argument_coercions: &[],
+            shape_policy: FormulaFunctionShapePolicy::ScalarOrReference,
+            return_category: FormulaFunctionReturnCategory::Scalar,
+            volatility: FormulaFunctionVolatility::NonVolatile,
+            read_policy: FormulaFunctionReadPolicy::ArgumentsOnly,
+        },
+        implementation: FunctionImplementation::ExactMatch,
+    },
 ];
 
 const fn aggregate_metadata(
@@ -539,6 +556,13 @@ pub trait FormulaReferenceReader {
 
     /// Visits only populated values inside a resolved range.
     fn visit_range(&mut self, range: CellRange, visitor: &mut dyn FnMut(&ScalarValue) -> bool);
+
+    /// Visits every position in row-major order, including blank cells.
+    fn visit_range_positions(
+        &mut self,
+        range: CellRange,
+        visitor: &mut dyn FnMut(&ScalarValue) -> bool,
+    );
 }
 
 impl<ReadCell> FormulaReferenceReader for ReadCell
@@ -550,6 +574,13 @@ where
     }
 
     fn visit_range(&mut self, _range: CellRange, _visitor: &mut dyn FnMut(&ScalarValue) -> bool) {}
+
+    fn visit_range_positions(
+        &mut self,
+        _range: CellRange,
+        _visitor: &mut dyn FnMut(&ScalarValue) -> bool,
+    ) {
+    }
 }
 
 pub(crate) fn evaluate_function<Reader: FormulaReferenceReader>(
@@ -595,6 +626,9 @@ pub(crate) fn evaluate_function<Reader: FormulaReferenceReader>(
             FunctionValue::Scalar(evaluate_aggregate(*kind, argument_count, input, reader))
         }
         FunctionImplementation::Index => evaluate_index(argument_count, input, reader),
+        FunctionImplementation::ExactMatch => {
+            FunctionValue::Scalar(evaluate_exact_match(argument_count, input, reader))
+        }
     }
 }
 

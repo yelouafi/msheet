@@ -108,6 +108,9 @@ impl FormulaFunctionId {
     /// Stable semantic identity of reference-form `INDEX`.
     pub const INDEX: Self = Self(NonZeroU32::MIN.saturating_add(20));
 
+    /// Stable semantic identity of `MATCH`.
+    pub const MATCH: Self = Self(NonZeroU32::MIN.saturating_add(21));
+
     /// Constructs a function identity from a registry-owned token.
     ///
     /// # Errors

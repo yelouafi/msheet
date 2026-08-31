@@ -52,6 +52,7 @@ fn metadata_declares_reads_and_volatility_explicitly() {
     let log = function_metadata(FormulaFunctionId::LOG).expect("LOG metadata exists");
     let sum = function_metadata(FormulaFunctionId::SUM).expect("SUM metadata exists");
     let index = function_metadata(FormulaFunctionId::INDEX).expect("INDEX metadata exists");
+    let exact_match = function_metadata(FormulaFunctionId::MATCH).expect("MATCH metadata exists");
 
     assert_eq!(rand.volatility(), FormulaFunctionVolatility::Volatile);
     assert_eq!(rand.read_policy(), FormulaFunctionReadPolicy::None);
@@ -94,6 +95,16 @@ fn metadata_declares_reads_and_volatility_explicitly() {
         FormulaFunctionReturnCategory::Reference
     );
     assert_eq!(function_name(FormulaFunctionId::INDEX), Some("INDEX"));
+    assert_eq!(exact_match.arity(), FormulaFunctionArity::Exact(3));
+    assert_eq!(
+        exact_match.shape_policy(),
+        FormulaFunctionShapePolicy::ScalarOrReference
+    );
+    assert_eq!(
+        exact_match.return_category(),
+        FormulaFunctionReturnCategory::Scalar
+    );
+    assert_eq!(function_name(FormulaFunctionId::MATCH), Some("MATCH"));
     for function_id in [
         FormulaFunctionId::COUNT,
         FormulaFunctionId::COUNTA,

@@ -253,6 +253,15 @@ impl<Reader: FormulaReferenceReader> FormulaReferenceReader for TracingReference
         self.dependencies.record_range(range);
         self.inner.visit_range(range, visitor);
     }
+
+    fn visit_range_positions(
+        &mut self,
+        range: CellRange,
+        visitor: &mut dyn FnMut(&ScalarValue) -> bool,
+    ) {
+        self.dependencies.record_range(range);
+        self.inner.visit_range_positions(range, visitor);
+    }
 }
 
 fn collect_initial_dependencies(

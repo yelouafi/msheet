@@ -206,6 +206,14 @@ mod tests {
         ) {
             visit_fixture_range(&self.range, visitor);
         }
+
+        fn visit_range_positions(
+            &mut self,
+            _range: CellRange,
+            visitor: &mut dyn FnMut(&ScalarValue) -> bool,
+        ) {
+            visit_fixture_range(&self.range, visitor);
+        }
     }
 
     fn visit_fixture_range(values: &[ScalarValue], visitor: &mut dyn FnMut(&ScalarValue) -> bool) {

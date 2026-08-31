@@ -28,7 +28,7 @@ deterministic occurrence-keyed `RAND`, and the scalar `ABS`, `SIGN`, `SQRT`,
 `ROUND`, `INT`, `TRUNC`, `MOD`, `POWER`, `PI`, `EXP`, `LN`, `LOG10`, and `LOG`
 families, plus bounded range resolution and the origin-sensitive `SUM`,
 `COUNT`, `COUNTA`, `MIN`, `MAX`, and `AVERAGE` aggregate family, full dependency
-rebuilding, full scalar recalculation, and atomic
+rebuilding, exact-mode `MATCH`, full scalar recalculation, and atomic
 candidate copying. Fixed seeded command
 sequences differentially check production results, failures, identities, names,
 sheet order, canonical cell content, dependencies, cycles, and calculation
@@ -217,6 +217,17 @@ to [Microsoft's `INDEX` reference-form documentation](https://support.microsoft.
 Computed arrays,
 multi-area `area_num`, omitted-row special cases, and dynamic-array spilling are
 not claimed by this slice.
+
+Exact-mode `MATCH` is covered by a separate positional oracle in
+`crates/testkit/tests/match_exact_oracle.rs`. It expands one-dimensional vectors,
+treats absent sparse positions as blanks, performs an independent literal
+same-type comparison, and checks first-match positions plus the retained full
+range descriptor. Focused workbook contracts separately cover `INDEX` composed
+with `MATCH`, dynamic selected-value replacement, and lookup-range cycles. The
+compatibility boundary is anchored to
+[Microsoft's `MATCH` documentation](https://support.microsoft.com/en-us/excel/functions/match-function):
+only explicit exact mode is claimed; approximate ordering, omitted/default
+mode, wildcard matching, and locale-sensitive comparison remain deferred.
 
 ### Probing real Excel on macOS with AppleScript
 

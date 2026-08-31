@@ -8,8 +8,8 @@ use msheet_next_formula::{
     ReferenceKernelFormulaResolver, ResolvedCellReferences,
 };
 use msheet_next_semantics::{
-    CalculatedValue, CalculationEpoch, CellAddress, CellRange, ScalarValue, SpreadsheetError,
-    SpreadsheetNumber, WorkbookVersionId,
+    CalculatedValue, CalculationEpoch, CellAddress, CellCoordinate, CellRange, ScalarValue,
+    SpreadsheetError, SpreadsheetNumber, WorkbookVersionId,
 };
 
 use crate::CellContent;
@@ -257,6 +257,36 @@ impl FormulaReferenceReader for WorkbookReferenceReader<'_> {
             }
         }
     }
+
+    fn visit_range_positions(
+        &mut self,
+        range: CellRange,
+        visitor: &mut dyn FnMut(&ScalarValue) -> bool,
+    ) {
+        for row in range.start().row()..range.end_exclusive().row() {
+            if !visit_range_row(range, row, self.canonical, self.values, visitor) {
+                return;
+            }
+        }
+    }
+}
+
+fn visit_range_row(
+    range: CellRange,
+    row: u32,
+    canonical: &CanonicalWorkbook,
+    values: &BTreeMap<CellAddress, ScalarValue>,
+    visitor: &mut dyn FnMut(&ScalarValue) -> bool,
+) -> bool {
+    for column in range.start().column()..range.end_exclusive().column() {
+        let address = CellAddress::new(range.sheet_id(), CellCoordinate::new(row, column));
+        let value = read_cell(address, canonical, values)
+            .unwrap_or(ScalarValue::Error(SpreadsheetError::Reference));
+        if !visitor(&value) {
+            return false;
+        }
+    }
+    true
 }
 
 fn visit_range_cell(

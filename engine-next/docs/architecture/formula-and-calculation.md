@@ -136,7 +136,8 @@ contain expanded cell addresses or captured values. `InvalidRange` and
 
 The active range-consuming surface is deliberately narrow: a bounded,
 single-sheet range may appear directly in `SUM`, `COUNT`, `COUNTA`, `MIN`,
-`MAX`, and `AVERAGE`, or as the first argument of reference-form `INDEX`.
+`MAX`, and `AVERAGE`, as the first argument of reference-form `INDEX`, or as
+the second argument of exact-mode `MATCH`.
 `INDEX` accepts only a direct cell, range, or cell-valued name as its source;
 computed arrays and multi-area sources remain unsupported. Full-row and
 full-column references, unions, intersections, multi-area references, and
@@ -295,7 +296,7 @@ generic spreadsheet coercion.
 The active dense registry contains stable metadata and implementation dispatch
 for `RAND`, `ABS`, `SIGN`, `SQRT`, `ROUND`, `INT`, `TRUNC`, `MOD`, `POWER`,
 `PI`, `EXP`, `LN`, `LOG10`, `LOG`, `SUM`, `COUNT`, `COUNTA`, `MIN`, `MAX`,
-`AVERAGE`, and `INDEX`.
+`AVERAGE`, `INDEX`, and `MATCH`.
 Each stable function token maps to one entry, so support, canonical display
 name, accepted arity, argument
 evaluation, scalar/reference/array acceptance, coercion, result category,
@@ -351,6 +352,7 @@ generic-base rounding.
 | `MAX` | 1–255 | Uses numbers plus direct Booleans; referenced text/Booleans/blanks are ignored, errors propagate, and no numeric candidates returns zero. Direct numeric text is an intentional divergence. |
 | `AVERAGE` | 1–255 | Averages numbers only across direct and referenced origins; Booleans/text/blanks are ignored, errors propagate, and no numeric candidates returns `#DIV/0!`. Invalid direct text is an intentional no-text-translation divergence. |
 | `INDEX` | 2–3 | Reference form over one direct bounded cell/range source. One-dimensional two-argument selection is supported; for a two-dimensional source, two arguments select a whole row. Explicit zero selects a whole row, column, or source. Negative or out-of-bounds selectors return `#REF!`. Omitted required `row_num`, multi-area/reference-list sources, computed arrays, and top-level spilling are not yet supported. |
+| `MATCH` | 3 | Literal exact mode over one direct cell or one-dimensional bounded range source. `match_type` must truncate to zero. The first same-type match returns its one-based position; text comparison is case-insensitive and locale-neutral, while absence returns `#N/A`. Omitted/default and approximate modes, two-dimensional sources, wildcards, computed arrays, and locale-sensitive comparison remain unsupported. |
 
 The compatibility fixtures are sourced from the repository's audited Microsoft
 Support evidence for scalar math, including the documented `INT` negative-value
@@ -363,7 +365,8 @@ otherwise identical one-argument control opens cleanly; together with the
 documented 1–255 surface, their accepted arity is 1–255. Array
 lifting is not claimed. General text-to-number conversion and arrays remain
 explicitly unsupported; bounded single-sheet ranges are supported by the
-reference-aware aggregate family and reference-form `INDEX`.
+reference-aware aggregate family, reference-form `INDEX`, and exact-mode
+`MATCH`.
 
 Formula evaluation derives `RAND` on demand from the explicit epoch seed and
 stable occurrence key. Full rebuild performs no random-occurrence discovery or
@@ -376,6 +379,11 @@ aggregate consumes either a cell or range directly. A top-level multi-cell
 result remains `#VALUE!` until array/spill semantics are selected. Future
 reference-returning functions must preserve the same boundary.
 
+Exact-mode `MATCH` consumes its lookup vector through the same reference-reader
+boundary but returns a scalar position. It visits every logical position,
+including absent sparse cells as blanks, without materializing a rectangular
+array.
+
 ### Dynamic and indirect references
 
 `INDEX` uses traced reads followed by a controlled full-rebuild dependency
@@ -387,6 +395,12 @@ cyclic group retains the dynamic edges that exposed its cycle; failure to
 stabilize within a formula-count-derived bound publishes `#CALC!` rather than
 silently publishing values against a mismatched graph. This is a correctness
 mechanism for the current full rebuild, not a Phase 4 incremental design.
+
+`MATCH` has different dependency meaning: the complete one-dimensional lookup
+range is a semantic input even after an early match, so its bounded range
+descriptor is retained statically. In `INDEX(source, MATCH(...))`, this combines
+the full lookup-vector dependency with the dynamically traced cell or range
+selected from the opaque `INDEX` source.
 
 Conditional/lazy functions still require an explicit decision on whether their
 unselected branches are semantic dependencies. They must not inherit that
@@ -456,7 +470,8 @@ The initial implementation:
 2. iterates every stored formula from its ordinary `CellAddress`;
 3. resolves current-sheet, stable-sheet, absolute, and relative targets into
    rebuild-local occurrence tables;
-4. seeds statically knowable dependencies, excluding opaque `INDEX` sources;
+4. seeds statically knowable dependencies, including complete `MATCH` lookup
+   ranges but excluding opaque `INDEX` sources;
 5. finds strongly connected components with a non-recursive algorithm;
 6. evaluates in a deterministic order while tracing exact consumed references,
    then repeats dependency rebuilding when those reads change;
@@ -474,7 +489,7 @@ calculation within cyclic SCCs is a separate future semantic feature.
 Whether dependency discovery for future conditional branches is structural or
 branch-sensitive remains a separate semantic decision. `INDEX` selection is
 explicitly traced because its source is a returned reference, not an eagerly
-read value.
+read value; `MATCH` is intentionally structural across its full lookup vector.
 
 ### Later incremental graph
 

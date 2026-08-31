@@ -438,3 +438,22 @@ stabilizes. Focused contracts cover dynamic selector replacement and the false
 cycle where a formula lies inside an unselected part of its source. A separate
 bounded-selection oracle independently computes results and exact dependency
 meaning for cell, row, column, whole-source, and error cases.
+
+<a id="slice-0040"></a>
+### Slice 0040 — Literal exact `MATCH` and `INDEX` composition
+
+Date: 2026-08-31
+
+Added a bounded lookup-selector vertical with explicit three-argument exact
+mode. `MATCH` accepts a direct cell or one-dimensional bounded range, compares
+same-type values with case-insensitive locale-neutral text equality, returns the
+first one-based position, and treats absent sparse positions as blanks. Its
+entire lookup range remains a semantic descriptor dependency even after an
+early match. Composing it with reference-form `INDEX` therefore retains the
+lookup value and full lookup vector while dynamically replacing only the exact
+selected value dependency. Focused contracts cover vertical and horizontal
+vectors, duplicates, blanks, `#N/A`, unsupported modes/shapes, exact arity,
+composition, dependency replacement, and lookup-range cycles. A separate eager
+positional oracle computes values and dependency meaning independently.
+Omitted/default and approximate modes, wildcard matching, computed arrays, and
+locale-sensitive comparison remain outside the slice.

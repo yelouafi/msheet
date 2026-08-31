@@ -128,8 +128,11 @@ fn validate_node(
                             expression.kind(),
                             FormulaNodeKind::Reference(ParsedReference::Range(_))
                         );
-                        let range_position_is_supported =
-                            *function_id != FormulaFunctionId::INDEX || argument_index == 0;
+                        let range_position_is_supported = match *function_id {
+                            FormulaFunctionId::INDEX => argument_index == 0,
+                            FormulaFunctionId::MATCH => argument_index == 1,
+                            _ => true,
+                        };
                         validate_node(
                             expression,
                             function_accepts_range && range_position_is_supported && direct_range,
@@ -157,10 +160,15 @@ fn validate_function_argument_shapes(
     function_id: FormulaFunctionId,
     arguments: &[FormulaArgument<ParsedReference>],
 ) -> Result<(), ReferenceKernelFormulaError> {
-    if function_id != FormulaFunctionId::INDEX {
+    let required_reference = match function_id {
+        FormulaFunctionId::INDEX => Some(0),
+        FormulaFunctionId::MATCH => Some(1),
+        _ => None,
+    };
+    let Some(argument_index) = required_reference else {
         return Ok(());
-    }
-    match arguments.first() {
+    };
+    match arguments.get(argument_index) {
         Some(FormulaArgument::Expression(expression))
             if matches!(expression.kind(), FormulaNodeKind::Reference(_)) =>
         {
@@ -170,14 +178,14 @@ fn validate_function_argument_shapes(
             ReferenceKernelFormulaError::MissingRequiredFunctionArgument {
                 node,
                 function_id,
-                argument_index: 0,
+                argument_index,
             },
         ),
         Some(FormulaArgument::Expression(_)) => Err(
             ReferenceKernelFormulaError::DirectReferenceFunctionArgumentRequired {
                 node,
                 function_id,
-                argument_index: 0,
+                argument_index,
             },
         ),
     }

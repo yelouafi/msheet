@@ -56,6 +56,12 @@ document map to load only the details relevant to the task.
 - controlled traced-read dependency stabilization for dynamic `INDEX`
   selectors, including exact dependency replacement and false-cycle avoidance
   when the formula is inside an unselected part of its source range;
+- bounded literal exact-mode `MATCH` over a direct cell or one-dimensional
+  range, returning the first one-based position while retaining the complete
+  lookup vector as a semantic dependency;
+- composed `INDEX`/`MATCH` contracts that retain the lookup value and full
+  lookup range while dynamically replacing only the selected `INDEX` value
+  dependency, plus an independent positional oracle;
 - full dependency rebuilding, exact direct-cell and range-descriptor dependency
   queries, deterministic topological evaluation, and non-recursive SCC cycle
   handling;
@@ -139,6 +145,11 @@ In progress:
   bounded source plus row and optional column selectors, returns opaque
   references to consumers, and traces only the selected cell/range into the
   rebuilt dependency index;
+- `MATCH` implements the first bounded lookup selector: explicit exact mode
+  scans a direct one-dimensional source, returns the first same-type position,
+  and retains the full lookup range descriptor even after an early match;
+- `INDEX` composed with `MATCH` keeps lookup dependencies structural while the
+  selected value dependency stabilizes dynamically;
 - the independent eager oracle transforms bounded ranges across every structural
   command, with seeded mixed sequences comparing canonical content, calculation,
   and exact expanded dependency meaning;
@@ -182,7 +193,8 @@ index.
 Full-row/column and multi-area ranges, array lifting, criteria and remaining
 aggregate families, lazy/conditional argument evaluation, additional
 reference-returning functions, computed-array `INDEX`, omitted-row special
-cases, and dynamic-array result projection remain unimplemented.
+cases, approximate/default/wildcard `MATCH`, locale-sensitive match comparison,
+and dynamic-array result projection remain unimplemented.
 
 ## Phase 2 Status
 
@@ -249,9 +261,9 @@ contract.
 
 ## Recommended Next Work
 
-1. Add the first bounded lookup-selector vertical (`MATCH` is the leading
-   candidate) so `INDEX` can be exercised with a computed position under the
-   same exact dependency and independent-oracle contracts.
+1. Add a focused real-Excel witness for exact `MATCH` comparison edge cases,
+   then decide whether wildcard exact matching or ordered approximate modes are
+   the next compatibility slice.
 2. Keep Phase 4 range-vertex and sparse-index experiments behind the full
    rebuild/range-descriptor oracle instead of changing canonical formula IR.
 
