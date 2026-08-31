@@ -4,8 +4,8 @@ use msheet_next_semantics::{
     CellAddress, CellRange, ScalarValue, SpreadsheetError, SpreadsheetNumber,
 };
 
-use super::math::truncated_integer;
 use super::{FormulaReferenceReader, FunctionInput, FunctionValue, scalarize};
+use crate::evaluation::numeric_operand;
 
 pub(super) fn evaluate_exact_match<Reader: FormulaReferenceReader>(
     argument_count: usize,
@@ -29,11 +29,11 @@ pub(super) fn evaluate_exact_match<Reader: FormulaReferenceReader>(
         return calculation_error();
     };
     let match_type = scalarize(match_type, reader);
-    let match_type = match truncated_integer(&match_type) {
+    let match_type = match numeric_operand(&match_type) {
         Ok(match_type) => match_type,
         Err(error) => return ScalarValue::Error(error),
     };
-    if match_type != 0 {
+    if match_type != 0.0 {
         return ScalarValue::Error(SpreadsheetError::Value);
     }
     match lookup_source {
@@ -93,7 +93,6 @@ fn match_range(
 
 fn values_equal(lookup_value: &ScalarValue, candidate: &ScalarValue) -> bool {
     match (lookup_value, candidate) {
-        (ScalarValue::Blank, ScalarValue::Blank) => true,
         (ScalarValue::Number(left), ScalarValue::Number(right)) => left == right,
         (ScalarValue::Text(left), ScalarValue::Text(right)) => {
             left.to_lowercase() == right.to_lowercase()

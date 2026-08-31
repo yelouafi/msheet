@@ -137,7 +137,6 @@ fn oracle_match(
 
 fn oracle_equal(left: &ScalarValue, right: &ScalarValue) -> bool {
     match (left, right) {
-        (ScalarValue::Blank, ScalarValue::Blank) => true,
         (ScalarValue::Number(left), ScalarValue::Number(right)) => left == right,
         (ScalarValue::Text(left), ScalarValue::Text(right)) => {
             left.to_lowercase() == right.to_lowercase()
@@ -171,9 +170,23 @@ fn cases() -> Result<Vec<MatchCase>, Box<dyn Error>> {
         },
         MatchCase {
             source: (0, 4, 2, 4),
-            values: vec![None, None, Some(number(7.0)?)],
+            values: vec![
+                None,
+                Some(ScalarValue::Text(String::new())),
+                Some(number(7.0)?),
+            ],
             lookup: ScalarValue::Blank,
-            expected_position: Some(1),
+            expected_position: None,
+        },
+        MatchCase {
+            source: (0, 5, 2, 5),
+            values: vec![
+                None,
+                Some(ScalarValue::Text(String::new())),
+                Some(number(7.0)?),
+            ],
+            lookup: ScalarValue::Text(String::new()),
+            expected_position: Some(2),
         },
         MatchCase {
             source: (0, 6, 2, 6),

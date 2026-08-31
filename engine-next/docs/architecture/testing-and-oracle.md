@@ -220,14 +220,28 @@ not claimed by this slice.
 
 Exact-mode `MATCH` is covered by a separate positional oracle in
 `crates/testkit/tests/match_exact_oracle.rs`. It expands one-dimensional vectors,
-treats absent sparse positions as blanks, performs an independent literal
-same-type comparison, and checks first-match positions plus the retained full
-range descriptor. Focused workbook contracts separately cover `INDEX` composed
-with `MATCH`, dynamic selected-value replacement, and lookup-range cycles. The
+counts absent sparse positions while excluding them as match candidates,
+performs an independent literal same-type comparison, and checks first-match
+positions plus the retained full range descriptor. Focused workbook contracts
+separately cover `INDEX` composed with `MATCH`, dynamic selected-value
+replacement, and lookup-range cycles. The
 compatibility boundary is anchored to
 [Microsoft's `MATCH` documentation](https://support.microsoft.com/en-us/excel/functions/match-function):
 only explicit exact mode is claimed; approximate ordering, omitted/default
 mode, wildcard matching, and locale-sensitive comparison remain deferred.
+
+The 25-case Microsoft Excel 16.111.3 witness in
+`crates/testkit/fixtures/excel/phase3-match-exact-16.111.3.tsv` records vertical
+and horizontal duplicates, blank/empty/zero distinctions, strict value types,
+errors, direct cells, case folding, wildcard escapes, two-dimensional input,
+and mode coercion. It corrected two claimed behaviors: blank positions count
+but do not match, and fractional modes select approximate behavior rather than
+truncating to exact zero. Wildcards, approximate/default modes, and
+two-dimensional input remain recorded evidence outside the slice. Text `"0"`
+mode coercion remains an intentional consequence of the engine's broader
+locale-neutral no-text-coercion policy. The disposable workbook opened without
+repair, was fully recalculated and read through AppleScript, and closed without
+saving while the pre-existing workbook remained open.
 
 ### Probing real Excel on macOS with AppleScript
 

@@ -163,13 +163,12 @@ fn set_literal(
 }
 
 #[test]
-fn exact_match_returns_first_positions_for_vertical_horizontal_and_blank_values()
+fn exact_match_returns_first_positions_for_vertical_and_horizontal_vectors()
 -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let text_match = address(0, 5)?;
     let number_match = address(1, 5)?;
-    let blank_match = address(2, 5)?;
-    let missing = address(3, 5)?;
+    let missing = address(2, 5)?;
     let publication = engine.publish(engine.prepare_command(
         WorkbookCommand::Batch {
             commands: vec![
@@ -179,7 +178,6 @@ fn exact_match_returns_first_positions_for_vertical_horizontal_and_blank_values(
                 set_literal(0, 1, number(10.0)?)?,
                 set_literal(0, 2, number(20.0)?)?,
                 set_literal(0, 3, number(30.0)?)?,
-                set_literal(2, 4, number(7.0)?)?,
                 WorkbookCommand::SetCellFormula {
                     address: text_match,
                     formula: match_formula(
@@ -193,14 +191,6 @@ fn exact_match_returns_first_positions_for_vertical_horizontal_and_blank_values(
                     formula: match_formula(
                         scalar_node(0, number(20.0)?),
                         range_node(1, 0, 1, 0, 3),
-                        0.0,
-                    )?,
-                },
-                WorkbookCommand::SetCellFormula {
-                    address: blank_match,
-                    formula: match_formula(
-                        scalar_node(0, ScalarValue::Blank),
-                        range_node(1, 0, 4, 2, 4),
                         0.0,
                     )?,
                 },
@@ -226,10 +216,6 @@ fn exact_match_returns_first_positions_for_vertical_horizontal_and_blank_values(
         Some(&number(2.0)?)
     );
     assert_eq!(
-        version.calculation().cell_value(blank_match),
-        Some(&number(1.0)?)
-    );
-    assert_eq!(
         version.calculation().cell_value(missing),
         Some(&ScalarValue::Error(SpreadsheetError::NotAvailable))
     );
@@ -240,6 +226,48 @@ fn exact_match_returns_first_positions_for_vertical_horizontal_and_blank_values(
             CellCoordinate::new(0, 0),
             CellCoordinate::new(3, 1),
         )?]
+    );
+    Ok(())
+}
+
+#[test]
+fn exact_match_counts_blank_positions_without_matching_them() -> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
+    let blank_match = address(0, 5)?;
+    let empty_text_match = address(1, 5)?;
+    let publication = engine.publish(engine.prepare_command(
+        WorkbookCommand::Batch {
+            commands: vec![
+                set_literal(1, 4, ScalarValue::Text(String::new()))?,
+                set_literal(2, 4, number(7.0)?)?,
+                WorkbookCommand::SetCellFormula {
+                    address: blank_match,
+                    formula: match_formula(
+                        scalar_node(0, ScalarValue::Blank),
+                        range_node(1, 0, 4, 2, 4),
+                        0.0,
+                    )?,
+                },
+                WorkbookCommand::SetCellFormula {
+                    address: empty_text_match,
+                    formula: match_formula(
+                        scalar_node(0, ScalarValue::Text(String::new())),
+                        range_node(1, 0, 4, 2, 4),
+                        0.0,
+                    )?,
+                },
+            ],
+        },
+        epoch(2)?,
+    )?)?;
+    let version = publication.version();
+    assert_eq!(
+        version.calculation().cell_value(blank_match),
+        Some(&ScalarValue::Error(SpreadsheetError::NotAvailable))
+    );
+    assert_eq!(
+        version.calculation().cell_value(empty_text_match),
+        Some(&number(2.0)?)
     );
     Ok(())
 }
@@ -373,7 +401,7 @@ fn exact_match_rejects_unsupported_shape_mode_and_source() -> Result<(), Box<dyn
         engine
             .prepare_command(
                 WorkbookCommand::SetCellFormula {
-                    address: address(5, 3)?,
+                    address: address(7, 3)?,
                     formula: invalid_source,
                 },
                 epoch(3)?,
@@ -387,6 +415,45 @@ fn exact_match_rejects_unsupported_shape_mode_and_source() -> Result<(), Box<dyn
             }
         ))
     );
+    Ok(())
+}
+
+#[test]
+fn fractional_modes_are_not_truncated_into_exact_mode() -> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
+    let positive = address(2, 3)?;
+    let negative = address(3, 3)?;
+    let publication = engine.publish(engine.prepare_command(
+        WorkbookCommand::Batch {
+            commands: vec![
+                set_literal(0, 0, number(1.0)?)?,
+                set_literal(1, 0, number(2.0)?)?,
+                WorkbookCommand::SetCellFormula {
+                    address: positive,
+                    formula: match_formula(
+                        scalar_node(0, number(1.0)?),
+                        range_node(1, 0, 0, 1, 0),
+                        0.9,
+                    )?,
+                },
+                WorkbookCommand::SetCellFormula {
+                    address: negative,
+                    formula: match_formula(
+                        scalar_node(0, number(1.0)?),
+                        range_node(1, 0, 0, 1, 0),
+                        -0.9,
+                    )?,
+                },
+            ],
+        },
+        epoch(2)?,
+    )?)?;
+    for target in [positive, negative] {
+        assert_eq!(
+            publication.version().calculation().cell_value(target),
+            Some(&ScalarValue::Error(SpreadsheetError::Value))
+        );
+    }
     Ok(())
 }
 
@@ -407,7 +474,7 @@ fn exact_match_requires_all_three_argument_positions() -> Result<(), Box<dyn Err
         engine
             .prepare_command(
                 WorkbookCommand::SetCellFormula {
-                    address: address(6, 3)?,
+                    address: address(8, 3)?,
                     formula: two_argument_match,
                 },
                 epoch(4)?,

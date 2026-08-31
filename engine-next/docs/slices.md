@@ -447,13 +447,16 @@ Date: 2026-08-31
 Added a bounded lookup-selector vertical with explicit three-argument exact
 mode. `MATCH` accepts a direct cell or one-dimensional bounded range, compares
 same-type values with case-insensitive locale-neutral text equality, returns the
-first one-based position, and treats absent sparse positions as blanks. Its
-entire lookup range remains a semantic descriptor dependency even after an
-early match. Composing it with reference-form `INDEX` therefore retains the
+first one-based position, and counts absent sparse positions without treating
+them as exact-match candidates. Its entire lookup range remains a semantic
+descriptor dependency even after an early match. Composing it with
+reference-form `INDEX` therefore retains the
 lookup value and full lookup vector while dynamically replacing only the exact
 selected value dependency. Focused contracts cover vertical and horizontal
 vectors, duplicates, blanks, `#N/A`, unsupported modes/shapes, exact arity,
 composition, dependency replacement, and lookup-range cycles. A separate eager
 positional oracle computes values and dependency meaning independently.
 Omitted/default and approximate modes, wildcard matching, computed arrays, and
-locale-sensitive comparison remain outside the slice.
+locale-sensitive comparison remain outside the slice. A subsequent 25-case
+Excel witness corrected blank matching and established that fractional modes
+must not be truncated into the supported exact mode.

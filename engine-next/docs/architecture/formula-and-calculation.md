@@ -352,7 +352,7 @@ generic-base rounding.
 | `MAX` | 1–255 | Uses numbers plus direct Booleans; referenced text/Booleans/blanks are ignored, errors propagate, and no numeric candidates returns zero. Direct numeric text is an intentional divergence. |
 | `AVERAGE` | 1–255 | Averages numbers only across direct and referenced origins; Booleans/text/blanks are ignored, errors propagate, and no numeric candidates returns `#DIV/0!`. Invalid direct text is an intentional no-text-translation divergence. |
 | `INDEX` | 2–3 | Reference form over one direct bounded cell/range source. One-dimensional two-argument selection is supported; for a two-dimensional source, two arguments select a whole row. Explicit zero selects a whole row, column, or source. Negative or out-of-bounds selectors return `#REF!`. Omitted required `row_num`, multi-area/reference-list sources, computed arrays, and top-level spilling are not yet supported. |
-| `MATCH` | 3 | Literal exact mode over one direct cell or one-dimensional bounded range source. `match_type` must truncate to zero. The first same-type match returns its one-based position; text comparison is case-insensitive and locale-neutral, while absence returns `#N/A`. Omitted/default and approximate modes, two-dimensional sources, wildcards, computed arrays, and locale-sensitive comparison remain unsupported. |
+| `MATCH` | 3 | Literal exact mode over one direct cell or one-dimensional bounded range source. `match_type` must coerce to exactly zero under the engine's locale-neutral numeric policy; fractional values are not truncated. The first same-type nonblank match returns its one-based position; blank cells still count toward later positions, empty text remains distinct, text comparison is case-insensitive and locale-neutral, and absence returns `#N/A`. Omitted/default and approximate modes, two-dimensional sources, wildcards, computed arrays, and locale-sensitive comparison remain unsupported. Text `"0"` is an intentional no-text-coercion divergence. |
 
 The compatibility fixtures are sourced from the repository's audited Microsoft
 Support evidence for scalar math, including the documented `INT` negative-value
@@ -362,7 +362,10 @@ contracts. A provisional 44-case real-Excel witness additionally covers the
 implemented scalar and `SUM` surface. A second UI witness records that a
 zero-argument workbook for the five new aggregates requires repair while the
 otherwise identical one-argument control opens cleanly; together with the
-documented 1–255 surface, their accepted arity is 1–255. Array
+documented 1–255 surface, their accepted arity is 1–255. A focused 25-case
+Excel witness covers exact `MATCH` comparison and mode boundaries; it corrected
+blank-candidate handling and rejected fractional truncation into exact mode.
+Array
 lifting is not claimed. General text-to-number conversion and arrays remain
 explicitly unsupported; bounded single-sheet ranges are supported by the
 reference-aware aggregate family, reference-form `INDEX`, and exact-mode
@@ -381,8 +384,9 @@ reference-returning functions must preserve the same boundary.
 
 Exact-mode `MATCH` consumes its lookup vector through the same reference-reader
 boundary but returns a scalar position. It visits every logical position,
-including absent sparse cells as blanks, without materializing a rectangular
-array.
+including absent sparse cells, without materializing a rectangular array.
+Absent blank positions increment the returned position of a later match but are
+not themselves exact-match candidates; empty text is a distinct candidate.
 
 ### Dynamic and indirect references
 

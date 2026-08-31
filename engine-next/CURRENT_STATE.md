@@ -57,8 +57,8 @@ document map to load only the details relevant to the task.
   selectors, including exact dependency replacement and false-cycle avoidance
   when the formula is inside an unselected part of its source range;
 - bounded literal exact-mode `MATCH` over a direct cell or one-dimensional
-  range, returning the first one-based position while retaining the complete
-  lookup vector as a semantic dependency;
+  range, returning the first one-based nonblank position while retaining the
+  complete lookup vector as a semantic dependency;
 - composed `INDEX`/`MATCH` contracts that retain the lookup value and full
   lookup range while dynamically replacing only the selected `INDEX` value
   dependency, plus an independent positional oracle;
@@ -146,8 +146,9 @@ In progress:
   references to consumers, and traces only the selected cell/range into the
   rebuilt dependency index;
 - `MATCH` implements the first bounded lookup selector: explicit exact mode
-  scans a direct one-dimensional source, returns the first same-type position,
-  and retains the full lookup range descriptor even after an early match;
+  scans a direct one-dimensional source, returns the first same-type nonblank
+  position, and retains the full lookup range descriptor even after an early
+  match;
 - `INDEX` composed with `MATCH` keeps lookup dependencies structural while the
   selected value dependency stabilizes dynamically;
 - the independent eager oracle transforms bounded ranges across every structural
@@ -166,6 +167,15 @@ A focused 2026-08-31 Excel UI witness additionally rejected the combined
 zero-argument forms for the five new aggregates while the one-argument control
 opened cleanly. The committed arity evidence complements the Microsoft Support
 syntax and is not used as a result oracle.
+
+A focused 25-case Microsoft Excel 16.111.3 witness now covers exact `MATCH`
+comparison and mode boundaries. It corrected blank handling—blank positions
+count but never match—and established that fractional modes select approximate
+behavior rather than truncating into exact mode. Strict types, skipped candidate
+errors, propagated lookup errors, first-match selection, and case-insensitive
+text aligned. Wildcards, two-dimensional sources, and approximate/default modes
+are retained as deferred evidence; text `"0"` mode coercion remains an
+intentional locale-neutral no-text-coercion divergence.
 
 The first recorded baseline uses 10,000 formulas split evenly between the
 edited worksheet and an unrelated worksheet. On the 2026-08-30 development
@@ -261,9 +271,8 @@ contract.
 
 ## Recommended Next Work
 
-1. Add a focused real-Excel witness for exact `MATCH` comparison edge cases,
-   then decide whether wildcard exact matching or ordered approximate modes are
-   the next compatibility slice.
+1. Add wildcard exact matching with `*`, `?`, and `~` escapes under the recorded
+   Excel witness, without changing the full lookup-range dependency contract.
 2. Keep Phase 4 range-vertex and sparse-index experiments behind the full
    rebuild/range-descriptor oracle instead of changing canonical formula IR.
 

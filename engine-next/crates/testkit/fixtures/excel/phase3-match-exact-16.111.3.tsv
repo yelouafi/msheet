@@ -1,0 +1,34 @@
+# Focused real-Excel witness; not an engine-generated oracle.
+# observed_at=2026-08-31
+# application=Microsoft Excel 16.111.3, License Not Activated
+# host_locale=en_MA; Excel calculation=full rebuild; date_system=1900
+# probe_input=@msheet/xlsx disposable workbook opened through AppleScript
+# lifecycle=Book3 was the sole pre-existing workbook; the probe opened without repair and closed without saving; Book3 remained open
+# inputs=A1:A3 text case/duplicates; B1:D1 numeric horizontal duplicates; E1:E3 absent blank/empty-text formula/text; F1 absent blank; G1:G3 numeric text/number; I1:I3 number/Boolean/number; K1:K3 error/number/number; N1 direct number; P1:P4 wildcard text; R1:R3 accented text; T1:U2 two-dimensional numbers
+# result_status: match=current claimed exact-mode contract; corrected=claimed contract changed from this witness; deferred=Excel behavior recorded outside the slice; intentional_divergence=explicit locale-neutral no-text-coercion policy
+case_id	formula	excel_result	result_status
+text-case-first-duplicate	=MATCH("bananas",A1:A3,0)	1	match
+horizontal-first-duplicate	=MATCH(20,B1:D1,0)	2	match
+blank-reference-lookup	=MATCH(F1,E1:E3,0)	#N/A	corrected
+empty-text-lookup	=MATCH("",E1:E3,0)	2	match
+zero-does-not-match-blank	=MATCH(0,E1:E3,0)	#N/A	match
+number-versus-numeric-text	=MATCH(2,G1:G3,0)	2	match
+text-versus-number	=MATCH("2",G1:G3,0)	1	match
+boolean-versus-number	=MATCH(TRUE,I1:I3,0)	2	match
+number-versus-boolean	=MATCH(1,I1:I3,0)	1	match
+error-before-later-match	=MATCH(5,K1:K3,0)	2	match
+missing-after-error	=MATCH(7,K1:K3,0)	#N/A	match
+error-lookup-propagates	=MATCH(1/0,K1:K3,0)	#DIV/0!	match
+direct-cell-source	=MATCH(5,N1,0)	1	match
+wildcard-star	=MATCH("a*",P1:P4,0)	1	deferred
+escaped-star	=MATCH("a~*",P1:P4,0)	2	deferred
+wildcard-question	=MATCH("a?",P1:P4,0)	2	deferred
+escaped-question	=MATCH("a~?",P1:P4,0)	3	deferred
+accent-case-fold	=MATCH("é",R1:R3,0)	1	match
+two-dimensional-source	=MATCH(2,T1:U2,0)	#N/A	deferred
+positive-fractional-mode	=MATCH(20,B1:D1,0.9)	3	corrected
+negative-fractional-mode	=MATCH(20,B1:D1,-0.9)	#N/A	corrected
+text-zero-mode	=MATCH(20,B1:D1,"0")	2	intentional_divergence
+blank-reference-mode	=MATCH(20,B1:D1,F1)	2	match
+omitted-default-mode	=MATCH(20,B1:D1)	3	deferred
+missing-text	=MATCH("missing",A1:A3,0)	#N/A	match
