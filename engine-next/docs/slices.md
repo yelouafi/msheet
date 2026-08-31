@@ -460,3 +460,18 @@ Omitted/default and approximate modes, wildcard matching, computed arrays, and
 locale-sensitive comparison remain outside the slice. A subsequent 25-case
 Excel witness corrected blank matching and established that fractional modes
 must not be truncated into the supported exact mode.
+
+<a id="slice-0041"></a>
+### Slice 0041 — Wildcard exact `MATCH`
+
+Date: 2026-08-31
+
+Extended exact-mode text lookup with case-insensitive `*` and `?` wildcards and
+`~` escaping for `*`, `?`, and `~`. Production compiles each lookup pattern
+once, reuses candidate storage, and uses non-recursive greedy matching. The
+independent oracle instead uses dynamic programming. Focused contracts cover
+wildcard width, zero-length matches, escaped metacharacters, escaped tilde, and
+the distinction between absent blanks and empty text. The complete lookup
+vector remains a semantic dependency. The existing Excel witness now anchors
+the four wildcard and escape cases; approximate/default modes, two-dimensional
+sources, computed arrays, and locale-sensitive comparison remain deferred.

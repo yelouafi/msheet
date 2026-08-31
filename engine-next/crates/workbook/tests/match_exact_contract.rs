@@ -273,6 +273,48 @@ fn exact_match_counts_blank_positions_without_matching_them() -> Result<(), Box<
 }
 
 #[test]
+fn wildcard_exact_match_supports_star_question_and_tilde_escapes() -> Result<(), Box<dyn Error>> {
+    let mut engine = engine()?;
+    let cases = [
+        ("A*", (0, 0, 3, 0), 1.0),
+        ("a~*", (0, 0, 3, 0), 2.0),
+        ("a?", (0, 0, 3, 0), 2.0),
+        ("a~?", (0, 0, 3, 0), 3.0),
+        ("a~~", (0, 0, 3, 0), 4.0),
+        ("*", (0, 4, 1, 4), 2.0),
+    ];
+    let mut commands = vec![
+        set_literal(0, 0, ScalarValue::Text(String::from("apple")))?,
+        set_literal(1, 0, ScalarValue::Text(String::from("a*")))?,
+        set_literal(2, 0, ScalarValue::Text(String::from("a?")))?,
+        set_literal(3, 0, ScalarValue::Text(String::from("a~")))?,
+        set_literal(1, 4, ScalarValue::Text(String::new()))?,
+    ];
+    for (index, (pattern, source, _)) in cases.iter().enumerate() {
+        commands.push(WorkbookCommand::SetCellFormula {
+            address: address(u32::try_from(index)?, 2)?,
+            formula: match_formula(
+                scalar_node(0, ScalarValue::Text(String::from(*pattern))),
+                range_node(1, source.0, source.1, source.2, source.3),
+                0.0,
+            )?,
+        });
+    }
+    let publication =
+        engine.publish(engine.prepare_command(WorkbookCommand::Batch { commands }, epoch(2)?)?)?;
+    for (index, (_, _, expected)) in cases.iter().enumerate() {
+        assert_eq!(
+            publication
+                .version()
+                .calculation()
+                .cell_value(address(u32::try_from(index)?, 2)?),
+            Some(&number(*expected)?)
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn index_consumes_match_and_replaces_only_its_selected_value_dependency()
 -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;

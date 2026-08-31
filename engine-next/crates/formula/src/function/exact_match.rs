@@ -4,8 +4,43 @@ use msheet_next_semantics::{
     CellAddress, CellRange, ScalarValue, SpreadsheetError, SpreadsheetNumber,
 };
 
+use super::wildcard::WildcardPattern;
 use super::{FormulaReferenceReader, FunctionInput, FunctionValue, scalarize};
 use crate::evaluation::numeric_operand;
+
+enum ExactMatcher {
+    Never,
+    Number(SpreadsheetNumber),
+    Text(WildcardPattern),
+    Boolean(bool),
+}
+
+impl ExactMatcher {
+    fn new(lookup_value: &ScalarValue) -> Self {
+        match lookup_value {
+            ScalarValue::Blank | ScalarValue::Error(_) => Self::Never,
+            ScalarValue::Number(number) => Self::Number(*number),
+            ScalarValue::Text(text) => Self::Text(WildcardPattern::compile(text)),
+            ScalarValue::Boolean(value) => Self::Boolean(*value),
+        }
+    }
+
+    fn matches(&mut self, candidate: &ScalarValue) -> bool {
+        match (self, candidate) {
+            (Self::Number(left), ScalarValue::Number(right)) => left == right,
+            (Self::Text(pattern), ScalarValue::Text(candidate)) => pattern.matches(candidate),
+            (Self::Boolean(left), ScalarValue::Boolean(right)) => left == right,
+            (
+                Self::Never | Self::Number(_) | Self::Text(_) | Self::Boolean(_),
+                ScalarValue::Blank
+                | ScalarValue::Number(_)
+                | ScalarValue::Text(_)
+                | ScalarValue::Boolean(_)
+                | ScalarValue::Error(_),
+            ) => false,
+        }
+    }
+}
 
 pub(super) fn evaluate_exact_match<Reader: FormulaReferenceReader>(
     argument_count: usize,
@@ -36,9 +71,10 @@ pub(super) fn evaluate_exact_match<Reader: FormulaReferenceReader>(
     if match_type != 0.0 {
         return ScalarValue::Error(SpreadsheetError::Value);
     }
+    let mut matcher = ExactMatcher::new(&lookup_value);
     match lookup_source {
-        FunctionValue::Cell(address) => match_cell(&lookup_value, address, reader),
-        FunctionValue::Range(range) => match_range(&lookup_value, range, reader),
+        FunctionValue::Cell(address) => match_cell(&mut matcher, address, reader),
+        FunctionValue::Range(range) => match_range(&mut matcher, range, reader),
         FunctionValue::Scalar(ScalarValue::Error(error)) => ScalarValue::Error(error),
         FunctionValue::Scalar(
             ScalarValue::Blank
@@ -50,14 +86,14 @@ pub(super) fn evaluate_exact_match<Reader: FormulaReferenceReader>(
 }
 
 fn match_cell(
-    lookup_value: &ScalarValue,
+    matcher: &mut ExactMatcher,
     address: CellAddress,
     reader: &mut impl FormulaReferenceReader,
 ) -> ScalarValue {
     let candidate = reader
         .read_cell(address)
         .unwrap_or(ScalarValue::Error(SpreadsheetError::Reference));
-    if values_equal(lookup_value, &candidate) {
+    if matcher.matches(&candidate) {
         position(1)
     } else {
         ScalarValue::Error(SpreadsheetError::NotAvailable)
@@ -65,7 +101,7 @@ fn match_cell(
 }
 
 fn match_range(
-    lookup_value: &ScalarValue,
+    matcher: &mut ExactMatcher,
     range: CellRange,
     reader: &mut impl FormulaReferenceReader,
 ) -> ScalarValue {
@@ -75,38 +111,20 @@ fn match_range(
         return ScalarValue::Error(SpreadsheetError::Value);
     }
     let mut current = 0_u32;
-    let mut matched = None;
+    let mut match_position = None;
     reader.visit_range_positions(range, &mut |candidate| {
         let Some(next) = current.checked_add(1) else {
             return false;
         };
         current = next;
-        if values_equal(lookup_value, candidate) {
-            matched = Some(current);
+        if matcher.matches(candidate) {
+            match_position = Some(current);
             false
         } else {
             true
         }
     });
-    matched.map_or(ScalarValue::Error(SpreadsheetError::NotAvailable), position)
-}
-
-fn values_equal(lookup_value: &ScalarValue, candidate: &ScalarValue) -> bool {
-    match (lookup_value, candidate) {
-        (ScalarValue::Number(left), ScalarValue::Number(right)) => left == right,
-        (ScalarValue::Text(left), ScalarValue::Text(right)) => {
-            left.to_lowercase() == right.to_lowercase()
-        }
-        (ScalarValue::Boolean(left), ScalarValue::Boolean(right)) => left == right,
-        (
-            ScalarValue::Blank
-            | ScalarValue::Number(_)
-            | ScalarValue::Text(_)
-            | ScalarValue::Boolean(_)
-            | ScalarValue::Error(_),
-            _,
-        ) => false,
-    }
+    match_position.map_or(ScalarValue::Error(SpreadsheetError::NotAvailable), position)
 }
 
 fn position(position: u32) -> ScalarValue {

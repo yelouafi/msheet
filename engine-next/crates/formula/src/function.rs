@@ -13,6 +13,7 @@ mod aggregate;
 mod exact_match;
 mod index;
 mod math;
+mod wildcard;
 
 use aggregate::{AggregateKind, evaluate_aggregate};
 use exact_match::evaluate_exact_match;

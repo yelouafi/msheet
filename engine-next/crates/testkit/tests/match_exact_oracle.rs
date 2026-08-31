@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::error::Error;
+use std::{iter::Peekable, str::Chars};
 
 use msheet_next_formula::{
     AxisReference, FormulaArgument, FormulaFunctionId, FormulaIrVersion, FormulaNode,
@@ -138,15 +139,84 @@ fn oracle_match(
 fn oracle_equal(left: &ScalarValue, right: &ScalarValue) -> bool {
     match (left, right) {
         (ScalarValue::Number(left), ScalarValue::Number(right)) => left == right,
-        (ScalarValue::Text(left), ScalarValue::Text(right)) => {
-            left.to_lowercase() == right.to_lowercase()
+        (ScalarValue::Text(pattern), ScalarValue::Text(candidate)) => {
+            oracle_text_matches(pattern, candidate)
         }
         (ScalarValue::Boolean(left), ScalarValue::Boolean(right)) => left == right,
         _ => false,
     }
 }
 
-fn cases() -> Result<Vec<MatchCase>, Box<dyn Error>> {
+#[derive(Clone, Copy)]
+enum OracleToken {
+    Literal(char),
+    One,
+    Many,
+}
+
+fn oracle_text_matches(pattern: &str, candidate: &str) -> bool {
+    let tokens = oracle_tokens(pattern);
+    let candidate = candidate
+        .chars()
+        .flat_map(char::to_lowercase)
+        .collect::<Vec<_>>();
+    let mut reachable = vec![false; candidate.len() + 1];
+    reachable[0] = true;
+    for token in tokens {
+        let mut next = vec![false; candidate.len() + 1];
+        match token {
+            OracleToken::Many => {
+                next[0] = reachable[0];
+                for index in 1..=candidate.len() {
+                    next[index] = reachable[index] || next[index - 1];
+                }
+            }
+            OracleToken::One => {
+                next[1..].copy_from_slice(&reachable[..candidate.len()]);
+            }
+            OracleToken::Literal(expected) => {
+                for index in 0..candidate.len() {
+                    next[index + 1] = reachable[index] && candidate[index] == expected;
+                }
+            }
+        }
+        reachable = next;
+    }
+    reachable[candidate.len()]
+}
+
+fn oracle_tokens(pattern: &str) -> Vec<OracleToken> {
+    let mut tokens = Vec::new();
+    let mut characters = pattern.chars().peekable();
+    while let Some(character) = characters.next() {
+        match character {
+            '~' => push_oracle_tilde(&mut tokens, &mut characters),
+            '*' => tokens.push(OracleToken::Many),
+            '?' => tokens.push(OracleToken::One),
+            literal => push_oracle_literal(&mut tokens, literal),
+        }
+    }
+    tokens
+}
+
+fn push_oracle_tilde(tokens: &mut Vec<OracleToken>, characters: &mut Peekable<Chars<'_>>) {
+    let Some(next) = characters.peek().copied() else {
+        push_oracle_literal(tokens, '~');
+        return;
+    };
+    if matches!(next, '*' | '?' | '~') {
+        characters.next();
+        push_oracle_literal(tokens, next);
+    } else {
+        push_oracle_literal(tokens, '~');
+    }
+}
+
+fn push_oracle_literal(tokens: &mut Vec<OracleToken>, literal: char) {
+    tokens.extend(literal.to_lowercase().map(OracleToken::Literal));
+}
+
+fn literal_cases() -> Result<Vec<MatchCase>, Box<dyn Error>> {
     Ok(vec![
         MatchCase {
             source: (0, 0, 2, 0),
@@ -211,8 +281,45 @@ fn cases() -> Result<Vec<MatchCase>, Box<dyn Error>> {
     ])
 }
 
+fn wildcard_values() -> Vec<Option<ScalarValue>> {
+    vec![
+        Some(ScalarValue::Text(String::from("apple"))),
+        Some(ScalarValue::Text(String::from("a*"))),
+        Some(ScalarValue::Text(String::from("a?"))),
+        Some(ScalarValue::Text(String::from("a~"))),
+    ]
+}
+
+fn wildcard_cases() -> Vec<MatchCase> {
+    [("A*", 1), ("a~*", 2), ("a?", 2), ("a~?", 3), ("a~~", 4)]
+        .into_iter()
+        .map(|(pattern, expected_position)| MatchCase {
+            source: (0, 9, 3, 9),
+            values: wildcard_values(),
+            lookup: ScalarValue::Text(String::from(pattern)),
+            expected_position: Some(expected_position),
+        })
+        .chain([MatchCase {
+            source: (0, 10, 2, 10),
+            values: vec![
+                None,
+                Some(ScalarValue::Text(String::new())),
+                Some(ScalarValue::Text(String::from("x"))),
+            ],
+            lookup: ScalarValue::Text(String::from("*")),
+            expected_position: Some(2),
+        }])
+        .collect()
+}
+
+fn cases() -> Result<Vec<MatchCase>, Box<dyn Error>> {
+    let mut cases = literal_cases()?;
+    cases.extend(wildcard_cases());
+    Ok(cases)
+}
+
 #[test]
-fn production_matches_independent_literal_exact_position_oracle() -> Result<(), Box<dyn Error>> {
+fn production_matches_independent_exact_position_oracle() -> Result<(), Box<dyn Error>> {
     let cases = cases()?;
     let mut engine = engine()?;
     let mut stored_values = BTreeMap::new();
