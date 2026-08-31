@@ -2,13 +2,15 @@
 
 use std::fmt;
 
-use msheet_next_semantics::{CellAddress, DefinedNameId, SemanticContractVersion, SheetId};
+use msheet_next_semantics::{
+    CellAddress, DefinedNameId, SemanticContractVersion, SheetId, TableColumnId, TableId,
+};
 
 use crate::{
     Formula, FormulaCellReference, FormulaFunctionId, FormulaLookupName, FormulaNameReference,
     FormulaNameScope, FormulaNodeId, FormulaRangeReference, FormulaReference,
-    FormulaSheetReference, ParsedFormula, ParsedNameReference, ParsedReference,
-    ParsedSheetReference,
+    FormulaSheetReference, FormulaStructuredReference, ParsedFormula, ParsedNameReference,
+    ParsedReference, ParsedSheetReference, ParsedStructuredReference,
 };
 
 /// Sheet lookup boundary required when any formula enters a workbook.
@@ -21,6 +23,25 @@ pub trait FormulaEnvironment {
 
     /// Resolves a normalized explicit sheet lookup.
     fn resolve_sheet(&self, name: &FormulaLookupName) -> Option<SheetId>;
+
+    /// Resolves a normalized workbook-wide table lookup.
+    fn resolve_table(&self, _name: &FormulaLookupName) -> Option<TableId> {
+        None
+    }
+
+    /// Resolves the table whose data body contains a formula address.
+    fn resolve_table_at(&self, _address: CellAddress) -> Option<TableId> {
+        None
+    }
+
+    /// Resolves a normalized column lookup within one stable table.
+    fn resolve_table_column(
+        &self,
+        _table_id: TableId,
+        _name: &FormulaLookupName,
+    ) -> Option<TableColumnId> {
+        None
+    }
 }
 
 /// Defined-name lookup capability used only by formulas that contain names.
@@ -97,7 +118,7 @@ impl FormulaResolver {
     {
         validate_resolution_context(formula, address, environment)?;
         formula.try_map_targets(
-            &mut |_node_id, reference| Ok(resolve_reference(reference, environment)),
+            &mut |_node_id, reference| Ok(resolve_reference(reference, address, environment)),
             &mut |node_id, function_id| validate_function(node_id, function_id, environment),
         )
     }
@@ -139,6 +160,7 @@ fn validate_function(
 
 fn resolve_reference<Environment>(
     reference: &ParsedReference,
+    address: CellAddress,
     environment: &Environment,
 ) -> FormulaReference
 where
@@ -160,7 +182,41 @@ where
         ParsedReference::Name(name) => {
             FormulaReference::Name(resolve_name_reference(name, environment))
         }
+        ParsedReference::Structured(reference) => FormulaReference::Structured(
+            resolve_structured_reference(reference, address, environment),
+        ),
     }
+}
+
+fn resolve_structured_reference(
+    reference: &ParsedStructuredReference,
+    address: CellAddress,
+    environment: &impl FormulaEnvironment,
+) -> FormulaStructuredReference {
+    let table_id = reference
+        .table()
+        .and_then(|name| environment.resolve_table(name))
+        .or_else(|| {
+            reference
+                .table()
+                .is_none()
+                .then(|| environment.resolve_table_at(address))
+                .flatten()
+        });
+    let bound = table_id.and_then(|table_id| {
+        environment
+            .resolve_table_column(table_id, reference.column_name())
+            .map(|column_id| FormulaStructuredReference::Bound {
+                table_id,
+                column_id,
+                kind: reference.kind(),
+            })
+    });
+    bound.unwrap_or_else(|| FormulaStructuredReference::Unresolved {
+        table: reference.table().cloned(),
+        column: reference.column_name().clone(),
+        kind: reference.kind(),
+    })
 }
 
 fn resolve_sheet_reference(

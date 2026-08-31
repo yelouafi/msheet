@@ -225,7 +225,8 @@ impl FormulaAst<FormulaReference> {
                 | FormulaReference::DeletedCell
                 | FormulaReference::InvalidRange
                 | FormulaReference::DeletedRange
-                | FormulaReference::Name(_) => reference.clone(),
+                | FormulaReference::Name(_)
+                | FormulaReference::Structured(_) => reference.clone(),
             };
             Ok::<_, Infallible>(copied)
         };
@@ -623,6 +624,9 @@ fn transform_reference_for_range_move(
             transformed_formula_address,
             resolve_contextual_name,
         ))),
+        FormulaReference::Structured(reference) => {
+            Ok(FormulaReference::Structured(reference.clone()))
+        }
         FormulaReference::InvalidCell => Ok(FormulaReference::InvalidCell),
         FormulaReference::DeletedCell => Ok(FormulaReference::DeletedCell),
         FormulaReference::InvalidRange => Ok(FormulaReference::InvalidRange),

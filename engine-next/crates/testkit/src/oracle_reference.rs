@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use msheet_next_formula::{
     AxisReference, Formula, FormulaArgument, FormulaLookupName, FormulaNameReference,
     FormulaNameScope, FormulaNode, FormulaNodeId, FormulaNodeKind, FormulaReference,
-    FormulaSheetReference,
+    FormulaSheetReference, FormulaStructuredReference, StructuredReferenceKind,
 };
 use msheet_next_semantics::{CellAddress, CellCoordinate, CellRange, DefinedNameId, SheetId};
-use msheet_next_workbook::{DefinedName, DefinedNameScope, DefinedNameTarget, Worksheet};
+use msheet_next_workbook::{DefinedName, DefinedNameScope, DefinedNameTarget, Table, Worksheet};
 
 use crate::oracle_cell::OracleCellContent;
 
@@ -52,6 +52,7 @@ impl OracleResolvedReferences {
 pub(crate) fn resolve_all(
     sheets: &[Worksheet],
     defined_names: &[DefinedName],
+    tables: &[Table],
     cells: &BTreeMap<CellAddress, OracleCellContent>,
 ) -> BTreeMap<CellAddress, OracleResolvedReferences> {
     cells
@@ -60,7 +61,7 @@ pub(crate) fn resolve_all(
             let formula = content.as_formula()?;
             Some((
                 *address,
-                resolve_formula(formula, *address, sheets, defined_names),
+                resolve_formula(formula, *address, sheets, defined_names, tables),
             ))
         })
         .collect()
@@ -71,39 +72,58 @@ fn resolve_formula(
     address: CellAddress,
     sheets: &[Worksheet],
     defined_names: &[DefinedName],
+    tables: &[Table],
 ) -> OracleResolvedReferences {
     let mut targets = BTreeMap::new();
-    resolve_node(formula.root(), address, sheets, defined_names, &mut targets);
+    let context = OracleReferenceContext {
+        address,
+        sheets,
+        defined_names,
+        tables,
+    };
+    resolve_node(formula.root(), context, &mut targets);
     OracleResolvedReferences { targets }
+}
+
+#[derive(Clone, Copy)]
+struct OracleReferenceContext<'a> {
+    address: CellAddress,
+    sheets: &'a [Worksheet],
+    defined_names: &'a [DefinedName],
+    tables: &'a [Table],
 }
 
 fn resolve_node(
     node: &FormulaNode<FormulaReference>,
-    address: CellAddress,
-    sheets: &[Worksheet],
-    defined_names: &[DefinedName],
+    context: OracleReferenceContext<'_>,
     targets: &mut BTreeMap<FormulaNodeId, OracleResolvedTarget>,
 ) {
     match node.kind() {
         FormulaNodeKind::Scalar(_) => {}
         FormulaNodeKind::Unary { operand, .. } => {
-            resolve_node(operand, address, sheets, defined_names, targets);
+            resolve_node(operand, context, targets);
         }
         FormulaNodeKind::Binary { left, right, .. } => {
-            resolve_node(left, address, sheets, defined_names, targets);
-            resolve_node(right, address, sheets, defined_names, targets);
+            resolve_node(left, context, targets);
+            resolve_node(right, context, targets);
         }
         FormulaNodeKind::Function { arguments, .. } => {
             for argument in arguments {
                 if let FormulaArgument::Expression(expression) = argument {
-                    resolve_node(expression, address, sheets, defined_names, targets);
+                    resolve_node(expression, context, targets);
                 }
             }
         }
         FormulaNodeKind::Reference(reference) => {
             targets.insert(
                 node.id(),
-                resolve_reference(reference, address, sheets, defined_names),
+                resolve_reference(
+                    reference,
+                    context.address,
+                    context.sheets,
+                    context.defined_names,
+                    context.tables,
+                ),
             );
         }
     }
@@ -114,6 +134,7 @@ fn resolve_reference(
     address: CellAddress,
     sheets: &[Worksheet],
     defined_names: &[DefinedName],
+    tables: &[Table],
 ) -> OracleResolvedTarget {
     match reference {
         FormulaReference::Cell(cell) => {
@@ -176,6 +197,56 @@ fn resolve_reference(
         | FormulaReference::InvalidRange
         | FormulaReference::DeletedRange => OracleResolvedTarget::Invalid,
         FormulaReference::Name(name) => resolve_name(name, address, sheets, defined_names),
+        FormulaReference::Structured(reference) => resolve_structured(reference, address, tables),
+    }
+}
+
+fn resolve_structured(
+    reference: &FormulaStructuredReference,
+    address: CellAddress,
+    tables: &[Table],
+) -> OracleResolvedTarget {
+    let FormulaStructuredReference::Bound {
+        table_id,
+        column_id,
+        kind,
+    } = reference
+    else {
+        return OracleResolvedTarget::MissingName;
+    };
+    let Some(table) = tables.iter().find(|table| table.id() == *table_id) else {
+        return OracleResolvedTarget::Invalid;
+    };
+    let Some(index) = table
+        .columns()
+        .iter()
+        .position(|column| column.id() == *column_id)
+        .and_then(|index| u32::try_from(index).ok())
+    else {
+        return OracleResolvedTarget::Invalid;
+    };
+    let start_column = table.range().start().column() + index;
+    match kind {
+        StructuredReferenceKind::Column => CellRange::new(
+            table.range().sheet_id(),
+            CellCoordinate::new(table.range().start().row() + 1, start_column),
+            CellCoordinate::new(table.range().end_exclusive().row(), start_column + 1),
+        )
+        .map_or(OracleResolvedTarget::Invalid, OracleResolvedTarget::Range),
+        StructuredReferenceKind::CurrentRow => {
+            let row = address.coordinate().row();
+            if address.sheet_id() == table.range().sheet_id()
+                && row > table.range().start().row()
+                && row < table.range().end_exclusive().row()
+            {
+                OracleResolvedTarget::Cell(CellAddress::new(
+                    table.range().sheet_id(),
+                    CellCoordinate::new(row, start_column),
+                ))
+            } else {
+                OracleResolvedTarget::Invalid
+            }
+        }
     }
 }
 

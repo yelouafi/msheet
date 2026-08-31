@@ -8,9 +8,12 @@ use msheet_next_semantics::{
     SemanticContractVersion, SheetId, WorkbookSemanticSettings,
 };
 
-use super::{CommandResult, SheetIdAllocator, WorkbookCommand, execute_command};
+use super::{
+    CommandIdentityAllocators, CommandResult, SheetIdAllocator, WorkbookCommand, execute_command,
+};
 use crate::defined_name::DefinedNameIdAllocator;
 use crate::spill::SpillClaims;
+use crate::table::{TableColumnIdAllocator, TableIdAllocator};
 use crate::{CanonicalWorkbook, CellContent, SheetName, Worksheet};
 
 fn workbook() -> CanonicalWorkbook {
@@ -59,6 +62,8 @@ fn direct_write_to_a_published_spill_child_becomes_canonical_content() {
     let mut claims = spill_claims(anchor, child);
     let mut sheet_ids = SheetIdAllocator::new(Some(2));
     let mut name_ids = DefinedNameIdAllocator::new(Some(1));
+    let mut table_ids = TableIdAllocator::new(Some(1));
+    let mut column_ids = TableColumnIdAllocator::new(Some(1));
 
     let result = execute_command(
         &mut canonical,
@@ -66,8 +71,12 @@ fn direct_write_to_a_published_spill_child_becomes_canonical_content() {
             address: child,
             value: ScalarValue::Boolean(true),
         },
-        &mut sheet_ids,
-        &mut name_ids,
+        CommandIdentityAllocators {
+            sheet: &mut sheet_ids,
+            defined_name: &mut name_ids,
+            table: &mut table_ids,
+            table_column: &mut column_ids,
+        },
         &mut claims,
     );
 
@@ -88,6 +97,8 @@ fn direct_formula_write_to_a_spill_child_becomes_a_new_contender() {
     let mut claims = spill_claims(anchor, child);
     let mut sheet_ids = SheetIdAllocator::new(Some(2));
     let mut name_ids = DefinedNameIdAllocator::new(Some(1));
+    let mut table_ids = TableIdAllocator::new(Some(1));
+    let mut column_ids = TableColumnIdAllocator::new(Some(1));
 
     let result = execute_command(
         &mut canonical,
@@ -95,8 +106,12 @@ fn direct_formula_write_to_a_spill_child_becomes_a_new_contender() {
             address: child,
             formula: scalar_formula(ScalarValue::Boolean(true)),
         },
-        &mut sheet_ids,
-        &mut name_ids,
+        CommandIdentityAllocators {
+            sheet: &mut sheet_ids,
+            defined_name: &mut name_ids,
+            table: &mut table_ids,
+            table_column: &mut column_ids,
+        },
         &mut claims,
     );
 
@@ -117,12 +132,18 @@ fn clearing_a_published_spill_child_is_a_no_op_for_the_claim() {
     let mut claims = spill_claims(anchor, child);
     let mut sheet_ids = SheetIdAllocator::new(Some(2));
     let mut name_ids = DefinedNameIdAllocator::new(Some(1));
+    let mut table_ids = TableIdAllocator::new(Some(1));
+    let mut column_ids = TableColumnIdAllocator::new(Some(1));
 
     let result = execute_command(
         &mut canonical,
         WorkbookCommand::ClearCell { address: child },
-        &mut sheet_ids,
-        &mut name_ids,
+        CommandIdentityAllocators {
+            sheet: &mut sheet_ids,
+            defined_name: &mut name_ids,
+            table: &mut table_ids,
+            table_column: &mut column_ids,
+        },
         &mut claims,
     );
 
@@ -144,6 +165,8 @@ fn batch_may_replace_an_anchor_before_writing_its_former_child() {
     let mut claims = spill_claims(anchor, child);
     let mut sheet_ids = SheetIdAllocator::new(Some(2));
     let mut name_ids = DefinedNameIdAllocator::new(Some(1));
+    let mut table_ids = TableIdAllocator::new(Some(1));
+    let mut column_ids = TableColumnIdAllocator::new(Some(1));
 
     let result = execute_command(
         &mut canonical,
@@ -156,8 +179,12 @@ fn batch_may_replace_an_anchor_before_writing_its_former_child() {
                 },
             ],
         },
-        &mut sheet_ids,
-        &mut name_ids,
+        CommandIdentityAllocators {
+            sheet: &mut sheet_ids,
+            defined_name: &mut name_ids,
+            table: &mut table_ids,
+            table_column: &mut column_ids,
+        },
         &mut claims,
     );
 

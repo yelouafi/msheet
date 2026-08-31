@@ -19,6 +19,7 @@ use crate::spill::{
     SpillCellsUpDeletionError, SpillClaims, SpillColumnDeletionError, SpillColumnInsertionError,
     SpillRowDeletionError, SpillRowInsertionError,
 };
+use crate::table;
 use crate::{
     CanonicalWorkbook, CellContent, DefinedName, DefinedNameScope, DefinedNameTarget, PrepareError,
     Worksheet,
@@ -30,6 +31,7 @@ pub(crate) fn insert_cells_down(
     insertion: CellsDownInsertion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, insertion.sheet_id())?;
+    table::insert_cells_down(canonical, insertion)?;
     let replacement_claims = claims
         .insert_cells_down(insertion)
         .map_err(map_cells_down_insertion_spill_error)?;
@@ -50,6 +52,7 @@ pub(crate) fn insert_cells_right(
     insertion: CellsRightInsertion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, insertion.sheet_id())?;
+    table::insert_cells_right(canonical, insertion)?;
     let replacement_claims = claims
         .insert_cells_right(insertion)
         .map_err(map_cells_right_insertion_spill_error)?;
@@ -70,6 +73,7 @@ pub(crate) fn delete_cells_up(
     deletion: CellsUpDeletion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, deletion.sheet_id())?;
+    table::delete_cells_up(canonical, deletion)?;
     let replacement_claims = claims
         .delete_cells_up(deletion)
         .map_err(map_cells_up_deletion_spill_error)?;
@@ -89,6 +93,7 @@ pub(crate) fn delete_cells_left(
     deletion: CellsLeftDeletion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, deletion.sheet_id())?;
+    table::delete_cells_left(canonical, deletion)?;
     let replacement_claims = claims
         .delete_cells_left(deletion)
         .map_err(map_cells_left_deletion_spill_error)?;
@@ -109,6 +114,7 @@ pub(crate) fn move_range(
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, movement.source().sheet_id())?;
     ensure_sheet_exists(canonical, movement.target().sheet_id())?;
+    table::ensure_range_move_clear(canonical, movement)?;
     let source_cells = canonical
         .sheet(movement.source().sheet_id())
         .ok_or(PrepareError::UnknownSheet(movement.source().sheet_id()))?
@@ -143,6 +149,7 @@ pub(crate) fn copy_range(
 ) -> Result<Vec<RangeCopyCreatedName>, PrepareError> {
     ensure_sheet_exists(canonical, copying.source().sheet_id())?;
     ensure_sheet_exists(canonical, copying.target().sheet_id())?;
+    table::ensure_range_copy_clear(canonical, copying)?;
     let source_cells = canonical
         .sheet(copying.source().sheet_id())
         .ok_or(PrepareError::UnknownSheet(copying.source().sheet_id()))?
@@ -398,7 +405,8 @@ fn collect_contextual_formula_names(formula: &Formula, lookups: &mut BTreeSet<Fo
                 | FormulaReference::DeletedCell
                 | FormulaReference::InvalidRange
                 | FormulaReference::DeletedRange
-                | FormulaReference::Name(_),
+                | FormulaReference::Name(_)
+                | FormulaReference::Structured(_),
             ) => {}
         }
     }
@@ -410,6 +418,7 @@ pub(crate) fn insert_rows(
     insertion: RowInsertion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, insertion.sheet_id())?;
+    table::insert_rows(canonical, insertion)?;
     let replacement_claims = claims
         .insert_rows(insertion)
         .map_err(map_insertion_spill_error)?;
@@ -430,6 +439,7 @@ pub(crate) fn insert_columns(
     insertion: ColumnInsertion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, insertion.sheet_id())?;
+    table::insert_columns(canonical, insertion)?;
     let replacement_claims = claims
         .insert_columns(insertion)
         .map_err(map_column_insertion_spill_error)?;
@@ -450,6 +460,7 @@ pub(crate) fn delete_columns(
     deletion: ColumnDeletion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, deletion.sheet_id())?;
+    table::delete_columns(canonical, deletion)?;
     let replacement_claims = claims
         .delete_columns(deletion)
         .map_err(map_column_deletion_spill_error)?;
@@ -469,6 +480,7 @@ pub(crate) fn delete_rows(
     deletion: RowDeletion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, deletion.sheet_id())?;
+    table::delete_rows(canonical, deletion)?;
     let replacement_claims = claims
         .delete_rows(deletion)
         .map_err(map_deletion_spill_error)?;

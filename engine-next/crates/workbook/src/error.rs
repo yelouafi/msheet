@@ -4,11 +4,14 @@ use std::fmt;
 
 use msheet_next_formula::{FormulaResolutionError, ReferenceKernelFormulaError};
 use msheet_next_semantics::{
-    CellAddress, DefinedNameId, RuntimeId, SemanticContractVersion, SheetId, WorkbookVersionId,
+    CellAddress, DefinedNameId, RuntimeId, SemanticContractVersion, SheetId, TableColumnId,
+    TableId, WorkbookVersionId,
 };
 
 use crate::RuntimeRevision;
-use crate::{DefinedNameName, DefinedNameScope, SheetName};
+use crate::{
+    DefinedNameName, DefinedNameScope, SheetName, TableColumnName, TableDefinitionError, TableName,
+};
 
 /// Failure to construct an internally coherent workbook engine.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -24,6 +27,10 @@ pub enum EngineCreationError {
     VersionIdentityExhausted,
     /// The highest initial worksheet identity leaves no identity for additions.
     SheetIdentityExhausted,
+    /// The highest initial table identity leaves no identity for additions.
+    TableIdentityExhausted,
+    /// The highest initial table-column identity leaves no identity for additions.
+    TableColumnIdentityExhausted,
 }
 
 /// Failure to prepare a complete transaction candidate.
@@ -44,12 +51,51 @@ pub enum PrepareError {
     SheetIdentityExhausted,
     /// This runtime exhausted its local defined-name identity sequence.
     DefinedNameIdentityExhausted,
+    /// This runtime exhausted its local table-identity sequence.
+    TableIdentityExhausted,
+    /// This runtime exhausted its local table-column-identity sequence.
+    TableColumnIdentityExhausted,
     /// The command targets a worksheet absent from its captured base.
     UnknownSheet(SheetId),
     /// Another worksheet already owns the normalized lookup key.
     DuplicateSheetName(SheetName),
     /// The command targets a defined name absent from its captured base.
     UnknownDefinedName(DefinedNameId),
+    /// The command targets a table absent from its captured base.
+    UnknownTable(TableId),
+    /// The command targets a column absent from the supplied table.
+    UnknownTableColumn {
+        /// Stable table identity.
+        table_id: TableId,
+        /// Stable column identity absent from that table.
+        column_id: TableColumnId,
+    },
+    /// Another table already owns the normalized workbook-wide lookup key.
+    DuplicateTableName(TableName),
+    /// Another column in the same table owns the normalized lookup key.
+    DuplicateTableColumnName {
+        /// Stable table containing the conflict.
+        table_id: TableId,
+        /// Rejected canonical column spelling.
+        name: TableColumnName,
+    },
+    /// A table definition does not satisfy the bounded header/data contract.
+    InvalidTableDefinition {
+        /// Allocated or existing table identity.
+        table_id: TableId,
+        /// Exact rejected shape invariant.
+        reason: TableDefinitionError,
+    },
+    /// A table footprint overlaps another canonical table.
+    OverlappingTable {
+        /// Existing table whose footprint overlaps the request.
+        existing_table_id: TableId,
+    },
+    /// This slice resizes only data rows while retaining the header and columns.
+    UnsupportedTableResize {
+        /// Stable table receiving the unsupported resize.
+        table_id: TableId,
+    },
     /// Another definition in the same scope owns the normalized lookup key.
     DuplicateDefinedName {
         /// Scope containing the conflicting definition.
@@ -107,6 +153,11 @@ pub enum PrepareError {
     StructuralEditSplitsSpill {
         /// Before-edit formula anchor owning the indivisible footprint.
         anchor: CellAddress,
+    },
+    /// This slice cannot structurally split, copy, or mutate a table footprint.
+    StructuralEditTouchesTable {
+        /// Stable table requiring a later table-aware policy.
+        table_id: TableId,
     },
     /// Parsed formula input could not resolve against the evolving candidate.
     FormulaResolution(FormulaResolutionError),

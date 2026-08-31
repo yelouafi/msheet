@@ -1095,6 +1095,9 @@ where
             context.transformed_formula_address,
             context.resolve_contextual_name,
         ))),
+        FormulaReference::Structured(reference) => {
+            Ok(FormulaReference::Structured(reference.clone()))
+        }
         FormulaReference::InvalidCell => Ok(FormulaReference::InvalidCell),
         FormulaReference::DeletedCell => Ok(FormulaReference::DeletedCell),
         FormulaReference::InvalidRange => Ok(FormulaReference::InvalidRange),

@@ -34,8 +34,9 @@ pub use printer::{
 pub use random::DeterministicRandomGenerator;
 pub use reference::{
     AxisReference, FormulaCellReference, FormulaNameReference, FormulaNameScope,
-    FormulaRangeReference, FormulaReference, FormulaSheetReference, ParsedCellReference,
-    ParsedNameReference, ParsedRangeReference, ParsedReference, ParsedSheetReference,
+    FormulaRangeReference, FormulaReference, FormulaSheetReference, FormulaStructuredReference,
+    ParsedCellReference, ParsedNameReference, ParsedRangeReference, ParsedReference,
+    ParsedSheetReference, ParsedStructuredReference, StructuredReferenceKind,
 };
 pub use reference_kernel::{
     FormulaDefinedNameTarget, FormulaDependencySet, ReferenceKernelEnvironment,

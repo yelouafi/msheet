@@ -403,6 +403,8 @@ fn candidate_preparation_seeds_claims_before_ordered_child_write_and_clear()
         NextIdentityTokens {
             sheet: Some(2),
             defined_name: Some(1),
+            table: Some(1),
+            table_column: Some(1),
         },
     );
 
@@ -452,6 +454,8 @@ fn range_move_uses_excel_spill_owner_semantics_in_the_candidate() -> Result<(), 
         NextIdentityTokens {
             sheet: Some(2),
             defined_name: Some(1),
+            table: Some(1),
+            table_column: Some(1),
         },
     );
     child_source.execute_command(WorkbookCommand::MoveRange {
@@ -470,6 +474,8 @@ fn range_move_uses_excel_spill_owner_semantics_in_the_candidate() -> Result<(), 
         NextIdentityTokens {
             sheet: Some(2),
             defined_name: Some(1),
+            table: Some(1),
+            table_column: Some(1),
         },
     );
     anchor_source.execute_command(WorkbookCommand::MoveRange {
@@ -492,6 +498,8 @@ fn range_move_uses_excel_spill_owner_semantics_in_the_candidate() -> Result<(), 
         NextIdentityTokens {
             sheet: Some(2),
             defined_name: Some(1),
+            table: Some(1),
+            table_column: Some(1),
         },
     );
     blank_destination.execute_command(WorkbookCommand::MoveRange {
@@ -511,6 +519,8 @@ fn range_move_uses_excel_spill_owner_semantics_in_the_candidate() -> Result<(), 
         NextIdentityTokens {
             sheet: Some(2),
             defined_name: Some(1),
+            table: Some(1),
+            table_column: Some(1),
         },
     );
     written_destination.execute_command(WorkbookCommand::SetCellLiteral {
@@ -539,6 +549,8 @@ fn range_move_uses_excel_spill_owner_semantics_in_the_candidate() -> Result<(), 
         NextIdentityTokens {
             sheet: Some(2),
             defined_name: Some(1),
+            table: Some(1),
+            table_column: Some(1),
         },
     );
     blank_over_anchor.execute_command(WorkbookCommand::MoveRange {
@@ -570,6 +582,8 @@ fn range_move_keeps_retained_priority_for_overlapping_child_write_and_clear()
         NextIdentityTokens {
             sheet: Some(2),
             defined_name: Some(1),
+            table: Some(1),
+            table_column: Some(1),
         },
     );
     draft.execute_command(WorkbookCommand::MoveRange {
@@ -630,6 +644,8 @@ fn structural_commands_rewrite_cross_sheet_formulas_and_preserve_unrelated_conte
             NextIdentityTokens {
                 sheet: Some(4),
                 defined_name: Some(1),
+                table: Some(1),
+                table_column: Some(1),
             },
         );
 
@@ -660,6 +676,8 @@ fn structurally_noop_commands_preserve_canonical_content() -> Result<(), Box<dyn
             NextIdentityTokens {
                 sheet: Some(4),
                 defined_name: Some(1),
+                table: Some(1),
+                table_column: Some(1),
             },
         );
 

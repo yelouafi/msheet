@@ -3,12 +3,12 @@
 use std::collections::BTreeSet;
 
 use msheet_next_semantics::{
-    CellAddress, DefinedNameId, EpochId, ScalarValue, SheetId, WorkbookVersionId,
+    CellAddress, DefinedNameId, EpochId, ScalarValue, SheetId, TableId, WorkbookVersionId,
 };
 
 use crate::{
     CalculationSnapshot, CanonicalWorkbook, CellContent, DefinedNameName, DefinedNameScope,
-    DefinedNameTarget, SheetName, SpillFootprint, WorkbookVersion,
+    DefinedNameTarget, SheetName, SpillFootprint, Table, WorkbookVersion,
 };
 
 /// One coalesced observable semantic change.
@@ -117,6 +117,25 @@ pub enum Change {
         /// Final target observed in the candidate version.
         next: DefinedNameTarget,
     },
+    /// A canonical table was added.
+    TableAdded {
+        /// Final canonical table definition.
+        table: Table,
+    },
+    /// A canonical table was removed.
+    TableDeleted {
+        /// Canonical table definition observed in the base version.
+        table: Table,
+    },
+    /// A retained table identity changed name, footprint, or column spelling.
+    TableChanged {
+        /// Stable retained table identity.
+        table_id: TableId,
+        /// Complete definition observed in the base version.
+        previous: Table,
+        /// Final complete definition.
+        next: Table,
+    },
     /// Calculation was rebuilt for an explicit epoch.
     Recalculated {
         /// Epoch observed by the base version.
@@ -145,6 +164,11 @@ impl ChangeSet {
         ));
         changes.extend(deleted_defined_names(base_canonical, candidate_canonical));
         changes.extend(added_and_changed_defined_names(
+            base_canonical,
+            candidate_canonical,
+        ));
+        changes.extend(deleted_tables(base_canonical, candidate_canonical));
+        changes.extend(added_and_changed_tables(
             base_canonical,
             candidate_canonical,
         ));
@@ -193,6 +217,36 @@ impl ChangeSet {
     pub fn changes(&self) -> &[Change] {
         &self.changes
     }
+}
+
+fn deleted_tables(base: &CanonicalWorkbook, candidate: &CanonicalWorkbook) -> Vec<Change> {
+    base.tables()
+        .iter()
+        .filter(|table| candidate.table(table.id()).is_none())
+        .cloned()
+        .map(|table| Change::TableDeleted { table })
+        .collect()
+}
+
+fn added_and_changed_tables(
+    base: &CanonicalWorkbook,
+    candidate: &CanonicalWorkbook,
+) -> Vec<Change> {
+    candidate
+        .tables()
+        .iter()
+        .filter_map(|table| match base.table(table.id()) {
+            None => Some(Change::TableAdded {
+                table: table.clone(),
+            }),
+            Some(previous) if previous != table => Some(Change::TableChanged {
+                table_id: table.id(),
+                previous: previous.clone(),
+                next: table.clone(),
+            }),
+            Some(_) => None,
+        })
+        .collect()
 }
 
 fn changed_spill_footprints(

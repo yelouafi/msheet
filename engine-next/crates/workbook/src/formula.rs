@@ -6,7 +6,7 @@ use msheet_next_formula::{
     FormulaFunctionId, FormulaLookupName, FormulaNameEnvironment, FormulaResolver, ParsedFormula,
     ReferenceKernelEnvironment, ReferenceKernelFormulaValidator, function_metadata, function_name,
 };
-use msheet_next_semantics::{CellAddress, DefinedNameId, SheetId};
+use msheet_next_semantics::{CellAddress, DefinedNameId, SheetId, TableColumnId, TableId};
 
 use crate::{CanonicalWorkbook, CellContent, DefinedNameScope, DefinedNameTarget, PrepareError};
 
@@ -49,6 +49,32 @@ impl FormulaEnvironment for CanonicalWorkbook {
             .iter()
             .find(|sheet| sheet.name().lookup_key() == name)
             .map(crate::Worksheet::id)
+    }
+
+    fn resolve_table(&self, name: &FormulaLookupName) -> Option<TableId> {
+        self.tables()
+            .iter()
+            .find(|table| table.name().lookup_key() == name)
+            .map(crate::Table::id)
+    }
+
+    fn resolve_table_at(&self, address: CellAddress) -> Option<TableId> {
+        self.tables()
+            .iter()
+            .find(|table| table.data_range().contains(address))
+            .map(crate::Table::id)
+    }
+
+    fn resolve_table_column(
+        &self,
+        table_id: TableId,
+        name: &FormulaLookupName,
+    ) -> Option<TableColumnId> {
+        self.table(table_id)?
+            .columns()
+            .iter()
+            .find(|column| column.name().lookup_key() == name)
+            .map(crate::TableColumn::id)
     }
 }
 
@@ -94,6 +120,24 @@ impl ReferenceKernelEnvironment for CanonicalWorkbook {
             .map(crate::DefinedName::target)
             .map(map_defined_name_target)
     }
+
+    fn resolve_table_column(
+        &self,
+        table_id: TableId,
+        column_id: TableColumnId,
+    ) -> Option<msheet_next_semantics::CellRange> {
+        self.table(table_id)?.column_range(column_id)
+    }
+
+    fn resolve_table_current_row(
+        &self,
+        table_id: TableId,
+        column_id: TableColumnId,
+        formula_address: CellAddress,
+    ) -> Option<CellAddress> {
+        self.table(table_id)?
+            .current_row_cell(column_id, formula_address)
+    }
 }
 
 const fn map_defined_name_target(target: DefinedNameTarget) -> FormulaDefinedNameTarget {
@@ -119,6 +163,17 @@ impl FormulaDisplayNames for CanonicalWorkbook {
             };
             FormulaDefinedNameDisplay::new(name.name().display(), scope)
         })
+    }
+
+    fn table_name(&self, table_id: TableId) -> Option<String> {
+        self.table(table_id)
+            .map(|table| table.name().display().to_owned())
+    }
+
+    fn table_column_name(&self, table_id: TableId, column_id: TableColumnId) -> Option<String> {
+        self.table(table_id)?
+            .column(column_id)
+            .map(|column| column.name().display().to_owned())
     }
 
     fn function_name(&self, function_id: FormulaFunctionId) -> Option<String> {

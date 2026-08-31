@@ -6,7 +6,8 @@ use msheet_next_formula::ParsedFormula;
 use msheet_next_semantics::{
     CellAddress, CellRange, CellsDownInsertion, CellsLeftDeletion, CellsRightInsertion,
     CellsUpDeletion, ColumnDeletion, ColumnInsertion, DefinedNameId, RangeCopy, RangeCopyError,
-    RangeMove, RangeMoveError, RowDeletion, RowInsertion, ScalarValue, SheetId,
+    RangeMove, RangeMoveError, RowDeletion, RowInsertion, ScalarValue, SheetId, TableColumnId,
+    TableId,
 };
 
 use crate::defined_name::{
@@ -15,8 +16,13 @@ use crate::defined_name::{
 use crate::formula::prepare_formula;
 use crate::spill::SpillClaims;
 use crate::structural;
+use crate::table::{
+    TableColumnIdAllocator, TableIdAllocator, TableIdentityAllocators, create_table, delete_table,
+    rename_table, rename_table_column, resize_table,
+};
 use crate::{
-    CanonicalWorkbook, DefinedNameName, DefinedNameScope, PrepareError, SheetName, Worksheet,
+    CanonicalWorkbook, DefinedNameName, DefinedNameScope, PrepareError, SheetName, TableColumnName,
+    TableName, Worksheet,
 };
 
 /// Caller-selected resolution for one cross-sheet range-copy conflict between
@@ -101,6 +107,43 @@ pub enum WorkbookCommand {
     DeleteDefinedName {
         /// Stable identity of the definition to remove.
         name_id: DefinedNameId,
+    },
+    /// Creates one stable header-plus-data table.
+    CreateTable {
+        /// Workbook-wide canonical table spelling.
+        name: TableName,
+        /// Complete header-plus-data footprint.
+        range: CellRange,
+        /// Canonical columns in positional order.
+        columns: Vec<TableColumnName>,
+    },
+    /// Renames a table without changing its stable identity.
+    RenameTable {
+        /// Stable table identity.
+        table_id: TableId,
+        /// Replacement canonical spelling.
+        name: TableName,
+    },
+    /// Renames one table column without changing its stable identity.
+    RenameTableColumn {
+        /// Stable owning table identity.
+        table_id: TableId,
+        /// Stable column identity.
+        column_id: TableColumnId,
+        /// Replacement canonical spelling.
+        name: TableColumnName,
+    },
+    /// Resizes only the data-row extent while retaining header and columns.
+    ResizeTable {
+        /// Stable table identity.
+        table_id: TableId,
+        /// Replacement header-plus-data footprint.
+        range: CellRange,
+    },
+    /// Deletes one table while leaving its cell contents untouched.
+    DeleteTable {
+        /// Stable table identity.
+        table_id: TableId,
     },
     /// Appends a new worksheet in workbook order.
     AddSheet {
@@ -268,6 +311,35 @@ pub enum CommandResult {
         /// Deleted definition identity.
         name_id: DefinedNameId,
     },
+    /// A stable table and its columns were allocated.
+    TableCreated {
+        /// Allocated table identity.
+        table_id: TableId,
+        /// Allocated column identities in positional order.
+        column_ids: Vec<TableColumnId>,
+    },
+    /// A table retained its stable identity under rename.
+    TableRenamed {
+        /// Renamed table identity.
+        table_id: TableId,
+    },
+    /// A table column retained its stable identity under rename.
+    TableColumnRenamed {
+        /// Owning table identity.
+        table_id: TableId,
+        /// Renamed column identity.
+        column_id: TableColumnId,
+    },
+    /// A table retained its identities under data-row resize.
+    TableResized {
+        /// Resized table identity.
+        table_id: TableId,
+    },
+    /// A table definition was removed without clearing its cells.
+    TableDeleted {
+        /// Deleted table identity.
+        table_id: TableId,
+    },
     /// A worksheet was allocated and appended.
     SheetAdded {
         /// Allocated stable worksheet identity.
@@ -398,9 +470,15 @@ pub(crate) struct SheetIdAllocator {
 }
 
 struct CommandExecutionState<'a> {
-    sheet_ids: &'a mut SheetIdAllocator,
-    defined_name_ids: &'a mut DefinedNameIdAllocator,
+    identities: CommandIdentityAllocators<'a>,
     spill_claims: &'a mut SpillClaims,
+}
+
+pub(crate) struct CommandIdentityAllocators<'a> {
+    pub(crate) sheet: &'a mut SheetIdAllocator,
+    pub(crate) defined_name: &'a mut DefinedNameIdAllocator,
+    pub(crate) table: &'a mut TableIdAllocator,
+    pub(crate) table_column: &'a mut TableColumnIdAllocator,
 }
 
 impl SheetIdAllocator {
@@ -425,13 +503,11 @@ impl SheetIdAllocator {
 pub(crate) fn execute_command(
     canonical: &mut CanonicalWorkbook,
     command: WorkbookCommand,
-    sheet_ids: &mut SheetIdAllocator,
-    defined_name_ids: &mut DefinedNameIdAllocator,
+    identities: CommandIdentityAllocators<'_>,
     spill_claims: &mut SpillClaims,
 ) -> Result<CommandResult, PrepareError> {
     let mut state = CommandExecutionState {
-        sheet_ids,
-        defined_name_ids,
+        identities,
         spill_claims,
     };
     execute_command_with_state(canonical, command, &mut state)
@@ -488,12 +564,39 @@ fn execute_non_batch_command(
             name,
             scope,
             target,
-        } => define_name(canonical, name, scope, target, state.defined_name_ids),
+        } => define_name(
+            canonical,
+            name,
+            scope,
+            target,
+            state.identities.defined_name,
+        ),
         WorkbookCommand::RenameDefinedName { name_id, name } => {
             rename_defined_name(canonical, name_id, name)
         }
         WorkbookCommand::DeleteDefinedName { name_id } => delete_defined_name(canonical, name_id),
-        WorkbookCommand::AddSheet { name } => add_sheet(canonical, name, state.sheet_ids),
+        WorkbookCommand::CreateTable {
+            name,
+            range,
+            columns,
+        } => {
+            let mut identities = TableIdentityAllocators {
+                table: state.identities.table,
+                column: state.identities.table_column,
+            };
+            create_table(canonical, name, range, columns, &mut identities)
+        }
+        WorkbookCommand::RenameTable { table_id, name } => rename_table(canonical, table_id, name),
+        WorkbookCommand::RenameTableColumn {
+            table_id,
+            column_id,
+            name,
+        } => rename_table_column(canonical, table_id, column_id, name),
+        WorkbookCommand::ResizeTable { table_id, range } => {
+            resize_table(canonical, table_id, range)
+        }
+        WorkbookCommand::DeleteTable { table_id } => delete_table(canonical, table_id),
+        WorkbookCommand::AddSheet { name } => add_sheet(canonical, name, state.identities.sheet),
         WorkbookCommand::RenameSheet { sheet_id, name } => rename_sheet(canonical, sheet_id, name),
         WorkbookCommand::DeleteSheet { sheet_id } => {
             delete_sheet(canonical, sheet_id, state.spill_claims)
@@ -694,7 +797,7 @@ fn copy_range(
     let created_names = structural::copy_range(
         canonical,
         state.spill_claims,
-        state.defined_name_ids,
+        state.identities.defined_name,
         copying,
         name_conflict_resolutions,
     )?;
@@ -840,6 +943,7 @@ fn delete_sheet(
         .remove_sheet(sheet_id)
         .ok_or(PrepareError::UnknownSheet(sheet_id))?;
     canonical.remove_worksheet_names(sheet_id);
+    canonical.remove_sheet_tables(sheet_id);
     spill_claims.remove_sheet(sheet_id);
     Ok(CommandResult::SheetDeleted { sheet_id })
 }

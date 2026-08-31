@@ -163,6 +163,22 @@ Shared geometry does not imply one generic feature policy. Tables, formulas,
 names, validations, conditional formats, merges, borders, objects, and future
 Pivots retain explicit semantics.
 
+The first table vertical adds explicit create, table rename, column rename,
+data-row resize, and delete commands. Creation allocates one stable `TableId`
+and stable `TableColumnId` values in positional order. Rename and row-only
+resize retain those identities; deletion leaves grid cell content untouched.
+Table names are workbook-wide lookup keys, column names are unique within a
+table, and canonical table footprints cannot overlap.
+
+For the initial structural policy, an edit may translate a table only when its
+complete header-plus-data footprint receives one uniform coordinate shift.
+An edit that crosses the footprint, shifts only part of it, or would implicitly
+insert/delete table columns is rejected with
+`StructuralEditTouchesTable`. Range move/copy is likewise rejected when either
+source or destination intersects a table. These are typed unsupported cases,
+not claims about final Excel behavior; richer table-aware structural semantics
+require compatibility evidence and explicit column-identity policies.
+
 Worksheet replacement is narrower than workbook-wide reference inspection. The
 edited worksheet projects its sparse cells, while other worksheets inspect only
 formula cells that may reference the edit. A worksheet receives a replacement

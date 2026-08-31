@@ -2,6 +2,7 @@
 
 use msheet_next_semantics::{
     CellAddress, CellCoordinate, CellRange, DefinedNameId, ScalarValue, SheetId, SpreadsheetError,
+    TableColumnId, TableId,
 };
 
 use crate::evaluation::{evaluate_binary, evaluate_unary};
@@ -9,7 +10,8 @@ use crate::function::{FormulaReferenceReader, FunctionInput, FunctionValue, eval
 use crate::{
     AxisReference, Formula, FormulaArgument, FormulaCellReference, FormulaLookupName,
     FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeId, FormulaNodeKind,
-    FormulaRangeReference, FormulaReference, FormulaSheetReference,
+    FormulaRangeReference, FormulaReference, FormulaSheetReference, FormulaStructuredReference,
+    StructuredReferenceKind,
 };
 
 /// Concrete result of resolving one direct cell-reference occurrence.
@@ -131,6 +133,25 @@ pub trait ReferenceKernelEnvironment {
         sheet_id: SheetId,
         name: &FormulaLookupName,
     ) -> Option<FormulaDefinedNameTarget>;
+
+    /// Resolves a stable table column to its current data-body range.
+    fn resolve_table_column(
+        &self,
+        _table_id: TableId,
+        _column_id: TableColumnId,
+    ) -> Option<CellRange> {
+        None
+    }
+
+    /// Resolves a stable column at the containing formula's current data row.
+    fn resolve_table_current_row(
+        &self,
+        _table_id: TableId,
+        _column_id: TableColumnId,
+        _formula_address: CellAddress,
+    ) -> Option<CellAddress> {
+        None
+    }
 }
 
 /// Resolves stored references from their containing cell address.
@@ -343,6 +364,35 @@ fn resolve_node(
         FormulaNodeKind::Reference(FormulaReference::Name(reference)) => {
             targets.push((node.id(), resolve_name(reference, address, environment)));
         }
+        FormulaNodeKind::Reference(FormulaReference::Structured(reference)) => {
+            targets.push((
+                node.id(),
+                resolve_structured(reference, address, environment),
+            ));
+        }
+    }
+}
+
+fn resolve_structured(
+    reference: &FormulaStructuredReference,
+    address: CellAddress,
+    environment: &impl ReferenceKernelEnvironment,
+) -> ResolvedCellTarget {
+    let FormulaStructuredReference::Bound {
+        table_id,
+        column_id,
+        kind,
+    } = reference
+    else {
+        return ResolvedCellTarget::MissingName;
+    };
+    match kind {
+        StructuredReferenceKind::Column => environment
+            .resolve_table_column(*table_id, *column_id)
+            .map_or(ResolvedCellTarget::Invalid, ResolvedCellTarget::Range),
+        StructuredReferenceKind::CurrentRow => environment
+            .resolve_table_current_row(*table_id, *column_id, address)
+            .map_or(ResolvedCellTarget::Invalid, ResolvedCellTarget::Cell),
     }
 }
 

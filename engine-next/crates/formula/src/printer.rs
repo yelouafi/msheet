@@ -1,11 +1,13 @@
 //! Deterministic on-demand printing for stored formulas.
 
-use msheet_next_semantics::{DefinedNameId, ScalarValue, SheetId, SpreadsheetError};
+use msheet_next_semantics::{
+    DefinedNameId, ScalarValue, SheetId, SpreadsheetError, TableColumnId, TableId,
+};
 
 use crate::{
     AxisReference, BinaryOperator, Formula, FormulaArgument, FormulaFunctionId,
     FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeKind, FormulaReference,
-    FormulaSheetReference, UnaryOperator,
+    FormulaSheetReference, FormulaStructuredReference, StructuredReferenceKind, UnaryOperator,
 };
 
 /// Definition scope required to print one stable explicit name reference.
@@ -54,6 +56,16 @@ pub trait FormulaDisplayNames {
 
     /// Returns the current display name and scope for a stable definition.
     fn defined_name(&self, name_id: DefinedNameId) -> Option<FormulaDefinedNameDisplay>;
+
+    /// Returns the current display name for a stable table identity.
+    fn table_name(&self, _table_id: TableId) -> Option<String> {
+        None
+    }
+
+    /// Returns the current display name for a stable table-column identity.
+    fn table_column_name(&self, _table_id: TableId, _column_id: TableColumnId) -> Option<String> {
+        None
+    }
 
     /// Returns the display spelling for a stable function identity.
     fn function_name(&self, function_id: FormulaFunctionId) -> Option<String>;
@@ -209,6 +221,47 @@ fn render_reference(reference: &FormulaReference, names: &impl FormulaDisplayNam
         | FormulaReference::InvalidRange
         | FormulaReference::DeletedRange => "#REF!".to_owned(),
         FormulaReference::Name(name) => name_spelling(name, names),
+        FormulaReference::Structured(reference) => structured_spelling(reference, names),
+    }
+}
+
+fn structured_spelling(
+    reference: &FormulaStructuredReference,
+    names: &impl FormulaDisplayNames,
+) -> String {
+    match reference {
+        FormulaStructuredReference::Bound {
+            table_id,
+            column_id,
+            kind,
+        } => {
+            let Some(table) = names.table_name(*table_id) else {
+                return String::from("#REF!");
+            };
+            let Some(column) = names.table_column_name(*table_id, *column_id) else {
+                return String::from("#REF!");
+            };
+            structured_parts(Some(&table), &column, *kind)
+        }
+        FormulaStructuredReference::Unresolved {
+            table,
+            column,
+            kind,
+        } => structured_parts(
+            table.as_ref().map(crate::FormulaLookupName::as_str),
+            column.as_str(),
+            *kind,
+        ),
+    }
+}
+
+fn structured_parts(table: Option<&str>, column: &str, kind: StructuredReferenceKind) -> String {
+    let column = column.replace(']', "]]");
+    match kind {
+        StructuredReferenceKind::Column => {
+            format!("{}[{column}]", table.unwrap_or("#NAME?"))
+        }
+        StructuredReferenceKind::CurrentRow => format!("[@{column}]"),
     }
 }
 

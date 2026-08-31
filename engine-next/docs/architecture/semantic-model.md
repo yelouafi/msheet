@@ -159,6 +159,12 @@ It does not contain authoritative formula results, source syntax as semantic
 authority, prepared programs, dependency graphs, spill children, successful
 spill-claim order, or calculation schedules.
 
+The implemented table foundation stores a stable table identity, a
+non-overlapping header-plus-data `CellRange`, a workbook-wide name, and stable
+ordered column identities/names. The range currently has exactly one header row
+and at least one data row; totals rows, computed-column definitions, filters,
+styles, and header-cell synchronization are not yet canonical table state.
+
 ### 2. Calculation snapshot
 
 The calculation snapshot contains user-observable results for one exact

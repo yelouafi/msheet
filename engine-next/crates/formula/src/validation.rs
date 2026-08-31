@@ -5,7 +5,7 @@ use std::fmt;
 use crate::evaluation::is_basic_arithmetic;
 use crate::{
     FormulaArgument, FormulaFunctionId, FormulaFunctionShapePolicy, FormulaNode, FormulaNodeId,
-    FormulaNodeKind, ParsedFormula, ParsedReference, function_metadata,
+    FormulaNodeKind, ParsedFormula, ParsedReference, StructuredReferenceKind, function_metadata,
 };
 
 /// Formula shape excluded from the active reference-kernel subset.
@@ -92,8 +92,18 @@ fn validate_node(
     match node.kind() {
         FormulaNodeKind::Scalar(_)
         | FormulaNodeKind::Reference(ParsedReference::Cell(_) | ParsedReference::Name(_)) => Ok(()),
+        FormulaNodeKind::Reference(ParsedReference::Structured(reference))
+            if reference.kind() == StructuredReferenceKind::CurrentRow =>
+        {
+            Ok(())
+        }
         FormulaNodeKind::Reference(ParsedReference::Range(_)) if allow_range => Ok(()),
-        FormulaNodeKind::Reference(ParsedReference::Range(_)) => {
+        FormulaNodeKind::Reference(ParsedReference::Structured(reference))
+            if allow_range && reference.kind() == StructuredReferenceKind::Column =>
+        {
+            Ok(())
+        }
+        FormulaNodeKind::Reference(ParsedReference::Range(_) | ParsedReference::Structured(_)) => {
             Err(ReferenceKernelFormulaError::UnsupportedRangeReference { node: node.id() })
         }
         FormulaNodeKind::Unary { operand, .. } => validate_node(operand, false),
@@ -124,10 +134,7 @@ fn validate_node(
             for (argument_index, argument) in arguments.iter().enumerate() {
                 match argument {
                     FormulaArgument::Expression(expression) => {
-                        let direct_range = matches!(
-                            expression.kind(),
-                            FormulaNodeKind::Reference(ParsedReference::Range(_))
-                        );
+                        let direct_range = is_direct_range(expression);
                         let range_position_is_supported = match *function_id {
                             FormulaFunctionId::INDEX => argument_index == 0,
                             FormulaFunctionId::MATCH => argument_index == 1,
@@ -152,6 +159,20 @@ fn validate_node(
             }
             Ok(())
         }
+    }
+}
+
+fn is_direct_range(node: &FormulaNode<ParsedReference>) -> bool {
+    match node.kind() {
+        FormulaNodeKind::Reference(ParsedReference::Range(_)) => true,
+        FormulaNodeKind::Reference(ParsedReference::Structured(reference)) => {
+            reference.kind() == StructuredReferenceKind::Column
+        }
+        FormulaNodeKind::Scalar(_)
+        | FormulaNodeKind::Unary { .. }
+        | FormulaNodeKind::Binary { .. }
+        | FormulaNodeKind::Function { .. }
+        | FormulaNodeKind::Reference(ParsedReference::Cell(_) | ParsedReference::Name(_)) => false,
     }
 }
 

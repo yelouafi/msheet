@@ -19,6 +19,7 @@ mod sheet;
 mod spill;
 mod state;
 mod structural;
+mod table;
 mod transaction;
 
 pub use cell::CellContent;
@@ -36,4 +37,7 @@ pub use revision::RuntimeRevision;
 pub use sheet::{SheetName, SheetNameError, Worksheet};
 pub use spill::SpillFootprint;
 pub use state::{CalculationSnapshot, CanonicalWorkbook, WorkbookVersion};
+pub use table::{
+    Table, TableColumn, TableColumnName, TableDefinitionError, TableName, TableNameError,
+};
 pub use transaction::PreparedTransaction;

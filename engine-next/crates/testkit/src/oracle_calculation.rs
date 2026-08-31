@@ -10,7 +10,7 @@ use msheet_next_semantics::{
     CalculationEpoch, CellAddress, DeterministicRandomSeed, ScalarValue, SpreadsheetError,
     SpreadsheetNumber,
 };
-use msheet_next_workbook::{DefinedName, Worksheet};
+use msheet_next_workbook::{DefinedName, Table, Worksheet};
 
 use crate::oracle_cell::OracleCellContent;
 use crate::oracle_reference::{
@@ -26,10 +26,11 @@ pub(crate) struct OracleRebuild {
 pub(crate) fn recalculate(
     sheets: &[Worksheet],
     defined_names: &[DefinedName],
+    tables: &[Table],
     cells: &BTreeMap<CellAddress, OracleCellContent>,
     epoch: &CalculationEpoch,
 ) -> OracleRebuild {
-    let resolved = resolve_all(sheets, defined_names, cells);
+    let resolved = resolve_all(sheets, defined_names, tables, cells);
     let precedents = semantic_dependencies(&resolved);
     let dependents = reverse_dependencies(&precedents);
     let scheduling_dependencies = formula_scheduling_dependencies(&precedents);

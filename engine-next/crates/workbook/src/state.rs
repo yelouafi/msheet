@@ -6,13 +6,13 @@ use std::sync::Arc;
 use msheet_next_formula::FormulaLookupName;
 use msheet_next_semantics::{
     CalculatedValue, CalculationEpoch, CellAddress, CellRange, DefinedNameId, RuntimeId,
-    ScalarValue, SheetId, WorkbookSemanticSettings, WorkbookVersionId,
+    ScalarValue, SheetId, TableId, WorkbookSemanticSettings, WorkbookVersionId,
 };
 
 use crate::dependency::DependencyIndex;
 use crate::revision::RuntimeBinding;
 use crate::spill::{SpillClaims, SpillFootprint, project_calculated_values};
-use crate::{CellContent, DefinedName, DefinedNameScope, Worksheet};
+use crate::{CellContent, DefinedName, DefinedNameScope, Table, Worksheet};
 
 /// Authored and durable workbook meaning implemented by this milestone.
 #[derive(Clone, Debug, PartialEq)]
@@ -21,6 +21,7 @@ pub struct CanonicalWorkbook {
     sheet_order: Arc<Vec<SheetId>>,
     sheets: Vec<Worksheet>,
     defined_names: Arc<Vec<DefinedName>>,
+    tables: Arc<Vec<Table>>,
 }
 
 impl CanonicalWorkbook {
@@ -32,6 +33,7 @@ impl CanonicalWorkbook {
             sheet_order: Arc::new(vec![initial_sheet.id()]),
             sheets: vec![initial_sheet],
             defined_names: Arc::new(Vec::new()),
+            tables: Arc::new(Vec::new()),
         }
     }
 
@@ -61,6 +63,18 @@ impl CanonicalWorkbook {
     #[must_use]
     pub fn defined_names(&self) -> &[DefinedName] {
         &self.defined_names
+    }
+
+    /// Returns tables in stable creation order.
+    #[must_use]
+    pub fn tables(&self) -> &[Table] {
+        &self.tables
+    }
+
+    /// Returns one table by stable identity.
+    #[must_use]
+    pub fn table(&self, table_id: TableId) -> Option<&Table> {
+        self.tables.iter().find(|table| table.id() == table_id)
     }
 
     pub(crate) fn defined_names_mut(&mut self) -> &mut [DefinedName] {
@@ -115,6 +129,28 @@ impl CanonicalWorkbook {
 
     pub(crate) fn push_defined_name(&mut self, name: DefinedName) {
         Arc::make_mut(&mut self.defined_names).push(name);
+    }
+
+    pub(crate) fn push_table(&mut self, table: Table) {
+        Arc::make_mut(&mut self.tables).push(table);
+    }
+
+    pub(crate) fn table_mut(&mut self, table_id: TableId) -> Option<&mut Table> {
+        Arc::make_mut(&mut self.tables)
+            .iter_mut()
+            .find(|table| table.id() == table_id)
+    }
+
+    pub(crate) fn remove_table(&mut self, table_id: TableId) -> Option<Table> {
+        let index = self
+            .tables
+            .iter()
+            .position(|table| table.id() == table_id)?;
+        Some(Arc::make_mut(&mut self.tables).remove(index))
+    }
+
+    pub(crate) fn remove_sheet_tables(&mut self, sheet_id: SheetId) {
+        Arc::make_mut(&mut self.tables).retain(|table| table.range().sheet_id() != sheet_id);
     }
 
     pub(crate) fn defined_name_mut(&mut self, name_id: DefinedNameId) -> Option<&mut DefinedName> {

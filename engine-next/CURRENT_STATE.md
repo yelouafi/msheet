@@ -62,6 +62,12 @@ document map to load only the details relevant to the task.
 - composed `INDEX`/`MATCH` contracts that retain the lookup value and full
   lookup range while dynamically replacing only the selected `INDEX` value
   dependency, plus an independent positional oracle;
+- a minimal canonical table spine with stable table/column identities,
+  create/rename/row-resize/delete commands, deterministic change reporting,
+  and explicit non-overlapping header-plus-data footprints;
+- bound `Table[Column]` and `[@Column]` references that survive rename, resolve
+  through the existing cell/range reader and dependency index, follow row-only
+  resize, and never rebind after table deletion;
 - full dependency rebuilding, exact direct-cell and range-descriptor dependency
   queries, deterministic topological evaluation, and non-recursive SCC cycle
   handling;
@@ -151,6 +157,12 @@ In progress:
   full lookup range descriptor even after an early match;
 - `INDEX` composed with `MATCH` keeps lookup dependencies structural while the
   selected value dependency stabilizes dynamically;
+- tables prove the next reference class without adding a parallel evaluator:
+  full data columns become bounded range descriptors and current-row selectors
+  become exact cell dependencies;
+- structural edits may translate a complete table as one owner; edits that
+  would split or implicitly mutate its footprint, and range move/copy that
+  intersects it, fail with a typed unsupported-table policy;
 - the independent eager oracle transforms bounded ranges across every structural
   command, with seeded mixed sequences comparing canonical content, calculation,
   and exact expanded dependency meaning;
@@ -205,7 +217,9 @@ Full-row/column and multi-area ranges, array lifting, criteria and remaining
 aggregate families, lazy/conditional argument evaluation, additional
 reference-returning functions, computed-array `INDEX`, omitted-row special
 cases, approximate/default `MATCH`, locale-sensitive match comparison, and
-dynamic-array result projection remain unimplemented.
+dynamic-array result projection remain unimplemented. Full table semantics—
+implicit column insertion/deletion, computed columns, header-cell
+synchronization, totals, filters, styles, and range move/copy—remain deferred.
 
 ## Phase 2 Status
 
@@ -272,8 +286,8 @@ contract.
 
 ## Recommended Next Work
 
-1. Add a focused Excel witness for approximate `MATCH` ordering, duplicate
-   direction, and sortedness before selecting either approximate mode.
+1. Add a focused Excel table witness for structured-reference rename/resize
+   behavior and the structural-edit cases currently rejected explicitly.
 2. Keep Phase 4 range-vertex and sparse-index experiments behind the full
    rebuild/range-descriptor oracle instead of changing canonical formula IR.
 

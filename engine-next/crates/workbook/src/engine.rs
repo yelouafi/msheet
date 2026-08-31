@@ -74,6 +74,8 @@ pub struct WorkbookEngine {
     next_version_token: Option<u128>,
     next_sheet_token: Option<u128>,
     next_defined_name_token: Option<u128>,
+    next_table_token: Option<u128>,
+    next_table_column_token: Option<u128>,
 }
 
 impl WorkbookEngine {
@@ -106,6 +108,20 @@ impl WorkbookEngine {
             .max()
             .and_then(|token| token.checked_add(1))
             .ok_or(EngineCreationError::SheetIdentityExhausted)?;
+        let next_table_token = Some(
+            next_identity_token(canonical.tables().iter().map(|table| table.id().token()))
+                .ok_or(EngineCreationError::TableIdentityExhausted)?,
+        );
+        let next_table_column_token = Some(
+            next_identity_token(
+                canonical
+                    .tables()
+                    .iter()
+                    .flat_map(crate::Table::columns)
+                    .map(|column| column.id().token()),
+            )
+            .ok_or(EngineCreationError::TableColumnIdentityExhausted)?,
+        );
         let (calculation, dependencies) = rebuild(
             initial_version_id,
             initial_epoch,
@@ -128,6 +144,8 @@ impl WorkbookEngine {
             next_version_token: Some(next_version_token),
             next_sheet_token: Some(next_sheet_token),
             next_defined_name_token: Some(1),
+            next_table_token,
+            next_table_column_token,
         })
     }
 
@@ -180,6 +198,8 @@ impl WorkbookEngine {
                     identity_tokens: NextIdentityTokens {
                         sheet: self.next_sheet_token,
                         defined_name: self.next_defined_name_token,
+                        table: self.next_table_token,
+                        table_column: self.next_table_column_token,
                     },
                 },
             },
@@ -227,6 +247,8 @@ impl WorkbookEngine {
         self.next_version_token = self.current.id().token().checked_add(1);
         self.next_sheet_token = transaction.next_sheet_token;
         self.next_defined_name_token = transaction.next_defined_name_token;
+        self.next_table_token = transaction.next_table_token;
+        self.next_table_column_token = transaction.next_table_column_token;
         Ok(Publication {
             version: self.current.clone(),
             change_set: transaction.change_set,
@@ -313,6 +335,10 @@ impl WorkbookEngine {
         }
         Ok(())
     }
+}
+
+fn next_identity_token(tokens: impl Iterator<Item = u128>) -> Option<u128> {
+    tokens.max().map_or(Some(1), |token| token.checked_add(1))
 }
 
 #[cfg(test)]

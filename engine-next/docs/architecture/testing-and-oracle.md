@@ -246,6 +246,16 @@ locale-neutral no-text-coercion policy. The disposable workbook opened without
 repair, was fully recalculated and read through AppleScript, and closed without
 saving while the pre-existing workbook remained open.
 
+The minimal table spine is covered by black-box workbook contracts in
+`crates/workbook/tests/table_foundation_contract.rs` and an independently eager
+model in `crates/testkit/tests/table_reference_oracle.rs`. The oracle binds
+structured references and derives data-column/current-row geometry without the
+production resolver. It compares stable identities, calculated values, expanded
+dependency meaning, rename/resize continuity, uniform structural translation,
+and typed rejection when an edit or range copy intersects a table footprint.
+Real-Excel table evidence remains the next compatibility step; the current
+rejection policy is deliberately not presented as Excel parity.
+
 ### Probing real Excel on macOS with AppleScript
 
 Use AppleScript when a semantic question can be expressed through Excel's object

@@ -391,6 +391,24 @@ not themselves exact-match candidates; empty text is a distinct candidate. A
 text lookup pattern is compiled once per call, and candidate storage is reused
 while a non-recursive matcher scans the vector.
 
+### Structured table references
+
+The first table-reference subset accepts an explicit complete data column
+`Table[Column]` and a placement-contextual current-row cell `[@Column]`.
+Formula entry resolves the table and column once to stable `TableId` and
+`TableColumnId` values. Later table or column rename changes only deterministic
+printed text; deletion does not allow same-spelling recreation to rebind the
+stored formula.
+
+Rebuild maps a complete column identity to the table's current header-excluding
+data range and maps a current-row identity to one exact cell at the formula's
+data-body row. From that boundary onward they are ordinary range/cell handles:
+aggregates stream them, dependency queries retain the bounded range descriptor
+or exact cell, and row-only table resize changes the resolved range without
+rewriting formula IR. Header/total selectors, multi-column selectors, implicit
+intersection outside the data body, computed columns, and localized structured
+reference parsing remain unsupported.
+
 ### Dynamic and indirect references
 
 `INDEX` uses traced reads followed by a controlled full-rebuild dependency

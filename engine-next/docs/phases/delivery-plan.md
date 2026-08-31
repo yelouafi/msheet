@@ -110,6 +110,8 @@ Deliverables:
 - migration of current function families in evidence-driven batches;
 - finite single-area range arguments and the first sparse aggregate vertical;
 - reference-returning and dynamic-reference functions;
+- a bounded table-reference foundation that proves stable structured targets
+  and structural-owner extension without selecting the complete table feature;
 - formula conformity fixtures ported to the new contracts;
 - explicit supported/divergent/unsupported matrix.
 

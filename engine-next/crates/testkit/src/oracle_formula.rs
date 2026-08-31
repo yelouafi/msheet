@@ -4,22 +4,23 @@ use msheet_next_formula::{
     BinaryOperator, Formula, FormulaArgument, FormulaCellReference, FormulaFunctionArity,
     FormulaFunctionId, FormulaLookupName, FormulaNameReference, FormulaNameScope, FormulaNode,
     FormulaNodeKind, FormulaRangeReference, FormulaReference, FormulaResolutionError,
-    FormulaSheetReference, ParsedFormula, ParsedNameReference, ParsedReference,
-    ParsedSheetReference, ReferenceKernelFormulaError,
+    FormulaSheetReference, FormulaStructuredReference, ParsedFormula, ParsedNameReference,
+    ParsedReference, ParsedSheetReference, ReferenceKernelFormulaError, StructuredReferenceKind,
 };
 use msheet_next_semantics::{CellAddress, DefinedNameId, SemanticContractVersion, SheetId};
-use msheet_next_workbook::{DefinedName, DefinedNameScope, PrepareError, Worksheet};
+use msheet_next_workbook::{DefinedName, DefinedNameScope, PrepareError, Table, Worksheet};
 
 pub(crate) fn bind_formula(
     parsed: &ParsedFormula,
     address: CellAddress,
     sheets: &[Worksheet],
     defined_names: &[DefinedName],
+    tables: &[Table],
 ) -> Result<Formula, PrepareError> {
     validate_node(parsed.root()).map_err(PrepareError::UnsupportedFormula)?;
     validate_resolution_context(parsed, address, sheets)
         .map_err(PrepareError::FormulaResolution)?;
-    let root = bind_node(parsed.root(), sheets, defined_names);
+    let root = bind_node(parsed.root(), address, sheets, defined_names, tables);
     #[allow(
         clippy::expect_used,
         reason = "mapping preserves the already-validated source tree's exact occurrence IDs"
@@ -40,8 +41,18 @@ fn validate_node_with_range_context(
     match node.kind() {
         FormulaNodeKind::Scalar(_)
         | FormulaNodeKind::Reference(ParsedReference::Cell(_) | ParsedReference::Name(_)) => Ok(()),
+        FormulaNodeKind::Reference(ParsedReference::Structured(reference))
+            if reference.kind() == StructuredReferenceKind::CurrentRow =>
+        {
+            Ok(())
+        }
         FormulaNodeKind::Reference(ParsedReference::Range(_)) if allow_range => Ok(()),
-        FormulaNodeKind::Reference(ParsedReference::Range(_)) => {
+        FormulaNodeKind::Reference(ParsedReference::Structured(reference))
+            if allow_range && reference.kind() == StructuredReferenceKind::Column =>
+        {
+            Ok(())
+        }
+        FormulaNodeKind::Reference(ParsedReference::Range(_) | ParsedReference::Structured(_)) => {
             Err(ReferenceKernelFormulaError::UnsupportedRangeReference { node: node.id() })
         }
         FormulaNodeKind::Unary { operand, .. } => validate_node_with_range_context(operand, false),
@@ -71,10 +82,7 @@ fn validate_node_with_range_context(
             for (argument_index, argument) in arguments.iter().enumerate() {
                 match argument {
                     FormulaArgument::Expression(expression) => {
-                        let direct_range = matches!(
-                            expression.kind(),
-                            FormulaNodeKind::Reference(ParsedReference::Range(_))
-                        );
+                        let direct_range = is_direct_range(expression);
                         validate_node_with_range_context(
                             expression,
                             is_aggregate_function(*function_id) && direct_range,
@@ -94,6 +102,20 @@ fn validate_node_with_range_context(
             }
             Ok(())
         }
+    }
+}
+
+fn is_direct_range(node: &FormulaNode<ParsedReference>) -> bool {
+    match node.kind() {
+        FormulaNodeKind::Reference(ParsedReference::Range(_)) => true,
+        FormulaNodeKind::Reference(ParsedReference::Structured(reference)) => {
+            reference.kind() == StructuredReferenceKind::Column
+        }
+        FormulaNodeKind::Scalar(_)
+        | FormulaNodeKind::Unary { .. }
+        | FormulaNodeKind::Binary { .. }
+        | FormulaNodeKind::Function { .. }
+        | FormulaNodeKind::Reference(ParsedReference::Cell(_) | ParsedReference::Name(_)) => false,
     }
 }
 
@@ -205,14 +227,16 @@ fn validate_resolution_context(
 
 fn bind_node(
     node: &FormulaNode<ParsedReference>,
+    address: CellAddress,
     sheets: &[Worksheet],
     defined_names: &[DefinedName],
+    tables: &[Table],
 ) -> FormulaNode<FormulaReference> {
     let kind = match node.kind() {
         FormulaNodeKind::Scalar(value) => FormulaNodeKind::Scalar(value.clone()),
         FormulaNodeKind::Unary { operator, operand } => FormulaNodeKind::Unary {
             operator: *operator,
-            operand: Box::new(bind_node(operand, sheets, defined_names)),
+            operand: Box::new(bind_node(operand, address, sheets, defined_names, tables)),
         },
         FormulaNodeKind::Binary {
             operator,
@@ -220,8 +244,8 @@ fn bind_node(
             right,
         } => FormulaNodeKind::Binary {
             operator: *operator,
-            left: Box::new(bind_node(left, sheets, defined_names)),
-            right: Box::new(bind_node(right, sheets, defined_names)),
+            left: Box::new(bind_node(left, address, sheets, defined_names, tables)),
+            right: Box::new(bind_node(right, address, sheets, defined_names, tables)),
         },
         FormulaNodeKind::Function {
             function_id,
@@ -232,23 +256,35 @@ fn bind_node(
                 .iter()
                 .map(|argument| match argument {
                     FormulaArgument::Omitted => FormulaArgument::Omitted,
-                    FormulaArgument::Expression(expression) => FormulaArgument::Expression(
-                        Box::new(bind_node(expression, sheets, defined_names)),
-                    ),
+                    FormulaArgument::Expression(expression) => {
+                        FormulaArgument::Expression(Box::new(bind_node(
+                            expression,
+                            address,
+                            sheets,
+                            defined_names,
+                            tables,
+                        )))
+                    }
                 })
                 .collect(),
         },
-        FormulaNodeKind::Reference(reference) => {
-            FormulaNodeKind::Reference(bind_reference(reference, sheets, defined_names))
-        }
+        FormulaNodeKind::Reference(reference) => FormulaNodeKind::Reference(bind_reference(
+            reference,
+            address,
+            sheets,
+            defined_names,
+            tables,
+        )),
     };
     FormulaNode::new(node.id(), kind)
 }
 
 fn bind_reference(
     reference: &ParsedReference,
+    address: CellAddress,
     sheets: &[Worksheet],
     defined_names: &[DefinedName],
+    tables: &[Table],
 ) -> FormulaReference {
     match reference {
         ParsedReference::Cell(cell) => FormulaReference::Cell(FormulaCellReference::new(
@@ -273,6 +309,44 @@ fn bind_reference(
         )),
         ParsedReference::Name(name) => {
             FormulaReference::Name(bind_name(name, sheets, defined_names))
+        }
+        ParsedReference::Structured(reference) => {
+            let table = reference
+                .table()
+                .and_then(|name| {
+                    tables
+                        .iter()
+                        .find(|table| table.name().lookup_key() == name)
+                })
+                .or_else(|| {
+                    reference
+                        .table()
+                        .is_none()
+                        .then(|| {
+                            tables
+                                .iter()
+                                .find(|table| table.data_range().contains(address))
+                        })
+                        .flatten()
+                });
+            let bound = table.and_then(|table| {
+                table
+                    .columns()
+                    .iter()
+                    .find(|column| column.name().lookup_key() == reference.column_name())
+                    .map(|column| FormulaStructuredReference::Bound {
+                        table_id: table.id(),
+                        column_id: column.id(),
+                        kind: reference.kind(),
+                    })
+            });
+            FormulaReference::Structured(bound.unwrap_or_else(|| {
+                FormulaStructuredReference::Unresolved {
+                    table: reference.table().cloned(),
+                    column: reference.column_name().clone(),
+                    kind: reference.kind(),
+                }
+            }))
         }
     }
 }

@@ -1,6 +1,6 @@
 //! Explicit reference modes before and after formula entry.
 
-use msheet_next_semantics::{DefinedNameId, SheetId};
+use msheet_next_semantics::{DefinedNameId, SheetId, TableColumnId, TableId};
 
 use crate::FormulaLookupName;
 
@@ -270,6 +270,86 @@ pub enum FormulaNameReference {
     },
 }
 
+/// Supported meaning of one structured table reference.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StructuredReferenceKind {
+    /// Complete header-excluding table column.
+    Column,
+    /// The referenced column at the containing formula's data-body row.
+    CurrentRow,
+}
+
+/// Structured reference accepted from locale-neutral parsed input.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ParsedStructuredReference {
+    table: Option<FormulaLookupName>,
+    column: FormulaLookupName,
+    kind: StructuredReferenceKind,
+}
+
+impl ParsedStructuredReference {
+    /// Constructs an explicit complete table-column reference.
+    #[must_use]
+    pub const fn column(table: FormulaLookupName, column: FormulaLookupName) -> Self {
+        Self {
+            table: Some(table),
+            column,
+            kind: StructuredReferenceKind::Column,
+        }
+    }
+
+    /// Constructs a current-row reference resolved from formula placement.
+    #[must_use]
+    pub const fn current_row(column: FormulaLookupName) -> Self {
+        Self {
+            table: None,
+            column,
+            kind: StructuredReferenceKind::CurrentRow,
+        }
+    }
+
+    /// Returns the explicit table lookup, absent for current-row syntax.
+    #[must_use]
+    pub const fn table(&self) -> Option<&FormulaLookupName> {
+        self.table.as_ref()
+    }
+
+    /// Returns the normalized column lookup.
+    #[must_use]
+    pub const fn column_name(&self) -> &FormulaLookupName {
+        &self.column
+    }
+
+    /// Returns the supported structured-reference selector.
+    #[must_use]
+    pub const fn kind(&self) -> StructuredReferenceKind {
+        self.kind
+    }
+}
+
+/// Durable structured reference bound to stable identities or unresolved intent.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum FormulaStructuredReference {
+    /// Stable table and column identities resolved when the formula entered.
+    Bound {
+        /// Stable table identity.
+        table_id: TableId,
+        /// Stable table-column identity.
+        column_id: TableColumnId,
+        /// Complete-column or current-row meaning.
+        kind: StructuredReferenceKind,
+    },
+    /// Lookup intent that did not resolve when the formula entered.
+    Unresolved {
+        /// Explicit table lookup, absent for contextual current-row syntax.
+        table: Option<FormulaLookupName>,
+        /// Normalized column lookup.
+        column: FormulaLookupName,
+        /// Complete-column or current-row meaning.
+        kind: StructuredReferenceKind,
+    },
+}
+
 /// Reference expression accepted from a parsed formula.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ParsedReference {
@@ -279,6 +359,8 @@ pub enum ParsedReference {
     Range(ParsedRangeReference),
     /// Defined-name reference.
     Name(ParsedNameReference),
+    /// Table-column or current-row structured reference.
+    Structured(ParsedStructuredReference),
 }
 
 /// Durable workbook formula reference expression.
@@ -299,4 +381,6 @@ pub enum FormulaReference {
     DeletedRange,
     /// Defined-name reference.
     Name(FormulaNameReference),
+    /// Stable or durably unresolved structured table reference.
+    Structured(FormulaStructuredReference),
 }

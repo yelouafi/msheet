@@ -475,3 +475,26 @@ the distinction between absent blanks and empty text. The complete lookup
 vector remains a semantic dependency. The existing Excel witness now anchors
 the four wildcard and escape cases; approximate/default modes, two-dimensional
 sources, computed arrays, and locale-sensitive comparison remain deferred.
+
+<a id="slice-0042"></a>
+### Slice 0042 — Stable table and structured-reference foundation
+
+Date: 2026-08-31
+
+Added the first bounded table vertical before continuing broad function
+migration. Canonical state now owns non-overlapping header-plus-data table
+footprints, workbook-wide table names, stable table/column identities, and
+create, rename, row-only resize, and delete commands. `Table[Column]` binds to a
+stable data-column identity while `[@Column]` binds contextually from a formula
+inside the data body; rebuild resolves both through the existing range/cell
+reader and dependency contracts. Rename changes printed text without rebinding,
+resize changes the bounded range without rewriting formula IR, and deletion
+leaves old formulas durably invalid.
+
+Structural edits translate a table only when the complete footprint moves by
+one uniform offset. Footprint splits, implicit table-column insertion/deletion,
+and intersecting range move/copy are typed unsupported cases. Focused workbook
+contracts and an independent eager model cover identity continuity,
+calculation, dependency meaning, structural translation, and rejection. Full
+table behavior—header synchronization, computed columns, totals, filters,
+styles, richer selectors, and file-format mapping—remains deferred.

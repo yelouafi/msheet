@@ -6,12 +6,15 @@ use msheet_next_semantics::{CalculationEpoch, WorkbookVersionId};
 
 use crate::calculation::rebuild;
 use crate::change::ChangeSet;
-use crate::command::{CommandResult, SheetIdAllocator, WorkbookCommand, execute_command};
+use crate::command::{
+    CommandIdentityAllocators, CommandResult, SheetIdAllocator, WorkbookCommand, execute_command,
+};
 use crate::defined_name::DefinedNameIdAllocator;
 use crate::error::PrepareError;
 use crate::revision::PublicationGuard;
 use crate::spill::SpillClaims;
 use crate::state::{CanonicalWorkbook, WorkbookVersion};
+use crate::table::{TableColumnIdAllocator, TableIdAllocator};
 
 struct OwnedDraft {
     next_version_id: WorkbookVersionId,
@@ -19,6 +22,8 @@ struct OwnedDraft {
     epoch: CalculationEpoch,
     sheet_ids: SheetIdAllocator,
     defined_name_ids: DefinedNameIdAllocator,
+    table_ids: TableIdAllocator,
+    table_column_ids: TableColumnIdAllocator,
     spill_claims: SpillClaims,
 }
 
@@ -43,6 +48,8 @@ pub(crate) struct TransactionPreparation {
 pub(crate) struct NextIdentityTokens {
     pub(crate) sheet: Option<u128>,
     pub(crate) defined_name: Option<u128>,
+    pub(crate) table: Option<u128>,
+    pub(crate) table_column: Option<u128>,
 }
 
 impl OwnedDraft {
@@ -58,6 +65,8 @@ impl OwnedDraft {
             epoch,
             sheet_ids: SheetIdAllocator::new(identity_tokens.sheet),
             defined_name_ids: DefinedNameIdAllocator::new(identity_tokens.defined_name),
+            table_ids: TableIdAllocator::new(identity_tokens.table),
+            table_column_ids: TableColumnIdAllocator::new(identity_tokens.table_column),
             spill_claims: base.calculation().spill_claims(),
         }
     }
@@ -65,6 +74,8 @@ impl OwnedDraft {
     fn seal(self, base: &WorkbookVersion, metadata: SealMetadata) -> PreparedTransaction {
         let next_sheet_token = self.sheet_ids.next_token();
         let next_defined_name_token = self.defined_name_ids.next_token();
+        let next_table_token = self.table_ids.next_token();
+        let next_table_column_token = self.table_column_ids.next_token();
         let (calculation, dependencies) = rebuild(
             self.next_version_id,
             self.epoch,
@@ -87,6 +98,8 @@ impl OwnedDraft {
             command_result: metadata.command_result,
             next_sheet_token,
             next_defined_name_token,
+            next_table_token,
+            next_table_column_token,
         }
     }
 
@@ -94,8 +107,12 @@ impl OwnedDraft {
         execute_command(
             Arc::make_mut(&mut self.canonical),
             command,
-            &mut self.sheet_ids,
-            &mut self.defined_name_ids,
+            CommandIdentityAllocators {
+                sheet: &mut self.sheet_ids,
+                defined_name: &mut self.defined_name_ids,
+                table: &mut self.table_ids,
+                table_column: &mut self.table_column_ids,
+            },
             &mut self.spill_claims,
         )
     }
@@ -123,6 +140,8 @@ pub struct PreparedTransaction {
     pub(crate) command_result: CommandResult,
     pub(crate) next_sheet_token: Option<u128>,
     pub(crate) next_defined_name_token: Option<u128>,
+    pub(crate) next_table_token: Option<u128>,
+    pub(crate) next_table_column_token: Option<u128>,
 }
 
 impl PreparedTransaction {
