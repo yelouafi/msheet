@@ -6,12 +6,13 @@ use std::fmt;
 use msheet_next_semantics::{
     CellAddress, CellCoordinate, CellRange, CellsDownInsertion, CellsLeftDeletion,
     CellsRightInsertion, CellsUpDeletion, ColumnDeletion, ColumnInsertion, DefinedNameId,
-    RangeMove, RowDeletion, RowInsertion, SheetId,
+    RangeMove, RowDeletion, RowInsertion, SheetId, TableColumnId, TableId,
 };
 
 use crate::{
-    AxisReference, FormulaAst, FormulaCellReference, FormulaLookupName, FormulaNameReference,
-    FormulaNameScope, FormulaRangeReference, FormulaReference, FormulaSheetReference,
+    AxisReference, FormulaArgument, FormulaAst, FormulaCellReference, FormulaLookupName,
+    FormulaNameReference, FormulaNameScope, FormulaNode, FormulaNodeKind, FormulaRangeReference,
+    FormulaReference, FormulaSheetReference, FormulaStructuredReference, StructuredReferenceKind,
 };
 
 /// Failure to transform durable formula references through a structural edit.
@@ -34,6 +35,53 @@ impl fmt::Display for FormulaStructuralTransformError {
 impl std::error::Error for FormulaStructuralTransformError {}
 
 impl FormulaAst<FormulaReference> {
+    /// Freezes references to one table as ordinary positional references.
+    ///
+    /// Complete columns become explicit absolute ranges. Current-row
+    /// references become explicit-sheet cells with an absolute column and a
+    /// row-relative zero offset, preserving their per-formula-row meaning after
+    /// the table metadata is removed. Formula occurrence identities are
+    /// unchanged.
+    /// Returns `None` without cloning the formula when it does not reference the
+    /// target table.
+    #[must_use]
+    pub fn freeze_table_references(
+        &self,
+        table_id: TableId,
+        column_ranges: &[(TableColumnId, CellRange)],
+    ) -> Option<Self> {
+        if !node_references_table(self.root(), table_id) {
+            return None;
+        }
+        let mut freeze_reference = |_, reference: &FormulaReference| {
+            let frozen = match reference {
+                FormulaReference::Structured(FormulaStructuredReference::Bound {
+                    table_id: referenced_table,
+                    column_id,
+                    kind,
+                }) if *referenced_table == table_id => {
+                    freeze_structured_reference(*column_id, *kind, column_ranges)
+                }
+                FormulaReference::Cell(_)
+                | FormulaReference::Range(_)
+                | FormulaReference::InvalidCell
+                | FormulaReference::DeletedCell
+                | FormulaReference::InvalidRange
+                | FormulaReference::DeletedRange
+                | FormulaReference::Name(_)
+                | FormulaReference::Structured(_) => reference.clone(),
+            };
+            Ok::<_, Infallible>(frozen)
+        };
+        let mut retain_function = |_, _| Ok::<_, Infallible>(());
+        Some(
+            match self.try_map_targets(&mut freeze_reference, &mut retain_function) {
+                Ok(frozen) => frozen,
+                Err(error) => match error {},
+            },
+        )
+    }
+
     /// Transforms this formula's direct-cell references through a bounded
     /// downward cell insertion.
     ///
@@ -365,6 +413,77 @@ impl FormulaAst<FormulaReference> {
         let mut retain_function = |_, _| Ok(());
         self.try_map_targets(&mut transform_reference, &mut retain_function)
             .map(Some)
+    }
+}
+
+fn node_references_table(root: &FormulaNode<FormulaReference>, table_id: TableId) -> bool {
+    let mut pending = vec![root];
+    while let Some(node) = pending.pop() {
+        match node.kind() {
+            FormulaNodeKind::Reference(FormulaReference::Structured(
+                FormulaStructuredReference::Bound {
+                    table_id: referenced_table,
+                    ..
+                },
+            )) if *referenced_table == table_id => return true,
+            FormulaNodeKind::Unary { operand, .. } => pending.push(operand),
+            FormulaNodeKind::Binary { left, right, .. } => {
+                pending.push(right);
+                pending.push(left);
+            }
+            FormulaNodeKind::Function { arguments, .. } => {
+                pending.extend(arguments.iter().filter_map(|argument| match argument {
+                    FormulaArgument::Omitted => None,
+                    FormulaArgument::Expression(expression) => Some(expression.as_ref()),
+                }));
+            }
+            FormulaNodeKind::Scalar(_)
+            | FormulaNodeKind::Reference(
+                FormulaReference::Cell(_)
+                | FormulaReference::Range(_)
+                | FormulaReference::InvalidCell
+                | FormulaReference::DeletedCell
+                | FormulaReference::InvalidRange
+                | FormulaReference::DeletedRange
+                | FormulaReference::Name(_)
+                | FormulaReference::Structured(_),
+            ) => {}
+        }
+    }
+    false
+}
+
+fn freeze_structured_reference(
+    column_id: TableColumnId,
+    kind: StructuredReferenceKind,
+    column_ranges: &[(TableColumnId, CellRange)],
+) -> FormulaReference {
+    let Some((_, range)) = column_ranges
+        .iter()
+        .find(|(candidate, _)| *candidate == column_id)
+    else {
+        return match kind {
+            StructuredReferenceKind::Column => FormulaReference::DeletedRange,
+            StructuredReferenceKind::CurrentRow => FormulaReference::DeletedCell,
+        };
+    };
+    match kind {
+        StructuredReferenceKind::Column => {
+            let last_row = range.end_exclusive().row() - 1;
+            let last_column = range.end_exclusive().column() - 1;
+            FormulaReference::Range(FormulaRangeReference::new(
+                FormulaSheetReference::Sheet(range.sheet_id()),
+                AxisReference::Absolute(range.start().row()),
+                AxisReference::Absolute(range.start().column()),
+                AxisReference::Absolute(last_row),
+                AxisReference::Absolute(last_column),
+            ))
+        }
+        StructuredReferenceKind::CurrentRow => FormulaReference::Cell(FormulaCellReference::new(
+            FormulaSheetReference::Sheet(range.sheet_id()),
+            AxisReference::Relative(0),
+            AxisReference::Absolute(range.start().column()),
+        )),
     }
 }
 

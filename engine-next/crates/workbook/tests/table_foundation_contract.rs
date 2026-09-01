@@ -10,8 +10,7 @@ use msheet_next_formula::{
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, CellRange, DateOrder, DateSystem,
     DeterministicRandomSeed, EpochId, LocaleId, RuntimeId, ScalarValue, SemanticContractVersion,
-    SheetId, SpreadsheetError, SpreadsheetNumber, TimeZoneId, WorkbookSemanticSettings,
-    WorkbookVersionId,
+    SheetId, SpreadsheetNumber, TimeZoneId, WorkbookSemanticSettings, WorkbookVersionId,
 };
 use msheet_next_workbook::{
     CanonicalWorkbook, CommandResult, PrepareError, SheetName, TableColumnName, TableName,
@@ -246,6 +245,7 @@ fn structured_references_follow_stable_table_and_column_identities() -> Result<(
         resized.version().range_precedents(sum),
         &[range(1, 1, 5, 2)?]
     );
+    let retained_resized = resized.version().clone();
 
     let deleted = engine.publish(engine.prepare_command(
         WorkbookCommand::DeleteTable {
@@ -255,17 +255,33 @@ fn structured_references_follow_stable_table_and_column_identities() -> Result<(
     )?)?;
     assert_eq!(
         deleted.version().calculation().cell_value(sum),
-        Some(&ScalarValue::Error(SpreadsheetError::Reference))
+        Some(&number(100.0)?)
     );
     assert_eq!(
         deleted.version().canonical().formula_text(sum).as_deref(),
-        Some("=SUM(#REF!)")
+        Some("=SUM('sheet1'!R2C2:R5C2)")
+    );
+    assert_eq!(
+        deleted
+            .version()
+            .canonical()
+            .formula_text(current_row)
+            .as_deref(),
+        Some("='sheet1'!R[0]C2")
+    );
+    assert_eq!(
+        retained_resized.canonical().formula_text(sum).as_deref(),
+        Some("=SUM(orders[total])")
+    );
+    assert_eq!(
+        retained_resized.calculation().cell_value(sum),
+        Some(&number(100.0)?)
     );
     Ok(())
 }
 
 #[test]
-fn structural_edits_translate_whole_tables_or_reject_footprint_mutation()
+fn structural_edits_translate_or_expand_tables_while_range_copy_stays_rejected()
 -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let created = engine.publish(engine.prepare_command(create_sales_table()?, epoch(2)?)?)?;
@@ -289,22 +305,37 @@ fn structural_edits_translate_whole_tables_or_reject_footprint_mutation()
             .range(),
         range(2, 0, 6, 2)?
     );
-    let base = engine.current_version();
-    let rejected = engine.prepare_command(
+    let retained_before_column = engine.current_version();
+    let inserted = engine.publish(engine.prepare_command(
         WorkbookCommand::InsertColumns {
             sheet_id: SheetId::new(1)?,
             start_column: 1,
             count: NonZeroU32::new(1).ok_or("count must be non-zero")?,
         },
         epoch(4)?,
+    )?)?;
+    let expanded = inserted
+        .version()
+        .canonical()
+        .table(*table_id)
+        .ok_or("table must remain")?;
+    assert_eq!(expanded.range(), range(2, 0, 6, 3)?);
+    assert_eq!(
+        expanded
+            .columns()
+            .iter()
+            .map(|column| column.name().display())
+            .collect::<Vec<_>>(),
+        vec!["item", "Column1", "amount"]
     );
     assert_eq!(
-        rejected.err(),
-        Some(PrepareError::StructuralEditTouchesTable {
-            table_id: *table_id,
-        })
+        retained_before_column
+            .canonical()
+            .table(*table_id)
+            .ok_or("retained table must remain")?
+            .range(),
+        range(2, 0, 6, 2)?
     );
-    assert_eq!(engine.current_version().id(), base.id());
     let copied = engine.prepare_command(
         WorkbookCommand::CopyRange {
             source: range(2, 0, 3, 1)?,

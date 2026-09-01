@@ -1,11 +1,12 @@
 //! Independent formula-entry policy for the eager workbook oracle.
 
 use msheet_next_formula::{
-    BinaryOperator, Formula, FormulaArgument, FormulaCellReference, FormulaFunctionArity,
-    FormulaFunctionId, FormulaLookupName, FormulaNameReference, FormulaNameScope, FormulaNode,
-    FormulaNodeKind, FormulaRangeReference, FormulaReference, FormulaResolutionError,
-    FormulaSheetReference, FormulaStructuredReference, ParsedFormula, ParsedNameReference,
-    ParsedReference, ParsedSheetReference, ReferenceKernelFormulaError, StructuredReferenceKind,
+    AxisReference, BinaryOperator, Formula, FormulaArgument, FormulaCellReference,
+    FormulaFunctionArity, FormulaFunctionId, FormulaLookupName, FormulaNameReference,
+    FormulaNameScope, FormulaNode, FormulaNodeKind, FormulaRangeReference, FormulaReference,
+    FormulaResolutionError, FormulaSheetReference, FormulaStructuredReference, ParsedFormula,
+    ParsedNameReference, ParsedReference, ParsedSheetReference, ReferenceKernelFormulaError,
+    StructuredReferenceKind,
 };
 use msheet_next_semantics::{CellAddress, DefinedNameId, SemanticContractVersion, SheetId};
 use msheet_next_workbook::{DefinedName, DefinedNameScope, PrepareError, Table, Worksheet};
@@ -28,6 +29,97 @@ pub(crate) fn bind_formula(
     let formula = Formula::new(parsed.ir_version(), parsed.semantic_contract(), root)
         .expect("oracle mapping preserves formula-tree identity invariants");
     Ok(formula)
+}
+
+pub(crate) fn freeze_table_references(formula: &Formula, table: &Table) -> Formula {
+    let root = freeze_table_node(formula.root(), table);
+    #[allow(
+        clippy::expect_used,
+        reason = "oracle mapping preserves the already-validated source tree's exact occurrence IDs"
+    )]
+    Formula::new(formula.ir_version(), formula.semantic_contract(), root)
+        .expect("oracle table freezing preserves formula-tree identity invariants")
+}
+
+fn freeze_table_node(
+    node: &FormulaNode<FormulaReference>,
+    table: &Table,
+) -> FormulaNode<FormulaReference> {
+    let kind = match node.kind() {
+        FormulaNodeKind::Scalar(value) => FormulaNodeKind::Scalar(value.clone()),
+        FormulaNodeKind::Unary { operator, operand } => FormulaNodeKind::Unary {
+            operator: *operator,
+            operand: Box::new(freeze_table_node(operand, table)),
+        },
+        FormulaNodeKind::Binary {
+            operator,
+            left,
+            right,
+        } => FormulaNodeKind::Binary {
+            operator: *operator,
+            left: Box::new(freeze_table_node(left, table)),
+            right: Box::new(freeze_table_node(right, table)),
+        },
+        FormulaNodeKind::Function {
+            function_id,
+            arguments,
+        } => FormulaNodeKind::Function {
+            function_id: *function_id,
+            arguments: arguments
+                .iter()
+                .map(|argument| match argument {
+                    FormulaArgument::Omitted => FormulaArgument::Omitted,
+                    FormulaArgument::Expression(expression) => {
+                        FormulaArgument::Expression(Box::new(freeze_table_node(expression, table)))
+                    }
+                })
+                .collect(),
+        },
+        FormulaNodeKind::Reference(reference) => {
+            FormulaNodeKind::Reference(freeze_table_reference(reference, table))
+        }
+    };
+    FormulaNode::new(node.id(), kind)
+}
+
+fn freeze_table_reference(reference: &FormulaReference, table: &Table) -> FormulaReference {
+    let FormulaReference::Structured(FormulaStructuredReference::Bound {
+        table_id,
+        column_id,
+        kind,
+    }) = reference
+    else {
+        return reference.clone();
+    };
+    if *table_id != table.id() {
+        return reference.clone();
+    }
+    let Some(index) = table
+        .columns()
+        .iter()
+        .position(|column| column.id() == *column_id)
+        .and_then(|index| u32::try_from(index).ok())
+    else {
+        return match kind {
+            StructuredReferenceKind::Column => FormulaReference::DeletedRange,
+            StructuredReferenceKind::CurrentRow => FormulaReference::DeletedCell,
+        };
+    };
+    let column = table.range().start().column() + index;
+    match kind {
+        StructuredReferenceKind::Column => FormulaReference::Range(FormulaRangeReference::new(
+            FormulaSheetReference::Sheet(table.range().sheet_id()),
+            AxisReference::Absolute(table.range().start().row() + 1),
+            AxisReference::Absolute(column),
+            AxisReference::Absolute(table.range().end_exclusive().row() - 1),
+            AxisReference::Absolute(column),
+        )),
+        StructuredReferenceKind::CurrentRow => FormulaReference::Cell(FormulaCellReference::new(
+            FormulaSheetReference::Sheet(table.range().sheet_id()),
+            AxisReference::Relative(0),
+            AxisReference::Absolute(column),
+        )),
+    }
 }
 
 fn validate_node(node: &FormulaNode<ParsedReference>) -> Result<(), ReferenceKernelFormulaError> {

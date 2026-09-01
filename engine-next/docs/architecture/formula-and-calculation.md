@@ -409,13 +409,23 @@ rewriting formula IR. Header/total selectors, multi-column selectors, implicit
 intersection outside the data body, computed columns, and localized structured
 reference parsing remain unsupported.
 
-A focused Excel 16.111.3 witness confirms the implemented rename and row-resize
-behavior. It also records one deletion distinction still to implement: Excel's
-convert-to-range operation rewrites a structured reference to the table's final
-ordinary cell range, preserving its result. The current `DeleteTable` command
-leaves cells intact but invalidates the bound structured identity to `#REF!`.
-Header-cell edits likewise do not yet rename canonical column metadata, although
-Excel keeps those two representations synchronized.
+A focused Excel witness confirms rename, row-resize, header normalization, and
+convert-to-range behavior. `DeleteTable` leaves cells intact and rewrites bound
+full-column references to final explicit absolute worksheet ranges. Bound
+current-row references become explicit worksheet cells with a relative row and
+absolute column, preserving row-relative meaning at each formula placement.
+The rewrite preserves formula-node occurrence identities and affects only the
+new immutable workbook version; retained versions keep structured references.
+Header literal edits synchronously rename canonical column metadata, so printed
+structured formulas follow the same stable column identity.
+
+Whole-column insertion inside a table does not rewrite surviving structured
+references: the table plan inserts fresh column identities while preserving the
+old IDs. Whole-column deletion removes selected identities; a bound reference to
+a removed column consequently prints and evaluates as `#REF!`, and allocator
+monotonicity prevents later same-spelling columns from repairing it. Whole-row
+edits change only table data geometry, so full-column ranges and current-row
+cells are resolved again from the same stable identities after placement moves.
 
 ### Dynamic and indirect references
 

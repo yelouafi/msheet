@@ -1,6 +1,6 @@
 # Engine Next Current State
 
-Updated: 2026-08-31
+Updated: 2026-09-01
 
 Status: Phases 0, 1, and 2 complete; Phase 3 in progress
 
@@ -64,10 +64,12 @@ document map to load only the details relevant to the task.
   dependency, plus an independent positional oracle;
 - a minimal canonical table spine with stable table/column identities,
   create/rename/row-resize/delete commands, deterministic change reporting,
-  and explicit non-overlapping header-plus-data footprints;
+  explicit non-overlapping header-plus-data footprints, and synchronized
+  literal header cells;
 - bound `Table[Column]` and `[@Column]` references that survive rename, resolve
   through the existing cell/range reader and dependency index, follow row-only
-  resize, and never rebind after table deletion;
+  resize, and freeze to their final ordinary ranges/cells when table metadata
+  is deleted;
 - full dependency rebuilding, exact direct-cell and range-descriptor dependency
   queries, deterministic topological evaluation, and non-recursive SCC cycle
   handling;
@@ -160,9 +162,20 @@ In progress:
 - tables prove the next reference class without adding a parallel evaluator:
   full data columns become bounded range descriptors and current-row selectors
   become exact cell dependencies;
-- structural edits may translate a complete table as one owner; edits that
-  would split or implicitly mutate its footprint, and range move/copy that
-  intersects it, fail with a typed unsupported-table policy;
+- table headers are one command-level invariant: creation and metadata rename
+  write literal header cells; direct literal edits update column metadata with
+  Excel-compatible blank, duplicate, and scalar-text normalization; formula
+  entry into a header is rejected atomically;
+- table deletion leaves grid cells in place and rewrites bound full-column and
+  current-row references to explicit final worksheet ranges/cells while retained
+  versions preserve their original structured formulas;
+- structural edits derive a detached before-state table plan: complete-owner
+  translations remain supported, whole-row edits inside a data body expand or
+  shrink its positional rows, and whole-column edits allocate or remove stable
+  column identities with synchronized generated headers;
+- edits crossing a header or complete table boundary, deletion of every data
+  row or table column, partial cell shifts inside a footprint, and intersecting
+  range move/copy remain typed unsupported-table cases;
 - the independent eager oracle transforms bounded ranges across every structural
   command, with seeded mixed sequences comparing canonical content, calculation,
   and exact expanded dependency meaning;
@@ -190,15 +203,16 @@ two-dimensional sources and approximate/default modes remain deferred. Text
 `"0"` mode coercion remains an intentional locale-neutral no-text-coercion
 divergence.
 
-A focused 25-case Microsoft Excel 16.111.3 table witness now covers structured
+A focused 25-case Microsoft Excel 16.111.3 table witness covers structured
 reference boundaries, table/column rename, row-only resize, empty tables,
 uniform translation, internal worksheet-row/column edits, partial cell shifts,
 conversion to a range, and intersecting copy/move. The implemented stable-ID
-rename/resize model and partial-cell rejection align. The witness identifies two
-foundation gaps: header-cell edits must synchronize column metadata, and table
-conversion must freeze structured references to the final ordinary cell ranges
-instead of producing `#REF!`. Excel's richer internal row/column mutation and
-data-cell copy/move behavior is recorded but remains deferred.
+rename/resize model and partial-cell rejection align. A focused Microsoft Excel
+16.112.2 edge witness additionally covers blank, duplicate, and numeric header
+normalization plus full-column and current-row conversion. Those header and
+conversion contracts are now implemented and independently modeled. The four
+recorded whole-row/whole-column internal edit cases are also implemented through
+the table structural planner. Data-cell copy/move behavior remains deferred.
 
 The first recorded baseline uses 10,000 formulas split evenly between the
 edited worksheet and an unrelated worksheet. On the 2026-08-30 development
@@ -228,8 +242,8 @@ aggregate families, lazy/conditional argument evaluation, additional
 reference-returning functions, computed-array `INDEX`, omitted-row special
 cases, approximate/default `MATCH`, locale-sensitive match comparison, and
 dynamic-array result projection remain unimplemented. Full table semantics—
-implicit column insertion/deletion, computed columns, header-cell
-synchronization, totals, filters, styles, and range move/copy—remain deferred.
+explicit table row/column commands, boundary-crossing structural edits, computed
+columns, totals, filters, styles, and range move/copy—remain deferred.
 
 ## Phase 2 Status
 
@@ -296,10 +310,10 @@ contract.
 
 ## Recommended Next Work
 
-1. Add header-cell/table-column synchronization and make metadata-only table
-   deletion freeze structured references to the table's final ordinary cells.
-2. Design the explicit stable-column policy for whole-row/whole-column edits
-   inside tables before relaxing the current conservative rejection boundary.
+1. Design the bounded data-cell range copy/move policy for tables, preserving
+   metadata ownership while allowing ordinary value/formula transfer.
+2. Implement that final table-foundation interoperability slice or explicitly
+   stop at the current boundary and resume function migration.
 3. Keep Phase 4 range-vertex and sparse-index experiments behind the full
    rebuild/range-descriptor oracle instead of changing canonical formula IR.
 

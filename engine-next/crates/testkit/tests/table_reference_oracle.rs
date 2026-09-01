@@ -214,10 +214,97 @@ fn stable_table_references_match_the_independent_eager_oracle() -> Result<(), Bo
         oracle.calculated_value(formula_address),
         Some(&number(26.0)?)
     );
+    let header_address = address(0, 1)?;
+    assert!(oracle.content_matches(
+        header_address,
+        engine.current_version().canonical().cell(header_address)
+    ));
+    apply_both(
+        &mut engine,
+        &mut oracle,
+        WorkbookCommand::SetCellLiteral {
+            address: header_address,
+            value: ScalarValue::Text("item".to_owned()),
+        },
+        5,
+    )?;
+    assert_eq!(
+        oracle.cell(header_address),
+        Some(&ScalarValue::Text("item2".to_owned()))
+    );
+    assert!(oracle.content_matches(
+        header_address,
+        engine.current_version().canonical().cell(header_address)
+    ));
+    assert!(oracle.content_matches(
+        formula_address,
+        engine.current_version().canonical().cell(formula_address)
+    ));
+    assert_eq!(
+        oracle.calculated_value(formula_address),
+        Some(&number(26.0)?)
+    );
+
+    apply_both(
+        &mut engine,
+        &mut oracle,
+        WorkbookCommand::ClearCell {
+            address: header_address,
+        },
+        6,
+    )?;
+    assert_eq!(
+        oracle.cell(header_address),
+        Some(&ScalarValue::Text("Column1".to_owned()))
+    );
+    apply_both(
+        &mut engine,
+        &mut oracle,
+        WorkbookCommand::SetCellLiteral {
+            address: header_address,
+            value: number(123.0)?,
+        },
+        7,
+    )?;
+    assert_eq!(
+        oracle.cell(header_address),
+        Some(&ScalarValue::Text("123".to_owned()))
+    );
+    assert!(oracle.content_matches(
+        header_address,
+        engine.current_version().canonical().cell(header_address)
+    ));
+
+    apply_both(
+        &mut engine,
+        &mut oracle,
+        WorkbookCommand::DeleteTable { table_id },
+        8,
+    )?;
+    assert!(oracle.tables().is_empty());
+    assert!(oracle.content_matches(
+        formula_address,
+        engine.current_version().canonical().cell(formula_address)
+    ));
+    assert_eq!(
+        engine
+            .current_version()
+            .calculation()
+            .cell_value(formula_address),
+        oracle.calculated_value(formula_address)
+    );
+    assert_eq!(
+        oracle.calculated_value(formula_address),
+        Some(&number(26.0)?)
+    );
     Ok(())
 }
 
 #[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one oracle lifecycle compares translation, internal row/column edits, rejection, and generated headers"
+)]
 fn table_structural_policy_matches_independent_rectangle_projection() -> Result<(), Box<dyn Error>>
 {
     let settings = WorkbookSemanticSettings::new(
@@ -270,12 +357,65 @@ fn table_structural_policy_matches_independent_rectangle_projection() -> Result<
     assert_eq!(table.range().start(), CellCoordinate::new(2, 1));
     assert_eq!(table.range().end_exclusive(), CellCoordinate::new(6, 3));
 
-    let command = WorkbookCommand::InsertRows {
+    apply_both(
+        &mut engine,
+        &mut oracle,
+        WorkbookCommand::InsertRows {
+            sheet_id: SheetId::new(1)?,
+            start_row: 3,
+            count: NonZeroU32::new(1).ok_or("count must be non-zero")?,
+        },
+        5,
+    )?;
+    apply_both(
+        &mut engine,
+        &mut oracle,
+        WorkbookCommand::InsertColumns {
+            sheet_id: SheetId::new(1)?,
+            start_column: 2,
+            count: NonZeroU32::new(1).ok_or("count must be non-zero")?,
+        },
+        6,
+    )?;
+    let table = oracle.tables().first().ok_or("oracle table must remain")?;
+    assert_eq!(table.range().start(), CellCoordinate::new(2, 1));
+    assert_eq!(table.range().end_exclusive(), CellCoordinate::new(7, 4));
+    assert_eq!(table.columns()[1].name().display(), "Column1");
+    assert!(oracle.content_matches(
+        address(2, 2)?,
+        engine.current_version().canonical().cell(address(2, 2)?)
+    ));
+
+    apply_both(
+        &mut engine,
+        &mut oracle,
+        WorkbookCommand::DeleteRows {
+            sheet_id: SheetId::new(1)?,
+            start_row: 4,
+            count: NonZeroU32::new(1).ok_or("count must be non-zero")?,
+        },
+        7,
+    )?;
+    apply_both(
+        &mut engine,
+        &mut oracle,
+        WorkbookCommand::DeleteColumns {
+            sheet_id: SheetId::new(1)?,
+            start_column: 3,
+            count: NonZeroU32::new(1).ok_or("count must be non-zero")?,
+        },
+        8,
+    )?;
+    let table = oracle.tables().first().ok_or("oracle table must remain")?;
+    assert_eq!(table.range().end_exclusive(), CellCoordinate::new(6, 3));
+    assert_eq!(table.columns().len(), 2);
+
+    let command = WorkbookCommand::DeleteColumns {
         sheet_id: SheetId::new(1)?,
-        start_row: 3,
-        count: NonZeroU32::new(1).ok_or("count must be non-zero")?,
+        start_column: 1,
+        count: NonZeroU32::new(2).ok_or("count must be non-zero")?,
     };
-    let next_epoch = epoch(5)?;
+    let next_epoch = epoch(9)?;
     let production_error = engine
         .prepare_command(command.clone(), next_epoch.clone())
         .err();
@@ -291,7 +431,7 @@ fn table_structural_policy_matches_independent_rectangle_projection() -> Result<
         target_start: address(8, 0)?,
         name_conflict_resolutions: Vec::new(),
     };
-    let next_epoch = epoch(6)?;
+    let next_epoch = epoch(10)?;
     let production_error = engine
         .prepare_command(command.clone(), next_epoch.clone())
         .err();

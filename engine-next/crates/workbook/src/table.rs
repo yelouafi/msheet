@@ -1,16 +1,25 @@
 //! Canonical table identity, spelling, columns, and header/data footprint.
 
+mod header;
+mod structural;
+
 use std::fmt;
 use std::sync::Arc;
 
 use msheet_next_formula::FormulaLookupName;
 use msheet_next_semantics::{
-    CellAddress, CellCoordinate, CellRange, CellsDownInsertion, CellsLeftDeletion,
-    CellsRightInsertion, CellsUpDeletion, ColumnDeletion, ColumnInsertion, RangeCopy, RangeMove,
-    RowDeletion, RowInsertion, SheetId, TableColumnId, TableId,
+    CellAddress, CellCoordinate, CellRange, SheetId, TableColumnId, TableId,
 };
 
-use crate::{CanonicalWorkbook, CommandResult, PrepareError};
+use crate::spill::SpillClaims;
+use crate::{CanonicalWorkbook, CellContent, CommandResult, PrepareError};
+
+pub(crate) use header::{set_table_header_literal, table_header_owner};
+pub(crate) use structural::{
+    ensure_range_copy_clear, ensure_range_move_clear, plan_column_deletion, plan_column_insertion,
+    plan_delete_cells_left, plan_delete_cells_up, plan_insert_cells_down, plan_insert_cells_right,
+    plan_row_deletion, plan_row_insertion,
+};
 
 /// Failure to construct a canonical table or table-column spelling.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -261,6 +270,24 @@ impl Table {
         .ok()
     }
 
+    /// Returns one column's canonical header-cell address.
+    #[must_use]
+    pub fn header_cell(&self, column_id: TableColumnId) -> Option<CellAddress> {
+        let offset = u32::try_from(
+            self.columns
+                .iter()
+                .position(|column| column.id() == column_id)?,
+        )
+        .ok()?;
+        Some(CellAddress::new(
+            self.range.sheet_id(),
+            CellCoordinate::new(
+                self.range.start().row(),
+                self.range.start().column().checked_add(offset)?,
+            ),
+        ))
+    }
+
     /// Resolves one current-row column cell within the data body.
     #[must_use]
     pub fn current_row_cell(
@@ -376,12 +403,17 @@ impl TableColumnIdAllocator {
     }
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "table creation receives one canonical definition plus the two transaction-owned allocation/write resources"
+)]
 pub(crate) fn create_table(
     canonical: &mut CanonicalWorkbook,
     name: TableName,
     range: CellRange,
     column_names: Vec<TableColumnName>,
     identities: &mut TableIdentityAllocators<'_>,
+    spill_claims: &mut SpillClaims,
 ) -> Result<CommandResult, PrepareError> {
     ensure_sheet_exists(canonical, range.sheet_id())?;
     ensure_unique_table_name(canonical, &name, None)?;
@@ -399,6 +431,7 @@ pub(crate) fn create_table(
     let table = Table::new(table_id, name, range, columns)
         .map_err(|reason| PrepareError::InvalidTableDefinition { table_id, reason })?;
     let column_ids = table.columns().iter().map(TableColumn::id).collect();
+    header::write_table_headers(canonical, &table, spill_claims)?;
     canonical.push_table(table);
     Ok(CommandResult::TableCreated {
         table_id,
@@ -427,6 +460,7 @@ pub(crate) fn rename_table_column(
     table_id: TableId,
     column_id: TableColumnId,
     name: TableColumnName,
+    spill_claims: &mut SpillClaims,
 ) -> Result<CommandResult, PrepareError> {
     let table = canonical
         .table(table_id)
@@ -444,10 +478,18 @@ pub(crate) fn rename_table_column(
     {
         return Err(PrepareError::DuplicateTableColumnName { table_id, name });
     }
+    let header = table
+        .header_cell(column_id)
+        .ok_or(PrepareError::UnknownTableColumn {
+            table_id,
+            column_id,
+        })?;
+    let header_text = name.display().to_owned();
     canonical
         .table_mut(table_id)
         .ok_or(PrepareError::UnknownTable(table_id))?
         .rename_column(column_id, name);
+    header::write_header_literal(canonical, header, &header_text, spill_claims)?;
     Ok(CommandResult::TableColumnRenamed {
         table_id,
         column_id,
@@ -483,10 +525,46 @@ pub(crate) fn delete_table(
     canonical: &mut CanonicalWorkbook,
     table_id: TableId,
 ) -> Result<CommandResult, PrepareError> {
+    let table = canonical
+        .table(table_id)
+        .cloned()
+        .ok_or(PrepareError::UnknownTable(table_id))?;
+    freeze_table_references(canonical, &table);
     canonical
         .remove_table(table_id)
         .ok_or(PrepareError::UnknownTable(table_id))?;
     Ok(CommandResult::TableDeleted { table_id })
+}
+
+fn freeze_table_references(canonical: &mut CanonicalWorkbook, table: &Table) {
+    let column_ranges = table
+        .columns()
+        .iter()
+        .filter_map(|column| {
+            table
+                .column_range(column.id())
+                .map(|range| (column.id(), range))
+        })
+        .collect::<Vec<_>>();
+    for sheet in canonical.sheets_mut() {
+        let updates = sheet
+            .cells()
+            .iter()
+            .filter_map(|(coordinate, content)| {
+                let formula = content.as_formula()?;
+                let frozen = formula.freeze_table_references(table.id(), &column_ranges)?;
+                Some((*coordinate, CellContent::Formula { formula: frozen }))
+            })
+            .collect::<Vec<_>>();
+        if updates.is_empty() {
+            continue;
+        }
+        let mut cells = sheet.cells().clone();
+        for (coordinate, content) in updates {
+            cells.insert(coordinate, content);
+        }
+        sheet.replace_cells(cells);
+    }
 }
 
 fn ensure_unique_table_name(
@@ -539,287 +617,4 @@ fn ensure_sheet_exists(
         .sheet(sheet_id)
         .map(|_| ())
         .ok_or(PrepareError::UnknownSheet(sheet_id))
-}
-
-pub(crate) fn insert_rows(
-    canonical: &mut CanonicalWorkbook,
-    insertion: RowInsertion,
-) -> Result<(), PrepareError> {
-    translate_tables(canonical, |table| {
-        let range = table.range();
-        if range.sheet_id() != insertion.sheet_id()
-            || insertion.start_row() >= range.end_exclusive().row()
-        {
-            return Ok(range);
-        }
-        if insertion.start_row() > range.start().row() {
-            return Err(touches(table.id()));
-        }
-        shift_range(range, insertion.count().get(), 0)
-    })
-}
-
-pub(crate) fn delete_rows(
-    canonical: &mut CanonicalWorkbook,
-    deletion: RowDeletion,
-) -> Result<(), PrepareError> {
-    translate_tables(canonical, |table| {
-        let range = table.range();
-        if range.sheet_id() != deletion.sheet_id()
-            || deletion.start_row() >= range.end_exclusive().row()
-        {
-            return Ok(range);
-        }
-        let deleted_end = u64::from(deletion.start_row()) + u64::from(deletion.count().get());
-        if deleted_end > u64::from(range.start().row()) {
-            return Err(touches(table.id()));
-        }
-        shift_range_back(range, deletion.count().get(), 0)
-    })
-}
-
-pub(crate) fn insert_columns(
-    canonical: &mut CanonicalWorkbook,
-    insertion: ColumnInsertion,
-) -> Result<(), PrepareError> {
-    translate_tables(canonical, |table| {
-        let range = table.range();
-        if range.sheet_id() != insertion.sheet_id()
-            || insertion.start_column() >= range.end_exclusive().column()
-        {
-            return Ok(range);
-        }
-        if insertion.start_column() > range.start().column() {
-            return Err(touches(table.id()));
-        }
-        shift_range(range, 0, insertion.count().get())
-    })
-}
-
-pub(crate) fn delete_columns(
-    canonical: &mut CanonicalWorkbook,
-    deletion: ColumnDeletion,
-) -> Result<(), PrepareError> {
-    translate_tables(canonical, |table| {
-        let range = table.range();
-        if range.sheet_id() != deletion.sheet_id()
-            || deletion.start_column() >= range.end_exclusive().column()
-        {
-            return Ok(range);
-        }
-        let deleted_end = u64::from(deletion.start_column()) + u64::from(deletion.count().get());
-        if deleted_end > u64::from(range.start().column()) {
-            return Err(touches(table.id()));
-        }
-        shift_range_back(range, 0, deletion.count().get())
-    })
-}
-
-pub(crate) fn insert_cells_down(
-    canonical: &mut CanonicalWorkbook,
-    insertion: CellsDownInsertion,
-) -> Result<(), PrepareError> {
-    translate_tables(canonical, |table| {
-        let range = table.range();
-        if range.sheet_id() != insertion.sheet_id()
-            || range.end_exclusive().row() <= insertion.start_row()
-            || !intervals_overlap(
-                range.start().column(),
-                range.end_exclusive().column(),
-                insertion.start_column(),
-                lane_end(insertion.start_column(), insertion.column_count().get()),
-            )
-        {
-            return Ok(range);
-        }
-        let covers_width = insertion.start_column() <= range.start().column()
-            && lane_end(insertion.start_column(), insertion.column_count().get())
-                >= u64::from(range.end_exclusive().column());
-        if !covers_width || insertion.start_row() > range.start().row() {
-            return Err(touches(table.id()));
-        }
-        shift_range(range, insertion.count().get(), 0)
-    })
-}
-
-pub(crate) fn delete_cells_up(
-    canonical: &mut CanonicalWorkbook,
-    deletion: CellsUpDeletion,
-) -> Result<(), PrepareError> {
-    translate_tables(canonical, |table| {
-        let range = table.range();
-        if range.sheet_id() != deletion.sheet_id()
-            || range.end_exclusive().row() <= deletion.start_row()
-            || !intervals_overlap(
-                range.start().column(),
-                range.end_exclusive().column(),
-                deletion.start_column(),
-                lane_end(deletion.start_column(), deletion.column_count().get()),
-            )
-        {
-            return Ok(range);
-        }
-        let covers_width = deletion.start_column() <= range.start().column()
-            && lane_end(deletion.start_column(), deletion.column_count().get())
-                >= u64::from(range.end_exclusive().column());
-        let deleted_end = u64::from(deletion.start_row()) + u64::from(deletion.count().get());
-        if !covers_width || deleted_end > u64::from(range.start().row()) {
-            return Err(touches(table.id()));
-        }
-        shift_range_back(range, deletion.count().get(), 0)
-    })
-}
-
-pub(crate) fn insert_cells_right(
-    canonical: &mut CanonicalWorkbook,
-    insertion: CellsRightInsertion,
-) -> Result<(), PrepareError> {
-    translate_tables(canonical, |table| {
-        let range = table.range();
-        if range.sheet_id() != insertion.sheet_id()
-            || range.end_exclusive().column() <= insertion.start_column()
-            || !intervals_overlap(
-                range.start().row(),
-                range.end_exclusive().row(),
-                insertion.start_row(),
-                lane_end(insertion.start_row(), insertion.row_count().get()),
-            )
-        {
-            return Ok(range);
-        }
-        let covers_height = insertion.start_row() <= range.start().row()
-            && lane_end(insertion.start_row(), insertion.row_count().get())
-                >= u64::from(range.end_exclusive().row());
-        if !covers_height || insertion.start_column() > range.start().column() {
-            return Err(touches(table.id()));
-        }
-        shift_range(range, 0, insertion.count().get())
-    })
-}
-
-pub(crate) fn delete_cells_left(
-    canonical: &mut CanonicalWorkbook,
-    deletion: CellsLeftDeletion,
-) -> Result<(), PrepareError> {
-    translate_tables(canonical, |table| {
-        let range = table.range();
-        if range.sheet_id() != deletion.sheet_id()
-            || range.end_exclusive().column() <= deletion.start_column()
-            || !intervals_overlap(
-                range.start().row(),
-                range.end_exclusive().row(),
-                deletion.start_row(),
-                lane_end(deletion.start_row(), deletion.row_count().get()),
-            )
-        {
-            return Ok(range);
-        }
-        let covers_height = deletion.start_row() <= range.start().row()
-            && lane_end(deletion.start_row(), deletion.row_count().get())
-                >= u64::from(range.end_exclusive().row());
-        let deleted_end = u64::from(deletion.start_column()) + u64::from(deletion.count().get());
-        if !covers_height || deleted_end > u64::from(range.start().column()) {
-            return Err(touches(table.id()));
-        }
-        shift_range_back(range, 0, deletion.count().get())
-    })
-}
-
-pub(crate) fn ensure_range_move_clear(
-    canonical: &CanonicalWorkbook,
-    movement: RangeMove,
-) -> Result<(), PrepareError> {
-    ensure_ranges_clear(canonical, movement.source(), movement.target())
-}
-
-pub(crate) fn ensure_range_copy_clear(
-    canonical: &CanonicalWorkbook,
-    copying: RangeCopy,
-) -> Result<(), PrepareError> {
-    ensure_ranges_clear(canonical, copying.source(), copying.target())
-}
-
-fn ensure_ranges_clear(
-    canonical: &CanonicalWorkbook,
-    source: CellRange,
-    target: CellRange,
-) -> Result<(), PrepareError> {
-    canonical.tables().iter().try_for_each(|table| {
-        if ranges_intersect(table.range(), source) || ranges_intersect(table.range(), target) {
-            Err(touches(table.id()))
-        } else {
-            Ok(())
-        }
-    })
-}
-
-fn translate_tables(
-    canonical: &mut CanonicalWorkbook,
-    mut translate: impl FnMut(&Table) -> Result<CellRange, PrepareError>,
-) -> Result<(), PrepareError> {
-    let replacements = canonical
-        .tables()
-        .iter()
-        .map(|table| translate(table).map(|range| (table.id(), range)))
-        .collect::<Result<Vec<_>, _>>()?;
-    for (table_id, range) in replacements {
-        canonical
-            .table_mut(table_id)
-            .ok_or(PrepareError::UnknownTable(table_id))?
-            .replace_range(range);
-    }
-    Ok(())
-}
-
-fn shift_range(range: CellRange, rows: u32, columns: u32) -> Result<CellRange, PrepareError> {
-    let start_row = range.start().row().checked_add(rows);
-    let end_row = range.end_exclusive().row().checked_add(rows);
-    let start_column = range.start().column().checked_add(columns);
-    let end_column = range.end_exclusive().column().checked_add(columns);
-    let (Some(start_row), Some(end_row), Some(start_column), Some(end_column)) =
-        (start_row, end_row, start_column, end_column)
-    else {
-        return Err(PrepareError::StructuralEditCoordinateOverflow(
-            CellAddress::new(range.sheet_id(), range.start()),
-        ));
-    };
-    CellRange::new(
-        range.sheet_id(),
-        CellCoordinate::new(start_row, start_column),
-        CellCoordinate::new(end_row, end_column),
-    )
-    .map_err(|_| {
-        PrepareError::StructuralEditCoordinateOverflow(CellAddress::new(
-            range.sheet_id(),
-            range.start(),
-        ))
-    })
-}
-
-fn shift_range_back(range: CellRange, rows: u32, columns: u32) -> Result<CellRange, PrepareError> {
-    let start = CellCoordinate::new(range.start().row() - rows, range.start().column() - columns);
-    let end = CellCoordinate::new(
-        range.end_exclusive().row() - rows,
-        range.end_exclusive().column() - columns,
-    );
-    CellRange::new(range.sheet_id(), start, end).map_err(|_| touches_table_range(range))
-}
-
-fn intervals_overlap(start: u32, end: u32, other_start: u32, other_end: u64) -> bool {
-    u64::from(start) < other_end && u64::from(other_start) < u64::from(end)
-}
-
-fn lane_end(start: u32, count: u32) -> u64 {
-    u64::from(start) + u64::from(count)
-}
-
-const fn touches(table_id: TableId) -> PrepareError {
-    PrepareError::StructuralEditTouchesTable { table_id }
-}
-
-fn touches_table_range(range: CellRange) -> PrepareError {
-    PrepareError::StructuralEditCoordinateOverflow(CellAddress::new(
-        range.sheet_id(),
-        range.start(),
-    ))
 }

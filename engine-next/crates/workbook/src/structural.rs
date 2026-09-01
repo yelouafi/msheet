@@ -20,6 +20,7 @@ use crate::spill::{
     SpillRowDeletionError, SpillRowInsertionError,
 };
 use crate::table;
+use crate::table::TableColumnIdAllocator;
 use crate::{
     CanonicalWorkbook, CellContent, DefinedName, DefinedNameScope, DefinedNameTarget, PrepareError,
     Worksheet,
@@ -31,8 +32,8 @@ pub(crate) fn insert_cells_down(
     insertion: CellsDownInsertion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, insertion.sheet_id())?;
-    table::insert_cells_down(canonical, insertion)?;
-    let replacement_claims = claims
+    let table_plan = table::plan_insert_cells_down(canonical, insertion)?;
+    let mut replacement_claims = claims
         .insert_cells_down(insertion)
         .map_err(map_cells_down_insertion_spill_error)?;
     transform_worksheets(canonical, |sheet| inserted_cells_down(sheet, insertion))?;
@@ -42,6 +43,7 @@ pub(crate) fn insert_cells_down(
             .map(DefinedNameTarget::Cell)
             .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
     })?;
+    table_plan.apply(canonical, &mut replacement_claims)?;
     *claims = replacement_claims;
     Ok(())
 }
@@ -52,8 +54,8 @@ pub(crate) fn insert_cells_right(
     insertion: CellsRightInsertion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, insertion.sheet_id())?;
-    table::insert_cells_right(canonical, insertion)?;
-    let replacement_claims = claims
+    let table_plan = table::plan_insert_cells_right(canonical, insertion)?;
+    let mut replacement_claims = claims
         .insert_cells_right(insertion)
         .map_err(map_cells_right_insertion_spill_error)?;
     transform_worksheets(canonical, |sheet| inserted_cells_right(sheet, insertion))?;
@@ -63,6 +65,7 @@ pub(crate) fn insert_cells_right(
             .map(DefinedNameTarget::Cell)
             .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
     })?;
+    table_plan.apply(canonical, &mut replacement_claims)?;
     *claims = replacement_claims;
     Ok(())
 }
@@ -73,8 +76,8 @@ pub(crate) fn delete_cells_up(
     deletion: CellsUpDeletion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, deletion.sheet_id())?;
-    table::delete_cells_up(canonical, deletion)?;
-    let replacement_claims = claims
+    let table_plan = table::plan_delete_cells_up(canonical, deletion)?;
+    let mut replacement_claims = claims
         .delete_cells_up(deletion)
         .map_err(map_cells_up_deletion_spill_error)?;
     transform_worksheets(canonical, |sheet| deleted_cells_up(sheet, deletion))?;
@@ -83,6 +86,7 @@ pub(crate) fn delete_cells_up(
             .transform_address(address)
             .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell))
     })?;
+    table_plan.apply(canonical, &mut replacement_claims)?;
     *claims = replacement_claims;
     Ok(())
 }
@@ -93,8 +97,8 @@ pub(crate) fn delete_cells_left(
     deletion: CellsLeftDeletion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, deletion.sheet_id())?;
-    table::delete_cells_left(canonical, deletion)?;
-    let replacement_claims = claims
+    let table_plan = table::plan_delete_cells_left(canonical, deletion)?;
+    let mut replacement_claims = claims
         .delete_cells_left(deletion)
         .map_err(map_cells_left_deletion_spill_error)?;
     transform_worksheets(canonical, |sheet| deleted_cells_left(sheet, deletion))?;
@@ -103,6 +107,7 @@ pub(crate) fn delete_cells_left(
             .transform_address(address)
             .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell))
     })?;
+    table_plan.apply(canonical, &mut replacement_claims)?;
     *claims = replacement_claims;
     Ok(())
 }
@@ -418,8 +423,8 @@ pub(crate) fn insert_rows(
     insertion: RowInsertion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, insertion.sheet_id())?;
-    table::insert_rows(canonical, insertion)?;
-    let replacement_claims = claims
+    let table_plan = table::plan_row_insertion(canonical, insertion)?;
+    let mut replacement_claims = claims
         .insert_rows(insertion)
         .map_err(map_insertion_spill_error)?;
     transform_worksheets(canonical, |sheet| inserted_row_cells(sheet, insertion))?;
@@ -429,6 +434,7 @@ pub(crate) fn insert_rows(
             .map(DefinedNameTarget::Cell)
             .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
     })?;
+    table_plan.apply(canonical, &mut replacement_claims)?;
     *claims = replacement_claims;
     Ok(())
 }
@@ -436,11 +442,12 @@ pub(crate) fn insert_rows(
 pub(crate) fn insert_columns(
     canonical: &mut CanonicalWorkbook,
     claims: &mut SpillClaims,
+    table_column_ids: &mut TableColumnIdAllocator,
     insertion: ColumnInsertion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, insertion.sheet_id())?;
-    table::insert_columns(canonical, insertion)?;
-    let replacement_claims = claims
+    let table_plan = table::plan_column_insertion(canonical, insertion, table_column_ids)?;
+    let mut replacement_claims = claims
         .insert_columns(insertion)
         .map_err(map_column_insertion_spill_error)?;
     transform_worksheets(canonical, |sheet| inserted_column_cells(sheet, insertion))?;
@@ -450,6 +457,7 @@ pub(crate) fn insert_columns(
             .map(DefinedNameTarget::Cell)
             .ok_or(PrepareError::StructuralEditCoordinateOverflow(address))
     })?;
+    table_plan.apply(canonical, &mut replacement_claims)?;
     *claims = replacement_claims;
     Ok(())
 }
@@ -460,8 +468,8 @@ pub(crate) fn delete_columns(
     deletion: ColumnDeletion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, deletion.sheet_id())?;
-    table::delete_columns(canonical, deletion)?;
-    let replacement_claims = claims
+    let table_plan = table::plan_column_deletion(canonical, deletion)?;
+    let mut replacement_claims = claims
         .delete_columns(deletion)
         .map_err(map_column_deletion_spill_error)?;
     transform_worksheets(canonical, |sheet| deleted_column_cells(sheet, deletion))?;
@@ -470,6 +478,7 @@ pub(crate) fn delete_columns(
             .transform_address(address)
             .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell))
     })?;
+    table_plan.apply(canonical, &mut replacement_claims)?;
     *claims = replacement_claims;
     Ok(())
 }
@@ -480,8 +489,8 @@ pub(crate) fn delete_rows(
     deletion: RowDeletion,
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, deletion.sheet_id())?;
-    table::delete_rows(canonical, deletion)?;
-    let replacement_claims = claims
+    let table_plan = table::plan_row_deletion(canonical, deletion)?;
+    let mut replacement_claims = claims
         .delete_rows(deletion)
         .map_err(map_deletion_spill_error)?;
     transform_worksheets(canonical, |sheet| deleted_row_cells(sheet, deletion))?;
@@ -490,6 +499,7 @@ pub(crate) fn delete_rows(
             .transform_address(address)
             .map_or(DefinedNameTarget::DeletedCell, DefinedNameTarget::Cell))
     })?;
+    table_plan.apply(canonical, &mut replacement_claims)?;
     *claims = replacement_claims;
     Ok(())
 }

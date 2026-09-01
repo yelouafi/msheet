@@ -252,7 +252,16 @@ model in `crates/testkit/tests/table_reference_oracle.rs`. The oracle binds
 structured references and derives data-column/current-row geometry without the
 production resolver. It compares stable identities, calculated values, expanded
 dependency meaning, rename/resize continuity, uniform structural translation,
-and typed rejection when an edit or range copy intersects a table footprint.
+header-cell/metadata synchronization, convert-to-range rewriting, and typed
+rejection when an edit or range copy intersects a table footprint. The
+black-box `table_metadata_lifecycle_contract.rs` additionally retains old
+versions and verifies failed-batch atomicity.
+
+`table_internal_structural_contract.rs` covers whole-row expansion/shrink,
+current-row meaning after relocation, whole-column identity allocation/removal,
+generated headers, deleted-column `#REF!`, boundary rejection, and retained-
+version isolation. The eager oracle projects the same cases independently from
+absolute intervals and its own identity allocator.
 
 The 25-case Microsoft Excel 16.111.3 witness in
 `crates/testkit/fixtures/excel/phase3-table-foundation-16.111.3.tsv` confirms the
@@ -261,14 +270,23 @@ rename, row-only resize, empty-table placeholder behavior, and uniform table
 translation. It also establishes the next two foundation contracts: editing a
 header cell renames the table-column metadata and dependent formulas, while
 converting a table to an ordinary range freezes structured references as direct
-cell ranges instead of invalidating them. The current engine does neither yet.
+cell ranges instead of invalidating them. Both contracts are implemented.
+
+The Microsoft Excel 16.112.2 edge witness in
+`crates/testkit/fixtures/excel/phase3-table-metadata-16.112.2.tsv` adds blank,
+duplicate, and numeric header edits plus full-column and current-row conversion.
+The oracle implements those rules and formula rewrites independently instead of
+calling the production structural visitor.
 
 Excel expands or shrinks tables for whole-row/whole-column edits inside their
-footprint and permits ordinary copy/move to or from data cells. Those cases are
-recorded but remain deferred until explicit row/column identity and formula
-rewrite policies exist. Excel rejected partial single-cell insertions inside a
-table, supporting the current typed rejection for that narrower case. The
-bounded rejection policy is still not presented as general Excel parity.
+footprint and permits ordinary copy/move to or from data cells. The four
+witnessed whole-axis cases are implemented: rows remain positional, inserted
+columns receive fresh stable identities, surviving columns retain identity, and
+deleted identities do not rebind. Ordinary range copy/move remains deferred.
+Excel rejected partial single-cell insertions inside a table, supporting the
+current typed rejection for that narrower case. Boundary-crossing edits and
+complete row/column removal also remain deliberately bounded rather than being
+presented as general Excel parity.
 
 ### Probing real Excel on macOS with AppleScript
 

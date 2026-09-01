@@ -489,7 +489,8 @@ stable data-column identity while `[@Column]` binds contextually from a formula
 inside the data body; rebuild resolves both through the existing range/cell
 reader and dependency contracts. Rename changes printed text without rebinding,
 resize changes the bounded range without rewriting formula IR, and deletion
-leaves old formulas durably invalid.
+leaves old formulas durably invalid. Slice 0044 supersedes that temporary
+deletion policy with an explicit convert-to-range rewrite.
 
 Structural edits translate a table only when the complete footprint moves by
 one uniform offset. Footprint splits, implicit table-column insertion/deletion,
@@ -514,7 +515,58 @@ single-cell insertion inside a table.
 The witness exposes two foundation gaps for the next slice. Editing a header
 cell synchronizes table-column metadata and rewrites dependent formulas, while
 converting a table to a range freezes structured references as ordinary final
-cell ranges. The current engine does not yet perform either rewrite. Whole
+cell ranges. Slice 0044 implements both rewrites. Whole
 worksheet-row/column edits inside a table and ordinary copy/move to or from data
 cells are recorded as deferred evidence for later explicit table-aware command
 policies.
+
+<a id="slice-0044"></a>
+### Slice 0044 — Table header invariant and convert-to-range rewrite
+
+Date: 2026-09-01
+
+Made the table header cell and its stable column metadata one atomic canonical
+invariant. Table creation and explicit column rename write literal header cells.
+Direct literal edits update column metadata; blanks generate `ColumnN`, duplicate
+names gain the first available numeric suffix, and non-text scalar headers are
+stored as text. Formula entry into a header is rejected as a typed preparation
+error, including inside a batch, so a failed command cannot publish a half-
+synchronized table.
+
+Deleting table metadata now freezes every bound full-column reference to the
+final explicit worksheet range and every current-row reference to the final
+explicit worksheet cell. Grid content and calculated results remain intact,
+formula occurrence identity is preserved, and retained workbook versions keep
+their original structured formulas. A separate eager oracle implements the
+normalization and rewrite independently. Focused workbook contracts cover
+creation, both rename paths, blank/duplicate/numeric headers, failed-batch
+atomicity, deletion, calculation/dependency continuity, and retained-version
+isolation. A Microsoft Excel 16.112.2 edge witness records the corresponding
+observable behavior.
+
+<a id="slice-0045"></a>
+### Slice 0045 — Before-state table structural planner
+
+Date: 2026-09-01
+
+Split header synchronization and structural policy out of the canonical table
+model, then introduced a detached `TableEditPlan` derived from the same
+immutable before-state as the generic worksheet transform. Applying a plan
+replaces complete table values and writes generated headers only after cells,
+formulas, names, and spill claims have projected, so no participant observes a
+partially edited table.
+
+Whole-row insertion inside a data body expands its positional rows; contained
+deletion shrinks them while preserving at least one data row. Whole-column
+insertion allocates fresh stable column identities and unique `ColumnN` headers.
+Contained deletion removes the selected identities, makes formulas bound to
+them durably `#REF!`, and leaves surviving column references attached to their
+original identities. Complete-owner translations remain supported. Header-
+crossing edits, complete data-row/column removal, partial cell shifts inside a
+table, and intersecting range copy/move remain typed rejections.
+
+Focused black-box contracts cover row-relative formulas, generated headers,
+identity continuity/removal, calculation, rejection atomicity, and retained
+versions. The eager oracle performs its own absolute-interval projection and
+identity allocation. The four corresponding Excel 16.111.3 witness cases are
+now marked as matching the implemented contract.

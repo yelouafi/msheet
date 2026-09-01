@@ -18,7 +18,7 @@ use crate::spill::SpillClaims;
 use crate::structural;
 use crate::table::{
     TableColumnIdAllocator, TableIdAllocator, TableIdentityAllocators, create_table, delete_table,
-    rename_table, rename_table_column, resize_table,
+    rename_table, rename_table_column, resize_table, set_table_header_literal, table_header_owner,
 };
 use crate::{
     CanonicalWorkbook, DefinedNameName, DefinedNameScope, PrepareError, SheetName, TableColumnName,
@@ -584,14 +584,21 @@ fn execute_non_batch_command(
                 table: state.identities.table,
                 column: state.identities.table_column,
             };
-            create_table(canonical, name, range, columns, &mut identities)
+            create_table(
+                canonical,
+                name,
+                range,
+                columns,
+                &mut identities,
+                state.spill_claims,
+            )
         }
         WorkbookCommand::RenameTable { table_id, name } => rename_table(canonical, table_id, name),
         WorkbookCommand::RenameTableColumn {
             table_id,
             column_id,
             name,
-        } => rename_table_column(canonical, table_id, column_id, name),
+        } => rename_table_column(canonical, table_id, column_id, name, state.spill_claims),
         WorkbookCommand::ResizeTable { table_id, range } => {
             resize_table(canonical, table_id, range)
         }
@@ -816,7 +823,12 @@ fn insert_columns(
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
     let insertion = ColumnInsertion::new(sheet_id, start_column, count);
-    structural::insert_columns(canonical, state.spill_claims, insertion)?;
+    structural::insert_columns(
+        canonical,
+        state.spill_claims,
+        state.identities.table_column,
+        insertion,
+    )?;
     Ok(CommandResult::ColumnsInserted {
         sheet_id,
         start_column,
@@ -863,6 +875,12 @@ fn set_cell_formula(
     state: &mut CommandExecutionState<'_>,
 ) -> Result<CommandResult, PrepareError> {
     ensure_sheet_exists(canonical, address.sheet_id())?;
+    if let Some((table_id, column_id)) = table_header_owner(canonical, address) {
+        return Err(PrepareError::FormulaInTableHeader {
+            table_id,
+            column_id,
+        });
+    }
     let content = prepare_formula(formula, address, canonical)?;
     canonical
         .sheet_mut(address.sheet_id())
@@ -879,6 +897,10 @@ fn set_cell_literal(
     spill_claims: &mut SpillClaims,
 ) -> Result<CommandResult, PrepareError> {
     ensure_sheet_exists(canonical, address.sheet_id())?;
+    if table_header_owner(canonical, address).is_some() {
+        set_table_header_literal(canonical, address, value, spill_claims)?;
+        return Ok(CommandResult::CellLiteralSet { address });
+    }
     canonical
         .sheet_mut(address.sheet_id())
         .ok_or(PrepareError::UnknownSheet(address.sheet_id()))?
@@ -893,6 +915,9 @@ fn clear_cell(
     spill_claims: &mut SpillClaims,
 ) -> Result<CommandResult, PrepareError> {
     ensure_sheet_exists(canonical, address.sheet_id())?;
+    if set_table_header_literal(canonical, address, ScalarValue::Blank, spill_claims)? {
+        return Ok(CommandResult::CellLiteralSet { address });
+    }
     canonical
         .sheet_mut(address.sheet_id())
         .ok_or(PrepareError::UnknownSheet(address.sheet_id()))?

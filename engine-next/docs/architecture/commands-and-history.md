@@ -170,22 +170,44 @@ resize retain those identities; deletion leaves grid cell content untouched.
 Table names are workbook-wide lookup keys, column names are unique within a
 table, and canonical table footprints cannot overlap.
 
-For the initial structural policy, an edit may translate a table only when its
-complete header-plus-data footprint receives one uniform coordinate shift.
-An edit that crosses the footprint, shifts only part of it, or would implicitly
-insert/delete table columns is rejected with
+Table structural policy is planned from the same immutable before-state used by
+the generic grid transform. A detached table plan contains complete table
+replacements and generated header writes; it is applied only after cells,
+formulas, names, and spill claims have projected through the normalized edit.
+No participant reads partially transformed table state.
+
+A complete header-plus-data footprint may still translate uniformly. A whole-
+row insertion strictly inside the data body expands its positional rows, and a
+contained deletion shrinks them while retaining at least one data row. A whole-
+column insertion strictly inside a table allocates new stable `TableColumnId`
+values and generated unique headers. A contained column deletion removes the
+corresponding stable identities; formulas bound to removed IDs become durable
+`#REF!`, while surviving references continue following their original IDs.
+
+Edits crossing the header or complete footprint boundary, deletion of every
+data row or column, and partial cell shifts inside a table are rejected with
 `StructuralEditTouchesTable`. Range move/copy is likewise rejected when either
 source or destination intersects a table. These are typed unsupported cases,
-not claims about final Excel behavior; richer table-aware structural semantics
-require compatibility evidence and explicit column-identity policies.
+not claims about complete Excel behavior.
 
 The focused Excel 16.111.3 table witness narrows that future work. Excel grows
 or shrinks a table for whole worksheet-row/column edits inside its footprint and
 allows ordinary copy/move to or from data cells, while rejecting partial
-single-cell insertions inside the table. It also treats conversion to a range as
+single-cell insertions inside the table. The witnessed internal whole-row and
+whole-column edits now match the table plan above. Excel also treats conversion to a range as
 a semantic rewrite: dependent structured references freeze to ordinary cell
-ranges. The initial `DeleteTable` invalidation and broad intersection rejection
-remain explicit temporary policies until those behaviors are implemented.
+ranges. `DeleteTable` now performs that rewrite before removing metadata:
+full-column references become explicit absolute worksheet ranges and current-row
+references become explicit worksheet cells with a relative row and absolute
+column. The broad range-copy/move intersection rejection remains an explicit
+temporary policy until richer table-aware transfer behavior is implemented.
+
+Table header cells and column metadata are likewise one command-level invariant.
+Creation and explicit column rename write literal header cells. A literal cell
+edit in a header derives the final column name, including generated blank names,
+duplicate suffixing, and scalar-to-text conversion, then changes both
+representations atomically. Formula entry in a table header is a typed rejected
+command rather than a second competing representation.
 
 Worksheet replacement is narrower than workbook-wide reference inspection. The
 edited worksheet projects its sparse cells, while other worksheets inspect only

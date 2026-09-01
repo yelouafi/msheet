@@ -96,6 +96,24 @@ pub enum PrepareError {
         /// Stable table receiving the unsupported resize.
         table_id: TableId,
     },
+    /// A formula command targeted a table header, which only accepts canonical
+    /// literal column-name edits in this slice.
+    FormulaInTableHeader {
+        /// Stable owning table.
+        table_id: TableId,
+        /// Stable column whose header was targeted.
+        column_id: TableColumnId,
+    },
+    /// A literal table-header edit could not produce a non-empty canonical name.
+    InvalidTableHeaderValue {
+        /// Header cell receiving the invalid value.
+        address: CellAddress,
+    },
+    /// Excel-style generated or disambiguated header suffixes were exhausted.
+    TableHeaderNameExhausted {
+        /// Stable table whose column names occupy every supported suffix.
+        table_id: TableId,
+    },
     /// Another definition in the same scope owns the normalized lookup key.
     DuplicateDefinedName {
         /// Scope containing the conflicting definition.

@@ -162,8 +162,15 @@ spill-claim order, or calculation schedules.
 The implemented table foundation stores a stable table identity, a
 non-overlapping header-plus-data `CellRange`, a workbook-wide name, and stable
 ordered column identities/names. The range currently has exactly one header row
-and at least one data row; totals rows, computed-column definitions, filters,
-styles, and header-cell synchronization are not yet canonical table state.
+and at least one data row. Each column name and corresponding literal header
+cell are maintained as one command-level invariant. Totals rows,
+computed-column definitions, filters, and styles are not yet canonical table
+state.
+
+Table rows remain positional. Table columns use stable identities because
+structured formulas must follow surviving columns across worksheet-column
+insertion and must not rebind after deletion. A whole-column insertion creates
+new identities in positional order; deletion removes identities without reuse.
 
 ### 2. Calculation snapshot
 

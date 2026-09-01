@@ -9,7 +9,7 @@ use msheet_next_formula::{
 };
 use msheet_next_semantics::{
     CalculationEpoch, CellAddress, CellCoordinate, CellRange, DefinedNameId, ScalarValue, SheetId,
-    TableColumnId, TableId,
+    SpreadsheetError, TableColumnId, TableId,
 };
 use msheet_next_workbook::{
     CellContent, CommandResult, DefinedName, DefinedNameName, DefinedNameScope, DefinedNameTarget,
@@ -19,7 +19,7 @@ use msheet_next_workbook::{
 
 use crate::oracle_calculation::recalculate;
 use crate::oracle_cell::OracleCellContent;
-use crate::oracle_formula::bind_formula;
+use crate::oracle_formula::{bind_formula, freeze_table_references};
 use crate::oracle_structural_formula::{
     OracleCellsDownInsertion as OracleFormulaCellsDownInsertion,
     OracleCellsLeftDeletion as OracleFormulaCellsLeftDeletion,
@@ -156,6 +156,13 @@ struct OracleTableAxisEdit {
     start: u32,
     count: u32,
     deletion: bool,
+    whole_axis: bool,
+}
+
+struct OracleTableProjection {
+    range: CellRange,
+    columns: Vec<TableColumn>,
+    header_writes: Vec<(CellAddress, String)>,
 }
 
 impl EagerWorkbookOracle {
@@ -406,6 +413,11 @@ impl EagerWorkbookOracle {
         value: ScalarValue,
     ) -> Result<CommandResult, PrepareError> {
         self.ensure_sheet_exists(address.sheet_id())?;
+        if let Some((table_id, column_id)) = self.table_header_owner(address) {
+            let name = self.excel_header_name(table_id, column_id, value, address)?;
+            self.rename_table_column(table_id, column_id, name)?;
+            return Ok(CommandResult::CellLiteralSet { address });
+        }
         self.cells
             .insert(address, OracleCellContent::Literal(value));
         Ok(CommandResult::CellLiteralSet { address })
@@ -417,6 +429,12 @@ impl EagerWorkbookOracle {
         formula: &ParsedFormula,
     ) -> Result<CommandResult, PrepareError> {
         self.ensure_sheet_exists(address.sheet_id())?;
+        if let Some((table_id, column_id)) = self.table_header_owner(address) {
+            return Err(PrepareError::FormulaInTableHeader {
+                table_id,
+                column_id,
+            });
+        }
         let formula = bind_formula(
             formula,
             address,
@@ -431,6 +449,11 @@ impl EagerWorkbookOracle {
 
     fn clear_cell(&mut self, address: CellAddress) -> Result<CommandResult, PrepareError> {
         self.ensure_sheet_exists(address.sheet_id())?;
+        if let Some((table_id, column_id)) = self.table_header_owner(address) {
+            let name = self.excel_header_name(table_id, column_id, ScalarValue::Blank, address)?;
+            self.rename_table_column(table_id, column_id, name)?;
+            return Ok(CommandResult::CellLiteralSet { address });
+        }
         self.cells.remove(&address);
         Ok(CommandResult::CellCleared { address })
     }
@@ -525,6 +548,19 @@ impl EagerWorkbookOracle {
         let table = Table::new(table_id, name, range, columns)
             .map_err(|reason| PrepareError::InvalidTableDefinition { table_id, reason })?;
         let column_ids = table.columns().iter().map(TableColumn::id).collect();
+        for column in table.columns() {
+            let address =
+                table
+                    .header_cell(column.id())
+                    .ok_or(PrepareError::UnknownTableColumn {
+                        table_id,
+                        column_id: column.id(),
+                    })?;
+            self.cells.insert(
+                address,
+                OracleCellContent::Literal(ScalarValue::Text(column.name().display().to_owned())),
+            );
+        }
         self.tables.push(table);
         Ok(CommandResult::TableCreated {
             table_id,
@@ -597,7 +633,27 @@ impl EagerWorkbookOracle {
             .collect();
         let replacement = Table::new(table_id, previous.name().clone(), previous.range(), columns)
             .map_err(|reason| PrepareError::InvalidTableDefinition { table_id, reason })?;
+        let header =
+            replacement
+                .header_cell(column_id)
+                .ok_or(PrepareError::UnknownTableColumn {
+                    table_id,
+                    column_id,
+                })?;
+        let header_text = replacement
+            .column(column_id)
+            .ok_or(PrepareError::UnknownTableColumn {
+                table_id,
+                column_id,
+            })?
+            .name()
+            .display()
+            .to_owned();
         self.tables[index] = replacement;
+        self.cells.insert(
+            header,
+            OracleCellContent::Literal(ScalarValue::Text(header_text)),
+        );
         Ok(CommandResult::TableColumnRenamed {
             table_id,
             column_id,
@@ -650,8 +706,55 @@ impl EagerWorkbookOracle {
             .iter()
             .position(|table| table.id() == table_id)
             .ok_or(PrepareError::UnknownTable(table_id))?;
+        let table = self
+            .tables
+            .get(index)
+            .cloned()
+            .ok_or(PrepareError::UnknownTable(table_id))?;
+        for content in self.cells.values_mut() {
+            if let OracleCellContent::Formula { formula } = content {
+                *formula = freeze_table_references(formula, &table);
+            }
+        }
         self.tables.remove(index);
         Ok(CommandResult::TableDeleted { table_id })
+    }
+
+    fn table_header_owner(&self, address: CellAddress) -> Option<(TableId, TableColumnId)> {
+        self.tables.iter().find_map(|table| {
+            if address.sheet_id() != table.range().sheet_id()
+                || address.coordinate().row() != table.range().start().row()
+                || address.coordinate().column() < table.range().start().column()
+                || address.coordinate().column() >= table.range().end_exclusive().column()
+            {
+                return None;
+            }
+            let offset =
+                usize::try_from(address.coordinate().column() - table.range().start().column())
+                    .ok()?;
+            table
+                .columns()
+                .get(offset)
+                .map(|column| (table.id(), column.id()))
+        })
+    }
+
+    fn excel_header_name(
+        &self,
+        table_id: TableId,
+        column_id: TableColumnId,
+        value: ScalarValue,
+        address: CellAddress,
+    ) -> Result<TableColumnName, PrepareError> {
+        let table = self
+            .tables
+            .iter()
+            .find(|table| table.id() == table_id)
+            .ok_or(PrepareError::UnknownTable(table_id))?;
+        if let Some(display) = oracle_header_text(value) {
+            return oracle_disambiguated_header_name(table, column_id, &display, false, address);
+        }
+        oracle_disambiguated_header_name(table, column_id, "Column", true, address)
     }
 
     fn add_sheet(&mut self, name: SheetName) -> Result<CommandResult, PrepareError> {
@@ -713,7 +816,7 @@ impl EagerWorkbookOracle {
             start_row,
             count,
         };
-        self.transform_tables_for_axis_edit(OracleTableAxisEdit {
+        let table_edit = OracleTableAxisEdit {
             sheet_id,
             axis: OracleTableAxis::Row,
             lane_start: 0,
@@ -721,7 +824,8 @@ impl EagerWorkbookOracle {
             start: start_row,
             count: count.get(),
             deletion: false,
-        })?;
+            whole_axis: true,
+        };
         let mut cells = BTreeMap::new();
         for (old_address, content) in &self.cells {
             let new_address = transform_address(*old_address, insertion)?;
@@ -749,6 +853,7 @@ impl EagerWorkbookOracle {
             .collect::<Result<Vec<_>, PrepareError>>()?;
         self.cells = cells;
         self.defined_names = defined_names;
+        self.transform_tables_for_axis_edit(table_edit)?;
         Ok(CommandResult::RowsInserted {
             sheet_id,
             start_row,
@@ -769,6 +874,7 @@ impl EagerWorkbookOracle {
             start: insertion.start_row,
             count: insertion.count.get(),
             deletion: false,
+            whole_axis: false,
         })?;
         let mut cells = BTreeMap::new();
         for (old_address, content) in &self.cells {
@@ -819,6 +925,7 @@ impl EagerWorkbookOracle {
             start: insertion.start_column,
             count: insertion.count.get(),
             deletion: false,
+            whole_axis: false,
         })?;
         let mut cells = BTreeMap::new();
         for (old_address, content) in &self.cells {
@@ -872,6 +979,7 @@ impl EagerWorkbookOracle {
             start: deletion.start_row,
             count: deletion.count.get(),
             deletion: true,
+            whole_axis: false,
         })?;
         let mut cells = BTreeMap::new();
         for (old_address, content) in &self.cells {
@@ -923,6 +1031,7 @@ impl EagerWorkbookOracle {
             start: deletion.start_column,
             count: deletion.count.get(),
             deletion: true,
+            whole_axis: false,
         })?;
         let mut cells = BTreeMap::new();
         for (old_address, content) in &self.cells {
@@ -1105,7 +1214,7 @@ impl EagerWorkbookOracle {
             start_row,
             count,
         };
-        self.transform_tables_for_axis_edit(OracleTableAxisEdit {
+        let table_edit = OracleTableAxisEdit {
             sheet_id,
             axis: OracleTableAxis::Row,
             lane_start: 0,
@@ -1113,7 +1222,8 @@ impl EagerWorkbookOracle {
             start: start_row,
             count: count.get(),
             deletion: true,
-        })?;
+            whole_axis: true,
+        };
         let mut cells = BTreeMap::new();
         for (old_address, content) in &self.cells {
             let Some(new_address) = transform_deleted_address(*old_address, deletion) else {
@@ -1142,6 +1252,7 @@ impl EagerWorkbookOracle {
             .collect();
         self.cells = cells;
         self.defined_names = defined_names;
+        self.transform_tables_for_axis_edit(table_edit)?;
         Ok(CommandResult::RowsDeleted {
             sheet_id,
             start_row,
@@ -1161,7 +1272,7 @@ impl EagerWorkbookOracle {
             start_column,
             count,
         };
-        self.transform_tables_for_axis_edit(OracleTableAxisEdit {
+        let table_edit = OracleTableAxisEdit {
             sheet_id,
             axis: OracleTableAxis::Column,
             lane_start: 0,
@@ -1169,7 +1280,8 @@ impl EagerWorkbookOracle {
             start: start_column,
             count: count.get(),
             deletion: false,
-        })?;
+            whole_axis: true,
+        };
         let mut cells = BTreeMap::new();
         for (old_address, content) in &self.cells {
             let new_address = transform_column_address(*old_address, insertion)?;
@@ -1197,6 +1309,7 @@ impl EagerWorkbookOracle {
             .collect::<Result<Vec<_>, PrepareError>>()?;
         self.cells = cells;
         self.defined_names = defined_names;
+        self.transform_tables_for_axis_edit(table_edit)?;
         Ok(CommandResult::ColumnsInserted {
             sheet_id,
             start_column,
@@ -1216,7 +1329,7 @@ impl EagerWorkbookOracle {
             start_column,
             count,
         };
-        self.transform_tables_for_axis_edit(OracleTableAxisEdit {
+        let table_edit = OracleTableAxisEdit {
             sheet_id,
             axis: OracleTableAxis::Column,
             lane_start: 0,
@@ -1224,7 +1337,8 @@ impl EagerWorkbookOracle {
             start: start_column,
             count: count.get(),
             deletion: true,
-        })?;
+            whole_axis: true,
+        };
         let mut cells = BTreeMap::new();
         for (old_address, content) in &self.cells {
             let Some(new_address) = transform_deleted_column_address(*old_address, deletion) else {
@@ -1253,6 +1367,7 @@ impl EagerWorkbookOracle {
             .collect();
         self.cells = cells;
         self.defined_names = defined_names;
+        self.transform_tables_for_axis_edit(table_edit)?;
         Ok(CommandResult::ColumnsDeleted {
             sheet_id,
             start_column,
@@ -1574,6 +1689,9 @@ impl EagerWorkbookOracle {
         &mut self,
         edit: OracleTableAxisEdit,
     ) -> Result<(), PrepareError> {
+        if edit.whole_axis {
+            return self.transform_tables_for_whole_axis_edit(edit);
+        }
         self.tables = self
             .tables
             .iter()
@@ -1592,6 +1710,126 @@ impl EagerWorkbookOracle {
             })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(())
+    }
+
+    fn transform_tables_for_whole_axis_edit(
+        &mut self,
+        edit: OracleTableAxisEdit,
+    ) -> Result<(), PrepareError> {
+        let mut tables = Vec::with_capacity(self.tables.len());
+        let mut header_writes = Vec::new();
+        for table in self.tables.clone() {
+            if table.range().sheet_id() != edit.sheet_id {
+                tables.push(table);
+                continue;
+            }
+            let projection = match (edit.axis, edit.deletion) {
+                (OracleTableAxis::Row, false) => {
+                    let range = oracle_whole_row_insertion_range(&table, edit)?;
+                    OracleTableProjection {
+                        range,
+                        columns: table.columns().to_vec(),
+                        header_writes: Vec::new(),
+                    }
+                }
+                (OracleTableAxis::Row, true) => {
+                    let range = oracle_whole_row_deletion_range(&table, edit)?;
+                    OracleTableProjection {
+                        range,
+                        columns: table.columns().to_vec(),
+                        header_writes: Vec::new(),
+                    }
+                }
+                (OracleTableAxis::Column, false) => {
+                    self.oracle_insert_table_columns(&table, edit)?
+                }
+                (OracleTableAxis::Column, true) => oracle_delete_table_columns(&table, edit)?,
+            };
+            tables.push(
+                Table::new(
+                    table.id(),
+                    table.name().clone(),
+                    projection.range,
+                    projection.columns,
+                )
+                .map_err(|reason| PrepareError::InvalidTableDefinition {
+                    table_id: table.id(),
+                    reason,
+                })?,
+            );
+            header_writes.extend(projection.header_writes);
+        }
+        self.tables = tables;
+        for (address, display) in header_writes {
+            self.cells.insert(
+                address,
+                OracleCellContent::Literal(ScalarValue::Text(display)),
+            );
+        }
+        Ok(())
+    }
+
+    fn oracle_insert_table_columns(
+        &mut self,
+        table: &Table,
+        edit: OracleTableAxisEdit,
+    ) -> Result<OracleTableProjection, PrepareError> {
+        let range = table.range();
+        if edit.start >= range.end_exclusive().column() {
+            return Ok(OracleTableProjection {
+                range,
+                columns: table.columns().to_vec(),
+                header_writes: Vec::new(),
+            });
+        }
+        if edit.start <= range.start().column() {
+            return Ok(OracleTableProjection {
+                range: oracle_shift_table_range(range, OracleTableAxis::Column, edit.count, false)?,
+                columns: table.columns().to_vec(),
+                header_writes: Vec::new(),
+            });
+        }
+        let mut columns = table.columns().to_vec();
+        let insertion_index = usize::try_from(edit.start - range.start().column())
+            .map_err(|_| oracle_touches(table.id()))?;
+        let mut headers = Vec::new();
+        for ordinal in 0..edit.count {
+            let token = self
+                .next_table_column_token
+                .ok_or(PrepareError::TableColumnIdentityExhausted)?;
+            let column_id = TableColumnId::new(token)
+                .map_err(|_| PrepareError::TableColumnIdentityExhausted)?;
+            self.next_table_column_token = token.checked_add(1);
+            let name = oracle_next_generated_column_name(table.id(), &columns)?;
+            let display = name.display().to_owned();
+            let index = insertion_index
+                .checked_add(usize::try_from(ordinal).map_err(|_| oracle_touches(table.id()))?)
+                .ok_or_else(|| oracle_touches(table.id()))?;
+            columns.insert(index, TableColumn::new(column_id, name));
+            let header_column = edit.start.checked_add(ordinal).ok_or(
+                PrepareError::StructuralEditCoordinateOverflow(CellAddress::new(
+                    range.sheet_id(),
+                    range.start(),
+                )),
+            )?;
+            headers.push((
+                CellAddress::new(
+                    range.sheet_id(),
+                    CellCoordinate::new(range.start().row(), header_column),
+                ),
+                display,
+            ));
+        }
+        Ok(OracleTableProjection {
+            range: oracle_resize_table_range_end(
+                range,
+                OracleTableAxis::Column,
+                edit.count,
+                false,
+            )?,
+            columns,
+            header_writes: headers,
+        })
     }
 
     fn ensure_table_ranges_clear(
@@ -1708,6 +1946,153 @@ fn oracle_table_axis_edit(
         });
     }
     oracle_shift_table_range(range, edit.axis, edit.count, edit.deletion)
+}
+
+fn oracle_whole_row_insertion_range(
+    table: &Table,
+    edit: OracleTableAxisEdit,
+) -> Result<CellRange, PrepareError> {
+    let range = table.range();
+    if edit.start >= range.end_exclusive().row() {
+        return Ok(range);
+    }
+    if edit.start <= range.start().row() {
+        return oracle_shift_table_range(range, OracleTableAxis::Row, edit.count, false);
+    }
+    oracle_resize_table_range_end(range, OracleTableAxis::Row, edit.count, false)
+}
+
+fn oracle_whole_row_deletion_range(
+    table: &Table,
+    edit: OracleTableAxisEdit,
+) -> Result<CellRange, PrepareError> {
+    let range = table.range();
+    let deleted_end = u64::from(edit.start) + u64::from(edit.count);
+    if edit.start >= range.end_exclusive().row() {
+        return Ok(range);
+    }
+    if deleted_end <= u64::from(range.start().row()) {
+        return oracle_shift_table_range(range, OracleTableAxis::Row, edit.count, true);
+    }
+    let contained_in_data =
+        edit.start > range.start().row() && deleted_end <= u64::from(range.end_exclusive().row());
+    let data_rows = range.end_exclusive().row() - range.start().row() - 1;
+    if !contained_in_data || edit.count >= data_rows {
+        return Err(oracle_touches(table.id()));
+    }
+    oracle_resize_table_range_end(range, OracleTableAxis::Row, edit.count, true)
+}
+
+fn oracle_delete_table_columns(
+    table: &Table,
+    edit: OracleTableAxisEdit,
+) -> Result<OracleTableProjection, PrepareError> {
+    let range = table.range();
+    let deleted_end = u64::from(edit.start) + u64::from(edit.count);
+    if edit.start >= range.end_exclusive().column() {
+        return Ok(OracleTableProjection {
+            range,
+            columns: table.columns().to_vec(),
+            header_writes: Vec::new(),
+        });
+    }
+    if deleted_end <= u64::from(range.start().column()) {
+        return Ok(OracleTableProjection {
+            range: oracle_shift_table_range(range, OracleTableAxis::Column, edit.count, true)?,
+            columns: table.columns().to_vec(),
+            header_writes: Vec::new(),
+        });
+    }
+    let contained = edit.start >= range.start().column()
+        && deleted_end <= u64::from(range.end_exclusive().column());
+    let width = range.end_exclusive().column() - range.start().column();
+    if !contained || edit.count >= width {
+        return Err(oracle_touches(table.id()));
+    }
+    let first = usize::try_from(edit.start - range.start().column())
+        .map_err(|_| oracle_touches(table.id()))?;
+    let last = first
+        .checked_add(usize::try_from(edit.count).map_err(|_| oracle_touches(table.id()))?)
+        .ok_or_else(|| oracle_touches(table.id()))?;
+    let columns = table
+        .columns()
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| *index < first || *index >= last)
+        .map(|(_, column)| column.clone())
+        .collect();
+    Ok(OracleTableProjection {
+        range: oracle_resize_table_range_end(range, OracleTableAxis::Column, edit.count, true)?,
+        columns,
+        header_writes: Vec::new(),
+    })
+}
+
+fn oracle_resize_table_range_end(
+    range: CellRange,
+    axis: OracleTableAxis,
+    count: u32,
+    shrinking: bool,
+) -> Result<CellRange, PrepareError> {
+    let resize = |value: u32| {
+        if shrinking {
+            value.checked_sub(count)
+        } else {
+            value.checked_add(count)
+        }
+    };
+    let end = match axis {
+        OracleTableAxis::Row => CellCoordinate::new(
+            resize(range.end_exclusive().row()).ok_or_else(|| {
+                PrepareError::StructuralEditCoordinateOverflow(CellAddress::new(
+                    range.sheet_id(),
+                    range.start(),
+                ))
+            })?,
+            range.end_exclusive().column(),
+        ),
+        OracleTableAxis::Column => CellCoordinate::new(
+            range.end_exclusive().row(),
+            resize(range.end_exclusive().column()).ok_or_else(|| {
+                PrepareError::StructuralEditCoordinateOverflow(CellAddress::new(
+                    range.sheet_id(),
+                    range.start(),
+                ))
+            })?,
+        ),
+    };
+    CellRange::new(range.sheet_id(), range.start(), end).map_err(|_| oracle_touches_range(range))
+}
+
+fn oracle_next_generated_column_name(
+    table_id: TableId,
+    columns: &[TableColumn],
+) -> Result<TableColumnName, PrepareError> {
+    for suffix in 1..=u32::MAX {
+        let display = format!("Column{suffix}");
+        let lookup = FormulaLookupName::from_normalized(display.to_lowercase())
+            .map_err(|_| PrepareError::TableHeaderNameExhausted { table_id })?;
+        let candidate = TableColumnName::new(display, lookup)
+            .map_err(|_| PrepareError::TableHeaderNameExhausted { table_id })?;
+        if columns
+            .iter()
+            .all(|column| column.name().lookup_key() != candidate.lookup_key())
+        {
+            return Ok(candidate);
+        }
+    }
+    Err(PrepareError::TableHeaderNameExhausted { table_id })
+}
+
+const fn oracle_touches(table_id: TableId) -> PrepareError {
+    PrepareError::StructuralEditTouchesTable { table_id }
+}
+
+fn oracle_touches_range(range: CellRange) -> PrepareError {
+    PrepareError::StructuralEditCoordinateOverflow(CellAddress::new(
+        range.sheet_id(),
+        range.start(),
+    ))
 }
 
 fn oracle_shift_table_range(
@@ -2224,6 +2609,77 @@ fn transform_deleted_address(
             address.coordinate().column(),
         ),
     ))
+}
+
+fn oracle_header_name_available(
+    table: &Table,
+    column_id: TableColumnId,
+    name: &TableColumnName,
+) -> bool {
+    table
+        .columns()
+        .iter()
+        .all(|column| column.id() == column_id || column.name().lookup_key() != name.lookup_key())
+}
+
+fn oracle_disambiguated_header_name(
+    table: &Table,
+    column_id: TableColumnId,
+    base: &str,
+    requires_suffix: bool,
+    address: CellAddress,
+) -> Result<TableColumnName, PrepareError> {
+    if !requires_suffix {
+        let candidate = oracle_header_name(base.to_owned(), address)?;
+        if oracle_header_name_available(table, column_id, &candidate) {
+            return Ok(candidate);
+        }
+    }
+    let first_suffix = if requires_suffix { 1 } else { 2 };
+    for suffix in first_suffix..=u32::MAX {
+        let candidate = oracle_header_name(format!("{base}{suffix}"), address)?;
+        if oracle_header_name_available(table, column_id, &candidate) {
+            return Ok(candidate);
+        }
+    }
+    Err(PrepareError::TableHeaderNameExhausted {
+        table_id: table.id(),
+    })
+}
+
+fn oracle_header_name(
+    display: String,
+    address: CellAddress,
+) -> Result<TableColumnName, PrepareError> {
+    let lookup = FormulaLookupName::from_normalized(display.to_lowercase())
+        .map_err(|_| PrepareError::InvalidTableHeaderValue { address })?;
+    TableColumnName::new(display, lookup)
+        .map_err(|_| PrepareError::InvalidTableHeaderValue { address })
+}
+
+fn oracle_header_text(value: ScalarValue) -> Option<String> {
+    match value {
+        ScalarValue::Blank => None,
+        ScalarValue::Number(number) => Some(number.get().to_string()),
+        ScalarValue::Text(text) => (!text.trim().is_empty()).then_some(text),
+        ScalarValue::Boolean(value) => Some(if value { "TRUE" } else { "FALSE" }.to_owned()),
+        ScalarValue::Error(error) => Some(oracle_error_text(error).to_owned()),
+    }
+}
+
+const fn oracle_error_text(error: SpreadsheetError) -> &'static str {
+    match error {
+        SpreadsheetError::Null => "#NULL!",
+        SpreadsheetError::DivisionByZero => "#DIV/0!",
+        SpreadsheetError::Value => "#VALUE!",
+        SpreadsheetError::Reference => "#REF!",
+        SpreadsheetError::Name => "#NAME?",
+        SpreadsheetError::Number => "#NUM!",
+        SpreadsheetError::NotAvailable => "#N/A",
+        SpreadsheetError::Spill => "#SPILL!",
+        SpreadsheetError::Calculation => "#CALC!",
+        SpreadsheetError::CircularReference => "#CIRCULAR!",
+    }
 }
 
 fn validate_command_boundary(command: WorkbookCommand) -> Result<WorkbookCommand, PrepareError> {
