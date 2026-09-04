@@ -570,3 +570,25 @@ identity continuity/removal, calculation, rejection atomicity, and retained
 versions. The eager oracle performs its own absolute-interval projection and
 identity allocation. The four corresponding Excel 16.111.3 witness cases are
 now marked as matching the implemented contract.
+
+<a id="slice-0046"></a>
+### Slice 0046 — Bounded table data-cell range transfer
+
+Date: 2026-09-02
+
+Replaced the broad table-intersection rejection for range copy/move with a
+bounded data-body policy. A source or destination rectangle may intersect a
+table only when the complete rectangle is contained in that table's data body.
+The existing ordinary transfer then owns values, formulas, destination
+overwrite, source clearing for move, formula rebasing, spills, names, batches,
+and change reporting; table identity, column identity, spelling, headers, and
+geometry remain unchanged. Header-touching and boundary-crossing rectangles
+still fail atomically with `StructuralEditTouchesTable`.
+
+Focused black-box contracts cover the four Excel-observed directions, formula
+transfer, metadata preservation, retained-version isolation, exact restoration,
+and failed-batch atomicity. The eager oracle applies an independent rectangle-
+containment rule before its own copy/move implementation and compares canonical
+cells, calculation, command results, and tables. The four data-cell transfer
+rows in the Excel 16.111.3 witness are now marked as matching, completing the
+bounded table-foundation interoperability slice.

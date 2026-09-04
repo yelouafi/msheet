@@ -1,6 +1,6 @@
 # Engine Next Current State
 
-Updated: 2026-09-01
+Updated: 2026-09-02
 
 Status: Phases 0, 1, and 2 complete; Phase 3 in progress
 
@@ -70,6 +70,8 @@ document map to load only the details relevant to the task.
   through the existing cell/range reader and dependency index, follow row-only
   resize, and freeze to their final ordinary ranges/cells when table metadata
   is deleted;
+- ordinary range copy/move to or from bounded table data cells, preserving all
+  table metadata while retaining typed header and boundary-crossing rejection;
 - full dependency rebuilding, exact direct-cell and range-descriptor dependency
   queries, deterministic topological evaluation, and non-recursive SCC cycle
   handling;
@@ -173,9 +175,12 @@ In progress:
   translations remain supported, whole-row edits inside a data body expand or
   shrink its positional rows, and whole-column edits allocate or remove stable
   column identities with synchronized generated headers;
+- data-body range copy/move uses ordinary cell and formula transfer semantics
+  without changing table metadata; transfers touching a header or crossing a
+  table boundary remain typed unsupported-table cases;
 - edits crossing a header or complete table boundary, deletion of every data
-  row or table column, partial cell shifts inside a footprint, and intersecting
-  range move/copy remain typed unsupported-table cases;
+  row or table column, and partial cell shifts inside a footprint remain typed
+  unsupported-table cases;
 - the independent eager oracle transforms bounded ranges across every structural
   command, with seeded mixed sequences comparing canonical content, calculation,
   and exact expanded dependency meaning;
@@ -212,7 +217,8 @@ rename/resize model and partial-cell rejection align. A focused Microsoft Excel
 normalization plus full-column and current-row conversion. Those header and
 conversion contracts are now implemented and independently modeled. The four
 recorded whole-row/whole-column internal edit cases are also implemented through
-the table structural planner. Data-cell copy/move behavior remains deferred.
+the table structural planner. The four recorded data-cell copy/move cases now
+use ordinary value/formula transfer while leaving table metadata unchanged.
 
 The first recorded baseline uses 10,000 formulas split evenly between the
 edited worksheet and an unrelated worksheet. On the 2026-08-30 development
@@ -243,7 +249,8 @@ reference-returning functions, computed-array `INDEX`, omitted-row special
 cases, approximate/default `MATCH`, locale-sensitive match comparison, and
 dynamic-array result projection remain unimplemented. Full table semantics—
 explicit table row/column commands, boundary-crossing structural edits, computed
-columns, totals, filters, styles, and range move/copy—remain deferred.
+columns, totals, filters, styles, and table-aware header or boundary-crossing
+range move/copy—remain deferred.
 
 ## Phase 2 Status
 
@@ -310,10 +317,10 @@ contract.
 
 ## Recommended Next Work
 
-1. Design the bounded data-cell range copy/move policy for tables, preserving
-   metadata ownership while allowing ordinary value/formula transfer.
-2. Implement that final table-foundation interoperability slice or explicitly
-   stop at the current boundary and resume function migration.
+1. Resume function migration with approximate/default `MATCH`, preserving the
+   complete lookup-vector dependency established by exact mode.
+2. Keep the bounded table foundation closed unless a later feature vertical
+   explicitly selects richer table semantics.
 3. Keep Phase 4 range-vertex and sparse-index experiments behind the full
    rebuild/range-descriptor oracle instead of changing canonical formula IR.
 

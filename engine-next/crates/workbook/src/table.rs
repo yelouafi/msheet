@@ -16,9 +16,9 @@ use crate::{CanonicalWorkbook, CellContent, CommandResult, PrepareError};
 
 pub(crate) use header::{set_table_header_literal, table_header_owner};
 pub(crate) use structural::{
-    ensure_range_copy_clear, ensure_range_move_clear, plan_column_deletion, plan_column_insertion,
-    plan_delete_cells_left, plan_delete_cells_up, plan_insert_cells_down, plan_insert_cells_right,
-    plan_row_deletion, plan_row_insertion,
+    ensure_range_copy_allowed, ensure_range_move_allowed, plan_column_deletion,
+    plan_column_insertion, plan_delete_cells_left, plan_delete_cells_up, plan_insert_cells_down,
+    plan_insert_cells_right, plan_row_deletion, plan_row_insertion,
 };
 
 /// Failure to construct a canonical table or table-column spelling.

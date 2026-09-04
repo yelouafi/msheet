@@ -351,32 +351,43 @@ fn plan_partial_axis_edit(
     Ok(plan)
 }
 
-pub(crate) fn ensure_range_move_clear(
+pub(crate) fn ensure_range_move_allowed(
     canonical: &CanonicalWorkbook,
     movement: RangeMove,
 ) -> Result<(), PrepareError> {
-    ensure_ranges_clear(canonical, movement.source(), movement.target())
+    ensure_transfer_ranges_allowed(canonical, movement.source(), movement.target())
 }
 
-pub(crate) fn ensure_range_copy_clear(
+pub(crate) fn ensure_range_copy_allowed(
     canonical: &CanonicalWorkbook,
     copying: RangeCopy,
 ) -> Result<(), PrepareError> {
-    ensure_ranges_clear(canonical, copying.source(), copying.target())
+    ensure_transfer_ranges_allowed(canonical, copying.source(), copying.target())
 }
 
-fn ensure_ranges_clear(
+fn ensure_transfer_ranges_allowed(
     canonical: &CanonicalWorkbook,
     source: CellRange,
     target: CellRange,
 ) -> Result<(), PrepareError> {
-    canonical.tables().iter().try_for_each(|table| {
-        if ranges_intersect(table.range(), source) || ranges_intersect(table.range(), target) {
-            Err(touches(table.id()))
-        } else {
-            Ok(())
+    for table in canonical.tables() {
+        for transferred in [source, target] {
+            if ranges_intersect(table.range(), transferred)
+                && !range_contains_range(table.data_range(), transferred)
+            {
+                return Err(touches(table.id()));
+            }
         }
-    })
+    }
+    Ok(())
+}
+
+fn range_contains_range(outer: CellRange, inner: CellRange) -> bool {
+    outer.sheet_id() == inner.sheet_id()
+        && outer.start().row() <= inner.start().row()
+        && outer.start().column() <= inner.start().column()
+        && outer.end_exclusive().row() >= inner.end_exclusive().row()
+        && outer.end_exclusive().column() >= inner.end_exclusive().column()
 }
 
 fn shift_range(range: CellRange, rows: u32, columns: u32) -> Result<CellRange, PrepareError> {

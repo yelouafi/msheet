@@ -252,10 +252,18 @@ model in `crates/testkit/tests/table_reference_oracle.rs`. The oracle binds
 structured references and derives data-column/current-row geometry without the
 production resolver. It compares stable identities, calculated values, expanded
 dependency meaning, rename/resize continuity, uniform structural translation,
-header-cell/metadata synchronization, convert-to-range rewriting, and typed
-rejection when an edit or range copy intersects a table footprint. The
+header-cell/metadata synchronization, convert-to-range rewriting, bounded
+data-body copy/move, and typed rejection when a transfer touches a header or
+crosses a table boundary. The
 black-box `table_metadata_lifecycle_contract.rs` additionally retains old
 versions and verifies failed-batch atomicity.
+
+`crates/workbook/tests/table_range_transfer_contract.rs` mirrors the four
+Excel-observed copy/move directions, transfers formulas as ordinary cell
+content, retains table identities and geometry, restores exact retained
+versions, and verifies failed-batch atomicity. The eager oracle performs its own
+data-body containment check and cell transfer before comparing canonical and
+calculated results.
 
 `table_internal_structural_contract.rs` covers whole-row expansion/shrink,
 current-row meaning after relocation, whole-column identity allocation/removal,
@@ -282,11 +290,12 @@ Excel expands or shrinks tables for whole-row/whole-column edits inside their
 footprint and permits ordinary copy/move to or from data cells. The four
 witnessed whole-axis cases are implemented: rows remain positional, inserted
 columns receive fresh stable identities, surviving columns retain identity, and
-deleted identities do not rebind. Ordinary range copy/move remains deferred.
-Excel rejected partial single-cell insertions inside a table, supporting the
-current typed rejection for that narrower case. Boundary-crossing edits and
-complete row/column removal also remain deliberately bounded rather than being
-presented as general Excel parity.
+deleted identities do not rebind. The four witnessed data-cell copy/move cases
+are also implemented with table metadata excluded from the transfer. Excel
+rejected partial single-cell insertions inside a table, supporting the current
+typed rejection for that narrower case. Header transfers, boundary-crossing
+edits, and complete row/column removal remain deliberately bounded rather than
+being presented as general Excel parity.
 
 ### Probing real Excel on macOS with AppleScript
 

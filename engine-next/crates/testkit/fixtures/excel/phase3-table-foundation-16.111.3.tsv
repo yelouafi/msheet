@@ -28,7 +28,7 @@ insert-column-inside	insert worksheet column B inside A1:B4	table expanded to A1
 delete-column-inside	delete Amount worksheet column B from A1:C4	table shrank to A1:B4 with Item,Tax; formula became =SUM(#REF!); result #REF!	match
 partial-insert-down	insert cell B3 shifting down inside A1:B4	AppleScript object model rejected the operation with parameter error -50	match
 partial-insert-right	insert cell B3 shifting right inside A1:B4	AppleScript object model rejected the operation with parameter error -50	match
-copy-from-table	copy B2:B3 to H2:H3	copy succeeded with values 10,20; table stayed in place	deferred
-copy-into-table	copy 70,80 from H2:H3 to table cells B2:B3	copy succeeded; table values became 70,80,30; SUM became 180	deferred
-move-from-table	cut B2:B3 and paste to H2:H3	move succeeded; table cells became blank,blank,30; SUM became 30	deferred
-move-into-table	cut 70,80 from H2:H3 and paste to table cells B2:B3	move succeeded; table values became 70,80,30; SUM became 180	deferred
+copy-from-table	copy B2:B3 to H2:H3	copy succeeded with values 10,20; table stayed in place	match
+copy-into-table	copy 70,80 from H2:H3 to table cells B2:B3	copy succeeded; table values became 70,80,30; SUM became 180	match
+move-from-table	cut B2:B3 and paste to H2:H3	move succeeded; table cells became blank,blank,30; SUM became 30	match
+move-into-table	cut 70,80 from H2:H3 and paste to table cells B2:B3	move succeeded; table values became 70,80,30; SUM became 180	match

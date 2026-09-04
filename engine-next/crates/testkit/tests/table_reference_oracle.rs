@@ -40,6 +40,19 @@ fn range(end_row: u32) -> Result<CellRange, Box<dyn Error>> {
     )?)
 }
 
+fn transfer_range(
+    start_row: u32,
+    start_column: u32,
+    end_row: u32,
+    end_column: u32,
+) -> Result<CellRange, Box<dyn Error>> {
+    Ok(CellRange::new(
+        SheetId::new(1)?,
+        CellCoordinate::new(start_row, start_column),
+        CellCoordinate::new(end_row, end_column),
+    )?)
+}
+
 fn number(value: f64) -> Result<ScalarValue, Box<dyn Error>> {
     SpreadsheetNumber::new(value)
         .map(ScalarValue::Number)
@@ -437,5 +450,170 @@ fn table_structural_policy_matches_independent_rectangle_projection() -> Result<
         .err();
     let oracle_error = oracle.apply(command, &next_epoch).err();
     assert_eq!(production_error, oracle_error);
+    Ok(())
+}
+
+#[test]
+#[allow(
+    clippy::too_many_lines,
+    reason = "one differential sequence covers all four table data-cell transfer directions"
+)]
+fn table_data_cell_copy_and_move_match_the_independent_oracle() -> Result<(), Box<dyn Error>> {
+    let settings = WorkbookSemanticSettings::new(
+        SemanticContractVersion::MsheetFormulaV1,
+        DateSystem::Excel1900,
+        LocaleId::new("en-US")?,
+        DateOrder::MonthDayYear,
+    );
+    let mut engine = WorkbookEngine::new(
+        RuntimeId::new(115)?,
+        WorkbookVersionId::new(1)?,
+        CanonicalWorkbook::new(settings, sheet()?),
+        epoch(1)?,
+    )?;
+    let mut oracle = EagerWorkbookOracle::new(sheet()?)?;
+    apply_both(
+        &mut engine,
+        &mut oracle,
+        WorkbookCommand::CreateTable {
+            name: TableName::from_normalized("sales")?,
+            range: range(4)?,
+            columns: vec![
+                TableColumnName::from_normalized("item")?,
+                TableColumnName::from_normalized("amount")?,
+            ],
+        },
+        2,
+    )?;
+    let sum = address(0, 3)?;
+    apply_both(
+        &mut engine,
+        &mut oracle,
+        WorkbookCommand::Batch {
+            commands: vec![
+                WorkbookCommand::SetCellLiteral {
+                    address: address(1, 1)?,
+                    value: number(10.0)?,
+                },
+                WorkbookCommand::SetCellLiteral {
+                    address: address(2, 1)?,
+                    value: number(20.0)?,
+                },
+                WorkbookCommand::SetCellLiteral {
+                    address: address(3, 1)?,
+                    value: number(30.0)?,
+                },
+                WorkbookCommand::SetCellLiteral {
+                    address: address(1, 7)?,
+                    value: number(70.0)?,
+                },
+                WorkbookCommand::SetCellLiteral {
+                    address: address(2, 7)?,
+                    value: number(80.0)?,
+                },
+                WorkbookCommand::SetCellFormula {
+                    address: sum,
+                    formula: sum_formula()?,
+                },
+            ],
+        },
+        3,
+    )?;
+    let table_values = transfer_range(1, 1, 3, 2)?;
+    let outside_values = transfer_range(1, 7, 3, 8)?;
+
+    apply_both(
+        &mut engine,
+        &mut oracle,
+        WorkbookCommand::CopyRange {
+            source: table_values,
+            target_start: address(1, 7)?,
+            name_conflict_resolutions: Vec::new(),
+        },
+        4,
+    )?;
+    apply_both(
+        &mut engine,
+        &mut oracle,
+        WorkbookCommand::Batch {
+            commands: vec![
+                WorkbookCommand::SetCellLiteral {
+                    address: address(1, 7)?,
+                    value: number(70.0)?,
+                },
+                WorkbookCommand::SetCellLiteral {
+                    address: address(2, 7)?,
+                    value: number(80.0)?,
+                },
+                WorkbookCommand::CopyRange {
+                    source: outside_values,
+                    target_start: address(1, 1)?,
+                    name_conflict_resolutions: Vec::new(),
+                },
+            ],
+        },
+        5,
+    )?;
+    apply_both(
+        &mut engine,
+        &mut oracle,
+        WorkbookCommand::MoveRange {
+            source: table_values,
+            target_start: address(1, 7)?,
+        },
+        6,
+    )?;
+    apply_both(
+        &mut engine,
+        &mut oracle,
+        WorkbookCommand::Batch {
+            commands: vec![
+                WorkbookCommand::SetCellLiteral {
+                    address: address(1, 7)?,
+                    value: number(50.0)?,
+                },
+                WorkbookCommand::SetCellLiteral {
+                    address: address(2, 7)?,
+                    value: number(60.0)?,
+                },
+                WorkbookCommand::MoveRange {
+                    source: outside_values,
+                    target_start: address(1, 1)?,
+                },
+            ],
+        },
+        7,
+    )?;
+
+    for checked in [
+        address(1, 1)?,
+        address(2, 1)?,
+        address(3, 1)?,
+        address(1, 7)?,
+        address(2, 7)?,
+        sum,
+    ] {
+        assert!(
+            oracle.content_matches(checked, engine.current_version().canonical().cell(checked))
+        );
+        assert_eq!(
+            engine.current_version().calculation().cell_value(checked),
+            oracle.calculated_value(checked)
+        );
+    }
+    assert_eq!(oracle.calculated_value(sum), Some(&number(140.0)?));
+
+    let crossing = WorkbookCommand::CopyRange {
+        source: transfer_range(2, 1, 5, 2)?,
+        target_start: address(8, 0)?,
+        name_conflict_resolutions: Vec::new(),
+    };
+    let next_epoch = epoch(8)?;
+    assert_eq!(
+        engine
+            .prepare_command(crossing.clone(), next_epoch.clone())
+            .err(),
+        oracle.apply(crossing, &next_epoch).err()
+    );
     Ok(())
 }

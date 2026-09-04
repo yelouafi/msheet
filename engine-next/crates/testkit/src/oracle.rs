@@ -1078,7 +1078,7 @@ impl EagerWorkbookOracle {
         self.ensure_sheet_exists(source.sheet_id())?;
         self.ensure_sheet_exists(target_start.sheet_id())?;
         let movement = normalize_range_move(source, target_start)?;
-        self.ensure_table_ranges_clear(movement.source, movement.target)?;
+        self.ensure_table_transfer_allowed(movement.source, movement.target)?;
         let old_cells = self.cells.clone();
         let old_defined_names = self.defined_names.clone();
         let mut cells = BTreeMap::new();
@@ -1143,7 +1143,7 @@ impl EagerWorkbookOracle {
         self.ensure_sheet_exists(source.sheet_id())?;
         self.ensure_sheet_exists(target_start.sheet_id())?;
         let copying = normalize_range_copy(source, target_start)?;
-        self.ensure_table_ranges_clear(copying.source, copying.target)?;
+        self.ensure_table_transfer_allowed(copying.source, copying.target)?;
         let old_cells = self.cells.clone();
         let name_plan = plan_range_copy_names(
             &self.defined_names,
@@ -1832,20 +1832,22 @@ impl EagerWorkbookOracle {
         })
     }
 
-    fn ensure_table_ranges_clear(
+    fn ensure_table_transfer_allowed(
         &self,
         source: CellRange,
         target: CellRange,
     ) -> Result<(), PrepareError> {
-        self.tables.iter().try_for_each(|table| {
-            if ranges_intersect(table.range(), source) || ranges_intersect(table.range(), target) {
-                Err(PrepareError::StructuralEditTouchesTable {
+        for table in &self.tables {
+            if [source, target]
+                .into_iter()
+                .any(|range| oracle_transfer_crosses_table_boundary(table, range))
+            {
+                return Err(PrepareError::StructuralEditTouchesTable {
                     table_id: table.id(),
-                })
-            } else {
-                Ok(())
+                });
             }
-        })
+        }
+        Ok(())
     }
 
     fn ensure_sheet_exists(&self, sheet_id: SheetId) -> Result<(), PrepareError> {
@@ -1903,6 +1905,19 @@ fn ranges_intersect(left: CellRange, right: CellRange) -> bool {
         && right.start().row() < left.end_exclusive().row()
         && left.start().column() < right.end_exclusive().column()
         && right.start().column() < left.end_exclusive().column()
+}
+
+fn oracle_range_contains_range(outer: CellRange, inner: CellRange) -> bool {
+    outer.sheet_id() == inner.sheet_id()
+        && outer.start().row() <= inner.start().row()
+        && outer.start().column() <= inner.start().column()
+        && outer.end_exclusive().row() >= inner.end_exclusive().row()
+        && outer.end_exclusive().column() >= inner.end_exclusive().column()
+}
+
+fn oracle_transfer_crosses_table_boundary(table: &Table, transferred: CellRange) -> bool {
+    ranges_intersect(table.range(), transferred)
+        && !oracle_range_contains_range(table.data_range(), transferred)
 }
 
 fn oracle_table_axis_edit(

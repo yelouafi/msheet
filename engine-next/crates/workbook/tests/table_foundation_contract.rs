@@ -281,7 +281,7 @@ fn structured_references_follow_stable_table_and_column_identities() -> Result<(
 }
 
 #[test]
-fn structural_edits_translate_or_expand_tables_while_range_copy_stays_rejected()
+fn structural_edits_translate_or_expand_tables_while_header_copy_stays_rejected()
 -> Result<(), Box<dyn Error>> {
     let mut engine = engine()?;
     let created = engine.publish(engine.prepare_command(create_sales_table()?, epoch(2)?)?)?;

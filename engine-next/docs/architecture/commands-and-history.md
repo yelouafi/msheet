@@ -186,9 +186,12 @@ corresponding stable identities; formulas bound to removed IDs become durable
 
 Edits crossing the header or complete footprint boundary, deletion of every
 data row or column, and partial cell shifts inside a table are rejected with
-`StructuralEditTouchesTable`. Range move/copy is likewise rejected when either
-source or destination intersects a table. These are typed unsupported cases,
-not claims about complete Excel behavior.
+`StructuralEditTouchesTable`. Range move/copy may use ordinary cell-transfer
+semantics when every source or destination rectangle that intersects a table is
+wholly contained in that table's data body. The transfer changes cells and
+formulas only; it never moves, copies, resizes, or re-identifies table metadata.
+A rectangle that touches a header or crosses a table boundary remains a typed
+unsupported case.
 
 The focused Excel 16.111.3 table witness narrows that future work. Excel grows
 or shrinks a table for whole worksheet-row/column edits inside its footprint and
@@ -199,8 +202,8 @@ a semantic rewrite: dependent structured references freeze to ordinary cell
 ranges. `DeleteTable` now performs that rewrite before removing metadata:
 full-column references become explicit absolute worksheet ranges and current-row
 references become explicit worksheet cells with a relative row and absolute
-column. The broad range-copy/move intersection rejection remains an explicit
-temporary policy until richer table-aware transfer behavior is implemented.
+column. Bounded data-body copy/move now follows the witnessed ordinary transfer
+behavior while preserving the stricter header and boundary-crossing rejection.
 
 Table header cells and column metadata are likewise one command-level invariant.
 Creation and explicit column rename write literal header cells. A literal cell

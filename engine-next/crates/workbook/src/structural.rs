@@ -119,7 +119,7 @@ pub(crate) fn move_range(
 ) -> Result<(), PrepareError> {
     ensure_sheet_exists(canonical, movement.source().sheet_id())?;
     ensure_sheet_exists(canonical, movement.target().sheet_id())?;
-    table::ensure_range_move_clear(canonical, movement)?;
+    table::ensure_range_move_allowed(canonical, movement)?;
     let source_cells = canonical
         .sheet(movement.source().sheet_id())
         .ok_or(PrepareError::UnknownSheet(movement.source().sheet_id()))?
@@ -154,7 +154,7 @@ pub(crate) fn copy_range(
 ) -> Result<Vec<RangeCopyCreatedName>, PrepareError> {
     ensure_sheet_exists(canonical, copying.source().sheet_id())?;
     ensure_sheet_exists(canonical, copying.target().sheet_id())?;
-    table::ensure_range_copy_clear(canonical, copying)?;
+    table::ensure_range_copy_allowed(canonical, copying)?;
     let source_cells = canonical
         .sheet(copying.source().sheet_id())
         .ok_or(PrepareError::UnknownSheet(copying.source().sheet_id()))?
