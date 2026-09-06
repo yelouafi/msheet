@@ -1085,10 +1085,9 @@ export const runtimeMethods = {
       } catch (error) {
         try {
           this.onListenerError(error);
-        } catch (reportingError) {
-          // A host reporter is itself observational. It must not prevent later
-          // subscribers from observing an already committed workbook state.
-          console.error("Workbook listener-error reporter failed.", reportingError);
+        } catch {
+          // Reporting is host-owned and observational. A failing reporter must
+          // not interrupt subscribers or trigger another host side effect.
         }
       }
     }

@@ -74,7 +74,7 @@ function liftUnaryApproxArg(
     const approxValue = getScalarApproxArg(cell, ctx);
     if (isError(approxValue)) return approxValue;
     return mapCell(approxValue);
-  });
+  }, { resources: ctx.resources });
 }
 
 /**

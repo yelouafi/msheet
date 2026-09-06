@@ -31,12 +31,14 @@ export function* iterateSelection(selection: SelectionState): Generator<CellCoor
  */
 export function coalesceSelectionRanges(
   ranges: readonly SelectionRange[],
+  work?: { charge(units: number): void },
 ): SelectionRange[] {
   if (ranges.length === 0) return [];
 
   type ColumnInterval = { startCol: number; endCol: number };
   type RangeEvent = { add: number[]; remove: number[] };
 
+  work?.charge(ranges.length);
   const normalized = ranges.map(normalizeRange);
   const events = new Map<number, RangeEvent>();
   const eventForRow = (row: number): RangeEvent => {
@@ -63,9 +65,11 @@ export function coalesceSelectionRanges(
       return;
     }
 
-    const intervals = [...active.values()].sort((left, right) => (
-      left.startCol - right.startCol || left.endCol - right.endCol
-    ));
+    work?.charge(active.size);
+    const intervals = [...active.values()].sort((left, right) => {
+      work?.charge(1);
+      return left.startCol - right.startCol || left.endCol - right.endCol;
+    });
     const merged: ColumnInterval[] = [];
     for (const interval of intervals) {
       const previous = merged[merged.length - 1];
@@ -78,6 +82,7 @@ export function coalesceSelectionRanges(
 
     const nextOpenRanges = new Map<string, number>();
     for (const interval of merged) {
+      work?.charge(1);
       const key = `${interval.startCol}:${interval.endCol}`;
       const openIndex = openRanges.get(key);
       if (openIndex !== undefined && output[openIndex]?.end.row === startRow - 1) {
@@ -96,12 +101,17 @@ export function coalesceSelectionRanges(
     openRanges = nextOpenRanges;
   };
 
-  for (const row of [...events.keys()].sort((left, right) => left - right)) {
+  work?.charge(events.size);
+  for (const row of [...events.keys()].sort((left, right) => {
+    work?.charge(1);
+    return left - right;
+  })) {
     if (previousEventRow !== null) {
       emitRowSpan(previousEventRow, row - 1);
     }
 
     const event = events.get(row)!;
+    work?.charge(event.remove.length + event.add.length);
     for (const index of event.remove) active.delete(index);
     for (const index of event.add) {
       const bounds = normalized[index]!;
@@ -116,7 +126,7 @@ export function coalesceSelectionRanges(
   return output;
 }
 
-export function getSelectionBounds(selection: SelectionState): RectBounds {
+export function getSelectionBounds(selection: {readonly ranges: readonly SelectionRange[]}): RectBounds {
   let minRow = Infinity;
   let minCol = Infinity;
   let maxRow = -Infinity;

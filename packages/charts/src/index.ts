@@ -35,6 +35,7 @@ export {
   type ChartPieRenderReadModel,
   type ChartPieSliceReadModel,
   type ChartRenderKind,
+  type ChartRenderData,
   type ChartRenderReadModel,
   type ChartRenderReadModelInput,
   type ChartRenderViewModel,
@@ -50,3 +51,5 @@ export {
   type ChartValueAxisReadModel,
   type ChartValueDirection,
 } from "./render-read-model";
+
+export { createChartPointRenderViewModel, type ChartPointPresentation, type ChartPointRenderData, type ChartPointRenderViewModelInput } from "./point-render-view-model";

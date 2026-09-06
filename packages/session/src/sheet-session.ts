@@ -1,3 +1,6 @@
+import { getSheetTabsReadModel, getSheetTabColorReadModel, getSheetVisibilityReadModel, getMoveCopySheetReadModel,
+  type SheetReadMetadata, type SpreadsheetSheetTabsViewModel, type SpreadsheetSheetTabColorReadModel,
+  type SpreadsheetSheetVisibilityReadModel, type SpreadsheetMoveCopySheetReadModel } from "./sheet-read-models";
 import type {
   CellCoord,
   SelectionState,
@@ -56,46 +59,9 @@ export type SpreadsheetSheetTabCommand =
       sheetId: string;
     };
 
-export interface SpreadsheetSheetTabViewModel {
-  color?: string;
-  id: string;
-  name: string;
-}
-
-export interface SpreadsheetSheetTabsViewModel {
-  activeSheetId: string;
-  sheetTabs: SpreadsheetSheetTabViewModel[];
-}
-
-export interface SpreadsheetHiddenSheetReadModel {
-  id: string;
-  name: string;
-}
-
-export interface SpreadsheetSheetVisibilityReadModel {
-  canHideSheet: boolean;
-  hiddenSheets: SpreadsheetHiddenSheetReadModel[];
-}
-
-export interface SpreadsheetSheetTabColorReadModel {
-  color?: string;
-  sheetId: string;
-  sheetName: string;
-}
-
-export interface SpreadsheetSheetPositionReadModel {
-  beforeSheetId?: string;
-  beforeSheetName?: string;
-  targetIndex: number;
-}
-
-export interface SpreadsheetMoveCopySheetReadModel {
-  canMove: boolean;
-  defaultTargetIndex: number;
-  positions: SpreadsheetSheetPositionReadModel[];
-  sheetId: string;
-  sheetName: string;
-}
+export type { SpreadsheetSheetTabViewModel, SpreadsheetSheetTabsViewModel, SpreadsheetHiddenSheetReadModel,
+  SpreadsheetSheetVisibilityReadModel, SpreadsheetSheetTabColorReadModel, SpreadsheetSheetPositionReadModel,
+  SpreadsheetMoveCopySheetReadModel } from "./sheet-read-models";
 
 export interface SheetSessionState {
   activeSheetId: string;
@@ -157,76 +123,23 @@ const FIRST_CELL: CellCoord = { row: 0, col: 0 };
 export class SheetSessionFacet implements SpreadsheetSheetsSessionApi {
   constructor(private readonly context: SheetSessionContext) {}
 
+  private readSheetMetadata(): SheetReadMetadata[] {
+    const {sheetOrder, sheets} = this.context.getDocumentState();
+    return sheetOrder.map(id => ({id, name: sheets[id]?.name ?? id,
+      visibility: sheets[id]?.visibility, tabColor: sheets[id]?.tabColor}));
+  }
+
   getTabsModel(): SpreadsheetSheetTabsViewModel {
-    const { activeSheetId } = this.context.getState();
-    const { sheetOrder, sheets } = this.context.getDocumentState();
-    const visibleSheetIds = sheetOrder.filter(
-      (id) => sheets[id]?.visibility !== "hidden",
-    );
-
-    return {
-      activeSheetId,
-      sheetTabs: visibleSheetIds.map((id) => ({
-        ...(sheets[id]?.tabColor ? { color: sheets[id].tabColor } : {}),
-        id,
-        name: sheets[id]?.name ?? id,
-      })),
-    };
+    return getSheetTabsReadModel(this.readSheetMetadata(), this.context.getState().activeSheetId);
   }
-
   getTabColorModel(sheetId: string): SpreadsheetSheetTabColorReadModel | null {
-    const sheet = this.context.getDocumentState().sheets[sheetId];
-    if (!sheet) return null;
-    return {
-      color: sheet.tabColor,
-      sheetId,
-      sheetName: sheet.name,
-    };
+    return getSheetTabColorReadModel(this.readSheetMetadata(), sheetId);
   }
-
   getVisibilityModel(): SpreadsheetSheetVisibilityReadModel {
-    const { sheetOrder, sheets } = this.context.getDocumentState();
-    const visibleSheetCount = sheetOrder.filter(
-      (id) => sheets[id]?.visibility !== "hidden",
-    ).length;
-    return {
-      canHideSheet: visibleSheetCount > 1,
-      hiddenSheets: sheetOrder.flatMap((id) => (
-        sheets[id]?.visibility === "hidden"
-          ? [{ id, name: sheets[id]?.name ?? id }]
-          : []
-      )),
-    };
+    return getSheetVisibilityReadModel(this.readSheetMetadata());
   }
-
   getMoveCopyModel(sheetId: string): SpreadsheetMoveCopySheetReadModel | null {
-    const document = this.context.getDocumentState();
-    const sourceIndex = document.sheetOrder.indexOf(sheetId);
-    const sheet = document.sheets[sheetId];
-    if (!sheet || sourceIndex < 0 || sheet.visibility === "hidden") return null;
-    const visibleSheetIds = document.sheetOrder.filter(
-      (id) => document.sheets[id]?.visibility !== "hidden",
-    );
-    const visibleSourceIndex = visibleSheetIds.indexOf(sheetId);
-
-    return {
-      canMove: visibleSheetIds.length > 1,
-      defaultTargetIndex: visibleSheetIds.length === 1
-        ? document.sheetOrder.length
-        : visibleSourceIndex === visibleSheetIds.length - 1
-          ? 0
-          : document.sheetOrder.length,
-      positions: [
-        ...visibleSheetIds.map((id) => ({
-          beforeSheetId: id,
-          beforeSheetName: document.sheets[id]?.name ?? id,
-          targetIndex: document.sheetOrder.indexOf(id),
-        })),
-        { targetIndex: document.sheetOrder.length },
-      ],
-      sheetId,
-      sheetName: sheet.name,
-    };
+    return getMoveCopySheetReadModel(this.readSheetMetadata(), sheetId);
   }
 
   addSheet(): string {

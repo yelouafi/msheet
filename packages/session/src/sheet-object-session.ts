@@ -1,3 +1,5 @@
+import type { ChartPointRenderData } from "@msheet/charts";
+import { legacyChartPointData } from "./legacy-chart-point-data";
 import type {
   CellCoord,
   ChartAxesSpec,
@@ -115,7 +117,7 @@ export interface SheetObjectSessionContext
 
 export interface SpreadsheetSheetObjectReadModel {
   activeSheetId: string;
-  chartDataByObjectId: Record<string, ResolvedChartData | null>;
+  chartDataByObjectId: Record<string, ChartPointRenderData | null>;
   objects: readonly SheetObject[];
   selectedObjectId: string | null;
 }
@@ -777,14 +779,14 @@ export class SheetObjectSessionFacet implements SpreadsheetSheetObjectSessionApi
   getReadModel(): SpreadsheetSheetObjectReadModel {
     const state = this.context.getState();
     const objects = this.context.engine.getSheetObjects(state.activeSheetId);
-    const chartDataByObjectId: Record<string, ResolvedChartData | null> = {};
+    const chartDataByObjectId: Record<string, ChartPointRenderData | null> = {};
     for (const object of objects) {
       if (object.kind !== "chart") {
         chartDataByObjectId[object.id] = null;
         continue;
       }
 
-      chartDataByObjectId[object.id] = this.context.engine.getResolvedChartData(object.id);
+      chartDataByObjectId[object.id] = legacyChartPointData(this.context.engine.getResolvedChartData(object.id), object.chart?.type);
     }
 
     return {

@@ -1,7 +1,6 @@
 import type {
   CellCoord,
   CellRange,
-  CellValue,
 } from "@msheet/core/types";
 import {
   clonePivotGeneratedRegion,
@@ -94,11 +93,8 @@ export interface PivotRefreshError {
   blockingRegion?: PivotBlockingRegion;
 }
 
-export interface PivotSourceMember {
-  fieldId: string;
-  value: CellValue;
-  count: number;
-}
+export type { PivotSourceMember } from "@msheet/pivot";
+import type { PivotSourceMember } from "@msheet/pivot";
 
 export interface PivotTableResultState {
   pivotTableId: PivotTableId;

@@ -259,7 +259,7 @@ export function evaluateWorksheetFilter(sheet: Worksheet, filter: WorksheetFilte
   for (let row = bounds.topLeft.row + 1; row <= bounds.bottomRight.row; row += 1) {
     const visible = criteria.every(([col, criterion]) => {
       const cell = sheet.cells[cellKey(row, col)];
-      return matchesCriterion(cell, criterion);
+      return matchesWorksheetFilterCriterion(cell, criterion);
     });
     if (!visible) {
       filteredRows[row] = true;
@@ -283,7 +283,8 @@ export function evaluateWorksheetFilterRegions(
   return filteredRows;
 }
 
-function matchesCriterion(cell: CellData | undefined, criterion: WorksheetFilterCriterion): boolean {
+/** Evaluate an effective cell without granting mutable worksheet access. */
+export function matchesWorksheetFilterCriterion(cell: CellData | undefined, criterion: WorksheetFilterCriterion): boolean {
   switch (criterion.type) {
     case "compound":
       return criterion.operator === "and"

@@ -1,4 +1,4 @@
-import { cellKey } from "@msheet/core/cell-address";
+import { readConditionalFormatCell, runConditionalFormatRead } from "./cell-reader";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { SpreadsheetError, ErrorType, isError } from "@msheet/core/errors";
 import {
@@ -36,6 +36,7 @@ import { resolveNamedRangeFormulaResult } from "@msheet/formula/grid-runtime";
 import { parse } from "@msheet/formula/parser";
 import {
   getArrayLikeTopLeftValue,
+  createReferenceValue,
   isArrayLikeValue,
   materializeFormulaResult,
   type FormulaResult,
@@ -137,6 +138,7 @@ function shiftFormulaAst(node: ASTNode, rowOffset: number, colOffset: number): A
 }
 
 export function getFormulaRuleAnchor(rule: ConditionalFormatRule): CellCoord {
+  if (rule.formulaAnchor) return { ...rule.formulaAnchor };
   const firstRange = rule.ranges[0];
   if (!firstRange) return { row: 0, col: 0 };
   return normalizeBounds(firstRange).topLeft;
@@ -153,16 +155,15 @@ function buildFormulaSheetMaps(
   // Formula evaluation reads Workbook graphs without mutating them. Keep the
   // legacy EvalContext compatibility cast isolated at this package boundary.
   const sheets = (options.sheets ?? { [sheet.id]: sheet }) as Record<string, Worksheet>;
-  const sheetOrder = options.sheetOrder ?? [sheet.id];
-  const sheetIdToName: Record<string, string> = {};
-  const sheetNameToId: Record<string, string> = {};
+  const sheetOrder = options.sheetOrder ?? Object.keys(sheets);
+  const sheetIdToName: Record<string, string> = Object.create(null);
+  const sheetNameToId: Record<string, string> = Object.create(null);
 
   for (const sheetId of sheetOrder) {
     const targetSheet = sheets[sheetId];
     if (!targetSheet) continue;
     sheetIdToName[sheetId] = targetSheet.name;
-    sheetNameToId[targetSheet.name] = sheetId;
-    sheetNameToId[sheetId] = sheetId;
+    sheetNameToId[targetSheet.name.toUpperCase()] = sheetId;
   }
 
   return { sheets, sheetIdToName, sheetNameToId };
@@ -179,6 +180,12 @@ function buildConditionalFormulaEvalContext(
   const currentSheetName = sheetIdToName[sheet.id] ?? sheet.name;
   const evaluationNow = options.now ?? new Date();
   const resolvingDefinedNames = new Set<string>();
+  // Formula text addresses display names. Internal IDs are deliberately not
+  // aliases: a legitimate display name may equal another sheet's ID.
+  const findSheet = (name: string): Worksheet | undefined => {
+    const id = sheetNameToId[name.toUpperCase()];
+    return id === undefined ? undefined : sheets[id];
+  };
 
   const ctx: EvalContext = {
     currentSheet: currentSheetName,
@@ -190,8 +197,24 @@ function buildConditionalFormulaEvalContext(
     thousandsSeparator: options.thousandsSeparator,
     now: evaluationNow,
     functionRegistry: options.functionRegistry,
+    resources: options.resources && {
+      step: () => runConditionalFormatRead(options, () => options.resources?.step?.()),
+      reserveArray: (height, width) => runConditionalFormatRead(options, () => options.resources?.reserveArray?.(height, width)),
+    },
+    resolveStructuredReference(reference) {
+      if (!options.resolveTableReference) return undefined;
+      const resolved = runConditionalFormatRead(options, () => options.resolveTableReference!(reference,
+        {sheetId: sheetNameToId[ctx.currentSheet.toUpperCase()] ?? sheet.id, cell: ctx.currentCell ?? coord}));
+      if (!resolved || resolved instanceof SpreadsheetError) return resolved;
+      const target = sheets[resolved.sheetId];
+      if (!target) return new SpreadsheetError(ErrorType.REF);
+      const {topLeft, bottomRight} = normalizeBounds(resolved.range);
+      return createReferenceValue({sheet: target.name, startRow: topLeft.row, startCol: topLeft.col,
+        height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1,
+        values: ctx.getRangeValues(target.name, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)});
+    },
     resolveDefinedName(name: string, qualifier?: string) {
-      const currentSheetId = sheetNameToId[ctx.currentSheet] ?? sheet.id;
+      const currentSheetId = sheetNameToId[ctx.currentSheet.toUpperCase()] ?? sheet.id;
       const namedRange = qualifier
         ? resolveQualifiedNamedRange(
             namedRanges,
@@ -211,15 +234,17 @@ function buildConditionalFormulaEvalContext(
         }
         const baseCell = namedRange.baseCell ?? namedRange.start;
         const callerCell = ctx.currentCell ?? baseCell;
-        const expression = getFormulaExpression(namedRange.refersTo);
+        const resolved = options.resolveNameFormula ? runConditionalFormatRead(options,
+          () => options.resolveNameFormula!(namedRange, {sheetId: currentSheetId, cell: callerCell})) : undefined;
+        const expression = getFormulaExpression(resolved ?? namedRange.refersTo);
         if (expression === null) return new SpreadsheetError(ErrorType.NAME);
         try {
           const definedNameAst = shiftFormulaAst(
             parse(tokenize(expression), {
               functionRegistry: options.functionRegistry,
             }),
-            callerCell.row - baseCell.row,
-            callerCell.col - baseCell.col,
+            resolved === undefined ? callerCell.row - baseCell.row : 0,
+            resolved === undefined ? callerCell.col - baseCell.col : 0,
           );
           const scope = getNamedRangeScope(namedRange);
           const evaluationSheetId = scope.kind === "worksheet"
@@ -246,38 +271,36 @@ function buildConditionalFormulaEvalContext(
       );
     },
     getCellValue(sheetName: string, row: number, col: number) {
-      const sheetId = sheetNameToId[sheetName] ?? sheetName;
-      const targetSheet = sheets[sheetId];
+      const targetSheet = findSheet(sheetName);
       if (!targetSheet || row < 0 || col < 0) return new SpreadsheetError(ErrorType.REF);
-      const cell = targetSheet.cells[cellKey(row, col)];
+      const cell = readConditionalFormatCell(targetSheet, row, col, options);
       return cell?.value ?? null;
     },
     getCellInput(sheetName: string, row: number, col: number) {
-      const sheetId = sheetNameToId[sheetName] ?? sheetName;
-      const targetSheet = sheets[sheetId];
+      const targetSheet = findSheet(sheetName);
       if (!targetSheet || row < 0 || col < 0) return null;
-      const cell = targetSheet.cells[cellKey(row, col)];
+      const cell = readConditionalFormatCell(targetSheet, row, col, options);
       return cell?.input ?? null;
     },
     isRowFiltered(sheetName: string, row: number) {
-      const sheetId = sheetNameToId[sheetName] ?? sheetName;
-      return !!sheets[sheetId]?.filteredRows?.[row];
+      return !!findSheet(sheetName)?.filteredRows?.[row];
     },
     isRowManuallyHidden(sheetName: string, row: number) {
-      const sheetId = sheetNameToId[sheetName] ?? sheetName;
-      const targetSheet = sheets[sheetId];
+      const targetSheet = findSheet(sheetName);
       return !!targetSheet?.hiddenRows?.[row]
         || isWorksheetOutlineIndexHidden(targetSheet?.rowGroups, row);
     },
     getRangeValues(sheetName: string, startRow: number, startCol: number, endRow: number, endCol: number) {
-      const sheetId = sheetNameToId[sheetName] ?? sheetName;
-      const targetSheet = sheets[sheetId];
+      const targetSheet = findSheet(sheetName);
       if (!targetSheet || startRow < 0 || startCol < 0 || endRow < 0 || endCol < 0) return [];
+      const height = endRow - startRow + 1, width = endCol - startCol + 1;
+      if (height < 1 || width < 1) return [];
+      if (options.reserveFormulaRange) runConditionalFormatRead(options, () => options.reserveFormulaRange!(height, width));
       const result: CellData["value"][][] = [];
       for (let row = startRow; row <= endRow; row++) {
         const values: CellData["value"][] = [];
         for (let col = startCol; col <= endCol; col++) {
-          const cell = targetSheet.cells[cellKey(row, col)];
+          const cell = readConditionalFormatCell(targetSheet, row, col, options);
           values.push(cell?.value ?? null);
         }
         result.push(values);
@@ -295,8 +318,22 @@ function evaluateConditionalFormula(
   sheet: Worksheet,
   coord: CellCoord,
   options: ConditionalFormatEvaluationOptions,
+  evaluation: "cell" | "ruleThreshold" = "cell",
 ): FormulaResult | null {
-  const expression = getFormulaExpression(formula);
+  const resolved = options.resolveFormula ? runConditionalFormatRead(options, () => options.resolveFormula!(Object.freeze({
+    sheetId: sheet.id, ruleId: rule.id, cell: Object.freeze({...coord}), formula, evaluation,
+  }))) : undefined;
+  const resolvedEvaluation = runConditionalFormatRead(options, () => {
+    if (resolved === undefined || typeof resolved === "string") return {formula: resolved ?? formula, cell: {...coord}};
+    const {row, col} = resolved.cell;
+    if (typeof resolved.formula !== "string" || ![row, col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))
+      throw new TypeError("Invalid resolved conditional-format formula.");
+    if (evaluation === "cell" && (row !== coord.row || col !== coord.col))
+      throw new TypeError("Resolved conditional-format formula changed its cell caller.");
+    return {formula: resolved.formula, cell: {row, col}};
+  });
+  const evaluationCoord = resolvedEvaluation.cell;
+  const expression = getFormulaExpression(resolvedEvaluation.formula);
   if (!expression) return null;
   const astCache = getConditionalFormulaAstCache(options.functionRegistry);
 
@@ -318,9 +355,16 @@ function evaluateConditionalFormula(
     return null;
   }
 
-  const anchor = getFormulaRuleAnchor(rule);
-  const shiftedAst = shiftFormulaAst(ast, coord.row - anchor.row, coord.col - anchor.col);
-  return evaluate(shiftedAst, buildConditionalFormulaEvalContext(sheet, coord, options));
+  const anchor = resolved === undefined ? getFormulaRuleAnchor(rule) : evaluationCoord;
+  const shiftedAst = shiftFormulaAst(ast, evaluationCoord.row - anchor.row, evaluationCoord.col - anchor.col);
+  const ctx = buildConditionalFormulaEvalContext(sheet, evaluationCoord, options);
+  if (options.createRandomSource) {
+    const random = runConditionalFormatRead(options, () => options.createRandomSource!({
+      sheetId: sheet.id, cell: {...evaluationCoord}, ruleId: rule.id, expression,
+    }));
+    ctx.random = () => runConditionalFormatRead(options, random);
+  }
+  return evaluate(shiftedAst, ctx);
 }
 
 export function evaluateFormulaCondition(
@@ -346,8 +390,9 @@ function evaluateFormulaOperandScalar(
   sheet: Worksheet,
   coord: CellCoord,
   options: ConditionalFormatEvaluationOptions,
+  evaluation: "cell" | "ruleThreshold" = "cell",
 ): CellData["value"] | undefined {
-  const result = evaluateConditionalFormula(operand.formula, rule, sheet, coord, options);
+  const result = evaluateConditionalFormula(operand.formula, rule, sheet, coord, options, evaluation);
   if (result === null) return undefined;
   const scalar = isArrayLikeValue(result)
     ? getArrayLikeTopLeftValue(result)
@@ -361,9 +406,10 @@ export function evaluateNumberOperand(
   sheet: Worksheet,
   coord: CellCoord,
   options: ConditionalFormatEvaluationOptions,
+  evaluation: "cell" | "ruleThreshold" = "cell",
 ): number | null {
   if (typeof operand === "number") return Number.isFinite(operand) ? operand : null;
-  const scalar = evaluateFormulaOperandScalar(operand, rule, sheet, coord, options);
+  const scalar = evaluateFormulaOperandScalar(operand, rule, sheet, coord, options, evaluation);
   if (scalar === undefined) return null;
   const numeric = coerceScalarToNumeric(scalar, options.numeric ?? numberBackend);
   return isError(numeric) ? null : numericToApproxNumber(numeric);

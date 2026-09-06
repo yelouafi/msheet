@@ -17,7 +17,8 @@
     "@msheet/conditional-formatting": "1.0.0",
     "@msheet/core": "1.0.0",
     "@msheet/formula": "1.0.0",
-    "@msheet/formula-language": "1.0.0"
+    "@msheet/formula-language": "1.0.0",
+    "@msheet/pivot": "1.0.0"
   },
   "devDependencies": {
     "@msheet/formula-packs-full-preset": "1.0.0",

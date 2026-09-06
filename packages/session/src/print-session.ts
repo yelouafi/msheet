@@ -1,3 +1,5 @@
+import type { ChartPointRenderData } from "@msheet/charts";
+import { legacyChartPointData } from "./legacy-chart-point-data";
 import {
   normalizeBounds,
   unionBounds,
@@ -11,7 +13,6 @@ import type {
   CellData,
   CellFormat,
   MergeRegion,
-  ResolvedChartData,
   SelectionRange,
   SelectionState,
   SheetObject,
@@ -58,7 +59,7 @@ export interface SpreadsheetPrintMergeReadModel {
 
 export interface SpreadsheetPrintSheetObjectReadModel {
   object: SheetObject;
-  chartData?: ResolvedChartData | null;
+  chartData?: ChartPointRenderData | null;
 }
 
 export interface SpreadsheetPrintSheetReadModel {
@@ -795,7 +796,7 @@ export class PrintSessionFacet implements SpreadsheetPrintSessionApi {
         .map((object): SpreadsheetPrintSheetObjectReadModel => ({
           object,
           ...(object.kind === "chart"
-            ? { chartData: this.context.engine.getResolvedChartData(object.id) }
+            ? { chartData: legacyChartPointData(this.context.engine.getResolvedChartData(object.id), object.chart?.type) }
             : {}),
         }));
       return [{

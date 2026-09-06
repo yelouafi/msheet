@@ -21,7 +21,14 @@ export interface FormulaPivotDataRequest {
   items: readonly FormulaPivotDataItem[];
 }
 
+export interface FormulaEvaluationResources {
+  step?(): void;
+  reserveArray?(height: number, width: number): void;
+}
+
 export interface EvalContext {
+  /** Host-owned execution accounting; no workbook mutation authority. */
+  resources?: FormulaEvaluationResources;
   getCellValue(sheet: string, row: number, col: number): CellValue;
   getRangeValues(
     sheet: string,
@@ -45,6 +52,9 @@ export interface EvalContext {
   decimalSeparator?: string;
   thousandsSeparator?: string;
   now?: Date;
+  /** Evaluation-owned entropy, returning a finite value in [0, 1). Hosts can
+   * supply a captured/replayable stream. Omission uses Math.random. */
+  random?: () => number;
   names?: Record<string, FormulaResult>;
   resolveDefinedName?: (name: string, qualifier?: string) => FormulaResult | undefined;
   resolveDefinedNameExpression?: (

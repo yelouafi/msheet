@@ -1,4 +1,5 @@
 import type { CellValue } from "@msheet/core/types";
+import type { FormulaEvaluationResources } from "./eval-context";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import {
   createArrayValue,
@@ -18,6 +19,7 @@ export interface ArrayLiftPosition {
 }
 
 interface LiftOptions {
+  resources?: FormulaEvaluationResources;
   propagateErrors?: boolean;
 }
 
@@ -57,7 +59,9 @@ export function getLiftedElement(
 export function createLiftedArrayValue(
   shape: ArrayLiftShape,
   getCell: (position: ArrayLiftPosition) => CellValue,
+  resources?: FormulaEvaluationResources,
 ): FormulaArrayValue {
+  resources?.reserveArray?.(shape.height, shape.width);
   return createArrayValue({
     height: shape.height,
     width: shape.width,
@@ -85,7 +89,7 @@ export function liftUnary(
     const cell = getLiftedElement(value, position.rowIndex, position.colIndex);
     if (options.propagateErrors !== false && isError(cell)) return cell;
     return mapCell(cell, position);
-  });
+  }, options.resources);
 }
 
 export function liftBinary(
@@ -120,7 +124,7 @@ export function liftBinary(
       if (isError(rightCell)) return rightCell;
     }
     return mapCell(leftCell, rightCell, position);
-  });
+  }, options.resources);
 }
 
 export function liftTernary(
@@ -160,7 +164,7 @@ export function liftTernary(
       if (isError(thirdCell)) return thirdCell;
     }
     return mapCell(firstCell, secondCell, thirdCell, position);
-  });
+  }, options.resources);
 }
 
 export function liftQuaternary(
@@ -210,7 +214,7 @@ export function liftQuaternary(
       if (isError(fourthCell)) return fourthCell;
     }
     return mapCell(firstCell, secondCell, thirdCell, fourthCell, position);
-  });
+  }, options.resources);
 }
 
 export function liftQuinary(
@@ -273,7 +277,7 @@ export function liftQuinary(
       fifthCell,
       position,
     );
-  });
+  }, options.resources);
 }
 
 export function liftSenary(
@@ -343,5 +347,5 @@ export function liftSenary(
       sixthCell,
       position,
     );
-  });
+  }, options.resources);
 }

@@ -265,10 +265,12 @@ function projectArrayLikeValue(
   source: ArrayLikeProjectionSource,
   rowIndexes: readonly number[],
   colIndexes: readonly number[],
+  ctx: EvalContext,
   options: {
     preserveReference?: boolean;
   } = {},
 ): FormulaResult {
+  ctx.resources?.reserveArray?.(rowIndexes.length, colIndexes.length);
   if (
     options.preserveReference
     && isReferenceValue(source)
@@ -298,11 +300,13 @@ function createSlicedArrayValue(
   source: ArrayLikeProjectionSource,
   rowSlice: { start: number; count: number },
   colSlice: { start: number; count: number },
+  ctx: EvalContext,
 ): FormulaResult {
   return projectArrayLikeValue(
     source,
     createSelectionIndexes(rowSlice.start, rowSlice.count),
     createSelectionIndexes(colSlice.start, colSlice.count),
+    ctx,
   );
 }
 
@@ -310,17 +314,19 @@ function createProjectedArrayValue(
   source: ArrayLikeProjectionSource,
   rowIndexes: readonly number[],
   colIndexes: readonly number[],
+  ctx: EvalContext,
   options: {
     preserveReference?: boolean;
   } = {},
 ): FormulaResult {
-  return projectArrayLikeValue(source, rowIndexes, colIndexes, options);
+  return projectArrayLikeValue(source, rowIndexes, colIndexes, ctx, options);
 }
 
 function createAxisProjectedArrayValue(
   source: ArrayLikeProjectionSource,
   axis: SortAxis,
   indexes: readonly number[],
+  ctx: EvalContext,
   options: {
     preserveReference?: boolean;
   } = {},
@@ -329,6 +335,7 @@ function createAxisProjectedArrayValue(
     source,
     axis === "row" ? indexes : createSequentialIndexes(source.height),
     axis === "col" ? indexes : createSequentialIndexes(source.width),
+    ctx,
     options,
   );
 }
@@ -340,6 +347,7 @@ function createSequenceArrayValue(
   step: NumericValue,
   ctx: EvalContext,
 ): FormulaResult {
+  ctx.resources?.reserveArray?.(rows, columns);
   let nextValue = start;
   const values: CellValue[][] = [];
 
@@ -383,13 +391,15 @@ function createRandomArrayValue(
     }
   }
 
+  ctx.resources?.reserveArray?.(rows, columns);
+  const random = ctx.random ?? Math.random;
   const values: CellValue[][] = [];
   for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
     const row: CellValue[] = [];
     for (let colIndex = 0; colIndex < columns; colIndex += 1) {
       const nextValue = wholeNumber
-        ? integerMin + Math.floor(Math.random() * ((integerMax - integerMin) + 1))
-        : minValue + (Math.random() * (maxValue - minValue));
+        ? integerMin + Math.floor(random() * ((integerMax - integerMin) + 1))
+        : minValue + (random() * (maxValue - minValue));
       row.push(ctx.numeric.fromNumber(nextValue));
     }
     values.push(row);
@@ -407,11 +417,13 @@ function createExpandedArrayValue(
   rows: number,
   columns: number,
   padWith: CellValue,
+  ctx: EvalContext,
 ): FormulaResult | SpreadsheetError {
   if (rows < source.height || columns < source.width) {
     return new SpreadsheetError(ErrorType.VALUE);
   }
 
+  ctx.resources?.reserveArray?.(rows, columns);
   return createArrayValue({
     height: rows,
     width: columns,
@@ -425,7 +437,8 @@ function createExpandedArrayValue(
   });
 }
 
-function createTransposedArrayValue(source: ArrayLikeData): FormulaResult {
+function createTransposedArrayValue(source: ArrayLikeData, ctx: EvalContext): FormulaResult {
+  ctx.resources?.reserveArray?.(source.width, source.height);
   const values: CellValue[][] = [];
 
   for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
@@ -456,9 +469,9 @@ function shouldIgnoreFlattenedValue(
   return false;
 }
 
-function materializeFlattenValue(value: CellValue, ignoreMode: FlattenIgnoreMode): CellValue {
+function materializeFlattenValue(value: CellValue, ignoreMode: FlattenIgnoreMode, ctx: EvalContext): CellValue {
   if (isBlankValue(value) && ignoreMode !== 1 && ignoreMode !== 3) {
-    return 0 as unknown as CellValue;
+    return ctx.numeric.fromNumber(0);
   }
   return value;
 }
@@ -468,7 +481,20 @@ function createFlattenedArrayValue(
   orientation: SortAxis,
   ignoreMode: FlattenIgnoreMode,
   scanByColumn: boolean,
+  ctx: EvalContext,
 ): FormulaResult {
+  let count = source.height * source.width;
+  if (ignoreMode !== 0) {
+    count = 0;
+    for (let row = 0; row < source.height; row += 1) {
+      for (let col = 0; col < source.width; col += 1) {
+        ctx.resources?.step?.();
+        if (!shouldIgnoreFlattenedValue(source.values[row]?.[col] ?? null, ignoreMode)) count += 1;
+      }
+    }
+  }
+  if (count === 0) return new SpreadsheetError(ErrorType.CALC);
+  ctx.resources?.reserveArray?.(1, count);
   const flattened: CellValue[] = [];
 
   if (scanByColumn) {
@@ -476,7 +502,7 @@ function createFlattenedArrayValue(
       for (let rowIndex = 0; rowIndex < source.height; rowIndex += 1) {
         const value = source.values[rowIndex]?.[colIndex] ?? null;
         if (shouldIgnoreFlattenedValue(value, ignoreMode)) continue;
-        flattened.push(materializeFlattenValue(value, ignoreMode));
+        flattened.push(materializeFlattenValue(value, ignoreMode, ctx));
       }
     }
   } else {
@@ -484,7 +510,7 @@ function createFlattenedArrayValue(
       for (let colIndex = 0; colIndex < source.width; colIndex += 1) {
         const value = source.values[rowIndex]?.[colIndex] ?? null;
         if (shouldIgnoreFlattenedValue(value, ignoreMode)) continue;
-        flattened.push(materializeFlattenValue(value, ignoreMode));
+        flattened.push(materializeFlattenValue(value, ignoreMode, ctx));
       }
     }
   }
@@ -493,6 +519,7 @@ function createFlattenedArrayValue(
     return new SpreadsheetError(ErrorType.CALC);
   }
 
+  if (orientation === "col") ctx.resources?.reserveArray?.(count, 1);
   return orientation === "col"
     ? createArrayValue({
       height: flattened.length,
@@ -506,11 +533,13 @@ function createFlattenedArrayValue(
     });
 }
 
-function getWrapVectorValues(source: ArrayLikeData): CellValue[] | SpreadsheetError {
+function getWrapVectorValues(source: ArrayLikeData, ctx: EvalContext): CellValue[] | SpreadsheetError {
   if (source.height === 1) {
+    ctx.resources?.reserveArray?.(1, source.width);
     return source.values[0]?.slice(0, source.width) ?? [];
   }
   if (source.width === 1) {
+    ctx.resources?.reserveArray?.(source.height, 1);
     return createSequentialIndexes(source.height).map((rowIndex) => {
       return source.values[rowIndex]?.[0] ?? null;
     });
@@ -540,6 +569,7 @@ function createWrappedArrayValue(
   wrapCount: number,
   orientation: SortAxis,
   padWith: CellValue,
+  ctx: EvalContext,
 ): FormulaResult {
   const height = orientation === "row"
     ? Math.ceil(vector.length / wrapCount)
@@ -548,6 +578,7 @@ function createWrappedArrayValue(
     ? Math.min(wrapCount, vector.length)
     : Math.ceil(vector.length / wrapCount);
 
+  ctx.resources?.reserveArray?.(height, width);
   const values = Array.from({ length: height }, () => {
     return Array.from({ length: width }, () => padWith);
   });
@@ -642,9 +673,11 @@ function createAxisLambdaArrayValue(
   if (isError(lambda)) return lambda;
   const invoke = createLambdaInvoker(lambda, ctx, evaluate);
   const lambdaArgs: [FormulaResult] = [null];
+  ctx.resources?.reserveArray?.(axis === "row" ? itemCount : 1, axis === "row" ? 1 : itemCount);
   const scalarValues: CellValue[] = [];
 
   for (let index = 0; index < itemCount; index += 1) {
+    ctx.resources?.reserveArray?.(axis === "row" ? 1 : source.height, axis === "row" ? source.width : 1);
     const slice = sliceArrayLikeAxisItem(source, axis, index);
     if (isError(slice)) return slice;
 
@@ -675,6 +708,7 @@ function createMappedLambdaArrayValue(
 ): FormulaResult | SpreadsheetError {
   const shape = resolveSharedArrayShape(sources);
   if (isError(shape)) return shape;
+  ctx.resources?.reserveArray?.(shape.height, shape.width);
   const invoke = createLambdaInvoker(lambda, ctx, evaluate);
   const lambdaArgs = new Array<FormulaResult>(sources.length);
 
@@ -730,6 +764,7 @@ function foldArrayWithLambda(
   const initialState = resolveAccumulatorInitialState(initialArg, ctx, evaluate);
   if (isError(initialState)) return initialState;
 
+  if (mode === "scan") ctx.resources?.reserveArray?.(source.height, source.width);
   let { accumulator, hasAccumulator } = initialState;
   const values: CellValue[][] = [];
 
@@ -790,9 +825,10 @@ function evaluateLambdaScalarResult(
   return resolveLambdaScalarOutput(result);
 }
 
-function createHStackArrayValue(sources: ArrayLikeData[]): FormulaResult {
+function createHStackArrayValue(sources: ArrayLikeData[], ctx: EvalContext): FormulaResult {
   const height = Math.max(...sources.map((source) => source.height));
   const width = sources.reduce((sum, source) => sum + source.width, 0);
+  ctx.resources?.reserveArray?.(height, width);
   const values: CellValue[][] = [];
 
   for (let rowIndex = 0; rowIndex < height; rowIndex += 1) {
@@ -819,9 +855,10 @@ function createHStackArrayValue(sources: ArrayLikeData[]): FormulaResult {
   });
 }
 
-function createVStackArrayValue(sources: ArrayLikeData[]): FormulaResult {
+function createVStackArrayValue(sources: ArrayLikeData[], ctx: EvalContext): FormulaResult {
   const height = sources.reduce((sum, source) => sum + source.height, 0);
   const width = Math.max(...sources.map((source) => source.width));
+  ctx.resources?.reserveArray?.(height, width);
   const values: CellValue[][] = [];
 
   for (const source of sources) {
@@ -1245,6 +1282,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
         rows,
         columns ?? source.width,
         padWith,
+        ctx,
       );
     },
   },
@@ -1260,7 +1298,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
       const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
       if (isError(source)) return source;
 
-      return createTransposedArrayValue(source);
+      return createTransposedArrayValue(source, ctx);
     },
   },
   {
@@ -1281,7 +1319,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
       const scanByColumn = getLogicalValueArg(args[2], ctx, evaluate, false);
       if (isError(scanByColumn)) return scanByColumn;
 
-      return createFlattenedArrayValue(source, "col", ignoreMode, scanByColumn);
+      return createFlattenedArrayValue(source, "col", ignoreMode, scanByColumn, ctx);
     },
   },
   {
@@ -1302,7 +1340,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
       const scanByColumn = getLogicalValueArg(args[2], ctx, evaluate, false);
       if (isError(scanByColumn)) return scanByColumn;
 
-      return createFlattenedArrayValue(source, "row", ignoreMode, scanByColumn);
+      return createFlattenedArrayValue(source, "row", ignoreMode, scanByColumn, ctx);
     },
   },
   {
@@ -1317,14 +1355,14 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
       const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
       if (isError(source)) return source;
 
-      const vector = getWrapVectorValues(source);
+      const vector = getWrapVectorValues(source, ctx);
       if (isError(vector)) return vector;
 
       const wrapCount = getPositiveWrapCountArg(args[1], ctx, evaluate);
       if (isError(wrapCount)) return wrapCount;
 
       const padWith = resolveWrapPadValue(args[2], ctx, evaluate);
-      return createWrappedArrayValue(vector, wrapCount, "row", padWith);
+      return createWrappedArrayValue(vector, wrapCount, "row", padWith, ctx);
     },
   },
   {
@@ -1339,14 +1377,14 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
       const source = resolveArrayLikeOperand(args[0], ctx, evaluate);
       if (isError(source)) return source;
 
-      const vector = getWrapVectorValues(source);
+      const vector = getWrapVectorValues(source, ctx);
       if (isError(vector)) return vector;
 
       const wrapCount = getPositiveWrapCountArg(args[1], ctx, evaluate);
       if (isError(wrapCount)) return wrapCount;
 
       const padWith = resolveWrapPadValue(args[2], ctx, evaluate);
-      return createWrappedArrayValue(vector, wrapCount, "col", padWith);
+      return createWrappedArrayValue(vector, wrapCount, "col", padWith, ctx);
     },
   },
   {
@@ -1368,6 +1406,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
         return cols ?? new SpreadsheetError(ErrorType.VALUE);
       }
 
+      ctx.resources?.reserveArray?.(rows, cols);
       const values: CellValue[][] = [];
       for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
         const row: CellValue[] = [];
@@ -1499,7 +1538,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
         sources.push(source);
       }
 
-      return createHStackArrayValue(sources);
+      return createHStackArrayValue(sources, ctx);
     },
   },
   {
@@ -1518,7 +1557,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
         sources.push(source);
       }
 
-      return createVStackArrayValue(sources);
+      return createVStackArrayValue(sources, ctx);
     },
   },
   {
@@ -1546,7 +1585,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
       const colSlice = resolveTakeSlice(source.width, colCount);
       if (isError(colSlice)) return colSlice;
 
-      return createSlicedArrayValue(source, rowSlice, colSlice);
+      return createSlicedArrayValue(source, rowSlice, colSlice, ctx);
     },
   },
   {
@@ -1574,7 +1613,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
       const colSlice = resolveDropSlice(source.width, colCount);
       if (isError(colSlice)) return colSlice;
 
-      return createSlicedArrayValue(source, rowSlice, colSlice);
+      return createSlicedArrayValue(source, rowSlice, colSlice, ctx);
     },
   },
   {
@@ -1598,7 +1637,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
         colIndexes.push(colIndex);
       }
 
-      return createAxisProjectedArrayValue(source, "col", colIndexes);
+      return createAxisProjectedArrayValue(source, "col", colIndexes, ctx);
     },
   },
   {
@@ -1640,7 +1679,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
         rowIndexes.push(rowIndex);
       }
 
-      return createAxisProjectedArrayValue(source, "row", rowIndexes);
+      return createAxisProjectedArrayValue(source, "row", rowIndexes, ctx);
     },
   },
   {
@@ -1670,7 +1709,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
           : new SpreadsheetError(ErrorType.CALC);
       }
 
-      return createAxisProjectedArrayValue(source, axis, indexes);
+      return createAxisProjectedArrayValue(source, axis, indexes, ctx);
     },
   },
   {
@@ -1708,7 +1747,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
         ctx,
       );
 
-      return createAxisProjectedArrayValue(source, byCol ? "col" : "row", orderedIndexes);
+      return createAxisProjectedArrayValue(source, byCol ? "col" : "row", orderedIndexes, ctx);
     },
   },
   {
@@ -1767,7 +1806,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
         ctx,
       );
 
-      return createAxisProjectedArrayValue(source, axis, orderedIndexes);
+      return createAxisProjectedArrayValue(source, axis, orderedIndexes, ctx);
     },
   },
   {
@@ -1796,7 +1835,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
       );
       if (isError(uniqueIndexes)) return uniqueIndexes;
 
-      return createAxisProjectedArrayValue(source, byCol ? "col" : "row", uniqueIndexes);
+      return createAxisProjectedArrayValue(source, byCol ? "col" : "row", uniqueIndexes, ctx);
     },
   },
   {
@@ -1812,6 +1851,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
       if (isError(dim)) return dim;
       if (dim <= 0) return new SpreadsheetError(ErrorType.VALUE);
 
+      ctx.resources?.reserveArray?.(dim, dim);
       const values: CellValue[][] = [];
       for (let rowIndex = 0; rowIndex < dim; rowIndex += 1) {
         const row: CellValue[] = [];
@@ -1897,6 +1937,7 @@ export const ARRAY_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       const newHeight = lastRow - firstRow + 1;
       const newWidth = lastCol - firstCol + 1;
+      ctx.resources?.reserveArray?.(newHeight, newWidth);
 
       if (isReferenceValue(source)) {
         return createReferenceValue({

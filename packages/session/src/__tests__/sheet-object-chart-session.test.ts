@@ -487,11 +487,8 @@ describe("sheet object chart session", () => {
     expect(session.sheetObjects.setChartType(object.id, "scatter")).not.toBeNull();
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id])
       .toMatchObject({
-        categories: ["1", "10", "1000"],
-        series: [{
-          name: "Y",
-          values: [2, 5, 8],
-        }],
+        categories: [{text: "1"}, {text: "10"}, {text: "1000"}],
+        series: [{name: "Y", points: [{"y": {"numericValue": 2}}, {"y": {"numericValue": 5}}, {"y": {"numericValue": 8}}]}],
       });
   });
 
@@ -516,11 +513,7 @@ describe("sheet object chart session", () => {
         xValuesRangeText: "C2:C3",
     });
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id]?.series[0])
-      .toMatchObject({
-        bubbleSizes: [12, 18],
-        values: [10, 15],
-        xValues: [4, 6],
-      });
+      .toMatchObject({points: [{"y": {"numericValue": 10}, "x": {"numericValue": 4}, "bubbleSize": {"numericValue": 12}}, {"y": {"numericValue": 15}, "x": {"numericValue": 6}, "bubbleSize": {"numericValue": 18}}]});
   });
 
   it("preserves an exact cross-sheet source name when explicit Y is cleared", () => {
@@ -896,13 +889,8 @@ describe("sheet object chart session", () => {
     expect(engine.getSheetObject(object.id)?.chart?.series).toBeUndefined();
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id])
       .toMatchObject({
-        categories: ["Jan", "Feb"],
-        series: [{
-          bubbleSizes: [12, 18],
-          name: "Cost",
-          values: [4, 6],
-          xValues: [10, 15],
-        }],
+        categories: [{text: "Jan"}, {text: "Feb"}],
+        series: [{name: "Cost", points: [{"y": {"numericValue": 4}, "x": {"numericValue": 10}, "bubbleSize": {"numericValue": 12}}, {"y": {"numericValue": 6}, "x": {"numericValue": 15}, "bubbleSize": {"numericValue": 18}}]}],
       });
     expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
       series: [{
@@ -946,13 +934,8 @@ describe("sheet object chart session", () => {
     expect(session.sheetObjects.setChartType(object.id, "bubble")).not.toBeNull();
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id])
       .toMatchObject({
-        categories: ["Jan", "Feb", "Mar"],
-        series: [{
-          bubbleSizes: [12, 18, 24],
-          name: "Cost",
-          values: [4, 6, 8],
-          xValues: [10, 15, 20],
-        }],
+        categories: [{text: "Jan"}, {text: "Feb"}, {text: "Mar"}],
+        series: [{name: "Cost", points: [{"y": {"numericValue": 4}, "x": {"numericValue": 10}, "bubbleSize": {"numericValue": 12}}, {"y": {"numericValue": 6}, "x": {"numericValue": 15}, "bubbleSize": {"numericValue": 18}}, {"y": {"numericValue": 8}, "x": {"numericValue": 20}, "bubbleSize": {"numericValue": 24}}]}],
       });
     expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
       series: [{
@@ -995,13 +978,8 @@ describe("sheet object chart session", () => {
     expect(session.sheetObjects.setChartType(object.id, "bubble")).not.toBeNull();
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id])
       .toMatchObject({
-        series: [{
-          bubbleSizes: [12, 18],
-          color: "#123456",
-          name: "Cost",
-          values: [4, 6],
-          xValues: [10, 15],
-        }],
+        series: [{color: "#123456",
+          name: "Cost", points: [{"y": {"numericValue": 4}, "x": {"numericValue": 10}, "bubbleSize": {"numericValue": 12}}, {"y": {"numericValue": 6}, "x": {"numericValue": 15}, "bubbleSize": {"numericValue": 18}}]}],
       });
 
     expect(session.sheetObjects.setChartType(object.id, "column")).not.toBeNull();
@@ -1045,21 +1023,16 @@ describe("sheet object chart session", () => {
     ]);
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id])
       .toMatchObject({
-        series: [{
-          bubbleSizes: [12, 18],
-          color: "#abcdef",
-          name: "Operating cost",
-          values: [4, 6],
-          xValues: [10, 15],
-        }],
+        series: [{color: "#abcdef",
+          name: "Operating cost", points: [{"y": {"numericValue": 4}, "x": {"numericValue": 10}, "bubbleSize": {"numericValue": 12}}, {"y": {"numericValue": 6}, "x": {"numericValue": 15}, "bubbleSize": {"numericValue": 18}}]}],
       });
 
     expect(session.sheetObjects.setChartType(object.id, "column")).not.toBeNull();
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id]?.series)
       .toMatchObject([
-        { name: "Revenue", values: [10, 15] },
-        { color: "#abcdef", name: "Operating cost", values: [4, 6] },
-        { name: "Plan", values: [12, 18] },
+        {name: "Revenue", points: [{"y": {"numericValue": 10}}, {"y": {"numericValue": 15}}]},
+        {color: "#abcdef", name: "Operating cost", points: [{"y": {"numericValue": 4}}, {"y": {"numericValue": 6}}]},
+        {name: "Plan", points: [{"y": {"numericValue": 12}}, {"y": {"numericValue": 18}}]},
       ]);
   });
 
@@ -1223,19 +1196,11 @@ describe("sheet object chart session", () => {
       },
     }]);
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id]?.series[0])
-      .toMatchObject({
-        bubbleSizes: [200, 400],
-        values: [167000, 267000],
-        xValues: [200000, 300000],
-      });
+      .toMatchObject({points: [{"y": {"numericValue": 167000}, "x": {"numericValue": 200000}, "bubbleSize": {"numericValue": 200}}, {"y": {"numericValue": 267000}, "x": {"numericValue": 300000}, "bubbleSize": {"numericValue": 400}}]});
 
     expect(engine.showRows(sheetId, 3)).toBe(true);
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id]?.series[0])
-      .toMatchObject({
-        bubbleSizes: [200, 400, 556],
-        values: [167000, 267000, 229500],
-        xValues: [200000, 300000, 262500],
-      });
+      .toMatchObject({points: [{"y": {"numericValue": 167000}, "x": {"numericValue": 200000}, "bubbleSize": {"numericValue": 200}}, {"y": {"numericValue": 267000}, "x": {"numericValue": 300000}, "bubbleSize": {"numericValue": 400}}, {"y": {"numericValue": 229500}, "x": {"numericValue": 262500}, "bubbleSize": {"numericValue": 556}}]});
   });
 
   it("keeps source-index Y aligned with an offset inferred Bubble X range", () => {
@@ -1310,18 +1275,10 @@ describe("sheet object chart session", () => {
       },
     }]);
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id]?.series[0])
-      .toMatchObject({
-        bubbleSizes: [200, 556],
-        values: [167000, 229500],
-        xValues: [200000, 262500],
-      });
+      .toMatchObject({points: [{"y": {"numericValue": 167000}, "x": {"numericValue": 200000}, "bubbleSize": {"numericValue": 200}}, {"y": {"numericValue": 229500}, "x": {"numericValue": 262500}, "bubbleSize": {"numericValue": 556}}]});
 
     expect(engine.clearRangeFilters(sheetId)).toBe(true);
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object.id]?.series[0])
-      .toMatchObject({
-        bubbleSizes: [200, 400, 556],
-        values: [167000, 267000, 229500],
-        xValues: [200000, 300000, 262500],
-      });
+      .toMatchObject({points: [{"y": {"numericValue": 167000}, "x": {"numericValue": 200000}, "bubbleSize": {"numericValue": 200}}, {"y": {"numericValue": 267000}, "x": {"numericValue": 300000}, "bubbleSize": {"numericValue": 400}}, {"y": {"numericValue": 229500}, "x": {"numericValue": 262500}, "bubbleSize": {"numericValue": 556}}]});
   });
 });

@@ -6,8 +6,7 @@ import {
   useState,
 } from "react";
 import { ReferenceSelector } from "./ReferenceSelector";
-import type { SpreadsheetCreateTableErrorCode } from "./spreadsheet-ui-session";
-import { useCreateTableDialogModel } from "./use-create-table-dialog-model";
+import { useCreateTableDialogModel, type CreateTableDialogModel } from "./use-create-table-dialog-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
@@ -15,8 +14,10 @@ interface CreateTableDialogProps {
   onClose: () => void;
 }
 
-function errorCodeToMessageKey(code: SpreadsheetCreateTableErrorCode): UiMessageKey {
+function errorCodeToMessageKey(code: string): UiMessageKey {
   switch (code) {
+    case "calculationLimit":
+      return "goTo.calculationLimit";
     case "empty":
       return "createTable.empty";
     case "invalidReference":
@@ -34,18 +35,21 @@ function errorCodeToMessageKey(code: SpreadsheetCreateTableErrorCode): UiMessage
 }
 
 export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
+  const model = useCreateTableDialogModel(), returnFocusToGrid = useGridFocusReturn();
+  return <CreateTableDialogContent onClose={onClose} model={model} returnFocusToGrid={returnFocusToGrid} />;
+}
+
+export function CreateTableDialogContent({onClose, model, returnFocusToGrid}: CreateTableDialogProps & {
+  model: CreateTableDialogModel; returnFocusToGrid: () => void;
+}) {
   const { t } = useUiStrings();
-  const {
-    actions,
-    viewModel,
-  } = useCreateTableDialogModel();
+  const {actions, viewModel} = model;
   const {
     dispatchCommand,
   } = actions;
   const {
     initialRangeLabel,
   } = viewModel;
-  const returnFocusToGrid = useGridFocusReturn();
   const dialogId = useId();
   const inputId = useId();
   const headersId = useId();
@@ -53,9 +57,14 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(initialRangeLabel);
   const [hasHeaders, setHasHeaders] = useState(true);
-  const [errorCode, setErrorCode] = useState<SpreadsheetCreateTableErrorCode | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
+  const [pending, setPending] = useState(false);
+  const submission = useRef(0), submitting = useRef(false), mounted = useRef(true);
+  useEffect(() => {mounted.current = true; return () => {mounted.current = false; submission.current++;};}, []);
   const closeDialog = useCallback(() => {
+    submission.current++;
+
     onClose();
     returnFocusToGrid();
   }, [onClose, returnFocusToGrid]);
@@ -77,19 +86,21 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
     };
   }, [closeDialog]);
 
-  const submit = () => {
-    const result = dispatchCommand({
-      kind: "createTableFromReference",
-      reference: draft,
-      hasHeaders,
-    });
-    if (result.ok) {
-      closeDialog();
-      return;
+  const submit = async () => {
+    if (submitting.current) return;
+    submitting.current = true; setPending(true);
+    const id = ++submission.current;
+    try {
+      const result = await dispatchCommand({kind: "createTableFromReference", reference: draft, hasHeaders});
+      if (!mounted.current || id !== submission.current) return;
+      if (result.ok) {closeDialog(); return;}
+      setErrorCode(result.code);
+      requestAnimationFrame(() => inputRef.current?.select());
+    } catch {
+      if (mounted.current && id === submission.current) setErrorCode("invalidTableRange");
+    } finally {
+      if (mounted.current && id === submission.current) {submitting.current = false; setPending(false);}
     }
-
-    setErrorCode(result.code);
-    requestAnimationFrame(() => inputRef.current?.select());
   };
 
   return (
@@ -107,7 +118,7 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
         className="w-full max-w-[380px] rounded-2xl border border-gray-200 bg-white p-5 shadow-[0_24px_64px_rgba(15,23,42,0.24)]"
         onSubmit={(event) => {
           event.preventDefault();
-          submit();
+          void submit();
         }}
       >
         <h2 className="text-[18px] font-semibold text-gray-900">{t("createTable.title")}</h2>
@@ -166,6 +177,7 @@ export function CreateTableDialog({ onClose }: CreateTableDialogProps) {
             {t("createTable.cancel")}
           </button>
           <button
+            disabled={pending}
             type="submit"
             className="rounded-lg bg-green-700 px-5 py-2 text-[13px] font-medium text-white hover:bg-green-800"
           >

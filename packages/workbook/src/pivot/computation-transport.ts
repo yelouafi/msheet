@@ -259,7 +259,7 @@ export function executePivotComputationTransportRequest(
       && datasetState?.sourceMembers
       && !hasMaterializedGroupings,
     );
-    if (datasetState && !hasMaterializedGroupings) {
+    if (datasetState && !hasMaterializedGroupings && !datasetState.sourceMembers) {
       datasetState.sourceMembers = result.sourceMembers;
     }
     const outputPayload = canOmitDatasetOutput

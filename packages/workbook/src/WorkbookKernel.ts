@@ -66,9 +66,7 @@ export class WorkbookKernel {
 
   constructor(options: EngineOptions = {}) {
       this.persistence = options.persistence ?? null;
-      this.onListenerError = options.onListenerError ?? ((error) => {
-        console.error("Workbook subscriber failed.", error);
-      });
+      this.onListenerError = options.onListenerError ?? (() => {});
       this.numericBackend = createOwnedNumericBackend(options.numericBackend ?? numberBackend);
       this.pivotComputationExecutor =
         options.pivotComputationExecutor

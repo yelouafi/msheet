@@ -1,6 +1,7 @@
+import { summarizeStatusBarCells, type StatusBarCellSample, type SpreadsheetStatusBarSelectionReadModel } from "./status-bar-summary";
+export type { SpreadsheetStatusBarSelectionReadModel } from "./status-bar-summary";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { parseKey } from "@msheet/core/cell-address";
-import { isNumericValue, numericToApproxNumber } from "@msheet/core/numeric";
 import type { CellValue, SelectionState } from "@msheet/core/types";
 import { materializeFormulaResult } from "@msheet/formula/reference-value";
 import type { SpreadsheetEngine } from "@msheet/workbook";
@@ -8,17 +9,6 @@ import type { SpreadsheetEngine } from "@msheet/workbook";
 const MAX_DENSE_STATUS_SCAN_CELLS = 10_000;
 const MAX_SPARSE_STATUS_SCAN_CELLS = 10_000;
 const MAX_STATUS_SELECTION_RANGES = 128;
-
-export interface SpreadsheetStatusBarSelectionReadModel {
-  average: number | null;
-  countNonBlank: number;
-  countNumbers: number;
-  /** Shared workbook display format for numeric source cells, when unambiguous. */
-  displayFormat?: string;
-  maximum: number | null;
-  minimum: number | null;
-  sum: number | null;
-}
 
 export interface SpreadsheetStatusBarReadModel {
   /** True when producing exact summaries would exceed the bounded scan budget. */
@@ -68,31 +58,9 @@ export class StatusBarSessionFacet implements SpreadsheetStatusBarSessionApi {
         + ((range.endRow - range.startRow + 1) * (range.endCol - range.startCol + 1)),
       0,
     );
-    let countNonBlank = 0;
-    let countNumbers = 0;
-    let maximum: number | null = null;
-    let minimum: number | null = null;
-    let sum = 0;
-    let commonDisplayFormat: string | undefined;
-    let hasNumericDisplayFormat = false;
-    let hasMixedNumericDisplayFormats = false;
-    const includeValue = (rawValue: CellValue, displayFormat: string | undefined) => {
-      if (rawValue === null) return;
-      const value = materializeFormulaResult(rawValue);
-      if (value === null) return;
-      countNonBlank += 1;
-      if (!isNumericValue(value)) return;
-      const number = numericToApproxNumber(value);
-      countNumbers += 1;
-      sum += number;
-      minimum = minimum === null ? number : Math.min(minimum, number);
-      maximum = maximum === null ? number : Math.max(maximum, number);
-      if (countNumbers === 1) {
-        commonDisplayFormat = displayFormat;
-        hasNumericDisplayFormat = displayFormat !== undefined;
-      } else if (displayFormat !== commonDisplayFormat) {
-        hasMixedNumericDisplayFormats = true;
-      }
+    const samples: StatusBarCellSample[] = [];
+    const includeValue = (value: CellValue, displayFormat: string | undefined) => {
+      samples.push({value: materializeFormulaResult(value), displayFormat});
     };
 
     if (selectedCellCount <= MAX_DENSE_STATUS_SCAN_CELLS) {
@@ -127,20 +95,6 @@ export class StatusBarSessionFacet implements SpreadsheetStatusBarSessionApi {
       }
     }
 
-    if (countNonBlank === 0) return { mode, selection: null };
-    return {
-      mode,
-      selection: {
-        average: countNumbers > 0 ? sum / countNumbers : null,
-        countNonBlank,
-        countNumbers,
-        ...(hasNumericDisplayFormat && !hasMixedNumericDisplayFormats
-          ? { displayFormat: commonDisplayFormat }
-          : {}),
-        maximum,
-        minimum,
-        sum: countNumbers > 0 ? sum : null,
-      },
-    };
+    return {mode, selection: summarizeStatusBarCells(samples)};
   }
 }

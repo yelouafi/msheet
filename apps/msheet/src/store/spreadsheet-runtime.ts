@@ -146,6 +146,7 @@ export function createSpreadsheetRuntime(options: SpreadsheetRuntimeOptions): Sp
   nextRuntimeId += 1;
   const resolvedFormulaFunctionPacks = options.formulaFunctionPacks ?? formulaFunctionPacks;
   const engine = new SpreadsheetEngine({
+    onListenerError: error => console.error("Workbook subscriber failed.", error),
     persistence: options.persistence,
     rows: options.rows,
     cols: options.cols,
@@ -162,6 +163,7 @@ export function createSpreadsheetRuntime(options: SpreadsheetRuntimeOptions): Sp
   formulaReady = resolvedFormulaFunctionPacks.length > 0;
   const textPastePreparationExecutor = getTextPastePreparationExecutor();
   const session = new SpreadsheetSession(engine, {
+    onListenerError: error => console.error("Spreadsheet session subscriber failed.", error),
     textPasteCommitScheduler,
     ...(textPastePreparationExecutor ? { textPastePreparationExecutor } : {}),
   });

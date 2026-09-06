@@ -38,6 +38,7 @@
     "./test-utils": "./src/test-utils/index.ts",
     "./test-utils/conformity": "./src/test-utils/conformity.ts",
     "./tokens": "./src/tokens.ts",
+    "./structured-reference-syntax": "./src/structured-reference-syntax.ts",
     "./value-ordering": "./src/value-ordering.ts",
     "./package.json": "./package.json"
   },

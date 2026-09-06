@@ -736,7 +736,7 @@ function liftTextBoundary(
       matchEndCell,
       ifNotFoundCell,
     );
-  });
+  }, ctx.resources);
 }
 
 const substituteAllImplementation = createVectorizedFunctionImplementation({
@@ -1435,7 +1435,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
       return liftUnary(
         value,
         (cell) => scalarToValueTextResult(cell, strict, ctx),
-        { propagateErrors: false },
+        { propagateErrors: false, resources: ctx.resources },
       );
     },
   },
@@ -1579,6 +1579,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
               ? new SpreadsheetError(ErrorType.VALUE)
               : (result as CellValue);
           },
+          { resources: ctx.resources },
         );
       }
 
@@ -1672,7 +1673,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       return liftUnary(textValue, (cell) => (
         replaceForCell(coerceScalarToText(cell, ctx.numeric))
-      ));
+      ), { resources: ctx.resources });
     },
   },
   {
@@ -1703,7 +1704,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       return liftUnary(textValue, (cell) => (
         regex.test(coerceScalarToText(cell, ctx.numeric))
-      ));
+      ), { resources: ctx.resources });
     },
   },
   {
@@ -1727,7 +1728,7 @@ export const TEXT_FUNCTIONS: FormulaFunctionDefinition[] = [
 
       return liftUnary(textValue, (cell) => (
         regex.test(coerceScalarToText(cell, ctx.numeric))
-      ));
+      ), { resources: ctx.resources });
     },
   },
   defineVectorizedTextFunction(

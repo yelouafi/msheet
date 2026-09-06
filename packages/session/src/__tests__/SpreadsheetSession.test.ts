@@ -147,10 +147,10 @@ describe("SpreadsheetSession package", () => {
       selectedObjectId: object!.id,
       chartDataByObjectId: {
         [object!.id]: {
-          categories: ["Jan", "Feb"],
+          categories: [{text: "Jan"}, {text: "Feb"}],
           series: [
-            { name: "Revenue", values: [10, 15] },
-            { name: "Cost", values: [4, 6] },
+            {name: "Revenue", points: [{"y": {"numericValue": 10}}, {"y": {"numericValue": 15}}]},
+            {name: "Cost", points: [{"y": {"numericValue": 4}}, {"y": {"numericValue": 6}}]},
           ],
         },
       },
@@ -184,7 +184,7 @@ describe("SpreadsheetSession package", () => {
 
     engine.setCellInput(sheetId, 2, 1, "24");
 
-    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object!.id]?.series[0]?.values)
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object!.id]?.series[0]?.points.map(point => point.y.numericValue))
       .toEqual([10, 24]);
 
     expect(session.sheetObjects.dispatchCommand({
@@ -198,10 +198,10 @@ describe("SpreadsheetSession package", () => {
       seriesCount: 2,
     });
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object!.id]).toMatchObject({
-      categories: ["Revenue", "Cost"],
+      categories: [{text: "Revenue"}, {text: "Cost"}],
       series: [
-        { name: "Jan", values: [10, 4] },
-        { name: "Feb", values: [24, 6] },
+        {name: "Jan", points: [{"y": {"numericValue": 10}}, {"y": {"numericValue": 4}}]},
+        {name: "Feb", points: [{"y": {"numericValue": 24}}, {"y": {"numericValue": 6}}]},
       ],
     });
 
@@ -344,10 +344,10 @@ describe("SpreadsheetSession package", () => {
       orientation: "rows",
     });
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object!.id]).toMatchObject({
-      categories: ["Revenue"],
+      categories: [{text: "Revenue"}],
       series: [
-        { name: "Jan", values: [10] },
-        { name: "Feb", values: [24] },
+        {name: "Jan", points: [{"y": {"numericValue": 10}}]},
+        {name: "Feb", points: [{"y": {"numericValue": 24}}]},
       ],
     });
 
@@ -591,11 +591,11 @@ describe("SpreadsheetSession package", () => {
       ],
     });
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object!.id]).toMatchObject({
-      categories: ["North", "South"],
+      categories: [{text: "North"}, {text: "South"}],
       series: [
-        { color: "#ea4335", name: "Expenses", sourceIndex: 1, values: [4, 6] },
-        { color: "#4285f4", name: "Revenue", sourceIndex: 0, values: [10, 15] },
-        { color: "#7e57c2", name: "Forecast", values: [12, 18] },
+        {color: "#ea4335", name: "Expenses", sourceIndex: 1, points: [{"y": {"numericValue": 4}}, {"y": {"numericValue": 6}}]},
+        {color: "#4285f4", name: "Revenue", sourceIndex: 0, points: [{"y": {"numericValue": 10}}, {"y": {"numericValue": 15}}]},
+        {color: "#7e57c2", name: "Forecast", points: [{"y": {"numericValue": 12}}, {"y": {"numericValue": 18}}]},
       ],
     });
     expect(session.sheetObjects.getChartEditorReadModel()).toMatchObject({
@@ -634,7 +634,7 @@ describe("SpreadsheetSession package", () => {
     expect(session.sheetObjects.getChartEditorReadModel()?.series[2]?.name).toBe("Plan");
 
     engine.setCellInput(sheetId, 2, 3, "West");
-    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object!.id]?.categories)
+    expect(session.sheetObjects.getReadModel().chartDataByObjectId[object!.id]?.categories.map(category => category.text))
       .toEqual(["North", "West"]);
 
     expect(session.sheetObjects.dispatchCommand({
@@ -710,10 +710,10 @@ describe("SpreadsheetSession package", () => {
       ],
     })).toBe(true);
     expect(session.sheetObjects.getReadModel().chartDataByObjectId[object!.id]).toMatchObject({
-      categories: ["North", "2"],
+      categories: [{text: "North"}, {text: "2"}],
       series: [
-        { values: [10, 15] },
-        { values: [12, 18, 25] },
+        {points: [{"y": {"numericValue": 10}}, {"y": {"numericValue": 15}}]},
+        {points: [{"y": {"numericValue": 12}}, {"y": {"numericValue": 18}}, {"y": {"numericValue": 25}}]},
       ],
     });
   });

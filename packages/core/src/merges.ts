@@ -13,7 +13,7 @@ import { cellKey } from "./cell-address";
 import type { CellCoord, MergeRegion, Worksheet } from "./types";
 import type { DeepReadonly } from "./readonly";
 
-type WorksheetReadInput = DeepReadonly<Worksheet>;
+type WorksheetReadInput = DeepReadonly<Pick<Worksheet, "merges">>;
 
 export interface MergeInfo {
   anchor: CellCoord;

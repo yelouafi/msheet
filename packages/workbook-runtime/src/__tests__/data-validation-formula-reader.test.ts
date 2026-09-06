@@ -1,0 +1,121 @@
+import { expect, it } from "vitest";
+import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
+import { FORMULA_FUNCTION_PACK as math } from "@msheet/formula-pack-math";
+import { prepareStructuralFormulaBindings } from "../features/structural-formula-bindings";
+import { decodeDocumentFormulaBindings } from "../features/document-formula-binding";
+import { AxisSplice } from "../internal/axis-splice";
+import { WorkbookRuntime } from "../WorkbookRuntime";
+import { createCandidateValidationFormulaReader } from "../create-candidate-validation-formula-reader";
+import { createFormulaEnvironment } from "../formula-environment";
+import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { prepareWorkbookCommand } from "../prepare-command";
+
+const registry = createFormulaEnvironment([aggregates, math]);
+const origin = {row: 0, col: 0};
+function reader(runtime: WorkbookRuntime, options = {}) {
+  const limits = resolveCalculationLimits(options);
+  return createCandidateValidationFormulaReader(runtime.read().state, registry, limits, createCalculationBudget(limits));
+}
+
+it("evaluates prospective values with relative and absolute references without overwriting the validated cell", () => {
+  const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {}), before = runtime.read();
+  const prepared = prepareWorkbookCommand(before, {kind: "cells.write", sheetId: "sheet-1", writes: [
+    {row: 0, col: 0, input: "2"}, {row: 1, col: 0, input: "=A1+3"},
+  ]}, registry);
+  if (prepared.status !== "prepared") throw new Error(`Unexpected ${prepared.status}`);
+  const limits = resolveCalculationLimits(), query = createCandidateValidationFormulaReader(prepared.state, registry, limits, createCalculationBudget(limits));
+  expect(query.evaluate("=A1>$A$1", "sheet-1", {row: 1, col: 0}, origin, "rule")).toEqual({custom: true, operand: 1});
+  expect(query.evaluate("=A1", "sheet-1", {row: 1, col: 0}, origin, "rule")).toEqual({custom: true, operand: 5});
+  expect(runtime.read()).toBe(before);
+});
+
+it("resolves cross-sheet display names, scoped names, formula names and structured table references", async () => {
+  const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {});
+  await runtime.execute({kind: "sheet.create", name: "Other Data"});
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-2", writes: [{row: 0, col: 0, input: "7"}]});
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "3"}, {row: 2, col: 0, input: "4"}]});
+  await runtime.execute({kind: "table.create", sheetId: "sheet-1", name: "Sales", start: origin, end: {row: 2, col: 0}});
+  await runtime.execute({kind: "name.setRange", name: "Limit", sheetId: "sheet-2", start: origin});
+  await runtime.execute({kind: "name.setFormula", name: "Double", sheetId: "sheet-1", baseCell: origin, refersTo: "=Limit*2"});
+  const query = reader(runtime), run = (formula: string) => query.evaluate(formula, "sheet-1", origin, origin, "rule");
+  expect(run("='Other Data'!A1").operand).toBe(7);
+  expect(run("=Double").operand).toBe(14);
+  expect(run("=SUM(Sales[Amount])").operand).toBe(7);
+  expect(run("=sheet-2!A1").custom).toBe("error");
+  await runtime.execute({kind: "name.setRange", name: "Limit", sheetId: "sheet-1", start: {row: 1, col: 0}, scope: {kind: "worksheet", sheetId: "sheet-1"}});
+  expect(reader(runtime).evaluate("=Limit", "sheet-1", origin, origin, "rule").operand).toBe(3);
+  expect(run("=Limit").operand).toBe(7);
+});
+
+it("separates formula errors from false results and bounds recursive defined names", async () => {
+  const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {});
+  await runtime.execute({kind: "name.setFormula", name: "Cycle", sheetId: "sheet-1", baseCell: origin, refersTo: "=Cycle"});
+  const query = reader(runtime);
+  for (const formula of ["=1/0", "=MissingName", "=Cycle", "=1+"]) expect(query.evaluate(formula, "sheet-1", origin, origin, "r")).toEqual({custom: "error", operand: null});
+  expect(query.evaluate("=0", "sheet-1", origin, origin, "r")).toEqual({custom: false, operand: 0});
+  expect(query.evaluate('="text"', "sheet-1", origin, origin, "r")).toEqual({custom: true, operand: null});
+  await runtime.execute({kind: "name.setFormula", name: "First", sheetId: "sheet-1", baseCell: origin, refersTo: "=Second"});
+  await runtime.execute({kind: "name.setFormula", name: "Second", sheetId: "sheet-1", baseCell: origin, refersTo: "=1"});
+  expect(() => reader(runtime, {maxDynamicDepth: 1}).evaluate("=First", "sheet-1", origin, origin, "r")).toThrow("maxDynamicDepth");
+});
+
+it("propagates swallowed host resource exceptions and keeps failures sticky", () => {
+  const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {});
+  for (const limits of [{maxArrayCells: 2}, {maxCellReads: 1}, {maxExpressionSteps: 1}]) {
+    const query = reader(runtime, limits);
+    expect(() => query.evaluate("=SUM(A1:A3)", "sheet-1", origin, origin, "r")).toThrow("Calculation limit");
+    expect(() => query.evaluate("=1", "sheet-1", origin, origin, "r")).toThrow("Calculation limit");
+  }
+});
+
+it("uses captured time and per-rule entropy without retaining a random cursor between checks", () => {
+  const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {}), query = reader(runtime);
+  const first = query.evaluate("=RAND()", "sheet-1", origin, origin, "first");
+  expect(first.operand).not.toBeNull();
+  query.evaluate("=RAND()", "sheet-1", origin, origin, "other");
+  expect(query.evaluate("=RAND()", "sheet-1", origin, origin, "first")).toEqual(first);
+});
+
+it("uses the first array/reference value for custom rules but requires scalar numeric operands", async () => {
+  const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {});
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 1, input: "0"}, {row: 1, col: 1, input: "1"}]});
+  const query = reader(runtime), run = (formula: string) => query.evaluate(formula, "sheet-1", origin, origin, "r");
+  expect(run("={0,1}")).toEqual({custom: false, operand: null});
+  expect(run("={1,0}")).toEqual({custom: true, operand: null});
+  expect(run("=B1:B2")).toEqual({custom: false, operand: null});
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 1, input: "=1/0"}]});
+  expect(reader(runtime).evaluate("=B1:B2", "sheet-1", origin, origin, "r")).toEqual({custom: "error", operand: null});
+});
+
+
+it("evaluates loaded structural bindings at their exact destination without reanchoring", async () => {
+  const runtime = new WorkbookRuntime({rows: 30, cols: 10}, () => {});
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+    {row: 6, col: 0, input: "7"}, {row: 11, col: 0, input: "12"},
+    {row: 16, col: 0, input: "17"}, {row: 17, col: 0, input: "999"},
+  ]});
+  const host = {id: "sheet-1", name: "Sheet1"};
+  const makeBudget = () => createCalculationBudget(resolveCalculationLimits());
+  const programs = prepareStructuralFormulaBindings({formula: "=A6", anchor: origin, host, target: host},
+    [{start: origin, end: {row: 14, col: 0}}], "row", new AxisSplice("insert", 29, 5, 1), makeBudget());
+  const loaded = decodeDocumentFormulaBindings(JSON.parse(JSON.stringify(programs)), host.id,
+    [{start: origin, end: {row: 15, col: 0}}], {rows: 30, cols: 10}, makeBudget());
+  const query = reader(runtime), before = runtime.read();
+  for (const [row, expected] of [[0, 7], [5, 12], [11, 17]]) {
+    const binding = loaded.find(item => item.range.start.row <= row && item.range.end.row >= row)!;
+    expect(query.evaluateBinding(binding, host.id, {row, col: 0}, "rule").operand).toBe(expected);
+  }
+  expect(runtime.read()).toBe(before);
+});
+
+it("propagates binding resolution limits and host mismatches without disabling validation", () => {
+  const runtime = new WorkbookRuntime({rows: 30, cols: 10}, () => {});
+  const host = {id: "sheet-1", name: "Sheet1"};
+  const binding = prepareStructuralFormulaBindings({formula: "=A6", anchor: origin, host, target: host},
+    [{start: origin, end: {row: 14, col: 0}}], "row", new AxisSplice("insert", 29, 5, 1),
+    createCalculationBudget(resolveCalculationLimits()))[0];
+  const limited = reader(runtime, {maxDependencyEdges: 1});
+  expect(() => limited.evaluateBinding(binding, host.id, origin, "rule")).toThrow("Calculation limit");
+  expect(() => limited.evaluate("=1", host.id, origin, origin, "rule")).toThrow("Calculation limit");
+  expect(() => reader(runtime).evaluateBinding(binding, "sheet-2", origin, "rule")).toThrow("host mismatch");
+});

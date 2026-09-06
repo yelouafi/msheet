@@ -62,6 +62,7 @@ export const EN_UI_MESSAGES = {
     "goTo.unknownSheet": "No matching sheet.",
     "goTo.noCurrentRegion": "No current region around the active cell.",
     "goTo.noUsedCell": "This sheet has no used cells.",
+    "goTo.calculationLimit": "This selection exceeds the calculation limit. Select a smaller range and try again.",
     "goTo.noMatchingCells": "No matching cells found.",
     "namedRanges.dialogLabel": "Named Range Manager",
     "namedRanges.title": "Named Range Manager",

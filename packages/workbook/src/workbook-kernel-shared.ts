@@ -69,8 +69,8 @@ export interface EngineOptions {
   persistence?: PersistenceAdapter | null;
   /**
    * Reports subscriber failures without aborting a committed workbook command.
-   * Every subscriber is still invoked. The default reporter writes the error
-   * to `console.error`.
+   * Every subscriber is still invoked, even if this reporter throws.
+   * Hosts own logging; omitting this callback leaves reporting disabled.
    */
   onListenerError?: (error: unknown) => void;
   rows?: number;

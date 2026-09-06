@@ -1,3 +1,4 @@
+import { decodeStructuredReferenceColumn, isStructuredReferenceEscape } from "./structured-reference-syntax";
 import type { ASTNode } from "./ast";
 import type { CellRef } from "@msheet/core/types";
 import { ErrorType } from "@msheet/core/errors";
@@ -346,7 +347,7 @@ export function parse(
       }
       index++;
       const start = index;
-      while (index < value.length && value[index] !== "]") index++;
+      while (index < value.length && value[index] !== "]") index += isStructuredReferenceEscape(value, index) ? 2 : 1;
       if (index >= value.length) {
         throw new Error("Unterminated structured reference item");
       }
@@ -376,10 +377,10 @@ export function parse(
     }
 
     if (rest.startsWith("[") && rest.endsWith("]")) {
-      return { area: "thisRow", columns: [rest.slice(1, -1).trim()] };
+      return { area: "thisRow", columns: (parseBracketedStructuredReferenceItems(rest) ?? []).map(decodeStructuredReferenceColumn) };
     }
 
-    return { area: "thisRow", columns: [rest] };
+    return { area: "thisRow", columns: [decodeStructuredReferenceColumn(rest)] };
   }
 
   function parseStructuredReferenceBody(value: string): {
@@ -417,7 +418,7 @@ export function parse(
         continue;
       }
 
-      columns.push(item);
+      columns.push(decodeStructuredReferenceColumn(item));
     }
 
     return area ? { area, columns } : { columns };

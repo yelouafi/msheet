@@ -78,6 +78,24 @@ function forbiddenRuntimeDependenciesFor(packageName, allowedDependencies) {
 
 const sourceRules = [
   {
+    name: "@msheet/pivot",
+    root: "packages/pivot/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/pivot", ["@msheet/core", "@msheet/formula"]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
+    name: "@msheet/workbook-runtime",
+    root: "packages/workbook-runtime/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook-runtime", [
+      "@msheet/pivot",
+      "@msheet/core",
+      "@msheet/formula",
+      "@msheet/formula-language",
+      "@msheet/conditional-formatting",
+    ]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
     name: "@msheet/ooxml",
     root: "packages/ooxml/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/ooxml", []),
@@ -103,6 +121,7 @@ const sourceRules = [
     name: "@msheet/msheet-format",
     root: "packages/msheet-format/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/msheet-format", [
+      "@msheet/workbook-runtime",
       "@msheet/core",
       "@msheet/workbook",
       "@msheet/workbook-io",
@@ -172,6 +191,7 @@ const sourceRules = [
     name: "@msheet/workbook",
     root: "packages/workbook/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
+      "@msheet/pivot",
       "@msheet/conditional-formatting",
       "@msheet/core",
       "@msheet/formula",
@@ -189,6 +209,7 @@ const sourceRules = [
       "@msheet/formula",
       "@msheet/formula-language",
       "@msheet/workbook",
+      "@msheet/workbook-runtime",
     ]),
   },
   {
@@ -230,6 +251,24 @@ const sourceRules = [
 
 const manifestRules = [
   {
+    name: "@msheet/pivot",
+    manifest: "packages/pivot/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/pivot", ["@msheet/core", "@msheet/formula"]),
+    allowedExports: [".", "./package.json"],
+  },
+  {
+    name: "@msheet/workbook-runtime",
+    manifest: "packages/workbook-runtime/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook-runtime", [
+      "@msheet/pivot",
+      "@msheet/core",
+      "@msheet/formula",
+      "@msheet/formula-language",
+      "@msheet/conditional-formatting",
+    ]),
+    allowedExports: [".", "./package.json"],
+  },
+  {
     name: "@msheet/ooxml",
     manifest: "packages/ooxml/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/ooxml", []),
@@ -255,11 +294,12 @@ const manifestRules = [
     name: "@msheet/msheet-format",
     manifest: "packages/msheet-format/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/msheet-format", [
+      "@msheet/workbook-runtime",
       "@msheet/core",
       "@msheet/workbook",
       "@msheet/workbook-io",
     ]),
-    allowedExports: [".", "./package.json"],
+    allowedExports: [".", "./runtime", "./package.json"],
   },
   {
     name: "@msheet/workbook-xlsx",
@@ -323,6 +363,7 @@ const manifestRules = [
     name: "@msheet/workbook",
     manifest: "packages/workbook/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
+      "@msheet/pivot",
       "@msheet/conditional-formatting",
       "@msheet/core",
       "@msheet/formula",
@@ -340,6 +381,7 @@ const manifestRules = [
       "@msheet/formula",
       "@msheet/formula-language",
       "@msheet/workbook",
+      "@msheet/workbook-runtime",
     ]),
     allowedExports: [".", "./package.json"],
   },
@@ -408,7 +450,7 @@ const importSurfaceRules = [
   },
   {
     packageName: "@msheet/msheet-format",
-    allowedSpecifiers: ["@msheet/msheet-format"],
+    allowedSpecifiers: ["@msheet/msheet-format", "@msheet/msheet-format/runtime"],
   },
   {
     packageName: "@msheet/workbook-xlsx",
@@ -941,6 +983,94 @@ function checkAppStoreAllowlist(issues) {
   }
 }
 
+function checkWorkbookRuntimeFeatureBoundaries(issues) {
+  const featureRoot = repoPath("packages/workbook-runtime/src/features");
+  const forbiddenModules = new Set([
+    "packages/workbook-runtime/src/internal/version-store",
+    "packages/workbook-runtime/src/internal/command-coordinator",
+    "packages/workbook-runtime/src/WorkbookRuntime",
+    "packages/workbook-runtime/src/index",
+    "packages/workbook-runtime/src/create-workbook-runtime",
+    "packages/workbook-runtime/src/export-workbook-document",
+    "packages/workbook-runtime/src/decode-document-sheets",
+    "packages/workbook-runtime/src/decode-document-objects",
+    "packages/workbook-runtime/src/decode-document-authored",
+    "packages/workbook-runtime/src/prepare-workbook-document",
+    "packages/workbook-runtime/src/prepare-data-validation-edit",
+    "packages/workbook-runtime/src/prepare-outline-edit",
+    "packages/workbook-runtime/src/prepare-visual-object-edit",
+    "packages/workbook-runtime/src/prepare-slicer-deletion",
+    "packages/workbook-runtime/src/prepare-slicer-creation",
+    "packages/workbook-runtime/src/prepare-slicer-selection",
+    "packages/workbook-runtime/src/prepare-slicer-connections",
+    "packages/workbook-runtime/src/prepare-slicer-presentation",
+    "packages/workbook-runtime/src/reconstruct-document-pivots",
+    "packages/workbook-runtime/src/reconstruct-document-formulas",
+    "packages/workbook-runtime/src/reconstruct-document-visibility",
+    "packages/workbook-runtime/src/reconstruct-document-results",
+    "packages/workbook-runtime/src/restore-document-identities",
+    "packages/workbook-runtime/src/prepare-command",
+    "packages/workbook-runtime/src/prepare-calculated-state",
+    "packages/workbook-runtime/src/remove-calculation-sheet",
+    "packages/workbook-runtime/src/prepare-pivot-order",
+    "packages/workbook-runtime/src/prepare-pivot-refresh",
+    "packages/workbook-runtime/src/prepare-pivot-installation",
+    "packages/workbook-runtime/src/prepare-settled-pivot-refresh",
+    "packages/workbook-runtime/src/prepare-automatic-pivot-refresh",
+    "packages/workbook-runtime/src/prepare-pivot-source-revisions",
+    "packages/workbook-runtime/src/prepare-sheet-deletion",
+    "packages/workbook-runtime/src/prepare-sort",
+    "packages/workbook-runtime/src/prepare-table-row-resize",
+    "packages/workbook-runtime/src/prepare-structural-sheet-base",
+    "packages/workbook-runtime/src/prepare-structural-workbook-base",
+    "packages/workbook-runtime/src/prepare-table-column-resize",
+    "packages/workbook-runtime/src/prepare-pivot-creation",
+    "packages/workbook-runtime/src/prepare-pivot-definition-edit",
+    "packages/workbook-runtime/src/prepare-pivot-deletion",
+    "packages/workbook-runtime/src/prepare-pivot-movement",
+    "packages/workbook-runtime/src/prepare-pivot-source-edit",
+    "packages/workbook-runtime/src/prepare-workbook-candidate",
+    "packages/workbook-runtime/src/prepare-conditional-format-edit",
+    "packages/workbook-runtime/src/prepare-pivot-format-scopes",
+    "packages/workbook-runtime/src/create-candidate-format-reader",
+    "packages/workbook-runtime/src/create-candidate-validation-list-reader",
+    "packages/workbook-runtime/src/create-candidate-validation-formula-reader",
+    "packages/workbook-runtime/src/validate-command-writes",
+    "packages/workbook-runtime/src/create-workbook-snapshot",
+    "packages/workbook-runtime/src/create-candidate-chart-reader",
+    "packages/workbook-runtime/src/read-candidate-chart-vectors",
+    "packages/workbook-runtime/src/read-candidate-chart-matrix",
+    "packages/workbook-runtime/src/read-candidate-table-chart",
+    "packages/workbook-runtime/src/read-candidate-range-chart",
+    "packages/workbook-runtime/src/read-candidate-named-chart",
+    "packages/workbook-runtime/src/read-candidate-chart-source",
+    "packages/workbook-runtime/src/read-candidate-chart-series-name",
+    "packages/workbook-runtime/src/read-candidate-indexed-chart-series",
+    "packages/workbook-runtime/src/read-candidate-chart-categories",
+    "packages/workbook-runtime/src/read-candidate-chart-data",
+    "packages/workbook-runtime/src/read-candidate-pivot-chart",
+    "packages/workbook-runtime/src/create-candidate-chart-visibility",
+    "packages/workbook-runtime/src/read-workbook-chart-data",
+    "packages/workbook-runtime/src/read-candidate-explicit-chart-series",
+  ].map(value => repoPath(value)));
+  for (const file of collectSourceFiles(featureRoot)) {
+    const source = fs.readFileSync(file, "utf8");
+    for (const specifier of extractImports(source)) {
+      if (specifier === "@msheet/workbook-runtime" || specifier.startsWith("@msheet/workbook-runtime/")) {
+        issues.push(`${relativeRepoPath(file)} imports workbook lifecycle authority through the package surface; features must use scoped preparation inputs.`);
+      }
+      if (!specifier.startsWith(".")) continue;
+      const resolved = path.resolve(path.dirname(file), specifier).replace(/\.(?:ts|tsx|mts|cts)$/, "");
+      if (forbiddenModules.has(resolved)) {
+        issues.push(`${relativeRepoPath(file)} imports workbook lifecycle authority; features must use scoped preparation inputs.`);
+      }
+    }
+    if (/\b(?:WorkbookState|AuthoredWorkbook)\b/.test(source)) {
+      issues.push(`${relativeRepoPath(file)} depends on the complete workbook aggregate; pass explicit feature queries or scoped inputs instead.`);
+    }
+  }
+}
+
 const issues = [];
 for (const rule of sourceRules) {
   checkSourceRule(rule, issues);
@@ -952,6 +1082,7 @@ checkImportSurfaceRules(importSurfaceRules, issues);
 checkReexportSurfaceRules(reexportSurfaceRules, issues);
 checkExplicitFileImportRules(appUiFacadeRules, issues);
 checkAppStoreAllowlist(issues);
+checkWorkbookRuntimeFeatureBoundaries(issues);
 
 if (issues.length > 0) {
   console.error("Package boundary check failed:");

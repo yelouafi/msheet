@@ -7,6 +7,20 @@ import {
 } from "../spreadsheet-runtime";
 
 describe("spreadsheet runtime invalidation scopes", () => {
+  it("owns workbook and session subscriber logging at the app boundary", () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const runtime = getSpreadsheetRuntime();
+    const workbookFailure = new Error("workbook subscriber"), sessionFailure = new Error("session subscriber");
+    const unsubscribeWorkbook = runtime.engine.subscribe(() => {throw workbookFailure;});
+    const unsubscribeSession = runtime.session.subscribe(() => {throw sessionFailure;});
+    try {
+      const sheetId = runtime.session.getState().activeSheetId;
+      expect(runtime.engine.setCellInput(sheetId, 0, 0, "value")).toEqual({ok: true});
+      runtime.session.selection.setActiveCell({row: 1, col: 1});
+      expect(log).toHaveBeenCalledWith("Workbook subscriber failed.", workbookFailure);
+      expect(log).toHaveBeenCalledWith("Spreadsheet session subscriber failed.", sessionFailure);
+    } finally {unsubscribeWorkbook(); unsubscribeSession(); log.mockRestore();}
+  });
   beforeEach(() => {
     resetSpreadsheetRuntime({
       persistence: null,

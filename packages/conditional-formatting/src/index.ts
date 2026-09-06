@@ -16,6 +16,7 @@ export {
   normalizeConditionalFormatFormulaInput,
   normalizeConditionalFormatRule,
   normalizeConditionalFormatRules,
+  prepareConditionalFormatRules,
   normalizeSheetConditionalFormats,
 } from "./rule-normalization";
 export { evaluateConditionalFormatRule } from "./rule-evaluation";

@@ -4,6 +4,7 @@ import {
   normalizeCellFormat,
 } from "@msheet/core/cell-format";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
+import type { DeepReadonly } from "@msheet/core/readonly";
 import type {
   CellCoord,
   ConditionalFormatColorScaleStop,
@@ -44,8 +45,9 @@ import type {
 const EMPTY_CONDITIONAL_FORMAT_RULES: ConditionalFormatRule[] = [];
 const normalizedConditionalFormatRulesCache = new WeakMap<
   ConditionalFormatRule[],
-  ConditionalFormatRule[]
+  {fingerprint: string; rules: ConditionalFormatRule[]}
 >();
+const preparedRuleSets = new WeakSet<ConditionalFormatRule[]>();
 
 export function normalizeConditionalFormatFormulaInput(
   formula: string,
@@ -637,6 +639,7 @@ type ConditionalFormatRuleFieldCloners = {
 /** Runtime clone implementation, exhaustive over every durable rule field. */
 const CONDITIONAL_FORMAT_RULE_FIELD_CLONERS = {
   id: { clone: (value) => value },
+  formulaAnchor: { clone: (value) => value ? { ...value } : undefined },
   ranges: {
     clone: (value) => value.map((range) => ({
       start: { ...range.start },
@@ -704,6 +707,8 @@ export function normalizeConditionalFormatRule(
 ): ConditionalFormatRule | null {
   const id = input.id?.trim();
   if (!id) return null;
+  if (input.formulaAnchor !== undefined && (!input.formulaAnchor
+    || ![input.formulaAnchor.row, input.formulaAnchor.col].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER))) return null;
 
   const ranges = input.ranges
     .map((range) => {
@@ -731,6 +736,7 @@ export function normalizeConditionalFormatRule(
   return {
     id,
     ranges,
+    ...(input.formulaAnchor ? { formulaAnchor: { ...input.formulaAnchor } } : {}),
     priority: Number.isFinite(input.priority) ? input.priority! : fallbackPriority,
     ...(input.stopIfTrue ? { stopIfTrue: true } : {}),
     ...(scope ? { scope } : {}),
@@ -774,16 +780,36 @@ export function normalizeConditionalFormatRules(
     }));
 }
 
+/** Own and seal normalized rules once per immutable evaluation snapshot.
+ * Evaluators recognize only these privately registered rule sets as prepared;
+ * freezing a caller's outer array alone does not establish deep immutability. */
+export function prepareConditionalFormatRules(rules: ConditionalFormatRule[] | undefined,
+  options: ConditionalFormatNormalizationOptions = {}): DeepReadonly<ConditionalFormatRule[]> {
+  const prepared = cloneConditionalFormatRules(normalizeConditionalFormatRules(rules, options));
+  function seal(value: unknown): void {
+    if (!value || typeof value !== "object" || Object.isFrozen(value)) return;
+    for (const child of Object.values(value)) seal(child);
+    Object.freeze(value);
+  }
+  seal(prepared);
+  preparedRuleSets.add(prepared);
+  return prepared;
+}
+
 export function getNormalizedConditionalFormatRules(
   rules: ConditionalFormatRule[] | undefined,
 ): ConditionalFormatRule[] {
   if (!rules?.length) return EMPTY_CONDITIONAL_FORMAT_RULES;
+  if (preparedRuleSets.has(rules)) return rules;
 
+  // Legacy callers may mutate nested rules without replacing the array. Their
+  // plain-data content, not array identity alone, determines cache validity.
+  const fingerprint = JSON.stringify(rules);
   const cached = normalizedConditionalFormatRulesCache.get(rules);
-  if (cached) return cached;
+  if (cached?.fingerprint === fingerprint) return cached.rules;
 
   const normalized = normalizeConditionalFormatRules(rules);
-  normalizedConditionalFormatRulesCache.set(rules, normalized);
+  normalizedConditionalFormatRulesCache.set(rules, {fingerprint, rules: normalized});
   return normalized;
 }
 

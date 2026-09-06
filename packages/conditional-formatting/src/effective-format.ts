@@ -1,4 +1,4 @@
-import { cellKey } from "@msheet/core/cell-address";
+import { readConditionalFormatCell, withConditionalFormatReadScope } from "./cell-reader";
 import {
   mergeCellFormats,
   normalizeCellFormat,
@@ -21,6 +21,14 @@ import {
 } from "./visual-formats";
 
 export function getConditionalFormatPatch(
+  sheet: DeepReadonly<Worksheet> | undefined,
+  coord: CellCoord,
+  options: ConditionalFormatEvaluationOptions = {},
+): CellFormat | undefined {
+  return withConditionalFormatReadScope(options, scoped => evaluateConditionalFormatPatch(sheet, coord, scoped));
+}
+
+function evaluateConditionalFormatPatch(
   sheet: DeepReadonly<Worksheet> | undefined,
   coord: CellCoord,
   options: ConditionalFormatEvaluationOptions = {},
@@ -76,7 +84,7 @@ export function getEffectiveCellData(
   coord: CellCoord,
   options: ConditionalFormatEvaluationOptions = {},
 ): DeepReadonly<CellData> | undefined {
-  const cell = sheet?.cells[cellKey(coord.row, coord.col)];
+  const cell = sheet ? readConditionalFormatCell(sheet, coord.row, coord.col, options) : undefined;
   const patch = getConditionalFormatPatch(sheet, coord, options);
 
   if (!cell) {

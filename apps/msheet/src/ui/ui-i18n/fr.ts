@@ -62,6 +62,7 @@ export const FR_UI_MESSAGES = {
     "goTo.unknownSheet": "Aucune feuille correspondante.",
     "goTo.noCurrentRegion": "Aucune zone active autour de la cellule active.",
     "goTo.noUsedCell": "Cette feuille ne contient aucune cellule utilisée.",
+    "goTo.calculationLimit": "Cette sélection dépasse la limite de calcul. Sélectionnez une plage plus petite et réessayez.",
     "goTo.noMatchingCells": "Aucune cellule correspondante trouvée.",
     "namedRanges.dialogLabel": "Gestionnaire de plages nommées",
     "namedRanges.title": "Gestionnaire de plages nommées",

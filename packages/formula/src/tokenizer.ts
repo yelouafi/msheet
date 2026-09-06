@@ -1,4 +1,5 @@
 import { Token, TokenType } from "./tokens";
+import { isStructuredReferenceEscape } from "./structured-reference-syntax";
 import { resolveFormulaDialect, type FormulaDialectOptions } from "./dialect";
 import { resolveBooleanLiteral } from "./localization";
 
@@ -125,6 +126,7 @@ export function tokenize(
       const start = pos;
       let depth = 0;
       while (pos < input.length) {
+        if (isStructuredReferenceEscape(input, pos)) { pos += 2; continue; }
         if (input[pos] === "[") {
           depth++;
         } else if (input[pos] === "]") {

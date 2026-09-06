@@ -2,16 +2,23 @@ import type { NumericBackend } from "@msheet/core/numeric";
 import type { DeepReadonly } from "@msheet/core/readonly";
 import type {
   CellFormat,
+  CellData,
+  CellCoord,
+  CellRange,
   ConditionalFormatRule,
   NamedRange,
   Worksheet,
 } from "@msheet/core/types";
 import type { DateOrderPreference } from "@msheet/core/temporal";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula/function-registry";
+import type { StructuredReferenceNode } from "@msheet/formula/ast";
+import type { SpreadsheetError } from "@msheet/core/errors";
+import type { FormulaEvaluationResources } from "@msheet/formula/eval-context";
 
 export interface ConditionalFormatRuleInput {
   id?: string;
   ranges: ConditionalFormatRule["ranges"];
+  formulaAnchor?: ConditionalFormatRule["formulaAnchor"];
   priority?: number;
   stopIfTrue?: boolean;
   scope?: ConditionalFormatRule["scope"];
@@ -20,6 +27,34 @@ export interface ConditionalFormatRuleInput {
 }
 
 export interface ConditionalFormatEvaluationOptions {
+  resources?: FormulaEvaluationResources;
+  /** Resolve a named expression for this caller. Returned text is already
+   * instantiated. Keep resolver identity specific to one formula snapshot. */
+  resolveNameFormula?: (name: DeepReadonly<NamedRange>, owner: {readonly sheetId: string; readonly cell: Readonly<CellCoord>}) => string | undefined;
+  /** Resolve one formula at its destination cell from an immutable snapshot.
+   * Returned text is already instantiated; undefined uses the rule template.
+   * The evaluation kind distinguishes generated-cell membership from a rule-wide
+   * threshold, whose anchor may lie outside coverage. An object result supplies
+   * the resolved evaluation coordinate; per-cell results must keep their caller.
+   * A resolver identity must not be reused for different binding state. */
+  resolveFormula?: (owner: {readonly sheetId: string; readonly ruleId: string;
+    readonly cell: Readonly<CellCoord>; readonly formula: string;
+    readonly evaluation: "cell" | "ruleThreshold"}) => string | {
+      readonly formula: string; readonly cell: Readonly<CellCoord>;
+    } | undefined;
+  /** Read-only cells from one immutable evaluation snapshot. A reader's
+   * identity must not be reused for a different snapshot. Missing cells are
+   * authoritative and never fall back to the legacy worksheet cell map. */
+  getCellData?: (sheetId: string, row: number, col: number) => DeepReadonly<CellData> | undefined;
+  /** Resolve table geometry only; cell values still use the snapshot reader. */
+  resolveTableReference?: (reference: DeepReadonly<StructuredReferenceNode>, owner: {readonly sheetId: string; readonly cell: CellCoord}) =>
+    {readonly sheetId: string; readonly range: DeepReadonly<CellRange>} | SpreadsheetError | undefined;
+  /** Reserve a rectangular formula range before allocating or reading it.
+   * Does not cover arrays allocated internally by formula functions. */
+  reserveFormulaRange?: (height: number, width: number) => void;
+  /** Reserve statistical working sets before scanning any covered cells.
+   * Invoked only when the snapshot's rule statistics are not cached. */
+  reserveStatistics?: (ranges: readonly DeepReadonly<CellRange>[]) => void;
   sheets?: DeepReadonly<Record<string, Worksheet>>;
   sheetOrder?: readonly string[];
   namedRanges?: DeepReadonly<Record<string, NamedRange>>;
@@ -30,6 +65,10 @@ export interface ConditionalFormatEvaluationOptions {
   decimalSeparator?: string;
   thousandsSeparator?: string;
   now?: Date;
+  /** Host-owned stream per formula evaluation. Stable owner coordinates let a
+   * snapshot host replay entropy independently of cell/rule traversal order. */
+  createRandomSource?: (owner: {readonly sheetId: string; readonly cell: Readonly<CellCoord>;
+    readonly ruleId: string; readonly expression: string}) => () => number;
   functionRegistry?: FormulaFunctionRegistryReadView;
   workbookName?: string;
 }

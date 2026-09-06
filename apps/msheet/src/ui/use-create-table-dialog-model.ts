@@ -3,8 +3,8 @@ import {
   useMemo,
 } from "react";
 import type {
-  SpreadsheetCreateTableCommand,
-  SpreadsheetCreateTableResult,
+  WorkbookCreateTableCommand,
+  WorkbookCreateTableResult,
 } from "./spreadsheet-ui-session";
 import {
   getSpreadsheetSessionRuntimeBinding,
@@ -19,7 +19,7 @@ export interface CreateTableDialogViewModel {
 }
 
 export interface CreateTableDialogActions {
-  dispatchCommand: (command: SpreadsheetCreateTableCommand) => SpreadsheetCreateTableResult;
+  dispatchCommand: (command: WorkbookCreateTableCommand) => WorkbookCreateTableResult | Promise<WorkbookCreateTableResult>;
 }
 
 export interface CreateTableDialogModel {
@@ -43,7 +43,7 @@ export function useCreateTableDialogModel(): CreateTableDialogModel {
     createCreateTableDialogViewModel,
   );
   const dispatchCommand = useCallback(
-    (command: SpreadsheetCreateTableCommand) => getSession().tables.dispatchCreateCommand(command),
+    (command: WorkbookCreateTableCommand) => getSession().tables.dispatchCreateCommand(command),
     [],
   );
   const actions = useMemo<CreateTableDialogActions>(() => ({

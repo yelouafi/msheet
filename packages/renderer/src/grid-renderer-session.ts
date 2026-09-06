@@ -17,7 +17,7 @@ import {
   getWorksheetEffectiveHiddenRows,
   getWorksheetOutlineHiddenMap,
 } from "@msheet/core/worksheet-outline";
-import { createChartRenderViewModel } from "@msheet/charts";
+import { createChartPointRenderViewModel } from "@msheet/charts";
 import type { RectBounds } from "@msheet/core/bounds";
 import type {
   CellDisplayResolver,
@@ -1058,7 +1058,7 @@ function createGridRendererSheetObjectsOverlayFromSession(
       const displayFormat = sheetObjects.getChartValueDisplayFormat(object.id);
       return [[
         object.id,
-        createChartRenderViewModel({
+        createChartPointRenderViewModel({
           chart: object.chart,
           data: readModel.chartDataByObjectId[object.id] ?? null,
           fallbackTitle: object.name,

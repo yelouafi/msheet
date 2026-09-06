@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   invalidateSheetRefsInFormula,
+  renameSheetRefsInFormula,
   qualifyNamedRangeRefsInFormula,
   renameNamedRangeQualifierRefsInFormula,
   renameNamedRangeRefsInFormula,
@@ -72,4 +73,10 @@ describe("defined-name and sheet-name rewrites", () => {
       "=LET(first,'Input Data'!LocalRate,LocalRate,first+1,first+LocalRate+'Input Data'!TaxRate)",
     );
   });
+});
+
+
+it("renames sheet qualifiers case-insensitively while preserving strings and quoting", () => {
+  expect(renameSheetRefsInFormula('=inputs!A1+INPUTS!B2+"Inputs!C3"+Other!A1', "Inputs", "O'Brien"))
+    .toBe('=\'O\'\'Brien\'!A1+\'O\'\'Brien\'!B2+"Inputs!C3"+Other!A1');
 });

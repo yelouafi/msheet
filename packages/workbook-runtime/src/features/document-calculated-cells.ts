@@ -1,0 +1,69 @@
+import { readStoredCell, storedCells } from "../internal/cell-store";
+import { ownData } from "../internal/owned-data";
+import { CalculationLimitError, type CalculationBudget, type CalculationLimits } from "../model/calculation-limits";
+import { readDocumentRecord } from "../model/document-record";
+import { decodeDocumentValue } from "../model/document-value";
+import type { CalculatedCell } from "../model/workbook";
+import { prepareDocumentCellRecords } from "./document-cell-records";
+
+function decodeResult(input: unknown): CalculatedCell {
+  const record = readDocumentRecord(input, ["value", "spill"]), value = decodeDocumentValue(record.value);
+  if (record.spill === undefined) return {value};
+  const spill = readDocumentRecord(record.spill, ["kind", "height", "width", "anchor"]);
+  if (spill.kind === "anchor") {
+    if (Object.hasOwn(spill, "anchor") || ![spill.height, spill.width].every(item => typeof item === "number" && Number.isSafeInteger(item) && item > 0)) {
+      throw new TypeError("Invalid document spill dimensions.");
+    }
+    return {value, spill: {kind: "anchor", height: spill.height as number, width: spill.width as number}};
+  }
+  if (spill.kind === "child") {
+    if (Object.hasOwn(spill, "height") || Object.hasOwn(spill, "width")) throw new TypeError("Invalid document spill child.");
+    const anchor = readDocumentRecord(spill.anchor, ["row", "col"]);
+    if (![anchor.row, anchor.col].every(item => typeof item === "number" && Number.isSafeInteger(item) && item >= 0)) {
+      throw new TypeError("Invalid document spill anchor coordinate.");
+    }
+    return {value, spill: {kind: "child", anchor: {row: anchor.row as number, col: anchor.col as number}}};
+  }
+  throw new TypeError("Unknown document spill state.");
+}
+
+/** Validate cached result topology before restoring any workbook. Completeness
+ * follows from unique coordinates plus a count per bounded anchor rectangle;
+ * no dense rectangle walk is needed. Authored/formula/generated ownership must
+ * additionally be validated by document assembly. */
+export function prepareDocumentCalculatedCells(input: unknown, grid: {readonly rows: number; readonly cols: number},
+  limits: CalculationLimits, budget: CalculationBudget) {
+  const cells = prepareDocumentCellRecords<CalculatedCell>(input, grid, decodeResult, budget);
+  const children = new Map<string, number>();
+  for (const [row, col, cell] of storedCells<CalculatedCell>(cells)) {
+    budget.charge("maxCellReads", 1);
+    const spill = cell.spill;
+    if (!spill) continue;
+    if (spill.kind === "anchor") {
+      if (spill.height > grid.rows - row || spill.width > grid.cols - col) throw new TypeError("Document spill exceeds its worksheet.");
+      if (spill.height > limits.maxArrayCells / spill.width) throw new CalculationLimitError("maxArrayCells");
+      continue;
+    }
+    budget.charge("maxDependencyEdges", 1);
+    const {row: anchorRow, col: anchorCol} = spill.anchor;
+    if (anchorRow >= grid.rows || anchorCol >= grid.cols) throw new TypeError("Document spill anchor is outside the worksheet.");
+    budget.charge("maxCellReads", 1);
+    const anchor = readStoredCell<CalculatedCell>(cells, anchorRow, anchorCol);
+    if (!anchor.present || anchor.value.spill?.kind !== "anchor") throw new TypeError("Document spill child has no anchor.");
+    const geometry = anchor.value.spill;
+    if (row < anchorRow || col < anchorCol || row - anchorRow >= geometry.height || col - anchorCol >= geometry.width) {
+      throw new TypeError("Document spill child lies outside its anchor rectangle.");
+    }
+    const key = `${anchorRow}:${anchorCol}`;
+    if (!children.has(key)) budget.charge("maxMaterializedCells", 1);
+    children.set(key, (children.get(key) ?? 0) + 1);
+  }
+  for (const [row, col, cell] of storedCells<CalculatedCell>(cells)) {
+    budget.charge("maxCellReads", 1);
+    const spill = cell.spill;
+    if (spill?.kind === "anchor" && (children.get(`${row}:${col}`) ?? 0) !== spill.height * spill.width - 1) {
+      throw new TypeError("Document spill rectangle is incomplete or overlaps another owner.");
+    }
+  }
+  return ownData(cells);
+}

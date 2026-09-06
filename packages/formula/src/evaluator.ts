@@ -65,6 +65,7 @@ function resolveReferenceEndpoint(
 
 export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
   try {
+    ctx.resources?.step?.();
     switch (node.type) {
       case "number":
         return ctx.numeric.parseFormulaLiteral(node.literal)
@@ -85,9 +86,12 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
       case "name":
       {
         const normalized = node.name.trim().toUpperCase();
-        return (node.qualifier ? undefined : ctx.names?.[normalized])
-          ?? ctx.resolveDefinedName?.(normalized, node.qualifier)
-          ?? new SpreadsheetError(ErrorType.NAME, `Unknown name: ${node.name}`);
+        const value = node.qualifier ? undefined : ctx.names?.[normalized];
+        if (value !== undefined) return value;
+        const resolved = ctx.resolveDefinedName?.(normalized, node.qualifier);
+        return resolved === undefined
+          ? new SpreadsheetError(ErrorType.NAME, `Unknown name: ${node.name}`)
+          : resolved;
       }
 
       case "structuredReference":
@@ -191,6 +195,7 @@ export function evaluate(node: ASTNode, ctx: EvalContext): FormulaResult {
       }
 
       case "arrayConstant": {
+        ctx.resources?.reserveArray?.(node.rows.length, node.rows[0]?.length ?? 0);
         const values: CellValue[][] = node.rows.map((row) =>
           row.map((element) => {
             const result = evaluate(element, ctx);
@@ -256,6 +261,7 @@ function compareValues(
     left,
     right,
     (leftValue, rightValue) => compareScalarValues(op, leftValue, rightValue, ctx),
+    { resources: ctx.resources },
   );
 }
 
@@ -304,6 +310,7 @@ function evaluateLiftedBinaryOp(
     left,
     right,
     (leftValue, rightValue) => evaluateScalarBinaryOp(op, leftValue, rightValue, ctx),
+    { resources: ctx.resources },
   );
 }
 

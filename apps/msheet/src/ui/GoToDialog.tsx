@@ -6,12 +6,12 @@ import {
   useState,
 } from "react";
 import type {
-  SpreadsheetGoToErrorCode,
-  SpreadsheetGoToResult,
-  SpreadsheetGoToSpecialKind,
-  SpreadsheetSpecialCellValueType,
+  WorkbookGoToErrorCode,
+  WorkbookGoToCommandResult,
+  WorkbookGoToSpecialKind,
+  WorkbookSpecialCellValueType,
 } from "./spreadsheet-ui-session";
-import { useGoToDialogModel } from "./use-go-to-dialog-model";
+import { useGoToDialogModel, type GoToDialogModel } from "./use-go-to-dialog-model";
 import { useGridFocusReturn } from "./use-grid-focus-return";
 import { useUiStrings, type UiMessageKey } from "./ui-i18n";
 
@@ -32,7 +32,7 @@ type DisabledSpecialKind =
 type GoToSpecialSelection =
   | {
       enabled: true;
-      kind: SpreadsheetGoToSpecialKind;
+      kind: WorkbookGoToSpecialKind;
       labelKey: UiMessageKey;
     }
   | {
@@ -41,8 +41,10 @@ type GoToSpecialSelection =
       labelKey: UiMessageKey;
     };
 
-function errorCodeToMessageKey(code: SpreadsheetGoToErrorCode): UiMessageKey {
+function errorCodeToMessageKey(code: WorkbookGoToErrorCode): UiMessageKey {
   switch (code) {
+    case "calculationLimit":
+      return "goTo.calculationLimit";
     case "empty":
       return "goTo.empty";
     case "invalidReference":
@@ -60,14 +62,14 @@ function errorCodeToMessageKey(code: SpreadsheetGoToErrorCode): UiMessageKey {
   }
 }
 
-const SPECIAL_VALUE_TYPES: SpreadsheetSpecialCellValueType[] = [
+const SPECIAL_VALUE_TYPES: WorkbookSpecialCellValueType[] = [
   "numbers",
   "text",
   "logicals",
   "errors",
 ];
 
-const SPECIAL_VALUE_TYPE_LABEL_KEYS: Record<SpreadsheetSpecialCellValueType, UiMessageKey> = {
+const SPECIAL_VALUE_TYPE_LABEL_KEYS: Record<WorkbookSpecialCellValueType, UiMessageKey> = {
   numbers: "goTo.valueType.numbers",
   text: "goTo.valueType.text",
   logicals: "goTo.valueType.logicals",
@@ -93,25 +95,25 @@ const SPECIAL_SELECTIONS: GoToSpecialSelection[] = [
 ];
 
 function toggleSpecialValueType(
-  valueTypes: SpreadsheetSpecialCellValueType[],
-  valueType: SpreadsheetSpecialCellValueType,
-): SpreadsheetSpecialCellValueType[] {
+  valueTypes: WorkbookSpecialCellValueType[],
+  valueType: WorkbookSpecialCellValueType,
+): WorkbookSpecialCellValueType[] {
   return valueTypes.includes(valueType)
     ? valueTypes.filter((candidate) => candidate !== valueType)
     : [...valueTypes, valueType];
 }
 
-function specialSelectionHasOptions(kind: SpreadsheetGoToSpecialKind): boolean {
+function specialSelectionHasOptions(kind: WorkbookGoToSpecialKind): boolean {
   return kind === "constants" || kind === "formulas";
 }
 
 interface GoToSpecialDialogProps {
-  selectedKind: SpreadsheetGoToSpecialKind;
-  constantValueTypes: SpreadsheetSpecialCellValueType[];
-  formulaValueTypes: SpreadsheetSpecialCellValueType[];
-  onSelectKind: (kind: SpreadsheetGoToSpecialKind) => void;
-  onToggleConstantValueType: (valueType: SpreadsheetSpecialCellValueType) => void;
-  onToggleFormulaValueType: (valueType: SpreadsheetSpecialCellValueType) => void;
+  selectedKind: WorkbookGoToSpecialKind;
+  constantValueTypes: WorkbookSpecialCellValueType[];
+  formulaValueTypes: WorkbookSpecialCellValueType[];
+  onSelectKind: (kind: WorkbookGoToSpecialKind) => void;
+  onToggleConstantValueType: (valueType: WorkbookSpecialCellValueType) => void;
+  onToggleFormulaValueType: (valueType: WorkbookSpecialCellValueType) => void;
   onCancel: () => void;
   onSubmit: () => void;
 }
@@ -244,7 +246,7 @@ function GoToSpecialDialog({
 }
 
 function renderTargetButtons(
-  targets: string[],
+  targets: readonly string[],
   submitTarget: (target: string) => void,
   setDraft: (target: string) => void,
 ) {
@@ -268,11 +270,18 @@ function renderTargetButtons(
 }
 
 export function GoToDialog({ onClose }: GoToDialogProps) {
+  const model = useGoToDialogModel();
+  const returnFocusToGrid = useGridFocusReturn();
+  return <GoToDialogContent onClose={onClose} model={model} returnFocusToGrid={returnFocusToGrid} />;
+}
+
+/** Presentation shared by runtime bindings; focus remains a browser concern. */
+export function GoToDialogContent({ onClose, model, returnFocusToGrid }: GoToDialogProps & {
+  model: GoToDialogModel;
+  returnFocusToGrid: () => void;
+}) {
   const { t } = useUiStrings();
-  const {
-    actions,
-    viewModel,
-  } = useGoToDialogModel();
+  const { actions, viewModel } = model;
   const {
     dispatchCommand,
   } = actions;
@@ -280,20 +289,19 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
     namedRangeNames,
     recentTargets,
   } = viewModel;
-  const returnFocusToGrid = useGridFocusReturn();
   const dialogId = useId();
   const inputId = useId();
   const errorId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(recentTargets[0] ?? "");
-  const [errorCode, setErrorCode] = useState<SpreadsheetGoToErrorCode | null>(null);
+  const [errorCode, setErrorCode] = useState<WorkbookGoToErrorCode | null>(null);
   const [errorSource, setErrorSource] = useState<"input" | "special" | null>(null);
   const [specialDialogOpen, setSpecialDialogOpen] = useState(false);
-  const [selectedSpecialKind, setSelectedSpecialKind] = useState<SpreadsheetGoToSpecialKind>("constants");
-  const [constantValueTypes, setConstantValueTypes] = useState<SpreadsheetSpecialCellValueType[]>(
+  const [selectedSpecialKind, setSelectedSpecialKind] = useState<WorkbookGoToSpecialKind>("constants");
+  const [constantValueTypes, setConstantValueTypes] = useState<WorkbookSpecialCellValueType[]>(
     () => [...SPECIAL_VALUE_TYPES],
   );
-  const [formulaValueTypes, setFormulaValueTypes] = useState<SpreadsheetSpecialCellValueType[]>(
+  const [formulaValueTypes, setFormulaValueTypes] = useState<WorkbookSpecialCellValueType[]>(
     () => [...SPECIAL_VALUE_TYPES],
   );
 
@@ -323,7 +331,7 @@ export function GoToDialog({ onClose }: GoToDialogProps) {
   }, [closeDialog, specialDialogOpen]);
 
   const handleResult = (
-    result: SpreadsheetGoToResult,
+    result: WorkbookGoToCommandResult,
     source: "input" | "special" = "input",
   ) => {
     if (result.ok) {

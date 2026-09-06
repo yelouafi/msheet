@@ -285,7 +285,7 @@ function unaryComplexImpl(
     const result = op(parsed);
     if (isError(result)) return result;
     return formatComplex(result.re, result.im, parsed.suffix);
-  });
+  }, { resources: ctx.resources });
 }
 
 /**
@@ -311,7 +311,7 @@ function binaryComplexImpl(
     const result = op(a, b);
     if (isError(result)) return result;
     return formatComplex(result.re, result.im, suffix);
-  });
+  }, { resources: ctx.resources });
 }
 
 // -----------------------------------------------------------------------------
@@ -593,7 +593,7 @@ export const ENGINEERING_COMPLEX_CORE_FUNCTIONS: FormulaFunctionDefinition[] = [
         const product = { re: n * lnZ.re, im: n * lnZ.im };
         const result = complexExp({ re: product.re, im: product.im, suffix: z.suffix });
         return formatComplex(result.re, result.im, z.suffix);
-      });
+      }, { resources: ctx.resources });
     },
   },
 

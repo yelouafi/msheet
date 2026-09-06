@@ -771,20 +771,9 @@ describe("grid renderer session", () => {
           activeSheetId: "sheet-1",
           chartDataByObjectId: {
             [objectId]: {
-              categories: ["Jan"],
-              series: [{
-                name: "Revenue",
-                values: [1200],
-              }],
-              source: {
-                kind: "range",
-                orientation: "columns",
-                range: {
-                  start: { row: 0, col: 0 },
-                  end: { row: 1, col: 1 },
-                },
-                sheetId: "sheet-1",
-              },
+              chartType: "column",
+              categories: [{index: 0, text: "Jan"}],
+              series: [{name: "Revenue", chartType: "column", points: [{index: 0, y: {numericValue: 1200}}]}],
             },
           },
           objects: [{

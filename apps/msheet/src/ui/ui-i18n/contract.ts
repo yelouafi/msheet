@@ -60,6 +60,7 @@ export type UiMessageKey =
   | "goTo.unknownSheet"
   | "goTo.noCurrentRegion"
   | "goTo.noUsedCell"
+  | "goTo.calculationLimit"
   | "goTo.noMatchingCells"
   | "namedRanges.dialogLabel"
   | "namedRanges.title"

@@ -1,0 +1,142 @@
+import type { CellData } from "@msheet/core/types";
+import { createPivotRuleFormulaReader } from "./features/pivot-rule-formula-reader";
+import type { ConditionalFormatEvaluationOptions } from "@msheet/conditional-formatting";
+import { createNameFormulaReader } from "./features/name-formula-reader";
+import { createRuleFormulaBindingReader, type RuleFormulaBindingEntry } from "./features/rule-formula-binding-reader";
+import { createConditionalFormatEvaluationCache, getConditionalFormatPatch, prepareConditionalFormatRules } from "@msheet/conditional-formatting";
+import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
+import { normalizeBounds } from "@msheet/core/bounds";
+import type { DeepReadonly } from "@msheet/core/readonly";
+import { getSpreadsheetTableCellStyle, resolveSpreadsheetTableCellFormat } from "@msheet/core/table-cell-style";
+import type { CellCoord, CellRange, ConditionalFormatRule, SpreadsheetTable, Worksheet } from "@msheet/core/types";
+import { resolveStructuredReferenceBounds, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
+import type { StructuredReferenceNode } from "@msheet/formula/ast";
+import { readCandidateDomainCell } from "./features/candidate-cell";
+import { detachData } from "./internal/detach-data";
+import { createEvaluationRandom } from "./internal/evaluation-random";
+import { ownData, type Immutable } from "./internal/owned-data";
+import { CalculationLimitError, DEFAULT_CALCULATION_LIMITS, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
+import type { WorkbookState } from "./model/workbook";
+
+/** Internal root read composition over one owned candidate. This reader is not
+ * installed on a mutable kernel. Root finalization lends features only a scoped
+ * read callback and recreates this reader for every settled candidate. */
+export function createCandidateFormatReader(input: Immutable<WorkbookState>, registry: FormulaFunctionRegistryReadView,
+  now: Date, budget: CalculationBudget, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS) {
+  const state = ownData(input), sheets: Record<string, DeepReadonly<Worksheet>> = Object.create(null);
+  const formulaEntries: Immutable<RuleFormulaBindingEntry>[] = [];
+  const pivotReaders = new Map<string, Map<string, ReturnType<typeof createPivotRuleFormulaReader>>>();
+  for (const [id, sheet] of Object.entries(state.document.sheets)) {
+    const rules = sheet.conditionalFormats ?? [];
+    budget.charge("maxMaterializedCells", 1 + rules.length);
+    for (const rule of rules) {
+      budget.charge("maxMaterializedCells", rule.ranges.length);
+      if (rule.pivotFormulas) {
+        if (!rule.scope || rule.formulaBindings) throw new TypeError("Invalid Pivot formula rule ownership.");
+        const pivot = state.document.pivotTables[rule.scope.pivotTableId];
+        if (!pivot || pivot.sheetId !== id) throw new TypeError("Missing Pivot formula report owner.");
+        const result = state.calculation.pivots[pivot.id];
+        const reader = createPivotRuleFormulaReader({scope: rule.scope, condition: rule.condition, formulas: rule.pivotFormulas,
+          report: {id: pivot.id, sheetId: id, sheetName: sheet.name, anchor: pivot.anchor,
+            measureIds: (result?.definition ?? pivot.definition).measures.map(measure => measure.id), cells: result?.layout.cells ?? []},
+          grid: {rows: sheet.gridRows, cols: sheet.gridCols}}, budget, registry);
+        let rules = pivotReaders.get(id);
+        if (!rules) {rules = new Map(); pivotReaders.set(id, rules);}
+        if (rules.has(rule.id)) throw new TypeError("Duplicate Pivot formula rule identity.");
+        rules.set(rule.id, reader);
+      }
+      for (const slot of rule.formulaBindings ?? []) {
+        budget.charge("maxMaterializedCells", 1);
+        formulaEntries.push({...slot, sheetId: id, ruleId: rule.id});
+      }
+    }
+    // Formula evaluation needs sheet identity/visibility, not a mutable copy of
+    // cell storage or unrelated document fields. Cell reads use the port below.
+    sheets[id] = {id, name: sheet.name, gridRows: sheet.gridRows, gridCols: sheet.gridCols,
+      cells: {}, borderEdges: {}, merges: {}, columnWidths: {}, rowHeights: {},
+      hiddenRows: sheet.hiddenRows, rowGroups: sheet.rowGroups,
+      filteredRows: state.calculation.filteredRows[id],
+      conditionalFormats: prepareConditionalFormatRules(detachData<ConditionalFormatRule[]>(rules), {functionRegistry: registry})};
+  }
+  const formulaBindings = createRuleFormulaBindingReader(formulaEntries, budget, registry);
+  const resolveFormula: NonNullable<ConditionalFormatEvaluationOptions["resolveFormula"]> = owner => {
+    const pivot = pivotReaders.get(owner.sheetId)?.get(owner.ruleId);
+    return pivot ? owner.evaluation === "ruleThreshold" ? pivot.resolveThreshold(owner.formula) : pivot.resolve(owner.formula, owner.cell)
+      : formulaBindings.resolve(owner);
+  };
+  const nameFormulas = createNameFormulaReader(budget, registry);
+  const getCellData = (id: string, row: number, col: number): CellData | undefined => {
+    if (!Object.hasOwn(state.document.sheets, id)) throw new Error("Conditional read references a missing candidate sheet.");
+    const sheet = state.document.sheets[id];
+    if (![row, col].every(value => Number.isSafeInteger(value) && value >= 0) || row >= sheet.gridRows || col >= sheet.gridCols) {
+      budget.charge("maxCellReads", 1);
+      return {input: "", value: new SpreadsheetError(ErrorType.REF)};
+    }
+    return readCandidateDomainCell({cells: sheet.cells, calculated: state.calculation.cells[id] ?? null,
+      generated: state.calculation.generated[id]}, row, col, budget);
+  };
+  const settings = state.document.settings;
+  const maxArrayCells = limits.maxArrayCells;
+  let allocationFailure: CalculationLimitError | undefined;
+  const tables = Object.values(state.document.tables);
+  for (const table of tables) budget.charge("maxMaterializedCells", 1 + table.columns.length);
+  const capturedTables = detachData<Record<string, SpreadsheetTable>>(state.document.tables);
+  const resolveTableReference = (reference: DeepReadonly<StructuredReferenceNode>, owner: {readonly sheetId: string; readonly cell: CellCoord}) => {
+    budget.charge("maxDependencyEdges", 1 + tables.length);
+    const resolved = resolveStructuredReferenceBounds(detachData<StructuredReferenceNode>(reference),
+      {tables: capturedTables, currentSheetId: owner.sheetId, currentCell: owner.cell});
+    return resolved instanceof SpreadsheetError ? resolved : {sheetId: resolved.sheetId,
+      range: {start: resolved.bounds.topLeft, end: resolved.bounds.bottomRight}};
+  };
+  function reserveArray(height: number, width: number) {
+    if (allocationFailure) throw allocationFailure;
+    if (!Number.isSafeInteger(height) || !Number.isSafeInteger(width) || height < 1 || width < 1
+      || height > maxArrayCells / width) {
+      allocationFailure = new CalculationLimitError("maxArrayCells");
+      throw allocationFailure;
+    }
+    budget.charge("maxMaterializedCells", height * width);
+  }
+  const options = {sheets, sheetOrder: state.document.sheetOrder, namedRanges: state.document.namedRanges,
+    getCellData, resolveNameFormula: nameFormulas.resolve, resolveFormula: formulaEntries.length || pivotReaders.size ? resolveFormula : undefined, resolveTableReference, cache: createConditionalFormatEvaluationCache(), functionRegistry: registry,
+    reserveFormulaRange: reserveArray,
+    resources: {step: () => budget.charge("maxExpressionSteps", 1), reserveArray},
+    reserveStatistics(ranges: readonly DeepReadonly<CellRange>[]) {
+      if (allocationFailure) throw allocationFailure;
+      let cells = 0;
+      for (const range of ranges) {
+        const {topLeft, bottomRight} = normalizeBounds(range);
+        const height = bottomRight.row - topLeft.row + 1, width = bottomRight.col - topLeft.col + 1;
+        // Sum declared coverage before traversal. Overlapping ranges reserve
+        // conservatively; the evaluator still deduplicates their cell values.
+        if (!Number.isSafeInteger(height) || !Number.isSafeInteger(width) || height < 1 || width < 1
+          || height > (maxArrayCells - cells) / width) {
+          allocationFailure = new CalculationLimitError("maxArrayCells");
+          throw allocationFailure;
+        }
+        cells += height * width;
+      }
+      budget.charge("maxMaterializedCells", cells);
+    },
+    now: new Date(now.getTime()), locale: settings.locale, dateOrderPreference: settings.dateOrderPreference,
+    createRandomSource: (owner: {sheetId: string; cell: Readonly<CellCoord>; ruleId: string; expression: string}) =>
+      createEvaluationRandom(state.evaluation.randomSeed, ["conditionalFormat", owner.sheetId, owner.cell.row, owner.cell.col, owner.ruleId, owner.expression]),
+    decimalSeparator: settings.decimalSeparator, thousandsSeparator: settings.thousandsSeparator,
+    ...(settings.workbookName === null ? {} : {workbookName: settings.workbookName})};
+  return Object.freeze({
+    read(sheetId: string, coord: Immutable<CellCoord>) {
+      if (allocationFailure) throw allocationFailure;
+      const sheet = Object.hasOwn(sheets, sheetId) ? sheets[sheetId] : undefined;
+      if (!sheet) throw new TypeError("The format worksheet does not exist.");
+      const grid = state.document.sheets[sheetId];
+      if (![coord.row, coord.col].every(value => Number.isSafeInteger(value) && value >= 0)
+        || coord.row >= grid.gridRows || coord.col >= grid.gridCols) throw new TypeError("The format coordinate is outside its worksheet.");
+      const cell = getCellData(sheetId, coord.row, coord.col);
+      budget.charge("maxDependencyEdges", sheet.conditionalFormats?.length ?? 0);
+      const conditional = getConditionalFormatPatch(sheet, coord, options);
+      budget.charge("maxCellReads", tables.length);
+      const table = getSpreadsheetTableCellStyle(tables.filter(item => item.sheetId === sheetId), coord);
+      return ownData(resolveSpreadsheetTableCellFormat(cell?.format, table, conditional));
+    },
+  });
+}

@@ -227,6 +227,30 @@ describe("conditional formatting evaluator", () => {
     expect(effectiveFormat(sheet, 1, 0)?.bgColor).toBe("#e6f4ea");
   });
 
+  it("evaluates explicit formula anchors independently of coverage order and preserves them through normalization and cloning", () => {
+    const sheet = createSheet();
+    setCell(sheet, 0, 0, 4);
+    setCell(sheet, 1, 0, 8);
+    const input = {id: "anchored", ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 0}}],
+      formulaAnchor: {row: 0, col: 0}, condition: {type: "formula" as const, formula: "=A1>5"}, format: {bgColor: "#e6f4ea"}};
+    const normalized = normalizeConditionalFormatRule(input)!;
+    expect(normalized.formulaAnchor).toEqual({row: 0, col: 0});
+    expect(normalized.formulaAnchor).not.toBe(input.formulaAnchor);
+    const cloned = cloneConditionalFormatRule(normalized);
+    expect(cloned.formulaAnchor).toEqual(normalized.formulaAnchor);
+    expect(cloned.formulaAnchor).not.toBe(normalized.formulaAnchor);
+    input.formulaAnchor.row = 10;
+    sheet.conditionalFormats = [cloned];
+    expect(effectiveFormat(sheet, 1, 0)?.bgColor).toBe("#e6f4ea");
+    // Reordering coverage must not rebase the retained formula.
+    cloned.ranges.push({start: {row: 0, col: 0}, end: {row: 0, col: 0}});
+    cloned.ranges.reverse();
+    expect(effectiveFormat(sheet, 1, 0)?.bgColor).toBe("#e6f4ea");
+    expect(effectiveFormat(sheet, 0, 0)?.bgColor).toBeUndefined();
+    expect(normalizeConditionalFormatRule({...input, formulaAnchor: {row: -1, col: 0}})).toBeNull();
+    expect(normalizeConditionalFormatRule({...input, formulaAnchor: {row: 0.5, col: 0}})).toBeNull();
+  });
+
   it("treats outline-collapsed rows as hidden in conditional formulas", () => {
     const sheet = createSheet();
     setCell(sheet, 0, 0, 1);

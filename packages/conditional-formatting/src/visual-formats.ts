@@ -1,3 +1,6 @@
+import { reserveConditionalStatistics } from "./statistics-reservation";
+import { getConditionalFormatEvaluationCache } from "./evaluation-cache";
+import { readConditionalFormatCell } from "./cell-reader";
 import { cellKey } from "@msheet/core/cell-address";
 import { normalizeBounds } from "@msheet/core/bounds";
 import type {
@@ -121,6 +124,7 @@ function evaluateColorScaleStopValue(
         sheet,
         getFormulaRuleAnchor(rule),
         options,
+        "ruleThreshold",
       );
     case "mid":
       return null;
@@ -155,6 +159,7 @@ function evaluateColorScaleMidpointValue(
         sheet,
         getFormulaRuleAnchor(rule),
         options,
+        "ruleThreshold",
       );
     case "min":
     case "max":
@@ -168,10 +173,11 @@ function getColorScaleStats(
   options: ConditionalFormatEvaluationOptions,
 ): ConditionalFormatColorScaleStats | null {
   if (rule.condition.type !== "colorScale") return null;
-  if (options.cache?.colorScaleStats.has(rule)) {
-    return options.cache.colorScaleStats.get(rule) ?? null;
+  if (getConditionalFormatEvaluationCache(options)?.colorScaleStats.has(rule)) {
+    return getConditionalFormatEvaluationCache(options)?.colorScaleStats.get(rule) ?? null;
   }
 
+  reserveConditionalStatistics(rule, options);
   const visited = new Set<string>();
   const values: number[] = [];
 
@@ -183,7 +189,7 @@ function getColorScaleStats(
         if (visited.has(key)) continue;
         visited.add(key);
 
-        const numeric = cellValueToComparableNumber(sheet.cells[key]);
+        const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, row, col, options));
         if (numeric === null) continue;
 
         values.push(numeric);
@@ -241,7 +247,7 @@ function getColorScaleStats(
     }
   }
 
-  options.cache?.colorScaleStats.set(rule, stats);
+  getConditionalFormatEvaluationCache(options)?.colorScaleStats.set(rule, stats);
   return stats;
 }
 
@@ -254,7 +260,7 @@ export function getColorScalePatch(
   if (rule.condition.type !== "colorScale") return undefined;
   if (!isCoordInConditionalFormatRule(rule, coord)) return undefined;
 
-  const numeric = cellValueToComparableNumber(sheet.cells[cellKey(coord.row, coord.col)]);
+  const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, coord.row, coord.col, options));
   if (numeric === null) return undefined;
 
   const stats = getColorScaleStats(rule, sheet, options);
@@ -293,10 +299,11 @@ function getDataBarStats(
   options: ConditionalFormatEvaluationOptions,
 ): ConditionalFormatDataBarStats | null {
   if (rule.condition.type !== "dataBar") return null;
-  if (options.cache?.dataBarStats.has(rule)) {
-    return options.cache.dataBarStats.get(rule) ?? null;
+  if (getConditionalFormatEvaluationCache(options)?.dataBarStats.has(rule)) {
+    return getConditionalFormatEvaluationCache(options)?.dataBarStats.get(rule) ?? null;
   }
 
+  reserveConditionalStatistics(rule, options);
   const visited = new Set<string>();
   const values: number[] = [];
 
@@ -308,7 +315,7 @@ function getDataBarStats(
         if (visited.has(key)) continue;
         visited.add(key);
 
-        const numeric = cellValueToComparableNumber(sheet.cells[key]);
+        const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, row, col, options));
         if (numeric === null) continue;
 
         values.push(numeric);
@@ -355,7 +362,7 @@ function getDataBarStats(
     }
   }
 
-  options.cache?.dataBarStats.set(rule, stats);
+  getConditionalFormatEvaluationCache(options)?.dataBarStats.set(rule, stats);
   return stats;
 }
 
@@ -368,7 +375,7 @@ export function getDataBarPatch(
   if (rule.condition.type !== "dataBar") return undefined;
   if (!isCoordInConditionalFormatRule(rule, coord)) return undefined;
 
-  const numeric = cellValueToComparableNumber(sheet.cells[cellKey(coord.row, coord.col)]);
+  const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, coord.row, coord.col, options));
   if (numeric === null) return undefined;
 
   const stats = getDataBarStats(rule, sheet, options);
@@ -404,6 +411,7 @@ function evaluateIconSetThresholdValue(
     sheet,
     getFormulaRuleAnchor(rule),
     options,
+    "ruleThreshold",
   );
   if (value === null) return null;
 
@@ -429,10 +437,11 @@ function getIconSetStats(
   options: ConditionalFormatEvaluationOptions,
 ): ConditionalFormatIconSetStats | null {
   if (rule.condition.type !== "iconSet") return null;
-  if (options.cache?.iconSetStats.has(rule)) {
-    return options.cache.iconSetStats.get(rule) ?? null;
+  if (getConditionalFormatEvaluationCache(options)?.iconSetStats.has(rule)) {
+    return getConditionalFormatEvaluationCache(options)?.iconSetStats.get(rule) ?? null;
   }
 
+  reserveConditionalStatistics(rule, options);
   const visited = new Set<string>();
   const values: number[] = [];
   for (const range of rule.ranges) {
@@ -442,7 +451,7 @@ function getIconSetStats(
         const key = cellKey(row, col);
         if (visited.has(key)) continue;
         visited.add(key);
-        const numeric = cellValueToComparableNumber(sheet.cells[key]);
+        const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, row, col, options));
         if (numeric !== null) values.push(numeric);
       }
     }
@@ -462,7 +471,7 @@ function getIconSetStats(
     if (low !== null && high !== null && low <= high) stats = { low, high };
   }
 
-  options.cache?.iconSetStats.set(rule, stats);
+  getConditionalFormatEvaluationCache(options)?.iconSetStats.set(rule, stats);
   return stats;
 }
 
@@ -475,7 +484,7 @@ export function getIconSetPatch(
   if (rule.condition.type !== "iconSet") return undefined;
   if (!isCoordInConditionalFormatRule(rule, coord)) return undefined;
 
-  const numeric = cellValueToComparableNumber(sheet.cells[cellKey(coord.row, coord.col)]);
+  const numeric = cellValueToComparableNumber(readConditionalFormatCell(sheet, coord.row, coord.col, options));
   if (numeric === null) return undefined;
   const stats = getIconSetStats(rule, sheet, options);
   if (!stats) return undefined;

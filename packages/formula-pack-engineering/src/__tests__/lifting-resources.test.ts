@@ -1,0 +1,19 @@
+import { expect, it, vi } from "vitest";
+import { numberBackend } from "@msheet/core/numeric";
+import { SpreadsheetError } from "@msheet/core/errors";
+import { evaluate } from "@msheet/formula/evaluator";
+import { parse } from "@msheet/formula/parser";
+import { tokenize } from "@msheet/formula/tokenizer";
+import { createFormulaFunctionRegistry } from "@msheet/formula/function-registry";
+import { FORMULA_FUNCTION_PACK } from "../index";
+
+it.each(["IMEXP(B1:C1)", "IMDIV(B1:C1,1)", "IMPOWER(B1:C1,2)"])("reserves lifted output for %s", formula => {
+  const registry = createFormulaFunctionRegistry([FORMULA_FUNCTION_PACK]);
+  const reserveArray = vi.fn(() => { throw new Error("Allocation rejected"); });
+  const result = evaluate(parse(tokenize(formula), {functionRegistry: registry}), {
+    currentSheet: "S", numeric: numberBackend, functionRegistry: registry,
+    getCellValue: () => null, getRangeValues: () => [[null, null]], resources: {reserveArray},
+  });
+  expect(result).toBeInstanceOf(SpreadsheetError);
+  expect(reserveArray).toHaveBeenCalledExactlyOnceWith(1, 2);
+});

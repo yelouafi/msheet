@@ -17,8 +17,9 @@ export interface WorkbookFormatDescriptor {
 
 export interface WorkbookImportResult<
   Diagnostic extends WorkbookFormatDiagnostic = WorkbookFormatDiagnostic,
+  Document = WorkbookDocument,
 > {
-  document: WorkbookDocument;
+  document: Document;
   diagnostics: Diagnostic[];
 }
 
@@ -32,8 +33,9 @@ export interface WorkbookExportResult<
 /** Headless bridge between a file format and the canonical workbook document. */
 export interface WorkbookFormatAdapter<
   Diagnostic extends WorkbookFormatDiagnostic = WorkbookFormatDiagnostic,
+  Document = WorkbookDocument,
 > {
   readonly format: WorkbookFormatDescriptor;
-  import(bytes: Uint8Array): Promise<WorkbookImportResult<Diagnostic>>;
-  export(document: WorkbookDocument): Promise<WorkbookExportResult<Diagnostic>>;
+  import(bytes: Uint8Array): Promise<WorkbookImportResult<Diagnostic, Document>>;
+  export(document: Document): Promise<WorkbookExportResult<Diagnostic>>;
 }

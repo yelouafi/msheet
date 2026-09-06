@@ -464,3 +464,7 @@ export type {
   XlsxCompatibilityWarningCode,
   XlsxWorkbookFormatErrorCode,
 } from "@msheet/workbook-xlsx";
+
+export type { WorkbookGoToCommand, WorkbookGoToCommandResult, WorkbookGoToErrorCode, WorkbookGoToSpecialKind, WorkbookSpecialCellValueType } from "@msheet/session";
+
+export type { WorkbookCreateTableCommand, WorkbookCreateTableResult } from "@msheet/session";

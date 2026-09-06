@@ -11,3 +11,7 @@ export * from "./reference-transform";
 export * from "./reference-editing";
 export * from "./sheet-names";
 export * from "./signature-help";
+export * from "./cell-input";
+
+export * from "./structured-reference-resolution";
+export { rewriteFormulaOwnerNames, type FormulaOwnerNameReplacement, type FormulaOwnerNameReplacements } from "./owner-name-rewrite";

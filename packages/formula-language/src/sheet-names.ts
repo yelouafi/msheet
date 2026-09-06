@@ -62,7 +62,7 @@ export function renameSheetRefsInFormula(
     if (
       token.type !== TokenType.Identifier ||
       next.type !== TokenType.Exclamation ||
-      token.value !== oldName
+      token.value.toUpperCase() !== oldName.toUpperCase()
     ) {
       continue;
     }

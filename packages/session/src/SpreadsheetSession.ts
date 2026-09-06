@@ -225,8 +225,8 @@ interface SessionFacets {
 export interface SpreadsheetSessionOptions {
   /**
    * Reports subscriber failures without aborting a committed session command.
-   * Every subscriber is still invoked. The default reporter writes the error
-   * to `console.error`.
+   * Every subscriber is still invoked, even if this reporter throws.
+   * Hosts own logging; omitting this callback leaves reporting disabled.
    */
   onListenerError?: (error: unknown) => void;
   textPasteCommitScheduler?: TextPasteCommitScheduler;
@@ -282,9 +282,7 @@ export class SpreadsheetSession {
     private readonly engine: SpreadsheetEngine,
     options: SpreadsheetSessionOptions = {},
   ) {
-    this.onListenerError = options.onListenerError ?? ((error) => {
-      console.error("Spreadsheet session subscriber failed.", error);
-    });
+    this.onListenerError = options.onListenerError ?? (() => {});
     this.textPasteCommitScheduler = options.textPasteCommitScheduler
       ?? synchronousTextPasteCommitScheduler;
     this.textPastePreparationExecutor = options.textPastePreparationExecutor
@@ -856,13 +854,9 @@ export class SpreadsheetSession {
       } catch (error) {
         try {
           this.onListenerError(error);
-        } catch (reportingError) {
-          // A host reporter is observational and must not prevent later
-          // subscribers from seeing an already published session state.
-          console.error(
-            "Spreadsheet session listener-error reporter failed.",
-            reportingError,
-          );
+        } catch {
+          // Reporting is host-owned and observational. A failing reporter must
+          // not interrupt subscribers or trigger another host side effect.
         }
       }
     }

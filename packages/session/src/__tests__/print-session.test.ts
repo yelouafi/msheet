@@ -463,8 +463,8 @@ describe("print session", () => {
         anchor: expect.objectContaining({ cell: { row: 8, col: 5 } }),
       }),
       chartData: expect.objectContaining({
-        categories: ["Jan", "Feb"],
-        series: [expect.objectContaining({ name: "Sales", values: [10, 20] })],
+        categories: [{index: 0, text: "Jan"}, {index: 1, text: "Feb"}],
+        series: [expect.objectContaining({ name: "Sales", points: [{index: 0, y: {numericValue: 10}}, {index: 1, y: {numericValue: 20}}] })],
       }),
     }));
   });

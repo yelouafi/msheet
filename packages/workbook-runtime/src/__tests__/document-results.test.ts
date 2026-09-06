@@ -1,0 +1,69 @@
+import { expect, it, vi } from "vitest";
+import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
+import { WorkbookRuntime } from "../WorkbookRuntime";
+import { reconstructDocumentResults } from "../reconstruct-document-results";
+import { createFormulaEnvironment } from "../formula-environment";
+import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
+import { readStoredCell } from "../internal/cell-store";
+
+const limits = resolveCalculationLimits(), registry = createFormulaEnvironment(FORMULA_FUNCTION_PACKS);
+async function fixture() {
+  const runtime = new WorkbookRuntime({rows: 20, cols: 20, formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+    {row: 0, col: 0, input: "Amount"}, {row: 1, col: 0, input: "3"}, {row: 2, col: 0, input: "9"},
+    {row: 4, col: 0, input: "=SUBTOTAL(109,A2:A3)"}, {row: 0, col: 2, input: "=RAND()"},
+  ]});
+  await runtime.execute({kind: "filter.set", target: {kind: "range", sheetId: "sheet-1"}, hasHeaders: true,
+    range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, criteria: {0: {type: "greaterThan", value: 5}}});
+  expect((await runtime.execute({kind: "pivot.create", name: "Sales", sheetId: "sheet-1", anchor: {row: 0, col: 5},
+    source: {kind: "range", sheetId: "sheet-1", range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, fieldIds: ["amount"], refreshPolicy: "onSourceChange"},
+    definition: {rowFieldIds: [], columnFieldIds: [], filters: [], measures: [{id: "sum", sourceFieldId: "amount", caption: "Sum", summarizeBy: "sum"}]}})).status).toBe("committed");
+  return runtime;
+}
+function decode(runtime: WorkbookRuntime, input: unknown, options = {}) {
+  const state = runtime.read().state;
+  return reconstructDocumentResults({document: state.document, identities: state.identities}, input, registry, limits,
+    createCalculationBudget(resolveCalculationLimits(options)));
+}
+
+it("reconstructs exported formulas, Pivots and visibility together without publishing", async () => {
+  const runtime = await fixture(), original = runtime.read().state;
+  const input = JSON.parse(JSON.stringify(runtime.snapshot().document().results));
+  const result = decode(runtime, input);
+  if (result.status !== "prepared") throw new Error(`Unexpected ${result.status}`);
+  expect(result.state.calculation.cells).toEqual(original.calculation.cells);
+  expect(result.state.calculation.generated).toEqual(original.calculation.generated);
+  expect(result.state.calculation.pivots).toEqual(original.calculation.pivots);
+  expect(result.state.calculation.filteredRows).toEqual({"sheet-1": {1: true}});
+  expect(readStoredCell(result.state.calculation.cells["sheet-1"], 4, 0)).toMatchObject({value: {value: {kind: "number", value: 9}}});
+  input.pivots["pivot-1"].sourceSnapshot.records[0].amount.value = 500;
+  expect(result.state.calculation.pivots["pivot-1"].sourceSnapshot.records[0].amount).toEqual({kind: "number", value: 3});
+  expect(Object.isFrozen(result.state)).toBe(true);
+  expect(runtime.read().state).toBe(original);
+});
+
+it("rejects incomplete catalogs and late cross-part corruption", async () => {
+  const runtime = await fixture(), original = runtime.read().state;
+  for (const mutate of [
+    (input: any) => {input.cells = {};},
+    (input: any) => {input.formulaEvaluations.extra = [];},
+    (input: any) => {input.formulaEvaluations["sheet-1"].pop();},
+    (input: any) => {input.pivots = {};},
+    (input: any) => {input.filteredRows["sheet-1"] = {};},
+    (input: any) => {input.cells["sheet-1"].find((cell: any) => cell.row === 4).data.value.value = 99;},
+  ]) {
+    const input = JSON.parse(JSON.stringify(runtime.snapshot().document().results)); mutate(input);
+    expect(() => decode(runtime, input)).toThrow();
+  }
+  const getter = vi.fn(), input = {...runtime.snapshot().document().results}; Object.defineProperty(input, "filteredRows", {get: getter});
+  expect(() => decode(runtime, input)).toThrow(TypeError); expect(getter).not.toHaveBeenCalled();
+  expect(runtime.read().state).toBe(original);
+});
+
+it("applies one budget to the complete reconstruction and supports empty workbooks", async () => {
+  const runtime = await fixture();
+  expect(() => decode(runtime, runtime.snapshot().document().results, {maxCellReads: 1})).toThrow("Calculation limit");
+  expect(decode(runtime, runtime.snapshot().document().results).status).toBe("prepared");
+  const empty = new WorkbookRuntime({}, () => {});
+  expect(decode(empty, empty.snapshot().document().results).status).toBe("prepared");
+});

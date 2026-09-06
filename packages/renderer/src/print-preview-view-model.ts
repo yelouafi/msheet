@@ -1,6 +1,6 @@
 import { colToLetter } from "@msheet/core/cell-address";
 import {
-  createChartRenderViewModel,
+  createChartPointRenderViewModel,
   type ChartRenderViewModel,
 } from "@msheet/charts";
 import { normalizeBounds } from "@msheet/core/bounds";
@@ -979,7 +979,7 @@ function createPageSheetObjectViewModels(
         : "unsupported",
       ...(object.kind === "chart"
         ? {
-            chartViewModel: createChartRenderViewModel({
+            chartViewModel: createChartPointRenderViewModel({
               chart: object.chart,
               data: item.chartData ?? null,
               fallbackTitle: object.name,

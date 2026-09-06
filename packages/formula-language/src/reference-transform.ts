@@ -1,3 +1,4 @@
+import { decodeStructuredReferenceColumn, encodeStructuredReferenceColumn, isStructuredReferenceEscape } from "@msheet/formula/structured-reference-syntax";
 import { colToLetter, letterToCol } from "@msheet/core/cell-address";
 import { ErrorType } from "@msheet/core/errors";
 import type { CellCoord } from "@msheet/core/types";
@@ -27,6 +28,102 @@ export interface MoveFormulaReferenceOptions {
   sourceStart: CellCoord;
   sourceEnd: CellCoord;
   targetStart: CellCoord;
+}
+
+export interface FormulaCoordinateRewriteOptions {
+  readonly hostSheetName: string;
+  /** Null visits every sheet, for syntax analysis with an identity mapper. */
+  readonly targetSheetName: string | null;
+  /** Return null when every referenced cell was removed. Anchoring flags and
+   * qualification are syntax owned by this module, not by the coordinate map. */
+  readonly mapRange: (start: Readonly<CellCoord>, end: Readonly<CellCoord>, anchors: {
+    readonly sheetName: string;
+    readonly start: {readonly absRow: boolean; readonly absCol: boolean};
+    readonly end: {readonly absRow: boolean; readonly absCol: boolean};
+  }) =>
+    {readonly start: Readonly<CellCoord>; readonly end: Readonly<CellCoord>}
+    | {readonly areas: readonly {readonly start: Readonly<CellCoord>; readonly end: Readonly<CellCoord>}[]}
+    | null;
+}
+
+/** Rewrite structural coordinates without copy-relative semantics. Preserve
+ * untouched syntax, including repeated qualifiers, spacing and absolute flags.
+ * Reject mixed/unproven reference ranges rather than editing one endpoint. */
+export function rewriteFormulaReferenceCoordinates(input: string, options: FormulaCoordinateRewriteOptions): string {
+  const formula = getFormulaInputParts(input);
+  if (!formula) return input;
+  const body = formula.expression;
+  let tokens;
+  try { tokens = tokenize(body, {decimalSeparator: "."}); } catch { return input; }
+  const edits: {start: number; end: number; text: string}[] = [];
+  const applies = (sheet: string) => options.targetSheetName === null || areSameSheetNames(sheet, options.targetSheetName);
+  const rewrite = (first: FormulaToken, last: FormulaToken, owner: FormulaToken, sheetName: string) => {
+    const a = parseCellRefToken(first.value), b = parseCellRefToken(last.value);
+    if (!a || !b) return;
+    const mapped = options.mapRange(Object.freeze({row: a.row, col: a.col}), Object.freeze({row: b.row, col: b.col}),
+      Object.freeze({sheetName, start: Object.freeze({absRow: a.absRow, absCol: a.absCol}), end: Object.freeze({absRow: b.absRow, absCol: b.absCol})}));
+    const areas = mapped && "areas" in mapped ? mapped.areas : undefined;
+    const result = mapped && "areas" in mapped ? mapped.areas.length === 1 ? mapped.areas[0] : null : mapped;
+    if (areas && areas.length > 1) {
+      if (first === last) throw new TypeError("A single reference cannot become a union.");
+      const qualifier = owner === first ? "" : `${serializeSheetName(sheetName)}!`;
+      const parts = areas.map(area => {
+        for (const coord of [area.start, area.end]) if (!coord || ![coord.row, coord.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER))
+          throw new TypeError("Invalid rewritten formula coordinate.");
+        const start = formatCellRefToken({...a, ...area.start}), end = formatCellRefToken({...b, ...area.end});
+        return qualifier + (start === end ? start : `${start}:${end}`);
+      });
+      // Parentheses preserve a single reference argument in function calls.
+      edits.push({start: owner.position, end: last.position + last.value.length, text: `(${parts.join(",")})`});
+      return;
+    }
+    if (result === null) {
+      edits.push({start: owner.position, end: last.position + last.value.length, text: ErrorType.REF});
+      return;
+    }
+    for (const coord of [result.start, result.end]) if (!coord || ![coord.row, coord.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER))
+      throw new TypeError("Invalid rewritten formula coordinate.");
+    if (first === last && (result.start.row !== result.end.row || result.start.col !== result.end.col))
+      throw new TypeError("A single reference cannot become a range.");
+    const endpoints = first === last ? [[first, a, result.start] as const]
+      : [[first, a, result.start] as const, [last, b, result.end] as const];
+    for (const [token, ref, coord] of endpoints) {
+      if (ref.row === coord.row && ref.col === coord.col) continue;
+      edits.push({start: token.position, end: token.position + token.value.length, text: formatCellRefToken({...ref, row: coord.row, col: coord.col})});
+    }
+  };
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    const repeated = parseRepeatedQualifiedReferenceRange(tokens, i, options.hostSheetName);
+    if (repeated) {
+      if (applies(repeated.startSheetName) || applies(repeated.endSheetName)) {
+        if (!areSameSheetNames(repeated.startSheetName, repeated.endSheetName))
+          throw new TypeError("Cannot structurally rewrite a mixed-sheet reference range.");
+        rewrite(tokens[token.type === TokenType.Identifier ? i + 2 : i], repeated.endToken, token, repeated.startSheetName);
+      }
+      i = repeated.endTokenIndex;
+      continue;
+    }
+    const qualified = token.type === TokenType.Identifier && tokens[i + 1]?.type === TokenType.Exclamation
+      && tokens[i + 2]?.type === TokenType.CellRef;
+    if (!qualified && token.type !== TokenType.CellRef) continue;
+    const firstIndex = qualified ? i + 2 : i;
+    const sheet = qualified ? token.value : options.hostSheetName;
+    const range = tokens[firstIndex + 1]?.type === TokenType.Colon && tokens[firstIndex + 2]?.type === TokenType.CellRef;
+    if (applies(sheet)) {
+      if (tokens[firstIndex - 1]?.type === TokenType.Colon || tokens[firstIndex + (range ? 3 : 1)]?.type === TokenType.Colon)
+        throw new TypeError("Cannot structurally rewrite an unproven reference range.");
+      rewrite(tokens[firstIndex], tokens[range ? firstIndex + 2 : firstIndex], token, sheet);
+    }
+    i = range ? firstIndex + 2 : firstIndex;
+  }
+  if (!edits.length) return input;
+  let result = input.slice(0, formula.prefixIndex + 1), cursor = 0;
+  for (const edit of edits) {
+    result += body.slice(cursor, edit.start) + edit.text;
+    cursor = edit.end;
+  }
+  return result + body.slice(cursor);
 }
 
 function parseCellRefToken(token: string): ParsedCellRefToken | null {
@@ -296,6 +393,12 @@ export interface RenameTableColumnRefsOptions {
   includeImplicit?: boolean;
 }
 
+export interface RenameTableColumnsRefsOptions {
+  tableName: string;
+  renames: readonly {oldColumnName: string; newColumnName: string}[];
+  includeImplicit?: boolean;
+}
+
 export interface InvalidateTableColumnRefsOptions {
   tableName: string;
   columnNames: readonly string[];
@@ -321,40 +424,39 @@ function isStructuredReferenceSpecifier(value: string): boolean {
 
 function renameStructuredReferenceColumnName(
   value: string,
-  oldColumnKey: string,
-  newColumnName: string,
+  renames: ReadonlyMap<string, string>,
 ): { value: string; changed: boolean } {
   if (isStructuredReferenceSpecifier(value)) {
     return { value, changed: false };
   }
 
-  if (normalizeStructuredReferenceColumnName(value) !== oldColumnKey) {
+  const newColumnName = renames.get(normalizeStructuredReferenceColumnName(decodeStructuredReferenceColumn(value)));
+  if (newColumnName === undefined) {
     return { value, changed: false };
   }
 
-  return { value: newColumnName, changed: true };
+  return { value: encodeStructuredReferenceColumn(newColumnName), changed: true };
 }
 
 function renameCurrentRowStructuredReference(
   value: string,
-  oldColumnKey: string,
-  newColumnName: string,
+  renames: ReadonlyMap<string, string>,
 ): { value: string; changed: boolean } {
   const trimmed = value.trim();
   if (!trimmed.startsWith("@")) {
-    return renameStructuredReferenceColumnName(value, oldColumnKey, newColumnName);
+    return renameStructuredReferenceColumnName(value, renames);
   }
 
   const rest = trimmed.slice(1).trim();
   if (rest.startsWith("[") && rest.endsWith("]")) {
     const column = rest.slice(1, -1);
-    const renamed = renameStructuredReferenceColumnName(column, oldColumnKey, newColumnName);
+    const renamed = renameStructuredReferenceColumnName(column, renames);
     return renamed.changed
       ? { value: `@[${renamed.value}]`, changed: true }
       : { value, changed: false };
   }
 
-  const renamed = renameStructuredReferenceColumnName(rest, oldColumnKey, newColumnName);
+  const renamed = renameStructuredReferenceColumnName(rest, renames);
   return renamed.changed
     ? { value: `@${renamed.value}`, changed: true }
     : { value, changed: false };
@@ -380,7 +482,7 @@ function splitStructuredReferenceItems(
     index += 1;
 
     const start = index;
-    while (index < body.length && body[index] !== "]") index += 1;
+    while (index < body.length && body[index] !== "]") index += isStructuredReferenceEscape(body, index) ? 2 : 1;
     if (index >= body.length) return null;
 
     items.push(body.slice(start, index));
@@ -418,9 +520,10 @@ function parseCurrentRowStructuredReference(value: string): {
   const rest = trimmed.slice(1).trim();
   if (rest === "") return { area: "thisRow", columns: [] };
   if (rest.startsWith("[") && rest.endsWith("]")) {
-    return { area: "thisRow", columns: [rest.slice(1, -1).trim()] };
+    const items = splitStructuredReferenceItems(rest);
+    return items ? { area: "thisRow", columns: items.items.map(item => decodeStructuredReferenceColumn(item.trim())) } : null;
   }
-  return { area: "thisRow", columns: [rest] };
+  return { area: "thisRow", columns: [decodeStructuredReferenceColumn(rest)] };
 }
 
 function parseStructuredReferenceTokenValue(value: string): {
@@ -451,7 +554,7 @@ function parseStructuredReferenceTokenValue(value: string): {
       area = parsedArea;
       continue;
     }
-    columns.push(trimmed);
+    columns.push(decodeStructuredReferenceColumn(trimmed));
   }
   return area ? { area, columns } : { columns };
 }
@@ -560,19 +663,17 @@ export function replaceStructuredReferenceOccurrences(
 
 function renameStructuredReferenceTokenValue(
   value: string,
-  oldColumnName: string,
-  newColumnName: string,
+  renames: ReadonlyMap<string, string>,
 ): string {
   if (!value.startsWith("[") || !value.endsWith("]")) return value;
 
-  const oldColumnKey = normalizeStructuredReferenceColumnName(oldColumnName);
   const body = value.slice(1, -1);
   const itemList = splitStructuredReferenceItems(body);
 
   if (itemList) {
     let changed = false;
     const renamedItems = itemList.items.map((item) => {
-      const renamed = renameCurrentRowStructuredReference(item, oldColumnKey, newColumnName);
+      const renamed = renameCurrentRowStructuredReference(item, renames);
       changed ||= renamed.changed;
       return renamed.value;
     });
@@ -585,7 +686,7 @@ function renameStructuredReferenceTokenValue(
     return `[${rewritten}]`;
   }
 
-  const renamed = renameCurrentRowStructuredReference(body, oldColumnKey, newColumnName);
+  const renamed = renameCurrentRowStructuredReference(body, renames);
   return renamed.changed ? `[${renamed.value}]` : value;
 }
 
@@ -593,6 +694,22 @@ export function renameTableColumnRefsInFormula(
   input: string,
   options: RenameTableColumnRefsOptions,
 ): string {
+  return renameTableColumnsRefsInFormula(input, {...options, renames: [{oldColumnName: options.oldColumnName, newColumnName: options.newColumnName}]});
+}
+
+/** Every reference is mapped from its original spelling exactly once. Header
+ * swaps and rename chains must not cascade through intermediate names. */
+export function renameTableColumnsRefsInFormula(
+  input: string,
+  options: RenameTableColumnsRefsOptions,
+): string {
+  const renames = new Map<string, string>();
+  for (const rename of options.renames) {
+    const key = normalizeStructuredReferenceColumnName(rename.oldColumnName);
+    if (renames.has(key) && renames.get(key) !== rename.newColumnName) throw new TypeError("Conflicting column renames.");
+    renames.set(key, rename.newColumnName);
+  }
+  if (!renames.size) return input;
   const formula = getFormulaInputParts(input);
   if (!formula) return input;
 
@@ -622,8 +739,7 @@ export function renameTableColumnRefsInFormula(
       const structuredRef = tokens[i + 1]!;
       const replacement = renameStructuredReferenceTokenValue(
         structuredRef.value,
-        options.oldColumnName,
-        options.newColumnName,
+        renames,
       );
       if (replacement !== structuredRef.value) {
         result += body.slice(cursor, structuredRef.position);
@@ -645,8 +761,7 @@ export function renameTableColumnRefsInFormula(
 
     const replacement = renameStructuredReferenceTokenValue(
       token.value,
-      options.oldColumnName,
-      options.newColumnName,
+      renames,
     );
     if (replacement !== token.value) {
       result += body.slice(cursor, token.position);

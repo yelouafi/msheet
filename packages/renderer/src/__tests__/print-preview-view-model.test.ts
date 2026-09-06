@@ -458,17 +458,11 @@ describe("print preview view model", () => {
           },
         },
         chartData: {
-          categories: ["Jan", "Feb"],
-          source: {
-            kind: "range",
-            sheetId: "sheet-1",
-            range: {
-              start: { row: 0, col: 0 },
-              end: { row: 2, col: 1 },
-            },
-            orientation: "columns",
-          },
-          series: [{ name: "Sales", values: [10, 20] }],
+          chartType: "column",
+          categories: [{index: 0, text: "Jan"}, {index: 1, text: "Feb"}],
+          series: [{name: "Sales", chartType: "column", points: [
+            {index: 0, y: {numericValue: 10}}, {index: 1, y: {numericValue: 20}},
+          ]}],
         },
       },
       {

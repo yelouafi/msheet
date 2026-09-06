@@ -2,8 +2,18 @@ import { describe, expect, it } from "vitest";
 import type { SpreadsheetTable } from "../types";
 import {
   getSpreadsheetTableVisibleBounds,
+  getSpreadsheetTableDataBodyBounds,
   isSpreadsheetTableHeaderRowVisible,
 } from "../tables";
+
+it("excludes headers and totals independently, including empty and totals-only bodies", () => {
+  const single = {start: {row: 0, col: 0}, end: {row: 0, col: 0}};
+  expect(getSpreadsheetTableDataBodyBounds(table({range: single, hasHeaders: false, showTotals: true}))).toBeNull();
+  expect(getSpreadsheetTableDataBodyBounds(table({range: single, hasHeaders: true}))).toBeNull();
+  expect(getSpreadsheetTableDataBodyBounds(table({range: single, hasHeaders: false}))).toEqual({topLeft: single.start, bottomRight: single.end});
+  expect(getSpreadsheetTableDataBodyBounds(table({range: {start: {row: 2, col: 1}, end: {row: 1, col: 0}}, hasHeaders: true, showTotals: true}))).toBeNull();
+  expect(getSpreadsheetTableDataBodyBounds(table({hasHeaders: false, showTotals: true}))).toEqual({topLeft: {row: 4, col: 2}, bottomRight: {row: 7, col: 4}});
+});
 
 function table(overrides: Partial<SpreadsheetTable> = {}): SpreadsheetTable {
   return {

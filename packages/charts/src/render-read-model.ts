@@ -381,9 +381,12 @@ export type ChartRenderViewModel =
 /** @deprecated Use ChartRenderViewModel. */
 export type ChartRenderReadModel = ChartRenderViewModel;
 
+/** Source metadata is optional: rendering consumes resolved categories/series. */
+export type ChartRenderData = Omit<ResolvedChartData, "source"> & {source?: ResolvedChartData["source"]};
+
 export interface ChartRenderViewModelInput {
   chart?: ChartSheetObjectSpec;
-  data: ResolvedChartData | null;
+  data: ChartRenderData | null;
   fallbackTitle: string;
   formatAxisValue?: (value: number, numberFormat: string) => string;
   formatValue?: (value: number) => string;
@@ -1122,7 +1125,7 @@ function createDataLabelText(
 }
 
 function getEmptyReason(
-  data: ResolvedChartData | null,
+  data: ChartRenderData | null,
   categories: readonly string[],
   series: readonly ChartSeriesReadModel[],
 ): ChartEmptyReason | undefined {

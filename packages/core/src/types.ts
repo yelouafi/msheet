@@ -807,6 +807,9 @@ export type ConditionalFormatCondition =
 export interface ConditionalFormatRule {
   id: string;
   ranges: CellRange[];
+  /** Coordinate basis for relative formulas, independent of coverage order.
+   * Legacy rules without this field use the first range's top-left coordinate. */
+  formulaAnchor?: CellCoord;
   priority: number;
   stopIfTrue?: boolean;
   scope?: ConditionalFormatPivotScope;

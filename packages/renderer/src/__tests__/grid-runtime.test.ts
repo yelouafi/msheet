@@ -1513,6 +1513,7 @@ describe("grid runtime", () => {
         bounds: createBounds(0, 0, 0, 1),
         cells: {},
         sourceSheetId: "sheet-1",
+        sourceSheetName: "Sheet1",
       },
       clipboardMode: "copy" as const,
     };

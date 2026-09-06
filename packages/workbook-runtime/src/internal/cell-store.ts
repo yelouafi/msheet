@@ -1,0 +1,104 @@
+import { ownData, type Immutable } from "./owned-data";
+import { assertIndex, changeNumeric, findNumeric, numericEntries, numericEntriesInRange, type NumericChange, type NumericTree } from "./numeric-tree";
+
+export type CellStore<Value> = NumericTree<NumericTree<Value>>;
+export type CellPresence<Value> =
+  | { readonly present: false }
+  | { readonly present: true; readonly value: Immutable<Value> };
+export interface CellChange<Value> {
+  readonly row: number;
+  readonly col: number;
+  readonly before: CellPresence<Value>;
+  readonly after: CellPresence<Value>;
+}
+
+export function readStoredCell<Value>(cells: CellStore<Value>, row: number, col: number): CellPresence<Value> {
+  assertIndex(row);
+  assertIndex(col);
+  const rows = findNumeric(cells, row);
+  const cell = rows ? findNumeric<Value>(rows.value as NumericTree<Value>, col) : null;
+  return cell ? { present: true, value: cell.value } : { present: false };
+}
+
+export function* storedCells<Value>(cells: CellStore<Value>): Generator<readonly [number, number, Immutable<Value>]> {
+  for (const [row, columns] of numericEntries(cells)) {
+    for (const [col, value] of numericEntries<Value>(columns as NumericTree<Value>)) yield [row, col, value];
+  }
+}
+
+/** Inclusive sparse rectangle traversal; empty rectangles yield no cells. */
+export function* storedCellsInRange<Value>(cells: CellStore<Value>, top: number, left: number, bottom: number, right: number, onVisit?: () => void): Generator<readonly [number, number, Immutable<Value>]> {
+  assertIndex(top); assertIndex(left); assertIndex(bottom); assertIndex(right);
+  if (top > bottom || left > right) return;
+  for (const [row, columns] of numericEntriesInRange(cells, top, bottom, onVisit)) {
+    for (const [col, value] of numericEntriesInRange<Value>(columns as NumericTree<Value>, left, right, onVisit)) yield [row, col, value];
+  }
+}
+
+/**
+ * A cell-only capability for one detached command. It has no access to other
+ * stores, lifecycle methods, or the current workbook. Finish revokes writes and
+ * returns net effects from actual storage edits, not a declared effect list.
+ */
+export class CellEditor<Value> {
+  readonly #base: CellStore<Value>;
+  #finished = false;
+  readonly #changes = new Map<string, CellChange<Value>>();
+
+  constructor(base: CellStore<Value>) { this.#base = base; }
+
+  read(row: number, col: number): CellPresence<Value> {
+    assertIndex(row);
+    assertIndex(col);
+    return this.#changes.get(`${row}:${col}`)?.after ?? readStoredCell(this.#base, row, col);
+  }
+
+  set(row: number, col: number, value: Value | Immutable<Value>): void {
+    this.#check(row, col);
+    // Own before recording any work, including values used by effect consumers.
+    const after = { present: true as const, value: ownData(value) as Immutable<Value> };
+    this.#record(row, col, after);
+  }
+
+  delete(row: number, col: number): void {
+    this.#check(row, col);
+    this.#record(row, col, { present: false });
+  }
+
+  finish(): { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] } {
+    if (this.#finished) throw new Error("Cell editor is closed.");
+    this.#finished = true;
+    const byRow = new Map<number, NumericChange<Value>[]>();
+    for (const change of this.#changes.values()) {
+      let row = byRow.get(change.row);
+      if (!row) { row = []; byRow.set(change.row, row); }
+      row.push(change.after.present
+        ? { key: change.col, present: true, value: change.after.value }
+        : { key: change.col, present: false });
+    }
+    const rows: NumericChange<NumericTree<Value>>[] = [];
+    for (const [row, changes] of byRow) {
+      const previous = findNumeric(this.#base, row)?.value ?? null;
+      const columns = changeNumeric<Value>(previous as NumericTree<Value>, changes);
+      rows.push(columns ? { key: row, present: true, value: columns } : { key: row, present: false });
+    }
+    return ownData({
+      cells: changeNumeric(this.#base, rows),
+      changes: [...this.#changes.values()],
+    }) as { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] };
+  }
+
+  #check(row: number, col: number): void {
+    if (this.#finished) throw new Error("Cell editor is closed.");
+    assertIndex(row);
+    assertIndex(col);
+  }
+
+  #record(row: number, col: number, after: CellPresence<Value>): void {
+    const before = readStoredCell(this.#base, row, col);
+    const key = `${row}:${col}`;
+    if (before.present === after.present && (!before.present || (after.present && Object.is(before.value, after.value)))) {
+      this.#changes.delete(key);
+    } else this.#changes.set(key, ownData({ row, col, before, after }) as CellChange<Value>);
+  }
+}

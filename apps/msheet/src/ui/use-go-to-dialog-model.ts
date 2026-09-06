@@ -3,9 +3,8 @@ import {
   useMemo,
 } from "react";
 import type {
-  SpreadsheetGoToCommand,
-  SpreadsheetGoToDialogViewModel,
-  SpreadsheetGoToResult,
+  WorkbookGoToCommand,
+  WorkbookGoToCommandResult,
 } from "./spreadsheet-ui-session";
 import {
   getSpreadsheetSessionRuntimeBinding,
@@ -16,19 +15,21 @@ import {
 } from "./use-focused-external-model";
 
 export interface GoToDialogActions {
-  dispatchCommand: (command: SpreadsheetGoToCommand) => SpreadsheetGoToResult;
+  dispatchCommand: (command: WorkbookGoToCommand) => WorkbookGoToCommandResult;
 }
+
+export interface GoToDialogReadModel {readonly namedRangeNames: readonly string[]; readonly recentTargets: readonly string[]}
 
 export interface GoToDialogModel {
   actions: GoToDialogActions;
-  viewModel: SpreadsheetGoToDialogViewModel;
+  viewModel: GoToDialogReadModel;
 }
 
 function getSession() {
   return getSpreadsheetSessionRuntimeBinding().session;
 }
 
-function getGoToDialogViewModel(): SpreadsheetGoToDialogViewModel {
+function getGoToDialogViewModel(): GoToDialogReadModel {
   return getSession().goTo.getDialogModel();
 }
 
@@ -38,7 +39,7 @@ export function useGoToDialogModel(): GoToDialogModel {
     getGoToDialogViewModel,
   );
   const dispatchCommand = useCallback(
-    (command: SpreadsheetGoToCommand) => getSession().goTo.dispatch(command),
+    (command: WorkbookGoToCommand) => getSession().goTo.dispatch(command),
     [],
   );
   const actions = useMemo<GoToDialogActions>(() => ({

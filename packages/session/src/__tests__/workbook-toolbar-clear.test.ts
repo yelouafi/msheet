@@ -1,0 +1,30 @@
+import { expect, it } from "vitest";
+import { createSelection } from "@msheet/core/selection";
+import { createWorkbookSession } from "../workbook-session";
+import { getWorkbookToolbarClearReadModel } from "../workbook-toolbar-clear";
+
+it("exposes all clear modes and captures selection before queued work executes", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {}), sheetId = "sheet-1";
+  await session.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "keep"}, {row: 1, col: 0, input: "other"}]});
+  await session.formatSelection({bold: true});
+  const model = getWorkbookToolbarClearReadModel(session.snapshot());
+  expect(model.primary.id).toBe("formatting");
+  expect(model.options.map(option => option.id)).toEqual(["content", "formatting", "all"]);
+  const pending = session.execute(model.primary.command);
+  session.select(sheetId, createSelection({row: 1, col: 0}));
+  expect((await pending).status).toBe("committed");
+  expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 0})).toMatchObject({input: "keep"});
+  expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 0})?.format).toBeUndefined();
+  await session.undo();
+  expect(session.snapshot().workbook.cell(sheetId, {row: 0, col: 0})?.format?.bold).toBe(true);
+  expect((await session.execute(model.options[2].command)).status).toBe("committed");
+  expect(session.snapshot().workbook.cell(sheetId, {row: 1, col: 0})).toBeUndefined();
+  session.beginEdit("draft");
+  expect(getWorkbookToolbarClearReadModel(session.snapshot()).options.every(option => !option.enabled)).toBe(true);
+  const editing = session.snapshot();
+  expect((await session.execute(model.primary.command)).status).toBe("unchanged");
+  expect(session.snapshot()).toBe(editing);
+  expect(await session.clearSelection("invalid" as "all")).toMatchObject({status: "rejected", code: "invalidRangeClear"});
+  expect(session.snapshot()).toBe(editing);
+  session.dispose();
+});

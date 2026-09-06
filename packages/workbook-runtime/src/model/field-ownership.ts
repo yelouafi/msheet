@@ -1,0 +1,41 @@
+import type { CellData } from "./cell";
+import type { Worksheet } from "@msheet/core/types";
+
+/** Compile-time accounting: new domain fields require an ownership decision. */
+export const CELL_FIELD_OWNERSHIP = {
+  input: "content",
+  source: "content",
+  value: "literal-or-calculated",
+  spill: "calculated",
+  format: "authored",
+  hyperlink: "authored",
+  note: "authored",
+  commentThread: "authored",
+} as const satisfies Record<keyof CellData, "content" | "literal-or-calculated" | "calculated" | "authored">;
+
+export const SHEET_FIELD_OWNERSHIP = {
+  id: "authored",
+  name: "authored",
+  visibility: "authored",
+  showGridlines: "authored",
+  tabColor: "authored",
+  gridRows: "authored",
+  gridCols: "authored",
+  cells: "cell-store",
+  borderEdges: "authored",
+  merges: "authored",
+  columnWidths: "authored",
+  rowHeights: "authored",
+  hiddenColumns: "authored",
+  hiddenRows: "authored",
+  filteredRows: "calculated",
+  rowGroups: "authored",
+  columnGroups: "authored",
+  frozenRows: "authored",
+  frozenColumns: "authored",
+  filters: "authored",
+  conditionalFormats: "authored",
+  dataValidationRules: "authored",
+  printSettings: "authored",
+  protection: "authored",
+} as const satisfies Record<keyof Worksheet, "authored" | "calculated" | "cell-store">;

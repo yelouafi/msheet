@@ -5,6 +5,7 @@ import {
   invalidateTableColumnRefsInFormula,
   qualifyUnqualifiedFormulaReferences,
   renameTableColumnRefsInFormula,
+  renameTableColumnsRefsInFormula,
   renameTableRefsInFormula,
   replaceStructuredReferenceOccurrences,
   rewriteFormulaReferencesForMove,
@@ -12,6 +13,10 @@ import {
 } from "../reference-transform";
 
 describe("translateFormulaReferences", () => {
+  it("scans current-row column ranges as separate endpoints", () => {
+    expect(getStructuredReferenceOccurrences("=SUM(Sales[@[Amount]:[Tax]])")[0].reference).toMatchObject({area: "thisRow", columns: ["Amount", "Tax"]});
+    expect(getStructuredReferenceOccurrences("=SUM([@['[Low]:[High']]])")[0].reference).toMatchObject({area: "thisRow", columns: ["[Low", "High]"]});
+  });
   it("shifts relative cell references and preserves absolute anchors", () => {
     expect(translateFormulaReferences("=A1+$B$2+C$3+$D4", 2, 1)).toBe("=B3+$B$2+D$3+$D6");
   });
@@ -67,6 +72,52 @@ describe("translateFormulaReferences", () => {
       newColumnName: "Revenue",
       includeImplicit: true,
     })).toBe("=SUBTOTAL(109,[Revenue])+[@[Revenue]]+Other[Amount]");
+  });
+
+  it("swaps columns simultaneously across scalar, range and current-row references", () => {
+    const renames = [{oldColumnName: "Amount", newColumnName: "Qty"}, {oldColumnName: "Qty", newColumnName: "Amount"}];
+    const formula = '=SUM(Sales[Amount],Sales[[#Totals],[Qty]],Sales[[Amount]:[Qty]])+[@Amount]+[@[Qty]]+Other[Amount]+"Sales[Qty]"';
+    const expected = '=SUM(Sales[Qty],Sales[[#Totals],[Amount]],Sales[[Qty]:[Amount]])+[@Qty]+[@[Amount]]+Other[Amount]+"Sales[Qty]"';
+    expect(renameTableColumnsRefsInFormula(formula, {tableName: "Sales", renames, includeImplicit: true})).toBe(expected);
+    expect(renameTableColumnsRefsInFormula(formula, {tableName: "Sales", renames: [...renames].reverse(), includeImplicit: true})).toBe(expected);
+  });
+
+  it("maps rename chains only once and leaves implicit references untouched outside their owner", () => {
+    expect(renameTableColumnsRefsInFormula("=sales[A]+Sales[B]+Sales[C]+[A]+Other[A]", {tableName: "SALES",
+      renames: [{oldColumnName: "a", newColumnName: "B"}, {oldColumnName: "B", newColumnName: "C"}],
+    })).toBe("=sales[B]+Sales[C]+Sales[C]+[A]+Other[A]");
+  });
+
+  it("rejects ambiguous source mappings but permits identical duplicates and empty renames", () => {
+    expect(() => renameTableColumnsRefsInFormula("=T[A]", {tableName: "T", renames: [
+      {oldColumnName: "A", newColumnName: "B"}, {oldColumnName: "a", newColumnName: "C"},
+    ]})).toThrow("Conflicting column renames");
+    expect(renameTableColumnsRefsInFormula("=T[A]", {tableName: "T", renames: [
+      {oldColumnName: "A", newColumnName: "B"}, {oldColumnName: "a", newColumnName: "B"},
+    ]})).toBe("=T[B]");
+    expect(renameTableColumnsRefsInFormula("=T[A]", {tableName: "T", renames: []})).toBe("=T[A]");
+  });
+
+  it("round-trips column permutations without changing literals, specifiers or other tables", () => {
+    const names = ["Alpha", "Beta", "Gamma", "Delta"];
+    const formula = '=T[[#Headers],[Alpha]]+T[[Alpha]:[Delta]]+T[Beta]+[@Gamma]+U[Alpha]+"T[Alpha]"';
+    for (let offset = 1; offset < names.length; offset++) {
+      const renames = names.map((oldColumnName, index) => ({oldColumnName, newColumnName: names[(index + offset) % names.length]!}));
+      const inverse = renames.map(({oldColumnName, newColumnName}) => ({oldColumnName: newColumnName, newColumnName: oldColumnName}));
+      const changed = renameTableColumnsRefsInFormula(formula, {tableName: "T", renames, includeImplicit: true});
+      expect(changed).not.toBe(formula);
+      expect(renameTableColumnsRefsInFormula(changed, {tableName: "T", renames: inverse, includeImplicit: true})).toBe(formula);
+    }
+  });
+
+  it("encodes renamed labels and decodes escaped occurrences for subsequent rename and deletion", () => {
+    const initial = '=SUM(T[[#Totals],[Amount]])+T[@Amount]+"T[Amount]"';
+    const renamed = renameTableColumnRefsInFormula(initial, {tableName: "T", oldColumnName: "Amount", newColumnName: "[Net]#@'"});
+    const occurrences = getStructuredReferenceOccurrences(renamed);
+    expect(occurrences.map(occurrence => occurrence.reference.columns)).toEqual([["[Net]#@'"], ["[Net]#@'"]]);
+    expect(occurrences.map(occurrence => occurrence.reference.area)).toEqual(["totals", "thisRow"]);
+    expect(renameTableColumnRefsInFormula(renamed, {tableName: "T", oldColumnName: "[Net]#@'", newColumnName: "Amount"})).toBe(initial);
+    expect(invalidateTableColumnRefsInFormula(renamed, {tableName: "T", columnNames: ["[Net]#@'"]})).toBe('=SUM(#REF!)+#REF!+"T[Amount]"');
   });
 
   it("invalidates structured references to deleted table columns", () => {
