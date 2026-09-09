@@ -1,4 +1,6 @@
 import { transformPivotFormulaReferences } from "./pivot-formula-program";
+import {projectValidationSlots} from "./project-validation-formula-labels";
+import { projectConditionalFormatSlots } from "./project-conditional-format-slots";
 import { transformFormulaBindingReferences } from "./formula-binding-reference-transform";
 import type { RuleReferenceTransform, RuleFormulaBindingSlot } from "../model/rule-formula-binding";
 import type { CellCoord, ConditionalFormatCondition } from "@msheet/core/types";
@@ -12,6 +14,7 @@ import { ownData, type Immutable } from "../internal/owned-data";
 import type { AuthoredCell, AuthoredSheet } from "../model/workbook";
 import type { FormulaProgram } from "../model/formula-program";
 import type { CalculationBudget } from "../model/calculation-limits";
+import {structuredFormulaCells} from "./structured-formula-cells";
 
 export interface FormulaOwner {readonly sheetId?: string; readonly cell?: Immutable<CellCoord>; readonly tableId?: string; readonly definedName?: string}
 
@@ -19,11 +22,12 @@ export interface FormulaOwner {readonly sheetId?: string; readonly cell?: Immuta
 type FormulaRewriteInput = {
   readonly budget?: CalculationBudget;
   readonly bindingTransform?: RuleReferenceTransform;
+  readonly ruleBindingTransform?: (slot: Immutable<RuleFormulaBindingSlot>, sheetId: string) => Immutable<RuleReferenceTransform>;
   readonly rewrite: (formula: string, owner: FormulaOwner) => string;
   readonly additionalCells?: Readonly<Record<string, readonly CellCoord[]>>;
   /** Structural preparation may relocate formulas before calculation indexes
    * are rebuilt. In that case the authored store is the source of truth. */
-  readonly cellTraversal?: "compiled" | "authored";
+  readonly cellTraversal?: "compiled" | "authored" | "structured";
   readonly sheets: Readonly<Record<string, Immutable<AuthoredSheet>>>;
   readonly programs: Readonly<Record<string, CellStore<FormulaProgram>>>;
   readonly names: Readonly<Record<string, Immutable<NamedRange>>>;
@@ -31,17 +35,18 @@ type FormulaRewriteInput = {
 };
 
 export function prepareSheetReferenceRename(input: Omit<FormulaRewriteInput, "rewrite"> & { readonly oldName: string; readonly newName: string; readonly renamedSheetId?: string }) {
-  return prepareFormulaRewrite({ ...input, ...(input.renamedSheetId === undefined ? {} : {bindingTransform: {kind: "renameSheet" as const, sheetId: input.renamedSheetId, oldName: input.oldName, newName: input.newName}}), rewrite: formula => renameSheetRefsInFormula(formula, input.oldName, input.newName) });
+  return prepareFormulaRewrite({ ...input, ...(input.renamedSheetId === undefined ? {} : {bindingTransform: {kind: "renameSheet" as const, sheetId: input.renamedSheetId, oldName: input.oldName, newName: input.newName}}), rewrite: formula => renameSheetRefsInFormula(formula, input.oldName, input.newName, {decimalSeparator: "."}) });
 }
 
 export function prepareFormulaRewrite(input: FormulaRewriteInput) {
   const rewrite = input.rewrite;
-  const rewriteBindings = (slots: readonly Immutable<RuleFormulaBindingSlot>[]) => {
+  const rewriteBindings = (slots: readonly Immutable<RuleFormulaBindingSlot>[], sheetId?: string) => {
     if (!input.bindingTransform || !input.budget) throw new TypeError("Formula binding rewrite requires an explicit lifecycle transform.");
     const transform = input.bindingTransform, budget = input.budget;
     return slots.map(slot => {
       budget.charge("maxMaterializedCells", 1);
-      const bindings = transformFormulaBindingReferences(slot.bindings, transform, budget);
+      const bindings = transformFormulaBindingReferences(slot.bindings,
+        sheetId === undefined ? transform : input.ruleBindingTransform?.(slot, sheetId) ?? transform, budget);
       return {formula: slot.formula, bindings};
     });
   };
@@ -56,7 +61,9 @@ export function prepareFormulaRewrite(input: FormulaRewriteInput) {
       input.budget?.charge("maxMaterializedCells", 1);
       coordinates.set(key, {row, col});
     };
-    if (input.cellTraversal === "authored") {
+    if (input.cellTraversal === "structured") {
+      for (const {row, col} of structuredFormulaCells(sheet.cells, input.budget)) addCoordinate(row, col);
+    } else if (input.cellTraversal === "authored") {
       for (const [row, col, cell] of storedCells<AuthoredCell>(sheet.cells)) {
         input.budget?.charge("maxCellReads", 1);
         if (cell.content.kind === "formula") addCoordinate(row, col);
@@ -82,10 +89,13 @@ export function prepareFormulaRewrite(input: FormulaRewriteInput) {
     if (edited.changes.length) changes[id] = edited.changes;
     const dataValidationRules = sheet.dataValidationRules?.map(rule => {
       input.budget?.charge("maxMaterializedCells", 1);
-      // Bound condition text identifies the program slot; rewriting that label
-      // would disconnect the resolver. Rewrite the retained program instead.
-      if (rule.formulaBindings) return {...rule, formulaBindings: rewriteBindings(rule.formulaBindings)};
       const condition = rule.condition;
+      if (rule.formulaBindings) {
+        const slots = rewriteBindings(rule.formulaBindings, id);
+        if (condition.kind !== "number" && condition.kind !== "customFormula") return {...rule, formulaBindings: slots};
+        return {...rule, ...projectValidationSlots(condition, slots,
+          slot => rewrite(slot.formula, {sheetId: id, cell: condition.formulaAnchor ?? rule.ranges[0]?.start}), input.budget!)};
+      }
       const owner = {sheetId: id, cell: (condition.kind === "customFormula" || condition.kind === "number" ? condition.formulaAnchor : undefined) ?? rule.ranges[0]?.start};
       if (condition.kind === "customFormula") return { ...rule, condition: { ...condition, formula: rewrite(condition.formula, owner) } };
       if (condition.kind !== "number") return rule;
@@ -99,10 +109,18 @@ export function prepareFormulaRewrite(input: FormulaRewriteInput) {
       if (rule.pivotFormulas) {
         if (!input.bindingTransform || !input.budget) throw new TypeError("Pivot formula history requires an explicit reference transform and budget.");
         const transform = input.bindingTransform, budget = input.budget;
-        return {...rule, pivotFormulas: {...rule.pivotFormulas, slots: rule.pivotFormulas.slots.map(slot => ({...slot,
-          program: transformPivotFormulaReferences(slot.program, transform, budget)}))}};
+        const slots = rule.pivotFormulas.slots.map(slot => ({...slot,
+          program: transformPivotFormulaReferences(slot.program, transform, budget)}));
+        const projected = projectConditionalFormatSlots(rule.condition, slots,
+          slot => rewrite(slot.formula, {sheetId: id, cell: rule.formulaAnchor}), budget);
+        return {...rule, condition: projected.condition, pivotFormulas: {...rule.pivotFormulas, slots: projected.slots}};
       }
-      if (rule.formulaBindings) return {...rule, formulaBindings: rewriteBindings(rule.formulaBindings)};
+      if (rule.formulaBindings) {
+        const slots = rewriteBindings(rule.formulaBindings, id);
+        const projected = projectConditionalFormatSlots(rule.condition, slots,
+          slot => rewrite(slot.formula, {sheetId: id, cell: rule.formulaAnchor ?? rule.ranges[0]?.start}), input.budget!);
+        return {...rule, condition: projected.condition, formulaBindings: projected.slots};
+      }
       return { ...rule, condition: rewriteConditionalFormatConditionFormulas(detachData<ConditionalFormatCondition>(rule.condition), formula => rewrite(formula, {sheetId: id, cell: rule.formulaAnchor ?? rule.ranges[0]?.start})) };
     });
     const candidate = { ...sheet, cells: edited.cells,

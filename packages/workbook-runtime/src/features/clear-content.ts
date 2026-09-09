@@ -1,9 +1,15 @@
-import type { CellCoord } from "@msheet/core/types";
+import type { CellCoord, CellRange } from "@msheet/core/types";
 import { CellEditor, readStoredCell, type CellStore } from "../internal/cell-store";
 import type { Immutable } from "../internal/owned-data";
 import type { AuthoredCell, CalculatedCell } from "../model/workbook";
 import type { CalculationBudget } from "../model/calculation-limits";
 import type { CellInputWrite } from "./cell-input";
+
+export class SpillClearError extends TypeError {
+  constructor(readonly coord: Immutable<CellCoord>, readonly anchor: Immutable<CellCoord>, readonly range: Immutable<CellRange>) {
+    super("Spill result cells require their complete footprint to be cleared.");
+  }
+}
 
 /** A child can only participate when the entire spill footprint is selected.
  * Only anchors become input writes; calculation removes their generated children. */
@@ -25,7 +31,7 @@ export function prepareClearContent(targets: readonly Immutable<CellCoord>[], ca
       for (let row = spill.anchor.row; row < spill.anchor.row + footprint.height; row++)
         for (let col = spill.anchor.col; col < spill.anchor.col + footprint.width; col++) {
           budget.charge("maxCellReads", 1);
-          if (!selected.has(key({row, col}))) throw new TypeError("Spill result cells require their complete footprint to be cleared.");
+          if (!selected.has(key({row, col}))) throw new SpillClearError(target, spill.anchor, {start: spill.anchor, end: {row: spill.anchor.row + footprint.height - 1, col: spill.anchor.col + footprint.width - 1}});
         }
       budget.charge("maxMaterializedCells", 1); checked.add(anchorKey);
     } else {

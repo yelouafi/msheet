@@ -47,7 +47,7 @@ it("does not revalidate existing invalid data and retires deleted explicit input
 
 it("rejects invalid splices atomically and keeps the queue usable", async () => {
   const runtime = create(), before = runtime.snapshot();
-  for (const command of [splice("row", "delete", 0, 10), splice("column", "insert", -1), splice("row", "insert", 0, 0),
+  for (const command of [splice("row", "delete", 10, 1), splice("column", "insert", -1), splice("row", "insert", 0, 0),
     {...splice("row", "insert", 0), axis: "other"} as unknown as SingleWorkbookCommand]) {
     expect(await runtime.execute(command)).toMatchObject({status: "rejected", code: "invalidStructuralEdit"});
     expect(runtime.snapshot()).toBe(before);

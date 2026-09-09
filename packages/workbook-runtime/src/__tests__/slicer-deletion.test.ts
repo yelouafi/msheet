@@ -37,7 +37,7 @@ it("deletes a slicer, clears its filter and refreshes a manual Pivot atomically 
   expect(result.status).toBe("committed"); expect(observations).toHaveLength(1);
   const after = runtime.snapshot().document();
   expect(after.sheetObjects).toEqual({}); expect(after.pivotTables["pivot-1"].definition.filters).toEqual([]);
-  expect(runtime.snapshot().cells("sheet-2", {start: {row: 0, col: 0}, end: {row: 5, col: 5}}).map(entry => entry.cell.value)).toContainEqual({kind: "number", value: 16});
+  expect(runtime.snapshot().cells("sheet-2", {start: {row: 0, col: 0}, end: {row: 5, col: 5}}).map(entry => entry.cell.value)).toContainEqual({kind: "number", value: 10});
   expect(observations[0]).toEqual(after);
   expect(loadWorkbookRuntime(after, {}, () => {}).status).toBe("loaded");
   if (result.status !== "committed") throw new Error("Expected commit");
@@ -66,7 +66,7 @@ it("honors protection on the object owner and each affected Pivot owner", async 
 });
 
 
-it("refreshes every connected manual report in one publication", async () => {
+it("recalculates every connected manual report from retained data in one publication", async () => {
   const runtime = await fixture(undefined, true);
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "9"}]});
   const before = runtime.snapshot().document(); let publications = 0;
@@ -76,7 +76,7 @@ it("refreshes every connected manual report in one publication", async () => {
   const after = runtime.snapshot().document();
   for (const id of ["pivot-1", "pivot-2"]) {
     expect(after.pivotTables[id].definition.filters).toEqual([]);
-    expect(after.results.pivots[id].sourceSnapshot.records).toMatchObject([{amount: {kind: "number", value: 9}}, {amount: {kind: "number", value: 7}}]);
+    expect(after.results.pivots[id].sourceSnapshot).toEqual(before.results.pivots[id].sourceSnapshot);
   }
   expect(loadWorkbookRuntime(after, {}, () => {}).status).toBe("loaded");
   if (outcome.status !== "committed") throw new Error("Expected commit");

@@ -22,7 +22,7 @@ it("loads through a frozen public facade with exact retained results and isolate
   expect(loaded.status).toBe("loaded");
   if (loaded.status !== "loaded") throw new Error(loaded.message);
   expect(Object.isFrozen(loaded)).toBe(true); expect(Object.isFrozen(loaded.runtime)).toBe(true);
-  expect(Object.keys(loaded.runtime).sort()).toEqual(["execute", "restore", "snapshot", "subscribe"]);
+  expect(Object.keys(loaded.runtime).sort()).toEqual(["cancelPendingCommands", "checkCellShift", "dispose", "execute", "pendingCommandCount", "restore", "setFormulaFunctionPacks", "snapshot", "submit", "subscribe", "subscribePendingCommands"]);
   expect(loaded.runtime.snapshot().document()).toEqual(before.document());
   expect(loaded.runtime.snapshot()).toBe(loaded.runtime.snapshot());
   input.sheets["sheet-1"].name = "Mutated";

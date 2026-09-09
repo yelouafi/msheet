@@ -7,6 +7,7 @@ import type {
 } from "./sheet-canvas-types";
 
 export interface CanvasOverflowClipCellModel {
+  blocksOverflow?: boolean;
   backgroundColor: string | null;
   dataBar?: CanvasCell["dataBar"];
   iconSet?: CanvasCell["iconSet"];
@@ -32,6 +33,7 @@ export interface CanvasOverflowTextClipRectForReaderInput<TReadModel>
   resolveCellDisplayText: (model: TReadModel) => string;
   resolveCellIsBlank: (model: TReadModel) => boolean;
   resolveCellIsMerged: (model: TReadModel) => boolean;
+  resolveCellBlocksOverflow?: (model: TReadModel) => boolean;
   resolveCellReadModel: (row: number, col: number) => TReadModel;
 }
 
@@ -58,6 +60,7 @@ export function getCanvasOverflowTextClipRect({
     if (col < 0 || col >= totalCols) return true;
 
     const neighbor = resolveCell(bounds.topLeft.row, col);
+    if (neighbor.blocksOverflow) return true;
     if (neighbor.isMerged) return true;
     if (neighbor.backgroundColor !== null) return true;
     if (neighbor.dataBar) return true;
@@ -93,6 +96,7 @@ export function getCanvasOverflowTextClipRectForReader<TReadModel>({
   resolveCellDisplayText,
   resolveCellIsBlank,
   resolveCellIsMerged,
+  resolveCellBlocksOverflow,
   resolveCellReadModel,
   ...input
 }: CanvasOverflowTextClipRectForReaderInput<TReadModel>): CanvasCellTextClipRect {
@@ -103,6 +107,7 @@ export function getCanvasOverflowTextClipRectForReader<TReadModel>({
       const isBlank = resolveCellIsBlank(model);
 
       return {
+        blocksOverflow: resolveCellBlocksOverflow?.(model),
         backgroundColor: resolveCellBackgroundColor(model),
         dataBar: resolveCellDataBar?.(model),
         iconSet: resolveCellIconSet?.(model),

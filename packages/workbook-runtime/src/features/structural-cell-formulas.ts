@@ -8,10 +8,12 @@ import { rewriteStructuralFormulaReferences } from "./structural-formula-referen
 
 /** Read current authored cells, including relocated formulas absent from the old
  * calculation index. This stage changes formula text without evaluating it. */
-export function prepareStructuralCellFormulas(cells: CellStore<AuthoredCell>, hostSheetName: string, targetSheetName: string,
+export function* planStructuralCellFormulas(cells: CellStore<AuthoredCell>, hostSheetName: string, targetSheetName: string,
   axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget, generatedRegions?: readonly GeneratedReferenceRegion[]) {
+  let work = 0;
   const editor = new CellEditor<AuthoredCell>(cells);
   for (const [row, col, cell] of storedCells<AuthoredCell>(cells)) {
+    if (++work % 128 === 0) yield;
     budget.charge("maxCellReads", 1);
     if (cell.content.kind !== "formula") continue;
     const formula = generatedRegions?.length ? rewriteStructuralGeneratedFormulaReferences(cell.content.formula, hostSheetName, targetSheetName, generatedRegions, axis, splice, budget)
@@ -20,5 +22,12 @@ export function prepareStructuralCellFormulas(cells: CellStore<AuthoredCell>, ho
     budget.charge("maxMaterializedCells", 1);
     editor.set(row, col, {...cell, content: {kind: "formula", formula}});
   }
-  return editor.finish();
+  return yield* editor.planFinish();
+}
+
+export function prepareStructuralCellFormulas(...args: Parameters<typeof planStructuralCellFormulas>) {
+  const plan = planStructuralCellFormulas(...args);
+  let step = plan.next();
+  while (!step.done) step = plan.next();
+  return step.value;
 }

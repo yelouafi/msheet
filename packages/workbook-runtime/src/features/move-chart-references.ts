@@ -1,0 +1,65 @@
+import type {ChartCellReference} from "@msheet/core/types";
+import type {ChartRangeReference, SheetObject} from "../model/chart";
+import type {CalculationBudget} from "../model/calculation-limits";
+import {ownData, type Immutable} from "../internal/owned-data";
+import {equalData} from "../internal/equal-data";
+import {moveDirectRangeReference, type DirectRangeMove} from "./move-direct-reference";
+
+/** Project explicit chart data/text references from one captured workbook.
+ * Chart anchors, cached data and table/name/Pivot identities have other owners.
+ * Area order is data order and must not be replaced by a bounding rectangle. */
+export function moveChartReferences(current: Readonly<Record<string, Immutable<SheetObject>>>, move: DirectRangeMove,
+  budget: CalculationBudget) {
+  const range = <T extends Immutable<ChartRangeReference>>(reference: T): T => {
+    if (reference.sheetId !== move.sourceSheetId) return reference;
+    if (reference.range !== undefined) {
+      const next = moveDirectRangeReference(reference, move, budget);
+      return next === reference ? reference : ownData({...reference, ...next}) as T;
+    }
+    budget.charge("maxMaterializedCells", reference.areas.length);
+    const areas = reference.areas.map(area => moveDirectRangeReference({sheetId: reference.sheetId, range: area}, move, budget));
+    if (areas.some(area => area.sheetId !== areas[0].sheetId))
+      throw new TypeError("Moved chart areas cannot reference different worksheets.");
+    const next = {...reference, sheetId: areas[0]?.sheetId ?? reference.sheetId, areas: areas.map(area => area.range)};
+    return equalData(next, reference) ? reference : ownData(next) as T;
+  };
+  const cell = (reference: Immutable<ChartCellReference>) => {
+    const next = moveDirectRangeReference({sheetId: reference.sheetId, range: {start: reference.cell, end: reference.cell}}, move, budget);
+    return next.sheetId === reference.sheetId && equalData(next.range.start, reference.cell) ? reference
+      : {...reference, sheetId: next.sheetId, cell: next.range.start};
+  };
+  const text = <T extends {readonly source?: Immutable<ChartCellReference>}>(value: T): T =>
+    value.source ? {...value, source: cell(value.source)} : value;
+  const result: Record<string, Immutable<SheetObject>> = Object.create(null);
+  let changed = false;
+  for (const id in current) {
+    if (!Object.hasOwn(current, id)) continue;
+    budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1);
+    const object = current[id]; result[id] = object;
+    if (object.kind !== "chart" || !object.chart) continue;
+    const chart = {...object.chart};
+    if (chart.source?.kind === "range") chart.source = range(chart.source);
+    if (chart.categorySource) chart.categorySource = range(chart.categorySource);
+    if (chart.series) {
+      budget.charge("maxMaterializedCells", chart.series.length);
+      chart.series = chart.series.map(original => {
+        const series = {...original};
+        for (const key of ["valuesSource", "xValuesSource", "bubbleSizeSource"] as const)
+          if (series[key]) series[key] = range(series[key]);
+        if (series.nameSource) series.nameSource = cell(series.nameSource);
+        return series;
+      });
+    }
+    if (chart.titleOptions) chart.titleOptions = text(chart.titleOptions);
+    if (chart.axes) {
+      const axes = {...chart.axes};
+      for (const key of ["primaryCategory", "primaryValue", "secondaryCategory", "secondaryValue"] as const) {
+        const axis = axes[key];
+        if (axis?.title) axes[key] = {...axis, title: text(axis.title)};
+      }
+      chart.axes = axes;
+    }
+    if (!equalData(chart, object.chart)) {result[id] = ownData({...object, chart}); changed = true;}
+  }
+  return changed ? ownData(result) : current;
+}

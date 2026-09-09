@@ -1,3 +1,4 @@
+import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 import { PivotSourceResolutionError } from "@msheet/pivot";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { WorkbookCommand } from "./commands";
@@ -8,13 +9,17 @@ import { ownData, type Immutable } from "./internal/owned-data";
 import { CalculationLimitError, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
 import type { WorkbookState } from "./model/workbook";
 import { captureCandidatePivotSource } from "./prepare-pivot-refresh";
-import { prepareSettledPivotRefresh } from "./prepare-settled-pivot-refresh";
+import { planSettledPivotRefresh } from "./prepare-settled-pivot-refresh";
 
 /** Explicit source edits refresh every consumer, including manual Pivots. Source
  * revision stamping remains at the final command boundary. */
-export function preparePivotSourceEdit(commandBase: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>,
+export function preparePivotSourceEdit(...args: Parameters<typeof planPivotSourceEdit>): Preparation<WorkbookState> {
+  return runPivotCalculationPlan(planPivotSourceEdit(...args));
+}
+
+export function* planPivotSourceEdit(commandBase: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>,
   command: Immutable<Extract<WorkbookCommand, {kind: "pivot.setSources"}>>, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget): Preparation<WorkbookState> {
+  limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
   if (!Array.isArray(command.updates) || command.updates.some(update => !update || typeof update.sourceId !== "string")
     || new Set(command.updates.map(update => update.sourceId)).size !== command.updates.length)
     return {status: "rejected", code: "invalidPivotSourceUpdates", message: "Expected unique source updates."};
@@ -38,7 +43,7 @@ export function preparePivotSourceEdit(commandBase: Immutable<WorkbookState>, ca
       }
     }
     const ids = Object.values(prepared.document.pivotTables).filter(pivot => changed.has(pivot.sourceId)).map(pivot => pivot.id);
-    return ids.length ? prepareSettledPivotRefresh(commandBase, prepared, ids, registry, limits, now, budget) : {status: "prepared", state: prepared};
+    return ids.length ? yield* planSettledPivotRefresh(commandBase, prepared, ids, registry, limits, now, budget) : {status: "prepared", state: prepared};
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof PivotSourceResolutionError) return {status: "rejected", code: error.code, message: error.message};

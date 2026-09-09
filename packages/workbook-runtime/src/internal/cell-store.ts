@@ -66,26 +66,41 @@ export class CellEditor<Value> {
   }
 
   finish(): { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] } {
+    const plan = this.planFinish();
+    let step = plan.next();
+    while (!step.done) step = plan.next();
+    return step.value;
+  }
+
+  /** Revoke writes immediately, before the returned plan is started. The plan
+   * retains only this editor's captured changes and never exposes partial trees. */
+  planFinish(): Generator<void, { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] }, unknown> {
     if (this.#finished) throw new Error("Cell editor is closed.");
     this.#finished = true;
-    const byRow = new Map<number, NumericChange<Value>[]>();
-    for (const change of this.#changes.values()) {
-      let row = byRow.get(change.row);
-      if (!row) { row = []; byRow.set(change.row, row); }
-      row.push(change.after.present
-        ? { key: change.col, present: true, value: change.after.value }
-        : { key: change.col, present: false });
-    }
-    const rows: NumericChange<NumericTree<Value>>[] = [];
-    for (const [row, changes] of byRow) {
-      const previous = findNumeric(this.#base, row)?.value ?? null;
-      const columns = changeNumeric<Value>(previous as NumericTree<Value>, changes);
-      rows.push(columns ? { key: row, present: true, value: columns } : { key: row, present: false });
-    }
-    return ownData({
-      cells: changeNumeric(this.#base, rows),
-      changes: [...this.#changes.values()],
-    }) as { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] };
+    const base = this.#base, changes = this.#changes;
+    return (function* () {
+      let work = 0;
+      const byRow = new Map<number, NumericChange<Value>[]>();
+      for (const change of changes.values()) {
+        if (++work % 128 === 0) yield;
+        let row = byRow.get(change.row);
+        if (!row) { row = []; byRow.set(change.row, row); }
+        row.push(change.after.present
+          ? { key: change.col, present: true, value: change.after.value }
+          : { key: change.col, present: false });
+      }
+      const rows: NumericChange<NumericTree<Value>>[] = [];
+      for (const [row, changes] of byRow) {
+        if (++work % 128 === 0) yield;
+        const previous = findNumeric(base, row)?.value ?? null;
+        const columns = changeNumeric<Value>(previous as NumericTree<Value>, changes);
+        rows.push(columns ? { key: row, present: true, value: columns } : { key: row, present: false });
+      }
+      return ownData({
+        cells: changeNumeric(base, rows),
+        changes: [...changes.values()],
+      }) as { readonly cells: CellStore<Value>; readonly changes: readonly CellChange<Value>[] };
+    })();
   }
 
   #check(row: number, col: number): void {

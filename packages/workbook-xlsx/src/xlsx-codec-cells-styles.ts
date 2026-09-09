@@ -30,10 +30,8 @@ import {
   normalizeConditionalFormatRules,
 } from "@msheet/conditional-formatting";
 import { inferTemporalInputKindFromDisplayFormat } from "@msheet/formula";
-import {
-  normalizeCellCommentThread,
-  type WorkbookDocument,
-} from "@msheet/workbook";
+import {normalizeCellCommentThread} from "@msheet/core/threaded-comments";
+import type {WorkbookDocument} from "@msheet/workbook";
 import {
   XlsxWorkbookFormatError,
   type XlsxCoreBorderRecord,

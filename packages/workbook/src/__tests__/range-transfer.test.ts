@@ -7,6 +7,7 @@ import type {
 import {
   buildWorkbookRangeTransferPayload,
   cloneWorkbookRangeTransferPayload,
+  isWorkbookRangeTransferPayload,
   getWorkbookMutationHistoryScope,
   getWorkbookRangeMutationEffect,
   type WorkbookDocument,
@@ -26,6 +27,17 @@ interface TestCellPayload {
 }
 
 describe("Workbook range-transfer contract", () => {
+  it("accepts JSON-omitted border sides while rejecting malformed contributions", () => {
+    const edge = {start: {style: {color: "#ff0000", width: 2, lineStyle: "dashed" as const}, order: 1}, end: undefined};
+    const payload = {cells: {}, borderEdges: {"v:1:0": edge}};
+    const isCell = (_value: unknown): _value is never => false;
+    expect(isWorkbookRangeTransferPayload(payload, isCell)).toBe(true);
+    expect(isWorkbookRangeTransferPayload(JSON.parse(JSON.stringify(payload)), isCell)).toBe(true);
+    for (const invalid of [
+      {...edge, end: null}, {...edge, extra: true},
+      {...edge, start: {...edge.start, style: {...edge.start.style, width: "2"}}},
+    ]) expect(isWorkbookRangeTransferPayload({cells: {}, borderEdges: {"v:1:0": invalid}}, isCell)).toBe(false);
+  });
   it("is exhaustive over Worksheet/document fields and operation keys", () => {
     expectTypeOf<keyof typeof WORKBOOK_WORKSHEET_RANGE_FIELD_POLICY>()
       .toEqualTypeOf<keyof Worksheet>();

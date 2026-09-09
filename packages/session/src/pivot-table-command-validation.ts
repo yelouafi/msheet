@@ -7,12 +7,14 @@ import {
   isPivotSubtotalMode,
   isPivotValueCalculation,
   isSupportedPivotDateGroupingLevels,
-  type PivotAggregation,
-  type PivotLabelFilterOperator,
-  type PivotRankFilterDirection,
-  type PivotSortBy,
-  type PivotSortDirection,
-  type PivotValueFilterOperator,
+} from "@msheet/pivot";
+import type {
+  PivotAggregation,
+  PivotLabelFilterOperator,
+  PivotRankFilterDirection,
+  PivotSortBy,
+  PivotSortDirection,
+  PivotValueFilterOperator,
 } from "@msheet/workbook";
 import type {
   SpreadsheetCreatePivotTableCommand,

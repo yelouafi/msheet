@@ -148,6 +148,8 @@ export interface ChartTableDataSource {
 export interface ChartNamedRangeDataSource {
   kind: "namedRange";
   name: string;
+  /** Omit for worksheet-first lookup; set to retain an exact name scope. */
+  scope?: NamedRangeScope;
   orientation: ChartSourceOrientation;
 }
 
@@ -865,6 +867,8 @@ export type CellHyperlink =
   | {
       kind: "namedRange";
       name: string;
+      /** Omit for worksheet-first lookup; set to retain an exact name scope. */
+      scope?: NamedRangeScope;
       tooltip?: string;
       display?: string;
     };

@@ -3,6 +3,7 @@ import { decodeDocumentAreaReference } from "./document-area-reference";
 import type { ChartRangeReference } from "../model/chart";
 import type { ChartDataSource } from "../model/chart";
 import type { NamedRange } from "@msheet/core/types";
+import {decodeNameReferenceScope} from "./name-reference-scope";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { readDocumentRecord as record } from "../model/document-record";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -53,7 +54,7 @@ export function decodeDocumentChartSource(input: unknown, context: {
   readonly sheetId: string;
   readonly pivotChart: boolean;
 }, budget: CalculationBudget): Immutable<ChartDataSource> {
-  const value = record(input, ["kind", "orientation", "sheetId", "range", "areas", "tableId", "columnIds", "includeTotals", "name", "pivotTableId"]);
+  const value = record(input, ["kind", "orientation", "sheetId", "range", "areas", "tableId", "columnIds", "includeTotals", "name", "pivotTableId", "layout", "scope"]);
   if (value.orientation !== "rows" && value.orientation !== "columns") throw new TypeError("Invalid chart source orientation.");
   if (context.pivotChart && value.kind !== "pivotTableResult") throw new TypeError("PivotChart requires a Pivot-result source.");
   const text = (input: unknown) => {
@@ -62,8 +63,9 @@ export function decodeDocumentChartSource(input: unknown, context: {
   };
   switch (value.kind) {
     case "range": {
-      record(value, ["kind", "orientation", "sheetId", "range", "areas"]);
-      return ownData({kind: "range", orientation: value.orientation, ...decodeDocumentChartRange({sheetId: value.sheetId, ...(value.range === undefined ? {} : {range: value.range}), ...(value.areas === undefined ? {} : {areas: value.areas})}, context.sheets, budget)});
+      record(value, ["kind", "orientation", "sheetId", "range", "areas", "layout"]);
+      if (value.layout !== undefined && value.layout !== "bubble") throw new TypeError("Invalid chart source layout.");
+      return ownData({kind: "range", orientation: value.orientation, ...(value.layout === undefined ? {} : {layout: value.layout}), ...decodeDocumentChartRange({sheetId: value.sheetId, ...(value.range === undefined ? {} : {range: value.range}), ...(value.areas === undefined ? {} : {areas: value.areas})}, context.sheets, budget)});
     }
     case "table": {
       record(value, ["kind", "orientation", "tableId", "columnIds", "includeTotals"]);
@@ -86,10 +88,11 @@ export function decodeDocumentChartSource(input: unknown, context: {
         ...(value.includeTotals === undefined ? {} : {includeTotals: value.includeTotals})});
     }
     case "namedRange": {
-      record(value, ["kind", "orientation", "name"]);
-      const name = text(value.name), target = resolveStoredName(context.names, name, context.sheetId, undefined, () => undefined, null);
+      record(value, ["kind", "orientation", "name", "scope"]);
+      const scope = value.scope === undefined ? undefined : decodeNameReferenceScope(value.scope, context.sheets, budget);
+      const name = text(value.name), target = resolveStoredName(context.names, name, context.sheetId, undefined, () => undefined, null, scope);
       if (!target || target.referenceError || target.refersTo !== undefined && (target.formulaBindings !== undefined || !isStaticReferenceName(target.refersTo, budget))) throw new TypeError("Unresolved chart named-range source.");
-      return ownData({kind: "namedRange", orientation: value.orientation, name});
+      return ownData({kind: "namedRange", orientation: value.orientation, name, ...(scope ? {scope} : {})});
     }
     case "pivotTableResult": {
       record(value, ["kind", "orientation", "pivotTableId"]);

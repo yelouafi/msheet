@@ -1,5 +1,7 @@
+import {ErrorType} from "@msheet/core/errors";
 import { expect, it, vi } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
+import { inaccessibleFormulaResult } from "./helpers/inaccessible-formula-result";
 import type { WorkbookCommand } from "../commands";
 import { readStoredCell } from "../internal/cell-store";
 import type { CalculatedCell } from "../model/workbook";
@@ -44,14 +46,22 @@ it("discards all prior steps when a later command rejects", async () => {
   expect(runtime.read().state.document.sheetOrder).toEqual(["sheet-1", "sheet-2"]);
 });
 
-it("uses intermediate spill semantics when validating later commands", async () => {
+it("uses intermediate spill semantics when applying later direct writes", async () => {
   const runtime = new WorkbookRuntime({}, () => {});
-  const before = runtime.read();
-  expect(await runtime.execute({ kind: "workbook.batch", commands: [
-    { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 0, input: "={1,2}" }] },
-    { kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 1, input: "3" }] },
-  ] })).toMatchObject({ status: "rejected", code: "spillChild" });
-  expect(runtime.read()).toBe(before);
+  try {
+    const before = runtime.snapshot().document();
+    const result = await runtime.execute({kind: "workbook.batch", commands: [
+      {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "={1,2}"}]},
+      {kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 1, input: "3"}]},
+    ]});
+    expect(result.status).toBe("committed");
+    if (result.status !== "committed") throw new Error("Expected spill blocker batch");
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 0})?.value).toMatchObject({kind: "error", type: ErrorType.SPILL});
+    expect(runtime.snapshot().cell("sheet-1", {row: 0, col: 1})).toMatchObject({input: "3", value: {kind: "number", value: 3}});
+    const after = runtime.snapshot().document();
+    await runtime.restore(result.commit.history, "undo"); expect(runtime.snapshot().document()).toEqual(before);
+    await runtime.restore(result.commit.history, "redo"); expect(runtime.snapshot().document()).toEqual(after);
+  } finally {runtime.dispose();}
 });
 
 it("keeps empty and ineffective batches unchanged and rejects nesting", async () => {
@@ -65,13 +75,13 @@ it("keeps empty and ineffective batches unchanged and rejects nesting", async ()
 it("discards a batch on an unexpected calculation exception and continues its queue", async () => {
   const runtime = new WorkbookRuntime({ formulaFunctionPacks: [{ functions: [{
     id: "broken", canonicalName: "BROKEN", category: "test",
-    impl: () => ({ kind: "array", width: 1, height: 0, values: [] }),
+    impl: inaccessibleFormulaResult,
   }] }] }, () => {});
   const before = runtime.read();
   await expect(runtime.execute({ kind: "workbook.batch", commands: [
     { kind: "sheet.create", name: "Data" },
     { kind: "cells.write", sheetId: "sheet-2", writes: [{ row: 0, col: 0, input: "=BROKEN()" }] },
-  ] })).rejects.toThrow("dimensions");
+  ] })).rejects.toThrow("Host result unavailable");
   expect(runtime.read()).toBe(before);
   expect((await runtime.execute({ kind: "sheet.create", name: "Later" })).status).toBe("committed");
 });

@@ -9,8 +9,7 @@ import type {
   ChartMarkerShape,
   ChartSeriesStyle,
   ChartType,
-  SpreadsheetChartEditorReadModel,
-  SpreadsheetChartEditorSeriesReadModel,
+  WorkbookChartPanelReadModel,
 } from "./spreadsheet-ui-session";
 import { ColorPickerButton } from "./ColorPickerButton";
 import {
@@ -21,7 +20,7 @@ import {
   MoveUpIcon,
 } from "./icons";
 import { ReferenceSelector } from "./ReferenceSelector";
-import { useUiStrings } from "./ui-i18n";
+import {useChartEditorUiStrings} from "./chart-editor-ui-language";
 
 const CHART_LINE_DASH_STYLES: readonly ChartLineDashStyle[] = [
   "solid",
@@ -121,26 +120,26 @@ export function ChartSeriesRow({
     onPickToggle: () => void;
   };
   removable: boolean;
-  series: SpreadsheetChartEditorSeriesReadModel;
-  viewModel: SpreadsheetChartEditorReadModel;
+  series: WorkbookChartPanelReadModel["series"][number];
+  viewModel: WorkbookChartPanelReadModel;
   onAxisGroupChange: (axisGroup: ChartAxisGroup) => void;
   onChartTypeChange: (chartType: ChartType | undefined) => void;
-  onColorChange: (objectId: string, seriesIndex: number, color: string | undefined) => boolean;
+  onColorChange: (objectId: string, seriesIndex: number, color: string | undefined) => boolean | Promise<boolean>;
   onCommitName: (text: string) => void;
   onEscapeName: () => void;
   onMove: (direction: -1 | 1) => void;
   onNameChange: (text: string) => void;
-  onRememberCustomColor: (color: string) => boolean;
+  onRememberCustomColor: (color: string) => boolean | Promise<boolean>;
   onRemove: () => void;
   onResetName: () => void;
   onStyleChange: (
     objectId: string,
     seriesIndex: number,
     style: ChartSeriesStyle | undefined,
-  ) => boolean;
+  ) => boolean | Promise<boolean>;
   onToggleExpanded: () => void;
 }) {
-  const { t } = useUiStrings();
+  const { t } = useChartEditorUiStrings();
   const valuesTarget: RangeEditTarget = { kind: "values", seriesIndex: index };
   const xValuesTarget: RangeEditTarget = { kind: "xValues", seriesIndex: index };
   const bubbleSizesTarget: RangeEditTarget = { kind: "bubbleSizes", seriesIndex: index };
@@ -213,7 +212,7 @@ export function ChartSeriesRow({
           moreColorsInputTestId={`chart-series-color-more-input-${series.index}`}
           color={series.color}
           defaultColor={series.color}
-          customColors={viewModel.customColors}
+          customColors={[...viewModel.customColors]}
           placement="top"
           icon={<ChartSeriesColorIcon color={series.color} />}
           onChange={(color) => onColorChange(viewModel.objectId, series.index, color)}
@@ -387,7 +386,7 @@ export function ChartSeriesRow({
             <div className="grid grid-cols-2 gap-2">
               <ChartSeriesStyleColorField
                 color={series.style?.fill?.color}
-                customColors={viewModel.customColors}
+                customColors={[...viewModel.customColors]}
                 defaultColor={series.color}
                 effectiveColor={fillColor}
                 label={t("chartEditor.fillColor")}
@@ -409,7 +408,7 @@ export function ChartSeriesRow({
               />
               <ChartSeriesStyleColorField
                 color={series.style?.line?.color}
-                customColors={viewModel.customColors}
+                customColors={[...viewModel.customColors]}
                 defaultColor={series.color}
                 effectiveColor={lineColor}
                 label={t("chartEditor.lineColor")}
@@ -488,7 +487,7 @@ export function ChartSeriesRow({
               />
               <ChartSeriesStyleColorField
                 color={series.style?.marker?.fill?.color}
-                customColors={viewModel.customColors}
+                customColors={[...viewModel.customColors]}
                 defaultColor={series.color}
                 effectiveColor={markerFillColor}
                 label={t("chartEditor.markerFillColor")}
@@ -502,7 +501,7 @@ export function ChartSeriesRow({
               />
               <ChartSeriesStyleColorField
                 color={series.style?.marker?.line?.color}
-                customColors={viewModel.customColors}
+                customColors={[...viewModel.customColors]}
                 defaultColor="#ffffff"
                 effectiveColor={markerLineColor}
                 label={t("chartEditor.markerLineColor")}
@@ -583,9 +582,9 @@ function ChartSeriesStyleColorField({
   moreColorsInputTestId: string;
   title: string;
   onChange: (color: string | undefined) => void;
-  onRememberCustomColor: (color: string) => boolean;
+  onRememberCustomColor: (color: string) => boolean | Promise<boolean>;
 }) {
-  const { t } = useUiStrings();
+  const { t } = useChartEditorUiStrings();
   return (
     <div className="flex min-w-0 items-center justify-between gap-1">
       <span className="min-w-0 truncate text-[10px] font-medium text-gray-600">
@@ -818,7 +817,7 @@ export function ChartDataIconButton({
 
 
 export function getChartTypeLabel(
-  t: ReturnType<typeof useUiStrings>["t"],
+  t: ReturnType<typeof useChartEditorUiStrings>["t"],
   chartType: ChartType,
 ): string {
   switch (chartType) {
@@ -842,7 +841,7 @@ export function getChartTypeLabel(
 }
 
 function getChartLineDashLabel(
-  t: ReturnType<typeof useUiStrings>["t"],
+  t: ReturnType<typeof useChartEditorUiStrings>["t"],
   dash: ChartLineDashStyle,
 ): string {
   switch (dash) {
@@ -860,7 +859,7 @@ function getChartLineDashLabel(
 }
 
 function getChartMarkerShapeLabel(
-  t: ReturnType<typeof useUiStrings>["t"],
+  t: ReturnType<typeof useChartEditorUiStrings>["t"],
   shape: ChartMarkerShape,
 ): string {
   switch (shape) {

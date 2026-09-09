@@ -3,7 +3,7 @@ import {
   AddIcon,
   ChevronDownIcon,
 } from "./icons";
-import { useUiStrings } from "./ui-i18n";
+import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
 
 interface ConditionalFormatRulesActionsMenuProps {
   rulesCount: number;
@@ -29,7 +29,7 @@ export function ConditionalFormatRulesActionsMenu({
   onNewRule,
   onToggleRulesMenu,
 }: ConditionalFormatRulesActionsMenuProps) {
-  const { t } = useUiStrings();
+  const { t } = useConditionalFormatUiStrings();
 
   return (
     <div className="flex items-center gap-1">

@@ -1,3 +1,5 @@
+import {readEnvironmentNumeric} from "./formula-environment";
+import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 import type { WorkbookCommand } from "./commands";
 import type { AuthoredPivot, WorkbookState } from "./model/workbook";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -6,11 +8,15 @@ import { ownData, type Immutable } from "./internal/owned-data";
 import { equalData } from "./internal/equal-data";
 import { CalculationLimitError, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
 import { prepareSlicerSelection } from "./features/slicer-selection";
-import { prepareSettledPivotRefresh } from "./prepare-settled-pivot-refresh";
+import {planPivotDefinitionCalculation, type PivotDefinitionCalculationPreparation} from "./prepare-pivot-definition-calculation";
 
-export function prepareSlicerSelectionCommand(base: Immutable<WorkbookState>, state: Immutable<WorkbookState>,
+export function prepareSlicerSelectionCommand(...args: Parameters<typeof planSlicerSelectionCommand>): Preparation<WorkbookState> {
+  return runPivotCalculationPlan(planSlicerSelectionCommand(...args));
+}
+
+export function* planSlicerSelectionCommand(base: Immutable<WorkbookState>, state: Immutable<WorkbookState>,
   command: Immutable<Extract<WorkbookCommand, {kind: "slicer.setSelection"}>>, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget): Preparation<WorkbookState> {
+  limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
   try {
     const {document} = state;
     if (typeof command.objectId !== "string" || !Object.hasOwn(document.sheetObjects, command.objectId)) throw new TypeError("Slicer does not exist.");
@@ -19,7 +25,7 @@ export function prepareSlicerSelectionCommand(base: Immutable<WorkbookState>, st
     const denied = {status: "rejected", code: "worksheetProtected", message: "Worksheet protection prevents changing this slicer selection."} as const;
     const protection = document.sheets[object.sheetId].protection;
     if (protection && !protection.permissions.editObjects) return denied;
-    const selection = prepareSlicerSelection(command.values, budget);
+    const selection = prepareSlicerSelection(command.values, budget, readEnvironmentNumeric(registry));
     const {selectedMemberKeys: _keys, ...rest} = object.slicer;
     const slicer = selection ? ownData({...rest, selectedMemberKeys: selection.keys}) : ownData(rest);
     const changed: Record<string, Immutable<AuthoredPivot>> = Object.create(null), refreshIds: string[] = [];
@@ -47,7 +53,7 @@ export function prepareSlicerSelectionCommand(base: Immutable<WorkbookState>, st
     for (const id in document.sheetObjects) if (Object.hasOwn(document.sheetObjects, id)) budget.charge("maxMaterializedCells", 1);
     const candidate = ownData({...state, document: {...document, pivotTables: {...document.pivotTables, ...changed},
       sheetObjects: {...document.sheetObjects, [object.id]: {...object, slicer}}}});
-    return refreshIds.length ? prepareSettledPivotRefresh(base, candidate, refreshIds, registry, limits, now, budget) : {status: "prepared", state: candidate};
+    return refreshIds.length ? yield* planPivotDefinitionCalculation(base, candidate, refreshIds, registry, limits, now, budget) : {status: "prepared", state: candidate};
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof TypeError) return {status: "rejected", code: "invalidSlicerSelection", message: error.message};

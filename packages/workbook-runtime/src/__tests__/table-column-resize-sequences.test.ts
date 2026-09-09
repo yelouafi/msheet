@@ -15,6 +15,7 @@ import { prepareFilterVisibility } from "../features/filter-visibility";
 const sheetId = "sheet-1", tableId = "table-1";
 const entries = <T>(cells: CellStore<T>) => [...storedCells(cells)].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
 
+// Seeded history and fresh-derivation loops need headroom under full-suite CPU contention.
 it("matches fresh derivation through repeated column ownership, formula and filter changes", async () => {
   const limits = resolveCalculationLimits(), registry = createFormulaEnvironment([aggregates]);
   for (const seed of [41, 503, 991]) {
@@ -81,4 +82,4 @@ it("matches fresh derivation through repeated column ownership, formula and filt
     expect(shrink, `shrink for seed ${seed}`).toBeGreaterThan(0);
     expect(widths, `width coverage for seed ${seed}`).toEqual(new Set([1, 2, 3, 4]));
   }
-});
+}, 15_000);

@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
+import { inaccessibleFormulaResult } from "./helpers/inaccessible-formula-result";
 import type { WorkbookCommand } from "../commands";
 import type { CalculatedCell } from "../model/workbook";
 import { readStoredCell } from "../internal/cell-store";
@@ -79,13 +80,13 @@ it("explicitly recalculates volatile formulas or all formulas through normal his
 it("discards settings if dependent calculation throws", async () => {
   const runtime = new WorkbookRuntime({formulaFunctionPacks: [{functions: [{
     id: "guard", canonicalName: "GUARD", category: "test",
-    impl: (_args, ctx) => ctx.locale === "fr-FR" ? {kind: "array", height: 0, width: 1, values: []} : {kind: "number", value: 1},
+    impl: (_args, ctx) => ctx.locale === "fr-FR" ? inaccessibleFormulaResult() : {kind: "number", value: 1},
   }]}]}, () => {});
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{...origin, input: "=GUARD()"}]});
   const before = runtime.read();
   const listener = vi.fn();
   runtime.subscribe(listener);
-  await expect(runtime.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR"}})).rejects.toThrow("dimensions");
+  await expect(runtime.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR"}})).rejects.toThrow("Host result unavailable");
   expect(runtime.read()).toBe(before);
   expect(listener).not.toHaveBeenCalled();
   expect((await runtime.execute({kind: "workbook.setSettings", settings: {locale: "en-GB"}})).status).toBe("committed");

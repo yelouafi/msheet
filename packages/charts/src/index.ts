@@ -11,6 +11,8 @@ export {
   createChartRenderViewModel,
   getChartCategoryColor,
   getChartSeriesColor,
+  getChartPresentationColor,
+  mergeChartSeriesStyles,
   isSupportedChartRenderType,
   type ChartAreaRenderReadModel,
   type ChartAreaSeriesReadModel,
@@ -53,3 +55,6 @@ export {
 } from "./render-read-model";
 
 export { createChartPointRenderViewModel, type ChartPointPresentation, type ChartPointRenderData, type ChartPointRenderViewModelInput } from "./point-render-view-model";
+
+export * from "./chart-data-resolver";
+export * from "./bubble-chart-data-resolver";

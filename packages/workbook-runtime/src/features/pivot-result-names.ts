@@ -21,7 +21,7 @@ export function preparePivotResultNames(
   }
   for (const [key, name] of Object.entries(names)) {
     budget.charge("maxCellReads", 1);
-    if (!name.source) continue;
+    if (!name.source || name.referenceError === "#REF!") continue;
     const id = name.source.pivotTableId;
     if (!Object.hasOwn(pivots, id)) {
       delete edit()[key];

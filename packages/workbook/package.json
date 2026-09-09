@@ -14,8 +14,10 @@
     "bench:pivot": "vitest bench --run src/pivot/__benchmarks__/scale.bench.ts"
   },
   "dependencies": {
+    "@msheet/charts": "1.0.0",
     "@msheet/conditional-formatting": "1.0.0",
     "@msheet/core": "1.0.0",
+    "@msheet/data-validation": "1.0.0",
     "@msheet/formula": "1.0.0",
     "@msheet/formula-language": "1.0.0",
     "@msheet/pivot": "1.0.0"

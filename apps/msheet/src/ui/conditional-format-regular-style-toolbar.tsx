@@ -26,7 +26,7 @@ import {
   UnderlineIcon,
   VerticalAlignIcon,
 } from "./icons";
-import { useUiStrings } from "./ui-i18n";
+import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
 
 interface ConditionalFormatRegularStyleToolbarProps {
   currencySymbol: string;
@@ -99,7 +99,7 @@ export function ConditionalFormatRegularStyleToolbar({
   toggleHorizontalAlign,
   toggleVerticalAlign,
 }: ConditionalFormatRegularStyleToolbarProps) {
-  const { t } = useUiStrings();
+  const { t } = useConditionalFormatUiStrings();
 
   return (
     <div

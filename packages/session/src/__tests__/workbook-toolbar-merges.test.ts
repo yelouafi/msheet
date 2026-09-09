@@ -31,3 +31,13 @@ it("disables merging while editing or selecting multiple areas", () => {
   expect(getWorkbookToolbarMergeReadModel(session.snapshot()).options.every(option => !option.enabled && option.command === null)).toBe(true);
   session.dispose();
 });
+it("rejects an old discard confirmation after an earlier queued edit commits", async () => {
+  const session = createWorkbookSession({}, () => {}); await session.pasteText("1\t2");
+  const command = getWorkbookToolbarMergeReadModel(session.snapshot()).primary.discardCommand!;
+  const edit = session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 1, input: "new content"}]});
+  const merge = session.execute(command);
+  await edit; expect(await merge).toMatchObject({status: "rejected", code: "staleRevision"});
+  expect(session.snapshot().workbook.cell("sheet-1", {row: 0, col: 1})?.input).toBe("new content");
+  expect(getWorkbookToolbarMergeReadModel(session.snapshot()).hasMerge).toBe(false);
+  session.dispose();
+});

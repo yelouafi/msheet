@@ -10,7 +10,7 @@ const budget = () => createCalculationBudget(resolveCalculationLimits());
 const name = ownData<NamedRange>({name: "Relative", sheetId: "data", start: {row: 0, col: 0}, end: {row: 0, col: 0},
   scope: {kind: "worksheet", sheetId: "data"}, refersTo: "=A6"});
 const callers = [{id: "data", name: "Data", gridRows: 20, gridCols: 10}, {id: "report", name: "Report", gridRows: 20, gridCols: 10}];
-const sheets = {data: {...callers[0], gridRows: 21}, report: callers[1]};
+const sheets = {data: callers[0], report: callers[1]};
 function saved() { return JSON.parse(JSON.stringify(prepareStructuralNameBindings(name, callers, callers[0], "row", new AxisSplice("insert", 20, 5, 1), budget()))); }
 it("round-trips complete caller coverage and resolves historical formula instances", () => {
   const input = saved(), decoded = decodeDocumentNameBindings(input, name, sheets, budget());

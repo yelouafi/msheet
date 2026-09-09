@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:runtime": "tsc -b && vite build --mode workbook-runtime --outDir ../../.tmp/workbook-runtime-dist --emptyOutDir",
     "build:report": "tsc -b && vite build --mode analyze",
     "preview": "vite preview",
     "test": "vitest run",
@@ -18,6 +19,8 @@
     "bench:pivot:worker": "bun test ./tests/webview/pivot-performance.test.ts",
     "bench:persistence": "bun test ./tests/webview/persistence-performance.test.ts",
     "test:webview:release": "bun test ./tests/webview/release-lifecycle.test.ts",
+    "test:webview:runtime-release": "npm run build:runtime && bun test ./tests/webview/runtime-release.test.ts",
+    "test:webview:clipboard": "MSHEET_SYSTEM_CLIPBOARD_TESTS=1 bun test ./tests/webview/system-clipboard.test.ts",
     "test:webview:smoke": "for test_file in tests/webview/smoke-*.test.ts; do bun test \"$test_file\" || exit 1; done",
     "test:webview": "for test_file in tests/webview/*.test.ts; do bun test \"$test_file\" || exit 1; done"
   },
@@ -26,6 +29,7 @@
     "@msheet/grid-layout": "1.0.0",
     "@msheet/interaction": "1.0.0",
     "@msheet/msheet-format": "1.0.0",
+    "@msheet/pivot": "1.0.0",
     "@msheet/renderer": "1.0.0",
     "@msheet/session": "1.0.0",
     "@msheet/workbook": "1.0.0",

@@ -5,26 +5,11 @@ import { isValidNamedRangeName } from "@msheet/core/named-ranges";
 import { areWorksheetOutlineGroupsValid } from "@msheet/core/worksheet-outline";
 import { normalizeCellCommentThread } from "@msheet/core/threaded-comments";
 
-export const NATIVE_WORKBOOK_FORMAT = "msheet";
+import {NativeWorkbookFormatError, NATIVE_WORKBOOK_FORMAT} from "./native-envelope";
+export {NativeWorkbookFormatError, NATIVE_WORKBOOK_FORMAT, NATIVE_WORKBOOK_EXTENSION, NATIVE_WORKBOOK_MIME_TYPE} from "./native-envelope";
+export type {NativeWorkbookFormatErrorCode} from "./native-envelope";
+
 export const NATIVE_WORKBOOK_VERSION = 1;
-export const NATIVE_WORKBOOK_EXTENSION = ".msheet";
-export const NATIVE_WORKBOOK_MIME_TYPE = "application/vnd.msheet+json";
-
-export type NativeWorkbookFormatErrorCode =
-  | "invalid-json"
-  | "invalid-envelope"
-  | "invalid-document"
-  | "unsupported-version";
-
-export class NativeWorkbookFormatError extends Error {
-  constructor(
-    public readonly code: NativeWorkbookFormatErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = "NativeWorkbookFormatError";
-  }
-}
 
 export interface NativeWorkbookEnvelopeV1 {
   format: typeof NATIVE_WORKBOOK_FORMAT;

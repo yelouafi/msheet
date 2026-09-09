@@ -163,6 +163,8 @@ export const sheetsMethods = {
     };
 
     for (const cell of Object.values(copiedSheet.cells)) {
+      if (cell.hyperlink?.kind === "namedRange" && cell.hyperlink.scope?.kind === "worksheet" && cell.hyperlink.scope.sheetId === sheetId)
+        cell.hyperlink = {...cell.hyperlink, scope: {...cell.hyperlink.scope, sheetId: copiedSheetId}};
       const nextInput = rewriteCopiedFormula(cell.input);
       if (nextInput === cell.input) continue;
       cell.input = nextInput;
@@ -758,6 +760,7 @@ export const sheetsMethods = {
                     document.namedRanges,
                     source.name,
                     nextObject.sheetId,
+                    source.scope,
                   )
                 : undefined;
               const sourceWasRemoved = source?.kind === "range"
@@ -1194,7 +1197,7 @@ export const sheetsMethods = {
             cell.hyperlink?.kind === "namedRange"
             && normalizeNamedRangeKey(cell.hyperlink.name)
               === normalizeNamedRangeKey(current.name)
-            && referenceResolvesToCurrent(sheet.id)
+            && (cell.hyperlink.scope ? getNamedRangeStorageKey(cell.hyperlink.name, cell.hyperlink.scope) === currentKey : referenceResolvesToCurrent(sheet.id))
           ) {
             cell.hyperlink = { ...cell.hyperlink, name: renamed.name };
           }
@@ -1267,7 +1270,7 @@ export const sheetsMethods = {
         if (
           source.kind === "namedRange"
           && normalizeNamedRangeKey(source.name) === normalizeNamedRangeKey(current.name)
-          && referenceResolvesToCurrent(object.sheetId)
+          && (source.scope ? getNamedRangeStorageKey(source.name, source.scope) === currentKey : referenceResolvesToCurrent(object.sheetId))
         ) {
           object.chart = {
             ...object.chart,

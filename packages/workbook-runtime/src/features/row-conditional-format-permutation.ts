@@ -1,4 +1,6 @@
 import { prepareRowRuleFormulaPermutation } from "./row-rule-formula-permutation";
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
+import { projectConditionalFormatFormulaLabels } from "./project-conditional-format-formula-labels";
 import type { RectBounds } from "@msheet/core/bounds";
 import type { ConditionalFormatCondition } from "@msheet/core/types";
 import type { AuthoredConditionalFormatRule as ConditionalFormatRule } from "../model/workbook";
@@ -14,7 +16,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
  * priority, stop behavior and statistical population instead of splitting it
  * into independent rules for each row displacement. */
 export function prepareRowConditionalFormatPermutation(current: readonly Immutable<ConditionalFormatRule>[], bounds: Immutable<RectBounds>,
-  sourceRows: readonly number[], budget: CalculationBudget) {
+  sourceRows: readonly number[], budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView) {
   const destinations = prepareRowDestinations(bounds, sourceRows, budget);
   const ids = new Set<string>();
   for (const rule of current) {
@@ -49,7 +51,9 @@ export function prepareRowConditionalFormatPermutation(current: readonly Immutab
       if (!ranges.some(range => formulaAnchor!.row >= range.start.row && formulaAnchor!.row <= range.end.row
         && formulaAnchor!.col >= range.start.col && formulaAnchor!.col <= range.end.col)) formulaAnchor = {...ranges[0].start};
     }
-    return ownData({...rule, ranges, ...(formulaBindings === undefined ? {} : {formulaBindings}), ...(formulaAnchor ? {formulaAnchor} : {})});
+    return ownData({...rule, ranges, ...(formulaBindings && formulaAnchor
+      ? projectConditionalFormatFormulaLabels(rule.condition, formulaBindings, formulaAnchor, budget, registry)
+      : formulaBindings === undefined ? {} : {formulaBindings}), ...(formulaAnchor ? {formulaAnchor} : {})});
   });
   return equalData(rules, current) ? current : ownData(rules);
 }

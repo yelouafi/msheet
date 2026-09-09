@@ -7,6 +7,7 @@ import type {
   FormulaSignatureHelpResult,
   SpreadsheetNameBoxCommand,
   SpreadsheetNameBoxCommitResult,
+  WorkbookNameBoxCommitResult,
 } from "./spreadsheet-ui-session";
 import type { DisplayLanguageSetting } from "./display-language";
 import type { KeyboardTarget } from "@msheet/interaction";
@@ -60,7 +61,7 @@ export interface FormulaBarActions {
   applyFormulaSignatureOption: (value: string) => boolean;
   cancelEdit: () => void;
   commitEdit: () => boolean;
-  commitNameBoxValue: (value: string) => SpreadsheetNameBoxCommitResult;
+  commitNameBoxValue: (value: string) => WorkbookNameBoxCommitResult | Promise<WorkbookNameBoxCommitResult>;
   keyboard: EditorKeyboardActions;
   setEditorSelection: (
     start: number,

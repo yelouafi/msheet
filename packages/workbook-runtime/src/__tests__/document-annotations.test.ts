@@ -2,6 +2,20 @@ import { createCalculationBudget, resolveCalculationLimits } from "../model/calc
 import { expect, it, vi } from "vitest";
 import { decodeDocumentHyperlink, decodeDocumentNote } from "../model/document-annotations";
 
+it("owns explicit hyperlink name scopes, including broken identities, and rejects malformed scope objects", () => {
+  const budget = () => createCalculationBudget(resolveCalculationLimits());
+  const scope = {kind: "worksheet", sheetId: "missing"};
+  const decoded = decodeDocumentHyperlink({kind: "namedRange", name: "Place", scope}, budget());
+  scope.sheetId = "changed";
+  expect(decoded).toEqual({kind: "namedRange", name: "Place", scope: {kind: "worksheet", sheetId: "missing"}});
+  const getter = vi.fn(() => "workbook");
+  for (const scope of [{kind: "other"}, {kind: "worksheet", sheetId: ""}, {kind: "workbook", sheetId: "extra"}, {get kind() {return getter();}}])
+    expect(() => decodeDocumentHyperlink({kind: "namedRange", name: "Place", scope}, budget())).toThrow(TypeError);
+  expect(getter).not.toHaveBeenCalled();
+  expect(() => decodeDocumentHyperlink({kind: "namedRange", name: "Place", scope: {kind: "worksheet", sheetId: "long-owner"}},
+    createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 1})))).toThrow("Calculation limit");
+});
+
 it("preserves note text and author exactly as owned data", () => {
   const input = {author: " Author ", text: "\nNote\n"}, note = decodeDocumentNote(input);
   input.text = "Changed";

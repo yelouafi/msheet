@@ -810,6 +810,7 @@ function validateChartDataSource(
         document.namedRanges,
         source.name,
         object.sheetId,
+        source.scope,
       );
       if (
         !namedRange

@@ -1,11 +1,13 @@
+import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import { createPivotGeneratedRegion, PivotComputationError, PivotSourceResolutionError } from "@msheet/pivot";
 import { preparePivotCalculation } from "./features/pivot-calculation";
 import { preparePivotSource } from "./features/pivot-source";
 import { preparePivotPlacement } from "./features/pivot-placement";
 import { ownData, type Immutable } from "./internal/owned-data";
 import { CalculationLimitError, type CalculationBudget } from "./model/calculation-limits";
-import type { WorkbookState } from "./model/workbook";
+import type { CalculatedPivot, WorkbookState } from "./model/workbook";
 import type { CommandRejection } from "./command-rejection";
+import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 
 type PivotCalculation = ReturnType<typeof preparePivotCalculation>;
 export interface PreparedPivotRefresh {
@@ -36,15 +38,25 @@ export interface PivotRefreshAttempts {
   readonly results: Readonly<Record<string, PivotCalculation>>;
   readonly failures: Readonly<Record<string, CommandRejection>>;
 }
+/** Definition-only edits of manual reports consume their published capture.
+ * Key by report: siblings sharing a source may retain different revisions. */
+export type RetainedPivotSources = Readonly<Record<string, Immutable<CalculatedPivot>["sourceSnapshot"]>>;
 const attemptCandidates = new WeakMap<object, Immutable<WorkbookState>>();
 
 export function preparePivotRefreshAttempts(
-  candidate: Immutable<WorkbookState>, refreshIds: readonly string[], budget: CalculationBudget,
+  ...args: Parameters<typeof planPivotRefreshAttempts>
 ): CommandRejection | PivotRefreshAttempts {
+  return runPivotCalculationPlan(planPivotRefreshAttempts(...args));
+}
+
+export function* planPivotRefreshAttempts(
+  candidate: Immutable<WorkbookState>, refreshIds: readonly string[], budget: CalculationBudget,
+  retainedSources: RetainedPivotSources = {}, numericBackend: NumericBackend = numberBackend,
+): PivotCalculationPlan<CommandRejection | PivotRefreshAttempts> {
   const document = candidate.document, ids = [...new Set(refreshIds)];
   const results: Record<string, PivotCalculation> = Object.create(null);
   const failures: Record<string, CommandRejection> = Object.create(null);
-  const sources = new Map<string, ReturnType<typeof preparePivotSource> | CommandRejection>();
+  const sources = new Map<string, RetainedPivotSources[string] | CommandRejection>();
   for (const id of ids) {
     const pivot = document.pivotTables[id];
     if (!pivot) return {status: "rejected", code: "missingPivot", message: "The PivotTable does not exist."};
@@ -53,7 +65,7 @@ export function preparePivotRefreshAttempts(
   for (const id of ids) {
     const pivot = document.pivotTables[id];
     try {
-      let captured = sources.get(pivot.sourceId);
+      let captured = Object.hasOwn(retainedSources, id) ? retainedSources[id] : sources.get(pivot.sourceId);
       if (!captured) {
         try { captured = captureCandidatePivotSource(candidate, pivot.sourceId, budget); }
         catch (error) {
@@ -63,7 +75,7 @@ export function preparePivotRefreshAttempts(
         sources.set(pivot.sourceId, captured);
       }
       if ("status" in captured) { failures[id] = captured; continue; }
-      results[id] = preparePivotCalculation({source: captured, definition: pivot.definition, locale: document.settings.locale, budget});
+      results[id] = yield {source: captured, definition: pivot.definition, locale: document.settings.locale, budget, numericBackend};
     } catch (error) {
       if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
       if (!(error instanceof PivotComputationError)) throw error;
@@ -112,8 +124,8 @@ export function preparePivotRefreshFromAttempts(
 
 /** Prepare one simultaneous refresh proposal. Nothing publishes or consumes revisions. */
 export function preparePivotRefresh(
-  candidate: Immutable<WorkbookState>, refreshIds: readonly string[], budget: CalculationBudget,
+  candidate: Immutable<WorkbookState>, refreshIds: readonly string[], budget: CalculationBudget, numericBackend: NumericBackend = numberBackend,
 ): CommandRejection | PreparedPivotRefresh {
-  const attempts = preparePivotRefreshAttempts(candidate, refreshIds, budget);
+  const attempts = preparePivotRefreshAttempts(candidate, refreshIds, budget, {}, numericBackend);
   return attempts.status === "rejected" ? attempts : preparePivotRefreshFromAttempts(candidate, attempts, refreshIds);
 }

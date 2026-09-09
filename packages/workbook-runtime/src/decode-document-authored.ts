@@ -1,3 +1,4 @@
+import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { AuthoredWorkbook } from "./model/workbook";
 import type { CalculationBudget } from "./model/calculation-limits";
@@ -20,7 +21,7 @@ export const documentAuthoredFields = Object.freeze({sheets: true, sheetOrder: t
 /** Private authored loading stage. Catalogs are decoded in ownership order;
  * features receive only their explicit dependencies. Calculation reconstruction
  * and remaining cross-owner consistency checks must precede publication. */
-export function decodeDocumentAuthored(input: unknown, budget: CalculationBudget) {
+export function decodeDocumentAuthored(input: unknown, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend) {
   const value = readDocumentRecord(input, Object.keys(documentAuthoredFields));
   const metadata = decodeDocumentWorkbookMetadata(value.settings, value.defaultGrid, value.customColors, budget);
   const {sheets, sheetOrder, nextBorderOrder} = decodeDocumentSheets(value.sheets, value.sheetOrder, metadata.settings.workbookName, budget);
@@ -30,10 +31,10 @@ export function decodeDocumentAuthored(input: unknown, budget: CalculationBudget
   const tables = decodeDocumentTables(value.tables, sheets, Object.values(namedRanges).map(name => name.name), budget);
   validateDocumentTableContent(tables, sheets, budget);
   const pivotSources = decodeDocumentPivotSources(value.pivotSources, sheets, tables, budget);
-  const pivotTables = decodeDocumentPivots(value.pivotTables, sheets, pivotSources, budget);
+  const pivotTables = decodeDocumentPivots(value.pivotTables, sheets, pivotSources, budget, numericBackend);
   const sheetObjects = decodeDocumentObjects(value.sheetObjects, {sheets, tables, names: namedRanges,
     sources: pivotSources, pivots: pivotTables}, budget);
-  validateDocumentSlicerFilters(sheetObjects, pivotTables, budget);
+  validateDocumentSlicerFilters(sheetObjects, pivotTables, budget, numericBackend);
   const document: Immutable<AuthoredWorkbook> = ownData({...metadata, sheets, sheetOrder, namedRanges,
     tables, pivotSources, pivotTables, sheetObjects});
   return ownData({document, nextBorderOrder});

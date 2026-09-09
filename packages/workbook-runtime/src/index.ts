@@ -1,9 +1,13 @@
 // Development replacement surface. Storage, preparation and implementation
 // classes deliberately remain package-private; consumer migration is ongoing.
-export { createWorkbookRuntime, loadWorkbookRuntime } from "./create-workbook-runtime";
+export {captureWorkbookFormulaFunctionPacks, type WorkbookFormulaFunctionPacks} from "./captured-formula-function-packs";
+export type {WorkbookRangeCopySource} from "./range-copy-source";
+export { createWorkbookRuntime, loadWorkbookRuntime, importWorkbookRuntime } from "./create-workbook-runtime";
 export type { WorkbookRuntime, WorkbookLoadOutcome } from "./create-workbook-runtime";
-export type { WorkbookRuntimeOptions, WorkbookLoadOptions, WorkbookCommit, WorkbookCommandOutcome } from "./WorkbookRuntime";
-export type { WorkbookCommand, SingleWorkbookCommand, WorkbookFilterTarget, PivotCreationSource, PivotSourceDefinition, DataValidationDefinition, ImageDefinition, ChartDefinition, SlicerCreationDefinition, SlicerPresentationDefinition } from "./commands";
+export type { WorkbookRuntimeOptions, WorkbookLoadOptions, WorkbookCommit, WorkbookCommandOutcome, WorkbookCommandSubmission } from "./WorkbookRuntime";
+export type { WorkbookPasteSpecialOptions, WorkbookFillOptions, WorkbookCommand, SingleWorkbookCommand, WorkbookFilterTarget, PivotCreationSource, PivotSourceDefinition, DataValidationDefinition, ImageDefinition, ChartDefinition, SlicerCreationDefinition, SlicerPresentationDefinition } from "./commands";
+export type {WorkbookPivotReport} from "./read-pivot-reports";
+export type {WorkbookPivotEditorData} from "./read-pivot-editor";
 export type { WorkbookSnapshot, WorkbookObjectSnapshot, WorkbookSheetSnapshot, WorkbookSheetDetails, WorkbookCellSnapshot,
   WorkbookCellEntry, WorkbookCellFormatSnapshot, WorkbookCellFormatEntry } from "./create-workbook-snapshot";
 export type { ReversibleChange as WorkbookHistoryChange, CommitOrigin as WorkbookCommitOrigin } from "./internal/version-store";
@@ -15,7 +19,7 @@ export type { WorkbookMergeOptions, WorkbookMergeAvailability } from "./read-wor
 export type { WorksheetProtectionDefinition } from "./features/sheet-protection";
 export { CalculationLimitError } from "./model/calculation-limits";
 export type { CalculationLimits } from "./model/calculation-limits";
-export type { WorkbookDocument, WorkbookDocumentSheet, WorkbookDocumentCell, WorkbookDocumentResultCell } from "./workbook-document";
+export type { WorkbookImportDocument, WorkbookDocument, WorkbookDocumentSheet, WorkbookDocumentCell, WorkbookDocumentResultCell } from "./workbook-document";
 
 export type { SlicerMembersSnapshot, SlicerMemberSnapshot } from "./features/slicer-members";
 
@@ -34,3 +38,23 @@ export type { WorkbookStructuralChange } from "./model/structural-change";
 export type { WorkbookSpecialCellKind, WorkbookSpecialCellValueType, WorkbookSpecialCellOptions } from "./read-special-cell-ranges";
 
 export type { WorkbookFindOptions, WorkbookFindMatch } from "./read-find-cells";
+
+export type { WorkbookReplacementOptions, WorkbookFindReplacement } from "./read-find-replacements";
+export type { WorkbookFormulaAssist } from "./read-formula-assist";
+export type { WorkbookFormulaReferences } from "./read-formula-references";
+
+export type {WorkbookChartSeriesDefinitions} from "./read-chart-series-definitions";
+
+export type {WorkbookPivotSourceReadModel, WorkbookPivotSourceInput} from "./read-pivot-source";
+
+export type {WorkbookPivotMembers} from "./read-pivot-members";
+export {exportWorkbookRangeDocument, createWorkbookRangeDocumentImportTask, importWorkbookRangeDocument, importWorkbookRangeDocuments, type WorkbookRangeDocument, type WorkbookRangeDocumentExportOptions} from "./workbook-range-document";
+
+export type {WorkbookDefinedNameValue} from "./read-defined-name-value";
+
+export type {CommandIdentity as WorkbookCommandIdentity} from "./internal/version-store";
+
+export type {WorkbookPreparationScheduler} from "./preparation-scheduler";
+export type {WorkbookCellShiftQuery, WorkbookCellShiftAvailability} from "./cell-shift-availability";
+
+export type {WorkbookCommandFeedback, WorkbookDuplicateRemovalResult} from "./command-feedback";

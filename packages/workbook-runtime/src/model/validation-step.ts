@@ -17,13 +17,19 @@ export interface ValidationStructuralSplice {
   readonly size: number;
   readonly index: number;
   readonly count: number;
+  readonly lane?: {readonly start: number; readonly end: number};
 }
 export type ValidationStep = {
   readonly structuralSplice: Immutable<ValidationStructuralSplice>;
   readonly command?: never;
   readonly rowPermutation?: never;
+  readonly rowCompaction?: never;
 } | {
   readonly structuralSplice?: never;
   readonly command: Immutable<SingleWorkbookCommand>;
   readonly rowPermutation?: Immutable<ValidationRowPermutation>;
+  /** Destination-to-source retained rows; absent source rows are retired. */
+  readonly rowCompaction?: Immutable<ValidationRowPermutation>;
+  readonly pasteTargets?: readonly Readonly<import("@msheet/core/types").CellCoord>[];
+  readonly fillTargets?: readonly Immutable<RectBounds>[];
 };

@@ -53,9 +53,11 @@ export function prepareTableColumnResize(table: Immutable<SpreadsheetTable>, wid
       throw new TypeError("Invalid table sort column.");
     const nextFilter = {...filter, criteria};
     if (sort && sort.col > right) delete nextFilter.sort;
-    if (!equalData(filter, nextFilter)) filter = ownData(nextFilter);
+    if (Object.keys(criteria).length === 0 && !nextFilter.sort) filter = undefined;
+    else if (!equalData(filter, nextFilter)) filter = ownData(nextFilter);
   }
-  const next = width === oldWidth && filter === table.filter ? table : ownData({...table,
+  const {filter: _previousFilter, ...withoutFilter} = table;
+  const next = width === oldWidth && filter === table.filter ? table : ownData({...withoutFilter,
     range: {start: bounds.topLeft, end: {row: bounds.bottomRight.row, col: right}}, columns,
     ...(filter ? {filter} : {})});
   return ownData({table: next, addedColumns: columns.slice(oldWidth), removedColumns: table.columns.slice(width)});

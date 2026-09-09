@@ -54,14 +54,20 @@ export function collectFormulaDependencies(ast: Immutable<ASTNode>) {
 
 /** Order static dependencies using an explicit stack. Range references query
  * the sparse formula/spill index; they never enumerate empty worksheet cells. */
-export function orderFormulas(input: {
+export function* planFormulaOrder(input: {
   readonly locations: readonly FormulaLocation[];
   readonly aliases: ReadonlyMap<string, FormulaLocation>;
   readonly references: (location: FormulaLocation) => readonly FormulaReference[];
   readonly resolveSheet: (name: string, current: string) => string | undefined;
   readonly chargeEdge: () => void;
 }) {
-  const locations = new Map(input.locations.map(location => [formulaLocationKey(location), location]));
+  let work = 0;
+  const checkpoint = () => ++work % 128 === 0;
+  const locations = new Map<string, FormulaLocation>();
+  for (const location of input.locations) {
+    if (checkpoint()) yield;
+    locations.set(formulaLocationKey(location), location);
+  }
   type Point = { row: number; col: number; target: string };
   const points = new Map<string, Point[]>();
   const direct = new Map<string, string>();
@@ -72,18 +78,23 @@ export function orderFormulas(input: {
     sheet.push({ row, col, target });
     direct.set(formulaLocationKey({ sheetId, row, col }), target);
   }
-  for (const [key, location] of locations) addPoint(location.sheetId, location.row, location.col, key);
+  for (const [key, location] of locations) {
+    if (checkpoint()) yield;
+    addPoint(location.sheetId, location.row, location.col, key);
+  }
   for (const [key, target] of input.aliases) {
+    if (checkpoint()) yield;
     const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
     // A newly authored formula overrides an old spill alias at that coordinate.
     if (!locations.has(key)) addPoint(sheetId, row, col, formulaLocationKey(target));
   }
   for (const sheet of points.values()) sheet.sort((a, b) => a.row - b.row || a.col - b.col);
 
-  function dependencies(location: FormulaLocation): string[] {
+  function* dependencies(location: FormulaLocation): Generator<void, string[], unknown> {
     const result = new Set<string>();
     function add(target: string) { if (!result.has(target)) { input.chargeEdge(); result.add(target); } }
     for (const reference of input.references(location)) {
+      if (checkpoint()) yield;
       const sheetId = reference.sheet === null ? location.sheetId : input.resolveSheet(reference.sheet, location.sheetId);
       if (!sheetId) continue;
       if (reference.top === reference.bottom && reference.left === reference.right) {
@@ -95,6 +106,7 @@ export function orderFormulas(input: {
       let low = 0, high = sheet.length;
       while (low < high) { const middle = Math.floor((low + high) / 2); if (sheet[middle].row < reference.top) low = middle + 1; else high = middle; }
       for (let index = low; index < sheet.length && sheet[index].row <= reference.bottom; index++) {
+        if (checkpoint()) yield;
         const point = sheet[index];
         if (point.col >= reference.left && point.col <= reference.right) add(point.target);
       }
@@ -107,25 +119,35 @@ export function orderFormulas(input: {
   const order: FormulaLocation[] = [];
   type Frame = { key: string; dependencies: string[]; next: number };
   const stack: Frame[] = [];
-  function push(key: string) {
+  function* push(key: string): Generator<void, void, unknown> {
     active.set(key, stack.length);
-    stack.push({ key, dependencies: dependencies(locations.get(key)!), next: 0 });
+    stack.push({ key, dependencies: yield* dependencies(locations.get(key)!), next: 0 });
   }
   for (const key of locations.keys()) {
+    if (checkpoint()) yield;
     if (completed.has(key)) continue;
-    push(key);
+    yield* push(key);
     while (stack.length) {
+      if (checkpoint()) yield;
       const frame = stack[stack.length - 1];
       if (frame.next < frame.dependencies.length) {
         const dependency = frame.dependencies[frame.next++];
         const cycleStart = active.get(dependency);
         // A syntactic cycle may be behind an unevaluated branch. Leave cycle
         // detection to evaluation, and do not traverse the active path again.
-        if (cycleStart === undefined && !completed.has(dependency)) push(dependency);
+        if (cycleStart === undefined && !completed.has(dependency)) yield* push(dependency);
       } else {
         stack.pop(); active.delete(frame.key); completed.add(frame.key); order.push(locations.get(frame.key)!);
       }
     }
   }
   return { order };
+}
+
+/** Inline driver for callers without a host scheduler. */
+export function orderFormulas(input: Parameters<typeof planFormulaOrder>[0]) {
+  const plan = planFormulaOrder(input);
+  let step = plan.next();
+  while (!step.done) step = plan.next();
+  return step.value;
 }

@@ -16,7 +16,7 @@ export function readCandidateNamedChart(input: Immutable<WorkbookState>, chartSh
   limits: CalculationLimits, budget: CalculationBudget) {
   const state = ownData(input);
   const resolved = resolveStaticNamedReference(state.document.namedRanges, state.document.sheets,
-    chartSheetId, source.name, budget);
+    chartSheetId, source.name, budget, undefined, null, source.scope);
   if (resolved.status !== "resolved" || !resolved.areas.length) return null;
   const columns = source.orientation === "columns";
   let crossSize = 0n, categorySize = 0n;

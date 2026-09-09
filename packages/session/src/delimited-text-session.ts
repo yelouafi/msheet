@@ -6,15 +6,9 @@ import type {
   CellCoord,
   SelectionState,
 } from "@msheet/core/types";
-import type {
-  CellWrite,
-  CellWriteResult,
-  DelimitedTextDelimiter,
-  SpreadsheetDocumentState,
-  SpreadsheetEngine,
-  WorkbookReadView,
-} from "@msheet/workbook";
-import { serializeDelimitedText } from "@msheet/workbook";
+import type {CellWrite, CellWriteResult, SpreadsheetDocumentState, SpreadsheetEngine, WorkbookReadView} from "@msheet/workbook";
+import type {DelimitedTextDelimiter} from "@msheet/core/delimited-text";
+import {serializeDelimitedText} from "@msheet/core/delimited-text";
 import { createCellDisplayResolver } from "./cell-display";
 
 export interface SpreadsheetDelimitedTextImportOptions {

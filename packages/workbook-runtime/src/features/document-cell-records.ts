@@ -5,8 +5,8 @@ import type { CalculationBudget } from "../model/calculation-limits";
 /** Rebuild one sparse store from logical document records. The supplied decoder
  * validates that store's payload; it receives no workbook or lifecycle authority.
  * Only the completed store escapes. Callers still validate cross-owner semantics. */
-export function prepareDocumentCellRecords<T>(input: unknown, grid: {readonly rows: number; readonly cols: number},
-  decode: (input: unknown) => T | Immutable<T>, budget: CalculationBudget): CellStore<T> {
+export function* planDocumentCellRecords<T>(input: unknown, grid: {readonly rows: number; readonly cols: number},
+  decode: (input: unknown) => T | Immutable<T>, budget: CalculationBudget): Generator<void, CellStore<T>, unknown> {
   if (![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid document grid.");
   if (!Array.isArray(input)) throw new TypeError("Expected document cell records.");
   budget.charge("maxMaterializedCells", input.length);
@@ -28,7 +28,16 @@ export function prepareDocumentCellRecords<T>(input: unknown, grid: {readonly ro
     if (![row, col].every(value => Number.isSafeInteger(value) && value >= 0)
       || row >= grid.rows || col >= grid.cols) throw new TypeError("Document cell lies outside its worksheet.");
     if (editor.read(row, col).present) throw new TypeError("Duplicate document cell coordinate.");
+    yield;
     editor.set(row, col, decode(fields.data.value));
   }
-  return editor.finish().cells;
+  return (yield* editor.planFinish()).cells;
+}
+
+export function prepareDocumentCellRecords<T>(input: unknown, grid: {readonly rows: number; readonly cols: number},
+  decode: (input: unknown) => T | Immutable<T>, budget: CalculationBudget): CellStore<T> {
+  const plan = planDocumentCellRecords(input, grid, decode, budget);
+  let step = plan.next();
+  while (!step.done) step = plan.next();
+  return step.value;
 }

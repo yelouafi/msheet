@@ -33,7 +33,7 @@ export function prepareStructuralAxisMetadata(input: AxisMetadata, splice: AxisS
   if (frozen !== undefined) {
     if (!Number.isSafeInteger(frozen) || frozen < 0 || frozen >= splice.size) throw new TypeError("Invalid frozen axis prefix.");
     if (splice.kind === "insert") {
-      if (splice.index < frozen) frozen += splice.count;
+      if (splice.index < frozen) frozen = Math.min(frozen + splice.count, splice.nextSize - 1);
     } else {
       frozen -= Math.max(0, Math.min(frozen, splice.index + splice.count) - splice.index);
       frozen = Math.min(frozen, splice.nextSize - 1);

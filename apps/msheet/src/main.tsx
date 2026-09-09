@@ -1,8 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App";
 import "./index.css";
-import { initializeSpreadsheetStore } from "./store/spreadsheet-store";
 
 const root = createRoot(document.getElementById("root")!);
 
@@ -23,12 +21,18 @@ function showStartupError(error: unknown) {
   );
 }
 
-void initializeSpreadsheetStore()
-  .then(() => {
-    root.render(
-      <StrictMode>
-        <App />
-      </StrictMode>,
-    );
-  })
-  .catch(showStartupError);
+async function start() {
+  if (import.meta.env.MODE === "workbook-runtime"
+    || (import.meta.env.DEV && new URLSearchParams(window.location.search).get("workbookRuntime") === "1")) {
+    const {mountWorkbookWorkspace} = await import("./mount-workbook-workspace");
+    const dispose = await mountWorkbookWorkspace(root);
+    import.meta.hot?.dispose(dispose);
+  } else {
+    const [{default: App}, {initializeSpreadsheetStore}] = await Promise.all([
+      import("./App"), import("./store/spreadsheet-store"),
+    ]);
+    await initializeSpreadsheetStore();
+    root.render(<StrictMode><App /></StrictMode>);
+  }
+}
+void start().catch(showStartupError);

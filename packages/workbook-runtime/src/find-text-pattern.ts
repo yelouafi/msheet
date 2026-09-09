@@ -2,22 +2,26 @@ import type { CalculationBudget } from "./model/calculation-limits";
 
 /** Excel-style wildcards with Unicode characters and tilde escapes. Dynamic
  * programming bounds work by text length × pattern length; no backtracking. */
-export function createFindTextPattern(query: string, matchCase: boolean, matchEntireCell: boolean, budget: CalculationBudget) {
+export type FindTextToken = "star" | "any" | RegExp;
+export function compileFindTextTokens(query: string, matchCase: boolean, budget: CalculationBudget): FindTextToken[] {
   budget.charge("maxExpressionSteps", query.length);
-  budget.charge("maxMaterializedCells", query.length + 2);
-  type Token = "star" | "any" | RegExp;
-  const tokens: Token[] = [];
+  budget.charge("maxMaterializedCells", 2 * (query.length + 2));
+  const tokens: FindTextToken[] = [];
   const literal = (char: string) => new RegExp(`^${char.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}$`, matchCase ? "u" : "iu");
   const chars = [...query];
   const star = () => {if (tokens[tokens.length - 1] !== "star") tokens.push("star");};
-  if (!matchEntireCell) star();
   for (let i = 0; i < chars.length; i++) {
     const char = chars[i];
     if (char === "~" && ["~", "*", "?"].includes(chars[i + 1])) tokens.push(literal(chars[++i]));
     else if (char === "*") star();
     else tokens.push(char === "?" ? "any" : literal(char));
   }
-  if (!matchEntireCell) star();
+  return tokens;
+}
+
+export function createFindTextPattern(query: string, matchCase: boolean, matchEntireCell: boolean, budget: CalculationBudget) {
+  const tokens = compileFindTextTokens(query, matchCase, budget);
+  if (!matchEntireCell) {tokens.unshift("star"); tokens.push("star");}
   return (text: string): boolean => {
     if (query === "") return false;
     budget.charge("maxMaterializedCells", (tokens.length + 1) * 2);

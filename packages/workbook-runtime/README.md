@@ -11,11 +11,11 @@ reported after publication and cannot roll back an installed version.
 `loadWorkbookRuntime(document, options, onListenerError)` validates unknown
 format-neutral document data and reconstructs retained results before creating a
 runtime. It returns either `{status: "loaded", runtime}` or a frozen rejection
-without a runtime. Loading options contain only host-owned formula packs and
-calculation limits. The loaded runtime has fresh local history and the same four
-methods as a blank runtime; it never mutates or replaces an existing runtime.
+without a runtime. Loading options contain host-owned formula packs,
+calculation limits and an optional Pivot executor. The loaded runtime has fresh
+local history and the same public methods as a blank runtime; it never mutates or replaces an existing runtime.
 
-The facade has four methods:
+The core read and mutation methods are:
 
 - `snapshot()` returns a retained immutable read of the current version. Repeated
   calls for that version return the same snapshot. Snapshots expose worksheet and
@@ -73,3 +73,11 @@ Construction supports blank workbooks and validated documents. Format adapter
 integration, complete command coverage and app migration must be completed before production
 adoption. The full required gates are tracked in the repository's
 `docs/workbook-runtime-rewrite.md`.
+
+`runtime.submit(command)` returns a frozen ticket with `identity`, `result`, and
+`cancel()`. Cancellation affects that submission only, including before it starts
+or while its current computation is pending. It returns `true` when cancellation
+is accepted and `false` after settlement or publication. A canceled result has
+`status: "rejected"` and `code: "canceled"`; it creates no history entry. The ticket
+continues to cancel the same command after internal re-preparation. To cancel all
+currently pending commands, use `runtime.cancelPendingCommands()`.

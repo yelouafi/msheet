@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import {useSpreadsheetStore} from "../store/spreadsheet-store";
+import type {DisplayLanguageSetting} from "./display-language";
 import {
   getSpreadsheetSessionRuntimeBinding,
   subscribeSpreadsheetSessionRuntimeInvalidation,
@@ -38,7 +40,9 @@ function getViewModel(): DataValidationDialogViewModel {
 export function useDataValidationDialogModel(): {
   actions: DataValidationDialogActions;
   viewModel: DataValidationDialogViewModel;
+  displayLanguage: DisplayLanguageSetting;
 } {
+  const displayLanguage = useSpreadsheetStore(state => state.displayLanguage);
   const viewModel = useFocusedExternalModel(
     subscribeSpreadsheetSessionRuntimeInvalidation,
     getViewModel,
@@ -72,5 +76,5 @@ export function useDataValidationDialogModel(): {
         .startFormulaReferenceEdit(input)
     ),
   }), []);
-  return { actions, viewModel };
+  return { actions, viewModel, displayLanguage };
 }

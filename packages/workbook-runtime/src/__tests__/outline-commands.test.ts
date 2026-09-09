@@ -55,3 +55,29 @@ it("preserves manual hiding and rejects protected outline edits", async () => {
   await runtime.execute({kind: "sheet.protect", sheetId, definition: {permissions: {...defaults, formatRows: true}}});
   expect((await runtime.execute(group(1, 2))).status).toBe("rejected");
 });
+
+it("changes several collapsed groups in one recalculated publication and restores exactly", async () => {
+  const runtime = await fixture(); await runtime.execute(group(0, 2)); await runtime.execute(group(1, 1, true));
+  const before = runtime.snapshot(), seen: unknown[] = [];
+  const stop = runtime.subscribe(() => seen.push(subtotal(runtime)));
+  const command = {kind: "outline.setCollapsedMany" as const, sheetId, axis: "row" as const,
+    writes: [{groupId: "outline-1", collapsed: true}, {groupId: "outline-2", collapsed: false}]};
+  const pending = runtime.execute(command); command.writes[0].collapsed = false;
+  const result = await pending; expect(result.status).toBe("committed"); if (result.status !== "committed") throw new Error("Expected commit");
+  const after = runtime.snapshot(); expect(seen).toEqual([{kind: "number", value: 0}]); stop();
+  expect(after.sheet(sheetId).rowGroups.map(group => group.collapsed)).toEqual([true, false]);
+  await runtime.restore(result.commit.history, "undo"); expect(runtime.snapshot().document()).toEqual(before.document());
+  await runtime.restore(result.commit.history, "redo"); expect(runtime.snapshot().document()).toEqual(after.document());
+});
+
+it("rejects invalid collapse writes atomically and recognizes net-zero updates", async () => {
+  const runtime = await fixture(); await runtime.execute(group(0, 2)); const before = runtime.snapshot();
+  const update = {kind: "outline.setCollapsedMany" as const, sheetId, axis: "row" as const};
+  expect((await runtime.execute({...update, writes: [{groupId: "outline-1", collapsed: true}, {groupId: "missing", collapsed: true}]})).status).toBe("rejected");
+  expect((await runtime.execute({...update, writes: [{groupId: "outline-1", collapsed: true}, {groupId: "outline-1", collapsed: false}]})).status).toBe("unchanged");
+  expect(runtime.snapshot()).toBe(before);
+  await runtime.execute({kind: "sheet.protect", sheetId, definition: {permissions: {...defaults, formatRows: true}}});
+  const protectedSnapshot = runtime.snapshot();
+  expect((await runtime.execute({...update, writes: [{groupId: "outline-1", collapsed: true}]})).status).toBe("rejected");
+  expect(runtime.snapshot()).toBe(protectedSnapshot);
+});

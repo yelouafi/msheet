@@ -75,16 +75,20 @@ function normalizeExponent(text: string): string {
 }
 
 function resolveAutoNumericSeparators(locale?: string): { decimalSeparator: string; thousandsSeparator: string } {
-  const resolvedLocale = new Intl.NumberFormat(locale).resolvedOptions().locale;
-  const cached = numericSeparatorCache.get(resolvedLocale);
+  // Explicit locale strings are stable cache keys. Resolve the host default on
+  // each omitted-locale call so a changed default is not hidden by this cache.
+  const cacheKey = typeof locale === "string" ? locale : new Intl.NumberFormat(locale).resolvedOptions().locale;
+  const cached = numericSeparatorCache.get(cacheKey);
   if (cached) return cached;
 
-  const parts = new Intl.NumberFormat(resolvedLocale).formatToParts(12345.6);
+  const parts = new Intl.NumberFormat(cacheKey).formatToParts(12345.6);
   const resolved = {
     decimalSeparator: parts.find((part) => part.type === "decimal")?.value ?? ".",
     thousandsSeparator: parts.find((part) => part.type === "group")?.value ?? ",",
   };
-  numericSeparatorCache.set(resolvedLocale, resolved);
+  numericSeparatorCache.set(cacheKey, resolved);
+  // Locale aliases/extensions are caller-controlled; keep the retained set bounded.
+  if (numericSeparatorCache.size > 64) numericSeparatorCache.delete(numericSeparatorCache.keys().next().value!);
   return resolved;
 }
 
@@ -701,3 +705,5 @@ export function formatNumericForDisplay(
     : integerPart;
   return `${sign}${format.prefix}${numberPortion}${format.suffix}`;
 }
+
+export { createOwnedNumericBackend } from "./owned-numeric-backend";

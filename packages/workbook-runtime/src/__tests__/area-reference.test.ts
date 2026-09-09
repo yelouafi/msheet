@@ -40,7 +40,7 @@ it("retains a split generated/authored reference through successive edits and se
   const moved = project(initial, "s", "row", new AxisSplice("insert", 10, 1, 2), regions, budget());
   expect(moved?.areas).toEqual([area(0, 0, 1, 0), area(4, 0, 6, 0)]);
   const restored = decode(JSON.parse(JSON.stringify(moved)), budget());
-  expect(project(restored, "s", "row", new AxisSplice("delete", 12, 1, 2), regions, budget())?.areas)
+  expect(project(restored, "s", "row", new AxisSplice("delete", 10, 1, 2), regions, budget())?.areas)
     .toEqual([area(0, 0, 4, 0)]);
   expect(project(initial, "other", "row", new AxisSplice("delete", 10, 0, 5), [], budget())).toBe(initial);
   expect(project(initial, "s", "row", new AxisSplice("delete", 10, 0, 5), [], budget())).toBeNull();
@@ -49,6 +49,6 @@ it("retains a split generated/authored reference through successive edits and se
 it("handles huge areas without cell enumeration and enforces preparation budgets", () => {
   const reference = decode({sheetId: "s", areas: [area(0, 0, 999_999_999, 999_999_999)]}, budget({maxMaterializedCells: 20}));
   expect(project(reference, "s", "row", new AxisSplice("insert", 1_000_000_000, 5, 2), [], budget({maxMaterializedCells: 30}))?.areas)
-    .toEqual([area(0, 0, 1_000_000_001, 999_999_999)]);
+    .toEqual([area(0, 0, 999_999_999, 999_999_999)]);
   expect(() => decode({sheetId: "s", areas: [area(0, 0), area(2, 2)]}, budget({maxMaterializedCells: 1}))).toThrow("Calculation limit");
 });

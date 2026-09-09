@@ -12,7 +12,7 @@ import type {
   ResolvedPivotSourceField,
   SpreadsheetPivotTable,
 } from "@msheet/workbook";
-import { formatPivotMemberValue } from "@msheet/workbook";
+import {formatPivotMemberValue} from "@msheet/pivot";
 import type { SpreadsheetPivotTableFieldCommand } from "./pivot-table-session";
 
 export interface SpreadsheetPivotTableFilterMemberReadModel {

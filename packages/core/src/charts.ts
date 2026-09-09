@@ -123,9 +123,12 @@ export function normalizeChartDataSource(
     case "namedRange": {
       const name = source.name?.trim();
       if (!name) return undefined;
+      const scope = source.scope;
+      if (scope && scope.kind !== "workbook" && (scope.kind !== "worksheet" || !scope.sheetId)) return undefined;
       return {
         kind: "namedRange",
         name,
+        ...(scope ? {scope: scope.kind === "workbook" ? {kind: "workbook" as const} : {kind: "worksheet" as const, sheetId: scope.sheetId}} : {}),
         orientation: normalizeChartSourceOrientation(source.orientation),
       };
     }

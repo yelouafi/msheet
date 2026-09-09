@@ -1,3 +1,4 @@
+import {readEnvironmentNumeric} from "./formula-environment";
 import type { CellData } from "@msheet/core/types";
 import { createPivotRuleFormulaReader } from "./features/pivot-rule-formula-reader";
 import type { ConditionalFormatEvaluationOptions } from "@msheet/conditional-formatting";
@@ -97,7 +98,7 @@ export function createCandidateFormatReader(input: Immutable<WorkbookState>, reg
     }
     budget.charge("maxMaterializedCells", height * width);
   }
-  const options = {sheets, sheetOrder: state.document.sheetOrder, namedRanges: state.document.namedRanges,
+  const options = {numeric: readEnvironmentNumeric(registry), sheets, sheetOrder: state.document.sheetOrder, namedRanges: state.document.namedRanges,
     getCellData, resolveNameFormula: nameFormulas.resolve, resolveFormula: formulaEntries.length || pivotReaders.size ? resolveFormula : undefined, resolveTableReference, cache: createConditionalFormatEvaluationCache(), functionRegistry: registry,
     reserveFormulaRange: reserveArray,
     resources: {step: () => budget.charge("maxExpressionSteps", 1), reserveArray},

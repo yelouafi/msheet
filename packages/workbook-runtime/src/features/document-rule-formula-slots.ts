@@ -6,6 +6,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
 import type { RuleFormulaBindingSlot } from "../model/rule-formula-binding";
 import { readDocumentRecord as record } from "../model/document-record";
 import { decodeDocumentFormulaBindings } from "./document-formula-binding";
+import { validationListFormula } from "./validation-list-formula";
 
 /** Conditions are already decoded domain data. Equal formula text shares a slot
  * because every operand in a rule uses the same formula coordinate anchor. */
@@ -23,6 +24,10 @@ export function collectRuleFormulas(condition: {readonly family: "conditionalFor
   } else {
     const value = condition.value;
     if (value.kind === "customFormula") add(value.formula);
+    else if (value.kind === "list") {
+      const formula = validationListFormula(value);
+      if (formula !== undefined) add(formula);
+    }
     else if (value.kind === "number") {
       if (value.operand.kind === "formula") add(value.operand.formula);
       if (value.operand2?.kind === "formula") add(value.operand2.formula);

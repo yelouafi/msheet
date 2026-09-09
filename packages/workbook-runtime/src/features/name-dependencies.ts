@@ -48,7 +48,7 @@ export function expandNameDependencies(input: {
     const expression = getFormulaExpression(formula);
     if (expression === null) continue;
     let dependencies: ReturnType<typeof collectFormulaDependencies>;
-    try { dependencies = collectFormulaDependencies(parse(tokenize(expression), { functionRegistry: input.registry })); }
+    try { dependencies = collectFormulaDependencies(parse(tokenize(expression, {decimalSeparator: "."}), { functionRegistry: input.registry })); }
     catch { continue; }
     for (const dependency of dependencies.references) result.push({ ...dependency, sheet: dependency.sheet ?? sheet });
     if (input.structuredReferences) result.push(...input.structuredReferences(dependencies.structuredReferences, {...input.location, sheetId: evaluationSheetId}));

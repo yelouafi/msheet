@@ -31,14 +31,14 @@ export function readMsheet(bytes: Uint8Array): WorkbookDocument {
   return parseNativeWorkbook(text).document;
 }
 
-export class MsheetFormatAdapter implements WorkbookFormatAdapter {
+export class MsheetFormatAdapter implements WorkbookFormatAdapter<WorkbookDocument> {
   readonly format = {
     id: "msheet",
     extension: NATIVE_WORKBOOK_EXTENSION,
     mimeType: NATIVE_WORKBOOK_MIME_TYPE,
   } as const;
 
-  async import(bytes: Uint8Array): Promise<WorkbookImportResult> {
+  async import(bytes: Uint8Array): Promise<WorkbookImportResult<WorkbookDocument>> {
     return { document: readMsheet(bytes), diagnostics: [] };
   }
 

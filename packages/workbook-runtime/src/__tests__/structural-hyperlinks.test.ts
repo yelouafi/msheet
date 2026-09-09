@@ -51,12 +51,16 @@ it("preserves no-op identity and discards budget failures on sparse hosts", () =
   expect(readStoredCell(cells, 0, 100_000_000)).toMatchObject({value: {hyperlink: {range: range(1, 2)}}});
 });
 
-it("shifts durable link targets beyond the materialized grid and preserves reversed endpoints", () => {
+it("invalidates overflowing link targets while preserving reversed surviving endpoints", () => {
   const editor = new CellEditor<AuthoredCell>(null);
   editor.set(0, 0, {content: literal, hyperlink: {kind: "range", sheetId: "s", range: range(100, 50)}});
   const cells = editor.finish().cells;
   const result = prepareStructuralHyperlinks(cells, "s", "row", new AxisSplice("insert", 10, 5, 2), budget());
-  expect(readStoredCell(result.cells, 0, 0)).toMatchObject({value: {hyperlink: {range: range(102, 52)}}});
+  const removed = readStoredCell<AuthoredCell>(result.cells, 0, 0);
+  expect(removed).toMatchObject({value: {content: literal}});
+  expect(removed.present && removed.value.hyperlink).toBeUndefined();
+  const surviving = prepareStructuralHyperlinks(cells, "s", "row", new AxisSplice("insert", 110, 5, 2), budget());
+  expect(readStoredCell(surviving.cells, 0, 0)).toMatchObject({value: {hyperlink: {range: range(102, 52)}}});
 });
 
 it("splits exact generated and authored targets while preserving hyperlink metadata", () => {

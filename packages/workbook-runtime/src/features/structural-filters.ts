@@ -1,6 +1,6 @@
 import type { AuthoredRangeFilter } from "../model/workbook";
 import type { WorksheetFilterCriterion } from "@msheet/core/types";
-import type { AxisSplice } from "../internal/axis-splice";
+import type { AxisProjection } from "../internal/axis-splice";
 import { projectStructuralRange } from "../internal/structural-range";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { equalData } from "../internal/equal-data";
@@ -9,7 +9,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
 /** Authored filter projection only. Visibility must be recomputed from final
  * data; moving stale filtered-row flags would hide the wrong surviving rows. */
 export function prepareStructuralFilters(current: Readonly<Record<string, Immutable<AuthoredRangeFilter>>> | undefined,
-  axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget) {
+  axis: "row" | "col", splice: AxisProjection, budget: CalculationBudget) {
   if (current === undefined) return current;
   const result: Record<string, Immutable<AuthoredRangeFilter>> = Object.create(null);
   let changed = false;

@@ -18,7 +18,7 @@ it("shrinks areas, removes deleted titles and coalesces page breaks at the survi
   expect(result?.repeatRows).toBeUndefined();
   expect(result?.repeatColumns).toBe(current.repeatColumns);
   expect(result?.headerFooter).toBe(current.headerFooter);
-  expect(decodeDocumentPrintSettings(result, {rows: 7, cols: 10}, budget())).toEqual(result);
+  expect(decodeDocumentPrintSettings(result, {rows: 10, cols: 10}, budget())).toEqual(result);
   expect(current.repeatRows).toEqual({start: 1, end: 2});
 });
 
@@ -27,15 +27,15 @@ it("expands column areas and titles and moves breaks without changing row metada
   const result = prepareStructuralPrintSettings(current, "col", new AxisSplice("insert", 10, 2, 2), budget());
   expect(result).toMatchObject({printArea: [{end: {col: 7}}], repeatColumns: {start: 1, end: 4}, manualColumnBreaks: [4, 6]});
   expect(result?.manualRowBreaks).toBe(current.manualRowBreaks);
-  expect(prepareStructuralPrintSettings(result, "col", new AxisSplice("delete", 12, 2, 2), budget())).toEqual(current);
+  expect(prepareStructuralPrintSettings(result, "col", new AxisSplice("delete", 10, 2, 2), budget())).toEqual(current);
 });
 
-it("drops terminal and zero breaks, preserves absent settings and bounds work", () => {
+it("coalesces deleted breaks within fixed bounds and drops zero breaks, preserves absent settings and bounds work", () => {
   const current = settings();
   expect(prepareStructuralPrintSettings(current, "row", new AxisSplice("delete", 10, 0, 7), budget())).toMatchObject({printArea: [], manualRowBreaks: []});
-  expect(prepareStructuralPrintSettings(current, "row", new AxisSplice("delete", 10, 6, 4), budget())?.manualRowBreaks).toEqual([1, 2, 3]);
+  expect(prepareStructuralPrintSettings(current, "row", new AxisSplice("delete", 10, 6, 4), budget())?.manualRowBreaks).toEqual([1, 2, 3, 6]);
   expect(prepareStructuralPrintSettings(undefined, "row", new AxisSplice("insert", 10, 0, 1), budget())).toBeUndefined();
-  expect(prepareStructuralPrintSettings(current, "row", new AxisSplice("insert", 10, 10, 1), budget())).toBe(current);
+  expect(prepareStructuralPrintSettings(current, "row", new AxisSplice("insert", 10, 9, 1), budget())).toBe(current);
   expect(() => prepareStructuralPrintSettings(current, "row", new AxisSplice("insert", 10, 0, 1), budget({maxCellReads: 1}))).toThrow("Calculation limit");
   expect(current.manualRowBreaks).toEqual([1, 2, 3, 6]);
 });

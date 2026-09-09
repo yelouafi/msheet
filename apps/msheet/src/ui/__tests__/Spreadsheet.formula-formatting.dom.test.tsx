@@ -2279,7 +2279,7 @@ it("supports Go To Special current region and last cell", async () => {
     });
   });
 
-  it("writes blank toolbar copy and cut results to the browser clipboard", async () => {
+  it("writes an encoded blank cell for toolbar copy and cut", async () => {
     const user = userEvent.setup();
     const { clipboard, restore } = installMockBrowserClipboard();
 
@@ -2288,10 +2288,10 @@ it("supports Go To Special current region and last cell", async () => {
 
       clickCell(container, 0, 0);
       await user.click(within(container).getByTitle("Copy"));
-      expect(clipboard.writeText).toHaveBeenLastCalledWith("");
+      expect(clipboard.writeText).toHaveBeenLastCalledWith('""');
 
       await user.click(within(container).getByTitle("Cut"));
-      expect(clipboard.writeText).toHaveBeenLastCalledWith("");
+      expect(clipboard.writeText).toHaveBeenLastCalledWith('""');
       expect(clipboard.writeText).toHaveBeenCalledTimes(2);
     } finally {
       restore();

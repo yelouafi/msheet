@@ -14,10 +14,7 @@ import {
 import { numberBackend, resolveNumericSeparators } from "@msheet/core/numeric";
 import type { SpreadsheetSettings } from "@msheet/workbook";
 import type { WorkbookReadView } from "@msheet/workbook";
-import {
-  resolveCurrencySymbol,
-  resolveDefaultCurrencySymbol,
-} from "@msheet/workbook";
+import {resolveCurrencySymbol, resolveDefaultCurrencySymbol} from "@msheet/core/locale-settings";
 import {
   buildDateSerial,
   buildTimeSerial,

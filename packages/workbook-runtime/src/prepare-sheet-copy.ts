@@ -1,30 +1,50 @@
+import {prepareCopyRangeComments} from "./features/copy-range-comments";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { copyAuthoredSheet } from "./features/sheet-copy-sheet";
 import { copySheetTable } from "./features/sheet-copy-table";
 import { ownData, type Immutable } from "./internal/owned-data";
 import { storedCells, type CellChange } from "./internal/cell-store";
 import type { CalculationBudget, CalculationLimits } from "./model/calculation-limits";
-import type { AuthoredCell, AuthoredTable, WorkbookState } from "./model/workbook";
+import type { AuthoredCell, AuthoredTable, CalculatedPivot, WorkbookState } from "./model/workbook";
+import type { Preparation } from "./internal/command-coordinator";
+import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 import { prepareWorkbookSheetCopyOwners } from "./prepare-sheet-copy-owners";
 import { prepareWorkbookSheetCopyNames } from "./prepare-sheet-copy-names";
-import { prepareWorkbookSheetCopyPivots } from "./prepare-sheet-copy-pivots";
+import { planWorkbookSheetCopyPivots } from "./prepare-sheet-copy-pivots";
 import { prepareWorkbookSheetCopyObjects } from "./prepare-sheet-copy-objects";
-import { prepareCalculatedState } from "./prepare-calculated-state";
+import {planCalculatedState} from "./prepare-calculated-state";
 import { copySheetExternalSlicerConnections } from "./features/sheet-copy-external-slicers";
-import { prepareSheetCopyExternalReports } from "./prepare-sheet-copy-external-reports";
+import { planSheetCopyExternalReports } from "./prepare-sheet-copy-external-reports";
+
+type SheetCopyPreparation = Preparation<WorkbookState> & {readonly retainedPivots?: Readonly<Record<string, Immutable<CalculatedPivot>>>};
 
 /** Assemble and calculate independent copy owners, reconciling cross-sheet
  * controls against retained Pivot inputs. Command settling and publication
  * remain separate root responsibilities. */
-export function prepareSheetCopy(state: Immutable<WorkbookState>, sheetId: string, beforeSheetId: string | null,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget) {
+export function prepareSheetCopy(...args: Parameters<typeof planSheetCopy>): SheetCopyPreparation {
+  return runPivotCalculationPlan(planSheetCopy(...args));
+}
+
+export function* planSheetCopy(state: Immutable<WorkbookState>, sheetId: string, beforeSheetId: string | null,
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<SheetCopyPreparation> {
   if (beforeSheetId !== null && !Object.hasOwn(state.document.sheets, beforeSheetId)) throw new TypeError("Missing sheet copy destination.");
   const plan = prepareWorkbookSheetCopyOwners(state, sheetId, budget);
   const source = state.document.sheets[sheetId]!;
-  const sheet = copyAuthoredSheet(source, plan.bindings, plan.mapping, budget);
-  const pivots = prepareWorkbookSheetCopyPivots(state, plan, budget);
+  function* residentThreads() {
+    for (const id of state.document.sheetOrder) {
+      budget.charge("maxCellReads", 1);
+      for (const [, , cell] of storedCells<AuthoredCell>(state.document.sheets[id].cells)) {
+        budget.charge("maxCellReads", 1);
+        if (cell.commentThread) yield cell.commentThread;
+      }
+    }
+  }
+  const cells = prepareCopyRangeComments(source.cells, {topLeft: {row: 0, col: 0},
+    bottomRight: {row: source.gridRows - 1, col: source.gridCols - 1}}, residentThreads(), budget);
+  const sheet = copyAuthoredSheet({...source, cells}, plan.bindings, plan.mapping, budget);
+  const pivots = yield* planWorkbookSheetCopyPivots(state, plan, budget);
   const objects = prepareWorkbookSheetCopyObjects(state, plan, pivots, budget);
-  const externalReports = prepareSheetCopyExternalReports(state, plan.mapping.objects, objects, budget);
+  const externalReports = yield* planSheetCopyExternalReports(state, plan.mapping.objects, objects, budget);
   if (externalReports.status === "rejected") return externalReports;
   const retainedPivots = ownData({...pivots.calculations, ...externalReports.calculations});
   const externalSlicers = copySheetExternalSlicerConnections(state.document.sheetObjects, plan.mapping, pivots.reports, budget);
@@ -58,6 +78,6 @@ export function prepareSheetCopy(state: Immutable<WorkbookState>, sheetId: strin
     budget.charge("maxMaterializedCells", 1);
     changes.push({row, col, before: {present: false}, after: {present: true, value}});
   }
-  const result = prepareCalculatedState(candidate, {[sheet.id]: changes}, registry, limits, now, budget);
+  const result = (yield* planCalculatedState(candidate, {[sheet.id]: changes}, registry, limits, now, budget));
   return result.status === "prepared" ? {...result, retainedPivots} : result;
 }

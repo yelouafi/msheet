@@ -24,7 +24,7 @@ it("moves all anchored object kinds while preserving payloads, offsets and retai
     }
     expect(result.objects.slicer).toMatchObject({slicer: {selectedMemberKeys: [], pivotTableIds: ["pivot"]}});
     expect(result.objects.other).toBe(current.other);
-    expect(prepareStructuralObjectAnchors(result.objects, "s", axis, new AxisSplice("delete", 12, 2, 2), budget()).objects).toEqual(current);
+    expect(prepareStructuralObjectAnchors(result.objects, "s", axis, new AxisSplice("delete", 10, 2, 2), budget()).objects).toEqual(current);
     expect(current.image.anchor.cell[axis]).toBe(3);
   }
 });
@@ -36,7 +36,7 @@ it("reports deleted visual objects while retaining slicer control identity at a 
   expect(Object.keys(result.objects)).toEqual(["slicer", "other"]);
   expect(result.objects.slicer.anchor.cell.row).toBe(2);
   const terminal = prepareStructuralObjectAnchors(current, "s", "col", new AxisSplice("delete", 10, 2, 8), budget());
-  expect(terminal.objects.slicer.anchor.cell.col).toBe(1);
+  expect(terminal.objects.slicer.anchor.cell.col).toBe(2);
   expect(current.slicer.anchor.cell.col).toBe(3);
 });
 

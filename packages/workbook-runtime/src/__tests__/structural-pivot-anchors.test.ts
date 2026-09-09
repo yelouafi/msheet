@@ -19,7 +19,7 @@ it("retains a report at a valid boundary when deleting its anchor including an a
   const middle = prepareStructuralPivotAnchors({p: pivot}, "s", "row", new AxisSplice("delete", 20, 7, 3), budget());
   expect(middle.p.anchor.row).toBe(7);
   const tail = prepareStructuralPivotAnchors({p: pivot}, "s", "col", new AxisSplice("delete", 10, 3, 7), budget());
-  expect(tail.p.anchor).toEqual({row: 8, col: 2});
+  expect(tail.p.anchor).toEqual({row: 8, col: 3});
 });
 it("reuses unaffected metadata and fails without mutation on resource exhaustion", () => {
   const input = ownData({p: pivot});

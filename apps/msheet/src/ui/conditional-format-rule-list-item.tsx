@@ -6,7 +6,7 @@ import {
   MoveDownIcon,
   MoveUpIcon,
 } from "./icons";
-import { useUiStrings } from "./ui-i18n";
+import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
 
 interface ConditionalFormatRuleListItemProps {
   rangeLabel: string;
@@ -33,7 +33,7 @@ export function ConditionalFormatRuleListItem({
   onEditRule,
   onMoveRule,
 }: ConditionalFormatRuleListItemProps) {
-  const { t } = useUiStrings();
+  const { t } = useConditionalFormatUiStrings();
 
   return (
     <li

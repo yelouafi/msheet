@@ -4,8 +4,8 @@ import { ownData, type Immutable } from "./internal/owned-data";
 import { AxisSplice } from "./internal/axis-splice";
 import { reconcileCellChanges } from "./internal/reconcile-cell-changes";
 import type { CalculationBudget } from "./model/calculation-limits";
-import { prepareStructuralCellPositions } from "./features/structural-cell-positions";
-import { prepareStructuralHyperlinks } from "./features/structural-hyperlinks";
+import { planStructuralCellPositions } from "./features/structural-cell-positions";
+import { planStructuralHyperlinks } from "./features/structural-hyperlinks";
 import { prepareStructuralAxisMetadata } from "./features/structural-axis-metadata";
 import { prepareStructuralOutlines } from "./features/structural-outlines";
 import { prepareStructuralMerges } from "./features/structural-merges";
@@ -16,12 +16,12 @@ import { prepareStructuralFilters } from "./features/structural-filters";
 
 /** Private root participant, not a complete command candidate. Workbook formula,
  * rule, table, Pivot and object owners must still settle before publishing. */
-export function prepareStructuralSheetBase(sheet: Immutable<AuthoredSheet>, axis: "row" | "col",
+export function* planStructuralSheetBase(sheet: Immutable<AuthoredSheet>, axis: "row" | "col",
   kind: "insert" | "delete", index: number, count: number, budget: CalculationBudget, generatedRegions?: readonly GeneratedReferenceRegion[]) {
   if (axis !== "row" && axis !== "col") throw new TypeError("Invalid worksheet axis.");
   const splice = new AxisSplice(kind, axis === "row" ? sheet.gridRows : sheet.gridCols, index, count);
-  const moved = prepareStructuralCellPositions(sheet.cells, axis, splice, budget);
-  const linked = prepareStructuralHyperlinks(moved.cells, sheet.id, axis, splice, budget, generatedRegions);
+  const moved = yield* planStructuralCellPositions(sheet.cells, axis, splice, budget);
+  const linked = yield* planStructuralHyperlinks(moved.cells, sheet.id, axis, splice, budget, generatedRegions);
   const metadata = prepareStructuralAxisMetadata(axis === "row"
     ? {sizes: sheet.rowHeights, hidden: sheet.hiddenRows, frozen: sheet.frozenRows}
     : {sizes: sheet.columnWidths, hidden: sheet.hiddenColumns, frozen: sheet.frozenColumns}, splice, budget);
@@ -43,4 +43,11 @@ export function prepareStructuralSheetBase(sheet: Immutable<AuthoredSheet>, axis
   // movement followed by separate target rewrites at the same coordinates.
   const final = reconcileCellChanges<AuthoredCell>(sheet.cells, linked.cells, [moved.changes, linked.changes], budget);
   return {sheet: ownData({...next, cells: final.cells}), changes: final.changes, splice};
+}
+
+export function prepareStructuralSheetBase(...args: Parameters<typeof planStructuralSheetBase>) {
+  const plan = planStructuralSheetBase(...args);
+  let step = plan.next();
+  while (!step.done) step = plan.next();
+  return step.value;
 }

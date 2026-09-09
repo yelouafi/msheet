@@ -1,0 +1,60 @@
+import {expect, it} from "vitest";
+import {createWorkbookSession} from "../workbook-session";
+import {createWorkbookChartEditor} from "../workbook-chart-editor";
+const sheetId = "sheet-1", objectId = "object-1";
+async function fixture(bubble = false) {
+  const session = createWorkbookSession({rows: 20, cols: 12}, () => {});
+  await session.pasteText(bubble ? "1\t10\t100\n2\t20\t200" : "Month\tSales\tCosts\nJan\t10\t5\nFeb\t20\t8");
+  await session.execute({kind: "chart.create", definition: {sheetId, name: "Chart", zIndex: 0,
+    anchor: {cell: {row: 0, col: 5}, offsetX: 0, offsetY: 0, width: 300, height: 200}, chart: {type: bubble ? "bubble" : "column",
+      source: {kind: "range", sheetId, orientation: "columns", range: {start: {row: 0, col: 0}, end: {row: bubble ? 1 : 2, col: 2}}}}}});
+  return session;
+}
+it("binds presentation controls to revision-checked commands while retaining stable ports", async () => {
+  const session = await fixture(), editor = createWorkbookChartEditor(session, objectId), commands = editor.commands;
+  const before = session.snapshot().workbook.document(); editor.read();
+  expect(await commands.setTitle(objectId, "Forecast")).toBe(true); editor.read();
+  expect(await commands.updateLegend(objectId, {position: "bottom"})).toBe(true); editor.read();
+  expect(await commands.updateAxis(objectId, "primaryValue", {minimum: 0, maximum: 100})).toBe(true); editor.read();
+  expect(await commands.updateDisplayOptions(objectId, {showTitle: false, dataLabels: true})).toBe(true); editor.read();
+  expect(await commands.updateDataLabels(objectId, {showValue: true})).toBe(true); editor.read();
+  expect(await commands.updateDataOptions(objectId, {includeHiddenRows: false})).toBe(true); editor.read();
+  expect(await commands.updateStyle(objectId, {palette: ["#123456"]})).toBe(true);
+  expect(session.snapshot().workbook.object(objectId)).toMatchObject({chart: {title: "Forecast", showTitle: false, dataLabels: true,
+    legend: {position: "bottom"}, axes: {primaryValue: {minimum: 0, maximum: 100}}, dataLabelOptions: {showValue: true},
+    dataOptions: {includeHiddenRows: false}, style: {palette: ["#123456"]}, source: before.sheetObjects[objectId].chart?.source}});
+  editor.read(); expect(editor.commands).toBe(commands); const references = editor.referenceCommands;
+  editor.referenceCommands.highlight({objectId}); editor.read(); expect(editor.referenceCommands).toBe(references);
+  await session.execute({kind: "cells.write", sheetId, writes: [{row: 10, col: 0, input: "Change"}]});
+  await expect(commands.setTitle(objectId, "Stale")).rejects.toThrow();
+  expect(await commands.setTitle("wrong", "Wrong")).toBe(false);
+  editor.dispose(); expect(session.snapshot().chartReference).toBeNull(); expect(await commands.setTitle(objectId, "Disposed")).toBe(false);
+  session.dispose();
+});
+it("maps displayed Bubble series controls to the retained Y slot", async () => {
+  const session = await fixture(true), editor = createWorkbookChartEditor(session, objectId); editor.read();
+  expect(await editor.commands.setSeriesColor(objectId, 0, "#abcdef")).toBe(true); editor.read();
+  expect(await editor.commands.setSeriesName(objectId, 0, {kind: "text", text: "Samples"})).toBe(true); editor.read();
+  expect(await editor.commands.setSeriesStyle(objectId, 0, {line: {width: 2}})).toBe(true); editor.read();
+  expect(session.snapshot().workbook.object(objectId)).toMatchObject({chart: {series: [{sourceIndex: 0},
+    {sourceIndex: 1, name: "Samples", color: "#abcdef", style: {line: {width: 2}}}, {sourceIndex: 2}]}});
+  expect(await editor.referenceCommands.submit({objectId, sheetId, text: "B1:B2", target: {kind: "values", seriesPosition: 0}})).toBe(true);
+  expect(session.snapshot().workbook.chartData(objectId)!.series[0].points.map(point => point.x?.numericValue)).toEqual([1, 2]);
+  editor.dispose(); session.dispose();
+});
+it("preserves active-cell selection through reference picking and ignores disposed callbacks", async () => {
+  const session = await fixture();
+  session.select(sheetId, {activeCell: {row: 2, col: 2}, ranges: [{start: {row: 0, col: 0}, end: {row: 3, col: 3}}]});
+  session.selectSheetObject(objectId);
+  const editor = createWorkbookChartEditor(session, objectId), capture = editor.captureSelection();
+  editor.read(); await session.createSheet("Other"); editor.read();
+  expect(editor.read()?.activeSheetId).toBe(sheetId);
+  editor.restoreSelection(capture); editor.commands.selectObject(objectId);
+  expect(session.snapshot()).toMatchObject({activeSheetId: sheetId, selectedSheetObjectId: objectId,
+    selection: {activeCell: {row: 2, col: 2}, ranges: capture.ranges}});
+  session.selectSheetObject(null);
+  expect(editor.commands.close()).toBe(true);
+  editor.dispose(); const before = session.snapshot();
+  expect(editor.commands.close()).toBe(false); editor.restoreSelection(capture);
+  expect(session.snapshot()).toBe(before); session.dispose();
+});

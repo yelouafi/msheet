@@ -32,7 +32,8 @@ for (const orientation of ["columns", "rows"] as const) it(`infers immutable bub
   if (loaded.status !== "loaded") throw new Error("Expected load");
   expect(loaded.runtime.snapshot().chartData("object-1")).toEqual(data);
   await runtime.execute({kind: "sheet.setAxisVisibility", sheetId, axis: orientation === "columns" ? "column" : "row", writes: [{index: 1, hidden: true}]});
-  expect(runtime.snapshot().chartData("object-1")!.series[0].points).toEqual([]);
+  expect(runtime.snapshot().chartData("object-1")!.series).toEqual([]);
+  expect(runtime.snapshot().chartSeriesDefinitions("object-1")!.implicitBubblePresentationIndex).toBe(1);
 });
 
 it("infers default roles but respects explicit bubble role overrides", async () => {

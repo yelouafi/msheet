@@ -80,7 +80,7 @@ it("supports column and external-host bindings and rejects exhausted preparation
 
 it("copies a resolved donor into a large inserted band and survives subsequent edits", () => {
   const initial = prepareStructuralFormulaBindings(basis, [{start: {row: 0, col: 0}, end: {row: 14, col: 2}}],
-    "row", new AxisSplice("insert", 20, 5, 100_000), budget());
+    "row", new AxisSplice("insert", 100_020, 5, 100_000), budget());
   const donor = initial.find(binding => binding.range.start.row <= 4 && binding.range.end.row >= 4)!;
   const inherited = copyStructuralFormulaBinding(donor, {start: {row: 5, col: 0}, end: {row: 100_004, col: 2}},
     "row", 4, budget({maxMaterializedCells: 10}));
@@ -201,4 +201,14 @@ it("persists distinct physical and reference hosts across repeated edits and dec
   expect(readStructuralFormulaBinding(binding, point, budget())).toBe("=A17+Caller!A18");
   const decoded = decodeDocumentFormulaBinding(JSON.parse(JSON.stringify(binding)), "caller", {rows: 32, cols: 10}, budget());
   expect(readStructuralFormulaBinding(decoded, point, budget())).toBe("=A17+Caller!A18");
+});
+
+it("does not extend rule coverage when insertion discards the complete suffix", () => {
+  for (const index of [1, 3]) for (const count of [4, 6]) {
+    const coverage = [{start: {row: 0, col: 0}, end: {row: 3, col: 1}}];
+    const bindings = prepareStructuralFormulaBindings(basis, coverage, "row", new AxisSplice("insert", 4, index, count), budget());
+    const retained = [{start: {row: 0, col: 0}, end: {row: index - 1, col: 1}}];
+    expect(decodeDocumentFormulaBindings(JSON.parse(JSON.stringify(bindings)), host.id, retained, {rows: 4, cols: 2}, budget())).toEqual(bindings);
+    for (const binding of bindings) expect(readStructuralFormulaBinding(binding, binding.range.start, budget())).toBe("=#REF!");
+  }
 });

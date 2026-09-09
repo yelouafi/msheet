@@ -118,17 +118,6 @@ export type {
   WorksheetPrintSettings,
   WorksheetPrintTitleRange,
 } from "./print-settings";
-export {
-  DelimitedTextParseError,
-  parseDelimitedText,
-  serializeDelimitedText,
-} from "./delimited-text";
-export type {
-  DelimitedTextDelimiter,
-  DelimitedTextParseErrorCode,
-  DelimitedTextParseOptions,
-  DelimitedTextSerializeOptions,
-} from "./delimited-text";
 export type {
   EngineOptions,
   PersistenceAdapter,

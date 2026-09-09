@@ -66,6 +66,8 @@ it("renames loaded binding programs through the public command and restores them
   expect(renamed.status).toBe("committed"); if (renamed.status !== "committed") throw new Error(JSON.stringify(renamed));
   const point = {row: 11, col: 0};
   expect(runtime.snapshot().format("sheet-1", point)).toMatchObject({format: {bold: true}});
+  expect(runtime.snapshot().sheet("sheet-1").conditionalFormats?.[0].condition)
+    .toEqual({type: "formula", formula: "='New Data'!B7>3"});
   const replay = loadWorkbookRuntime(runtime.snapshot().document(), {}, () => {});
   if (replay.status !== "loaded") throw new Error(JSON.stringify(replay));
   expect(replay.runtime.snapshot().format("sheet-1", point)).toMatchObject({format: {bold: true}});
@@ -166,6 +168,8 @@ it("renames structured table references inside loaded programs and restores them
   const renamed = await runtime.execute({kind: "table.rename", tableId, name: "RenamedTable"});
   expect(renamed.status).toBe("committed"); if (renamed.status !== "committed") throw new Error(JSON.stringify(renamed));
   expect(runtime.snapshot().format("sheet-1", point)).toMatchObject({format: {bold: true}});
+  expect(runtime.snapshot().sheet("sheet-1").conditionalFormats?.[0].condition)
+    .toEqual({type: "formula", formula: "=RenamedTable[Value]>3"});
   const replay = loadWorkbookRuntime(runtime.snapshot().document(), {}, () => {});
   if (replay.status !== "loaded") throw new Error(JSON.stringify(replay));
   expect(replay.runtime.snapshot().format("sheet-1", point)).toMatchObject({format: {bold: true}});
@@ -223,6 +227,8 @@ it("renames workbook qualifiers in loaded rule programs and preserves undo/reloa
   const renamed = await runtime.execute({kind: "workbook.setSettings", settings: {workbookName: "New Book"}});
   expect(renamed.status).toBe("committed"); if (renamed.status !== "committed") throw new Error(JSON.stringify(renamed));
   expect(runtime.snapshot().format("sheet-1", point)).toMatchObject({format: {bold: true}});
+  expect(runtime.snapshot().sheet("sheet-1").conditionalFormats?.[0].condition)
+    .toEqual({type: "formula", formula: "='New Book'!Limit>3"});
   const replay = loadWorkbookRuntime(runtime.snapshot().document(), {}, () => {});
   if (replay.status !== "loaded") throw new Error(JSON.stringify(replay));
   expect(replay.runtime.snapshot().format("sheet-1", point)).toMatchObject({format: {bold: true}});
@@ -238,13 +244,15 @@ it("retains unchanged slots and creates only new operand programs when rule cond
   const runtime = loaded.runtime, point = {row: 11, col: 0};
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{...point, input: "1"}]});
   const before = runtime.snapshot().document().sheets["sheet-1"], cf = before.conditionalFormats![0], dv = before.dataValidationRules![0];
+  expect(cf.condition).toEqual({type: "formula", formula: "=B7>3"});
+  expect(dv.condition).toMatchObject({kind: "customFormula", formula: "=B7>3"});
   expect((await runtime.execute({kind: "conditionalFormat.update", sheetId: "sheet-1", ruleId: cf.id, definition: {
     ranges: cf.ranges, formulaAnchor: cf.formulaAnchor, format: cf.format,
-    condition: {type: "cellValue", operator: "between", value: {kind: "formula", formula: "=B6>3"}, value2: {kind: "formula", formula: "=2"}},
+    condition: {type: "cellValue", operator: "between", value: {kind: "formula", formula: "=B7>3"}, value2: {kind: "formula", formula: "=2"}},
   }})).status).toBe("committed");
   expect((await runtime.execute({kind: "dataValidation.update", sheetId: "sheet-1", ruleId: dv.id, definition: {
     ranges: dv.ranges, allowBlank: false, invalidBehavior: "reject", condition: {kind: "number", mode: "decimal", operator: "between",
-      formulaAnchor: {row: 0, col: 0}, operand: {kind: "formula", formula: "=B6>3"}, operand2: {kind: "formula", formula: "=2"}},
+      formulaAnchor: {row: 0, col: 0}, operand: {kind: "formula", formula: "=B7>3"}, operand2: {kind: "formula", formula: "=2"}},
   }})).status).toBe("committed");
   const after = runtime.snapshot();
   for (const [rule, original] of [[after.document().sheets["sheet-1"].conditionalFormats![0], cf],
@@ -277,7 +285,8 @@ it("preserves surviving rule instances and authors only new coverage when ranges
     const bindings = rule.formulaBindings![0].bindings;
     const at = (row: number) => readStructuralFormulaBinding(bindings.find(item => item.range.start.row <= row && item.range.end.row >= row)!, {row, col: 0}, budget());
     expect(at(11)).toBe("=B17>3");
-    expect(at(18)).toBe("=B24>3");
+    // New coverage uses the current displayed B7 template for both families.
+    expect(at(18)).toBe("=B25>3");
     expect(bindings.every(item => item.range.start.row >= 10 && item.range.end.row <= 18)).toBe(true);
   }
   expect(after.format("sheet-1", {row: 11, col: 0})).toMatchObject({format: {bold: true}});

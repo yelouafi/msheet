@@ -1,12 +1,13 @@
 import { pivotSourceInputsChanged, type PivotSourceInputs } from "./features/pivot-source-changes";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { Preparation } from "./internal/command-coordinator";
-import type { WorkbookState } from "./model/workbook";
+import type { CalculatedPivot, WorkbookState } from "./model/workbook";
 import { CalculationLimitError, type CalculationBudget } from "./model/calculation-limits";
 
 /** Stamp source revisions after all command semantics settle. Manual snapshots
  * retain their original revision unless refreshed by this command. */
-export function preparePivotSourceRevisions(base: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>, budget: CalculationBudget): Preparation<WorkbookState> {
+export function preparePivotSourceRevisions(base: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>, budget: CalculationBudget,
+  retainedPivots: Readonly<Record<string, Immutable<CalculatedPivot>>> = {}): Preparation<WorkbookState> {
   const sources = {...candidate.document.pivotSources};
   let changed = false;
   function inputs(state: Immutable<WorkbookState>, id: string): PivotSourceInputs {
@@ -30,7 +31,8 @@ export function preparePivotSourceRevisions(base: Immutable<WorkbookState>, cand
     for (const [id, result] of Object.entries(pivots)) {
       const source = sources[candidate.document.pivotTables[id].sourceId];
       if (source.revision === result.sourceRevision) continue;
-      if (source.refreshPolicy === "manual" && result === base.calculation.pivots[id]) continue;
+      if (source.refreshPolicy === "manual" && (result === base.calculation.pivots[id]
+        || (Object.hasOwn(retainedPivots, id) && result === retainedPivots[id]))) continue;
       pivots[id] = ownData({...result, sourceRevision: source.revision,
         sourceSnapshot: {...result.sourceSnapshot, source: {...result.sourceSnapshot.source, revision: source.revision}}});
     }

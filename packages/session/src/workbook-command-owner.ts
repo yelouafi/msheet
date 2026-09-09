@@ -1,5 +1,9 @@
 import { ownData } from "@msheet/core/owned-data";
-import { WorkbookHistoryTimeline, type HistoryTimelineWorkbook, type WorkbookHistoryReadModel } from "./workbook-history-timeline";
+import {
+  WorkbookHistoryTimeline,
+  type HistoryTimelineWorkbook,
+  type WorkbookHistoryReadModel,
+} from "./workbook-history-timeline";
 
 export interface SessionWorkbookCommandPort<Command, Change, Outcome> extends HistoryTimelineWorkbook<Change, Outcome> {
   execute(command: Command): Promise<Outcome>;
@@ -18,14 +22,20 @@ export class WorkbookCommandOwner<Command, Change, Outcome> {
     this.#workbook = workbook;
     this.#history = new WorkbookHistoryTimeline(workbook, onListenerError, historyLimit);
   }
-  execute(command: Command): Promise<Outcome> {
+  execute(command: Command): Promise<Outcome> { return this.#dispatch(command, false); }
+  /** Release submission order after starting owner-validated background work.
+   * Publication order still determines history; foreground operations stay serialized. */
+  executeBackground(command: Command): Promise<Outcome> { return this.#dispatch(command, true); }
+  #dispatch(command: Command, background: boolean): Promise<Outcome> {
     if (this.#disposed) return Promise.reject(new Error("Workbook command owner is disposed."));
     let captured: Command;
     // The cast restores the input-only port type; the owned graph is never
     // mutated here and the workbook accepts frozen command records.
     try { captured = ownData(command) as Command; }
     catch (error) { return Promise.reject(error); }
-    return this.#enqueue(() => this.#workbook.execute(captured));
+    return background
+      ? this.#enqueue(() => ({result: this.#workbook.execute(captured)})).then(ticket => ticket.result)
+      : this.#enqueue(() => this.#workbook.execute(captured));
   }
   undo(): Promise<Outcome | null> { return this.#enqueue(() => this.#history.undo()); }
   redo(): Promise<Outcome | null> { return this.#enqueue(() => this.#history.redo()); }

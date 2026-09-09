@@ -65,6 +65,7 @@ export function createGridRendererCellSource<
           Boolean(readModel.checkbox && readModel.checkbox.state !== "invalid")
           || isGridRendererCellBlankForDisplay(readModel.cell),
         resolveCellIsMerged: (readModel) => isGridRendererCellMerged(readModel),
+        resolveCellBlocksOverflow: (readModel) => Boolean(readModel.checkbox && readModel.checkbox.state !== "invalid" && !readModel.isEditing),
         resolveCellReadModel,
         textAlign: cells.resolveCellTextAlign(model.cell),
         wrapStyle: getCanvasCellWrapStyle(model.cell),

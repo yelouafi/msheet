@@ -7,16 +7,23 @@ import { CalculationLimitError, type CalculationBudget, type CalculationLimits }
 import type { CalculatedPivot, WorkbookState } from "./model/workbook";
 import { captureCandidatePivotSource } from "./prepare-pivot-refresh";
 import { prepareCandidatePivotOrder } from "./prepare-pivot-order";
-import { prepareSettledPivotRefresh } from "./prepare-settled-pivot-refresh";
+import { planSettledPivotRefresh } from "./prepare-settled-pivot-refresh";
+import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 
 /** Finish a whole command, including a batch, before publication. Manual results
  * retain their captures unless explicitly refreshed. Automatic results follow
  * the completed source values, including changes caused by other Pivot results. */
 export function prepareAutomaticPivotRefresh(
+  ...args: Parameters<typeof planAutomaticPivotRefresh>
+): Preparation<WorkbookState> {
+  return runPivotCalculationPlan(planAutomaticPivotRefresh(...args));
+}
+
+export function* planAutomaticPivotRefresh(
   commandBase: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>,
   registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget,
   retainedPivots: Readonly<Record<string, Immutable<CalculatedPivot>>> = {},
-): Preparation<WorkbookState> {
+): PivotCalculationPlan<Preparation<WorkbookState>> {
   const automatic = Object.values(candidate.document.pivotTables).filter(pivot =>
     candidate.document.pivotSources[pivot.sourceId]?.refreshPolicy === "onSourceChange").map(pivot => pivot.id);
   // A copied manual result was reconstructed from historical inputs, not
@@ -56,7 +63,7 @@ export function prepareAutomaticPivotRefresh(
         const order = prepareCandidatePivotOrder(current, [...new Set([...automatic, ...scheduled])], budget);
         return order.status === "rejected" ? order : {status: "prepared", state: current};
       }
-      const refreshed = prepareSettledPivotRefresh(commandBase, current, [...scheduled], registry, limits, now, budget);
+      const refreshed = yield* planSettledPivotRefresh(commandBase, current, [...scheduled], registry, limits, now, budget);
       if (refreshed.status !== "prepared") return refreshed;
       current = ownData(refreshed.state);
       localeChanged = false;

@@ -6,12 +6,12 @@ import { decodeDocumentCommentThread } from "../model/document-comments";
 import { decodeDocumentContent } from "../model/document-content";
 import { readDocumentRecord } from "../model/document-record";
 import type { AuthoredCell } from "../model/workbook";
-import { prepareDocumentCellRecords } from "./document-cell-records";
+import { planDocumentCellRecords } from "./document-cell-records";
 
 /** One complete authored-cell store, prepared privately. Cross-sheet links and
  * formula/result ownership remain the responsibility of document assembly. */
-export function prepareDocumentAuthoredCells(input: unknown, grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget) {
-  return prepareDocumentCellRecords<AuthoredCell>(input, grid, input => {
+export function* planDocumentAuthoredCells(input: unknown, grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget) {
+  return yield* planDocumentCellRecords<AuthoredCell>(input, grid, input => {
     const record = readDocumentRecord(input, ["content", "format", "hyperlink", "note", "commentThread"]);
     const content = decodeDocumentContent(record.content);
     const format = record.format === undefined ? undefined : decodeDocumentCellFormat(record.format);
@@ -21,4 +21,11 @@ export function prepareDocumentAuthoredCells(input: unknown, grid: {readonly row
       ...(record.commentThread === undefined ? {} : {commentThread: decodeDocumentCommentThread(record.commentThread, budget)}),
     });
   }, budget);
+}
+
+export function prepareDocumentAuthoredCells(...args: Parameters<typeof planDocumentAuthoredCells>) {
+  const plan = planDocumentAuthoredCells(...args);
+  let step = plan.next();
+  while (!step.done) step = plan.next();
+  return step.value;
 }

@@ -39,13 +39,14 @@ it("keeps enormous caller coverage compact and fails invalid ownership", () => {
   expect(() => prepareStructuralNameBindings(name, [callers[1]], sheets.data, "row", new AxisSplice("insert", 20, 5, 1), budget())).toThrow("reference worksheet");
 });
 
-it.each(["row", "col"] as const)("fills leading and trailing %s insertions from surviving caller histories", axis => {
+it.each(["row", "col"] as const)("fills newly vacant %s boundaries from surviving caller histories", axis => {
   const size = axis === "row" ? 20 : 10;
-  for (const index of [0, size]) {
-    const splice = new AxisSplice("insert", size, index, 2);
+  for (const kind of ["insert", "delete"] as const) {
+    const splice = new AxisSplice(kind, size, 0, 2);
     const owners = prepareStructuralNameBindings(name, callers, sheets.report, axis, splice, budget());
     const report = owners.find(owner => owner.callerSheetId === "report")!;
-    const sourceIndex = index === 0 ? 2 : size - 1;
+    const sourceIndex = kind === "insert" ? 2 : size - 3;
+    const start = kind === "insert" ? 0 : size - 2;
     const resolve = (point: {row: number; col: number}) => {
       const matching = report.bindings.filter(binding => binding.range.start.row <= point.row && binding.range.end.row >= point.row
         && binding.range.start.col <= point.col && binding.range.end.col >= point.col);
@@ -54,21 +55,69 @@ it.each(["row", "col"] as const)("fills leading and trailing %s insertions from 
     };
     const donor = {row: 3, col: 3, [axis]: sourceIndex};
     const formula = resolve(donor);
-    for (let inserted = index; inserted < index + 2; inserted++) {
-      const point = {...donor, [axis]: inserted};
+    for (let vacant = start; vacant < start + 2; vacant++) {
+      const point = {...donor, [axis]: vacant};
       expect(resolve(point)).toBe(translateFormulaReferences(formula, point.row - donor.row, point.col - donor.col));
     }
-    const changed = callers.map(caller => caller.id === "report" ? {...caller, [axis === "row" ? "gridRows" : "gridCols"]: size + 2} : caller);
-    expect(decodeDocumentNameBindings(owners, name, Object.fromEntries(changed.map(sheet => [sheet.id, sheet])), budget())).toEqual(owners);
+    expect(decodeDocumentNameBindings(JSON.parse(JSON.stringify(owners)), name, sheets, budget())).toEqual(owners);
   }
 });
 it("inherits boundary programs after sheet renames without resurrecting old qualifiers", () => {
   const initial = prepareStructuralNameBindings(name, callers, sheets.report, "row", new AxisSplice("insert", 20, 5, 1), budget());
   const renamed = initial.map(owner => ({...owner, bindings: renameStructuralFormulaBindings(owner.bindings, "report", "Report", "Renamed", budget())}));
-  const next = extendStructuralNameBindings(renamed, {id: "report", name: "Renamed"}, "row", new AxisSplice("insert", 21, 21, 2), budget());
+  const next = extendStructuralNameBindings(renamed, {id: "report", name: "Renamed"}, "row", new AxisSplice("delete", 20, 5, 2), budget());
   const owner = next.find(owner => owner.callerSheetId === "report")!;
-  const point = {row: 22, col: 0};
+  const point = {row: 19, col: 0};
   const binding = owner.bindings.find(binding => binding.range.start.row <= point.row && binding.range.end.row >= point.row)!;
-  expect(readStructuralFormulaBinding(binding, point, budget())).toBe("=A27+Renamed!$B$8");
-  expect(decodeDocumentNameBindings(next, name, {data: callers[0], report: {...callers[1], name: "Renamed", gridRows: 23}}, budget())).toEqual(next);
+  expect(readStructuralFormulaBinding(binding, point, budget())).toBe("=A26+Renamed!$B$6");
+  expect(decodeDocumentNameBindings(next, name, {data: callers[0], report: {...callers[1], name: "Renamed", gridRows: 20}}, budget())).toEqual(next);
+});
+
+it("retains complete reloadable named caller coverage through oversized fixed-axis edits", () => {
+  const small = callers.map(caller => ({...caller, gridRows: 4, gridCols: 4}));
+  const smallSheets = Object.fromEntries(small.map(sheet => [sheet.id, sheet]));
+  for (const axis of ["row", "col"] as const) for (const kind of ["insert", "delete"] as const)
+    for (const index of [0, 1, 3]) for (const count of [1, 3, 4, 6]) {
+      const owners = prepareStructuralNameBindings(name, small, smallSheets.report, axis, new AxisSplice(kind, 4, index, count), budget());
+      decodeDocumentNameBindings(JSON.parse(JSON.stringify(owners)), name, smallSheets, budget());
+      for (const owner of owners) for (let row = 0; row < 4; row++) for (let col = 0; col < 4; col++) {
+        const matches = owner.bindings.filter(binding => row >= binding.range.start.row && row <= binding.range.end.row
+          && col >= binding.range.start.col && col <= binding.range.end.col);
+        expect(matches).toHaveLength(1);
+        expect(() => readStructuralFormulaBinding(matches[0], {row, col}, budget())).not.toThrow();
+      }
+    }
+});
+
+it("rejects forged retained-donor programs without bypassing structural displacement checks", () => {
+  const owners = prepareStructuralNameBindings(name, callers, sheets.report, "row", new AxisSplice("delete", 20, 0, 20), budget());
+  const saved = () => JSON.parse(JSON.stringify(owners));
+  for (const mutation of [
+    (step: any) => {step.retainNameDonor = false;},
+    (step: any) => {step.splice.count = 1;},
+    (step: any) => {step.sourceStart = 1;},
+    (step: any) => {step.lane = {start: 0, end: 9};},
+    (step: any) => {step.target.id = "data";},
+  ]) {
+    const invalid = saved();
+    const report = invalid.find((owner: any) => owner.callerSheetId === "report");
+    mutation(report.bindings[0].transforms.find((step: any) => step.retainNameDonor));
+    expect(() => decodeDocumentNameBindings(invalid, name, sheets, budget())).toThrow("retained name donor");
+  }
+  const shifted = saved();
+  const report = shifted.find((owner: any) => owner.callerSheetId === "report");
+  report.bindings[0].transforms.at(-1).sourceIndex = 1;
+  expect(() => decodeDocumentNameBindings(shifted, name, sheets, budget())).toThrow("retained name donor coverage");
+});
+
+it("keeps deleted named references broken through replacement and later edits", () => {
+  const initial = prepareStructuralNameBindings(name, callers, sheets.data, "row", new AxisSplice("delete", 20, 0, 20), budget());
+  const next = extendStructuralNameBindings(initial, sheets.data, "col", new AxisSplice("insert", 10, 1, 2), budget());
+  const renamed = next.map(owner => ({...owner, bindings: renameStructuralFormulaBindings(owner.bindings, "data", "Data", "Renamed", budget())}));
+  const restored = decodeDocumentNameBindings(JSON.parse(JSON.stringify(renamed)), name, {...sheets, data: {...sheets.data, name: "Renamed"}}, budget());
+  for (const owner of restored) for (const point of [{row: 0, col: 0}, {row: 19, col: 9}]) {
+    const binding = owner.bindings.find(binding => point.row >= binding.range.start.row && point.row <= binding.range.end.row
+      && point.col >= binding.range.start.col && point.col <= binding.range.end.col)!;
+    expect(readStructuralFormulaBinding(binding, point, budget())).toBe("=#REF!+Report!$B$7");
+  }
 });

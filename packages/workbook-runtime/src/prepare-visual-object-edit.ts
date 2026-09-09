@@ -1,3 +1,4 @@
+import {validatePivotChartEdit} from "./features/validate-pivot-chart-edit";
 import type { SheetObject } from "./model/chart";
 import type { WorkbookCommand } from "./commands";
 
@@ -59,6 +60,7 @@ export function prepareVisualObjectEdit(state: Immutable<WorkbookState>, command
           chart: decodeDocumentChart(definition.chart, {sheets: document.sheets, tables: document.tables,
             names: document.namedRanges, pivots: document.pivotTables, sheetId: definition.sheetId}, budget),
         })});
+      if (replacement.kind === "chart") validatePivotChartEdit(replacement.chart, budget);
       if (previous && equalData(previous, replacement)) return {status: "unchanged"};
       if (!previous) nextObject++;
     }

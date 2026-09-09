@@ -24,6 +24,7 @@ export function checkPivotCommandProtection(command: Immutable<WorkbookCommand>,
   };
   switch (command?.kind) {
     case "pivot.create": return sheet(command.sheetId) ? denied() : undefined;
+    case "pivot.duplicate": return pivot(command.pivotId) || sheet(command.sheetId) ? denied() : undefined;
     case "pivot.rename": return pivot(command.pivotId) ? denied() : undefined;
     case "pivot.delete": case "pivot.refresh":
       if (Array.isArray(command.pivotIds)) for (const id of command.pivotIds) if (pivot(id)) return denied();

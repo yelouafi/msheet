@@ -1,5 +1,5 @@
 import { decodeDocumentPivotRuleFormulas } from "./document-pivot-rule-formulas";
-import { readPivotThresholdFormulaProgram } from "./pivot-formula-program";
+import { getPivotThresholdFormulaPlacement } from "./pivot-formula-program";
 import type { NamedRange } from "@msheet/core/types";
 import type { Immutable } from "../internal/owned-data";
 import type { AuthoredSheet, AuthoredPivot, CalculatedPivot } from "../model/workbook";
@@ -22,7 +22,9 @@ export function validateDocumentPivotConsumers(
   }
   for (const name of Object.values(names)) {
     budget.charge("maxCellReads", 1);
-    if (!name.source) continue;
+    // Broken names retain their former owner as document history. Only live
+    // names must resolve to a current Pivot result and its materialized range.
+    if (!name.source || name.referenceError === "#REF!") continue;
     const {pivot, result} = owner(name.source.pivotTableId);
     const {width, height} = result.layout;
     // An empty result has no rectangle. Preserve its last materialized name,
@@ -43,7 +45,7 @@ export function validateDocumentPivotConsumers(
         const formulas = decodeDocumentPivotRuleFormulas(rule.pivotFormulas,
           {scope: rule.scope, sheetId: sheet.id, sheetName: sheet.name ?? "", anchor: pivot.anchor}, rule.condition, budget);
         for (const slot of formulas.slots) validateDocumentDerivedData(rule.formulaAnchor,
-          readPivotThresholdFormulaProgram(slot.program, budget).cell, budget);
+          getPivotThresholdFormulaPlacement(slot.program, budget).cell, budget);
       }
       budget.charge("maxMaterializedCells", result.definition.measures.length);
       const measureIds = result.definition.measures.map(measure => measure.id);

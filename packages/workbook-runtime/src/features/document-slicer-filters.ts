@@ -1,6 +1,6 @@
 import type { SheetObject } from "../model/chart";
 
-import { numberBackend } from "@msheet/core/numeric";
+import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import { createPivotCellValueKey } from "@msheet/pivot";
 import type { Immutable } from "../internal/owned-data";
 import type { AuthoredPivot } from "../model/workbook";
@@ -13,7 +13,7 @@ import { restoreDomainData } from "../model/domain-data";
 export function validateDocumentSlicerFilters(
   objects: Readonly<Record<string, Immutable<SheetObject>>>,
   pivots: Readonly<Record<string, Immutable<Pick<AuthoredPivot, "id" | "sourceId" | "definition">>>>,
-  budget: CalculationBudget,
+  budget: CalculationBudget, numericBackend: NumericBackend = numberBackend,
 ) {
   const selected = new Map<string, {keys: Set<string>; pending: Set<string>}>();
   for (const id in objects) {
@@ -43,7 +43,7 @@ export function validateDocumentSlicerFilters(
       const keys = new Set<string>();
       for (const item of filter.items) {
         budget.charge("maxCellReads", 1);
-        const key = createPivotCellValueKey(restoreDomainData(item), numberBackend);
+        const key = createPivotCellValueKey(restoreDomainData(item), numericBackend);
         if (!selection.keys.has(key) || keys.has(key)) throw new TypeError("Pivot filter values disagree with slicer selection.");
         keys.add(key);
       }

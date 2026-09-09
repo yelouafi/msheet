@@ -21,6 +21,14 @@ const write = (row: number, col: number): ValidationStep => ({command: {kind: "c
 const splice = (axis: "row" | "col", kind: "insert" | "delete", index: number, count: number, size = 20): ValidationStep =>
   ({structuralSplice: {sheetId: "sheet-1", axis, kind, size, index, count}});
 
+it.each(["row", "col"] as const)("tracks fixed-lane %s receipts without touching adjacent inputs", axis => {
+  const inside = {row: 3, col: 3}, outside = axis === "row" ? {row: 3, col: 2} : {row: 2, col: 3};
+  const receipt: ValidationStep = {structuralSplice: {sheetId: "sheet-1", axis, kind: "insert", size: 20, index: 2, count: 2, lane: {start: 3, end: 3}}};
+  expect(validate([write(inside.row, inside.col), write(outside.row, outside.col), receipt])).toEqual([{...inside, [axis]: 5}, outside]);
+  expect(validate([write(inside.row, inside.col), {...receipt, structuralSplice: {...receipt.structuralSplice, kind: "delete", index: 0, count: 20}}])).toEqual([]);
+  expect(validate([receipt])).toEqual([]);
+});
+
 it.each(["row", "col"] as const)("tracks surviving explicit writes through %s splices", axis => {
   const coord = axis === "row" ? {row: 7, col: 3} : {row: 3, col: 7};
   expect(validate([write(3, 3), splice(axis, "insert", 2, 5), splice(axis, "delete", 4, 1, 25)]))

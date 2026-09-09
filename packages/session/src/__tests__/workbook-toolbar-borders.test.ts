@@ -57,3 +57,14 @@ it("matches legacy preset edge ownership around a merged cell inside a larger se
     session.dispose();
   }
 });
+it("derives the active stroke from both width and line style", () => {
+  const session = createWorkbookSession({}, () => {});
+  let model = getWorkbookToolbarBordersReadModel(session.snapshot());
+  expect(model.strokes.filter(stroke => stroke.active).map(stroke => stroke.id)).toEqual(["thin"]);
+  session.setBorderStyle(model.strokes.find(stroke => stroke.id === "double")!.style);
+  model = getWorkbookToolbarBordersReadModel(session.snapshot());
+  expect(model.strokes.filter(stroke => stroke.active).map(stroke => stroke.id)).toEqual(["double"]);
+  session.setBorderStyle({width: 2, lineStyle: "dashed"});
+  expect(getWorkbookToolbarBordersReadModel(session.snapshot()).strokes.some(stroke => stroke.active)).toBe(false);
+  session.dispose();
+});

@@ -1,0 +1,74 @@
+import {expect, it} from "vitest";
+import {TABLE_BANDED_ROW_FILL} from "@msheet/core/table-cell-style";
+import {createWorkbookSession} from "../workbook-session";
+import {getWorkbookTableFilterColorsReadModel} from "../workbook-table-filter-colors";
+import {getWorkbookTableFilterMenuReadModel} from "../workbook-table-filter-menu";
+import {getWorkbookTableFilterHeadersReadModel} from "../workbook-table-filter";
+const sheetId = "sheet-1";
+
+it("enumerates effective table, authored and conditional colors including blank rows, excluding totals", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 3}, () => {});
+  await session.execute({kind: "cells.write", sheetId, writes: [{row: 1, col: 0, input: "1"}, {row: 2, col: 0, input: "9"}]});
+  await session.execute({kind: "table.create", sheetId, start: {row: 0, col: 0}, end: {row: 3, col: 0}});
+  const header = getWorkbookTableFilterHeadersReadModel(session.snapshot())[0];
+  await session.execute({kind: "table.setTotalsVisible", tableId: header.tableId, visible: true});
+  await session.execute({kind: "cells.format", sheetId, writes: [{row: 3, col: 0, format: {textColor: "#FF0000"}}, {row: 4, col: 0, format: {bgColor: "#123456"}}]});
+  await session.execute({kind: "conditionalFormat.create", sheetId, definition: {ranges: [{start: {row: 1, col: 0}, end: {row: 3, col: 0}}], condition: {type: "formula", formula: "=A2>5"}, format: {bgColor: "#0000ff"}}});
+  const before = session.snapshot(), model = getWorkbookTableFilterColorsReadModel(before, header.tableId, header.columnId);
+  if (model.status !== "available") throw new Error("Missing colors");
+  expect(model.options.filter(option => option.target === "bgColor").map(option => [option.color, option.count])).toEqual([["#0000ff", 1], [TABLE_BANDED_ROW_FILL, 2]]);
+  expect(model.options.find(option => option.target === "textColor" && option.color === "#ff0000")?.count).toBe(1);
+  expect(model.options.some(option => option.color === "#123456")).toBe(false);
+  const blue = model.options.find(option => option.color === "#0000ff")!;
+  await session.execute(blue.filterCommand);
+  expect(session.snapshot().workbook.sheet(sheetId).filteredRows).toEqual({1: true, 3: true});
+  const reopened = getWorkbookTableFilterColorsReadModel(session.snapshot(), header.tableId, header.columnId);
+  if (reopened.status !== "available") throw new Error("Missing colors");
+  expect(reopened.options.filter(option => option.selected).map(option => option.key)).toEqual([blue.key]);
+  expect(reopened.options.map(option => [option.key, option.count])).toEqual(model.options.map(option => [option.key, option.count]));
+  expect(getWorkbookTableFilterColorsReadModel(before, header.tableId, header.columnId)).toEqual(model);
+  await session.undo();
+  await session.execute(blue.sortCommand);
+  expect(session.snapshot().workbook.cell(sheetId, {row: 1, col: 0})?.value).toMatchObject({value: 9});
+  await session.undo(); expect(session.snapshot().workbook.sheet(sheetId)).toEqual(before.workbook.sheet(sheetId));
+  session.dispose();
+});
+
+it("retains absent active colors, offers no-color choices and resolves captured sort identities after insertion", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 3}, () => {});
+  await session.execute({kind: "cells.write", sheetId, writes: [{row: 1, col: 0, input: "a"}, {row: 2, col: 0, input: "b"}]});
+  await session.execute({kind: "cells.format", sheetId, writes: [{row: 2, col: 0, format: {bgColor: "#ff0000"}}]});
+  await session.execute({kind: "table.create", sheetId, start: {row: 0, col: 0}, end: {row: 2, col: 0}});
+  const header = getWorkbookTableFilterHeadersReadModel(session.snapshot())[0];
+  await session.execute({kind: "table.setStyle", tableId: header.tableId, options: {bandedRows: false}});
+  const model = getWorkbookTableFilterColorsReadModel(session.snapshot(), header.tableId, header.columnId);
+  if (model.status !== "available") throw new Error("Missing colors");
+  const plain = model.options.find(option => option.target === "bgColor" && option.color === null)!;
+  expect(plain.count).toBe(1); await session.execute(plain.filterCommand);
+  expect(session.snapshot().workbook.sheet(sheetId).filteredRows).toEqual({2: true});
+  await session.execute(header.clearCommand);
+  const red = model.options.find(option => option.color === "#ff0000")!;
+  const insertion = session.execute({kind: "sheet.spliceAxis", sheetId, axis: "column", operation: "insert", index: 0, count: 1});
+  const sort = session.execute(red.sortCommand);
+  await insertion; expect((await sort).status).toBe("committed");
+  expect(session.snapshot().workbook.cell(sheetId, {row: 1, col: 1})?.value).toBe("b");
+  await session.execute({...header.clearCommand, criterion: {type: "color", target: "bgColor", color: "#123456"}});
+  const absent = getWorkbookTableFilterColorsReadModel(session.snapshot(), header.tableId, header.columnId);
+  if (absent.status !== "available") throw new Error("Missing colors");
+  expect(absent.options.find(option => option.color === "#123456")).toMatchObject({count: 0, selected: true});
+  session.beginEdit("draft");
+  const disabled = getWorkbookTableFilterColorsReadModel(session.snapshot(), header.tableId, header.columnId);
+  if (disabled.status !== "available") throw new Error("Missing colors");
+  expect(disabled.options.every(option => !option.enabled)).toBe(true);
+  session.dispose();
+});
+
+it("reports dense color query limits separately from sparse values", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 2, calculationLimits: {maxArrayCells: 2}}, () => {});
+  await session.execute({kind: "table.create", sheetId, start: {row: 0, col: 0}, end: {row: 3, col: 0}});
+  const header = getWorkbookTableFilterHeadersReadModel(session.snapshot())[0], before = session.snapshot();
+  expect(getWorkbookTableFilterColorsReadModel(before, header.tableId, header.columnId)).toEqual({status: "calculationLimit"});
+  expect(getWorkbookTableFilterMenuReadModel(before, header.tableId, header.columnId).status).toBe("available");
+  expect(getWorkbookTableFilterColorsReadModel(before, "missing", header.columnId)).toEqual({status: "unavailable"});
+  expect(session.snapshot()).toBe(before); session.dispose();
+});

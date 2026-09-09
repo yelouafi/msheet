@@ -66,7 +66,9 @@ export function resolveNamedRange(
   namedRanges: Record<string, NamedRange>,
   name: string,
   worksheetId?: string | null,
+  scope?: NamedRangeScope,
 ): NamedRange | undefined {
+  if (scope) return namedRanges[getNamedRangeStorageKey(name, scope)];
   if (worksheetId) {
     const local = namedRanges[getNamedRangeStorageKey(name, {
       kind: "worksheet",
@@ -83,10 +85,13 @@ export function isFormulaDefinedName(
   return typeof namedRange.refersTo === "string";
 }
 
+/** OOXML workbook index zero identifies the current workbook. */
+export const CURRENT_WORKBOOK_NAME_QUALIFIER = "[0]";
+
 /**
  * Resolves an explicitly qualified name. A worksheet qualifier selects only
  * that worksheet's local name. The workbook-scoped name is selected only when
- * the qualifier matches the configured current workbook identity; unknown or
+ * the qualifier is [0] or matches the configured current workbook identity; unknown or
  * external-workbook qualifiers remain unresolved.
  */
 export function resolveQualifiedNamedRange(
@@ -97,6 +102,8 @@ export function resolveQualifiedNamedRange(
   workbookName?: string | null,
 ): NamedRange | undefined {
   const normalizedQualifier = normalizeNamedRangeKey(qualifier);
+  if (normalizedQualifier === CURRENT_WORKBOOK_NAME_QUALIFIER)
+    return namedRanges[getNamedRangeStorageKey(name)];
   const worksheet = Object.values(sheets).find(
     (sheet) => normalizeNamedRangeKey(sheet.name) === normalizedQualifier,
   );

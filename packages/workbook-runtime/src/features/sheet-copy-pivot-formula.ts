@@ -17,6 +17,8 @@ export function copySheetPivotFormulaProgram(program: Immutable<PivotFormulaProg
   });
   const transforms = program.transforms.map(step => {
     budget.charge("maxExpressionSteps", 1);
+    if (step.kind === "move") return {...step, nameScope: {...step.nameScope,
+      sourceSheetId: id(step.nameScope.sourceSheetId), targetSheetId: id(step.nameScope.targetSheetId)}};
     if (step.kind === "moveReport") return {...step, host: host(step.host)};
     if (step.kind === "structural") return {...step, target: host(step.target),
       ...(step.generatedRegions ? {generatedRegions: step.generatedRegions.map(region => {
@@ -25,7 +27,8 @@ export function copySheetPivotFormulaProgram(program: Immutable<PivotFormulaProg
       })} : {})};
     if (step.kind === "renameSheet" || step.kind === "deleteSheet") return {...step, sheetId: id(step.sheetId)};
     if (step.kind === "renameTableColumns") return {...step, tables: tables(step.tables)};
-    if (step.kind === "invalidateTableColumns") return {...step, tables: tables(step.tables)};
+    if (step.kind === "invalidateTableColumns") return {...step, tables: tables(step.tables),
+      ...(step.implicitRanges ? {implicitRanges: tables(step.implicitRanges)} : {})};
     return step;
   });
   return ownData<PivotFormulaProgram>({basis: {...program.basis, host: host(program.basis.host)}, transforms: [...transforms,

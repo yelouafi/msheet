@@ -14,7 +14,7 @@ import type {
   ConditionalFormatRuleFormValues,
 } from "./conditional-format-rule-form-contract";
 import { ConditionalFormatSingleReferenceConditionField } from "./conditional-format-single-reference-condition-field";
-import { useUiStrings } from "./ui-i18n";
+import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
 import type { SpreadsheetConditionalFormatPivotScopeReadModel } from "./spreadsheet-ui-session";
 
 interface ConditionalFormatRuleConditionFieldsProps {
@@ -36,7 +36,7 @@ export function ConditionalFormatRuleConditionFields({
   validation,
   values,
 }: ConditionalFormatRuleConditionFieldsProps) {
-  const { t } = useUiStrings();
+  const { t } = useConditionalFormatUiStrings();
   const {
     dateValue,
     formulaValue,

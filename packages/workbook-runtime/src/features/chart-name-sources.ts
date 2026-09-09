@@ -18,7 +18,7 @@ export function prepareChartNameSources(objects: Readonly<Record<string, Immutab
     if (object.kind !== "chart" || object.chart?.source?.kind !== "namedRange") continue;
     const source = object.chart.source;
     budget.charge("maxCellReads", source.name.length);
-    const name = resolveStoredName(names, source.name, object.sheetId, undefined, () => undefined, null);
+    const name = resolveStoredName(names, source.name, object.sheetId, undefined, () => undefined, null, source.scope);
     if (name && !name.referenceError && (name.refersTo === undefined || name.formulaBindings === undefined && isStaticReferenceName(name.refersTo, budget))) continue;
     if (!next) {
       next = Object.create(null) as Record<string, Immutable<SheetObject>>;

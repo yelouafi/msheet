@@ -1,4 +1,6 @@
 import { createNameFormulaReader } from "./name-formula-reader";
+import { createPivotDataResolver } from "./pivot-data-resolver";
+import type { AuthoredPivot, CalculatedPivot } from "../model/workbook";
 import type { AuthoredName as NamedRange } from "../model/workbook";
 import { createEvaluationRandom } from "../internal/evaluation-random";
 import { isWorksheetOutlineIndexHidden } from "@msheet/core/worksheet-outline";
@@ -13,7 +15,7 @@ import { getNamedRangeStorageKey, getNamedRangeScope } from "@msheet/core/named-
 import { resolveStoredName } from "./names";
 import type { CellValue, MergeRegion, SpreadsheetTable } from "@msheet/core/types";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
-import { numberBackend } from "@msheet/core/numeric";
+import {readEnvironmentNumeric} from "../formula-environment";
 import { evaluate } from "@msheet/formula/evaluator";
 import type { ASTNode, StructuredReferenceNode } from "@msheet/formula/ast";
 import { tokenize } from "@msheet/formula/tokenizer";
@@ -26,9 +28,10 @@ import { detachData } from "../internal/detach-data";
 import { equalData } from "../internal/equal-data";
 import type { AuthoredCell, CalculatedCell, WorkbookSettings, FormulaEvaluationInput } from "../model/workbook";
 import type { FormulaProgram } from "../model/formula-program";
-import { collectFormulaDependencies, orderFormulas } from "./formula-order";
+import { collectFormulaDependencies, planFormulaOrder } from "./formula-order";
 import { CalculationLimitError, type CalculationLimits, type CalculationBudget, type CumulativeCalculationLimit } from "../model/calculation-limits";
 import { restoreValue, storeValue } from "../model/value";
+import { storeFormulaScalarValue } from "../model/formula-value";
 import { doBoundsIntersect, isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
 import type { GeneratedCell, GeneratedSheet } from "../model/generated-sheet";
 
@@ -45,7 +48,10 @@ const locationKey = (location: Location) => JSON.stringify([location.sheetId, lo
 
 /** Derive dirty formula projections from committed read dependencies. The
  * persistent reverse index is updated with trace deltas; all work remains discardable. */
-export function prepareCalculation(input: {
+export function* planCalculation(input: {
+  readonly pivots?: Readonly<Record<string, Immutable<AuthoredPivot>>>;
+  readonly pivotResults?: Readonly<Record<string, Immutable<CalculatedPivot>>>;
+  readonly pivotDataChanged?: boolean;
   readonly evaluation?: Immutable<FormulaEvaluationInput>;
   readonly replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>;
   readonly previousEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>;
@@ -94,24 +100,27 @@ export function prepareCalculation(input: {
   charge("maxMaterializedCells", Object.values(input.tables ?? {}).reduce((count, table) => count + 1 + table.columns.length, 0));
   const tables = detachData<Record<string, SpreadsheetTable>>(input.tables ?? {});
   const programs = { ...input.previousPrograms };
+  let workSinceCheckpoint = 0;
   for (const [sheetId, changes] of Object.entries(input.changes)) {
     const editor = new CellEditor<FormulaProgram>(programs[sheetId] ?? null);
     for (const change of changes) {
+      if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
       const content = change.after.present ? change.after.value.content : null;
       if (content?.kind !== "formula") { editor.delete(change.row, change.col); continue; }
       let program: FormulaProgram;
       try {
-        const ast = parse(tokenize(getFormulaExpression(content.formula) ?? ""), { functionRegistry: input.registry });
+        const ast = parse(tokenize(getFormulaExpression(content.formula) ?? "", {decimalSeparator: "."}), { functionRegistry: input.registry });
         program = { kind: "compiled", ast, ...collectFormulaDependencies(ast) };
       } catch (error) {
         program = { kind: "invalid", message: error instanceof Error ? error.message : "Invalid formula." };
       }
       editor.set(change.row, change.col, program);
     }
-    programs[sheetId] = editor.finish().cells;
+    programs[sheetId] = (yield* editor.planFinish()).cells;
   }
 
   const nameFormulas = createNameFormulaReader(input.budget, input.registry);
+  const resolvePivotData = createPivotDataResolver(input.pivots ?? {}, input.pivotResults ?? {}, input.budget, input.settings.locale, readEnvironmentNumeric(input.registry));
   const sheetIdsByName = new Map(Object.entries(input.sheets).map(([id, sheet]) => [sheet.name.toUpperCase(), id]));
   const previousAliases = new Map<string, Location>();
   for (const [sheetId, store] of Object.entries(input.previousSpillAnchors)) for (const [row, col, spill] of storedCells(store)) {
@@ -121,6 +130,12 @@ export function prepareCalculation(input: {
   }
   const selected = createDirtyFormulaSelection({ volatileFormulas: input.includeVolatile === false ? {} : input.previousVolatileFormulas,
     readIndex: input.previousReadIndex, cells: input.previousCells, sheetName: id => input.sheets[id].name });
+  if (input.pivotDataChanged) {
+    for (const [sheetId, store] of Object.entries(input.previousDependencies)) for (const [row, col, dependencies] of storedCells<CalculationDependencies>(store)) {
+      charge("maxDependencyEdges");
+      if (dependencies.functions.some(fn => fn.id === "getpivotdata")) selected.include({sheetId, row, col});
+    }
+  }
   if (!equalData(input.tables ?? {}, input.previousTables ?? {})) {
     for (const [sheetId, store] of Object.entries(input.previousDependencies)) for (const [row, col, dependencies] of storedCells<CalculationDependencies>(store)) {
       charge("maxDependencyEdges");
@@ -234,20 +249,28 @@ export function prepareCalculation(input: {
     }
 
     function project(location: Location, result: FormulaResult): void {
-      if (!isArrayLikeValue(result)) { write(location, { value: storeValue(result) }); return; }
+      if (!isArrayLikeValue(result)) {
+        write(location, {value: storeFormulaScalarValue(result)}); return;
+      }
       const array = toArrayLikeResult(result);
       if (!Number.isSafeInteger(array.height) || array.height < 1 || !Number.isSafeInteger(array.width) || array.width < 1
         || !Number.isSafeInteger(location.row + array.height) || !Number.isSafeInteger(location.col + array.width)) {
-        throw new TypeError("Invalid formula array dimensions.");
+        write(location, {value: storeValue(new SpreadsheetError(ErrorType.VALUE))}); return;
       }
       if (array.height > input.limits.maxArrayCells / array.width) exceed("maxArrayCells");
       charge("maxMaterializedCells", array.height * array.width);
       const sheet = input.sheets[location.sheetId];
-      const values = Array.from({ length: array.height }, (_, row) => {
-        const source = array.values[row];
-        if (source !== undefined && !Array.isArray(source)) throw new TypeError("Invalid formula array row.");
-        return Array.from({ length: array.width }, (_, col) => storeValue(source?.[col] ?? null));
-      });
+      let values;
+      try {
+        values = Array.from({ length: array.height }, (_, row) => {
+          const source = array.values[row];
+          if (source !== undefined && !Array.isArray(source)) throw new TypeError("Invalid formula array row.");
+          return Array.from({ length: array.width }, (_, col) => storeValue(source?.[col] ?? null));
+        });
+      } catch (error) {
+        if (!(error instanceof TypeError)) throw error;
+        write(location, {value: storeValue(new SpreadsheetError(ErrorType.VALUE))}); return;
+      }
       if (array.height === 1 && array.width === 1) { write(location, { value: values[0][0] }); return; }
       const occupancy = { sheet: sheet.name, top: location.row, left: location.col,
         bottom: location.row + array.height - 1, right: location.col + array.width - 1 };
@@ -332,7 +355,7 @@ export function prepareCalculation(input: {
       const scope = getNamedRangeScope(defined);
       const sheetId = scope.kind === "worksheet" ? scope.sheetId : sheetIdsByName.get(caller.currentSheet.toUpperCase());
       if (!sheetId || !Object.hasOwn(input.sheets, sheetId)) return undefined;
-      try { return { node: parse(tokenize(expression), { functionRegistry: input.registry }), location: { sheetId, ...currentCell } }; }
+      try { return { node: parse(tokenize(expression, {decimalSeparator: "."}), { functionRegistry: input.registry }), location: { sheetId, ...currentCell } }; }
       catch { return undefined; }
     }
 
@@ -340,7 +363,7 @@ export function prepareCalculation(input: {
     // separately authored formula cell. Replay inputs stay with the origin.
     function makeContext(location: Location, evaluationLocation: Location = location): EvalContext {
       return {
-          ...input.settings, numeric: numberBackend, currentSheet: input.sheets[location.sheetId].name,
+          ...input.settings, numeric: readEnvironmentNumeric(input.registry), currentSheet: input.sheets[location.sheetId].name,
           currentCell: { row: location.row, col: location.col }, now: new Date(input.replayEvaluations ? evaluationAt(evaluationLocation)!.time : input.now.getTime()), functionRegistry: trackedRegistry,
           random: input.replayEvaluations
             ? createEvaluationRandom(evaluationAt(evaluationLocation)!.randomSeed, ["cell", location.sheetId, location.row, location.col])
@@ -354,6 +377,15 @@ export function prepareCalculation(input: {
             },
           },
           getCellValue: read,
+          resolvePivotData: request => {
+            const {sheet, row, col} = request.pivotTable;
+            collector()?.function("getpivotdata", input.registry.getFunctionDefinition("getpivotdata")?.volatile ?? false);
+            collector()?.range("values", {sheet, top: row, bottom: row, left: col, right: col});
+            charge("maxDependencyEdges");
+            const sheetId = sheetIdsByName.get(sheet.toUpperCase());
+            try { return sheetId ? resolvePivotData(sheetId, row, col, {dataField: request.dataField, items: request.items}) : new SpreadsheetError(ErrorType.REF); }
+            catch (error) { if (error instanceof Error) fatal ??= error; throw error; }
+          },
           getCellInput: (sheet, row, col) => {
             collector()?.range("inputs", { sheet, top: row, left: col, bottom: row, right: col });
             charge("maxCellReads");
@@ -406,7 +438,12 @@ export function prepareCalculation(input: {
               if (++depth > input.limits.maxDynamicDepth) exceed("maxDynamicDepth");
               charge("maxFormulaEvaluations");
               activeNames.add(key);
-              try { return evaluate(expression.node, makeContext(expression.location, evaluationLocation)); }
+              try {
+                const result = evaluate(expression.node, makeContext(expression.location, evaluationLocation));
+                // undefined means "name not found" to the domain evaluator;
+                // a resolved definition returning it is instead an invalid value.
+                return result === undefined ? new SpreadsheetError(ErrorType.VALUE) : result;
+              }
               finally { activeNames.delete(key); depth--; }
             }
             const sheet = input.sheets[defined.sheetId].name;
@@ -459,7 +496,7 @@ export function prepareCalculation(input: {
       observed.set(key, new CalculationReads());
       activePath.push(key);
       const value = program.value.kind === "invalid"
-        ? new SpreadsheetError(ErrorType.VALUE, program.value.message)
+        ? new SpreadsheetError(ErrorType.NAME, program.value.message)
         : evaluate(detachData<ASTNode>(program.value.ast), makeContext(location));
       if (fatal) throw fatal; // The evaluator converts thrown errors to spreadsheet values.
       project(location, cycleKeys.has(key) ? new SpreadsheetError(ErrorType.CYCLE) : value);
@@ -479,7 +516,7 @@ export function prepareCalculation(input: {
         return [{sheet, top: resolved.bounds.topLeft.row, left: resolved.bounds.topLeft.col, bottom: resolved.bounds.bottomRight.row, right: resolved.bounds.bottomRight.col}];
       });
     }
-    const { order } = orderFormulas({
+    const { order } = yield* planFormulaOrder({
       locations: [...passDirty].map(key => {
         const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
         return { sheetId, row, col };
@@ -501,7 +538,10 @@ export function prepareCalculation(input: {
       chargeEdge: () => charge("maxDependencyEdges"),
     });
     // Static references order work; only references actually evaluated establish a cycle.
-    for (const location of order) calculate(location);
+    for (const location of order) {
+      if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
+      calculate(location);
+    }
     for (const key of new Set([...aliases.keys(), ...projectedAliases.keys()])) {
       const before = aliases.get(key), after = projectedAliases.get(key);
       if (before && after && locationKey(before) === locationKey(after)) continue;
@@ -512,7 +552,8 @@ export function prepareCalculation(input: {
       const next = projectedAliases.get(key);
       return next !== undefined && locationKey(anchor) === locationKey(next);
     });
-    const cells = Object.fromEntries([...editors].map(([id, editor]) => [id, editor.finish().cells]));
+    const cells: Record<string, CellStore<CalculatedCell>> = {};
+    for (const [id, editor] of editors) cells[id] = (yield* editor.planFinish()).cells;
     if (stable) {
       let readIndex = input.previousReadIndex;
       const evaluationEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<FormulaEvaluationInput>(input.previousEvaluations?.[id] ?? null)]));
@@ -520,6 +561,7 @@ export function prepareCalculation(input: {
       const volatileEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<true>(input.previousVolatileFormulas[id] ?? null)]));
       const spillEditors = new Map(Object.keys(input.sheets).map(id => [id, new CellEditor<{ readonly height: number; readonly width: number }>(input.previousSpillAnchors[id] ?? null)]));
       for (const key of passDirty) {
+        if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
         const [sheetId, row, col] = JSON.parse(key) as [string, number, number];
         const evaluationEditor = evaluationEditors.get(sheetId)!;
         if (!readStoredCell(programs[sheetId] ?? null, row, col).present) evaluationEditor.delete(row, col);
@@ -547,23 +589,39 @@ export function prepareCalculation(input: {
           spillEditor.set(row, col, before.present && equalData(before.value, dimensions) ? before.value : dimensions);
         }
       }
-      const dependencies = Object.fromEntries([...dependencyEditors].map(([sheetId, editor]) => {
-        const finished = editor.finish();
+      const dependencies: Record<string, CellStore<CalculationDependencies>> = {};
+      for (const [sheetId, editor] of dependencyEditors) {
+        const finished = yield* editor.planFinish();
         for (const change of finished.changes) {
+          if (++workSinceCheckpoint === 128) { workSinceCheckpoint = 0; yield; }
           readIndex = updateReadIndex(readIndex, { sheetId, row: change.row, col: change.col },
             change.before.present ? change.before.value : undefined, change.after.present ? change.after.value : undefined);
           const volatile = volatileEditors.get(sheetId)!;
           if (change.after.present && change.after.value.functions.some(fn => fn.volatile)) volatile.set(change.row, change.col, true);
           else volatile.delete(change.row, change.col);
         }
-        return [sheetId, finished.cells];
-      }));
-      const volatileFormulas = Object.fromEntries([...volatileEditors].map(([id, editor]) => [id, editor.finish().cells]));
-      const spillAnchors = Object.fromEntries([...spillEditors].map(([id, editor]) => [id, editor.finish().cells]));
-      const formulaEvaluations = Object.fromEntries([...evaluationEditors].map(([id, editor]) => [id, editor.finish().cells]));
+        dependencies[sheetId] = finished.cells;
+      }
+      const volatileFormulas: Record<string, CellStore<true>> = {};
+      for (const [id, editor] of volatileEditors) volatileFormulas[id] = (yield* editor.planFinish()).cells;
+      const spillAnchors: Record<string, CellStore<{ readonly height: number; readonly width: number }>> = {};
+      for (const [id, editor] of spillEditors) spillAnchors[id] = (yield* editor.planFinish()).cells;
+      const formulaEvaluations: Record<string, CellStore<FormulaEvaluationInput>> = {};
+      for (const [id, editor] of evaluationEditors) formulaEvaluations[id] = (yield* editor.planFinish()).cells;
       return Object.freeze({ formulaEvaluations, cells, programs, dependencies, readIndex, volatileFormulas, spillAnchors, requiredGrid });
     }
     aliases = projectedAliases;
   }
   throw new Error("Formula spill dependencies did not stabilize.");
+}
+
+/** Inline consumer for synchronous preparation and document reconstruction.
+ * Resumable consumers retain the same generator; they never restart a partial
+ * calculation or expose its unpublished stores. Checkpoints bound ordinary
+ * cell loops and dependency traversal, not a single formula evaluation or array sort. */
+export function prepareCalculation(input: Parameters<typeof planCalculation>[0]) {
+  const plan = planCalculation(input);
+  let step = plan.next();
+  while (!step.done) step = plan.next();
+  return step.value;
 }

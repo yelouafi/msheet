@@ -49,7 +49,9 @@ export function prepareSheetObjectRemoval(input: {
           switch (source.kind) {
             case "range": removed = source.sheetId === input.sheetId; break;
             case "table": removed = tables.has(source.tableId); break;
-            case "pivotTableResult": removed = pivots.has(source.pivotTableId); break;
+            // Ordinary charts retain their Pivot reference; resolution yields no data
+            // until the source exists again. Semantic PivotCharts were removed above.
+            case "pivotTableResult": removed = false; break;
             // Names resolve against final batch state in chart-name-sources.
             case "namedRange": removed = false; break;
             default: { const exhaustive: never = source; throw new Error(`Unknown chart source: ${String(exhaustive)}`); }

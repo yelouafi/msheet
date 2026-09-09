@@ -1,3 +1,5 @@
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
+import { createPivotRuleFormulaReader } from "./features/pivot-rule-formula-reader";
 import { collectRuleFormulas } from "./features/document-rule-formula-slots";
 import type { AuthoredConditionalFormatRule as ConditionalFormatRule } from "./model/workbook";
 import { updatePivotRuleFormulas } from "./features/update-pivot-rule-formulas";
@@ -10,7 +12,7 @@ import type { WorkbookState } from "./model/workbook";
 
 /** Synchronize semantic scopes against the retained or refreshed result which
  * will be published. Moves transfer ownership; deletion removes owned rules. */
-export function preparePivotFormatScopes(state: Immutable<WorkbookState>, budget: CalculationBudget): Immutable<WorkbookState> {
+export function preparePivotFormatScopes(state: Immutable<WorkbookState>, budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView): Immutable<WorkbookState> {
   if (!Object.values(state.document.sheets).some(sheet => sheet.conditionalFormats?.some(rule => rule.scope))) return state;
   const local = new Map<string, Immutable<ConditionalFormatRule>[]>();
   const moved = new Map<string, Immutable<ConditionalFormatRule>[]>();
@@ -51,6 +53,11 @@ export function preparePivotFormatScopes(state: Immutable<WorkbookState>, budget
         : formulaAnchor && formulas.length
           ? updatePivotRuleFormulas(undefined, {definition: {scope: rule.scope, condition: rule.condition, formulaAnchor},
             placement: {sheetId: target.id, sheetName: target.name, anchor: pivot.anchor}}, budget) : undefined;
+      if (pivotFormulas?.slots.some(slot => slot.program.transforms.some(step => step.kind === "move" || step.kind === "structural" && step.lane !== undefined))) {
+        createPivotRuleFormulaReader({scope: rule.scope, condition: rule.condition, formulas: pivotFormulas,
+          report: {id: pivot.id, sheetId: target.id, sheetName: target.name, anchor: pivot.anchor,
+            measureIds, cells: result?.layout.cells ?? []}, grid: {rows: target.gridRows, cols: target.gridCols}}, budget, registry).preflight();
+      }
       const next = equalData(ranges, rule.ranges) && formulaAnchor === rule.formulaAnchor && equalData(pivotFormulas, rule.pivotFormulas) ? rule
         : ownData({...rule, ranges, ...(formulaAnchor === undefined ? {} : {formulaAnchor}), ...(pivotFormulas === undefined ? {} : {pivotFormulas})});
       if (sheet.id === target.id) rules.push(next);

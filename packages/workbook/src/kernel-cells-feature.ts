@@ -1159,7 +1159,7 @@ export const cellsMethods = {
         },
       };
     } else {
-      const namedRange = this.getNamedRange(hyperlink.name, sheetId);
+      const namedRange = resolveNamedRange(this.state.namedRanges, hyperlink.name, sheetId, hyperlink.scope);
       if (!namedRange || namedRange.refersTo || namedRange.referenceError) return false;
       normalized = { ...hyperlink, name: namedRange.name };
     }

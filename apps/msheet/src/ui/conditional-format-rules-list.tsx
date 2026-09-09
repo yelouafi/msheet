@@ -2,7 +2,7 @@ import type { RefObject } from "react";
 import type { ConditionalFormatRuleReadView } from "./spreadsheet-ui-session";
 import { ConditionalFormatRuleListItem } from "./conditional-format-rule-list-item";
 import { ConditionalFormatRulesActionsMenu } from "./conditional-format-rules-actions-menu";
-import { useUiStrings } from "./ui-i18n";
+import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
 
 export type ConditionalFormatRuleScope = "worksheet" | "selection";
 
@@ -50,7 +50,7 @@ export function ConditionalFormatRulesList({
   onDuplicateRule,
   onDeleteRule,
 }: ConditionalFormatRulesListProps) {
-  const { t } = useUiStrings();
+  const { t } = useConditionalFormatUiStrings();
 
   return (
     <section className="px-4 py-4">

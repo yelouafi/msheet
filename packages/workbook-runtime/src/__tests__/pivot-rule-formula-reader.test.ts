@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { getConditionalFormatPatch } from "@msheet/conditional-formatting";
 import type { ConditionalFormatCondition, Worksheet } from "@msheet/core/types";
 import { createPivotRuleFormulaReader } from "../features/pivot-rule-formula-reader";
-import { createPivotFormulaProgram, extendPivotFormulaProgram } from "../features/pivot-formula-program";
+import { createPivotFormulaProgram, movePivotFormulaReferences, extendPivotFormulaProgram } from "../features/pivot-formula-program";
 import { AxisSplice } from "../internal/axis-splice";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
 const budget = () => createCalculationBudget(resolveCalculationLimits());
@@ -88,4 +88,34 @@ it("feeds historical threshold formulas and coordinates directly into conditiona
   expect(patch?.dataBar).toBeDefined();
   expect(reads).toEqual([{row: 3, col: 1}]);
   expect(patch).toEqual(getConditionalFormatPatch(source, {row: 2, col: 1}, {...options, resolveFormula: () => "=0"}));
+});
+
+
+it("preflights each current measure instance and rejects newly exposed partial moved references", () => {
+  const input = fixture(), formula = "=SUM(Data!A1:A2)";
+  const program = movePivotFormulaReferences(createPivotFormulaProgram({formula,
+    formulaAnchor: {row: 0, col: 0}, reportAnchor: {row: 0, col: 0}, host: {id: "s", name: "Report"}}, budget()),
+    {kind: "move", relocate: false, sourceRange: {start: {row: 0, col: 0}, end: {row: 1, col: 0}},
+      targetStart: {row: 5, col: 2}, nameScope: {sourceSheetId: "data", sourceSheetName: "Data", targetSheetId: "out", targetSheetName: "Out",
+        sourceLocalNames: [], unresolvedSourceNames: [], shadowedWorkbookNames: [], workbookQualifier: null}}, budget());
+  input.condition.formula = formula;
+  input.formulas.slots = [{formula, program}];
+  input.report.cells = [{offset: {row: 0, col: 0}, coordinates: {measureId: "sum"}},
+    {offset: {row: 1, col: 0}, coordinates: {measureId: "count"}}];
+  const before = JSON.stringify(input);
+  expect(createPivotRuleFormulaReader(input, budget()).preflight()).toEqual({checkedInstances: 1});
+  expect(JSON.stringify(input)).toBe(before);
+  input.report.cells[1].coordinates.measureId = "sum";
+  expect(() => createPivotRuleFormulaReader(input, budget()).preflight()).toThrow();
+  input.report.measureIds = ["count"];
+  expect(createPivotRuleFormulaReader(input, budget()).preflight()).toEqual({checkedInstances: 0});
+});
+it("preflights thresholds independently of empty membership and enforces the shared budget", () => {
+  const input = fixture(); input.report.cells = [];
+  const reader = createPivotRuleFormulaReader({...input, condition: {type: "dataBar", color: "#4285f4",
+    min: {type: "formula", value: {kind: "formula", formula: "=Data!B2"}}}}, budget());
+  expect(reader.preflight()).toEqual({checkedInstances: 1});
+  const limited = createCalculationBudget(resolveCalculationLimits({maxCellReads: 3}));
+  const generated = createPivotRuleFormulaReader(fixture(), limited);
+  expect(() => generated.preflight()).toThrow("maxCellReads");
 });

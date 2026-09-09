@@ -440,3 +440,35 @@ export {
 } from "./table-total-row-overlay-view-model";
 
 export type { GridReadTable } from "./grid-read-types";
+export { createWorkbookGridWindow, createWorkbookGridWindowInput, type WorkbookGridWindowOptions } from "./workbook-grid-window";
+export { buildWorkbookCanvasCells, createWorkbookCanvasCellSource, type WorkbookCanvasCellSourceOptions } from "./workbook-canvas-cell-source";
+export { createWorkbookCheckboxOverlays, type WorkbookCheckboxOverlayViewModel } from "./workbook-checkbox-overlay";
+export { createWorkbookGridFrame, hitTestWorkbookGridCell, hitTestWorkbookGridHeader } from "./workbook-grid-frame";
+export { createGridViewportCanvasModel, createGridViewportCanvasSurfaceController } from "./grid-viewport-canvas";
+export { createMeasuredGridCellEditorViewModel } from "./measured-cell-editor-view-model";
+export { createWorkbookGridViewport } from "./workbook-grid-viewport";
+export { createWorkbookHeaderResize, getWorkbookHeaderResizeCursor } from "./workbook-header-resize";
+export type { WorkbookTableTotalOverlayViewModel } from "./workbook-table-total-overlay";
+export type { WorkbookTableFilterOverlayViewModel } from "./workbook-table-filter-overlay";
+
+export {createWorkbookTableResize, hitTestWorkbookTableResize} from "./workbook-table-resize";
+export type {WorkbookValidationControlOverlayViewModel} from "./workbook-validation-control-overlay";
+
+export type {WorkbookChartOverlayViewModel} from "./workbook-chart-overlay";
+
+export {createWorkbookChartInsertionViewModel} from "./workbook-chart-insertion";
+export {resolveWorkbookChartDrag} from "./workbook-chart-drag";
+
+export type {WorkbookSlicerOverlayViewModel} from "./workbook-slicer-overlay";
+
+export {resolveWorkbookSlicerDrag} from "./workbook-slicer-drag";
+
+export {createWorkbookSlicerInsertionViewModel} from "./workbook-slicer-insertion";
+
+export type {WorkbookImageOverlayViewModel} from "./workbook-image-overlay";
+export {resolveWorkbookImageDrag} from "./workbook-image-drag";
+
+export {createWorkbookAutofill, hitTestWorkbookAutofill, type WorkbookAutofillPreview} from "./workbook-autofill";
+
+export {createWorkbookOutlineOverlay, type WorkbookOutlineOverlayViewModel} from "./workbook-outline-overlay";
+export {getWorkbookContextMenuTarget, getWorkbookContextMenuPlacement} from "./workbook-context-menu";

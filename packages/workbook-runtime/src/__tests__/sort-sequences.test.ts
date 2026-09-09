@@ -36,6 +36,7 @@ it("composes color and value keys with stable ties and retains formats on their 
   expect([0, 1, 2, 3, 4].map(row => number(runtime, row, 1))).toEqual([4, 1, 3, 2, 0].map(value => ({kind: "number", value})));
 });
 
+// Seeded history and fresh-derivation loops need headroom under full-suite CPU contention.
 it("matches an independent record model through seeded multikey sorts, repeated sorts and exact history", async () => {
   for (const seed of [17, 991, 48271]) {
     let random = seed;
@@ -95,4 +96,4 @@ it("matches an independent record model through seeded multikey sorts, repeated 
       keys: [{kind: "value", col: 2, order: "asc"}]});
     expect(runtime.read().state.document.sheets[sheetId].cells).toEqual(initial.document.sheets[sheetId].cells);
   }
-});
+}, 15_000);

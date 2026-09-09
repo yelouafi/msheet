@@ -1,9 +1,8 @@
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
-import { ownData, type Immutable } from "./internal/owned-data";
-import { storedCells, type CellChange } from "./internal/cell-store";
-import type { AuthoredCell, WorkbookState } from "./model/workbook";
+import { type Immutable } from "./internal/owned-data";
+import type { WorkbookState } from "./model/workbook";
 import type { CalculationBudget, CalculationLimits } from "./model/calculation-limits";
-import { prepareCalculatedState } from "./prepare-calculated-state";
+import { prepareDocumentFormulaCalculation } from "./prepare-document-formula-calculation";
 import { validateDocumentResultAgreement } from "./features/document-result-agreement";
 import { prepareCandidatePivotOrder } from "./prepare-pivot-order";
 
@@ -12,19 +11,7 @@ import { prepareCandidatePivotOrder } from "./prepare-pivot-order";
  * Saved results must agree; whole-workbook invariants remain caller checks. */
 export function reconstructDocumentFormulas(candidate: Immutable<WorkbookState>,
   registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, budget: CalculationBudget) {
-  const changes: Record<string, CellChange<AuthoredCell>[]> = Object.create(null);
-  for (const [id, sheet] of Object.entries(candidate.document.sheets)) {
-    const entries: CellChange<AuthoredCell>[] = [];
-    for (const [row, col, value] of storedCells<AuthoredCell>(sheet.cells)) {
-      budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1);
-      entries.push({row, col, before: {present: false}, after: {present: true, value}});
-    }
-    changes[id] = entries;
-  }
-  const empty = ownData({...candidate, calculation: {...candidate.calculation, cells: {}, programs: {}, dependencies: {},
-    readIndex: {}, volatileFormulas: {}, spillAnchors: {}, formulaEvaluations: {}}});
-  const prepared = prepareCalculatedState(empty, changes, registry, limits, new Date(candidate.evaluation.time), budget, false,
-    {replayEvaluations: candidate.calculation.formulaEvaluations});
+  const prepared = prepareDocumentFormulaCalculation(candidate, registry, limits, budget, candidate.calculation.formulaEvaluations);
   if (prepared.status !== "prepared") return prepared;
   for (const id of Object.keys(candidate.calculation.cells)) {
     if (!Object.hasOwn(candidate.document.sheets, id)) throw new TypeError("Saved calculation references a missing sheet.");

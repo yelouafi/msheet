@@ -1,6 +1,7 @@
 import { prepareNameGridGrowth } from "./features/name-grid-growth";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
-import { prepareCalculation } from "./features/calculation";
+import { planCalculation, prepareCalculation } from "./features/calculation";
+import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 import { preparePivotProjection } from "./features/pivot-projection";
 import { preparePivotResultNames } from "./features/pivot-result-names";
 import type { AuthoredCell, WorkbookState, FormulaEvaluationInput } from "./model/workbook";
@@ -12,7 +13,7 @@ import { CalculationLimitError, type CalculationLimits, type CalculationBudget }
 
 /** Root orchestration, never a feature capability. Derive and assemble a
  * candidate version without publishing or modifying its authored input. */
-export function prepareCalculatedState(
+export function* planCalculatedState(
   candidate: Immutable<WorkbookState>,
   changes: Readonly<Record<string, readonly CellChange<AuthoredCell>[]>>,
   registry: FormulaFunctionRegistryReadView,
@@ -20,8 +21,8 @@ export function prepareCalculatedState(
   now: Date,
   budget: CalculationBudget,
   incremental = false,
-  options: {readonly includeVolatile?: boolean; readonly visibilityChanged?: boolean; readonly replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>} = {},
-): Preparation<WorkbookState> {
+  options: {readonly pivotDataChanged?: boolean; readonly includeVolatile?: boolean; readonly visibilityChanged?: boolean; readonly replayEvaluations?: Readonly<Record<string, CellStore<FormulaEvaluationInput>>>} = {},
+): PivotCalculationPlan<Preparation<WorkbookState>> {
   let document = candidate.document;
   let calculation: ReturnType<typeof prepareCalculation>;
   let generated: ReturnType<typeof preparePivotProjection>;
@@ -34,7 +35,8 @@ export function prepareCalculatedState(
     const namedRanges = preparePivotResultNames(document.namedRanges, document.pivotTables, candidate.calculation.pivots, budget);
     const namesChanged = namedRanges !== document.namedRanges;
     if (namesChanged) document = {...document, namedRanges};
-    calculation = prepareCalculation({
+    calculation = yield* planCalculation({
+      pivots: document.pivotTables, pivotResults: candidate.calculation.pivots, pivotDataChanged: options.pivotDataChanged,
       replayEvaluations: options.replayEvaluations, evaluation: candidate.evaluation, previousEvaluations: candidate.calculation.formulaEvaluations,
       tables: document.tables, previousTables: candidate.calculation.tableDefinitions,
       filteredRows: candidate.calculation.filteredRows, visibilityChanged: options.visibilityChanged,
@@ -66,4 +68,8 @@ export function prepareCalculatedState(
     ...candidate, document: { ...document, sheets, namedRanges },
     calculation: { ...candidate.calculation, formulaEvaluations: calculation.formulaEvaluations, tableDefinitions: document.tables, generated, cells: calculation.cells, programs: calculation.programs, dependencies: calculation.dependencies, readIndex: calculation.readIndex, volatileFormulas: calculation.volatileFormulas, spillAnchors: calculation.spillAnchors },
   } };
+}
+
+export function prepareCalculatedState(...args: Parameters<typeof planCalculatedState>): Preparation<WorkbookState> {
+  return runPivotCalculationPlan(planCalculatedState(...args));
 }

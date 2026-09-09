@@ -9,9 +9,7 @@ import type { AuthoredCell, AuthoredSheet, CalculatedCell } from "../model/workb
 import type { CalculationBudget } from "../model/calculation-limits";
 
 export interface PlacedRegion { readonly id: string; readonly sheetId: string; readonly range: Immutable<CellRange> }
-export interface PivotPlacementFailure extends CommandRejection {
-  readonly blocking?: {readonly kind: "source" | "merge" | "table" | "pivot" | "cell" | "spill"; readonly id?: string; readonly bounds: Immutable<RectBounds>};
-}
+export type PivotPlacementFailure = CommandRejection;
 
 /** Validate a proposed result against the candidate sheet and final sibling
  * regions. The caller must replace refreshed siblings' old regions with their
@@ -46,7 +44,7 @@ export function preparePivotPlacement(input: {
   const region = createPivotGeneratedRegion(input.sheetId, input.anchor, input.layout);
   const bounds = normalizeBounds(region.range);
   const collision = (kind: NonNullable<PivotPlacementFailure["blocking"]>["kind"], other: RectBounds, id?: string): PivotPlacementFailure => ownData({
-    status: "rejected", code: "pivotCollision", message: `The PivotTable result overlaps ${kind}.`, blocking: {kind, bounds: other, ...(id === undefined ? {} : {id})},
+    status: "rejected", code: "pivotCollision", pivotTableId: input.pivotId, message: `The PivotTable result overlaps ${kind}.`, blocking: {kind, sheetId: input.sheetId, bounds: other, ...(id === undefined ? {} : {id})},
   });
   if (input.source && input.source.sheetId === input.sheetId && doBoundsIntersect(bounds, normalizeBounds(input.source.range))) return collision("source", normalizeBounds(input.source.range), input.source.id);
   for (const [id, merge] of Object.entries(sheet.merges)) {

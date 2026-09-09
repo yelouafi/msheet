@@ -1,20 +1,15 @@
+import { createGridRendererLayoutMetrics } from "./grid-layout-metrics";
+export { createGridRendererLayoutMetrics } from "./grid-layout-metrics";
 import {
-  buildGridLayoutMetrics,
   type GridLayoutMetrics,
   type LayoutOverscan,
 } from "@msheet/grid-layout";
-import {
-  DEFAULT_COL_WIDTH,
-  DEFAULT_ROW_HEIGHT,
-} from "@msheet/core/spreadsheet-defaults";
 import type {
   CellCoord,
   SelectionState,
   SheetObjectAnchor,
 } from "@msheet/core/types";
 import {
-  getWorksheetEffectiveHiddenColumns,
-  getWorksheetEffectiveHiddenRows,
   getWorksheetOutlineHiddenMap,
 } from "@msheet/core/worksheet-outline";
 import { createChartPointRenderViewModel } from "@msheet/charts";
@@ -93,7 +88,7 @@ import {
   type GridPageLayoutViewModel,
   type GridPageViewMode,
 } from "./page-layout-view-model";
-import type { GridReadCell, GridReadWorksheet } from "./grid-read-types";
+import type { GridReadCell } from "./grid-read-types";
 
 export const DEFAULT_GRID_RENDER_WINDOW_OVERSCAN: LayoutOverscan = {
   x: 240,
@@ -394,19 +389,7 @@ export type GridRendererSessionWithCells<
   grid: GridRendererSessionGridReadApi<TReadModel, TReadContext>;
 };
 
-export type GridRendererSessionLayoutSheet =
-  Pick<
-    GridReadWorksheet,
-    | "columnWidths"
-    | "rowHeights"
-    | "hiddenColumns"
-    | "hiddenRows"
-    | "filteredRows"
-    | "rowGroups"
-    | "columnGroups"
-  >
-  | null
-  | undefined;
+export type { GridRendererSessionLayoutSheet } from "./grid-layout-metrics";
 
 export interface CreateGridRendererWindowStateInputFromSessionOptions {
   chrome?: RenderSurfaceChrome;
@@ -500,24 +483,6 @@ export function getGridRendererGridSizeFromSession(
   };
 }
 
-export function createGridRendererLayoutMetrics(
-  rows: number,
-  cols: number,
-  sheet: GridRendererSessionLayoutSheet,
-  zoom: number = 1,
-): GridLayoutMetrics {
-  return buildGridLayoutMetrics({
-    rows,
-    cols,
-    columnWidths: scaleGridDimensionRecord(sheet?.columnWidths, zoom),
-    rowHeights: scaleGridDimensionRecord(sheet?.rowHeights, zoom),
-    hiddenColumns: getWorksheetEffectiveHiddenColumns(sheet),
-    hiddenRows: getWorksheetEffectiveHiddenRows(sheet),
-    defaultColumnWidth: DEFAULT_COL_WIDTH * zoom,
-    defaultRowHeight: DEFAULT_ROW_HEIGHT * zoom,
-  });
-}
-
 export function createGridRendererLayoutFromSession(
   session: GridRendererSession,
   zoom: number = 1,
@@ -550,16 +515,6 @@ export function createGridRendererLayoutKeyFromSession(
     rowHeights: activeSheet?.rowHeights ?? {},
     zoom,
   });
-}
-
-function scaleGridDimensionRecord(
-  values: Record<number, number> | undefined,
-  zoom: number,
-): Record<number, number> | undefined {
-  if (!values || zoom === 1) return values;
-  return Object.fromEntries(
-    Object.entries(values).map(([index, value]) => [index, value * zoom]),
-  ) as Record<number, number>;
 }
 
 export function createGridRendererWindowStateInputFromSession(

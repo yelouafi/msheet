@@ -6,19 +6,7 @@ import { cellKey, coordToLabel } from "@msheet/core/cell-address";
 import { getMergeBounds } from "@msheet/core/merges";
 import { findNamedRangeForBounds } from "@msheet/core/named-ranges";
 import { getSelectionBounds } from "@msheet/core/selection";
-import {
-  formatNumericForDisplay,
-  numericToApproxNumber,
-  parseNumericInputWithSeparators,
-  type NumericBackend,
-  type NumericValue,
-} from "@msheet/core/numeric";
-import {
-  formatTemporalInput,
-  parseTemporalInput,
-  type DateOrderPreference,
-  type TemporalInputKind,
-} from "@msheet/core/temporal";
+import {parseSeriesInput, isArithmeticSeries, formatSeriesValue, type ParsedSeriesInput} from "@msheet/core/autofill-series";
 import type {
   CellCoord,
   CellData,
@@ -146,15 +134,6 @@ const DELTAS: Record<Direction, [number, number]> = {
   left: [0, -1],
   right: [0, 1],
 };
-
-const SERIES_EPSILON = 1e-9;
-
-type SeriesInputKind = "number" | TemporalInputKind;
-
-interface ParsedSeriesInput {
-  kind: SeriesInputKind;
-  value: NumericValue;
-}
 
 function mod(value: number, size: number): number {
   return ((value % size) + size) % size;
@@ -993,81 +972,4 @@ function rangesEqual(a: SelectionRange, b: SelectionRange): boolean {
     a.end.row === b.end.row &&
     a.end.col === b.end.col
   );
-}
-
-function parseSeriesInput(
-  input: string | undefined,
-  numeric: NumericBackend,
-  locale?: string,
-  dateOrderPreference: DateOrderPreference = "browser",
-  decimalSeparator = "",
-  thousandsSeparator = "",
-): ParsedSeriesInput | null {
-  if (input === undefined) return null;
-  const trimmed = input.trim();
-  if (trimmed === "" || isFormulaInput(trimmed)) return null;
-
-  const numericValue = parseNumericInputWithSeparators(trimmed, {
-    locale,
-    decimalSeparator,
-    thousandsSeparator,
-  });
-  if (numericValue) {
-    return {
-      kind: "number",
-      value: numericValue,
-    };
-  }
-
-  const temporal = parseTemporalInput(trimmed, locale, dateOrderPreference);
-  if (temporal) {
-    return {
-      kind: temporal.kind,
-      value: numeric.fromNumber(temporal.serialNumber),
-    };
-  }
-
-  return null;
-}
-
-function isArithmeticSeries(
-  values: NumericValue[],
-  numeric: NumericBackend,
-): boolean {
-  if (values.length < 2) return false;
-  const step = numeric.sub(values[1], values[0]);
-  const stepNumber = numericToApproxNumber(step);
-  for (let i = 2; i < values.length; i++) {
-    const nextStep = numeric.sub(values[i], values[i - 1]);
-    if (Math.abs(numericToApproxNumber(nextStep) - stepNumber) > SERIES_EPSILON) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function formatSeriesValue(
-  value: NumericValue,
-  numeric: NumericBackend,
-  kind: SeriesInputKind,
-  locale?: string,
-  dateOrderPreference: DateOrderPreference = "browser",
-  decimalSeparator = "",
-  thousandsSeparator = "",
-): string {
-  if (kind !== "number") {
-    return formatTemporalInput(numericToApproxNumber(value), kind, locale, dateOrderPreference);
-  }
-  if (Math.abs(numericToApproxNumber(value)) < SERIES_EPSILON) {
-    return formatNumericForDisplay(numeric.fromNumber(0), undefined, {
-      locale,
-      decimalSeparator,
-      thousandsSeparator,
-    });
-  }
-  return formatNumericForDisplay(value, undefined, {
-    locale,
-    decimalSeparator,
-    thousandsSeparator,
-  });
 }

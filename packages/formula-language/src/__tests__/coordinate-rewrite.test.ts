@@ -65,3 +65,16 @@ it("exposes immutable anchoring and effective sheet ownership for reference anal
     {sheetName: "Other", start: {absRow: true, absCol: false}, end: {absRow: true, absCol: false}},
   ]);
 });
+
+it.each([
+  "=SUM('Target Sheet'!D5:Other!F7)",
+  "=SUM(Other!D5:'Target Sheet'!F7)",
+  "=SUM(D5:Other!F7)",
+])("preserves a mixed-sheet pair without mapping either endpoint: %s", formula => {
+  const mapped: unknown[] = [];
+  expect(rewriteFormulaReferenceCoordinates(formula + "+'Target Sheet'!E5", {
+    hostSheetName: "Target Sheet", targetSheetName: "Target Sheet",
+    mapRange(start, end) {mapped.push([start, end]); return {start: {...start, row: start.row + 1}, end: {...end, row: end.row + 1}};},
+  })).toBe(formula + "+'Target Sheet'!E6");
+  expect(mapped).toEqual([[{row: 4, col: 4}, {row: 4, col: 4}]]);
+});

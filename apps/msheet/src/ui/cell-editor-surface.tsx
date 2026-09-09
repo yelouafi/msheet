@@ -6,6 +6,9 @@ import type {
   MouseEventHandler,
   PointerEventHandler,
   RefObject,
+  CompositionEventHandler,
+  ClipboardEventHandler,
+  ReactEventHandler,
 } from "react";
 import { CELL_EDITOR_BORDER_WIDTH } from "./cell-text-layout";
 import type { FormulaRefTextSegment } from "./spreadsheet-ui-session";
@@ -28,6 +31,12 @@ interface CellEditorSurfaceProps {
   onKeyDown: KeyboardEventHandler<HTMLTextAreaElement>;
   onKeyUp: KeyboardEventHandler<HTMLTextAreaElement>;
   onPointerDown: PointerEventHandler<HTMLTextAreaElement>;
+  onCompositionStart?: CompositionEventHandler<HTMLTextAreaElement>;
+  onCompositionEnd?: CompositionEventHandler<HTMLTextAreaElement>;
+  onPaste?: ClipboardEventHandler<HTMLTextAreaElement>;
+  onSelect?: ReactEventHandler<HTMLTextAreaElement>;
+  readOnly?: boolean;
+  borderWidth?: number;
 }
 
 export function CellEditorSurface({
@@ -48,6 +57,12 @@ export function CellEditorSurface({
   onKeyDown,
   onKeyUp,
   onPointerDown,
+  onCompositionStart,
+  onCompositionEnd,
+  onPaste,
+  onSelect,
+  readOnly,
+  borderWidth = CELL_EDITOR_BORDER_WIDTH,
 }: CellEditorSurfaceProps) {
   const hasColoredRefs = formulaRefTextSegments.length > 0;
 
@@ -67,8 +82,12 @@ export function CellEditorSurface({
           className="absolute inset-0 pointer-events-none overflow-hidden whitespace-pre"
           style={{
             ...editorTextStyle,
+            position: "absolute",
+            inset: 0,
+            pointerEvents: "none",
+            overflow: "hidden",
             boxSizing: "border-box",
-            border: `${CELL_EDITOR_BORDER_WIDTH}px solid #2563eb`,
+            border: `${borderWidth}px solid #2563eb`,
             color: textColor,
             backgroundColor: "white",
           }}
@@ -89,7 +108,7 @@ export function CellEditorSurface({
         spellCheck={false}
         style={{
           ...editorTextStyle,
-          border: `${CELL_EDITOR_BORDER_WIDTH}px solid #2563eb`,
+          border: `${borderWidth}px solid #2563eb`,
           boxSizing: "border-box",
           minWidth: `${cellWidth}px`,
           width: `${editorWidth}px`,
@@ -99,9 +118,19 @@ export function CellEditorSurface({
           caretColor: textColor,
           pointerEvents: "auto",
           position: "absolute",
+          left: 0,
+          top: 0,
+          resize: "none",
+          overflow: "hidden",
+          outline: "none",
           backgroundColor: hasColoredRefs ? "transparent" : "white",
         }}
         value={editValue}
+        readOnly={readOnly}
+        onCompositionStart={onCompositionStart}
+        onCompositionEnd={onCompositionEnd}
+        onPaste={onPaste}
+        onSelect={onSelect}
         onBlur={onBlur}
         onChange={onChange}
         onClick={onClick}

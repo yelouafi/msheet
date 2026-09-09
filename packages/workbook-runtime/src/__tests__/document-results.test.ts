@@ -5,6 +5,28 @@ import { reconstructDocumentResults } from "../reconstruct-document-results";
 import { createFormulaEnvironment } from "../formula-environment";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
 import { readStoredCell } from "../internal/cell-store";
+import {loadWorkbookRuntime} from "../index";
+
+it("rebuilds nonempty literal caches while keeping annotation-only cells sparse", async () => {
+  const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {}), sheetId = "sheet-1";
+  await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "3"}, {row: 0, col: 1, input: "=A1*2"}]});
+  await runtime.execute({kind: "cells.annotate", sheetId, writes: [{row: 0, col: 2, note: {author: "A", text: "Metadata only"}}]});
+  const before = runtime.snapshot().document();
+  const document = {...before, results: {...before.results, cells: {...before.results.cells,
+    [sheetId]: before.results.cells[sheetId].filter(cell => cell.row !== 0 || cell.col !== 0)}}};
+  const loaded = loadWorkbookRuntime(document, {}, () => {});
+  expect(loaded.status, JSON.stringify(loaded)).toBe("loaded");
+  if (loaded.status !== "loaded") throw Error(loaded.status);
+  expect(loaded.runtime.snapshot().document()).toEqual(before);
+  expect(loaded.runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.value).toEqual({kind: "number", value: 3});
+  expect(loaded.runtime.snapshot().cell(sheetId, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 6});
+  expect((await loaded.runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 3, input: "=A1+B1"}]})).status).toBe("committed");
+  expect(loaded.runtime.snapshot().cell(sheetId, {row: 0, col: 3})?.value).toEqual({kind: "number", value: 9});
+  expect((await loaded.runtime.execute({kind: "cells.write", sheetId, writes: [{row: 0, col: 0, input: "4"}]})).status).toBe("committed");
+  expect(loaded.runtime.snapshot().cell(sheetId, {row: 0, col: 1})?.value).toEqual({kind: "number", value: 8});
+  expect(loaded.runtime.snapshot().cell(sheetId, {row: 0, col: 3})?.value).toEqual({kind: "number", value: 12});
+  expect(runtime.snapshot().document()).toEqual(before);
+});
 
 const limits = resolveCalculationLimits(), registry = createFormulaEnvironment(FORMULA_FUNCTION_PACKS);
 async function fixture() {

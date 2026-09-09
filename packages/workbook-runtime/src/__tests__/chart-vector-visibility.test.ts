@@ -45,3 +45,16 @@ it("keeps different-length masks separate and rejects already-projected position
   expect(() => projectChartVectorVisibility(vectors, exclude, clear, createCalculationBudget(resolveCalculationLimits({maxCellReads: 1})))).toThrow("Calculation limit");
   expect(vectors[0]).toHaveLength(3);
 });
+
+it("shares owned unfiltered vectors while retaining validation and caller isolation", async () => {
+  const {ownData} = await import("../internal/owned-data");
+  const input = ownData([vector("s", 3)]);
+  expect(projectChartVectorVisibility(input, {}, clear, budget())).toBe(input);
+  expect(() => projectChartVectorVisibility([[{...input[0][0], index: 1}]], {}, clear, budget())).toThrow("unprojected");
+  expect(() => projectChartVectorVisibility([[{...input[0][0], sheetId: null}]], {}, clear, budget())).toThrow("Incomplete");
+  expect(() => projectChartVectorVisibility(input, {}, clear, createCalculationBudget(resolveCalculationLimits({maxCellReads: 1})))).toThrow("maxCellReads");
+  const raw = [vector("s", 2)], captured = projectChartVectorVisibility(raw, {}, clear, budget());
+  raw[0][0].numericValue = 99;
+  expect(captured[0][0].numericValue).toBe(0);
+  expect(Object.isFrozen(captured[0])).toBe(true);
+});

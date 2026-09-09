@@ -96,3 +96,37 @@ it("dispatches owned copy destinations through session activation and history", 
   expect(session.snapshot()).toBe(deleted);
   session.dispose();
 });
+
+it("suggests an unused default name including hidden and case-insensitive names", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.createSheet("sHeEt2");
+  const id = session.snapshot().activeSheetId;
+  await session.execute({kind: "sheet.setVisibility", sheetId: id, visibility: "hidden"});
+  expect(getWorkbookSheetTabsReadModel(session.snapshot()).suggestedNewSheetName).toBe("Sheet3");
+  session.dispose();
+});
+
+it("derives sheet management commands in visible order across hidden sheets", async () => {
+  const {getWorkbookSheetManagementReadModel} = await import("../workbook-sheet-read-models");
+  const session = createWorkbookSession({}, () => {});
+  await session.createSheet("Hidden"); await session.createSheet("Last");
+  await session.execute({kind: "sheet.setVisibility", sheetId: "sheet-2", visibility: "hidden"});
+  session.activateSheet("sheet-1");
+  const model = getWorkbookSheetManagementReadModel(session.snapshot())!;
+  expect(model.moveLeftCommand).toBeNull(); expect(model.moveRightCommand).toEqual({kind: "sheet.moveBefore", sheetId: "sheet-1", beforeSheetId: null});
+  expect(model.hiddenSheets.map(sheet => sheet.id)).toEqual(["sheet-2"]);
+  await session.execute(model.moveRightCommand!);
+  expect(getWorkbookSheetTabsReadModel(session.snapshot()).sheetTabs.map(sheet => sheet.id)).toEqual(["sheet-3", "sheet-1"]);
+  session.beginEdit("draft"); expect(getWorkbookSheetManagementReadModel(session.snapshot())?.enabled).toBe(false);
+  session.dispose();
+});
+it("protects the last visible sheet from deletion and exposes the authored tab color", async () => {
+  const {getWorkbookSheetManagementReadModel} = await import("../workbook-sheet-read-models");
+  const session = createWorkbookSession({}, () => {});
+  expect(getWorkbookSheetManagementReadModel(session.snapshot())?.deleteCommand).toBeNull();
+  await session.createSheet("Other");
+  await session.execute({kind: "sheet.setTabColor", sheetId: "sheet-2", color: "#ff0000"});
+  const model = getWorkbookSheetManagementReadModel(session.snapshot())!;
+  expect(model.deleteCommand).toEqual({kind: "sheet.delete", sheetId: "sheet-2"}); expect(model.color).toBe("#ff0000");
+  session.dispose();
+});

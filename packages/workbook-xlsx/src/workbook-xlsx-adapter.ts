@@ -22,14 +22,14 @@ function toDiagnostic(warning: XlsxCompatibilityWarning): WorkbookXlsxDiagnostic
   return { severity: "warning", ...warning };
 }
 
-export class WorkbookXlsxAdapter implements WorkbookFormatAdapter<WorkbookXlsxDiagnostic> {
+export class WorkbookXlsxAdapter implements WorkbookFormatAdapter<WorkbookDocument, WorkbookXlsxDiagnostic> {
   readonly format = {
     id: "xlsx",
     extension: XLSX_WORKBOOK_EXTENSION,
     mimeType: XLSX_WORKBOOK_MIME_TYPE,
   } as const;
 
-  async import(bytes: Uint8Array): Promise<WorkbookImportResult<WorkbookXlsxDiagnostic>> {
+  async import(bytes: Uint8Array): Promise<WorkbookImportResult<WorkbookDocument, WorkbookXlsxDiagnostic>> {
     const imported = await parseXlsxWorkbook(bytes);
     return {
       document: imported.document,

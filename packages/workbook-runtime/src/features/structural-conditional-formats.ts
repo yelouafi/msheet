@@ -1,8 +1,12 @@
+import { projectStructuralPivotFormulaCoordinate } from "./structural-pivot-formula-coordinate";
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
+import { projectConditionalFormatFormulaLabels } from "./project-conditional-format-formula-labels";
+import { projectPivotRuleFormulaLabels } from "./project-pivot-rule-formula-labels";
 import type { AuthoredPivot } from "../model/workbook";
 import { transformPivotRuleFormulas } from "./transform-pivot-rule-formulas";
 import { updatePivotRuleFormulas } from "./update-pivot-rule-formulas";
-import { readPivotThresholdFormulaProgram } from "./pivot-formula-program";
+import { getPivotThresholdFormulaPlacement } from "./pivot-formula-program";
 import { projectStructuralPivotAnchor } from "./structural-pivot-anchors";
 import type { SelectionRange } from "@msheet/core/types";
 import { normalizeBounds } from "@msheet/core/bounds";
@@ -23,7 +27,7 @@ export function prepareStructuralConditionalFormats(current: readonly Immutable<
   axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget, pivotContext?: {
     readonly pivots: Readonly<Record<string, Immutable<Pick<AuthoredPivot, "sheetId" | "anchor">>>>;
     readonly generatedRegions: readonly GeneratedReferenceRegion[];
-  }) {
+  }, registry?: FormulaFunctionRegistryReadView) {
   if (!current) return current;
   const result: Immutable<AuthoredConditionalFormatRule>[] = [];
   for (const rule of current) {
@@ -42,8 +46,9 @@ export function prepareStructuralConditionalFormats(current: readonly Immutable<
           {definition: {scope: rule.scope, condition: rule.condition, formulaAnchor: anchor}, placement: previous}, budget);
         const pivotFormulas = transformPivotRuleFormulas(initial, rule.condition, previous, next,
           {kind: "structural", target, axis, splice, generatedRegions: pivotContext.generatedRegions}, budget);
-        const formulaAnchor = readPivotThresholdFormulaProgram(pivotFormulas.slots[0].program, budget).cell;
-        result.push(ownData({...rule, ranges: [], formulaAnchor, pivotFormulas}));
+        const formulaAnchor = getPivotThresholdFormulaPlacement(pivotFormulas.slots[0].program, budget).cell;
+        result.push(ownData({...rule, ranges: [], formulaAnchor,
+          ...projectPivotRuleFormulaLabels(rule.condition, pivotFormulas, budget, registry)}));
         continue;
       }
       // Coverage is derived from result membership, not surviving worksheet
@@ -51,9 +56,7 @@ export function prepareStructuralConditionalFormats(current: readonly Immutable<
       budget.charge("maxMaterializedCells", 1);
       let formulaAnchor = rule.formulaAnchor;
       if (formulaAnchor && host.id === target.id) {
-        const mapped = splice.mapReferenceInterval(formulaAnchor[axis], formulaAnchor[axis]);
-        if (!mapped && splice.kind === "insert") throw new TypeError("Invalid Pivot formula coordinate.");
-        formulaAnchor = {...formulaAnchor, [axis]: mapped?.[0] ?? Math.min(splice.index, splice.nextSize - 1)};
+        formulaAnchor = projectStructuralPivotFormulaCoordinate(formulaAnchor, axis, splice);
       }
       result.push(ownData({...rule, ranges: [], ...(formulaAnchor ? {formulaAnchor} : {})}));
       continue;
@@ -92,8 +95,9 @@ export function prepareStructuralConditionalFormats(current: readonly Immutable<
     const covered = projected && ranges.some(range => projected.row >= range.start.row && projected.row <= range.end.row
       && projected.col >= range.start.col && projected.col <= range.end.col);
     budget.charge("maxCellReads", ranges.length);
-    result.push(ownData({...rule, ranges, ...(slots.length ? {formulaBindings: slots,
-      formulaAnchor: covered ? projected : ranges[0].start} : {})}));
+    const formulaAnchor = covered ? projected : ranges[0].start;
+    result.push(ownData({...rule, ranges, ...(slots.length ? {
+      ...projectConditionalFormatFormulaLabels(rule.condition, slots, formulaAnchor, budget, registry), formulaAnchor} : {})}));
   }
   return ownData(result);
 }

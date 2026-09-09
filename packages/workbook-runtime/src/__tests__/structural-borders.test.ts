@@ -14,8 +14,8 @@ it("splits a shared edge on insertion and restores both owners with their origin
     const result = prepareStructuralBorders(current, axis, new AxisSplice("insert", 10, 2, 2), budget());
     expect(result).toEqual({[`${prefix}:2:1`]: {start: a}, [`${prefix}:4:1`]: {end: b}});
     expect(result[`${prefix}:4:1`].end).toBe(b);
-    expect(decodeDocumentBorders(result, {rows: 12, cols: 12}, budget()).edges).toEqual(result);
-    expect(prepareStructuralBorders(result, axis, new AxisSplice("delete", 12, 2, 2), budget())).toEqual(current);
+    expect(decodeDocumentBorders(result, {rows: 10, cols: 10}, budget()).edges).toEqual(result);
+    expect(prepareStructuralBorders(result, axis, new AxisSplice("delete", 10, 2, 2), budget())).toEqual(current);
   }
 });
 
@@ -28,8 +28,8 @@ it("joins surviving sides after deletion and discards only contributions owned b
 
 it("shifts perpendicular edges, retains no-op identity and bounds sparse maps", () => {
   const current = ownData({"v:1:100000000": {start: a, end: b}});
-  const splice = new AxisSplice("insert", 100_000_001, 0, 1);
+  const splice = new AxisSplice("insert", 100_000_002, 0, 1);
   expect(prepareStructuralBorders(current, "row", splice, budget({maxCellReads: 1, maxMaterializedCells: 2}))).toEqual({"v:1:100000001": {start: a, end: b}});
   expect(() => prepareStructuralBorders(current, "row", splice, budget({maxMaterializedCells: 1}))).toThrow("Calculation limit");
-  expect(prepareStructuralBorders(current, "row", new AxisSplice("insert", 100_000_001, 100_000_001, 1), budget())).toBe(current);
+  expect(prepareStructuralBorders(current, "row", new AxisSplice("insert", 100_000_002, 100_000_001, 1), budget())).toBe(current);
 });

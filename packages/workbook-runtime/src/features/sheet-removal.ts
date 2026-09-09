@@ -44,7 +44,8 @@ export function prepareSheetRemoval(input: {
   const names = Object.fromEntries(Object.entries(input.names).flatMap(([key, name]) => {
     const scope = getNamedRangeScope(name);
     if (scope.kind === "worksheet" && scope.sheetId === sheet.id) return [];
-    const refersTo = name.refersTo === undefined ? undefined : invalidateSheetRefsInFormula(name.refersTo, sheet.name);
+    if (name.source && !name.referenceError && removedPivots.has(name.source.pivotTableId)) return [];
+    const refersTo = name.refersTo === undefined ? undefined : invalidateSheetRefsInFormula(name.refersTo, sheet.name, {decimalSeparator: "."});
     if (name.sheetId === sheet.id) {
       // General definitions use this ID as their authoring base; rectangular
       // names use it as the actual target, which must remain permanently broken.

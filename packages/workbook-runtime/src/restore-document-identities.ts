@@ -4,7 +4,8 @@ import type { CalculationBudget } from "./model/calculation-limits";
 
 /** Derive allocator cursors from validated durable owners and retained captures.
  * Canonical generated IDs reserve their numeric suffix; arbitrary imported IDs
- * stay unchanged. MAX_SAFE_INTEGER is an exhausted cursor, never wrapped to one. */
+ * stay unchanged. MAX_SAFE_INTEGER is an exhausted cursor, never a generated ID
+ * or a cursor wrapped to one. Reserved suffixes at or above it reject loading. */
 export function restoreDocumentIdentities(document: Immutable<AuthoredWorkbook>,
   pivots: Readonly<Record<string, Immutable<CalculatedPivot>>>, nextBorderOrder: number, budget: CalculationBudget) {
   if (!Number.isSafeInteger(nextBorderOrder) || nextBorderOrder < 1) throw new TypeError("Invalid restored border cursor.");
@@ -16,7 +17,8 @@ export function restoreDocumentIdentities(document: Immutable<AuthoredWorkbook>,
     if (!id.startsWith(prefix)) return;
     const suffix = id.slice(prefix.length);
     if (!/^[1-9][0-9]*$/.test(suffix)) return;
-    const value = suffix.length > 16 ? Number.MAX_SAFE_INTEGER : Number(suffix);
+    const value = Number(suffix);
+    if (!Number.isSafeInteger(value) || value === Number.MAX_SAFE_INTEGER) throw new TypeError("Unsafe generated document identity.");
     result[cursor] = Math.max(result[cursor], value >= Number.MAX_SAFE_INTEGER - 1 ? Number.MAX_SAFE_INTEGER : value + 1);
   }
   function source(source: Immutable<CalculatedPivot>["sourceSnapshot"]["source"]) {

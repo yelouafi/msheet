@@ -6,6 +6,15 @@ import {
 } from "../charts";
 
 describe("chart domain normalization", () => {
+  it("owns explicit named-source scopes while preserving omitted lookup scope", () => {
+    const scope = {kind: "worksheet" as const, sheetId: "source"};
+    const result = normalizeChartDataSource({kind: "namedRange", name: " Data ", scope, orientation: "columns"});
+    scope.sheetId = "changed";
+    expect(result).toEqual({kind: "namedRange", name: "Data", scope: {kind: "worksheet", sheetId: "source"}, orientation: "columns"});
+    expect(normalizeChartDataSource({kind: "namedRange", name: "Data", scope: {kind: "workbook"}, orientation: "columns"}))
+      .toMatchObject({scope: {kind: "workbook"}});
+    expect(normalizeChartDataSource({kind: "namedRange", name: "Data", orientation: "columns"})).not.toHaveProperty("scope");
+  });
   it("retains the PivotChart marker only for a PivotTable result source", () => {
     expect(normalizeChartSpec({
       pivotChart: true,

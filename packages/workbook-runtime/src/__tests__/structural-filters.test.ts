@@ -13,11 +13,11 @@ it("projects criteria and sort ownership by absolute columns and removes deleted
   const current = filters();
   const result = prepareStructuralFilters(current, "col", new AxisSplice("delete", 10, 2, 2), budget())!;
   expect(result.f).toEqual({range: {start: {row: 1, col: 1}, end: {row: 5, col: 2}}, hasHeaders: true, hasTotals: true, criteria: {1: {type: "blank"}}});
-  expect(decodeDocumentFilters(result, {rows: 10, cols: 8}, budget())).toEqual(result);
+  expect(decodeDocumentFilters(result, {rows: 10, cols: 10}, budget())).toEqual(result);
   expect(result.f.criteria[1]).toBe(current.f.criteria[1]);
   const inserted = prepareStructuralFilters(current, "col", new AxisSplice("insert", 10, 2, 2), budget())!;
   expect(inserted.f).toMatchObject({range: {end: {col: 6}}, criteria: {5: {type: "equals", value: "Yes"}}, sort: {col: 5}});
-  expect(prepareStructuralFilters(inserted, "col", new AxisSplice("delete", 12, 2, 2), budget())).toEqual(current);
+  expect(prepareStructuralFilters(inserted, "col", new AxisSplice("delete", 10, 2, 2), budget())).toEqual(current);
 });
 
 it("does not promote data rows when headers or totals are deleted and removes empty filters", () => {
@@ -30,7 +30,7 @@ it("does not promote data rows when headers or totals are deleted and removes em
 
 it("preserves no-op identity and rejects budget exhaustion without changing source filters", () => {
   const current = filters();
-  expect(prepareStructuralFilters(current, "row", new AxisSplice("insert", 10, 10, 1), budget())).toBe(current);
+  expect(prepareStructuralFilters(current, "row", new AxisSplice("insert", 10, 9, 1), budget())).toBe(current);
   expect(() => prepareStructuralFilters(current, "col", new AxisSplice("insert", 10, 0, 1), budget({maxCellReads: 1}))).toThrow("Calculation limit");
   expect(current.f.sort?.col).toBe(3);
 });

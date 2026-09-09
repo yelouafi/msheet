@@ -1,5 +1,3 @@
-import type { WorkbookDocument } from "@msheet/workbook";
-
 export type WorkbookFormatDiagnosticSeverity = "warning" | "error";
 
 export interface WorkbookFormatDiagnostic {
@@ -16,8 +14,8 @@ export interface WorkbookFormatDescriptor {
 }
 
 export interface WorkbookImportResult<
+  Document,
   Diagnostic extends WorkbookFormatDiagnostic = WorkbookFormatDiagnostic,
-  Document = WorkbookDocument,
 > {
   document: Document;
   diagnostics: Diagnostic[];
@@ -32,10 +30,10 @@ export interface WorkbookExportResult<
 
 /** Headless bridge between a file format and the canonical workbook document. */
 export interface WorkbookFormatAdapter<
+  Document,
   Diagnostic extends WorkbookFormatDiagnostic = WorkbookFormatDiagnostic,
-  Document = WorkbookDocument,
 > {
   readonly format: WorkbookFormatDescriptor;
-  import(bytes: Uint8Array): Promise<WorkbookImportResult<Diagnostic, Document>>;
+  import(bytes: Uint8Array): Promise<WorkbookImportResult<Document, Diagnostic>>;
   export(document: Document): Promise<WorkbookExportResult<Diagnostic>>;
 }

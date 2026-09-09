@@ -1,24 +1,37 @@
-/** One validated insertion/deletion in a finite worksheet axis. This is a
- * coordinate transform only: each owner decides what a removed range means. */
-export class AxisSplice {
+/** Coordinate-only capability for one contained rectangular owner. */
+export interface AxisProjection {
+  readonly kind: "insert" | "delete";
+  readonly size: number;
+  readonly index: number;
+  readonly count: number;
+  readonly nextSize: number;
+  mapIndex(value: number): number | null;
+  mapInterval(start: number, end: number): readonly [number, number] | null;
+  mapReferenceInterval(start: number, end: number): readonly [number, number] | null;
+}
+
+/** One insertion/deletion within a fixed worksheet axis. Removed cells and
+ * insertion overflow have no destination; vacated slots remain blank. Each
+ * durable owner decides whether losing any of its coordinates is permitted. */
+export class AxisSplice implements AxisProjection {
   readonly nextSize: number;
 
   constructor(readonly kind: "insert" | "delete", readonly size: number,
     readonly index: number, readonly count: number) {
     if ((kind !== "insert" && kind !== "delete")
       || !Number.isSafeInteger(size) || size < 1
-      || !Number.isSafeInteger(index) || index < 0 || index > size
+      || !Number.isSafeInteger(index) || index < 0 || index >= size
       || !Number.isSafeInteger(count) || count < 1
-      || (kind === "insert" ? count > Number.MAX_SAFE_INTEGER - size : count > size - index || count >= size))
+      || count > Number.MAX_SAFE_INTEGER - index)
       throw new TypeError("Invalid worksheet axis splice.");
-    this.nextSize = size + (kind === "insert" ? count : -count);
+    this.nextSize = size;
     Object.freeze(this);
   }
 
   mapIndex(value: number): number | null {
     this.assertIndex(value);
     if (value < this.index) return value;
-    if (this.kind === "insert") return value + this.count;
+    if (this.kind === "insert") return value < this.size - this.count ? value + this.count : null;
     return value < this.index + this.count ? null : value - this.count;
   }
 
@@ -35,11 +48,12 @@ export class AxisSplice {
       throw new TypeError("Invalid reference interval.");
     if (start > end) throw new TypeError("Expected an ordered axis interval.");
     if (this.kind === "insert") {
-      if (end >= this.index && end >= Number.MAX_SAFE_INTEGER - this.count) return null;
-      return Object.freeze([
-        start >= this.index ? start + this.count : start,
-        end >= this.index ? end + this.count : end,
-      ]);
+      const prefixEnd = Math.min(end, this.index - 1);
+      const suffixStart = Math.max(start, this.index), suffixEnd = Math.min(end, this.size - this.count - 1);
+      const prefix = start <= prefixEnd, suffix = suffixStart <= suffixEnd;
+      if (!prefix && !suffix) return null;
+      return Object.freeze([prefix ? start : suffixStart + this.count,
+        suffix ? suffixEnd + this.count : prefixEnd]);
     }
     const limit = this.index + this.count;
     if (start >= this.index && end < limit) return null;

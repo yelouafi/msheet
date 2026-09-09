@@ -2,10 +2,6 @@ import type {
   WorksheetOutlineAxis,
   WorksheetOutlineGroup,
 } from "@msheet/core/types";
-import {
-  containsWorksheetOutlineGroup,
-  getWorksheetOutlineGroupLevel,
-} from "@msheet/core/worksheet-outline";
 import type { GridLayoutMetrics, LayoutRect } from "@msheet/grid-layout";
 import type { GridOverlayViewModelBase } from "./grid-overlay-view-model";
 import type {
@@ -105,6 +101,7 @@ export function resolveGridOutlineChrome(
   rowGroups: readonly WorksheetOutlineGroup[],
   columnGroups: readonly WorksheetOutlineGroup[],
 ): RenderSurfaceChrome {
+  if (chrome.rowHeaderWidth <= 0 && chrome.columnHeaderHeight <= 0) return chrome;
   const rowDepth = getOutlineDepth(rowGroups);
   const columnDepth = getOutlineDepth(columnGroups);
   const rowOutlineGutterWidth = chrome.rowOutlineGutterWidth
@@ -174,10 +171,26 @@ export function createGridOutlineControlsViewModel({
   };
 }
 
+/** Outline groups are laminar. One sorted traversal supplies depth, ancestor
+ * visibility and the selected threshold without pairwise containment scans. */
+function analyzeOutline(groups: readonly WorksheetOutlineGroup[]) {
+  const stack: {group: WorksheetOutlineGroup; hidden: boolean}[] = [];
+  const levels = new Map<string, number>(), hidden = new Set<string>();
+  let depth = 0, firstLevel = 1, lastLevel = Number.POSITIVE_INFINITY;
+  for (const group of [...groups].sort((a, b) => a.start - b.start || b.end - a.end)) {
+    while (stack.length && stack.at(-1)!.group.end < group.end) stack.pop();
+    const level = stack.length + 1, parent = stack.at(-1);
+    const concealed = !!parent && (parent.hidden || parent.group.collapsed);
+    levels.set(group.id, level); if (concealed) hidden.add(group.id);
+    stack.push({group, hidden: concealed}); depth = Math.max(depth, level);
+    if (group.collapsed) lastLevel = Math.min(lastLevel, level);
+    else firstLevel = Math.max(firstLevel, level + 1);
+  }
+  return {levels, hidden, depth, selectedLevel: firstLevel <= lastLevel ? firstLevel : null};
+}
+
 function getOutlineDepth(groups: readonly WorksheetOutlineGroup[]): number {
-  return groups.reduce((depth, group) => (
-    Math.max(depth, getWorksheetOutlineGroupLevel(group, groups))
-  ), 0);
+  return analyzeOutline(groups).depth;
 }
 
 function createAxisOutlineViewModels(
@@ -189,6 +202,7 @@ function createAxisOutlineViewModels(
   if (groups.length === 0) {
     return { brackets: [], controls: [], levelControls: [] };
   }
+  const analysis = analyzeOutline(groups);
   const boundaries = axis === "row"
     ? layout.rowBoundaries
     : layout.columnBoundaries;
@@ -199,7 +213,7 @@ function createAxisOutlineViewModels(
     ? renderTransaction.freeze.frozenRows
     : renderTransaction.freeze.frozenColumns;
   const geometries = groups.flatMap((group): OutlineGroupGeometry[] => {
-    if (isHiddenByCollapsedAncestor(group, groups)) return [];
+    if (analysis.hidden.has(group.id)) return [];
     const end = boundaries[Math.min(group.end + 1, boundaries.length - 1)];
     const start = boundaries[Math.min(group.start, boundaries.length - 1)];
     if (end === undefined || start === undefined) return [];
@@ -207,7 +221,7 @@ function createAxisOutlineViewModels(
       axis,
       end,
       group,
-      level: getWorksheetOutlineGroupLevel(group, groups),
+      level: analysis.levels.get(group.id)!,
       start,
     }];
   });
@@ -229,21 +243,10 @@ function createAxisOutlineViewModels(
     controls: placeOutlineControlCandidates(candidates, renderTransaction),
     levelControls: createOutlineLevelControls(
       axis,
-      groups,
+      analysis,
       renderTransaction,
     ),
   };
-}
-
-function isHiddenByCollapsedAncestor(
-  group: WorksheetOutlineGroup,
-  groups: readonly WorksheetOutlineGroup[],
-): boolean {
-  return groups.some((candidate) => (
-    candidate.id !== group.id
-    && candidate.collapsed
-    && containsWorksheetOutlineGroup(candidate, group)
-  ));
 }
 
 function placeOutlineControlCandidates(
@@ -445,11 +448,10 @@ function createOutlineBracketPaneSegments(
 
 function createOutlineLevelControls(
   axis: WorksheetOutlineAxis,
-  groups: readonly WorksheetOutlineGroup[],
+  analysis: ReturnType<typeof analyzeOutline>,
   renderTransaction: GridRenderTransaction,
 ): GridOutlineLevelControlViewModel[] {
-  const depth = getOutlineDepth(groups);
-  const selectedLevel = getSelectedOutlineLevel(groups, depth);
+  const {depth, selectedLevel} = analysis;
   const chrome = renderTransaction.chrome;
   const rowOutlineGutterWidth = chrome?.rowOutlineGutterWidth ?? 0;
   const columnOutlineGutterHeight = chrome?.columnOutlineGutterHeight ?? 0;
@@ -479,19 +481,6 @@ function createOutlineLevelControls(
       selected: selectedLevel === level,
     };
   });
-}
-
-function getSelectedOutlineLevel(
-  groups: readonly WorksheetOutlineGroup[],
-  depth: number,
-): number | null {
-  for (let level = 1; level <= depth + 1; level += 1) {
-    const matches = groups.every((group) => (
-      group.collapsed === (getWorksheetOutlineGroupLevel(group, groups) >= level)
-    ));
-    if (matches) return level;
-  }
-  return null;
 }
 
 function toSheetSurfaceRect(

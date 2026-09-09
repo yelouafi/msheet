@@ -6,13 +6,29 @@ import { parse } from "@msheet/formula/parser";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { TokenType } from "@msheet/formula/tokens";
 import { ErrorType } from "@msheet/core/errors";
+import { CURRENT_WORKBOOK_NAME_QUALIFIER, isValidNamedRangeName } from "@msheet/core/named-ranges";
 
 const UNQUOTED_SHEET_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export function serializeDefinedNameQualifier(qualifier: string): string {
+  return qualifier === CURRENT_WORKBOOK_NAME_QUALIFIER ? qualifier : serializeSheetName(qualifier);
+}
 
 export function serializeSheetName(name: string): string {
   if (UNQUOTED_SHEET_NAME_RE.test(name)) {
     return name;
   }
+  return `'${name.replace(/'/g, "''")}'`;
+}
+
+/** Force an identifier when a defined name resembles a cell or a localized
+ * boolean. Quoted identifiers preserve the name's spelling without ambiguity. */
+export function serializeDefinedName(name: string): string {
+  try {
+    const tokens = tokenize(name);
+    if (tokens.length === 2 && tokens[0].type === TokenType.Identifier && tokens[0].value === name
+      && tokens[1].type === TokenType.EOF) return name;
+  } catch { /* Quoting also handles otherwise non-tokenizable identifier text. */ }
   return `'${name.replace(/'/g, "''")}'`;
 }
 
@@ -135,7 +151,7 @@ export function invalidateSheetRefsInFormula(
 
     result += body.slice(cursor, qualifier.position);
     result += ErrorType.REF;
-    cursor = last.position + last.value.length;
+    cursor = last.position + (last.sourceLength ?? last.value.length);
     changed = true;
     index += 2;
   }
@@ -153,6 +169,9 @@ export interface NamedRangeFormulaReference {
 export interface RenameNamedRangeRefsOptions extends FormulaDialectOptions {
   functionRegistry?: FormulaFunctionRegistryReadView;
   shouldRename?: (reference: NamedRangeFormulaReference) => boolean;
+  /** Optional syntax-owned replacement for hosts that must qualify a renamed
+   * reference to avoid capturing a lexical or worksheet-local name. */
+  replacementForReference?: (reference: NamedRangeFormulaReference, context: {readonly replacementIsLexicallyBound: boolean}) => string;
 }
 
 export type RenameNamedRangeQualifierRefsOptions = RenameNamedRangeRefsOptions;
@@ -160,6 +179,29 @@ export type RenameNamedRangeQualifierRefsOptions = RenameNamedRangeRefsOptions;
 interface FormulaReplacement {
   start: number;
   end: number;
+  reference?: NamedRangeFormulaReference;
+  boundNames?: ReadonlySet<string>;
+}
+
+/** Token positions are ordered. Restrict each AST lookup to its own span,
+ * rather than copying or scanning the entire formula for every name. */
+function tokenIndexAtOrAfter(tokens: ReturnType<typeof tokenize>, position: number): number {
+  let low = 0, high = tokens.length;
+  while (low < high) {
+    const middle = low + Math.floor((high - low) / 2);
+    if (tokens[middle].position < position) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function nameTokenInSpan(tokens: ReturnType<typeof tokenize>, node: Extract<ASTNode, {type: "name"}>, key: string) {
+  for (let index = tokenIndexAtOrAfter(tokens, node.span.end) - 1;
+    index >= 0 && tokens[index].position >= node.span.start; index--) {
+    const token = tokens[index];
+    if (token.type === TokenType.Identifier && token.value.trim().toUpperCase() === key) return token;
+  }
+  return undefined;
 }
 
 function isLambdaCall(node: ASTNode): boolean {
@@ -205,16 +247,13 @@ function visitNamedRangeReferences(
     ) {
       return;
     }
-    const token = [...tokens].reverse().find((candidate) => (
-      candidate.type === TokenType.Identifier
-      && candidate.position >= node.span.start
-      && candidate.position < node.span.end
-      && candidate.value.trim().toUpperCase() === key
-    ));
+    const token = nameTokenInSpan(tokens, node, key);
     if (token) {
       replacements.push({
         start: token.position,
-        end: token.position + token.value.length,
+        end: token.position + (token.sourceLength ?? token.value.length),
+        reference: {name: node.name, ...(node.qualifier ? {qualifier: node.qualifier} : {})},
+        boundNames,
       });
     }
     return;
@@ -529,7 +568,10 @@ export function renameNamedRangeRefsInFormula(
   for (const replacement of replacements) {
     if (replacement.start < cursor) continue;
     result += body.slice(cursor, replacement.start);
-    result += newName;
+    result += replacement.reference && options.replacementForReference
+      ? options.replacementForReference(replacement.reference, {replacementIsLexicallyBound: !replacement.reference.qualifier
+        && Boolean(replacement.boundNames?.has(newName.trim().toUpperCase()))})
+      : isValidNamedRangeName(newName) ? serializeDefinedName(newName.trim()) : newName;
     cursor = replacement.end;
   }
   result += body.slice(cursor);
@@ -547,11 +589,11 @@ export function qualifyNamedRangeRefsInFormula(
   qualifier: string,
   options: RenameNamedRangeRefsOptions = {},
 ): string {
-  const serializedQualifier = serializeSheetName(qualifier);
+  const serializedQualifier = serializeDefinedNameQualifier(qualifier);
   return names.reduce((formula, name) => renameNamedRangeRefsInFormula(
     formula,
     name,
-    `${serializedQualifier}!${name}`,
+    `${serializedQualifier}!${serializeDefinedName(name)}`,
     {
       ...options,
       shouldRename: (reference) => (
@@ -602,12 +644,9 @@ export function renameNamedRangeQualifierRefsInFormula(
     ) {
       return;
     }
-    const token = tokens.find((candidate) => (
-      candidate.type === TokenType.Identifier
-      && candidate.position === node.span.start
-      && candidate.value.trim().toUpperCase() === oldKey
-    ));
-    if (!token) return;
+    const token = tokens[tokenIndexAtOrAfter(tokens, node.span.start)];
+    if (!token || token.type !== TokenType.Identifier || token.position !== node.span.start
+      || token.value.trim().toUpperCase() !== oldKey) return;
     replacements.push({
       start: token.position,
       end: body[token.position] === "'"

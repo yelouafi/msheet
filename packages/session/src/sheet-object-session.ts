@@ -39,15 +39,15 @@ import {
 import { normalizeBounds } from "@msheet/core/bounds";
 import { getSelectionBounds } from "@msheet/core/selection";
 import type { FormulaRef } from "@msheet/formula-language";
-import {
-  createPivotCellValueKey,
-  type ResolvedBubbleRoleDefinition,
-  type ResolvedBubbleSeriesDefinition,
-  type PivotRefreshError,
-  type PivotSlicerMutationResult,
-  type PivotSlicerMutationTask,
-  type PivotSourceFieldKind,
-  type PivotSourceMember,
+import {createPivotCellValueKey} from "@msheet/pivot";
+import type {
+  ResolvedBubbleRoleDefinition,
+  ResolvedBubbleSeriesDefinition,
+  PivotRefreshError,
+  PivotSlicerMutationResult,
+  PivotSlicerMutationTask,
+  PivotSourceFieldKind,
+  PivotSourceMember,
 } from "@msheet/workbook";
 import type { SheetObjectAnchorInput } from "@msheet/core/sheet-objects";
 import { DISPLAY_FORMAT_PLAIN_TEXT } from "@msheet/formula/display-format";

@@ -1,0 +1,175 @@
+import {planDocumentCellRecords} from "./features/document-cell-records";
+import {decodeDocumentValue} from "./model/document-value";
+import {decodeDocumentAxisMap} from "./features/document-sheet-geometry";
+import type {StoredValue} from "./model/value";
+import type {AuthoredCell} from "./model/workbook";
+import type {CellRange} from "@msheet/core/types";
+import {getOwnerCellForBorderEdge, parseBorderEdgeKey} from "@msheet/core/borders";
+import {ownData, type Immutable} from "./internal/owned-data";
+import {storedCells} from "./internal/cell-store";
+import {readDocumentRecord} from "./model/document-record";
+import {isValidWorksheetName} from "./model/sheet-name";
+import {createCalculationBudget, resolveCalculationLimits, type CalculationLimits, type CalculationBudget} from "./model/calculation-limits";
+import {planDocumentAuthoredCells} from "./features/document-authored-cells";
+import {decodeDocumentBorders} from "./features/document-borders";
+import {decodeDocumentDataValidation} from "./features/document-data-validation";
+import {decodeDocumentConditionalFormats} from "./features/document-conditional-formats";
+import {readRangeCopySource, registerRangeCopySource, type CapturedRangeCopySource, type WorkbookRangeCopySource} from "./range-copy-source";
+import type {WorkbookDocumentCell} from "./workbook-document";
+import {reanchorExportedRangeRules} from "./features/reanchor-exported-range-rules";
+
+/** Format-neutral selected data. Adapters own serialization and envelope versions.
+ * Import always produces a detached copy; this data grants no source-move authority. */
+export interface WorkbookRangeDocument {
+  readonly range: Immutable<CellRange>;
+  readonly values?: readonly {readonly row: number; readonly col: number; readonly data: Immutable<StoredValue>}[];
+  readonly sheet: Omit<CapturedRangeCopySource["sheet"], "cells" | "merges"> & {readonly cells: readonly WorkbookDocumentCell[]};
+}
+export interface WorkbookRangeDocumentExportOptions {
+  /** Preserve historical programs by default. Single-expression consumers can
+   * request equivalent formulas anchored at each rule's first covered cell;
+   * histories that cannot be represented this way reject rather than flatten. */
+  readonly ruleFormulaAnchors?: "preserve" | "first-covered-cell";
+}
+
+export function exportWorkbookRangeDocument(source: WorkbookRangeCopySource, limits: Partial<CalculationLimits> = {},
+  options: WorkbookRangeDocumentExportOptions = {}): Immutable<WorkbookRangeDocument> {
+  const captured = readRangeCopySource(source), budget = createCalculationBudget(resolveCalculationLimits(limits));
+  const configuration = readDocumentRecord(options, ["ruleFormulaAnchors"]);
+  if (configuration.ruleFormulaAnchors !== undefined && configuration.ruleFormulaAnchors !== "preserve" && configuration.ruleFormulaAnchors !== "first-covered-cell")
+    throw new TypeError("Invalid range-document rule anchor policy.");
+  const {cells: store, merges: _merges, ...sheet} = captured.sheet;
+  const cells: WorkbookDocumentCell[] = [];
+  for (const [row, col, data] of storedCells<AuthoredCell>(store)) {
+    budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1); cells.push({row, col, data});
+  }
+  const values: {row: number; col: number; data: Immutable<StoredValue>}[] | undefined = captured.values === undefined ? undefined : [];
+  if (values) for (const [row, col, data] of storedCells<StoredValue>(captured.values!)) {
+    budget.charge("maxCellReads", 1); budget.charge("maxMaterializedCells", 1); values.push({row, col, data});
+  }
+  return ownData({range: captured.range, sheet: {...sheet, cells,
+    ...(configuration.ruleFormulaAnchors === "first-covered-cell" ? reanchorExportedRangeRules(captured.sheet, budget) : {})},
+    ...(values === undefined ? {} : {values})});
+}
+
+/** Decode without publishing a workbook or evaluating formulas. Range paste still
+ * applies destination protection, ownership, validation and calculation limits. */
+export function importWorkbookRangeDocument(input: unknown, limits: Partial<CalculationLimits> = {}): WorkbookRangeCopySource {
+  return decodeRangeDocument(input, createCalculationBudget(resolveCalculationLimits(limits)));
+}
+
+function* planRangeDocument(input: unknown, budget: CalculationBudget): Generator<void, WorkbookRangeCopySource, unknown> {
+  const root = readDocumentRecord(input, ["range", "sheet", "values"]);
+  const sheet = readDocumentRecord(root.sheet, ["id", "name", "gridRows", "gridCols", "cells", "borderEdges", "dataValidationRules", "conditionalFormats", "columnWidths"]);
+  if (typeof sheet.id !== "string" || !sheet.id.length || !isValidWorksheetName(sheet.name)) throw new TypeError("Invalid range document sheet identity.");
+  if (![sheet.gridRows, sheet.gridCols].every(value => typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value < Number.MAX_SAFE_INTEGER))
+    throw new TypeError("Invalid range document grid.");
+  const grid = {rows: sheet.gridRows as number, cols: sheet.gridCols as number};
+  const rawRange = readDocumentRecord(root.range, ["start", "end"]);
+  const coord = (input: unknown) => {
+    const value = readDocumentRecord(input, ["row", "col"]);
+    if (typeof value.row !== "number" || typeof value.col !== "number" || ![value.row, value.col].every(n => Number.isSafeInteger(n) && n >= 0)
+      || value.row >= grid.rows || value.col >= grid.cols) throw new TypeError("Invalid range document coordinate.");
+    return {row: value.row, col: value.col};
+  };
+  const range = {start: coord(rawRange.start), end: coord(rawRange.end)};
+  if (range.start.row > range.end.row || range.start.col > range.end.col) throw new TypeError("Range document coordinates must be normalized.");
+  const contains = (cell: {readonly row: number; readonly col: number}) => cell.row >= range.start.row && cell.row <= range.end.row
+    && cell.col >= range.start.col && cell.col <= range.end.col;
+  const cells = yield* planDocumentAuthoredCells(sheet.cells, grid, budget);
+  for (const [row, col] of storedCells<AuthoredCell>(cells)) {
+    budget.charge("maxCellReads", 1);
+    if (!contains({row, col})) throw new TypeError("Range document contains an outside cell.");
+  }
+  const values = root.values === undefined ? undefined : yield* planDocumentCellRecords<StoredValue>(root.values, grid, decodeDocumentValue, budget);
+  if (values !== undefined) for (const [row, col] of storedCells<StoredValue>(values)) {
+    budget.charge("maxCellReads", 1);
+    if (!contains({row, col})) throw new TypeError("Range document contains an outside captured value.");
+  }
+  const columnWidths = sheet.columnWidths === undefined ? undefined : decodeDocumentAxisMap(sheet.columnWidths, grid.cols, "dimension", budget);
+  if (columnWidths) for (const column of Object.keys(columnWidths)) {
+    budget.charge("maxCellReads", 1);
+    if (Number(column) < range.start.col || Number(column) > range.end.col) throw new TypeError("Range document contains an outside column width.");
+  }
+  const borderEdges = decodeDocumentBorders(sheet.borderEdges, grid, budget).edges;
+  for (const [key, edge] of Object.entries(borderEdges)) for (const side of ["start", "end"] as const) {
+    budget.charge("maxCellReads", 1);
+    if (edge[side] && !contains(getOwnerCellForBorderEdge(parseBorderEdgeKey(key)!, side)!)) throw new TypeError("Range document contains an outside border owner.");
+  }
+  const dataValidationRules = decodeDocumentDataValidation(sheet.dataValidationRules === undefined ? [] : sheet.dataValidationRules, grid, budget, sheet.id);
+  const conditionalFormats = decodeDocumentConditionalFormats(sheet.conditionalFormats === undefined ? [] : sheet.conditionalFormats, grid, budget, sheet.id, sheet.name);
+  const ids = new Set<string>();
+  for (const rule of [...dataValidationRules, ...conditionalFormats]) {
+    budget.charge("maxCellReads", 1);
+    if (ids.has(rule.id)) throw new TypeError("Range document rule identities must be unique.");
+    ids.add(rule.id);
+    if ("scope" in rule && rule.scope) throw new TypeError("Range document cannot own a Pivot-scoped rule.");
+    for (const area of rule.ranges) {
+      budget.charge("maxCellReads", 1);
+      if (!contains(area.start) || !contains(area.end)) throw new TypeError("Range document contains outside rule coverage.");
+    }
+  }
+  return registerRangeCopySource(ownData({range, ...(values === undefined ? {} : {values}), sheet: {id: sheet.id, name: sheet.name, gridRows: grid.rows, gridCols: grid.cols,
+    cells, merges: {}, borderEdges, dataValidationRules, conditionalFormats, ...(columnWidths === undefined ? {} : {columnWidths})}}));
+}
+
+function decodeRangeDocument(input: unknown, budget: CalculationBudget): WorkbookRangeCopySource {
+  const plan = planRangeDocument(input, budget);
+  let step = plan.next();
+  while (!step.done) step = plan.next();
+  return step.value;
+}
+
+/** Detached incremental import. Each step decodes at most maxWork cell records
+ * or advances a store assembly checkpoint. Only finish exposes a paste source. */
+export function createWorkbookRangeDocumentImportTask(input: unknown, limits: Partial<CalculationLimits> = {}) {
+  const resolved = resolveCalculationLimits(limits);
+  // Bound the largest retained arrays before copying caller-owned input. The
+  // decoder still accounts for every record and derived allocation independently.
+  const root = readDocumentRecord(input, ["range", "sheet", "values"]);
+  const sheet = readDocumentRecord(root.sheet, ["id", "name", "gridRows", "gridCols", "cells", "borderEdges", "dataValidationRules", "conditionalFormats", "columnWidths"]);
+  const captureBudget = createCalculationBudget(resolved);
+  for (const records of [sheet.cells, root.values]) if (Array.isArray(records)) captureBudget.charge("maxMaterializedCells", records.length);
+  const budget = createCalculationBudget(resolved);
+  const plan = planRangeDocument(ownData(input), budget);
+  let step = plan.next();
+  let failure: unknown;
+  let failed = false;
+  const advance = () => {
+    if (failed) throw failure;
+    try {step = plan.next();} catch (error) {failed = true; failure = error; throw error;}
+  };
+  return Object.freeze({
+    prepareNext(maxWork: number): boolean {
+      if (!Number.isSafeInteger(maxWork) || maxWork <= 0) throw new TypeError("Import work must be a positive safe integer.");
+      if (failed) throw failure;
+      for (let count = 0; count < maxWork && !step.done; count++) advance();
+      return step.done === true;
+    },
+    finish(): WorkbookRangeCopySource {
+      if (failed) throw failure;
+      while (!step.done) advance();
+      return step.value;
+    },
+  });
+}
+
+/** Multi-area clipboard import shares one work budget across every region. */
+export function importWorkbookRangeDocuments(input: unknown, limits: Partial<CalculationLimits> = {}): readonly WorkbookRangeCopySource[] {
+  if (!Array.isArray(input) || !input.length || input.length > 1024) throw new TypeError("Range documents require one to 1024 regions.");
+  const budget = createCalculationBudget(resolveCalculationLimits(limits));
+  budget.charge("maxMaterializedCells", input.length);
+  const result: WorkbookRangeCopySource[] = [];
+  for (let index = 0; index < input.length; index++) {
+    const entry = Object.getOwnPropertyDescriptor(input, String(index));
+    if (!entry || !("value" in entry)) throw new TypeError("Invalid range document entry.");
+    const source = decodeRangeDocument(entry.value, budget);
+    if (result.length) {
+      const first = readRangeCopySource(result[0]).sheet, next = readRangeCopySource(source).sheet;
+      if (first.id !== next.id || first.name !== next.name || first.gridRows !== next.gridRows || first.gridCols !== next.gridCols)
+        throw new TypeError("Range documents must share one source worksheet.");
+    }
+    result.push(source);
+  }
+  return Object.freeze(result);
+}

@@ -1,12 +1,15 @@
+import {readRangeCopySource} from "./range-copy-source";
 import { AxisSplice } from "./internal/axis-splice";
+import { CellShift } from "./internal/cell-shift";
 import { createRuleFormulaBindingReader } from "./features/rule-formula-binding-reader";
-import { normalizeBounds } from "@msheet/core/bounds";
+import { isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { ValidationStep } from "./model/validation-step";
 import { prepareRowDestinations } from "./internal/row-permutation";
 import { checkDataValidation, selectDataValidationRule } from "./features/data-validation-check";
 import { readCandidateCell } from "./features/candidate-cell";
 import { createCandidateValidationListReader } from "./create-candidate-validation-list-reader";
+import { validationListFormula } from "./features/validation-list-formula";
 import { createCandidateValidationFormulaReader } from "./create-candidate-validation-formula-reader";
 import { readStoredCell } from "./internal/cell-store";
 import { ownData, type Immutable } from "./internal/owned-data";
@@ -23,16 +26,17 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
   const targets = new Map<string, Map<string, {row: number; col: number}>>();
   for (const step of steps) {
     if (step.structuralSplice) {
-      const {sheetId, axis, kind, size, index, count} = step.structuralSplice;
+      const {sheetId, axis, kind, size, index, count, lane} = step.structuralSplice;
       if (axis !== "row" && axis !== "col") throw new TypeError("Invalid validation splice axis.");
-      const splice = new AxisSplice(kind, size, index, count), pending = targets.get(sheetId);
+      const shift = lane ? new CellShift(kind, axis, size, index, count, lane.start, lane.end) : undefined;
+      const splice = shift ? undefined : new AxisSplice(kind, size, index, count), pending = targets.get(sheetId);
       if (pending?.size) {
         const next = new Map<string, {row: number; col: number}>();
         for (const coord of pending.values()) {
           budget.charge("maxMaterializedCells", 1);
-          const destination = splice.mapIndex(coord[axis]);
-          if (destination === null) continue;
-          const projected = {...coord, [axis]: destination};
+          const destination = splice?.mapIndex(coord[axis]);
+          const projected = shift ? shift.mapCoordinate(coord) : destination === null ? null : {...coord, [axis]: destination!};
+          if (!projected) continue;
           next.set(`${projected.row}:${projected.col}`, projected);
         }
         targets.set(sheetId, next);
@@ -40,6 +44,22 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
       continue;
     }
     const member = step.command;
+    if (step.rowCompaction) {
+      const {sheetId, bounds, sourceRows} = step.rowCompaction, pending = targets.get(sheetId);
+      if (pending?.size) {
+        const destinations = new Map<number, number>(), next = new Map<string, {row: number; col: number}>();
+        for (let offset = 0; offset < sourceRows.length; offset++) {
+          budget.charge("maxMaterializedCells", 1); destinations.set(sourceRows[offset], bounds.topLeft.row + offset);
+        }
+        for (const coord of pending.values()) {
+          budget.charge("maxMaterializedCells", 1);
+          const row = isCoordInBounds(bounds, coord) ? destinations.get(coord.row) : coord.row;
+          if (row !== undefined) next.set(`${row}:${coord.col}`, {row, col: coord.col});
+        }
+        targets.set(sheetId, next);
+      }
+      continue;
+    }
     if (step.rowPermutation) {
       const {sheetId, bounds, sourceRows} = step.rowPermutation, pending = targets.get(sheetId);
       if (pending?.size) {
@@ -67,12 +87,44 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
       }
       continue;
     }
-    if (member.kind !== "cells.write") continue;
-    const sheet = state.document.sheets[member.sheetId];
+    if (member.kind === "range.move") {
+      const source = normalizeBounds(member.sourceRange);
+      const destination = {topLeft: member.targetStart, bottomRight: {
+        row: member.targetStart.row + source.bottomRight.row - source.topLeft.row,
+        col: member.targetStart.col + source.bottomRight.col - source.topLeft.col}};
+      // A move retires input at vacated and overwritten coordinates. All final
+      // destination cells are added below, including prior inputs carried there.
+      for (const [sheetId, bounds] of [[member.sourceSheetId, source], [member.targetSheetId, destination]] as const) {
+        for (const [key, coord] of targets.get(sheetId) ?? []) {
+          budget.charge("maxCellReads", 1);
+          if (isCoordInBounds(bounds, coord)) targets.get(sheetId)!.delete(key);
+        }
+      }
+    }
+    if (member.kind !== "range.pasteSpecial" && member.kind !== "cells.write" && member.kind !== "range.copy" && member.kind !== "range.paste" && member.kind !== "range.move" && member.kind !== "range.fill" && member.kind !== "range.autofill") continue;
+    const sheetId = (member.kind === "cells.write" || (member.kind === "range.fill" || member.kind === "range.autofill")) ? member.sheetId : member.targetSheetId;
+    const sheet = state.document.sheets[sheetId];
     if (!sheet?.dataValidationRules?.length) continue;
-    let cells = targets.get(member.sheetId);
-    if (!cells) targets.set(member.sheetId, cells = new Map());
-    for (const {row, col} of member.writes) {
+    let cells = targets.get(sheetId);
+    if (!cells) targets.set(sheetId, cells = new Map());
+    const coordinates = member.kind === "cells.write" ? member.writes : (function* () {
+      if (member.kind === "range.pasteSpecial") {
+        if (!step.pasteTargets) throw new TypeError("Paste Special validation requires prepared target coverage.");
+        yield* step.pasteTargets;
+        return;
+      }
+      if ((member.kind === "range.fill" || member.kind === "range.autofill")) {
+        if (!step.fillTargets) throw new TypeError("Fill validation requires prepared target coverage.");
+        for (const bounds of step.fillTargets) for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row++)
+          for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col++) yield {row, col};
+        return;
+      }
+      const bounds = normalizeBounds(member.kind === "range.paste" ? readRangeCopySource(member.source).range : member.sourceRange), start = member.targetStart;
+      const lastRow = start.row + bounds.bottomRight.row - bounds.topLeft.row;
+      const lastCol = start.col + bounds.bottomRight.col - bounds.topLeft.col;
+      for (let row = start.row; row <= lastRow; row++) for (let col = start.col; col <= lastCol; col++) yield {row, col};
+    })();
+    for (const {row, col} of coordinates) {
       budget.charge("maxMaterializedCells", 1);
       cells.set(`${row}:${col}`, {row, col});
     }
@@ -82,6 +134,7 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
   const bindingReaders = new Map<object, ReturnType<typeof createRuleFormulaBindingReader>>();
   for (const [sheetId, cells] of targets) {
     const sheet = state.document.sheets[sheetId];
+    if (!sheet?.dataValidationRules?.length) continue;
     for (const coord of cells.values()) {
       const rule = selectDataValidationRule(sheet.dataValidationRules!, coord, budget);
       if (!rule) continue;
@@ -102,15 +155,21 @@ export function validateCommandWrites(state: Immutable<WorkbookState>, steps: re
         const resolved = bindings?.resolve({sheetId, ruleId: rule.id, formula, cell: coord});
         return formulas.evaluate(resolved ?? formula, sheetId, coord, resolved === undefined ? anchor : coord, rule.id);
       };
-      const list = createCandidateValidationListReader(state, sheetId, budget, name => {
+      const listFormula = validationListFormula(rule.condition);
+      const boundListFormula = listFormula === undefined ? undefined : bindings?.resolve({sheetId, ruleId: rule.id, formula: listFormula, cell: coord});
+      const boundName = boundListFormula !== undefined && rule.condition.kind === "list" && rule.condition.source.kind === "namedRange"
+        ? {name: rule.condition.source.name, formula: boundListFormula} : undefined;
+      const list = createCandidateValidationListReader(state, sheetId, budget, (name, formula) => {
         formulas ??= createCandidateValidationFormulaReader(state, registry, limits, budget);
-        return formulas.resolveListName(name, sheetId, coord, rule.id);
-      });
+        return formula === undefined ? formulas.resolveListName(name, sheetId, coord, rule.id)
+          : formulas.resolveListFormula(formula, sheetId, coord, rule.id);
+      }, boundName);
       const decision = checkDataValidation(rule, {input: content.kind === "formula" ? content.formula : content.input,
         content, value: storeValue(cell?.value ?? null)}, state.document.settings.locale,
       {resolveList: list, evaluateOperand: formula => evaluate(formula).operand, evaluateCustom: formula => evaluate(formula).custom}, budget);
-      if (!decision.valid) issues.push(ownData({sheetId, ...coord, ruleId: rule.id, behavior: rule.invalidBehavior,
-        ...(decision.message ? {message: decision.message} : {}), ...(decision.sourceError ? {sourceError: decision.sourceError} : {})}));
+      if (!decision.valid) issues.push(ownData({sheetId, ...coord, ruleId: rule.id, constraint: rule.condition.kind === "number" ? rule.condition.mode : rule.condition.kind, behavior: rule.invalidBehavior,
+        ...(decision.message ? {message: decision.message} : {}), ...(decision.sourceError ? {sourceError: decision.sourceError} : {}),
+        ...(decision.allowedValues ? {allowedValues: decision.allowedValues} : {})}));
     }
   }
   return ownData(issues);

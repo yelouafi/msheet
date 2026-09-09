@@ -37,9 +37,9 @@ async function fixture(local: boolean) {
   const original = runtime.read(), state = original.state;
   const [key, name] = Object.entries(state.document.namedRanges)[0];
   // The caller moved from row 10 to 11; the referenced worksheet did not move.
-  const callers = Object.values(state.document.sheets).map(sheet => ({...sheet, gridRows: sheet.id === "sheet-1" ? 29 : 30}));
+  const callers = Object.values(state.document.sheets);
   const formulaBindings = prepareStructuralNameBindings(name, callers, state.document.sheets["sheet-1"], "row",
-    new AxisSplice("insert", 29, 5, 1), budget());
+    new AxisSplice("insert", 30, 5, 1), budget());
   const candidate = ownData({...state, document: {...state.document,
     namedRanges: {...state.document.namedRanges, [key]: {...name, formulaBindings}}}});
   return {runtime, original, candidate, key};

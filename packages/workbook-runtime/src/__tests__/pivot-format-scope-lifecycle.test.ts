@@ -29,8 +29,8 @@ async function fixture(refreshPolicy: "manual" | "onSourceChange", rows?: number
 }
 
 it.each([
-  {name: "report origin", explicit: undefined, formula: "=D5>2", before: {row: 4, col: 3}, after: {row: 6, col: 3}},
-  {name: "explicit anchor", explicit: {row: 0, col: 0}, formula: "=A1>2", before: {row: 0, col: 0}, after: {row: 2, col: 0}},
+  {name: "report origin", explicit: undefined, formula: "=D5>2", projectedFormula: "=D7>2", before: {row: 4, col: 3}, after: {row: 6, col: 3}},
+  {name: "explicit anchor", explicit: {row: 0, col: 0}, formula: "=A1>2", projectedFormula: "=A3>2", before: {row: 0, col: 0}, after: {row: 2, col: 0}},
 ])("anchors initially empty scoped formulas using $name before structural edits and first population", async basis => {
   const runtime = new WorkbookRuntime({}, () => {});
   await runtime.execute({kind: "sheet.create", name: "Report"});
@@ -52,18 +52,20 @@ it.each([
   const loaded = loadWorkbookRuntime(exportWorkbookDocument(prepared.state, budget()), {}, () => {});
   if (loaded.status !== "loaded") throw Error(JSON.stringify(loaded));
   const next = loaded.runtime;
+  expect(next.snapshot().sheet("sheet-2").conditionalFormats?.[0].condition).toEqual({type: "formula", formula: basis.projectedFormula});
   expect((await next.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 0, col: 0, input: "East"}, {row: 0, col: 1, input: "3"}]})).status).toBe("committed");
   expect((await next.execute({kind: "pivot.setSources", updates: [{sourceId: "pivot-source-1", source: {...source,
     dataRange: {start: {row: 0, col: 0}, end: {row: 0, col: 1}}}}]})).status).toBe("committed");
   const populated = next.snapshot().document().sheets["sheet-2"].conditionalFormats![0];
   expect(populated.formulaAnchor).toEqual(basis.after);
+  expect(populated.condition).toEqual({type: "formula", formula: basis.projectedFormula});
   expect(populated.ranges[0].start).toEqual({row: 7, col: 4});
   expect(next.snapshot().format("sheet-2", {row: 7, col: 4})).toMatchObject({format: {bold: true}});
   expect(loadWorkbookRuntime(next.snapshot().document(), {}, () => {}).status).toBe("loaded");
   expect(runtime.read().state).toBe(original);
 });
 
-it("retains generated references and scoped formulas through structural deletion and replay", async () => {
+it("retains generated references and scoped formulas through whole-report movement and replay", async () => {
   const runtime = await fixture("manual"), rule = runtime.read().state.document.sheets["sheet-2"].conditionalFormats![0];
   expect((await runtime.execute({kind: "conditionalFormat.update", sheetId: "sheet-2", ruleId: rule.id,
     definition: {ranges: [], scope: rule.scope, condition: {type: "formula", formula: "=B2>2"}, format: {bold: true}}})).status).toBe("committed");
@@ -71,14 +73,14 @@ it("retains generated references and scoped formulas through structural deletion
   const original = runtime.read().state, limits = resolveCalculationLimits(), registry = createFormulaEnvironment([]);
   const budget = () => createCalculationBudget(limits);
   let state = original;
-  for (const [kind, count] of [["delete", 1], ["insert", 2]] as const) {
-    const result = prepareStructuralCandidate(state, "sheet-2", "row", kind, 1, count, registry, limits, new Date(0), budget());
+  for (const [kind, count] of [["insert", 2], ["delete", 1]] as const) {
+    const result = prepareStructuralCandidate(state, "sheet-2", "row", kind, 0, count, registry, limits, new Date(0), budget());
     if (result.status !== "prepared") throw Error(JSON.stringify(result));
     state = result.state;
     const saved = exportWorkbookDocument(state, budget()), loaded = loadWorkbookRuntime(saved, {}, () => {});
     if (loaded.status !== "loaded") throw Error(JSON.stringify(loaded));
     expect(loaded.runtime.snapshot().cell("sheet-1", {row: 10, col: 0})?.value).toEqual({kind: "number", value: 3});
-    expect(loaded.runtime.snapshot().format("sheet-2", {row: 1, col: 1})).toMatchObject({format: {bold: true}});
+    expect(loaded.runtime.snapshot().format("sheet-2", {row: state.document.pivotTables["pivot-1"].anchor.row + 1, col: 1})).toMatchObject({format: {bold: true}});
     expect(saved.sheets["sheet-2"].conditionalFormats![0].pivotFormulas?.slots[0].program.transforms.at(-1))
       .toMatchObject({kind: "structural", generatedRegions: [{id: "pivot-1"}]});
   }
@@ -113,7 +115,7 @@ it("preserves generated references in ordinary formatting, validation, and relat
     allowBlank: false, invalidBehavior: "reject",
   }})).status).toBe("committed");
   const original = runtime.read().state, limits = resolveCalculationLimits(), budget = () => createCalculationBudget(limits);
-  const result = prepareStructuralCandidate(original, "sheet-2", "row", "delete", 1, 1, createFormulaEnvironment([]), limits, new Date(0), budget());
+  const result = prepareStructuralCandidate(original, "sheet-2", "row", "insert", 0, 1, createFormulaEnvironment([]), limits, new Date(0), budget());
   if (result.status !== "prepared") throw Error(JSON.stringify(result));
   const saved = exportWorkbookDocument(result.state, budget()), loaded = loadWorkbookRuntime(saved, {}, () => {});
   if (loaded.status !== "loaded") throw Error(JSON.stringify(loaded));
@@ -137,11 +139,11 @@ it("retains table templates for future rows and totals after structural Pivot ed
   expect((await runtime.execute({kind: "table.setColumnTotal", tableId: "table-1", columnId,
     total: {kind: "formula", formula: "=Report!$B$2"}})).status).toBe("committed");
   const original = runtime.read().state, limits = resolveCalculationLimits(), budget = () => createCalculationBudget(limits);
-  const result = prepareStructuralCandidate(original, "sheet-2", "row", "delete", 1, 1, createFormulaEnvironment([]), limits, new Date(0), budget());
+  const result = prepareStructuralCandidate(original, "sheet-2", "row", "insert", 0, 1, createFormulaEnvironment([]), limits, new Date(0), budget());
   if (result.status !== "prepared") throw Error(JSON.stringify(result));
   const saved = exportWorkbookDocument(result.state, budget()), loaded = loadWorkbookRuntime(saved, {}, () => {});
   if (loaded.status !== "loaded") throw Error(JSON.stringify(loaded));
-  expect(saved.tables["table-1"].columns[0]).toMatchObject({calculatedFormula: "=Report!$B$2", total: {customFormula: "=Report!$B$2"}});
+  expect(saved.tables["table-1"].columns[0]).toMatchObject({calculatedFormula: "=Report!$B$3", total: {customFormula: "=Report!$B$3"}});
   expect((await loaded.runtime.execute({kind: "table.resizeRows", tableId: "table-1", bodyRows: 3,
     newRowsPolicy: "replace", totalsContentPolicy: "replace"})).status).toBe("committed");
   for (const row of [11, 12, 13, 14]) expect(loaded.runtime.snapshot().cell("sheet-1", {row, col: 3})?.value).toEqual({kind: "number", value: 3});
@@ -436,11 +438,12 @@ it("preserves chart text sources into retained Pivot cells through public splice
       axes: {primaryValue: {title: {text: "Fallback", source}}}},
   }})).status).toBe("committed");
   const before = runtime.snapshot();
-  const edited = await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-2", axis: "row", operation: "delete", index: 1, count: 1});
+  const edited = await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-2", axis: "row", operation: "insert", index: 0, count: 2});
   expect(edited.status).toBe("committed");
   const saved = runtime.snapshot().document();
   const chart = Object.values(saved.sheetObjects).find(object => object.kind === "chart");
-  expect(chart).toMatchObject({chart: {titleOptions: {source}, series: [{nameSource: source}], axes: {primaryValue: {title: {source}}}}});
+  const movedSource = {...source, cell: {row: 3, col: 1}};
+  expect(chart).toMatchObject({chart: {titleOptions: {source: movedSource}, series: [{nameSource: movedSource}], axes: {primaryValue: {title: {source: movedSource}}}}});
   const loaded = loadWorkbookRuntime(saved, {}, () => {});
   expect(loaded.status).toBe("loaded");
   if (loaded.status !== "loaded" || edited.status !== "committed") throw Error("Expected loaded structural commit");
@@ -458,7 +461,7 @@ it("persists split chart range membership through public structural edits and re
       series: [{valuesSource: source, xValuesSource: source, bubbleSizeSource: source}]},
   }})).status).toBe("committed");
   const before = runtime.snapshot(), layout = runtime.read().state.calculation.pivots["pivot-1"].layout;
-  const result = await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-2", axis: "row", operation: "insert", index: 1, count: 2});
+  const result = await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-2", axis: "row", operation: "insert", index: layout.height, count: 2});
   expect(result.status).toBe("committed");
   const saved = runtime.snapshot().document(), chart = Object.values(saved.sheetObjects).find(object => object.kind === "chart");
   const expected = {sheetId: "sheet-2", areas: [
@@ -470,7 +473,7 @@ it("persists split chart range membership through public structural edits and re
   const loaded = loadWorkbookRuntime(saved, {}, () => {});
   if (loaded.status !== "loaded" || result.status !== "committed") throw Error("Expected loaded structural commit");
   expect(loaded.runtime.snapshot().document().sheetObjects).toEqual(saved.sheetObjects);
-  expect((await loaded.runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-2", axis: "row", operation: "delete", index: 1, count: 2})).status).toBe("committed");
+  expect((await loaded.runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-2", axis: "row", operation: "delete", index: layout.height, count: 2})).status).toBe("committed");
   expect(loaded.runtime.snapshot().document().sheetObjects).toEqual(before.document().sheetObjects);
   await runtime.restore(result.commit.history, "undo"); expect(runtime.snapshot().document()).toEqual(before.document());
 });
@@ -481,7 +484,7 @@ it("preserves local and cross-sheet split hyperlinks through public splices, rel
   for (const sheetId of ["sheet-1", "sheet-2"]) expect((await runtime.execute({kind: "cells.annotate", sheetId,
     writes: [{row: 10, col: 4, hyperlink}]})).status).toBe("committed");
   const before = runtime.snapshot(), height = runtime.read().state.calculation.pivots["pivot-1"].layout.height;
-  const edited = await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-2", axis: "row", operation: "insert", index: 1, count: 2});
+  const edited = await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-2", axis: "row", operation: "insert", index: height, count: 2});
   expect(edited.status).toBe("committed");
   const expected = {kind: "range", sheetId: "sheet-2", areas: [
     {start: {row: 1, col: 1}, end: {row: height - 1, col: 1}},
@@ -517,7 +520,7 @@ it("preserves split rectangular names as absolute unions across calculation, val
   }})).status).toBe("committed");
   const before = runtime.snapshot(), value = before.cell("sheet-1", {row: 10, col: 0})?.value;
   expect(value).toEqual({kind: "number", value: 80});
-  const edited = await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-2", axis: "row", operation: "insert", index: 1, count: 2});
+  const edited = await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-2", axis: "row", operation: "insert", index: runtime.read().state.calculation.pivots["pivot-1"].layout.height, count: 2});
   expect(edited.status).toBe("committed");
   expect(Object.values(runtime.snapshot().namedRanges).find(name => name.name === "SplitValues")).toMatchObject({refersTo: "=(Report!$B$2:$B$4,Report!$B$7:$B$9)", comment: "Keep membership"});
   const loaded = loadWorkbookRuntime(runtime.snapshot().document(), {formulaFunctionPacks: [aggregates]}, () => {});
@@ -528,4 +531,91 @@ it("preserves split rectangular names as absolute unions across calculation, val
   expect((await loaded.runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 11, col: 0, input: "1000"}]})).status).toBe("rejected");
   expect(Object.values(loaded.runtime.snapshot().document().sheetObjects)).toContainEqual(expect.objectContaining({chart: {source: {kind: "namedRange", name: "SplitValues", orientation: "columns"}}}));
   await runtime.restore(edited.commit.history, "undo"); expect(runtime.snapshot().document()).toEqual(before.document());
+});
+
+
+it("rejects partial moved references before publishing settled Pivot scope coverage", async () => {
+  const {createPivotFormulaProgram, movePivotFormulaReferences} = await import("../features/pivot-formula-program");
+  const runtime = await fixture("manual"), state = runtime.read().state;
+  const sheet = state.document.sheets["sheet-2"], rule = sheet.conditionalFormats![0];
+  const source = state.document.sheets["sheet-1"], formula = `=SUM('${source.name}'!$A$1:$A$2)`;
+  const budget = () => createCalculationBudget(resolveCalculationLimits());
+  const program = movePivotFormulaReferences(createPivotFormulaProgram({formula,
+    formulaAnchor: {row: 0, col: 0}, reportAnchor: {row: 0, col: 0}, host: {id: sheet.id, name: sheet.name}}, budget()),
+    {kind: "move", relocate: false, sourceRange: {start: {row: 0, col: 0}, end: {row: 0, col: 0}}, targetStart: {row: 5, col: 3},
+      nameScope: {sourceSheetId: source.id, sourceSheetName: source.name, targetSheetId: sheet.id, targetSheetName: sheet.name,
+        sourceLocalNames: [], unresolvedSourceNames: [], shadowedWorkbookNames: [], workbookQualifier: null}}, budget());
+  const candidate = ownData({...state, document: {...state.document, sheets: {...state.document.sheets,
+    [sheet.id]: {...sheet, conditionalFormats: [{...rule, condition: {type: "formula" as const, formula},
+      pivotFormulas: {scope: rule.scope!, slots: [{formula, program}]}}]}}}});
+  const before = JSON.stringify(candidate);
+  expect(() => preparePivotFormatScopes(candidate, budget())).toThrow();
+  expect(JSON.stringify(candidate)).toBe(before);
+  expect(runtime.read().state).toBe(state);
+  const {prepareWorkbookCandidate} = await import("../prepare-workbook-candidate");
+  const prepared = prepareWorkbookCandidate(state, candidate, createFormulaEnvironment([]), resolveCalculationLimits(), new Date(0), budget());
+  expect(prepared).toMatchObject({status: "rejected", code: "invalidPivotFormula"});
+});
+
+it.each(["manual", "onSourceChange"] as const)("rejects %s refresh when new membership exposes an invalid moved reference", async policy => {
+  const {createPivotFormulaProgram, movePivotFormulaReferences} = await import("../features/pivot-formula-program");
+  const seed = await fixture(policy);
+  expect((await seed.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 2, col: 0, input: "East"}]})).status).toBe("committed");
+  if (policy === "manual") expect((await seed.execute({kind: "pivot.refresh", pivotIds: ["pivot-1"]})).status).toBe("committed");
+  const state = seed.read().state, sheet = state.document.sheets["sheet-2"], source = state.document.sheets["sheet-1"];
+  const rule = sheet.conditionalFormats![0], formula = `=SUM('${source.name}'!$A1:$A2)`;
+  const last = Math.max(...state.calculation.pivots["pivot-1"].layout.cells.filter(cell => cell.coordinates?.measureId === "sum").map(cell => cell.offset.row));
+  const budget = () => createCalculationBudget(resolveCalculationLimits());
+  const program = movePivotFormulaReferences(createPivotFormulaProgram({formula, formulaAnchor: {row: 0, col: 0},
+    reportAnchor: {row: 0, col: 0}, host: {id: sheet.id, name: sheet.name}}, budget()),
+    {kind: "move", relocate: false, sourceRange: {start: {row: last + 2, col: 0}, end: {row: last + 3, col: 0}}, targetStart: {row: 20, col: 3},
+      nameScope: {sourceSheetId: source.id, sourceSheetName: source.name, targetSheetId: sheet.id, targetSheetName: sheet.name,
+        sourceLocalNames: [], unresolvedSourceNames: [], shadowedWorkbookNames: [], workbookQualifier: null}}, budget());
+  const candidate = ownData({...state, document: {...state.document, sheets: {...state.document.sheets,
+    [sheet.id]: {...sheet, conditionalFormats: [{...rule, formulaAnchor: {row: 0, col: 0}, condition: {type: "formula" as const, formula},
+      pivotFormulas: {scope: rule.scope!, slots: [{formula, program}]}}]}}}});
+  const loaded = loadWorkbookRuntime(exportWorkbookDocument(candidate, budget()), {}, () => {});
+  expect(loaded.status).toBe("loaded");
+  if (loaded.status !== "loaded") throw new Error(JSON.stringify(loaded));
+  const runtime = loaded.runtime;
+  const write = {kind: "cells.write" as const, sheetId: "sheet-1", writes: [{row: 2, col: 0, input: "West"}]};
+  if (policy === "manual") expect((await runtime.execute(write)).status).toBe("committed");
+  const before = runtime.snapshot(); let publications = 0; runtime.subscribe(() => publications++);
+  const rejected = await runtime.execute(policy === "manual" ? {kind: "pivot.refresh", pivotIds: ["pivot-1"]} : write);
+  expect(rejected).toMatchObject({status: "rejected", code: "invalidPivotFormula"});
+  expect(runtime.snapshot().revision).toBe(before.revision);
+  expect(runtime.snapshot().document()).toEqual(before.document());
+  expect(publications).toBe(0);
+});
+
+it.each([false, true])("composes ordinary move splits with retained Pivot owners (empty result: %s)", async empty => {
+  const {prepareMoveConditionalFormats} = await import("../prepare-move-conditional-formats");
+  const {createMoveFormulaNameScope} = await import("../features/move-formula-name-scope");
+  const runtime = await fixture("manual");
+  await runtime.execute({kind: "sheet.create", name: "Destination"});
+  expect((await runtime.execute({kind: "conditionalFormat.create", sheetId: "sheet-1", definition: {
+    ranges: [{start: {row: 0, col: 0}, end: {row: 1, col: 0}}], condition: {type: "cellValue", operator: "greaterThan", value: 0}, format: {bold: true}}})).status).toBe("committed");
+  expect((await runtime.execute({kind: "conditionalFormat.create", sheetId: "sheet-3", definition: {
+    ranges: [{start: {row: 19, col: 5}, end: {row: 19, col: 5}}], condition: {type: "cellValue", operator: "greaterThan", value: 0}, format: {italic: true}}})).status).toBe("committed");
+  const state = runtime.read().state, pivot = state.calculation.pivots["pivot-1"];
+  const candidate = empty ? ownData({...state, document: {...state.document, sheets: {...state.document.sheets,
+    "sheet-2": {...state.document.sheets["sheet-2"], conditionalFormats: state.document.sheets["sheet-2"].conditionalFormats!.map(rule => ({...rule, ranges: []}))}}}, calculation: {...state.calculation, pivots: {...state.calculation.pivots,
+    "pivot-1": {...pivot, layout: {...pivot.layout, cells: []}}}}}) : state;
+  const budget = () => createCalculationBudget(resolveCalculationLimits());
+  const scope = createMoveFormulaNameScope([], Object.values(state.document.sheets), "sheet-1", "sheet-3", null, budget());
+  const result = prepareMoveConditionalFormats(candidate, {bounds: {topLeft: {row: 0, col: 0}, bottomRight: {row: 0, col: 0}},
+    start: {row: 5, col: 2}, nameScope: scope}, state.identities.nextRule, budget(), createFormulaEnvironment([]));
+  const source = result.collections.find(item => item.sheetId === "sheet-1")!.rules;
+  const target = result.collections.find(item => item.sheetId === "sheet-3")!.rules;
+  const report = result.collections.find(item => item.sheetId === "sheet-2")!.rules;
+  expect(source[0].ranges).toEqual([{start: {row: 1, col: 0}, end: {row: 1, col: 0}}]);
+  expect(target[0].id).toBe(state.document.sheets["sheet-3"].conditionalFormats![0].id);
+  expect(target[1].ranges).toEqual([{start: {row: 5, col: 2}, end: {row: 5, col: 2}}]);
+  expect(target[1].id).not.toBe(source[0].id);
+  expect(target.map(rule => rule.priority)).toEqual([0, 1]);
+  expect(result.nextRule).toBe(state.identities.nextRule + 1);
+  expect(report).toHaveLength(1);
+  expect(report[0].scope).toEqual(state.document.sheets["sheet-2"].conditionalFormats![0].scope);
+  expect(report[0].pivotFormulas!.slots[0].program.transforms.at(-1)?.kind).toBe("move");
+  expect(runtime.read().state).toBe(state);
 });

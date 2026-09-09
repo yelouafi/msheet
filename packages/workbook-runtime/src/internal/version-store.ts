@@ -2,6 +2,9 @@ import { ownData, type Immutable } from "./owned-data";
 
 declare const preparedBrand: unique symbol;
 export interface PreparedVersion { readonly [preparedBrand]: true }
+declare const commandBrand: unique symbol;
+/** Correlation only: no publication or restoration authority. */
+export interface CommandIdentity { readonly [commandBrand]: true }
 declare const historyBrand: unique symbol;
 export interface ReversibleChange { readonly [historyBrand]: true }
 
@@ -10,7 +13,7 @@ export interface Version<State> {
   readonly state: Immutable<State>;
 }
 
-export type CommitOrigin = {readonly kind: "command"}
+export type CommitOrigin = {readonly kind: "command"; readonly identity?: CommandIdentity}
   | {readonly kind: "restore"; readonly change: ReversibleChange; readonly direction: "undo" | "redo"};
 
 export interface Commit<State, Effects = unknown> {
@@ -33,7 +36,7 @@ export type Publication<State, Effects = unknown> =
 export class VersionStore<State, Effects = unknown> {
   #current: Version<State>;
   #publishing = false;
-  #plans = new WeakMap<PreparedVersion, { base: Version<State>; state: Immutable<State>; effects?: Immutable<Effects> }>();
+  #plans = new WeakMap<PreparedVersion, { base: Version<State>; state: Immutable<State>; effects?: Immutable<Effects>; identity?: CommandIdentity }>();
   #history = new WeakMap<ReversibleChange, { before: Immutable<State>; after: Immutable<State> }>();
   #listeners = new Set<(commit: Commit<State, Effects>) => void>();
   readonly #onListenerError: (error: unknown) => void;
@@ -45,11 +48,11 @@ export class VersionStore<State, Effects = unknown> {
 
   read(): Version<State> { return this.#current; }
 
-  prepare(base: Version<State>, candidate: State | Immutable<State>, effects?: Effects): PreparedVersion {
+  prepare(base: Version<State>, candidate: State | Immutable<State>, effects?: Effects, identity?: CommandIdentity): PreparedVersion {
     if (base !== this.#current) throw new Error("Preparation requires the current workbook version.");
     const state = ownData(candidate) as Immutable<State>;
     const handle = Object.freeze({}) as PreparedVersion;
-    this.#plans.set(handle, { base, state, ...(effects === undefined ? {} : {effects: ownData(effects)}) });
+    this.#plans.set(handle, { base, state, ...(identity ? {identity} : {}), ...(effects === undefined ? {} : {effects: ownData(effects)}) });
     return handle;
   }
 
@@ -58,13 +61,15 @@ export class VersionStore<State, Effects = unknown> {
     return () => { this.#listeners.delete(listener); };
   }
 
+  clearSubscribers(): void { this.#listeners.clear(); }
+
   publish(handle: PreparedVersion): Publication<State, Effects> {
     if (this.#publishing) return { ok: false, reason: "publishing" };
     const plan = this.#plans.get(handle);
     if (!plan) return { ok: false, reason: "foreign" };
     if (plan.base !== this.#current) return { ok: false, reason: "stale" };
     this.#plans.delete(handle);
-    return this.#install(plan.state, Object.freeze({kind: "command"}), plan.effects);
+    return this.#install(plan.state, Object.freeze({kind: "command", ...(plan.identity ? {identity: plan.identity} : {})}), plan.effects);
   }
 
   restore(change: ReversibleChange, direction: "undo" | "redo"): Publication<State, Effects> {

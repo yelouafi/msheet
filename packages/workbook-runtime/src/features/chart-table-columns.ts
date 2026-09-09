@@ -4,7 +4,8 @@ import { ownData, type Immutable } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 
 /** Retire explicit chart column references with their table columns. Omitted
- * selection still means all columns; an emptied explicit selection stays empty. */
+ * selection still means all columns; losing the last selected column detaches
+ * the source instead of retaining a stale table selection. */
 export function prepareChartTableColumnRemoval(objects: Readonly<Record<string, Immutable<SheetObject>>>,
   tableId: string, removed: ReadonlySet<string>, budget: CalculationBudget) {
   if (!removed.size) return objects;
@@ -26,7 +27,8 @@ export function prepareChartTableColumnRemoval(objects: Readonly<Record<string, 
         next[key] = objects[key];
       }
     }
-    next[id] = ownData({...object, chart: {...object.chart, source: {...source, columnIds}}});
+    const {source: _source, ...chart} = object.chart;
+    next[id] = ownData({...object, chart: {...chart, ...(columnIds.length ? {source: {...source, columnIds}} : {})}});
   }
   return next ? ownData(next) : objects;
 }

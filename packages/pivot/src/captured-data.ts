@@ -1,8 +1,9 @@
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
+import {reservePivotCells, type PivotAllocationBudget} from "./allocation";
 
 /** Own plain Pivot data crossing a staged job boundary. Do not retain caller
  * records, invoke accessors, or accept arbitrary mutable class instances. */
-export function capturePivotData<T>(input: T): T {
+export function capturePivotData<T>(input: T, allocation?: PivotAllocationBudget): T {
   const active = new Set<object>();
   function copy(value: unknown): unknown {
     if (value === null || typeof value !== "object") {
@@ -13,6 +14,7 @@ export function capturePivotData<T>(input: T): T {
     }
     if (active.has(value)) throw new TypeError("Pivot data cannot contain cycles.");
     if (value instanceof SpreadsheetError) {
+      reservePivotCells(allocation, 1);
       const type = Object.getOwnPropertyDescriptor(value, "type");
       const message = Object.getOwnPropertyDescriptor(value, "message");
       if (!type || !("value" in type) || (message && !("value" in message))) {
@@ -27,8 +29,13 @@ export function capturePivotData<T>(input: T): T {
       throw new TypeError("Pivot data must contain only plain records and arrays.");
     }
     active.add(value);
+    // Reserve array slots before enumerating keys: a sparse array can have a
+    // huge length despite having only a few own properties.
+    if (Array.isArray(value)) reservePivotCells(allocation, value.length + 1);
+    const keys = Reflect.ownKeys(value);
+    if (!Array.isArray(value)) reservePivotCells(allocation, keys.length + 1);
     const result: object = Array.isArray(value) ? [] : {};
-    for (const key of Reflect.ownKeys(value)) {
+    for (const key of keys) {
       if (Array.isArray(value) && key === "length") continue;
       if (typeof key === "symbol") throw new TypeError("Pivot data cannot contain symbol keys.");
       const descriptor = Object.getOwnPropertyDescriptor(value, key)!;

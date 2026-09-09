@@ -7,6 +7,7 @@ export interface GeneratedCell {
   readonly pivotId: string;
   readonly value: StoredValue;
   readonly displayFormat?: string;
+  readonly indentLevel?: number;
   readonly source?: CellSource;
 }
 

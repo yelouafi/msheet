@@ -48,6 +48,17 @@ it("reuses no-op metadata and requires fresh caller-reserved identities on regro
   expect(() => prepareTableColumnResize(shrunk, 3, [{id: "a"}], grid, budget())).toThrow("distinct");
 });
 
+it("drops an empty filter after resizing but retains a surviving sort without criteria", () => {
+  const criterion = {type: "greaterThan" as const, value: 10};
+  const filtered = {...table, filter: {criteria: {7: criterion}, sort: {kind: "value" as const, col: 7, order: "asc" as const}}};
+  expect(prepareTableColumnResize(filtered, 2, [], grid, budget()).table.filter).toBeUndefined();
+  const sorted = {...filtered, filter: {...filtered.filter, sort: {...filtered.filter.sort, col: 5}}};
+  expect(prepareTableColumnResize(sorted, 2, [], grid, budget()).table.filter).toEqual({
+    criteria: {}, sort: {kind: "value", col: 5, order: "asc"},
+  });
+  expect(filtered.filter.criteria).toEqual({7: criterion});
+});
+
 it("rejects invalid geometry, malformed ownership and resource exhaustion without touching input", () => {
   for (const width of [0, -1, 1.5, NaN, Number.MAX_SAFE_INTEGER])
     expect(() => prepareTableColumnResize(table, width, [], grid, budget())).toThrow();

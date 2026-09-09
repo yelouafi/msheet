@@ -7,14 +7,15 @@ import { createCalculationBudget, resolveCalculationLimits } from "../model/calc
 
 const budget = (limits = {}) => createCalculationBudget(resolveCalculationLimits(limits));
 
-it("matches array splicing for every point and interval in small axes", () => {
-  for (let size = 2; size <= 8; size++) for (const kind of ["insert", "delete"] as const) {
-    for (let index = 0; index <= size; index++) for (let count = 1; count <= 3; count++) {
-      if (kind === "delete" && (count > size - index || count >= size)) continue;
+it("matches fixed-length array shifts for every point and interval in small axes", () => {
+  for (let size = 1; size <= 8; size++) for (const kind of ["insert", "delete"] as const) {
+    for (let index = 0; index < size; index++) for (let count = 1; count <= size + 2; count++) {
       const splice = new AxisSplice(kind, size, index, count);
       const labels: (number | null)[] = Array.from({length: size}, (_, i) => i);
       if (kind === "insert") labels.splice(index, 0, ...Array<null>(count).fill(null));
       else labels.splice(index, count);
+      while (labels.length < size) labels.push(null);
+      labels.length = size;
       expect(splice.nextSize).toBe(labels.length);
       for (let i = 0; i < size; i++) expect(splice.mapIndex(i)).toBe(labels.includes(i) ? labels.indexOf(i) : null);
       for (let first = 0; first < size; first++) for (let last = first; last < size; last++) {
@@ -27,17 +28,18 @@ it("matches array splicing for every point and interval in small axes", () => {
 
 it("rejects invalid dimensions and overflow and handles safe-integer boundaries exactly", () => {
   for (const args of [
-    ["insert", 0, 0, 1], ["delete", 3, 0, 3], ["delete", 3, 3, 1],
+    ["insert", 0, 0, 1], ["insert", 3, 3, 1], ["delete", 3, 3, 1],
     ["insert", 3, 4, 1], ["insert", 3, 0, 0], ["insert", 3, 0.5, 1],
-    ["insert", Number.MAX_SAFE_INTEGER, 0, 1], ["wrong", 3, 0, 1],
+    ["insert", Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER - 1, 2], ["wrong", 3, 0, 1],
   ] as const) expect(() => new AxisSplice(args[0] as "insert", args[1], args[2], args[3])).toThrow(TypeError);
   const splice = new AxisSplice("insert", Number.MAX_SAFE_INTEGER - 1, 0, 1);
-  expect(splice.mapIndex(Number.MAX_SAFE_INTEGER - 2)).toBe(Number.MAX_SAFE_INTEGER - 1);
+  expect(splice.mapIndex(Number.MAX_SAFE_INTEGER - 2)).toBeNull();
+  expect(splice.mapIndex(Number.MAX_SAFE_INTEGER - 3)).toBe(Number.MAX_SAFE_INTEGER - 2);
   expect(() => splice.mapIndex(Number.MAX_SAFE_INTEGER - 1)).toThrow(TypeError);
   expect(() => splice.mapInterval(2, 1)).toThrow(TypeError);
 });
 
-it("relocates sparse records on either axis without losing metadata or mutating retained stores", () => {
+it("relocates surviving records and discards overflow without mutating retained stores", () => {
   for (const axis of ["row", "col"] as const) {
     const editor = new CellEditor<AuthoredCell>(null);
     const position = (i: number): readonly [number, number] => axis === "row" ? [i, 7] : [7, i];
@@ -51,8 +53,8 @@ it("relocates sparse records on either axis without losing metadata or mutating 
     expect(moved).toEqual(old);
     if (!old.present || !moved.present) throw new Error("Expected authored records");
     expect(moved.value).toBe(old.value);
-    const restored = prepareStructuralCellPositions(inserted.cells, axis, new AxisSplice("delete", 9, 2, 3), budget());
-    expect([...storedCells(restored.cells)]).toEqual(captured);
+    const restored = prepareStructuralCellPositions(inserted.cells, axis, new AxisSplice("delete", 6, 2, 3), budget());
+    expect([...storedCells(restored.cells)]).toEqual(captured.slice(0, 3));
     const removed = prepareStructuralCellPositions(original, axis, new AxisSplice("delete", 6, 1, 3), budget());
     expect([...storedCells(removed.cells)].map(([, , cell]) => cell.note?.text)).toEqual(["0", "4", "5"]);
     expect([...storedCells(original)]).toEqual(captured);
@@ -62,7 +64,7 @@ it("relocates sparse records on either axis without losing metadata or mutating 
 it("bounds sparse relocation and leaves its source intact after exhaustion", () => {
   const editor = new CellEditor<AuthoredCell>(null);
   editor.set(100_000_000, 100_000_000, {content: {kind: "literal", input: "Far", value: "Far"}});
-  const original = editor.finish().cells, splice = new AxisSplice("insert", 100_000_001, 0, 1);
+  const original = editor.finish().cells, splice = new AxisSplice("insert", 100_000_002, 0, 1);
   const result = prepareStructuralCellPositions(original, "row", splice, budget({maxCellReads: 2, maxMaterializedCells: 2}));
   expect(readStoredCell(result.cells, 100_000_001, 100_000_000)).toEqual(readStoredCell(original, 100_000_000, 100_000_000));
   for (const limits of [{maxCellReads: 1}, {maxMaterializedCells: 1}])

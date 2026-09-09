@@ -1,3 +1,4 @@
+import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import { prepareChartTableColumnRemoval } from "./features/chart-table-columns";
 import { invalidateTableColumnRefsInFormula, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
@@ -14,10 +15,10 @@ import { validateTableResizePlacement } from "./features/table-resize-placement"
 import { prepareReleasedTableCellReferences } from "./features/table-released-references";
 import { validatePivotFieldRemoval } from "./features/pivot-field-removal";
 import { prepareFormulaRewrite } from "./features/sheet-references";
-import { prepareCalculatedState } from "./prepare-calculated-state";
+import {planCalculatedState} from "./prepare-calculated-state";
 
-export function prepareTableColumnResizeCommand(state: Immutable<WorkbookState>, command: Immutable<Extract<WorkbookCommand, {kind: "table.resizeColumns"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): Preparation<WorkbookState> {
+export function *planTableColumnResizeCommand(state: Immutable<WorkbookState>, command: Immutable<Extract<WorkbookCommand, {kind: "table.resizeColumns"}>>,
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState>> {
   const reject = (message: string): Preparation<WorkbookState> => ({status: "rejected", code: "invalidTableResize", message});
   const document = state.document;
   if (typeof command.tableId !== "string" || !Object.hasOwn(document.tables, command.tableId)) return reject("The table does not exist.");
@@ -79,12 +80,16 @@ export function prepareTableColumnResizeCommand(state: Immutable<WorkbookState>,
       if (after.present) editor.set(change.row, change.col, after.value); else editor.delete(change.row, change.col);
     }
     const final = editor.finish(); changes[sheet.id] = final.changes;
-    return prepareCalculatedState(ownData({...state, identities: {...state.identities, nextTableColumn: nextId + count},
+    return (yield* planCalculatedState(ownData({...state, identities: {...state.identities, nextTableColumn: nextId + count},
       document: {...document, sheets: {...rewritten.sheets, [sheet.id]: {...rewritten.sheets[sheet.id], cells: final.cells}},
-        tables: rewritten.tables, namedRanges: rewritten.names, sheetObjects}}), changes, registry, limits, now, budget, true);
+        tables: rewritten.tables, namedRanges: rewritten.names, sheetObjects}}), changes, registry, limits, now, budget, true));
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof TypeError) return reject(error.message);
     throw error;
   }
+}
+
+export function prepareTableColumnResizeCommand(...args: Parameters<typeof planTableColumnResizeCommand>): Preparation<WorkbookState> {
+  return runPivotCalculationPlan(planTableColumnResizeCommand(...args));
 }

@@ -48,7 +48,8 @@ export interface FormulaCoordinateRewriteOptions {
 
 /** Rewrite structural coordinates without copy-relative semantics. Preserve
  * untouched syntax, including repeated qualifiers, spacing and absolute flags.
- * Reject mixed/unproven reference ranges rather than editing one endpoint. */
+ * Preserve mixed-sheet ranges as a unit; reject unproven dynamic ranges rather
+ * than editing one endpoint. */
 export function rewriteFormulaReferenceCoordinates(input: string, options: FormulaCoordinateRewriteOptions): string {
   const formula = getFormulaInputParts(input);
   if (!formula) return input;
@@ -96,9 +97,10 @@ export function rewriteFormulaReferenceCoordinates(input: string, options: Formu
     const token = tokens[i];
     const repeated = parseRepeatedQualifiedReferenceRange(tokens, i, options.hostSheetName);
     if (repeated) {
-      if (applies(repeated.startSheetName) || applies(repeated.endSheetName)) {
-        if (!areSameSheetNames(repeated.startSheetName, repeated.endSheetName))
-          throw new TypeError("Cannot structurally rewrite a mixed-sheet reference range.");
+      // A mixed-sheet pair is not one rectangular worksheet reference. Keep
+      // the entire expression intact, including both qualifiers, so unrelated
+      // structural edits can still proceed without inventing a target sheet.
+      if (areSameSheetNames(repeated.startSheetName, repeated.endSheetName) && applies(repeated.startSheetName)) {
         rewrite(tokens[token.type === TokenType.Identifier ? i + 2 : i], repeated.endToken, token, repeated.startSheetName);
       }
       i = repeated.endTokenIndex;
@@ -153,7 +155,7 @@ function shiftCellRefToken(
   const nextCol = ref.absCol ? ref.col : ref.col + colOffset;
   const nextRow = ref.absRow ? ref.row : ref.row + rowOffset;
 
-  if (nextCol < 0 || nextRow < 0) {
+  if (![nextCol, nextRow].every(value => Number.isSafeInteger(value) && value >= 0 && value < Number.MAX_SAFE_INTEGER)) {
     return { value: ErrorType.REF, valid: false };
   }
 
@@ -167,6 +169,8 @@ function shiftCellRefToken(
   };
 }
 
+/** Translate references in canonical authored formula text. Display-locale
+ * input must be canonicalized before applying durable reference transforms. */
 export function translateFormulaReferences(
   input: string,
   rowOffset: number,
@@ -182,7 +186,7 @@ export function translateFormulaReferences(
 
   let tokens;
   try {
-    tokens = tokenize(body);
+    tokens = tokenize(body, {decimalSeparator: "."});
   } catch {
     return input;
   }

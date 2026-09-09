@@ -1,0 +1,131 @@
+import {resolveCapturedRangeOrigin} from "./features/resolve-captured-range-origin";
+import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
+import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
+import {readRangeCopySource} from "./range-copy-source";
+import {normalizeBounds, type RectBounds} from "@msheet/core/bounds";
+import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
+import type {SingleWorkbookCommand} from "./commands";
+import type {AuthoredCell, WorkbookState} from "./model/workbook";
+import type {ValidationStep} from "./model/validation-step";
+import type {Preparation} from "./internal/command-coordinator";
+import {ownData, type Immutable} from "./internal/owned-data";
+import {equalData} from "./internal/equal-data";
+import {CalculationLimitError, type CalculationBudget, type CalculationLimits} from "./model/calculation-limits";
+import {getCopyRangeGeometry} from "./features/copy-range-geometry";
+import {validateCopyRangeOwners} from "./features/copy-range-guards";
+import {checkCopyRangeProtection} from "./features/copy-range-protection";
+import {prepareCopyRangeSource} from "./features/copy-range-source";
+import {copyRangeCells} from "./features/copy-range-cells";
+import {prepareCopyRangeComments} from "./features/copy-range-comments";
+import {copyRangeRules} from "./features/copy-range-rules";
+import {prepareCopyRangeBorders} from "./features/copy-range-borders";
+import {planAuthoredCellChanges} from "./prepare-authored-cell-changes";
+import {storedCells, storedCellsInRange} from "./internal/cell-store";
+import {planTableRangeEdits} from "./prepare-table-range-edits";
+
+export function *planRangeCopy(state: Immutable<WorkbookState>, command: Immutable<Extract<SingleWorkbookCommand, {kind: "range.copy" | "range.paste"}>>,
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget,
+  options: {readonly copyOrigins?: WorksheetCopyOrigins; readonly deferSettlement?: boolean; readonly destinationCoverage?: readonly Immutable<RectBounds>[]} = {}):
+  PivotCalculationPlan<Preparation<WorkbookState> & {readonly validationSteps?: readonly Immutable<ValidationStep>[];
+    readonly tableEditCoords?: readonly {readonly row: number; readonly col: number}[]}> {
+  const reject = (message: string) => ({status: "rejected" as const, code: "invalidRangeCopy", message});
+  const document = state.document;
+  if (typeof command.targetSheetId !== "string" || !Object.hasOwn(document.sheets, command.targetSheetId))
+    return reject("Range copy requires an existing destination worksheet.");
+  try {
+    if (command.kind === "range.copy" && (typeof command.sourceSheetId !== "string" || !Object.hasOwn(document.sheets, command.sourceSheetId)))
+      return reject("Range copy requires an existing source worksheet.");
+    const retained = command.kind === "range.paste" ? readRangeCopySource(resolveCapturedRangeOrigin(command.source, document.sheets, options.copyOrigins, budget)) : undefined;
+    const sourceRange = retained ? retained.range : command.kind === "range.copy" ? command.sourceRange : undefined;
+    if (!sourceRange?.start || !sourceRange.end || sourceRange.sheet !== undefined || !command.targetStart) return reject("Range copy requires local source and destination coordinates.");
+    if (![sourceRange.start.row, sourceRange.start.col, sourceRange.end.row, sourceRange.end.col]
+      .every(value => Number.isSafeInteger(value) && value >= 0)) return reject("Range copy requires integer source coordinates.");
+    const original = retained ? retained.sheet : document.sheets[command.kind === "range.copy" ? command.sourceSheetId : ""];
+    const target = document.sheets[command.targetSheetId];
+    const source = {...original, rows: original.gridRows, cols: original.gridCols};
+    const bounds = normalizeBounds(sourceRange), start = command.targetStart;
+    if (![start.row, start.col].every(value => Number.isSafeInteger(value) && value >= 0)) return reject("Range copy requires integer destination coordinates.");
+    const requiredRows = start.row + (bounds.bottomRight.row - bounds.topLeft.row + 1);
+    const requiredCols = start.col + (bounds.bottomRight.col - bounds.topLeft.col + 1);
+    if (![requiredRows, requiredCols].every(value => Number.isSafeInteger(value) && value > 0 && value < Number.MAX_SAFE_INTEGER))
+      return reject("Range copy exceeds valid worksheet dimensions.");
+    const destination = {...target, rows: Math.max(target.gridRows, requiredRows), cols: Math.max(target.gridCols, requiredCols)};
+    const {end} = getCopyRangeGeometry(source, destination, bounds, start);
+    validateCopyRangeOwners(source, {...destination, calculated: state.calculation.cells[target.id] ?? null,
+      generated: state.calculation.generated[target.id]}, bounds, start, budget, options.destinationCoverage);
+    if (command.kind === "range.copy" && source.id === target.id && equalData(bounds.topLeft, start)) return {status: "unchanged"};
+    const captured = retained ? source.cells : prepareCopyRangeSource({...source, calculated: state.calculation.cells[source.id] ?? null,
+      generated: state.calculation.generated[source.id]}, bounds, budget);
+    function* residentThreads() {
+      for (const id of document.sheetOrder) {
+        budget.charge("maxCellReads", 1);
+        for (const [, , cell] of storedCells<AuthoredCell>(document.sheets[id].cells)) {
+          budget.charge("maxCellReads", 1);
+          if (cell.commentThread) yield cell.commentThread;
+        }
+      }
+    }
+    const comments = prepareCopyRangeComments(captured, bounds, residentThreads(), budget);
+    const cells = copyRangeCells({...source, cells: comments}, destination, bounds, start, budget);
+    const borders = prepareCopyRangeBorders({...source, edges: source.borderEdges}, {...destination, edges: destination.borderEdges}, bounds, start, state.identities.nextBorderOrder, budget);
+    const borderEdges = borders.edges;
+    function* occupiedIds() {
+      if (retained) {
+        for (const rule of source.dataValidationRules ?? []) yield rule.id;
+        for (const rule of source.conditionalFormats ?? []) yield rule.id;
+      }
+      for (const id in document.sheets) if (Object.hasOwn(document.sheets, id)) {
+        budget.charge("maxCellReads", 1);
+        const sheet = document.sheets[id];
+        for (const rule of sheet.dataValidationRules ?? []) yield rule.id;
+        for (const rule of sheet.conditionalFormats ?? []) yield rule.id;
+      }
+    }
+    const rules = copyRangeRules(source, destination, bounds, start, state.identities.nextRule, occupiedIds(), budget,
+      {skipOccupiedIds: retained !== undefined, deferFormulaProjection: options.deferSettlement}, registry);
+    const rulesChanged = !equalData(target.dataValidationRules ?? [], rules.dataValidationRules)
+      || !equalData(target.conditionalFormats ?? [], rules.conditionalFormats);
+    const metadataChanged = rulesChanged || borderEdges !== target.borderEdges
+      || destination.rows !== target.gridRows || destination.cols !== target.gridCols;
+    const protection = checkCopyRangeProtection({protection: target.protection, before: target.cells, after: cells.cells,
+      bounds: {topLeft: start, bottomRight: end}, rulesChanged, bordersChanged: borderEdges !== target.borderEdges}, budget);
+    if (protection) return protection;
+    const validationSteps = ownData([{command}]);
+    const coords = new Map<string, {row: number; col: number}>();
+    for (const store of [target.cells, cells.cells]) for (const [row, col] of storedCellsInRange(store,
+      start.row, start.col, end.row, end.col, () => budget.charge("maxCellReads", 1))) {
+      const key = `${row}:${col}`;
+      if (!coords.has(key)) {budget.charge("maxMaterializedCells", 1); coords.set(key, {row, col});}
+    }
+    const tableEditCoords = [...coords.values()].sort((a, b) => {
+      budget.charge("maxExpressionSteps", 1); return a.row - b.row || a.col - b.col;
+    });
+    const candidate = ownData({...state, identities: {...state.identities, nextRule: rules.nextRule, nextBorderOrder: borders.nextOrder}, document: {...document,
+      sheets: {...document.sheets, [target.id]: {...target, borderEdges,
+        ...(rulesChanged ? {dataValidationRules: rules.dataValidationRules, conditionalFormats: rules.conditionalFormats} : {})}}}});
+    // Multi-region ownership keeps this state private and settles every authored
+    // write together. In particular, a header rename must see later regions'
+    // final formulas, rather than rewriting an intermediate workbook.
+    if (options.deferSettlement) return {...(!cells.changes.length && !metadataChanged ? {status: "unchanged" as const}
+      : {status: "prepared" as const, state: ownData({...candidate, document: {...candidate.document,
+        sheets: {...candidate.document.sheets, [target.id]: {...candidate.document.sheets[target.id],
+          cells: cells.cells, gridRows: destination.rows, gridCols: destination.cols}}}})}),
+      validationSteps, tableEditCoords: ownData(tableEditCoords)};
+    let prepared: Preparation<WorkbookState> = !cells.changes.length && !metadataChanged ? {status: "unchanged"}
+      : yield* planAuthoredCellChanges(candidate, target.id, {...cells, requiredRows, requiredCols}, registry, limits, now, budget);
+    if (prepared.status === "unchanged" && metadataChanged)
+      prepared = (yield* planAuthoredCellChanges(candidate, target.id, {cells: target.cells, changes: [], requiredRows, requiredCols}, registry, limits, now, budget));
+    if (prepared.status === "rejected") return prepared;
+    const tables = yield* planTableRangeEdits(prepared.status === "prepared" ? ownData(prepared.state) : state,
+      target.id, tableEditCoords, registry, limits, now, budget);
+    return {...(tables.status === "unchanged" ? prepared : tables), validationSteps};
+  } catch (error) {
+    if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
+    if (error instanceof TypeError || error instanceof RangeError) return reject(error.message);
+    throw error;
+  }
+}
+
+export function prepareRangeCopy(...args: Parameters<typeof planRangeCopy>): Preparation<WorkbookState> & {readonly validationSteps?: readonly Immutable<ValidationStep>[]} {
+  return runPivotCalculationPlan(planRangeCopy(...args));
+}

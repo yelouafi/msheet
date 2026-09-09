@@ -12,11 +12,13 @@ import {
 } from "@msheet/grid-layout";
 import type {
   CanvasCell,
+  CanvasCheckboxReadModel,
   CanvasCellTextClipRect,
   CanvasCellVerticalAlign,
   CanvasCellWrapStyle,
 } from "./sheet-canvas-types";
 import {
+  type CanvasCellPaintData,
   getCanvasCellFont,
   getCanvasCellIndentLevel,
   getCanvasCellLineHeight,
@@ -31,7 +33,7 @@ import type { GridReadCell, GridReadTable } from "./grid-read-types";
 
 export interface CanvasCellModelSource {
   bounds: RectBounds;
-  checkbox?: SpreadsheetCheckboxReadModel;
+  checkbox?: CanvasCheckboxReadModel;
   dataBar?: CanvasCell["dataBar"];
   iconSet?: CanvasCell["iconSet"];
   displayText: string;
@@ -79,8 +81,8 @@ export interface BuildCanvasCellModelsForWindowInput<TReadModel extends { bounds
 
 export interface CreateCanvasCellModelSourceInput {
   bounds: RectBounds;
-  checkbox?: SpreadsheetCheckboxReadModel;
-  cell: GridReadCell | undefined;
+  checkbox?: CanvasCheckboxReadModel;
+  cell: CanvasCellPaintData | undefined;
   displayText: string;
   isActive: boolean;
   isEditing: boolean;
@@ -93,10 +95,10 @@ export interface CreateCanvasCellModelSourceInput {
   textColorOverride: string | null;
 }
 
-export interface CanvasCellSourceReadModel {
+export interface CanvasCellSourceReadModel<TCell = GridReadCell, TCheckbox = SpreadsheetCheckboxReadModel> {
   bounds: RectBounds;
-  checkbox?: SpreadsheetCheckboxReadModel;
-  cell: GridReadCell | undefined;
+  checkbox?: TCheckbox;
+  cell: TCell | undefined;
   isActive: boolean;
   isEditing: boolean;
   isSelected: boolean;
@@ -104,7 +106,7 @@ export interface CanvasCellSourceReadModel {
 }
 
 export interface CanvasCellSourceReader<
-  TReadModel extends CanvasCellSourceReadModel,
+  TReadModel extends CanvasCellSourceReadModel<CanvasCellPaintData, CanvasCheckboxReadModel>,
   TReadContext,
 > {
   createReadContext: () => TReadContext;
@@ -120,7 +122,7 @@ export interface CanvasCellSourceReader<
 }
 
 export interface CanvasCellSourceProviderTextClipInput<
-  TReadModel extends CanvasCellSourceReadModel,
+  TReadModel extends CanvasCellSourceReadModel<CanvasCellPaintData, CanvasCheckboxReadModel>,
   TReadContext,
 > {
   context: TReadContext;
@@ -130,7 +132,7 @@ export interface CanvasCellSourceProviderTextClipInput<
 }
 
 export interface CreateCanvasCellSourceProviderInput<
-  TReadModel extends CanvasCellSourceReadModel,
+  TReadModel extends CanvasCellSourceReadModel<CanvasCellPaintData, CanvasCheckboxReadModel>,
   TReadContext,
 > {
   cacheScope?: object;
@@ -192,7 +194,7 @@ export function createCanvasCellModelSource({
 }
 
 export function createCanvasCellSourceProvider<
-  TReadModel extends CanvasCellSourceReadModel,
+  TReadModel extends CanvasCellSourceReadModel<CanvasCellPaintData, CanvasCheckboxReadModel>,
   TReadContext,
 >({
   cacheScope,
@@ -308,7 +310,7 @@ export function createCanvasCellModel(
       ? "over-grid"
       : "under-grid",
     bounds: source.bounds,
-    ...(source.checkbox ? { checkbox: source.checkbox } : {}),
+    ...(source.checkbox && !source.isEditing && !hiddenByTable ? { checkbox: source.checkbox } : {}),
     ...(source.dataBar && !hiddenByTable ? { dataBar: source.dataBar } : {}),
     ...(source.iconSet && !hiddenByTable ? { iconSet: source.iconSet } : {}),
     displayValue: hiddenByTable

@@ -70,7 +70,11 @@ it.each([7, 91, 2026])("matches an independent lifecycle model through mixed com
         command = {kind: "pivot.refresh", pivotIds: ["pivot-1"]}; refresh(); break;
       case 3:
         next.aggregation = next.aggregation === "sum" ? "average" : "sum";
-        command = {kind: "pivot.setDefinitions", updates: [{pivotId: "pivot-1", definition: definition(next.aggregation)}]}; refresh(); break;
+        command = {kind: "pivot.setDefinitions", updates: [{pivotId: "pivot-1", definition: definition(next.aggregation)}]};
+        // A manual definition edit recalculates the published capture; it is
+        // not a request to replace that capture with current worksheet data.
+        if (next.policy === "onSourceChange") refresh(); else next.resultRevision++;
+        break;
       case 4:
         next.policy = next.policy === "manual" ? "onSourceChange" : "manual";
         command = {kind: "pivot.setSources", updates: [{sourceId: "pivot-source-1", source: source(next.policy)}]}; refresh(); break;

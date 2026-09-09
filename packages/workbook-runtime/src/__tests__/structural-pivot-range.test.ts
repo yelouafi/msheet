@@ -26,3 +26,10 @@ it("moves boundary insertions without inventing fields or mutating input", () =>
   expect(source.range.start.col).toBe(2);
   expect(() => prepareStructuralPivotRange(source, "col", new AxisSplice("insert", 30, 3, 1), [], budget())).toThrow("reserved");
 });
+
+it("removes overflowing source fields without adding fields outside the surviving range", () => {
+  const result = prepareStructuralPivotRange(source, "col", new AxisSplice("insert", 5, 3, 4), [], budget());
+  expect(result.source!.range).toEqual({start: {row: 2, col: 2}, end: {row: 10, col: 2}});
+  expect(result.source!.fieldIds).toEqual(["a"]);
+  expect(result.removedFieldIds).toEqual(["b", "c"]);
+});

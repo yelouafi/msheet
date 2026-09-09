@@ -16,7 +16,7 @@ export function getWorkbookToolbarMergeReadModel(snapshot: WorkbookSessionSnapsh
     if (result?.code === "calculationLimit") limitReached = true;
     return {mode, enabled: available && result?.status === "available", requiresDiscard: result?.requiresDiscard ?? false,
       command: single ? {kind: "cells.merge" as const, sheetId, range, mode, coveredContent: "reject" as const} : null,
-      discardCommand: result?.requiresDiscard ? {kind: "cells.merge" as const, sheetId, range, mode, coveredContent: "discard" as const} : null};
+      discardCommand: result?.requiresDiscard ? {kind: "session.confirmMerge" as const, sheetId, range, mode, expectedRevision: snapshot.workbook.revision} : null};
   });
   const hasMerge = inspection?.hasMerge ?? false;
   return ownData({hasSingleSelectionRange: single, hasMerge, limitReached, options,

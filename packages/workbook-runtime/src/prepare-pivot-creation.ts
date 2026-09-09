@@ -1,3 +1,7 @@
+import {latestRetainedPivotSource} from "./features/retained-pivot-source";
+import {prepareCandidatePivotOrder} from "./prepare-pivot-order";
+import {readEnvironmentNumeric} from "./formula-environment";
+import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 import { preparePivotFilterOwnership } from "./features/pivot-filter-ownership";
 import { PivotSourceResolutionError, PivotComputationError } from "@msheet/pivot";
 import { preparePivotSourceDefinition } from "./features/pivot-source-definition";
@@ -8,13 +12,19 @@ import type { WorkbookCommand } from "./commands";
 import type { Preparation } from "./internal/command-coordinator";
 import { ownData, type Immutable } from "./internal/owned-data";
 import { CalculationLimitError, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
-import type { PivotSource, WorkbookState } from "./model/workbook";
+import type { CalculatedPivot, PivotSource, WorkbookState } from "./model/workbook";
 import { captureCandidatePivotSource } from "./prepare-pivot-refresh";
-import { prepareSettledPivotRefresh } from "./prepare-settled-pivot-refresh";
+import { planSettledPivotRefresh } from "./prepare-settled-pivot-refresh";
 
-export function preparePivotCreation(commandBase: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>,
+type PivotCreationPreparation = Preparation<WorkbookState> & {readonly retainedPivots?: Readonly<Record<string, Immutable<CalculatedPivot>>>};
+
+export function preparePivotCreation(...args: Parameters<typeof planPivotCreation>): PivotCreationPreparation {
+  return runPivotCalculationPlan(planPivotCreation(...args));
+}
+
+export function* planPivotCreation(commandBase: Immutable<WorkbookState>, candidate: Immutable<WorkbookState>,
   command: Immutable<Extract<WorkbookCommand, {kind: "pivot.create"}>>, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget): Preparation<WorkbookState> {
+  limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<PivotCreationPreparation> {
   const reject = (code: string, message: string) => ({status: "rejected" as const, code, message});
   const document = candidate.document;
   const named = preparePivotName(command.name, Object.values(document.pivotTables).map(pivot => pivot.name));
@@ -40,8 +50,10 @@ export function preparePivotCreation(commandBase: Immutable<WorkbookState>, cand
       source = prepared.source;
     }
     const withSource = ownData({...candidate, document: {...document, pivotSources: {...document.pivotSources, [source.id]: source}}});
-    const captured = captureCandidatePivotSource(withSource, source.id, budget);
-    const validated = preparePivotDefinition(captured.fields, command.definition);
+    const retained = input.kind === "existing" && source.refreshPolicy === "manual"
+      ? latestRetainedPivotSource(source.id, document.pivotTables, candidate.calculation.pivots, budget) : undefined;
+    const captured = retained ?? captureCandidatePivotSource(withSource, source.id, budget);
+    const validated = preparePivotDefinition(captured.fields, command.definition, readEnvironmentNumeric(registry));
     if (validated.status === "rejected") return validated;
     const owned = preparePivotFilterOwnership(validated.definition, [], budget);
     if (owned.status === "rejected") return owned;
@@ -49,7 +61,13 @@ export function preparePivotCreation(commandBase: Immutable<WorkbookState>, cand
     const prepared = ownData({...withSource, identities: {...candidate.identities, nextPivot: next + 1}, document: {...withSource.document,
       pivotTables: {...document.pivotTables, [id]: {id, name, sourceId: source.id, sheetId: command.sheetId, anchor: command.anchor, definition}},
     }});
-    return prepareSettledPivotRefresh(commandBase, prepared, [id], registry, limits, now, budget);
+    const settled = yield* planSettledPivotRefresh(commandBase, prepared, [id], registry, limits, now, budget, retained ? {[id]: retained} : {});
+    if (settled.status !== "prepared" || !retained) return settled;
+    // Sharing historical inputs must not bypass the new owner's live dependency
+    // preflight. Placement may change formula reads into the proposed report.
+    const state = ownData(settled.state), order = prepareCandidatePivotOrder(state, [id], budget);
+    if (order.status === "rejected") return order;
+    return {...settled, retainedPivots: {[id]: state.calculation.pivots[id]}};
   } catch (error) {
     if (error instanceof CalculationLimitError) return reject("calculationLimit", error.message);
     if (error instanceof PivotSourceResolutionError || error instanceof PivotComputationError) return reject(error.code, error.message);

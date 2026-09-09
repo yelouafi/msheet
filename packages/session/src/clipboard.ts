@@ -1,4 +1,5 @@
 import { SpreadsheetError } from "@msheet/core/errors";
+import type {SpreadsheetPasteSpecialMode, SpreadsheetPasteSpecialOperation, SpreadsheetPasteSpecialOptions} from "./paste-special-options";
 import type {
   CellCoord,
   CellValue,
@@ -19,34 +20,8 @@ import {
 } from "@msheet/workbook";
 
 export const SPREADSHEET_CLIPBOARD_MIME = "application/x-msheet";
-export type SpreadsheetPasteSpecialMode =
-  | "values"
-  | "formats"
-  | "formula"
-  | "validation"
-  | "column-width";
-
-export type SpreadsheetPasteSpecialOperation =
-  | "none"
-  | "add"
-  | "subtract"
-  | "multiply"
-  | "divide";
-
-export interface SpreadsheetPasteSpecialOptions {
-  mode: SpreadsheetPasteSpecialMode;
-  operation: SpreadsheetPasteSpecialOperation;
-  skipBlanks: boolean;
-  transpose: boolean;
-}
-
-export const DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS: SpreadsheetPasteSpecialOptions = {
-  mode: "values",
-  operation: "none",
-  skipBlanks: false,
-  transpose: false,
-};
-
+export {DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS, normalizeSpreadsheetPasteSpecialOptions} from "./paste-special-options";
+export type {SpreadsheetPasteSpecialMode, SpreadsheetPasteSpecialOperation, SpreadsheetPasteSpecialOptions} from "./paste-special-options";
 export type SpreadsheetClipboardInsertShift = "down" | "right";
 
 export interface SpreadsheetClipboardCell extends WorkbookCellTransferPayload {
@@ -325,22 +300,6 @@ export function isSpreadsheetPasteSpecialOptions(
   );
 }
 
-export function normalizeSpreadsheetPasteSpecialOptions(
-  input: SpreadsheetPasteSpecialMode | SpreadsheetPasteSpecialOptions,
-): SpreadsheetPasteSpecialOptions {
-  const options = typeof input === "string"
-    ? { ...DEFAULT_SPREADSHEET_PASTE_SPECIAL_OPTIONS, mode: input }
-    : { ...input };
-  if (options.mode === "formats" || options.mode === "validation" || options.mode === "column-width") {
-    options.operation = "none";
-  }
-  if (options.mode === "column-width") {
-    options.skipBlanks = false;
-    options.transpose = false;
-  }
-  return options;
-}
-
 export function isSpreadsheetClipboardCellBlank(
   cell: SpreadsheetClipboardCell | null | undefined,
 ): boolean {
@@ -392,98 +351,7 @@ export function cloneClipboardPayload(
   };
 }
 
-function escapeTSVField(value: string): string {
-  if (/[\"\t\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, "\"\"")}"`;
-  }
-  return value;
-}
-
-export function stringifyTSV(rows: string[][]): string {
-  return rows.map((row) => row.map(escapeTSVField).join("\t")).join("\n");
-}
-
-export function parseTSV(text: string): string[][] {
-  if (text === "") return [];
-
-  const rows: string[][] = [[]];
-  let fieldParts: string[] | null = null;
-  let fieldIsEmpty = true;
-  let inQuotes = false;
-  let segmentStart = 0;
-
-  const appendSegment = (end: number): void => {
-    if (end <= segmentStart) return;
-    (fieldParts ??= []).push(text.slice(segmentStart, end));
-    fieldIsEmpty = false;
-  };
-
-  const finishField = (end: number): void => {
-    const tail = text.slice(segmentStart, end);
-    if (fieldParts) {
-      if (tail !== "") fieldParts.push(tail);
-      rows[rows.length - 1]!.push(fieldParts.join(""));
-    } else {
-      rows[rows.length - 1]!.push(tail);
-    }
-    fieldParts = null;
-    fieldIsEmpty = true;
-  };
-
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-
-    if (inQuotes) {
-      if (ch === "\"") {
-        if (i + 1 < text.length && text[i + 1] === "\"") {
-          appendSegment(i);
-          (fieldParts ??= []).push("\"");
-          fieldIsEmpty = false;
-          i++;
-          segmentStart = i + 1;
-        } else {
-          appendSegment(i);
-          inQuotes = false;
-          segmentStart = i + 1;
-        }
-      }
-      continue;
-    }
-
-    if (ch === "\"" && fieldIsEmpty) {
-      inQuotes = true;
-      segmentStart = i + 1;
-      continue;
-    }
-
-    if (ch === "\t") {
-      finishField(i);
-      segmentStart = i + 1;
-      continue;
-    }
-
-    if (ch === "\r" || ch === "\n") {
-      finishField(i);
-      if (ch === "\r" && i + 1 < text.length && text[i + 1] === "\n") {
-        i++;
-      }
-      rows.push([]);
-      segmentStart = i + 1;
-      continue;
-    }
-
-    fieldIsEmpty = false;
-  }
-
-  finishField(text.length);
-
-  const lastRow = rows[rows.length - 1];
-  if (lastRow.length === 1 && lastRow[0] === "" && /(?:\r?\n)$/.test(text)) {
-    rows.pop();
-  }
-
-  return rows;
-}
+export { parseTSV, stringifyTSV } from "./clipboard-text";
 
 export function cellValueToClipboardText(value: CellValue): string {
   if (value === null) return "";

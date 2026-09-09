@@ -6,11 +6,8 @@ import type {
   Worksheet,
 } from "@msheet/core/types";
 import type { MoveFormulaReferenceOptions } from "@msheet/formula-language";
-import {
-  cloneDataValidationRule,
-  type SpreadsheetEngine,
-  type WorkbookReadView,
-} from "@msheet/workbook";
+import {cloneDataValidationRule} from "@msheet/data-validation";
+import {type SpreadsheetEngine, type WorkbookReadView} from "@msheet/workbook";
 import type { SpreadsheetClipboard } from "./clipboard";
 import { offsetRange } from "./conditional-format-ranges";
 import {

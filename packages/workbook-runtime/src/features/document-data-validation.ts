@@ -1,5 +1,6 @@
 import { collectRuleFormulas, decodeDocumentRuleFormulaSlots } from "./document-rule-formula-slots";
-import type { CellCoord, DataValidationCondition, DataValidationListSource, DataValidationOperand, DataValidationRule } from "@msheet/core/types";
+import type { CellCoord, DataValidationCondition, DataValidationListSource, DataValidationNumericMode, DataValidationOperand, DataValidationRule } from "@msheet/core/types";
+import { isValidDataValidationLiteralOperandValue } from "@msheet/data-validation";
 import { ownData } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 import { readDocumentRecord as record } from "../model/document-record";
@@ -33,14 +34,14 @@ function formula(input: unknown): string {
   if (typeof input !== "string" || !input.startsWith("=") || input.length <= 1) throw new TypeError("Invalid validation formula.");
   return input;
 }
-function operand(input: unknown): DataValidationOperand {
+function operand(input: unknown, mode: DataValidationNumericMode): DataValidationOperand {
   const value = record(input, ["kind", "value", "formula"]);
   if (value.kind === "formula") {
     record(value, ["kind", "formula"]);
     return {kind: "formula", formula: formula(value.formula)};
   }
   record(value, ["kind", "value"]);
-  if (value.kind !== "literal" || typeof value.value !== "number" || !Number.isFinite(value.value)) throw new TypeError("Invalid validation operand.");
+  if (value.kind !== "literal" || typeof value.value !== "number" || !isValidDataValidationLiteralOperandValue(value.value, mode)) throw new TypeError("Invalid validation operand.");
   return {kind: "literal", value: value.value};
 }
 function strings(input: unknown, budget: CalculationBudget): string[] {
@@ -86,8 +87,9 @@ function condition(input: unknown, grid: Grid, budget: CalculationBudget): DataV
     || typeof value.operator !== "string" || !["equal", "notEqual", "greaterThan", "lessThan", "greaterThanOrEqual", "lessThanOrEqual", "between", "notBetween"].includes(value.operator)) throw new TypeError("Invalid numeric validation condition.");
   const between = value.operator === "between" || value.operator === "notBetween";
   if (between !== (value.operand2 !== undefined)) throw new TypeError("Invalid second validation operand.");
-  return {kind: "number", mode: value.mode, operator: value.operator, operand: operand(value.operand),
-    ...(value.operand2 === undefined ? {} : {operand2: operand(value.operand2)}),
+  const mode = value.mode as DataValidationNumericMode;
+  return {kind: "number", mode, operator: value.operator, operand: operand(value.operand, mode),
+    ...(value.operand2 === undefined ? {} : {operand2: operand(value.operand2, mode)}),
     ...(value.formulaAnchor === undefined ? {} : {formulaAnchor: coord(value.formulaAnchor, grid)})} as DataValidationCondition;
 }
 function message(input: unknown) {

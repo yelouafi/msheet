@@ -1,0 +1,141 @@
+import {createWorkbookSession, loadWorkbookSession, type WorkbookSession} from "@msheet/session/runtime";
+import {RuntimeMsheetFormatAdapter, type RuntimeMsheetAdapterOptions, type RuntimeWorkbookDocument} from "@msheet/msheet-format/runtime";
+import type {BrowserPersistenceBackend} from "./backend";
+import type {PivotComputationExecutor} from "@msheet/pivot";
+import type {WorkbookPreparationScheduler, WorkbookRuntimeOptions} from "@msheet/workbook-runtime";
+
+export type WorkbookPersistenceState = "idle" | "saving" | "saved" | "error";
+
+/** Load before exposing a writable session. Read/validation failures must never
+ * turn an existing record into an autosaved blank workbook. */
+export async function openPersistedWorkbookSession(options: {
+  backend: BrowserPersistenceBackend;
+  runtime: RuntimeMsheetAdapterOptions & Pick<WorkbookRuntimeOptions, "rows" | "cols">;
+  /** Trusted host serializer with the same format/function/limit policy as runtime. */
+  exportDocument?: (document: RuntimeWorkbookDocument) => Promise<Uint8Array>;
+  /** Defer snapshot materialization; return cancellation for the host's pending job. */
+  scheduleSave?: (save: () => void) => (() => void) | void;
+  createPivotExecutor?: () => PivotComputationExecutor & {dispose(): void};
+  createPreparationScheduler?: () => WorkbookPreparationScheduler;
+  loadLegacy?: () => Promise<string | null>;
+  onError: (error: unknown) => void;
+  onState: (state: WorkbookPersistenceState) => void;
+}) {
+  const {backend, runtime, onError, onState} = options;
+  const adapter = new RuntimeMsheetFormatAdapter(runtime);
+  const currentRaw = await backend.load();
+  const legacyRaw = currentRaw === null ? await options.loadLegacy?.() ?? null : null;
+  const raw = currentRaw ?? legacyRaw;
+  const migratedLegacy = legacyRaw !== null;
+  const openSession = (document?: RuntimeWorkbookDocument) => {
+    const executor = options.createPivotExecutor?.();
+    const disposeExecutor = () => {
+      try {executor?.dispose();}
+      catch (error) {try {onError(error);} catch { /* Cleanup must not break ownership transfer. */ }}
+    };
+    try {
+      const settings = {...runtime, pivotComputationExecutor: executor,
+        preparationScheduler: options.createPreparationScheduler?.()};
+      const loaded = document === undefined ? {status: "loaded" as const, session: createWorkbookSession(settings, onError)}
+        : loadWorkbookSession(document, settings, onError);
+      if (loaded.status !== "loaded") throw new Error(loaded.message);
+      return {session: loaded.session, dispose() {try {loaded.session.dispose();} finally {disposeExecutor();}}};
+    } catch (error) {disposeExecutor(); throw error;}
+  };
+  let owned = openSession(raw === null ? undefined : (await adapter.import(new TextEncoder().encode(raw))).document);
+  let session = owned.session;
+  let observedRevision = session.snapshot().workbook.revision;
+  let pending: ReturnType<WorkbookSession["snapshot"]>["workbook"] | null = null;
+  let running: Promise<void> | null = null;
+  let scheduled: {cancel?: () => void} | null = null;
+  let disposed = false;
+  let state: WorkbookPersistenceState = "idle";
+  const reportError = (error: unknown) => {
+    if (!disposed) {try {onError(error);} catch { /* Host reporting cannot stop the save queue. */ }}
+  };
+  const reportState = (next: WorkbookPersistenceState) => {
+    state = next;
+    if (!disposed) {try {onState(next);} catch (error) {reportError(error);}}
+  };
+  const pump = (): void => {
+    if (running || !pending) return;
+    running = (async () => {
+      while (pending) {
+        const snapshot = pending;
+        pending = null;
+        try {
+          const document = snapshot.document();
+          const bytes = options.exportDocument ? await options.exportDocument(document) : (await adapter.export(document)).bytes;
+          // A newer commit can supersede serialization, but writes already in
+          // progress must settle before the next write starts.
+          if (pending) continue;
+          await backend.save(new TextDecoder().decode(bytes));
+          if (!pending) reportState("saved");
+        } catch (error) {
+          if (!pending) reportState("error");
+          reportError(error);
+        }
+      }
+    })().finally(() => {running = null; if (pending) pump();});
+  };
+  const schedulePump = () => {
+    if (running || scheduled || !pending) return;
+    if (!options.scheduleSave) {pump(); return;}
+    const job: {cancel?: () => void} = {};
+    scheduled = job;
+    try {
+      const cancel = options.scheduleSave(() => {
+        if (scheduled !== job) return;
+        scheduled = null; pump();
+      });
+      if (typeof cancel === "function") job.cancel = cancel;
+    } catch (error) {
+      if (scheduled === job) scheduled = null;
+      reportError(error); pump();
+    }
+  };
+  const flushScheduled = () => {
+    const job = scheduled;
+    scheduled = null;
+    try {job?.cancel?.();} catch (error) {reportError(error);}
+    pump();
+  };
+  const observe = () => session.subscribe(snapshot => {
+    if (snapshot.workbook.revision === observedRevision) return;
+    observedRevision = snapshot.workbook.revision;
+    pending = snapshot.workbook;
+    reportState("saving"); schedulePump();
+  });
+  let unsubscribe = observe();
+  if (migratedLegacy) {
+    pending = session.snapshot().workbook;
+    reportState("saving"); pump();
+    while (running) await running;
+  } else reportState(raw === null ? "idle" : "saved");
+  return {
+    get session() {return session;},
+    migratedLegacy,
+    /** Validate first, then switch ownership in one synchronous host operation.
+     * The existing save pump serializes old in-flight writes before this version. */
+    replaceDocument(document: RuntimeWorkbookDocument): WorkbookSession {
+      if (disposed) throw new Error("Workbook persistence is disposed.");
+      const loaded = openSession(document);
+      const previous = owned;
+      unsubscribe(); owned = loaded; session = owned.session;
+      observedRevision = session.snapshot().workbook.revision;
+      unsubscribe = observe();
+      pending = session.snapshot().workbook;
+      previous.dispose();
+      reportState("saving"); schedulePump();
+      return session;
+    },
+    retry(): void {
+      if (disposed || state !== "error") return;
+      pending = session.snapshot().workbook;
+      reportState("saving"); schedulePump();
+    },
+    async flush(): Promise<void> {flushScheduled(); while (running) await running;},
+    /** Stop observing, but let captured committed work finish saving. */
+    dispose(): void {if (disposed) return; disposed = true; unsubscribe(); flushScheduled(); owned.dispose();},
+  };
+}

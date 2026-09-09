@@ -10,6 +10,30 @@ function createHarness() {
 }
 
 describe("hyperlink session", () => {
+  it("keeps an explicit foreign worksheet name available in the legacy hyperlink editor", () => {
+    const {engine, session, sheetId} = createHarness();
+    const other = engine.addSheet(), scope = {kind: "worksheet" as const, sheetId: other};
+    engine.defineNamedRange("Foreign", {sheetId: other, start: {row: 1, col: 1}, scope});
+    expect(engine.setCellHyperlink(sheetId, 0, 0, {kind: "namedRange", name: "Foreign", scope})).toBe(true);
+    const model = session.hyperlinks.getAuthoringReadModel({tooltip: "Go"});
+    expect(model.namedRangeNames).toContain("Foreign");
+    expect(session.hyperlinks.dispatch(model.command)).toMatchObject({ok: true});
+    expect(session.hyperlinks.execute({kind: "activateHyperlink", sheetId, row: 0, col: 0})).toMatchObject({ok: true});
+    expect(session.getState()).toMatchObject({activeSheetId: other, selection: {activeCell: {row: 1, col: 1}}});
+  });
+  it("preserves explicit hyperlink scope during legacy authoring and activation", () => {
+    const {engine, session, sheetId} = createHarness();
+    engine.defineNamedRange("Place", {sheetId, start: {row: 1, col: 2}});
+    engine.defineNamedRange("Place", {sheetId, start: {row: 3, col: 4}, scope: {kind: "worksheet", sheetId}});
+    engine.setCellInput(sheetId, 0, 0, "Go");
+    const scope = {kind: "workbook" as const};
+    expect(engine.setCellHyperlink(sheetId, 0, 0, {kind: "namedRange", name: "Place", scope})).toBe(true);
+    expect(engine.getCellData(sheetId, 0, 0)?.hyperlink).toMatchObject({scope});
+    expect(session.hyperlinks.dispatch(session.hyperlinks.getAuthoringReadModel({tooltip: "Updated"}).command)).toMatchObject({ok: true});
+    expect(engine.getCellData(sheetId, 0, 0)?.hyperlink).toMatchObject({scope, tooltip: "Updated"});
+    expect(session.hyperlinks.execute({kind: "activateHyperlink", sheetId, row: 0, col: 0})).toMatchObject({ok: true});
+    expect(session.getState().selection.activeCell).toEqual({row: 1, col: 2});
+  });
   it("normalizes bare host ports and rejects malformed or unsafe URL targets", () => {
     const { session } = createHarness();
     const valid = session.hyperlinks.getAuthoringReadModel({

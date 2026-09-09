@@ -1,3 +1,4 @@
+import {readEnvironmentNumeric} from "./formula-environment";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { CalculationLimitError, createCalculationBudget, type CalculationLimits } from "./model/calculation-limits";
 import { readDocumentRecord } from "./model/document-record";
@@ -11,7 +12,7 @@ export function prepareWorkbookDocument(input: unknown, registry: FormulaFunctio
   const budget = createCalculationBudget(limits);
   try {
     const {results, ...authored} = readDocumentRecord(input, [...Object.keys(documentAuthoredFields), "results"]);
-    const decoded = decodeDocumentAuthored(authored, budget);
+    const decoded = decodeDocumentAuthored(authored, budget, readEnvironmentNumeric(registry));
     return reconstructDocumentResults(decoded, results, registry, limits, budget);
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected" as const, code: "calculationLimit", message: error.message};

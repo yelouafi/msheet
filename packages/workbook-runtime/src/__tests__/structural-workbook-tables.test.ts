@@ -20,7 +20,7 @@ it("composes structural table insertion into exact net cell changes and reloadab
   const source = fixture(), result = prepareStructuralWorkbookTables(source, "sheet-1", "col", "insert", 2, 1, 3, budget());
   expect(result.nextTableColumn).toBe(4);
   expect(result.document.tables.t.columns.map(column => column.id)).toEqual(["column-1", "column-3", "column-2"]);
-  expect(readStoredCell(result.document.sheets["sheet-1"].cells, 0, 2)).toMatchObject({value: {content: {input: "Column3"}}});
+  expect(readStoredCell(result.document.sheets["sheet-1"].cells, 0, 2)).toMatchObject({value: {content: {input: "Column2"}}});
   const replay = new CellEditor<AuthoredCell>(source.sheets["sheet-1"].cells);
   for (const change of result.changes["sheet-1"]) {
     expect(change.before).toEqual(readStoredCell(source.sheets["sheet-1"].cells, change.row, change.col));
@@ -94,7 +94,7 @@ it("retires chart selections and unused table sources while keeping chart presen
   const input = ownData({...source, sheetObjects: {chart}, pivotSources: {unused: {id: "unused", kind: "table" as const,
     tableId: "t", revision: 0, refreshPolicy: "manual" as const}}});
   const partial = prepareStructuralWorkbookTables(input, "sheet-1", "col", "delete", 2, 1, 3, budget());
-  expect(partial.document.sheetObjects.chart.chart?.source).toMatchObject({columnIds: []});
+  expect(partial.document.sheetObjects.chart.chart?.source).toBeUndefined();
   expect(partial.document.pivotSources.unused).toEqual(input.pivotSources.unused);
   const entire = prepareStructuralWorkbookTables(input, "sheet-1", "col", "delete", 1, 2, 3, budget());
   expect(entire.document.sheetObjects.chart.chart).toEqual({title: "Keep"});
@@ -176,4 +176,23 @@ it("reserves fresh Pivot field identities across insertion, deletion and reinser
   const again = prepareStructuralWorkbookTables(deleted.document, "sheet-1", "col", "insert", 6, 1, 3, budget(), deleted.nextPivotField);
   expect(again.document.pivotSources.range).toMatchObject({fieldIds: ["a", "pivot-field-11", "b", "c"]});
   expect(again.nextPivotField).toBe(12);
+});
+
+it("accepts table-scoped column identities when structurally editing multiple public tables", async () => {
+  const { createWorkbookRuntime } = await import("../index");
+  const runtime = createWorkbookRuntime({rows: 20, cols: 10}, () => {});
+  for (const [name, row] of [["First", 0], ["Second", 4]] as const) {
+    expect((await runtime.execute({kind: "table.create", sheetId: "sheet-1", name,
+      start: {row, col: 0}, end: {row: row + 2, col: 1}})).status).toBe("committed");
+  }
+  const before = runtime.snapshot();
+  expect(before.tables["table-1"].columns[0].id).toBe(before.tables["table-2"].columns[0].id);
+  expect((await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "row", operation: "insert", index: 3, count: 1})).status).toBe("committed");
+  expect(runtime.snapshot().tables["table-2"].range.start.row).toBe(5);
+  expect((await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis: "column", operation: "insert", index: 1, count: 1})).status).toBe("committed");
+  for (const table of Object.values(runtime.snapshot().tables)) {
+    expect(table.columns).toHaveLength(3);
+    expect(new Set(table.columns.map(column => column.id)).size).toBe(3);
+  }
+  expect(before.tables["table-2"].range.start.row).toBe(4);
 });

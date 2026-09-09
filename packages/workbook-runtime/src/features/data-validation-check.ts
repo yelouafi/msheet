@@ -35,11 +35,13 @@ export function checkDataValidation(rule: Immutable<DataValidationRule>,
   candidate: {readonly input: string; readonly content: Immutable<CellContent>; readonly value: Immutable<StoredValue>},
   locale: string, queries: ValidationQueries, budget: CalculationBudget) {
   let valid = false, sourceError: ValidationSourceError | undefined;
+  let allowedValues: readonly string[] | undefined;
   const normalize = (text: string) => {budget.charge("maxCellReads", text.length + 1); return text.trim().toLocaleLowerCase(locale);};
   const condition = rule.condition, value = candidate.value, input = candidate.input;
   if (condition.kind === "boolean") {
     const text = normalize(input);
-    valid = input === "" ? rule.allowBlank : text === "true" || text === "false";
+    valid = input === "" ? rule.allowBlank : candidate.content.kind === "literal"
+      && (typeof value === "boolean" || text === "true" || text === "false");
   } else if (condition.kind === "list") {
     const resolved = condition.source.kind === "literal" ? {values: condition.source.values} : queries.resolveList(condition.source);
     sourceError = "error" in resolved ? resolved.error : undefined;
@@ -52,6 +54,10 @@ export function checkDataValidation(rule: Immutable<DataValidationRule>,
     }
     sourceError ??= hasValues ? undefined : "empty";
     valid = input === "" ? rule.allowBlank : !sourceError && matches;
+    if (!valid && !sourceError && rule.invalidBehavior !== "allow") {
+      budget.charge("maxMaterializedCells", resolved.values.length);
+      allowedValues = resolved.values;
+    }
   } else if (condition.kind === "customFormula") {
     if (input === "" && rule.allowBlank) valid = true;
     else {budget.charge("maxDependencyEdges", 1); const result = queries.evaluateCustom(condition.formula); valid = result === "error" || result;}
@@ -91,5 +97,6 @@ export function checkDataValidation(rule: Immutable<DataValidationRule>,
     }
   }
   return ownData({valid, ruleId: rule.id, ...(valid ? {} : {behavior: rule.invalidBehavior,
-    ...(rule.errorMessage ? {message: rule.errorMessage} : {})}), ...(sourceError ? {sourceError} : {})});
+    ...(rule.errorMessage ? {message: rule.errorMessage} : {})}), ...(sourceError ? {sourceError} : {}),
+    ...(allowedValues ? {allowedValues} : {})});
 }

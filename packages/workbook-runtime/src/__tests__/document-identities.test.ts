@@ -51,9 +51,13 @@ it("keeps noncanonical IDs distinct and saturates exhausted numeric namespaces",
     const document = ownData({...state.document, sheets: {[id]: {...sheet, id}}, sheetOrder: [id]});
     expect(restoreDocumentIdentities(document, {}, 1, budget()).nextSheet).toBe(1);
   }
-  for (const suffix of [String(Number.MAX_SAFE_INTEGER - 1), String(Number.MAX_SAFE_INTEGER), "999999999999999999999999999999"]) {
+  for (const suffix of [String(Number.MAX_SAFE_INTEGER - 1)]) {
     const id = `sheet-${suffix}`, document = ownData({...state.document, sheets: {[id]: {...sheet, id}}, sheetOrder: [id]});
     expect(restoreDocumentIdentities(document, {}, 1, budget()).nextSheet).toBe(Number.MAX_SAFE_INTEGER);
+  }
+  for (const suffix of [String(Number.MAX_SAFE_INTEGER), "9007199254740992", "999999999999999999999999999999"]) {
+    const id = `sheet-${suffix}`, document = ownData({...state.document, sheets: {[id]: {...sheet, id}}, sheetOrder: [id]});
+    expect(() => restoreDocumentIdentities(document, {}, 1, budget())).toThrow("Unsafe generated document identity");
   }
   expect(() => restoreDocumentIdentities(state.document, {}, 0, budget())).toThrow(TypeError);
   expect(() => restoreDocumentIdentities(state.document, {}, 1, budget({maxCellReads: 1}))).toThrow("Calculation limit");

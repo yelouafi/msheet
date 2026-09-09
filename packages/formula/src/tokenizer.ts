@@ -2,6 +2,7 @@ import { Token, TokenType } from "./tokens";
 import { isStructuredReferenceEscape } from "./structured-reference-syntax";
 import { resolveFormulaDialect, type FormulaDialectOptions } from "./dialect";
 import { resolveBooleanLiteral } from "./localization";
+import {CURRENT_WORKBOOK_NAME_QUALIFIER} from "@msheet/core/named-ranges";
 
 const CELL_REF_RE = /^(\$?)([A-Z]+)(\$?)(\d+)/i;
 const ERROR_LITERAL_RE = /^(#REF!|#DIV\/0!|#NUM!|#VALUE!|#CALC!|#SPILL!|#N\/A|#NAME\?|#NULL!|#CYCLE!)/i;
@@ -63,7 +64,7 @@ export function tokenize(
             continue;
           }
           pos++;
-          tokens.push({ type: TokenType.Identifier, value, position: start });
+          tokens.push({ type: TokenType.Identifier, value, position: start, sourceLength: pos - start });
           closed = true;
           break;
         }
@@ -123,6 +124,13 @@ export function tokenize(
 
     // Excel structured references, e.g. Table1[Amount], [@Amount], [[#Data],[Amount]].
     if (ch === "[") {
+      // SpreadsheetML's book index zero explicitly selects the current workbook.
+      // Only recognize it before !; a table column named 0 remains structured.
+      if (input.startsWith(CURRENT_WORKBOOK_NAME_QUALIFIER, pos) && /^\s*!/.test(input.slice(pos + 3))) {
+        tokens.push({type: TokenType.Identifier, value: CURRENT_WORKBOOK_NAME_QUALIFIER, position: pos});
+        pos += 3;
+        continue;
+      }
       const start = pos;
       let depth = 0;
       while (pos < input.length) {

@@ -1,7 +1,10 @@
+import {decodeNameReferenceRename} from "./name-reference-rename";
 import { decodeDocumentGeneratedReferenceRegions } from "./document-generated-reference-regions";
+import {decodeDocumentFormulaMove} from "./document-formula-move";
 import type { SelectionRange } from "@msheet/core/types";
 import { unionRuleRanges } from "../internal/row-range-permutation";
 import { AxisSplice } from "../internal/axis-splice";
+import { CellShift } from "../internal/cell-shift";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 import { readDocumentRecord as record } from "../model/document-record";
@@ -65,9 +68,16 @@ export function decodeDocumentFormulaBinding(input: unknown, hostId: string,
   for (let i = 0; i < rawSteps.length; i++) {
     const field = Object.getOwnPropertyDescriptor(rawSteps, String(i));
     if (!field || !("value" in field)) throw new TypeError("Invalid formula binding transform entry.");
-    const step = record(field.value, ["kind", "axis", "sourceIndex", "sourceStart", "destinationStart", "splice", "target", "sheetId", "oldName", "newName", "sheetName", "tableNames", "tables", "generatedRegions"]);
+    const step = record(field.value, ["kind", "axis", "sourceIndex", "sourceStart", "destinationStart", "splice", "target", "sheetId", "oldName", "newName", "sheetName", "tableNames", "tables", "implicitRanges", "generatedRegions", "source", "sourceRange", "targetStart", "relocate", "nameScope", "preserveReferenceHost", "lane", "scope", "workbookName", "sheets", "destination", "nameKeys", "retainNameDonor"]);
+    if (step.kind === "move") {transforms.push(decodeDocumentFormulaMove(step, budget)); continue;}
+    if (step.kind === "rehost") {
+      record(step, ["kind", "source", "target"]);
+      const source = sheet(step.source, budget), target = sheet(step.target, budget);
+      if (source.id === target.id && source.name === target.name) throw new TypeError("Invalid formula binding host transition.");
+      transforms.push({kind: "rehost", source, target}); continue;
+    }
     if (step.kind === "invalidateTableColumns") {
-      record(step, ["kind", "tables"]);
+      record(step, ["kind", "tables", "implicitRanges"]);
       const tables = dataList(step.tables, budget).map(input => {
         const table = record(input, ["sheetId", "tableName", "range", "columnNames", "entireTable"]), rawRange = record(table.range, ["start", "end"]);
         const range = {start: point(rawRange.start), end: point(rawRange.end)};
@@ -75,7 +85,13 @@ export function decodeDocumentFormulaBinding(input: unknown, hostId: string,
         return {sheetId: label(table.sheetId, budget), tableName: label(table.tableName, budget), range,
           columnNames: dataList(table.columnNames, budget).map(name => label(name, budget)), entireTable: table.entireTable};
       });
-      transforms.push({kind: "invalidateTableColumns", tables});
+      const implicitRanges = step.implicitRanges === undefined ? undefined : dataList(step.implicitRanges, budget).map(input => {
+        const region = record(input, ["sheetId", "range", "columnNames"]), rawRange = record(region.range, ["start", "end"]);
+        const range = {start: point(rawRange.start), end: point(rawRange.end)};
+        if (range.start.row > range.end.row || range.start.col > range.end.col) throw new TypeError("Invalid historical implicit-reference region.");
+        return {sheetId: label(region.sheetId, budget), range, columnNames: dataList(region.columnNames, budget).map(name => label(name, budget))};
+      });
+      transforms.push({kind: "invalidateTableColumns", tables, ...(implicitRanges === undefined ? {} : {implicitRanges})});
       continue;
     }
     if (step.kind === "renameTableColumns") {
@@ -100,7 +116,7 @@ export function decodeDocumentFormulaBinding(input: unknown, hostId: string,
     if (step.kind === "deleteSheet") {
       record(step, ["kind", "sheetId", "sheetName", "tableNames"]);
       const removed = sheet({id: step.sheetId, name: step.sheetName}, budget);
-      if (removed.id === hostId || removed.id === basis.referenceHost?.id) throw new TypeError("Formula binding retained a deleted host.");
+      if (removed.id === hostId) throw new TypeError("Formula binding retained a deleted host.");
       const tableNames: string[] = [];
       if (step.tableNames !== undefined) {
         if (!Array.isArray(step.tableNames)) throw new TypeError("Invalid deleted formula tables.");
@@ -116,11 +132,20 @@ export function decodeDocumentFormulaBinding(input: unknown, hostId: string,
         ...(step.tableNames === undefined ? {} : {tableNames})});
       continue;
     }
+    if (step.kind === "renameName") {
+      transforms.push(decodeNameReferenceRename(step, budget));
+      continue;
+    }
     if (step.kind === "renameTable" || step.kind === "renameWorkbook") {
-      record(step, ["kind", "oldName", "newName"]);
+      record(step, step.kind === "renameWorkbook" ? ["kind", "oldName", "newName", "nameKeys"] : ["kind", "oldName", "newName"]);
       if (typeof step.oldName !== "string" || !step.oldName.trim() || typeof step.newName !== "string" || !step.newName.trim()) throw new TypeError("Invalid formula table rename.");
       budget.charge("maxExpressionSteps", step.oldName.length + step.newName.length);
-      transforms.push({kind: step.kind, oldName: step.oldName, newName: step.newName});
+      const nameKeys = step.kind === "renameWorkbook" && step.nameKeys !== undefined ? dataList(step.nameKeys, budget).map(value => {
+        if (typeof value !== "string" || !value || value !== value.trim().toUpperCase()) throw new TypeError("Invalid captured workbook name.");
+        budget.charge("maxExpressionSteps", value.length);
+        return value;
+      }) : undefined;
+      transforms.push({kind: step.kind, oldName: step.oldName, newName: step.newName, ...(nameKeys === undefined ? {} : {nameKeys})});
       continue;
     }
     if (step.kind === "renameSheet") {
@@ -139,20 +164,58 @@ export function decodeDocumentFormulaBinding(input: unknown, hostId: string,
       record(step, ["kind", "axis", "sourceIndex"]);
       transforms.push({kind: "copy", axis: step.axis, sourceIndex: index(step.sourceIndex)});
     } else {
-      record(step, ["kind", "axis", "sourceStart", "destinationStart", "splice", "target", "generatedRegions"]);
+      record(step, ["kind", "axis", "sourceStart", "destinationStart", "splice", "target", "generatedRegions", "lane", "retainNameDonor", "relocate"]);
       if (step.kind !== "structural") throw new TypeError("Invalid formula binding transform kind.");
+      if (step.relocate !== undefined && (step.relocate !== false || step.lane === undefined
+        || step.sourceStart !== step.destinationStart || step.retainNameDonor !== undefined || step.generatedRegions !== undefined))
+        throw new TypeError("Invalid detached formula reference shift.");
       const raw = record(step.splice, ["kind", "size", "index", "count"]);
       if (raw.kind !== "insert" && raw.kind !== "delete") throw new TypeError("Invalid formula binding splice.");
+      if (step.retainNameDonor !== undefined && (step.retainNameDonor !== true || step.lane !== undefined
+        || raw.index !== 0 || typeof raw.count !== "number" || typeof raw.size !== "number" || raw.count < raw.size
+        || step.sourceStart !== 0 || step.destinationStart !== 0)) throw new TypeError("Invalid retained name donor.");
+      if (step.lane !== undefined) {
+        if (step.generatedRegions !== undefined) throw new TypeError("Cell shift bindings cannot contain generated-region overrides.");
+        const lane = record(step.lane, ["start", "end"]);
+        const shift = new CellShift(raw.kind, step.axis, index(raw.size), index(raw.index), index(raw.count), index(lane.start), index(lane.end));
+        transforms.push({kind: "structural", axis: step.axis, sourceStart: index(step.sourceStart), destinationStart: index(step.destinationStart),
+          target: sheet(step.target, budget), lane: {start: shift.orthogonalStart, end: shift.orthogonalEnd},
+          ...(step.relocate === false ? {relocate: false as const} : {}),
+          splice: {kind: shift.kind, size: shift.size, index: shift.index, count: shift.count}});
+        continue;
+      }
       const splice = new AxisSplice(raw.kind, index(raw.size), index(raw.index), index(raw.count));
       transforms.push({kind: "structural", axis: step.axis, sourceStart: index(step.sourceStart), destinationStart: index(step.destinationStart),
-        target: sheet(step.target, budget),
+        target: sheet(step.target, budget), ...(step.retainNameDonor ? {retainNameDonor: true} : {}),
         ...(step.generatedRegions === undefined ? {} : {generatedRegions: decodeDocumentGeneratedReferenceRegions(step.generatedRegions, step.axis, splice, budget)}), splice: {kind: splice.kind, size: splice.size, index: splice.index, count: splice.count}});
     }
   }
-  let start = {...range.start}, end = {...range.end};
+  let start = {...range.start}, end = {...range.end}, replayHostId = hostId;
   for (let i = transforms.length - 1; i >= 0; i--) {
     budget.charge("maxDependencyEdges", 1);
     const step = transforms[i];
+    if (step.kind === "move") {
+      if (step.relocate) {
+        if (replayHostId !== step.nameScope.targetSheetId) throw new TypeError("Inconsistent formula move host transition.");
+        const inverse = (cell: typeof start) => ({row: index(cell.row + step.sourceRange.start.row - step.targetStart.row),
+          col: index(cell.col + step.sourceRange.start.col - step.targetStart.col)});
+        start = inverse(start); end = inverse(end);
+        if (start.row < step.sourceRange.start.row || end.row > step.sourceRange.end.row
+          || start.col < step.sourceRange.start.col || end.col > step.sourceRange.end.col)
+          throw new TypeError("Formula move coverage is outside its source range.");
+        replayHostId = step.nameScope.sourceSheetId;
+      }
+      continue;
+    }
+    if (step.kind === "rehost") {
+      if (replayHostId !== step.target.id) throw new TypeError("Inconsistent formula binding host transition.");
+      replayHostId = step.source.id; continue;
+    }
+    if (step.kind === "renameName") {
+      budget.charge("maxDependencyEdges", step.sheets.length);
+      if (!step.sheets.some(sheet => sheet.id === replayHostId)) throw new TypeError("Missing defined-name rename host.");
+      continue;
+    }
     if (step.kind === "renameSheet" || step.kind === "deleteSheet" || step.kind === "renameTable" || step.kind === "renameTableColumns" || step.kind === "invalidateTableColumns" || step.kind === "renameWorkbook") continue;
     const axis = step.axis;
     if (step.kind === "copy") {
@@ -165,11 +228,45 @@ export function decodeDocumentFormulaBinding(input: unknown, hostId: string,
       start = {...start, [axis]: first}; end = {...end, [axis]: last};
       continue;
     }
+    if (step.lane) {
+      const shift = new CellShift(step.splice.kind, axis, step.splice.size, step.splice.index, step.splice.count, step.lane.start, step.lane.end);
+      const source = {start: {...start, [axis]: first}, end: {...end, [axis]: last}};
+      const local = step.relocate !== false && replayHostId === step.target.id;
+      if (local && shift.affects(source) && shift.laneRelation(source) === "partial")
+        throw new TypeError("Cell shift formula coverage crosses displacement lanes.");
+      const mapped = local ? shift.mapRange(source) : source;
+      if (!mapped || mapped.start.row !== start.row || mapped.start.col !== start.col
+        || mapped.end.row !== end.row || mapped.end.col !== end.col
+        || mapped.end[axis] - mapped.start[axis] !== last - first)
+        throw new TypeError("Inconsistent cell shift formula binding displacement.");
+      // Equal endpoint spans alone do not prove survival when clipping and
+      // expansion cancel: both original endpoints must map exactly as stored.
+      for (const key of ["start", "end"] as const) {
+        const point = local ? shift.mapCoordinate(source[key]) : source[key];
+        if (!point || point.row !== mapped[key].row || point.col !== mapped[key].col)
+          throw new TypeError("Invalid cell shift formula endpoint.");
+      }
+      start = source.start; end = source.end;
+      continue;
+    }
     const splice = new AxisSplice(step.splice.kind, step.splice.size, step.splice.index, step.splice.count);
-    const mapped = basis.host.id === step.target.id ? splice.mapInterval(first, last) : [first, last];
+    if (step.retainNameDonor && (replayHostId !== step.target.id || first !== 0 || last !== 0))
+      throw new TypeError("Invalid retained name donor coverage.");
+    const mapped = !step.retainNameDonor && replayHostId === step.target.id ? splice.mapInterval(first, last) : [first, last];
     if (!mapped || mapped[0] !== start[axis] || mapped[1] !== end[axis]
       || mapped[1] - mapped[0] !== last - first) throw new TypeError("Inconsistent formula binding displacement.");
     start = {...start, [axis]: first}; end = {...end, [axis]: last};
+  }
+  let referenceHostId = basis.referenceHost?.id ?? replayHostId;
+  for (const step of transforms) {
+    budget.charge("maxDependencyEdges", 1);
+    if (step.kind === "rehost") {replayHostId = step.target.id; referenceHostId = step.target.id;}
+    if (step.kind === "move" && step.relocate) {
+      replayHostId = step.nameScope.targetSheetId;
+      if (!step.preserveReferenceHost) referenceHostId = replayHostId;
+    }
+    if (step.kind === "deleteSheet" && (step.sheetId === replayHostId || step.sheetId === referenceHostId))
+      throw new TypeError("Formula binding retained a deleted host.");
   }
   return ownData<StructuralFormulaBinding>({range, basis, transforms});
 }

@@ -2,18 +2,19 @@ import { expect, it, vi } from "vitest";
 import * as api from "@msheet/workbook-runtime";
 import type { WorkbookCommand, WorkbookHistoryChange, WorkbookRuntime } from "@msheet/workbook-runtime";
 
-it("exports only semantic factories and the identifiable read-budget error at runtime", () => {
-  expect(Object.keys(api).sort()).toEqual(["CalculationLimitError", "createWorkbookRuntime", "loadWorkbookRuntime"]);
+it("exports only semantic factories, range document adapters and the identifiable read-budget error at runtime", () => {
+  expect(Object.keys(api).sort()).toEqual(["CalculationLimitError", "captureWorkbookFormulaFunctionPacks", "createWorkbookRangeDocumentImportTask", "createWorkbookRuntime", "exportWorkbookRangeDocument", "importWorkbookRangeDocument", "importWorkbookRangeDocuments", "importWorkbookRuntime", "loadWorkbookRuntime"]);
   const runtime: WorkbookRuntime = api.createWorkbookRuntime({}, () => {});
-  expect(Object.keys(runtime).sort()).toEqual(["execute", "restore", "snapshot", "subscribe"]);
+  expect(Object.keys(runtime).sort()).toEqual(["cancelPendingCommands", "checkCellShift", "dispose", "execute", "pendingCommandCount", "restore", "setFormulaFunctionPacks", "snapshot", "submit", "subscribe", "subscribePendingCommands"]);
   expect(Object.getPrototypeOf(runtime)).toBe(Object.prototype);
   expect(Object.isFrozen(runtime)).toBe(true);
   expect(runtime).not.toHaveProperty("read");
   expect(runtime).not.toHaveProperty("prepare");
-  const {snapshot, execute, restore, subscribe} = runtime;
+  const {snapshot, execute, restore, subscribe, setFormulaFunctionPacks} = runtime;
   expect(snapshot()).toBe(runtime.snapshot());
   expect(typeof execute).toBe("function");
   expect(typeof restore).toBe("function");
+  expect(typeof setFormulaFunctionPacks).toBe("function");
   const unsubscribe = subscribe(() => {});
   expect(typeof unsubscribe).toBe("function");
   unsubscribe();

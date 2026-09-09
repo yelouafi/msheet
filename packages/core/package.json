@@ -32,7 +32,10 @@
     "./pivot-definition": "./src/pivot-definition.ts",
     "./conditional-format-formulas": "./src/conditional-format-formulas.ts",
     "./table-cell-style": "./src/table-cell-style.ts",
-    "./owned-data": "./src/owned-data.ts"
+    "./owned-data": "./src/owned-data.ts",
+    "./delimited-text": "./src/delimited-text.ts",
+    "./autofill-plan": "./src/autofill-plan.ts",
+    "./autofill-series": "./src/autofill-series.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",

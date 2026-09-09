@@ -72,3 +72,10 @@ it("treats custom formula errors as disabled validation but propagates resource 
   expect(evaluateCustom).toHaveBeenCalledTimes(1);
   expect(() => checkDataValidation(rule({kind: "boolean"}), candidate("TRUE"), "en-US", queries, budget({maxCellReads: 1}))).toThrow("Calculation limit");
 });
+
+it("accepts parsed localized boolean literals while excluding formula and quoted text results", () => {
+  expect(check({kind: "boolean"}, candidate("VRAI", true)).valid).toBe(true);
+  expect(check({kind: "boolean"}, candidate("FAUX", false)).valid).toBe(true);
+  expect(check({kind: "boolean"}, candidate("=VRAI", true, "formula")).valid).toBe(false);
+  expect(check({kind: "boolean"}, candidate("'VRAI", "VRAI")).valid).toBe(false);
+});

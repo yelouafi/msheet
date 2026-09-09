@@ -1,4 +1,8 @@
-import { summarizeStatusBarCells, type StatusBarCellSample, type SpreadsheetStatusBarSelectionReadModel } from "./status-bar-summary";
+import {
+  summarizeStatusBarCells,
+  type StatusBarCellSample,
+  type SpreadsheetStatusBarSelectionReadModel,
+} from "./status-bar-summary";
 export type { SpreadsheetStatusBarSelectionReadModel } from "./status-bar-summary";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { parseKey } from "@msheet/core/cell-address";

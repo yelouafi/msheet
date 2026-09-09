@@ -58,20 +58,34 @@ export function reconcileWorkbookSelectionMemory(sheets: readonly SessionSelecti
 /** Apply committed splices in command order, clamping after each operation so
  * a deleted tail selection cannot drift into a later insertion in the batch. */
 export function rebaseWorkbookSelectionMemory(sheets: readonly SessionSelectionSheet[], memory: WorkbookSelectionMemory,
-  changes: readonly {readonly sheetId: string; readonly axis: "row" | "column"; readonly operation: "insert" | "delete"; readonly index: number; readonly count: number}[]): WorkbookSelectionMemory {
+  changes: readonly {readonly sheetId: string; readonly axis: "row" | "column"; readonly operation: "insert" | "delete"; readonly index: number; readonly count: number;
+    readonly lane?: {readonly start: number; readonly end: number}}[]): WorkbookSelectionMemory {
   const result = {...memory}, dimensions = new Map(sheets.map(sheet => [sheet.id, {rows: sheet.rows, columns: sheet.columns}]));
   for (const change of changes) {
     const selection = result[change.sheetId], size = dimensions.get(change.sheetId);
     if (!selection || !size) continue;
     const key = change.axis === "row" ? "row" : "col", dimension = change.axis === "row" ? "rows" : "columns";
-    size[dimension] += change.operation === "insert" ? change.count : -change.count;
+    const other = key === "row" ? "col" : "row";
+    if (!change.lane) size[dimension] += change.operation === "insert" ? change.count : -change.count;
     const transform = (coord: {readonly row: number; readonly col: number}) => {
+      if (change.lane && (coord[other] < change.lane.start || coord[other] > change.lane.end)) return coord;
       const value = coord[key];
       const next = value < change.index ? value : change.operation === "insert" ? value + change.count
         : value < change.index + change.count ? change.index : value - change.count;
       return {...coord, [key]: Math.min(next, size[dimension] - 1)};
     };
-    result[change.sheetId] = {activeCell: transform(selection.activeCell), ranges: selection.ranges.map(range => ({start: transform(range.start), end: transform(range.end)}))};
+    result[change.sheetId] = {activeCell: transform(selection.activeCell), ranges: selection.ranges.map(range => {
+      if (!change.lane) return {start: transform(range.start), end: transform(range.end)};
+      const first = Math.min(range.start[other], range.end[other]), last = Math.max(range.start[other], range.end[other]);
+      if (last < change.lane.start || first > change.lane.end) return range;
+      const start = transform({...range.start, [other]: Math.max(first, change.lane.start)})[key];
+      const end = transform({...range.end, [other]: Math.max(first, change.lane.start)})[key];
+      const partial = first < change.lane.start || last > change.lane.end;
+      const low = partial ? Math.min(start, end, range.start[key], range.end[key]) : Math.min(start, end);
+      const high = partial ? Math.max(start, end, range.start[key], range.end[key]) : Math.max(start, end);
+      return {start: {...range.start, [key]: range.start[key] <= range.end[key] ? low : high},
+        end: {...range.end, [key]: range.start[key] <= range.end[key] ? high : low}};
+    })};
   }
   return ownData(result);
 }

@@ -22,6 +22,17 @@ const SPREADSHEETML_NAMESPACE =
   "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
 describe("XLSX workbook mapping", () => {
+  it("does not silently retarget a legacy explicitly scoped named hyperlink on export", async () => {
+    const engine = new SpreadsheetEngine({persistence: null});
+    const sheetId = engine.getState().sheetOrder[0]!;
+    engine.defineNamedRange("Place", {sheetId, start: {row: 1, col: 2}});
+    engine.defineNamedRange("Place", {sheetId, start: {row: 3, col: 4}, scope: {kind: "worksheet", sheetId}});
+    expect(engine.setCellHyperlink(sheetId, 0, 0, {kind: "namedRange", name: "Place", scope: {kind: "workbook"}})).toBe(true);
+    const exported = await serializeXlsxWorkbook(engine.createPersistedState());
+    expect(exported.warnings).toContainEqual(expect.objectContaining({code: "hyperlinks", message: expect.stringContaining("defined-name binding was not preserved")}));
+    const imported = await parseXlsxWorkbook(exported.bytes);
+    expect(imported.state.sheets[imported.state.sheetOrder[0]!]!.cells["0,0"]?.hyperlink).toMatchObject({kind: "range", range: {start: {row: 1, col: 2}}});
+  });
   it("round-trips durable worksheet image objects through the XLSX boundary", async () => {
     const engine = new SpreadsheetEngine({ persistence: null });
     const state = engine.createPersistedState();

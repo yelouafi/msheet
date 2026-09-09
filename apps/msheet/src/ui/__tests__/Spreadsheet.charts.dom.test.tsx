@@ -1591,12 +1591,12 @@ it("applies preset text and background colors from the toolbar and can reset the
           sheetId: "sheet_1",
         },
       });
-      // Only the first two values plot against the two categories.
+      // Extra values remain visible with generated category labels.
       expect(within(container).getByTestId("chart-bar-sheet-object-1-1-1").getAttribute("data-value"))
         .toBe("18");
-      expect(within(container).queryByTestId("chart-bar-sheet-object-1-1-2")).toBeNull();
+      expect(within(container).getByTestId("chart-bar-sheet-object-1-1-2").getAttribute("data-value")).toBe("25");
       // The expanded series row explains the count mismatch without blocking.
-      expect(within(panel).getByText("This range has 3 cells — the chart plots 2 points."))
+      expect(within(panel).getByText("This range has 3 cells; the category source has 2 labels."))
         .toBeTruthy();
     });
   });

@@ -78,6 +78,12 @@ function forbiddenRuntimeDependenciesFor(packageName, allowedDependencies) {
 
 const sourceRules = [
   {
+    name: "@msheet/data-validation",
+    root: "packages/data-validation/src",
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/data-validation", ["@msheet/core", "@msheet/formula", "@msheet/formula-language"]),
+    forbiddenText: browserGlobalPatterns,
+  },
+  {
     name: "@msheet/pivot",
     root: "packages/pivot/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/pivot", ["@msheet/core", "@msheet/formula"]),
@@ -87,6 +93,7 @@ const sourceRules = [
     name: "@msheet/workbook-runtime",
     root: "packages/workbook-runtime/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook-runtime", [
+      "@msheet/data-validation",
       "@msheet/pivot",
       "@msheet/core",
       "@msheet/formula",
@@ -112,9 +119,7 @@ const sourceRules = [
   {
     name: "@msheet/workbook-io",
     root: "packages/workbook-io/src",
-    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook-io", [
-      "@msheet/workbook",
-    ]),
+    forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook-io", []),
     forbiddenText: browserGlobalPatterns,
   },
   {
@@ -132,6 +137,10 @@ const sourceRules = [
     name: "@msheet/workbook-xlsx",
     root: "packages/workbook-xlsx/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook-xlsx", [
+      "@msheet/workbook-runtime",
+      "@msheet/charts",
+      "@msheet/data-validation",
+      "@msheet/pivot",
       "@msheet/conditional-formatting",
       "@msheet/core",
       "@msheet/formula",
@@ -191,6 +200,8 @@ const sourceRules = [
     name: "@msheet/workbook",
     root: "packages/workbook/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
+      "@msheet/charts",
+      "@msheet/data-validation",
       "@msheet/pivot",
       "@msheet/conditional-formatting",
       "@msheet/core",
@@ -203,6 +214,8 @@ const sourceRules = [
     name: "@msheet/session",
     root: "packages/session/src",
     forbiddenImports: forbiddenRuntimeDependenciesFor("@msheet/session", [
+      "@msheet/pivot",
+      "@msheet/data-validation",
       "@msheet/charts",
       "@msheet/conditional-formatting",
       "@msheet/core",
@@ -251,6 +264,12 @@ const sourceRules = [
 
 const manifestRules = [
   {
+    name: "@msheet/data-validation",
+    manifest: "packages/data-validation/package.json",
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/data-validation", ["@msheet/core", "@msheet/formula", "@msheet/formula-language"]),
+    allowedExports: [".", "./package.json"],
+  },
+  {
     name: "@msheet/pivot",
     manifest: "packages/pivot/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/pivot", ["@msheet/core", "@msheet/formula"]),
@@ -260,6 +279,7 @@ const manifestRules = [
     name: "@msheet/workbook-runtime",
     manifest: "packages/workbook-runtime/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook-runtime", [
+      "@msheet/data-validation",
       "@msheet/pivot",
       "@msheet/core",
       "@msheet/formula",
@@ -285,9 +305,7 @@ const manifestRules = [
   {
     name: "@msheet/workbook-io",
     manifest: "packages/workbook-io/package.json",
-    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook-io", [
-      "@msheet/workbook",
-    ]),
+    forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook-io", []),
     allowedExports: [".", "./package.json"],
   },
   {
@@ -299,12 +317,16 @@ const manifestRules = [
       "@msheet/workbook",
       "@msheet/workbook-io",
     ]),
-    allowedExports: [".", "./runtime", "./package.json"],
+    allowedExports: [".", "./runtime", "./clipboard", "./package.json"],
   },
   {
     name: "@msheet/workbook-xlsx",
     manifest: "packages/workbook-xlsx/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook-xlsx", [
+      "@msheet/workbook-runtime",
+      "@msheet/charts",
+      "@msheet/data-validation",
+      "@msheet/pivot",
       "@msheet/conditional-formatting",
       "@msheet/core",
       "@msheet/formula",
@@ -313,7 +335,7 @@ const manifestRules = [
       "@msheet/workbook-io",
       "@msheet/xlsx",
     ]),
-    allowedExports: [".", "./package.json"],
+    allowedExports: [".", "./runtime", "./package.json", "./format"],
   },
   {
     name: "@msheet/formula",
@@ -363,6 +385,8 @@ const manifestRules = [
     name: "@msheet/workbook",
     manifest: "packages/workbook/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/workbook", [
+      "@msheet/charts",
+      "@msheet/data-validation",
       "@msheet/pivot",
       "@msheet/conditional-formatting",
       "@msheet/core",
@@ -375,6 +399,8 @@ const manifestRules = [
     name: "@msheet/session",
     manifest: "packages/session/package.json",
     forbiddenDependencies: forbiddenRuntimeDependenciesFor("@msheet/session", [
+      "@msheet/pivot",
+      "@msheet/data-validation",
       "@msheet/charts",
       "@msheet/conditional-formatting",
       "@msheet/core",
@@ -383,7 +409,7 @@ const manifestRules = [
       "@msheet/workbook",
       "@msheet/workbook-runtime",
     ]),
-    allowedExports: [".", "./package.json"],
+    allowedExports: [".", "./package.json", "./runtime"],
   },
   {
     name: "@msheet/interaction",
@@ -450,11 +476,11 @@ const importSurfaceRules = [
   },
   {
     packageName: "@msheet/msheet-format",
-    allowedSpecifiers: ["@msheet/msheet-format", "@msheet/msheet-format/runtime"],
+    allowedSpecifiers: ["@msheet/msheet-format", "@msheet/msheet-format/runtime", "@msheet/msheet-format/clipboard"],
   },
   {
     packageName: "@msheet/workbook-xlsx",
-    allowedSpecifiers: ["@msheet/workbook-xlsx"],
+    allowedSpecifiers: ["@msheet/workbook-xlsx", "@msheet/workbook-xlsx/runtime", "@msheet/workbook-xlsx/format"],
   },
   {
     packageName: "@msheet/formula-language",
@@ -466,7 +492,7 @@ const importSurfaceRules = [
   },
   {
     packageName: "@msheet/session",
-    allowedSpecifiers: ["@msheet/session"],
+    allowedSpecifiers: ["@msheet/session", "@msheet/session/runtime"],
   },
   {
     packageName: "@msheet/interaction",

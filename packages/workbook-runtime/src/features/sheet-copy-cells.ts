@@ -18,6 +18,8 @@ export function copySheetCells(cells: CellStore<AuthoredCell>, owners: SheetCopy
     const content = cell.content.kind === "formula"
       ? {...cell.content, formula: rewriteSheetCopyFormula(cell.content.formula, names, budget)} : cell.content;
     let hyperlink = cell.hyperlink;
+    if (hyperlink?.kind === "namedRange" && hyperlink.scope?.kind === "worksheet" && hyperlink.scope.sheetId === owners.source.id)
+      hyperlink = {...hyperlink, scope: {...hyperlink.scope, sheetId: owners.target.id}};
     if (hyperlink?.kind === "range" && hyperlink.sheetId === owners.source.id) {
       hyperlink = hyperlink.range !== undefined
         ? {...hyperlink, sheetId: owners.target.id, range: hyperlink.range.sheet?.toUpperCase() === owners.source.name.toUpperCase()

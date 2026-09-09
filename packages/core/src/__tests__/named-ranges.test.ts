@@ -15,6 +15,15 @@ import {
 } from "../named-ranges";
 
 describe("named ranges", () => {
+  it("resolves explicit name identities without worksheet fallback", () => {
+    const global: NamedRange = {name: "Data", sheetId: "s", start: {row: 0, col: 0}, end: {row: 0, col: 0}};
+    const scope = {kind: "worksheet" as const, sheetId: "s"}, local = {...global, scope};
+    const names = {DATA: global, [getNamedRangeStorageKey("Data", scope)]: local};
+    expect(resolveNamedRange(names, "Data", "s")).toBe(local);
+    expect(resolveNamedRange(names, "Data", "s", {kind: "workbook"})).toBe(global);
+    expect(resolveNamedRange(names, "Data", "other", scope)).toBe(local);
+    expect(resolveNamedRange(names, "Data", "s", {kind: "worksheet", sheetId: "missing"})).toBeUndefined();
+  });
   it("normalizes lookup keys", () => {
     expect(normalizeNamedRangeKey("  Revenue.Q1 ")).toBe("REVENUE.Q1");
   });
@@ -87,6 +96,9 @@ describe("named ranges", () => {
       sheet2: { id: "sheet2", name: "Inputs" } as Worksheet,
     };
 
+    expect(resolveQualifiedNamedRange(ranges, "Rate", "[0]", sheets)).toEqual(workbook);
+    expect(resolveQualifiedNamedRange(ranges, "Rate", "[1]", sheets)).toBeUndefined();
+    expect(resolveQualifiedNamedRange(ranges, "Missing", "[0]", sheets)).toBeUndefined();
     expect(resolveQualifiedNamedRange(ranges, "Rate", "Inputs", sheets, "Budget"))
       .toEqual(local);
     expect(resolveQualifiedNamedRange(ranges, "Rate", "budget", sheets, "Budget"))

@@ -6,9 +6,9 @@ const budget = (limits = {}) => createCalculationBudget(resolveCalculationLimits
 const rewrite = (input: string, splice: AxisSplice, axis: "row" | "col" = "row", host = "Data") =>
   rewriteStructuralFormulaReferences(input, host, "Data", axis, splice, budget());
 
-it("shifts absolute and relative coordinates, including references beyond the current grid", () => {
+it("shifts in-grid references and invalidates insertion overflow", () => {
   const splice = new AxisSplice("insert", 10, 1, 2);
-  expect(rewrite('= A1 + $A$2 + A100 + Other!A2 + "A2"', splice)).toBe('= A1 + $A$4 + A102 + Other!A2 + "A2"');
+  expect(rewrite('= A1 + $A$2 + A100 + Other!A2 + "A2"', splice)).toBe('= A1 + $A$4 + #REF! + Other!A2 + "A2"');
   expect(rewrite("=Data!$B2+A2", splice, "row", "Other")).toBe("=Data!$B4+A2");
   expect(rewrite("=$B$2+B2+A2", splice, "col")).toBe("=$D$2+D2+A2");
 });
@@ -28,9 +28,9 @@ it("expands interior insertions and preserves endpoint direction and qualifier s
   expect(rewrite("=SUM(A3:A4)+SUM(A1:A2)", splice)).toBe("=SUM(A5:A6)+SUM(A1:A2)");
 });
 
-it("rejects mixed-sheet ranges and bounds work before scanning formula syntax", () => {
+it("preserves mixed-sheet ranges, rejects dynamic ranges and bounds syntax work", () => {
   const splice = new AxisSplice("insert", 10, 1, 1);
-  expect(() => rewrite("=SUM(Data!A1:Other!A3)", splice)).toThrow("mixed-sheet");
+  expect(rewrite("=SUM(Data!A1:Other!A3)+Data!B2", splice)).toBe("=SUM(Data!A1:Other!A3)+Data!B3");
   expect(() => rewrite("=SUM(A1:INDEX(A1:A5,2))", splice)).toThrow("unproven");
   expect(() => rewriteStructuralFormulaReferences("=A1+A2", "Data", "Data", "row", splice, budget({maxExpressionSteps: 1}))).toThrow("Calculation limit");
   expect(() => rewriteStructuralFormulaReferences("=A1+A2", "Data", "Data", "row", splice, budget({maxDependencyEdges: 1}))).toThrow("Calculation limit");

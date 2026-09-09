@@ -17,8 +17,8 @@ it("trims ordinary spaces without reparsing text, changing formula results or lo
   const before = runtime.snapshot().document(), outcome = await runtime.execute(trim);
   expect(outcome.status).toBe("committed");
   expect(runtime.snapshot().cell(sheetId, {row: 0, col: 0})?.value).toBe("Tea house");
-  expect(runtime.snapshot().cell(sheetId, {row: 0, col: 1})).toMatchObject({input: "001", value: "001", source: {kind: "text"}});
-  expect(runtime.snapshot().cell(sheetId, {row: 0, col: 2})).toMatchObject({input: "=A1", value: "=A1", source: {kind: "text"}});
+  expect(runtime.snapshot().cell(sheetId, {row: 0, col: 1})).toMatchObject({input: "'001", value: "001", source: {kind: "text"}});
+  expect(runtime.snapshot().cell(sheetId, {row: 0, col: 2})).toMatchObject({input: "'=A1", value: "=A1", source: {kind: "text"}});
   expect(runtime.snapshot().cell(sheetId, {row: 0, col: 3})?.value).toBe("  formula   text  ");
   expect(runtime.snapshot().cell(sheetId, {row: 1, col: 0})).toMatchObject({value: null, note: {text: "Keep"}, format: {bold: true}});
   expect(runtime.snapshot().cell(sheetId, {row: 1, col: 1})?.value).toBe("\tA\t\tB\u00a0C\nD");

@@ -14,7 +14,7 @@ import {
   XLSX_WORKBOOK_MIME_TYPE,
   type NativeWorkbookFormatErrorCode,
   type XlsxWorkbookFormatErrorCode,
-} from "./spreadsheet-ui-session";
+} from "./spreadsheet-file-formats";
 import { workbookFormatAdapters } from "../workbook-format-registry";
 import { getSpreadsheetSessionRuntimeBinding } from "../store/spreadsheet-session-runtime-binding";
 import {

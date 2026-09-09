@@ -1,13 +1,13 @@
 import type { RectBounds } from "@msheet/core/bounds";
 import type { CellCoord } from "@msheet/core/types";
-import {
-  PivotSourceResolutionError,
-  type PivotAxisItemFilter,
-  type PivotGeneratedCellMatch,
-  type PivotItemFilter,
-  type PivotStyleId,
-  type PivotTabularCellRole,
-  type SpreadsheetEngine,
+import {PivotSourceResolutionError} from "@msheet/pivot";
+import type {
+  PivotAxisItemFilter,
+  PivotGeneratedCellMatch,
+  PivotItemFilter,
+  PivotStyleId,
+  PivotTabularCellRole,
+  SpreadsheetEngine,
 } from "@msheet/workbook";
 import {
   createPivotTableAxisFieldReadModel,

@@ -1,6 +1,5 @@
 import type {
   CellCoord,
-  CellData,
   CellFormat,
   ConditionalFormatCondition,
   FilterHeaderMenuCommand,
@@ -215,8 +214,10 @@ export function getCellData(
   sheetId: string,
   row: number,
   col: number,
-): CellData | undefined {
-  return engine.createCellSnapshot(sheetId, row, col);
+) {
+  // UI assertions read the effective cell, including generated PivotTable
+  // output. Authored document snapshots intentionally omit those results.
+  return engine.getCellData(sheetId, row, col);
 }
 
 export function setActiveCell(coord: CellCoord): void {

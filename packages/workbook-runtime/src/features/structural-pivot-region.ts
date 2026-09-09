@@ -1,5 +1,5 @@
 import type { PivotSource } from "../model/workbook";
-import type { AxisSplice } from "../internal/axis-splice";
+import type { AxisProjection } from "../internal/axis-splice";
 import { projectStructuralRange } from "../internal/structural-range";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { equalData } from "../internal/equal-data";
@@ -9,7 +9,7 @@ import type { CalculationBudget } from "../model/calculation-limits";
  * Removed data/header rows never promote a surviving record into a header. The
  * root settles removed field/source dependents and calculation owns revisions. */
 export function prepareStructuralPivotRegion(source: Immutable<Extract<PivotSource, {kind: "region"}>>,
-  axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget) {
+  axis: "row" | "col", splice: AxisProjection, budget: CalculationBudget) {
   budget.charge("maxMaterializedCells", source.fields.length);
   const removedFieldIds: string[] = [];
   const fields = source.fields.flatMap(field => {

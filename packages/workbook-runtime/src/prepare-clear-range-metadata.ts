@@ -1,4 +1,5 @@
 import type { CellRange } from "@msheet/core/types";
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { WorkbookState } from "./model/workbook";
 import type { CalculationBudget } from "./model/calculation-limits";
 import type { Preparation } from "./internal/command-coordinator";
@@ -18,7 +19,8 @@ import type { AuthoredCell } from "./model/workbook";
 /** Root composes metadata owners after any content preparation, without
  * publishing or recalculating an intermediate version. */
 export function prepareClearRangeMetadata(state: Immutable<WorkbookState>, sheetId: string,
-  ranges: readonly Immutable<CellRange>[], mode: "formatting" | "all", budget: CalculationBudget): Preparation<WorkbookState> & {readonly cellChanges?: readonly CellChange<AuthoredCell>[]} {
+  ranges: readonly Immutable<CellRange>[], mode: "formatting" | "all", budget: CalculationBudget,
+  registry?: FormulaFunctionRegistryReadView): Preparation<WorkbookState> & {readonly cellChanges?: readonly CellChange<AuthoredCell>[]} {
   const document = state.document, sheet = document.sheets[sheetId], grid = {rows: sheet.gridRows, cols: sheet.gridCols};
   const targets = prepareRangeTargets(ranges, grid, budget, sheet.merges);
   prepareClearContent(targets, state.calculation.cells[sheetId] ?? null, budget);
@@ -49,7 +51,7 @@ export function prepareClearRangeMetadata(state: Immutable<WorkbookState>, sheet
     if (rejected) return rejected;
   }
   const currentConditional = sheet.conditionalFormats ?? [], currentValidation = sheet.dataValidationRules ?? [];
-  const conditionalFormats = prepareConditionalFormatClear(currentConditional, ranges, grid, budget);
+  const conditionalFormats = prepareConditionalFormatClear(currentConditional, ranges, grid, budget, registry);
   const dataValidationRules = mode === "all" ? prepareDataValidationClear(currentValidation, ranges, budget) : currentValidation;
   if (sheet.protection && (conditionalFormats !== currentConditional || dataValidationRules !== currentValidation))
     return {status: "rejected", code: "worksheetProtected", message: "Remove worksheet protection before changing range rules."};

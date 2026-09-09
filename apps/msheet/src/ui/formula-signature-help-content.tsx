@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import type { DisplayLanguageSetting } from "./display-language";
 import { resolveDisplayLanguage } from "./display-language";
 import type { FormulaSignatureHelpResult } from "./spreadsheet-ui-session";
-import { getUiMessage } from "./ui-i18n";
+import { getUiMessage } from "./ui-messages";
 
 const HELP_MIN_HEIGHT = 40;
 const HELP_OPTIONS_MAX_HEIGHT = 208;

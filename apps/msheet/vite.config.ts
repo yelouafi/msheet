@@ -1,5 +1,5 @@
 import { configDefaults, defineConfig } from "vitest/config";
-import type { PluginOption } from "vite";
+import type { Plugin, PluginOption } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { visualizer } from "rollup-plugin-visualizer";
@@ -23,8 +23,25 @@ function resolveModulePreloadDependencies(_filename: string, deps: string[]): st
   return deps.filter((dep) => !/formula-packs-[^/]+\.js$/.test(dep));
 }
 
+function workbookModuleInventory(worker = false): Plugin {
+  return {name: "workbook-runtime-module-inventory", generateBundle(_options, bundle) {
+    const chunks = Object.values(bundle).flatMap(output => output.type === "chunk" ? [{
+      fileName: output.fileName, isEntry: output.isEntry, imports: output.imports, dynamicImports: output.dynamicImports,
+      modules: Object.entries(output.modules).map(([id, module]) => ({id, renderedLength: module.renderedLength,
+        imports: this.getModuleInfo(id)?.importedIds ?? [], dynamicImports: this.getModuleInfo(id)?.dynamicallyImportedIds ?? []})),
+    }] : []);
+    const entry = chunks.find(chunk => chunk.isEntry)?.fileName.split("/").at(-1);
+    const fileName = worker ? `runtime-worker-inventories/${entry}.json` : "runtime-module-inventory.json";
+    this.emitFile({type: "asset", fileName, source: JSON.stringify({chunks}, null, 2)});
+  }};
+}
+
 export default defineConfig(({ mode }) => {
   const plugins: PluginOption[] = [react(), tailwindcss()];
+
+  if (mode === "workbook-runtime") {
+    plugins.push(workbookModuleInventory());
+  }
 
   if (mode === "analyze") {
     plugins.push(
@@ -41,6 +58,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins,
+    worker: {plugins: () => mode === "workbook-runtime" ? [workbookModuleInventory(true)] : []},
     build: {
       modulePreload: {
         resolveDependencies: resolveModulePreloadDependencies,

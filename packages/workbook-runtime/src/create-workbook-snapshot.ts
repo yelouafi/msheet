@@ -1,9 +1,26 @@
+import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
+import {readEnvironmentNumeric} from "./formula-environment";
+import {readCellEditorInput} from "./read-cell-editor-input";
+import {readDefinedNameValue, type WorkbookDefinedNameValue} from "./read-defined-name-value";
+import type {NamedRangeScope} from "@msheet/core/types";
+import {readPivotMembers, type WorkbookPivotMembers} from "./read-pivot-members";
+import {readPivotSource, type WorkbookPivotSourceReadModel, type WorkbookPivotSourceInput} from "./read-pivot-source";
+import {readChartSeriesDefinitions, type WorkbookChartSeriesDefinitions} from "./read-chart-series-definitions";
+import {readPivotReports, type WorkbookPivotReport} from "./read-pivot-reports";
+import {readPivotEditor, type WorkbookPivotEditorData} from "./read-pivot-editor";
+import {readDataValidation} from "./read-data-validation";
+import {readConditionalFormatFormulaInput, readConditionalFormatPivotScope, type ConditionalFormatPivotScopeQuery} from "./read-conditional-format-editor";
+import { readFindReplacements, type WorkbookReplacementOptions, type WorkbookFindReplacement } from "./read-find-replacements";
+import {captureRangeCopySource, type WorkbookRangeCopySource} from "./range-copy-source";
+import { readFormulaAssist, type WorkbookFormulaAssist } from "./read-formula-assist";
+import { readPivotFormulaReference } from "./read-pivot-formula-reference";
+import { readPivotCellStyles } from "./read-pivot-cell-styles";
 import { readFindCells, type WorkbookFindOptions, type WorkbookFindMatch } from "./read-find-cells";
 import { readSpecialCellRanges, type WorkbookSpecialCellKind, type WorkbookSpecialCellOptions } from "./read-special-cell-ranges";
 import { readNonBlankCells } from "./read-nonblank-cells";
 import { readVisibleRanges } from "./read-visible-ranges";
 import { readUsedRange } from "./read-used-range";
-import { readCurrentRegion } from "./read-current-region";
+import { readCurrentRegion, CurrentRegionCellLimitError } from "./read-current-region";
 import { readWorkbookMergeOptions, type WorkbookMergeOptions } from "./read-workbook-merge";
 import { readWorkbookChartData } from "./read-workbook-chart-data";
 import type { WorkbookChartData, WorkbookChartProjection } from "./model/chart-read";
@@ -14,13 +31,15 @@ import type { SheetObject } from "./model/chart";
 import { readSlicerMembers, type SlicerMembersSnapshot } from "./features/slicer-members";
 import type { CellCoord, CellFormat, CellRange, NamedRange, Worksheet } from "@msheet/core/types";
 import type { AuthoredTable as SpreadsheetTable } from "./model/workbook";
-import { readCandidateCell } from "./features/candidate-cell";
+import { readFormulaReferences, type WorkbookFormulaReferences } from "./read-formula-references";
+import { readCandidateCell, readCandidateDomainCell } from "./features/candidate-cell";
 import { createCandidateFormatReader } from "./create-candidate-format-reader";
 import { exportWorkbookDocument } from "./export-workbook-document";
 import type { WorkbookDocument } from "./workbook-document";
-import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
+import { type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { Version } from "./internal/version-store";
+import { createWeakValueCache } from "./internal/weak-value-cache";
 import { CalculationLimitError, createCalculationBudget, type CalculationLimits } from "./model/calculation-limits";
 import { storeDomainData } from "./model/domain-data";
 import type { AuthoredRangeFilter, WorkbookSettings, WorkbookState } from "./model/workbook";
@@ -66,6 +85,15 @@ export type WorkbookSheetDetails = WorkbookSheetSnapshot & Immutable<Pick<Worksh
   readonly filters: Immutable<Record<string, AuthoredRangeFilter>>;
 };
 export interface WorkbookSnapshot {
+  dataValidation(sheetId: string, cell: Readonly<CellCoord>): ReturnType<typeof readDataValidation>;
+  conditionalFormatFormulaInput(input: string, source?: "authored" | "draft"): ReturnType<typeof readConditionalFormatFormulaInput>;
+  conditionalFormatPivotScope(query: ConditionalFormatPivotScopeQuery): ReturnType<typeof readConditionalFormatPivotScope>;
+  formulaReferences(sheetId: string, cell: Readonly<CellCoord>, input: string): WorkbookFormulaReferences;
+  cellEditorInput(sheetId: string, cell: Readonly<CellCoord>): string;
+  pivotFormulaReference(sheetId: string, cell: Readonly<CellCoord>, editingSheetId: string): string | null;
+  pivotCellStyles(sheetId: string, range: Immutable<CellRange>): ReturnType<typeof readPivotCellStyles>;
+  formulaAssist(sheetId: string, cell: Readonly<CellCoord>, input: string, cursor: number): WorkbookFormulaAssist;
+  findReplacements(options: WorkbookReplacementOptions): readonly WorkbookFindReplacement[];
   findCells(options: WorkbookFindOptions): readonly WorkbookFindMatch[];
   /** Owned format-neutral data for host persistence and adapters. */
   document(): Immutable<WorkbookDocument>;
@@ -75,12 +103,21 @@ export interface WorkbookSnapshot {
   readonly customColors: readonly string[];
   readonly tables: Immutable<Record<string, SpreadsheetTable>>;
   readonly namedRanges: Immutable<Record<string, NamedRange>>;
+  /** Retained report identities and result ranges without serializing the workbook. */
+  pivotReports(): readonly WorkbookPivotReport[];
+  /** Authored report/source and retained inspector metadata; never refreshes. */
+  pivotMembers(pivotId: string, fieldId: string, scope?: "effective" | "source"): WorkbookPivotMembers | null;
+  pivotEditor(pivotId: string): WorkbookPivotEditorData | null;
+  pivotSource(source: Immutable<WorkbookPivotSourceInput>): WorkbookPivotSourceReadModel;
   /** Rectangles and qualified absolute reference expressions only. Computed or
    * relative names return an explicit unresolved result; no cell evaluation. */
-  staticNamedReference(sheetId: string, name: string): Immutable<StaticNamedReference>;
+  /** Exact stored name identity, evaluated at this caller on the retained version. */
+  definedNameValue(key: string, sheetId: string, cell: Readonly<CellCoord>): WorkbookDefinedNameValue | null;
+  staticNamedReference(sheetId: string, name: string, scope?: Immutable<NamedRangeScope>): Immutable<StaticNamedReference>;
   /** Owned object metadata from this version; no renderer geometry is derived. */
   object(objectId: string): WorkbookObjectSnapshot | undefined;
   /** Semantic chart data from this version; null for missing/non-chart/unresolved objects. */
+  chartSeriesDefinitions(objectId: string): Immutable<WorkbookChartSeriesDefinitions> | null;
   chartData(objectId: string, projection?: WorkbookChartProjection): Immutable<WorkbookChartData> | null;
   /** Members of the first connected report's retained source, in source order. */
   slicerMembers(objectId: string): Immutable<SlicerMembersSnapshot> | undefined;
@@ -92,6 +129,13 @@ export interface WorkbookSnapshot {
   visibleRanges(sheetId: string, ranges: readonly Immutable<CellRange>[]): readonly Immutable<CellRange>[];
   usedRange(sheetId: string): Immutable<CellRange> | null;
   currentRegion(sheetId: string, coord: Readonly<CellCoord>): Immutable<CellRange> | null;
+  /** Stop discovery as soon as the enclosing area exceeds the caller's limit.
+   * A truncated rectangle is diagnostic only, never a complete source. */
+  currentRegionWithinCellLimit(sheetId: string, coord: Readonly<CellCoord>, maxCells: number): {
+    readonly range: Immutable<CellRange> | null; readonly exceededCellLimit: false;
+  } | {
+    readonly range: null; readonly exceededCellLimit: true; readonly partialRange: Immutable<CellRange>;
+  };
   /** Durable report identity only when the range exactly covers its retained result. */
   pivotResultForRange(sheetId: string, range: Immutable<CellRange>): {readonly kind: "pivotTableResult"; readonly pivotTableId: string} | null;
   /** Merge eligibility and explicit covered-data disposition for a local range. */
@@ -102,7 +146,10 @@ export interface WorkbookSnapshot {
    * blank cells. Evaluation caches and a shared budget live only for this read. */
   formats(sheetId: string, range: Immutable<CellRange>): readonly WorkbookCellFormatEntry[];
   /** Authored and calculated/generated content; effective styling is a separate read. */
+  /** Repeated reads from this snapshot preserve retained cell-view identity. */
   cell(sheetId: string, coord: Readonly<CellCoord>): WorkbookCellSnapshot | undefined;
+  /** Immutable in-process rich-copy capture from this retained snapshot. */
+  captureRange(sheetId: string, range: Immutable<CellRange>): WorkbookRangeCopySource;
   /** Row-major nonempty cells in a local inclusive rectangle. Bounds may be
    * reversed. Work is bounded by the requested area, including blank cells. */
   cells(sheetId: string, range: Immutable<CellRange>): readonly WorkbookCellEntry[];
@@ -115,8 +162,10 @@ export interface WorkbookSnapshot {
 
 /** Read authority over one published version. No stores, editors, calculation
  * caches, identity allocators or command preparation capabilities escape. */
-export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: CalculationLimits, registry: FormulaFunctionRegistryReadView): WorkbookSnapshot {
+export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: CalculationLimits, registry: FormulaFunctionRegistryReadView, copyOrigins?: WorksheetCopyOrigins): WorkbookSnapshot {
   const {state, revision} = version;
+  const sheetViews = new Map<string, WorkbookSheetDetails>();
+  const cellViews = new Map<string, ReturnType<typeof createWeakValueCache<string, WorkbookCellSnapshot>>>();
   function requireSheet(sheetId: string) {
     if (!Object.hasOwn(state.document.sheets, sheetId)) throw new RangeError("Snapshot worksheet does not exist.");
     return state.document.sheets[sheetId];
@@ -145,6 +194,37 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     return {id, name: sheet.name, rows: sheet.gridRows, columns: sheet.gridCols, visibility: sheet.visibility ?? "visible"};
   }));
   return Object.freeze({revision, sheets,
+    captureRange: (sheetId: string, range: Immutable<CellRange>) => captureRangeCopySource(state, sheetId, range, createCalculationBudget(limits), copyOrigins?.get(sheetId)),
+    dataValidation(sheetId: string, cell: Readonly<CellCoord>) {
+      validateCoordinate(sheetId, cell);
+      return readDataValidation(state, sheetId, cell, registry, limits, createCalculationBudget(limits));
+    },
+    conditionalFormatFormulaInput(input: string, source?: "authored" | "draft") {
+      return readConditionalFormatFormulaInput(state, input, registry, createCalculationBudget(limits), source);
+    },
+    conditionalFormatPivotScope(query: ConditionalFormatPivotScopeQuery) {
+      if ("cell" in query) validateCoordinate(query.sheetId, query.cell);
+      return readConditionalFormatPivotScope(state, query, createCalculationBudget(limits));
+    },
+    pivotCellStyles(sheetId: string, range: Immutable<CellRange>) {
+      if (!range || range.sheet !== undefined) throw new RangeError("Snapshot range must be local to its worksheet.");
+      validateCoordinate(sheetId, range.start); validateCoordinate(sheetId, range.end);
+      return readPivotCellStyles(state, sheetId, range, createCalculationBudget(limits));
+    },
+    pivotFormulaReference(sheetId: string, cell: Readonly<CellCoord>, editingSheetId: string) {
+      validateCoordinate(sheetId, cell); requireSheet(editingSheetId);
+      return readPivotFormulaReference(state, registry, sheetId, cell, editingSheetId, createCalculationBudget(limits));
+    },
+    cellEditorInput: (sheetId: string, coord: Readonly<CellCoord>) => {
+      const sheet = validateCoordinate(sheetId, coord), budget = createCalculationBudget(limits);
+      const cell = readCandidateDomainCell({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
+        generated: state.calculation.generated[sheetId]}, coord.row, coord.col, budget);
+      const settings = state.document.settings;
+      return readCellEditorInput(cell, settings, registry, budget);
+    },
+    formulaAssist: (sheetId: string, cell: Readonly<CellCoord>, input: string, cursor: number) => readFormulaAssist(state, registry, sheetId, cell, input, cursor, createCalculationBudget(limits)),
+    formulaReferences: (sheetId: string, cell: Readonly<CellCoord>, input: string) => readFormulaReferences(state, registry, sheetId, cell, input, createCalculationBudget(limits)),
+    findReplacements: (options: WorkbookReplacementOptions) => readFindReplacements(state, options, registry, createCalculationBudget(limits)),
     findCells: (options: WorkbookFindOptions) => readFindCells(state, options, registry, createCalculationBudget(limits)),
     pivotResultForRange(sheetId: string, range: Immutable<CellRange>) {
       if (!range || range.sheet !== undefined) throw new RangeError("Snapshot range must be local to its worksheet.");
@@ -191,16 +271,43 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       return readCurrentRegion({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
         generated: state.calculation.generated[sheetId]}, coord, {rows: sheet.gridRows, cols: sheet.gridCols}, createCalculationBudget(limits));
     },
+    currentRegionWithinCellLimit(sheetId: string, coord: Readonly<CellCoord>, maxCells: number) {
+      const sheet = validateCoordinate(sheetId, coord);
+      if (!Number.isSafeInteger(maxCells) || maxCells < 1) throw new TypeError("Expected a positive current-region cell limit.");
+      try {
+        const range = readCurrentRegion({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
+          generated: state.calculation.generated[sheetId]}, coord, {rows: sheet.gridRows, cols: sheet.gridCols}, createCalculationBudget(limits), maxCells);
+        return Object.freeze({range, exceededCellLimit: false as const});
+      } catch (error) {
+        if (error instanceof CurrentRegionCellLimitError)
+          return Object.freeze({range: null, exceededCellLimit: true as const, partialRange: error.partialRange});
+        throw error;
+      }
+    },
     mergeOptions: (sheetId: string, range: Immutable<CellRange>) => readWorkbookMergeOptions(state, sheetId, range, createCalculationBudget(limits)),
     document: () => exportWorkbookDocument(state, createCalculationBudget(limits)),
     settings: state.document.settings, customColors: state.document.customColors,
     tables: state.document.tables, namedRanges: state.document.namedRanges,
-    staticNamedReference(sheetId: string, name: string) {
-      return resolveStaticNamedReference(state.document.namedRanges, state.document.sheets, sheetId, name, createCalculationBudget(limits));
+    pivotReports: () => readPivotReports(state, createCalculationBudget(limits)),
+    pivotSource: (source: Immutable<WorkbookPivotSourceInput>) => readPivotSource(state, source, createCalculationBudget(limits)),
+    pivotMembers: (pivotId: string, fieldId: string, scope?: "effective" | "source") => readPivotMembers(state, pivotId, fieldId, createCalculationBudget(limits), scope, readEnvironmentNumeric(registry)),
+    pivotEditor: (pivotId: string) => readPivotEditor(state, pivotId, createCalculationBudget(limits)),
+    definedNameValue(key: string, sheetId: string, cell: Readonly<CellCoord>) {
+      validateCoordinate(sheetId, cell);
+      return readDefinedNameValue(state, key, sheetId, cell, registry, limits, createCalculationBudget(limits));
+    },
+    staticNamedReference(sheetId: string, name: string, scope?: Immutable<NamedRangeScope>) {
+      return resolveStaticNamedReference(state.document.namedRanges, state.document.sheets, sheetId, name, createCalculationBudget(limits), undefined, null, scope);
     },
     object(objectId: string): WorkbookObjectSnapshot | undefined {
       if (typeof objectId !== "string") throw new TypeError("Expected a sheet object identity.");
       return Object.hasOwn(state.document.sheetObjects, objectId) ? state.document.sheetObjects[objectId] : undefined;
+    },
+    chartSeriesDefinitions(objectId: string) {
+      if (typeof objectId !== "string" || !objectId) throw new TypeError("Expected a chart identity.");
+      const object = Object.hasOwn(state.document.sheetObjects, objectId) ? state.document.sheetObjects[objectId] : undefined;
+      if (object?.kind !== "chart") return null;
+      return readChartSeriesDefinitions(state, object.sheetId, object.chart ?? {}, limits, createCalculationBudget(limits));
     },
     chartData(objectId: string, projection: WorkbookChartProjection = "visible"): Immutable<WorkbookChartData> | null {
       if (typeof objectId !== "string") throw new TypeError("Expected a chart identity.");
@@ -210,7 +317,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       const chart = object.chart ?? {};
       const definition = projection === "unfiltered" ? {...chart, dataOptions: {...chart.dataOptions,
         includeFilteredRows: true, includeHiddenRows: true, includeHiddenColumns: true}} : chart;
-      return readWorkbookChartData(state, object.sheetId, definition, limits, createCalculationBudget(limits));
+      return readWorkbookChartData(state, object.sheetId, definition, limits, createCalculationBudget(limits), readEnvironmentNumeric(registry));
     },
     slicerMembers(objectId: string): Immutable<SlicerMembersSnapshot> | undefined {
       if (typeof objectId !== "string") throw new TypeError("Expected a slicer identity.");
@@ -222,7 +329,7 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
       budget.charge("maxCellReads", result.sourceSnapshot.fields.length);
       const field = result.sourceSnapshot.fields.find(field => field.id === object.slicer.fieldId);
       if (!field) return undefined;
-      return readSlicerMembers({pivotId, field, records: result.sourceSnapshot.records, selectedMemberKeys: object.slicer.selectedMemberKeys}, budget);
+      return readSlicerMembers({pivotId, field, records: result.sourceSnapshot.records, selectedMemberKeys: object.slicer.selectedMemberKeys}, budget, readEnvironmentNumeric(registry));
     },
     objects(sheetId: string): readonly WorkbookObjectSnapshot[] {
       requireSheet(sheetId);
@@ -255,7 +362,9 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
     },
     sheet(sheetId: string): WorkbookSheetDetails {
       const sheet = requireSheet(sheetId);
-      return ownData({id: sheet.id, name: sheet.name, rows: sheet.gridRows, columns: sheet.gridCols,
+      const retained = sheetViews.get(sheetId);
+      if (retained) return retained;
+      const view = ownData({id: sheet.id, name: sheet.name, rows: sheet.gridRows, columns: sheet.gridCols,
         visibility: sheet.visibility ?? "visible", showGridlines: sheet.showGridlines ?? true,
         tabColor: sheet.tabColor ?? null, frozenRows: sheet.frozenRows ?? 0, frozenColumns: sheet.frozenColumns ?? 0,
         borderEdges: sheet.borderEdges, merges: sheet.merges, columnWidths: sheet.columnWidths, rowHeights: sheet.rowHeights,
@@ -266,14 +375,24 @@ export function createWorkbookSnapshot(version: Version<WorkbookState>, limits: 
         ...(sheet.printSettings === undefined ? {} : {printSettings: sheet.printSettings}),
         ...(sheet.protection === undefined ? {} : {protection: sheet.protection}),
       });
+      sheetViews.set(sheetId, view);
+      return view;
     },
     cell(sheetId: string, coord: Readonly<CellCoord>) {
       const sheet = validateCoordinate(sheetId, coord);
+      const key = `${coord.row},${coord.col}`;
+      const retained = cellViews.get(sheetId)?.get(key);
+      if (retained) return retained;
       // A read has its own bounded work. Repeated reads never consume a future
       // command's allowance or depend on which other snapshot cells were read.
       const cell = readCandidateCell({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
         generated: state.calculation.generated[sheetId]}, coord.row, coord.col, createCalculationBudget(limits));
-      return cell === undefined ? undefined : storeDomainData(cell);
+      if (cell === undefined) return undefined;
+      const view = storeDomainData(cell);
+      let views = cellViews.get(sheetId);
+      if (!views) {views = createWeakValueCache<string, WorkbookCellSnapshot>(); cellViews.set(sheetId, views);}
+      views.set(key, view);
+      return view;
     },
     referenceCells(areas: readonly WorkbookReferenceArea[]) {
       const budget = createCalculationBudget(limits);

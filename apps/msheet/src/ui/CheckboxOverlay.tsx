@@ -1,13 +1,17 @@
 import { memo } from "react";
-import type { GridCheckboxOverlayViewModel } from "./spreadsheet-ui-renderer";
+import type { GridCheckboxOverlayViewModel, WorkbookCheckboxOverlayViewModel } from "./spreadsheet-ui-renderer";
 import { useCheckboxOverlayToggle } from "./use-checkbox-overlay-actions";
 import { useUiStrings } from "./ui-i18n";
 
-interface CheckboxOverlayProps {
+type CheckboxOverlayProps = {
   models: readonly GridCheckboxOverlayViewModel[];
-}
+  dispatchCommand?: never;
+} | {
+  models: readonly WorkbookCheckboxOverlayViewModel[];
+  dispatchCommand: (command: WorkbookCheckboxOverlayViewModel["readModel"]["toggleCommand"]) => void;
+};
 
-export const CheckboxOverlay = memo(function CheckboxOverlay({ models }: CheckboxOverlayProps) {
+export const CheckboxOverlay = memo(function CheckboxOverlay({ models, dispatchCommand }: CheckboxOverlayProps) {
   const { t } = useUiStrings();
   const toggleCheckbox = useCheckboxOverlayToggle();
 
@@ -20,7 +24,7 @@ export const CheckboxOverlay = memo(function CheckboxOverlay({ models }: Checkbo
           : readModel.state === "blank"
             ? t("dataValidation.checkboxBlank")
             : t("dataValidation.checkboxUnchecked");
-        return (
+        const button = (
           <button
             key={model.id}
             type="button"
@@ -39,10 +43,18 @@ export const CheckboxOverlay = memo(function CheckboxOverlay({ models }: Checkbo
             onMouseDown={(event) => event.stopPropagation()}
             onClick={(event) => {
               event.stopPropagation();
-              toggleCheckbox(readModel.coord);
+              if ("paneRect" in model) dispatchCommand?.(model.readModel.toggleCommand);
+              else toggleCheckbox(readModel.coord);
             }}
           />
         );
+        return "paneRect" in model ? (
+          <div key={model.id} className="pointer-events-none absolute overflow-hidden" style={{
+            left: model.paneRect.left, top: model.paneRect.top, width: model.paneRect.width, height: model.paneRect.height,
+          }}>
+            {button}
+          </div>
+        ) : button;
       })}
     </>
   );

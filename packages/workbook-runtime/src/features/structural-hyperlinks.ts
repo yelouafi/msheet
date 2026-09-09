@@ -9,10 +9,12 @@ import type { CalculationBudget } from "../model/calculation-limits";
 
 /** Rewrite link targets in one host's authored store. The root applies this to
  * every worksheet after relocating cells; host position does not own the target. */
-export function prepareStructuralHyperlinks(cells: CellStore<AuthoredCell>, targetSheetId: string,
+export function* planStructuralHyperlinks(cells: CellStore<AuthoredCell>, targetSheetId: string,
   axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget, generatedRegions?: readonly GeneratedReferenceRegion[]) {
+  let work = 0;
   const editor = new CellEditor<AuthoredCell>(cells);
   for (const [row, col, cell] of storedCells<AuthoredCell>(cells)) {
+    if (++work % 128 === 0) yield;
     budget.charge("maxCellReads", 1);
     const link = cell.hyperlink;
     if (link?.kind !== "range" || link.sheetId !== targetSheetId) continue;
@@ -44,5 +46,12 @@ export function prepareStructuralHyperlinks(cells: CellStore<AuthoredCell>, targ
     else delete next.hyperlink;
     editor.set(row, col, next);
   }
-  return editor.finish();
+  return yield* editor.planFinish();
+}
+
+export function prepareStructuralHyperlinks(...args: Parameters<typeof planStructuralHyperlinks>) {
+  const plan = planStructuralHyperlinks(...args);
+  let step = plan.next();
+  while (!step.done) step = plan.next();
+  return step.value;
 }

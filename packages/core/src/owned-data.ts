@@ -13,6 +13,13 @@ const owned = new WeakSet<object>();
  * cannot hide inside an otherwise frozen published version.
  */
 export function ownData<T>(input: T): Immutable<T> {
+  // Most internal calls encounter a scalar or a branch already sealed here.
+  // Neither needs per-traversal alias/cycle tracking allocations.
+  if (input === null || typeof input !== "object") {
+    if (typeof input === "function" || typeof input === "symbol") throw new TypeError("Owned data contain data only.");
+    return input as Immutable<T>;
+  }
+  if (owned.has(input)) return input as Immutable<T>;
   const copies = new WeakMap<object, object>();
   const visiting = new WeakSet<object>();
   function visit(value: unknown): unknown {
@@ -39,9 +46,13 @@ export function ownData<T>(input: T): Immutable<T> {
       const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
       if (!("value" in descriptor)) throw new TypeError("Owned data cannot contain accessors.");
       if (array && key === "length") continue;
-      Object.defineProperty(copy, key, {
-        value: visit(descriptor.value), enumerable: true, configurable: false, writable: false,
+      const captured = visit(descriptor.value);
+      if (array) Object.defineProperty(copy, key, {
+        value: captured, enumerable: true, configurable: false, writable: false,
       });
+      // Record copies have no prototype, so assignment cannot invoke an
+      // inherited setter (including __proto__). Freeze seals all fields below.
+      else (copy as Record<string, unknown>)[key] = captured;
     }
     if (array) Object.defineProperty(copy, "length", { value: (value as unknown[]).length });
     visiting.delete(value);

@@ -791,3 +791,15 @@ describe("print preview view model", () => {
     expect(page.contentTopMm + page.contentHeightMm).toBeLessThanOrEqual(page.paperHeightMm);
   });
 });
+it("rejects preview page and axis limits before returning partial output", () => {
+  const model = createReadModel({orientation: "portrait", paperSize: {kind: "preset", id: "a4"}, margins: {kind: "preset", id: "normal"}, scaling: {kind: "actual"}, printGridlines: false, printHeadings: false});
+  model.sheets[0].regions = [{topLeft: {row: 0, col: 0}, bottomRight: {row: 99, col: 25}}];
+  expect(() => createSpreadsheetPrintPreviewViewModel(model, {maxPages: 1})).toThrow(/page limit/);
+  expect(() => createSpreadsheetPrintPreviewViewModel(model, {maxAxisItems: 20})).toThrow(/row\/column limit/);
+  expect(() => createSpreadsheetPrintPreviewViewModel(model, {maxPages: NaN})).toThrow(RangeError);
+  const result = createSpreadsheetPrintPreviewViewModel(model, {maxPages: 100, maxAxisItems: 126});
+  expect(result.pageCount).toBeGreaterThan(1);
+  // The page budget is shared across sheets, not reset for each worksheet.
+  model.sheets.push({...model.sheets[0], sheetId: "second"});
+  expect(() => createSpreadsheetPrintPreviewViewModel(model, {maxPages: result.pageCount})).toThrow(/page limit/);
+});

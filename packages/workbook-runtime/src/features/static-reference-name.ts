@@ -11,7 +11,7 @@ export function readStaticReferenceName(formula: string, budget: CalculationBudg
   budget.charge("maxExpressionSteps", formula.length);
   if (!formula.startsWith("=")) return undefined;
   let ast: ASTNode;
-  try {ast = parse(tokenize(formula.slice(1)));} catch {return undefined;}
+  try {ast = parse(tokenize(formula.slice(1), {decimalSeparator: "."}));} catch {return undefined;}
   const pending = [ast];
   const areas = [];
   while (pending.length) {

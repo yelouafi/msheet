@@ -112,3 +112,28 @@ it("rejects automatic Pivot cycles even when rebuilt and saved numbers agree", a
   expect(() => reconstructDocumentFormulas(candidate, createFormulaEnvironment([]), limits, budget())).toThrow("dependency cycle");
   expect(runtime.read().state).toBe(state);
 });
+
+it("calculates import formulas from explicit inputs without trusting legacy cached results", async () => {
+  const {prepareDocumentFormulaCalculation} = await import("../prepare-document-formula-calculation");
+  const runtime = new WorkbookRuntime({formulaFunctionPacks: FORMULA_FUNCTION_PACKS}, () => {});
+  await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+    {row: 0, col: 0, input: "=RAND()"}, {row: 1, col: 0, input: "=A1+1"}, {row: 2, col: 0, input: "=SEQUENCE(1,2)"},
+  ]});
+  const before = runtime.read().state, editor = new CellEditor<CalculatedCell>(before.calculation.cells["sheet-1"]);
+  editor.set(0, 0, {value: {kind: "number", value: 999}});
+  const candidate = ownData({...before, evaluation: {time: 1000, randomSeed: 42}, calculation: {...before.calculation,
+    cells: {"sheet-1": editor.finish().cells}, formulaEvaluations: {}}});
+  const registry = createFormulaEnvironment(FORMULA_FUNCTION_PACKS);
+  const entropy = vi.spyOn(Math, "random").mockImplementation(() => {throw new Error("Uncaptured randomness");});
+  try {
+    const first = prepareDocumentFormulaCalculation(candidate, registry, limits, budget());
+    const second = prepareDocumentFormulaCalculation(candidate, registry, limits, budget());
+    if (first.status !== "prepared" || second.status !== "prepared") throw new Error("Expected calculation");
+    expect(first.state.calculation.cells).toEqual(second.state.calculation.cells);
+    expect(readStoredCell(first.state.calculation.cells["sheet-1"], 0, 0)).not.toMatchObject({value: {value: {kind: "number", value: 999}}});
+    expect(readStoredCell(first.state.calculation.formulaEvaluations["sheet-1"], 0, 0)).toMatchObject({value: {time: 1000, randomSeed: 42}});
+    expect(readStoredCell(first.state.calculation.cells["sheet-1"], 2, 1)).toMatchObject({value: {spill: {kind: "child"}}});
+    expect(() => reconstructDocumentFormulas(candidate, registry, limits, budget())).toThrow("Missing retained");
+    expect(runtime.read().state).toBe(before); expect(entropy).not.toHaveBeenCalled();
+  } finally {entropy.mockRestore();}
+});

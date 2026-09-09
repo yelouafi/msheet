@@ -1,4 +1,6 @@
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
+import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
+import {projectValidationFormulaLabels} from "./project-validation-formula-labels";
 import type { SelectionRange } from "@msheet/core/types";
 import { normalizeBounds } from "@msheet/core/bounds";
 import type { AuthoredDataValidationRule } from "../model/workbook";
@@ -16,7 +18,7 @@ import { extendStructuralFormulaBindings, prepareStructuralFormulaBindings } fro
  * original rule identity and order. No feature receives workbook mutation access. */
 export function prepareStructuralValidationRules(current: readonly Immutable<AuthoredDataValidationRule>[] | undefined,
   host: {readonly id: string; readonly name: string}, target: {readonly id: string; readonly name: string},
-  axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget, generatedRegions?: readonly GeneratedReferenceRegion[]) {
+  axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget, generatedRegions?: readonly GeneratedReferenceRegion[], registry?: FormulaFunctionRegistryReadView) {
   const sources = prepareStructuralValidationSources(current, target.id, axis, splice, budget);
   if (!sources) return sources;
   const result: Immutable<AuthoredDataValidationRule>[] = [];
@@ -52,7 +54,15 @@ export function prepareStructuralValidationRules(current: readonly Immutable<Aut
     const ranges = unionRuleRanges(coverage, budget);
     if (!ranges.length) continue;
     budget.charge("maxMaterializedCells", 1);
-    result.push(ownData({...rule, ranges, ...(slots.length ? {formulaBindings: slots} : {})}));
+    if (slots.length && (condition.kind === "number" || condition.kind === "customFormula")) {
+      const mapped = host.id === target.id ? splice.mapIndex(anchor[axis]) : anchor[axis];
+      const projected = mapped === null ? undefined : {...anchor, [axis]: mapped};
+      budget.charge("maxCellReads", ranges.length);
+      const covered = projected && ranges.some(range => projected.row >= range.start.row && projected.row <= range.end.row
+        && projected.col >= range.start.col && projected.col <= range.end.col);
+      const formulaAnchor = covered ? projected : ranges[0].start;
+      result.push(ownData({...rule, ranges, ...projectValidationFormulaLabels(condition, slots, formulaAnchor, budget, registry)}));
+    } else result.push(ownData({...rule, ranges, ...(slots.length ? {formulaBindings: slots} : {})}));
   }
   return ownData(result);
 }

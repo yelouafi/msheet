@@ -9,6 +9,24 @@ import {
 import { getDefaultFormulaFunctionRegistry } from "../function-registry";
 
 describe("defined-name and sheet-name rewrites", () => {
+  it("rewrites wide formulas without confusing qualifiers, strings or lexical names", () => {
+    const parts = Array.from({length: 1_000}, (_, index) => index % 2 === 0
+      ? "'Rate'!Rate" : 'LAMBDA(Rate,Rate+Book!Rate)(1)+"Rate"');
+    const input = `  =SUM(${parts.join(", ")})`;
+    expect(renameNamedRangeRefsInFormula(input, "Rate", "Tax")).toBe(
+      `  =SUM(${parts.map((_, index) => index % 2 === 0
+        ? "'Rate'!Tax" : 'LAMBDA(Rate,Rate+Book!Tax)(1)+"Rate"').join(", ")})`,
+    );
+    expect(renameNamedRangeQualifierRefsInFormula(input, "Rate", "O'Brien")).toBe(
+      `  =SUM(${parts.map((part, index) => index % 2 === 0 ? "'O''Brien'!Rate" : part).join(", ")})`,
+    );
+  });
+  it("reports replacement capture without changing lambda or sequential LET bindings", () => {
+    const input = '=Rate+LAMBDA(Tax,Rate+Tax)(1)+LET(Tax,Rate,Rate+Tax)+"Rate"';
+    expect(renameNamedRangeRefsInFormula(input, "Rate", "Tax", {
+      replacementForReference: (_reference, context) => context.replacementIsLexicallyBound ? "Book!Tax" : "Tax",
+    })).toBe('=Tax+LAMBDA(Tax,Book!Tax+Tax)(1)+LET(Tax,Tax,Book!Tax+Tax)+"Rate"');
+  });
   it("permanently invalidates references to a deleted worksheet", () => {
     expect(invalidateSheetRefsInFormula(
       "=Inputs!A1+SUM(Inputs!B2:C3)+Inputs!LocalRate+Other!A1",

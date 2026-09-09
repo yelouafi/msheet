@@ -1,0 +1,53 @@
+import {useEffect, useLayoutEffect, useRef, useState} from "react";
+import {getWorkbookContextMenuPlacement} from "./spreadsheet-ui-renderer";
+import type {WorkbookContextMenuReadModel, WorkbookContextMenuItem} from "./spreadsheet-ui-session";
+import {getUiStrings, type UiMessageKey} from "./ui-messages";
+import type {DisplayLanguageSetting} from "./display-language";
+const labels: Record<string, UiMessageKey> = {
+  "insertCut.down": "contextMenu.insertCutCellsDown", "insertCut.right": "contextMenu.insertCutCellsRight",
+  "insertCopied.down": "contextMenu.insertCopiedCellsDown", "insertCopied.right": "contextMenu.insertCopiedCellsRight",
+  "hyperlink.insert": "hyperlink.insert", "hyperlink.edit": "hyperlink.editTitle", "hyperlink.open": "hyperlink.open", "hyperlink.remove": "hyperlink.remove",
+  trimWhitespace: "trimWhitespace.title",
+  copy: "toolbar.copy", cut: "toolbar.cut", paste: "toolbar.paste", "clear.content": "contextMenu.clearContent", "clear.formatting": "contextMenu.clearFormatting", "clear.all": "contextMenu.clearAll",
+  "row.insertBefore": "contextMenu.insertRowsAbove", "row.insertAfter": "contextMenu.insertRowsBelow", "row.delete": "contextMenu.deleteRows", "row.hide": "contextMenu.hideRows", "row.show": "contextMenu.showHiddenRows", "row.group": "contextMenu.groupRows", "row.ungroup": "contextMenu.ungroupRows",
+  "column.insertBefore": "contextMenu.insertColumnsLeft", "column.insertAfter": "contextMenu.insertColumnsRight", "column.delete": "contextMenu.deleteColumns", "column.hide": "contextMenu.hideColumns", "column.show": "contextMenu.showHiddenColumns", "column.group": "contextMenu.groupColumns", "column.ungroup": "contextMenu.ungroupColumns",
+  "fill.down": "fill.down", "fill.up": "fill.up", "fill.left": "fill.left", "fill.right": "fill.right", createFilter: "contextMenu.createFilter", clearFilter: "contextMenu.clearFilter",
+  "pasteSpecial.values": "toolbar.pasteSpecial.values", "pasteSpecial.formula": "toolbar.pasteSpecial.formulas", "pasteSpecial.formats": "toolbar.pasteSpecial.formats", "pasteSpecial.validation": "toolbar.pasteSpecial.validation", "pasteSpecial.column-width": "toolbar.pasteSpecial.columnWidths",
+};
+export function WorkbookContextMenu({frame, anchor, model, displayLanguage, run, close}: {
+  frame: Parameters<typeof getWorkbookContextMenuPlacement>[0]; anchor: {x: number; y: number}; model: WorkbookContextMenuReadModel;
+  displayLanguage?: DisplayLanguageSetting; run(item: WorkbookContextMenuItem): Promise<boolean | void>; close(restoreFocus: boolean): void;
+}) {
+  const {t} = getUiStrings(displayLanguage), root = useRef<HTMLDivElement>(null), pending = useRef(false), mounted = useRef(true);
+  const [size, setSize] = useState<{width: number; height: number}>(), [error, setError] = useState<string>(), [busy, setBusy] = useState(false);
+  useLayoutEffect(() => {const rect = root.current!.getBoundingClientRect(); setSize({width: rect.width, height: rect.height});
+    root.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({preventScroll: true});}, []);
+  useEffect(() => {
+    mounted.current = true;
+    const dismiss = (event: PointerEvent) => {if (!root.current?.contains(event.target as Node)) close(false);};
+    document.addEventListener("pointerdown", dismiss, true);
+    return () => {mounted.current = false; document.removeEventListener("pointerdown", dismiss, true);};
+  }, [close]);
+  return <div ref={root} role="menu" data-testid="workbook-context-menu" className="absolute z-50 overflow-auto rounded border border-gray-300 bg-white p-1 text-sm shadow-lg"
+    style={getWorkbookContextMenuPlacement(frame, anchor, size)} onPointerDown={event => event.stopPropagation()} onContextMenu={event => event.preventDefault()}
+    onKeyDown={event => {
+      if (event.key === "Escape" || event.key === "Tab") {event.preventDefault(); event.stopPropagation(); close(true); return;}
+      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+      event.preventDefault(); event.stopPropagation();
+      const buttons = [...root.current!.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+      const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length;
+      buttons[next]?.focus();
+    }}>
+    {model.sections.map((section, index) => <div key={section.id} role="group" className={index ? "mt-1 border-t border-gray-200 pt-1" : undefined}>
+      {section.items.map(item => <button key={item.id} type="button" role="menuitem" data-testid={`workbook-context-${item.id}`} disabled={busy || !item.enabled}
+        className="block w-full rounded px-2 py-1 text-left hover:bg-gray-100 focus:bg-blue-50 disabled:text-gray-400"
+        onClick={() => {
+          if (pending.current || !item.enabled) return; pending.current = true; setBusy(true); setError(undefined);
+          void run(item).then(restoreFocus => {if (mounted.current) close(restoreFocus !== false);}).catch(failure => {if (mounted.current) setError(String(failure));})
+            .finally(() => {pending.current = false; if (mounted.current) setBusy(false);});
+        }}>{t(labels[item.id])}</button>)}
+    </div>)}
+    {error ? <div role="alert" className="p-2 text-red-700">{error}</div> : null}
+  </div>;
+}

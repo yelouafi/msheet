@@ -1,3 +1,4 @@
+import {readEnvironmentNumeric} from "./formula-environment";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { CellRange } from "@msheet/core/types";
 import { ownData, type Immutable } from "./internal/owned-data";
@@ -47,7 +48,7 @@ export function reconstructDocumentResults(authored: Immutable<Pick<WorkbookStat
   }
   const filteredRows = decodeDocumentFilteredRows(data.filteredRows, document.sheets, budget);
   const {pivots, generated} = reconstructDocumentPivots({results: data.pivots, owners: document.pivotTables, sources: document.pivotSources,
-    sheets: document.sheets, calculatedCells: cells, tables: document.tables, locale: document.settings.locale}, budget);
+    sheets: document.sheets, calculatedCells: cells, tables: document.tables, locale: document.settings.locale}, budget, readEnvironmentNumeric(registry));
   validateDocumentPivotConsumers(document.namedRanges, document.sheets, document.pivotTables, pivots, budget);
   for (const table of Object.values(document.tables)) {
     budget.charge("maxMaterializedCells", 1); blockers[table.sheetId].push(table.range);

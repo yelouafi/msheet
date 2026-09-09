@@ -1,3 +1,4 @@
+import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { AuthoredPivot, CalculatedPivot, PivotSource } from "../model/workbook";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -10,7 +11,7 @@ import { decodeDocumentCalculatedPivot } from "./document-calculated-pivot";
 export function decodeDocumentPivotCalculations(input: unknown,
   owners: Readonly<Record<string, Immutable<AuthoredPivot>>>,
   sources: Readonly<Record<string, Immutable<PivotSource>>>,
-  locale: string, budget: CalculationBudget) {
+  locale: string, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend) {
   if (!input || typeof input !== "object" || Array.isArray(input)
     || ![null, Object.prototype].includes(Object.getPrototypeOf(input))) throw new TypeError("Invalid Pivot calculation catalog.");
   const entries = Object.getOwnPropertyDescriptors(input), keys = Reflect.ownKeys(entries), ownerIds = Object.keys(owners);
@@ -24,7 +25,7 @@ export function decodeDocumentPivotCalculations(input: unknown,
     const owner = owners[id];
     if (!Object.hasOwn(sources, owner.sourceId)) throw new TypeError("Missing Pivot calculation source.");
     const source = sources[owner.sourceId];
-    const calculation = decodeDocumentCalculatedPivot(entries[id].value, source, budget);
+    const calculation = decodeDocumentCalculatedPivot(entries[id].value, source, budget, numericBackend);
     validateDocumentDerivedData(calculation.definitionSnapshot, owner.definition, budget);
     if (source.refreshPolicy === "onSourceChange"
       && (calculation.sourceRevision !== source.revision || calculation.locale !== locale)) {

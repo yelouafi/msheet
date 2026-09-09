@@ -32,18 +32,29 @@ export function decodeDocumentNameBindings(input: unknown, name: Immutable<Named
       {rows: sheet.gridRows, cols: sheet.gridCols}, budget);
     for (const binding of bindings) {
       budget.charge("maxCellReads", 1);
-      const reference = binding.basis.referenceHost ?? binding.basis.host;
+      let originalHost = binding.basis.host;
+      for (let index = binding.transforms.length - 1; index >= 0; index--) {
+        budget.charge("maxDependencyEdges", 1);
+        const step = binding.transforms[index];
+        if (step.kind === "rehost") originalHost = step.source;
+        else if (step.kind === "move" && step.relocate) originalHost = {id: step.nameScope.sourceSheetId, name: step.nameScope.sourceSheetName};
+      }
+      const reference = binding.basis.referenceHost ?? originalHost;
       // A historical basis may precede the current authored formula. Validate
       // its scope/geometry, not text equality with the new-caller definition.
-      if (reference.id !== referenceId)
-        throw new TypeError("Named-formula binding basis disagrees with its owner.");
-      let hostName = binding.basis.host.name, referenceName = reference.name;
+      let hostName = binding.basis.host.name, referenceName = reference.name, replayReferenceId = reference.id;
       for (const step of binding.transforms) {
         budget.charge("maxDependencyEdges", 1);
+        if (step.kind === "rehost") {replayReferenceId = step.target.id; referenceName = step.target.name;}
+        if (step.kind === "move" && step.relocate && !step.preserveReferenceHost) {
+          replayReferenceId = step.nameScope.targetSheetId; referenceName = step.nameScope.targetSheetName;
+        }
         if (step.kind !== "renameSheet") continue;
         if (step.sheetId === id) hostName = step.newName;
-        if (step.sheetId === referenceId) referenceName = step.newName;
+        if (step.sheetId === replayReferenceId) referenceName = step.newName;
       }
+      if (replayReferenceId !== referenceId)
+        throw new TypeError("Named-formula binding basis disagrees with its owner.");
       if (hostName !== sheet.name || referenceName !== sheets[referenceId].name)
         throw new TypeError("Named-formula binding sheet history disagrees with current owners.");
     }

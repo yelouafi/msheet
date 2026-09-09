@@ -1,0 +1,82 @@
+import {captureRangeValues} from "./features/capture-range-values";
+import type {CellStore} from "./internal/cell-store";
+import type {StoredValue} from "./model/value";
+import {captureRangeRules} from "./features/capture-range-rules";
+import {copyRangeBorders} from "./features/copy-range-borders";
+import {normalizeBounds} from "@msheet/core/bounds";
+import type {CellRange} from "@msheet/core/types";
+import {CellEditor, storedCellsInRange} from "./internal/cell-store";
+import {ownData, type Immutable} from "./internal/owned-data";
+import type {AuthoredCell, AuthoredSheet, WorkbookState} from "./model/workbook";
+import type {CalculationBudget} from "./model/calculation-limits";
+import {getCopyRangeGeometry} from "./features/copy-range-geometry";
+import {prepareCopyRangeSource} from "./features/copy-range-source";
+import {validateCopyRangeOwners} from "./features/copy-range-guards";
+
+declare const rangeCopySourceBrand: unique symbol;
+/** In-process captured copy capability, like an opaque history token. It is not
+ * a document or a browser clipboard serialization format. */
+export interface WorkbookRangeCopySource {
+  readonly [rangeCopySourceBrand]: true;
+  readonly sheetId: string;
+  readonly range: Immutable<CellRange>;
+  readonly rows: number;
+  readonly cols: number;
+}
+export interface CapturedRangeCopySource {
+  readonly sheet: Immutable<Pick<AuthoredSheet, "id" | "name" | "gridRows" | "gridCols" | "cells" | "merges" | "borderEdges" | "dataValidationRules" | "conditionalFormats">> & {readonly columnWidths?: Immutable<AuthoredSheet["columnWidths"]>};
+  readonly values?: CellStore<StoredValue>;
+  readonly range: Immutable<CellRange>;
+}
+const captures = new WeakMap<object, CapturedRangeCopySource>();
+const origins = new WeakMap<WorkbookRangeCopySource, object>();
+export const readRangeCopySourceOrigin = (source: WorkbookRangeCopySource) => origins.get(source);
+
+/** Retain authored metadata and materialized source values from one snapshot.
+ * Only sparse cells inside the selection are retained by the capability. */
+export function captureRangeCopySource(state: Immutable<WorkbookState>, sheetId: string, range: Immutable<CellRange>, budget: CalculationBudget, origin?: object): WorkbookRangeCopySource {
+  if (typeof sheetId !== "string" || !Object.hasOwn(state.document.sheets, sheetId)) throw new TypeError("Missing copy source worksheet.");
+  if (!range?.start || !range.end || range.sheet !== undefined || ![range.start.row, range.start.col, range.end.row, range.end.col].every(value => Number.isSafeInteger(value) && value >= 0))
+    throw new TypeError("Invalid copy source range.");
+  const original = state.document.sheets[sheetId], grid = {rows: original.gridRows, cols: original.gridCols};
+  const bounds = normalizeBounds(range);
+  getCopyRangeGeometry(grid, grid, bounds, bounds.topLeft);
+  // Source Pivot values are copyable. Reuse the geometry/merge guard with a blank
+  // synthetic destination so no generated source owner is treated as a write.
+  validateCopyRangeOwners({...grid, merges: original.merges}, {...grid, merges: {}, calculated: null}, bounds, bounds.topLeft, budget);
+  const materialized = prepareCopyRangeSource({...grid, cells: original.cells, calculated: state.calculation.cells[sheetId] ?? null,
+    generated: state.calculation.generated[sheetId]}, bounds, budget);
+  const cells = new CellEditor<AuthoredCell>(null);
+  for (const [row, col, cell] of storedCellsInRange(materialized, bounds.topLeft.row, bounds.topLeft.col, bounds.bottomRight.row, bounds.bottomRight.col,
+    () => budget.charge("maxCellReads", 1))) {
+    budget.charge("maxMaterializedCells", 1); cells.set(row, col, cell);
+  }
+  const capturedRange = ownData({start: {row: bounds.topLeft.row, col: bounds.topLeft.col}, end: {row: bounds.bottomRight.row, col: bounds.bottomRight.col}});
+  const values = captureRangeValues({cells: original.cells, calculated: state.calculation.cells[sheetId] ?? null,
+    generated: state.calculation.generated[sheetId]}, bounds, budget);
+  const columnWidths: Record<number, number> = {};
+  for (const [key, width] of Object.entries(original.columnWidths)) {
+    budget.charge("maxCellReads", 1);
+    const column = Number(key);
+    if (column >= bounds.topLeft.col && column <= bounds.bottomRight.col) {budget.charge("maxMaterializedCells", 1); columnWidths[column] = width;}
+  }
+  const rules = captureRangeRules(original, bounds, budget);
+  const borderEdges = copyRangeBorders({...grid, edges: original.borderEdges}, {...grid, edges: {}}, bounds, bounds.topLeft, budget);
+  return registerRangeCopySource(ownData({sheet: {id: original.id, name: original.name, gridRows: original.gridRows, gridCols: original.gridCols,
+    cells: cells.finish().cells, merges: {}, borderEdges, columnWidths, ...rules}, range: capturedRange, values}), origin);
+}
+
+export function readRangeCopySource(token: WorkbookRangeCopySource): CapturedRangeCopySource {
+  if (!token || typeof token !== "object" || !captures.has(token)) throw new TypeError("Unknown captured range copy source.");
+  return captures.get(token)!;
+}
+
+/** Internal registration accepts only completed, validated range ownership. */
+export function registerRangeCopySource(captured: CapturedRangeCopySource, origin?: object): WorkbookRangeCopySource {
+  const range = captured.range;
+  const token = ownData({sheetId: captured.sheet.id, range,
+    rows: range.end.row - range.start.row + 1, cols: range.end.col - range.start.col + 1}) as unknown as WorkbookRangeCopySource;
+  captures.set(token, ownData(captured));
+  if (origin) origins.set(token, origin);
+  return token;
+}

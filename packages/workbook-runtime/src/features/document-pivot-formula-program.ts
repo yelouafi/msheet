@@ -1,9 +1,12 @@
+import { decodeDocumentFormulaMove } from "./document-formula-move";
 import { decodeDocumentGeneratedReferenceRegions } from "./document-generated-reference-regions";
 import type { CellCoord } from "@msheet/core/types";
 import type { PivotFormulaProgram } from "../model/pivot-formula-program";
 import { readDocumentRecord as record } from "../model/document-record";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { AxisSplice } from "../internal/axis-splice";
+import { CellShift } from "../internal/cell-shift";
+import { projectCellShiftPivotFormulaCoordinate } from "./cell-shift-pivot-formula-coordinate";
 import type { CalculationBudget } from "../model/calculation-limits";
 import { createPivotFormulaProgram } from "./pivot-formula-program";
 import { projectStructuralPivotAnchor } from "./structural-pivot-anchors";
@@ -49,11 +52,29 @@ export function decodeDocumentPivotFormulaProgram(input: unknown, owner: {
       const step = record(field.value, ["kind", "host", "anchor"]);
       currentHost = host(step.host, budget); anchor = point(step.anchor);
       transforms.push({kind: "moveReport", host: currentHost, anchor});
+    } else if (kind.value === "move") {
+      const step = decodeDocumentFormulaMove(field.value, budget);
+      if (step.relocate) throw new TypeError("A range move cannot relocate a Pivot formula caller.");
+      transforms.push({...step, relocate: false});
     } else if (kind.value === "structural") {
-      const step = record(field.value, ["kind", "axis", "target", "splice", "generatedRegions"]), raw = record(step.splice, ["kind", "size", "index", "count"]);
+      const step = record(field.value, ["kind", "axis", "target", "splice", "generatedRegions", "lane"]), raw = record(step.splice, ["kind", "size", "index", "count"]);
       if ((step.axis !== "row" && step.axis !== "col") || (raw.kind !== "insert" && raw.kind !== "delete")
         || typeof raw.size !== "number" || typeof raw.index !== "number" || typeof raw.count !== "number") throw new TypeError("Invalid Pivot structural formula transform.");
-      const splice = new AxisSplice(raw.kind, raw.size, raw.index, raw.count), target = host(step.target, budget);
+      const target = host(step.target, budget);
+      if (step.lane !== undefined) {
+        const lane = record(step.lane, ["start", "end"]);
+        if (typeof lane.start !== "number" || typeof lane.end !== "number" || step.generatedRegions !== undefined)
+          throw new TypeError("Invalid Pivot cell shift formula lane.");
+        const shift = new CellShift(raw.kind, step.axis, raw.size, raw.index, raw.count, lane.start, lane.end);
+        if (target.id === currentHost.id) {
+          if (target.name !== currentHost.name) throw new TypeError("Pivot formula host history mismatch.");
+          anchor = projectCellShiftPivotFormulaCoordinate(anchor, shift);
+        }
+        transforms.push({kind: "structural", axis: shift.axis, target, lane: {start: lane.start, end: lane.end},
+          splice: {kind: shift.kind, size: shift.size, index: shift.index, count: shift.count}});
+        continue;
+      }
+      const splice = new AxisSplice(raw.kind, raw.size, raw.index, raw.count);
       if (target.id === currentHost.id) {
         if (target.name !== currentHost.name) throw new TypeError("Pivot formula host history mismatch.");
         anchor = projectStructuralPivotAnchor(anchor, step.axis, splice);
@@ -66,7 +87,7 @@ export function decodeDocumentPivotFormulaProgram(input: unknown, owner: {
       const decoded = decodeDocumentFormulaBinding({range: {start: cell, end: cell},
         basis: {formula: "=0", anchor: cell, host: currentHost, target: currentHost}, transforms: [field.value]}, currentHost.id, {rows: 1, cols: 1}, budget);
       const step = decoded.transforms[0];
-      if (step.kind === "structural" || step.kind === "copy" || step.kind === "translate") throw new TypeError("Invalid Pivot formula lifecycle transform.");
+      if (step.kind === "move" || step.kind === "rehost" || step.kind === "structural" || step.kind === "copy" || step.kind === "translate") throw new TypeError("Invalid Pivot formula lifecycle transform.");
       if (step.kind === "renameSheet" && step.sheetId === currentHost.id) {
         if (step.oldName !== currentHost.name) throw new TypeError("Pivot formula host history mismatch.");
         currentHost = {...currentHost, name: step.newName};

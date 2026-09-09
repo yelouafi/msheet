@@ -15,5 +15,5 @@ export function readCandidateRangeChart(input: Immutable<WorkbookState>, source:
   const reference = decodeDocumentChartRange({sheetId: source.sheetId,
     ...(source.areas === undefined ? {range: source.range} : {areas: source.areas})}, state.document.sheets, budget);
   const selection = selectChartRangeAxes(reference, limits, budget, true);
-  return selection ? readCandidateChartMatrix(state, {...selection, areas: reference.areas ?? [reference.range!]}, source.orientation, undefined, options, limits, budget) : null;
+  return selection ? readCandidateChartMatrix(state, {...selection, areas: reference.areas ?? [reference.range!]}, source.orientation, undefined, options, limits, budget, source.layout) : null;
 }

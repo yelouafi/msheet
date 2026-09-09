@@ -16,6 +16,8 @@ export function copySheetChart(chart: Immutable<ChartSheetObjectSpec>, mapping: 
   };
   let source: Immutable<ChartDataSource> | undefined = chart.source;
   if (source?.kind === "range") source = range(source);
+  else if (source?.kind === "namedRange" && source.scope?.kind === "worksheet")
+    source = {...source, scope: {...source.scope, sheetId: mapped("sheets", source.scope.sheetId)}};
   else if (source?.kind === "table" && Object.hasOwn(mapping.tables, source.tableId)) {
     source = {...source, tableId: mapped("tables", source.tableId), ...(source.columnIds ? {columnIds: source.columnIds.map(id => {
       budget.charge("maxExpressionSteps", 1 + id.length);

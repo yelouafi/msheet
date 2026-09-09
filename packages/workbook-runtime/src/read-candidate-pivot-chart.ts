@@ -4,7 +4,7 @@ import { createCandidateChartVisibility } from "./create-candidate-chart-visibil
 import { applyPivotChartPresentation } from "./features/pivot-chart-presentation";
 import type { ChartSheetObjectSpec } from "./model/chart";
 import { formatPivotMemberValue } from "@msheet/pivot";
-import { isNumericValue, numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
+import { isNumericValue, numberBackend, type NumericBackend } from "@msheet/core/numeric";
 import type { WorkbookState } from "./model/workbook";
 import type { CalculationBudget } from "./model/calculation-limits";
 import { restoreValue } from "./model/value";
@@ -15,7 +15,7 @@ import { projectPivotChart } from "./features/project-pivot-chart";
  * schema, and values use the retained result. Placement comes from the same
  * version's authored report. Missing intersections have no worksheet coordinate. */
 export function readCandidatePivotChart(input: Immutable<WorkbookState>, pivotId: string, budget: CalculationBudget,
-  presentation: Immutable<Pick<ChartSheetObjectSpec, "series" | "seriesStyles" | "dataOptions">> = {}): Immutable<PivotChartData> | null {
+  presentation: Immutable<Pick<ChartSheetObjectSpec, "series" | "seriesStyles" | "dataOptions">> = {}, numericBackend: NumericBackend = numberBackend): Immutable<PivotChartData> | null {
   const state = ownData(input);
   budget.charge("maxCellReads", 1);
   if (!Object.hasOwn(state.document.pivotTables, pivotId) || !Object.hasOwn(state.calculation.pivots, pivotId)) return null;
@@ -26,7 +26,7 @@ export function readCandidatePivotChart(input: Immutable<WorkbookState>, pivotId
     const field = fields.get(member.fieldId);
     budget.charge("maxExpressionSteps", field?.displayFormat?.length ?? 0);
     budget.charge("maxDependencyEdges", field?.manualGrouping?.groups.length ?? 0);
-    return formatPivotMemberValue(restoreValue(member.displayValue), numberBackend, field, state.document.settings);
+    return formatPivotMemberValue(restoreValue(member.displayValue), numericBackend, field, state.document.settings);
   }, budget);
   if (!projection) return null;
   budget.charge("maxMaterializedCells", projection.series.length);
@@ -36,7 +36,7 @@ export function readCandidatePivotChart(input: Immutable<WorkbookState>, pivotId
       return {sourceIndex: series.sourceIndex, semanticKey: series.semanticKey, name: series.name, points: series.points.map(point => {
         budget.charge("maxCellReads", 1);
         const value = restoreValue(point.value);
-        return {index: point.index, value: point.value, numericValue: isNumericValue(value) ? numericToApproxNumber(value) : null,
+        return {index: point.index, value: point.value, numericValue: isNumericValue(value) ? numericBackend.toApproxNumber(value) : null,
           cell: point.offset === null ? null : {sheetId: pivot.sheetId, row: pivot.anchor.row + point.offset.row, col: pivot.anchor.col + point.offset.col}};
       })};
     }), presentation, budget)});

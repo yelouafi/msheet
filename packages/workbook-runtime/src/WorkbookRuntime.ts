@@ -1,3 +1,10 @@
+import {WorksheetCopyOriginStore} from "./internal/worksheet-copy-origins";
+import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
+import type {WorkbookCommandEffects} from "./model/command-effects";
+import type {WorkbookPreparationScheduler} from "./preparation-scheduler";
+import {prepareAuthoredCommandBackground} from "./prepare-authored-command-background";
+import {CellShiftAvailability, type WorkbookCellShiftQuery} from "./cell-shift-availability";
+import {preparePivotRefreshBackground} from "./prepare-pivot-refresh-background";
 import type { WorkbookStructuralChange } from "./model/structural-change";
 import type { CommitOrigin } from "./internal/version-store";
 import { resolveCalculationLimits, type CalculationLimits } from "./model/calculation-limits";
@@ -5,34 +12,56 @@ import { createWorkbookSnapshot, type WorkbookSnapshot } from "./create-workbook
 import type { WorkbookCommand } from "./commands";
 import { createEmptyWorkbook } from "./model/create-workbook";
 import type { WorkbookState } from "./model/workbook";
-import { CommandCoordinator, type CommandOutcome } from "./internal/command-coordinator";
-import type { Commit, ReversibleChange, Version } from "./internal/version-store";
-import type { CommandRejection } from "./command-rejection";
+import { CommandCoordinator, type CommandOutcome, type Preparation, type BackgroundPreparation } from "./internal/command-coordinator";
+import type { Commit, ReversibleChange, Version, CommandIdentity } from "./internal/version-store";
+import {ownCommandRejection, type CommandRejection} from "./command-rejection";
 import { prepareWorkbookCommand } from "./prepare-command";
-import { createFormulaEnvironment } from "./formula-environment";
+import type { PivotComputationExecutor } from "@msheet/pivot";
+import { createFormulaEnvironment, sameFormulaEnvironment, readEnvironmentNumeric, bindFormulaEnvironmentNumeric } from "./formula-environment";
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
+import { prepareWorkbookImport } from "./prepare-workbook-import";
 import { prepareWorkbookDocument } from "./prepare-workbook-document";
-import type { Immutable } from "./internal/owned-data";
-import type { ValidationFeedback } from "./validation-issue";
+import {ownData, type Immutable} from "./internal/owned-data";
+import type { WorkbookCommandFeedback } from "./command-feedback";
+import {prepareFormulaEnvironment} from "./prepare-formula-environment";
+import {resolveCapturedFormulaFunctionPacks, type WorkbookFormulaFunctionPacks} from "./captured-formula-function-packs";
+
+type FormulaEnvironment = ReturnType<typeof createFormulaEnvironment>;
+type RuntimeCommand = WorkbookCommand | {readonly kind: "runtime.setFormulaEnvironment"; readonly environment: object};
+type RuntimePreparation = Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>
+  | BackgroundPreparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>;
 
 export type WorkbookRuntimeOptions = NonNullable<Parameters<typeof createEmptyWorkbook>[0]> & {
   readonly calculationLimits?: Partial<CalculationLimits>;
+  /** Trusted arithmetic service, captured per runtime and never persisted. */
+  readonly numericBackend?: NumericBackend;
   readonly formulaFunctionPacks?: readonly FormulaFunctionPack[];
+  /** Trusted host execution policy. It receives captured data, never workbook
+   * state or publication authority. Omission runs Pivot calculations inline. */
+  readonly pivotComputationExecutor?: PivotComputationExecutor;
+  readonly preparationScheduler?: WorkbookPreparationScheduler;
 };
-export type WorkbookLoadOptions = Pick<WorkbookRuntimeOptions, "calculationLimits" | "formulaFunctionPacks">;
+export type WorkbookLoadOptions = Pick<WorkbookRuntimeOptions, "numericBackend" | "calculationLimits" | "formulaFunctionPacks" | "pivotComputationExecutor" | "preparationScheduler">;
 interface PreparedRuntime {
   readonly state: Immutable<WorkbookState>;
   readonly limits: CalculationLimits;
   readonly registry: ReturnType<typeof createFormulaEnvironment>;
 }
+export interface WorkbookCommandSubmission {
+  readonly identity: CommandIdentity;
+  readonly result: Promise<WorkbookCommandOutcome>;
+  /** Cancel this queued or pending command only. False after settlement. */
+  cancel(): boolean;
+}
 export interface WorkbookCommit {
   readonly origin: CommitOrigin;
   readonly structure: readonly WorkbookStructuralChange[];
+  readonly duplicateRemovals?: WorkbookCommandFeedback["duplicateRemovals"];
   readonly before: WorkbookSnapshot;
   readonly after: WorkbookSnapshot;
   readonly history: ReversibleChange;
 }
-export type WorkbookCommandOutcome = ValidationFeedback & (
+export type WorkbookCommandOutcome = WorkbookCommandFeedback & (
   | {readonly status: "committed"; readonly commit: WorkbookCommit}
   | {readonly status: "unchanged"; readonly snapshot: WorkbookSnapshot}
   | CommandRejection);
@@ -40,34 +69,86 @@ export type WorkbookCommandOutcome = ValidationFeedback & (
 /** Development runtime. Not yet exported from the package: feature and adapter
  * parity are required before consumers migrate. There is no legacy kernel. */
 export class WorkbookRuntime {
-  readonly #coordinator: CommandCoordinator<WorkbookState, WorkbookCommand, ValidationFeedback, readonly WorkbookStructuralChange[]>;
+  readonly #numeric: NumericBackend;
+  readonly #copyOrigins: WorksheetCopyOriginStore;
+  readonly #cellShiftAvailability: CellShiftAvailability;
+  readonly #coordinator: CommandCoordinator<WorkbookState, RuntimeCommand, WorkbookCommandFeedback, WorkbookCommandEffects>;
   readonly #limits: CalculationLimits;
-  readonly #registry: ReturnType<typeof createFormulaEnvironment>;
+  // Environment ownership follows immutable state identity through history.
+  // Host functions stay outside document data; snapshots capture their own view.
+  readonly #environments = new WeakMap<Immutable<WorkbookState>, FormulaEnvironment>();
+  readonly #environmentCommands = new WeakMap<object, FormulaEnvironment>();
   readonly #snapshots = new WeakMap<Version<WorkbookState>, WorkbookSnapshot>();
-  readonly #commits = new WeakMap<Commit<WorkbookState, readonly WorkbookStructuralChange[]>, WorkbookCommit>();
-  readonly #listeners = new WeakMap<(commit: WorkbookCommit) => void, (commit: Commit<WorkbookState, readonly WorkbookStructuralChange[]>) => void>();
+  readonly #commits = new WeakMap<Commit<WorkbookState, WorkbookCommandEffects>, WorkbookCommit>();
+  readonly #listeners = new WeakMap<(commit: WorkbookCommit) => void, (commit: Commit<WorkbookState, WorkbookCommandEffects>) => void>();
 
   constructor(options: WorkbookRuntimeOptions, onListenerError: (error: unknown) => void, prepared?: PreparedRuntime) {
-    const { formulaFunctionPacks, calculationLimits, ...documentOptions } = options;
+    const { numericBackend, formulaFunctionPacks, calculationLimits, pivotComputationExecutor, preparationScheduler, ...documentOptions } = options;
+    if (preparationScheduler !== undefined && typeof preparationScheduler !== "function") throw new TypeError("Expected a workbook preparation scheduler.");
     const limits = prepared?.limits ?? resolveCalculationLimits(calculationLimits);
     this.#limits = limits;
-    const registry = prepared?.registry ?? createFormulaEnvironment(formulaFunctionPacks ?? []);
-    this.#registry = registry;
-    this.#coordinator = new CommandCoordinator(prepared?.state ?? createEmptyWorkbook(documentOptions), (base, command) => prepareWorkbookCommand(base, command, registry, limits), onListenerError);
+    const registry = prepared?.registry ?? createFormulaEnvironment(formulaFunctionPacks ?? [], numericBackend ?? numberBackend);
+    this.#numeric = readEnvironmentNumeric(registry);
+    const initial = ownData(prepared?.state ?? createEmptyWorkbook(documentOptions));
+    this.#environments.set(initial, registry);
+    this.#copyOrigins = new WorksheetCopyOriginStore(initial);
+    this.#coordinator = new CommandCoordinator(initial, (base, command) => {
+      const current = this.#environment(base.state);
+      if (command?.kind === "runtime.setFormulaEnvironment") {
+        const next = command.environment && this.#environmentCommands.get(command.environment);
+        if (!next) return {status: "rejected", code: "invalidFormulaEnvironment", message: "Formula environments require trusted host configuration."};
+        if (sameFormulaEnvironment(current, next)) return {status: "unchanged"};
+        return this.#retainEnvironment(prepareFormulaEnvironment(base.state, next, limits, pivotComputationExecutor, preparationScheduler), next, base.state);
+      }
+      const result = !pivotComputationExecutor && !preparationScheduler ? prepareWorkbookCommand(base, command, current, limits, undefined, undefined, this.#copyOrigins.read(base.state))
+        : command?.kind === "pivot.refresh" ? preparePivotRefreshBackground(base, command, current, limits, pivotComputationExecutor, preparationScheduler)
+        : prepareAuthoredCommandBackground(base, command, current, limits, pivotComputationExecutor, preparationScheduler, this.#copyOrigins.read(base.state));
+      return this.#retainEnvironment(result, current, base.state);
+    }, onListenerError);
+    this.#cellShiftAvailability = new CellShiftAvailability(() => this.#coordinator.read(), (base, command) =>
+      prepareAuthoredCommandBackground(base, command, this.#environment(base.state), limits, pivotComputationExecutor, preparationScheduler));
+    this.#coordinator.subscribe(() => this.#cellShiftAvailability.invalidate());
   }
 
   static fromDocument(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
     const limits = resolveCalculationLimits(options.calculationLimits);
-    const registry = createFormulaEnvironment(options.formulaFunctionPacks ?? []);
+    const registry = createFormulaEnvironment(options.formulaFunctionPacks ?? [], options.numericBackend ?? numberBackend);
     const prepared = prepareWorkbookDocument(input, registry, limits);
     if (prepared.status === "rejected") return prepared;
     if (prepared.status !== "prepared") throw new Error("Document loading did not produce a complete state.");
-    return {status: "loaded" as const, runtime: new WorkbookRuntime({}, onListenerError, {state: prepared.state, registry, limits})};
+    return {status: "loaded" as const, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
+  }
+
+  static fromImport(input: unknown, options: WorkbookLoadOptions, onListenerError: (error: unknown) => void) {
+    const limits = resolveCalculationLimits(options.calculationLimits);
+    const registry = createFormulaEnvironment(options.formulaFunctionPacks ?? [], options.numericBackend ?? numberBackend);
+    const prepared = prepareWorkbookImport(input, registry, limits);
+    if (prepared.status === "rejected") return prepared;
+    if (prepared.status !== "prepared") throw new Error("Document import did not produce a complete state.");
+    return {status: "loaded" as const, runtime: new WorkbookRuntime({pivotComputationExecutor: options.pivotComputationExecutor, preparationScheduler: options.preparationScheduler}, onListenerError, {state: prepared.state, registry, limits})};
   }
 
   /** Internal development inspection; excluded from the eventual public facade. */
   read() { return this.#coordinator.read(); }
   snapshot() { return this.#snapshot(this.#coordinator.read()); }
+  pendingCommandCount(): number { return this.#coordinator.pendingCommandCount(); }
+  subscribePendingCommands(listener: (count: number) => void): () => void { return this.#coordinator.subscribePendingCommands(listener); }
+  cancelPendingCommands(): boolean { return this.#coordinator.cancelPendingCommands(); }
+  checkCellShift(query: WorkbookCellShiftQuery) { return this.#cellShiftAvailability.check(query); }
+  dispose(): void { this.#cellShiftAvailability.dispose(); this.#coordinator.dispose(); }
+  /** Trusted host operation. Function implementations are captured outside the
+   * data-command surface; installation is queued and produces exact history. */
+  setFormulaFunctionPacks(packs: readonly FormulaFunctionPack[] | WorkbookFormulaFunctionPacks): Promise<WorkbookCommandOutcome> {
+    const registry = bindFormulaEnvironmentNumeric(Array.isArray(packs) ? createFormulaEnvironment(packs)
+      : resolveCapturedFormulaFunctionPacks(packs as WorkbookFormulaFunctionPacks), this.#numeric);
+    const environment = ownData({});
+    this.#environmentCommands.set(environment, registry);
+    return this.#coordinator.execute({kind: "runtime.setFormulaEnvironment", environment}).then(result => this.#outcome(result));
+  }
+  submit(command: WorkbookCommand): WorkbookCommandSubmission {
+    const submission = this.#coordinator.submit(command);
+    return Object.freeze({identity: submission.identity, result: submission.result.then(result => this.#outcome(result)), cancel: submission.cancel});
+  }
   execute(command: WorkbookCommand): Promise<WorkbookCommandOutcome> {
     return this.#coordinator.execute(command).then(result => this.#outcome(result));
   }
@@ -89,22 +170,47 @@ export class WorkbookRuntime {
   #snapshot(version: Version<WorkbookState>): WorkbookSnapshot {
     let snapshot = this.#snapshots.get(version);
     if (!snapshot) {
-      snapshot = createWorkbookSnapshot(version, this.#limits, this.#registry);
+      snapshot = createWorkbookSnapshot(version, this.#limits, this.#environment(version.state), this.#copyOrigins.read(version.state));
       this.#snapshots.set(version, snapshot);
     }
     return snapshot;
   }
-  #commit(commit: Commit<WorkbookState, readonly WorkbookStructuralChange[]>): WorkbookCommit {
+  #environment(state: Immutable<WorkbookState>): FormulaEnvironment {
+    const registry = this.#environments.get(state);
+    if (!registry) throw new Error("Workbook version has no formula environment.");
+    return registry;
+  }
+  #retainEnvironment(result: Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>, registry: FormulaEnvironment, baseState: Immutable<WorkbookState>): Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>;
+  #retainEnvironment(result: RuntimePreparation, registry: FormulaEnvironment, baseState: Immutable<WorkbookState>): RuntimePreparation;
+  #retainEnvironment(result: RuntimePreparation, registry: FormulaEnvironment, baseState: Immutable<WorkbookState>): RuntimePreparation {
+    if (result.status === "prepared") {
+      const state = ownData(result.state);
+      const previous = this.#environments.get(state);
+      if (previous && previous !== registry) throw new Error("Cannot replace the formula environment of a retained workbook state.");
+      this.#environments.set(state, registry);
+      this.#copyOrigins.retain(baseState, state);
+      return {...result, state};
+    }
+    if (result.status !== "pending") return result;
+    return {...result, result: result.result.then(next => this.#retainEnvironment(next, registry, baseState)),
+      ...(result.reprepare ? {reprepare: (base: Version<WorkbookState>): RuntimePreparation => {
+        if (this.#environment(base.state) !== registry)
+          return {status: "rejected", code: "stale", message: "Formula functions changed while this command was calculating."};
+        return this.#retainEnvironment(result.reprepare!(base), registry, base.state);
+      }} : {}),
+    };
+  }
+  #commit(commit: Commit<WorkbookState, WorkbookCommandEffects>): WorkbookCommit {
     let result = this.#commits.get(commit);
     if (!result) {
-      result = Object.freeze({before: this.#snapshot(commit.before), after: this.#snapshot(commit.after), history: commit.history, origin: commit.origin, structure: commit.effects ?? Object.freeze([])});
+      result = Object.freeze({before: this.#snapshot(commit.before), after: this.#snapshot(commit.after), history: commit.history, origin: commit.origin, structure: commit.effects?.structure ?? Object.freeze([]), ...(commit.effects?.duplicateRemovals ? {duplicateRemovals: commit.effects.duplicateRemovals} : {})});
       this.#commits.set(commit, result);
     }
     return result;
   }
-  #outcome(outcome: CommandOutcome<WorkbookState, ValidationFeedback, readonly WorkbookStructuralChange[]>): WorkbookCommandOutcome {
-    const feedback = outcome.feedback?.validation?.length ? {validation: outcome.feedback.validation} : {};
-    if (outcome.status === "rejected") return Object.freeze({status: outcome.status, code: outcome.code, message: outcome.message, ...feedback});
+  #outcome(outcome: CommandOutcome<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>): WorkbookCommandOutcome {
+    const feedback = outcome.feedback ?? {};
+    if (outcome.status === "rejected") return Object.freeze({...ownCommandRejection(outcome), ...feedback});
     return outcome.status === "committed"
       ? Object.freeze({status: "committed", commit: this.#commit(outcome.commit), ...feedback})
       : Object.freeze({status: "unchanged", snapshot: this.#snapshot(outcome.version), ...feedback});

@@ -1,3 +1,4 @@
+import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import type { NormalizedPivotDefinition } from "@msheet/core/pivot-definition";
 import { ownData } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -14,7 +15,7 @@ const fields = {rowFieldIds: true, columnFieldIds: true, filters: true, measures
 /** Decode the complete saved definition without applying authoring defaults.
  * Source/derived-field and retained-member semantics must be validated with the
  * reconstructed source; this participant never computes or refreshes a Pivot. */
-export function decodeDocumentPivotDefinition(input: unknown, budget: CalculationBudget) {
+export function decodeDocumentPivotDefinition(input: unknown, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend) {
   const value = record(input, Object.keys(fields));
   const list = (input: unknown) => {
     if (!Array.isArray(input)) throw new TypeError("Expected saved Pivot definition list.");
@@ -68,7 +69,7 @@ export function decodeDocumentPivotDefinition(input: unknown, budget: Calculatio
     collapsedRowMemberIds: ids(value.collapsedRowMemberIds), collapsedColumnMemberIds: ids(value.collapsedColumnMemberIds),
     grandTotalMode: option(value.grandTotalMode, ["rowsAndColumns", "rowsOnly", "columnsOnly", "off"]), subtotals,
     reportLayout: option(value.reportLayout, ["compact", "outline", "tabular"]), repeatItemLabels: value.repeatItemLabels,
-    ...decodeDocumentPivotGroupings(value.dateGroupings, value.numericGroupings, value.manualGroupings, budget),
+    ...decodeDocumentPivotGroupings(value.dateGroupings, value.numericGroupings, value.manualGroupings, budget, numericBackend),
     showItemsWithNoDataFieldIds: ids(value.showItemsWithNoDataFieldIds), sort,
     style: {styleId: option(style.styleId, ["none", "lightGreen", "mediumGreen"]), showRowHeaders: style.showRowHeaders,
       showColumnHeaders: style.showColumnHeaders, bandedRows: style.bandedRows, bandedColumns: style.bandedColumns},

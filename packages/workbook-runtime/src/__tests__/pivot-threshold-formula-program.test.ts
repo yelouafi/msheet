@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createPivotFormulaProgram, extendPivotFormulaProgram, movePivotFormulaProgram, readPivotThresholdFormulaProgram, transformPivotFormulaReferences } from "../features/pivot-formula-program";
+import { createPivotFormulaProgram, extendPivotFormulaProgram, getPivotThresholdFormulaPlacement, movePivotFormulaProgram, readPivotThresholdFormulaProgram, transformPivotFormulaReferences } from "../features/pivot-formula-program";
 import { AxisSplice } from "../internal/axis-splice";
 import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
 const budget = () => createCalculationBudget(resolveCalculationLimits());
@@ -14,6 +14,7 @@ it("retains a threshold basis outside the report and changes implicit host on mo
   expect(readPivotThresholdFormulaProgram(moved, budget())).toEqual({cell: {row: 1, col: 1}, formula: "=B2+Old!$A$1"});
   const edited = extendPivotFormulaProgram(moved, destination, "row", new AxisSplice("insert", 5, 0, 2), budget());
   expect(readPivotThresholdFormulaProgram(edited, budget())).toEqual({cell: {row: 3, col: 1}, formula: "=B4+Old!$A$1"});
+  expect(getPivotThresholdFormulaPlacement(edited, budget())).toEqual({cell: {row: 3, col: 1}, host: destination});
   expect(readPivotThresholdFormulaProgram(original, budget()).cell).toEqual({row: 1, col: 1});
 });
 it("keeps a deleted threshold basis while preserving reference tombstones through lifecycle edits", () => {
@@ -23,12 +24,15 @@ it("keeps a deleted threshold basis while preserving reference tombstones throug
   program = movePivotFormulaProgram(program, {host: destination, anchor: {row: 0, col: 0}}, budget());
   program = transformPivotFormulaReferences(program, {kind: "deleteSheet", sheetId: "old", sheetName: "Renamed"}, budget());
   expect(readPivotThresholdFormulaProgram(program, budget())).toEqual({cell: {row: 1, col: 1}, formula: "=#REF!+#REF!"});
+  expect(getPivotThresholdFormulaPlacement(program, budget())).toEqual({cell: {row: 1, col: 1}, host: destination});
 });
 it("projects historical anchors beyond the destination grid without treating them as cells", () => {
   let program = createPivotFormulaProgram({formula: "=B101", formulaAnchor: {row: 100, col: 1}, reportAnchor: {row: 0, col: 0}, host}, budget());
   program = movePivotFormulaProgram(program, {host: destination, anchor: {row: 0, col: 0}}, budget());
   program = extendPivotFormulaProgram(program, destination, "row", new AxisSplice("insert", 5, 0, 2), budget());
-  expect(readPivotThresholdFormulaProgram(program, budget())).toEqual({cell: {row: 102, col: 1}, formula: "=B103"});
+  expect(readPivotThresholdFormulaProgram(program, budget())).toEqual({cell: {row: 102, col: 1}, formula: "=#REF!"});
+  expect(getPivotThresholdFormulaPlacement(program, createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 1}))))
+    .toEqual({cell: {row: 102, col: 1}, host: destination});
   expect(() => readPivotThresholdFormulaProgram(program,
     createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 1})))).toThrow("maxExpressionSteps");
 });

@@ -526,7 +526,7 @@ export function parse(
             qualifier: token.value,
             span: {
               start: startPos,
-              end: nameToken.position + nameToken.value.length,
+              end: nameToken.position + (nameToken.sourceLength ?? nameToken.value.length),
             },
           };
         }
@@ -596,7 +596,7 @@ export function parse(
             callee: {
               type: "name",
               name: token.value,
-              span: { start: startPos, end: startPos + token.value.length },
+              span: { start: startPos, end: startPos + (token.sourceLength ?? token.value.length) },
             },
             args,
             span: { start: startPos, end: rParen.position + 1 },
@@ -614,7 +614,7 @@ export function parse(
       return {
         type: "name",
         name: token.value,
-        span: { start: startPos, end: startPos + token.value.length },
+        span: { start: startPos, end: startPos + (token.sourceLength ?? token.value.length) },
       };
     }
 

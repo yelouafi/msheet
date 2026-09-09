@@ -58,4 +58,34 @@ it("distinguishes boundary moves from growth and rejects malformed reservations 
   expect(() => prepareStructuralTable(table, "row", new AxisSplice("insert", 100, 5, 1), [],
     createCalculationBudget(resolveCalculationLimits({maxCellReads: 1})))).toThrow("limit");
   expect(table.columns[1].calculatedFormulaOverrides).toEqual({5: true, 6: true});
+  const {showTotals: _totals, ...withoutTotals} = table;
+  const omitted = ownData(withoutTotals);
+  expect(prepareStructuralTable(omitted, "row", new AxisSplice("insert", 100, 90, 1), [], budget()).table).toBe(omitted);
+});
+
+it.each(["row", "column"] as const)("preserves an omitted totals flag through %s insertion and JSON reload", async axis => {
+  const {createWorkbookRuntime, loadWorkbookRuntime} = await import("../index");
+  const runtime = createWorkbookRuntime({rows: 10, cols: 8}, error => {throw error;});
+  await runtime.execute({kind: "table.create", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 3, col: 2}});
+  const before = runtime.snapshot().document();
+  const result = await runtime.execute({kind: "sheet.spliceAxis", sheetId: "sheet-1", axis, operation: "insert", index: 0, count: 1});
+  expect(result.status).toBe("committed");
+  const after = runtime.snapshot().document();
+  expect(Object.hasOwn(after.tables["table-1"], "showTotals")).toBe(false);
+  const loaded = loadWorkbookRuntime(JSON.parse(JSON.stringify(after)), {}, error => {throw error;});
+  expect(loaded.status).toBe("loaded");
+  if (loaded.status === "loaded") {expect(loaded.runtime.snapshot().document()).toEqual(after); loaded.runtime.dispose();}
+  if (result.status !== "committed") throw Error(result.status);
+  await runtime.restore(result.commit.history, "undo"); expect(runtime.snapshot().document()).toEqual(before);
+  await runtime.restore(result.commit.history, "redo"); expect(runtime.snapshot().document()).toEqual(after);
+  runtime.dispose();
+});
+
+it("removes overflowing column owners without reserving a band beyond the surviving table", () => {
+  const result = prepareStructuralTable(table, "col", new AxisSplice("insert", 8, 6, 4), [], budget());
+  expect(result.table!.range).toEqual({start: {row: 3, col: 5}, end: {row: 8, col: 5}});
+  expect(result.table!.columns).toEqual([table.columns[0]]);
+  expect(result.addedColumns).toEqual([]);
+  expect(result.removedColumns).toEqual(table.columns.slice(1));
+  expect(result.table!.filter).toEqual({criteria: {5: {type: "greaterThan", value: 1}}});
 });

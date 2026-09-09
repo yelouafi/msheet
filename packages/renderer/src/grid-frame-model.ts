@@ -63,6 +63,7 @@ export interface GridFrameClipboardModel {
 }
 
 export interface GridFrameFillModel {
+  autofillEnabled?: boolean;
   editingCell: CellCoord | null;
   selection: SelectionState;
   spillAnchor: SelectionOverlaySpillAnchor | null;
@@ -174,6 +175,7 @@ export function createGridFrameModel<TReadModel extends { bounds: RectBounds }>(
     : createSelectionOverlayCommands({
         layout,
         previewBounds,
+        autofillEnabled: fillModel.autofillEnabled,
         renderTransaction,
         selection: fillModel.selection,
         spillAnchor: fillModel.spillAnchor,

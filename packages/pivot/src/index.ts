@@ -1,6 +1,8 @@
 export * from "./aggregate";
 export type { PivotAllocationBudget } from "./allocation";
+export {PivotAllocationLimitError, validatePivotAllocationLimit} from "./allocation";
 export * from "./computation-job";
+export * from "./computation-transport";
 export * from "./types";
 export * from "./definition";
 export * from "./value";
@@ -17,3 +19,7 @@ export * from "./pipeline/validate-definition";
 export type { PivotSourceMember } from "./source-member";
 export * from "./member-display";
 export * from "./member-identity";
+export * from "./data-query";
+export * from "./semantic-index";
+
+export * from "./pivot-chart-data";

@@ -59,6 +59,7 @@ function cloneCellHyperlink(
   hyperlink: CellHyperlink | undefined,
 ): CellHyperlink | undefined {
   if (!hyperlink) return undefined;
+  if (hyperlink.kind === "namedRange" && hyperlink.scope) return {...hyperlink, scope: {...hyperlink.scope}};
   return hyperlink.kind === "range"
     ? {
         ...hyperlink,
@@ -438,10 +439,15 @@ function isRuntimeCellHyperlink(value: unknown): value is CellHyperlink {
     if (!hasOnlyRuntimeKeys(value, {
       kind: true,
       name: true,
+      scope: true,
       tooltip: true,
       display: true,
     } satisfies Record<keyof Extract<CellHyperlink, { kind: "namedRange" }>, true>)) return false;
     return typeof value.name === "string"
+      && (value.scope === undefined || isRuntimeRecord(value.scope) && (
+        value.scope.kind === "workbook" && hasOnlyRuntimeKeys(value.scope, {kind: true})
+        || value.scope.kind === "worksheet" && hasOnlyRuntimeKeys(value.scope, {kind: true, sheetId: true})
+          && typeof value.scope.sheetId === "string" && value.scope.sheetId.length > 0))
       && isRuntimeOptionalString(value.tooltip)
       && isRuntimeOptionalString(value.display);
   }

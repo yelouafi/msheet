@@ -1,0 +1,113 @@
+import {expect, it} from "vitest";
+import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
+import {createWorkbookSession} from "../workbook-session";
+import {createWorkbookPrintSettingsCommand, getWorkbookPrintSettings, type WorkbookPrintSettingsIntent} from "../workbook-print-settings";
+const sheetId = "sheet-1";
+function setup() {
+  const session = createWorkbookSession({rows: 30, cols: 12}, () => {});
+  const run = (intent: WorkbookPrintSettingsIntent) => session.execute(createWorkbookPrintSettingsCommand(session.snapshot(), intent));
+  return {session, run};
+}
+it("captures disjoint print areas and repeat title axes with exact history", async () => {
+  const {session, run} = setup();
+  const ranges = [{start: {row: 2, col: 1}, end: {row: 4, col: 3}}, {start: {row: 8, col: 6}, end: {row: 7, col: 5}}];
+  session.select(sheetId, {activeCell: ranges[0].start, ranges});
+  const before = session.snapshot().workbook.document();
+  expect((await run({kind: "setPrintAreaFromSelection"})).status).toBe("committed");
+  expect(getWorkbookPrintSettings(session.snapshot()).printArea).toEqual([ranges[0], {start: {row: 7, col: 5}, end: {row: 8, col: 6}}]);
+  const printed = session.snapshot().workbook.document();
+  await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before);
+  await session.redo(); expect(session.snapshot().workbook.document()).toEqual(printed);
+  await run({kind: "setRepeatTitleRowsFromSelection"});
+  await run({kind: "setRepeatTitleColumnsFromSelection"});
+  expect(getWorkbookPrintSettings(session.snapshot())).toMatchObject({repeatRows: {start: 2, end: 8}, repeatColumns: {start: 1, end: 6}});
+  await run({kind: "clearRepeatTitles"}); await run({kind: "clearPrintArea"});
+  expect(getWorkbookPrintSettings(session.snapshot()).repeatRows).toBeUndefined();
+  expect(getWorkbookPrintSettings(session.snapshot()).repeatColumns).toBeUndefined();
+  expect(getWorkbookPrintSettings(session.snapshot()).printArea).toBeUndefined();
+  session.dispose();
+});
+it("orders page breaks and rejects invalid moves without publication", async () => {
+  const {session, run} = setup();
+  await run({kind: "addManualPageBreak", axis: "row", index: 9});
+  await run({kind: "addManualPageBreak", axis: "row", index: 3});
+  expect(getWorkbookPrintSettings(session.snapshot()).manualRowBreaks).toEqual([3, 9]);
+  const before = session.snapshot();
+  for (const index of [0, 30, -1, 1.5]) expect((await run({kind: "addManualPageBreak", axis: "row", index})).status).toBe("rejected");
+  expect((await run({kind: "moveManualPageBreak", axis: "row", fromIndex: 3, toIndex: 9})).status).toBe("rejected");
+  expect(session.snapshot()).toBe(before);
+  expect((await run({kind: "addManualPageBreak", axis: "row", index: 9})).status).toBe("unchanged");
+  await run({kind: "moveManualPageBreak", axis: "row", fromIndex: 9, toIndex: 2});
+  expect(getWorkbookPrintSettings(session.snapshot()).manualRowBreaks).toEqual([2, 3]);
+  await run({kind: "removeManualPageBreak", axis: "row", index: 3});
+  await run({kind: "addManualPageBreak", axis: "column", index: 4});
+  await run({kind: "clearManualPageBreaks"});
+  expect(getWorkbookPrintSettings(session.snapshot()).manualRowBreaks).toBeUndefined();
+  expect(getWorkbookPrintSettings(session.snapshot()).manualColumnBreaks).toBeUndefined(); session.dispose();
+});
+it("preserves other header/footer fields and rejects invalid settings atomically", async () => {
+  const {session, run} = setup();
+  await run({kind: "setHeaderFooterField", location: "header", alignment: "left", field: {kind: "text", text: "Report"}});
+  await run({kind: "setHeaderFooterField", location: "footer", alignment: "right", field: {kind: "page-number"}});
+  await run({kind: "clearHeaderFooterField", location: "header", alignment: "left"});
+  expect(getWorkbookPrintSettings(session.snapshot()).headerFooter).toEqual({footer: {right: {kind: "page-number"}}});
+  const before = session.snapshot().workbook.document();
+  expect((await run({kind: "setActiveSheetPrintSettings", settings: {orientation: "landscape", scaling: {kind: "percentage", percentage: 500}}})).status).toBe("rejected");
+  expect(session.snapshot().workbook.document()).toEqual(before);
+  await run({kind: "setActiveSheetPrintSettings", settings: {orientation: "landscape", printGridlines: true}});
+  expect(getWorkbookPrintSettings(session.snapshot())).toMatchObject({orientation: "landscape", printGridlines: true, headerFooter: {footer: {right: {kind: "page-number"}}}});
+  await run({kind: "clearHeaderFooter"}); expect(getWorkbookPrintSettings(session.snapshot()).headerFooter).toBeUndefined(); session.dispose();
+});
+it("rejects stale, displaced, editing and protected print commands", async () => {
+  const {session, run} = setup();
+  const captured = createWorkbookPrintSettingsCommand(session.snapshot(), {kind: "setPrintAreaFromSelection"});
+  session.navigate("right"); expect(await session.execute(captured)).toMatchObject({status: "rejected", code: "selectionChanged"});
+  session.navigate("left"); session.beginEdit("draft"); expect(await session.execute(captured)).toMatchObject({status: "rejected", code: "editing"}); session.cancelEdit();
+  await session.execute({kind: "cells.write", sheetId, writes: [{row: 5, col: 5, input: "changed"}]});
+  expect(await session.execute(captured)).toMatchObject({status: "rejected", code: "staleRevision"});
+  await session.execute({kind: "sheet.protect", sheetId, definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}}});
+  expect(await run({kind: "setPrintAreaFromSelection"})).toMatchObject({status: "rejected", code: "worksheetProtected"}); session.dispose();
+});
+it("owns captured settings and keeps empty clears out of history", async () => {
+  const {session, run} = setup(); const before = session.snapshot().workbook.document();
+  expect((await run({kind: "clearPrintArea"})).status).toBe("unchanged");
+  expect(session.snapshot().workbook.document()).toEqual(before);
+  const intent: WorkbookPrintSettingsIntent = {kind: "setActiveSheetPrintSettings", settings: {paperSize: {kind: "custom", widthMm: 100, heightMm: 150}}};
+  const command = createWorkbookPrintSettingsCommand(session.snapshot(), intent);
+  intent.settings.paperSize = {kind: "preset", id: "a3"};
+  await session.execute(command);
+  expect(getWorkbookPrintSettings(session.snapshot()).paperSize).toEqual({kind: "custom", widthMm: 100, heightMm: 150}); session.dispose();
+});
+it("derives print control labels and availability from retained snapshots", async () => {
+  const {getWorkbookPrintControlsReadModel} = await import("../workbook-print-controls");
+  const {session, run} = setup();
+  session.select(sheetId, {activeCell: {row: 3, col: 2}, ranges: [{start: {row: 3, col: 2}, end: {row: 5, col: 4}}]});
+  await run({kind: "setPrintAreaFromSelection"}); await run({kind: "setRepeatTitleColumnsFromSelection"});
+  await run({kind: "addManualPageBreak", axis: "column", index: 2});
+  const captured = session.snapshot(), model = getWorkbookPrintControlsReadModel(captured);
+  expect(model.activeSheetPrintArea).toMatchObject({rangeText: "C4:E6", clear: {enabled: true}});
+  expect(model.activeSheetRepeatTitles.columns).toMatchObject({rangeText: "C:E", clear: {enabled: true}});
+  expect(model.activeSheetPageBreaks).toMatchObject({rowLimit: 30, columnLimit: 12, columnBreaks: [{label: "C", index: 2}], insertColumnAtActiveCell: {enabled: false}, insertRowAtActiveCell: {enabled: true}});
+  expect(Object.isFrozen(model.activeSettings)).toBe(true);
+  session.beginEdit(); expect(getWorkbookPrintControlsReadModel(session.snapshot()).enabled).toBe(false); session.cancelEdit();
+  await session.execute({kind: "sheet.protect", sheetId, definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}}});
+  const protectedModel = getWorkbookPrintControlsReadModel(session.snapshot());
+  expect(protectedModel.enabled).toBe(false);
+  expect(protectedModel.activeSheetPrintArea.clear.enabled).toBe(false);
+  expect(protectedModel.activeSheetRepeatTitles.columns.clear.enabled).toBe(false);
+  expect(getWorkbookPrintControlsReadModel(captured)).toEqual(model); session.dispose();
+});
+it("rejects queued print controls after navigation away and back", async () => {
+  const {session} = setup();
+  let submitted = false, pending: ReturnType<typeof session.execute> | undefined;
+  session.subscribe(snapshot => {
+    if (submitted || snapshot.workbook.revision !== 1) return;
+    submitted = true;
+    pending = session.execute(createWorkbookPrintSettingsCommand(snapshot, {kind: "setPrintAreaFromSelection"}));
+    session.navigate("right"); session.navigate("left");
+  });
+  await session.execute({kind: "cells.write", sheetId, writes: [{row: 1, col: 1, input: "ready"}]});
+  expect(await pending).toMatchObject({status: "rejected", code: "selectionChanged"});
+  expect(session.snapshot().workbook.sheet(sheetId).printSettings).toBeUndefined();
+  expect(session.snapshot().history.undoDepth).toBe(1); session.dispose();
+});

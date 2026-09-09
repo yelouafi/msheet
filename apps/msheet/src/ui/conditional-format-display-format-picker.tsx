@@ -1,7 +1,8 @@
+import {useConditionalFormatUiStrings} from "./conditional-format-ui-language";
 import {
-  DisplayFormatPicker,
+  DisplayFormatPickerView,
   type DisplayFormatPickerProps,
-} from "./display-format-picker";
+} from "./DisplayFormatPickerView";
 
 export function ConditionalDisplayFormatPicker(
   props: Omit<
@@ -14,8 +15,9 @@ export function ConditionalDisplayFormatPicker(
     | "testId"
   >,
 ) {
+  const {displayLanguage} = useConditionalFormatUiStrings();
   return (
-    <DisplayFormatPicker
+    <DisplayFormatPickerView displayLanguage={displayLanguage}
       {...props}
       testId="conditional-format-display-format-button"
     />

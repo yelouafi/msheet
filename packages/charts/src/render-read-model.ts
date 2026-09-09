@@ -870,7 +870,7 @@ function getComboSeriesType(
     "area" | "bar" | "column" | "line" | "scatter";
 }
 
-function mergeChartSeriesStyles(
+export function mergeChartSeriesStyles(
   legacy: ChartSeriesStyle | undefined,
   current: ChartSeriesStyle | undefined,
 ): ChartSeriesStyle | undefined {
@@ -1084,13 +1084,14 @@ function getChartSeriesColorFromSpec(
   style: ChartSeriesStyle | undefined,
   presentationSpec: ChartSeriesSpec | undefined,
 ): string {
-  return series.color
-    ?? presentationSpec?.color
-    ?? style?.color
-    ?? style?.fill?.color
-    ?? style?.line?.color
-    ?? spec.style?.palette?.[index % spec.style.palette.length]
-    ?? DEFAULT_CHART_SERIES_COLORS[index % DEFAULT_CHART_SERIES_COLORS.length];
+  return getChartPresentationColor(index, series.color ?? presentationSpec?.color, style, spec.style?.palette);
+}
+
+/** Effective color shared by rendering and retained-series authoring. */
+export function getChartPresentationColor(index: number, color: string | undefined,
+  style: ChartSeriesStyle | undefined, palette?: readonly string[]): string {
+  return color ?? style?.color ?? style?.fill?.color ?? style?.line?.color
+    ?? palette?.[index % palette.length] ?? DEFAULT_CHART_SERIES_COLORS[index % DEFAULT_CHART_SERIES_COLORS.length];
 }
 
 function createDataLabelOptions(

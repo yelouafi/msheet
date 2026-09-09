@@ -1,0 +1,47 @@
+import { expect, it, vi } from "vitest";
+import { createWorkbookSession } from "../workbook-session";
+const sheetId = "sheet-1";
+it("finds and wraps in requested axis order without changing workbook history or Go To recents", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.execute({kind: "cells.write", sheetId, writes: [{row: 1, col: 4, input: "match"}, {row: 4, col: 1, input: "match"}]});
+  const before = session.snapshot(), listener = vi.fn(); session.subscribe(listener);
+  const all = session.findAll({query: "match"}); expect(all.ok && all.matches.map(match => match.address)).toEqual(["E2", "B5"]);
+  expect(session.snapshot()).toBe(before); expect(listener).not.toHaveBeenCalled();
+  expect(session.findNext({query: "match"})).toMatchObject({ok: true, match: {address: "E2"}});
+  expect(session.findNext({query: "match"})).toMatchObject({ok: true, match: {address: "B5"}});
+  expect(session.findNext({query: "match"})).toMatchObject({ok: true, match: {address: "E2"}});
+  expect(session.findNext({query: "match", searchBy: "columns"})).toMatchObject({ok: true, match: {address: "B5"}});
+  expect(listener).toHaveBeenCalledTimes(4); expect(session.snapshot().workbook).toBe(before.workbook);
+  expect(session.snapshot().history).toBe(before.history); expect(session.snapshot().recentGoToTargets).toBe(before.recentGoToTargets);
+  session.dispose();
+});
+it("navigates visible workbook results and rejects saved targets after hiding or deleting their sheets", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.execute({kind: "cells.write", sheetId, writes: [{row: 1, col: 1, input: "x"}]});
+  await session.createSheet("Other"); const other = session.snapshot().activeSheetId;
+  await session.execute({kind: "cells.write", sheetId: other, writes: [{row: 0, col: 0, input: "x"}]});
+  expect(session.findNext({query: "x", within: "workbook"})).toMatchObject({ok: true, match: {sheetId}});
+  const saved = {sheetId: other, row: 0, col: 0};
+  await session.execute({kind: "sheet.setVisibility", sheetId: other, visibility: "hidden"});
+  const before = session.snapshot(); expect(session.selectFindMatch(saved)).toBe(false); expect(session.snapshot()).toBe(before);
+  const all = session.findAll({query: "x", within: "workbook"}); expect(all.ok && all.matches).toHaveLength(2);
+  expect(session.findNext({query: "x", within: "workbook"})).toMatchObject({ok: true, match: {sheetId}});
+  await session.execute({kind: "sheet.delete", sheetId: other}); expect(session.selectFindMatch(saved)).toBe(false);
+  session.dispose();
+});
+it("keeps drafts on failed searches and selects merged results with one publication", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.execute({kind: "cells.merge", sheetId, range: {start: {row: 1, col: 1}, end: {row: 2, col: 2}}, mode: "all", coveredContent: "reject"});
+  session.beginEdit("keep"); const before = session.snapshot();
+  expect(session.findNext({query: ""})).toEqual({ok: false, code: "empty"});
+  expect(session.findNext({query: "missing"})).toEqual({ok: false, code: "noMatch"}); expect(session.snapshot()).toBe(before);
+  expect(session.selectFindMatch({sheetId, row: 10, col: 0})).toBe(false); expect(session.snapshot()).toBe(before);
+  const listener = vi.fn(); session.subscribe(listener);
+  expect(session.selectFindMatch({sheetId, row: 2, col: 2})).toBe(true);
+  expect(session.snapshot().selection).toEqual({activeCell: {row: 1, col: 1}, ranges: [{start: {row: 1, col: 1}, end: {row: 2, col: 2}}]});
+  expect(session.snapshot().editing).toBeNull(); expect(listener).toHaveBeenCalledTimes(1);
+  const limited = createWorkbookSession({rows: 10, cols: 10, calculationLimits: {maxExpressionSteps: 2}}, () => {});
+  limited.beginEdit("keep"); const limitedBefore = limited.snapshot();
+  expect(limited.findNext({query: "large"})).toEqual({ok: false, code: "calculationLimit"}); expect(limited.snapshot()).toBe(limitedBefore);
+  session.dispose(); limited.dispose(); expect(() => session.findAll({query: "x"})).toThrow("disposed");
+});

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Spreadsheet } from "../Spreadsheet";
-import { parseNativeWorkbook, parseXlsxWorkbook } from "../spreadsheet-ui-session";
+import { parseNativeWorkbook, parseXlsxWorkbook } from "../spreadsheet-file-formats";
 import { getSpreadsheetRuntime } from "../../store/spreadsheet-runtime";
 import { getSpreadsheetStoreDebugSnapshot } from "../../../tests/spreadsheet-store-debug";
 import { addGreaterThanConditionalFormatRule, commitEdit, doubleClickCell, dispatchToolbarFreezePaneCommand, getActiveSheet, getCellData, setCellInput, setColumnWidth, setRowHeight, setSelection } from "../../test-utils/spreadsheet-test-commands";
@@ -90,7 +90,7 @@ it("clears selected formatting from the toolbar", async () => {
 
     await waitFor(() => {
       const sheet = getActiveSheet();
-      expect(sheet.cells["0,0"]?.input).toBe("");
+      expect(sheet.cells["0,0"]).toBeUndefined();
       expect(sheet.cells["0,0"]?.format).toBeUndefined();
       expect(sheet.conditionalFormats ?? []).toEqual([]);
       expect(getCellBorderStyle(sheet.borderEdges, 0, 0, "top")).toBeUndefined();

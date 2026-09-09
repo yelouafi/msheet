@@ -178,3 +178,18 @@ function borderEdge(
     },
   };
 }
+
+it("projects borders across collapsed ranges from layout without materializing hidden maps", () => {
+  const layout = buildGridLayoutMetrics({rows: 100_000, cols: 5, defaultRowHeight: 24, defaultColumnWidth: 100,
+    hiddenRowRanges: [{start: 1, end: 99_998}], hiddenColumnRanges: [{start: 1, end: 3}]});
+  let reads = 0;
+  layout.rowBoundaries = new Proxy(layout.rowBoundaries, {get(target, key, receiver) {reads++; return Reflect.get(target, key, receiver);}});
+  const borders = getVisibleBorderEdges({...createState({
+    [createBorderEdgeKey("horizontal", 1, 0)]: borderEdge(redDashedBorder),
+    [createBorderEdgeKey("vertical", 1, 0)]: borderEdge(redDashedBorder),
+    [createBorderEdgeKey("horizontal", 3, 0)]: borderEdge(redDashedBorder),
+    [createBorderEdgeKey("vertical", 3, 0)]: borderEdge(redDashedBorder),
+  }), visibilityFromLayout: true}, layout);
+  expect(Object.keys(borders)).toEqual([createBorderEdgeKey("horizontal", 99_999, 0), createBorderEdgeKey("vertical", 4, 0)]);
+  expect(reads).toBeLessThan(50);
+});

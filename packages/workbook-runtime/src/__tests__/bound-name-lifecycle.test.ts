@@ -19,8 +19,8 @@ async function fixture(formula = "=Sheet1!$B6+Data!$C$3") {
   await runtime.execute({kind: "name.setFormula", name: "Relative", sheetId: "sheet-1", baseCell: {row: 0, col: 0}, refersTo: formula});
   const original = runtime.read(), state = original.state;
   const [key, name] = Object.entries(state.document.namedRanges)[0];
-  const callers = Object.values(state.document.sheets).map(sheet => ({...sheet, gridRows: sheet.id === "sheet-1" ? 19 : 20}));
-  const formulaBindings = prepareStructuralNameBindings(name, callers, state.document.sheets["sheet-1"], "row", new AxisSplice("insert", 19, 5, 1), budget());
+  const callers = Object.values(state.document.sheets);
+  const formulaBindings = prepareStructuralNameBindings(name, callers, state.document.sheets["sheet-1"], "row", new AxisSplice("insert", 20, 5, 1), budget());
   return {runtime, original, key, input: {sheets: state.document.sheets, tables: state.document.tables,
     programs: state.calculation.programs, names: ownData({...state.document.namedRanges, [key]: {...name, formulaBindings}})}};
 }

@@ -1,0 +1,82 @@
+import {isCoordInBounds, type RectBounds} from "@msheet/core/bounds";
+import type {CellCoord} from "@msheet/core/types";
+import {CellEditor, readStoredCell, storedCells, storedCellsInRange, type CellStore} from "../internal/cell-store";
+import type {Immutable} from "../internal/owned-data";
+import {equalData} from "../internal/equal-data";
+import type {AuthoredCell} from "../model/workbook";
+import type {CalculationBudget} from "../model/calculation-limits";
+import {getCopyRangeGeometry} from "./copy-range-geometry";
+import {createCellTransferRecord} from "./cell-transfer-record";
+import {moveCellContent} from "./move-cell-content";
+import {moveCellHyperlink} from "./move-cell-hyperlink";
+import {rewriteMovedFormulaNames, type MoveFormulaNameScope} from "./move-formula-name-scope";
+import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
+
+interface MoveSheetCells {
+  readonly id: string;
+  readonly name: string;
+  readonly rows: number;
+  readonly cols: number;
+  readonly cells: CellStore<AuthoredCell>;
+}
+
+/** Detached authored-cell changes for a contiguous move. All reads use the
+ * original stores, including formulas elsewhere in the workbook. The command
+ * root still owns protection, generated regions, bindings, metadata and commit. */
+export function moveRangeCells(sheets: readonly MoveSheetCells[], sourceSheetId: string, targetSheetId: string,
+  bounds: Immutable<RectBounds>, start: Readonly<CellCoord>, budget: CalculationBudget,
+  nameScope: MoveFormulaNameScope, registry: FormulaFunctionRegistryReadView) {
+  if (nameScope.sourceSheetId !== sourceSheetId || nameScope.targetSheetId !== targetSheetId)
+    throw new TypeError("Cell move name scope does not match the source and destination.");
+  const byId = new Map<string, MoveSheetCells>();
+  for (const sheet of sheets) {
+    budget.charge("maxCellReads", 1);
+    if (byId.has(sheet.id)) throw new TypeError("Cell move requires unique worksheet identities.");
+    byId.set(sheet.id, sheet);
+  }
+  const source = byId.get(sourceSheetId), target = byId.get(targetSheetId);
+  if (!source || !target) throw new TypeError("Cell move requires existing source and destination worksheets.");
+  if (source.name !== nameScope.sourceSheetName || target.name !== nameScope.targetSheetName)
+    throw new TypeError("Cell move name scope has stale worksheet names.");
+  const {from, through, end} = getCopyRangeGeometry(source, target, bounds, start);
+  if (source === target && from.row === start.row && from.col === start.col) return [];
+  const targetBounds = {topLeft: start, bottomRight: end};
+  const editors = new Map<string, CellEditor<AuthoredCell>>();
+  const editorFor = (sheet: MoveSheetCells) => {
+    let editor = editors.get(sheet.id);
+    if (!editor) {editor = new CellEditor<AuthoredCell>(sheet.cells); editors.set(sheet.id, editor);}
+    return editor;
+  };
+  const visit = () => budget.charge("maxCellReads", 1);
+  // Clear before installing any moved data. In overlapping moves this removes
+  // vacated source cells but never erases newly installed destination cells.
+  for (const [sheet, range] of [[source, bounds], [target, targetBounds]] as const)
+    for (const [row, col] of storedCellsInRange(sheet.cells, range.topLeft.row, range.topLeft.col,
+      range.bottomRight.row, range.bottomRight.col, visit)) {
+      budget.charge("maxMaterializedCells", 1); editorFor(sheet).delete(row, col);
+    }
+  for (const sheet of sheets) for (const [row, col, cell] of storedCells(sheet.cells)) {
+    visit();
+    const moves = sheet.id === source.id && isCoordInBounds(bounds, {row, col});
+    if (!moves && sheet.id === target.id && isCoordInBounds(targetBounds, {row, col})) continue;
+    if (!moves && cell.content.kind !== "formula" && cell.hyperlink?.kind !== "range") continue;
+    const destination = moves ? target : sheet;
+    const at = moves ? {row: start.row + row - from.row, col: start.col + col - from.col} : {row, col};
+    let content = moveCellContent(cell.content, {sourceSheetName: source.name, targetSheetName: target.name,
+      sourceStart: from, sourceEnd: through, targetStart: start,
+      referenceHostSheetName: sheet.name, outputHostSheetName: destination.name}, budget);
+    if (moves && content.kind === "formula" && source.id !== target.id)
+      content = {kind: "formula", formula: rewriteMovedFormulaNames(content.formula, nameScope, budget, registry)};
+    const previous = readStoredCell(destination.cells, at.row, at.col);
+    const link = moveCellHyperlink(cell.hyperlink, {sourceSheetId, targetSheetId, targetSheetName: target.name, bounds, start}, budget);
+    const next = createCellTransferRecord({operation: "move", source: link === cell.hyperlink ? cell : {...cell, hyperlink: link},
+      destination: previous.present ? previous.value : undefined, content});
+    if (!moves && equalData(cell, next)) continue;
+    budget.charge("maxMaterializedCells", 1);
+    editorFor(destination).set(at.row, at.col, previous.present && equalData(previous.value, next) ? previous.value : next);
+  }
+  return [...editors].flatMap(([sheetId, editor]) => {
+    const result = editor.finish();
+    return result.changes.length ? [{sheetId, ...result}] : [];
+  });
+}

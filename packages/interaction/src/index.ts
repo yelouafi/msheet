@@ -8,6 +8,12 @@ export {
   type PointerMode,
 } from "./InteractionController";
 export {
+  WorkbookInteractionController,
+  type WorkbookInteractionIntent,
+  type WorkbookInteractionState,
+  type WorkbookInteractionResult,
+} from "./workbook-interaction";
+export {
   SplitPaneInteractionController,
   type SplitPaneAxis,
   type SplitPaneInteractionIntent,
@@ -15,3 +21,4 @@ export {
   type SplitPaneInteractionState,
   type SplitPaneRatioCommand,
 } from "./split-pane-interaction";
+export {WorkbookObjectPointerController, type WorkbookObjectPointerInput, type WorkbookObjectPointerTarget, type WorkbookObjectResizeHandle} from "./workbook-object-pointer";

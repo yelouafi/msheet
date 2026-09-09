@@ -1,3 +1,4 @@
+import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import type { SpreadsheetTable } from "@msheet/core/types";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { CellStore } from "./internal/cell-store";
@@ -20,8 +21,8 @@ export function reconstructDocumentPivots(input: {
   readonly calculatedCells: Readonly<Record<string, CellStore<CalculatedCell>>>;
   readonly tables: Readonly<Record<string, Immutable<SpreadsheetTable>>>;
   readonly locale: string;
-}, budget: CalculationBudget) {
-  const pivots = decodeDocumentPivotCalculations(input.results, input.owners, input.sources, input.locale, budget);
+}, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend) {
+  const pivots = decodeDocumentPivotCalculations(input.results, input.owners, input.sources, input.locale, budget, numericBackend);
   validateDocumentPivotPlacements({...input, calculations: pivots}, budget);
   const owners = Object.values(input.owners);
   budget.charge("maxMaterializedCells", owners.length);

@@ -14,6 +14,18 @@ export interface ChartVisibilityQueries {
  * final chart assembler's length policy. Never renumber surviving source points. */
 export function projectChartVectorVisibility(vectors: readonly (readonly Immutable<ChartReferencePoint>[])[],
   options: Immutable<ChartDataOptions>, queries: ChartVisibilityQueries, budget: CalculationBudget) {
+  if (options.includeFilteredRows !== false && options.includeHiddenRows !== false && options.includeHiddenColumns !== false) {
+    budget.charge("maxMaterializedCells", vectors.length);
+    for (const vector of vectors) {
+      budget.charge("maxMaterializedCells", vector.length);
+      for (let index = 0; index < vector.length; index++) {
+        budget.charge("maxCellReads", 1);
+        if (vector[index].index !== index) throw new TypeError("Chart visibility requires unprojected source positions.");
+        chartPointCell(vector[index]);
+      }
+    }
+    return ownData(vectors);
+  }
   const masks = new Map<number, boolean[]>();
   for (const vector of vectors) {
     budget.charge("maxMaterializedCells", vector.length);

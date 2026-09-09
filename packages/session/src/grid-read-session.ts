@@ -24,7 +24,10 @@ import type {
   SpreadsheetSettings,
   WorkbookReadView,
 } from "@msheet/workbook";
-import { createSpreadsheetCheckboxReadModel, type SpreadsheetCheckboxReadModel } from "./data-validation-session";
+import {
+  createSpreadsheetCheckboxReadModel,
+  type SpreadsheetCheckboxReadModel,
+} from "./data-validation-session";
 import { getStableCellData } from "./cell-data";
 import type { SpreadsheetReferenceHighlight } from "./reference-highlight-session";
 import {

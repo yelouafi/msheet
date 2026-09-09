@@ -1,0 +1,30 @@
+import {ownData} from "@msheet/core/owned-data";
+import type {PivotAggregation} from "@msheet/core/pivot-definition";
+import type {WorkbookPivotEditorData} from "@msheet/workbook-runtime";
+export const WORKBOOK_PIVOT_AGGREGATIONS = ["sum", "count", "countNumbers", "average", "min", "max"] as const;
+export interface WorkbookPivotMeasurePatch {
+  readonly valueCalculation?: WorkbookPivotEditorData["report"]["definition"]["measures"][number]["valueCalculation"] | null;
+  readonly caption?: string;
+  readonly summarizeBy?: PivotAggregation;
+  /** Null removes an explicit format, restoring the report's automatic format. */
+  readonly displayFormat?: string | null;
+}
+export function prepareWorkbookPivotMeasure(data: WorkbookPivotEditorData, measureId: string, patch: WorkbookPivotMeasurePatch) {
+  const rejected = () => ({status: "rejected" as const, code: "invalidPivotMeasure", message: "Expected supported value field settings."});
+  const measure = data.report.definition.measures.find(item => item.id === measureId);
+  if (!measure || !patch || typeof patch !== "object" || Array.isArray(patch)
+    || Object.keys(patch).some(key => !["caption", "summarizeBy", "displayFormat", "valueCalculation"].includes(key))) return rejected();
+  if (patch.caption !== undefined && (typeof patch.caption !== "string" || !patch.caption.trim() || patch.caption.length > 255
+    || data.report.definition.measures.some(item => item.id !== measureId && item.caption.trim().toLowerCase() === patch.caption!.trim().toLowerCase()))
+    || patch.summarizeBy !== undefined && !WORKBOOK_PIVOT_AGGREGATIONS.includes(patch.summarizeBy)
+    || patch.displayFormat !== undefined && patch.displayFormat !== null && typeof patch.displayFormat !== "string") return rejected();
+  const next = {...measure,
+    ...(patch.valueCalculation === undefined ? {} : {valueCalculation: patch.valueCalculation ?? {kind: "normal" as const}}),
+    ...(patch.caption === undefined ? {} : {caption: patch.caption.trim()}),
+    ...(patch.summarizeBy === undefined ? {} : {summarizeBy: patch.summarizeBy}),
+    ...(patch.displayFormat === undefined ? {} : {displayFormat: patch.displayFormat ?? undefined}),
+  };
+  if (next.displayFormat === undefined) delete next.displayFormat;
+  return {status: "prepared" as const, definition: ownData({...data.report.definition,
+    measures: data.report.definition.measures.map(item => item.id === measureId ? next : item)})};
+}

@@ -1,4 +1,6 @@
 import { prepareRowRuleFormulaPermutation } from "./row-rule-formula-permutation";
+import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
+import {projectValidationFormulaLabels} from "./project-validation-formula-labels";
 import type { RectBounds } from "@msheet/core/bounds";
 import type { AuthoredDataValidationRule as DataValidationRule } from "../model/workbook";
 import { prepareRowDestinations } from "../internal/row-permutation";
@@ -8,11 +10,11 @@ import { equalData } from "../internal/equal-data";
 import { ownData, type Immutable } from "../internal/owned-data";
 import type { CalculationBudget } from "../model/calculation-limits";
 
-/** Move coverage while retaining the formula coordinate basis. Translating both
- * formula and anchor is redundant and can irreversibly introduce #REF!.
+/** Unbound rules keep their historical coordinate basis. Bound rules expose
+ * the current anchor's template while retaining each cell's program.
  * No rule splitting or ID allocation is necessary. */
 export function prepareRowValidationPermutation(current: readonly Immutable<DataValidationRule>[], bounds: Immutable<RectBounds>,
-  sourceRows: readonly number[], budget: CalculationBudget) {
+  sourceRows: readonly number[], budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView) {
   const destinations = prepareRowDestinations(bounds, sourceRows, budget);
   const ids = new Set<string>();
   for (const rule of current) {
@@ -33,6 +35,13 @@ export function prepareRowValidationPermutation(current: readonly Immutable<Data
       && (condition.operand.kind === "formula" || condition.operand2?.kind === "formula")) {
       const first = rule.ranges[0];
       condition = {...condition, formulaAnchor: {row: Math.min(first.start.row, first.end.row), col: Math.min(first.start.col, first.end.col)}};
+    }
+    if (formulaBindings?.length && (condition.kind === "number" || condition.kind === "customFormula")) {
+      const anchor = condition.formulaAnchor;
+      budget.charge("maxCellReads", ranges.length);
+      const covered = anchor && ranges.some(range => anchor.row >= range.start.row && anchor.row <= range.end.row
+        && anchor.col >= range.start.col && anchor.col <= range.end.col);
+      return ownData({...rule, ranges, ...projectValidationFormulaLabels(condition, formulaBindings, covered ? anchor : ranges[0].start, budget, registry)});
     }
     return ownData({...rule, ranges, ...(formulaBindings === undefined ? {} : {formulaBindings}), condition});
   });

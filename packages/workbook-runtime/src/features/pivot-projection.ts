@@ -44,7 +44,8 @@ export function preparePivotProjection(
       const r = pivot.anchor.row + row, c = pivot.anchor.col + col;
       if (sheet.editor.read(r, c).present) throw new TypeError("Pivot layout has duplicate offsets.");
       sheet.editor.set(r, c, {pivotId: pivot.id, value: cell.value,
-        ...(cell.displayFormat === undefined ? {} : {displayFormat: cell.displayFormat}), ...(cell.source === undefined ? {} : {source: cell.source})});
+        ...(cell.displayFormat === undefined ? {} : {displayFormat: cell.displayFormat}),
+        ...(cell.indentLevel === undefined ? {} : {indentLevel: cell.indentLevel}), ...(cell.source === undefined ? {} : {source: cell.source})});
     }
   }
   return ownData(Object.fromEntries([...sheets].map(([id, sheet]) => {

@@ -1,4 +1,4 @@
-import type { ChartPointRenderData } from "@msheet/charts";
+import {coordInPrintRegionOrTitles, mergeIntersectsPrintRegionOrTitles, mergeHasVisibleAxes} from "./print-regions";
 import { legacyChartPointData } from "./legacy-chart-point-data";
 import {
   normalizeBounds,
@@ -9,14 +9,8 @@ import { cloneBorderEdges } from "@msheet/core/borders";
 import { colToLetter, parseKey } from "@msheet/core/cell-address";
 import { getWorksheetOutlineHiddenMap } from "@msheet/core/worksheet-outline";
 import type {
-  BorderEdge,
   CellData,
-  CellFormat,
-  MergeRegion,
-  SelectionRange,
   SelectionState,
-  SheetObject,
-  SpreadsheetTable,
   WorksheetHeaderFooter,
   WorksheetHeaderFooterField,
   WorksheetHeaderFooterSections,
@@ -32,222 +26,26 @@ import { formatCellRange } from "./conditional-format-ranges";
 import type { CellReadContext } from "./grid-read-session";
 import {
   createPivotTableCellStyleReadModel,
-  type SpreadsheetPivotTableCellStyleReadModel,
 } from "./pivot-table-grid-read-model";
 
-export type SpreadsheetPrintScope = "selection" | "active-sheet" | "workbook";
-
-export interface SpreadsheetPrintScopeOptionReadModel {
-  id: SpreadsheetPrintScope;
-  enabled: boolean;
-}
-
-export interface SpreadsheetPrintCellReadModel {
-  row: number;
-  col: number;
-  text: string;
-  textAlign: "left" | "center" | "right";
-  hyperlink?: boolean;
-  format?: CellFormat;
-  pivotTableStyle?: SpreadsheetPivotTableCellStyleReadModel;
-}
-
-export interface SpreadsheetPrintMergeReadModel {
-  start: { row: number; col: number };
-  end: { row: number; col: number };
-}
-
-export interface SpreadsheetPrintSheetObjectReadModel {
-  object: SheetObject;
-  chartData?: ChartPointRenderData | null;
-}
-
-export interface SpreadsheetPrintSheetReadModel {
-  sheetId: string;
-  sheetName: string;
-  settings: WorksheetPrintSettings;
-  regions: RectBounds[];
-  columnWidths: Record<number, number>;
-  rowHeights: Record<number, number>;
-  hiddenColumns: Record<number, boolean>;
-  hiddenRows: Record<number, boolean>;
-  filteredRows: Record<number, boolean>;
-  rowLimit: number;
-  columnLimit: number;
-  borderEdges: Record<string, BorderEdge>;
-  merges: Record<string, SpreadsheetPrintMergeReadModel>;
-  tables: SpreadsheetTable[];
-  sheetObjects: SpreadsheetPrintSheetObjectReadModel[];
-  cells: SpreadsheetPrintCellReadModel[];
-}
-
-export type SpreadsheetPageLayoutReadModel = Pick<
+import type {
+  SpreadsheetPrintScope,
+  SpreadsheetPrintCellReadModel,
+  SpreadsheetPrintSheetObjectReadModel,
   SpreadsheetPrintSheetReadModel,
-  | "sheetId"
-  | "settings"
-  | "regions"
-  | "columnWidths"
-  | "rowHeights"
-  | "hiddenColumns"
-  | "hiddenRows"
-  | "filteredRows"
-  | "rowLimit"
-  | "columnLimit"
->;
-
-export interface SpreadsheetPrintReadModel {
-  locale: string;
-  scope: SpreadsheetPrintScope;
-  scopeOptions: SpreadsheetPrintScopeOptionReadModel[];
-  activeSheetPrintArea: SpreadsheetPrintAreaReadModel;
-  activeSheetPageBreaks: SpreadsheetPrintPageBreakReadModel;
-  activeSheetRepeatTitles: SpreadsheetPrintRepeatTitlesReadModel;
-  activeSheetHeaderFooter: SpreadsheetPrintHeaderFooterReadModel;
-  sheets: SpreadsheetPrintSheetReadModel[];
-}
-
-export interface SpreadsheetPrintAreaReadModel {
-  ranges: SelectionRange[];
-  rangeText: string;
-  setFromSelection: {
-    enabled: boolean;
-    command: { kind: "setPrintAreaFromSelection" };
-  };
-  clear: {
-    enabled: boolean;
-    command: { kind: "clearPrintArea" };
-  };
-}
-
-export type SpreadsheetPrintPageBreakAxis = "row" | "column";
-
-export interface SpreadsheetPrintPageBreakItemReadModel {
-  axis: SpreadsheetPrintPageBreakAxis;
-  index: number;
-  label: string;
-  removeCommand: {
-    kind: "removeManualPageBreak";
-    axis: SpreadsheetPrintPageBreakAxis;
-    index: number;
-  };
-}
-
-export interface SpreadsheetPrintPageBreakReadModel {
-  rowLimit: number;
-  columnLimit: number;
-  rowBreaks: SpreadsheetPrintPageBreakItemReadModel[];
-  columnBreaks: SpreadsheetPrintPageBreakItemReadModel[];
-  insertRowAtActiveCell: {
-    enabled: boolean;
-    command: { kind: "addManualPageBreak"; axis: "row"; index: number };
-  };
-  insertColumnAtActiveCell: {
-    enabled: boolean;
-    command: { kind: "addManualPageBreak"; axis: "column"; index: number };
-  };
-  clearAll: {
-    enabled: boolean;
-    command: { kind: "clearManualPageBreaks" };
-  };
-}
-
-export interface SpreadsheetPrintRepeatTitleAxisReadModel {
-  range?: WorksheetPrintTitleRange;
-  rangeText: string;
-  setFromSelection: {
-    enabled: boolean;
-    command:
-      | { kind: "setRepeatTitleRowsFromSelection" }
-      | { kind: "setRepeatTitleColumnsFromSelection" };
-  };
-  clear: {
-    enabled: boolean;
-    command:
-      | { kind: "clearRepeatTitleRows" }
-      | { kind: "clearRepeatTitleColumns" };
-  };
-}
-
-export interface SpreadsheetPrintRepeatTitlesReadModel {
-  rows: SpreadsheetPrintRepeatTitleAxisReadModel;
-  columns: SpreadsheetPrintRepeatTitleAxisReadModel;
-  clearAll: {
-    enabled: boolean;
-    command: { kind: "clearRepeatTitles" };
-  };
-}
-
-export type SpreadsheetPrintHeaderFooterLocation = "header" | "footer";
-export type SpreadsheetPrintHeaderFooterAlignment = "left" | "center" | "right";
-
-export interface SpreadsheetPrintHeaderFooterFieldReadModel {
-  location: SpreadsheetPrintHeaderFooterLocation;
-  alignment: SpreadsheetPrintHeaderFooterAlignment;
-  field?: WorksheetHeaderFooterField;
-  clear: {
-    enabled: boolean;
-    command: {
-      kind: "clearHeaderFooterField";
-      location: SpreadsheetPrintHeaderFooterLocation;
-      alignment: SpreadsheetPrintHeaderFooterAlignment;
-    };
-  };
-}
-
-export interface SpreadsheetPrintHeaderFooterReadModel {
-  header: Record<
-    SpreadsheetPrintHeaderFooterAlignment,
-    SpreadsheetPrintHeaderFooterFieldReadModel
-  >;
-  footer: Record<
-    SpreadsheetPrintHeaderFooterAlignment,
-    SpreadsheetPrintHeaderFooterFieldReadModel
-  >;
-  clearAll: {
-    enabled: boolean;
-    command: { kind: "clearHeaderFooter" };
-  };
-}
-
-export type SpreadsheetPrintCommand =
-  | { kind: "setPrintScope"; scope: SpreadsheetPrintScope }
-  | { kind: "setActiveSheetPrintSettings"; settings: Partial<WorksheetPrintSettings> }
-  | { kind: "setPrintAreaFromSelection" }
-  | { kind: "clearPrintArea" }
-  | {
-      kind: "addManualPageBreak";
-      axis: SpreadsheetPrintPageBreakAxis;
-      index: number;
-    }
-  | {
-      kind: "moveManualPageBreak";
-      axis: SpreadsheetPrintPageBreakAxis;
-      fromIndex: number;
-      toIndex: number;
-    }
-  | {
-      kind: "removeManualPageBreak";
-      axis: SpreadsheetPrintPageBreakAxis;
-      index: number;
-    }
-  | { kind: "clearManualPageBreaks" }
-  | { kind: "setRepeatTitleRowsFromSelection" }
-  | { kind: "setRepeatTitleColumnsFromSelection" }
-  | { kind: "clearRepeatTitleRows" }
-  | { kind: "clearRepeatTitleColumns" }
-  | { kind: "clearRepeatTitles" }
-  | {
-      kind: "setHeaderFooterField";
-      location: SpreadsheetPrintHeaderFooterLocation;
-      alignment: SpreadsheetPrintHeaderFooterAlignment;
-      field: WorksheetHeaderFooterField;
-    }
-  | {
-      kind: "clearHeaderFooterField";
-      location: SpreadsheetPrintHeaderFooterLocation;
-      alignment: SpreadsheetPrintHeaderFooterAlignment;
-    }
-  | { kind: "clearHeaderFooter" };
+  SpreadsheetPageLayoutReadModel,
+  SpreadsheetPrintReadModel,
+  SpreadsheetPrintAreaReadModel,
+  SpreadsheetPrintPageBreakAxis,
+  SpreadsheetPrintPageBreakReadModel,
+  SpreadsheetPrintRepeatTitlesReadModel,
+  SpreadsheetPrintHeaderFooterLocation,
+  SpreadsheetPrintHeaderFooterAlignment,
+  SpreadsheetPrintHeaderFooterFieldReadModel,
+  SpreadsheetPrintHeaderFooterReadModel,
+  SpreadsheetPrintCommand,
+} from "./print-read-model";
+export type * from "./print-read-model";
 
 export interface SpreadsheetPrintSessionApi {
   getReadModel(): SpreadsheetPrintReadModel;
@@ -308,69 +106,6 @@ export interface PrintSessionContext {
     action: () => T,
     shouldRecord?: (result: T) => boolean,
   ): T;
-}
-
-function indexInRange(index: number, range: WorksheetPrintTitleRange | undefined): boolean {
-  return range !== undefined && index >= range.start && index <= range.end;
-}
-
-function coordInPrintRegionOrTitles(
-  row: number,
-  col: number,
-  bounds: RectBounds,
-  settings: WorksheetPrintSettings,
-): boolean {
-  const rowIncluded = (
-    row >= bounds.topLeft.row && row <= bounds.bottomRight.row
-  ) || indexInRange(row, settings.repeatRows);
-  const columnIncluded = (
-    col >= bounds.topLeft.col && col <= bounds.bottomRight.col
-  ) || indexInRange(col, settings.repeatColumns);
-  return rowIncluded && columnIncluded;
-}
-
-function mergeIntersectsPrintRegionOrTitles(
-  merge: MergeRegion,
-  bounds: RectBounds,
-  settings: WorksheetPrintSettings,
-): boolean {
-  const normalized = normalizeBounds(merge);
-  const rowsIntersectRegion = normalized.topLeft.row <= bounds.bottomRight.row
-    && normalized.bottomRight.row >= bounds.topLeft.row;
-  const columnsIntersectRegion = normalized.topLeft.col <= bounds.bottomRight.col
-    && normalized.bottomRight.col >= bounds.topLeft.col;
-  const rowsIntersectTitles = settings.repeatRows !== undefined
-    && normalized.topLeft.row <= settings.repeatRows.end
-    && normalized.bottomRight.row >= settings.repeatRows.start;
-  const columnsIntersectTitles = settings.repeatColumns !== undefined
-    && normalized.topLeft.col <= settings.repeatColumns.end
-    && normalized.bottomRight.col >= settings.repeatColumns.start;
-  return (rowsIntersectRegion || rowsIntersectTitles)
-    && (columnsIntersectRegion || columnsIntersectTitles);
-}
-
-function mergeHasVisibleAxes(
-  merge: MergeRegion,
-  hiddenRows: Record<number, boolean> | undefined,
-  filteredRows: Record<number, boolean> | undefined,
-  hiddenColumns: Record<number, boolean> | undefined,
-): boolean {
-  const bounds = normalizeBounds(merge);
-  let hasVisibleRow = false;
-  let hasVisibleColumn = false;
-  for (let row = bounds.topLeft.row; row <= bounds.bottomRight.row; row += 1) {
-    if (!hiddenRows?.[row] && !filteredRows?.[row]) {
-      hasVisibleRow = true;
-      break;
-    }
-  }
-  for (let col = bounds.topLeft.col; col <= bounds.bottomRight.col; col += 1) {
-    if (!hiddenColumns?.[col]) {
-      hasVisibleColumn = true;
-      break;
-    }
-  }
-  return hasVisibleRow && hasVisibleColumn;
 }
 
 function getSheetRegions(

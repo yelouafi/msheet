@@ -27,7 +27,7 @@ function fixture() {
 it("composes local metadata and cells into a reloadable authored sheet with exact net effects", () => {
   const source = fixture();
   const {sheet, changes} = prepareStructuralSheetBase(source, "row", "insert", 2, 2, budget());
-  expect(sheet).toMatchObject({gridRows: 12, rowHeights: {4: 60}, hiddenRows: {5: true}, frozenRows: 5,
+  expect(sheet).toMatchObject({gridRows: 10, rowHeights: {4: 60}, hiddenRows: {5: true}, frozenRows: 5,
     rowGroups: [{start: 4, end: 6}], printSettings: {repeatRows: {start: 4, end: 6}, manualRowBreaks: [4]}});
   expect(sheet.merges[cellKey(4, 1)]).toEqual({start: {row: 4, col: 1}, end: {row: 6, col: 2}});
   const replay = new CellEditor<AuthoredCell>(source.cells);
@@ -47,7 +47,7 @@ it("round-trips insertion/deletion across both axes and keeps retained versions 
     const inserted = prepareStructuralSheetBase(source, axis, "insert", 2, 2, budget());
     const restored = prepareStructuralSheetBase(inserted.sheet, axis, "delete", 2, 2, budget());
     expect(restored.sheet).toEqual(source);
-    expect(inserted.sheet[axis === "row" ? "gridRows" : "gridCols"]).toBe(12);
+    expect(inserted.sheet[axis === "row" ? "gridRows" : "gridCols"]).toBe(10);
   }
 });
 
@@ -56,5 +56,5 @@ it("leaves the source intact when later participant preparation exhausts its bud
   expect(() => prepareStructuralSheetBase(source, "row", "insert", 2, 2, budget({maxCellReads: 5}))).toThrow("Calculation limit");
   expect(source.cells).toBe(cells);
   expect(source.rowGroups[0].start).toBe(2);
-  expect(() => prepareStructuralSheetBase(source, "row", "delete", 0, 10, budget())).toThrow("axis splice");
+  expect(() => prepareStructuralSheetBase(source, "row", "delete", 10, 1, budget())).toThrow("axis splice");
 });

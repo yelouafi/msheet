@@ -3,6 +3,7 @@ import { FORMULA_FUNCTION_PACK as reference } from "@msheet/formula-pack-referen
 import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
 import { describe, expect, it, vi } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
+import { inaccessibleFormulaResult } from "./helpers/inaccessible-formula-result";
 import { readStoredCell } from "../internal/cell-store";
 import type { CalculatedCell } from "../model/workbook";
 import type { FormulaFunctionPack } from "@msheet/formula/function-pack";
@@ -50,7 +51,7 @@ describe("atomic calculation preparation", () => {
   it("stores parse and evaluation errors as immutable data", async () => {
     const runtime = create();
     await write(runtime, [{ row: 0, col: 0, input: "=1+" }, { row: 0, col: 1, input: "=1/0" }]);
-    expect(value(runtime, 0, 0)).toMatchObject({ kind: "error", type: "#VALUE!" });
+    expect(value(runtime, 0, 0)).toMatchObject({ kind: "error", type: "#NAME?" });
     expect(value(runtime, 0, 1)).toMatchObject({ kind: "error", type: "#DIV/0!" });
     expect(Reflect.set(value(runtime, 0, 1) as object, "type", "changed")).toBe(false);
   });
@@ -62,9 +63,16 @@ describe("atomic calculation preparation", () => {
     ]);
     expect(value(runtime, 0, 0)).toEqual({ kind: "number", value: 6 });
     expect(value(runtime, 3, 1)).toEqual({ kind: "number", value: 7 });
-    const initial = runtime.read();
-    expect((await write(runtime, [{ row: 2, col: 1, input: "99" }])).status).toBe("rejected");
-    expect(runtime.read()).toBe(initial);
+    const initial = runtime.snapshot().document();
+    const blocked = await write(runtime, [{ row: 2, col: 1, input: "99" }]);
+    expect(blocked.status).toBe("committed");
+    if (blocked.status !== "committed") throw new Error("Expected direct spill blocker");
+    expect(value(runtime, 2, 0)).toMatchObject({kind: "error", type: "#SPILL!"});
+    expect(value(runtime, 2, 1)).toEqual({kind: "number", value: 99});
+    expect(value(runtime, 0, 0)).toEqual({kind: "number", value: 100});
+    expect(value(runtime, 3, 1)).toBeNull();
+    await runtime.restore(blocked.commit.history, "undo");
+    expect(runtime.snapshot().document()).toEqual(initial);
     await write(runtime, [{ row: 2, col: 0, input: "8" }]);
     expect(value(runtime, 3, 1)).toBeNull();
     expect(value(runtime, 0, 0)).toEqual({ kind: "number", value: 1 });
@@ -81,14 +89,14 @@ describe("atomic calculation preparation", () => {
     expect(value(runtime, 4, 4)).toEqual({ kind: "number", value: 4 });
   });
 
-  it("does not publish any authored changes when result preparation fails", async () => {
+  it("does not publish any authored changes when host result access fails", async () => {
     const runtime = create([{ functions: [{
       id: "badarray", canonicalName: "BADARRAY", category: "test",
-      impl: () => ({ kind: "array", width: 0, height: 1, values: [[]] }),
+      impl: inaccessibleFormulaResult,
     }] }]);
     const before = runtime.read();
     const listener = vi.fn(); runtime.subscribe(listener);
-    await expect(write(runtime, [{ row: 0, col: 0, input: "partial" }, { row: 0, col: 1, input: "=BADARRAY()" }])).rejects.toThrow("array dimensions");
+    await expect(write(runtime, [{ row: 0, col: 0, input: "partial" }, { row: 0, col: 1, input: "=BADARRAY()" }])).rejects.toThrow("Host result unavailable");
     expect(runtime.read()).toBe(before);
     expect(listener).not.toHaveBeenCalled();
     expect((await write(runtime, [{ row: 0, col: 0, input: "later" }])).status).toBe("committed");

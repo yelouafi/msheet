@@ -18,12 +18,14 @@ import {
   DEFAULT_PIVOT_REPORT_LAYOUT,
   DEFAULT_PIVOT_REPEAT_ITEM_LABELS,
   PivotSourceResolutionError,
-  type PivotDefinition,
-  type PivotSource,
-  type PivotSourceFieldKind,
-  type PivotTableResultState,
-  type ResolvedPivotSource,
-  type SpreadsheetPivotTable,
+} from "@msheet/pivot";
+import type {
+  PivotDefinition,
+  PivotSource,
+  PivotSourceFieldKind,
+  PivotTableResultState,
+  ResolvedPivotSource,
+  SpreadsheetPivotTable,
 } from "@msheet/workbook";
 import {
   formatCellRange,

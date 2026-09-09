@@ -16,9 +16,11 @@ import type {
 } from "../types";
 import type { PreparedPivotComputationInput } from "./contracts";
 import { validatePivotDefinition } from "./validate-definition";
+import {reservePivotCells, type PivotAllocationBudget} from "../allocation";
 
 export interface PreparePivotComputationInputOptions {
   sourceMembers?: readonly PivotSourceMember[];
+  allocation?: PivotAllocationBudget;
 }
 
 /**
@@ -32,8 +34,14 @@ export function preparePivotComputationInput(
   let fields = input.fields as ResolvedPivotSource["fields"];
   let records = input.records;
   let definition = input.definition;
+  const allocation = options.allocation;
+  // Grouping clones the current records and adds derived fields. Reserve a
+  // conservative field-slot bound before invoking the materialization pass.
+  const reserveGrouping = (addedFields: number) => reservePivotCells(allocation,
+    (records.length + 1) * (fields.length + addedFields + 1));
 
   if ((definition.dateGroupings?.length ?? 0) > 0) {
+    reserveGrouping(definition.dateGroupings!.length * 4);
     const grouped = materializePivotDateGroupings(
       { fields, records },
       definition,
@@ -45,6 +53,7 @@ export function preparePivotComputationInput(
     definition = grouped.definition;
   }
   if ((definition.numericGroupings?.length ?? 0) > 0) {
+    reserveGrouping(definition.numericGroupings!.length);
     const grouped = materializePivotNumericGroupings(
       { fields, records },
       definition,
@@ -55,6 +64,7 @@ export function preparePivotComputationInput(
     definition = grouped.definition;
   }
   if ((definition.manualGroupings?.length ?? 0) > 0) {
+    reserveGrouping(definition.manualGroupings!.length);
     const grouped = materializePivotManualGroupings(
       { fields, records },
       definition,
@@ -72,7 +82,7 @@ export function preparePivotComputationInput(
   );
   const sourceMembers = !hasMaterializedGroupings && options.sourceMembers
     ? options.sourceMembers
-    : createPivotSourceMembers(fields, records, numericBackend);
+    : createPivotSourceMembers(fields, records, numericBackend, allocation);
   validatePivotDefinition(fields, definition, numericBackend);
   return {
     fields,
@@ -88,6 +98,7 @@ function createPivotSourceMembers(
   fields: readonly PivotSourceField[],
   records: readonly PivotRecord[],
   numericBackend: NumericBackend,
+  allocation?: PivotAllocationBudget,
 ): PivotSourceMember[] {
   const members: PivotSourceMember[] = [];
   for (const field of fields) {
@@ -100,6 +111,7 @@ function createPivotSourceMembers(
         existing.count += 1;
         continue;
       }
+      reservePivotCells(allocation, 1);
       const member: PivotSourceMember = {
         fieldId: field.id,
         value,

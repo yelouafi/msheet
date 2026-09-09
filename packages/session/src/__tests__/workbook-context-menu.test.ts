@@ -1,0 +1,80 @@
+import {expect, it} from "vitest";
+import {createWorkbookSession} from "../workbook-session";
+import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
+const id = "sheet-1";
+it("retains multi-area selection inside it and selects targets outside it", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  session.select(id, {activeCell: {row: 1, col: 1}, ranges: [{start: {row: 1, col: 1}, end: {row: 2, col: 2}}, {start: {row: 4, col: 4}, end: {row: 5, col: 5}}]});
+  const before = session.snapshot().selection;
+  const result = await session.prepareContextMenu(id, {kind: "cell", row: 5, col: 5});
+  expect(result.status).toBe("ready"); expect(session.snapshot().selection).toEqual(before);
+  expect(session.snapshot().history.undoDepth).toBe(0);
+  const outside = await session.prepareContextMenu(id, {kind: "cell", row: 8, col: 8});
+  expect(outside.status).toBe("ready"); expect(session.snapshot().selection.activeCell).toEqual({row: 8, col: 8}); session.dispose();
+});
+it.each(["row", "column"] as const)("retains selected %s bands and exposes the matching structural commands", async kind => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.selectHeader(id, {kind, index: 1}); await session.selectHeader(id, {kind, index: 3}, true);
+  const before = session.snapshot().selection;
+  const result = await session.prepareContextMenu(id, {kind, index: 2});
+  expect(result.status).toBe("ready"); expect(session.snapshot().selection).toEqual(before);
+  if (result.status !== "ready") throw new Error("Expected menu");
+  const item = result.readModel.sections.flatMap(section => section.items).find(item => item.id === `${kind}.group`)!;
+  expect(item.enabled).toBe(true); await session.execute(item.command!);
+  expect(session.snapshot().workbook.sheet(id)[kind === "row" ? "rowGroups" : "columnGroups"]).toMatchObject([{start: 1, end: 3}]);
+  await session.prepareContextMenu(id, {kind, index: 5});
+  expect(session.snapshot().selection.activeCell).toEqual(kind === "row" ? {row: 5, col: 0} : {row: 0, col: 5}); session.dispose();
+});
+it("commits cell editing before opening and preserves rejected edits", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {}); session.beginEdit("=2+3");
+  expect((await session.prepareContextMenu(id, {kind: "cell", row: 3, col: 3})).status).toBe("ready");
+  expect(session.snapshot().workbook.cell(id, {row: 0, col: 0})?.value).toEqual({kind: "number", value: 5});
+  expect(session.snapshot().selection.activeCell).toEqual({row: 3, col: 3}); expect(session.snapshot().editing).toBeNull();
+  session.beginEdit("changed"); await session.execute({kind: "cells.write", sheetId: id, writes: [{row: 7, col: 7, input: "1"}]});
+  const before = session.snapshot().selection;
+  expect(await session.prepareContextMenu(id, {kind: "row", index: 5})).toMatchObject({status: "rejected", code: "staleRevision"});
+  expect(session.snapshot().selection).toEqual(before); expect(session.snapshot().editing?.input).toBe("changed"); session.dispose();
+});
+it("does not open after newer navigation supersedes an edit commit", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {}); session.beginEdit("hello");
+  const opening = session.prepareContextMenu(id, {kind: "row", index: 5}); session.goTo("H8");
+  expect(await opening).toMatchObject({status: "rejected", code: "selectionChanged"});
+  expect(session.snapshot().selection.activeCell).toEqual({row: 7, col: 7}); session.dispose();
+});
+it("disables protected structural operations and rejects invalid targets", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
+  const result = await session.prepareContextMenu(id, {kind: "row", index: 2});
+  if (result.status !== "ready") throw new Error("Expected menu");
+  expect(result.readModel.sections.find(section => section.id === "structure")!.items.every(item => !item.enabled)).toBe(true);
+  const before = session.snapshot();
+  await expect(session.prepareContextMenu(id, {kind: "cell", row: -1, col: 0})).rejects.toThrow();
+  expect(session.snapshot()).toBe(before); session.dispose();
+});
+it("resolves keyboard menus from axis selection and expands merged cell targets", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  await session.selectHeader(id, {kind: "column", index: 2});
+  expect(await session.prepareContextMenu(id, {kind: "selection"})).toMatchObject({status: "ready", readModel: {kind: "column"}});
+  await session.execute({kind: "cells.merge", sheetId: id, range: {start: {row: 4, col: 4}, end: {row: 5, col: 5}}, mode: "all", coveredContent: "reject"});
+  await session.prepareContextMenu(id, {kind: "cell", row: 5, col: 5});
+  expect(session.snapshot().selection).toEqual({activeCell: {row: 4, col: 4}, ranges: [{start: {row: 4, col: 4}, end: {row: 5, col: 5}}]}); session.dispose();
+});
+it("exposes hyperlink editing, safe destinations and revision-bound removal", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {});
+  let menu = await session.prepareContextMenu(id, {kind: "cell", row: 1, col: 1});
+  if (menu.status !== "ready") throw new Error("Expected menu");
+  expect(menu.readModel.sections.find(section => section.id === "hyperlink")!.items.map(item => item.id)).toEqual(["hyperlink.insert"]);
+  await session.execute({kind: "cells.annotate", sheetId: id, writes: [{row: 1, col: 1, hyperlink: {kind: "range", sheetId: id, range: {start: {row: 5, col: 5}, end: {row: 6, col: 6}}}}]});
+  menu = await session.prepareContextMenu(id, {kind: "selection"});
+  if (menu.status !== "ready") throw new Error("Expected menu");
+  const items = menu.readModel.sections.find(section => section.id === "hyperlink")!.items;
+  expect(items.map(item => item.id)).toEqual(["hyperlink.edit", "hyperlink.open", "hyperlink.remove"]);
+  expect(items[1].effect).toMatchObject({kind: "openHyperlink", destination: {kind: "internal", sheetId: id, selection: {activeCell: {row: 5, col: 5}}}});
+  await session.execute(items[2].command!); expect(session.snapshot().workbook.cell(id, {row: 1, col: 1})?.hyperlink).toBeUndefined();
+  await session.undo(); expect(session.snapshot().workbook.cell(id, {row: 1, col: 1})?.hyperlink).toBeTruthy();
+  await session.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS}});
+  const protectedMenu = await session.prepareContextMenu(id, {kind: "selection"});
+  if (protectedMenu.status !== "ready") throw new Error("Expected menu");
+  expect(protectedMenu.readModel.sections.find(section => section.id === "hyperlink")!.items.map(item => item.enabled)).toEqual([false, true, false]);
+  session.dispose();
+});

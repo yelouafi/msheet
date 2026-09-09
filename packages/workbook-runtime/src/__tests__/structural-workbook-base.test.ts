@@ -65,11 +65,13 @@ it("keeps deleted-name and validation-source errors coherent with detached chart
   expect(source.namedRanges[nameKey].start.row).toBe(2);
 });
 
-it("rejects unsafe formula-range rewriting without changing the original workbook", () => {
+it("preserves a mixed-sheet formula range while preparing the structural edit", () => {
   const original = fixture(), editor = new CellEditor<AuthoredCell>(original.sheets.other.cells);
   editor.set(1, 1, {content: {kind: "formula", formula: "=SUM(Sheet1!B3:Other!B5)"}});
   const source = ownData({...original, sheets: {...original.sheets, other: {...original.sheets.other, cells: editor.finish().cells}}});
-  expect(() => prepareStructuralWorkbookBase(source, "sheet-1", "row", "insert", 2, 2, budget())).toThrow("mixed-sheet");
+  const result = prepareStructuralWorkbookBase(source, "sheet-1", "row", "insert", 2, 2, budget());
+  expect(result.document.sheets["sheet-1"].gridRows).toBe(10);
+  expect(readStoredCell(result.document.sheets.other.cells, 1, 1)).toMatchObject({value: {content: {formula: "=SUM(Sheet1!B3:Other!B5)"}}});
   expect(source.sheets["sheet-1"].gridRows).toBe(10);
 });
 

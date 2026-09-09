@@ -1,3 +1,4 @@
+import {createPivotGeneratedRegion, resolvePivotChartData} from "@msheet/pivot";
 import { normalizeChartSpec } from "@msheet/core/charts";
 import { cellKey } from "@msheet/core/cell-address";
 import { isNumericValue, numberBackend } from "@msheet/core/numeric";
@@ -12,16 +13,13 @@ import type {
   ImageSheetObject,
 } from "@msheet/core/types";
 import {
-  createPivotGeneratedRegion,
   resolveBubbleChart,
-  resolvePivotChartData,
   resolveRangeChartData,
-  type PersistedSpreadsheetPivotTableV6,
   type ResolvedBubbleChartDefinition,
   type ResolvedBubbleRoleDefinition,
   type ResolvedBubbleSeriesDefinition,
-  type WorkbookDocument,
-} from "@msheet/workbook";
+} from "@msheet/charts";
+import type {PersistedSpreadsheetPivotTableV6, WorkbookDocument} from "@msheet/workbook";
 import {
   XlsxWorkbookFormatError,
   type XlsxCoreChartAxisRecord,
@@ -933,12 +931,8 @@ export function stateChartsToCore(
         return [];
       }
       const resolved = resolvePivotChartData(chart.source, {
-        pivotTableId: prepared.id,
-        sourceRevision: 0,
-        resultRevision: prepared.pivotTable.resultRevision,
         sourceFields: prepared.resolvedSource.fields,
         result: prepared.result,
-        semanticIndex: null,
         layout: prepared.layout,
         region: createPivotGeneratedRegion(
           prepared.pivotTable.sheetId,
@@ -1078,28 +1072,28 @@ export function stateChartsToCore(
       return result ? [result] : [];
     }
     const rangeSource = chart.source?.kind === "range" ? chart.source : undefined;
-    if (!rangeSource) {
+    if (!rangeSource && (!chart.series?.length || chart.series.some(series => !series.valuesSource))) {
       warnings.add(
         "charts",
-        "Charts without an ordinary range source are not exported by this chart slice yet.",
+        "Charts require an ordinary range source or explicit value ranges for every series to be exported.",
         hostSheet.name,
       );
       return [];
     }
-    const sourceSheet = state.sheets[rangeSource.sheetId];
-    const sourceSheetIndex = state.sheetOrder.indexOf(rangeSource.sheetId);
-    if (!sourceSheet || sourceSheetIndex < 0) {
+    const sourceSheet = rangeSource ? state.sheets[rangeSource.sheetId] : undefined;
+    const sourceSheetIndex = rangeSource ? state.sheetOrder.indexOf(rangeSource.sheetId) : -1;
+    if (rangeSource && (!sourceSheet || sourceSheetIndex < 0)) {
       throw new XlsxWorkbookFormatError("invalid-file", "A chart source targets a missing worksheet.");
     }
-    const resolved = resolveRangeChartData(rangeSource, {
+    const resolved = rangeSource && sourceSheet ? resolveRangeChartData(rangeSource, {
       getCellData: (row, col) => sourceSheet.cells[cellKey(row, col)],
-    });
-    if (!resolved?.mapping || resolved.series.length === 0) {
+    }) : undefined;
+    if (rangeSource && (!resolved?.mapping || resolved.series.length === 0)) {
       warnings.add("charts", "A chart with an empty source range was not exported.", hostSheet.name);
       return [];
     }
-    const mapping = resolved.mapping;
-    const inferredCategory = mapping.hasCategoryLabels
+    const mapping = resolved?.mapping;
+    const inferredCategory = mapping?.hasCategoryLabels
       ? chartCellsToCoreRange(
           mapping.categoryLabels.flatMap((label) => label.cell ? [label.cell] : []),
           sourceSheetIndex,
@@ -1109,7 +1103,7 @@ export function stateChartsToCore(
       ? stateChartRangeToCore(chart.categorySource, state)
       : inferredCategory;
     const configuredSpecs: readonly ChartSeriesSpec[] = chart.series
-      ?? resolved.series.map((_, index) => ({ sourceIndex: index }));
+      ?? (resolved?.series ?? []).map((_, index) => ({ sourceIndex: index }));
     const specs = chartType === "pie"
       ? configuredSpecs.slice(0, 1)
       : configuredSpecs;
@@ -1138,11 +1132,11 @@ export function stateChartsToCore(
           chart.categorySource.sheetId,
           chartRangeCells(chart.categorySource),
         )
-      : areChartCellsNumeric(
+      : rangeSource && mapping ? areChartCellsNumeric(
           state,
           rangeSource.sheetId,
           mapping.categoryLabels.flatMap((label) => label.cell ? [label.cell] : []),
-        );
+        ) : true;
     if (
       hasScatterCategoryFallback
       && categorySource
@@ -1190,7 +1184,7 @@ export function stateChartsToCore(
       const valuesSource = spec.valuesSource
         ? stateChartRangeToCore(spec.valuesSource, state)
         : chartCellsToCoreRange(
-            mapping.valueCells[sourceIndex] ?? [],
+            mapping?.valueCells[sourceIndex] ?? [],
             sourceSheetIndex,
           );
       const xValuesSource = combination.type === "scatter"
@@ -1206,7 +1200,7 @@ export function stateChartsToCore(
         return [];
       }
       const shouldInferName = !spec.name && !spec.nameSource && !spec.valuesSource;
-      const inferredNameSource = shouldInferName && mapping.hasSeriesLabels
+      const inferredNameSource = shouldInferName && mapping?.hasSeriesLabels
         ? mapping.seriesLabels[sourceIndex]?.cell
         : undefined;
       const nameSource = spec.nameSource
@@ -1215,7 +1209,7 @@ export function stateChartsToCore(
           ? { sheetIndex: sourceSheetIndex, ...inferredNameSource }
           : undefined;
       const inferredName = shouldInferName
-        ? resolved.series[sourceIndex]?.name
+        ? resolved?.series[sourceIndex]?.name
         : undefined;
       const style = mergeChartSeriesStyles(
         chart.seriesStyles?.[sourceIndex],
@@ -1253,10 +1247,10 @@ export function stateChartsToCore(
       object,
       chart,
       chartType,
-      {
+      rangeSource ? {
         ...stateChartRangeToCore(rangeSource, state),
         orientation: rangeSource.orientation,
-      },
+      } : undefined,
       series,
       state,
       warnings,

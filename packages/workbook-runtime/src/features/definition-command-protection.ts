@@ -19,11 +19,12 @@ export function checkDefinitionCommandProtection(command: Immutable<WorkbookComm
   };
   switch (command?.kind) {
     case "table.create":
-    case "dataValidation.create": case "dataValidation.update": case "dataValidation.remove":
+    case "dataValidation.apply": case "dataValidation.create": case "dataValidation.update": case "dataValidation.remove": case "dataValidation.clearRanges":
+    case "conditionalFormat.duplicate":
     case "conditionalFormat.create": case "conditionalFormat.update": case "conditionalFormat.remove":
     case "conditionalFormat.reorder": case "conditionalFormat.clearRanges":
       return sheet(command.sheetId) ? denied() : undefined;
-    case "table.setStyle": case "table.resizeColumns": case "table.resizeRows":
+    case "table.spliceRows": case "table.spliceColumns": case "table.setStyle": case "table.resizeColumns": case "table.resizeRows":
     case "table.setTotalsVisible": case "table.setColumnTotal": case "table.setColumnFormula": case "table.rename":
       return table(command.tableId) ? denied() : undefined;
     case "table.delete":

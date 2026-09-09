@@ -14,7 +14,10 @@ export interface FormulaDialect {
 export function resolveFormulaDialect(
   options: FormulaDialectOptions = {},
 ): FormulaDialect {
-  const resolvedDecimalSeparator = resolveNumericSeparators({
+  // Canonical formula readers provide a separator and need no host-locale
+  // discovery. Keep explicit locale validation on the ordinary resolution path.
+  const resolvedDecimalSeparator = options.locale === undefined && options.decimalSeparator
+    ? options.decimalSeparator : resolveNumericSeparators({
     locale: options.locale,
     decimalSeparator: options.decimalSeparator,
   }).decimalSeparator;

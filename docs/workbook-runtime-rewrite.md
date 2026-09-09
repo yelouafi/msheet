@@ -2,6 +2,11 @@
 
 Status: implementation in progress; not a production replacement yet.
 
+Replacement grid overlays now clip against visible scrollbar tracks as well as
+their frozen panes. Growing editors and checkbox hit targets cannot cover the
+canvas scrollbars. Renderer tests cover both axes, either axis alone, and no
+scrollbars; a browser regression checks pointer access beside a growing draft.
+
 The package now exposes a development semantic facade through
 `createWorkbookRuntime`; public exposure does not imply feature or migration parity.
 
@@ -30,6 +35,10 @@ Existing independent domain algorithms may be reused or extracted.
 - Persistence is a host consumer of immutable committed versions. Save errors
   are save errors; they do not retroactively reject workbook commands.
 - Async work carries its input version and cannot publish stale results.
+- Trusted host formula-pack installation is queued separately from plain-data
+  authored commands. Each immutable workbook state retains its own captured
+  formula environment; snapshots and history never observe a later registry.
+  Function implementations remain outside persisted document data.
 - Actual writes generate changes used for history and invalidation. Explicit
   semantic dependencies supplement these changes, not duplicate write lists.
 
@@ -37,7 +46,7 @@ Existing independent domain algorithms may be reused or extracted.
 
 - [ ] Complete authored-state schema and matching semantic runtime, with domain
   validation, import ownership, numeric values and formula extension ownership.
-- [ ] Stable versions; atomic commit; stale/foreign/reused plan rejection;
+- [x] Stable versions; atomic commit; stale/foreign/reused plan rejection;
   observer isolation; public reentrant command queue; no partial notifications.
 - [ ] Scoped feature capabilities and transaction composition; exact write
   effects; incremental derivation equivalent to rebuilding from authored state.
@@ -56,7 +65,18 @@ Existing independent domain algorithms may be reused or extracted.
   scale/performance benchmarks. No legacy kernel behind a compatibility facade.
 - [ ] Retire old workbook implementation after consumer and behavior parity.
 
+The current requirement-to-evidence review is in
+`workbook-runtime-requirements.md`. A checked runtime invariant does not close
+the remaining feature-parity, consumer or retirement gates.
+
 ## Current implementation status
+
+The replacement workspace now includes the named-range manager, backed by
+session commands and exact-identity name reads. Its shared dialog retains the
+legacy presentation, protects stale drafts, and restores picker selections
+through session. DOM and Bun.WebView tests cover the connected flow. Renames
+that would capture another scope now preserve explicit current-workbook references; see
+`workbook-runtime-cutover-audit.md` for the other production cutover requirements.
 
 The private replacement package exposes a development factory with immutable
 snapshots, command execution, opaque history restoration, and commit subscriptions.
@@ -64,10 +84,58 @@ Internal storage and preparation capabilities remain inaccessible through that A
 It supports blank construction, format-neutral document export and validated public
 document loading. Feature parity and production consumer migration remain unfinished.
 
-Verification currently covers 1903 runtime tests and both runtime TypeScript checks.
+The latest repository-wide run passed all builds, boundary checks and package
+tests, including 2,348 runtime tests, 1,429 session tests, 76 interaction tests and
+681 app tests. Focused replacement-grid Bun.WebView checks have also passed.
+These results establish their exercised behavior, not completion of all gates
+or the browser release suite. `workbook-runtime-cutover-audit.md` records the
+current concrete cutover blockers and next verification work.
+
+Current migration gaps confirmed in source:
+
+- The replacement Named Range Manager is connected through session, DOM and
+  browser tests. Formula scope capture uses `[0]!Name` when no workbook label
+  is available, with rename/move, reload, history and XLSX regression coverage.
+
+- The default `apps/msheet/src/main.tsx` path still initializes the legacy store.
+  Development mode supports `?workbookRuntime=1`, which mounts an isolated replacement
+  workspace without loading that store. On first use it migrates the authoritative
+  legacy browser save into a separate native-v2 record, preserving the originals.
+  Production cutover remains open.
+- `packages/workbook-runtime/src/commands.ts` exposes copy/paste/move and directional
+  copy/series fill and drag autofill. Session commands, grid shortcuts, series-dialog
+  controls and renderer-owned drag previews are wired in the replacement workspace;
+  production cutover remains open.
+- The replacement workspace now opens and downloads native/XLSX files through
+  runtime adapters. The default production host still uses legacy adapters;
+  broader supported-feature parity and production file-flow cutover remain open.
+- Browser rich clipboard transport supports a versioned range-document payload
+  across replacement sessions and reloads, plus authenticated in-process captures.
+  Legacy-to-replacement payload import is covered by producer-fixture and browser
+  tests. Reverse legacy export and actual macOS/WebKit rich clipboard transfers
+  now have producer/consumer and browser evidence, including context-menu paste.
+  Ordinary external-text paste remains unverified while the Mac is locked;
+  compatibility limitations are recorded in `workbook-clipboard-interoperability.md`.
+- The legacy workbook implementation remains present. Full consumer retirement,
+  broad parity evidence and representative scale/performance gates remain open.
 
 The following implementation milestones are chronological; later entries supersede
 earlier milestone limitations. The completion gates above remain authoritative.
+
+Cell shifting is now available in the replacement workspace through the Cells
+control. Session captures the selected rectangle (or active cell for disjoint
+selections), retains the edited rectangle on completion, respects later queued
+navigation and expands completion for merges. The four insertion/deletion
+directions use semantic commands with existing English/French presentation labels.
+Shared structural submission handles whole-axis and fixed-lane edits without
+moving geometry or spreadsheet decisions into React.
+
+Validation: 1,429 session tests, 18 structural-control DOM tests, session/app type
+builds and repository checks pass. Bun.WebView verifies all four directions,
+formula references, focus return, undo/redo and persistence after reload; the four
+existing structural/visibility/outline/context-menu browser tests also pass. The
+captured cell-shift screen was visually inspected. This completes the replacement
+cell-shift UI path, not the production cutover and legacy-retirement gates.
 
 The document-loading participants now strictly decode persisted range filters,
 including region identities, header/totals flags, criteria and sort metadata. They
@@ -802,8 +870,9 @@ open; persisted chart commands alone do not establish rendering parity.
 
 Table column shrink now updates explicit chart column selections in the same
 candidate. Removed identities are filtered while retained ordering and chart
-options remain intact; an emptied explicit selection stays empty instead of
-becoming an implicit all-column selection. Charts with implicit selections are
+options remain intact; losing the last selected column detaches the source
+(as corrected by the later deletion parity review), preventing an implicit
+all-column selection. Charts with implicit selections are
 unchanged. A narrow feature receives the object catalog, table identity, removed
 column identities and resource accounting; the root composes its result with
 table and formula preparation. A regression reproduced stale chart identities
@@ -1024,8 +1093,10 @@ Structural formula rewriting now separates formula syntax from runtime coordinat
 projection. The formula-language helper preserves absolute flags, qualification,
 repeated qualifiers and untouched text; runtime projection shrinks/expands ranges
 in constant time, including reversed endpoints and references outside the current
-grid. Deleted references become REF errors. Mixed-sheet or unproven dynamic range
-expressions reject rather than receive partial endpoint edits. Runtime work is
+grid. Deleted references become REF errors. Mixed-sheet ranges are preserved as
+a unit; unproven dynamic range expressions reject rather than receive partial
+endpoint edits. The mixed-sheet preservation rule supersedes the initial strict
+rejection after review of the legacy partial-lane contract. Runtime work is
 budgeted before tokenization and per projected reference. All 1406 runtime tests,
 119 formula-language tests, both package builds and repository checks pass.
 Composition across formula-bearing owners and public structural commands remains
@@ -1451,6 +1522,8 @@ tests, both TypeScript checks and repository checks pass. Other table/name
 lifecycle paths, general rule edits, structural settlement and consumer migration
 remain open.
 
+
+
 Table-header writes now append one simultaneous column-rename transform to
 bound rule programs. Historical table geometry scopes implicit references per
 formula instance; qualified references use their table name. The decoder owns and
@@ -1486,6 +1559,179 @@ formatting and validation, including document reload. All 1508 runtime tests, bo
 TypeScript checks and repository checks pass. Coverage and anchor edits still
 need explicit binding semantics; full structural settlement and migration remain
 unfinished.
+
+### Clipboard migration prerequisite: independent text codec
+
+The replacement command catalog has no cell range-copy/paste command yet.
+Legacy clipboard capture still relies on workbook range-transfer payloads for
+authored cells, calculated materialization, borders, validation, conditional
+formats and column widths, plus copy/cut provenance. Session clipboard state
+and overlay binding cannot substitute for those missing transfer semantics.
+
+The reusable TSV parser/serializer now lives in `session/clipboard-text.ts`
+without workbook imports; the old clipboard module re-exports it. Immutable row
+arrays are accepted. A discovered round-trip defect is fixed by quoting lone
+empty fields, preserving single blank cells and trailing blank rows. Tests cover
+quoted tabs/newlines/quotes, host CRLF, empty documents and blank rows. This is a
+shared codec prerequisite, not a completed replacement copy/paste path.
+
+### Replacement text paste command
+
+`WorkbookSession.pasteText` and `session.pasteText` now submit external text
+through the session command owner. The target coordinate and navigation epoch
+are captured at submission; parsing and merge/worksheet checks use the workbook
+at that command's queue position. The resulting `cells.write` command uses the
+runtime's interpretation, validation, calculation and atomic publication, with
+one history entry. Completion selects the pasted rectangle only if later
+navigation or editing has not superseded that intent. Unchanged writes update
+the selection without adding history.
+
+Transport parsing is limited to 8 million UTF-16 units and 250,000 fields;
+field limits are enforced during parsing, before a full write list is allocated.
+Runtime calculation limits remain independent. Tests cover formulas, quoted
+multiline text, undo/redo, queued navigation, queued merge rejection, unchanged
+writes and transport/runtime limit rejection. Rich internal copy/cut/paste,
+paste-special modes and browser clipboard wiring still remain outstanding.
+
+Additional session integration tests verify text-paste grid growth and exact
+extent restoration on undo, French numeric/boolean interpretation after an
+earlier queued settings change, and whole-paste rejection for protected cells
+or a failing validation rule. These tests use the real replacement runtime;
+rejections retain the identical session snapshot. All 1,116 session tests and
+the session build pass.
+
+### Replacement text-paste interaction and browser event adapter
+
+`WorkbookInteractionController.handlePasteText` routes grid text to the queued
+paste command and editor/formula-bar text to draft insertion. It leaves paste
+unhandled for unavailable surfaces or committing drafts. Grid shortcuts still
+leave browser paste events available instead of trying to read the clipboard
+from a keyboard event.
+
+The app-side `handleWorkbookTextPasteEvent` reads `text/plain`, prevents native
+paste only for accepted intents, and returns the command promise for host error
+presentation. DOM integration tests send a React paste event through the real
+controller/session/runtime and verify default prevention and cell content.
+Image-only, already-handled and unavailable-editor events remain unconsumed.
+The production host still needs to mount the replacement controller and attach
+this adapter; rich clipboard MIME handling remains pending.
+
+### Replacement text-copy read model
+
+`getWorkbookClipboardTextReadModel` projects selected cells into formatted TSV
+from one captured session snapshot. Disjoint selection gaps remain blank, so
+unselected values in the bounding rectangle do not enter the clipboard text.
+The projection uses localized cell display formatting and the independent TSV
+codec, with limits on field count, text size and selection-membership work.
+Editing, intersecting merges and exhausted reads return explicit unavailable
+reasons. No clipboard/browser mutation occurs in the read model.
+
+Tests cover localized numeric formatting, quoted multiline text, disjoint gaps,
+old-snapshot stability and merge/read-limit rejection. All 1,118 session tests,
+session/app builds and repository checks pass. Browser copy-event wiring and
+rich transfer capture remain outstanding.
+
+### Replacement copy interaction and browser event adapter
+
+`WorkbookInteractionController.handleCopyText` exposes the text projection only
+for the grid keyboard target with no active edit. Cell editor and formula-bar
+copy remain native text-selection operations. The app-side
+`handleWorkbookTextCopyEvent` writes available text to `text/plain` and consumes
+the event only after that write succeeds; unavailable results remain available
+to host feedback code. Copy does not alter workbook, selection or history.
+
+DOM tests exercise an actual React copy event through the replacement
+controller/session and verify quoted multiline output, default prevention,
+unchanged session state and unconsumed unavailable/editor cases. All 57
+interaction tests, the focused DOM tests, builds and repository checks pass.
+These adapters still require production replacement-host mounting; internal rich
+copy/cut/paste capture and provenance remain unfinished.
+
+### React canvas host for replacement frames
+
+`WorkbookGridCanvas` mounts the existing viewport canvas component and paints
+replacement `createWorkbookGridFrame` output through the shared renderer surface
+controller. Renderer model/painter factories are now public entry points; React
+supplies the canvas, pixel ratio and font-loading cache revision without deriving
+cell geometry or spreadsheet meaning. The component has no legacy store/runtime
+binding.
+
+A DOM test mounts real replacement frame output under React StrictMode with a
+recording canvas context, verifies displayed cell text changes and checks backing
+pixel dimensions after viewport/DPR changes. The focused DOM test,
+renderer/app builds and repository checks pass. This verifies host lifecycle and
+paint calls, not visual pixels in a browser. Input/editor overlays and production
+root mounting remain outstanding.
+
+### Replacement DOM cell editor
+
+`WorkbookCellEditor` renders the shared editor surface from captured edit state
+and renderer placement. DOM text/caret changes, paste and editor keys dispatch
+through the replacement interaction controller. Composition text stays local
+until IME completion; composition Enter cannot commit, and a composition tied
+to an externally replaced draft is discarded. Committing drafts are read-only.
+Handled key-up events do not overwrite the command's new caret/selection.
+
+The shared surface now accepts optional composition, paste, selection and
+read-only props. Legacy callers retain their behavior. Three DOM tests use real
+session/controller/frame derivation to verify typing, selected-text paste,
+one-step commit history, composition completion and stale-composition rejection.
+The tests, app build and repository checks pass. This component still needs
+production root integration, measured growth, formula-assist menus and the
+host's blur/focus policy; it is not yet a full replacement for `CellEditor`.
+
+The editor now retains a cancelled-composition guard after external draft
+replacement. Late changes before composition-end and trailing composition input
+events are ignored, restoring the replacement draft's text and caret. Ordinary
+typing resumes normally. The DOM regression covers both late-event sequences,
+selection restoration and subsequent typing; the editor tests, app build and
+repository checks pass.
+
+### Measured replacement editor growth
+
+The DOM editor reports intrinsic scroll width/height with temporary padding,
+border and minimum-size removal, restoring styles immediately after measurement.
+`createMeasuredGridCellEditorViewModel` owns growth, shrinkage, vertical insets
+and the resulting rectangle. Invalid measurements fall back to cell defaults.
+The shared surface accepts a supplied border width without changing legacy
+defaults.
+
+The new growth regression exposed an editor zoom mismatch: inferred header scale
+did not track the replacement grid's explicit zoom. The replacement editor now
+passes zoom into the shared placement helper, keeping typography, padding and
+borders consistent. Renderer tests cover zoomed growth/shrinkage and invalid
+measurements; DOM tests cover measurement reporting, restored styles and shorter
+drafts shrinking again. All 428 renderer tests, four focused editor DOM tests,
+builds and repository checks pass. Browser visual verification and formula-help
+menu/root integration remain pending.
+
+### Real-browser replacement editor verification
+
+A repeatable Bun.WebView fixture now mounts `WorkbookGridCanvas` and
+`WorkbookCellEditor` together using the replacement session/controller/frame.
+The browser test checks intrinsic long/multiline growth, shrinkage, caret
+placement, absence of internal text overflow and doubled editor sizing/fonts/
+borders at 2× zoom. It also checks the textarea and colored text layer occupy
+exactly the same rectangle.
+
+Screenshot inspection caught a real layout failure before utility styles were
+available: the colored layer and textarea could stack vertically. Their essential
+absolute positioning, overflow, resize and outline styles are now explicit in
+the shared surface. The rerun passes all 10 browser assertions, and both long
+and zoom screenshots were visually inspected. Four editor DOM tests, the app
+build and repository checks also pass. Screenshots are under
+`apps/msheet/.tmp/replacement-editor-{long,zoom}.png`.
+
+This fixture verifies the replacement components together; the production root
+and remaining editor menus/clipboard semantics still require migration.
+
+Editor focus acquisition is now separate from text/caret synchronization. Only
+a new editor identity or an explicit host focus transition requests focus;
+background draft changes update the textarea and selection without stealing
+focus from another control. A DOM regression keeps another input focused while
+the draft and caret change, and the real-browser fixture confirms that clicking
+a draft-update control does not refocus the textarea. Five editor DOM tests,
+the browser check, app build and repository checks pass.
 
 Rule coverage updates now preserve unchanged formula programs on surviving
 coverage and create current-anchor programs only for newly covered rectangles.
@@ -4181,3 +4427,7163 @@ work, and cover sparse large sheets, ordering, ranges, quoted sheet labels,
 formatted values, spills, old snapshots and invalid input. All 1903 runtime tests,
 runtime/session/app TypeScript checks and repository checks pass. Find-next
 navigation, replacement commands and dialog integration remain to be migrated.
+
+The replacement session now exposes `findAll`, `findNext` and `selectFindMatch`.
+Find-all reports captured immutable matches or explicit empty/limit outcomes.
+Find-next orders by workbook sheet position and the chosen axis, begins after
+the active cell and wraps. Hidden-sheet matches remain available in find-all,
+while navigation skips hidden sheets. Selecting a saved match revalidates its
+sheet identity, visibility and current grid bounds rather than trusting labels.
+
+Successful navigation expands merges, cancels editing and publishes once without
+changing workbook history or Go To recents. Empty/no-match/limit outcomes and
+invalid saved targets retain selection and editing. Tests cover row/column wrap,
+cross-sheet navigation, hidden/deleted target identities, old results, merge
+anchors, notifications and limit failures. All 1040 session tests, session/app
+TypeScript checks and repository checks pass. Replacement mutations, stale-match
+write validation and production Find dialog integration remain unfinished.
+
+
+Replacement search now uses a bounded leftmost/longest wildcard matcher with
+literal replacement strings, first/all occurrence modes, exact no-op counts and
+Unicode character offsets. A shared tokenizer serves matching and replacement;
+query token storage and replacement text/offset buffers are explicitly budgeted.
+Parity tests cover escapes, Unicode, case, greedy wildcards and literal dollar
+sequences, plus adversarial matching and output expansion limits.
+
+`WorkbookSnapshot.findReplacements` returns immutable proposed user inputs and
+occurrence counts over one captured version. `WorkbookSession.replaceAll` captures
+options and sheet scope at submission, then searches the latest version when its
+queue turn executes. It submits all resulting writes as one revision-guarded
+workbook batch. A protected destination rejects every provisional write; no-op,
+no-match and limit outcomes preserve history and drafts. Tests verify queued
+input rechecking, caller-option ownership, newer selection preservation, workbook-
+wide one-publication commits, exact undo/redo and localized formula replacement
+with recalculation. All 1906 runtime and 1044 session tests, runtime/session/app
+TypeScript checks and repository checks pass. Single-match replacement and
+production Find/Replace dialog integration remain unfinished.
+
+The replacement session now exposes `replaceMatch` and `replaceNext`. Submitted
+options, target/start coordinates, navigation epoch and edit identity are captured
+by the command owner. At execution, saved targets are checked against current
+sheet visibility/bounds and matched again; next-result ordering uses the captured
+start with current results and wraps through visible sheets. Only the first
+occurrence is replaced. Changed cells use the existing guarded batch write path.
+
+Successful writes publish result selection and edit cancellation in the same
+session notification. A later navigation or draft change prevents focus theft.
+No-op replacements still select their match without adding history, including
+localized-text replacements that normalize to the same canonical formula. Tests
+cover rechecking saved matches after earlier queued writes, changed drafts,
+search ordering, hidden/invalid targets, one publication, history restoration and
+both kinds of no-op. All 1049 session tests, session/app TypeScript checks and
+repository checks pass. Production Find/Replace dialog integration and the
+broader runtime/consumer migration remain unfinished.
+
+Find/Replace presentation now consumes replacement-owned dialog command/result
+contracts through the app UI facade. It awaits dispatch, prevents duplicate
+requests, invalidates feedback when criteria change or the panel closes, and
+does not reclaim focus after the user leaves the panel. Find-all has a structured
+failure result, including calculation limits; unknown write rejections have a
+localized fallback. The production wrapper normalizes its existing session
+binding, while the shared presentation is tested with the replacement session.
+
+The replacement session owns `replaceAndFindNext`: write, edit completion and
+next-result selection publish together, guarded by the captured navigation/edit
+intent. The dialog no longer dispatches a later navigation after awaiting the
+write. This prevents observer or user navigation from being overwritten. The
+follow-up uses the replaced match's sheet and retains a coherent committed
+selection when follow-up search exceeds limits or its range is unavailable.
+
+All 1053 session tests, five focused UI tests, session/app TypeScript checks and
+repository checks pass. The existing Bun.WebView Find/Replace scenario passes
+against the production wrapper. Tests cover replacement-backed dialog use, late
+results, duplicate submits, focus changes, cross-sheet continuation, observer
+navigation and one-publication replacement/advance. The production app still
+uses the legacy workbook/session binding; full runtime/persistence cutover and
+legacy retirement remain required.
+
+The name box presentation now accepts asynchronous replacement-session command
+results. It captures submissions before blur can change the selection, shares
+identical pending submissions, and ignores stale results after a newer draft or
+Escape. Successful Enter avoids a second blur submission; rejected blur restores
+the latest displayed selection. Deferred selection captures the input node rather
+than retaining a React event.
+
+Three replacement-backed/focused UI tests, the app TypeScript build, repository
+checks and the existing Bun.WebView navigation/named-range scenario pass. The
+production hook retains its legacy session binding; this prepares the shared
+name box consumer without claiming the runtime cutover is complete.
+
+The interaction package now has a controller bound directly to `WorkbookSession`
+for normalized selection, edit, focus and history intents. Selecting during an
+edit uses the session's atomic edit-and-select command; a later selection during
+commit supersedes the earlier destination. Rejections retain the draft and
+selection. Focus updates respect newer reentrant intents, observer errors are
+isolated, and disposal detaches subscriptions without disposing the shared
+session. Command outcomes remain available to the host.
+
+All 42 interaction tests and the interaction TypeScript check pass, including
+six replacement-controller tests for atomic publication/history, pending pointer
+navigation, edit rejection, observer isolation, disposal and reentrant focus.
+This controller still needs keyboard/pointer normalization and production host
+integration; it does not establish full interaction parity or runtime cutover.
+
+The replacement session now owns directional selection navigation. It skips
+hidden/filtered axes and collapsed outline spans, crosses merged regions, expands
+ranges to complete merges, and retains an unexpanded focus for Shift shrinking.
+Navigation leaves workbook/history unchanged and does not move an active edit.
+Reentrant selection invalidates the saved focus.
+
+The replacement interaction controller normalizes arrow keys, Shift arrows,
+edit initiation, clear-content and undo/redo. It synchronously distinguishes
+handled keys from host-owned keys while returning asynchronous command outcomes.
+Modified navigation, Tab traversal, editor keyboard semantics and the remaining
+pointer/keyboard behaviors still require migration before production cutover.
+
+All 1057 session tests, 43 interaction tests, session/interaction/app TypeScript
+checks and repository checks pass. New coverage exercises reverse Shift ranges,
+merge expansion/shrinking, hidden axes, collapsed tails, reentrant navigation,
+keyboard dispatch and edit/history coordination.
+
+Editor Enter/Tab completion now uses session-owned `commitEditAndNavigate`.
+The destination is captured from the edited cell using merged/visible navigation
+and publishes with the accepted write. Duplicate pending submissions are ignored;
+newer selection/draft intent wins, and rejection retains the old edit. Missing or
+invalidated source sheets follow ordinary edit rejection without throwing during
+destination construction.
+
+The replacement controller distinguishes cell-editor Enter/Shift-Enter and
+Tab/Shift-Tab from formula-bar Enter, which commits without moving. Escape
+cancels; other editor keys remain host-owned for now. All 1060 session tests and
+45 interaction tests pass, including merged/hidden destinations, duplicate
+submission, exact undo selection, stale rejection, newer drafts, surface-specific
+routing and cancellation. Session/interaction TypeScript and repository checks
+pass. Formula-reference keys, soft-line-break insertion, grid Tab traversal and
+remaining input/production integration are still unfinished.
+
+Grid and cell-editor Tab now share table-aware session navigation. Within a single
+table body cell, Tab/Shift-Tab traverse visible columns and wrap through visible
+body rows. Forward traversal at the tail inserts a worksheet row and grows the
+table, preserving totals and shifting neighboring cells, tables and references.
+Outside that context, Tab uses horizontal merged/visible navigation. Grid growth
+and its destination publish together with an input-revision guard; editor Tab
+batches the write, row insertion and table growth into one reversible commit.
+Rejection retains the draft and publishes no partial document change.
+
+The adjacent-table regression exposed a runtime structural validator that treated
+column identities as workbook-wide. Column identities are table-scoped, as the
+public table creation API already produces them. Structural preparation now
+validates uniqueness within each table while retaining global collision avoidance
+for newly reserved identities. A public-API regression covers row and column
+insertion across two tables with overlapping column IDs.
+
+All 1907 runtime tests, 1068 session tests and 46 interaction tests pass, together
+with runtime/session/interaction TypeScript and repository checks. Coverage
+includes totals, neighboring tables, shifted references, exact undo/redo,
+protected-growth rollback, duplicate queued growth, newer navigation, and grid/
+editor routing. Remaining keyboard/formula-reference/pointer behavior and the
+production runtime/persistence cutover remain unfinished.
+
+Replacement edit snapshots now include UTF-16 selection offsets. The host can
+report text and caret together or report a caret-only change; session insertion
+replaces that span and publishes the resulting text/caret together. Offsets are
+validated, clipped and normalized. Caret-only reports during a pending commit
+are ignored, while newly inserted text becomes a newer draft protected from the
+older completion. Rejected commits retain the draft's offsets.
+
+Modified Enter now inserts a soft line break through this session command for
+both cell and formula-bar editors. All 1072 session tests, 47 interaction tests,
+session/interaction TypeScript checks and repository checks pass. New coverage
+includes UTF-16 spans, reversed/out-of-range offsets, invalid report atomicity,
+duplicate reports, commit races, rejection and both editor surfaces. Formula-
+assist/reference input and production host migration remain unfinished.
+
+Formula assist now queries an immutable workbook snapshot with its owned function
+registry, dialect, names, sheets and tables. It reuses the existing formula-
+language autocomplete and signature algorithms and returns frozen data. Invalid
+coordinates/cursors reject; read-budget exhaustion is isolated from subsequent
+queries. Older snapshots retain their original name and language context.
+
+The session derives an assist read model only for an editable collapsed caret on
+a valid visible sheet. It reports calculation limits without changing the draft.
+Applying a completion key re-queries current suggestions and updates text/caret in
+one publication, avoiding use of saved replacement offsets from an old menu.
+Formula-assist keyboard state, signature-option submission, reference picking and
+production binding are still unfinished.
+
+All 1909 runtime tests, 1075 session tests, runtime/session/app TypeScript checks
+and repository checks pass. Tests cover function-pack resolution, French names,
+version isolation, signatures, completion application, stale suggestions,
+selected/pending drafts and calculation limits. A concurrent full-suite run hit
+an existing 5-second large-fill test timeout; the full session suite passed when
+rerun without the runtime suite competing for CPU.
+
+Formula-assist choice and dismissal state now belongs to the replacement edit
+snapshot. Session handles arrows, Enter/Tab application and autocomplete Escape
+dismissal; the interaction controller consults that path before ordinary editor
+commit/cancellation. Signature options are validated against the current active
+parameter, and application replaces only its current argument span. Text/caret
+changes reset menu state, while accepted completions dismiss autocomplete unless
+the suggestion explicitly requests continued completion.
+
+All 1077 session tests and 48 interaction tests pass, along with repository
+checks. New coverage includes completion cycling, dismissal/reopening, signature
+option replacement and editor-key precedence. Formula reference picking and
+production consumer/runtime migration remain unfinished.
+
+The replacement snapshot now exposes localized cell-editor input using the
+version's locale, decimal separator, function language and registry. Session
+`beginEdit()` consumes that query, while explicitly supplied draft text is kept
+verbatim. Canonical formula storage remains unchanged. Shared formula-language
+rules also preserve quoted text and localize percentage and boolean literals.
+
+All 1911 runtime tests and 1078 session tests pass. New coverage checks captured
+English/French versions, canonical formula preservation, localized literals and
+quoted text, and reopening/committing a localized formula with no new history
+entry. Production editor binding and reference picking remain unfinished.
+
+Replacement edit snapshots now track an owned formula-reference span, anchor,
+current cell and target sheet. Explicit picking inserts or replaces that span;
+extending changes its range without appending another reference. It reuses
+formula-language naming and structured-reference rules, resolves merged targets,
+and quotes cross-sheet names. Text/caret edits finish the tracked reference;
+formula assist remains suppressed while reference picking is active.
+
+The interaction controller forwards explicit reference picks and keeps newer
+reentrant focus intent. Invalid targets and pending commits decline picking
+without changing the draft. Tests cover range replacement, cross-sheet quoting,
+named and structured references, merged targets, invalid picks, text/caret reset,
+newer drafts during commit and focus reentrancy. Keyboard reference movement,
+Pivot-specific labels and production pointer integration remain unfinished.
+
+All 1083 session tests, 49 interaction tests, session/interaction/app TypeScript
+checks and repository checks pass for this reference-picking milestone.
+
+Session now owns formula-reference insertion-point eligibility and directional
+movement. Eligibility requires a collapsed caret at an operator/argument
+separator, or an active reference span; unfinished quoted strings, quoted sheet
+names and structured-reference tokens do not capture text-editing arrows. It
+uses the workbook dialect and preserves the picked sheet while moving/extending
+references through merged/visible navigation.
+
+The interaction controller gives formula-assist choices precedence, then routes
+eligible arrows and single-cell grid selection into reference picking. Other
+arrows remain with the text editor. All 1086 session tests and 50 interaction
+tests pass, including hidden-row movement, range shrinking, French separators,
+cross-sheet continuation, literal/token guards and grid-pick routing. Pivot
+reference labels, remaining pointer mechanics and production cutover are still
+unfinished.
+
+Pivot-reference migration identified a missing prerequisite: replacement formula
+evaluation does not yet implement `resolvePivotData`. The semantic query and
+lookup index have now moved from the legacy workbook package into the independent
+Pivot package. Legacy exports delegate to the shared implementation, whose query
+input names only the retained semantic result, fields and optional lookup index.
+No workbook engine or worksheet layout is required.
+
+The extracted lookup now clones its captured result cells, in addition to cloning
+query outputs. This closes an ownership gap where caller mutation could alter an
+already-created lookup. All 121 Pivot tests and 1128 legacy workbook tests pass,
+including shared-package tests for detail/grand-total queries, error results and
+source/output mutation isolation. Pivot/workbook TypeScript and repository checks
+pass. Replacement evaluator integration and Pivot reference labels remain open.
+
+Replacement formula evaluation now resolves GETPIVOTDATA through invocation-local
+semantic indexes over retained Pivot results and captured fields. Anchor reads
+participate in formula/Pivot dependency planning. Refresh, movement and deletion
+explicitly invalidate semantic-query readers, including hidden detail changes
+that leave the projected layout unchanged. Manual-refresh reports retain their
+previous query values until refreshed; downstream formulas update with the
+accepted refresh and restore exactly through history.
+
+The cycle regression exposed an unbounded settling-pass loop: a nonconverging
+source could run until the large aggregate work budget expired. Pivot settling
+now also respects the command's dynamic-depth limit and returns dependency-cycle
+diagnostics where applicable, otherwise a non-settling rejection. No intermediate
+source write, report or formula result publishes.
+
+All 1916 runtime tests and 1086 session tests pass, with runtime/app TypeScript
+checks and repository checks. Five new runtime tests cover semantic queries,
+manual/automatic refresh, movement/deletion, hidden-detail invalidation, exact
+restoration, cyclic source rejection and lookup budget limits. Pivot formula
+reference labels and the wider production runtime cutover remain unfinished.
+
+### Pivot reference picking in the replacement editor
+
+Workbook snapshots now expose `pivotFormulaReference`, which derives a localized
+GETPIVOTDATA expression from a clicked retained report value. It uses absolute,
+properly quoted anchors and checks the semantic query before selecting this
+representation. Headers, labels, unavailable function packs and queries that
+cannot resolve fall back to normal cell references. The query respects snapshot
+ownership and calculation budgets.
+
+The replacement session now uses this query when picking a single cell. Extending
+the selection switches to a normal range reference; shrinking back restores the
+semantic expression. Runtime coverage checks detail/totals, fallback, snapshot
+stability after deletion, and a French cross-sheet expression evaluated back to
+the report value. Session coverage checks semantic picking and range transitions.
+The production app still uses the legacy runtime; host migration remains open.
+
+Validation: 1918 runtime tests and 1087 session tests pass, along with runtime,
+session and app builds and repository checks. The initial concurrent session run
+hit the existing 5-second large-fill timeout; the full isolated rerun passed
+without timeout changes.
+
+### Formula reference pointer lifecycle
+
+The replacement interaction controller now owns beginning, extending and ending
+a formula-reference drag. Hosts supply normalized cell coordinates and a pointer
+ID; browser pointer capture remains host-owned. Other pointer IDs and worksheet
+changes cannot extend the active drag. Release retains the picked formula span
+for subsequent editor operations without committing the draft or moving the
+worksheet selection.
+
+Typing, cancellation and newer interaction intents invalidate pointer tracking.
+A synchronous observer that replaces the edit/reference or ends the pointer
+cannot have its newer state overwritten when the original move completes.
+Focused interaction regressions cover these transitions. Production DOM pointer
+wiring and the remaining session/renderer/app migration are still open.
+
+Validation: all 54 interaction tests pass; interaction and app builds and
+repository boundary checks pass.
+
+### Replacement session to renderer window geometry
+
+The renderer now exposes `createWorkbookGridWindowInput` over a captured
+`WorkbookSessionSnapshot`. It derives dimensions, effective hidden/filtered/
+outline rows and columns, zoomed layout and frozen-pane geometry from that same
+version. Its output feeds the existing render transaction/window contract.
+Layout calculation was extracted from the legacy session adapter into a shared
+renderer helper so both paths use the same geometry algorithm.
+
+Two replacement-session integration tests cover geometry, freeze panes, zoom,
+filter visibility, collapsed outlines, active-sheet switching and old snapshots
+after undo. All 414 renderer tests pass, with renderer/app builds and repository
+checks. The production app's cell-read providers, frame binding and broader
+runtime replacement remain unfinished; this entry point does not switch the app.
+
+### Replacement session cell read model
+
+`getWorkbookCellReadModel` now derives a cell's semantic read model from a
+captured replacement session: merge bounds/anchor, selected/active/editing flags,
+effective conditional formatting, localized display text, alignment and text
+color. The cell retains plain immutable values, including stored errors. Existing
+format algorithms receive only a temporary domain-value input; no error class or
+mutable formatter object escapes in the read model. Hidden table headers retain
+their content while their display is suppressed.
+
+Four tests cover localized calculated values and conditional formats across
+snapshot changes, merge coverage and selection, errors and format-only blanks,
+spill results and hidden table headers. All 1091 session tests pass. Canvas cell
+sources, checkbox/Pivot presentation metadata, batched read caching and production
+frame wiring still need migration before this can replace the legacy grid read
+provider.
+
+### Batched replacement cell reads
+
+`getWorkbookCellReadModels` expands a requested region to intersecting merges,
+then reads its cells and effective formats through bounded workbook batch APIs.
+Formatting shares an evaluation context across the region. Only merge anchors
+are returned, in row-major order, with the same semantics as single-cell reads.
+
+The session retains at most 128 batches and 50,000 read models per captured
+snapshot in a weakly keyed cache. New selection/editing snapshots cannot reuse
+stale session flags; cache eviction recomputes equivalent results. Tests cover
+merge expansion, parity with individual reads, old/new session isolation,
+eviction and oversized expanded regions. All 1094 session tests pass. Canvas
+source and production frame migration remain open.
+
+### Replacement session to canvas cell models
+
+The renderer now provides `createWorkbookCanvasCellSource` and
+`buildWorkbookCanvasCells`. They consume replacement session read models directly,
+including plain stored error values, and use the shared canvas model and overflow
+clipping algorithms. Paint helpers now depend on the cell fields they actually
+paint rather than the legacy workbook's cell type. Existing legacy callers retain
+their typed read-model contracts.
+
+The new source captures display options, suppresses editing/hidden text, retains
+bounded neighbor reads and uses session batch reads for regions. The window
+builder derives table painting from the captured workbook inside renderer.
+Three tests cover resulting canvas text/style/merge geometry, overflow blocking,
+old snapshots, editing visibility, captured options and table header painting.
+All 417 renderer tests, renderer/app builds and repository checks pass. Checkbox
+and Pivot presentation metadata and production frame/DOM wiring remain open.
+
+### Pivot cell presentation in replacement canvas output
+
+Workbook snapshots now expose sparse `pivotCellStyles` metadata for a region.
+It combines retained layout cell roles and row/column positions with the authored
+report style, under a bounded read budget. Session single-cell and batch reads
+carry this metadata; batches query it once for the region. Existing canvas Pivot
+palette/role rendering and overflow-background checks now consume these reads.
+
+Tests verify immutable sparse metadata, invalid range handling, old snapshots
+after deletion and actual medium-green Pivot header/value canvas output. All
+1919 runtime and 418 renderer tests pass. Runtime, session, renderer and app
+builds and repository checks pass. Checkbox presentation and production frame/
+DOM runtime migration remain unfinished.
+
+### Replacement checkbox semantics
+
+`getWorkbookCheckboxReadModel` resolves the latest covering boolean validation
+rule, merge anchor and literal cell state. It exposes an owned
+`session.toggleCheckbox` descriptor tied to the rule identity. Toggle commands
+resolve state when they reach the serialized session queue, preserving repeated
+toggles, normal protection enforcement and exact undo. Removed/replaced rules
+and formula-valued targets reject without writing.
+
+The French toggle regression exposed validation against English-only text after
+localized input had already been parsed. Boolean validation now also accepts
+parsed boolean literals while excluding formula results and quoted text. The
+runtime's 1920 tests pass. Checkbox read models are not yet attached to replacement
+canvas cells or DOM overlays; production migration remains unfinished.
+
+All 1098 session tests pass, including four checkbox regressions. Runtime,
+session and app builds and repository checks pass.
+
+### Checkbox presentation through replacement cell reads
+
+Checkbox derivation now reuses captured rules and cell values in both single and
+batch session reads. The canvas contracts accept replacement checkbox command
+descriptors without converting them to legacy commands. Valid checkbox states
+paint glyphs while suppressing boolean text; invalid formula values retain their
+text. Editing cells and hidden table headers suppress checkbox glyphs.
+
+The integration check also exposed text overflow through a blank checkbox. Both
+canvas sources now report rendered checkboxes as overflow blockers to the shared
+clipping algorithm. Tests cover merged checkbox read parity, checked/unchecked/
+blank/invalid canvas states, executing the emitted toggle descriptor, old snapshot
+stability, editing suppression and overflow blocking. All 1099 session and 420
+renderer tests pass. Production checkbox DOM overlays and full app runtime/frame
+migration are still unfinished.
+
+### Replacement checkbox overlays and DOM dispatch
+
+`createWorkbookCheckboxOverlays` derives pane wrappers and local button rectangles
+from captured session reads and a render transaction. Merged bounds center the
+control consistently with canvas painting. Frozen and split panes retain separate
+placement/identity, offscreen buttons are excluded, and wrappers provide clipping
+without React calculating spreadsheet geometry. `createWorkbookGridWindow` also
+exposes window/transaction creation directly from a snapshot and viewport.
+
+The existing `CheckboxOverlay` component now accepts replacement models with an
+explicit command dispatcher. It renders the supplied clipping/placement and
+routes the descriptor to that dispatcher. Legacy callers retain their existing
+path. Two renderer tests cover frozen merged controls, scroll exclusion and
+split-pane copies; a DOM test clicks a real replacement-session checkbox and
+verifies both split controls update without invoking legacy interaction or
+propagating pointer/click events. All 422 renderer tests and the focused DOM test
+pass, along with renderer/app builds and repository checks. Production runtime
+and frame binding still use the legacy session and remain to be migrated.
+
+### Replacement grid frame assembly
+
+`createWorkbookGridFrame` captures one session snapshot and copies viewport facts
+before deriving the shared grid frame: cell panes, header selection, borders,
+selection outlines, table controls/regions, scrollbars and checkbox overlays.
+It feeds the existing renderer frame model instead of assembling paint models in
+React. A session spill-selection read model resolves child cells back to their
+anchor extent for selection outlines.
+
+Layout is cached by workbook snapshot, active sheet and zoom, with one retained
+layout per weakly keyed workbook version. Sealed boundary arrays can be reused
+across selection/draft changes without allowing callers to poison the cache.
+Geometry or zoom changes rebuild it. Tests cover consistent frozen-pane cells and
+checkboxes, editing suppression, old snapshots, copied viewport facts and layout
+reuse/invalidation, plus selected-spill snapshot semantics.
+
+The frame's replacement clipboard and formula-reference read models are still
+pending; those overlay inputs remain empty. Editor/sheet-object overlays, other
+controls and production host migration also remain open. This frame entry point
+is not yet a full production replacement.
+
+### Compact formula-reference extraction prerequisite
+
+Formula-language reference extraction now accepts `compactRanges` so a range can
+be represented by its normalized opposite corners. Complete and incomplete
+formulas can highlight a full worksheet without allocating one coordinate per
+cell. Existing callers retain enumerated ranges by default; defined-name and
+structured-reference resolvers still own their returned coordinates.
+
+Extraction also accepts an explicit function registry and passes it to parsing,
+so lambda binding semantics follow the supplied workbook vocabulary. Regression
+tests cover worksheet-sized ranges, reversed qualified ranges, singleton ranges,
+legacy enumeration, and registries with and without lambda support. This is a
+prerequisite only: the replacement session reference read model and its grid
+frame integration remain outstanding.
+
+Defined-name and structured-reference extraction callbacks can now return
+multiple areas. Each nonempty area remains a separate reference with its own
+sheet and coordinates; areas from one source occurrence share a span and color.
+This avoids collapsing disjoint regions or cross-sheet targets into an invalid
+bounding rectangle. Returned coordinates are copied. Tests exercise both AST
+and incomplete-formula fallback paths, empty areas, shared colors and caller
+ownership. Future editor text consumers must render each distinct source span
+once; the replacement runtime/session highlight query remains to be connected.
+
+### Captured workbook formula-reference query
+
+`WorkbookSnapshot.formulaReferences` now resolves compact logical references
+using the captured registry, settings, names and tables. Static named references
+retain separate areas and worksheet qualification; structured references use
+the established bounds resolver. Results are deeply owned and immutable, and no
+referenced cell values are read. Input, resolver work and output coordinates
+share a query budget. Limit exhaustion is rethrown after tolerant extraction so
+its parser fallback cannot silently convert exhaustion into empty highlights.
+
+Runtime tests cover old-snapshot stability, qualified local names, cross-sheet
+named unions, full-sheet complete/incomplete drafts, immutable coordinates and
+limit recovery. The session status read model and renderer frame binding remain
+pending; production still uses the legacy highlight path.
+
+### Replacement session/frame formula highlights
+
+`getWorkbookFormulaReferencesReadModel` exposes available, inactive and
+calculation-limit states from the captured editing draft. Selected text remains
+highlightable; committing or unavailable editing worksheets are inactive.
+Budget failures preserve the draft and later queries can recover normally.
+
+`createWorkbookGridFrame` now feeds those references to the shared renderer
+overlay derivation with the captured editing worksheet name. Renderer-owned
+geometry filters references to the active worksheet. Tests cover draft changes,
+retained snapshots, plain text, selected editor text, commit suppression and
+budget recovery. All 1,102 session tests and 425 renderer tests pass, along with
+session/renderer/app builds and repository checks.
+
+The replacement frame no longer leaves edit-formula references empty. External
+chart/conditional-format highlights, clipboard state, editor/object overlays and
+production host migration remain outstanding.
+
+The replacement formula-highlight frame is also exercised through the actual
+canvas painter with two independently scrolled split panes. The painter already
+fans shared sheet-coordinate commands out to each compatible pane; no new
+placement implementation was needed. The regression verifies both painted
+copies, the exact 20-pixel difference from pane scrolling and separate clip
+rectangles. All 426 renderer tests and the renderer build pass.
+
+### Replacement editor read model and overlay
+
+`getWorkbookEditorReadModel` combines the captured draft, cell formatting,
+formula-assist state and exact reference text segments without geometry. It
+preserves leading whitespace and formula prefixes, and renders a multi-area
+name's source text once. Highlight-limit failures retain plain draft text.
+
+The replacement frame now includes an editor overlay derived by the established
+renderer editor-placement helper. That helper accepts plain canvas presentation
+data instead of requiring the legacy cell read type. Merged dimensions, text
+alignment/color and formula help flow through to the overlay. Tests cover owned
+segments, retained snapshots, plain/budget-limited drafts and merged editor
+geometry. All 1,104 session tests and 427 renderer tests pass, with the relevant
+builds and repository checks.
+
+The app's `CellEditor` still obtains event/session wiring through its legacy
+store hook. This overlay is ready for replacement host wiring, but that host
+migration, clipboard semantics and object/external-reference overlays remain
+unfinished.
+
+The replacement cell editor now renders the existing completion and signature
+widgets from its renderer model. Pointer hover updates validated session indices;
+completion and signature selection dispatch semantic interaction intents and keep
+text/caret together without committing the draft. Menus hide when the editor loses
+DOM focus or is composing IME input. Display language remains an app prop. Session
+coverage checks invalid/stale hover indices and keyboard acceptance after hover;
+DOM coverage exercises completion and signature clicks, caret/focus retention,
+composition hiding and blur hiding. Production root migration remains pending.
+
+Real Bun.WebView coverage now exercises completion clicks and a scrolled signature
+option, verifying menu positioning, draft text, caret, retained textarea focus and
+unchanged history. Visual inspection exposed the Google Fonts CSS import delaying
+local utility styles. Optional font loading now uses an independent nonblocking
+stylesheet link in the app entry and replacement fixture; local layout styles no
+longer wait on that external request. Both menu screenshots were inspected with
+styles applied. These remain replacement-fixture checks, not production migration.
+
+The replacement now has a `WorkbookGrid` DOM host joining its captured frame,
+canvas and editor. Body pointer coordinates pass through renderer hit testing;
+cell/shift selection, merged-region expansion, formula reference picking and
+commit-before-selection are session operations. Interaction coordinates keyboard
+targets and edit completion. The host handles focus, DOM keyboard events and plain
+text clipboard events, and invalidates text painting when document fonts load.
+The replacement browser fixture now mounts this host and exercises cell selection,
+text entry, Enter commit and arrow navigation alongside the editor/menu checks.
+Session tests verify merged selection and validation before committing; DOM tests
+verify rejected edits retain their draft, selection and focus. This is not yet the
+production grid: drag selection, scrolling controls, header interactions, remaining
+overlays and rich clipboard integration are still required before switching roots.
+
+Body dragging now uses interaction-owned pointer identities and captured session
+state. It extends/shrinks merged-aware selection, routes formula reference drags,
+and buffers the latest movement while a prior cell edit is committing. A normal
+release retains that final destination; cancellation, newer commands, external
+selection changes, rejected edits and host teardown invalidate it. The DOM host
+wires pointer capture/release and movement/cancellation, while redundant focus
+reports no longer cancel a newly started drag. Focused interaction and DOM tests
+cover these lifecycles. Bun.WebView also exercises released-before-commit ranges
+and formula picking through synthetic pointer events in the integrated fixture;
+those tests do not establish native pointer-capture coverage. Edge autoscroll and
+remaining header/scrollbar/overlay interactions are still pending.
+
+The replacement grid now uses a renderer-owned viewport store for wheel scrolling,
+scrollbar thumb dragging and track paging. It reuses the generic wheel/scrollbar
+math, clamps against the captured frame, preserves local offsets across host size
+changes, and cancels scrollbar drags when layout changes. Scrollbar tracks and the
+corner no longer hit underlying cells. The app forwards normalized wheel input
+through a non-passive DOM listener, leaves Ctrl-wheel available to the browser,
+and renders the canvas/editor from the current viewport snapshot. The sheet host
+clips editor overflow at its outer boundary. Renderer tests cover wheel units,
+limits, resize, pointer identity, track paging and observer isolation; DOM/browser
+checks confirm scrolled cell hits and editor movement without losing focus or
+creating history. The scrolled-editor screenshot was inspected. Automatic cell
+reveal, per-sheet scroll memory, pane-specific editor clipping and edge autoscroll
+still need integration before production parity.
+
+Session snapshots now publish an immutable `selectionFocus` together with selection
+changes. Shift navigation updates this moving endpoint before notification, while
+the active cell remains the anchor; old snapshots retain their previous focus.
+Renderer frames derive its merged-cell rectangle. The viewport reveals changed
+focus or a newly started editor, accounting for frozen areas, sheet chrome and
+scrollbar space. Rebuilding a frame after manual wheel movement does not snap back
+to the selection. Focused session/renderer tests cover publication consistency,
+shift endpoints, frozen targets and manual scroll; DOM/browser checks verify that
+keyboard destinations and new edits appear inside the visible body. Per-sheet
+scroll restoration, pane-specific editor clipping and edge autoscroll remain open.
+
+The renderer viewport now retains independent scroll offsets for existing sheets.
+A sheet switch saves the outgoing offsets, restores the destination offsets (or
+starts at zero), clamps to current limits, and cancels scrollbar dragging. It does
+not immediately reveal the unchanged selected cell and overwrite the restored
+viewport. Frames carry the live sheet IDs so deleted-sheet entries are discarded.
+Renderer tests cover independent restoration, stale drag rejection and resizing;
+DOM tests switch sheets and verify subsequent cell hits use each restored offset.
+This remains in-memory renderer state, independent of workbook persistence.
+
+The replacement editor now carries pane clip bounds from the renderer transaction.
+Measured editor growth derives its CSS clip path and visibility from those bounds;
+React applies the result mechanically. Body editors cannot paint or intercept
+pointer input over frozen rows/columns, and fully clipped drafts remain mounted
+and focused while formula menus hide. Renderer and DOM tests cover partial/full
+clipping. Bun.WebView verifies hit testing on both sides of the frozen boundary;
+the partial-clip screenshot was inspected. Remaining interaction and production
+migration gates are unchanged.
+
+The replacement grid now mounts checkbox controls over its canvas using a pure
+app component and renderer pane placements. Click and native button keyboard
+activation dispatch the session toggle descriptor, and undo restores the value.
+Session cell read models expose `canToggle`; controls disable while a cell draft
+is active, avoiding a user toggle that would invalidate that draft. The new host
+does not invoke legacy checkbox interaction hooks. Browser verification caught a
+canvas stacking interception; the checkbox control layer now sits above it, and
+an explicit center-point hit test plus real clicks verify the fix. Session, DOM
+and integrated browser coverage exercise availability, toggling and undo.
+
+Replacement header selection now supports rows, columns, Shift extension and the
+corner select-all target. Session validates header indices, expands intersecting
+merges and commits an existing draft before publishing a header destination.
+Selection focus carries an optional axis so row-header reveal preserves horizontal
+scroll, column-header reveal preserves vertical scroll, and select-all preserves
+the viewport. Renderer maps frozen/scrolled header coordinates to semantic targets;
+React dispatches them mechanically. Session, renderer, interaction, DOM and browser
+checks cover these paths. Header drag selection, boundary resizing and whole-axis
+formula-reference picking remain pending.
+
+Replacement header drags now extend whole rows or columns through header and body
+hits, preserving their original axis. The shared interaction lifecycle handles
+pointer identity, cancellation, external selection changes and buffered movement
+across draft acceptance. Release between commit publication and buffered replay
+now retains the final destination for both header and body drags. App hosts capture
+the pointer and report renderer hits; session continues to own selection semantics.
+Interaction, DOM and browser regressions cover dragging and release. Boundary
+resizing, edge autoscroll and whole-axis formula-reference picking remain pending.
+
+Replacement header boundaries now support row/column resize dragging. Renderer
+captures pane and zoom geometry, publishes an immutable guide preview, clamps to
+the workbook dimension minimums, and emits one dimension command on release.
+Pointer mismatch, cancellation, Escape, scrolling, layout changes and an active
+draft prevent stale resize completion. React handles capture/focus and mechanically
+renders the guide; session dispatch supplies normal command validation and undo.
+Tests cover no-write previews, fractional widths, frozen headers, zoom conversion,
+clamping, cancellation, observer isolation, undo and browser editor alignment after
+resize. Resizing remains disabled during a draft. Hover resize affordances,
+automatic sizing, edge autoscroll and whole-axis formula picking remain pending.
+
+Header hover now exposes resize cursors through the same renderer hit resolver
+used to begin a resize. Frozen panes, zoom, scrollbar exclusion and active-draft
+availability therefore agree between cursor and drag behavior. The app retains
+only the pointer position and clears it on leave; frame changes rederive the
+cursor. Unit, DOM and browser checks cover these affordances without mutations.
+
+Replacement selection drags now autoscroll beyond the visible grid. Renderer owns
+bounded elapsed-time scrolling, worksheet limits, frozen-pane hit resolution and
+the resulting cell destination. Interaction exposes the live drag sheet and axis;
+row/column drags preserve the other scroll axis, and formula reference drags use
+the same geometry. The app supplies animation ticks, buffers pointer positions,
+and cancels scheduled ticks on release, cancellation or teardown. Unit tests cover
+axis constraints, frozen cells, invalid input and limits; controlled DOM ticks
+cover cancellation/unmount; browser checks exercise continuous selection and
+formula extension, release stability, focus and unchanged workbook history.
+
+Formula header picking now inserts ranges spanning the picked worksheet rows or
+columns, using explicit cell endpoints such as B1:D100. Session
+tracks the reference axis in the draft, quotes cross-sheet names, preserves the
+anchor while extending on that axis, and resets it when switching to cell picking
+or another axis. Header gestures retain formula-reference pointer ownership and
+editor focus; body movement and edge autoscroll preserve the picked axis. Keyboard
+extension also retains the axis. Session, interaction, DOM and browser tests cover
+these paths, and a committed cross-sheet column-range SUM verifies calculation.
+The formula parser does not support whole-axis shorthand such as B:B or 2:4;
+header-generated ranges therefore cover the worksheet dimensions at pick time.
+The corner select-all target is still a worksheet selection rather than a formula
+reference pick.
+
+The replacement grid now mounts a totals-function picker for the active table
+totals cell. Session supplies immutable choices with stable table/column command
+identities, selected/custom-formula state and protection availability. Renderer
+places the picker beside the value, including at frozen-column boundaries, and
+clips it away from scrollbars. React renders a localized native select and submits
+the selected descriptor through session. Tests cover calculated totals, exact undo,
+captured reads, protected sheets, editing visibility, pane geometry, DOM changes
+and browser hit testing. Visual inspection confirmed the calculated total remains
+visible beside its control. Table filter menus and table resize handles still need
+replacement-host integration.
+
+Replacement table filtering now has session-owned header read models and stable
+column commands for applying/clearing criteria and value sorting. Command execution
+resolves the current table/column identity after earlier queued edits, merges with
+the current criteria, and delegates validation/history to runtime. Captured clear
+commands affect only their column, and sorting follows a column moved by structural
+insertion. Tests cover concurrent criteria, exact undo, removed targets, visibility,
+protection, draft availability and immutable captured reads. Replacement filter
+menu contents, renderer buttons and the browser menu are still pending.
+
+Table filter value menus now have a replacement session read model. Sparse reads
+group calculated and authored values by filter equality, retain spreadsheet display
+formatting, include filtered-out rows, and count blanks without expanding empty
+rows. Headers and totals are excluded. Value selections produce stable-column
+commands; all selected values clear the criterion, empty selection excludes all
+rows, and unknown selection keys cannot accidentally clear a filter. Tests cover
+numbers, formulas, errors, booleans, case-insensitive text, exact blank counts in a
+100,000-row sparse table, captured reads and explicit query-limit results. Renderer
+buttons, browser menu integration, condition controls and color choices remain
+pending.
+
+The replacement grid now renders table filter buttons with renderer-owned pane
+clipping and scrollbar clearance. Opening a button queries the session value menu;
+React owns search text, checkbox drafts, positioning and focus. Users can apply
+value selections, clear a column filter and sort either direction. Workbook changes
+invalidate an open menu, query limits disable value application, and editing or
+protection disables the header controls. DOM checks cover filtering, clearing,
+sorting with undo, Escape focus restoration and external-change dismissal.
+Renderer checks cover frozen panes and offscreen headers; browser checks exercise
+the visible menu, filtering, clearing and keyboard dismissal. Condition controls,
+color choices, range filter menus and table resize handles remain pending.
+
+Replacement table menus now include condition filters for text, numeric, boolean
+and date columns, with optional AND/OR conditions. Session derives operators and
+initial drafts, parses operands using captured workbook locale/date/separator
+settings, and returns stable-column commands. Incomplete or unsupported drafts
+cannot apply or clear a criterion. React owns the transient form and localized
+labels; reopening a condition filter restores its fields and focuses its operator.
+Tests cover compound visibility, undo, invalid drafts, blanks, localized decimals
+and dates, and saved-condition round trips. DOM and browser checks cover applying,
+reopening and clearing through the menu; visual inspection confirms the controls
+fit. Color choices, range filter menus and table resize handles remain pending.
+
+Replacement table menus now support cell/text color filtering and sorting. A
+separate session query enumerates effective formats, including table banding,
+conditional formatting and formatted blanks, and excludes headers/totals. It
+retains an absent active color and offers explicit no-color choices. The bounded
+query runs only when Color is opened; exhausting its budget does not invalidate
+the sparse value menu. Session emits stable-column color-sort descriptors, and
+React renders swatches, radio choices and sort controls. Tests cover effective
+color membership, saved reads, absent colors, no-color filters, undo, queued column
+insertion and independent query limits. DOM and browser checks verify applying,
+reopening, clearing and sorting; visual inspection confirms the menu fits.
+Range filter menus and table resize handles still need replacement integration.
+
+Range-filter header semantics and session commands now cover per-column criteria,
+clearing and sorting. Unlike table columns, range columns have no durable identity;
+commands capture the workbook revision and reject stale coordinates at queued
+execution, requiring the menu to be reopened. Sorting excludes the totals row and
+lets the runtime record the primary sort key on the matching filter region.
+Session tests cover retained criteria, exact undo, totals preservation, queued
+column insertion, input ownership and editing availability. The range headers
+and shared value/condition/color menu still need renderer and app integration.
+
+Range filters now render through the shared filter overlay and menu. A session
+filter-source abstraction resolves table or range targets and supplies body bounds;
+value enumeration, condition parsing and effective-color enumeration use that
+common source. Range color sorting emits revision-guarded range commands. Renderer
+placement covers both sources in frozen/scrolled panes, and React passes target
+descriptors without deriving filter semantics. Range labels use evaluated header
+values. Tests cover range values/conditions excluding totals, pane placement,
+color apply/reopen/clear/sort/undo, and a real-browser totals-preserving flow; the
+captured range menu was visually inspected. Table resize handles and the broader
+production-shell replacement remain pending.
+
+The replacement session now exposes the active table's resize bounds and a
+revision-guarded resize command. Both axes commit in one runtime batch and one
+undo entry, contracting an axis before expanding the other. Newly included body
+content is preserved; occupied totals destinations reject the whole operation.
+Header-only tables remain supported. Session tests verify data preservation,
+exact undo, rollback after a provisional column resize, stale queued commands,
+invalid bounds and header-only shrink/restore. Renderer drag preview and DOM
+pointer integration for this command remain pending.
+
+The table-resize handle is now connected in the replacement grid. Renderer hit
+ testing uses the same corner model as canvas painting, derives nearest-boundary
+previews with semantic size limits, and emits the captured session command only
+on a changed release. Previews render through the existing dashed canvas frame.
+React handles pointer capture and forwards coordinates; Escape, pointer loss,
+window blur and invalidating workbook/layout changes cancel. Protected tables do
+not expose the resize handle. Renderer and DOM tests cover preview isolation,
+release, undo, pointer identity, invalid coordinates, stale state and frozen-pane
+geometry. A WebView flow verifies commit/cancel and its preview screenshot was
+visually inspected. Edge autoscroll for table dragging and broader production
+shell integration remain pending.
+
+Table-resize dragging now autoscrolls at the grid edges. The host schedules clock
+steps, renderer computes bounded scroll movement, and preview hit testing uses
+the resulting scroll immediately, including release before the next React frame.
+The active selection and workbook remain unchanged during the drag. Renderer
+coverage verifies stationary-pointer progress and sheet-boundary clamping; the
+browser flow holds the pointer beyond both edges, verifies a larger committed
+range and one undo entry, and confirms the selection stays fixed. The scrolling
+preview screenshot was visually inspected. Broader production-shell replacement
+and its final integration audit remain pending.
+
+The production-integration audit confirms that range copy/cut/paste/fill command
+families are still absent from the replacement runtime. The current text-paste
+path and rendered fill handle do not satisfy rich-transfer parity. Implementation
+now starts with an exhaustive authored-cell transfer contract: copy/fill-copy
+carry source formatting and annotations; series fill keeps destination
+annotations while taking source formatting. Formula/series content must be
+prepared explicitly by its participant, and calculated/spill/program data cannot
+enter the record. The policy drives field selection and fails compilation if an
+authored cell field is added without a decision. Tests cover copied notes,
+threaded comments, hyperlinks, immutable ownership, series metadata and blank
+replacement. All 1925 runtime tests and both runtime TypeScript builds pass.
+Range-owner transfer, formula/reference translation, atomic command composition,
+clipboard session state and fill pointer integration remain required before the
+range-transfer completion gate can be satisfied.
+
+Range-copy content preparation now translates relative A1 endpoints while retaining
+absolute anchors and original qualifiers, including repeated qualified range
+endpoints. It reuses the independent formula-language coordinate rewriter, leaves
+strings and structured references untouched, and invalidates a whole reference
+range when an endpoint leaves valid coordinates. Literal content and source
+metadata remain owned data and are never reparsed as formulas. Coordinate checks
+and conservative work reservation precede translation. Tests cover mixed anchors,
+quoted qualifiers, repeated qualifiers, underflow/overflow, literal ownership and
+work exhaustion; all 1929 runtime tests and both TypeScript builds pass. This is
+the authored-content participant; historical formula bindings, range-owned
+metadata and public atomic transfer commands still require composition.
+
+The authored-cell range-copy participant now reads sparse source and destination
+rectangles from immutable stores, clears destination records corresponding to
+source blanks, and installs translated content through the exhaustive transfer
+contract. Overlapping copies always read the original source. It validates both
+sheet extents, charges traversal and materialization, and returns only actual net
+cell changes; identical copies preserve the destination store identity. Tests
+cover overlap, formula/annotation preservation, copied blanks, a million-row sparse
+rectangle, no-op effects and budget failure after provisional destination clearing.
+All 1933 runtime tests and both runtime builds pass; the final focused rollback
+regression also passes. This participant is not a public copy command: protection,
+generated ownership, formula bindings and range-owned metadata must be composed
+before any copy result can be published.
+
+Range-copy border preparation now transfers cell-owned contributions independently
+on horizontal and vertical edges, retaining adjacent outside owners and source
+precedence. Missing source contributions remove destination-owned sides. Reads
+use original maps so overlapping copies cannot consume provisional writes, and
+identical results retain destination identity. Sparse traversal and detached-map
+materialization are budgeted. Cells and borders now share validated copy geometry.
+Tests cover all four sides, neighboring owners, blanks, overlap, a million-row
+sparse region and budget rejection; all 1937 runtime tests and both runtime builds
+pass. Borders remain a private participant pending complete range-copy composition.
+
+Range-transfer rule coverage now clips source intersections, translates their
+union, and subtracts the destination overwrite area while retaining outside
+coverage. It operates on rectangles, including reversed and overlapping input
+ranges, without enumerating cells. Local-sheet coverage, bounds and work budgets
+are validated. Seeded tests compare copied and retained coverage with independent
+cell-membership checks, and a trillion-cell rectangle fits a small work budget.
+All 1940 runtime tests and both builds pass; the final diversified seeded test also
+passes in isolation. Rule identities, priority, formula anchors and historical
+bindings remain separate participants; coverage alone does not enable copying
+validation or conditional-format rules publicly.
+
+Copied rule bindings now retain their historical coordinate basis and structural
+edit chain, clip their coverage to the source selection, and append one displacement
+per changed axis. Formula slot labels remain stable and empty slots stay explicit;
+large coverage stays rectangular. Tests compare every copied instance against a
+resolved source formula after row deletion, verifying that copying does not rebase
+an already rewritten template or double-translate it. All 1942 runtime tests and
+both builds pass. This participant handles coordinate transfer; cross-sheet host
+rebinding and full validation/conditional-format rule assembly remain pending.
+
+Historical rule programs now support an explicit cross-sheet host transition.
+Replay retains the source reference context for earlier structural edits, then
+switches unqualified references to the destination without renaming explicit
+qualifiers. Subsequent source deletion invalidates explicit source references
+without deleting the copied owner. The document codec validates transition chains
+and affine displacement against the host active at each step, and sheet copying
+remaps transition identities. Pivot-program decoding continues to reject this
+cell-only transform. Tests cover historical source edits, later destination edits,
+source deletion, JSON round trips and inconsistent transitions; all 1945 runtime
+tests and both runtime builds pass. Full copied-rule assembly remains pending.
+
+Validation-rule copying now assembles one caller-identified rule with clipped
+coverage, preserved messages/list sources/checkbox presentation, and copied
+formula bindings. Unbound formulas become explicit historical programs before
+copying, retaining the original implicit numeric anchor; overlapping source
+coverage is unioned before program construction. Cross-sheet copies switch hosts
+after coordinate translation. Destination rules retain outside coverage and their
+original formula basis, with historical bindings restricted accordingly. Tests
+cover numeric formulas, list sources, checkbox rules, overwritten first rows,
+repeated copies and restricted binding reads. The full 1948-test runtime suite,
+both builds and boundary checks pass; the additional repeated-copy regression
+passes in the four-test focused suite. Conditional-format assembly and public
+range-copy composition remain pending.
+
+Conditional-format copying now assembles range-owned rules with clipped coverage,
+priority, stop behavior and styling intact. Formula-bearing conditions, including
+visual thresholds, capture original anchors and copy historical bindings through
+the shared rule-program constructor used by validation. Overlapping coverage
+produces one logical copied population. Removing destination coverage retains its
+original anchor and restricts existing bindings. Pivot-scoped rules remain with
+the Pivot owner and do not transfer as ordinary range rules. Tests cover copied
+formula programs, color-scale formula thresholds, outside coverage and Pivot
+ownership; all 1952 runtime tests, both builds and boundary checks pass. Public
+range-copy composition, protection/generated-owner guards and remaining transferred
+owners still need integration.
+
+Range-copy rule collection preparation now composes validation and conditional
+formats using original source coverage, retained destination coverage, and one
+provisional rule-ID cursor. The caller supplies the workbook-wide occupied rule
+catalog; collision or exhaustion aborts preparation without exposing earlier
+copied collections. Empty source coverage clears destination rules without
+allocating IDs. Tests cover overlapping copies, late collision rollback, cursor
+exhaustion and blank-source replacement. All 1955 runtime tests pass, with the
+three focused tests rerun after correcting a fixture's literal operand tag; both
+TypeScript builds and boundary checks pass. This remains a private participant:
+public range-copy command composition and the remaining owner guards are pending.
+
+Copy source preparation now captures sparse generated content. Isolated spill
+children become literals; when the selected source includes their formula anchor,
+children remain blank so the copied formula can regenerate its spill. Pivot
+values and generated number formats become authored copy inputs, while blank
+Pivot coverage masks underlying authored content and retains annotations/styles.
+Tests exercise the source participant followed by cell copying, million-row
+blank coverage with bounded work, and failure without source mutation. All 1957
+runtime tests, both TypeScript builds and boundary checks pass. Public command
+composition, destination guards, column-width transfer and session integration
+remain pending.
+
+Range-copy ownership guards now reject source/destination merge intersections
+and every destination Pivot footprint, including unstored blank result cells.
+Spill children require their full anchor footprint in the destination; replacing
+an anchor alone remains allowed. Orphaned spill children reject preparation.
+These checks read sparse owners and stored calculation cells, with bounded work
+on large empty rectangles. Four focused regressions cover these cases; all 1961
+runtime tests, both TypeScript builds and boundary checks pass. Protection,
+column-width transfer, public command composition and session integration remain
+pending.
+
+The legacy clipboard audit confirms that column widths transfer only in the
+dedicated width-paste mode, not ordinary rich paste. Its replacement participant
+now copies sparse overrides, resets defaults, preserves outside widths, and reads
+original source widths during overlap. Equivalent results retain destination
+identity; invalid geometry, malformed widths and budget exhaustion reject without
+mutation. Four regressions include a nearly million-column copy with two reads.
+All 1965 runtime tests, both TypeScript builds and boundary checks pass. Public
+copy/paste command composition, protection and session integration remain pending.
+
+Cell input now uses a shared root preparation step for authored cell changes.
+It preserves the existing table total/calculated-column overrides, header
+normalization, structured-reference rewrites, grid/name growth and calculation
+sequence. Rich content can use this step without passing through text parsing.
+All 1965 existing runtime tests pass, along with a new focused regression for
+literal formula-looking text, numeric content, recalculation and provisional-state
+isolation. Both TypeScript builds and boundary checks pass. Public range-copy
+composition and protection integration remain pending.
+
+The public runtime now exposes `range.copy` with explicit source and target
+worksheets and coordinates. Root composition captures the original source,
+prepares cells, borders and rules, checks destination ownership/protection, then
+uses the shared authored-change pipeline and outer candidate settlement. Validation
+tracks copied coordinates even when a later batch command introduces a rule.
+Public regressions cover overlapping formula/annotation copy, exact undo/redo,
+rule identities, validation rollback, spill regeneration and original protection.
+All 1970 runtime tests, both TypeScript builds and boundary checks pass. The
+remaining integration audit includes border precedence against existing neighbors,
+cross-sheet/table-header cases and broader generated-owner coverage. Session
+clipboard, paste variants, cut and fill integration remain required.
+
+The public border-copy audit found that preserving old source order allowed a
+newer outside neighbor to override a pasted border. Copy preparation now reserves
+fresh ordering for the copied contributions, preserving source order/ties and
+retaining outside contributions. The root publishes the new border counter with
+the copy. Tests cover conflicting neighboring borders, exact counter/history
+restoration, ordering ties and exhaustion without mutation. All 1972 runtime
+tests, both TypeScript builds and boundary checks pass. Cross-sheet/table/generated
+copy integration and the session clipboard/cut/fill families remain under audit.
+
+Cross-sheet copy/reload integration exposed a binding ownership bug: rehosting
+retained the full worksheet argument instead of only its ID/name, producing an
+invalid persisted record. Rehosting now explicitly captures those two fields.
+Public regressions verify copied relative/qualified formulas, conditional-format
+and validation semantics after reload and subsequent edits, plus table-header
+copy with stable column identities and rewritten dependent formulas. All 1974
+runtime tests, both TypeScript builds and boundary checks pass. Broader generated
+copy coverage, grid-growth parity and session clipboard/cut/fill integration
+remain pending.
+
+Range copy now prepares destination grid growth instead of rejecting an otherwise
+valid paste beyond the current bounds. Source geometry remains constrained to
+its captured sheet. Checked destination extents feed every copy participant and
+the shared authored-change pipeline, preserving name caller growth and atomic
+calculation. Blank copies can grow the grid too; normalized no-op cell writes
+still preserve pending metadata/growth. The public regression covers formulas,
+blank growth, exact undo, late batch rollback and unsafe extents. All 1975 runtime
+tests, both TypeScript builds and boundary checks pass. Generated Pivot copy
+integration and session clipboard/cut/fill work remain pending.
+
+Public Pivot copy integration now verifies an entire crosstab, including blank
+coverage. Copied values become independent literals, generated measure number
+formats survive, and the result reloads with the original Pivot definitions
+unchanged. The copied cells remain editable. A separate regression pastes into a
+blank Pivot-owned cell after a provisional batch write and verifies rejection
+with exact rollback. All 1977 runtime tests, both TypeScript builds and boundary
+checks pass. Session clipboard capture/paste, cut and fill remain pending.
+
+Workbook snapshots now expose an immutable `captureRange` capability for
+in-process rich clipboard state. Capture uses the retained version, validates
+local geometry and merges, materializes generated source content, and retains
+only selected sparse cell records. Storage remains behind an opaque token that
+survives command ownership but cannot be forged by serializing its visible fields.
+Tests verify copy-time content after source edits, unrelated-cell exclusion,
+ownership and invalid ranges; the explicit snapshot API contract includes the
+new method. All 1979 runtime tests, both runtime builds, the session build and
+boundary checks pass. Captured-source paste, session clipboard behavior and browser
+serialization remain pending; this capability is not the external clipboard format.
+
+`range.paste` now consumes an opaque captured source through the same atomic
+copy pipeline. It never rematerializes captured cells from live calculation and
+does not mistake pasting onto the original coordinate for a live-copy no-op.
+Captured rules remain eligible after their original owners disappear, with
+collision-aware provisional allocation; historical border order can be rebased
+after undo rewinds counters. Validation tracks paste geometry through batches.
+Public regressions cover source edits, repeated paste, source-sheet deletion,
+rewound rule/border counters, exact history and forged-token rollback. All 1982
+runtime tests, both runtime builds, the session build and boundary checks pass.
+Session clipboard commands and external clipboard serialization remain pending.
+
+The replacement session now owns rich clipboard capture and its semantic read
+model. `copySelection`, `pasteClipboard`, `clearClipboard` and the paste command
+retain copy-time content, capture paste intent at submission, and select committed
+or unchanged results only if navigation has not superseded the intent. Copy adds
+no workbook history; paste uses one history step and preserves the clipboard for
+repetition. Failed copy preserves the prior clipboard, and editing/disposal are
+guarded. All 1154 session tests pass, plus the final focused four-test suite with
+unchanged/rejected paste checks. Session, renderer and interaction builds and
+boundary checks pass. Current capture accepts one rectangle; multiple selections,
+browser clipboard transport, interaction/DOM wiring, cut and fill remain pending.
+
+Session copy now returns copy-time TSV for browser handoff alongside the rich
+clipboard read model. Text comes from the same retained workbook snapshot and
+uses calculated values, canonical numbers, booleans and plain error labels.
+Tabs, quotes and newlines use the shared TSV codec. Field and exact escaped-text
+length limits are checked before serialization; failure preserves the previous
+clipboard. The regression covers formula results, escaping, source edits and an
+oversized field. All 1156 session tests, the session build and boundary checks
+pass. Browser clipboard effects and rich-format transport remain pending.
+
+Browser grid copy now captures rich session content and writes plain text plus
+a per-capture browser marker. Paste uses rich content only when both the marker
+and the current session clipboard identity match; foreign or stale markers use
+text paste, and editor surfaces retain their text behavior. Host code owns the
+DataTransfer effects and marker storage; interaction owns surface eligibility.
+Five focused DOM tests, all 70 interaction tests, the app production build and
+boundary checks pass. A focused Bun WebView test exercises browser ClipboardEvent
+round-trip after source mutation and verifies the original translated formula.
+This verifies browser event routing, not the operating-system clipboard; external
+rich serialization, multiple selections, cut, fill and clipboard outlines remain
+pending.
+
+Grid Escape now dismisses the active copied range through a semantic interaction
+intent and session clipboard clearing. It preserves the workbook, selection and
+history, makes the old rich-paste identity unavailable, and leaves editor Escape
+to the editor flow. Repeated dismissal is a no-op. All 72 interaction tests, the
+interaction build and boundary checks pass. Clipboard outline rendering and the
+remaining clipboard/cut/fill families are still pending.
+
+Copied-range outlines now consume the captured session clipboard in the renderer
+frame. Navigation preserves the source outline, clearing removes it, other sheets
+omit it, and previously captured frames retain their clipboard geometry. A frozen
+pane regression exposed that the shared clipboard overlay assigned a range crossing
+freeze boundaries to one pane. It now emits the same outer edges for each pane to
+clip, preserving hidden-row geometry without introducing seam borders. All 461
+renderer tests, the renderer build, boundary checks and the focused Bun.WebView
+copy/paste flow pass. The captured browser image was inspected and shows the copied
+source outline separate from the pasted selection. Multi-selection clipboard,
+external rich serialization, cut and fill remain unfinished.
+
+Multi-selection copy/paste now coalesces overlapping selections into disjoint
+regions, captures each region at copy time, and preserves relative positions and
+unselected destination gaps. Rich paste submits one atomic workbook batch and
+selects the translated regions; a later destination rejection discards the entire
+paste, and undo/redo treats it as one history entry. Plain-text output leaves gaps
+empty rather than copying unselected source data. Coalescing work, bounding area,
+text size and a 1024-region cap bound capture; rejection retains the prior clipboard.
+The renderer outlines each selected region and omits repeated labels that would
+cover gap cells. Tests cover overlap normalization, relative formulas, source edits
+after copy, gap preservation, atomic rejection, exact selection history and limits.
+All 1159 session, 462 renderer, 72 interaction and five focused DOM tests pass,
+along with session/renderer builds, the app build and boundary checks. Both single
+and multi-range browser clipboard-event flows pass; the multi-range screenshot was
+inspected after correcting label placement. External rich serialization, cut, fill
+and the broader production migration gates remain unfinished.
+
+Contiguous move preparation now has an authored-cell participant that reads only
+the original sparse stores, clears source/destination before installing moved
+records, and returns net changes for all affected sheets. It uses an exhaustive
+move field policy for formatting and annotations, rewrites moved and surviving
+formula references (including absolute anchors and cross-sheet hosts), and clears
+destination cells corresponding to source blanks. Partial formula references reject
+without changing inputs. Internal hyperlinks follow the move on both moved and
+unmoved cells, including exact multi-area targets; partial direct references and
+cross-sheet splits that the hyperlink model cannot represent reject. Work is
+bounded before syntax expansion and during sparse traversal/materialization.
+Tests cover both overlap directions, copied blanks, other-sheet dependents,
+quoted/repeated qualifiers, annotations, literals, single/multi-area links,
+million-row sparse ranges, invalid geometry and preparation exhaustion. All 1991
+runtime tests, both runtime TypeScript checks and boundary checks pass. This is
+detached preparation only: bindings, range metadata, generated-owner/protection
+guards, atomic command composition and session cut/paste remain required before
+exposing a public move command.
+
+Detached move metadata now includes border contribution transfer. It clears source
+owners before placing captured borders, preserves outside neighbors at shared
+edges, assigns fresh destination precedence while retaining source ordering/ties,
+and returns one shared edge map for same-sheet moves. Same-location moves preserve
+identity and the order cursor. Tests cover forward/reverse overlap, all four sides,
+blank clearing, cross-sheet neighbors, sparse ranges and work/order exhaustion.
+Move ownership guards also reject source/destination generated Pivot footprints,
+retain merge and destination spill checks, and require an entire source spill
+footprint even when only the formula anchor is selected. The guards inspect sparse
+calculated stores and region metadata rather than grid area. All 1998 runtime
+tests, both runtime TypeScript checks and boundary checks pass. Rule/binding
+transfers, table/protection checks, other reference owners and public atomic move
+and session cut integration remain unfinished.
+
+Move protection preparation now checks both vacated source and replaced destination
+footprints against their original cells and policies. Editable-range grants are
+honored, but transferred unlocked formatting cannot authorize its own destination
+write. Format/protection-bit, annotation, hyperlink, rule and border changes retain
+the established rich-replacement permissions on both sides. Automatic formula and
+hyperlink reference rewrites outside the footprints remain semantic maintenance,
+not manual edits requiring access to every dependent cell. Focused tests cover
+both sides, grants, metadata permissions, automatic dependents and bounded scans.
+All 2002 runtime tests, both runtime TypeScript checks and boundary checks pass.
+This remains a private move participant; rule/binding/reference-owner composition
+and the public atomic move/session cut path are still unfinished.
+
+Rule move placement is now prepared independently of formula replay. It retains
+the original rule and its historical basis, separates retained/moved coverage,
+clears destination coverage even for source gaps, and preserves one identity for
+same-sheet pieces. Whole rules keep their identity across sheets; cross-sheet
+splits allocate exactly one fresh destination identity. Pivot-scoped rules remain
+with their owner. Geometry, identity collisions and resource exhaustion reject
+without changing captured rules. Tests cover overlapping coverage, multi-range
+validation owners, unchanged anchors, sparse million-row ranges and same-sheet
+grid growth. That growth check also corrected border move preparation to accept
+planned larger dimensions while requiring the same captured edge map. All 2008
+runtime tests, both runtime TypeScript checks and boundary checks pass. These are
+placement plans only: binding replay and complete rule/reference-owner composition
+must precede the public atomic move command.
+
+Moved cell formulas now require an explicit captured name-scope plan and function
+registry. Source-local names are qualified to their original sheet, workbook names
+shadowed by destination locals use an unambiguous workbook qualifier, and an
+actually referenced shadowed global rejects when no usable qualifier exists.
+Missing source names that would resolve to destination locals remain qualified to
+the source instead. The parser preserves LET/LAMBDA locals, strings, structured
+references, already qualified names and registered function calls; user-defined
+function names still follow scope. Stale host names/identities reject before cell
+preparation. Scope capture and formula expansion share the preparation budget.
+All 2015 runtime tests, both runtime TypeScript checks and boundary checks pass.
+This closes the cell-formula name-scope participant; historical rule binding replay
+and the public atomic move/session cut path remain unfinished.
+
+Historical rule bindings now support a move replay step. Reverse replay recovers
+the original instance/host; forward replay follows moved references while leaving
+unrelated references fixed, then applies captured name scope when the owner moves
+across sheets. Retained rule owners can replay reference changes without relocating.
+The stored move decoder validates geometry, host transitions, full binding coverage,
+scope-list consistency and workbook qualifiers without invoking accessors. The
+scope contract now lives with runtime model data. Pivot programs explicitly reject
+this cell/rule move step pending their own reference participant. Tests cover prior
+copy displacement, later structural edits, sheet rename/deletion, save/load,
+malformed programs, partial-reference replay and work exhaustion. All 2021 runtime
+tests, both runtime TypeScript checks and boundary checks pass. Binding construction
+from rule placement, preflight of all affected formula instances and full atomic
+move/session cut composition are still required before exposing the operation.
+
+Rule placement can now construct retained and moved historical binding programs.
+It restricts original program coverage before displacement, preserves slot labels
+and anchors, updates the moved owner host, and appends explicit move replay.
+The result is checked for complete nonoverlapping coverage, valid host transitions
+and grid bounds before returning. Tests cover retained and moved instances in an
+overlap, third-sheet dependents, prior copies, cross-sheet names, serialization,
+missing/duplicate coverage, wrong hosts, growth bounds and resource exhaustion.
+A million-row rule still produces one binding through rectangle operations.
+All 2026 runtime tests, both runtime TypeScript checks and boundary checks pass.
+This proves construction and coverage, not preflight of every formula instance;
+that validation and complete rule/public move composition remain unfinished.
+
+Rule binding construction now requires semantic preflight before returning any
+move program. Variable formula text is replayed at every covered instance under
+the shared work budget; an interior partial-reference failure rejects the plan
+even when its endpoints would pass. Proven instance-independent formula text
+(absolute A1 references with no structured references) uses endpoint replay after
+full geometry validation, keeping million-row absolute programs sparse. This
+proves replay safety, not constancy of calculated values. Large variable coverage
+may exhaust the budget and reject; validation is never silently skipped.
+Tests cover interior failures, two-dimensional coverage, structured references,
+constant programs, malformed geometry, work exhaustion and mandatory construction
+integration. All 2031 runtime tests, both runtime TypeScript checks, boundary and
+omitted-argument checks pass. Complete rule metadata composition, remaining
+reference owners, the atomic public move command and session cut remain unfinished.
+
+Conditional-format move placements now compose into complete per-sheet rule
+collections. Retained and moved pieces with the same identity share one condition,
+priority, stop behavior, style and statistical population, while exact historical
+formula programs preserve their separate reference behavior. Cross-sheet splits
+keep the placement allocator's identities. Threshold formulas receive the same
+mandatory replay preflight as ordinary formula conditions. Empty collections
+explicitly remove fully overwritten owners; malformed coverage, foreign hosts,
+conflicting original identities and mismatched formula slots reject the plan.
+Pivot-scoped rules require their own participant and currently reject this helper.
+Tests cover overlapping moves, cross-sheet threshold references, disjoint duplicate
+populations, interior formula failures, empty collections and bounded work.
+All 2036 runtime tests, both runtime TypeScript checks and repository checks pass.
+This is still a private composition participant: validation rules, other reference
+owners, atomic public move and session cut are not yet integrated.
+
+Validation move composition now combines complete per-sheet placement collections
+with numeric/custom formula programs and direct list-source projection. Original
+anchors, messages, invalid-input behavior, blank handling and checkbox presentation
+survive. Retained third-sheet list owners follow moved source references too;
+broken list tombstones remain broken. Partial direct references and interior
+formula replay failures reject before returning a plan. Tests cover overlapping
+pieces, reversed list references across sheets, retained dependents, checkbox and
+tombstone metadata, slot mismatches and resource exhaustion. All 2041 runtime
+tests, both runtime TypeScript checks and repository checks pass.
+Named validation lists currently encode only a name and resolve against the owner
+sheet. The private composer rejects cross-sheet cases involving source-local names,
+shadowed workbook names or names unresolved in the source but local in the target.
+Explicit persisted scope support and its resolution/lifecycle handling are still
+required; this rejection is not the intended completed cut behavior. Other
+reference participants and atomic public move/session cut integration remain open.
+
+Named validation lists now reuse existing historical formula bindings to retain
+scope, without adding a separate persisted scope field. The condition's name stays
+the slot label; replay qualifies source-local, shadowed workbook and unresolved
+source references as required. Command validation resolves the bound reference
+before attempting owner-relative name lookup. This supports both static and
+formula-defined names, including prospective edits in a batch. Copy and structural
+preparation capture these list programs too. Integration tests load actual moved
+rule output, validate writes through the runtime, round-trip documents, rename and
+delete source sheets, recreate their names, copy moved rules and insert source
+rows. Ordinary copied rules still use destination-local names and reject values
+invalid under the copied rule. All 2049 runtime tests, both runtime TypeScript
+checks and repository checks pass.
+The formula lexer interprets some otherwise valid name labels as cell references
+or localized booleans. Such labels are never synthesized into executable formula
+text; scope-changing moves reject until explicit identifier representation is
+supported. This rare name-syntax case, other move reference participants and the
+public atomic move/session cut flow remain unfinished.
+
+The ambiguous-name syntax gap is now resolved through explicit quoted identifiers.
+Quoted tokens retain their source width, so parser name/callee spans and name
+rewrites consume complete quotes and escaped apostrophes. Defined-name serialization
+quotes labels that the lexer would otherwise classify as cells or booleans;
+qualification, rename and sheet deletion preserve that representation. Named
+validation lists use this serialization and no longer reject scope-changing names
+such as A1048577, ABCD1 or VRAI. Runtime integration checks cover both local names
+and shadowed workbook formula names across moves and source renames. Language
+tests cover exact spans, escaped apostrophes, lexical LET bindings, qualification,
+rename and deletion. All 209 formula, 131 formula-language and 2049 runtime tests
+pass, as do all three package builds and repository checks. Public atomic move,
+remaining reference participants and session cut integration remain unfinished.
+
+Explicit chart references now have a private move participant. Main range sources,
+categories, series values/X values/bubble sizes, series names, chart titles and all
+axis titles follow moved data across sheets. Chart identity, anchor, z-order and
+presentation remain intact. Multi-area sources preserve area order, orientation
+and gaps; a cross-sheet move that would split one reference across multiple sheets
+rejects because that reference model requires one sheet owner. Partial rectangle
+references and resource exhaustion also reject without changing captured objects.
+Table/name/Pivot identities remain with their own participants. Tests cover every
+direct source family, reversed ranges, ordered areas, same-sheet partial area
+movement, atomic failures, unrelated identities and sparse distant references.
+All 2053 runtime tests, both runtime TypeScript checks and repository checks pass;
+the focused chart suite also passes after removing an eager object-key allocation.
+Other reference owners and the public atomic move/session cut flow remain open.
+
+Direct defined-name targets now have a private move participant. Targets follow
+the relocated cells, including reversed rectangle orientation, while name storage
+keys, worksheet/workbook lookup scope, comments and other metadata remain intact.
+A worksheet-scoped name can therefore continue to belong to its original sheet
+while referring to cells on the destination sheet. Formula definitions, Pivot
+result names and reference-error tombstones stay with their respective owners.
+Partial targets and exhausted budgets reject without changing earlier names;
+self-moves preserve identity and million-row targets require constant sparse work.
+All 2057 runtime tests, both runtime TypeScript checks and repository checks pass.
+Formula-name caller histories, other reference participants and atomic public
+move/session cut integration remain unfinished.
+
+Historical move bindings now distinguish caller relocation from reference-host
+relocation. A local formula-defined name can move its caller to another sheet
+while retaining the original reference sheet and lexical name scope. The optional
+stored preservation mode is validated by the document decoder and used by both
+replay and deleted-host checks. Ordinary rule relocation keeps its existing
+behavior. Tests cover a third-sheet reference host, relative caller instances,
+later structural edits, save/load, deletion of the reference versus source host,
+invalid mode values and accessor rejection. All 2060 runtime tests, both runtime
+TypeScript checks and repository checks pass. Complete formula-name caller
+coverage construction and public move/session cut composition remain unfinished.
+
+Formula-defined names can now construct complete historical caller coverage for a
+move. Retained programs still cover vacated source cells; moved source histories
+replace only the destination caller rectangle. Every caller sheet has complete,
+nonoverlapping programs, with mandatory formula preflight before return. Local
+names preserve their reference host; workbook names preserve each caller's prior
+context through relocation. The name document decoder now follows reference-host
+transitions before checking current scope, so valid moved histories round-trip.
+Tests cover overlap, independent sheets, third-sheet local scope, repeated moves,
+missing callers, unsettled grid growth, interior partial references and budgets.
+A million-row absolute name uses at most three sparse programs. All 2066 runtime
+tests, both runtime TypeScript checks and repository checks pass. Updating current
+name definitions, settling growth and composing the remaining move participants
+into the public atomic move/session cut flow remain unfinished.
+
+Defined-name movement now composes direct targets with current formula definitions
+and complete historical caller programs. Current workbook-scoped definitions use
+the authoring reference sheet; local definitions use their scope sheet. Lookup
+scope, authoring coordinates and metadata stay intact while explicit moved
+references are rewritten. Existing callers keep their independently resolved
+history under the updated definition label. Any later invalid name rejects the
+whole prepared result. Tests cover mixed direct/formula owners, separate local
+scope, document binding round-trips, atomic failure and an additional move after
+explicit caller-grid growth. All 2070 runtime tests, both runtime TypeScript checks
+and repository checks pass. This private participant still needs to be composed
+with the remaining table/Pivot/reference work and public atomic move/session cut.
+
+Table formula movement now rewrites calculated-column templates, custom totals
+and formula total overrides, then reconciles the complete final data body against
+the new templates. Unchanged cells that diverge from a rewritten template become
+explicit overrides; matching cells lose obsolete flags and explicit blanks remain
+authoritative. The participant never regenerates cells or moves table geometry.
+Tests cover all definition families, unchanged-cell divergence, blank/obsolete
+overrides, literal totals, metadata preservation, partial references and budgets.
+All 2074 runtime tests pass, with the focused table suite passing again after test
+fixture type corrections; both runtime TypeScript checks and repository checks
+also pass. Physical table header/total edits, table ownership guards, Pivot work
+and public atomic move/session cut integration remain unfinished.
+
+Pivot source movement now handles legacy range sources and explicit region
+geometry. Field identities/order, refresh policy and source revisions remain
+unchanged in this preparation stage; final settlement owns revision advancement
+and cached/manual result behavior. Regions can move data and headers together,
+move headerless data, or move data rows independently on the same sheet when the
+field geometry remains valid. Partial ranges, mismatched header/data sheets or
+columns, overlapping field columns and headers colliding with data rows reject
+atomically. Table sources and wholly empty geometry remain identity-owned.
+Tests cover each source shape, revision change detection, schema preservation,
+invalid geometry and bounded work. All 2079 runtime tests, both runtime TypeScript
+checks and repository checks pass. Table ownership, Pivot-scoped formula owners
+and the public atomic move/session cut flow remain unfinished.
+
+Move ownership preflight now requires the captured table catalog and checks every
+source worksheet range filter. It follows the existing cut contract: source
+selections intersecting any table header/body/total cell or range-filter container
+reject, including empty cells and selections covering the whole container.
+Unrelated tables and destination table/filter intersections remain available to
+the existing write-settlement logic. Tests cover all table portions, whole-table
+selection, other-sheet ownership, multiple/reversed filter rectangles, distant
+empty cells and work limits. All 2081 runtime tests, both runtime TypeScript checks
+and repository checks pass. Pivot-scoped formula reference updates and public
+atomic move/session cut composition remain unfinished.
+
+Pivot formula programs now support retained-caller range-move reference history.
+Generated offsets replay the move after instantiation; rule-wide thresholds keep
+their independent anchors. Strict document decoding accepts reference-only moves
+and rejects relocation of generated callers. Sheet copies remap historical move
+owner IDs before applying their final rename. Tests cover per-offset references,
+thresholds, report movement, later renames/deletions, JSON round trips, copied
+owners, accessor rejection, partial ranges and budgets. All 2085 runtime tests,
+both runtime TypeScript checks and repository checks pass. This is program
+infrastructure: the Pivot-scoped rule participant must still preflight applicable
+instances before publishing histories, and public atomic move/session cut
+composition remains unfinished.
+
+Sheet copying now also remaps historical range-move source/destination IDs in
+ordinary formula bindings. Previously, a copied moved caller could retain the
+old destination ID and fail persisted-history validation. Regression coverage
+round-trips both same-sheet and cross-sheet move histories after copying, checks
+multiple relative instances, and verifies original histories remain unchanged.
+All 2086 runtime tests, both runtime TypeScript checks and repository checks pass.
+Pivot-scoped rule preflight and public move/session cut integration remain open.
+
+The Pivot rule formula transformer now applies a reference-only range move to
+all operand programs under the shared budget and validates their final owner.
+Stable operand labels and semantic scope survive, and a range move cannot change
+report placement. Regression coverage checks both thresholds and generated
+instances, document round trips, placement rejection and unchanged inputs on
+failure. All 2087 runtime tests, both runtime TypeScript checks and repository
+checks pass. Owner-level formula instance preflight is still required before the
+public move coordinator can publish these candidate histories.
+
+Pivot formula readers now offer exact preflight of current measure instances and
+independent rule-wide thresholds. Scope settlement invokes it for rules carrying
+range-move history, including subsequent refreshed membership, using the same
+candidate budget and registry. New tests catch a partial reference exposed only
+by a newly populated measure offset, verify removed/empty measure behavior and
+threshold checks, enforce work limits, and verify failed scope settlement leaves
+the candidate and published runtime unchanged. All 2090 runtime tests, both
+runtime TypeScript checks and repository checks pass. The public range-move
+coordinator and session cut integration remain unfinished; preflight errors also
+need a dedicated command rejection mapping before public move publication.
+
+Validated Pivot formula instance failures now carry a dedicated error and map to
+an `invalidPivotFormula` command rejection at command/candidate boundaries.
+Resource-limit errors retain their existing classification. Public regression
+tests load valid persisted move histories, expand measure membership, and verify
+both manual refresh and automatic source-change refresh reject without changing
+the published document/revision or notifying subscribers. All 2092 runtime tests,
+both runtime TypeScript checks and repository checks pass. The scoped-rule move
+participant and public range-move/session cut composition remain unfinished.
+
+The scoped Pivot conditional-format move participant now captures missing formula
+bases, appends movement to every operand, validates owner/history, and preflights
+the supplied current result before returning a candidate rule. Empty measures
+retain their programs; formula-free rules preserve identity. Tests cover empty
+coverage, repeated moves through saved histories, partial-reference rejection,
+foreign ownership and work limits. All 2095 runtime tests pass, with focused tests
+and both TypeScript checks rerun after final move-input validation; repository
+checks pass. The root must still compose all scoped owners with ordinary rule
+placements and implement the public atomic move/session cut flow.
+
+Conditional-format move preparation now composes complete workbook collections:
+ordinary rules use rectangle placement/reference replay, while every Pivot-scoped
+owner uses the report participant independently of current coverage. Cross-sheet
+splits allocate against all workbook rule IDs, including validation rules, and
+incoming rules follow existing destination precedence. Integration tests cover
+splits, retained destination priority, and populated/empty third-sheet Pivot
+owners. All 2097 runtime tests pass; focused integration tests, both TypeScript
+checks and repository checks also pass. The public atomic range-move coordinator
+and session cut integration remain unfinished.
+
+Move rule preparation now combines conditional formats and data validation under
+one provisional identity cursor and work budget. It handles validation splits,
+complete destination overwrites, and dependent list references on other sheets.
+Integration coverage verifies distinct IDs across both families and unchanged
+published state/identity counters on rejection. All 2099 runtime tests, both
+runtime TypeScript checks and repository checks pass. Public atomic range-move
+and session cut integration remain unfinished.
+
+Authored-cell settlement now accepts a workbook-wide change set; the existing
+single-sheet entry point delegates to it. All final stores and grid growth are
+installed before table overrides/header normalization, one combined structured
+reference rewrite, and calculation. A multi-sheet test renames two table headers
+and installs a dependent third-sheet formula, verifying final names, rewritten
+formula text and value. Existing normalized no-op and cumulative resource-budget
+contracts remain intact. All 2100 runtime tests, both runtime TypeScript checks
+and repository checks pass. This enables the pending atomic move coordinator;
+public range-move and session cut integration are still unfinished.
+
+A private range-move coordinator now composes geometry/ownership checks, grown
+name caller grids, cell/reference movement, borders, both rule families, source
+and destination protection, defined names, chart references, Pivot sources and
+table formula definitions. It installs all final cell stores through workbook-wide
+settlement and requests full calculation for changed dependency metadata. Tests
+verify cross-sheet cells/references/names/grid growth through final candidate
+settlement, overlapping moves, exact self-moves, and atomic partial-reference or
+resource rejection. All 2103 runtime tests, both runtime TypeScript checks and
+repository checks pass. The coordinator still needs public command wiring,
+validation provenance, broader integration cases and session cut integration.
+
+Range-move table integration tests now cover header normalization and dependent
+structured-reference calculation, plus configured totals and direct total-cell
+replacement. They exposed automatic reference rewrites incorrectly becoming
+manual total overrides. Workbook-wide settlement now accepts a separate direct
+write set for table overrides; range moves supply only destination-footprint
+writes while retaining every dependent change for calculation. All 2105 runtime
+tests, both TypeScript checks and repository checks pass; focused tests also
+verify direct moves into totals still create the intended override. Public
+command/validation provenance and session cut integration remain unfinished.
+
+`range.move` is now exposed through the workbook command union and dispatcher.
+It carries validation provenance: earlier inputs at vacated/overwritten locations
+retire, and final destination coordinates are validated after outer settlement.
+Public tests verify one publication, exact undo/redo state restoration, and
+atomic batch validation rejection. Pivot integration also verifies manual caches
+retain identity while source revisions advance, and automatic results refresh
+from the moved source. All 2109 runtime tests, both runtime TypeScript checks,
+the session build and repository checks pass; focused move tests pass after final
+argument validation. Session cut capability/provenance and remaining end-to-end
+runtime migration work are still unfinished.
+
+The replacement workbook session now exposes `cutSelection()` and a cut clipboard
+mode. Contiguous cuts retain their capture revision; queued paste rejects stale
+workbooks and dispatches `range.move` when valid. Successful moves and exact
+self-moves consume only the matching cut, preserving newer clipboard captures.
+Tests cover dependent references, undo/redo, queued edits and duplicate pastes,
+newer clipboard/selection intents, self-moves and fragmented-cut rejection.
+All 1163 session tests, session/renderer builds and repository checks pass. Browser
+cut handling and remaining end-to-end runtime migration work are still unfinished.
+
+Browser grid cut events now route through interaction to session cut capture and
+write bounded text plus the existing authenticated in-process clipboard marker.
+Editor surfaces retain native text cutting. Grid copy/cut rejections reach the
+host outcome handler. Tests cover interaction routing and browser cut/paste,
+including stale-cut rejection without text fallback. All 73 interaction tests,
+24 focused app tests, interaction/app builds and repository checks pass. A real
+Bun.WebView run against the replacement grid verified native cut/paste events,
+source clearing, the moved value at C6, dependent formula `=C6*2`, and consumed cut
+state; `.tmp/workbook-cut-browser.png` was visually inspected. Remaining runtime
+migration and completion-audit requirements are still open.
+
+
+Empty range moves now preserve absent rule collections and return unchanged when
+no cells, references, metadata, dimensions or identity cursors change. Regression
+coverage verifies no publication/version change, while blank-source moves still
+rewrite dependent references or clear occupied destinations. All 2110 runtime
+tests, both runtime TypeScript checks and repository checks pass.
+
+Directional fill migration now has compact, owned source/target geometry for all
+four directions. Each destination resolves to its lane's captured source edge
+and positive series distance; source-only selections have no target. This differs
+from drag autofill's repeating-block contract, which remains separate. Tests cover
+reversed ranges, all directions, no-op geometry, invalid destinations and constant
+allocation for million-row selections. All 2116 runtime tests, both TypeScript
+checks and repository checks pass. Series generation, owner transfer, public fill
+commands and fill interaction remain unfinished.
+
+Fill series input generation now covers numbers, dates, weekdays, months and
+text-number suffixes as a private, budgeted feature. It preserves signed steps,
+inclusive stops, locale-aware temporal stops, source-anchored month-end clamping,
+and skipped unsupported/out-of-range values. Weekday arithmetic is bounded even
+for million-day distances; an independent day-by-day oracle checks every starting
+weekday in both directions. Text digit-run scanning and padded output are charged
+before processing. The runtime suite passed 2124 tests; the subsequent calendar
+oracle brings focused series coverage to nine passing tests. Both runtime
+TypeScript checks and repository checks pass. Owner transfer, public fill commands
+and fill interaction remain unfinished.
+
+Directional fill now composes geometry and series input into a detached authored
+cell participant. It reads the captured source edge, translates copy-relative
+formulas, uses the explicit fill field policy, and takes settled numeric series
+seeds through a narrow read capability. Blank copy lanes clear sparse stored
+cells without walking empty coordinates; series skips preserve destinations.
+Tests cover all directions, annotation/format behavior, formula seeds, inclusive
+stops, sparse million-row clearing, no-op identity and budget failure isolation.
+All 2132 runtime tests, both TypeScript checks and repository checks pass. This
+participant is not yet a public command: protection, generated ownership, formula
+bindings, borders and range-rule transfer must be composed before publication.
+
+Fill border preparation now transfers cell-owned contributions from the captured
+source edge, preserves outside neighbors, clears blank source sides and assigns
+fresh precedence while preserving source-order ties. Series target membership
+can exclude skipped cells. Sparse blank-source clearing scans stored edges rather
+than empty coordinates. Coverage includes all four directions, shared edges,
+skipped cells, precedence, million-row sparse clearing and failure isolation.
+All 2139 runtime tests, both TypeScript checks and repository checks pass. Range
+rules and public fill command composition remain open.
+
+Fill cell preparation now returns owned semantic transfer coverage alongside its
+net changes. Copy coverage includes blank destinations as a single rectangle;
+series coverage contains contiguous successful runs per source lane and excludes
+unsupported seeds or values beyond the stop. Identical cell contents still count
+as transfer targets because borders and rules may change independently. Coverage
+is shared with metadata preparation rather than inferred from authored edits.
+Regression tests cover unchanged series values, upward stopped series, blank
+copies and source-only selections. All 2142 runtime tests, both TypeScript checks
+and repository checks pass. Range-rule and public command composition remain open.
+
+Fill rule coverage and formula bindings now reuse compact rectangle membership
+and donor-copy transforms. Each destination receives the resolved source formula,
+including prior structural edits, while historical bases and slot labels remain
+intact. This avoids one formula binding per filled cell and keeps million-row
+coverage bounded. Tests compare all four directions against independently copying
+the resolved donor formula after row deletion, plus skipped-lane coverage and
+million-row compactness. All 2148 runtime tests, both TypeScript checks and
+repository checks pass. Rule collection allocation/retention and public fill
+command composition remain open.
+
+Fill range-rule preparation now retains original validation/conditional-format
+owners outside successful targets and allocates one fresh owner per copied source
+rule. Disjoint targets remain one conditional-format population with compact
+historical formula programs; pivot-scoped rules stay with their existing owner.
+Blank source coverage clears target rules without consuming identities. Tests
+cover skipped cells, copied formula resolution, million-row compactness and late
+allocation/budget failures. All 2152 runtime tests, both TypeScript checks and
+repository checks pass. Public fill command composition, protection/generated
+ownership validation and session/browser integration remain open.
+
+Fill ownership guards now validate the union of successful destinations. Complete
+spill replacement can span several series lanes; a skipped hole or orphaned spill
+child is rejected. Merges are checked at the source edge and successful targets,
+and generated Pivot footprints are protected independently of stored result cells.
+Sparse checks avoid enumerating empty million-row selections. All 2156 runtime
+tests, both TypeScript checks and repository checks pass. These guards still need
+to be composed with source capture, worksheet protection and the public command.
+
+The public `range.fill` command now composes source capture, authored cells,
+borders, range rules, ownership/protection checks and recalculation in one
+provisional candidate. Copy and all five series types use explicit options;
+invalid series steps are bounded no-ops. Captured generated values remain separate
+from the destination store so filling from a spill child cannot author the source.
+Prepared successful targets flow into final batch validation, including unchanged
+filled values; skipped series cells are excluded. Command coverage checks atomic
+publication/history, dependent formulas, metadata-only commits, source ownership,
+protection and rules added later in a batch. The full runtime suite passed 2163
+tests; the final invalid-step regression brings focused command coverage to eight
+passing tests. Runtime and session builds and repository checks pass. Session/UI
+fill commands, broader parity/scale auditing and the overall migration remain open.
+
+The replacement session now exposes `fillSelection(options)` and the semantic
+`session.fillSelection` descriptor. It requires a single selection, rejects grid
+fill while editing, captures selection/options at submission and preserves later
+navigation while queued workbook changes settle. A fill uses one undo entry and
+preserves clipboard state. Four tests cover history, formulas, queue ordering,
+option ownership, editing/disjoint guards, no-ops and disposal. All 1167 session
+tests, session/interaction builds and repository checks pass. Keyboard/browser
+fill integration and the overall migration remain open.
+
+The replacement grid now handles Ctrl/Command+D (fill down) and Ctrl/Command+R
+(fill right) through session commands, with grid-focus/editing/modifier guards.
+Interaction tests cover formulas, numeric fill, undo and ignored host keys; a
+permanent DOM test verifies browser default prevention and command outcomes.
+All 75 interaction tests, 21 grid DOM tests, interaction/app builds and repository
+checks pass. A Bun.WebView run verified both shortcuts, undo and repeat fill in
+the actual replacement grid; `.tmp/workbook-fill-browser.png` was inspected.
+Toolbar/series-dialog integration, drag autofill and the broader replacement
+migration still remain open.
+
+The session now exports a fill toolbar/series-dialog read model with directional
+availability, semantic descriptors, range labels and source-based series defaults.
+Editing, disjoint selections, merged cells and exhausted merge inspection disable
+controls; final workbook execution still owns protection and validation checks.
+Tests dispatch the supplied copy/series descriptors and cover numeric, temporal,
+text-number, horizontal/vertical and unavailable states. All 1172 session tests,
+the final focused tests, session builds and repository checks pass. Rendering these
+controls in the replacement app and drag autofill remain unfinished.
+
+The fill series dialog now shares a presentation component between the existing
+shell and a replacement-session wrapper. The replacement wrapper subscribes to
+the session read model, awaits commands, reports rejection text and closes after
+successful outcomes. A synchronous submission guard prevents duplicate queued
+fills; React owns only drafts, pending state and DOM focus. Three replacement DOM
+tests plus the existing shell suite pass (63 tests total), as do the app build and
+repository checks. Bun.WebView verified date defaults, selection labeling and the
+rendered dialog (`.tmp/workbook-fill-dialog-browser.png`, visually inspected).
+The replacement wrapper still needs a production host/menu entry; full app
+migration and drag autofill remain open.
+
+The shared fill dialog now traps Tab/Shift+Tab within enabled form controls and
+closes at most once. A submitted fill completing after Escape or host unmount
+cannot invoke a stale close/focus handler. Three new DOM regressions cover focus
+wrapping and deferred completion; all 66 dialog/shell tests, the app build and
+repository checks pass. The current-status section above now reflects the landed
+fill command rather than retaining the obsolete missing-command gap. Production
+host migration and the other completion gates remain open.
+
+Shared fill presentation no longer imports the legacy store through localization.
+Pure message lookup and explicit-language strings moved to `ui-messages.ts`;
+`ui-i18n.ts` retains the existing shell's store subscription. Both dialog wrappers
+pass display language at the app boundary. A regression fails if shared dialog
+rendering attempts to load the legacy store and checks English/French updates.
+All 67 dialog/shell tests, the app build and repository checks pass. This removes
+a concrete replacement-host dependency; the production root still requires migration.
+
+A development workspace now composes the replacement grid, copy-fill controls,
+series dialog and undo/redo. `?workbookRuntime=1` selects this path in Vite development
+mode; normal startup dynamically loads the existing app and store. The new host
+owns session/controller lifetime outside React StrictMode and tears them down on
+HMR. It does not read or overwrite the legacy persisted document. Remaining pure
+translation imports in replacement overlays/formula assistance were separated
+from the legacy subscription. A DOM test forbids legacy-store loading and runs
+menu fill, series submit, focus return and undo. All 22 workspace/grid DOM tests,
+the app build and repository checks pass. Bun.WebView exercised the real new entry
+using native paste/selection/menu events and rendered A1:A4 as 1–4, with no legacy
+store resource loaded; the screenshot was inspected. A separate browser check
+verified normal startup after asynchronous initialization. Production persistence,
+complete app chrome, drag autofill and the remaining completion gates stay open.
+
+The development workspace now measures its actual grid container with
+ResizeObserver rather than subtracting a fixed toolbar height from the window.
+Toolbar wrapping and rejection feedback naturally reduce available grid space;
+the host no longer rerenders the entire root on window resize. The observer is
+revoked on unmount. DOM coverage checks changing dimensions and teardown; focused
+tests, the app build and repository checks pass. A 360×640 Bun.WebView run exercised
+paste/selection/series fill, checked that canvas and host sizes agree within the
+window, and produced `.tmp/workbook-workspace-narrow.png` (visually inspected).
+Production persistence and full consumer migration remain unfinished.
+
+
+## Replacement workspace native autosave
+
+The development entry now loads and validates its isolated native-v2 record before
+exposing the session. Missing records start blank; failed reads and invalid records
+fail startup without saving over the existing data. The browser backend accepts a
+record key, retaining the legacy default while separating replacement autosaves.
+
+The app-owned coordinator observes committed workbook revisions, ignoring selection
+and draft edits. It serializes writes, skips superseded serialization, reports save
+failures independently of command outcomes, and lets captured work finish on host
+disposal. The workspace shows localized save status and the host guards navigation
+while saving or after a failure. A later commit or the explicit Retry save control
+retries a failed save. Existing
+legacy documents, production startup, multi-tab conflict handling, and large-document
+save responsiveness are not covered by this milestone.
+
+Validation: seven focused persistence/workspace tests, nine legacy persistence
+regressions, app build, repository checks, and a Bun.WebView regression pass. The
+browser test pastes 42, waits for the native save, verifies the legacy record is
+absent, reloads, and opens the restored cell editor with value 42. It also verifies
+that the replacement entry never loads the legacy store.
+
+
+## Save recovery control
+
+The replacement workspace exposes a localized Retry save control after a storage
+failure. Retry uses the latest committed snapshot, leaves history and selection
+unchanged, and coalesces repeated requests while saving. Disposed coordinators
+ignore retries. Exceptions from host status/error reporting cannot break the save
+queue or turn a successful storage write into a save failure.
+
+Ten focused coordinator/workspace tests, the app build and repository checks pass.
+The real browser persistence regression now injects a single storage failure,
+retries through the visible control, and verifies that reload restores the saved
+cell while the legacy record remains absent.
+
+
+## Replacement formula bar and name box
+
+The development workspace now includes a formula bar and the shared asynchronous
+name box. A session read model supplies authored editor input, active names and
+formula assistance. The bar dispatches normalized editor intents, supports accept,
+cancel, expansion, autocomplete and signature help, and preserves formula-bar
+focus when the grid editor appears. The grid host takes an explicit browser focus
+preference; spreadsheet editing remains session-owned. Late composition after
+cancellation is discarded, and late commits do not steal focus from another control.
+
+Validation: 1,173 session tests, seven focused workspace/name-box DOM tests, app
+build and repository checks pass. The browser regression edits `=4+5` in the bar,
+commits it, reloads, and verifies the restored authored formula; the screenshot
+shows the calculated value 9. Production cutover, remaining chrome and migration
+completion gates remain open.
+
+## Replacement worksheet navigation
+
+The development workspace now renders visible worksheet tabs, tab colors and an
+Add sheet control. Session owns the unused default-name suggestion, creation,
+activation and remembered selection. The tab list supports arrow/Home/End keyboard
+navigation; repeated add clicks share one pending operation. Adding is unavailable
+while editing, while tab switching preserves the current formula draft and origin.
+
+Validation: 1,174 session tests, six focused app tests, app build and repository
+checks pass. A real browser regression adds Sheet2, writes 17, reloads, selects
+Sheet2 and verifies the restored content. The screenshot confirms the tab strip
+and grid fit within the workspace. Sheet context menus and the production app
+cutover still require migration.
+
+## Replacement sheet management controls
+
+The tab strip now exposes rename, duplicate, move left/right and hide/unhide.
+Session derives command descriptors and availability, including visible ordering
+across hidden sheets and the last-visible-sheet restriction. React keeps transient
+rename text and pending state. Failed rename submissions stay open; successful
+operations close the disclosure, and Escape restores summary focus. Operations
+are disabled during cell editing and duplicate submissions are suppressed.
+
+Validation: 1,175 session tests and eight focused app tests pass, with two control
+tests rerun after the final focus change. The app build and repository checks pass.
+The browser regression renames Sheet2 to Budget through these controls, waits for
+autosave and captures the open controls within the workspace. Delete confirmation,
+custom tab colors, full move/copy dialogs and production cutover remain open.
+
+## Replacement deletion and tab colors
+
+Sheet management now includes custom tab-color input, clearing a tab color, and
+confirmed deletion. Session supplies color/delete command descriptors and disables
+deletion of the last visible sheet. Confirmation captures the sheet ID and name;
+changing the active sheet cannot redirect deletion. Rejection keeps the dialog
+open, duplicate submissions are suppressed, and late completion after dismissal
+cannot close a newer UI. Deletion and color changes use normal undoable commands.
+
+Validation: 1,176 session tests, ten focused UI tests, app build and repository
+checks pass. The browser regression applies a red tab color, confirms deletion,
+and undoes it. A separate screenshot verifies the confirmation dialog layout.
+Arbitrary-position move/copy dialogs, remaining app chrome and production cutover
+are still outstanding.
+
+## Replacement arbitrary sheet placement
+
+The sheet controls now open a Move or Copy dialog using the existing replacement
+session read model. Users choose a destination sheet or the end of the workbook,
+and can create a copy at that position. Commands retain the source sheet ID when
+active-sheet focus changes. If a selected destination disappears, submission stays
+disabled until the user chooses another; a single visible sheet defaults to copy.
+
+Validation: ten focused app tests, app build and repository checks pass. Tests
+cover movement with undo, copying cell content, and a disappearing destination.
+The browser regression moves Budget before Sheet1 and captures the dialog layout.
+The remaining app migration and production cutover gates are still open.
+
+## Replacement formatting toolbar
+
+The workspace now exposes bold/italic/underline/strikethrough, horizontal and
+vertical alignment, wrapping, currency/percent and decimal-place controls through
+the existing session formatting read model. React renders active/disabled states
+and dispatches descriptors; selection-wide formatting and undo remain session-owned.
+Controls return browser focus to the grid after dispatch.
+
+Validation: six focused app tests, app build and repository checks pass. Tests
+cover range-wide formatting, active-state updates through undo, edit-time disabling
+and preservation of numeric values. The browser regression applies bold and center
+alignment, waits for autosave and captures the toolbar and formatted cell. Font,
+color, border/merge controls and remaining production migration still need work.
+
+## Replacement border presets
+
+The formatting toolbar now exposes all/outer/inner/axis/side/none border presets
+from the session border read model. Presets apply to the current selection and
+remain undoable; edit/protection availability comes from session. The selector
+returns to its placeholder after each command so the same preset can be reapplied.
+
+Validation: seven focused app tests, app build and repository checks pass. Tests
+apply outside borders to A1:B2, clear them and undo the clear. Browser verification
+applies an outside border and moves the selection away for visual inspection.
+Border style/color controls, remaining formatting and production migration remain
+outstanding.
+
+## Replacement border style controls
+
+Border options now expose thin/medium/thick/dotted/dashed/double strokes and a
+validated color draft. Session derives stroke selection from width and line style;
+changing preferences does not rewrite workbook edges or add history. Subsequent
+border commands capture the selected style. The options panel clamps horizontally
+to the browser viewport and preserves invalid color drafts for correction.
+
+Validation: 1,177 session tests, eight focused app tests, app build and repository
+checks pass. Browser verification shows the options panel on screen and red double
+borders on A2, while the earlier black border on A1 remains intact. Other formatting
+controls and production migration remain outstanding.
+
+## Replacement font and color controls
+
+The formatting toolbar now includes font family/size, text color and background
+color. Each field submits a separate session formatting patch, preserving unrelated
+formatting across mixed selections. Empty input removes that authored property.
+Invalid submissions keep their drafts and display the rejection; successful
+changes use normal selection-wide undo. The panel clamps to the viewport and uses
+compact field/apply rows.
+
+Validation: nine focused app tests, app build and repository checks pass. Tests
+cover field isolation across differently colored cells, clearing fill, undo and
+invalid color drafts. Browser verification applies yellow fill and inspects the
+font/color panel. Merge controls, remaining app features and production migration
+are still outstanding.
+
+## Replacement merge controls and revision-bound confirmation
+
+The formatting toolbar now supports merge all/horizontally/vertically and unmerge.
+Covered content requires explicit confirmation. The discard descriptor is now a
+session.confirmMerge command carrying the captured workbook revision; session checks
+that revision in its ordered command queue before dispatching the destructive merge.
+A newer queued edit therefore invalidates the old confirmation without removing
+its contents. Safe merges proceed without a prompt, and undo restores discarded cells.
+
+Validation: 1,178 session tests, ten focused app tests, app build and repository
+checks pass. Tests cover a queued newer edit, stale dialog submission, cancellation,
+merge/unmerge and undo. Browser verification confirms discarding covered content
+and captures the warning dialog. Remaining app features and production migration
+are still open.
+
+## Replacement sheet-view controls
+
+The toolbar now exposes freeze at active cell, freeze top row/first column,
+unfreeze, and sheet-local gridlines. React dispatches the session read model's
+explicit descriptors, suppresses overlapping submissions, and disables controls
+during cell editing. Pane boundaries and drawing remain renderer-owned.
+
+Validation: nine focused app tests, app build and repository checks pass. Tests
+cover freeze/unfreeze with undo, independent gridline settings across sheets, and
+editing availability. Browser verification freezes the first row and hides
+gridlines; the screenshot shows the pane boundary while authored borders remain.
+Remaining app features and production migration are still open.
+
+## Replacement clear and range-filter controls
+
+The toolbar now exposes clear content/formatting/all and create/remove range
+filters using existing session descriptors. Content clearing preserves formatting;
+format clearing preserves values. Renderer-owned filter headers appear when a range
+filter is created, and removing it remains undoable.
+
+Validation: nine focused app tests, app build and repository checks pass. Tests
+cover independent clears with undo and filter-header creation/removal/restoration.
+Browser verification clears and restores D1:E3, then creates its two filter headers.
+The remaining table/app features and production migration are still open.
+
+## Integrated range-value filtering verification
+
+The replacement workspace regression now opens a generated range-filter header,
+deselects A, applies the filter, verifies the hidden row, and undoes it before
+removing/restoring the filter. The browser regression exercises the same checklist
+and captures both the selected values and resulting row visibility. Five workspace
+DOM tests and the browser suite pass; no production behavior change was needed.
+This establishes integration evidence for the existing filter menu, rather than
+only checking that header buttons render. Remaining migration gates stay open.
+
+## Replacement workspace table creation
+
+The formatting toolbar now opens a table-creation dialog backed by the existing
+session read model and `createTableFromReference` API. It supports current-region
+prefill, editable references, optional headers, validation recovery, focus trapping,
+and dismissal while an asynchronous submission is pending. Duplicate submissions
+are suppressed and dismissed dialogs ignore late completion.
+
+Seven focused UI tests pass, including creation/undo without data loss, invalid
+range correction, edit-state availability, and Escape during submission. A dedicated
+Bun.WebView regression verifies the toolbar/dialog flow, rendered table styling and
+filter headers, local-save completion, and undo. The app build and boundary checks
+pass. Table management and the remaining production migration gates remain open.
+
+## Replacement workspace table management
+
+An active-table panel now exposes the existing session descriptors for header and
+filter visibility, row/column banding, first/last column emphasis, totals, and
+conversion to range. Table-name drafts submit through `table.rename`; rejected
+names remain editable. The panel follows active-table identity, suppresses pending
+duplicate commands, and disappears outside tables or during editing.
+
+Ten focused UI tests pass, including rename rejection, exact conversion undo, cell
+data preservation, option changes, and navigation availability. The dedicated table
+browser regression now also renames, enables totals, converts to range, and undoes
+conversion. The panel screenshot fits the 800×600 viewport. App build and boundary
+checks pass. Table sorting/deduplication and other production migration gates remain
+open.
+
+## Replacement workspace multi-column table sorting
+
+The active-table panel now has an ordered sort-level editor with column selection,
+ascending/descending order, and add/remove controls. Its new session command resolves
+stable table-column identities after preceding queued edits, rejects missing or
+duplicate columns and malformed orders, and executes one atomic table sort.
+
+All 1,179 session tests pass, including a queued column insertion followed by a
+multi-key sort and exact undo. Four table-panel UI tests pass, including primary and
+secondary ordering and restoration of the original document. The browser regression
+sorts descending and reads the resulting first data row through the formula bar.
+Session/app builds, boundary checks, and screenshot inspection pass. Deduplication
+and the remaining production migration gates remain open.
+
+## Replacement workspace native file download
+
+The development host now wires Save a Copy to the runtime-native version-2 adapter.
+The host captures the committed immutable document before serialization and owns the
+Blob/download/URL cleanup effects. The UI suppresses duplicate downloads and shows
+a retryable export failure independently of autosave status. Export leaves history,
+selection, and edit drafts untouched.
+
+Eight focused host/UI tests pass, covering readable native round trips, draft/history
+preservation, browser-effect failure propagation, and retry. A Bun.WebView regression
+intercepts the actual download Blob and reads its cell content through the native
+adapter and replacement session loader. App build and boundary checks pass. Native
+file opening, legacy document migration, XLSX migration, and production cutover
+remain open.
+
+## Replacement workspace native file opening
+
+The development host now opens native-v2 files through the adapter and replaces
+the complete session/controller binding. Persistence validates the candidate before
+switching ownership, resets history, and saves the new initial document through the
+same queue as old in-flight writes. Pending old versions cannot overwrite it.
+Malformed/oversized files, stale loads after edits, superseded requests, and host
+disposal are handled before publication. The file picker supports retry after failure.
+
+Seventeen host/persistence/workspace tests pass, including delayed old storage writes,
+invalid replacement preservation, intervening edits, and byte-limit enforcement.
+The browser regression saves 42, edits it to 99, opens the saved file, verifies 42
+after a fresh page reload, and rejects a malformed file without replacing it. App
+build and boundary checks pass. Legacy native migration, XLSX migration, and full
+production cutover remain open.
+
+## File replacement save-failure verification
+
+New persistence regressions confirm that an opened workbook stays live after its
+initial save fails, retry saves that same version without changing history, and
+multiple replacements behind an old in-flight write persist only the latest one.
+Fourteen persistence/open tests pass. The native browser regression now injects a
+storage failure during opening, verifies the opened cell remains visible, retries
+the save, reloads the page, and checks the saved cell again. It passes without a
+production-code change; this adds integration evidence for the replacement queue.
+The remaining format and production migration gates stay open.
+
+## Native envelope separation and migration diagnostics
+
+Shared native format identity, MIME/extension constants, and the public error class
+now live in a document-version-independent module. The runtime-v2 adapter no longer
+imports the legacy native document parser. Both public entry points retain the same
+error-class identity. All 43 native-format tests and the format build pass.
+
+Opening reports distinct localized errors for invalid JSON/envelopes/documents,
+unsupported versions, oversized files, and a workbook changed during loading.
+Unsupported-version text now covers older as well as newer files accurately. Five
+focused host/UI tests, the app build, and boundary checks pass.
+
+Source comparison confirms legacy migration cannot be an envelope-version rewrite:
+legacy cell maps carry combined input/value/source/spill data; runtime documents
+separate authored cell content from retained results. Runtime documents also require
+explicit grid defaults/settings and retained evaluation/Pivot inputs. Legacy native
+conversion remains open until these owners are mapped and validated without loss.
+
+## Legacy native cell mapping stage
+
+A private migration stage now translates parsed legacy cell ownership into separate
+runtime authored content and cached result records. It preserves literal numeric,
+text, boolean and error values, formula text, formatting and annotations, and spill
+metadata. Explicit text beginning with `=` stays literal. Spill children contribute
+cached values while retaining empty authored content; conflicting authored child
+input rejects rather than being discarded. The stage owns input data without
+invoking getters and rejects unknown value encodings.
+
+Fixtures serialize real legacy-engine cells and compare their mapped authored and
+cached records with equivalent replacement-runtime cells. All 47 native-format tests,
+format build and boundary checks pass. This is an internal migration stage, not an
+enabled legacy-file importer: complete worksheet/owner mapping and reconstruction
+of calculation inputs and retained Pivot results remain required.
+
+## Legacy native worksheet mapping stage
+
+The private worksheet migration stage now composes cell mapping, canonical sparse
+coordinates, explicit worksheet grid dimensions, and preserved worksheet metadata.
+It separates cached filter visibility from manual hiding and maps the legacy single
+range filter to an explicit `default` identity with its header/totals semantics.
+Unknown worksheet/filter fields, ambiguous coordinates, out-of-grid cells, and
+cell-limit overflow reject instead of silently dropping content.
+
+Real legacy literal worksheets and a range-filter fixture pass through the complete
+replacement document loader, including independent filter-visibility validation.
+All 50 native-format tests, format build and boundary checks pass. Whole-workbook
+metadata/owner mapping, formula evaluation migration and retained Pivot migration
+remain open; legacy-file opening is not enabled by these private stages.
+
+## Legacy native workbook draft composition
+
+The private workbook mapper now composes all worksheet stages, preserves sheet
+order and identities, moves grid/settings fields into their replacement owners,
+and retains names, tables, sheet objects, and custom colors. Grid/setting defaults
+are supplied explicitly by its caller. It rejects unknown root/config owners,
+invalid catalogs/orders, identity mismatches, and workbook-wide cell-limit overflow.
+
+The draft separately exposes formula locations, legacy Pivot sources/results, and
+cached cells/visibility. It does not claim these are verified replacement results.
+A real two-sheet legacy fixture with a table, named range, French locale, euro
+currency and custom color maps into a document accepted by the replacement loader.
+All 53 format tests, format build and boundary checks pass. Formula evaluation and
+retained Pivot conversion are still required before enabling legacy-file import.
+
+## Import formula calculation stage
+
+Formula bootstrap calculation is now a private reusable stage, separate from native
+cached-result verification. Native reconstruction passes retained evaluation records
+and still requires exact cached agreement, grid bounds and dependency-cycle checks.
+A future import composition can calculate from an explicit evaluation stamp without
+pretending legacy cached values are verified native results. The helper does not
+validate all owners or authorize runtime publication.
+
+A regression checks deterministic RAND, dependent formulas and spills after replacing
+a legacy-like cached value with 999 and omitting retained evaluation records. Import
+calculation rebuilds the values; strict native replay still rejects missing retained
+inputs, and the original runtime remains unchanged. All 2,165 runtime tests, 53 native
+format tests, runtime builds and boundary checks pass. Complete import composition
+and retained Pivot conversion remain open.
+
+## Private workbook import composition
+
+A private import transaction now validates authored owners and complete retained
+Pivot captures, calculates formulas from explicit evaluation inputs, settles
+visibility/Pivot dependencies, and verifies the result through strict native
+reconstruction. Formula caches are excluded from the import input contract. All
+stages share one calculation budget and no runtime or notification is published.
+
+Regressions cover deterministic formulas/spills, a numeric manual Pivot capture
+retained after its source changes, filter-dependent SUBTOTAL settling, malformed
+owners/records/accessors, and exhausted budgets. All 2,169 runtime tests, both runtime
+build configurations and boundary checks pass. This transaction is not yet exposed
+to adapters; legacy retained Pivot conversion and adapter integration remain open.
+
+## Public adapter import factory
+
+`importWorkbookRuntime` now exposes the validated import transaction through the
+same frozen command/snapshot facade as creation and native loading. Its typed input
+separates authored data, retained Pivot results, and explicit evaluation inputs.
+Preparation finishes before constructing a runtime; rejection returns no runtime
+authority. The existing native loader remains strict and distinct.
+
+Public tests verify initial revision zero, detached input ownership, notifications
+only for later commands, exact undo, native reloadability, and rejected inputs.
+A real legacy-formula mapping fixture now calculates SUM/RAND through this public
+factory and reloads its output with the strict native loader. All 2,171 runtime tests,
+54 format tests, runtime/format builds and boundary checks pass. Legacy Pivot
+conversion and full file-adapter integration remain open.
+
+## Explicit Pivot initialization for legacy imports
+
+Source inspection and a real legacy serialization fixture correct an earlier
+migration assumption: native-v1 Pivot persistence stores definition schema v6 and
+result revision metadata, but no retained report results or source captures.
+Those absent captures cannot be preserved during migration. Native-v2 captures
+continue to support exact retention.
+
+The public import contract now accepts an explicit `rebuildPivots` list for owners
+whose source format lacks captures. Retained and rebuilt owners must be disjoint
+and cover every Pivot; unknown, duplicate and missing identities reject. Selected
+reports are initialized and settled before strict native verification. A manual
+report rebuilt from changed source cells produces a reloadable native document.
+All 2,172 runtime tests, 55 format tests, builds and boundary checks pass. Legacy
+Pivot definition/source mapping and file-adapter integration remain open.
+
+## Legacy Pivot definition/source mapping
+
+The private legacy Pivot mapper now preserves range/table source identities,
+references and refresh policies, applying the historical manual-refresh default
+when absent. It removes only the version-6 definition envelope and computed result
+revision from the authored owner, then explicitly selects all legacy reports for
+initial rebuilding. Unknown owner payloads, missing sources, invalid revisions and
+unsupported definition versions reject.
+
+A real serialized legacy manual Pivot whose source changed from 10 to 99 maps
+through the workbook draft and public import factory. Its rebuilt capture contains
+99, retains the report/source identities and manual policy, and passes strict native
+reload. All 57 format tests, format build and boundary checks pass. File-adapter
+integration and broader legacy compatibility coverage remain open.
+
+## Legacy native files reach the replacement host
+
+The replacement native adapter now accepts version-0 and version-1 envelopes,
+converts their authored workbook and Pivot owners through the private migration
+helpers, and submits the draft through the public runtime import factory. Formula
+values and Pivot captures are rebuilt with a fresh host evaluation stamp. Successful
+imports return a migration diagnostic; the browser host displays a localized notice
+that formulas and Pivot reports were recalculated.
+
+Adapter coverage includes actual legacy serialization for both envelope versions,
+strict version-2 re-export/reload, and the everyday-workbook golden fixture. All 59
+native-format tests and eight focused app tests pass, along with format/app builds
+and boundary checks. The Bun.WebView file flow passes download, reopen, failed-save
+retry, reload, malformed-file rejection, and legacy golden-file migration with its
+notice and successful local save. Its final assertion uses the replacement tablist's
+actual accessible tab controls. Broader legacy corpus compatibility, XLSX migration,
+and production cutover remain open.
+
+## Combined legacy owner compatibility
+
+The legacy serializer and replacement importer now share the existing rich workbook
+fixture, exercising actual legacy output containing a filtered table, named range,
+chart, print settings, conditional formatting, custom color and cross-sheet Pivot.
+The migration regression compares complete preserved owner payloads, recalculated
+formula value 35, derived filtered rows, all three captured Pivot source amounts,
+and exact version-2 reload. All 60 native-format tests and the format build pass.
+This proves the combined fixture, not exhaustive compatibility with every historical
+owner variation; that broader migration audit remains open.
+
+## XLSX independent domain imports
+
+The XLSX bridge now imports print/protection/comment normalization directly from
+core, and Pivot calculation, grouping, source resolution and generated-region
+layout directly from the independent Pivot package. These were previously reached
+through legacy workbook re-exports. The package manifest, lockfile and boundary
+allowlists declare the direct Pivot dependency. The bridge's build target now
+matches the ES2022 session/runtime sources reached by its integration tests.
+
+All 97 XLSX bridge tests (including corpus smoke), the bridge build and repository
+checks pass. This removes redundant legacy routing but does not complete adapter
+migration: its document type, validation normalization, chart resolution and Pivot
+persistence translation still use legacy workbook APIs. Replacement import/export
+must preserve existing format diagnostics and supported features while consuming
+public runtime documents and retained results, before production cutover.
+
+## Independent data-validation domain
+
+The pure validation module now lives in `@msheet/data-validation`, depending only
+on core, formula display and formula-language algorithms. It owns normalization,
+cloning, condition rewriting, source resolution and input checks. The legacy
+workbook module re-exports it, and XLSX consumes normalization directly. No workbook
+engine or storage model is used by the new package. Source and manifest boundary
+rules enforce its dependencies and browser-free implementation.
+
+Four direct domain tests cover legacy-list normalization/ownership, numeric bounds,
+formula-operand rewriting and missing named sources. Those pass alongside all 1128
+legacy workbook tests, all 97 XLSX bridge tests, three affected package builds and
+repository checks. XLSX still requires document-model, chart-resolution and Pivot
+persistence migration before its replacement adapter is complete.
+
+## Independent chart resolution
+
+Range/table/named-range chart resolution and the Bubble durable/visible pipeline
+now live in `@msheet/charts`, depending only on core. PivotChart projection lives
+in `@msheet/pivot`; its input contains only source fields, result, layout and region,
+with no legacy report lifecycle state. Legacy modules re-export the same algorithms.
+XLSX imports chart and Pivot projection directly and no longer constructs unused
+legacy revision metadata when projecting a PivotChart.
+
+Direct tests verify filtered row provenance and exclusion of Pivot grand totals.
+All 53 chart, 122 Pivot, 1128 legacy workbook and 97 XLSX bridge tests pass, together
+with affected package builds and repository checks. XLSX's only remaining runtime
+import from legacy workbook is persisted Pivot restoration; its document and
+persisted-owner types still require migration as well.
+
+## XLSX no longer executes legacy workbook code
+
+Pivot export now validates the persisted definition version and normalizes its
+independent Pivot definition directly. The prepared export owner contains only
+identity, source, placement and definition, without restoring a legacy report or
+carrying result revisions. A regression checks that export leaves owners intact,
+is independent of saved result revision counters, and rejects unsupported definition
+versions. All 98 bridge tests, bridge build and repository checks pass.
+
+A Bun browser bundle of the XLSX public entry point contains 214 input modules and
+zero legacy workbook runtime modules. The codec still accepts the legacy document
+shape through type-only imports; this bundle check does not establish replacement
+runtime document mapping, retained-result export or production adapter cutover.
+
+## XLSX import into replacement runtime documents
+
+The `@msheet/workbook-xlsx/runtime` entry now exposes `parseRuntimeXlsxWorkbook`.
+It reuses the established format feature codec, separates authored cell content from
+cached values, maps worksheet filter ownership and Pivot definitions, and submits
+an explicit fresh-evaluation import through the public runtime factory. Returned
+compatibility warnings remain those of the XLSX feature mapping. No legacy workbook
+engine executes, and the produced document passes strict native runtime reload.
+
+Regression coverage exercises stale cached formulas, formula errors, Pivot capture
+reconstruction, and five Excel/LibreOffice corpus files covering notes, hyperlinks,
+tables/totals, visibility, dates, dimensions and worksheet metadata. All 105 bridge
+tests, build and repository checks pass. A browser bundle of the new entry also
+contains no legacy workbook runtime modules. Runtime XLSX export, retained Pivot
+result handling and browser file-flow integration remain open.
+
+## XLSX retained Pivot export preparation
+
+The XLSX serializer can consume report-specific retained source/definition/result/
+layout captures instead of recalculating reports from current cells. Captured
+reports use separate cache identities, preventing two reports sharing an authored
+source from accidentally sharing different historical captures. Their caches disable
+refresh-on-open. Cache source metadata comes from the capture, and missing retained
+report data rejects instead of silently falling back to a refresh. Disjoint or
+unavailable captured sources use the existing materialized-output warning path.
+
+A regression exports two captures over one source (10 and 99) while the worksheet
+contains 99. It verifies separate cache records, refresh flags and the old report's
+materialized values. The standalone XLSX reader intentionally validates and discards
+cache records, so this check resolves serialized record indexes against decoded
+shared items. All 106 bridge tests, build and repository checks pass. Connecting
+validated runtime documents to this export path and browser file flow remains open.
+
+## Runtime XLSX adapter import and export
+
+The runtime entry now exports `serializeRuntimeXlsxWorkbook` and the complete
+`RuntimeWorkbookXlsxAdapter` contract. Export first validates the committed native
+runtime document, then reads sparse visible content and authored metadata through
+public snapshot APIs. Formula caches, dynamic-array spills and retained Pivot
+captures reach the existing XLSX feature writer. Materialized Pivot cells retain
+authored formatting and annotations. No legacy engine executes.
+
+Disjoint hyperlinks retain exact membership through collision-free XLSX defined
+names. Worksheet filter limits, historical rule/name bindings, hidden total
+overrides and disjoint chart references produce explicit compatibility warnings.
+Visible total overrides are emitted as displayed content; import now reconstructs
+unconfigured total-row overrides rather than rejecting them against regenerated
+labels. This fixes an actual round-trip failure for a directly edited total of 19.
+
+All 111 bridge tests, the bridge build, repository checks and browser-target bundle
+inspection pass. Coverage includes formula/error/spill caches, invalid native-result
+rejection, manual Pivot value 10 over source 99 with formatting, disjoint hyperlinks,
+multiple-filter visibility, table-total overrides and five Excel/LibreOffice files
+through import/export/re-import. The runtime bundle contains no legacy workbook
+runtime modules. Browser registration, open/download warning presentation and
+production cutover remain open; this does not establish exhaustive format parity.
+
+## Replacement browser native/XLSX file flow
+
+The host now owns a native/XLSX format registry with lazy XLSX adapter loading.
+Generic file-open/download helpers replace the native-only names. Selection uses
+case-insensitive XLSX extensions or its MIME type, and native remains the default.
+Open retains byte limits, stale-version rejection, supersession and disposal checks.
+Downloads capture their committed document before asynchronous adapter loading.
+
+The replacement workspace accepts both formats and exposes Download as XLSX beside
+native Save a Copy. Open/download diagnostics appear in a collapsible compatibility
+notice with worksheet context, independently of local-save errors. A newer workbook
+cannot receive diagnostics from an older download. Native legacy migration retains
+its localized recalculation notice.
+
+Eleven focused app tests, app build, repository checks and the Bun.WebView file
+flow pass. The browser check covers native save/reopen, failed autosave and retry,
+reload, malformed native input, legacy migration, XLSX download, an intervening edit,
+XLSX reopen and successful local save with compatibility notices. The fixture sets
+one explicit column width to make the warning path deterministic. Production remains
+on the legacy host; broader UI parity and production cutover are still required.
+
+### Replacement workspace Find/Replace
+
+The replacement workspace now opens Find and Replace from its toolbar and dispatches the public session search commands. Shared panel presentation receives display language explicitly; only the legacy wrapper subscribes to the legacy UI language hook. Closing the panel restores grid focus. Integration coverage runs with legacy store loading forbidden and verifies replacement, close/reopen, and focus restoration. Existing panel tests cover delayed responses, changed criteria, duplicate requests, and calculation-limit errors. Go To and keyboard entry points are covered by the subsequent integration below.
+
+
+### Replacement workspace navigation dialogs
+
+Go To and Go To Special now bind to the replacement session's public navigation commands and read model. Shared presentation receives display language explicitly, including the nested Special dialog; the legacy wrapper retains its existing hook. Workspace integration tests forbid loading the legacy store and verify address navigation, constants selection, dialog closure, and grid focus restoration.
+
+Workspace keyboard entry points open Find (Ctrl/Cmd+F), Replace (Ctrl/Cmd+H), and Go To (Ctrl/Cmd+G or F5). These chrome handlers leave text fields, active dialogs, composition, and modified variants alone. Opening a navigation/search panel through these shortcuts closes the other panel and the fill-series dialog.
+
+### Replacement workspace settings
+
+The replacement workspace exposes the existing settings form through a shared, legacy-store-free view. Applying the form awaits the session settings command, preserves rejected drafts, disables duplicate submissions, and restores grid focus after success. The browser host loads and saves display language through the existing UI preference helper; workbook locale and function language remain durable workbook settings. UI tests cover successful settings changes with exact undo, rejection without preference changes, and workspace opening/closing. The production shell's focused settings tests also pass with the shared form.
+
+### Browser navigation and settings verification
+
+The replacement browser smoke suite now exercises paste → keyboard Replace All → grid focus return → keyboard Go To → settings apply → autosave → reload with French UI preferences. Screenshots verify the settings dialog and restored workspace. The shared settings form now stays within the dynamic viewport and scrolls internally; a 480×600 browser regression verifies its Apply button remains reachable and restores grid focus after a real click. These checks cover the new navigation/settings flow, not full production cutover.
+
+### Replacement conditional-format management read model
+
+The replacement session now exposes immutable conditional-format rule management data: ordered rules, selection intersection, formatted ranges, settings/custom colors, protection/editing availability, and captured remove/reorder/clear commands. Range parsing follows the workbook formula separator and active sheet bounds; create/update command construction captures the active worksheet and requested or selected ranges. Tests cover navigation after descriptor creation, exact undo, partial-range clearing, and protection revalidation. The replacement panel, duplicate semantics, Pivot scope presentation, and formula-reference editing still require integration.
+
+### Conditional-format duplication preserves captured semantics
+
+The runtime now owns a conditional-format duplicate command. It allocates a fresh identity and inserts the copy immediately after its source, retaining historical formula binding programs, formula anchors, Pivot scope and retained Pivot formula basis. Missing owners, protection, calculation limits and failed batches reject without consuming identities or publishing partial state. Public-runtime tests cover structural binding retention, exact undo/redo, strict reload, Pivot capture preservation, and identity rollback. Session descriptors expose duplication; rule-management availability now matches the runtime's definition-protection rule, including when a protected sheet allows ordinary cell formatting.
+
+### Conditional-format editor async lifecycle
+
+The shared rule editor accepts synchronous legacy results and asynchronous replacement commands. It captures each submission, blocks duplicates, preserves rejected drafts with localized feedback, and ignores stale settlements after close/new/edit or unmount. Pending submissions disable draft fields and Apply. The editor's language is explicit rather than subscribing to the legacy store. Three new hook tests use the actual rule-form hook to verify rejection/retry, overlapping lifecycle changes, and thrown/rejected commands; the existing conditional-format form and production-panel tests continue to pass. The replacement panel binding remains outstanding.
+
+### Shared conditional-format presentation language
+
+Nested conditional-format form and list controls now receive app display language through a dedicated presentation context. The legacy panel supplies its current UI preference; a replacement panel can supply its own without loading the legacy store. The shared display-format picker has an explicit-language view and a thin legacy wrapper. A store-blocking DOM test verifies French nested controls and popup menus, then updates an open menu to English without changing workbook formatting settings. Existing rule-form, editor and production-panel regressions pass.
+
+### Conditional-format editor semantic reads
+
+Immutable workbook snapshots now expose bounded conditional-formula draft normalization and authored-formula localization using the captured function registry and dialect. Draft and authored inputs are distinguished so canonical comma-separated arguments are not reinterpreted as French input. A second reader resolves Pivot value scopes from retained measure coordinates or explicit scope identities and returns owned measure/report labels. The session panel read model exposes the active cell's scope option. Public-read tests cover French formulas, malformed input, calculation limits, retained scope labels after deletion, and unknown measure/owner identities. This is preparation for the panel binding; external reference highlighting and the replacement panel still remain.
+
+### Session-owned panel reference highlights
+
+The replacement session now owns transient conditional-format reference sources, with explicit worksheet/origin identity and owned range or formula input. Setting or clearing them publishes only session state, leaving workbook versions and history unchanged. The shared highlight read model prioritizes cell-edit references, resolves compact panel ranges/formulas through the bounded runtime reader, preserves source ownership across navigation, and suppresses missing owners. The renderer consumes this read model directly.
+
+Frozen-pane regression coverage exposed reference outlines being assigned to one pane. References now emit their outer edges for each canvas pane, which clips them without introducing internal border lines. Tests cover million-row compact ranges, input ownership, old snapshots, deleted sheets, read limits, editor precedence and frozen-pane rendering.
+
+### Replacement conditional-format panel integration
+
+The replacement workspace now opens the shared conditional-format panel with explicit session data, commands, and display language. Its session-owned editor retains the rule's worksheet and selection while users navigate to pick references on another sheet. Formula normalization, reference labels, Pivot scope reads, rule commands, and highlight cleanup use replacement APIs. Shared inspector presentation no longer requires a legacy-store subscription; the production panel remains a thin legacy wrapper around the same form.
+
+Asynchronous rule commands disable repeat submissions and report failures without discarding drafts. Editor subscriptions and highlight ownership are cleaned up across panel closure, session replacement, and React Strict Mode. Tests cover cross-sheet reference ownership, disposed owners, actual create/edit/duplicate/delete commands and undo. The 1,187 session tests and 55 focused app tests pass, along with session/app builds and the repository check. A real-browser regression verifies rule creation, duplication, deletion/undo, autosave/reload and grid focus restoration; its screenshot confirms the styled cell and side panel. Full production cutover and the remaining feature panels are still outstanding.
+
+### Replacement data-validation selection commands
+
+The runtime now exposes `dataValidation.clearRanges`, using the existing bounded coverage-subtraction implementation to preserve surviving formula bindings and anchors. Command preparation validates worksheet/range ownership and geometry, applies definition protection, avoids identity allocation, and publishes through ordinary atomic history. Public-command tests cover reversed ranges, retained formula behavior after structural row deletion and strict reload, exact undo/redo, untouched coverage, malformed inputs, failed batches, protection and calculation limits.
+
+The session now supplies an owned validation selection read model with active-rule precedence, intersecting rules, localized range labels, command availability and a captured partial-clear descriptor. Create/update descriptors capture their worksheet, ranges and definition data. Session tests verify cross-sheet navigation after capture, exact undo, immutable drafts, editing/protection availability and runtime revalidation. All 2,180 runtime tests and 1,189 session tests pass, as do their builds and the repository check. The replacement validation dialog, dropdown and feedback integration remain outstanding.
+
+### Shared validation dialog and asynchronous command lifecycle
+
+The validation dialog now has an explicit-language view with supplied read data, semantic command ports and browser focus callbacks. The production wrapper obtains its language through the existing focused model hook. Nested reference controls can render without the legacy store. Apply and Clear await commands, prevent duplicate submissions, preserve rejected drafts, handle thrown/rejected operations and ignore settlements after closure or unmount. Clear no longer closes unconditionally on failure. The form disables fields while pending and scrolls within the viewport.
+
+Three new DOM regressions block legacy store loading and cover duplicate submission, rejected draft retry, thrown/rejected clears and stale settlements. The existing 60 shell regressions also pass with the shared dialog. Replacement session draft/source services and workspace mounting remain to be connected.
+
+### Replacement validation dialog integration
+
+The replacement workspace now opens the shared validation dialog. A session-owned editor captures its target worksheet/selection while reference picking visits other sheets, normalizes numeric/date/time/formula drafts with workbook settings, supplies scoped names and authored operand labels, and dispatches commands. The session directly uses the headless data-validation domain package for draft normalization; its dependency boundary explicitly permits that package.
+
+The runtime's new `dataValidation.apply` command atomically replaces selected coverage while preserving outside rule portions. Reapplying a rule can retain its source formula/name bindings instead of silently selecting a shadowing name after a move. A bounded snapshot `dataValidation` reader uses the same retained-name resolution as enforcement and exposes rule/list data for dialog and future dropdown use. Source-read resource failures remain visible without preventing the dialog from correcting the rule.
+
+Validation includes the 2,183-test runtime suite plus a focused apply rollback/protection regression, 1,194 session tests, 12 focused app tests, runtime/session/app builds and the repository check. A real-browser test verifies create → autosave → reload → reopen → clear → undo → reopen, with focus restoration and a reviewed screenshot. Dropdown, checkbox and validation-feedback presentation still need replacement-grid integration; full production cutover remains incomplete.
+
+### Replacement validation list controls
+
+The grid now renders a validation list dropdown from a cached session read model and renderer-owned trigger, menu and message rectangles. It respects merge anchors, hidden/offscreen cells, editing state, frozen panes, protected cells and scrollbar boundaries. The trigger follows a merged cell's right edge when the merge crosses a frozen column. Input help and source-read failures are presented beside the cell.
+
+Choosing a value dispatches a session command that revalidates the captured rule, merge owner and current list values when dequeued, including for permissive validation rules. Source changes, rule removal and editing races reject without overwriting another cell. Menu keyboard navigation, Escape/Tab focus, rejected-operation retry, duplicate submission and late completion are handled app-side; wheel events inside menus no longer scroll the grid.
+
+The 1,197 session tests, 464 renderer tests and 23 focused app tests pass, with additional focused merged-pane/focus checks after refinement, all affected builds and the repository check. The expanded browser flow verifies list selection and persistence plus checkbox creation/toggling through the dialog; the dropdown screenshot was reviewed. Checkbox rendering already existed and is now verified with dialog-created rules. General validation warning/rejection feedback and non-list input-help presentation remain outstanding.
+
+### Replacement validation outcome feedback
+
+The session now exposes transient validation feedback for rejected transactions and accepted warnings. Runtime issues carry the actual candidate rule constraint, so a rolled-back batch still reports the rejecting rule correctly. Permissive rules stay silent. Feedback does not enter workbook history; new commands and history transitions clear it, and dismissal IDs prevent an older notification timer from clearing a newer message.
+
+The replacement workspace presents localized error/warning messages, custom rule messages and source failures without duplicating its generic command error. Rejected edits retain their draft; warning edits retain their committed value. The full runtime suite (2,184 tests), session suite (1,201 tests), 10 focused app tests, affected builds and repository checks pass. A real-browser test verifies rejected paste leaves the cell empty and warning paste commits the value with visible feedback; its screenshot was reviewed. Non-list input help, remaining feature panels and production cutover remain open.
+
+### Validation input help across rule types
+
+The session validation-control read model now supports both list choices and input help for other rule types. It uses the same last-rule precedence and merge ownership as validation enforcement, keeps captured snapshots stable, and suppresses empty help and help during editing. The renderer positions help independently of dropdown-button visibility, including a partially visible cell at the viewport edge. React renders a dropdown only for list rules.
+
+The complete session suite (1,202 tests), renderer suite (465 tests), 24 focused app tests, affected builds and repository check pass. The browser validation flow now creates checkbox input help and verifies it appears beside the checked cell without a list dropdown; its screenshot was reviewed. Remaining feature panels and production cutover remain open.
+
+### Shared chart object presentation
+
+Chart object content is now a store-independent view with explicit display language, supplied chart geometry and a narrow object identity/pivot-field model. The legacy wrapper retains its language subscription; print rendering imports the shared content directly and passes its display language. New DOM coverage blocks legacy store loading and verifies localized empty states, ready chart content and pivot field command dispatch.
+
+The existing chart UI suite exposed an outdated expectation that extra series values were discarded when category labels ran out. The point-data contract intentionally preserves those samples. The UI assertion now verifies the extra value, and the English/French editor hint describes the source-label count without incorrectly claiming fewer plotted points. All 23 focused chart UI tests, the full 1,202-test session suite including the point-data contract, the app build and repository check pass. Replacement chart object placement/selection, chart editor services, pivot panels and production cutover remain outstanding.
+
+### Replacement grid chart objects
+
+The replacement grid now mounts chart content from renderer-owned anchor placement, viewport clipping, zoom, stacking and frozen-anchor behavior. Offscreen charts are culled before reading data. Session chart reads cache samples and their value-cell format by immutable workbook version, expose resource failures without mutating state, and provide protection-aware deletion commands. Catalog read failures leave the cell grid available.
+
+Object selection is transient session state. Cell selection, editing, worksheet changes and object removal clear it. Chart pointer/focus events select the object without selecting underlying cells; Delete/Backspace dispatch its deletion command and Escape restores grid focus. Undo restores deleted chart content. Rendering consumes the runtime's point data directly, including compact split sources, through the shared chart presentation API.
+
+The full session suite (1,206 tests), renderer suite (466 tests), 24 focused app tests, affected builds and repository check pass. A browser test imports a native chart workbook, reloads persisted data, selects/deletes the chart and restores it with Undo. Screenshot review caught and corrected a default axis format that initially printed “General”; the test now checks numeric ticks and the corrected screenshot was reviewed. Chart insertion/editing, movement/resizing, pivot field controls, other sheet objects and production cutover remain outstanding.
+
+### Replacement chart insertion
+
+The workspace toolbar now inserts charts through a session command with a captured workbook revision. Session chooses source range/orientation, expands a single cell to its current region, recognizes an exact pivot result, allocates a unique display name and supplies availability. Renderer chooses an unzoomed anchor beside the source, avoiding existing objects. The command rejects stale revisions, hidden targets and editing races; successful creation selects the chart only if navigation has not superseded the request.
+
+The button blocks duplicate submissions and ignores asynchronous settlements from an old session or unmounted host. Selected chart content receives DOM focus, making immediate Delete operate on the object. Blank selections create an empty chart for later source editing. Pivot-result sources continue following report movement.
+
+The full session suite (1,209 tests), renderer suite (467 tests), 31 focused app tests, affected builds and repository check pass. Browser checks cover both native import and toolbar insertion, including focus, numeric samples, autosave and reload; the insertion screenshot was reviewed. Chart editing, movement/resizing, pivot controls, other sheet objects and production cutover remain open.
+
+### Replacement chart movement and resizing
+
+Charts now support pointer movement and eight resize handles. Interaction owns pointer identity and gesture deltas; renderer derives preview rectangles, handle placement, zoom conversion and durable anchors from the captured frame. Session applies an anchor-only command while retaining the existing chart definition. Revision checks reject stale gestures, and source removal, hidden worksheets, editing and object protection are enforced before mutation.
+
+Previews do not create history. Pointer release commits once; Escape, cancellation, capture loss, selection changes and frame invalidation discard the preview. Other pointers cannot complete the active gesture. The app owns capture/focus mechanics, and gestures pause while a prior submission is pending.
+
+The session suite (1,210 tests), interaction suite (76 tests), renderer suite (468 tests), 32 focused app tests and a focused foreign-pointer regression pass, together with affected builds and repository checks. Browser tests verify moved/resized chart previews and persistence after reload, with a reviewed screenshot. Browser drag events are synthetic and bypass native capture registration; native event handlers and pointer-ownership behavior are covered by the integration tests. Chart editing, pivot controls, other sheet objects and production cutover remain open.
+
+### Chart editor presentation services
+
+Nested chart series/axis controls now read an explicit app-language context; the legacy panel supplies its current language. The controls can be used without importing the legacy store. A focused DOM test checks French/English axis presentation and unchanged semantic option patches, alongside the existing chart UI suite.
+
+The replacement session now accepts revision-checked chart presentation patches for title/visibility, legend, axes, data options/labels and style. Group updates preserve unspecified settings; explicit null resets a group or axis. Source/type changes are excluded from this command. Unknown fields/axes and invalid values reject atomically, while source membership (including split areas), series specifications and object placement survive valid edits. Chart creation/type/source and series editing retain separate semantic responsibilities.
+
+The 1,212-test session suite, 22 focused app tests, session/app builds and repository check pass. Replacement editor panel binding and its asynchronous form lifecycle remain to be implemented, along with source/type/series commands, pivot controls, other objects and production cutover.
+
+### Shared chart editor panel
+
+The complete chart editor UI is now a separate view with explicit model, selection snapshot, capture/restore service, display language and DOM focus callback. The legacy wrapper supplies its existing session hooks. The view uses the store-independent inspector header and chart control language provider, retaining its existing source, series and customization UI.
+
+A DOM regression blocks legacy store loading, renders a real chart read model, submits a title command and verifies that range picking retains the panel when object selection disappears, then restores the captured selection on Escape. The 21 existing chart UI regressions pass, and the new standalone panel regression, app build and repository check pass after test cleanup. Its command ports remain synchronous; asynchronous lifecycle handling and replacement session binding are still required before mounting it in the replacement workspace.
+
+### Asynchronous chart range submissions
+
+The shared editor now accepts synchronous or asynchronous source/category/series range commands. Deferred commands keep the draft and selection capture until confirmed success, suppress duplicate submission, expose busy state, and retain invalid drafts for retry after false results or rejection. Cancellation, newer text, command-service replacement and unmount invalidate pending UI settlements. Existing synchronous command behavior remains supported. A request already admitted by a session is not cancelled by invalidating its UI settlement.
+
+Seven deferred-command DOM cases cover success, false/rejection with retry, newer text, service replacement, cancellation and unmount. Together with the standalone view and existing chart regressions, 29 focused tests pass across the final runs; the app build and repository check pass. Other editor command ports, replacement read models and session source/type/series services still need integration before the replacement workspace can mount the complete editor.
+
+### Remaining chart command ports
+
+All chart mutation callbacks now accept boolean or Promise<boolean> results through an explicit panel model. A shared app hook observes pending commands, reports thrown/rejected commands with localized text, and suppresses late settlements after the command service or chart owner changes or the panel unmounts. Read/selection/highlight callbacks retain their synchronous contracts. False results retain their existing no-change meaning; range editing also marks its draft invalid.
+
+Series move/remove commands share a pending guard and update expansion only after confirmed success, preserving a subsequently changed expansion. DOM tests cover duplicate suppression, rejected structural edits, successful retries and synchronous title failure/recovery. The 31 focused chart tests pass across final runs, along with the app build and repository check. Replacement session editor read models and source/type/series semantics remain outstanding before mounting the full panel in the replacement workspace.
+
+### Replacement chart source editing
+
+The replacement session exposes revision-checked commands for replacing/clearing a chart source, setting a picked rectangle, changing source orientation and setting/clearing category references. Source replacement resets source-dependent category/series mappings while retaining presentation, object identity and placement. Category edits retain series definitions. Split source/category membership stays explicit; category areas must each be one-dimensional. PivotChart source editing remains controlled by its PivotTable. A cached semantic source read model exposes authored membership and editing availability without resolving chart data.
+
+Four integration tests verify exact split membership and values, captured caller inputs, retained snapshots, exact undo, picked-range normalization, orientation/reset, table/named/Pivot sources and report movement, PivotChart locking, and atomic invalid/stale/editing/protected rejection. All 1,216 session tests, session/app builds and the repository check pass. Complete editor read models, type/series commands and replacement panel binding remain to be implemented.
+
+### Complete series definitions and presentation editing
+
+The runtime now exposes retained chart series definitions independently of visible samples. Inferred definitions include hidden series and later series omitted by Pie rendering; authored definitions retain exact range areas. Implicit Bubble charts identify the Y presentation slot while preserving all three X/Y/size roles. Source-matrix classification is shared with chart-data reads, including the existing reader during Bubble rendering, and remains budgeted and read-only.
+
+The session accepts revision-checked series presentation patches for name overrides, color, style, axis group and series type. Ordinary targets use retained presentation indexes; PivotChart targets use semantic keys. Implicit Bubble edits address its logical Y presentation without materializing or losing auxiliary roles. Source references, sibling definitions, object metadata and exact undo are preserved. Unsupported fields/combinations, stale revisions, editing and protection reject atomically; combination type changes reconcile axis assignment.
+
+Three runtime tests and four session integration tests cover hidden/Pie definitions, split authored references, retained snapshots, read limits, Bubble role stability, captured patch values, combo/reset behavior, invalid/stale/protected edits, exact undo and semantic Pivot identity through report movement. All 2,187 runtime tests and 1,220 session tests pass, together with runtime/session/renderer/app builds and repository checks. Series role/name-cell editing, structural add/move/remove, whole-chart type transitions, complete editor read models and replacement panel binding remain outstanding.
+
+### Chart series structure and role editing
+
+The replacement session now supports adding, moving and removing ordinary chart series, replacing Y/X/size references, and switching between literal, cell-bound and automatic names. Commands retain hidden and unrepresented definitions, exact split references, and effective series colors/styles through ordering changes. Pivot-managed data/order remains locked. Invalid targets/ranges, removal of the last series, stale revisions, cell editing and protection reject without publication.
+
+The runtime exposes exact unfiltered implicit Bubble role references, including split areas, blanks and hidden cells. Source category classification now remains stable when those roles become explicit; it no longer changes merely because a series definition was authored. Role edits/addition materialize one logical Bubble series from its three retained roles and preserve the original source. Name edits can retain the implicit role layout. Rendering and session authoring share style merging and color fallback helpers.
+
+Five session tests cover Bubble sample/category preservation, split values, live name cells/reset, hidden-series reordering with styles/colors, exact undo, invalid/stale/editing/protection handling and Bubble add/move/remove. Runtime cases cover split Bubble role references in both orientations; Pivot tests also reject structural edits. All 2,189 runtime tests, 1,225 session tests and 53 chart tests pass, with relevant builds and repository checks. One concurrent session run timed out in an existing 5,000-row autofill test; the final isolated full run passes. Whole-chart type transitions, full editor read models and replacement panel binding remain outstanding.
+
+### Chart-type transitions and retained source layout
+
+The session now supports revision-checked whole-chart type changes. Pie chooses the first currently visible durable series while retaining dormant definitions and their effective colors/styles. Returning to Bubble restores canonical inferred role order; explicit split values, auxiliary roles and name bindings remain authored. Combination overrides reconcile to the destination family's axis/type capabilities. Pivot Pie selection is stored by semantic identity and survives measure reordering; a missing selected identity stays empty rather than silently selecting another series.
+
+Range chart sources can retain `layout: "bubble"`, separating numeric role-band interpretation from the visual chart type. This prevents headerless Bubble-to-Pie changes from treating a numeric sample as a header or shifting its labels. The strict runtime decoder, sparse matrix reader and native adapter preserve the layout. The source-definition read exposes exact role/category/name references for adapter use. Runtime XLSX export materializes those references for other visual types; the generic bridge now supports charts whose series all have explicit value references without requiring an artificial main range. Existing disjoint-reference and Pie dormant-series compatibility limits still apply.
+
+Five session tests cover visible Pie selection, dormant restoration, headerless/blank/hidden samples, explicit split roles, combo normalization, atomic guards and semantic Pivot reorder/removal. Runtime tests cover split source layout in both orientations and strict reload/validation. Native and XLSX round-trips verify values and labels through the public loaders. All 2,191 runtime, 1,230 session, 112 XLSX bridge and 61 native tests pass, as do relevant builds and repository checks. Full editor read models, reference-picker/session binding and mounting the panel in the replacement workspace remain outstanding, along with the remaining production cutover work.
+
+### Chart category colors
+
+The replacement session now owns Pie and Doughnut category color commands and a cached category read model. Categories retain their unfiltered source indexes, so hiding a slice does not redirect its color edit to another slice. Reset removes only the color override and preserves fill, line and marker metadata, exposing the existing fill or palette fallback. Commands use revision checks and the existing editing/protection guards. Empty or unreadable chart data disables editing without preventing other object operations.
+
+Three integration tests cover hidden category identity, owned retained read models, style preservation, reset and exact undo, invalid/stale/protected edits, empty charts and read-budget failures. All 1,233 session tests pass, along with session/app builds and repository checks. Full editor read models, reference-picker binding and replacement panel mounting remain outstanding; this completes the category command surface, not the production cutover.
+
+### Chart series editor read model
+
+The replacement session exposes cached, owned series editor entries with durable command targets, type/axis capabilities, effective colors/styles, exact source references, and revision-bound reset/move/remove descriptors. Hidden and dormant ordinary series remain present. Implicit Bubble exposes its one logical Y presentation and all three raw roles. Pivot entries target semantic identities and disable source/order edits. Editing, protection and bounded read failures disable the relevant commands.
+
+The runtime's complete series definitions now include ordinary source vectors and category references as well as retained Bubble layouts. Split references stay split, and source indexes retain precedence over dormant explicit value references. Ordinary series names resolve through the shared runtime label reader even when Pie does not render that series. The editor keeps authored definitions separate from effective styling.
+
+Two runtime orientation cases and five session integration tests cover split membership, dormant live names, hidden/Pie definitions, Bubble roles, indexed precedence, Pivot style/identity, command dispatch, retained snapshots, undo, protection and read limits. Full runtime/session suites pass at 2,193/1,238 tests; final focused tests pass after the source-name lookup and Pivot style refinements. Runtime/session/app builds and repository checks pass. The full panel model, source catalogs, reference-picker binding and replacement panel mounting remain outstanding.
+
+### Chart source catalog
+
+The session now provides cached source choices with revision-bound selection commands for tables, static names and retained Pivot results. Name resolution uses the chart owner's worksheet scope even while the grid visits another sheet; local names shadow workbook names. Computed/unresolved names are excluded. Static multi-area names preserve every area and sheet identity. Source-read failures are reported per name or Pivot catalog, while independent table choices remain available. Source commands accept immutable references so descriptors can be dispatched directly.
+
+The runtime exposes owned Pivot report identity and retained result extents without workbook serialization, cell materialization or refresh. Catalogs follow report placement changes and retained snapshots remain unchanged. Cross-sheet chart vectors no longer attempt to manufacture a single-sheet editable reference: the source name retains its exact multi-sheet membership and chart data stays readable.
+
+Three session integration tests cover name shadowing during sheet navigation, executable table/name/Pivot choices, stale revisions, editing guards, split cross-sheet names and moved reports. Runtime tests cover retained report metadata and cross-sheet series metadata. The full session suite passes 1,241 tests; the runtime suite passes 2,193 tests before the two added regressions, with all 10 final focused runtime tests passing. Runtime/session/app builds and repository checks pass. Full panel composition, reference picking and replacement mounting remain outstanding.
+
+### Composed chart editor data and reference input
+
+The replacement session now composes presentation defaults, type-choice commands, colors, source/catalog data, complete series and circular categories into one cached editor read model. It follows the selected chart by default and accepts an explicit chart identity during cross-sheet reference picking. All command targets retain the captured workbook revision. Read failures remain explicit, with unavailable counts represented as null; presentation and source repair controls remain available independently of failed data reads.
+
+The chart reference parser accepts exact ordered/repeated areas, absolute references, scoped static names and quoted worksheet names. It validates every area against its worksheet and rejects cross-sheet role vectors without collapsing them. Source rectangles, one-dimensional role areas and exact single-cell name references have separate validation. Local reference formatting round-trips with explicit worksheet identity retained by the caller.
+
+Thirteen new tests cover editor composition, cached ownership, selected/explicit targets, executable type choices, undo/stale revisions, protection, read limits and reference parsing/formatting. The full session suite passes 1,254 tests; all 18 final focused tests pass after adding explicit unavailable counts. Session/app builds and repository checks pass. The shared panel still needs its replacement binding, exact-reference submission path and reference-highlight integration before production mounting.
+
+### Shared chart reference submission
+
+The shared chart panel accepts a replacement reference-command service and submits raw text, explicit worksheet identity and displayed series position to it. The session prepares revision-bound commands from those drafts, preserving split areas and resolving the displayed Bubble entry to its durable Y slot. It handles source/category/value/X/size/name-cell edits, explicit category/auxiliary resets and adding series. New-series options copy only supported name/color fields. The panel preserves existing asynchronous draft, duplicate-submission and selection-restoration behavior, and ignores settlements from a replaced reference service.
+
+Four session tests cover exact-source execution and undo, stale revisions, Bubble role preservation, invalid cell/vector drafts, editing guards and supported new-series options. A DOM integration test submits split text through the replacement session and verifies resulting chart values, then verifies invalid input stays in the field without publication. Another DOM case replaces a pending reference binding. All 1,258 session tests pass; 32 combined chart DOM tests pass before the added replacement case, and all 12 final shared-panel tests pass. Session/app builds and repository checks pass. Full replacement presentation binding, exact reference highlights and production mounting remain outstanding.
+
+### Session-owned chart reference highlights
+
+Chart editor references are now transient session state. The session derives solid background outlines from exact category/series/name references and dashed draft outlines from the chart reference parser. Split areas remain separate; cross-sheet source names retain each worksheet's area. Draft outlines suppress the selection overlay. Cell-edit references retain priority, clearing the chart reference restores other panel behavior, and missing/deleted owners become inactive. Source-range drafts stay compact even when chart data exceeds its read budget.
+
+The shared panel can forward its chart owner and reference draft to this service. It clears the service on replacement/unmount and avoids clearing/reinstalling highlights merely because a read model updates. The existing renderer consumes the resulting compact references and their line/selection metadata mechanically.
+
+Four session tests cover exact outlines, ownership/idempotent publication, workbook/history isolation, navigation, cell-edit priority, invalid drafts, deleted owners, multi-sheet names and large-source picking. A renderer integration test verifies separate dashed outlines and selection suppression; the shared-panel test verifies forwarding and cleanup through the actual session. All 1,262 session tests, 469 renderer tests and 12 shared-panel DOM tests pass, together with session/renderer/app builds and repository checks. Full presentation binding and mounting the replacement chart editor remain outstanding.
+
+### Replacement data in the shared chart panel
+
+The session now adapts the composed editor model to the shared panel's immutable contract. Split sources and role ranges retain comma-separated area text, with no fabricated single-range envelope. Bubble retains its durable Y index in one displayed row. Category references keep their own worksheet identity, and named-source choices expose every referenced worksheet. Manual names, effective series styling, source options, presentation defaults and read-failure counts remain session-derived.
+
+The shared panel and series rows accept immutable models from either session implementation. Protected models disable the editor fields, while close/navigation controls remain available. Data-read failures use a localized message, and unavailable counts do not produce misleading mismatch hints. The replacement DOM integration test now obtains all presentation data directly from the new session, removing its legacy engine fixture.
+
+Three session tests cover complete/split data, snapshot ownership, manual names, Bubble roles and cross-sheet categories/names. The panel test additionally covers French read-error presentation and protected controls. All 1,265 session tests pass; 33 combined chart DOM tests pass before the final presentation case, with all 13 final shared-panel tests passing. Session/app builds and repository checks pass. The remaining chart step is the complete command/host binding and mounting it in the replacement workspace, followed by browser verification.
+
+### Mounted replacement chart editor
+
+The replacement workspace now opens the shared chart editor for selected charts. A stable session-owned editor service supplies presentation and reference commands, maps displayed series positions to durable targets, rejects stale revisions, and restores captured selection after range picking. React owns mounting, focus and close behavior. The editor retains its chart owner while the user picks a range on another worksheet, and cleanup removes only that editor's highlights. StrictMode remounts and snapshot publications preserve the reference submission lifecycle.
+
+Three service tests cover presentation changes, stable ports, stale revisions, disposed owners, Bubble role targeting and selection restoration. A workspace DOM test edits a title, picks a source on another sheet, restores the original active cell and selected chart, then closes the editor and checks highlight cleanup. All 1,268 session tests and 10 final workspace DOM tests pass. Session/app builds and repository checks pass. Both chart browser tests pass, including title editing, moving/resizing, reload persistence, imported-chart deletion and undo; the resulting screenshot was visually inspected.
+
+This is mounted in the replacement development workspace. Production cutover remains open. PivotChart conversion is explicitly unavailable until a replacement command preserves its semantic series and category mapping; the disabled control is not a completed conversion implementation.
+
+### Chart editor workbook replacement lifecycle
+
+The chart host now binds its editor to both session identity and chart ID. Replacing a workbook that reuses an object ID drops the previous editor before rendering the new session. Child highlight cleanup tolerates an already retired workbook, and disposed close callbacks cannot close the replacement panel. Closing a live editor still succeeds when range picking has already cleared object selection.
+
+A DOM regression replaces the workbook with an identical chart ID while the retired host rejects reads, then edits the new title and verifies the first workbook remains unchanged. Removing the session identity guard reproduces the failure in the old editor's read method. Session coverage also checks closing with no selected object. PivotChart conversion remains open: the ordinary pivot-result reader interprets rendered report cells, whereas a semantic PivotChart derives categories and series from the retained pivot tree; simply flipping the flag is not a fidelity-preserving conversion.
+
+### Replacement PivotTable inspector data and management commands
+
+The runtime exposes a focused PivotTable inspector query containing authored report/source metadata and a separate retained definition, effective field schema, result/source revisions, semantic locale and current report extent. It does not return source records or rendered cells and never refreshes implicitly. Manual source changes remain distinguishable from the retained result, and captured reads preserve their original metadata after refresh, movement and deletion.
+
+The session selects an inspector owner from the active report cell or an explicit identity retained during cross-sheet navigation. It supplies revision-bound refresh/delete descriptors and accepts rename commands. Admission rechecks the visible owner, editing state and PivotTable protection permission before dispatch through the existing command/history owner. A source-change refresh is undoable back to the exact stale retained document.
+
+Two runtime tests cover metadata shape, ownership, missing/inherited identities, manual staleness, refresh, movement and deletion. Four session tests cover active/explicit ownership, editing guards, stale rejection, refresh undo, rename/delete undo and protected command rejection. All 2,197 runtime tests and 1,272 session tests pass, together with runtime/session/app builds and repository checks. The replacement PivotTable panel and field editing remain to be connected; this is their headless data and basic management foundation.
+
+### Replacement PivotTable field placement
+
+The session now prepares add, move, reorder and remove commands for rows, columns, values and item filters. Commands target field/item identities and a captured workbook revision. Numeric values default to Sum, other field kinds to Count; new measures and filters receive unique identities and captions. Reordering preserves the existing measure/filter object. Cross-area movement creates the destination entry and prunes only features whose axis or measure owner has disappeared, including grouping, sort, subtotal, no-data, value-filter and value-calculation references.
+
+The inspector read model supplies source-field choices, area entries and add/remove/reorder/move descriptors. The runtime distinguishes retained source fields from effective grouped fields so derived grouping identities do not become ordinary source choices. Session now declares a direct dependency on the headless Pivot domain for canonical grouping identities, with corresponding manifest/lockfile and boundary-contract entries.
+
+Six session tests cover numeric/text defaults, duplicate filters and axes, unique identities/captions, exact undo, stale descriptors, measure identity preservation, axis-feature pruning, grouped-field movement/removal and measure-dependent rules. The panel still needs to consume these commands; aggregation/settings/filter/grouping editors and the remaining production cutover are not complete.
+
+### Mounted replacement PivotTable field panel
+
+The replacement workspace opens a PivotTable inspector for the active report and offers a toolbar control to reopen it. The panel consumes session descriptors for adding, moving, reordering and removing fields across all four areas, plus rename, refresh and delete. It shows a localized manual-source-change notice, retains rejected name drafts, guards duplicate submissions and ignores settlements from replaced workbook owners. Inspector navigation uses a lightweight active-report query rather than materializing field metadata just to identify the selected report. The nullable inspector API now states its missing-owner result accurately in its public type.
+
+Three DOM tests cover StrictMode workspace edits/refresh/delete/undo/reopening, French rejection feedback, duplicate clicks and replacement during an outstanding operation. All 13 combined panel/workspace DOM tests and 1,278 session tests pass. Session/app builds and repository checks pass. A Bun.WebView test imports a native PivotTable, renames it, adds a measure, moves an axis, reloads persisted edits, deletes and restores it with undo. It also checks scrolling to the last measure; both top and scrolled screenshots were visually inspected.
+
+The mounted panel is in the replacement development workspace. PivotTable creation, advanced field settings, grouping/filter dialogs, report presentation controls, PivotChart conversion and the remaining production cutover still require work.
+
+### Replacement PivotTable layout and style controls
+
+The session now accepts a revision-bound presentation patch for grand totals, report layout, repeated labels and table styling. Supported keys and values are checked before preparing a definition update; unrelated source/field settings cannot be overwritten. Style patches preserve omitted values, ignore explicit undefined entries and support an explicit reset. The inspector supplies localized-option identities and command descriptors, including the semantic rule that repeated labels are effective only in tabular layout.
+
+The mounted panel exposes those controls under Layout and style. Three session tests check compact-report width, removal of grand-total rows, stale rejection, exact undo, style merge/reset, unrelated-field preservation, invalid input and protection. All 1,281 session tests and 13 combined panel/workspace DOM tests pass, as do session/app builds and repository checks. The Bun.WebView test now applies Medium green styling and verifies it after reload; the screenshot confirms the styled report and mounted controls. Advanced measure/filter/grouping settings, creation and the remaining cutover remain outstanding.
+
+### Atomic PivotTable creation on a new worksheet
+
+The runtime now supports creating a PivotTable and its destination worksheet as one private composition. Worksheet creation and report preparation share the original command base, calculation budget and final publication. Invalid sources, incompatible fields or conflicting worksheet names leave no worksheet, report, consumed identity or separate history entry. Successful undo/redo restores both owners together.
+
+A captured source-preview query uses the same resolver as creation for ranges, tables and explicit regions. It returns normalized source metadata, field profiles, row count and source geometry, without exposing source records or its temporary internal identity. It reads formula results from the captured version and reports source/budget failures without publication. Table previews retain column identities and exclude the totals row.
+
+The full runtime suite passed 2,201 tests before the final table-preview case; all five focused creation/source tests pass after that addition. Runtime/session/app builds and repository checks pass. The creation dialog and session selection/activation flow still need to consume these APIs; the browser creation flow is not complete yet.
+
+### Replacement PivotTable creation flow
+
+The replacement toolbar now opens a session-owned source preview and a browser-owned creation dialog. The session resolves a selected table, range or current region once against a captured workbook version. Creation supports a new worksheet or an existing worksheet address, with empty fields by default and optional automatic placement. Revision checks reject changed sources; destination failures retain the dialog draft. Creation activates the report unless newer navigation has taken ownership, and undo/redo restores the worksheet/report and selection together. Empty reports expose their authored anchor so the inspector can open before fields are placed.
+
+Range previews now allocate default field identities under the runtime materialization budget. Session tests cover new/existing destinations, table sources, automatic and empty definitions, stale/disposed requests and navigation during queued creation. DOM coverage checks StrictMode mounting, field defaults, invalid-destination retry, stale-source guidance, focus and undo. The full session suite passes 1,285 tests; the runtime suite passed 2,202 before the final focused budget case, and all eight focused creation/report-metadata tests pass. Seven combined creation/panel DOM tests, two Bun.WebView creation/editor tests, package builds and repository checks pass. Browser screenshots confirm the creation dialog and generated report; reload verification reopens the saved Pivot worksheet because active-sheet navigation is not persisted.
+
+Advanced measure/filter/grouping settings and the remaining production cutover are still outstanding.
+
+### Replacement PivotTable value aggregation, captions and formats
+
+Value field controls now expose all six supported aggregations, a custom caption and an explicit number-format string. Session commands validate the measure identity and a whitelist of editable fields, reject empty/duplicate captions and unsupported aggregations, and preserve measure identities, source references, value calculations and unrelated report settings. A null format restores automatic formatting. Every edit uses the existing revision/protection checks and atomic definition preparation; undo restores the exact retained report.
+
+Browser-owned caption/format drafts capture their command target and revision, retain rejected input and can be cancelled to recover current settings. Drafts and asynchronous settlements cannot transfer to a replacement session. Three session tests cover each aggregation's numerical output, stale rejection, exact undo, format merge/reset, calculation preservation and protected/invalid requests. The full session suite passes 1,288 tests. Eight creation/panel DOM tests cover the mounted controls, rejected drafts and stale-draft recovery. Both Bun.WebView PivotTable tests pass, including caption/aggregation/format persistence after reload; visual inspection confirms formatted results and accessible value controls. Session/app builds and repository checks pass. Show-values-as editing, filter/grouping settings and production cutover remain outstanding.
+
+### Replacement PivotTable show-values-as controls
+
+The value inspector now offers all twelve calculation modes, including base-field selection and previous/next/explicit base items. Session read models supply complete revision-bound command descriptors; React renders their labels and selections. Member enumeration is a separate budgeted runtime query, invoked only for open difference editors and cached by session snapshot. It returns effective members and counts from the retained source, without refreshing manual reports or exposing source records. Grouped/temporal labels use the shared Pivot formatter, and the retained effective measures identify transformed base fields/items correctly.
+
+Authoring validation now accepts explicitly declared date/numeric/manual grouping levels as calculation bases while rejecting undeclared levels and fields outside the axes. This closes a gap between authored definitions and the already-supported effective computation pipeline. Domain tests cover those accepted/rejected bases. Session tests verify percentage/running/rank outputs, differences against an explicit item, stale rejection, exact undo, axisless availability and grouped member labels/selection. Runtime tests verify immutable retained members across source edits and refresh, historical snapshot stability and missing/prototype identifiers.
+
+All 123 Pivot domain tests, 1,290 session tests and 2,204 runtime tests pass; after the final effective-measure metadata addition, twelve focused runtime snapshot tests and five focused measure tests pass. Nine creation/panel DOM tests and both Bun.WebView PivotTable tests pass. Browser checks persist an explicit difference-from base after reload, and the inspected screenshot shows the expected formatted differences. Runtime/session/Pivot/app builds and repository checks pass. Pivot filtering/grouping controls and the remaining production cutover are still outstanding.
+
+### Replacement PivotTable report item filters
+
+Report-filter fields now expose a searchable member checklist, counts and a tri-state Select All control. Session read models provide revision-bound toggle/all/none commands; include/exclude modes and retired selections remain part of the authored filter. Member equality uses the Pivot domain's canonical value keys. Commands validate the filter owner and member position, retain worksheet protection checks, preserve unrelated filters and use the normal atomic definition/undo flow.
+
+The runtime member query additionally supports original-source scope for report filters, distinct from effective grouped members used by calculation editors. Original members come from the retained capture and are budgeted before materialization; manually stale reports do not silently read current source cells. React owns only expansion/search and renders session descriptors.
+
+Three session tests cover toggles, empty/all selections, exact undo, stale commands, grouped sources, manual refresh and protected/invalid edits. The full session suite passes 1,293 tests and the runtime suite passes 2,204 before the final focused source-scope test. Ten creation/panel DOM tests and both Bun.WebView tests pass, including persisted exclusions after reload. Visual inspection confirms the checklist and filtered report. Runtime/session/app builds and repository checks pass. Axis filters, label/value/rank conditions, grouping controls and production cutover remain outstanding.
+
+### Replacement PivotTable axis filters and conditions
+
+Row and column fields now expose member checklists and label/value/top-or-bottom conditions. The session owns effective grouping identities, filter creation/replacement, numeric input parsing, validation, member-selection status and revision-bound commands. Conditions compose; clearing one condition preserves the others, and clearing an axis leaves report/slicer filters intact. Existing authored filters mapped to grouped axes are edited through retained effective filter identities while keeping their durable ids. The inspector's retained metadata includes effective filters for that purpose.
+
+The domain authoring validator now permits declared derived axis fields for axis filters while keeping report-filter sources restricted to the source schema. Tests cover grouped identities, invalid derived references and grouped-filter save/load. Five session tests cover combined conditions, selective clearing, member toggles, empty/all selections, stale rejection, exact undo, protection and French decimal input/readback. All 1,298 session tests, 2,205 runtime tests and 124 Pivot domain tests pass. Eleven creation/panel DOM tests verify the forms and rejected-draft recovery. Both Bun.WebView tests pass, including an axis condition saved and restored after reload; the screenshot confirms the mounted condition form and filtered report. Runtime/session/Pivot/app builds and repository checks pass. Sorting/subtotals, grouping controls and the remaining production cutover are still outstanding.
+
+### Replacement PivotTable sorting and subtotals
+
+Axis controls now offer source order, ascending/descending labels, ascending/descending measure values and automatic/no subtotals. Options are built lazily for an opened field and cached by session snapshot, avoiding a field-by-measure option expansion in the ordinary inspector read. React renders command descriptors; session validation, revision checks and atomic definition preparation own the edits.
+
+Authored grouping rules map sorting to the innermost level and subtotals to the outermost level. Explicit edits can target any declared effective level; replacing an authored rule removes its mapped predecessor rather than creating duplicates. Domain validation accepts these declared derived targets and rejects undeclared/non-axis references. Clearing sorting restores source order, and disabling subtotals removes the rule.
+
+Four session tests verify actual label/value order, source-order reset, subtotal expansion/removal, stale rejection, exact undo, protection and grouped-rule save/load. All 1,302 session tests, 2,205 runtime tests and 125 Pivot domain tests pass. Twelve creation/panel DOM tests and both Bun.WebView tests pass; browser checks reopen the controls after reload and verify persisted sorting/subtotals. The browser test now scrolls back to the layout control after the sort-control screenshot. Runtime/session/Pivot/app builds and repository checks pass. Grouping controls and the remaining production cutover are still outstanding.
+
+### Replacement PivotTable items with no data
+
+Opened axis display controls now include Show items with no data. The session derives the current state, validates boolean edits and sends revision-bound commands through atomic definition preparation. For a grouped source setting inherited by multiple date levels, disabling one level expands the inherited setting and preserves its siblings. Derived no-data field references are validated against the declared grouping levels.
+
+Two session cases verify restoration of source members omitted by report filtering, exact undo and independent date-level inheritance with save/load; invalid boolean input is also covered. The setting preserves known source combinations rather than inventing a Cartesian product. All 1,304 session tests and 125 Pivot domain tests pass. The runtime suite passes all 2,205 tests when run alone; a first concurrent run hit the existing five-second timeout in the unrelated seeded sort-sequence test. Twelve creation/panel DOM tests verify checkbox changes. Runtime/session/Pivot/app builds and repository checks pass. Grouping controls and the remaining production cutover are still outstanding.
+
+The two Bun.WebView PivotTable tests also pass with the checkbox enabled and restored after reload. Visual inspection confirms the selected no-data control in the opened field settings.
+
+### Replacement PivotTable date grouping
+
+The replacement field panel now exposes supported date grouping combinations for date and date-time row/column fields. Session commands validate retained source kinds and axis placement, retain report filters, and clear obsolete axis filters, sort, subtotals, no-data settings, and collapsed identities when grouping changes. Relative value calculations rebind to the source field; explicit grouped base items are removed when their grouping changes. Unchanged grouping preserves existing settings. Changes use the normal atomic definition transaction and exact session undo.
+
+Validation covers changing/removing grouping, aggregate output, persistence, stale and protected commands, invalid levels/fields, related-setting cleanup, calculation rebinding, and explicit grouped base-item removal. The panel DOM test exercises grouping changes and undo; the Bun.WebView smoke test changes and removes grouping, then verifies restored grouping after reload.
+
+### Replacement PivotTable numeric grouping
+
+Numeric row/column fields now expose start, end, and interval drafts in the replacement panel. Session commands parse workbook number separators, reject invalid/reversed bounds and nonpositive intervals, and apply or clear grouping atomically. Equivalent numeric settings preserve dependent features; changed boundaries use the same cleanup rules as date grouping. Drafts retain revision-checked command targets and reset after successful submission or explicit cancellation.
+
+Session coverage verifies bucket sums, changing/clearing groups, exact undo, retained-document reload, invalid inputs, protected/stale commands, unchanged-setting preservation, and comma-decimal parsing/presentation. Panel DOM and Bun.WebView tests cover submission, clearing, undo, and reload. Manual member grouping remains pending.
+
+### Replacement PivotTable manual grouping
+
+Manual grouping controls now load retained source members only when opened. Users select at least two unassigned members to create a named group, rename the grouped field and existing groups, and ungroup individual groups. Session commands validate member indices, disjoint membership, unique names, conflicts with ungrouped source labels, axis eligibility, protection and command revisions. Date/numeric grouped axes do not offer manual grouping until those groupings are cleared. Group creation is hidden when insufficient unassigned members remain.
+
+Stable group IDs survive renaming. Removing a group drops explicit value calculations based on that group; removing the last group clears obsolete grouped-axis settings. Report filtering does not remove members from the grouping editor, and grouping preserves report filters. Changes use atomic definition transactions and exact undo. Session tests verify aggregation, multiple groups, names, invalid/overlapping members, retained-source semantics, dependent calculations, undo and reload. Panel DOM and Bun.WebView tests exercise creation, rename, ungrouping and persistence.
+
+### Replacement PivotTable placement
+
+The replacement panel exposes worksheet and single-cell destination inputs for moving an existing report. Session preparation resolves references against the command revision, restricts destinations to visible sheets with PivotTable permission, and delegates collision and placement checks to the runtime. A successful move selects the new anchor unless navigation changed while the command was running. Report placement and selection participate in the same session undo/redo entry.
+
+Coverage includes cross-sheet move and aggregate output, removal of the old generated footprint, exact document and selection undo/redo, occupied/source destinations, malformed references, stale ownership/revisions, and protected destinations. The panel DOM test moves and undoes a report; Bun.WebView verifies the moved name-box location and persisted placement after reload. Report duplication and source editing remain pending.
+
+### Replacement PivotTable duplication
+
+A dedicated `pivot.duplicate` runtime command copies the published layout, retained source capture, authored definition and scoped conditional formatting. It shares the source owner, allocates new report/filter/rule identities, checks both worksheets' Pivot permissions and destination collisions, and publishes one history entry. The existing retained-result hint prevents manual reports from refreshing during command finalization. Automatic sources continue to follow their refresh policy. Copied slicer selections become independent report filters rather than inheriting another report's control ownership.
+
+The panel exposes name, worksheet and location inputs. Session commands resolve the destination at the captured revision and select the created report on success, with selection and document undo together. Runtime tests cover changed manual source data, retained results, exact history, scoped formatting, independent filters, slicer selection ownership and native reload, protection and failed allocation. Session, DOM and Bun.WebView checks cover copying, selection, undo and persisted placement. Source editing remains pending.
+
+### Replacement PivotTable source editing
+
+The replacement field panel now edits the source worksheet/range and automatic-refresh policy. Source edits preserve field IDs by matching resolved header names, allocate distinct IDs for added fields, and refresh all reports sharing that source atomically. The panel identifies other affected reports and disables source changes if any linked report denies PivotTable edits. Unchanged ranges preserve their current source kind, including table and region sources. Invalid or incompatible sources leave the source, reports and selection intact.
+
+The lightweight report summary now includes source identity so shared-source relationships do not require materializing every field inspector. Session tests cover reordered/added columns, shared report refresh, stale commands, incompatible/empty ranges, linked protection, automatic refresh, persistence and exact undo. DOM and Bun.WebView tests exercise source submission, shared-report presentation, refresh settings and reload.
+
+### Replacement slicer selection session integration
+
+The replacement session exposes a lazy slicer read model with retained source members, selection state, and revision-bound single-member, toggle, clear, and empty-selection command descriptors. Preparation resolves member identities in the captured workbook revision and rejects stale ownership, missing members, active cell editing, and protected slicer/report owners. Runtime selection updates all connected reports in one history entry. Session tests cover shared-report output, exact undo/redo, immutable earlier snapshots, empty versus cleared filters, and protected owners. The session suite passed 1,325 tests before the final protection case; all three focused slicer tests, the session build, and repository checks pass. Grid overlays, timeline grouping, creation/presentation/connection controls, and remaining production cutover work are still pending.
+
+### Replacement slicer grid overlays
+
+Imported list slicers now render in the replacement grid with single-member selection, Ctrl/Command toggles, clear-filter controls, and Escape focus restoration. Session read models own member labels and commands; the renderer shares pane-aware placement with charts and culls objects before loading their members. Read failures appear within the overlay. Renderer tests cover placement, zoom, frozen panes, lazy reads, and failures; the 470-test renderer suite, focused DOM test, and real Bun WebView selection/save/reload/clear test pass. Creation, dragging/resizing, presentation and connection controls, and timeline-specific UI remain pending.
+
+### Replacement slicer drag and resize
+
+Slicer headers support dragging and selected slicers expose eight resize handles. Shared renderer geometry converts gestures captured at the current zoom into revision-bound session placement commands; member buttons remain independent filtering controls. The session preserves connections and selection, supports exact undo/redo, and checks worksheet ownership, editing state, revision, and object protection. Presentation remains movable when a connected report is protected but the object owner permits edits. The full session and renderer suites passed 1,327 and 471 tests respectively before the additional focused protection case; both focused placement tests and two DOM tests pass, and Bun WebView verifies moved/resized placement across reload. Creation, presentation/connection controls, timeline UI, and the remaining cutover gates are still pending.
+
+### Replacement slicer creation
+
+The PivotTable panel now offers per-field slicer insertion. Session read models provide field/source identities, a unique name, and command availability; renderer placement finds space beside the report while avoiding existing sheet objects. Insertion selects the created object only when navigation has not changed and participates in exact undo/redo. Tests cover invalid fields, editing, protection, stale revisions, preserved navigation, and creation through the panel; the Bun WebView flow now creates its slicer through the UI before exercising selection, drag, resize, save, and reload. Timeline-specific insertion/presentation and report-connection editing remain pending.
+
+### Replacement slicer report connections and editor
+
+Selecting a slicer opens an editor for its name, compatible report connections, and deletion. Session read models own candidate compatibility, minimum-one-connection availability, and protection checks. Revision-bound commands reuse atomic runtime connection/filter updates; renaming preserves slicer state, while deletion removes owned filters and refreshes surviving reports. The grid Delete/Backspace command uses the same session descriptor. Name drafts retain their original revision and can be cancelled after a stale submission. Session tests cover retained selection propagation, disconnection, deletion, exact history, invalid inputs, and protection; UI tests and Bun WebView verify editing and persistence across reload. Timeline UI and remaining production cutover gates are still pending.
+
+### Replacement timeline integration
+
+Date and date-time report fields now offer timeline insertion. Session read models group retained members by year, quarter, month, or day, format period labels, and provide revision-bound single-period and inclusive Shift-click range commands. Interval changes preserve the underlying filter; selecting a bucket includes all its timestamps. Renderer placement supplies timeline dimensions, and the grid renders the period controls while retaining slicer connections, rename/delete, and placement behavior. Session, DOM, and Bun WebView checks cover grouped counts, reverse ranges, stale endpoints, interval changes, exact undo, and persisted timeline state. PivotChart parity, remaining integration gaps, and production cutover gates still require completion.
+
+### Replacement sheet-object integration hardening
+
+Charts and slicers now share one browser stacking context. Renderer models assign their presentation order from the complete workbook object ordering, so authored z-index and object-ID ties work across object kinds rather than being overridden by separate DOM layers. A Bun WebView hit-test covers higher, lower, and equal indices. Slicer placement/deletion availability now comes from its independent editor model, preserving those controls when member-data reads fail; renderer regression coverage exercises this failure path. Remaining PivotChart and production cutover gates are unchanged.
+
+### Replacement PivotChart creation and conversion
+
+The PivotTable panel now inserts a managed PivotChart with semantic report samples, a unique name, and renderer-suggested placement. The chart editor's conversion control dispatches an explicit revision-bound session command that releases Pivot-managed editing while retaining the source and presentation, matching the existing conversion behavior. Regular source changes become available afterward; undo restores the exact previous chart. Tests cover semantic samples without totals, editor dispatch, preserved report state, history, stale ownership, protection, creation through the panel, and browser persistence after conversion. PivotChart field buttons and remaining production cutover gates are still pending.
+
+### Replacement PivotChart field navigation
+
+Managed PivotCharts now show session-derived filter, axis, legend, and value buttons, including filtered-state labels. Buttons open the current owning report, including after it moves across worksheets, without mutating the workbook or adding history. Commands validate revision, chart/report binding, active sheet, visibility, and editing state; converted charts reject old descriptors. Renderer field-read failures remain visible without discarding usable chart samples. Session, renderer, DOM, and Bun WebView checks pass, including chart-to-report navigation followed by conversion and reload. Remaining production cutover gates still require a full audit.
+
+### Replacement embedded image overlays
+
+Imported images now render in the replacement grid with their title and description, shared pane-aware placement, viewport culling, and authored stacking alongside charts and slicers. Selection, drag, resize, deletion, and undo use the existing object interaction controller and revision-bound session commands. Placement updates preserve image bytes and metadata; worksheet protection disables object mutations. Session and renderer suites, focused DOM tests, package/app builds, boundary checks, and a Bun WebView import/decode/reload test pass. The browser screenshot confirms the image and selection handles render correctly. Production cutover and legacy persistence migration remain pending.
+
+
+### Replacement browser-save migration
+
+The replacement host now reads legacy browser saves only when its native-v2 record is absent. It honors the authoritative localStorage recovery marker, otherwise reads IndexedDB before falling back to an existing localStorage save, and never modifies the original records or marker. The native adapter validates and migrates the durable document; obsolete session navigation is omitted. Startup waits for the first native save attempt, surfaces save failure with retry, and retains the loaded workbook. Existing native records always take precedence, including invalid records that must fail startup rather than trigger fallback. IndexedDB now rejects non-text saved records instead of treating them as absent. Unit tests and browser migration/reload checks cover recovery precedence, retained originals, failure handling, and corrupt-record protection. The production entry point still uses the legacy app pending remaining consumer parity and retirement gates.
+
+### Shared utility ownership during consumer retirement
+
+The CSV/TSV parser and serializer, together with their complete existing test suite, now live in `@msheet/core/delimited-text`; the old workbook implementation and root exports no longer own this utility. Session consumers import it directly from core. Session currency, data-validation cloning/normalization/intersection, and pivot value/grouping/definition helpers now import their existing domain implementations directly instead of going through the legacy workbook barrel. Core, session, and legacy workbook suites pass after the move. This removes avoidable legacy dependencies, but does not retire `SpreadsheetSession` history, clipboard/transfer preparation, or the remaining legacy consumer paths.
+
+### Replacement hyperlink authoring and navigation
+
+The replacement workspace now uses the shared hyperlink dialog for URL, email, sheet, range, and named-range destinations. Session read models and revision-bound commands own validation, merge ownership, selection checks, and protection availability. Text and annotation changes commit and undo atomically; changing only a destination preserves existing formulas, while new display labels are literal text. Multiple range areas remain exact. The app owns external navigation through the shared safe browser URL helper, and internal destinations use session selection. Dialog drafts retain their opening snapshot so intervening workbook changes reject stale saves. Focused session tests, the remaining session suite, browser URL helper tests, app/session builds, boundary checks, and a Bun WebView create/edit/follow/reload/remove/undo flow pass. Browser inspection confirms the dialog renders correctly without importing the legacy store. Production cutover and the remaining legacy consumer retirement gates are still pending.
+
+### Replacement print preview
+
+The replacement workspace exposes the shared print preview without loading the
+legacy store. Session owns transient selection/active-sheet/workbook scope,
+immutable print controls, and revision-bound settings commands. Print areas,
+repeat titles, manual page breaks, layout settings and individual header/footer
+fields commit through workbook validation and session history. Stale selection,
+queued navigation and protected edits reject; empty clears do not create metadata.
+
+Page-content read models consume retained workbook versions, including formatted
+blank cells, calculated/spilled values, merged anchors, pivot results, tables,
+charts and embedded images. Hidden, filtered and outline-collapsed axes are honored.
+The renderer accepts immutable read models and derives page placement. Shared
+presentation receives explicit UI language and preserves browser print/focus
+mechanics. Wide landscape pages remain reachable from the preview's left edge.
+
+The replacement preview bounds cells, page count and axis materialization; an
+oversized read fails entirely, disables printing and lets the user reduce scope.
+It does not return partial pages. The current sparse styled-cell enumeration uses
+format-neutral document export; a dedicated sparse presentation query remains a
+possible performance improvement before the broader scale gate is closed.
+
+Validation: the full session suite (1,357 tests) and renderer suite (476 tests)
+passed before the final visibility/image and preview-limit additions. The final
+focused content/renderer checks passed 28 tests; shared/replacement DOM checks
+passed 15 tests. Session, renderer and app builds and repository checks passed.
+A Bun.WebView test covers settings edits, browser print invocation, undo, scope,
+reload persistence, landscape alignment and absence of the legacy store; its
+screenshot was inspected. Production cutover and retirement gates remain open.
+
+### Replacement drag-autofill workbook operation
+
+`range.autofill` captures a source block and extends it toward a worksheet cell.
+It infers arithmetic numeric/temporal lanes from all their seeds; other lanes
+repeat the block, translating formulas from the actual donor. The shared plan
+and series algorithms now live in core and remain used by the legacy session.
+
+The operation reuses the fill coordinator for owner/protection checks, validation,
+cell transfer policy, borders and rule ownership. Repeated rule coverage keeps
+one copied statistical population per source rule. Historical formula bindings
+retain donor transformations across partial blocks in every direction; a repeated
+single-row/column source stays compact. Series retain destination annotations,
+while copy lanes inherit source annotations. Failures discard the whole candidate.
+
+Validation: 86 core tests, 2,218 runtime tests and 1,355 session tests passed before
+the final compact-binding/date cases; the final focused autofill/binding suite
+passed 16 tests. Runtime/session/app builds and repository checks passed. Session
+revision-bound drag commands and renderer/app pointer wiring are now implemented.
+
+The session captures source selection and workbook revision, rejects stale or
+queued/displaced gestures, and expands selection only after a successful fill.
+The renderer owns handle hit testing, pane-aware cell targeting, preview bounds,
+and cancellation when selection, revision, sheet, or layout changes. The app
+forwards pointer events, captures/releases the pointer, and drives edge scrolling;
+Escape, pointer loss/cancellation, and window blur discard the preview.
+
+Four focused session cases and 481 renderer tests pass, along with 24 grid DOM
+tests. A Bun.WebView check verifies the painted A1:A5 preview, series extension,
+one history entry, and Escape cancellation. The screenshot was visually checked.
+Renderer/app builds and repository checks pass. Broader replacement completion
+gates remain open.
+
+
+### Browser clipboard marker and text binding
+
+The app now binds each in-process rich clipboard marker to the exact plain text
+written with it. Paste requires both to match before restoring the captured cells.
+If another application changes the text but leaves the custom marker, the app
+pastes the supplied text instead. This also prevents an altered cut payload from
+moving or deleting its original source. Five focused browser-event tests pass,
+including matching rich formula copy and altered copy/cut text. This does not
+establish portable rich clipboard serialization or operating-system compatibility.
+
+### Selected metadata ownership in captured clipboard sources
+
+Captured ranges now retain only the fields consumed by range paste, selected
+cell-owned border contributions, intersecting validation/conditional-format
+coverage, and the original formula anchors/bindings. Unrelated sheet metadata,
+outside rules and neighboring border owners are excluded. Pivot-scoped rules
+remain outside ordinary cell-copy ownership. Source dimensions and formula host
+identity remain available for correct coordinate translation.
+
+The capture regression checks the retained field set, omitted outside messages,
+adjacent border ownership, clipped coverage, preserved formula anchors, and
+identical authored-sheet results for direct copy versus captured paste. All 2,222
+runtime tests and 1,359 session tests pass; runtime build and repository checks
+pass. This establishes isolated capture data, not a portable clipboard codec.
+
+### Format-neutral range document boundary
+
+`exportWorkbookRangeDocument` emits logical selected cells and isolated metadata
+from a captured range; `importWorkbookRangeDocument` validates that data and
+creates a detached copy capability. Format envelopes and JSON serialization stay
+outside workbook. Import reuses authored-cell, border and rule decoders, rejects
+outside cell/border/rule ownership, duplicate rule identities, unknown fields,
+accessors and Pivot-scoped rules, and uses calculation budgets. Imported data
+cannot grant cut/move authority or publish workbook changes by itself.
+
+Cross-workbook tests also cover reused sheet IDs with different sheet names.
+Copied rule bindings now transition their host in that case; persisted formula
+history accepts that transition and round-trips again. All 2,225 runtime tests,
+runtime builds and repository checks pass. Session/browser portable clipboard
+transport and compatibility with the legacy clipboard envelope remain pending.
+
+
+### Portable clipboard session and browser wiring
+
+The session exports captured range documents and accepts detached multi-area
+paste. A shared runtime import budget covers all regions; source worksheet
+identity/dimensions must agree, areas cannot overlap, and the bounding selection
+retains the existing clipboard cell limit. The session builds one atomic paste,
+preserves gaps and expands the resulting selection only through its normal
+completion handling. Portable cut data grants copy authority only.
+
+The app writes a version-1 `application/x-msheet-ranges+json` envelope alongside
+plain text and the in-process marker. Envelope parsing has an eight-million-
+character bound and checks its version and accompanying text. Unsupported,
+malformed or altered envelopes fall back to supplied plain text; recognized
+range documents undergo full semantic validation and reject atomically on error.
+
+Validation: 2,226 runtime tests, 1,362 session tests, 76 interaction tests and 30
+focused app tests pass. Runtime/session/interaction/app builds and repository
+checks pass. Bun.WebView copies two areas, reloads into a new page context, and
+pastes the serialized data with translated formulas and correct values. This
+checks browser event transport, not the operating-system clipboard. Legacy
+`application/x-msheet` compatibility remains a separate migration requirement.
+
+### Shared rule ownership across multi-area paste
+
+The legacy clipboard audit found a semantic gap in separate-area paste: one
+source conditional-format rule was becoming one copied rule per area, splitting
+statistical populations. `range.pasteRegions` now composes detached region writes
+and retains one copied owner for each original validation/conditional-format
+rule. It unions selected coverage and retains every region's formula bindings;
+source gaps remain untouched. Overlapping regions, inconsistent source sheets,
+and conflicting definitions of a shared rule reject the entire candidate.
+
+Session internal and portable multi-area paste use this command. Tests verify
+that copied values 1 and 9 share one above-average population (only 9 formats),
+formula bindings and validation owners combine, exported results decode again,
+and undo restores the exact prior document. The full 2,226-test runtime suite
+and 1,363-test session suite passed before the final two focused runtime cases;
+those two cases also pass. Runtime/session/app builds and repository checks pass.
+Legacy clipboard-envelope mapping remains pending; this correction closes a
+behavioral parity gap found during that audit.
+
+
+### Legacy browser clipboard import
+
+The `@msheet/msheet-format/clipboard` entry point now owns portable envelope
+encoding/decoding and compatibility with legacy `application/x-msheet` payloads.
+The app forwards browser data to these codecs and routes mapped range documents
+through the existing session importer. No legacy engine is loaded by the codec.
+Legacy copy/cut payloads import as detached copies, map relative cell/border/rule
+coordinates to their captured source position, preserve shared multi-area rules,
+and keep materialized formula-looking text literal. Parsing and mapping have
+size/work limits; runtime decoding validates the resulting domain data.
+
+Tests use actual legacy-produced payloads for formulas (including the plus
+prefix), formatting, borders, validation, disjoint statistical populations and
+cut behavior. Additional tests cover materialized text and malformed data. All
+63 format-package tests and 11 focused app tests pass, along with format/app
+builds and repository checks. Bun.WebView verifies legacy MIME paste and formula
+translation. This covers ordinary legacy-to-replacement paste; legacy column
+width metadata is not applied by ordinary paste, and reverse-format export,
+external Paste Special integration and operating-system clipboard checks remain
+outside this verification.
+
+### Copy-time values and widths for Paste Special
+
+Range captures now retain sparse copy-time values separately from authored copy
+content, including formula results, spill children and generated Pivot values.
+Selected column-width overrides are captured without retaining unrelated widths.
+The range document preserves these optional fields; older documents without
+materialized results remain distinguishable from a captured blank selection.
+Import validates value/width ownership and budgets their reconstruction. The
+legacy clipboard adapter also retains cached/materialized values and widths.
+
+Tests cover later source edits, spill children whose ordinary copied content
+remains blank, selected-width isolation, serialization round trips, and rejected
+outside values/widths. All 2,229 runtime tests, 1,363 session tests, 63 format tests
+and nine focused app tests pass, with runtime/format/app builds and repository
+checks. Paste Special commands and UI still require implementation.
+
+### Paste Special cell preparation
+
+The runtime now has a provisional cell participant for values, formulas and
+formats. It uses captured values, preserves destination annotations, retains
+literal parsing metadata, translates formulas after transpose, tiles complete
+source regions, preserves disjoint gaps, supports skip-blanks and all four
+arithmetic operations, and bounds the work with the command budget. Arithmetic
+uses original destination values and propagates spreadsheet errors.
+
+Focused tests cover captured values after source edits, transpose and tiling,
+formula anchors, spill children, formula-looking text, blank/false/empty-string
+distinctions, format replacement, percentage metadata, arithmetic failures and
+budget exhaustion. This participant does not publish state: command ownership,
+protection, validation, range metadata, session integration and dialog wiring
+must be composed before Paste Special is available in the replacement UI.
+
+### Atomic Paste Special content command
+
+`range.pasteSpecial` now exposes values and formula modes through the runtime
+command coordinator, including arithmetic, transpose, tiling and skip-blanks.
+Prepared membership drives protection, merge/Pivot/spill ownership and final
+batch validation. Gaps and skipped blanks are excluded from writes; they cannot
+complete a destination spill footprint. Settlement uses the shared authored-cell
+path, so table normalization, recalculation and exact history remain atomic.
+
+Runtime integration tests cover one publication, exact undo/redo, protected
+selection gaps, final-batch validation, partial spill rejection, original values
+for overlapping arithmetic, translated formula recalculation, merged/Pivot
+owners and bounded work with no partial publication. Formats, validation and
+column-width modes still need metadata command composition; session and dialog
+integration remain pending.
+
+### Paste Special column widths
+
+Column-width mode now runs through the atomic Paste Special command. It applies
+one captured source footprint from the target column, restores defaults where
+selected columns had no override, preserves disjoint gaps, and rejects missing
+or conflicting captured widths. Transpose, arithmetic and skip-blanks do not
+change width behavior. Column growth uses the shared workbook settlement path;
+row dimensions and cell content remain intact. Protection uses formatColumns,
+and width changes do not introduce cell-validation writes.
+
+Tests cover copy-time widths, defaults, gaps, shared columns, exact history,
+column-only growth, merged cells and validation rules, protected batch rollback,
+and budget exhaustion. Formats and validation modes, followed by session and UI
+integration, remain open.
+
+### Paste Special validation rules
+
+Validation mode now copies and replaces only validation coverage through the
+atomic command. A shared captured rule remains one owner across disjoint areas
+and repeated tiles. Translation units preserve historical formula bindings
+under transpose, including cross-workbook host changes. Selected blank cells
+clear destination rules; skip-blanks leaves their previous coverage intact.
+Existing values are not revalidated by metadata-only paste, while earlier cell
+writes in the same batch are checked against the final pasted rules.
+
+Tests cover shared coverage, gaps, cell/conditional-format preservation, exact
+history, transposed formula enforcement across colliding sheet IDs, merged and
+protected destinations, conflicting definitions, legacy captures without values,
+grid growth and budget rejection. All 2,264 runtime tests pass, with runtime and
+session builds and repository checks. Format-only paste and session/UI wiring
+remain unfinished.
+
+### Paste Special formats
+
+Format-only paste now composes cell formatting, conditional formats and borders
+in one runtime command. It retains destination content and annotations, preserves
+one conditional-format population across disjoint tiles, and translates formula
+bindings under transpose. Border contributions transpose their sides, retain
+source precedence, receive fresh write order, and preserve adjacent unselected
+owners. Blank and skipped coverage applies consistently to all three participants.
+
+Formatting respects formatCells permission without requiring unlocked content;
+lock-policy changes and conditional-rule changes remain forbidden on protected
+sheets. The shared settlement receives no table content overrides or validation
+write targets. Tests cover exact history, source border precedence, neighboring
+owners, statistical populations, formulas, skip-blanks, table totals, merged
+cells, spill children and atomic rejection. All 2,272 runtime tests pass. All five
+Paste Special modes now have runtime commands; session and UI integration still
+need implementation and browser verification.
+
+### Paste Special session commands
+
+The session now exposes `pasteSpecial`, `pasteSpecialDocuments` and the
+`session.pasteSpecial` descriptor. It normalizes mode options, resolves selection
+tiling, bounds large selections, captures queued source/selection/options, and
+completes selection through existing history ownership without overriding newer
+navigation. Whole-row, whole-column and incompatible selections use one source
+tile from the active cell. Column-width completion clips rows without preventing
+column growth. Imported documents remain detached from the local clipboard.
+
+Paste Special treats cut captures as copies even after workbook changes. A
+successful operation converts only the matching retained cut clipboard to copy;
+newer clipboard state remains untouched. Tests cover all five modes, exact
+undo/redo selection, disjoint transpose tiling, unchanged completion, queued
+navigation/options, imported data, cut conversion and editing/empty rejection.
+All 1,376 session tests pass, along with session/app builds and repository checks.
+The replacement UI and browser Paste Special path remain to be implemented.
+
+### Paste Special replacement controls
+
+The replacement formatting toolbar now opens a localized, keyboard-contained
+Paste Special dialog. A session read model supplies mode and operation options,
+normalization, availability and the command descriptor. The browser owns drafts,
+pending/error presentation and focus restoration. Rejected operations keep the
+dialog open; empty clipboard and editing states disable entry.
+
+Eight focused app tests and all 1,377 session tests pass, along with the app build
+and repository checks. Bun.WebView verifies opening the dialog, initial focus,
+pasting copy-time formula results after source edits, closing and grid focus
+restoration. The dialog screenshot was inspected. This verifies the local captured
+clipboard path; external system-clipboard Paste Special and any keyboard/menu
+entry points beyond this toolbar remain outside this verification.
+
+### Retained external source for Paste Special
+
+Successful rich clipboard imports now retain a separate session source for
+subsequent Paste Special. The semantic `pasteSpecialClipboard` read model exposes
+availability without installing a foreign source as the grid clipboard overlay.
+Later local copy/cut/clear operations take precedence over queued imports. Failed
+imports keep the previous successful source; unchanged imports still update
+availability. Plain-text paste suppresses stale rich-source fallback until a new
+copy or supported rich import supplies a source.
+
+All 1,382 session tests and nine focused app tests pass, along with session/app
+builds and repository checks. Bun.WebView verifies a portable clipboard copied
+in one page, imported in a fresh page, then used through the Paste Special dialog
+without a local copy capture. This covers browser clipboard-event transport;
+plain-text-only Paste Special and native OS clipboard interoperability remain
+outside the verified scope.
+
+### Paste Special asynchronous dialog checks
+
+The replacement dialog now has focused coverage for duplicate submission,
+Escape during pending work, failed preparation followed by retry, and late
+failure after unmount. Pending work keeps the dialog open without returning
+focus to the grid; successful completion publishes one outcome. All seven
+dialog DOM tests and the app TypeScript build pass.
+
+The legacy plain-text path (`commitPreparedTextPaste`) does not retain a new
+Paste Special source. The replacement deliberately suppresses stale rich
+sources after plain-text paste; adding a new plain-text capture is not needed
+to preserve that flow. The legacy command registry also has no dedicated
+Paste Special keyboard shortcut. Its menu entry and quick-mode commands still
+need coverage in the broader replacement command-menu migration.
+
+### Quick Paste Special toolbar commands
+
+The replacement toolbar now offers all five quick modes through a native select.
+Session read-model entries supply immutable command descriptors with neutral
+operation, transpose and skip-blank defaults, independent of dialog drafts.
+The host dispatches the selected descriptor, prevents overlapping submissions,
+reports rejection in place, and returns focus to the grid after success. The
+options dialog remains available separately.
+
+All 1,382 session tests and 17 focused app tests pass. Coverage includes each
+quick-mode dispatch and retry after a merged-target rejection. Bun.WebView
+verifies values and formulas, selection reset and focus restoration without a
+dialog. Session/app builds and repository checks pass. Grid context-menu and
+command-palette integration remain part of the broader consumer migration.
+
+### Repository-wide verification and shared-view isolation
+
+A full `npm test` run passed every build and package suite, then found app
+failures that focused feature tests had missed. `HyperlinkDialogView` still
+called the legacy store's localization hook even when mounted by the replacement
+workspace. The shared view now receives language explicitly; the legacy wrapper
+owns its store subscription. The existing tests that prohibit loading the legacy
+store from the replacement workspace now pass again.
+
+App assertions were also brought into line with the established contracts:
+effective cell reads include generated PivotTable results, fully cleared cells
+are absent from authored storage, a single blank TSV field is quoted, and a
+portable rich clipboard envelope remains usable independently of a local marker.
+All 654 app tests pass after these fixes, together with the app build and
+repository checks. No failing assertion was removed; the clipboard fallback
+fixture now explicitly removes the independent rich payload before testing text.
+
+Source inspection confirms that the replacement grid still has no context-menu
+host. Row/column structural operations and several data-tool entry points also
+remain absent from its toolbar. Those consumer flows, full browser release
+verification, scale checks and production cutover remain unfinished.
+
+### Row and column structural controls
+
+The replacement toolbar now exposes insertion before/after and deletion for
+rows and columns. Session-owned descriptors capture the selected rectangle, or
+the active cell for a disjoint selection, and prepare against the committed
+workbook when their queued turn runs. The existing atomic workbook splice moves
+cells, references and other durable owners. Insertion after the final row or
+column appends beyond it; deletion cannot remove the entire axis.
+
+Completion selects the inserted or replacement band, expands through affected
+merges, and limits whole-axis focus scrolling to that axis. Later navigation
+supersedes completion while retaining normal structural rebasing. Rejections
+preserve workbook/history, and undo/redo restore the corresponding selections.
+The toolbar prevents duplicate pending submissions and displays rejection.
+
+All 1,396 session tests and 663 app tests pass, along with session/app builds and
+repository checks. Bun.WebView verifies formula reference movement, undo/redo,
+focus return and persistence after reload through the actual replacement host.
+The resulting toolbar/grid screenshot was inspected. Context-menu integration,
+other data-tool entry points and the broader production cutover remain open.
+
+### Manual row and column visibility controls
+
+The row/column toolbar controls now hide selected whole-axis bands, or the active
+entry for a cell selection, and show manual overrides within or immediately
+adjacent to that band. Showing never clears filters or collapsed outline groups.
+Hide completion uses the committed effective visibility, skips hidden runs in
+either direction, preserves merged-cell semantics, and records the resulting
+selection for undo/redo. Later navigation takes precedence. The session refuses
+to hide the final visible entry and respects axis-formatting permissions.
+
+The workbook's new `sheet.setAxisRangeVisibility` command keeps range requests
+compact. Preparation merges overlapping ranges and charges hiding work against
+calculation limits. Showing visits existing sparse overrides instead of every
+grid coordinate; a billion-row regression verifies that behavior. Row changes
+publish recalculated visibility-sensitive formulas atomically.
+
+All 2,276 runtime tests, 1,405 session tests and 665 app tests pass. Runtime,
+session and app builds and repository checks pass. Two Bun.WebView structural
+smokes verify insertion/deletion as well as hiding, reload persistence, keyboard
+skipping and restoration; the hidden-axis screenshot was inspected. Outline
+authoring controls, context menus and remaining consumer migration are still open.
+
+### Outline grouping and level controls
+
+The replacement row/column controls now group and ungroup the selected whole-axis
+band, or the active entry for cell selections. Session preparation rejects
+crossing, duplicate and whole-axis groups. Ungrouping removes the exact group,
+otherwise the smallest containing or largest contained group. Outline popovers
+expose collapse/expand and hierarchy levels through revision-bound session
+commands, with localized row/column labels and exclusive opening.
+
+`outline.setCollapsedMany` validates and applies all group states atomically,
+including visibility-sensitive recalculation and one history entry. The session
+prevents collapse from hiding the final visible entry, preserves manual/filter
+visibility, and reconciles hidden active selections using sparse intervals.
+Later navigation supersedes completion. Undo/redo restore document and selection.
+Hierarchy derivation uses a sorted stack and never walks the worksheet grid.
+
+All 2,278 runtime tests and 1,412 session tests pass. Thirteen structural-control
+DOM tests and three Bun.WebView structural smokes pass, including grouping,
+collapse, reload, expansion and ungrouping for both axes. Runtime/session/app
+builds and repository checks pass. Browser inspection found overlapping outline
+popovers; exclusive opening fixes that layout. Renderer outline gutter controls,
+context menus and broader production cutover/legacy retirement remain open.
+
+### Grid outline gutters and compact visibility input
+
+The replacement grid now reserves outline gutters and renders brackets, group
+collapse buttons and level buttons beside row/column headings. Shared renderer
+geometry handles frozen panes, scrolling and zoom. Captured session read models
+supply commands, availability and labels; React renders the rectangles and manages
+pending submissions/focus. Collapsed ancestors suppress child controls. Gutter
+hits cannot select or resize headers, and hidden headings omit outline controls.
+
+Outline geometry now derives hierarchy, ancestor visibility and the selected level
+in one sorted traversal instead of repeated pairwise containment scans. Grid
+layout accepts compact hidden ranges alongside sparse manual/filter maps, so
+collapsed groups no longer require an expanded per-entry visibility map. The
+replacement border overlay derives visibility from the same captured layout and
+binary-searches the next visible boundary. Axis-boundary arrays remain dense;
+this change does not establish arbitrary-size sparse rendering.
+
+Renderer coverage verifies captured commands, stale rejection, header-hit
+exclusion, frozen/zoomed placement, collapsed ancestors, editing and protection.
+Layout tests cover overlapping ranges and sparse overrides. A border regression
+projects across 99,998 hidden rows with fewer than 50 boundary reads. Browser
+checks click both gutter axes and level controls, verify selection/focus and
+persistence, and the resulting screenshot was inspected. Context menus,
+production cutover, legacy retirement and the broader completion gates remain open.
+
+Final validation for this stage: all 13 grid-layout tests, 485 renderer tests and
+668 app tests pass. Grid-layout/renderer/app builds, the repository boundary and
+omitted-argument checks, and all three structural Bun.WebView smokes pass.
+
+### Replacement grid context-menu foundation
+
+Right-click and keyboard menu opening now use session-owned target selection.
+Targets inside selected cell areas or whole-axis bands preserve the selection;
+outside targets select the cell/merged region or axis. Formula editing commits
+before opening, with stale edit rejection and newer-navigation protection.
+Keyboard menus derive their kind from the current selection. Renderer helpers
+own header/body hit targets, keyboard anchors and measured viewport placement.
+
+The menu exposes native copy/cut, system paste, retained Paste Special modes,
+row/column insertion/deletion/visibility/grouping, clear, directional fill and
+range-filter commands. It reuses existing session read models for availability
+and dispatches their descriptors. Menus close on selection/workbook/viewport
+changes, support arrow/Home/End navigation and Escape, and return grid focus.
+Each opening has a distinct component identity so an older pending command cannot
+close a newly opened menu; initial focus does not scroll the document.
+
+Copy/cut uses the existing native rich clipboard event path. Asynchronous system
+paste feeds available capture/native/legacy data through the existing decoder,
+falls back to plain text when that is all the browser supplies, and rejects a
+changed destination. Tests exercise captured formula rebasing and delayed reads;
+real operating-system clipboard interoperability remains a separate unverified
+gate. Browser checks cover menu grouping/ungrouping, keyboard opening, viewport
+containment and undo; the resulting menu screenshot was inspected.
+
+Specialized table/PivotTable, hyperlink, cell-shift and data-cleanup context-menu
+entries remain to be migrated, alongside the broader production cutover gates.
+
+Validation: all 1,419 session tests, 486 renderer tests and 674 app tests pass.
+Session/renderer/app builds, repository checks and four structural Bun.WebView
+smokes pass. These establish the migrated entries above, not full menu parity.
+
+### Hyperlink context entries and whitespace cleanup
+
+The cell menu now inserts/edits hyperlinks through the shared dialog, follows
+session-resolved destinations, and removes annotations through revision-bound
+commands. Protected cells retain follow-link availability while editing/removal
+are disabled. The dialog receives focus without the closing menu reclaiming it;
+wheel events inside dialogs retain native scrolling.
+
+Whitespace cleanup is exposed in the toolbar and cell menu through a new session
+read model and revision-bound command. Selection areas are coalesced with bounded
+work, keep the existing 100,000-cell authoring limit, and disable cleanup when they
+intersect generated PivotTable output. Runtime execution retains its existing
+atomic literal-text preparation, validation, protection and recalculation. Text
+that resembles a number or formula stays literal, formulas remain intact, and
+undo/redo restore the document and selection exactly.
+
+Session coverage verifies hyperlink menu descriptors and protection, overlapping
+cleanup ranges, stale revisions, editing rejection, huge-selection refusal and
+PivotTable exclusion. DOM tests cover dialog focus, internal link navigation,
+removal and cleanup. Browser checks use both the existing toolbar flow and new
+menu flow, verify safe external navigation, removal and cleanup persistence after
+reload. The resulting worksheet screenshot was inspected. Specialized table and
+PivotTable entries, cell shifts and remove-duplicates authoring remain open, as do
+production cutover and the broader completion gates.
+
+Validation: 1,423 session tests and 676 app tests pass; the final focused menu/grid
+checks, session/app builds, repository checks and both hyperlink Bun.WebView
+smokes pass. Operating-system clipboard parity and remaining menu migrations
+are not established by these checks.
+
+### Fixed-grid cell-shift projection participants
+
+The replacement runtime now has private cell-shift geometry, formula-reference
+projection and sparse authored-cell relocation participants. These are not yet
+registered commands or available through the replacement UI. Unlike whole-axis
+splices, the transform preserves worksheet dimensions and applies only within an
+orthogonal lane. It supports deleting the entire lane, rejects authored insertion
+overflow (including blank cells carrying formatting), and retains source stores
+when preparation fails or exhausts its budget.
+
+Range projection uses constant-time endpoint arithmetic. It preserves the legacy
+bounding-rectangle behavior for partially intersecting references and retains
+endpoint orientation, absolute markers and sheet qualifiers. Small-grid exhaustive
+tests compare projection against enumerated survivors for both axes and edit
+directions; billion-cell coverage verifies that range length does not cause
+materialization. Sparse relocation retains cell-owned records and clears all
+affected destinations before repopulating from the original store.
+
+Validation: all 2,285 runtime tests pass, as do the runtime build and repository
+checks. Command integration still requires the remaining owner projections,
+protection, validation receipts, generated output checks and atomic recalculation;
+these helpers alone do not establish cell-shift parity or production readiness.
+
+### Cell-shift local owners and formula histories
+
+The private local sheet stage now composes authored-cell relocation with borders,
+merges, filters, print areas and editable-range coverage. Border contributions
+follow their owning cells without changing precedence. Partial merge/filter
+intersections and insertion overflow reject; deleting merge anchors removes their
+content, and deleted filter header/total rows do not promote data rows into those
+roles. Worksheet dimensions, outlines, freeze boundaries, sizes, hidden flags,
+print titles and page breaks retain their axis ownership.
+
+Protection checks use the original sheet and require the relevant axis permission;
+deletion additionally requires complete editable coverage of the selected lane,
+including blank cells. Sparse open ranges and unlocked cells combine without
+enumerating a large grid. A generated-owner participant rejects affected spills
+and edits inside or across Pivot output, while allowing complete reports to move.
+It receives only spill anchors, report owners and retained layout dimensions.
+
+Stored structural formula histories can now describe fixed-grid lanes. Binding
+preparation splits only where caller displacement changes, preserves surviving
+instance programs and inherits interior inserted rule cells from resolved donors
+within the lane. Reference projection remains distinct from rule coverage: it uses
+the compatibility bounding behavior, while caller programs retain exact surviving
+and inherited coverage. Import proves each historical displacement over its entire
+rectangle and rejects lane crossings, deleted instances, overflow and incompatible
+generated-region overrides. Replay composes local shifts with existing whole-axis
+edits, sheet renames and sheet copies.
+
+Validation includes actual spill/Pivot results, sparse protection, local metadata
+round trips, repeated formula histories and public reload followed by validation
+writes and a whole-row command. All 2,300 runtime tests and 63 native-format tests
+pass, along with the runtime build and repository checks. The final focused tests
+also pass after narrowing the generated-owner input. Remaining cell-shift work
+includes table/Pivot-source projection, workbook-wide rule/name/object orchestration,
+validation receipts, atomic command publication and session/UI integration.
+
+### Cell-shift table composition
+
+The private table stage now reserves inserted column identities, projects only
+contained table owners, and composes cell relocation, workbook-wide authored
+formula/hyperlink rewrites, calculated-column templates, inserted body formulas,
+headers and totals. Its net cell changes describe the original document through
+the final prepared result. Other-sheet tables and tables outside the shift lane
+retain their geometry. Surviving formulas and explicit blanks remain authoritative
+and receive override flags when they differ from the projected template.
+
+Contained owners share the existing table-axis policies through a coordinate-only
+projection interface. The fixed-grid implementation supports complete-lane deletion
+and maximum-safe dimensions without constructing an artificial growing worksheet.
+Partial table intersections and insertion overflow reject before identity
+reservation. Existing column names and identities remain stable.
+
+Table/column reference invalidation and dependent retirement are shared with
+whole-axis structural edits. References are invalidated in original coordinates
+before movement, including implicit table references and stored rule programs.
+Charts drop retired column selections while retaining presentation. Unused table
+sources can retire; surviving PivotTables or slicers reject deletion of required
+table/field owners. This stage still does not project ordinary rule/name/object
+geometry or Pivot range/region sources, so it is not registered as a command.
+
+Integration tests recalculate and publicly reload prepared table changes, verify
+subsequent edits, cross-sheet formulas and hyperlinks, deleted-reference errors,
+unaffected neighboring tables, exact net cell changes and failure isolation.
+Shared whole-axis table tests also pass after extracting common reference and
+dependent-retirement policies.
+
+Validation: all 2,312 runtime tests pass. The runtime build, app TypeScript build
+and repository checks pass. Cell-shift command/UI availability and the remaining
+production cutover gates remain unproven and incomplete.
+
+### Cell-shift Pivot sources
+
+The private shift pipeline now projects range and explicit-region Pivot sources
+and complete generated reports. Deleting a range header captures its original
+calculated field names before relocation, preserving records without promoting
+the first surviving record to a header. Explicit regions retain their schema
+when all records disappear; gaps between separate headers and records own no
+cells. Shifts that separate field headers from records, split source rectangles,
+overflow occupied owners, or edit inside generated reports reject.
+
+Interior column insertion reserves fresh range-field identities while explicit
+schemas retain their declared fields. Required report and slicer fields cannot
+retire. Public reload and refresh tests verify header deletion, fresh identities,
+unchanged aggregate output after naming an inserted column, and movement of
+manual reports with retained data. An unnamed inserted range column continues
+to reject refresh under the existing empty-header policy.
+
+Validation: all 2,319 runtime tests pass, as do the runtime build, app TypeScript
+build and repository checks. This remains private preparation: ordinary
+rule/name/object projection, scoped Pivot formula histories, validation receipts,
+atomic command publication and session/UI integration remain incomplete.
+
+### Cell-shift ordinary rules
+
+Private validation and ordinary conditional-format preparation now share exact
+cell coverage and operand histories. Partial-lane edits retain unchanged side
+strips without admitting cells from a bounding reference rectangle. Interior
+insertions inherit only where logical coverage exists on both sides of the
+boundary. Formula and nonformula coverage use the same insertion-band policy.
+
+Validation list sources follow their own worksheet and retain deleted-source
+markers across later insertions. Conditional formats retain one identity,
+priority, stop policy and statistical population; deleted formula threshold
+anchors move to surviving coverage. Scoped Pivot rules still require their
+separate semantic projection and cannot enter the ordinary helper.
+
+An independent cell-by-cell oracle checks both axes, small-grid boundaries,
+complete-tail edits and overlapping/disjoint coverage. Integration tests verify
+actual formatting outside and inside shifted lanes, validation after public
+reload, and subsequent whole-axis commands. Billion-cell coverage stays bounded.
+These helpers are not yet composed into a complete cell-shift command.
+
+Validation: all 2,324 runtime tests pass. Runtime and app TypeScript builds and
+repository checks pass. Scoped Pivot histories, names and objects, command
+validation/publication and session/UI integration remain open.
+
+### Cell-shift scoped rules and workbook composition
+
+Pivot formula programs now retain fixed-lane structural steps as plain data.
+Generated callers follow report origins and offsets, including offsets beyond a
+historical report's dimensions; rule-wide thresholds retain their independent
+bases. Replay, placement recovery, strict decoding, report moves, sheet copies
+and renames all preserve the ordered history. Deleted report origins and
+insertion-clipped threshold bases reject. Lane histories cannot carry whole-axis
+generated-region overrides.
+
+The private workbook rules stage composes table/source/report preparation with
+validation, ordinary conditional formatting and scoped conditional formatting
+on every worksheet. It uses original and projected report placements and keeps
+empty semantic scopes alive. All operands transform together under their original
+labels. Names, chart references/object anchors and final command preparation
+remain separate unfinished work.
+
+Tests verify source and report shifts through actual format evaluation, public
+reload, refresh and rename; all threshold operands; distant generated offsets;
+mixed whole-axis/cell-shift/copy/move histories; malformed/accessor-owned data;
+and bounded work. All 2,331 runtime tests and 63 native-format tests pass, as do
+runtime/app builds and repository checks. No cell-shift command is published yet.
+
+### Cell-shift names, objects and reference composition
+
+The private authored-reference pipeline now includes named targets/formulas,
+chart reference families and object anchors. Formula names consider relative
+coordinates on both axes because lane membership can depend on either one.
+Surviving callers retain their histories; new leading or tail callers inherit
+resolved neighboring formulas. A fully replaced lane starts its new callers from
+the projected authoring definition. Complete caller coverage is checked through
+the public document decoder. Deleted named targets remain explicit reference
+errors across later insertions.
+
+Chart source retirement and presentation are shared with whole-axis edits through
+a common chart-field projection. Fixed-lane references preserve area unions and
+endpoint direction, detach deleted linked text and retire series whose values
+disappear. Object movement preserves pixel offsets and payloads. Deleted slicer
+anchors remain at the boundary; other deleted objects retire. Insertion cannot
+silently discard an object at the grid edge.
+
+Repeated-name reload tests found and fixed a structural-history serialization
+bug: target metadata now contains only worksheet identity, never worksheet data.
+Composed tests include named formulas, charts, Pivot sources/reports and scoped
+formats, public reload and subsequent recalculation. All 2,338 runtime tests,
+runtime/app builds and repository checks pass. Atomic cell-shift command
+preparation, semantic preflight, validation receipts and session/UI integration
+remain incomplete.
+
+### Atomic cell-shift command
+
+`range.shiftCells` now accepts a local rectangle, row/column axis and
+insert/delete operation. It prepares all authored owners, checks original
+protection and occupied overflow, reserves identities, preflights ordinary rule
+and name histories, recalculates, settles Pivot/filter participants and validates
+final Pivot placement before publication. Scoped programs with cell-shift history
+also preflight on later refreshes as generated membership changes.
+
+Validation receipts carry the fixed lane and move or retire only prior explicit
+writes in that lane. Commit structure comes from prepared receipts, including
+mixed whole-axis/cell-shift batches. Session selection rebasing keeps fixed-grid
+dimensions, preserves adjacent selections and bounds partially shifted ranges.
+Undo/redo restores exact workbook and session history.
+
+Public-command tests cover both axes, full-lane deletion, one publication,
+overflow rejection, batch validation, reload and exact restoration. The composed
+Pivot/name/chart/format fixture also passes through the public command. The full
+runtime suite passed 2,347 tests before the final additional integration test;
+the five-test integration file then passed. All 1,425 session tests, runtime and
+session builds, app TypeScript build and repository checks pass. Selection-based
+command descriptors and UI controls remain to be integrated and visually tested.
+
+### Remove Duplicates command and replacement dialog
+
+The replacement now exposes `range.removeDuplicates` and
+`table.removeDuplicates`. Comparison columns are relative to the source width;
+invalid offsets are discarded and at least one valid column is required. The
+operation reads settled values, keeps the first occurrence, compares text using
+the workbook locale, merges empty text with blank values, and distinguishes
+numbers, booleans, text and spreadsheet errors. Hidden and filtered rows still
+participate. Ordinary ranges retain the legacy 100,000-cell limit. Owner guards
+reject table overlap for ordinary ranges, merges, spills and generated PivotTable
+output; protected worksheets reject compaction.
+
+Sparse authored-cell compaction retains cell formatting and annotations,
+translates moved formulas and clears the tail inside the selected columns only.
+Coordinate-owned borders and validation/conditional-format rules stay anchored,
+matching the legacy operation. Table compaction shrinks the body, projects
+calculated-column overrides onto retained rows, rematerializes calculated cells
+and totals, and settles filtered totals before publication. Explicit writes
+within a batch follow surviving rows to their final validation coordinates;
+removed-row writes retire. A rejected final validation discards all compaction
+writes and success receipts. Comparison and cell relocation yield preparation
+checkpoints and charge the command budget.
+
+Transient command feedback carries removed/unique counts and the resulting
+range, including unchanged operations and ordered batch results. The same
+receipts accompany command commits, alongside structural effects, but are never
+replayed by history restoration. Session uses them to publish compacted selection
+and cells together, keeps newer navigation/clipboard captures, and restores
+selection exactly with undo/redo. Unchanged cleanup selects its captured source
+without adding history. The dialog owns only drafts, pending state, localized
+messages and browser focus; its captured revision is checked at queue execution.
+The replacement toolbar opens it without importing the legacy store.
+
+Validation: 2,680 runtime tests pass across 463 files; runtime and app builds,
+repository checks, focused session/dialog/workspace DOM tests, and the new
+Bun.WebView smoke pass. The smoke exercises comparison-column choice, counts,
+focus return, undo/redo and persisted reload; its screenshot was inspected.
+Two complete legacy table/range fixtures were reviewed and mapped, bringing the
+manual evidence ledger to 61/871 cases, with 810 still open. These results close
+this authoring path, not production cutover or the broader completion gates.
+
+### Bounded cleanup source discovery and spill eligibility
+
+`WorkbookSnapshot.currentRegionWithinCellLimit` now stops region expansion as
+soon as its enclosing rectangle exceeds the caller's limit. It reports an
+exceeded limit without exposing a partial rectangle as a complete source. The
+existing unlimited-region API retains its behavior, and both paths keep the
+shared calculation-read budget. Exact-limit, blank-region, immutable-result and
+invalid-limit tests exercise the public API; an injected 100-read budget proves
+that a five-cell limit stops after five reads on a 999-row connected source.
+
+The replacement Remove Duplicates read model uses the bounded API, rejects
+spilled cells before enabling Apply (including blank-valued follower-only
+selections), and caches source eligibility per captured immutable session
+snapshot. Header and comparison-column drafts reuse those checks. A new snapshot
+recomputes eligibility after a spill is removed. A sparse connected L-shaped
+fixture also proves that the 100,000-cell authoring cap applies to the enclosing
+rectangle rather than the number of stored values.
+
+The remaining legacy merged-body rejection and typed boolean/text comparison
+fixtures are now ported with their assertions reviewed. Manual parity evidence
+is 63/871 cases; 808 remain open. Production cutover and legacy retirement remain
+unproven.
+
+The area cap also suppresses column-draft allocation when an earlier eligibility
+error takes precedence (for example, editing over a billion-column selection).
+This has a dedicated session regression. Final checks pass: 2,684 runtime tests,
+1,486 session tests, runtime/app builds and repository checks. The initial
+concurrent suite run timed out one legacy 5,000-row fill test; a separate full
+session run passed without changing that test or its timeout.
+
+### Targeted table-column edits and multi-key sorting parity
+
+`table.spliceColumns` now captures a table identity, relative insertion/deletion
+index and count. It composes the existing whole-worksheet structural pipeline,
+matching the legacy table-column operation. Targeted insertion includes the first
+or immediately-after-last column in the table footprint; ordinary worksheet
+insertion retains its existing boundary-movement semantics. Deletion clamps to
+the remaining table width and rejects removal of every column. Definition
+protection rejects the command even when worksheet structural permissions are
+otherwise enabled. All provisional ownership, references, calculated templates,
+filters, totals and structural selection effects settle before publication.
+
+Inserted default column names now use physical table positions (`Column2` for
+an insertion at relative index 1), while reserving surviving names and identities.
+The reviewed legacy fixture exposed the old replacement behavior, which used the
+new table width (`Column5`). Existing structural and contained-cell-shift tests
+were updated to assert the corrected positional name.
+
+Session exposes revision-checked before/after/delete descriptors for the active
+table column. The existing table controls render these commands mechanically and
+disable deletion of the last column. Tests cover stale queued commands, editing
+rejection, exact selection/document history, first/last boundary insertion,
+outside worksheet cells and their formulas, filtered totals, and permanent
+`#REF!` references after deleting a table column. A Bun.WebView smoke exercises
+both insertion boundaries, deletion, undo and saved reload; its table-menu
+screenshot was inspected.
+
+Four full legacy fixtures now have reviewed mappings: stable multi-key table
+sorting with filtered total 40 and an unchanged repeat; interior column
+insertion/deletion with calculated Amount and total 31; first-column deletion
+with filter relocation; and deleted-column reference invalidation that survives
+header reuse. The ledger is 67/871 reviewed, with 804 still open. The table
+runtime and replacement controls are connected, but this does not establish
+production cutover or the remaining table/consumer parity obligations.
+
+Final validation for this path: 2,692 runtime tests, 1,488 session tests, nine
+focused table-control/boundary checks, runtime type builds, the replacement
+production build and repository checks pass. The generated replacement assets
+contain the new table-column command. These builds do not switch the default
+production entry point.
+
+### Conditional-format formula text after structural edits
+
+Ordinary conditional-format rules now project their editable formula text at the
+current anchor after row or column splices. The condition and formula-slot labels
+change together; each surviving cell retains its historical basis and transform
+program. Style edits therefore preserve split reference behavior, while newly
+covered cells use the currently displayed formula. When distinct programs resolve
+to the same expression at the anchor (for example, two deleted references),
+equivalent parentheses keep their slot identities distinct without merging the
+programs. Repeated structural projection reads the programs, so it does not add
+an extra level of parentheses on every edit.
+
+The original leading-row fixture now asserts the same A3:A4 range and
+`=$B3="Done"` formula as the legacy test, plus actual cell colors. Session
+regressions cover split bindings, exact undo/redo, style-only edits, expansion,
+formula changes, colliding deleted-reference operands, JSON reload, and another
+structural edit after reload. Two existing bound-rule tests now use the projected
+CF template for unchanged operands and newly covered cells; retained programs
+continue to resolve exactly as before. Validation-rule templates are unchanged.
+The reviewed ledger is 78/871, leaving 793 cases open. This change does not close
+Pivot formula-editor projection, the remaining parity gates, or production
+cutover.
+
+Validation: all 2,724 runtime tests and 1,494 session tests pass, as do runtime
+and parity type builds, repository checks, and the replacement app production
+build. Running the two full suites concurrently caused two unrelated scale-test
+timeouts; both complete suites passed separately with their original timeouts.
+
+### Pivot and cell-shift conditional-format template projection
+
+Pivot conditional-format rules now update their editable template after whole
+row/column splices and selected-cell shifts. Projection uses the rule's authored
+anchor, independently of whether its measure currently has results. Conditions
+and slot labels update together while all generated-caller programs remain
+intact. Equivalent parenthesized labels keep distinct operands separate when
+they coincide at the template anchor. Ordinary conditional formats now apply the
+same label projection after selected-cell shifts.
+
+Structural and cell-shift preparation carry the captured formula registry into
+projection. This is required when a retained program contains an earlier name
+rename or range-move scope transform. The ordinary-rule rename/insert regression
+also closes a dependency missed in the preceding structural-label change.
+Tests cover actual session formula text, style edits preserving complete Pivot
+programs, exact undo/redo, ordinary renamed references with JSON reload, empty
+Pivot rules before and after first population, both visual-threshold operands,
+and colliding template expressions whose generated callers remain different.
+An existing threshold test now asserts A7 after its deleted B2 anchor falls back
+to A2, matching the preserved program at that surviving anchor.
+
+This resolves the preceding section's Pivot template gap for splices and cell
+shifts. Formula display after other operations such as range moves and sorting
+still needs review. The parity ledger remains 78/871: these regressions strengthen
+the implementation without claiming additional legacy fixture equivalence. The
+remaining migration and production-cutover gates stay open.
+
+Validation: all 2,727 runtime tests and 1,496 session tests pass. Runtime/parity
+type builds, repository checks, the replacement production app build, and
+`git diff --check` also pass.
+
+### Conditional-format anchors after range moves and sorting
+
+Range moves now keep conditional-format formula anchors inside the resulting
+coverage. When the original anchor cell moves with its rule, the anchor follows
+that cell, including moves that leave earlier disjoint ranges behind. Split-off
+rules and overwritten anchors use surviving coverage. The current expression
+and slot labels are projected at that anchor while all cell-specific programs
+remain intact. This also makes moved data-bar threshold formulas evaluable;
+previously the retained old anchor could lie outside every binding.
+
+Sorting projects bound rules' displayed formulas from the program now at the
+anchor, using the captured formula registry. Unbound rules keep their existing
+coordinate-basis semantics. Session tests cover same-sheet and cross-sheet move
+editing, sorting a nonuniform bound rule, exact reference-program preservation,
+effective styles, and undo/redo. Runtime tests verify moved data-bar ratios of
+one-third and two-thirds after reload, and a partially moved rule whose threshold
+anchor follows its cell across disjoint coverage while retained ratios stay
+one-quarter and one-half.
+
+The parity ledger remains 78/871. These corrections close the reviewed move and
+sort display/anchor paths; other formula-reference lifecycle operations and the
+remaining rewrite gates are still under review.
+
+Pivot rules that depend on moved worksheet cells also project their editable
+templates without relocating the report. Existing tests now assert current
+Target!C6 and Source!E10 labels through two reference moves, while retaining both
+program transforms and supporting initially empty measure coverage.
+
+Validation: all 2,730 runtime tests and 1,499 session tests pass after the complete
+change. Runtime/parity type builds, repository checks, the replacement production
+app build, and `git diff --check` pass.
+
+### Conditional-format lifecycle labels and clearing
+
+Name, sheet, table, and workbook reference rewrites now update bound
+conditional-format expressions and their slot labels together with the retained
+program transform. This applies to ordinary rules and Pivot rules, including
+empty Pivot coverage. The existing owner-aware rewrite callback handles the
+current template; program history remains intact. Structural projection and
+lifecycle rewriting share one condition/slot relabeler, which preserves distinct
+slots when their displayed expressions coincide.
+
+Clearing a bound rule's anchor now projects the template at the surviving anchor.
+The captured formula registry is passed through dedicated conditional-format
+clearing, clear-formatting, and clear-all commands so earlier name/move transforms
+can replay correctly. Unbound rules retain their historical coordinate-basis
+semantics, and clearing any part of a scoped Pivot rule still removes that whole
+semantic rule.
+
+Five new session cases cover ordinary and Pivot name/sheet renames, reference
+sheet deletion, style edits preserving exact programs, and all three clearing
+commands after a name rename. Existing bound-document cases now assert current
+sheet, table, and workbook formula labels in addition to calculation, reload,
+and history checks. The shared relabeler retains the existing ordinary/Pivot
+collision regressions. The parity ledger stays at 78/871; no additional legacy
+fixtures have been credited for this follow-up.
+
+Validation: the full 2,730-test runtime suite and 1,504-test session suite pass;
+the 14 bound-document tests also pass with the additional label assertions.
+Runtime/parity type builds, repository checks, the replacement production app
+build, and `git diff --check` pass.
+
+### Conditional-format copy labels and populations
+
+Range copy now projects bound conditional-format templates at the copied anchor.
+Retained rules whose anchor was overwritten select a surviving covered anchor.
+Both paths preserve the reference programs, including their transformation history.
+Whole-sheet copy rewrites ordinary and Pivot formula-slot labels into the copied
+namespace alongside their programs.
+
+Tiled format paste and disjoint-region paste defer projection until all pieces
+of each rule are assembled. This keeps shared slot identities and one statistical
+population across the pieces; projecting each piece early would split them or
+make their definitions incompatible. Disjoint-region assembly also defers anchor
+translation until the final population is available.
+
+Four new session cases cover same-sheet and cross-sheet copy, style edits that
+preserve exact programs, tiled format paste, and independent copied-sheet values.
+Two new runtime cases cover copied data-bar thresholds, partial coverage, reload,
+and history. Existing region-paste and table-header tests verify composition.
+The parity ledger remains 78/871; the remaining rewrite gates are still open.
+
+Validation: all 2,732 runtime tests and 1,508 session tests pass. Runtime/parity
+type builds, repository checks, the replacement production app build, and
+`git diff --check` pass.
+
+### Validation formula labels and reviewed anchor parity
+
+Four original numeric-validation declarations now have manually reviewed
+replacement assertion mappings. Their fixtures cover partial clearing, leading
+row insertion plus name/sheet renames, formula-defined bounds, and deletion of
+an anchor row. The rewrite fixture reproduced stale editable operands and anchor.
+Structural preparation now projects numeric/custom templates at the surviving
+mapped anchor; reference lifecycle changes relabel their condition operands and
+program slots together. Retained per-cell program histories remain intact.
+
+Partial clear keeps the original validation coordinate basis, as required by its
+legacy fixture. List validation keeps its separate source-reference behavior.
+The formula registry reaches structural projection so retained name/move history
+can be resolved. Two existing bound-document assertions now use the current
+editable template for unchanged operands and newly authored coverage.
+
+Three session cases cover numeric/custom message edits over nonuniform programs
+and two operands that both display deleted-reference errors while remaining
+distinct at other cells. They verify retained bindings, accepted/rejected values,
+exact history, reload, and another structural edit. The parity ledger is now
+82/871 reviewed, with 789 declarations open.
+
+Validation: all 2,736 runtime tests and 1,511 session tests pass. Runtime/parity
+type builds, repository checks, the replacement production app build, and
+`git diff --check` pass. This closes the reviewed validation-anchor gap, not the
+remaining feature, consumer, release or retirement gates.
+
+### Validation copy templates and assembled pastes
+
+Copied numeric and custom validation rules now expose their destination formulas
+and anchors while preserving each cell's reference program. Range copy projects
+only newly copied rules. Retained destination fragments keep their original
+coordinate basis, consistent with partial-clear semantics. Whole-sheet copy
+rewrites bound operand/slot labels into the copied namespace alongside the
+existing program-owner rewrite.
+
+Tiled and transposed validation paste project after all pieces of a copied rule
+are assembled. Disjoint-region paste defers both anchor translation and label
+projection until shared definitions and slot identities have been combined.
+Validation Paste Special now supplies the captured formula registry so earlier
+name transformations can replay when deriving the displayed formula.
+
+Eight session cases cover numeric/custom copies on the same or another sheet,
+prior structural and name changes, independent copied-sheet references, tiled
+and transposed validation paste, and disjoint clipboard regions. They check
+current templates, exact binding preservation on message edits, accepted and
+rejected values, and undo/redo. The four range-copy cases also check exact public
+JSON reload and validation afterward. Existing low-level copy assertions now
+expect the destination anchor and copied sheet namespace. No additional legacy
+case mappings are credited; parity stays at 82/871 with 789 declarations open.
+
+Validation: all 2,736 runtime tests and 1,519 session tests pass; the eight copy
+session cases also pass with the final reload assertions. Runtime/parity type
+builds, repository checks, the replacement production app build, and
+`git diff --check` pass. Move/sort validation templates and the broader rewrite
+gates remain under review.
+
+### Validation move, shift and sort templates
+
+Range moves now assemble each validation owner before choosing its current
+anchor and projecting its operand/slot labels. An anchor that moves with the
+owner follows its destination; split owners and overwritten anchors use surviving
+coverage. Retained dependent rules also project moved references. Reference
+programs remain unchanged by this display projection.
+
+Cell shifts map the rule anchor through the affected lane before projection.
+Sorting projects bound rules from the program at their current covered anchor;
+unbound rules retain the original coordinate-basis semantics. The captured
+formula registry now reaches sorting and cell-shift projection, including rules
+with earlier name transformations. List validation retains its separate source
+and tombstone behavior.
+
+Eight new session regressions reproduced stale templates before the fix. They
+cover numeric/custom moves within and between sheets, moving only a referenced
+cell, shifting the owner or reference lane, and sorting nonuniform programs.
+Message edits preserve exact bindings, accepted/rejected values, and history;
+move cases also check exact JSON reload and subsequent validation. Two public
+runtime cases cover partial moves with disjoint coverage or split sheet owners,
+current source/destination anchors, exact undo/redo and validation after reload.
+The existing overlapping-move helper test now asserts current operands and
+anchor while retaining its independent per-cell program checks.
+
+The parity ledger remains 82/871 reviewed. These follow-ups establish the tested
+validation transfer paths; they do not close the remaining parity, consumer,
+release or retirement gates.
+
+Validation: all 2,738 runtime tests and 1,527 session tests pass. Runtime/parity
+type builds, repository checks, the replacement production app build, and
+`git diff --check` pass.
+
+### Reviewed list-validation parity
+
+Ten original declarations in `data-validation.test.ts` now have complete
+replacement assertion mappings. Their original 20x8 fixtures cover literal-list
+write enforcement and batch rejection, whitespace versus blank across list,
+checkbox and four numeric modes, replacement coverage, partial clearing, inserted
+coverage and JSON persistence, formatted live range-source values, empty and
+missing-name sources, local name resize/rename, other-sheet source insertion,
+and permanent deleted-source tombstones.
+
+The mappings explicitly record the runtime rule-ID namespace, literal-source
+schema, committed/unchanged outcomes, and string source-error codes. Source
+errors are checked both through immutable source reads and rejected commands;
+rejections retain snapshot identity. Shared temporal serial constructors and the
+legacy JSON round-trip helper were reviewed and fingerprinted. Each mutating
+fixture command additionally checks exact undo/redo; reload cases verify the
+public loader and exact exported documents.
+
+No production changes were needed for these cases. The reviewed ledger is now
+92/871, leaving 779 declarations open. All 2,748 runtime tests pass, and the ten
+new cases also pass with the final rejected-snapshot assertions. Runtime/parity
+type builds, repository checks and `git diff --check` pass. Consumer, release,
+and retirement gates remain open.
+
+### Validation formula syntax and batch parity
+
+Eleven further original validation declarations now have reviewed replacement
+mappings. They cover relative/absolute operands, both bounds against a complete
+batch, erroneous or nonscalar bounds, allow/warn/reject atomicity, calculated
+proposed values, shared NOW evaluation time, table expansion and calculated
+followers, custom-formula truth/error/blank behavior, and custom batch validation.
+The original malformed `=1+` assertions reproduced accepted invalid definitions.
+
+Validation create/apply/update now parse authored numeric/custom expressions
+using the captured function registry and canonical decimal separator before any
+publication. Parsing does not evaluate the expression or resolve its references;
+valid expressions such as `=1/0` keep their existing validation semantics.
+Syntax work is charged to the command budget. Parser failures become ordinary
+invalid-validation rejections, leaving identity allocation and earlier batch
+writes untouched. Document decoding remains separate from authoring validation.
+
+Four additional runtime cases check invalid custom, first and second operands
+through create/apply/update/batch, no publication or identity consumption, and
+budget exhaustion before parsing. Three DOM cases verify whole-number warnings,
+custom-formula warnings and custom-formula errors from semantic issue fields,
+preserving the original UI messages without moving presentation keys into the
+runtime. Their reviewed source and test fingerprints accompany the mappings.
+
+Validation: all 2,763 runtime tests, 1,527 session tests and five validation-feedback
+DOM tests pass. Runtime/parity type builds, repository checks, the replacement
+production app build, and `git diff --check` pass. Parity is 103/871 reviewed,
+with 768 declarations and the remaining rewrite gates open.
+
+Localized validation authoring now has three session integration cases using the
+original German numeric, British date, and time-bound input strings. They exercise
+the dialog command path, normalized editor read models, literal/formula bounds,
+rejected cell inputs, warning precision, and invalid-draft preservation of rules
+and undo/redo history. This supplements canonical runtime tests; it does not yet
+close additional legacy parity declarations. All 1,530 session tests, the session
+type build, repository checks, and `git diff --check` pass.
+
+Text-length dialog coverage additionally rejects invalid first and second bounds
+without altering authored rules or undo/redo history. Formula-bound integration
+checks calculated text acceptance, dependency edits, and restoration of the prior
+constraint after undo. Both new cases and all 1,532 session tests pass, as do the
+session type build and repository checks. These consumer cases supplement the
+runtime comparison and persistence suites; the reviewed parity count is unchanged.
+
+The existing numeric-comparison mapping now also cites an exact port of its eight
+original fixtures: thresholds, values, row positions, alternating numeric modes,
+20x8 dimensions and default blank handling. Public writes preserve the original
+validation decisions and additionally check semantic rejection details, rejected
+snapshot identity and exact undo/redo. All 2,764 runtime tests pass. A strict-null
+test-access issue found by the build was corrected; the focused case, runtime and
+parity type builds, repository checks and diff checks pass afterward. This
+strengthens an existing mapping, so the count remains 103/871.
+
+Three additional blank-validation declarations now have reviewed mappings:
+case-insensitive list acceptance with custom warnings (including an unchanged
+blank write), checkbox clearing with its custom warning, and duplicate batch
+writes whose final value is an allowed blank. A fourth runtime case covers
+rejection through content writes and range clearing. The legacy deletion
+declaration remains open: `cells.clearAll` removes validation coverage, whereas
+the old low-level cell deletion preserves it. Those operations must not be
+equated in the remaining consumer migration. All 2,768 runtime tests, runtime and
+parity type builds, repository checks and diff checks pass. Reviewed parity is
+106/871; 765 declarations remain open.
+
+The original checkbox lifecycle declaration is now mapped end to end: existing
+invalid content, allowed blanks, boolean edits, clearing, atomic batch rejection,
+row insertion, and persistence of identity, condition, presentation and coverage.
+The replacement also verifies enforcement after public reload and exact insertion
+undo/redo. All 2,769 runtime tests, runtime/parity type builds, repository checks
+and diff checks pass. Reviewed parity is 107/871, with 764 declarations open.
+
+Bulk validation replacement now has both runtime and real persistence-host
+evidence. A single batch replaces A2:A3 with a new list and checkbox while
+retaining the old A1 rule, publishes once, and assigns three unique identities.
+The app host saves exactly once through its native serializer, reloads the exact
+document, and persists undo correctly. Captured legacy IDs migrate to allocated
+runtime identities. All 2,770 runtime tests and 22 persistence tests pass, along
+with runtime/parity type builds, the replacement production app build, repository
+checks and diff checks. Reviewed parity is 108/871, with 763 declarations open.
+
+Three pure-helper declarations are now verified in their owning packages:
+data-validation rule cloning/formula rewriting, legacy numeric-operand
+normalization, and all original conditional-format formula variants in core.
+The auditor now inventories these domain packages alongside runtime tests; its
+regression test excludes legacy workbook tests from replacement evidence and
+checks that paths are unique. Manual mappings and fingerprint requirements are
+unchanged. All 95 core tests, six data-validation tests, both package builds,
+four evidence-checker tests, repository checks and diff checks pass. Reviewed
+parity is 111/871, with 760 declarations open.
+
+Three structural-validation declarations now reproduce the original fixtures:
+table and column renames followed by column deletion, rejected header edits
+validated against rewritten rules, and custom-formula anchors through row
+insertion, name/sheet renames, anchor deletion and JSON reload. Every accepted
+operation also verifies exact undo/redo; rejected operations retain snapshot
+identity. All 2,773 runtime tests, runtime/parity type builds, repository checks
+and diff checks pass. Reviewed parity is 114/871, with 757 declarations open.
+
+Calculated-scalar validation now reproduces the original numeric, text, error,
+empty-formula and overlapping blank-rule cases through JSON reload, with extra
+public reload enforcement and exact override undo/redo. Two parsing cases also
+verify the actual shared parser boundary: the unvalidated three-cell batch parses
+three times, and the mixed ten-cell batch parses ten times. The latter improves
+the legacy eleven-call path by reusing prepared values for validation; an invalid
+follow-up write proves enforcement remains active. All 2,776 runtime tests,
+runtime/parity type builds, repository checks and diff checks pass. Reviewed
+parity is 117/871, with 754 declarations open.
+
+German numeric, British date, and time validation declarations now combine
+runtime evidence with reviewed session authoring fixtures. The session tests use
+the original bound strings, coordinates, identities and invalid-bound inputs;
+runtime checks cover canonical numeric enforcement and temporal reload. Reviewed
+UI mapping preserves legacy message keys from semantic constraints. The German
+case additionally preserves normalized cell input and its whole-number rule.
+All 2,777 runtime tests, 1,532 session tests, runtime/parity and session type
+builds, repository checks and diff checks pass. Reviewed parity is 120/871,
+with 751 declarations open.
+
+The final main-suite validation-clear declaration now maps its unformatted
+cell-data deletion to an atomic content/format clear that retains validation;
+the other two content-clear paths preserve exact rejection coordinates and
+unchanged snapshots. This does not equate cell-only deletion with Clear All,
+which intentionally removes range rules, or claim unrelated metadata parity.
+
+The adjacent prospective range-list suite exposed missing allowed-choice text.
+Runtime validation issues now capture owned, budgeted `allowedValues` from the
+proposed transaction for warnings and rejections. The app localizes those choices
+while preserving custom-message and source-error precedence. A rejected paste
+can therefore explain its proposed choices without installing its source cells.
+Two original 6x6 fixtures verify exact warnings/rejections and four-versus-zero
+changed cells; DOM checks preserve the original English messages and French
+localization. A compiled Bun.WebView test exercises both pastes and verifies the
+rejected workbook's saved bytes remain unchanged; both screenshots were reviewed.
+
+All 2,781 runtime tests, 1,532 session tests, seven feedback DOM tests, the compiled
+browser case, runtime/parity/session builds, replacement production app build,
+repository checks and diff checks pass. The main data-validation suite has no
+unmapped declarations. Overall reviewed parity is 123/871, with 748 declarations
+and the remaining consumer, I/O, performance and retirement gates still open.
+
+All three minimal-workbook declarations and the public-facade declaration now
+have reviewed replacement mappings. Core arithmetic works without optional
+packs; SUM produces a NAME error until the aggregate pack is explicitly supplied;
+the original conditional-format rule persists and reloads without standard
+evaluator packs. Public callable availability, parser privacy and detached reads
+are checked alongside existing detached command/history tests. Serializable
+errors, allocated rule identities and explicit anchors are documented API
+migrations. All 2,785 runtime tests, runtime/parity type builds, repository checks
+and diff checks pass. Reviewed parity is 127/871, with 744 declarations open.
+
+Seven construction-validation declarations now have public-loader mappings for
+canonical named-range keys, raw scopes, exact REF tombstones and missing Pivot
+owners. The regression exposed rejection and subsequent calculation removal of
+saved broken names retaining former Pivot ownership. Loading and recalculation
+now preserve those tombstones; sheet deletion explicitly removes live names
+owned by the deleted Pivot while retaining the established deletion behavior.
+Exact metadata, caller-input detachment and JSON reload are verified. All 2,790
+runtime tests, runtime/parity builds, repository checks and diff checks pass.
+Reviewed parity is 134/871; 737 declarations and the remaining migration gates
+remain open.
+
+Table construction now has public loading/import regressions for the original
+five malformed identities/geometries and five malformed typed payloads. All nine
+legal total functions retain their exact metadata and six style flags through
+authored import and JSON reload. Explicit total overrides represent retained
+Coffee/20 cells from the original raw fixture; the mapping does not claim legacy
+file migration or total calculation equivalence. Partial legacy table styles
+remain open for the native migration path. All 2,793 runtime tests, runtime/parity
+builds, repository checks and diff checks pass; reviewed parity is 137/871 with
+734 declarations open.
+
+The original single-cell/overlapping merge cases and 30,000 disjoint-merge
+construction case now have public-loader mappings. Transposing the large fixture
+exposed a quadratic active-set scan that exhausted the default dependency budget.
+Large catalogs now use a coordinate-compressed segment-tree row sweep, with
+inclusive boundary ordering, budgeted sorting/storage/index traversal and no
+covered-cell enumeration. Tiny catalogs retain the bounded direct scan. Both
+30,000-merge orientations load under default limits and the original five-second
+test timeout. An independent occupied-cell oracle covers adjacent, crossing and
+nested layouts; exhaustion leaves caller geometry unchanged. All 2,797 runtime
+tests, runtime/parity builds, repository checks and diff checks pass. Reviewed
+parity is 139/871; 732 declarations and the remaining migration gates stay open.
+
+Five additional construction declarations now map original border ownership,
+rule bounds, blank/missing conditional-format and data-validation IDs, and
+within-collection duplicate IDs to public-loader rejections. The unmodified
+four-rule fixture reloads exactly; adding another rule receives rule-5 without
+colliding with either restored collection. No production fix was needed for
+these cases. All 2,803 runtime tests, runtime/parity builds, repository checks
+and diff checks pass. Reviewed parity is 144/871; 727 declarations remain open.
+
+Eight additional construction declarations now cover blank catalog identities,
+malformed Pivot source/report metadata, object geometry, required slicer and
+PivotChart owners, eight malformed raw slicer fields, and typed list/timeline
+payload retention. The original three-column sales records and report placements
+are retained; generated identities and the result-revision storage location use
+the replacement schema. Positive selection metadata is authored through the
+slicer command so connected report filters agree; an unsynchronized raw selection
+is explicitly rejected. This does not close legacy native-file migration.
+The shared-source fixture reloads exactly. All 2,813 runtime tests, runtime/parity
+builds, repository checks and diff checks pass. Reviewed parity is 152/871;
+719 declarations and the remaining migration gates are open.
+
+Seven chart construction declarations now have public-loader mappings for invalid
+types and PivotChart claims, false enum options, missing/out-of-grid range
+sources, missing tables/columns/names, five nested reference defects, valid table
+and local-name sources, and local-name rejection from another worksheet. Valid
+source and nested-reference metadata reload exactly. No production fix was
+needed. All 2,820 runtime tests, runtime/parity builds, repository checks and diff
+checks pass. Reviewed parity is 159/871; 712 declarations remain open.
+
+Four allocation declarations now cover generated-ID continuation, final-ID
+preservation after rejected conditional-format/validation creation, and rollback
+of an exhausted atomic range-fill reservation batch. The validation case exposed
+empty literal lists being accepted and consuming the final identity. Rule
+creation/update/apply now reject empty literal lists before mutation; existing
+imported empty definitions remain loadable. Exact document retention, absence of
+failed-batch publication, and subsequent final-ID availability are asserted.
+Caller-supplied identities enter through loading in the new API; low-level fill
+metadata is replaced by semantic fill commands in an atomic batch. All 2,825
+runtime and 1,532 session tests, runtime/parity builds, repository checks and diff
+checks pass. Reviewed parity is 163/871; 708 declarations remain open.
+
+Three mutation-preflight declarations now cover out-of-grid merge/rule rejection,
+per-worksheet table bounds, and named targets/chart anchors. The name case exposed
+range and formula-base authoring that could commit outside the target grid even
+though native loading rejected that document. Name preparation now receives
+worksheet dimensions and checks both endpoints/base cells against the owning
+sheet. Valid boundary targets on a larger sheet still reload, and rejected edits
+preserve existing definitions and publish nothing. The chart-reference session
+fixture now uses a valid formula name referring outside the grid to preserve its
+invalid-reference assertion. All 2,829 runtime and 1,532 session tests,
+runtime/parity/session builds, repository checks and diff checks pass. Reviewed
+parity is 166/871; 705 declarations remain open.
+
+Three raw-data construction declarations now cover malformed rule payloads,
+NaN border order and invalid perimeter styles through public loading. The new
+format intentionally retains explicit priority 42 instead of the old constructor's
+renumbering/rejection behavior; the mapped test requires exact document retention
+and records this format migration. Both raw legacy and explicit-owner invalid
+border styles reject, with a valid explicit-owner reload control. Legacy flat
+border canonicalization remains open. No production changes were needed. All
+2,833 runtime tests, runtime/parity builds, repository checks and diff checks
+pass. Reviewed parity is 169/871; 702 declarations remain open, including 17 in
+the construction-validation family.
+
+Two owner-preflight construction declarations now cover missing validation range
+sources with exact broken-reference metadata and slicer anchors at the worksheet
+boundary. Missing unmarked sources and malformed/deleted markers reject loading
+and updates; the exact deletedRange marker persists and reloads. Rejected slicer
+creation publishes nothing and leaves object-1 available for the valid anchor.
+No production changes were needed. All 2,835 runtime tests, runtime/parity builds,
+repository checks and diff checks pass. Reviewed parity is 171/871; 700
+declarations remain open.
+
+Three construction declarations now verify Pivot allocation after sheet
+duplication, atomic rollback when the copy reservation is exhausted, and every
+original generated-owner counter after exact document reload. Duplication retains
+exact undo/redo; the copied source uses the shared Pivot/source cursor, so the
+next report is pivot-6 after reports 1–4 and source 5. Near exhaustion, failed
+copying leaves the final safe report ID and sheet-2 available. The combined
+fixture reloads again after creating the next sheet/table/CF/DV/chart/Pivot. No
+production changes were needed. All 2,838 runtime tests, runtime/parity builds,
+repository checks and diff checks pass. Reviewed parity is 174/871; 697
+declarations remain open.
+
+Two construction declarations now verify atomic range-copy growth with both rule
+stores and invalid border-owner mutation rejection. The original target at row
+6/column 1 receives yes while the sheet grows from four to seven rows; a single
+publication exposes the new revision, cell and copied CF/DV ranges together.
+Exact undo/redo and reload pass. Semantic copy/write commands replace preassembled
+fill metadata; semantic cell-side borders replace direct edge-owner patches.
+No production changes were needed. All 2,840 runtime tests, runtime/parity builds,
+repository checks and diff checks pass. Reviewed parity is 176/871; 695
+declarations remain open.
+
+Automatic chart, PivotChart and slicer insertion read models now disable insertion
+when the next stacking index exceeds the safe-integer limit. Previously these
+models advertised commands that the runtime would reject. A session regression
+loads an object at the limit, checks all three unavailable models, verifies that
+unsafe create/update commands leave the document unchanged, then deletes the
+object and checks recovery without consuming an ID. The next chart uses object-2
+at stacking index 1 and survives exact document reload. All 1,533 session tests,
+the session build, repository checks and diff checks pass. Runtime code is
+unchanged; its last full result remains 2,840 passing tests. Reviewed parity remains
+176/871 because the corresponding legacy construction declaration also covers
+object duplication, which this regression does not establish.
+
+Construction coverage now checks reserved generated IDs for all six original
+owner families: sheets, tables, conditional formats, validation rules, Pivots and
+sheet objects. The public loader previously accepted oversized suffixes and
+saturated the allocator. Identity restoration now rejects suffixes at the reserved
+exhausted cursor or above it. Ordinary imported IDs and the final allocatable ID
+still load exactly; noncanonical external IDs retain their existing handling.
+The regression relabels keys and references together, with valid controls for
+each family, so dangling references cannot explain rejection. The existing object
+exhaustion test now uses the final allocatable ID and still verifies editing,
+deletion and prevention of ID reuse. All 2,841 runtime and 1,533 session tests,
+runtime/parity builds, repository checks and diff checks pass. Reviewed parity is
+177/871; 694 declarations remain open.
+
+Native v0/v1 migration now accepts historical partial table styles. The adapter
+validates supplied flags before filling missing values from the established table
+defaults; explicit false values survive. The format-neutral runtime retains its
+complete-style contract. Both native versions previously failed the new regression
+with an invalid-style error. They now migrate the original partial-style fixture,
+reexport and reload the exact v2 document, and reject nonboolean flags, unknown
+keys and invalid containers. All 71 native-format tests, the native-format build,
+repository checks and diff checks pass. The parity inventory now includes tests
+owned by the native adapter so this historical compatibility guarantee can be
+mapped at its proper layer. Reviewed parity is 178/871; 693 declarations remain
+open. Runtime and session code are unchanged in this step.
+
+Native v0/v1 migration now converts legacy flat border styles into explicit cell
+contributions. It uses worksheet dimension overrides when present and workbook
+defaults otherwise: perimeter edges get their sole in-grid owner, internal edges
+get both owners, and legacy precedence remains zero. Raw styles pass through to
+strict runtime validation, so invalid widths, line styles and unknown fields are
+not normalized away. Both versions previously failed the new regression; all
+three original perimeter/internal/default-grid scenarios now preserve exact
+owners and styles, leave inputs unchanged, and survive complete v2 document
+round trips. All 73 native-format tests, its build, repository checks and diff
+checks pass. Three reviewed construction declarations bring parity to 181/871;
+690 remain open. Runtime and session code are unchanged in this step.
+
+Native v0/v1 validation migration now wraps historical numeric operands as typed
+literals and supplies omitted allowBlank/invalidBehavior defaults. Explicit
+false/warn settings and second operands survive; null, string and unknown behavior
+flags remain invalid. The original reversed CF/DV ranges and internal flat border
+retain their exact meaning through migration and a full v2 round trip. Both
+versions failed the regression before the adapter change. All 75 native-format
+tests, its build, repository checks and diff checks pass. Reviewed parity is
+182/871; 689 declarations remain open. Runtime and session code are unchanged.
+
+Native v0/v1 PivotChart migration now discards the historical ordinary-chart
+category and series range overrides, retaining the Pivot-result source and series
+presentation. Both versions previously rejected the original missing-sheet
+override fixture. Invalid presentation and unknown fields still reject, as do
+missing-sheet overrides on ordinary charts. Separate regressions confirm the
+existing manual refresh default and sparse ordinary bubble-chart source behavior.
+Both cases reexport and reload exact v2 documents. All 79 native-format tests,
+its build, repository checks and diff checks pass. The two reviewed declarations
+bring parity to 184/871; 687 remain open. Runtime and session code are unchanged.
+
+Custom conditional-format identity coverage now verifies the replacement API
+boundary explicitly: custom IDs arrive through document loading, while create
+commands allocate IDs and reject caller-injected identity fields. The custom-rule
+fixture loads exactly; duplicate imported IDs, unsafe reserved IDs and injected
+create identities reject without changing the document. The next create still
+receives rule-1 and both rules survive exact reload. No production change was
+needed. All 2,842 runtime tests passed; after replacing the test's clone helper
+with JSON cloning for the headless TypeScript configuration, its focused test,
+both runtime builds, repository checks and diff checks pass. Reviewed parity is
+185/871; 686 declarations remain open.
+
+The runtime now exposes object.duplicate for charts, images and slicers. It copies
+the source with a 24-pixel anchor offset, a Copy name suffix and the next stacking
+index through the existing creation validators and shared identity allocator.
+Slicer connections/presentation survive; selection ownership stays with the
+original object. Regressions cover exact chart/image history and reload, selected
+slicer duplication without report/filter changes, missing/protected objects,
+identity exhaustion and stacking exhaustion with recovery. The session's stacking
+limit regression now dispatches duplication as well. All 2,846 runtime and 1,533
+session tests, runtime/parity/session/app builds, repository checks and diff checks
+pass. The command is available through session dispatch; dedicated app duplication
+controls still need wiring. Reviewed parity is 186/871, with all 59 construction
+declarations mapped and 685 declarations elsewhere remaining open.
+
+The replacement workspace now offers a localized Duplicate object control for a
+selected chart, image or slicer. Session derives its descriptor and availability
+from selection, editing, visibility, protection and stacking state; React only
+dispatches the descriptor. A session regression checks availability and recovery,
+and a French DOM test duplicates an image and undoes it exactly. A compiled
+Bun.WebView test selects and duplicates a chart, with the resulting copy and
+control visually inspected. All 1,534 session tests, the focused DOM test, session
+and compiled app builds, repository checks and diff checks pass. Runtime remains
+at its last full result of 2,846 passing tests; reviewed parity remains 186/871.
+
+Object duplication now dispatches a revision-bound session command that selects
+the new copy only while its captured navigation epoch still owns selection.
+Later navigation survives pending duplication; stale descriptors and attempts
+during cell editing reject without changing the workbook. The image DOM test and
+compiled chart browser test now require selection of the copy, and the updated
+screenshot confirms that the inspector follows it. All 1,535 session tests, the
+focused DOM and browser tests, session/compiled app builds, repository checks and
+diff checks pass. Runtime code and parity counts are unchanged.
+
+Mutation/construction parity now covers ordinary and multi-sheet write growth.
+The original 4x4 fixture grows to 5x4 and then 6x5; a two-sheet write batch grows
+the sheets to 7x4 and 4x8 together. Unsafe coordinates and missing sheets reject
+without changing any cell, dimensions or revision. Exact reload and multi-sheet
+undo/redo pass. No production changes were needed. All 2,848 runtime tests,
+runtime/parity builds, repository checks and diff checks pass. Reviewed parity is
+188/871; 683 declarations remain open.
+
+Object duplication availability now also checks both proposed anchor offsets.
+The session previously offered duplication for valid imported offsets that would
+overflow after the copy offset was added. Independent-axis regressions verify
+disabling at MAX_SAFE_INTEGER-12 and recovery at the safe boundary. The original
+runtime fixture additionally proves rejection without ID consumption, correction
+of the source anchor, object-2 allocation at offsets 24/24 and exact reload. All
+2,849 runtime and 1,536 session tests, runtime/parity/session builds, repository
+checks and diff checks pass. Reviewed parity is 189/871; 682 declarations remain
+open.
+
+Chart mutation/construction parity now covers all eleven original invalid creation
+references and eleven source/nested update variants. Each rejects without changing
+the document or revision, including missing/out-of-grid references in categories,
+series values/names, chart titles and axis titles. Invalid creation leaves object-1
+available. Ordinary unresolved Pivot sources remain valid in the original columns
+and rows orientations and reload exactly. No production changes were needed. All
+2,851 runtime tests, runtime/parity builds, repository checks and diff checks pass.
+Reviewed parity is 191/871; 680 declarations remain open.
+
+Validation mutation parity now checks direct custom/numeric formula anchors and
+replacement anchors against the effective 4x4 grid. Invalid row/column anchors
+reject without document or revision changes and leave rule-1 available for the
+valid 3,3 anchor. A subsequent invalid apply also preserves existing rule coverage;
+exact replacement undo/redo and reload pass. No production changes were needed.
+All 2,853 runtime tests, runtime/parity builds, repository checks and diff checks
+pass. Reviewed parity is 193/871; 678 declarations remain open.
+
+Deleted-range validation compatibility now has a combined mutation/transfer
+regression. All original malformed markers reject on create/apply and loading;
+fabricated copy capabilities cannot introduce their metadata. Valid markers use
+the first two rule IDs as before, survive captured paste and semantic fill, and
+reload exactly. Transfer commands use validated captured owners instead of the
+legacy caller-assembled bundle/fill metadata. No production changes were needed.
+All 2,854 runtime tests, runtime/parity builds, repository checks and diff checks
+pass. Reviewed parity is 194/871; 677 declarations remain open.
+
+Copy/fill formula-anchor parity now verifies the migration from caller-assembled
+metadata to validated source ownership. An invalid stored anchor cannot load and
+a fabricated copy capability cannot change the destination. Genuine paste reserves
+the captured identity, assigns rule-2 and projects its anchor to the copied range.
+Invalid apply leaves rule-1 available; subsequent semantic fill copies the valid
+rule while retaining its original formula program and anchor. Exact history and
+reload pass. No production changes were needed. All 2,856 runtime tests,
+runtime/parity builds, repository checks and diff checks pass. Reviewed parity is
+196/871; all ten mutation/construction declarations are mapped and 675 declarations
+elsewhere remain open.
+
+Cell-arithmetic compatibility now exercises all seven legacy operand/operation
+scenarios through public captured-range paste. Addition, subtraction,
+multiplication and division retain the expected numeric results; absent operands
+coerce to zero, and division by zero and text arithmetic retain spreadsheet errors.
+Each case verifies a single publication, exact undo/redo and JSON reload including
+the resulting value. The legacy null source is represented by an absent captured
+cell under the new command API. No production changes were needed. All 2,858
+runtime tests and runtime/parity builds pass. Reviewed parity is 198/871;
+673 declarations remain open.
+
+Scalar input compatibility now maps eight original integration declarations:
+numbers/text/booleans, French booleans, scientific notation versus JavaScript-only
+literals, date/time serials, ambiguous slash text, locale date ordering, explicit
+date ordering and configured numeric separators. Three additional declarations
+cover percent values and inferred formats, removal of inferred formats on later
+edits, and preservation of explicit formats. Public commands retain every original
+fixture and expected value, with exact undo/redo and JSON reload checks. No
+production changes were needed. The full runtime suite passed 2,866 tests before
+the three additional percent tests, which also pass in their focused run.
+Reviewed parity is 209/871; 662 declarations remain open.
+
+Mixed bulk-input compatibility now verifies localized parsing, dependent formulas,
+bold/italic format ownership, content clearing and owner deletion through atomic
+semantic batches. Each batch publishes once and restores/reloads exactly. Four
+settings integration mappings verify committed text and date preservation,
+automatic versus explicit function language, and space grouping separators.
+Localized editor input is checked separately from canonical formula storage.
+No production changes were needed. All 2,874 runtime tests, runtime/parity builds,
+repository checks and diff checks pass. Reviewed parity is 214/871;
+657 declarations remain open.
+
+Formula-pack instance isolation and explicit preset composition retain the
+original DOUBLEUP and SUM fixtures through public commands, exact history and
+JSON reload. Standard packs remain an explicit host choice. All 2,876 runtime
+tests, runtime/parity builds and repository checks pass. Reviewed parity is
+216/871; 655 declarations remain open. The two legacy in-place hydration cases
+remain unmapped: the replacement mount preloads packs and its runtime registry is
+fixed. The cutover audit now records the required lifecycle verification explicitly.
+
+The runtime hydration gap is now implemented through queued trusted host
+installation. Formula environments follow immutable state identity in private
+weak storage; preparation never changes an existing state's environment. Formula
+reconstruction and candidate settling run before publication and can suspend
+through the existing scheduler/worker protocol. Stale authored work cannot restart
+under an older environment after installation. Exact history restores registry
+semantics as well as data, with no function reevaluation during restoration.
+Eleven lifecycle tests cover original hydration fixtures, canonical French saves,
+limits, cancellation, stale installation/copy, volatile replay, spill removal,
+empty-workbook installation, observer commands and caller mutation of pack metadata.
+Native loading continues to validate results against its supplied host functions.
+All 2,887 runtime, 1,536 session, 79 native-format and 117 workbook-XLSX tests pass;
+repository-wide builds and checks also pass. Reviewed parity is 218/871;
+653 declarations remain open. The app still preloads functions before creating
+its session; dynamic session-level host configuration remains a consumer concern.
+
+Session-level host installation is now connected. An opaque capture owns function
+definitions before submission without containing workbook state or publication
+authority. It passes through the session's existing data-only command owner;
+the runtime resolves it only at queued installation. Fabricated/serialized copies
+are rejected. Tests verify interleaved edits/install/undo, coherent history,
+caller mutation after submission, rejection, cancellation that releases queued
+edits, and formula-assistance updates preserving active drafts and old snapshots.
+All 2,888 runtime tests and the 1,540-test session suite pass; the subsequently
+added formula-assistance case also passes in the focused five-test suite.
+Runtime, session and app builds, repository checks and diff checks pass.
+Reviewed legacy parity remains 218/871; 653 declarations remain open.
+
+Six durable-settings integration declarations now have explicit public-runtime
+evidence: configured/automatic currency, persisted locale and function language,
+custom colors and committed scalar semantics across a locale override. Host
+subscriptions serialize published documents, and reload/history checks retain
+the original expectations. Reusing a custom color moves it to the front without
+duplicates. Locale overrides after loading are explicit settings commands; dates
+and percentages retain their authored values while editor text follows the new
+locale. No production changes were needed. All 2,894 runtime tests, runtime/parity
+builds, repository checks and diff checks pass. Reviewed parity is 224/871;
+647 declarations remain open.
+
+Six persisted-filter integration declarations now have public runtime mappings.
+They cover manual versus filtered row visibility, text and value-list criteria,
+normalized color criteria, durable color-sort metadata when rows already have
+the requested order, and canonical translation of French formulas during sorting.
+Direct writes to derived filtered-row flags migrate to a durable filter criterion;
+the same manual row 2 and filtered rows 4/6 are verified independently. Every
+command checks exact history, and host-serialized documents reload with the same
+metadata, visibility and formula results. No production changes were needed.
+All 2,900 runtime tests, runtime/parity builds, repository checks and diff checks
+pass. Reviewed parity is 230/871; 641 declarations remain open.
+
+Twelve formula-entry integration declarations now retain their original fixtures
+through public commands: empty-input clearing, dependency recalculation, literal
+and postfix percentages, exponentiation, leading-plus shorthand, English/French
+aliases, decimal commas, localized nested array functions and locale-aware value,
+date and time conversion. Expected canonical text and values are checked, with
+exact undo/redo and JSON reload for every write. No production changes were needed.
+All 2,912 runtime tests, runtime/parity builds, repository checks and diff checks
+pass. Reviewed parity is 242/871; 629 declarations remain open.
+
+Eight criteria/statistics declarations now retain their original public-runtime
+fixtures: French criteria aggregates, formula-based database criteria, omitted
+regression arguments, sparse PROB pairing, AGGREGATE error options and all nineteen
+codes, both SUBTOTAL code families, and intermediate hidden/filtered-row aggregate
+results. Derived row-flag injection again migrates to a stored filter criterion.
+All exact/approximate expectations, histories and JSON reloads pass. No production
+changes were needed. All 2,920 runtime tests, runtime/parity builds, repository
+checks and diff checks pass. Reviewed parity is 250/871; 621 declarations remain open.
+
+Four more integration mappings cover SUBTOTAL transitions through text/color
+filters and formatting, French TODAY/NOW aliases, clock-driven volatile updates,
+and random reruns. Clock results survive exact history and reload under a later
+host clock. The random mapping explicitly documents the architectural change:
+the original global-cursor samples are replaced by per-command captured seeds
+and per-formula streams, with bounded results, changed reruns, exact retained
+seeds and no entropy consumption during history/reload. No production changes
+were needed. All 2,924 runtime tests, runtime/parity builds, repository checks
+and diff checks pass. Reviewed parity is 254/871; 617 declarations remain open.
+
+Five localized formula declarations now retain exact original settings, input text,
+canonical storage and scalar results: explicit decimal-comma override, default
+comma argument separation, French IF/TRUE, IFERROR/FIND and DATE. Each write also
+checks exact undo/redo and JSON reload including canonical text and result. No
+production changes were needed. All 2,929 runtime tests, runtime/parity builds,
+repository checks and diff checks pass. Reviewed parity is 259/871; 612 declarations
+remain open.
+
+Five more original integration declarations now cover Unicode scalar text
+semantics, leap-day/ISO-week date calculations, business dates with holiday
+ranges, and exact canonical storage of French date and business-date formulas.
+All original positions, inputs, expected results and YEARFRAC precision are
+retained; every write checks accumulated formulas plus exact history and JSON
+reload. No production changes were needed. All 2,934 runtime tests, runtime/parity
+builds, repository checks and diff checks pass. Reviewed parity is 264/871;
+607 declarations and the remaining cutover gates are still open.
+
+Five further integration declarations now retain custom-weekend date formulas,
+French international-date canonicalization, scalar logical/text calculations,
+and English/French scalar math. Original weekend codes/masks, holidays, epoch
+conversion, booleans, positions and numeric tolerances are preserved. Accumulated
+results and canonical inputs also survive every exact history and JSON reload.
+No production changes were needed. All 2,939 runtime tests, runtime/parity builds,
+repository checks and diff checks pass. Reviewed parity is 269/871; 602 remain open.
+
+Three original integration declarations now verify scalar range concatenation
+through dependency edits, twelve trigonometric/hyperbolic functions, and six
+French trig inputs with exact canonical text. CONCAT retains both original
+row-major results and absent spill metadata; empty neighboring cells and the
+registered CONCATENATE canonical name are additionally checked. Original trig
+positions and numeric tolerances are preserved. Each write verifies exact history
+and JSON reload. No production changes were needed. All 2,942 runtime tests,
+runtime/parity builds, repository checks and diff checks pass. Reviewed parity
+is 272/871; 599 declarations remain open.
+
+Four original reciprocal-trig and rounding/parity declarations now retain every
+input, position, canonical French formula, numeric tolerance and boolean result.
+The three large-input NUM cases retain their error category through the public
+immutable error representation instead of legacy class identity. Every write
+checks accumulated results plus exact undo/redo and JSON reload. No production
+changes were needed. All 2,946 runtime tests, runtime/parity builds, repository
+checks and diff checks pass. Reviewed parity is 276/871; 595 remain open.
+
+Two original significance/combinatorics declarations now retain all 23 formula
+inputs, negative modes/significance, factorial/combination results and original
+French canonical text assertions. MROUND preserves its approximate tolerance;
+other results remain exact. Every write verifies accumulated formulas plus exact
+history and JSON reload. No production changes were needed. All 2,948 runtime
+tests, runtime/parity builds, repository checks and diff checks pass. Reviewed
+parity is 278/871; 593 declarations remain open.
+
+Two original integer/series declarations now retain all coefficient and mixed
+range inputs, GCD/LCM/MULTINOMIAL results, range/array SERIESSUM calculations,
+SUMSQ behavior and French canonical formulas. Exact results and original series
+tolerances are preserved. Every write also checks fixture values/errors,
+accumulated formulas, exact history and JSON reload. No production changes were
+needed. All 2,950 runtime tests, runtime/parity builds, repository checks and diff
+checks pass. Reviewed parity is 280/871; 591 declarations remain open.
+
+Four original lookup/error declarations now retain exact reference geometry,
+vertical/horizontal lookups, reverse duplicate matching, approximate/missing
+branches, French wildcard formulas and NA-aware logic. Original canonical text,
+scalar results and error categories are preserved; legacy error class identity
+maps explicitly to immutable public error records. Every write checks accumulated
+values plus exact history and JSON reload. No production changes were needed.
+All 2,954 runtime tests, runtime/parity builds, repository checks and diff checks
+pass. Reviewed parity is 284/871; 587 declarations remain open.
+
+Three original date/count and statistical declarations now retain mixed COUNT
+arguments, CONFIDENCE.T truncation and localized canonical text, and the full
+57-value FORECAST.ETS sample in both original 100-by-12 workbooks. Every original
+result and precision is retained; DIV0 class identity maps to public error data.
+Every fixture and formula write checks accumulated values, exact history and
+JSON reload. No production changes were needed. All 2,957 runtime tests,
+runtime/parity builds, repository checks and diff checks pass. Reviewed parity
+is 287/871; 584 declarations remain open.
+
+Three original conformity/reference declarations now retain R1C1 INDIRECT,
+blank IFERROR, numeric/value errors, case-insensitive TEXTSPLIT, reference-return
+CHOOSE/INDEX aggregation, nested subtotal handling and whole-column INDEX spills.
+Every original scalar result and spill anchor/child assertion is preserved;
+error class identity explicitly maps to immutable error records. Every write
+verifies accumulated results, exact history and JSON reload including spills.
+No production changes were needed. All 2,960 runtime tests, runtime/parity builds,
+repository checks and diff checks pass. Reviewed parity is 290/871; 581 remain open.
+
+Three original projection declarations now retain computed-array INDEX and both
+XLOOKUP spill orientations, with exact values, source positions and anchor/child
+metadata. The original computed-array source edit changes the child from 5 to
+50 while retaining its owner. Each write checks exact history and JSON reload;
+projection values and metadata are rechecked at both boundaries. No production
+changes were needed. All 2,963 runtime tests, runtime/parity builds, repository
+checks and diff checks pass. Reviewed parity is 293/871; 578 remain open.
+
+Three more spill declarations now retain blocker recovery via clearContent,
+anchor replacement cleanup and lifted comparison error cells, including original
+values and spill metadata through exact history and JSON reload. A fourth case
+reveals a real contract mismatch: direct child writes now reject instead of
+blocking the existing spill. That legacy declaration remains unmapped and is
+tracked explicitly in `workbook-runtime-requirements.md`; the new atomic-rejection
+test does not count as parity. The full sample/reload ETS test exceeded the default
+five-second test timeout under suite contention; its scoped timeout is now fifteen
+seconds with all assertions retained. No production behavior was changed.
+All 2,967 runtime tests, runtime/parity builds, repository checks and diff checks
+pass. Reviewed parity is 296/871; 575 declarations remain open.
+
+The direct spill-child write mismatch is now fixed. The cells.write guard had
+prevented the original supported behavior; removing that guard lets existing
+recalculation author the blocker, replace the anchor result with SPILL and retire
+the generated footprint. Separate clear/copy/fill/range protections remain intact.
+The original child-edit declaration now retains every assertion through exact
+history and JSON reload. Ordered batch tests cover an array followed by a child
+write; calculation tests cover downstream dependents and restoration. A session
+editor regression verifies the selected child commit and undo/redo of the spill.
+All 2,967 runtime tests and 1,542 session tests pass, as do runtime/parity/session
+builds, repository checks and diff checks. Reviewed parity is 297/871; 574 remain
+open. The previously recorded direct-write mismatch is resolved.
+
+Three original lifted-array declarations now retain arithmetic division with its
+per-cell DIV0 result, ROUND with changing digit counts, and YEAR with source date
+edits. Every original numeric result, anchor and mutation is preserved; child
+ownership is additionally checked at commit, redo and JSON reload. Error class
+identity maps explicitly to immutable error data. No production changes were
+needed. All 2,970 runtime tests, runtime/parity builds, repository checks and diff
+checks pass. Reviewed parity is 300/871; 571 declarations remain open.
+
+The original lifted-unary-math declaration now retains its complete assertion
+sequence: eight array formulas, per-cell NUM errors, angle conversions, exact
+and approximate values, a spill anchor and all three source edits. Every write
+also verifies exact history and JSON reload of the source/output rectangle within
+the current grid, retaining the original automatic column expansion. Immutable
+error data replaces class identity; numeric tolerances are unchanged. No
+production changes were needed. All 2,971 runtime tests, runtime/parity builds,
+repository checks and diff checks pass. Reviewed parity is 301/871; 570 remain open.
+
+The original lifted-binary-math declaration now retains all 36 fixture values,
+five LOG/MOD/POWER/QUOTIENT array formulas, six later edits and every original
+value/error/anchor assertion. Exact results and numeric tolerances are unchanged;
+error class identity maps to immutable records. Every write additionally checks
+exact history and JSON reload across the source/output rectangle through column
+O. No production changes were needed. All 2,972 runtime tests, runtime/parity
+builds, repository checks and diff checks pass. Reviewed parity is 302/871;
+569 declarations remain open.
+
+The original lifted-ATAN2/significance declaration now retains all 44 source
+values, nine array formulas, five edits and its complete value/error/anchor
+assertion sequence. Exact and approximate values remain unchanged; immutable
+errors replace class identity. Every write also verifies exact history and JSON
+reload of the source/output rectangle through column U. No production changes
+were needed. All 2,973 runtime tests, runtime/parity builds, repository checks
+and diff checks pass. Reviewed parity is 303/871; 568 remain open.
+
+Three original trig/text-array declarations now retain seven unary trig arrays,
+all error/value expectations and source edits, LEFT error recovery after a length
+edit, and RIGHT omitted defaults after a text edit. Exact anchors, scalar results
+and original numeric tolerances are preserved; immutable errors replace class
+identity. Each write verifies exact history and JSON reload across its source
+and output rectangle. No production changes were needed. All 2,976 runtime tests,
+runtime/parity builds, repository checks and diff checks pass. Reviewed parity
+is 306/871; 565 declarations remain open.
+
+Two original character/Roman-array declarations now retain CHAR/CODE/T blank
+and error handling, ROMAN forms and ARABIC parsing, all initial outputs and later
+corrections. Original anchors and error categories are preserved through immutable
+error records. Every write checks exact history or unchanged snapshot identity,
+then JSON reload of all source/output cells. No production changes were needed.
+All 2,978 runtime tests, runtime/parity builds, repository checks and diff checks
+pass. Reviewed parity is 308/871; 563 declarations remain open.
+
+Three original formatted-text/IF declarations now retain exact TEXT, DOLLAR and
+FIXED strings, omitted defaults, invalid-input errors, source edits and IF branch
+selection with unselected errors. All original anchors and values remain;
+immutable errors replace class identity. Every write verifies exact history or
+unchanged identity and JSON reload across all source/output cells. No production
+changes were needed. All 2,981 runtime tests, runtime/parity builds, repository
+checks and diff checks pass. Reviewed parity is 311/871; 560 remain open.
+
+Three original conditional-array declarations now retain IFERROR, IFS and SWITCH
+branch selection, ignored unselected errors, selected DIV0 results, exact anchors
+and source-edit transitions. The original assertion order and scalar results
+remain; immutable error records replace class identity. Every write also checks
+exact history or unchanged identity and JSON reload of the source/output region.
+No production changes were needed. All 2,984 runtime tests, runtime/parity builds,
+repository checks and diff checks pass. Reviewed parity is 314/871; 557 remain open.
+
+Two original financial-array declarations now retain PV, SYD, DOLLARDE,
+FVSCHEDULE and omitted-default PV inputs, all original exact/approximate values,
+error categories, anchors and edits. Immutable errors replace class identity.
+Each write additionally verifies exact history or unchanged identity and JSON
+reload across the three-row source/output rectangle. No production changes were
+needed. All 2,986 runtime tests, runtime/parity builds, repository checks and diff
+checks pass. Reviewed parity is 316/871; 555 declarations remain open.
+
+Two original depreciation/TVM array declarations now retain DB/DDB/VDB and
+PPMT/IPMT/ISPMT/EFFECT/NOMINAL/PDURATION fixtures, exact/twelve-decimal results,
+error categories, anchors and all corrective edits. Immutable errors replace
+class identity. Every write verifies exact history or unchanged identity and
+JSON reload across the complete source/output rectangle. No production changes
+were needed. All 2,988 runtime tests, runtime/parity builds, repository checks
+and diff checks pass. Reviewed parity is 318/871; 553 remain open.
+
+Three original information/conversion-array declarations now retain ISEVEN,
+ERF.PRECISE, BASE, DEC2BIN, CONVERT, ISLOGICAL, ISNONTEXT and ERROR.TYPE behavior.
+All original exact/twelve-decimal results, error categories, anchors and edits
+remain; immutable records replace error class identity. Each write verifies exact
+history or unchanged identity and JSON reload across the source/output rectangle.
+No production changes were needed. All 2,991 runtime tests, runtime/parity builds,
+repository checks and diff checks pass. Reviewed parity is 321/871; 550 remain open.
+
+Two original discrete-math/date-array declarations now retain EVEN, FACT,
+COMBIN, BITAND, DELTA, DATE, HOUR, WEEKDAY, WORKDAY.INTL, YEARFRAC and EPOCHTODATE
+fixtures, exact/ten-decimal results, error categories, anchors and corrective
+source edits. Immutable errors replace class identity. Every write additionally
+verifies exact history or unchanged identity and JSON reload across the complete
+source/output rectangle. No production changes were needed. All 2,993 runtime
+tests, runtime/parity builds, repository checks and diff checks pass. Reviewed
+parity is 323/871; 548 declarations remain open.
+
+Four original statistical/number-array declarations now retain PERCENTILE.INC/EXC,
+LARGE, STANDARDIZE, TRIMMEAN, RANK.AVG/EQ, VALUE, NUMBERVALUE and SERIESSUM behavior.
+All fixtures, assertions, error categories, anchors, tolerances and source edits
+remain; a reverse-substitution check confirms the complete original test bodies.
+Immutable errors replace class identity. Every write additionally verifies exact
+history or unchanged identity and JSON reload across the source/output rectangle.
+No production changes were needed. All 2,997 runtime tests, runtime/parity builds,
+repository checks and diff checks pass. Reviewed parity is 327/871; 544 remain open.
+
+Five original lookup/shape-array declarations now retain MATCH, XMATCH,
+VLOOKUP, HLOOKUP, ADDRESS, TAKE, SEQUENCE and TRANSPOSE fixtures and assertions.
+Default/explicit lookup settings, reverse matches, address strings, spill child
+ownership and stale-child removal after omitted-row SEQUENCE resizing remain.
+Reverse-substitution checks confirm all original fixture/assertion bodies. Each
+write also verifies exact history or unchanged identity and JSON reload across
+the complete source/output rectangle. No production changes were needed. All
+3,002 runtime tests, runtime/parity builds, repository checks and diff checks pass.
+Reviewed parity is 332/871; 539 declarations remain open.
+
+Six original stacking/reshaping declarations now retain HSTACK, VSTACK, TOCOL,
+TOROW, WRAPROWS and WRAPCOLS behavior. All numeric/string outputs, NA padding
+positions, scan/ignore options, anchors and child ownership remain. Immutable
+error records replace class identity; reverse-substitution checks confirm every
+original fixture/assertion body. Each write also verifies history or unchanged
+identity and JSON reload across the complete source/output rectangle. No
+production changes were needed. All 3,008 runtime tests, runtime/parity builds,
+repository checks and diff checks pass. Reviewed parity is 338/871; 533 remain open.
+
+Seven original lambda-array declarations now retain MAKEARRAY, BYROW, BYCOL,
+MAP, REDUCE and SCAN fixtures, exact values, anchors, children, omitted/explicit
+initial values and combined source-edit recalculation. Reverse API substitution
+confirms every original fixture/assertion body. Each write additionally verifies
+exact history or unchanged identity and JSON reload across the full source/output
+rectangle. No production changes were needed. All 3,015 runtime tests,
+runtime/parity builds, repository checks and diff checks pass. Reviewed parity
+is 345/871; 526 declarations remain open.
+
+Eight original nested-lambda/selection/sort declarations now retain shadowed MAP
+bindings, omitted TAKE/DROP arguments, CHOOSECOLS/CHOOSEROWS ordering, stable SORT
+ties and multikey SORTBY behavior. All original fixtures/assertions remain under
+reverse API substitution. Each write additionally verifies history or unchanged
+identity and JSON reload. The full suite exposed five-second timeouts in two
+existing seeded sequence tests; both passed separately, and their scoped limits
+are now fifteen seconds without changing seeds or assertions. The repeated full
+run passes all 3,023 runtime tests; runtime/parity builds, repository checks and
+diff checks pass. Reviewed parity is 353/871; 518 declarations remain open.
+
+Six original mixed-sort/unique/filter declarations now retain SORTBY cross-type
+ordering and errors, UNIQUE duplicate rows and case-insensitive exactly-once
+selection, equality/arithmetic FILTER masks and lifted SEARCH fallback states.
+All fixtures, assertions, shapes and removed spill cells remain under reviewed
+API substitutions. Every write additionally verifies history or unchanged
+identity and JSON reload. No production changes were needed. All 3,029 runtime
+tests, runtime/parity builds, repository checks and diff checks pass. Reviewed
+parity is 359/871; 512 declarations remain open.
+
+Four original projection/recovery declarations now retain column-axis FILTER,
+SORT, SORTBY and UNIQUE edits; blocked LINEST recovery and coefficient changes;
+circular-reference errors; and parse-error correction. The last case exposed a
+runtime mismatch: invalid formula programs returned VALUE rather than the legacy
+NAME error. Calculation now emits NAME for parse failures, and the existing
+immutable-error test follows that contract. Original parity assertions remain.
+Every write/clear verifies history or unchanged identity and JSON reload. All
+3,033 runtime tests, runtime/parity builds, repository checks and diff checks pass.
+Reviewed parity is 363/871; 508 declarations remain open.
+
+Three original cross-sheet reference declarations now retain direct reference
+values, unresolved REF recovery after sheet creation and quoted formula rewriting
+on rename. Original default Sheet2 naming becomes explicit in sheet.create;
+new identity is discovered from the committed document. All original assertions
+remain, with exact history and JSON reload checks after every command across
+both sheets. No production changes were needed. All 3,036 runtime tests,
+runtime/parity builds, repository checks and diff checks pass. Reviewed parity
+is 366/871; 505 declarations remain open.
+
+Two original sheet visibility/color declarations now retain hidden-sheet formula
+semantics, last-visible-sheet protection, normalized/invalid/copied/cleared tab
+colors and detached persistence assertions. Boolean mutation outcomes map to
+explicit command statuses; absent-sheet color reads use direct sheet absence.
+All successful commands verify exact history and JSON reload; rejected/no-op
+commands retain snapshot identity. No production changes were needed. All 3,038
+runtime tests, runtime/parity builds, repository checks and diff checks pass.
+Reviewed parity is 368/871; 503 declarations remain open. Numeric-index sheet
+movement remains explicitly unreviewed pending its identity-based API mapping.
+
+The original sheet-order declaration is now mapped after reviewing replacement
+runtime and session movement APIs. IDs, formula text/value, repeated-move no-op,
+missing source and detached persisted order remain. Numeric target indices have
+been removed; the original invalid numbers are tested as malformed destination
+identities, with separate missing-destination rejection. The evidence records
+this API migration explicitly. Every command additionally verifies history and
+reload or rejected/no-op identity. All 3,039 runtime tests, runtime/parity builds,
+repository checks and diff checks pass. Reviewed parity is 369/871; 502 remain open.
+
+Two original sheet-copy declarations now retain the complete table/local-name/
+validation/conditional-format/print/chart fixture, copied ID freshness, formulas,
+styles, rule and chart reference remapping, second-copy naming, invalid-copy
+snapshot and persistence assertions. The separate external-target local name
+keeps its original target while its scope follows the copy. Print/chart defaults
+are explicitly completed as in the original kernel; movement destinations use
+sheet identities. Every committed command also verifies history and JSON reload
+across all sheets; rejection/no-op retains snapshot identity. All 3,041 runtime
+tests, runtime/parity builds, repository checks and diff checks pass. Reviewed
+parity is 371/871; 500 declarations remain open.
+
+Two original copied-Pivot-name/duplicate-sheet-name declarations now retain the
+complete Pivot source/report fixture and name remapping, plus both local Rate
+names and case-insensitive rename rejection with unchanged references. Separate
+legacy source/report creation maps to atomic pivot.create with allocated source
+identity; original field IDs, bounds, measure and refresh policy remain. Every
+committed command verifies history and JSON reload; rejection/no-op preserves
+snapshot identity. All 3,043 runtime tests, runtime/parity builds, repository
+checks and diff checks pass. Reviewed parity is 373/871; 498 remain open. Default
+sheet naming after deletion still needs its session-owned behavior review.
+
+The original default-sheet-name-after-deletion declaration now runs through the
+actual replacement session naming read model. It exposed first-free-name reuse
+and failure to reserve the workbook qualifier. The read model now follows the
+original count-plus-one starting point and skips conflicting names, including
+hidden sheets and workbook names. Original Sheet4, reference and reorder
+assertions remain; a second test verifies reserved qualifier avoidance. Every
+operation verifies session history, JSON reload and next-name suggestions. The
+parity inventory includes a dedicated migrated-session directory, excluding old
+session suites. All 1,544 session tests, session build, repository checks and diff
+checks pass. Reviewed parity is 374/871; 497 declarations remain open.
+
+Three original deleted-sheet/named-range declarations now retain REF after
+source deletion, Sales range dependency recalculation and qualified workbook/
+worksheet Rate resolution despite local shadowing. Both unknown qualifiers keep
+NAME errors. All source edits, formulas and assertions remain; every command also
+verifies history and JSON reload across all remaining sheets. No production
+changes were needed. All 3,046 runtime tests, runtime/parity builds, repository
+checks and diff checks pass. Reviewed parity is 377/871; 494 remain open.
+
+Two original workbook-rename declarations now retain the complete named-formula,
+validation, conditional-format, calculated-column and imported-total fixture,
+plus qualifier-collision rejection. They exposed an over-rewrite of unresolved
+Book1!Missing. Runtime renames now capture existing workbook-scope name keys and
+rewrite only that membership. Bound formula programs persist the captured keys
+for replay; older programs without keys retain their previous semantics. Tests
+cover ownership, sequential rename/reload and malformed key decoding. All 3,054
+runtime tests, runtime/parity builds, repository checks and diff checks pass.
+Reviewed parity is 379/871; 492 declarations remain open.
+
+The original initial-sheet/workbook-qualifier declaration exposed a constructor
+regression: reserving Sheet1 as the workbook qualifier threw instead of naming
+the initial worksheet Sheet2. Creation now selects Sheet2 while retaining the
+initial sheet ID. The original name, value, named range and qualified formula
+assertions are retained, with history and JSON reload checks after mutations.
+All 3,055 runtime tests, runtime/parity builds, repository checks and diff checks
+pass. Reviewed parity is 380/871; 491 declarations remain open.
+
+Three original qualifier-reservation declarations now retain the full 5/7
+workbook/worksheet Rate fixtures, case-insensitive sheet-rename rejection,
+Data (2) copy reservation with Data (3) allocation, and Sheet2 default-name
+reservation with Sheet3 allocation. The latter uses the actual session read
+model suggestion. Every original formula/value assertion remains, with history
+and JSON reload checks. No production change was needed. All 3,057 runtime
+and 1,545 session tests, both package builds, repository checks and diff checks
+pass. The first concurrent session run timed out in the existing 5,000-row
+validated-fill case; the complete session rerun passed after other jobs finished,
+without changing its timeout or assertions. Reviewed parity is 383/871; 488 remain
+open. The persisted-workbook constructor override case remains unreviewed:
+WorkbookLoadOptions intentionally contains host policies and no durable settings
+override, so it needs an explicit migration assessment rather than a silent skip.
+
+The persisted-qualifier case is now explicitly reviewed as an API migration:
+load the saved document, then submit the former constructor override through a
+settings command. Its collision rejection retains Sheet1 and the absent workbook
+qualifier (canonical null), with exact snapshot/document identity. A collision
+inside saved data is also rejected. This does not reintroduce constructor settings
+overrides into loading. The original named-formula constants, relative/mixed
+references, disjoint ranges and reusable LAMBDA fixture also passes with every
+original value and source edit, plus history and JSON reload. Its explicit full
+preset matches the legacy workspace setup. No production changes were needed.
+All 3,059 runtime tests, runtime/parity builds, repository checks and diff checks
+pass. Reviewed parity is 385/871; 486 declarations remain open.
+
+Five original named-range lifecycle declarations now retain late Revenue
+resolution, retarget/removal recalculation, Budget stability across sheet rename,
+retained REF metadata after target deletion, and permanent REF in a formula name
+after Inputs is deleted and recreated with value99. Every original input/value,
+error type and name-metadata assertion remains. Immutable errors replace class
+identity, and each command additionally checks history and JSON reload across all
+surviving sheets. No production changes were needed. Reviewed parity is 390/871;
+481 declarations remain open.
+All 3,064 runtime tests, runtime/parity builds, repository checks and diff checks
+pass for these additions.
+
+Four original named-range persistence/deletion declarations now retain the exact
+Budget target-row deletion and REF metadata, saved Revenue definition fields and
+value30, TaxRate formula/comment/value20 with a retained deleted target, and A1/
+TRUE name rejection. The two persistence cases now use host subscriptions to
+JSON-save committed documents and explicitly load those saved values; this
+preserves persistence behavior while removing browser/storage ownership from the
+engine. All original assertions remain, with additional history/reload checks.
+No production changes were needed. Reviewed parity is 394/871; 477 remain open.
+All 3,068 runtime tests, runtime/parity builds, repository checks and diff checks
+pass for these additions.
+
+Four original name-scope declarations now retain worksheet precedence and local
+rename isolation, definition-aware rewriting of qualified uses, unchanged LAMBDA
+parameters/bindings after a colliding range-name rename, and restored worksheet
+scope with value24. Every original fixture/assertion remains, plus history and
+JSON reload checks. Persistence uses host subscription capture. No production
+changes were needed. All declarations in the original integration named-ranges
+suite now have reviewed mappings. Overall reviewed parity is 398/871; 473 remain
+open, so this does not complete the broader baseline or consumer migration.
+All 3,072 runtime tests, runtime/parity builds, repository checks and diff checks
+pass for these additions.
+
+Four original document-format declarations now retain A1/B1 clearing, all eight
+explicit text format fields, font-family trim/clear with bold preservation, and
+font-size normalization from 5.2 to6 and 99 to72 followed by clearing. Explicit
+undefined format removals remain exercised. Every original assertion is retained,
+with exact history and JSON reload after each command. No production changes were
+needed. Reviewed parity is 402/871; 469 declarations remain open.
+All 3,076 runtime tests, runtime/parity builds, repository checks and diff checks
+pass for these additions.
+
+Four original border/dimension declarations now retain all edge styles and side
+assertions, independent start/end seam contributors, column reset/clamping and
+row minimum clamping. Legacy unspecified border owners were reviewed against the
+original implementation: each in-grid owner is written in start/end order. The
+replacement expresses those same contributions as explicit cell-side writes in
+one command. Each command adds exact history and JSON reload checks. No production
+changes were needed. Reviewed parity is 406/871; 465 declarations remain open.
+All 3,080 runtime tests, runtime/parity builds, repository checks and diff checks
+pass for these additions.
+
+The original last-effectively-visible-row case exposed a missing manual-visibility
+guard. Both axis visibility commands now reject a proposed hide that leaves no
+visible entry on that axis, including filtered rows and collapsed outlines, while
+allowing atomic unhide/hide swaps. The legacy raw filtered-row setter maps to an
+actual no-header filter whose exact twenty-row mask is asserted before testing
+the original row3 rejection. Reload retains this behavior. Additional row/column,
+range/explicit, outline and history cases exercise the guard. Reviewed parity is
+407/871; 464 declarations remain open.
+All 3,085 runtime tests and 1,545 session tests, runtime/parity builds, repository
+checks and diff checks pass with the guard in place.
+
+Two original range-filter declarations now retain the complete text/blank/numeric,
+column-clear, compound and color-filter sequence, plus range-target routing and
+removal. Every original fixture, mask and criteria assertion remains. Column
+patch/clear convenience methods map to filter.set with the retained criteria
+for other columns; filter.remove preserves absence of the authored filter map.
+History and JSON reload additionally compare calculated filtered-row masks after
+each command. No production changes were needed. Reviewed parity is 409/871;
+462 declarations remain open.
+All 3,087 runtime tests pass. After fixing the test helper's readonly-compound
+criteria typing with a detached JSON copy, both focused cases, runtime/parity
+builds, repository checks and diff checks pass as well.
+
+Two original table-filter declarations now retain table-owned criteria and row
+masks, no-op removal of a nonexistent range filter, column clearing and table
+filter removal, value sorting and color sorting with original table metadata.
+Every original fixture and assertion remains except the explicitly documented
+color representation migration: uppercase authored hex is compared through the
+canonical lowercase document-color normalizer, preserving RGB identity. Commands
+add exact history and JSON reload, including calculated masks. No production
+changes were needed. Reviewed parity is 411/871; 460 declarations remain open.
+All 3,089 runtime tests, runtime/parity builds, repository checks and diff checks
+pass for these additions.
+
+Three original date-filter/sheet declarations now retain Jan1/Jan2/Jan3 serials,
+the afternoon timestamp, all four calendar-day criteria and exact masks, plus
+sheet creation/Planning rename/deletion and sole-sheet deletion rejection. All
+original assertions remain, with exact history and JSON reload across every
+sheet and retained filter-mask checks. No production changes were needed.
+Reviewed parity is 414/871; 457 declarations remain open.
+All 3,092 runtime tests, runtime/parity builds, repository checks and diff checks
+pass for these additions.
+
+Eight original merge declarations now retain ordinary, horizontal and vertical
+anchor/discard behavior, overlap rejection, exact-row reuse, incompatible-axis
+rejection, single-column horizontal rejection and unmerge through a covered cell.
+Authored cell absence is checked directly in the detached document; calculated
+cell absence remains a separate assertion. The command explicitly requests the
+legacy discard behavior, and rejection diagnostics preserve the original reason
+distinctions. All original assertions remain, with history and JSON reload.
+No production changes were needed. Reviewed parity is 422/871; 449 remain open.
+All 3,100 runtime tests pass. After making authored literal-content assertions
+explicit for TypeScript's content union, the eight focused cases, runtime/parity
+builds, repository checks and diff checks pass as well.
+
+The four original merged-cell formula cases, two subscription cases and budget
+workflow now retain every original input/value/count assertion, with history and
+JSON reload on formula/workflow mutations. Subscription cases preserve their
+original publication sequence without extra history events. The final inventory
+pass found one skipped late-spill-child declaration; its exact INDEX fixture and
+E1 recalculation from1 to31 now pass with history/reload. Every declaration in
+SpreadsheetEngine.integration.test.ts has a reviewed replacement mapping.
+This completes that suite's review, not the full baseline or migration gates.
+No production changes were needed. Overall parity is 430/871; 441 remain open.
+All 3,108 runtime tests, runtime/parity builds, repository checks and diff checks
+pass after adding the final late-spill case and rerunning validation.
+
+Four original workbook-package declarations now retain dependent recalculation,
+unrelated-cell structural sharing, the exact inline DOUBLEUP pack and unregistered
+function isolation. The identity case records an explicit representation change:
+public cell reads are detached projections, so strict identity is checked on both
+canonical authored and calculated records while public values remain unchanged.
+The original unchanged-record invariant is preserved without requiring shared
+projection objects. Other cases add history/reload checks. No production changes
+were needed. Reviewed parity is 434/871; 437 declarations remain open.
+All 3,112 runtime tests, runtime/parity builds, repository checks and diff checks
+pass for these additions.
+
+Two original Go To declarations now run through the replacement session command,
+retaining every reference input, sheet/range, canonical label and invalid-input
+code. Worksheet-scoped names still shadow workbook names. The API migration is
+explicit: result wrappers/discriminator fields were removed; canonical labels
+and names are read from session recent targets instead. Tests additionally check
+actual selection, invalid-input snapshot identity and all cases after JSON reload.
+No production changes were needed. Reviewed parity is 436/871; 435 remain open.
+All 1,547 session tests, session build, repository checks and diff checks pass
+for these additions. Runtime implementation is unchanged.
+
+The original chart lifecycle declaration now runs through replacement commands,
+covering creation, anchor resize, duplication, detached snapshots, deletion and
+restoration of both ordered objects. Each command also checks undo/redo and JSON
+reload. The ledger records the sequential object-ID namespace migration and
+checkpoint-to-command-history API change explicitly. No production changes were
+needed. Reviewed parity is 437/871; 434 declarations remain open. All 3,113 runtime
+tests, runtime/parity builds, repository checks and diff checks pass.
+
+The original chart persistence declaration now exercises host-side serialization
+of committed documents and runtime loading. The complete bubble-chart fixture
+retains axis, legend, blank/hidden-row settings, normalized colors and the updated
+series styles including an interior empty entry. The ledger explicitly records
+normalization before strict commands and replacement of engine-owned persistence
+with a host subscription. Undo/redo also verifies the persisted document. No
+production changes were needed. Reviewed parity is 438/871; 433 remain open.
+All 3,114 runtime tests, runtime/parity builds, repository checks and diff checks
+pass for this addition.
+
+The original range-backed chart declaration now checks all source values, category
+and series labels with cell origins, live source editing, and switching from
+column to row orientation through the replacement APIs. The ledger records the
+read-model migration from aggregate label/mapping wrappers to chart samples and
+source vectors; the original header and value-region semantics are asserted on
+those returned vectors. Each command adds history and JSON reload verification.
+No production changes were needed. Reviewed parity is 439/871; 432 remain open.
+All 3,115 runtime tests, runtime/parity builds, repository checks and diff checks
+pass for this addition.
+
+The original table-backed chart declaration now checks stable selected column
+IDs, exact value-cell origins, inserted rows, table renaming and the complete
+headerless-table fixture. Headerless data retains the Series B label and both
+Apr/May values. The ledger records how sample origins and absent header-cell
+references replace the old mapping fields. Every command also verifies history
+and reload for both charts. No production changes were needed. Reviewed parity
+is 440/871; 431 declarations remain open. All 3,116 runtime tests, runtime/parity
+builds, repository checks and diff checks pass for this addition.
+
+Two original named-range chart declarations now run through replacement commands.
+Explicit workbook scope survives document reload and separate local/global name
+renames. Case-insensitive name resolution, row insertion and source redefinition
+retain the original category/value results and shifted range coordinates. Each
+command also checks history and JSON reload. The ledger records the chart-sample
+and static-name read-model API migrations. No production changes were needed.
+Reviewed parity is 442/871; 429 declarations remain open. All 3,118 runtime tests,
+runtime/parity builds, repository checks and diff checks pass for these additions.
+
+The original independent X/Y/bubble-size chart declaration now runs against
+replacement commands. It retains all source values, exact source-cell origins,
+header-derived series name, Scatter type and secondary-axis setting. The ledger
+records how point samples replace the original value and mapping arrays. History
+and JSON reload checks supplement the original assertions. No production changes
+were needed. Reviewed parity is 443/871; 428 declarations remain open. All 3,119
+runtime tests, runtime/parity builds, repository checks and diff checks pass.
+
+Two original hidden-series chart declarations exposed and now cover a categorical
+visibility mismatch. A hidden fixed-axis explicit Line/Area series previously
+contributed an empty mask to shared alignment, erasing the visible series too.
+Categorical roles now reject fixed-axis exclusions before merging category masks,
+retaining the visible series and its original presentation index. Scatter and
+Bubble retain their independent point projection. The first broader fix changed
+Bubble empty-point behavior; that regression was corrected before completion.
+The final full runtime suite passes all 3,121 tests with four workers, including
+three unrelated cases that timed out in the earlier high-concurrency run.
+Runtime/parity builds, repository checks and diff checks pass. Reviewed parity
+is 445/871; 426 declarations remain open. Both original fixtures also check exact
+history and JSON reload through the replacement chart APIs.
+
+The original cross-sheet Scatter visibility declaration now verifies that hiding
+a placeholder-source row leaves both explicit role pairs intact, while hiding a
+real source row affects only its own series. Original categories, point indexes
+and X/Y values are retained, with history and JSON reload checks after every
+command. No production changes were needed. Reviewed parity is 446/871; 425
+remain open. All 3,122 runtime tests pass with four workers; runtime/parity builds,
+repository checks and diff checks also pass.
+
+The original unequal-length Scatter declaration now checks both vertical and
+horizontal X/Y ranges on separate sheets. Hiding the first X position leaves
+only the original logical index 1 paired as Y20/X200. The original placeholder
+source and all fixture values are retained, with history and JSON reload checks.
+No production changes were needed. Reviewed parity is 447/871; 424 declarations
+remain open. All 3,123 runtime tests pass with four workers; runtime/parity builds,
+repository checks and diff checks also pass.
+
+The original offset Bubble declaration now checks hidden and filtered rows across
+category, X, Y and size ranges with different starting rows. Both two-point and
+single-point outcomes retain exact values and cell origins; the original filter
+and chart-option update sequence is preserved. Each command supplements those
+assertions with history and JSON reload checks. No production changes were needed.
+Reviewed parity is 448/871; 423 declarations remain open. All 3,124 runtime tests
+pass with four workers; runtime/parity builds, repository checks and diff checks
+also pass.
+
+Two original inferred Bubble declarations now verify ordinary and transposed
+label/X/Y/size layouts, exact source-cell origins, hidden-column projection and
+switching back to a column chart without authoring inferred series. Both retain
+the original values and source identity, adding history and JSON reload checks.
+No production changes were needed. Reviewed parity is 450/871; 421 declarations
+remain open. All 3,126 runtime tests pass with four workers; runtime/parity builds,
+repository checks and diff checks also pass.
+
+The original inferred Bubble row-gap declaration now verifies both hidden-row
+and range-filter exclusion. Inferred X/Y/size values and all source-cell origins
+remain aligned across the omitted middle row. The full original fixture and
+option-replacement sequence are retained, with history and JSON reload checks.
+No production changes were needed. Reviewed parity is 451/871; 420 declarations
+remain open. All 3,127 runtime tests pass with four workers; runtime/parity builds,
+repository checks and diff checks also pass.
+
+The original implicit Bubble durability declaration now covers all three
+independent fixtures: hidden header row, hidden label column, and offset category
+labels with an omitted middle data row. It preserves the inferred role identity,
+labels and numeric values, adding exact history and JSON reload checks. No
+production changes were needed. Reviewed parity is 452/871; 419 declarations
+remain open. All 3,128 runtime tests pass with four workers; runtime/parity builds,
+repository checks and diff checks also pass.
+
+Two original chart-category declarations now check hidden rows before chart
+creation and stable category indexes across hidden/filtered middle rows. The Pie
+case retains A/C at indexes 0/2 and values 10/30. The ledger explicitly records
+that filter criteria now produce the exact row-2 exclusion instead of directly
+mutating derived filter results. Both cases add history and JSON reload checks.
+No production changes were needed. Reviewed parity is 454/871; 417 declarations
+remain open. All 3,130 runtime tests pass with four workers; runtime/parity builds,
+repository checks and diff checks also pass.
+
+The original duplicate/blank/single-axis chart mapping declaration now checks
+all three fixtures through the replacement read models. Duplicate Sales labels,
+blank-category fallback, nonnumeric values and single-row/column boundaries are
+retained. The ledger explicitly accounts for removed label wrappers and mapping
+fields through actual sample origins, source vectors and raw cell assertions.
+Every command adds history and JSON reload checks for all three charts. No
+production changes were needed. Reviewed parity is 455/871; 416 declarations
+remain open. All 3,131 runtime tests pass with four workers; runtime/parity builds,
+repository checks and diff checks also pass.
+
+The original ordered-series declaration now checks Expenses/Sales/Forecast order,
+source indexes, normalized colors, explicit category labels and live edits to
+category, series-name and value cells. It preserves the full original fixture,
+adding history and JSON reload checks. The ledger records authoring normalization
+before strict chart commands. No production changes were needed. Reviewed parity
+is 456/871; 415 declarations remain open. All 3,132 runtime tests pass with four
+workers; runtime/parity builds, repository checks and diff checks also pass.
+
+The original offset-series alignment declaration now verifies Actual and Forecast
+against shared categories when the middle Forecast row is hidden or filtered.
+Original values, names, source-cell origins and the exact filter sequence are
+retained; each command also checks history and JSON reload. No production changes
+were needed. Reviewed parity is 457/871; 414 declarations remain open. All 3,133
+runtime tests pass with four workers; runtime/parity builds, repository checks
+and diff checks also pass.
+
+The original parameterized source-less Pie declaration now checks horizontal
+and vertical full-axis ranges on a 3×3 workbook with separate category/value
+sheets. It retains every value and index, plus the named empty series after all
+category rows are filtered. The ledger accounts for the removed synthetic source
+wrapper through actual series references and point origins, and for derived
+filter masks through exact asserted exclusions. History/reload checks supplement
+both variants. No production changes were needed. Reviewed parity is 458/871;
+413 declarations remain open. All 3,135 runtime tests pass with four workers;
+runtime/parity builds, repository checks and diff checks also pass.
+
+The original source-less cross-sheet Bubble declaration exposed another visibility
+mismatch: fully hidden series remained as empty entries. The original Bubble
+resolver removes empty visible projections for both explicit and inferred roles.
+The replacement now follows that rule, while preserving durable inferred role
+identity in chartSeriesDefinitions and an empty result for resolved all-hidden
+charts. The earlier inferred-role test expectation of an empty-point visible
+series was corrected to assert empty visible series and retained role identity.
+The full original two-sheet fixture now passes with exact X/Y/size outcomes,
+history and JSON reload checks. Reviewed parity is 459/871; 412 remain open.
+All 3,136 runtime tests pass with four workers; runtime/parity builds, repository
+checks and diff checks also pass.
+
+The original unequal-length Bubble declaration now checks offset X/Y/size ranges
+and exclusion of the first point in the shorter X range. Only logical position 1
+survives, retaining Y20/X2/size200 and their exact source cells. The original
+fixture is supplemented with history and JSON reload checks. No production
+changes were needed. Reviewed parity is 460/871; 411 declarations remain open.
+All 3,137 runtime tests pass with four workers; runtime/parity builds, repository
+checks and diff checks also pass.
+
+The original omitted-series declaration now verifies that hiding S1's Y column
+and an offset X row cannot filter the remaining S2 Bubble series. The full
+32-write fixture preserves all categories and S2 X/Y/size values, with history
+and JSON reload checks. No production changes were needed. Reviewed parity is
+461/871; 410 declarations remain open. All 3,138 runtime tests pass with four
+workers; runtime/parity builds, repository checks and diff checks also pass.
+
+The original unresolved-source-index declaration now verifies that narrowing the
+source leaves the invalid series unable to affect valid Bubble points, even when
+its offset source row is hidden. All 28 original writes, ranges, categories and
+X/Y/size outcomes are retained, with history and JSON reload checks. No production
+changes were needed. Reviewed parity is 462/871; 409 declarations remain open.
+All 3,139 runtime tests pass with four workers; runtime/parity builds, repository
+checks and diff checks also pass.
+
+The original override-length declaration exposed category-count expansion from
+an independent series longer than the chart source. Categorical projections now
+cap category positions at the resolved source count, preserving full independent
+series values. The original short-override fallback labels and long-override
+truncation both pass, with exact history and JSON reload checks. Reviewed parity
+is 463/871; 408 declarations remain open. All 3,140 runtime tests pass with four
+workers; runtime/parity builds, repository checks and diff checks also pass.
+
+The original chart-anchor and range-source structural declarations now retain
+all original insert/delete sequences and assertions. Anchors move with row and
+column edits and disappear when their anchor row is deleted; source ranges move,
+shrink and are cleared when their last column is removed. Every command also
+checks exact document/chart undo and redo plus JSON reload projections. No
+production changes were needed. Reviewed parity is 465/871; 406 declarations
+remain open. All 3,142 runtime tests pass with four workers; runtime/parity builds,
+repository checks and diff checks also pass.
+
+Three original cross-sheet chart declarations now verify category/name/value
+range movement, extended Bubble series and chart/axis title reference movement,
+and range-source detachment when the source sheet is deleted. All original
+fixtures and assertions are retained, with exact command history and JSON reload
+checks. No production changes were needed. Reviewed parity is 468/871; 403
+declarations remain open. All 3,145 runtime tests pass with four workers;
+runtime/parity builds, repository checks and diff checks also pass.
+
+The original table/named-range chart source-sheet removal case now preserves both
+chart detachments and the retained repairable #REF! name, with both-chart history
+and reload checks. Two original Find declarations retain formula/display search,
+case matching, whole-cell/range options and wildcard/escape outcomes on live and
+JSON-reloaded snapshots. No production changes were needed. Reviewed parity is
+471/871; 400 declarations remain open. All 3,148 runtime tests pass with four
+workers; runtime/parity builds, repository checks and diff checks also pass.
+
+The original Find ordering/wrapping declaration now runs through the session
+navigation API, using selection for the legacy start-after position. It retains
+both axis orders, same-sheet wrapping and the Archive!B1 workbook result, checks
+live and reloaded sessions, and verifies navigation leaves workbook/history
+unchanged. The original French formula-search case retains canonical stored input
+and localized search text with history and reload checks. No production changes
+were needed. Reviewed parity is 473/871; 398 declarations remain open. All 3,149
+runtime and 1,548 session tests pass with four workers; runtime/parity and session
+builds, repository checks and diff checks also pass.
+
+The original populated and empty region/used-range declarations now run through
+replacement session snapshots and navigation. The populated fixture retains the
+format-only cell and horizontal border ownership, exact current/used extents and
+last-cell coordinates. The empty fixture retains single-cell region selection and
+no last used cell; the session owns that blank-cell selection fallback. Both run
+live and after JSON reload and verify unchanged workbook/history during navigation.
+No production changes were needed. Reviewed parity is 475/871; 396 declarations
+remain open. All 1,550 session tests, the session build, repository checks and diff
+checks pass. Runtime code is unchanged from its passing 3,149-test run.
+
+The bounded current-region audit found that the replacement discarded the
+legacy partial-bounds result. Limit-exceeded responses now preserve immutable
+`partialRange` diagnostics while keeping `range: null`, so no incomplete rectangle
+is exposed as a complete operation source. The original 15-by-15 cross fixture
+retains all 30 writes, its full region, early-exit flag and partial-area assertions,
+plus exact partial bounds, history, JSON reload and deep immutability checks.
+The existing traversal-budget and remove-duplicates consumer tests pass. Reviewed
+parity is 476/871; 395 declarations remain open. All 3,150 runtime tests,
+runtime/parity and session builds, repository checks and diff checks pass.
+
+The original Go To Special predicate declaration now retains all seven input
+cells and all nine exact range arrays for blanks, constants, formulas, errors and
+value-type combinations. The adjacent validation-coverage declaration retains
+both list ranges, the separate boolean range, bounded intersections and used
+extent. Every outcome runs live and after JSON reload, with exact document
+history for every command. No production changes were needed. Reviewed parity
+is 478/871; 393 declarations remain open. All 3,152 runtime tests, runtime/parity
+builds, repository checks and diff checks pass.
+
+The original bounded visible-cell declaration now retains its exact masks and
+four output rectangles at the visibility reader boundary. Public runtime coverage
+produces the same result using persisted filters, with supporting values outside
+the queried A:D columns, and checks exact document/visibility history and JSON
+reload after every command. This explicitly replaces imperative filtered-row
+mutation with authored filters. No production changes were needed. Reviewed parity
+is 479/871; 392 declarations remain open. All 3,153 runtime tests, runtime/parity
+builds, repository checks and diff checks pass.
+
+The original deferred-persistence declaration exposed eager snapshot export in
+the replacement host. An optional host `scheduleSave` hook now defers snapshot
+materialization, coalesces pending versions and supports cancellation. Flush and
+disposal drain captured saves, late callbacks are ignored, and scheduler failures
+fall back to saving. Existing default scheduling remains immediate. Typed initial
+host dimensions preserve the original 20-by-10 fixture. The original latest-cell,
+no-immediate-save, deferred-callback and saved-payload assertions now run through
+the production native adapter and backend, with an actual reopen check. App-owned
+persistence parity tests are included in the evidence inventory. Reviewed parity
+is 480/871; 391 declarations remain open. All 26 browser-persistence tests, app
+TypeScript and production builds, repository checks and diff checks pass.
+
+The grid-growth audit exposed missing explicit runtime commands. `workbook.ensureGrid`
+and `sheet.ensureGrid` now grow dimensions without inserting cells, retain the
+legacy workbook default high-water mark, and compose named-formula caller binding
+coverage. Sheet-only growth leaves siblings intact. Invalid dimensions reject and
+failed batches publish no growth; imported prototype-key identities remain safe.
+The two original growth declarations retain their no-shrink, snapshot, history and
+reload assertions. The original persistence round trip now also runs through the
+app/native adapter with the exact grid expansion, values, formula, bold format and
+conditional rule. Reviewed parity is 483/871; 388 declarations remain open. All
+3,159 runtime tests and 27 browser-persistence tests pass, along with runtime/parity
+and app builds, repository checks and diff checks.
+
+Three original snapshot/metadata declarations now retain freeze-pane persistence
+and undo through the app/native adapter, gridline visibility through copies and
+full checkpoint restoration, and isolated authored/calculated snapshots while a
+live dependent formula changes. All original assertions are preserved through
+explicit public-API migrations, with exact document restoration and reload checks.
+No production changes were needed. Reviewed parity is 486/871; 385 declarations
+remain open. All 3,161 runtime tests and 28 browser-persistence tests pass, along
+with runtime/parity builds, the app TypeScript build, repository and diff checks.
+
+Four original table declarations now retain generated metadata and column IDs,
+missing/duplicate header naming, all named-range/name/overlap/negative-range
+rejections, and rename/removal behavior with formula rewriting and filter cleanup.
+Every successful command checks exact document history and native document reload;
+failed commands retain the exact snapshot. The table identity spelling change is
+recorded explicitly. No production changes were needed. Reviewed parity is 490/871;
+381 declarations remain open. All 3,165 runtime tests, runtime/parity builds,
+repository checks and diff checks pass.
+
+Two original table-style declarations now retain all six style flags, hidden-header
+normalization, filter cleanup, unchanged header data and no-op behavior, plus every
+hidden-header filter and sort rejection. They exposed a missing sort guard: table
+sorting now rejects hidden headers before either value or color sorting can change
+the workbook. Successful commands retain exact history and document reload checks;
+rejected commands preserve snapshot identity. Reviewed parity is 492/871; 379
+declarations remain open. All 3,167 runtime tests, runtime/parity builds, repository
+checks and diff checks pass.
+
+The original table-resize declaration now retains the complete four-header fixture,
+sequential criteria and sort, exact shrunk metadata and retained filter/sort, removal
+of the dropped column criterion, and restored names on expansion. Public column
+resize commands replace the original anchored width changes; all original outcomes
+also carry document history and reload checks. No production changes were needed.
+Reviewed parity is 493/871; 378 declarations remain open. All 3,168 runtime tests,
+runtime/parity builds, repository checks and diff checks pass.
+
+The original total-row declaration now checks sum/variance/sum definitions and
+values, filtered recalculation, totals exclusion from descending sorting, and exact
+removal of generated cells. Generated SUBTOTAL formulas explicitly name their table;
+this syntax migration is recorded alongside all original outcomes. Every command
+also checks document history and reload. No production changes were needed.
+Reviewed parity is 494/871; 377 declarations remain open. All 3,169 runtime tests,
+runtime/parity builds, repository checks and diff checks pass.
+
+The original structured-reference lifecycle declaration now retains explicit and
+implicit references, recalculation after edits, automatic row expansion, totals
+references, header renaming and duplicate-header normalization. All original formula
+rewrites and values are checked, with explicit qualification of generated totals
+recorded as an API migration. Every semantic edit also checks document history and
+reload. No production changes were needed. Reviewed parity is 495/871; 376
+declarations remain open. All 3,170 runtime tests, runtime/parity builds, repository
+checks and diff checks pass.
+
+Two original structured-reference declarations now preserve spaced/special column
+names, spans and table areas, calculated-column propagation, invalid current-row
+errors, totals lookup and header rewrites, plus row/formula/value alignment after
+sorting. All original fixtures and assertions are retained through semantic edits
+and public snapshots, with document history and reload checks for every command.
+No production changes were needed. Reviewed parity is 497/871; 374 declarations
+remain open. All 3,172 runtime tests, runtime/parity builds, repository checks and
+diff checks pass.
+
+The main SpreadsheetEngine suite now has no unmapped declarations. The first
+remaining batch-write performance case exposed repeated parsing of identical input.
+Cell preparation now caches unformatted parses by input and interpretation within
+one preparation, while formatted destinations parse independently and each cell
+retains independently owned data. The exact 128-row percent fixture parses once;
+additional tests cover text/auto separation, retained formatting and cache reset.
+The literal-text evidence helper was re-reviewed against this change. Reviewed
+parity is 498/871; 373 declarations remain open. All 3,174 runtime tests,
+runtime/parity builds, repository checks and diff checks pass.
+
+Batch input writes now expose an explicit user/canonical formula mode, matching the
+original mixed-mode batch contract. Preparation validates the mode, passes it to
+formula-language normalization and separates its cache entries. The original 64
+alternating writes parse exactly twice and calculate correctly; additional tests
+cover localized user decimals versus canonical decimals and atomic rejection of an
+invalid mode. Literal-text helper evidence was re-reviewed. Reviewed parity is
+499/871; 372 declarations remain open. All 3,176 runtime tests, runtime/parity
+builds, repository checks and diff checks pass.
+
+Two original batch-clear declarations now retain the 128-cell removal and single
+publication guarantee, and exact empty-cell formatting preservation. A single
+replacement calculation plan with zero formula parses supplies direct evidence for
+the original bulk calculation invariant. Both clears add exact document undo/redo;
+the large clear also checks JSON reload. No production changes were needed.
+Reviewed parity is 501/871; 370 declarations remain open. All 3,178 runtime tests,
+runtime/parity builds, repository checks and diff checks pass.
+
+Staged-write review exposed an uninterrupted cell-input preparation loop. Input
+preparation now yields every 128 writes and uses the cell store's incremental
+finish, preserving the synchronous helper through the same generator. Scheduled
+hosts can cancel before parsing later chunks; suspended candidates remain private.
+Tests prove exactly 128 parses before cancellation with no later work/publication,
+and retained input ownership, complete calculation, single publication, history and
+reload after resuming. All 3,180 runtime tests, runtime/parity builds, repository and
+diff checks pass. Typed prepared-batch parity remains open; this change does not
+claim that separate contract. Reviewed parity remains 501/871 with 370 open.
+
+Typed-range import/paste now has focused evidence for the original four-cell
+text/number/boolean/formula fixture and the retained percent/time metadata fixture.
+Decoded sources leave the workbook unchanged and retain independently owned inputs;
+paste publishes complete values, preserves metadata and expands the exact grid. The
+four-cell paste also retains exact history and reload. No production changes were
+needed. All 3,182 runtime tests, runtime/parity builds, repository and diff checks
+pass. Incremental typed-range decoding remains unverified, so these supplementary
+tests do not yet close the staged prepared-batch declarations; parity stays 501/871.
+
+Typed range import now exposes a detached incremental task. Shared document-record
+and authored-cell generators perform real decoding during prepareNext; synchronous
+imports drain the same validation. Input ownership is captured before suspension,
+record-array limits are checked before capture, and failed tasks cannot expose a
+partial source. The original two-chunk four-cell fixture and mutation/metadata
+fixture now pass through preparation followed by atomic paste. Decoder-spy tests
+prove per-chunk work, while malformed data, invalid work sizes, accessors and failed
+finish behavior have focused coverage. The new public factory is explicitly
+enumerated and facade evidence re-reviewed. Reviewed parity is 503/871; 368 remain
+open. All 3,185 runtime tests, runtime/parity builds, repository and diff checks pass.
+
+The remaining five batch-write declarations now cover early malformed-record and
+range rejection through both import entry points, unchanged revision/publication,
+formula-free paste without full calculation or parsing, stale hyperlink removal
+with unrelated validation preserved, and staged input recalculating an outside
+dependent. Typed range records replace the original compact encoding explicitly;
+semantic paste retains the original outcomes. Both mutating metadata/dependency
+cases add exact document history. The batch-write suite is fully mapped. No
+production changes were needed. Reviewed parity is 508/871; 363 remain open. All
+3,190 runtime tests, runtime/parity builds, repository and diff checks pass.
+
+Two original Bubble definition declarations now retain unfiltered inferred role
+ranges despite hidden data, plus headerless ordinal categories, fallback naming,
+exact X/Y/size vectors and missing label. Hiding every point exposed a regression:
+a valid inferred Bubble returned null. It now returns an empty visible dataset while
+its durable source definition remains available. Every command checks exact document
+history and reload of chart definitions/data. Reviewed parity is 510/871; 361 remain
+open. All 3,192 runtime tests pass; after a test-only public-type assertion correction,
+the focused cases, runtime/parity builds, repository and diff checks also pass.
+
+The remaining three durable Bubble declarations now preserve both headerless
+labelled orientations and null positions, incomplete explicit roles with literal
+name precedence, and indexed source labels alongside cross-sheet explicit Y values.
+The last case exposed explicit Y losing to indexed data; Bubble now honors its
+explicit Y role while retaining indexed labels, following the Bubble-specific schema
+rule. Existing categorical precedence remains covered. Every command adds exact
+history and chart/document reload. Reviewed parity is 513/871; 358 remain open.
+All 3,196 runtime tests, runtime/parity builds, repository and diff checks pass.
+
+Two Bubble resolver invariants now retain all role values/cells through presentation
+changes and exact cross-sheet series isolation through hiding/filtering. The original
+out-of-range transparency input is supplied as its legacy-normalized value to the
+strict replacement API. Both original fixtures and comparisons carry exact command
+history and document/chart reload checks. No production changes were needed.
+Reviewed parity is 515/871; 356 remain open. All 3,198 runtime tests, runtime/parity
+builds, repository and diff checks pass.
+
+Two more Bubble invariants now retain complete cross-sheet explicit roles when the
+global source is fully hidden, and numeric category labels without inventing a
+missing X role. Original source fixtures, vectors, labels and missing authored role
+are preserved through public reads, with exact command history and chart/document
+reload checks. No production changes were needed. Reviewed parity is 517/871; 354
+remain open. All 3,200 runtime tests, runtime/parity builds, repository and diff
+checks pass.
+
+Two more Bubble resolver declarations now verify that resolution preserves authored
+role references: source-less series missing X, Y or size retain their exact roles,
+and mixed complete/incomplete series remain unchanged under visibility options.
+The public API migration authors visibility options through chart updates; reads
+leave snapshots and documents unchanged. Every command checks exact history and
+JSON document/chart reloads. No production changes were needed. Reviewed parity
+is 519/871; 352 remain open. All 3,204 runtime tests, runtime/parity builds,
+repository and diff checks pass.
+
+The five remaining Bubble alignment declarations now preserve transposed row/column
+results, mismatched role lengths, later visible series, explicit presentation
+identity and varying/fixed-axis visibility. Original fixtures and assertions are
+retained through point read models, with exact command history and JSON reloads.
+The identity fixture exposed explicit Y points being truncated to the shorter
+indexed label source: Bubble explicit Y roles now bypass that label-source length
+filter. The focused 13-test regression set and all 3,209 runtime tests pass, as do
+runtime/parity builds, repository and diff checks. Reviewed parity is 524/871;
+347 remain open. All bubble-chart-resolver.invariants declarations are mapped.
+
+Cell insertion now has reviewed parity for all four paths preserving unrelated
+conditional-format storage order, plus downward/rightward durable-edge overflow
+and blank-edge success. The original out-of-priority storage fixture is loaded
+from a detached document and checked exactly before insertion. The removed
+canInsertCells query is represented in tests by executing the same command in a
+detached reconstructed runtime, checking that the source stays untouched; direct
+execution proves rejection/publication behavior. Every committed command checks
+exact history and JSON reloads. No production changes were needed. All 3,215 runtime
+tests, runtime/parity builds, repository and diff checks pass. Reviewed parity is
+526/871; 345 remain open.
+
+Metadata-only edge owners now retain reviewed insertion-overflow parity: border,
+conditional formatting, literal-list validation, named range, and both editable
+range directions. The conditional-format fixture exposed silent rule loss at the
+fixed-grid edge. Command preparation now rejects insertion that would discard
+conditional-format or validation coverage, while low-level range projection keeps
+its clipping contract and exhaustive ownership oracle. Exact setup history, JSON
+reloads, detached dry-run outcomes and direct rejection stability are checked.
+All 3,221 runtime tests, runtime/parity builds, repository and diff checks pass.
+Reviewed parity is 528/871; 343 remain open.
+
+All 22 external-chart insertion-overflow variants now have reviewed parity across
+11 original range/cell reference slots in both directions. The fixtures exposed
+chart references being discarded at insertion overflow. Chart-reference preparation
+now rejects loss of a range member or referenced cell, including area references;
+deletion projection remains intact. Exact history, JSON reloads, detached dry-run
+outcomes and direct rejection stability are checked. All 3,243 runtime tests,
+runtime/parity builds, repository and diff checks pass. Reviewed parity is 529/871;
+342 remain open.
+
+The preceding worksheet-metadata insertion declaration remains open: its legacy
+fixture permits insertion with only formatCells protection permission, whereas
+the replacement structural policy requires insertRows. That behavior difference
+must be resolved explicitly before claiming that declaration's parity.
+
+External formula overflow now has reviewed parity for all 14 owner/direction
+variants, and both unrelated pre-existing #REF! cases. Command preflight validates
+actual rule instances and authored named-formula bases before insertion, fixing
+lost relative references without changing low-level projection or hypothetical
+caller semantics. Constant formula text avoids redundant instance scans. Table
+calculated formulas use canonical command materialization before reconstruction;
+the original mixed sum/custom total metadata survives exact loading. All setup
+history, reload and atomic rejection assertions are retained. All 3,259 runtime
+tests pass; the final focused 31-test set, runtime/parity builds, repository and
+diff checks pass. Reviewed parity is 531/871; 340 remain open.
+
+Four ordinary cell-shift declarations now retain exact legacy fixtures for downward
+insertion/reference rewriting, left deletion/reference invalidation, right/up lane
+isolation, and a contained table's right/left round trip. Original numeric values,
+formula strings, untouched cells and table bounds are checked, with exact command
+history and JSON reloads. No production changes were needed. All 3,263 runtime
+tests, runtime/parity builds, repository and diff checks pass. Reviewed parity is
+535/871; 336 remain open.
+
+The legacy per-sheet grid-boundary declaration also remains open: it expects
+whole-axis insertion to discard edge cells within a fixed grid. The replacement's
+AxisSplice grows the axis and preserves those cells. This differs from local cell
+shifts, which retain fixed-grid overflow rejection, and needs explicit resolution
+before claiming that declaration's parity.
+
+Combined cell-shift metadata parity now covers the original formatting, border,
+validation, conditional-format, merge, table and named-range fixture through
+host-saved JSON reload, plus chart/filter/formula-bearing rule reference updates.
+Every original post-shift assertion is retained, with exact command history and
+reload checks; the persisted document repeats all metadata assertions. No
+production changes were needed. All 3,265 runtime tests, runtime/parity builds,
+repository and diff checks pass. Reviewed parity is 537/871; 334 remain open.
+
+The original partial-table lane rejection now has reviewed parity, including its
+unchanged header value, exact snapshots, no publication, history and reloads. A
+separate integration test confirms complete Pivot report contents and geometry
+survive all four whole-axis edits, partial source shifts reject, and complete
+source/report shifts move their ranges/anchors correctly. No production changes
+remain. All 3,267 runtime tests, runtime/parity builds, repository and diff checks
+pass. Reviewed parity is 538/871; 333 remain open.
+
+The legacy Pivot structural declaration remains open because it rejects whole-axis
+edits through the report, whereas existing replacement contracts preserve the
+complete generated report and references through those edits. The new preservation
+test is evidence for that replacement behavior, not a claim of legacy equivalence.
+
+Cell-transfer ownership parity now covers the original rich-cell capture/deep
+clone fixtures and exhaustive CellFormat comparison. Prepared formula content
+replaces flat input in transfer records; cached values, source tags and spill
+ownership stay excluded. Nested source mutations leave captured metadata unchanged,
+and every original format-field deletion is detected. A separate compile-time
+check covers every authored transfer field and the four transfer operations; it
+does not claim the legacy unified all-operation policy declaration. No production
+changes were needed. All 3,271 runtime tests, runtime/parity builds, repository and
+diff checks pass. Reviewed parity is 541/871; 330 remain open.
+
+Three more cell-transfer declarations now retain parsed-formula/materialized-value
+writes, clearing all absent destination metadata, and atomic validation rejection.
+The formula and numeric99/generated fixtures share prepared transfer records and
+imported-range paste. The validation fixture uses an annotation/input batch so
+cell-only transfer preserves destination rules; full range paste has broader rule
+replacement semantics. Exact original values, notes, threads and rejection outcomes
+are preserved, with command history and JSON reloads. No production changes were
+needed. All 3,274 runtime tests, runtime/parity builds, repository and diff checks
+pass. Reviewed parity is 544/871; 327 remain open.
+
+Cell-transfer parity now covers combining copied metadata with recalculated values
+without carrying source spill ownership, plus all original fill/sort/structural/
+clear field projections. The tests compose the actual transfer, row permutation,
+position, clear and candidate-read participants using the original rich fixture.
+Calculated state is supplied separately, matching the legacy projection tests;
+these tests do not bypass command-level spill ownership validation. No production
+changes were needed. All 3,276 runtime tests, runtime/parity builds, repository and
+diff checks pass. Reviewed parity is 546/871; 325 remain open. Only the unified
+compile-time policy declaration remains open in cell-transfer.test.ts.
+
+
+### Fill direction and merged destination parity
+
+Added the original 30x12 fill fixtures for all four source edges and mixed formula
+references. The down fill checks exactly two changed cells and both original
+translated formulas. The merged A2:A3 destination refuses the A1:A3 fill without
+changing the snapshot or publishing a notification; unmerging confirms that no
+hidden cell was written. The structured rejection replaces the legacy unchanged
+success result. Every successful operation verifies exact undo/redo and JSON
+reload through the public runtime. No production change was needed.
+
+All 3,278 runtime tests pass across 656 files; the final focused two tests, runtime
+and parity TypeScript builds, repository checks, and diff checks pass. Reviewed
+parity is 548/871; 323 remain open. Fill series and the remaining fill metadata
+cases are still pending, as are the previously recorded policy differences and
+all unfinished cutover/retirement gates.
+
+
+### Fill series, metadata copying, and formula binding parity
+
+Added the original numeric stop/validation, weekday, month-end, text-number, and
+large-weekday-step fixtures. Successful fills preserve exact values and copied
+validation coverage; unsafe steps leave the snapshot unchanged and publish
+nothing. Border-only fills copy the source top edge, remove the stale destination
+right edge, leave cell storage empty, and publish once. Formatting/validation
+copies survive reload. Rejected fills retain conditional formats, destination
+content, and the complete snapshot without notification.
+
+Copied conditional-format formulas retain their authored basis and resolve the
+original translated formula through structural bindings; this was verified from
+the exported document before and after reload. One original declaration remains
+open: the legacy boundary case expects three rule owners (source plus two copied
+segments), whereas the replacement deliberately keeps source plus one copied
+owner with per-cell bindings. The new unmapped regression verifies both boundary
+#REF! instances and every reversible destination formula after reload. It does
+not establish parity for the original owner-count/range-splitting assertions.
+This joins the previously recorded policy questions and needs explicit resolution
+before retirement can be declared complete.
+
+No production change was needed. All 3,285 runtime tests pass across 658 files;
+final focused tests, runtime/parity TypeScript builds, repository checks, and diff
+checks pass. Reviewed parity is 554/871; 317 declarations remain open. The remaining
+fill declaration is the boundary owner-policy case; insert-cells cut/move cases
+are next. Cutover and retirement remain unfinished.
+
+
+### Atomic cut-and-insert runtime command
+
+The original insert-cut fixtures exposed a missing runtime command option:
+`range.move` previously overwrote its destination even when an insertion placement
+was supplied. It now accepts `targetPlacement` for explicit overwrite or
+insert-cells down/right. A focused geometry feature rejects invalid placement,
+out-of-grid insertion, and source overlap with the entire insertion lane. The
+runtime dispatcher composes the existing private insertion and move plans,
+retaining ordered validation transforms, structural effects, and one outer
+publication/history boundary. Destination region conflicts use the existing
+insertion guards. No intermediate insertion is published.
+
+The original same/cross-sheet down/right fixtures now preserve exact moved and
+surviving formulas and shifted lane content. Repeated-qualified partial-lane
+ranges expand correctly. Moved hyperlinks and both formula-rule families apply
+insertion before relocation. The original range-list fixture resolves its warning
+against all populated final target cells, with semantic allowed values and the
+actual moved rule identity replacing legacy presentation text and allocated id.
+Invalid placement, source-lane overlap, and a target table split retain the
+original document without notification.
+
+Additional tests verify one complete publication, ordered structural effects,
+exact history, and rollback after final validation rejects moved input, an earlier
+write shifted by the insertion, or a later batch member. All 3,297 runtime tests
+pass across 660 files; runtime/parity and session builds, repository checks, and
+diff checks pass. Reviewed parity is 559/871; 312 declarations remain open. The two
+remaining legacy insert-cut persistence-failure declarations still need review;
+this runtime change does not establish equivalence for those host persistence
+semantics or complete the session/app insert-cut integration and cutover gates.
+
+
+### Cut insertion through session and browser context menus
+
+The replacement session now exposes `session.insertCutCells` and a semantic read
+model for down/right insertion. The cut capture includes its revision; stale cuts,
+copy captures, invalid directions, and editing are refused. Context-menu options
+are disabled for stale sources, out-of-grid target footprints, protected insertion
+axes, and source overlap with the insertion lane. Runtime guards remain authoritative
+for metadata and region conflicts. The queued submission captures the cut source
+and destination, completes selection/history through the existing paste pipeline,
+and only consumes the same clipboard capture after success.
+
+English and French context-menu entries dispatch these commands mechanically.
+Session tests cover both directions, cross-sheet references and selection restoration,
+one undo entry, clipboard cleanup, overlap rejection, stale/malformed/editing
+requests, and newer navigation/clipboard state surviving queued completion. The
+full session suite passed 1,555 tests before the final cross-sheet regression;
+all six final insert-cut tests pass. The app grid's 32 DOM tests pass, as do the
+session build, replacement production app build, repository checks, and diff checks.
+
+The Bun.WebView check passes down/right menu insertion, disabled overlap,
+reference rewriting, focus, undo/redo, autosave and reload. The menu and result
+screenshots were inspected (`apps/msheet/.tmp/workbook-insert-cut-menu.png` and
+`apps/msheet/.tmp/workbook-insert-cut-result.png`). The first sandboxed browser run
+could not bind localhost; the authorized local browser run passed. This completes
+the newly added cut-insertion session/app path. Copied-cell insertion, outstanding
+legacy persistence-policy cases, broad parity, and final cutover gates remain open.
+The workbook assertion ledger remains 559/871 reviewed, with 312 open.
+
+
+### Cut-insert persistence migration and recovery evidence
+
+The two legacy synchronous save-failure declarations are now explicitly mapped as
+architectural migrations, resolving the questions recorded above. The Decisions
+section requires persistence to consume immutable committed versions and prohibits
+save errors from retroactively rejecting workbook commands. Accordingly, the
+replacement tests preserve the original cut/insert fixtures while checking the
+new required save-error contract; they do not claim automatic rollback still occurs.
+
+For the original 8x8 source/lane and second right-insertion sequence, the first
+command publishes and saves exactly once. Injected storage and serialization
+failures retain the second complete commit and its history, leave the last saved
+record untouched, and report an error. Retry saves the same snapshot without
+changing workbook, selection, or history. Explicit undo restores the original
+before-command document, which also survives save/reload.
+
+The original 20x12 Pivot source fixture now verifies the shifted E6:F8 source,
+unchanged generated East/West and 10/20 report cells, and retained committed moved
+values after save failure. Undo while saving remains broken restores the exact
+original document and report; retry saves that current undone version rather than
+the failed candidate. Native reload and later redo/save/reload verify both versions.
+
+All 31 browser-persistence tests passed before the final extra Pivot value checks;
+the final three migration tests pass. The replacement production app build, final
+app TypeScript check, repository checks, and diff checks pass. The Bun.WebView
+insert-cut test now injects one storage failure, confirms the moved formulas and
+lane remain visible, uses Retry save, and checks undo/redo and reload. The save-error
+screenshot (`apps/msheet/.tmp/workbook-insert-cut-save-error.png`) was inspected.
+No production change was needed. Reviewed parity is 561/871; 310 declarations
+remain open, with outline grouping next. Other recorded policy differences and
+cutover/retirement gates remain unfinished.
+
+
+### Outline grouping parity and text-paste annotation replacement
+
+All five original outline fixtures now run through the replacement session/runtime:
+strict nesting and overlap rejection, collapsed visibility, an unchanged hide of
+an already collapsed row, retained independent manual hiding, structural range
+transforms, copied metadata, outline depth levels, detached reload, and SUBTOTAL
+recalculation. Session owns semantic hide and level commands. Copied groups retain
+all metadata with new globally unique identities, an explicit identity migration.
+Each successful command verifies exact undo/redo and JSON/session loading.
+
+The next prepared-paste fixture exposed a real replacement-path mismatch: plain
+text/formula paste retained old hyperlinks, notes, and comments. Session text-paste
+preparation now reads existing sparse destination annotations and appends their
+removal to the same transaction as table-aware input edits. Only fields present
+in the TSV are cleared; unwritten trailing cells remain unchanged. Plain cells
+produce no annotation command, preserving editable-cell protection permissions.
+The original literal/formula fixtures with and without unrelated H8 validation
+now match, and each path clears all three original annotation types. Additional
+tests cover ragged TSV, undo, whole-paste validation rejection and protected plain
+editable cells.
+
+All 1,565 session tests pass across 202 files, including 17 focused cases. The 37
+focused app grid/text-paste DOM tests, session build, app TypeScript check,
+repository checks and diff checks pass. Reviewed parity is 567/871; 304 remain
+open. Outline grouping and the prepared-paste consistency declaration are reviewed;
+print settings are next. Previously recorded policy questions and the broader
+cutover/retirement gates remain unfinished.
+
+
+Print-settings baseline review now covers all seven legacy declarations. Five
+normalization fixtures run unchanged in core, which already owns the legacy
+normalizer. Session tests preserve exact per-sheet settings, default fallback,
+structural area/title/page-break changes, undo/redo, and detached document reload.
+The runtime retains an empty area array after deleting all its columns; a populated
+print read model verifies that it has the same used-region fallback and cells as
+an omitted area. Fixed native v0/v1 fixtures also preserve the original settings
+and missing defaults, then round-trip through v2 without invoking the old engine.
+Reviewed parity is 574/871; 297 remain open.
+
+
+Protection baseline review covers all three legacy declarations. Exact shared-core
+normalization, cell flags, worksheet permissions, editable ranges, JSON reload and
+history are exercised. Structural protection records an explicit policy migration:
+the legacy engine bypassed disabled axis permissions, while replacement commands
+reject without publication. With explicitly granted axis permissions and editable
+deletion bands, the original insertion/deletion range transformations pass. Removing
+the last editable range retains an empty collection without unprotecting the sheet;
+loaded policy still denies locked-cell writes. Reviewed parity is 577/871; 294
+remain open.
+
+
+The first four delete-cell planning baseline cases now have reviewed replacement
+evidence. Original table/reference/rule fixtures exercise retained public data,
+foreign/forged/stale preparations, exact candidate ownership across publication,
+and history/reload. Tests prepare actual workbook commands and use the same sole
+VersionStore publication authority as the coordinator. Opaque frozen handles
+replace externally paired structural descriptors and plans; every original
+structural-field forgery is rejected, while a fresh deletion preserves intervening
+H1 content. Public rule mutation fails and subsequent rule commands leave retained
+prepared state unchanged. Reviewed parity is 581/871; 290 remain open.
+
+
+Delete-cell persistence coverage retains the original single-column table and
+external structured-reference fixture. Storage and serialization outages preserve
+the committed deletion, exact retained snapshots, and one history entry. Retry
+saves without replaying the command. Undo during another outage supersedes the
+saved deletion, and reopen/redo reproduce the exact documents. This explicitly
+migrates the old automatic rollback to the required host-consumer save contract.
+A separate runtime test verifies that detached preflight has no publication
+authority and submission prepares, seals, and publishes one fresh exact candidate.
+Reviewed parity is 583/871; 288 remain open.
+
+
+Two table-identity deletion fixtures now distinguish rejected malformed state from
+valid deletion semantics. Divergent table/catalog IDs and duplicate column IDs
+fail loading and authored import, and frozen public reads cannot introduce them.
+The original valid table fixtures retain their formulas: a surviving table's
+partial rectangular reference rejects deletion atomically, while a formula owned
+by the removed column does not block removal and the survivor keeps its identity.
+Exact history and JSON reload are checked. These mappings explicitly migrate old
+unsafe-kernel corruption to validated-state boundaries. Reviewed parity is 585/871;
+286 remain open.
+
+
+Structured table-reference invalidation now indexes formula cells by immutable
+cell-store root. Cold construction is budgeted and incomplete indexes are never
+cached. Warm invalidation visits only indexed cells without enumerating their
+stores; changing a sheet root builds its new index while retained versions keep
+their own entries. Original 200-unrelated-formula coverage verifies one then two
+rewritten owners, exact public deletion results, history and reload. Quoted bracket
+text is excluded, and implicit references remain indexed. This optimization is
+limited to structured-reference invalidation; coordinate rewriting still has its
+own traversal. Reviewed parity is 586/871; 285 remain open.
+
+The next availability cases exposed a separate remaining consumer gap:
+getWorkbookCellShiftReadModel currently checks only editing and axis permissions.
+It does not expose semantic preflight results or cache them per published version.
+The legacy repeated-availability and fail-closed cases remain unmapped until that
+behavior is implemented and verified without introducing unbounded UI work.
+
+
+The runtime now exposes checkCellShift as a read-only semantic availability query.
+It owns query inputs, defers preparation until after the call, and follows the
+existing host scheduler/Pivot executor when present. Repeated queries share one
+promise per current version. Publications invalidate cached answers and cancel
+suspended work; disposal and bounded-cache eviction also cancel pending checks.
+Only availability/revision/diagnostics escape, never a candidate or publication
+handle. Transient exceptions return unavailable and are not cached. Tests cover
+the original 500-row/400-formula repeated-check fixture and allocation failure,
+plus input ownership, protection, stale cancellation, bounded pending work and
+reentrant disposal.
+
+Session/UI integration now requests availability explicitly when the Cells menu
+opens. Read-model construction does no preparation. Commands remain disabled
+while checking; semantic rejection reasons and a retry for planning failure are
+shown in the menu. Repeated session requests share their promise, and workbook
+publication, navigation, editing and disposal invalidate pending answers. Checks
+do not change workbook history. The availability read model is a public session
+API, with English and French presentation owned by the app.
+
+Validation includes all 1,572 session tests, 19 structural-control DOM tests,
+the Bun.WebView cell-shift flow (all four directions, history, focus and native
+save/reopen), session and runtime-app builds, app type checking and repository
+boundary/evidence checks. The open menu was visually inspected. The two original
+availability cases are now reviewed: the 500-row repeated-check fixture and the
+8x8 B2 allocation-failure fixture preserve their inputs and observable guarantees.
+Private cache inspection migrates to shared promises and preparation call counts;
+failure is followed by a successful retry to prove it was not cached. Reviewed
+parity is 588/871; 283 cases remain open. Deferring
+a call to a microtask does not make synchronous structural preparation
+interruptible; the separate preparation responsiveness gate remains open.
+
+The original exact structured-reference patch application fixture now verifies
+the immutable installation boundary. Its T[Removed] owner becomes #REF! in the
+prepared candidate; sealing and publication enumerate neither the original nor
+prepared sheet/table/name collections. The installed state is the exact candidate,
+and retained originals plus undo/redo preserve exact roots. This explicitly
+migrates mutable patch application to version installation; preparation still
+discovers and rewrites owners. Reviewed parity is 589/871; 282 cases remain open.
+
+The former rollback/index case now covers the same table-removal fixture across
+host save failure and explicit undo. Save failure retains the committed deletion;
+undo restores the exact original state, whose immutable cell-root index remains
+valid and produces the same reference patches without scanning cells again.
+A subsequent added reference creates a new two-owner index while retained roots
+keep their original one/zero entries. Host retry, native reopen and redo are
+verified separately on the identical fixture. This migrates mutable cache rebuild
+to immutable-root reuse. Reviewed parity is 590/871; 281 cases remain open.
+
+Custom and numeric validation-anchor deletion parity now uses the original two
+stacked tables. Deleting C2:C3 left reduces C3:D3 coverage to C3 and translates
+the invalidated formulas to #REF!+B1 and, for the second numeric operand, #REF!+C1.
+Exact conditions, anchors, rule identity, one publication and one host save are
+verified, together with native reopen, undo/redo and retained snapshots.
+Reviewed parity is 591/871; 280 cases remain open.
+
+The original single-cell upward/leftward deletion fixtures now explicitly verify
+one session notification, revision increment, history entry and host save. Both
+move the survivor into B2, clear its old cell, reopen natively and retain exact
+undo/redo documents. Reviewed parity is 592/871; 279 cases remain open.
+
+Complete table removal now has the original all-formula-owner regression for
+both shift directions: ordinary and #All cell references, a defined formula name,
+conditional formatting, custom and numeric validation, a calculated column and
+its custom total all invalidate exactly. Validated detached loading preserves the
+original sum/customFormula total metadata instead of changing the fixture.
+Publication count, undo/redo, reload and retained documents also pass.
+Reviewed parity is 593/871; 278 cases remain open.
+
+The next shared-rule fixture exposes a behavior difference, so it remains
+unmapped. Legacy code rejects deletion when one shared implicit formula would
+resolve differently in two surviving tables. The replacement currently accepts
+the edit with per-range historical bindings: the first table resolves #REF!>0,
+while the second retains [@Removed]>0. A new CF/custom-validation regression
+checks every covered cell's resolved formula, ranges and table columns, exact
+history/reload, and subsequent consumer behavior. The second table still toggles
+bold formatting and rejects false validation results. The broken context follows
+the established custom-formula-error policy, which disables that validation rule.
+These checks establish correct distinct contexts, but do not establish parity
+with the old rejection outcome. The acceptance/rejection obligation remains open.
+
+The all-invalid shared-rule case uncovered a separate binding bug: after the
+rule displayed #REF!>0, renaming U's Other column to Removed could revive its
+hidden program. Table-removal preparation now records already-missing columns
+in other table contexts only for affected shared implicit slots. Valid contexts
+and unrelated slots stay dynamic; wholly deleted owner contexts do not trigger
+this invalidation. Existing historical table transforms retain the result through
+reload and later edits, without a new persistence representation.
+
+CF and custom-validation regressions cover the original fixture, exact history
+and reload, and non-revival after a later header rename. Additional tests cover
+unrelated/deleted contexts, prior defined-name rename replay and bounded resource
+failures. Formula registries now flow through both local and whole-axis table
+preparation for that replay. Reviewed parity is 594/871; 277 cases remain open.
+
+Rule identity deletion parity now covers the original delimiter-colliding pairs
+(sheet a:b/rule c and sheet a/rule b:c) through native loading, deletion and
+history. The constant formula remains unchanged and only the affected owner
+becomes #REF!>0. Duplicate rule IDs and divergent sheet IDs reject loading/import
+separately and together; valid CF/custom-validation fixtures retain both original
+formula orderings. All six cases verify one publication and save, native reopen,
+exact undo/redo and retained snapshots. This explicitly migrates malformed live
+kernel state to validated-state rejection. Reviewed parity is 596/871; 275 remain open.
+
+Three conditional-format ordinal cases now verify priority ordering through the
+session read model, including stable ties and a reordered non-target sheet.
+Original cell coordinates, formulas and styles are retained; only the affected
+formula becomes #REF!>0. Actual formatting, history and reload verify owner
+identity. Stored priorities and array order remain authored data rather than
+being renumbered; the semantic read model supplies the original display order.
+Duplicate/blank IDs and negative priorities reject loading/import individually
+and together instead of being silently normalized. These are explicit API/data
+migrations. Reviewed parity is 599/871; 272 cases remain open.
+
+Sheet-owner identity deletion cases now reject the original duplicate/divergent
+IDs at load/import boundaries and preserve valid owner semantics. An unrelated
+=1 cell remains intact while its counterpart referencing the removed column
+becomes #REF!. Both original doomed SUM formulas at B2 permit deletion because
+their owners disappear; preflight does not reject their partial references.
+One publication, exact history/reload and retained documents are verified.
+Reviewed parity is 601/871; 270 cases remain open.
+
+Table/column formula-owner identity cases now cover the original delimiter pairs
+a:b/c and a/b:c, duplicate table IDs, and duplicate column IDs. Valid owners keep
+their positions and identities; calculated formulas, sum/custom-formula totals
+and follower cells update only for the affected owner. Malformed identities and
+missing calculated followers reject import/loading as appropriate. Valid fixtures
+initialize followers through commands before detached metadata import, preserving
+the original formula/total definitions without accepting inconsistent cell state.
+One publication/save, native reopen, exact history and retained documents pass.
+Reviewed parity is 604/871; 267 cases remain open.
+
+The six-slot CF/DV deletion fixture now matches the original spanning rule,
+including outside-table cells. A regression exposed hidden implicit references
+that could revive when a table was later created in the gap. Historical binding
+transforms now retain those invalidations as bounded rectangles; decoding and
+sheet copying preserve them. Tests cover malformed input, owned data, explicit
+references, old bindings without the optional field, and a trillion-cell region
+under a small calculation budget. Native save/reopen prevents revival while an
+explicitly replaced rule evaluates normally. Exact history and snapshots pass.
+The full runtime suite passed 3,330 tests; native format passed 81 tests, and the
+runtime app build passed. Reviewed parity is 605/871; 266 cases remain open.
+
+Two original doomed-table-context cases now verify shared CF and DV rules across
+A3:D3 and F3:H3. Deleting T at B2:D3 leaves A3 and shifted U at C3:E3;
+the implicit formula stays dynamic in U. Positive/negative consumer checks run
+both before and after reload, with exact history, snapshots and one publication.
+Reviewed parity is 607/871; 264 cases remain open.
+A separate direct probe confirmed that valid partial CF/DV owners reject in the
+legacy engine for both deletion axes but commit in the runtime. The divergent-ID
+partial-owner case therefore remains open: rejecting malformed IDs alone would
+not establish its original deletion-policy behavior.
+
+Five more deletion declarations (eight executed cases) now cover fully deleted
+CF/DV table contexts, single-table invalidation, repeated implicit/explicit
+references invalidated across two tables, and doomed partial formula/hyperlink
+and CF/list/custom-validation owners on both axes. Exact original formulas and
+geometry are asserted, including resolved surviving bindings. Both validation
+owners are present before removal. Publication, history, reload and retained
+snapshots pass. Reviewed parity is 612/871; 259 cases remain open.
+
+The original contained-deletion fixture now verifies cells, fixed formulas,
+hyperlinks, names, CF/DV coverage, print areas and chart source shrinking together.
+The surviving CF owner retains relative-reference semantics distinct from the
+stationary formula cell. Three chart declarations cover doomed anchors on both
+axes, cross-sheet chart detachment after whole-table deletion on both axes, and
+explicit column selection reconciliation with actual A/Value/10 chart data.
+The last case exposed retained empty table selections: shared column retirement
+now removes the source when no selected column remains. Structural/cell deletion
+and table resize tests agree; explicit empty authored selections remain supported.
+Reload and later table regrowth do not revive a detached chart. Exact history,
+retained snapshots and publication checks pass. Full runtime: 3,347 tests passed;
+runtime and app builds and repository checks passed. Parity is 616/871; 255 open.
+
+Calculated deletion cases now preserve original fixed cell/table versus dynamic
+named/outside implicit references, including calculated followers and hidden
+sum/custom totals. Doomed whole-table and single-column formula owners permit
+deletion on the original axes. Valid command-authored followers precede detached
+metadata loading; inconsistent authored cells are not admitted for parity.
+Merge collapse matches both original axes. Protection regressions exposed two
+errors: only the selected band was checked, and whole-axis delete permission was
+required for local cell deletion. Local deletion now checks original editable
+coverage from the deletion start to the sheet edge, including blank cells, without
+an axis permission requirement. Structural whole-row/column operations preserve
+their permission requirements. Shared bounded coverage checks combine open ranges
+and unlocked cells; password ranges do not grant access. Both axes cover fully
+locked, partially open, and completely open lanes. Existing billion-cell budget
+and structural protection tests pass. Full runtime: 3,359 tests; session: 1,575;
+builds and repository checks passed. Parity is 622/871; 249 cases remain open.
+
+Hostile deletion coverage now runs all nine original malformed inputs and three
+inherited worksheet identities through the persisted session. It exposed throws
+before runtime validation and acceptance of unknown command fields. Session
+execution now owns the data graph before reading its discriminator and returns a
+structured invalidCommand rejection for malformed graphs without invoking getters.
+The deletion planner rejects unknown command, range and coordinate fields with
+invalidCellShift; missing inherited worksheet names remain missing. The public
+host verifies identical snapshots/history/documents, no publication/save/error
+callback, and unchanged native bytes. Additional layer tests cover immediate
+session-command getters, cycles, post-rejection recovery, every nested field,
+array-shaped ranges and rollback of a malformed batch. Runtime: 3,360 tests;
+session: 1,576; focused native-host cases, builds and repository checks pass.
+Parity is 624/871; 247 cases remain open.
+
+The original deletion save-failure fixture now preserves full-preset RAND and the
+cross-sheet Region/Sales Pivot while deleting Sheet2 A1:J1. Storage and
+serialization failures leave the previous native bytes intact and report the
+outage. The committed report at A2, its data and captured RAND result remain in
+memory with one history entry/publication. Retry saves exactly that version with
+no new entropy or replay. Undo during another outage restores the original report
+at A3 and exact volatile result; retry/redo/native reopen all preserve their
+respective versions. This is an explicit migration from synchronous kernel save
+rollback to the existing host-owned persistence contract. Both strengthened cases
+and app type checks pass. Parity is 625/871; 246 cases remain open.
+
+The sixteen original partial-deletion owner fixtures now distinguish exact rule
+coverage from rectangular references. Cell formulas and names already rejected;
+validation list sources, hyperlinks, print rectangles and chart references were
+silently retaining bounding rectangles and now also reject partial deletion.
+The shared guard checks both axes, reversed endpoints, unaffected/contained/full
+removal and insertion compatibility. Validation source checks run only after
+confirming surviving owner coverage, preserving doomed-rule deletion behavior.
+CF and validation coverage intentionally improve on legacy rejection: they retain
+exact split membership. An independent five-cell projection oracle plus native
+reopen and 3x3 formatting/validation consumer checks prove no unwanted bounding
+coverage. Accepted cases preserve history, one publication/save and retained
+snapshots; rejected cases preserve document, history and native bytes with no
+publication or save. Parity is 626/871; 245 cases remain open.
+The focused host/doomed-owner checks passed 25 cases, and the complete runtime
+suite passed 3,362 tests. Runtime/app builds and repository checks passed.
+
+The remaining Delete Cells cases are now reviewed. Surviving calculated owners
+reject partial references on both axes, including literal overrides that isolate
+the calculated metadata from follower cells, before and after loading. Divergent
+sheet IDs reject load/import; valid constant CF/DV rules preserve exact five-cell
+split coverage, checked over all 36 cells before/after native reopen.
+Four mixed-table fixtures explicitly migrate legacy conflict rejection to exact
+per-cell bindings. U stays live under positive/negative consumer checks, while
+T's invalidated references cannot revive after header recreation; spanning rules
+also retain invalidity when a new table fills the former gap. Single logical rule
+identity, coverage, native persistence, publication and exact history are covered.
+Twelve focused cases, runtime/app type checks and repository checks pass. No
+production change was needed in this batch. All range-delete-cells declarations
+have reviewed evidence; overall parity is 632/871, with 239 cases still open.
+
+Three read-only boundary declarations now have reviewed runtime evidence. The
+frozen public facade hides implementation authority and rejects shadow fields;
+property descriptors expose immutable owned values, while document clones remain
+detached. The original loaded-table/formula fixture proves that caller mutations
+after deletion availability is cached cannot change the runtime: deletion still
+invalidates the correct reference and undo restores the exact document.
+The three focused tests, runtime build and repository checks pass. Reviewed
+coverage is 635/871, with 236 declarations still open. Repeated sheet/cell view
+identity and shared Pivot cache guarantees remain under review; these mappings
+do not claim their equivalence.
+
+Repeated snapshot reads exposed a remaining identity regression: sheet and cell
+queries rebuilt owned views on every call. Sheet details are now cached within
+their captured snapshot; cell views use weak references, preserving identity
+while consumers retain them without permanently retaining a large scan. Collected
+entries release their keys, and stale finalizers cannot remove replacement views.
+Regressions cover 1,000 repeated/interleaved reads, nested formatting/source
+identity, spill children, edits, undo, retained versions and rejected mutations.
+Frozen plain records deliberately allow harmless idempotent prototype/freeze
+operations that legacy proxy traps rejected. These two reviewed API migrations
+bring coverage to 637/871, with 234 declarations still open.
+The full runtime and session suites pass with two workers (3,371 and 1,576
+tests). Initial concurrent default-worker runs timed out in structural preparation
+and a large fill; both pass in the complete bounded reruns. Runtime type checks
+and repository checks pass, and a forced-GC experiment confirms unretained cache
+values are collected while retained and replacement views survive.
+
+Extension ownership review reproduced two behavior gaps. Equivalent formula-pack
+installations now compare captured metadata and implementation identities against
+the queued base, preserving snapshot identity and avoiding recalculation or a
+history entry. Changed reused inputs still publish atomically; duplicate function
+IDs fail before publication. Capturing precedes registry construction, so caller
+metadata changes cannot alter an existing environment.
+
+Malformed scalar and array results now produce #VALUE! cells without partial spill
+output. Invalid stored documents and calculation resource limits still reject.
+Fault-injection tests use an actual host result-access exception to retain their
+atomic cell/batch/settings/sheet-identity rollback coverage, separately from the
+malformed-result behavior. New fixtures also retain caller-owned scalar/spill
+values, locale aliases, exact environment history and queued no-op checks.
+Three reviewed declarations bring coverage to 640/871, with 231 still open.
+The complete runtime suite passes 3,379 tests and the complete session suite
+passes 1,576 tests with two workers. Runtime type checks and repository checks
+also pass.
+
+Defined-name reads exposed the same malformed-result gap outside cell projection.
+Unknown/nonfinite scalars and malformed scalar-array members threw; malformed
+rows appeared blank and zero-width arrays appeared as collections. Undefined
+results also incorrectly used the missing-name sentinel. Shared scalar result
+conversion and explicit array-shape checks now return immutable #VALUE! results
+for existing definitions, without publication or snapshot changes. Unknown names
+still return null, and unexpected host failures and resource limits still surface.
+The Name Manager regression checks error labels, repair, and undo. This fixes a
+consumer-path defect without changing the parity tally of 640/871.
+Known-name resolution also converts undefined host results before the evaluator
+can mistake them for an unknown name, keeping cell and name-reader errors equal.
+All 3,386 runtime tests and 1,577 session tests pass with two workers. Runtime
+and session builds and repository checks pass.
+
+Two more read-only ownership declarations now have reviewed evidence. The blank
+8x8 inherited-phantom fixture loads only own cell entries, exposes no phantom A1,
+and never invokes an inherited index getter. A hole inside the array length is
+rejected rather than filled from the prototype. Export reconstructs a normal
+array instead of retaining the caller's prototype.
+The old arbitrary-object proxy helper is an explicit architectural migration:
+symbolic fields, accessor-backed dimensions and function-valued dimensions reject
+at both native loading and authored import without invoking caller code. Four
+focused cases, runtime type checks and repository checks pass; no production
+change was needed. Reviewed parity is 642/871, with 229 declarations still open.
+
+Shared Pivot-source ownership now has public-runtime evidence using the original
+Region/North fixture. Captures retain source/field/record identity across document
+reads, reject host and caller mutation, stay unchanged through manual source edits,
+and change only on refresh while old snapshots and exact history remain valid.
+This verifies shared captures, not constant-time whole-document export.
+The public factory/facade and snapshot inventories replace the old getter ownership
+catalog; the original A3=42 named range and A1:B1 merge prove deep read-only values
+and retained-version isolation. Fifteen focused checks, runtime type checks and
+repository checks pass with no production change. Parity is 644/871, with 227
+declarations open; numeric-adapter ownership remains the last unreviewed case in
+the legacy read-only-view suite.
+
+Numeric-adapter review confirmed a missing host capability: the legacy engine
+captures a caller-supplied backend, while replacement paths currently use the
+fixed number backend. The existing ownership implementation has been extracted
+unchanged into core's numeric API; the legacy module now re-exports it. Dedicated
+core tests cover distinct frozen adapters, method replacement, retained parse
+results, detached arithmetic arguments/results and invalid backend output.
+
+This is preparation for runtime integration, not closure of the numeric case.
+Construction and loading must capture the host adapter outside document data;
+formula-environment installation and history must preserve it. Parsing, formula
+evaluation, filling, validation and Pivot consumers must consistently receive the
+captured backend before the legacy ownership declaration can be reviewed.
+All 112 core tests and 1,120 legacy workbook tests pass. Core, workbook and
+replacement-runtime builds and repository checks pass. Parity remains 644/871.
+
+The replacement now accepts a trusted `numericBackend` on construction, native
+loading and authored import. Each runtime captures a distinct immutable adapter
+using the shared core ownership wrapper. Numeric capabilities remain outside
+`WorkbookDocument`; formula environments privately retain the adapter through
+pack installation, reusable pack captures, no-op detection and exact history.
+The scoped backend reaches formula evaluation, temporal input parsing, explicit
+and automatic fills, validation and conditional-format formulas, Pivot
+validation/execution/reconstruction, semantic queries, chart projection and
+slicer member identities. Locale numeric-literal grammar remains the shared
+parser's responsibility, matching the existing engine.
+
+Nine focused runtime cases cover method replacement, frozen/default adapter
+identity, detached parser results and nulls, shared pack tokens across runtimes,
+exact restoration, custom formula load/import, numeric and temporal fills,
+validation/conditional reads, inline and host Pivot arithmetic, and custom
+slicer keys through selection/native load/import. The original numeric ownership
+declaration is now mapped with the getter-to-formula-host API migration explicit.
+The ledger covers 645/871 declarations, with 226 still open; this does not close
+the broader schema, consumer cutover or legacy-retirement gates.
+
+The full runtime run passes 3,400 tests (before the final additional slicer case),
+and the session run passes all 1,577 tests. The final focused run passes all nine
+numeric cases. Runtime and session builds pass. Changed chart-read and cell-input
+helper fingerprints were re-reviewed: ordinary chart projection and explicit
+literal-text semantics remain unchanged. Repository boundary and parity checks
+pass after that review.
+
+Two more legacy cell-shift declarations are now reviewed, raising the ledger to
+647/871 with 224 open. They exposed command-policy mismatches rather than missing
+reference transforms. Whole-axis insertion inside retained Pivot output, and
+whole-axis deletion intersecting it, now reject before candidate calculation.
+Complete reports still move, and a batch containing an earlier ordinary write
+rolls back with the specific Pivot-output rejection. The original Region/Sales
+fixture verifies every row/column denial, the complete source shift, the report
+anchor shift, stable snapshots, exact history and native reload.
+
+Local cell insertion again follows the legacy policy independently of whole-axis
+protection permissions. The original hidden-sheet metadata fixture preserves its
+5x5 grid, sheet order, gridlines, tab color, dimensions, print settings and
+password verifier. Both axes also preserve populated locked cells during local
+insertion while direct editing, local deletion without editable coverage and
+unauthorized whole-axis insertion still reject. This exposed a formerly masked
+editable-range overflow gap: insertion now rejects print/editable coverage that
+would leave the fixed grid instead of dropping that durable metadata.
+
+Earlier Pivot lifecycle fixtures had assumed that editing inside generated output
+was allowed. Their reference assertions now use valid whole-report movement or
+insertion between the report and ordinary cells. Exact split chart membership,
+hyperlinks, union names, formula values, validation and table templates remain
+covered. The adjacent authored-cell collision fixture now rejects at the earlier
+Pivot-output guard. The protected availability fixture queries deletion; cache
+identity and failure-isolation assertions are unchanged.
+
+Validation: the final full runtime run passes all 3,404 tests in 694 files.
+The session full run passes 1,577 tests. The focused shift set passes 58 tests;
+subsequent batch assertions are included in the final full runtime run. Runtime
+and session builds and repository checks pass. The remaining per-sheet grid
+boundary declaration is explicitly unresolved: whole-axis edits currently resize
+rather than retain the legacy fixed-grid extent and trim its edges. Consumer
+cutover, performance and legacy retirement remain open.
+
+The per-sheet visible-grid declaration is now reviewed. Whole-axis insertion
+and deletion preserve the worksheet's extent; insertion discards overflowing
+cells and references, deletion leaves blank slots, and both reject an index at
+the axis end. Explicit grid growth remains separate. The original 2x2 sheets
+remain bounded even after another sheet grows to 5x5, with availability checks,
+publication isolation, exact undo/redo and detached reload verified. This raises
+the assertion ledger to 648/871 declarations, with 223 still open.
+
+Oversized edits exposed additional owner issues. Named formulas now fill vacant
+boundaries from resolved caller history. When no caller survives, an explicit,
+validated retained-donor transform rewrites the leading historical formula's
+references before copying it into the blank axis. Earlier edits and renames
+remain ordered; deleted references remain broken. The decoder rejects forged
+retained-donor coverage and displacement. Public row and column replacement
+preserve historical values through reload and subsequent rename; a new sheet's
+caller still starts from the current name definition.
+
+Ordinary formula-rule coverage follows surviving range members when an entire
+suffix is discarded. Local cell shifts retain their distinct inserted-cell
+inheritance. Table and Pivot source projections no longer reserve nonexistent
+columns or fields beyond surviving coverage. Targeted table expansion rejects
+when its requested bounds would exceed the sheet. Public tests verify removed
+table-column references and unused Pivot field removal, while retained reports
+and exact history survive. Retained Pivot threshold coordinates remain separate
+from bounded cell references after a report moves to a smaller sheet.
+
+Session selection commands now use fixed dimensions as well. Insertion after
+the final row or column is unavailable, entire-axis deletion keeps blank slots,
+and completion remains inside the sheet. Queued operations can still target
+those slots; a genuinely removed sheet remains a stale target. Picker restoration
+preserves saved coordinates after axis deletion.
+
+The final runtime run passes 3,414 tests in 695 files. An additional named-reference
+tombstone test was then included in the passing 15-case focused run. The final
+session run passes all 1,577 tests in 207 files. Runtime and session builds and
+repository checks pass. Earlier fixtures that assumed automatic axis resizing
+were reviewed and corrected; they retain their formula, owner, history and
+reload assertions. Consumer cutover, remaining baseline families, responsiveness
+and legacy retirement are still open.
+
+The authored cell-transfer type contract now checks every field's operation keys,
+not only the content field. It proves that copy, move and fillCopy transfer the
+same field set from the same sources, and that fillSeries intentionally retains
+destination annotations. The returned record excludes cached CellData fields.
+The legacy compile-time declaration is mapped as an explicit migration from its
+twelve-operation CellData policy to the authored-transfer contract; whole-version
+ownership, structural relocation, clear operations and calculation materialization
+remain separate responsibilities. The ledger now covers 649/871 declarations,
+with 222 open.
+
+The remaining fill boundary declaration is still open. Its original fixture
+creates three conditional-format owners, while the replacement retains the
+source owner plus one copied owner with per-cell historical programs. The formula
+instances match, but that alone does not establish rule-owner parity. Any fix
+must preserve the single statistical population used by other fill/copy rules.
+
+Validation for this type-only change: all seven focused cell-transfer cases pass;
+the runtime build checks the new type assertions, and repository checks pass.
+No runtime behavior changed in this batch.
+
+The fill boundary gap is now fixed. Formula-only conditional formats split into
+separate copied owners when their formulas cannot translate reversibly between
+covered cells. The original upward-fill fixture now has three owners, including
+the broken A1:A2 rule and the valid A3:A5 rule. Tests verify evaluated formatting,
+independent rule editing, undo/redo, and JSON/runtime reload. Statistical rules
+retain one copied population, including color scales whose formula thresholds
+cross a broken-reference boundary.
+
+Simple formula programs partition at reference validity boundaries without
+enumerating cells; a billion-by-billion rectangle passes a small resource budget.
+More complex retained histories currently use exact, budgeted cell replay. Large
+fills with those histories can therefore reject on resource limits; making that
+path compact remains part of the responsiveness work. Reference translation also
+now invalidates coordinates beyond the safe integer domain instead of silently
+rounding row or column numbers.
+
+Validation: 3,420 runtime tests, 1,577 session tests, and 139 formula-language tests
+pass. The subsequently added statistical-fill test also passes in its five-case
+file. Runtime and formula-language builds and repository checks pass. The reviewed
+parity ledger now covers 650/871 declarations, with 221 open. Consumer cutover,
+remaining baseline families, responsiveness, and legacy retirement remain open.
+
+Atomic range-move review found and fixed a Pivot result-revision mismatch. Moving
+an unchanged range source now retains the report result revision while updating
+its captured sheet, rows and columns. Source geometry, captured field metadata,
+records and complete computed output are compared with resource accounting;
+matching totals alone are insufficient. Explicit refresh still advances the
+revision, as do changed records even when their aggregate totals are unchanged.
+This preservation currently applies to range sources.
+
+The new public move tests retain the original self-reference rewrite, all four
+invalid-coordinate cases, subscriber failure isolation, and the unchanged Pivot
+source move fixture. They add exact history and JSON/runtime reload. Rich authored
+annotation transfer is also exercised, but its legacy declaration is not yet
+mapped because the old setup includes derived data-bar presentation. Persistence
+rollback and caller-supplied bundle validation declarations remain open: those
+boundaries changed and need explicit migration evidence.
+
+Validation: 3,429 runtime tests in 697 files and 1,577 session tests pass. The
+subsequently expanded move file passes all 11 cases, including equal-total record
+changes. Runtime builds and repository checks pass. The build also caught and
+corrected a missing required empty format in the previous color-scale test.
+Reviewed parity is now 654/871 declarations, with 217 open. The other completion
+gates, including consumer cutover, responsiveness and legacy retirement, remain
+open.
+
+Range moves now reject unknown command fields before preparing cells or metadata.
+Previously an obsolete caller-supplied destination-write array was silently
+ignored and the source still moved. Both unsupported write kinds, the original
+24 malformed-input cases, and partial/duplicate destination coverage are covered.
+The semantic command derives destination writes internally. Copyable invalid
+requests return a rejection; revoked proxies and accessors fail at asynchronous
+command capture without invoking getters or publishing a version.
+
+Host persistence coverage now includes the original simple-move and volatile
+formula fixtures at both storage and serialization failure boundaries. The
+replacement intentionally retains the atomic commit and reports a retryable save
+error. Retries preserve the exact document and volatile results without command
+replay or random draws. Undo during an outage supersedes the pending moved
+version; retry, reopen and redo retain exact history, and a later source edit
+still recalculates its dependent formula. This explicitly maps the architectural
+change from synchronous engine rollback to host-owned saving and retry.
+
+Validation: all 3,459 runtime tests, 1,577 session tests, and 89 host persistence
+tests pass. Runtime builds, app TypeScript build, repository checks and whitespace
+checks pass. Five additional atomic-move declarations are reviewed: 659/871 total,
+with 212 remaining. Rich derived-format setup, foreign/stale move preconditions,
+and the legacy transitive-Pivot rejection remain open in that family. The broader
+consumer migration, responsiveness and retirement gates remain open.
+
+The remaining atomic-move cases now have explicit migration evidence. External
+identity/revision fields are rejected; actual stale cut captures are rejected
+both after completed edits and behind queued edits. Portable cut exports transfer
+copy content without authority to remove cells from the originating session.
+Rich authored formatting and annotations move intact; the legacy derived data-bar
+field is explicitly rejected as authored formatting. A transitive automatic Pivot
+source change now waits for computation before one publication, and injected
+computation failure leaves the original workbook untouched.
+
+The contiguous move family exposed another guard gap. Partially overwritten
+conditional-format and validation owners must be checked over their original
+coverage, while wholly overwritten owners are exempt. The new preflight replays
+complete retained formula programs before clipping, preserving earlier reference
+deletions and separate reference hosts. It reports the failing original rule ID,
+family and sheet through preparation, coordination and the public rejection.
+This remains budgeted work; it does not infer safety from a rule's surviving
+anchor alone.
+
+All fourteen contiguous-move declarations are reviewed, including both sheet
+scopes, case-insensitive qualifiers, local and shadowed workbook names, all six
+partial-rule cases, overlapping source/reference ownership, hyperlink movement,
+validation rollback, injected out-of-target payloads and table guards. Real host
+persistence tests additionally verify one backend save for a complete successful
+move and none for a rejected move. Successful cases verify exact history/reload.
+
+Validation: 3,489 runtime tests in 702 files, 1,579 session tests in 208 files, and
+all six focused move-persistence cases pass. Runtime/session builds, app TypeScript
+build, repository checks and whitespace checks pass. The ledger now covers
+676/871 declarations, with 195 open. Broader consumer migration, responsiveness,
+format comparison and legacy retirement remain unfinished.
+
+### Range-mutation annotation invariants (batch 295)
+
+Four more original range-mutation declarations now have focused runtime evidence:
+undefined preserves annotation fields, explicit null clears them, replacement
+metadata is owned, copy-fill isolates source/destination metadata and clears stale
+annotations, rejecting validation rolls back the entire fill, and number-series
+fill retains destination annotations. The original 8x8 coordinates, inputs,
+hyperlinks, notes, threaded-comment IDs and timestamp remain in the fixtures.
+Public atomic write/annotation batches replace legacy mutable-cell setup; source
+mutation isolation is exercised through the public annotation command. Successful
+fill and write stages verify exact undo/redo and JSON document reload; rejected
+fill preserves snapshot identity and the complete document with no publication.
+
+The runtime suite passes 3,493 tests in 703 files. Runtime type checks pass;
+the final focused four cases also pass after adding explicit preserved/replaced
+input checks and history for the preserved-metadata stage. Repository evidence
+now covers 680/871 declarations, with 191 open. These tests required no production
+change. The remaining migration and release gates are still open.
+
+### Structural range-mutation bundles (batch 296)
+
+Six further original declarations are covered by twelve runtime cases: all four
+cell-shift directions move complete rich bundles and rewrite the original formula
+hosts, target-sheet row insertion rewrites both the host formula and hyperlink,
+partial-merge and grid-edge guards reject without publication, all four copy-fill
+directions copy owned border contributions and all other original metadata, and
+clear-content history restores the full rich bundle after warning validation.
+Successful operations also verify exact document undo/redo and JSON reload.
+
+The original border helper emitted invalid five-digit hex colors. The replacement
+explicitly tests rejection of those original payloads without publication, then
+uses valid six-digit colors for movement while retaining all four distinct side
+styles and widths. Atomic version-history tokens replace mutable range-snapshot
+history and its separate eligibility query. These are documented API migrations.
+
+All twelve focused runtime cases, runtime type checks, repository checks and
+whitespace checks pass. No production change was needed. The evidence ledger is
+686/871 reviewed, with 185 open; the two remaining declarations in the original
+range-mutation suite concern conditional-format anchor rebasing and the retired
+partial move-reference rewrite API. Broader migration/release gates remain open.
+
+### Conditional-format range-mutation completion (batch 297)
+
+The last two declarations in the original range-mutation suite are now reviewed.
+All seven formula condition shapes retain the exact effective E5/F5 expressions
+after A1 coverage is removed, and the eighth literal rule, all identities and all
+priorities remain intact. Independent runtime formatting comparisons against
+explicitly rebased original conditions exposed a defect in unbound color-scale,
+data-bar and icon-set thresholds: they continued evaluating at the removed anchor.
+The data-bar example produced 25% instead of 0%; changing the former anchor could
+also remove the surviving icon entirely.
+
+Clearing coverage now rebases those ordinary threshold formulas to a covered
+anchor. Scalar formulas retain their independent authored basis and equivalent
+per-cell meaning. Existing retained formula programs continue through their
+projection path. Tests cover absolute/mixed/deleted references, a still-covered
+explicit anchor, translation-budget rejection, actual formatting after changes
+to removed cells, exact undo/redo and JSON reload.
+
+The old reference-only move helper with caller-provided pasted-target skips is
+an explicit API migration. Complete public moves own destination replacement and
+reference rewriting together: skip fields reject atomically, overwritten target
+rules are removed, and incoming formulas are rewritten exactly once. Tests retain
+the original outside/pasted-rule fixture and add a real incoming formula/style
+case, with one publication and exact history/reload.
+
+Validation: 3,518 runtime tests in 706 files and 1,579 session tests in 208 files
+pass, along with runtime type checks, repository checks and whitespace checks.
+The parity ledger is 688/871 reviewed, with 183 open. The remaining consumer,
+performance, format comparison and retirement gates are still unfinished.
+
+### Detached placement origins (batch 298)
+
+Two original detached-placement cases now have exact runtime evidence. An Origin
+A1 `=B1` capture remains usable after deleting Origin and inserts into Target E5
+as `=F5`. A foreign Copy Origin capture with `='Copy Origin'!E5` inserts into
+Report E5 as `='Copy Origin'!I9`, even when both runtimes use the local ID
+`sheet-1`; the foreign workbook remains unchanged. Each atomic insertion/paste
+batch publishes once and supports exact history and JSON reload.
+
+These two fixtures have no captured references affected by the destination
+insertion. They do not close the first three detached-placement declarations.
+The replacement currently exposes insertion placement for cuts/moves, while its
+copy clipboard path rejects insertion and its captured-paste command has no
+placement option. A general shift/paste batch is insufficient: captured cell,
+conditional-format and validation references must be adjusted before relative
+placement, including source-sheet renames and range-list targets. That semantic
+operation remains required; foreign local IDs must not authorize a source rename.
+
+Both focused cases, runtime type checks, repository checks and whitespace checks
+pass. No production change was made in this batch. The evidence ledger is
+690/871 reviewed, with 181 open; detached insertion and all remaining end-to-end
+migration gates stay open.
+
+### Captured-copy worksheet lineage (batch 299)
+
+Captured copies now reconcile their source worksheet's current name using
+process-local worksheet lineage. Local sheet renames update captured cell, CF and
+DV formulas before ordinary, multi-region or special paste. The original capture
+stays immutable, and retained rule programs receive an ordered rename rather than
+being flattened. Session clipboard paste uses the same path.
+
+Lineage belongs to immutable runtime versions, outside the persisted document and
+public command data. History restores the original lineage; a new sheet created
+after undo receives a different identity even if its durable string ID is reused.
+Foreign-runtime and serialized captures do not acquire local lineage from matching
+sheet IDs. Resolution uses the executing command's captured worksheet names,
+including an earlier rename in the same batch and queued/background preparation.
+
+Nine runtime cases and two session cases cover these paths, copied rule programs,
+source-capture immutability, exact history and reload. The full runtime suite
+passes 3,529 tests in 708 files; the session suite passes 1,581 tests in 209 files.
+Runtime/session type checks, repository checks and whitespace checks pass. The
+origin resolver takes scoped worksheet-name input, not the workbook aggregate.
+
+This supplies the rename/identity prerequisite for detached insertion. It does
+not implement the insertion/reference-adjustment operation yet, so the first
+three detached-placement parity declarations remain open. The ledger remains
+690/871 reviewed, with 181 open, and the broader completion gates remain open.
+
+### Copied-cell insertion through runtime, session and app
+
+`range.paste` now accepts an insert-cells destination placement. Preparation
+resolves captured worksheet lineage, adjusts detached cell, hyperlink and rule
+references, then expands insertion and paste into one private atomic batch.
+Captured caller coordinates and rule coverage stay fixed during reference
+adjustment, including when the source overlaps the destination insertion lane.
+An explicit historical rule transform preserves this distinction across replay
+and document reload. Per-instance reference validation runs before publication
+and charges the calculation budget; it does not flatten historical programs.
+
+The session exposes `session.insertCopiedCells` and semantic menu descriptors
+for both directions. The app renders localized menu labels. Copied captures
+remain reusable; cut-only commands keep their existing mode guard. Disjoint
+copied selections are explicitly rejected for insertion.
+
+Validation: 3,537 runtime tests in 710 files, 1,584 session tests in 210 files,
+and 33 focused app DOM tests pass, including references, copied CF/validation
+rules, overlapping source geometry, rejection atomicity, history, reload,
+clipboard retention and focus restoration. Runtime/session builds, the runtime
+app production build, and repository checks pass. The production build retains
+its existing large-chunk warning. No additional legacy parity declaration is
+credited by this implementation alone: the original detached-placement fixtures
+still need explicit mapping and review. The ledger remains 690/871 reviewed,
+with 181 open; the broader completion gates remain open.
+
+### Original detached-reference placement fixtures reviewed
+
+The first three original `range-placement-bundle` declarations now have explicit
+replacement evidence: ten parameterized cases retain the original grid sizes,
+sheet names, formula coordinates and expected results for same/cross-sheet
+structural reference adjustment, quoted source renames, hyperlinks and DV list
+sources. Each replacement also checks one publication, full-document undo/redo
+and JSON reload. Source rules are authored before capture rather than supplied
+as caller-prepared destination metadata; the evidence records this API migration.
+The parity ledger advances to 693/871 reviewed, with 178 obligations still open.
+
+### Copied comment identities
+
+The original detached-comment fixtures exposed a missing copy participant:
+range copy/paste retained comment and mention UUIDs and conflicting participant
+metadata. Copy preparation now builds a private identity registry from resident
+threads only when the captured range contains comments. It reserves incoming
+identities before allocation, gives each copied comment and mention a fresh
+canonical UUID, retains matching participant identities, and remaps conflicting
+participants while preserving replies and mentions. The registry is budgeted,
+local to preparation, and deterministic from the current workbook; rejected
+commands cannot consume persistent allocation state.
+
+Five original placement cases and four collision/budget tests pass. The explicit
+cell-transfer fixture still requires exact supplied thread IDs: its adapter now
+uses an annotation command in the same batch, preserving the original assertions
+while distinguishing explicit authored writes from copied threads. All 3,556
+runtime tests pass, along with runtime type checks. Four reviewed declarations
+advance the ledger to 697/871, with 174 remaining. This fixes range copy/paste;
+other transfer families and the broader completion gates still require their
+own evidence.
+
+### Insertion validation and persistence observables
+
+Original same-sheet overlap, single publication/save, rejecting validation and
+warning validation declarations now have reviewed evidence. Runtime tests retain
+the original source values and coordinates, including a captured E7 source moved
+to E8 while its copy lands at E5. Rejection preserves the exact snapshot and
+revision. Warning feedback contains one target-cell issue with the copied rule
+identity, list constraint, warning behavior and resolved Allowed choice.
+
+The real persistence owner verifies one successful save and publication, native
+reload and history, plus zero saves/publications and unchanged stored bytes on
+validation rejection. Source-authored rules replace caller-prepared destination
+metadata; semantic validation feedback replaces the legacy warning envelope.
+These API migrations are explicit in the evidence. Four declarations advance
+the ledger to 701/871 reviewed, with 170 still open. The separate save-failure
+fixture with Pivot state and hostile-input fixtures remain open.
+
+### Detached placement host guards and save recovery
+
+All remaining detached-placement declarations now have reviewed evidence. The
+original four malformed envelopes and twelve hostile proxy/accessor shapes
+reject without getter invocation, session mutation, publication, save or stored
+byte changes. Six additional cases cover the captured-source API and destination
+placement fields. Retired caller-prepared reference/write/metadata envelopes are
+explicitly rejected, with error categorization migrated to command capture.
+
+The original 20x12 Pivot and rich-comment fixture is exercised under both storage
+and serialization failure. The documented asynchronous host contract retains
+one completed edit and its history, keeps previous saved bytes, reports the
+failure, and retries without republishing. Source relocation, Pivot report cells,
+original and copied comment identities, native reload and undo/redo remain exact.
+This explicitly replaces the old synchronous save-error rollback contract.
+
+All 117 browser-persistence tests in 25 files, the runtime app build and repository
+checks pass. The parity ledger is 704/871 reviewed, with 167 open and none remaining
+in `range-placement-bundle.test.ts`. Other parity and completion gates remain open.
+
+### Rich row-sort invariants
+
+Five original sort declarations now have reviewed replacement evidence. The
+10x8 rich fixture retains every format, annotation, owner-specific border and
+DV/CF semantic for ascending range, descending table and color sorts, while
+formula inputs and references follow the destination row. The complete outside
+cell bundle remains unchanged. The original imported snapshot helper and mutable
+fixture helper were reviewed and fingerprinted; public commands replace the
+fixture's direct state mutation. Successful sorts add one-publication checks,
+exact document undo/redo and native-document reload.
+
+Separate original fixtures verify that literal-only numeric validation gains no
+formula anchor and that a two-cell SEQUENCE spill rejects sorting without any
+anchor/child mutation. All 3,564 runtime tests in 715 files, runtime type checks
+and repository checks pass. The ledger advances to 709/871 reviewed, with 162
+open. Non-uniform rule permutations and the old split-rule allocation-limit
+fixtures still require explicit review.
+
+### Non-uniform rule sorting and identity limits
+
+The remaining three original sort declarations now have explicit migration
+reviews. Their exact moved and untouched effective DV/CF formulas, coverage,
+payload values and owned borders are verified through sorting, undo/redo and
+reload. The runtime retains one logical rule and its original identity, using
+its formula basis or stored instance bindings; it does not create the three
+independent rules expected by the former implementation.
+
+Accordingly, a rule loaded near the generated-ID limit can be sorted without
+consuming IDs. The next rule creation receives the exact expected next ordinal.
+A provisional sort followed by a failing batch command preserves the original
+snapshot/document and publishes nothing. These tests explicitly replace the
+old split-allocation-induced failure requirement rather than claiming that
+failure behavior remains. All 3,567 runtime tests in 716 files, runtime builds
+and repository checks pass; the strengthened focused sort cases also pass.
+The parity ledger is 712/871 reviewed, with 159 obligations still open.
+
+### Trim selection guards at the command boundary
+
+Reviewing the original trim fixtures exposed two runtime gaps: direct commands
+could bypass the session read model's 100,000-cell limit and generated Pivot
+footprint protection. Preparation now validates and coalesces selected coverage,
+counts overlapping cells once, and rejects oversized selections or any generated
+Pivot intersection before preparing text edits. The calculation budget also
+bounds coverage and intersection work.
+
+Regression tests verify atomic rejection, acceptance at exactly 100,000 unique
+cells with duplicate ranges, undo/redo, and rejection when a selection combines
+an editable source cell with a generated Pivot result. All 3,570 runtime tests
+in 717 files, runtime builds and repository checks pass. All 1,584 session tests
+in 210 files pass on a standalone rerun; a concurrent run had timed out in the
+legacy 5,000-row autofill test. No timeout was changed. These regression tests
+have not yet been credited as replacements for original trim declarations;
+the parity ledger remains 712/871 reviewed, with 159 obligations open.
+
+### Literal trim, table headers and validation parity
+
+Three original trim declarations now have reviewed replacement evidence. The
+exact literal fixture verifies four authored changes across nine selected cells,
+including retained number/formula kinds, double NBSPs, tabs/newlines, formatting
+on cleared text and the untouched outside cell. Numeric-looking text uses the
+runtime's canonical apostrophe-prefixed input while retaining its text value.
+Selection counts come from the session read model; authored-change counts are
+independently observed instead of relying on the old synchronous scan receipt.
+
+The original overlapping five-cell table fixture retains its exact final headers
+and dependent value. Table creation already normalizes its two padded header
+cells, so trim changes one input instead of the old three; the test explicitly
+checks this migration. An additional internal-space header fixture verifies an
+actual header rename and structured-reference rewrite in the same trim commit.
+Successful cases verify document undo/redo and JSON reload. The original
+text-length rejection preserves both padded inputs, workbook identity, selection
+and history. All 1,588 session tests in 211 files, session type checks and
+repository checks pass. The ledger is 715/871 reviewed, with 156 still open.
+
+### Trim selection, Pivot refresh and host persistence parity
+
+The remaining five original trim declarations now have reviewed evidence.
+Session and direct runtime commands enforce the original invalid/oversized
+selection rejection, exact 100,000-cell boundary and generated Pivot protection.
+Duplicate selected ranges count once. Invalid selection construction itself is
+rejected by session, while an explicit malformed trim command returns a structured
+rejection. Sparse execution uses the semantic selection count rather than a
+literal scan of empty cells; the boundary fixture changes exactly one stored cell.
+
+The original padded North source fixture refreshes its on-source-change Pivot
+in the same publication and history entry. Source revision advances from 1 to 2;
+result revision advances from 2 to 3 because the preceding explicit policy edit
+also refreshes consumers. This differs from the old result counter and is recorded
+as an API migration. Undo/redo and document reload preserve both source and report.
+
+The original persistence fixture saves normalized literal text exactly once via
+the real host owner and native adapter. Reopening verifies its input, value and
+text kind; persisted undo/redo reopen as exact documents. All 1,592 session tests
+in 212 files and 118 browser-persistence tests in 26 files pass, along with session
+type checks, the runtime app build and repository checks. All eight original trim
+declarations are reviewed. The ledger is 720/871, with 151 obligations still open;
+other completion gates remain open as well.
+
+### Pivot source adapter parity
+
+All eight original Pivot source adapter declarations now have reviewed runtime
+evidence. The original range/table/headerless fixtures retain exact stable field
+identities, data rows, source-column offsets and numeric records. Actual hidden
+and filtered rows remain included, while table headers and totals stay excluded.
+The captured range records feed the Pivot kernel and produce the original total
+37. Header renames preserve field identity without changing retained captures.
+
+Date and formatted-formula fields preserve their types, formats and exact serial
+values. Typed headers remain accepted, duplicate and blank headers retain their
+structured error codes and field positions, and missing/malformed sources fail
+without changing workbook state. Explicit migrations cover frozen captures
+instead of mutable detached records and structured source-definition rejection
+instead of a throwing constructor. The tests use scoped candidate reads and
+compare stored numeric objects directly. All 3,578 runtime tests in 718 files,
+runtime type checks and repository checks pass; the final focused cases also
+pass after correcting their immutable helper types. The ledger is 728/871
+reviewed, with 143 obligations and other completion gates still open.
+
+### GETPIVOTDATA formulas and grouped fields
+
+Four original GETPIVOTDATA declarations now have reviewed replacement evidence.
+Their exact two-measure sales fixture covers formula errors, compact/collapsed
+sorting, filtering and manual refresh; the date fixture covers grouped labels,
+measure/source aliases and formula evaluation. The review exposed two runtime
+regressions: field-name failures were flattened to REF, and semantic lookups used
+raw source fields without computed grouping fields. Field failures now map to
+VALUE, while the lookup combines retained computed fields with captured source
+metadata. Allocation accounting includes the computed field collection.
+
+Generated formula references also use computed field names, so selecting a
+January result produces a working Months/January query. Manual refresh publishes
+the updated result and formula together, verified inside the subscriber as well
+as after completion. Successful operations preserve exact undo/redo and JSON
+reload. All 3,582 runtime tests in 719 files, runtime type checks and repository
+checks pass; the final strengthened subscriber test passes separately. The
+ledger is 732/871 reviewed, with 139 obligations remaining. The original semantic
+index identity, no-rescan and direct-query declarations still require review;
+other completion gates remain open.
+
+### Indexed GETPIVOTDATA queries and allocation order
+
+Two more original declarations now have reviewed evidence. The exact sales
+fixture resolves through a semantic index even when both result arrays throw
+on access. A warmed runtime resolver also returns the same detail with its
+retained arrays guarded and no further materialization charge. Direct detail
+coordinates, hidden subtotal 30, grand total 100, percent 0.1 and ambiguous Sales
+measure diagnostics match the original. An older resolver stays at 10 after a
+refreshed resolver observes 15, preserving retained-version isolation.
+
+A new resource-limit regression exposed array concatenation before the allocation
+budget check. The resolver now reserves capacity from array lengths first and
+iterates the existing arrays without making that temporary combined copy. A
+throwing iterator verifies rejection occurs before materialization. All 3,585
+runtime tests in 720 files, runtime type checks and repository checks pass.
+The ledger is 734/871 reviewed, with 137 obligations open. The separate original
+published-index identity declaration remains unreviewed: the current cache is
+private to each resolver, so no public identity guarantee is claimed here.
+
+### Comment identities in fills and worksheet copies
+
+Follow-up owner review found that copy-fill, repeated-text autofill and worksheet
+duplication still reused source comment IDs. Fill preparation now supplies one
+lazy, budgeted comment-copy allocator for all destinations. Worksheet copying
+uses the existing detached comment preparation before copying authored owners.
+Both reserve identities across resident sheets, preserve participant semantics,
+and rebase each copied comment, reply relationship and mention. Numeric series
+fills retain destination annotations and do not allocate copied thread identities.
+
+Six regression cases verify multiple destinations, repeated sheet copies, rich
+thread contents and relationships, other-sheet collisions, discarded provisional
+copies in a rejected batch, and exact undo/redo/reload. Older four-direction and
+deep-clone parity assertions now explicitly expect distinct copied IDs; their
+migration reviews and fingerprints were updated while retaining every metadata
+comparison. All 3,591 runtime tests in 721 files, runtime type checks and repository
+checks pass. The parity count remains 734/871 with 137 open; these fixes advance
+owner preservation without claiming additional original declarations or closing
+the broader transfer and retirement gates.
+
+### Pivot chart lifecycle and formatting parity
+
+Four original Pivot chart declarations now have reviewed replacement evidence.
+The exact two-sheet sales fixture verifies detail-only categories/series, refresh
+from 10 to 15, and column-field removal producing 35/5 totals by region. Filtering
+to Pears preserves its semantic key, secondary line styling and presentation
+index even as its source index changes. Stale two-series presentation settings
+remain editable after a reshape leaves one resolved series.
+
+The independent formatted fixture verifies the exact combined date, currency,
+percentage and boolean category label and the original French separator override.
+Successful changes verify full document and chart-data undo/redo/reload. Strict
+commands receive explicit normalized constructor fields and detached update
+definitions; the review does not claim legacy convenience-constructor naming or
+host persistence coverage. All 3,595 runtime tests in 722 files, runtime type
+checks and repository checks pass. No production change was required. The ledger
+is 738/871 reviewed, with 133 obligations and other completion gates still open.
+
+### Pivot chart deletion and semantic edit guards
+
+Three more original declarations now have reviewed evidence. Removing a report
+sheet removes a PivotChart hosted on another sheet, with one publication and
+exact undo/redo/reload. Authoring tests exposed missing category and series-order
+guards: a PivotChart could accept overrides that conflict with its semantic
+source. Command preparation now rejects category and series-source overrides,
+and unkeyed positional reordering, until the chart is explicitly converted.
+Existing semantic-key presentation and stale styling remain accepted.
+
+Additional create/update cases cover values, x-values, bubble-size and name
+sources. Saved-document decoding remains separate: the original invalid saved
+category/series overrides still load, and resolution ignores them in favor of
+Pivot categories and values. Strict command rejections preserve snapshot identity
+and publish nothing. The native persistence/deletion declaration remains open.
+
+All 3,602 runtime tests in 723 files, runtime type checks and repository checks
+pass. The ledger is 741/871 reviewed, with 130 obligations and the broader
+completion gates still open.
+
+### PivotChart native persistence and ordinary-chart retention
+
+The last original PivotChart declaration now runs through the real native host:
+save/reopen preserves the PivotChart marker, deleting the Pivot removes that
+semantic chart, and an ordinary chart retains its dangling Pivot source and
+resolves to no data. The regression exposed source cleanup that incorrectly
+cleared the ordinary chart reference; removal now preserves it and its identity.
+Native reopening after deletion, undo and redo verifies exact documents, with
+one deletion publication/save and no persistence errors.
+
+All eight original PivotChart declarations have reviewed evidence. Validation
+passes: 3,602 runtime tests, 119 browser-persistence tests, runtime and app builds,
+and repository checks. Reviewed parity is 742/871; 129 declarations and the
+broader completion gates remain open.
+
+### GETPIVOTDATA index lifetime
+
+The remaining original semantic-index identity declaration now has explicit API
+migration evidence. The runtime keeps indexes private and lazy within a budgeted
+calculation resolver. The regression observes the real index constructor: repeat
+queries reuse one frozen index with exact axis IDs and semantic-cell counts;
+unchanged-source refresh advances the result revision and a fresh resolver builds
+a distinct index. Queries through retained old and fresh resolvers remain stable.
+This does not claim index sharing across independent calculation resolvers.
+
+The original 40x20 sales fixture, both measures and all three axes are retained.
+No production behavior changed in this review. Runtime tests, type checks and
+repository checks validate the addition; reviewed parity is 743/871, leaving 128
+declarations and the broader completion gates open.
+
+### Spill-clear diagnostics and history parity
+
+Partial spill clears now reject with `spillChildDestination` and an owned,
+frozen `spill` context identifying the sheet, child, anchor and complete range.
+Previously the runtime returned a generic clear error. Preparation, coordinator
+and public outcome wrappers now preserve the context. Content, Clear All and
+formatting-only paths reject without publication, including rollback of an
+earlier command in the same batch.
+
+The original 20x10 SEQUENCE(2,1) fixture verifies both child rejection modes,
+anchor-only content clearing and full-footprint Clear All. Valid clears remove
+generated cells, publish one revision, and preserve exact undo/redo and reload.
+All three original spill-clear declarations have reviewed evidence. Focused
+clear tests, the full runtime suite, runtime and app builds, and repository checks
+pass. Reviewed parity is 746/871; 125 declarations and the broader completion
+gates remain open.
+
+### Subscriber reporting isolation
+
+The original subscriber-reporting declaration now runs through the public
+runtime facade. A throwing subscriber cannot prevent a later subscriber from
+receiving the exact commit, and a throwing host reporter cannot break the
+command or its subsequent undo/redo. A throwing console-error spy confirms
+neither path invokes fallback host logging. The replacement requires an explicit
+reporter; a no-op callback preserves the legacy omitted reporter's silent case.
+
+Both parameter cases, all 3,610 runtime tests, runtime type checks and repository
+checks pass. No production change was needed. Reviewed parity is 747/871,
+leaving 124 declarations and the broader completion gates open.
+
+### Core Pivot report lifecycle and shared-source Refresh
+
+Original report creation and destination-growth cases now retain the 30x10
+North/South sales fixture, generated-only headers, exact report extents, manual
+refresh values/revisions and independent sibling-sheet dimensions. The duplicate
+case retains filters/styles and a stale source capture, assigns independent
+report/filter identities, supports independent definition edits, and guards
+source deletion until its last report is removed.
+
+This review exposed a user-facing Refresh gap: the session refreshed only the
+selected report. It now selects every report sharing that source and dispatches
+one atomic runtime refresh. The read model disables Refresh when a linked owner
+is protected; forged management commands reject, and reports with independent
+source identities keep their retained values. The lower-level runtime command
+continues to accept an explicit report list.
+
+Live source revisions track input dirtiness immediately; retained source revisions
+track the captures consumed by manual reports. This intentional metadata/API
+migration is explicit in the parity evidence, as are generated-ID and required-name
+changes. Creation, growth, duplication, edits and refresh have exact history/reload
+checks. Reviewed parity is 750/871; 121 declarations and broader gates remain open.
+
+Validation passes: 3,612 runtime tests, 1,594 session tests, runtime/session/app
+builds and repository checks.
+
+### Shared-source refresh collision diagnostics
+
+The original two-report growth collision now verifies the complete session path:
+Refresh of the second report rejects when the first would overlap A10. Both
+reports retain total35 and captured source/result revisions1; the session,
+document, history and live source revision remain unchanged with no publication.
+
+The test exposed discarded placement diagnostics. Pivot placement now identifies
+the failing report, and public rejections preserve its blocking kind and exact
+bounds. A centralized owned rejection projection replaces independent wrapper
+copies; its exhaustive diagnostic-key type requires future fields to be handled
+explicitly. Rejection data is frozen, including nested bounds.
+
+Validation passes: 3,612 runtime tests, 1,595 session tests, runtime/session/app
+builds and repository checks. Reviewed parity is 751/871; 120 declarations and
+the broader completion gates remain open.
+
+### Pivot placement blockers, resize and move
+
+All seven original placement scenarios now have reviewed evidence: source,
+ordinary cell, merge, table, spill, another Pivot, and an out-of-grid anchor.
+Failures preserve the document and snapshot without notification; a subsequent
+valid creation proves that source/report IDs were not consumed. Collision
+results identify the proposed report and exact blocker bounds/identity.
+
+The existing-report case checks failed expansion at C6, successful two-measure
+expansion, rejected movement onto its source, and successful movement to C11.
+Failures retain the valid definition, result revision and extent; successful
+resize/move preserve exact history and reload. Placement diagnostics now include
+the worksheet ID as well as blocker coordinates.
+
+All 3,620 runtime tests, focused session regressions, runtime/app builds and
+repository checks pass. Reviewed parity is 753/871; 118 declarations and the
+broader completion gates remain open.
+
+### Pivot error recovery and shared-source edits
+
+The original recovery case now verifies duplicate-header and unknown-field
+rejections while preserving the complete valid report, result revision and
+captured total. Fixing the header allows refresh to advance the result revision;
+undo/redo and reload retain exact recovered state. Errors live in command outcomes
+rather than mutating the retained report's transient `lastRefreshError` field.
+
+The shared-source edit case verifies that removing a required field or expanding
+into another report rejects atomically. Moving the Count report then allows one
+source edit to update both report revisions and totals35/3. The simultaneous
+planner reports the same overlap pair with reversed failing/blocking roles from
+the old planner; that diagnostic migration is recorded explicitly. Successful
+source edits preserve exact undo/redo and reload.
+
+No production change was needed. Reviewed parity is 755/871; 116 declarations
+and the broader completion gates remain open.
+
+Validation passes: 3,622 runtime tests, runtime type checks and repository checks.
+
+### Report-owned definitions and cycle recovery
+
+The original definition-isolation case now uses the session Refresh command:
+changing First Report to Count advances only its result revision, while Second
+Report and the shared source remain unchanged. A subsequent source edit and
+Refresh update both reports in one publication/history entry, with exact totals,
+revisions, undo/redo and reload.
+
+The formula-cycle case retains B2=B9+1 and verifies three rejected refreshes,
+unchanged captured results and no publication. Moving the report to A11 breaks
+the live cycle while preserving its old result; refreshing then computes21.
+Creating the cyclic report in a fresh workbook also rejects atomically.
+Native reload deliberately preserves the validated historical manual capture,
+rather than the legacy loader's rederivation/quarantine behavior; refreshing it
+still rejects the cycle. The native capture semantics, no-op placement and source
+revision counting differences are explicit in the reviewed evidence.
+
+No production change was needed. Reviewed parity is 757/871; 114 declarations
+and the broader completion gates remain open.
+
+Validation passes: 3,623 runtime tests, 1,596 session tests, both package type
+checks and repository checks.
+
+### Automatic Pivot refresh and formula-backed duplicate removal
+
+The original policy lifecycle now verifies two shared reports through manual
+refresh, enabling automatic refresh over already changed inputs, a later source
+edit, an unrelated edit and switching back to manual. Exact totals and source/
+result revisions are retained; automatic changes publish once and round-trip
+history and reload. Awaited atomic commands replace the old deferred refresh
+scheduling.
+
+The formula-backed source case retains the original 10/10/20 duplicate fixture
+and D:E source formulas. Removing one duplicate updates the formula inputs,
+advances the source revision and recalculates the Pivot total from 30 to 20 in one
+publication, with exact history/reload checks.
+
+No production change was needed. Reviewed parity is 759/871; 112 declarations
+and the broader completion gates remain open.
+
+Validation passes: 3,625 runtime tests, runtime type checks and repository checks.
+
+### Shared manual Pivot captures during report creation
+
+The original shared-cache scenario exposed a behavior regression: creating a
+second report after editing a manual source read the live total (35) instead of
+the retained total (30). Creation now reuses the latest published capture among
+reports sharing that manual source. Definition changes and native reload retain
+that capture until explicit refresh; refreshing both reports produces the
+expected sum/count values and result revisions.
+
+Additional regressions cover siblings at different captured revisions and a new
+report placement that introduces a live dependency cycle. Capture reuse selects
+the newest retained revision and still checks the new owner's live dependencies;
+cycle rejection leaves the snapshot and identity allocation unchanged. Creation
+history restores exactly.
+
+Source preparation is shared within each calculation phase. The current refresh
+performs three phase-specific preparations, rather than the old kernel resolver's
+single cached call; this internal API difference is recorded explicitly in the
+evidence. Reviewed parity is 760/871; 111 declarations and the broader completion
+gates remain open.
+
+Validation passes: 3,628 runtime tests, 1,596 session tests, runtime type checks,
+app build and repository checks. Initial concurrent full runs each timed out in
+an unrelated expensive test; both complete suites passed when rerun sequentially
+without changing test timeouts.
+
+### Pivot definition ownership and result-window reads
+
+Four original definition-copy cases now run in the standalone Pivot package.
+They retain the exact style options, no-data field IDs, date levels and numeric
+bounds, checking detached nested references and stability of the authored input
+after mutation. The public normalizer replaces the retired workbook clone helper;
+the parity inventory now includes tests at this owning domain layer.
+
+The original single-cell result-window fixture also has a public runtime
+regression. Snapshot editor/report metadata and range-limited cell/style reads
+retain the original fields, A6:B9 extent, B7 value10, relative offset and value
+role. Frozen snapshot values reject the original mutation attempts; repeated
+reads and the workbook remain unchanged. This immutable API migration replaces
+the old combined window API's writable detached clones.
+
+No production behavior change was needed. Reviewed parity is 765/871;
+106 declarations and the broader completion gates remain open.
+
+Validation passes: 3,629 runtime tests, 145 Pivot domain tests, both package type
+checks and repository checks, including the expanded inventory regression.
+
+### Pivot persistence and overlapping saved reports
+
+The original overlapping-report fixture now exercises public native loading in
+both catalog orders. Native documents require coherent retained placements, so
+the entire malformed document rejects before a runtime is returned. The caller's
+input and existing runtime remain unchanged; repairing the second anchor allows
+both reports to load with their original totals. This explicitly differs from
+the retired loader's deterministic winner and quarantined second report.
+
+Valid native round trips retain the original sorted currency report, normalized
+definition, source revision, generated extent, South/North order and dependent
+formula value35 without authoring generated cells. The policy-change command
+recomputes the report and advances result revision to3 after manual refresh2;
+that difference from the old policy-only setter is recorded explicitly.
+
+A separate round trip preserves two independent measures over the same source
+field: the sum and percent-of-parent-row-total captions, definitions, values10
+and one-third, and percentage display format.
+
+No production change was needed. Reviewed parity is 768/871;103 declarations and
+the broader completion gates remain open.
+
+Validation passes: 3,632 runtime tests, runtime type checks and repository checks.
+
+### Calendar grouping, totals and compact-layout persistence
+
+The original calendar grouping fixture now verifies derived year/quarter/month
+metadata, refresh from years2024/2025 to2024/2025/2026, exact grouping definitions,
+reload and history. Separate fixtures preserve hidden grand totals while keeping
+the semantic total30, and automatic regional subtotals with North Total30.
+
+The compact-layout fixture exposed a real runtime regression: the domain layout
+retained indent3 for Boston, but generated-cell projection discarded it. Generated
+cells now carry indentation into cell and format reads, and copied report values
+retain it. The original labels, dimensions and value20 survive native reload.
+Additional checks preserve preexisting bold formatting and copied indentation
+through reload and exact undo/redo.
+
+Reviewed parity is 772/871;99 declarations and the broader completion gates remain
+open. The saved-result APIs and native persistence differences are recorded
+explicitly in the evidence.
+
+Validation passes: 3,636 runtime tests, 1,596 session tests, runtime type checks,
+app build and repository checks. The changed candidate-cell helper was re-reviewed
+against its existing dirty-recalculation evidence before updating that fingerprint.
+
+### Pivot labels, no-data members, style and collapsed identities
+
+The original repeated-label fixture now preserves the suppressed East label,
+Cambridge value10 and exact tabular dimensions across native reload. Its blank
+label cell remains owned by the report and rejects direct writes. The no-data
+fixture keeps West visible with a blank value under the Online filter, while
+the semantic total remains40. Saved mediumGreen style options also reappear in
+generated cell presentation.
+
+Separate row and column fixtures retain the original East and FY25 collapsed
+member identities, blank child labels, layout dimensions and total30. Reloading
+then editing the source and refreshing produces35 without changing the member
+identity or collapse state. Collapse history and a second reload also preserve
+the expected documents and results.
+
+No production change was needed. Reviewed parity is777/871;94 declarations and
+the broader completion gates remain open.
+
+Validation passes: 3,641 runtime tests, runtime type checks and repository checks.
+
+### Pivot filter reapplication and source/report history
+
+The original label, value and top-one rank filters now retain their exact
+definitions, member sets and totals through native reload. The loaded runtime
+then changes North from10 to30: manual results remain stale until refresh, after
+which the label filter yields North30, the value filter yields both regions50,
+and the rank filter changes its winner from South to North30. Refresh history and
+a second reload preserve the changed results.
+
+Removing a report and its source now has a focused history regression that
+restores the exact original document, source, generated cells and total30, then
+redoes both removals. Command history replaces the retired arbitrary engine
+checkpoint API; that migration is explicit in the evidence.
+
+No production change was needed. Reviewed parity is781/871;90 declarations and
+the broader completion gates remain open.
+
+Validation passes: 3,645 runtime tests, runtime type checks and repository checks.
+
+### Pivot structural movement and source protection
+
+The original structural fixtures now cover row movement of sources, generated
+regions and dependent formula references, including exact history restoration.
+Column insertion retains the original field identities and allocates a distinct
+reserved field ID; deleting that column restores the original schema. Native
+reload preserves the intermediate and final documents.
+
+Report splits, report deletion and movement beyond the grid reject without any
+publication. Live source deletion is also guarded, while partial source-row
+removal retains the manual result until refresh. Renaming sheets preserves
+source/report ownership; deleting the report sheet removes its result and keeps
+the source.
+
+No production change was needed. Reviewed parity is784/871;87 declarations and
+the broader completion gates remain open.
+
+Validation passes: 3,648 runtime tests, runtime type checks and repository checks.
+
+### Table-backed Pivot identities and guarded naming
+
+The original table-source fixture now preserves table and column identities
+through row and column movement, then refreshes to total30. Deleting the complete
+table or its measure column rejects atomically. The runtime explicitly counts
+table movement as a source-input change: revisions1/2/3 coexist with the retained
+manual capture1 until refresh, when capture3/result2 become current. This differs
+from the legacy source counter and is recorded as an API migration.
+
+Case-insensitive report-name conflicts reject without mutation. Renaming keeps
+the stable report ID; deleting its source remains guarded until the report is
+removed. Native reload and undo preserve the renamed document. ID-based lookup
+and commands replace the legacy name-based getter/deletion API.
+
+No production change was needed. Reviewed parity is786/871;85 declarations and
+the broader completion gates remain open. A fresh inventory confirms that five
+earlier report cases (generated-cell formulas, write protection, spills, reverse
+collisions and adjacent table expansion) still need reviewed mappings.
+
+Validation passes: 3,650 runtime tests, runtime type checks and repository checks.
+
+### Generated Pivot formulas, write guards, spills and adjacent edits
+
+The original formula fixture now checks generated labels and currency formatting,
+SUM60 remaining stale until refresh produces70, movement producing0 at the old
+range and35 at the new reference, then deletion returning the reference to blank.
+Exact move history and native reloads preserve those states.
+
+Direct writes, mixed input/deletion batches, clears and both formatting APIs reject
+without changing the workbook. Authored bold formatting remains separate from
+the generated currency format. The original SEQUENCE spill is blocked by the
+Pivot; removing the report releases the array, which then spills1 through5.
+
+An actual single-cell editing command commits the safe adjacent value while
+suppressing table expansion into the report, with exact history and reload.
+The broader reverse-collision case remains open pending review of the legacy
+leftward table-resize API.
+
+No production change was needed. Reviewed parity is790/871;81 declarations and
+the broader completion gates remain open.
+
+Validation passes: 3,654 runtime tests, runtime type checks and repository checks.
+
+### Reverse Pivot collisions and the resize API boundary
+
+The remaining report-lifecycle case now checks unavailable merges, table creation
+and totals growth, sorting and border writes against the original generated
+region. Every supported runtime operation rejects without mutation. The side
+table's original proposed leftward overlap is tested against the same placement
+validator used by current resizing; its original bounds remain unchanged.
+
+Current session/runtime resizing retains the top-left corner and changes the
+bottom/right edges. That differs from the retired arbitrary-bounds resize API,
+so the evidence explicitly identifies the participant-level check for the old
+leftward descriptor. An additional supported row resize verifies coordinator
+rollback against the generated region.
+
+No production change was needed. All44 report-lifecycle declarations now have
+reviewed evidence. Overall parity is791/871;80 declarations and the broader
+completion gates remain open.
+
+Validation passes: 3,655 runtime tests, runtime type checks and repository checks.

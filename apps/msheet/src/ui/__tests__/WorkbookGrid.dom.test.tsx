@@ -1,0 +1,666 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, it, vi } from "vitest";
+import { createWorkbookSession } from "@msheet/session";
+import { WorkbookInteractionController } from "@msheet/interaction";
+import { WorkbookGrid } from "../WorkbookGrid";
+afterEach(() => {cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals();});
+function fixture(rows = 10) {
+  vi.stubGlobal("PointerEvent", class extends MouseEvent {
+    readonly pointerId: number;
+    constructor(type: string, init: PointerEventInit = {}) {super(type, init); this.pointerId = init.pointerId ?? 1;}
+  });
+  const context = new Proxy({measureText: (text: string) => ({width: text.length * 8})}, {
+    get(target, key) {return Reflect.get(target, key) ?? (() => {});},
+    set(target, key, value) {return Reflect.set(target, key, value);},
+  });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as unknown as CanvasRenderingContext2D);
+  const session = createWorkbookSession({rows, cols: 10}, () => {}), controller = new WorkbookInteractionController(session, () => {});
+  const onError = vi.fn(), onOutcome = vi.fn();
+  const view = render(<WorkbookGrid session={session} controller={controller} viewport={{width: 600, height: 300, scrollLeft: 0, scrollTop: 0}}
+    onError={onError} onOutcome={onOutcome} />);
+  return {session, controller, view, onError, onOutcome, root: view.getByTestId("workbook-grid"),
+    dispose: () => {controller.dispose(); session.dispose();}};
+}
+it("combines cell pointer selection, editing, commit navigation and native grid clipboard events", async () => {
+  const f = fixture();
+  const outside = document.createElement("input"); document.body.append(outside); outside.focus();
+  fireEvent.pointerDown(f.root, {button: 0, clientX: 160, clientY: 65});
+  await waitFor(() => expect(document.activeElement).toBe(f.root));
+  expect(f.session.snapshot().selection.activeCell).toEqual({row: 1, col: 1});
+  fireEvent.keyDown(f.root, {key: "h"});
+  const input = f.view.getByLabelText("Cell editor");
+  expect(document.activeElement).toBe(input);
+  fireEvent.change(input, {target: {value: "hello"}});
+  fireEvent.keyDown(input, {key: "Enter"});
+  await waitFor(() => expect(f.session.snapshot().editing).toBeNull());
+  expect(f.session.snapshot().workbook.cell("sheet-1", {row: 1, col: 1})?.value).toBe("hello");
+  expect(f.session.snapshot().selection.activeCell).toEqual({row: 2, col: 1});
+  expect(document.activeElement).toBe(f.root);
+  fireEvent.paste(f.root, {clipboardData: {types: ["text/plain"], getData: () => "pasted"}});
+  await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 2, col: 1})?.value).toBe("pasted"));
+  const setData = vi.fn(); fireEvent.copy(f.root, {clipboardData: {setData}});
+  expect(setData).toHaveBeenCalledWith("text/plain", "pasted");
+  expect(f.session.snapshot().history.undoDepth).toBe(2);
+  expect(f.onError).not.toHaveBeenCalled(); outside.remove(); f.dispose();
+});
+it("ignores header double clicks and commits an existing draft before a body pointer selection", async () => {
+  const f = fixture();
+  fireEvent.doubleClick(f.root, {clientX: 10, clientY: 10});
+  expect(f.session.snapshot().editing).toBeNull();
+  f.root.focus(); fireEvent.keyDown(f.root, {key: "x"});
+  fireEvent.pointerDown(f.root, {button: 0, clientX: 260, clientY: 90});
+  await waitFor(() => expect(f.session.snapshot().editing).toBeNull());
+  expect(f.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.value).toBe("x");
+  expect(f.session.snapshot().selection.activeCell).toEqual({row: 2, col: 2});
+  expect(document.activeElement).toBe(f.root);
+  fireEvent.pointerDown(f.root, {button: 0, clientX: 360, clientY: 115, shiftKey: true});
+  await waitFor(() => expect(f.session.snapshot().selection.ranges[0].end).toEqual({row: 3, col: 3}));
+  expect(f.session.snapshot().selection.activeCell).toEqual({row: 2, col: 2});
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("keeps a rejected draft focused and reports the rejected selection attempt", async () => {
+  const f = fixture();
+  f.root.focus(); fireEvent.keyDown(f.root, {key: "x"});
+  await act(async () => {await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 5, col: 0, input: "20"}]});});
+  fireEvent.pointerDown(f.root, {button: 0, clientX: 260, clientY: 90});
+  await waitFor(() => expect(f.onOutcome).toHaveBeenCalledWith(expect.objectContaining({status: "rejected", code: "staleRevision"})));
+  expect(f.session.snapshot().selection.activeCell).toEqual({row: 0, col: 0});
+  expect(f.session.snapshot().editing?.input).toBe("x");
+  expect(document.activeElement).toBe(f.view.getByLabelText("Cell editor"));
+  expect(f.session.snapshot().history.undoDepth).toBe(1);
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("extends body selections and formula references until pointer release or cancellation", async () => {
+  const f = fixture();
+  fireEvent.pointerDown(f.root, {pointerId: 4, button: 0, clientX: 160, clientY: 65});
+  fireEvent.pointerMove(f.root, {pointerId: 4, clientX: 360, clientY: 115});
+  fireEvent.pointerUp(f.root, {pointerId: 4});
+  await waitFor(() => expect(f.session.snapshot().selection.ranges[0].end).toEqual({row: 3, col: 3}));
+  fireEvent.pointerMove(f.root, {pointerId: 4, clientX: 560, clientY: 165});
+  expect(f.session.snapshot().selection.ranges[0].end).toEqual({row: 3, col: 3});
+  fireEvent.keyDown(f.root, {key: "="});
+  fireEvent.pointerDown(f.root, {pointerId: 5, button: 0, clientX: 60, clientY: 35});
+  fireEvent.pointerMove(f.root, {pointerId: 5, clientX: 260, clientY: 90});
+  fireEvent.pointerCancel(f.root, {pointerId: 5});
+  await waitFor(() => expect(f.session.snapshot().editing?.input).toBe("=A1:C3"));
+  fireEvent.pointerMove(f.root, {pointerId: 5, clientX: 560, clientY: 165});
+  expect(f.session.snapshot().editing?.input).toBe("=A1:C3");
+  expect(document.activeElement).toBe(f.view.getByLabelText("Cell editor"));
+  expect(f.session.snapshot().history.undoDepth).toBe(0);
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("scrolls by wheel and scrollbar while keeping body hit testing aligned", async () => {
+  const f = fixture(100);
+  expect(fireEvent.wheel(f.root, {deltaY: 240, deltaMode: 0})).toBe(false);
+  fireEvent.pointerDown(f.root, {pointerId: 1, button: 0, clientX: 160, clientY: 65});
+  fireEvent.pointerUp(f.root, {pointerId: 1});
+  await waitFor(() => expect(f.session.snapshot().selection.activeCell).toEqual({row: 11, col: 1}));
+  fireEvent.keyDown(f.root, {key: "x"});
+  const editor = f.view.getByLabelText("Cell editor");
+  const top = parseFloat(editor.parentElement!.style.top);
+  fireEvent.wheel(f.root, {deltaY: 24});
+  expect(parseFloat(editor.parentElement!.style.top)).toBe(top - 24);
+  expect(document.activeElement).toBe(editor);
+  expect(editor.parentElement!.parentElement!.style.overflow).toBe("hidden");
+  fireEvent.keyDown(editor, {key: "Escape"});
+  await waitFor(() => expect(document.activeElement).toBe(f.root));
+  // The vertical thumb has moved down the track; clicking below it pages down.
+  fireEvent.pointerDown(f.root, {pointerId: 2, button: 0, clientX: 594, clientY: 250});
+  fireEvent.pointerUp(f.root, {pointerId: 2});
+  expect(f.session.snapshot().selection.activeCell).toEqual({row: 11, col: 1});
+  fireEvent.pointerDown(f.root, {pointerId: 3, button: 0, clientX: 160, clientY: 65});
+  fireEvent.pointerUp(f.root, {pointerId: 3});
+  await waitFor(() => expect(f.session.snapshot().selection.activeCell.row).toBeGreaterThan(11));
+  expect(f.session.snapshot().history.undoDepth).toBe(0);
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("reveals keyboard destinations and a new edit after manual scrolling", async () => {
+  const f = fixture(100); f.root.focus();
+  for (let index = 0; index < 20; index++) fireEvent.keyDown(f.root, {key: "ArrowDown"});
+  expect(f.session.snapshot().selectionFocus.row).toBe(20);
+  fireEvent.keyDown(f.root, {key: "x"});
+  const editor = f.view.getByLabelText("Cell editor");
+  expect(parseFloat(editor.parentElement!.style.top)).toBeGreaterThanOrEqual(0);
+  expect(parseFloat(editor.parentElement!.style.top)).toBeLessThan(264);
+  fireEvent.keyDown(editor, {key: "Escape"});
+  await waitFor(() => expect(document.activeElement).toBe(f.root));
+  fireEvent.wheel(f.root, {deltaY: 1000});
+  fireEvent.keyDown(f.root, {key: "y"});
+  expect(parseFloat(f.view.getByLabelText("Cell editor").parentElement!.style.top)).toBeGreaterThanOrEqual(0);
+  expect(document.activeElement).toBe(f.view.getByLabelText("Cell editor"));
+  expect(f.session.snapshot().history.undoDepth).toBe(0);
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("restores each sheet's viewport before subsequent body hit testing", async () => {
+  const f = fixture(100);
+  fireEvent.wheel(f.root, {deltaY: 240});
+  await act(async () => {await f.session.createSheet("Other");});
+  const otherId = f.session.snapshot().activeSheetId;
+  fireEvent.wheel(f.root, {deltaY: 48});
+  act(() => {f.session.activateSheet("sheet-1");});
+  fireEvent.pointerDown(f.root, {pointerId: 1, button: 0, clientX: 160, clientY: 65});
+  fireEvent.pointerUp(f.root, {pointerId: 1});
+  await waitFor(() => expect(f.session.snapshot().selection.activeCell.row).toBe(11));
+  act(() => {f.session.activateSheet(otherId);});
+  fireEvent.pointerDown(f.root, {pointerId: 2, button: 0, clientX: 160, clientY: 65});
+  fireEvent.pointerUp(f.root, {pointerId: 2});
+  await waitFor(() => expect(f.session.snapshot().selection.activeCell.row).toBe(3));
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("clips a body editor behind frozen panes without discarding or blurring its draft", async () => {
+  const f = fixture(100);
+  await act(async () => {
+    await f.session.execute({kind: "sheet.setFreeze", sheetId: "sheet-1", rows: 1, cols: 1});
+    await f.session.selectCell("sheet-1", {row: 1, col: 1}); f.session.beginEdit("body draft");
+  });
+  const editor = f.view.getByLabelText("Cell editor");
+  fireEvent.wheel(f.root, {deltaX: 50, deltaY: 12});
+  expect(editor.parentElement!.style.clipPath).toBe("inset(12px 0px 0px 50px)");
+  fireEvent.wheel(f.root, {deltaX: 500, deltaY: 500});
+  expect(editor.parentElement!.style.clipPath).toBe("inset(100%)");
+  expect(document.activeElement).toBe(editor);
+  expect(f.session.snapshot().editing?.input).toBe("body draft");
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("toggles a rendered checkbox and restores its value through undo", async () => {
+  const f = fixture();
+  await act(async () => {await f.session.execute({kind: "dataValidation.create", sheetId: "sheet-1", definition: {
+    ranges: [{start: {row: 1, col: 1}, end: {row: 1, col: 1}}], condition: {kind: "boolean"}, allowBlank: true, invalidBehavior: "reject",
+  }});});
+  const checkbox = f.view.getByRole("checkbox");
+  expect(checkbox.getAttribute("aria-checked")).toBe("false");
+  fireEvent.pointerDown(checkbox, {pointerId: 1, button: 0}); fireEvent.click(checkbox);
+  await waitFor(() => expect(checkbox.getAttribute("aria-checked")).toBe("true"));
+  expect(f.session.snapshot().workbook.cell("sheet-1", {row: 1, col: 1})?.value).toBe(true);
+  expect(f.session.snapshot().history.undoDepth).toBe(2);
+  expect(f.controller.getState().cellSelectionPointerId).toBeNull();
+  await act(async () => {await f.session.undo();});
+  expect(f.view.getByRole("checkbox").getAttribute("aria-checked")).toBe("false");
+  act(() => {f.view.getByRole("checkbox").focus();});
+  await userEvent.setup().keyboard("[Space]");
+  await waitFor(() => expect(f.view.getByRole("checkbox").getAttribute("aria-checked")).toBe("true"));
+  act(() => {f.session.beginEdit("unsaved");});
+  expect((f.view.getByRole("checkbox") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(f.view.getByRole("checkbox"));
+  expect(f.session.snapshot().editing?.input).toBe("unsaved");
+  expect(f.session.snapshot().history.undoDepth).toBe(2);
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("selects row, column and corner headers through renderer hits", async () => {
+  const f = fixture();
+  fireEvent.pointerDown(f.root, {button: 0, clientX: 20, clientY: 65});
+  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 1, col: 0}, end: {row: 1, col: 9}}]));
+  fireEvent.pointerDown(f.root, {button: 0, clientX: 20, clientY: 115, shiftKey: true});
+  await waitFor(() => expect(f.session.snapshot().selection.ranges[0].end.row).toBe(3));
+  fireEvent.pointerDown(f.root, {button: 0, clientX: 260, clientY: 10});
+  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 2}, end: {row: 9, col: 2}}]));
+  fireEvent.pointerDown(f.root, {button: 0, clientX: 20, clientY: 10});
+  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 0, col: 0}, end: {row: 9, col: 9}}]));
+  expect(f.session.snapshot().history.undoDepth).toBe(0);
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("extends header drags through header and body hits until cancellation", async () => {
+  const f = fixture();
+  fireEvent.pointerDown(f.root, {pointerId: 7, button: 0, clientX: 20, clientY: 65});
+  fireEvent.pointerMove(f.root, {pointerId: 7, clientX: 20, clientY: 115});
+  await waitFor(() => expect(f.session.snapshot().selection.ranges).toEqual([{start: {row: 1, col: 0}, end: {row: 3, col: 9}}]));
+  fireEvent.pointerMove(f.root, {pointerId: 7, clientX: 260, clientY: 140});
+  await waitFor(() => expect(f.session.snapshot().selection.ranges[0].end.row).toBe(4));
+  fireEvent.pointerCancel(f.root, {pointerId: 7});
+  fireEvent.pointerMove(f.root, {pointerId: 7, clientX: 20, clientY: 180});
+  expect(f.session.snapshot().selection.ranges[0].end.row).toBe(4);
+  expect(f.session.snapshot().history.undoDepth).toBe(0);
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("previews header resizing, commits once on release and discards cancelled movement", async () => {
+  const f = fixture();
+  fireEvent.pointerMove(f.root, {pointerId: 2, clientX: 150, clientY: 10});
+  expect(f.root.style.cursor).toBe("col-resize");
+  expect(f.view.queryByTestId("workbook-resize-preview")).toBeNull();
+  fireEvent.pointerLeave(f.root);
+  expect(f.root.style.cursor).toBe("");
+  fireEvent.pointerDown(f.root, {pointerId: 2, button: 0, clientX: 150, clientY: 10});
+  fireEvent.pointerMove(f.root, {pointerId: 2, clientX: 200, clientY: 10});
+  expect(f.view.getByTestId("workbook-resize-preview").style.left).toBe("200px");
+  expect(f.session.snapshot().history.undoDepth).toBe(0);
+  fireEvent.pointerUp(f.root, {pointerId: 2});
+  await waitFor(() => expect(f.session.snapshot().workbook.sheet("sheet-1").columnWidths[0]).toBe(150));
+  expect(f.view.queryByTestId("workbook-resize-preview")).toBeNull();
+  expect(f.session.snapshot().history.undoDepth).toBe(1);
+  fireEvent.pointerDown(f.root, {pointerId: 3, button: 0, clientX: 20, clientY: 48});
+  fireEvent.pointerMove(f.root, {pointerId: 3, clientX: 20, clientY: 68});
+  fireEvent.keyDown(f.root, {key: "Escape"});
+  fireEvent.pointerUp(f.root, {pointerId: 3});
+  expect(f.session.snapshot().history.undoDepth).toBe(1);
+  await act(async () => {await f.session.undo();});
+  expect(f.session.snapshot().workbook.sheet("sheet-1").columnWidths[0]).toBeUndefined();
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("extends edge drags on animation ticks and removes pending ticks on cancellation and unmount", async () => {
+  const f = fixture(100), callbacks = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {callbacks.set(++id, callback); return id;});
+  vi.stubGlobal("cancelAnimationFrame", (value: number) => {callbacks.delete(value);});
+  fireEvent.pointerDown(f.root, {pointerId: 4, button: 0, clientX: 160, clientY: 65});
+  fireEvent.pointerMove(f.root, {pointerId: 4, clientX: 160, clientY: 400});
+  await act(async () => {});
+  await act(async () => {
+    const pending = [...callbacks.values()]; callbacks.clear(); pending.forEach(callback => callback(50));
+  });
+  expect(f.session.snapshot().selection.ranges[0].end.row).toBeGreaterThan(10);
+  expect(callbacks.size).toBe(1);
+  fireEvent.pointerCancel(f.root, {pointerId: 4});
+  expect(callbacks.size).toBe(0);
+  expect(f.controller.getSelectionPointer(4)).toBeNull();
+  fireEvent.pointerDown(f.root, {pointerId: 5, button: 0, clientX: 160, clientY: 65});
+  fireEvent.pointerMove(f.root, {pointerId: 5, clientX: 160, clientY: 400});
+  expect(callbacks.size).toBe(1);
+  f.view.unmount();
+  expect(callbacks.size).toBe(0);
+  expect(f.session.snapshot().history.undoDepth).toBe(0);
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("picks whole-column references through header dragging while preserving editor focus", async () => {
+  const f = fixture();
+  f.root.focus(); fireEvent.keyDown(f.root, {key: "="});
+  fireEvent.pointerDown(f.root, {pointerId: 6, button: 0, clientX: 200, clientY: 10});
+  fireEvent.pointerMove(f.root, {pointerId: 6, clientX: 400, clientY: 10});
+  fireEvent.pointerUp(f.root, {pointerId: 6});
+  await waitFor(() => expect(f.session.snapshot().editing?.input).toBe("=B1:D10"));
+  expect(document.activeElement).toBe(f.view.getByLabelText("Cell editor"));
+  expect(f.session.snapshot().history.undoDepth).toBe(0);
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("changes a table total using its overlay command and restores the prior total on undo", async () => {
+  const f = fixture();
+  await act(async () => {
+    await f.session.execute({kind: "table.create", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 2, col: 1}});
+    const tableId = Object.keys(f.session.snapshot().workbook.tables)[0];
+    await f.session.execute({kind: "table.setTotalsVisible", tableId, visible: true});
+    await f.session.selectCell("sheet-1", {row: 3, col: 1});
+  });
+  const picker = f.view.getByTestId("workbook-table-total-function") as HTMLSelectElement;
+  expect(picker.value).toBe("none");
+  const before = f.session.snapshot().history.undoDepth;
+  fireEvent.change(picker, {target: {value: "sum"}});
+  await waitFor(() => expect(picker.value).toBe("sum"));
+  expect(f.session.snapshot().history.undoDepth).toBe(before + 1);
+  await act(async () => {await f.session.undo();});
+  expect(picker.value).toBe("none");
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("applies table value choices, clears the filter, and restores focus on menu dismissal", async () => {
+  const f = fixture();
+  await act(async () => {
+    await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "x"}, {row: 2, col: 0, input: "y"}]});
+    await f.session.execute({kind: "table.create", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 2, col: 0}});
+  });
+  const trigger = f.view.getByTestId("workbook-table-filter-0");
+  fireEvent.click(trigger);
+  expect(document.activeElement).toBe(f.view.getByTestId("workbook-table-filter-search"));
+  fireEvent.click(f.view.getByTestId("workbook-table-filter-all"));
+  fireEvent.click(f.view.getByTestId("workbook-table-filter-value-0"));
+  fireEvent.click(f.view.getByTestId("workbook-table-filter-apply"));
+  await waitFor(() => expect(f.session.snapshot().workbook.sheet("sheet-1").filteredRows[2]).toBe(true));
+  expect(f.view.queryByTestId("workbook-table-filter-menu")).toBeNull();
+  fireEvent.click(trigger);
+  fireEvent.click(f.view.getByTestId("workbook-table-filter-clear"));
+  await waitFor(() => expect(f.session.snapshot().workbook.sheet("sheet-1").filteredRows).toEqual({}));
+  fireEvent.click(trigger);
+  fireEvent.click(f.view.getByTestId("workbook-table-sort-desc"));
+  await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})?.value).toBe("y"));
+  await act(async () => {await f.session.undo();});
+  fireEvent.click(trigger);
+  fireEvent.keyDown(f.view.getByTestId("workbook-table-filter-search"), {key: "Escape"});
+  expect(document.activeElement).toBe(trigger);
+  expect(f.view.queryByTestId("workbook-table-filter-menu")).toBeNull();
+  fireEvent.click(trigger);
+  await act(async () => {await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 4, col: 4, input: "changed"}]});});
+  expect(f.view.queryByTestId("workbook-table-filter-menu")).toBeNull();
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+
+it("validates, applies and reopens compound table filter conditions", async () => {
+  const f = fixture();
+  await act(async () => {
+    await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [1, 3, 7].map((value, index) => ({row: index + 1, col: 0, input: String(value)}))});
+    await f.session.execute({kind: "table.create", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 3, col: 0}});
+  });
+  fireEvent.click(f.view.getByTestId("workbook-table-filter-0"));
+  fireEvent.click(f.view.getByTestId("workbook-table-filter-mode-conditions"));
+  const apply = f.view.getByTestId("workbook-table-filter-apply") as HTMLButtonElement;
+  expect(apply.disabled).toBe(true);
+  fireEvent.change(f.view.getByTestId("workbook-table-filter-condition-0-operator"), {target: {value: "greaterThan"}});
+  fireEvent.change(f.view.getByTestId("workbook-table-filter-condition-0-value"), {target: {value: "2"}});
+  expect(apply.disabled).toBe(false);
+  fireEvent.change(f.view.getByTestId("workbook-table-filter-condition-1-operator"), {target: {value: "lessThan"}});
+  expect(apply.disabled).toBe(true);
+  fireEvent.change(f.view.getByTestId("workbook-table-filter-condition-1-value"), {target: {value: "5"}});
+  fireEvent.click(apply);
+  await waitFor(() => expect(f.session.snapshot().workbook.sheet("sheet-1").filteredRows).toEqual({1: true, 3: true}));
+  fireEvent.click(f.view.getByTestId("workbook-table-filter-0"));
+  expect((f.view.getByTestId("workbook-table-filter-condition-0-value") as HTMLInputElement).value).toBe("2");
+  expect(document.activeElement).toBe(f.view.getByTestId("workbook-table-filter-condition-0-operator"));
+  fireEvent.click(f.view.getByTestId("workbook-table-filter-clear"));
+  await waitFor(() => expect(f.session.snapshot().workbook.sheet("sheet-1").filteredRows).toEqual({}));
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+
+it("applies, reopens, clears and sorts table color choices", async () => {
+  const f = fixture();
+  await act(async () => {
+    await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "a"}, {row: 2, col: 0, input: "b"}]});
+    await f.session.execute({kind: "cells.format", sheetId: "sheet-1", writes: [{row: 2, col: 0, format: {bgColor: "#ff0000"}}]});
+    await f.session.execute({kind: "table.create", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 2, col: 0}});
+    await f.session.execute({kind: "table.setStyle", tableId: Object.keys(f.session.snapshot().workbook.tables)[0], options: {bandedRows: false}});
+  });
+  const open = () => fireEvent.click(f.view.getByTestId("workbook-table-filter-0"));
+  open(); fireEvent.click(f.view.getByTestId("workbook-table-filter-mode-color"));
+  expect((f.view.getByTestId("workbook-table-filter-apply") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(f.view.getByTestId("workbook-table-filter-color-bgColor-1"));
+  fireEvent.click(f.view.getByTestId("workbook-table-filter-apply"));
+  await waitFor(() => expect(f.session.snapshot().workbook.sheet("sheet-1").filteredRows).toEqual({1: true}));
+  open(); expect((f.view.getByTestId("workbook-table-filter-color-bgColor-1") as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(f.view.getByTestId("workbook-table-filter-clear"));
+  await waitFor(() => expect(f.session.snapshot().workbook.sheet("sheet-1").filteredRows).toEqual({}));
+  open(); fireEvent.click(f.view.getByTestId("workbook-table-filter-mode-color"));
+  fireEvent.click(f.view.getByTestId("workbook-table-sort-color-bgColor-1"));
+  await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})?.value).toBe("b"));
+  await act(async () => {await f.session.undo();});
+  expect(f.session.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})?.value).toBe("a");
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("applies, reopens, clears and sorts range color choices", async () => {
+  const f = fixture();
+  await act(async () => {
+    await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 0, input: "a"}, {row: 2, col: 0, input: "b"}]});
+    await f.session.execute({kind: "cells.format", sheetId: "sheet-1", writes: [{row: 2, col: 0, format: {bgColor: "#ff0000"}}]});
+    await f.session.execute({kind: "filter.set", target: {kind: "range", sheetId: "sheet-1", filterId: "region"}, range: {start: {row: 0, col: 0}, end: {row: 2, col: 0}}, hasHeaders: true, criteria: {}});
+  });
+  const open = () => fireEvent.click(f.view.getByTestId("workbook-table-filter-0"));
+  open(); fireEvent.click(f.view.getByTestId("workbook-table-filter-mode-color"));
+  expect((f.view.getByTestId("workbook-table-filter-apply") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(f.view.getByTestId("workbook-table-filter-color-bgColor-1"));
+  fireEvent.click(f.view.getByTestId("workbook-table-filter-apply"));
+  await waitFor(() => expect(f.session.snapshot().workbook.sheet("sheet-1").filteredRows).toEqual({1: true}));
+  open(); expect((f.view.getByTestId("workbook-table-filter-color-bgColor-1") as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(f.view.getByTestId("workbook-table-filter-clear"));
+  await waitFor(() => expect(f.session.snapshot().workbook.sheet("sheet-1").filteredRows).toEqual({}));
+  open(); fireEvent.click(f.view.getByTestId("workbook-table-filter-mode-color"));
+  fireEvent.click(f.view.getByTestId("workbook-table-sort-color-bgColor-1"));
+  await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})?.value).toBe("b"));
+  await act(async () => {await f.session.undo();});
+  expect(f.session.snapshot().workbook.cell("sheet-1", {row: 1, col: 0})?.value).toBe("a");
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("drags the table corner, commits once, undoes, and cancels with Escape", async () => {
+  const f = fixture();
+  await act(async () => {await f.session.execute({kind: "table.create", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 2, col: 1}});});
+  const tableId = Object.keys(f.session.snapshot().workbook.tables)[0], before = f.session.snapshot();
+  fireEvent.pointerDown(f.root, {button: 0, pointerId: 1, clientX: 250, clientY: 96});
+  fireEvent.pointerMove(f.root, {pointerId: 1, clientX: 350, clientY: 144});
+  expect(f.session.snapshot().workbook).toBe(before.workbook);
+  fireEvent.pointerUp(f.root, {pointerId: 1, clientX: 350, clientY: 144});
+  await waitFor(() => expect(f.session.snapshot().workbook.tables[tableId].range.end).toEqual({row: 4, col: 2}));
+  expect(f.session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+  await act(async () => {await f.session.undo();});
+  fireEvent.pointerDown(f.root, {button: 0, pointerId: 2, clientX: 250, clientY: 96});
+  fireEvent.pointerMove(f.root, {pointerId: 2, clientX: 350, clientY: 144});
+  fireEvent.keyDown(f.root, {key: "Escape"});
+  fireEvent.pointerUp(f.root, {pointerId: 2, clientX: 350, clientY: 144});
+  expect(f.session.snapshot().workbook.tables[tableId].range.end).toEqual({row: 2, col: 1});
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+it("routes fill shortcuts through the session and prevents browser defaults", async () => {
+  const f = fixture(), id = "sheet-1";
+  await act(async () => {await f.session.pasteText("=B1+1\t2");
+    f.session.select(id, {activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 2, col: 0}}]});});
+  f.root.focus();
+  expect(fireEvent.keyDown(f.root, {key: "d", ctrlKey: true})).toBe(false);
+  await waitFor(() => expect(f.session.snapshot().workbook.cell(id, {row: 2, col: 0})?.input).toBe("=B3+1"));
+  act(() => f.session.select(id, {activeCell: {row: 0, col: 1}, ranges: [{start: {row: 0, col: 1}, end: {row: 0, col: 3}}]}));
+  expect(fireEvent.keyDown(f.root, {key: "r", metaKey: true})).toBe(false);
+  await waitFor(() => expect(f.session.snapshot().workbook.cell(id, {row: 0, col: 3})?.value).toEqual({kind: "number", value: 2}));
+  expect(f.onOutcome).toHaveBeenLastCalledWith(expect.objectContaining({status: "committed"}));
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+it("renders live chart data and selects/deletes objects without changing underlying cells", async () => {
+  const f = fixture(30);
+  await act(async () => {
+    await f.session.pasteText("Month\tSales\nJan\t10\nFeb\t20");
+    await f.session.execute({kind: "chart.create", definition: {sheetId: "sheet-1", name: "Revenue", zIndex: 1,
+      anchor: {cell: {row: 0, col: 2}, offsetX: 0, offsetY: 0, width: 300, height: 200},
+      chart: {source: {kind: "range", sheetId: "sheet-1", orientation: "columns", range: {start: {row: 0, col: 0}, end: {row: 2, col: 1}}}}}});
+  });
+  const chart = f.view.getByTestId("workbook-chart-object-1"), before = f.session.snapshot().selection;
+  expect(f.view.getByText("Revenue")).toBeTruthy();
+  fireEvent.pointerDown(chart, {button: 0, clientX: 250, clientY: 60});
+  expect(f.session.snapshot().selectedSheetObjectId).toBe("object-1");
+  expect(f.session.snapshot().selection).toEqual(before); expect(document.activeElement).toBe(chart);
+  await act(async () => {await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [{row: 1, col: 1, input: "99"}]});});
+  expect(f.view.getByTestId("chart-bar-object-1-0-0").getAttribute("data-value")).toBe("99");
+  fireEvent.keyDown(chart, {key: "Escape"}); expect(f.session.snapshot().selectedSheetObjectId).toBeNull();
+  fireEvent.pointerDown(chart, {button: 0}); fireEvent.keyDown(chart, {key: "Delete"});
+  await waitFor(() => expect(f.view.queryByTestId("workbook-chart-object-1")).toBeNull());
+  expect(f.session.snapshot().workbook.cell("sheet-1", {row: 1, col: 1})?.input).toBe("99");
+  expect(document.activeElement).toBe(f.root);
+  await act(async () => {await f.session.undo();}); expect(f.view.getByTestId("workbook-chart-object-1")).toBeTruthy();
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+it("previews chart movement/resizing, commits one history entry and cancels an interrupted gesture", async () => {
+  const f = fixture(100);
+  await act(async () => {await f.session.execute({kind: "chart.create", definition: {sheetId: "sheet-1", name: "Drag", zIndex: 1,
+    anchor: {cell: {row: 0, col: 1}, offsetX: 0, offsetY: 0, width: 200, height: 120}, chart: {type: "column"}}});});
+  const chart = f.view.getByTestId("workbook-chart-object-1"), before = f.session.snapshot().history.undoDepth;
+  fireEvent.pointerDown(chart, {button: 0, pointerId: 1, clientX: 100, clientY: 50});
+  fireEvent.pointerUp(chart, {pointerId: 99, clientX: 500, clientY: 500});
+  fireEvent.pointerCancel(chart, {pointerId: 99});
+  fireEvent.pointerMove(chart, {pointerId: 1, clientX: 160, clientY: 80});
+  expect(chart.style.left).toBe("160px"); expect(f.session.snapshot().history.undoDepth).toBe(before);
+  fireEvent.pointerUp(chart, {pointerId: 1, clientX: 160, clientY: 80});
+  await waitFor(() => expect(f.session.snapshot().history.undoDepth).toBe(before + 1));
+  expect(chart.style.left).toBe("160px");
+  fireEvent.pointerDown(f.view.getByTestId("workbook-chart-resize-object-1-se"), {button: 0, pointerId: 2, clientX: 300, clientY: 200});
+  fireEvent.pointerMove(chart, {pointerId: 2, clientX: 350, clientY: 240});
+  expect(chart.style.width).toBe("250px");
+  fireEvent.pointerUp(chart, {pointerId: 2, clientX: 350, clientY: 240});
+  await waitFor(() => expect(f.session.snapshot().workbook.object("object-1")?.anchor.width).toBe(250));
+  fireEvent.pointerDown(chart, {button: 0, pointerId: 3, clientX: 160, clientY: 80});
+  fireEvent.pointerMove(chart, {pointerId: 3, clientX: 200, clientY: 90});
+  fireEvent.keyDown(chart, {key: "Escape"});
+  fireEvent.pointerUp(chart, {pointerId: 3, clientX: 200, clientY: 90});
+  expect(f.session.snapshot().history.undoDepth).toBe(before + 2); expect(chart.style.left).toBe("160px");
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("drags the fill handle into a series and cancels Escape, pointer loss and blur", async () => {
+  const f = fixture();
+  await act(async () => {await f.session.pasteText("1\n3");});
+  const before = f.session.snapshot();
+  fireEvent.pointerDown(f.root, {button: 0, pointerId: 1, clientX: 150, clientY: 72});
+  fireEvent.pointerMove(f.root, {pointerId: 1, clientX: 100, clientY: 130});
+  expect(f.session.snapshot().workbook).toBe(before.workbook);
+  fireEvent.pointerUp(f.root, {pointerId: 1, clientX: 100, clientY: 130});
+  await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 4, col: 0})?.input).toBe("9"));
+  expect(f.session.snapshot().history.undoDepth).toBe(before.history.undoDepth + 1);
+  await act(async () => {await f.session.undo();
+    f.session.select("sheet-1", before.selection);});
+  for (const cancel of [() => fireEvent.keyDown(f.root, {key: "Escape"}),
+    () => fireEvent.lostPointerCapture(f.root, {pointerId: 2}), () => fireEvent.blur(window)]) {
+    fireEvent.pointerDown(f.root, {button: 0, pointerId: 2, clientX: 150, clientY: 72});
+    fireEvent.pointerMove(f.root, {pointerId: 2, clientX: 100, clientY: 130});
+    cancel(); fireEvent.pointerUp(f.root, {pointerId: 2, clientX: 100, clientY: 130});
+    expect(f.session.snapshot().workbook.cell("sheet-1", {row: 4, col: 0})).toBeUndefined();
+  }
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("uses outline gutter buttons for collapse, levels and undo without selecting a header", async () => {
+  const f = fixture(20);
+  await act(async () => {
+    for (const [start, end] of [[1, 5], [2, 3]]) await f.session.execute({kind: "outline.create", sheetId: "sheet-1", axis: "row", start, end, collapsed: false});
+    f.session.goTo("B3"); f.session.clearHistory();
+  });
+  const before = f.session.snapshot().selection;
+  const collapse = f.view.getByRole("button", {name: "Collapse rows 2–6"});
+  fireEvent.pointerDown(collapse, {button: 0}); fireEvent.click(collapse);
+  await waitFor(() => expect(f.session.snapshot().workbook.sheet("sheet-1").rowGroups[0].collapsed).toBe(true));
+  expect(f.session.snapshot().selection.activeCell).toEqual({row: 6, col: 1});
+  expect(f.view.queryByRole("button", {name: "Collapse rows 3–4"})).toBeNull();
+  expect(f.session.snapshot().history.undoDepth).toBe(1); expect(document.activeElement).toBe(f.root);
+  fireEvent.keyDown(f.root, {key: "z", ctrlKey: true});
+  await waitFor(() => expect(f.session.snapshot().workbook.sheet("sheet-1").rowGroups[0].collapsed).toBe(false));
+  expect(f.session.snapshot().selection).toEqual(before);
+  fireEvent.click(f.view.getByRole("button", {name: "Show row outline level 2"}));
+  await waitFor(() => expect(f.session.snapshot().workbook.sheet("sheet-1").rowGroups.map(group => group.collapsed)).toEqual([false, true]));
+  expect(f.view.getByRole("button", {name: "Show row outline level 2"}).getAttribute("aria-pressed")).toBe("true");
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+
+it("opens a row context menu over the selected band, groups it and returns focus", async () => {
+  const f = fixture(20);
+  await act(async () => {await f.session.selectHeader("sheet-1", {kind: "row", index: 1}); await f.session.selectHeader("sheet-1", {kind: "row", index: 3}, true);});
+  const before = f.session.snapshot().selection;
+  fireEvent.contextMenu(f.root, {clientX: 20, clientY: 85});
+  const item = await f.view.findByRole("menuitem", {name: "Group rows"});
+  expect(f.session.snapshot().selection).toEqual(before);
+  fireEvent.click(item);
+  await waitFor(() => expect(f.session.snapshot().workbook.sheet("sheet-1").rowGroups).toMatchObject([{start: 1, end: 3}]));
+  await waitFor(() => expect(f.view.queryByRole("menu")).toBeNull());
+  expect(document.activeElement).toBe(f.root); expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+it("supports keyboard context menus, arrow focus, escape and dismissal on navigation", async () => {
+  const f = fixture();
+  act(() => {f.session.goTo("B2:C3");}); f.root.focus();
+  fireEvent.keyDown(f.root, {key: "F10", shiftKey: true});
+  await f.view.findByRole("menu");
+  expect(document.activeElement).toBe(f.view.getByRole("menuitem", {name: "Copy"}));
+  fireEvent.keyDown(document.activeElement!, {key: "ArrowDown"});
+  expect(document.activeElement).toBe(f.view.getByRole("menuitem", {name: "Cut"}));
+  fireEvent.keyDown(document.activeElement!, {key: "Escape"});
+  expect(f.view.queryByRole("menu")).toBeNull(); expect(document.activeElement).toBe(f.root);
+  fireEvent.keyDown(f.root, {key: "ContextMenu"}); await f.view.findByRole("menu");
+  act(() => {f.session.goTo("F6");});
+  await waitFor(() => expect(f.view.queryByRole("menu")).toBeNull());
+  expect(f.session.snapshot().selection.activeCell).toEqual({row: 5, col: 5}); f.dispose();
+});
+it("clears the existing cell selection through a right-click menu and undoes exactly", async () => {
+  const f = fixture();
+  await act(async () => {await f.session.pasteText("1\t2\n3\t4"); f.session.goTo("A1:B2"); f.session.clearHistory();});
+  const before = f.session.snapshot().workbook.document();
+  fireEvent.contextMenu(f.root, {clientX: 160, clientY: 65});
+  fireEvent.click(await f.view.findByRole("menuitem", {name: "Clear content"}));
+  await waitFor(() => expect(f.session.snapshot().history.undoDepth).toBe(1));
+  expect(f.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})).toBeUndefined();
+  fireEvent.keyDown(f.root, {key: "z", ctrlKey: true});
+  await waitFor(() => expect(f.session.snapshot().workbook.document()).toEqual(before)); f.dispose();
+});
+it("does not retarget a delayed system-clipboard paste after navigation", async () => {
+  const f = fixture(); let resolve!: (text: string) => void;
+  vi.stubGlobal("navigator", {clipboard: {readText: () => new Promise<string>(yes => {resolve = yes;})}});
+  fireEvent.contextMenu(f.root, {clientX: 160, clientY: 65});
+  fireEvent.click(await f.view.findByRole("menuitem", {name: "Paste"}));
+  act(() => {f.session.goTo("F6");}); await act(async () => {resolve("must not paste");});
+  expect(f.session.snapshot().history.undoDepth).toBe(0);
+  expect(f.session.snapshot().workbook.cell("sheet-1", {row: 5, col: 5})).toBeUndefined(); f.dispose();
+});
+
+it("edits, follows and removes hyperlinks through the cell menu", async () => {
+  const f = fixture();
+  fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
+  fireEvent.click(await f.view.findByTestId("workbook-context-hyperlink.insert"));
+  const dialog = await f.view.findByTestId("hyperlink-dialog");
+  expect(dialog.contains(document.activeElement)).toBe(true);
+  const wheel = new WheelEvent("wheel", {deltaY: 100, bubbles: true, cancelable: true});
+  dialog.dispatchEvent(wheel); expect(wheel.defaultPrevented).toBe(false);
+  fireEvent.change(f.view.getByTestId("hyperlink-target-kind"), {target: {value: "range"}});
+  fireEvent.change(f.view.getByTestId("hyperlink-target"), {target: {value: "F6"}});
+  fireEvent.submit(dialog);
+  await waitFor(() => expect(f.view.queryByTestId("hyperlink-dialog")).toBeNull());
+  fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
+  fireEvent.click(await f.view.findByTestId("workbook-context-hyperlink.open"));
+  await waitFor(() => expect(f.session.snapshot().selection.activeCell).toEqual({row: 5, col: 5}));
+  act(() => {f.session.goTo("A1");});
+  fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
+  fireEvent.click(await f.view.findByTestId("workbook-context-hyperlink.remove"));
+  await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.hyperlink).toBeUndefined());
+  expect(f.onError).not.toHaveBeenCalled(); f.dispose();
+});
+it("trims selected literal whitespace from the context menu", async () => {
+  const f = fixture(); await act(async () => {await f.session.pasteText("  tea   house  ");});
+  fireEvent.contextMenu(f.root, {clientX: 60, clientY: 35});
+  fireEvent.click(await f.view.findByTestId("workbook-context-trimWhitespace"));
+  await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.value).toBe("tea house"));
+  expect(document.activeElement).toBe(f.root); f.dispose();
+});
+
+it("inserts a native cut through the context menu and restores grid focus and history", async () => {
+  const f = fixture();
+  try {
+    await act(async () => {await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+      {row: 0, col: 0, input: "source"}, {row: 4, col: 4, input: "lane"}, {row: 8, col: 8, input: "=A1"},
+    ]});});
+    fireEvent.cut(f.root, {clipboardData: {setData: vi.fn()}});
+    expect(f.session.snapshot().clipboard?.mode).toBe("cut");
+    act(() => {f.session.selectCell("sheet-1", {row: 4, col: 4});});
+    f.root.focus(); fireEvent.keyDown(f.root, {key: "ContextMenu"});
+    const down = await f.view.findByTestId("workbook-context-insertCut.down");
+    expect(down.textContent).toBe("Insert cut cells, shift down");
+    expect((down as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(down);
+    await waitFor(() => expect(f.session.snapshot().clipboard).toBeNull());
+    expect(f.session.snapshot().workbook.cell("sheet-1", {row: 4, col: 4})?.input).toBe("source");
+    expect(f.session.snapshot().workbook.cell("sheet-1", {row: 5, col: 4})?.input).toBe("lane");
+    expect(f.session.snapshot().workbook.cell("sheet-1", {row: 8, col: 8})?.input).toBe("=E5");
+    await waitFor(() => expect(document.activeElement).toBe(f.root));
+    fireEvent.keyDown(f.root, {key: "z", ctrlKey: true});
+    await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("source"));
+    expect(f.session.snapshot().workbook.cell("sheet-1", {row: 4, col: 4})?.input).toBe("lane");
+    expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.dispose();}
+});
+
+it("inserts a native copy through the context menu and retains its clipboard and undo history", async () => {
+  const f = fixture();
+  try {
+    await act(async () => {await f.session.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
+      {row: 0, col: 0, input: "=E5"}, {row: 4, col: 4, input: "7"},
+    ]});});
+    fireEvent.copy(f.root, {clipboardData: {setData: vi.fn()}});
+    const clipboard = f.session.snapshot().clipboard;
+    expect(clipboard?.mode).toBe("copy");
+    act(() => {f.session.selectCell("sheet-1", {row: 4, col: 4});});
+    f.root.focus(); fireEvent.keyDown(f.root, {key: "ContextMenu"});
+    const down = await f.view.findByTestId("workbook-context-insertCopied.down");
+    expect(down.textContent).toBe("Insert copied cells, shift down");
+    fireEvent.click(down);
+    await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 4, col: 4})?.input).toBe("=I10"));
+    expect(f.session.snapshot().workbook.cell("sheet-1", {row: 5, col: 4})?.input).toBe("7");
+    expect(f.session.snapshot().clipboard).toBe(clipboard);
+    await waitFor(() => expect(document.activeElement).toBe(f.root));
+    fireEvent.keyDown(f.root, {key: "z", ctrlKey: true});
+    await waitFor(() => expect(f.session.snapshot().workbook.cell("sheet-1", {row: 4, col: 4})?.input).toBe("7"));
+    expect(f.session.snapshot().workbook.cell("sheet-1", {row: 0, col: 0})?.input).toBe("=E5");
+    expect(f.onError).not.toHaveBeenCalled();
+  } finally {f.dispose();}
+});

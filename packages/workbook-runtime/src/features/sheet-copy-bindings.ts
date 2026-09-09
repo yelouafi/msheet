@@ -23,6 +23,9 @@ export function copySheetFormulaBindings(bindings: readonly Immutable<Structural
     budget.charge("maxMaterializedCells", binding.transforms.length + owners.tables.length + 3);
     const transforms = binding.transforms.map(step => {
       budget.charge("maxExpressionSteps", 1);
+      if (step.kind === "move") return {...step, nameScope: {...step.nameScope,
+        sourceSheetId: id(step.nameScope.sourceSheetId), targetSheetId: id(step.nameScope.targetSheetId)}};
+      if (step.kind === "rehost") return {...step, source: sheet(step.source), target: sheet(step.target)};
       if (step.kind === "structural") return {...step, target: sheet(step.target),
         ...(step.generatedRegions ? {generatedRegions: step.generatedRegions.map(region => {
           budget.charge("maxMaterializedCells", 1);
@@ -34,7 +37,8 @@ export function copySheetFormulaBindings(bindings: readonly Immutable<Structural
         return {...table, sheetId: id(table.sheetId)};
       });
       if (step.kind === "renameTableColumns") return {...step, tables: remapTables(step.tables)};
-      if (step.kind === "invalidateTableColumns") return {...step, tables: remapTables(step.tables)};
+      if (step.kind === "invalidateTableColumns") return {...step, tables: remapTables(step.tables),
+        ...(step.implicitRanges ? {implicitRanges: remapTables(step.implicitRanges)} : {})};
       return step;
     });
     result.push({range: binding.range, basis: {...binding.basis, host: sheet(binding.basis.host), target: sheet(binding.basis.target),

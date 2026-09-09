@@ -1,0 +1,72 @@
+import {normalizeDataValidationRule, isValidDataValidationLiteralOperandValue} from "@msheet/data-validation";
+import {normalizeBounds} from "@msheet/core/bounds";
+import {ownData} from "@msheet/core/owned-data";
+import {numericToApproxNumber, parseNumericInputWithSeparators} from "@msheet/core/numeric";
+import {parseTemporalInput} from "@msheet/core/temporal";
+import {isFormulaInput} from "@msheet/formula-language";
+import type {DataValidationCondition, DataValidationNumericMode, DataValidationOperand} from "@msheet/core/types";
+import type {SpreadsheetDataValidationCommand} from "./data-validation-session";
+import type {WorkbookSessionSnapshot} from "./workbook-session";
+import {getWorkbookDataValidationReadModel} from "./workbook-data-validation";
+
+export type WorkbookDataValidationDraft = Extract<SpreadsheetDataValidationCommand,
+  {kind: "applyListRule" | "applyCheckboxRule" | "applyNumericRule" | "applyCustomFormulaRule"}>;
+
+export function parseWorkbookDataValidationOperand(snapshot: WorkbookSessionSnapshot, input: number | string | undefined,
+  mode: DataValidationNumericMode): DataValidationOperand | null {
+  const literal = (value: number): DataValidationOperand | null => isValidDataValidationLiteralOperandValue(value, mode)
+    ? {kind: "literal", value} : null;
+  if (typeof input === "number") return literal(input);
+  if (typeof input !== "string") return null;
+  if (isFormulaInput(input)) {
+    const formula = snapshot.workbook.conditionalFormatFormulaInput(input).canonical;
+    return formula ? {kind: "formula", formula} : null;
+  }
+  if (mode === "textLength") return /^[+-]?\d+$/.test(input.trim()) ? literal(Number(input.trim())) : null;
+  const settings = snapshot.workbook.settings;
+  if (mode === "date" || mode === "time") {
+    const temporal = parseTemporalInput(input, settings.locale, settings.dateOrderPreference);
+    if (temporal?.kind === mode) return literal(temporal.serialNumber);
+  }
+  const numeric = parseNumericInputWithSeparators(input, settings);
+  return numeric === null ? null : literal(numericToApproxNumber(numeric));
+}
+
+/** Applying a dialog draft replaces only its selected coverage in one history
+ * entry. Other portions of existing rules retain their identity and bindings. */
+export function createWorkbookDataValidationDraftCommand(snapshot: WorkbookSessionSnapshot, draft: WorkbookDataValidationDraft) {
+  const model = getWorkbookDataValidationReadModel(snapshot);
+  const ranges = (draft.ranges ?? model.ranges).map(range => ({start: {...range.start}, end: {...range.end}}));
+  let condition: DataValidationCondition;
+  if (draft.kind === "applyListRule") condition = {kind: "list", source: draft.source ?? {kind: "literal", values: draft.values ?? []}};
+  else if (draft.kind === "applyCheckboxRule") condition = {kind: "boolean"};
+  else if (draft.kind === "applyCustomFormulaRule") {
+    if (!isFormulaInput(draft.formula)) return null;
+    const formula = snapshot.workbook.conditionalFormatFormulaInput(draft.formula).canonical;
+    if (!formula || !ranges.length) return null;
+    condition = {kind: "customFormula", formula, formulaAnchor: normalizeBounds(ranges[0]).topLeft};
+  } else {
+    const operand = parseWorkbookDataValidationOperand(snapshot, draft.operand, draft.mode);
+    const two = draft.operator === "between" || draft.operator === "notBetween";
+    const operand2 = two ? parseWorkbookDataValidationOperand(snapshot, draft.operand2, draft.mode) : null;
+    if (!operand || (two && !operand2)) return null;
+    condition = {kind: "number", mode: draft.mode, operator: draft.operator, operand, ...(operand2 ? {operand2} : {})};
+  }
+  const source = model.activeRule;
+  // An unchanged formula shown by the editor retains its authored coordinate
+  // basis. Newly typed formulas use the new selection's origin.
+  if (condition.kind === "customFormula" && source?.condition.kind === "customFormula"
+    && condition.formula === source.condition.formula) condition = {...condition, formulaAnchor: source.condition.formulaAnchor};
+  if (condition.kind === "number" && source?.condition.kind === "number") {
+    const formula = (operand: DataValidationOperand | undefined) => operand?.kind === "formula" ? operand.formula : null;
+    if (formula(condition.operand) === formula(source.condition.operand) && formula(condition.operand2) === formula(source.condition.operand2))
+      condition = {...condition, formulaAnchor: source.condition.formulaAnchor};
+  }
+  const rule = normalizeDataValidationRule({ranges, condition, allowBlank: draft.allowBlank, invalidBehavior: draft.invalidBehavior,
+    inputMessage: draft.inputMessage, errorMessage: draft.errorMessage,
+    ...(draft.kind === "applyCheckboxRule" ? {presentation: {kind: "checkbox" as const}} : {})});
+  if (!rule) return null;
+  const {id: _id, ...definition} = rule;
+  return ownData({kind: "dataValidation.apply" as const, sheetId: model.sheetId, definition,
+    ...(source ? {sourceRuleId: source.id} : {})});
+}

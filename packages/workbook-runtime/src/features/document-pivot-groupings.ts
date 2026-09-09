@@ -1,5 +1,5 @@
+import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import { createPivotCellValueKey, isSupportedPivotDateGroupingLevels } from "@msheet/pivot";
-import { numberBackend } from "@msheet/core/numeric";
 import { ownData } from "../internal/owned-data";
 import { restoreDomainData } from "../model/domain-data";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -8,7 +8,7 @@ import { decodeDocumentValue } from "../model/document-value";
 
 /** Group declarations are owned data. Source-member existence, field types and
  * derived axis relationships require the retained source during reconstruction. */
-export function decodeDocumentPivotGroupings(dateInput: unknown, numericInput: unknown, manualInput: unknown, budget: CalculationBudget) {
+export function decodeDocumentPivotGroupings(dateInput: unknown, numericInput: unknown, manualInput: unknown, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend) {
   const list = (input: unknown) => {
     if (!Array.isArray(input)) throw new TypeError("Expected Pivot grouping list.");
     budget.charge("maxMaterializedCells", input.length);
@@ -53,7 +53,7 @@ export function decodeDocumentPivotGroupings(dateInput: unknown, numericInput: u
       const items = list(value.items).map(input => {
         const item = decodeDocumentValue(input);
         budget.charge("maxDependencyEdges", 1);
-        const key = createPivotCellValueKey(restoreDomainData(item), numberBackend);
+        const key = createPivotCellValueKey(restoreDomainData(item), numericBackend);
         if (members.has(key)) throw new TypeError("Pivot item belongs to multiple manual groups.");
         members.add(key); return item;
       });

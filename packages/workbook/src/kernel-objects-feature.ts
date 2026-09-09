@@ -234,6 +234,7 @@ function resolveBubbleChartForKernel(
             context.state.namedRanges,
             source.name,
             worksheetId,
+            source.scope,
           )?.sheetId;
         case "pivotTableResult":
           return context.pivotOrchestrator.getResultState(
@@ -1114,7 +1115,7 @@ export const objectsMethods = {
   },
 
   resolveNamedRangeChartData(this: WorkbookKernelContext, source: Extract<ChartDataSource, { kind: "namedRange" }>, dataOptions: ChartDataOptions | undefined, worksheetId?: string): ResolvedChartData | null {
-    const namedRange = resolveNamedRange(this.state.namedRanges, source.name, worksheetId);
+    const namedRange = resolveNamedRange(this.state.namedRanges, source.name, worksheetId, source.scope);
     if (!namedRange || namedRange.referenceError || namedRange.refersTo) return null;
     const options = this.createChartDataResolverOptions(namedRange.sheetId, dataOptions);
     return options ? resolveNamedRangeChartData(source, namedRange, options) : null;
@@ -1195,6 +1196,7 @@ export const objectsMethods = {
             this.state.namedRanges,
             data.source.name,
             worksheetId,
+            data.source.scope,
           )?.sheetId;
         case "pivotTableResult":
           return this.pivotOrchestrator.getResultState(

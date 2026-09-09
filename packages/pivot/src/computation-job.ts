@@ -1,6 +1,6 @@
 import { computePivotBaseAggregation } from "./pipeline/base-aggregation";
 import { capturePivotData } from "./captured-data";
-import type { PivotAllocationBudget } from "./allocation";
+import {createPivotAllocationTracker, type PivotAllocationBudget} from "./allocation";
 import type {
   PivotBaseAggregationResult,
   PreparedPivotComputationInput,
@@ -94,6 +94,12 @@ export interface PivotComputationJob {
 export interface PivotComputationExecution {
   cancel(): void;
   result: Promise<PivotComputationOutput>;
+  /** Required after settlement when an allocation limit was requested. */
+  readonly allocatedCells?: number;
+}
+
+export interface PivotComputationExecutionOptions {
+  readonly allocationLimit?: number;
 }
 
 export interface PivotComputationOutput {
@@ -108,7 +114,11 @@ export interface PivotComputationOutput {
  * semantics; browser workers, server workers, or test fakes own execution.
  */
 export interface PivotComputationExecutor {
-  execute(input: ComputePivotResultInput): PivotComputationExecution;
+  /** Opt in to deeply frozen dataset inputs whose identities may be reused for
+   * unchanged captured fields and records. Definitions remain per invocation.
+   * Omission preserves detached, mutable host inputs. */
+  readonly acceptsImmutableDataset?: true;
+  execute(input: ComputePivotResultInput, options?: PivotComputationExecutionOptions): PivotComputationExecution;
 }
 
 export interface CreatePivotComputationJobOptions {
@@ -183,10 +193,10 @@ export function createPivotComputationJob(
   // executable numeric policy separate from the owned data graph.
   const { numericBackend, ...data } = input;
   const capturedInput: ComputePivotResultInput = {
-    ...capturePivotData(data),
+    ...capturePivotData(data, allocation),
     ...(numericBackend ? { numericBackend: Object.freeze({ ...numericBackend }) } : {}),
   };
-  const sourceMembers = capturePivotData(options.sourceMembers);
+  const sourceMembers = capturePivotData(options.sourceMembers, allocation);
   const state: PivotComputationJobState = {
     baseResult: null,
     completedStageCount: 0,
@@ -252,9 +262,7 @@ export function createPivotComputationJob(
         if (stageId === "prepare") {
           state.preparedInput = preparePivotComputationInput(
             capturedInput,
-            sourceMembers
-              ? { sourceMembers }
-              : {},
+            {...(sourceMembers ? {sourceMembers} : {}), allocation},
           );
           state.preparedInput = {...state.preparedInput, allocation};
         } else if (stageId === "baseAggregation") {
@@ -331,18 +339,23 @@ export function runPivotComputationJobWithOutput(
  * contract but still runs computation on the calling JavaScript thread.
  */
 export const synchronousPivotComputationExecutor: PivotComputationExecutor = {
-  execute(input): PivotComputationExecution {
+  execute(input, options = {}): PivotComputationExecution {
     let canceled = false;
+    const tracker = createPivotAllocationTracker(options.allocationLimit);
+    let job: PivotComputationJob;
+    try { job = createPivotComputationJob(input, {allocation: tracker.allocation}); }
+    catch (error) {
+      return {cancel() {}, result: Promise.reject(error), get allocatedCells() {return tracker.used;}};
+    }
     return {
       cancel(): void {
         canceled = true;
       },
       result: Promise.resolve().then(() => {
         if (canceled) throw new PivotComputationCanceledError();
-        return runPivotComputationJobWithOutput(
-          createPivotComputationJob(input),
-        );
+        return runPivotComputationJobWithOutput(job);
       }),
+      get allocatedCells() {return tracker.used;},
     };
   },
 };

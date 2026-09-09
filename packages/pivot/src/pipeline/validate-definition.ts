@@ -1,3 +1,6 @@
+import {getPivotDateGroupingFieldId} from "../date-grouping";
+import {getPivotNumericGroupingFieldId} from "../numeric-grouping";
+import {getPivotManualGroupingFieldId} from "../manual-grouping";
 import {
   isNumericValue,
   type NumericBackend,
@@ -58,6 +61,15 @@ export function validatePivotDefinition(
   definition: PivotDefinition,
   numericBackend: NumericBackend,
 ): void {
+  // Authoring keeps source axes; axis rules may explicitly target an
+  // effective grouping level. Computation validates again after grouping.
+  const axisReferenceFieldIds = new Set([...definition.rowFieldIds, ...definition.columnFieldIds]);
+  for (const id of [...axisReferenceFieldIds]) {
+    const date = definition.dateGroupings?.find(rule => rule.fieldId === id);
+    if (date) for (const level of date.levels) axisReferenceFieldIds.add(getPivotDateGroupingFieldId(id, level));
+    else if (definition.numericGroupings?.some(rule => rule.fieldId === id)) axisReferenceFieldIds.add(getPivotNumericGroupingFieldId(id));
+    else if (definition.manualGroupings?.some(rule => rule.fieldId === id)) axisReferenceFieldIds.add(getPivotManualGroupingFieldId(id));
+  }
   const collapsedRowMemberIds = definition.collapsedRowMemberIds ?? [];
   if (
     !Array.isArray(collapsedRowMemberIds)
@@ -150,12 +162,8 @@ export function validatePivotDefinition(
     );
   }
 
-  const axisFieldIdSet = new Set([
-    ...definition.rowFieldIds,
-    ...definition.columnFieldIds,
-  ]);
   for (const fieldId of showItemsWithNoDataFieldIds) {
-    if (!axisFieldIdSet.has(fieldId)) {
+    if (!axisReferenceFieldIds.has(fieldId)) {
       throw new PivotComputationError(
         "invalidDefinition",
         `Pivot field "${fieldId}" showing items with no data is not placed on an axis.`,
@@ -164,7 +172,7 @@ export function validatePivotDefinition(
   }
   const subtotalFieldIds = new Set<string>();
   for (const rule of definition.subtotals ?? []) {
-    if (!axisFieldIdSet.has(rule.fieldId)) {
+    if (!axisReferenceFieldIds.has(rule.fieldId)) {
       throw new PivotComputationError(
         "invalidDefinition",
         `Pivot subtotal field "${rule.fieldId}" is not placed on an axis.`,
@@ -275,12 +283,7 @@ export function validatePivotDefinition(
     }
     if (
       isPivotBaseFieldValueCalculation(measure.valueCalculation)
-      && !definition.rowFieldIds.includes(
-        measure.valueCalculation.baseFieldId,
-      )
-      && !definition.columnFieldIds.includes(
-        measure.valueCalculation.baseFieldId,
-      )
+      && !axisReferenceFieldIds.has(measure.valueCalculation.baseFieldId)
     ) {
       throw new PivotComputationError(
         "invalidDefinition",
@@ -310,7 +313,7 @@ export function validatePivotDefinition(
     }
     filterIds.add(filter.id);
 
-    if (!fieldIds.has(filter.fieldId)) {
+    if (!fieldIds.has(filter.fieldId) && !(filter.kind !== "items" && filter.kind !== "slicerItems" && axisReferenceFieldIds.has(filter.fieldId))) {
       throw new PivotComputationError(
         "unknownField",
         `Pivot filter field "${filter.fieldId}" does not exist in the source schema.`,
@@ -338,7 +341,7 @@ export function validatePivotDefinition(
         `Pivot filter "${filter.id}" has an unsupported filter definition.`,
       );
     }
-    if (!axisFieldIds.has(filter.fieldId)) {
+    if (!axisReferenceFieldIds.has(filter.fieldId)) {
       throw new PivotComputationError(
         "unknownField",
         `Pivot ${filter.kind} filter field "${filter.fieldId}" is not placed on an axis.`,
@@ -447,7 +450,7 @@ export function validatePivotDefinition(
     }
     sortFieldIds.add(rule.fieldId);
 
-    if (!axisFieldIds.has(rule.fieldId)) {
+    if (!axisReferenceFieldIds.has(rule.fieldId)) {
       throw new PivotComputationError(
         "unknownField",
         `Pivot sort field "${rule.fieldId}" is not placed on an axis.`,

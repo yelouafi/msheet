@@ -10,10 +10,8 @@ import type {
   Worksheet,
 } from "@msheet/core/types";
 import { translateFormulaReferences } from "@msheet/formula-language";
-import {
-  normalizeDataValidationRules,
-  type WorkbookDocument,
-} from "@msheet/workbook";
+import {normalizeDataValidationRules} from "@msheet/data-validation";
+import type {WorkbookDocument} from "@msheet/workbook";
 import {
   XlsxWorkbookFormatError,
   type XlsxCoreDataValidationRecord,

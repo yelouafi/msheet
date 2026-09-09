@@ -1,4 +1,9 @@
-import type { CellRange } from "@msheet/core/types";
+import type { CellRange, ConditionalFormatCondition } from "@msheet/core/types";
+import {rewriteConditionalFormatConditionFormulas} from "@msheet/core/conditional-format-formulas";
+import {translateFormulaReferences} from "@msheet/formula-language";
+import {detachData} from "../internal/detach-data";
+import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
+import { projectConditionalFormatFormulaLabels } from "./project-conditional-format-formula-labels";
 import type { AuthoredConditionalFormatRule as ConditionalFormatRule } from "../model/workbook";
 import { restrictRuleFormulaBindings } from "./restrict-rule-formula-bindings";
 import { normalizeBounds } from "@msheet/core/bounds";
@@ -15,7 +20,8 @@ function overlap(a: Rect, b: Rect) {
 /** Clear rectangular coverage without visiting cells. A semantic Pivot scope is
  * indivisible: touching its materialized coverage removes the whole rule. */
 export function prepareConditionalFormatClear(current: readonly Immutable<ConditionalFormatRule>[],
-  ranges: readonly Immutable<CellRange>[], grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget) {
+  ranges: readonly Immutable<CellRange>[], grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget,
+  registry?: FormulaFunctionRegistryReadView) {
   if (!Array.isArray(ranges)) throw new TypeError("Expected conditional-format clear ranges.");
   budget.charge("maxMaterializedCells", ranges.length);
   const cuts = ranges.map(range => {
@@ -57,12 +63,26 @@ export function prepareConditionalFormatClear(current: readonly Immutable<Condit
     let formulaAnchor = rule.formulaAnchor ?? normalizeBounds(rule.ranges[0]).topLeft;
     const retained = pieces.map(piece => ({start: piece.topLeft, end: piece.bottomRight}));
     const formulaBindings = rule.formulaBindings === undefined ? undefined : restrictRuleFormulaBindings(rule.formulaBindings, retained, budget);
-    if (formulaBindings) {
+    const threshold = rule.condition.type === "colorScale" || rule.condition.type === "dataBar" || rule.condition.type === "iconSet";
+    let condition = rule.condition;
+    if (formulaBindings || threshold) {
       budget.charge("maxCellReads", retained.length);
       if (!retained.some(range => formulaAnchor.row >= range.start.row && formulaAnchor.row <= range.end.row
-        && formulaAnchor.col >= range.start.col && formulaAnchor.col <= range.end.col)) formulaAnchor = retained[0].start;
+        && formulaAnchor.col >= range.start.col && formulaAnchor.col <= range.end.col)) {
+        const previous = formulaAnchor;
+        formulaAnchor = retained[0].start;
+        // Threshold formulas are evaluated once at the rule anchor, unlike
+        // scalar formulas evaluated at each covered cell. Rebase an ordinary
+        // threshold to surviving coverage just as retained programs are projected
+        // below; otherwise a cleared cell continues to control its population.
+        if (!formulaBindings) condition = rewriteConditionalFormatConditionFormulas(detachData<ConditionalFormatCondition>(condition), formula => {
+          budget.charge("maxExpressionSteps", formula.length);
+          return translateFormulaReferences(formula, formulaAnchor.row - previous.row, formulaAnchor.col - previous.col);
+        });
+      }
     }
-    result.push(ownData({...rule, formulaAnchor, ranges: retained, ...(formulaBindings === undefined ? {} : {formulaBindings})}));
+    result.push(ownData({...rule, condition, formulaAnchor, ranges: retained, ...(formulaBindings === undefined ? {}
+      : projectConditionalFormatFormulaLabels(rule.condition, formulaBindings, formulaAnchor, budget, registry))}));
   }
   return equalData(result, current) ? current : ownData(result);
 }

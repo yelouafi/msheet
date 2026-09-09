@@ -27,7 +27,9 @@ export function readCandidateCell(input: {
   })() : {};
   const generated = readStoredCell<GeneratedCell>(input.generated?.cells ?? null, row, col);
   if (generated.present) return {...metadata, input: "", value: restoreValue(generated.value.value),
-    ...(generated.value.displayFormat === undefined ? {} : {format: {...metadata.format, displayFormat: generated.value.displayFormat}}),
+    ...(generated.value.displayFormat === undefined && generated.value.indentLevel === undefined ? {} : {format: {...metadata.format,
+      ...(generated.value.displayFormat === undefined ? {} : {displayFormat: generated.value.displayFormat}),
+      ...(generated.value.indentLevel === undefined ? {} : {indent: generated.value.indentLevel})}}),
     ...(generated.value.source === undefined ? {} : {source: detachData(generated.value.source)})};
   for (const region of input.generated?.regions ?? []) {
     budget.charge("maxDependencyEdges", 1);

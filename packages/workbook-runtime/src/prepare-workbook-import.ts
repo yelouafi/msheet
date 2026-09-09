@@ -1,0 +1,56 @@
+import {readEnvironmentNumeric} from "./formula-environment";
+import type {FormulaFunctionRegistryReadView} from "@msheet/formula-language";
+import {ownData} from "./internal/owned-data";
+import {CalculationLimitError, createCalculationBudget, type CalculationLimits} from "./model/calculation-limits";
+import {readDocumentRecord} from "./model/document-record";
+import {decodeDocumentEvaluation} from "./model/document-evaluation";
+import {decodeDocumentAuthored} from "./decode-document-authored";
+import {decodeDocumentPivotCalculations} from "./features/document-pivot-calculations";
+import {restoreDocumentIdentities} from "./restore-document-identities";
+import {prepareDocumentFormulaCalculation} from "./prepare-document-formula-calculation";
+import {prepareSettledPivotRefresh} from "./prepare-settled-pivot-refresh";
+import {prepareWorkbookCandidate} from "./prepare-workbook-candidate";
+import {exportWorkbookDocument} from "./export-workbook-document";
+import {reconstructDocumentResults} from "./reconstruct-document-results";
+
+/** Private import transaction. Authored owners and retained Pivot captures are
+ * validated; formula caches are deliberately absent from this input contract.
+ * The caller supplies an explicit evaluation stamp. Nothing publishes until
+ * the freshly calculated result passes the strict native reconstruction checks. */
+export function prepareWorkbookImport(input: unknown, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits) {
+  const budget = createCalculationBudget(limits);
+  try {
+    const value = readDocumentRecord(input, ["authored", "retainedPivots", "rebuildPivots", "evaluation"]);
+    const evaluation = decodeDocumentEvaluation(value.evaluation);
+    const {document, nextBorderOrder} = decodeDocumentAuthored(value.authored, budget, readEnvironmentNumeric(registry));
+    const rebuildInput = value.rebuildPivots === undefined ? [] : value.rebuildPivots;
+    if (!Array.isArray(rebuildInput)) throw new TypeError("Invalid import Pivot rebuild list.");
+    budget.charge("maxMaterializedCells", rebuildInput.length);
+    const rebuildPivots: string[] = [], seen = new Set<string>();
+    for (let index = 0; index < rebuildInput.length; index++) {
+      const field = Object.getOwnPropertyDescriptor(rebuildInput, String(index));
+      if (!field || !("value" in field) || typeof field.value !== "string" || !Object.hasOwn(document.pivotTables, field.value) || seen.has(field.value))
+        throw new TypeError("Invalid import Pivot rebuild identity.");
+      rebuildPivots.push(field.value); seen.add(field.value);
+    }
+    const retainedOwners = Object.fromEntries(Object.entries(document.pivotTables).filter(([id]) => !seen.has(id)));
+    const pivots = decodeDocumentPivotCalculations(value.retainedPivots, retainedOwners, document.pivotSources, document.settings.locale, budget, readEnvironmentNumeric(registry));
+    const identities = restoreDocumentIdentities(document, pivots, nextBorderOrder, budget);
+    const emptyBySheet = Object.fromEntries(Object.keys(document.sheets).map(id => [id, {}]));
+    const candidate = ownData({document, identities, evaluation, calculation: {tableDefinitions: document.tables,
+      cells: {}, programs: {}, dependencies: {}, readIndex: {}, volatileFormulas: {}, spillAnchors: {}, formulaEvaluations: {},
+      filteredRows: emptyBySheet, pivots, generated: {}}});
+    const calculated = prepareDocumentFormulaCalculation(candidate, registry, limits, budget);
+    if (calculated.status !== "prepared") return calculated;
+    const initialized = prepareSettledPivotRefresh(candidate, ownData(calculated.state), rebuildPivots, registry, limits, new Date(evaluation.time), budget);
+    if (initialized.status !== "prepared") return initialized;
+    const settled = prepareWorkbookCandidate(candidate, ownData(initialized.state), registry, limits, new Date(evaluation.time), budget);
+    if (settled.status !== "prepared") return settled;
+    const state = ownData(settled.state), exported = exportWorkbookDocument(state, budget);
+    return reconstructDocumentResults({document: state.document, identities: state.identities}, exported.results, registry, limits, budget);
+  } catch (error) {
+    if (error instanceof CalculationLimitError) return {status: "rejected" as const, code: "calculationLimit", message: error.message};
+    if (error instanceof TypeError) return {status: "rejected" as const, code: "invalidDocument", message: error.message};
+    throw error;
+  }
+}

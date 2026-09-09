@@ -191,3 +191,16 @@ function clampCellIndex(index: number, boundaryCount: number): number {
     Math.max(0, Math.trunc(index)),
   );
 }
+
+/** Placement for replacement commands consumes only durable object anchors. */
+export function createGridSuggestedObjectAnchor(layout: GridLayoutMetrics, objects: readonly {readonly anchor: SheetObject["anchor"]}[],
+  preferredCell: {readonly row: number; readonly col: number}, size: {readonly width: number; readonly height: number}) {
+  const cell = getCellLayoutRect(layout, preferredCell);
+  if (!cell) return null;
+  const occupied = objects.flatMap(object => {
+    const anchor = getCellLayoutRect(layout, object.anchor.cell);
+    return anchor ? [{left: anchor.left + object.anchor.offsetX, top: anchor.top + object.anchor.offsetY,
+      width: object.anchor.width, height: object.anchor.height}] : [];
+  });
+  return createGridSheetObjectAnchorFromSheetRect(layout, placeWithinLayout({left: cell.left + PLACEMENT_GAP, top: cell.top + 12, ...size}, occupied, layout));
+}

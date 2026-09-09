@@ -1,3 +1,4 @@
+import {readEnvironmentNumeric} from "./formula-environment";
 import { PivotSourceResolutionError } from "@msheet/pivot";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { Preparation } from "./internal/command-coordinator";
@@ -5,15 +6,22 @@ import { equalData } from "./internal/equal-data";
 import { ownData, type Immutable } from "./internal/owned-data";
 import { CalculationLimitError, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
 import type { WorkbookState } from "./model/workbook";
-import { captureCandidatePivotSource, preparePivotRefreshAttempts, preparePivotRefreshFromAttempts } from "./prepare-pivot-refresh";
-import { preparePivotRefreshInstallation } from "./prepare-pivot-installation";
+import { captureCandidatePivotSource, planPivotRefreshAttempts, preparePivotRefreshFromAttempts, type RetainedPivotSources } from "./prepare-pivot-refresh";
+import {planPivotRefreshInstallation} from "./prepare-pivot-installation";
 import { prepareCandidatePivotOrder } from "./prepare-pivot-order";
+import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 
 /** Settle refreshed results against the formulas derived from those results.
  * The incoming candidate must already contain its command's initial formula
  * calculation. Every pass is private, shares one budget/time, and derives
  * result revisions from commandBase. No intermediate version publishes. */
 export function prepareSettledPivotRefresh(
+  ...args: Parameters<typeof planSettledPivotRefresh>
+): Preparation<WorkbookState> {
+  return runPivotCalculationPlan(planSettledPivotRefresh(...args));
+}
+
+export function* planSettledPivotRefresh(
   commandBase: Immutable<WorkbookState>,
   candidate: Immutable<WorkbookState>,
   refreshIds: readonly string[],
@@ -21,19 +29,21 @@ export function prepareSettledPivotRefresh(
   limits: CalculationLimits,
   now: Date,
   budget: CalculationBudget,
-): Preparation<WorkbookState> {
+  retainedSources: RetainedPivotSources = {},
+): PivotCalculationPlan<Preparation<WorkbookState>> {
   const ids = [...new Set(refreshIds)];
+  const liveIds = ids.filter(id => !Object.hasOwn(retainedSources, id));
   if (!ids.length) return {status: "prepared", state: candidate};
   let current = candidate;
   try {
-    for (;;) {
+    for (let pass = 0; pass < limits.maxDynamicDepth; pass++) {
       budget.charge("maxDependencyEdges", 1);
-      const attempts = preparePivotRefreshAttempts(current, ids, budget);
+      const attempts = yield* planPivotRefreshAttempts(current, ids, budget, retainedSources, readEnvironmentNumeric(registry));
       if (attempts.status === "rejected") return attempts;
       const proposal = preparePivotRefreshFromAttempts(current, attempts, ids);
       if (proposal.status === "rejected") {
         if (["calculationLimit", "missingPivot", "missingPivotSource", "missingTable", "missingSheet", "missingDestinationSheet"].includes(proposal.code)) return proposal;
-        const dependencies = prepareCandidatePivotOrder(current, ids, budget);
+        const dependencies = prepareCandidatePivotOrder(current, liveIds, budget);
         const order = dependencies.status === "prepared" ? dependencies.order : dependencies.readyOrder;
         let progressed = false;
         // Try every successful computation together first: a failed independent
@@ -55,19 +65,20 @@ export function prepareSettledPivotRefresh(
             return !equalData(data, result);
           });
           if (!changes) continue;
-          const installed = preparePivotRefreshInstallation(commandBase, current, partial, registry, limits, now, budget);
+          const installed = (yield* planPivotRefreshInstallation(commandBase, current, partial, registry, limits, now, budget));
           if (installed.status !== "prepared") return installed;
           current = ownData(installed.state); progressed = true; break;
         }
         if (progressed) continue;
         return proposal;
       }
-      const installed = preparePivotRefreshInstallation(commandBase, current, proposal, registry, limits, now, budget);
+      const installed = (yield* planPivotRefreshInstallation(commandBase, current, proposal, registry, limits, now, budget));
       if (installed.status !== "prepared") return installed;
       const next = ownData(installed.state);
       const sources = new Map<string, ReturnType<typeof captureCandidatePivotSource>>();
       let settled = true;
       for (const id of ids) {
+        if (Object.hasOwn(retainedSources, id)) continue;
         const sourceId = next.document.pivotTables[id].sourceId;
         let captured = sources.get(sourceId);
         if (!captured) {
@@ -82,12 +93,15 @@ export function prepareSettledPivotRefresh(
       if (settled) {
         // A numeric fixed point is insufficient: cyclic authored dependencies
         // remain invalid even when their current values happen to agree.
-        const dependencies = prepareCandidatePivotOrder(next, ids, budget);
+        const dependencies = prepareCandidatePivotOrder(next, liveIds, budget);
         if (dependencies.status === "rejected") return dependencies;
         return {status: "prepared", state: next};
       }
       current = next;
     }
+    const dependencies = prepareCandidatePivotOrder(current, liveIds, budget);
+    if (dependencies.status === "rejected") return dependencies;
+    return {status: "rejected", code: "pivotCalculationDidNotSettle", message: "Pivot calculation did not settle within the command limit."};
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof PivotSourceResolutionError) return {status: "rejected", code: error.code, message: error.message};

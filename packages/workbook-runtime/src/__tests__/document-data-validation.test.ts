@@ -39,7 +39,8 @@ it("preserves list order, duplicates, empty text, messages and broken source met
 
 it("preserves both numeric operands and implicit anchors without reparsing formulas", () => {
   for (const mode of ["wholeNumber", "decimal", "date", "time", "textLength"] as const) {
-    const input = [rule({kind: "number", mode, operator: "between", operand: {kind: "formula", formula: "=#REF!"}, operand2: {kind: "literal", value: 2.5}})];
+    const value = mode === "time" ? 0.5 : mode === "date" || mode === "textLength" ? 2 : 2.5;
+    const input = [rule({kind: "number", mode, operator: "between", operand: {kind: "formula", formula: "=#REF!"}, operand2: {kind: "literal", value}})];
     expect(decode(input)).toEqual(input);
     expect(decode(input)[0].condition).not.toHaveProperty("formulaAnchor");
   }

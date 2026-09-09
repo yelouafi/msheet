@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { ErrorType, SpreadsheetError } from "@msheet/core/errors";
 import { restoreDomainData, storeDomainData } from "../model/domain-data";
+import { createCalculationBudget, resolveCalculationLimits } from "../model/calculation-limits";
 
 it("encodes nested domain errors and detaches each restored invocation", () => {
   const error = new SpreadsheetError(ErrorType.REF, "Missing sheet");
@@ -18,6 +19,50 @@ it("encodes nested domain errors and detaches each restored invocation", () => {
   const second = restoreDomainData<typeof input>(stored);
   expect(second.filters[0].items[0].message).toBe("Missing sheet");
   expect(second.value.value).toBe(2);
+});
+
+it("reserves sparse array lengths before examining children", () => {
+  const budget = createCalculationBudget(resolveCalculationLimits({maxMaterializedCells: 10}));
+  let calls = 0;
+  const sparse = new Array(0xffffffff);
+  Object.defineProperty(sparse, "0", {get() { calls++; throw new Error("Must not run"); }});
+  expect(() => storeDomainData(sparse, budget)).toThrow("maxMaterializedCells");
+  expect(calls).toBe(0);
+});
+
+it("counts record properties, array slots and extra array properties", () => {
+  const budget = createCalculationBudget(resolveCalculationLimits({maxMaterializedCells: 7}));
+  const items = Object.assign([1, , {value: 2}], {label: "items"});
+  const stored = storeDomainData({items, empty: []}, budget);
+  expect(budget.remaining("maxMaterializedCells")).toBe(0);
+  expect(stored.items.length).toBe(3);
+  expect(1 in stored.items).toBe(false);
+  expect(stored.items.label).toBe("items");
+  expect(Object.isFrozen(stored.items[2])).toBe(true);
+});
+
+it("charges shared data once but counts every reference traversal", () => {
+  const budget = createCalculationBudget(resolveCalculationLimits({maxMaterializedCells: 3, maxExpressionSteps: 4}));
+  const shared = {value: 2};
+  const stored = storeDomainData([shared, shared], budget);
+  expect(stored[0]).toBe(stored[1]);
+  expect(stored[0]).not.toBe(shared);
+  expect(budget.remaining("maxMaterializedCells")).toBe(0);
+  expect(budget.remaining("maxExpressionSteps")).toBe(0);
+});
+
+it("bounds traversal even when nested containers have no leaf values", () => {
+  const budget = createCalculationBudget(resolveCalculationLimits({maxExpressionSteps: 2}));
+  expect(() => storeDomainData([[[]]], budget)).toThrow("maxExpressionSteps");
+});
+
+it("reserves encoded spreadsheet errors before reading their fields", () => {
+  const budget = createCalculationBudget(resolveCalculationLimits({maxMaterializedCells: 2}));
+  let calls = 0;
+  const error = new SpreadsheetError(ErrorType.REF);
+  Object.defineProperty(error, "message", {get() {calls++; return "hidden";}});
+  expect(() => storeDomainData(error, budget)).toThrow("maxMaterializedCells");
+  expect(calls).toBe(0);
 });
 
 it("preserves special keys and rejects hidden authority without running accessors", () => {

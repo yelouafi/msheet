@@ -32,3 +32,14 @@ export interface WorkbookDocument extends Omit<AuthoredWorkbook, "sheets"> {
     filteredRows: Immutable<Record<string, Readonly<Record<number, boolean>>>>;
   };
 }
+
+/** Adapter input for a fresh calculation. Pivot owners must have a retained capture or be explicitly
+ * selected for rebuilding, and evaluation inputs must be chosen explicitly. This is
+ * distinct from a native document whose saved formula results must replay exactly. */
+export interface WorkbookImportDocument {
+  readonly authored: Omit<WorkbookDocument, "results">;
+  readonly retainedPivots: WorkbookDocument["results"]["pivots"];
+  /** Explicitly initialize these reports when the source format has no captures. */
+  readonly rebuildPivots?: readonly string[];
+  readonly evaluation: WorkbookDocument["results"]["evaluation"];
+}

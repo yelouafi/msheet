@@ -8,6 +8,14 @@ const budget = () => createCalculationBudget(resolveCalculationLimits());
 const mapping = {sheets: {s: "copy"}, tables: {t: "new-t"}, columns: {a: "new-a", b: "new-b"}, pivots: {p: "new-p"}, reportFields: {"new-p": {a: "new-a"}}};
 const range = {start: {row: 0, col: 0}, end: {row: 3, col: 0}};
 
+it("maps an explicit local name scope only when its owning sheet is copied", () => {
+  for (const scope of [{kind: "workbook" as const}, {kind: "worksheet" as const, sheetId: "s"}, {kind: "worksheet" as const, sheetId: "external"}]) {
+    const chart: ChartSheetObjectSpec = {source: {kind: "namedRange", name: "Data", scope, orientation: "columns"}};
+    expect(copySheetChart(chart, mapping, budget()).source).toEqual({...chart.source,
+      scope: scope.kind === "worksheet" && scope.sheetId === "s" ? {...scope, sheetId: "copy"} : scope});
+  }
+});
+
 it("copies chart source and explicit references without joining disjoint areas or changing external data", () => {
   const chart = ownData<ChartSheetObjectSpec>({type: "bubble", title: "s", source: {kind: "range", sheetId: "s", areas: [range, {start: {row: 9, col: 0}, end: {row: 10, col: 0}}], orientation: "columns"},
     categorySource: {sheetId: "s", range}, series: [{name: "s", nameSource: {sheetId: "s", cell: range.start},

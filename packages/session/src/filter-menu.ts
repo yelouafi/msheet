@@ -819,3 +819,58 @@ export function areFilterCriteriaEqual(
 ): boolean {
   return worksheetFilterCriteriaEqual(left ?? undefined, right ?? undefined);
 }
+
+export function inferFilterTypeFromCriterion(
+  criterion: WorksheetFilterCriterion | undefined,
+): FilterColumnValueType | null {
+  if (!criterion) return null;
+
+  switch (criterion.type) {
+    case "dateEquals":
+    case "dateNotEquals":
+    case "dateBefore":
+    case "dateOnOrBefore":
+    case "dateAfter":
+    case "dateOnOrAfter":
+      return "date";
+    case "greaterThan":
+    case "greaterThanOrEqual":
+    case "lessThan":
+    case "lessThanOrEqual":
+      return "number";
+    case "equals":
+    case "notEquals":
+      if (typeof criterion.value === "number") return "number";
+      if (typeof criterion.value === "boolean") return "boolean";
+      return "text";
+    case "oneOf": {
+      if (criterion.values.length === 0) return null;
+      const valueKinds = new Set(criterion.values.map((value) => typeof value));
+      if (valueKinds.size !== 1) return "text";
+      if (valueKinds.has("number")) return "number";
+      if (valueKinds.has("boolean")) return "boolean";
+      return "text";
+    }
+    case "compound": {
+      const childTypes = criterion.criteria
+        .map((child) => inferFilterTypeFromCriterion(child))
+        .filter((value): value is FilterColumnValueType => value !== null);
+      if (childTypes.length === 0) return null;
+      if (childTypes.every((type) => type === "date")) return "date";
+      if (childTypes.every((type) => type === "number")) return "number";
+      if (childTypes.every((type) => type === "boolean")) return "boolean";
+      return "text";
+    }
+    case "blank":
+    case "nonBlank":
+    case "color":
+      return null;
+    case "beginsWith":
+    case "notBeginsWith":
+    case "endsWith":
+    case "notEndsWith":
+    case "contains":
+    case "notContains":
+      return "text";
+  }
+}

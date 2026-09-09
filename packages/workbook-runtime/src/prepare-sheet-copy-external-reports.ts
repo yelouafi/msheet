@@ -2,13 +2,22 @@ import type { SheetObject } from "./model/chart";
 import type { AuthoredPivot, CalculatedPivot, WorkbookState } from "./model/workbook";
 import type { CalculationBudget } from "./model/calculation-limits";
 import { ownData, type Immutable } from "./internal/owned-data";
-import { preparePivotCalculation } from "./features/pivot-calculation";
+import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
+import type { CommandRejection } from "./command-rejection";
+
+type CopiedExternalReports = CommandRejection | {readonly status: "prepared";
+  readonly reports: Readonly<Record<string, Immutable<AuthoredPivot>>>;
+  readonly calculations: Readonly<Record<string, Immutable<CalculatedPivot>>>};
 
 /** A copied selected control contributes the same predicate to its surviving
  * external reports. Reconstruct from retained inputs so copying never captures
  * newer live data in a manual report. */
-export function prepareSheetCopyExternalReports(state: Immutable<WorkbookState>,
-  objectIds: Readonly<Record<string, string>>, objects: Readonly<Record<string, Immutable<SheetObject>>>, budget: CalculationBudget) {
+export function prepareSheetCopyExternalReports(...args: Parameters<typeof planSheetCopyExternalReports>): CopiedExternalReports {
+  return runPivotCalculationPlan(planSheetCopyExternalReports(...args));
+}
+
+export function* planSheetCopyExternalReports(state: Immutable<WorkbookState>,
+  objectIds: Readonly<Record<string, string>>, objects: Readonly<Record<string, Immutable<SheetObject>>>, budget: CalculationBudget): PivotCalculationPlan<CopiedExternalReports> {
   const reports: Record<string, Immutable<AuthoredPivot>> = Object.create(null);
   const calculations: Record<string, Immutable<CalculatedPivot>> = Object.create(null);
   for (const [previousId, id] of Object.entries(objectIds)) {
@@ -42,7 +51,7 @@ export function prepareSheetCopyExternalReports(state: Immutable<WorkbookState>,
       // A stale result can predate the original selection. Its exact retained
       // computation remains authoritative until a real refresh is requested.
       if (retainedDefinition) {
-        const result = preparePivotCalculation({source: retained.sourceSnapshot, definition: retainedDefinition, locale: retained.locale, budget});
+        const result = yield {source: retained.sourceSnapshot, definition: retainedDefinition, locale: retained.locale, budget};
         calculations[pivotId] = ownData({...result, sourceRevision: retained.sourceRevision, resultRevision: retained.resultRevision});
       }
     }

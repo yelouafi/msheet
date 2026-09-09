@@ -10,12 +10,17 @@ import type { WorkbookState } from "./model/workbook";
 /** Root-only composition: features receive display/range queries, never the
  * workbook aggregate. This closure remains bound to one settled candidate. */
 export function createCandidateValidationListReader(input: Immutable<WorkbookState>, sheetId: string, budget: CalculationBudget,
-  resolveFormulaName?: ValidationListQueries["resolveName"]) {
+  resolveFormulaName?: (name: string, formula?: string) => ReturnType<ValidationListQueries["resolveName"]>,
+  boundName?: {readonly name: string; readonly formula: string}) {
   const state = ownData(input), {sheets, namedRanges, settings} = state.document;
+  const binding = boundName === undefined ? undefined : ownData(boundName);
   if (!Object.hasOwn(sheets, sheetId)) throw new TypeError("Missing validation worksheet.");
   return (source: Immutable<DataValidationListSource>) => resolveValidationList(source, settings.locale, {
     resolveName(name) {
       budget.charge("maxCellReads", name.length + 1);
+      // An explicit historical reference must resolve before owner-relative
+      // lookup, which may now select a different local or workbook name.
+      if (binding?.name === name) return resolveFormulaName?.(name, binding.formula) ?? {error: "unresolved"};
       const target = resolveStoredName(namedRanges, name, sheetId, undefined, () => undefined, settings.workbookName);
       if (!target) return {error: "missingNamedRange"};
       if (target.referenceError) return {error: "deletedRange"};

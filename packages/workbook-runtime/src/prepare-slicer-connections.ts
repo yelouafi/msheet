@@ -1,3 +1,5 @@
+import {readEnvironmentNumeric} from "./formula-environment";
+import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 import type { WorkbookCommand } from "./commands";
 import type { AuthoredPivot, WorkbookState } from "./model/workbook";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
@@ -7,11 +9,15 @@ import { equalData } from "./internal/equal-data";
 import { CalculationLimitError, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
 import { decodeDocumentObjects } from "./decode-document-objects";
 import { validateDocumentSlicerFilters } from "./features/document-slicer-filters";
-import { prepareSettledPivotRefresh } from "./prepare-settled-pivot-refresh";
+import {planPivotDefinitionCalculation, type PivotDefinitionCalculationPreparation} from "./prepare-pivot-definition-calculation";
 
-export function prepareSlicerConnections(base: Immutable<WorkbookState>, state: Immutable<WorkbookState>,
+export function prepareSlicerConnections(...args: Parameters<typeof planSlicerConnections>): Preparation<WorkbookState> {
+  return runPivotCalculationPlan(planSlicerConnections(...args));
+}
+
+export function* planSlicerConnections(base: Immutable<WorkbookState>, state: Immutable<WorkbookState>,
   command: Immutable<Extract<WorkbookCommand, {kind: "slicer.setConnections"}>>, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget): Preparation<WorkbookState> {
+  limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
   try {
     const {document} = state;
     if (typeof command.objectId !== "string" || !Object.hasOwn(document.sheetObjects, command.objectId)) throw new TypeError("Slicer does not exist.");
@@ -25,7 +31,7 @@ export function prepareSlicerConnections(base: Immutable<WorkbookState>, state: 
     }, budget)[object.id];
     if (decoded.kind !== "slicer") throw new TypeError("Expected slicer.");
     if (equalData(decoded, object)) return {status: "unchanged"};
-    validateDocumentSlicerFilters(document.sheetObjects, document.pivotTables, budget);
+    validateDocumentSlicerFilters(document.sheetObjects, document.pivotTables, budget, readEnvironmentNumeric(registry));
     budget.charge("maxMaterializedCells", object.slicer.pivotTableIds.length + decoded.slicer.pivotTableIds.length);
     const previous = new Set(object.slicer.pivotTableIds), next = new Set(decoded.slicer.pivotTableIds);
     // Retained filter values preserve selections whose source members retired.
@@ -49,7 +55,7 @@ export function prepareSlicerConnections(base: Immutable<WorkbookState>, state: 
     for (const id in document.sheetObjects) if (Object.hasOwn(document.sheetObjects, id)) budget.charge("maxMaterializedCells", 1);
     const candidate = ownData({...state, document: {...document, pivotTables: {...document.pivotTables, ...changed},
       sheetObjects: {...document.sheetObjects, [object.id]: decoded}}});
-    return refreshIds.length ? prepareSettledPivotRefresh(base, candidate, refreshIds, registry, limits, now, budget) : {status: "prepared", state: candidate};
+    return refreshIds.length ? yield* planPivotDefinitionCalculation(base, candidate, refreshIds, registry, limits, now, budget) : {status: "prepared", state: candidate};
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof TypeError) return {status: "rejected", code: "invalidSlicerConnections", message: error.message};

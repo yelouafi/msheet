@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+import {act, cleanup, fireEvent, render, waitFor} from "@testing-library/react";
+import {afterEach, expect, it, vi} from "vitest";
+import {createWorkbookSession} from "@msheet/session";
+import {WorkbookSheetControls} from "../WorkbookSheetControls";
+afterEach(cleanup);
+it("renames, duplicates, moves and hides/unhides through session commands", async () => {
+  const session = createWorkbookSession({rows: 10, cols: 10}, () => {}), onOutcome = vi.fn();
+  const view = render(<WorkbookSheetControls session={session} displayLanguage="en" onOutcome={onOutcome} onError={() => {}} />);
+  const details = view.container.querySelector("details")!;
+  const open = () => {details.open = true;}; open();
+  expect((view.getByRole("button", {name: "Hide sheet"}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(view.getByRole("textbox", {name: "Rename sheet"}), {target: {value: "Budget"}});
+  fireEvent.click(view.getByRole("button", {name: "Rename sheet"}));
+  await waitFor(() => expect(session.snapshot().workbook.sheets[0].name).toBe("Budget"));
+  await waitFor(() => expect(details.open).toBe(false)); open();
+  fireEvent.click(view.getByRole("button", {name: "Duplicate sheet"}));
+  await waitFor(() => expect(session.snapshot().workbook.sheets).toHaveLength(2));
+  await waitFor(() => expect(details.open).toBe(false)); open();
+  fireEvent.click(view.getByRole("button", {name: "Move sheet left"}));
+  await waitFor(() => expect(session.snapshot().workbook.sheets[0].id).toBe("sheet-2"));
+  await waitFor(() => expect(details.open).toBe(false)); open();
+  fireEvent.click(view.getByRole("button", {name: "Hide sheet"}));
+  await waitFor(() => expect(session.snapshot().activeSheetId).toBe("sheet-1"));
+  await waitFor(() => expect(details.open).toBe(false)); open();
+  fireEvent.change(view.getByRole("combobox", {name: "Hidden worksheet"}), {target: {value: "sheet-2"}});
+  await waitFor(() => expect(session.snapshot().workbook.sheets.find(sheet => sheet.id === "sheet-2")?.visibility).toBe("visible"));
+  expect(onOutcome).toHaveBeenCalledTimes(5);
+  await act(async () => {await session.undo();});
+  expect(session.snapshot().workbook.sheets.find(sheet => sheet.id === "sheet-2")?.visibility).toBe("hidden");
+  view.unmount(); session.dispose();
+});
+it("keeps rejected rename drafts open and Escape returns focus to the summary", async () => {
+  const session = createWorkbookSession({}, () => {}), onOutcome = vi.fn();
+  const view = render(<WorkbookSheetControls session={session} displayLanguage="en" onOutcome={onOutcome} onError={() => {}} />);
+  const details = view.container.querySelector("details")!; details.open = true;
+  const input = view.getByRole("textbox", {name: "Rename sheet"});
+  fireEvent.change(input, {target: {value: "bad/name"}}); fireEvent.click(view.getByRole("button", {name: "Rename sheet"}));
+  await waitFor(() => expect(onOutcome).toHaveBeenCalledOnce()); expect(onOutcome.mock.calls[0][0].status).toBe("rejected");
+  expect(details.open).toBe(true); expect((input as HTMLInputElement).value).toBe("bad/name");
+  fireEvent.keyDown(input, {key: "Escape"}); expect(details.open).toBe(false); expect(document.activeElement).toBe(details.querySelector("summary"));
+  view.unmount(); session.dispose();
+});
+it("applies and clears tab colors through undoable commands", async () => {
+  const session = createWorkbookSession({}, () => {});
+  const view = render(<WorkbookSheetControls session={session} displayLanguage="en" onOutcome={() => {}} onError={() => {}} />);
+  const details = view.container.querySelector("details")!; details.open = true;
+  fireEvent.change(view.getByRole("textbox", {name: "Custom color"}), {target: {value: "#ff0000"}});
+  fireEvent.click(view.getByRole("button", {name: "Apply"}));
+  await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").tabColor).toBe("#ff0000"));
+  await waitFor(() => expect(details.open).toBe(false)); details.open = true;
+  fireEvent.click(view.getByRole("button", {name: "No tab color"}));
+  await waitFor(() => expect(session.snapshot().workbook.sheet("sheet-1").tabColor).toBeNull());
+  await act(async () => {await session.undo();}); expect(session.snapshot().workbook.sheet("sheet-1").tabColor).toBe("#ff0000");
+  view.unmount(); session.dispose();
+});

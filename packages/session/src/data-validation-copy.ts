@@ -12,11 +12,8 @@ import {
   rewriteFormulaReferencesForMove,
   translateFormulaReferences,
 } from "@msheet/formula-language";
-import {
-  cloneDataValidationRule,
-  normalizeDataValidationRules,
-  type SpreadsheetEngine,
-} from "@msheet/workbook";
+import {cloneDataValidationRule, normalizeDataValidationRules} from "@msheet/data-validation";
+import {type SpreadsheetEngine} from "@msheet/workbook";
 import {
   boundsToSelectionRange,
   intersectRectBounds,

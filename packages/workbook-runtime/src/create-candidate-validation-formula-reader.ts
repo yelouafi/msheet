@@ -2,15 +2,15 @@ import { createNameFormulaReader } from "./features/name-formula-reader";
 import type { AuthoredName as NamedRange } from "./model/workbook";
 import { ErrorType, SpreadsheetError, isError } from "@msheet/core/errors";
 import { getNamedRangeScope, getNamedRangeStorageKey } from "@msheet/core/named-ranges";
-import { numberBackend } from "@msheet/core/numeric";
+import {readEnvironmentNumeric} from "./formula-environment";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { isWorksheetOutlineIndexHidden } from "@msheet/core/worksheet-outline";
 import type { CellCoord, SpreadsheetTable } from "@msheet/core/types";
-import { getFormulaExpression, translateFormulaReferences, parse, resolveStructuredReferenceBounds, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
+import { getFormulaExpression, translateFormulaReferences, parse, resolveStructuredReferenceBounds, serializeDefinedName, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import { tokenize } from "@msheet/formula/tokenizer";
 import { evaluate } from "@msheet/formula/evaluator";
 import { coerceScalarToNumeric, isTruthyValue } from "@msheet/formula/coercion";
-import { createReferenceValue, isReferenceValue, isMultiAreaReferenceValue, isArrayLikeValue, getArrayLikeTopLeftValue, materializeFormulaResult } from "@msheet/formula/reference-value";
+import { type FormulaResult, createReferenceValue, isReferenceValue, isMultiAreaReferenceValue, isArrayLikeValue, getArrayLikeTopLeftValue, materializeFormulaResult } from "@msheet/formula/reference-value";
 import type { EvalContext } from "@msheet/formula/eval-context";
 import { readStructuralFormulaBinding, type StructuralFormulaBinding } from "./features/structural-formula-bindings";
 import { readCandidateCell } from "./features/candidate-cell";
@@ -25,6 +25,7 @@ import type { WorkbookState } from "./model/workbook";
  * values are ephemeral; no callback can publish or edit workbook state. */
 export function createCandidateValidationFormulaReader(input: Immutable<WorkbookState>, registry: FormulaFunctionRegistryReadView,
   limits: CalculationLimits, budget: CalculationBudget) {
+  const numericBackend = readEnvironmentNumeric(registry);
   const state = ownData(input), {sheets, settings, namedRanges} = state.document;
   const ids = new Map<string, string>();
   for (const sheet of Object.values(sheets)) {budget.charge("maxMaterializedCells", 1); ids.set(sheet.name.toUpperCase(), sheet.id);}
@@ -72,9 +73,9 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
     charge("maxExpressionSteps", formula.length + 1);
     const translated = translateFormulaReferences(formula, rowOffset, colOffset), expression = getFormulaExpression(translated);
     if (expression === null) return undefined;
-    try {return parse(tokenize(expression), {functionRegistry: registry});} catch {return undefined;}
+    try {return parse(tokenize(expression, {decimalSeparator: "."}), {functionRegistry: registry});} catch {return undefined;}
   }
-  function run(formula: string, sheetId: string, coord: Immutable<CellCoord>, anchor: Immutable<CellCoord>, ruleId: string, referenceResult = false) {
+  function run(formula: string, sheetId: string, coord: Immutable<CellCoord>, anchor: Immutable<CellCoord>, ruleId: string, referenceResult = false, definedNameKey?: string) {
       if (fatal) throw fatal;
       if (!Object.hasOwn(sheets, sheetId)) throw new TypeError("Missing validation worksheet.");
       for (const point of [coord, anchor]) if (![point.row, point.col].every(n => Number.isSafeInteger(n) && n >= 0 && n < Number.MAX_SAFE_INTEGER))
@@ -93,8 +94,28 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
         const scope = getNamedRangeScope(name), id = scope.kind === "worksheet" ? scope.sheetId : ids.get(caller.currentSheet.toUpperCase());
         return node && id ? {node, id, current} : undefined;
       }
+      function evaluateDefinition(defined: Immutable<NamedRange>, caller: EvalContext): FormulaResult {
+        if (defined.referenceError || !Object.hasOwn(sheets, defined.sheetId)) return new SpreadsheetError(ErrorType.REF);
+        if (defined.refersTo !== undefined) {
+          const key = getNamedRangeStorageKey(defined.name, getNamedRangeScope(defined));
+          if (activeNames.has(key)) return new SpreadsheetError(ErrorType.CYCLE);
+          const expression = expressionFor(defined, caller);
+          if (!expression) return new SpreadsheetError(ErrorType.NAME);
+          guarded(() => {if (++depth > limits.maxDynamicDepth) throw new CalculationLimitError("maxDynamicDepth");});
+          charge("maxFormulaEvaluations"); activeNames.add(key);
+          try {
+            const result = evaluate(expression.node, context(expression.id, expression.current));
+            return result === undefined ? new SpreadsheetError(ErrorType.VALUE) : result;
+          }
+          finally {depth--; activeNames.delete(key);}
+        }
+        const sheet = sheets[defined.sheetId].name, {topLeft, bottomRight} = normalizeBounds({start: defined.start, end: defined.end});
+        return createReferenceValue({sheet, startRow: topLeft.row, startCol: topLeft.col,
+          height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1,
+          values: getRangeValues(sheet, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)});
+      }
       function context(id: string, cell: Immutable<CellCoord>): EvalContext {
-        return {...settings, numeric: numberBackend, currentSheet: sheets[id].name, currentCell: {...cell},
+        return {...settings, numeric: numericBackend, currentSheet: sheets[id].name, currentCell: {...cell},
           now: new Date(state.evaluation.time), random, functionRegistry: registry,
           resources: {step: () => charge("maxExpressionSteps"), reserveArray: reserve},
           getCellValue: (sheet, row, col) => read(sheet, row, col)?.value ?? null,
@@ -123,21 +144,7 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
             const defined = resolveStoredName(namedRanges, name, ids.get(this.currentSheet.toUpperCase())!, qualifier,
               name => ids.get(name.toUpperCase()), settings.workbookName);
             if (!defined) return undefined;
-            if (defined.referenceError || !Object.hasOwn(sheets, defined.sheetId)) return new SpreadsheetError(ErrorType.REF);
-            if (defined.refersTo !== undefined) {
-              const key = getNamedRangeStorageKey(defined.name, getNamedRangeScope(defined));
-              if (activeNames.has(key)) return new SpreadsheetError(ErrorType.CYCLE);
-              const expression = expressionFor(defined, this);
-              if (!expression) return new SpreadsheetError(ErrorType.NAME);
-              guarded(() => {if (++depth > limits.maxDynamicDepth) throw new CalculationLimitError("maxDynamicDepth");});
-              charge("maxFormulaEvaluations"); activeNames.add(key);
-              try {return evaluate(expression.node, context(expression.id, expression.current));}
-              finally {depth--; activeNames.delete(key);}
-            }
-            const sheet = sheets[defined.sheetId].name, {topLeft, bottomRight} = normalizeBounds({start: defined.start, end: defined.end});
-            return createReferenceValue({sheet, startRow: topLeft.row, startCol: topLeft.col,
-              height: bottomRight.row - topLeft.row + 1, width: bottomRight.col - topLeft.col + 1,
-              values: getRangeValues(sheet, topLeft.row, topLeft.col, bottomRight.row, bottomRight.col)});
+            return evaluateDefinition(defined, this);
           },
           resolveDefinedNameExpression(this: EvalContext, name, qualifier) {
             charge("maxDependencyEdges");
@@ -156,22 +163,44 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
       }
       charge("maxFormulaEvaluations");
       const ast = compile(formula, coord.row - anchor.row, coord.col - anchor.col);
-      const result = ast ? evaluate(ast, context(sheetId, coord)) : new SpreadsheetError(ErrorType.VALUE);
+      const result = definedNameKey !== undefined
+        ? evaluateDefinition(namedRanges[definedNameKey], context(sheetId, coord))
+        : ast ? evaluate(ast, context(sheetId, coord)) : new SpreadsheetError(ErrorType.VALUE);
       if (fatal) throw fatal; // Domain evaluation can catch host exceptions.
       return result;
   }
   function evaluateFormula(formula: string, sheetId: string, coord: Immutable<CellCoord>, anchor: Immutable<CellCoord>, ruleId: string) {
       const result = run(formula, sheetId, coord, anchor, ruleId);
       const scalar = materializeFormulaResult(result);
-      const numeric = isError(scalar) ? scalar : coerceScalarToNumeric(scalar, numberBackend);
+      const numeric = isError(scalar) ? scalar : coerceScalarToNumeric(scalar, numericBackend);
       // Custom rules use the first value of an array/reference. Numeric rule
       // operands still require scalar materialization; those are distinct rules.
       const custom = isArrayLikeValue(result) ? getArrayLikeTopLeftValue(result) : result;
-      return ownData({custom: isError(custom) ? "error" as const : isTruthyValue(custom, numberBackend),
+      return ownData({custom: isError(custom) ? "error" as const : isTruthyValue(custom, numericBackend),
         operand: isError(numeric) ? null : numeric.value});
+  }
+  function resolveListFormula(formula: string, sheetId: string, coord: Immutable<CellCoord>, ruleId: string) {
+    const result = run(formula, sheetId, coord, coord, ruleId, true);
+    const references = isReferenceValue(result) ? [result] : isMultiAreaReferenceValue(result) ? result.areas : undefined;
+    if (!references) return ownData({error: "unresolved" as const});
+    charge("maxMaterializedCells", references.length);
+    const areas = [];
+    for (const reference of references) {
+      const id = ids.get(reference.sheet.toUpperCase());
+      if (!id) return ownData({error: "missingSheet" as const});
+      areas.push({sheetId: id, range: {start: {row: reference.startRow, col: reference.startCol},
+        end: {row: reference.startRow + reference.height - 1, col: reference.startCol + reference.width - 1}}});
+    }
+    return ownData({areas});
   }
   return Object.freeze({
     evaluate: evaluateFormula,
+    // Exact storage identity is essential for a manager that displays local and
+    // workbook names together, including names hidden by local scope.
+    evaluateDefinedName(key: string, sheetId: string, coord: Immutable<CellCoord>) {
+      if (!Object.hasOwn(namedRanges, key)) return undefined;
+      return run("=0", sheetId, coord, coord, `defined-name:${key}`, false, key);
+    },
     evaluateBinding(binding: Immutable<StructuralFormulaBinding>, sheetId: string, coord: Immutable<CellCoord>, ruleId: string) {
       const formula = guarded(() => {
         if (binding.basis.host.id !== sheetId) throw new TypeError("Validation formula binding host mismatch.");
@@ -181,19 +210,9 @@ export function createCandidateValidationFormulaReader(input: Immutable<Workbook
       // historical anchor again would incorrectly shift the formula twice.
       return evaluateFormula(formula, sheetId, coord, coord, ruleId);
     },
+    resolveListFormula,
     resolveListName(name: string, sheetId: string, coord: Immutable<CellCoord>, ruleId: string) {
-      const result = run(`=${name}`, sheetId, coord, coord, ruleId, true);
-      const references = isReferenceValue(result) ? [result] : isMultiAreaReferenceValue(result) ? result.areas : undefined;
-      if (!references) return ownData({error: "unresolved" as const});
-      charge("maxMaterializedCells", references.length);
-      const areas = [];
-      for (const reference of references) {
-        const id = ids.get(reference.sheet.toUpperCase());
-        if (!id) return ownData({error: "missingSheet" as const});
-        areas.push({sheetId: id, range: {start: {row: reference.startRow, col: reference.startCol},
-          end: {row: reference.startRow + reference.height - 1, col: reference.startCol + reference.width - 1}}});
-      }
-      return ownData({areas});
+      return resolveListFormula(`=${serializeDefinedName(name.trim())}`, sheetId, coord, ruleId);
     },
   });
 }

@@ -1,24 +1,49 @@
+import {ownCommandRejection} from "./command-rejection";
+import type {WorksheetCopyOrigins} from "./internal/worksheet-copy-origins";
+import { readVisibleRanges } from "./read-visible-ranges";
+import type {WorkbookCommandEffects} from "./model/command-effects";
+import {planRemoveDuplicates} from "./prepare-remove-duplicates";
+import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
+import {planNameRename} from "./prepare-name-rename";
+import {planRangePasteSpecial} from "./prepare-range-paste-special";
+import {planRangePasteRegions} from "./prepare-range-paste-regions";
+import {planPivotDuplicate} from "./prepare-pivot-duplicate";
+import {prepareConditionalFormatDuplicate} from "./prepare-conditional-format-duplicate";
+import {planRangeFill} from "./prepare-range-fill";
+import { PivotFormulaPreflightError } from "./features/pivot-rule-formula-reader";
+import {planAuthoredCellChanges} from "./prepare-authored-cell-changes";
+import {prepareTableCellEditExpansions} from "./features/table-cell-edit-expansion";
+import {planTableCellEdits} from "./prepare-table-cell-edits";
+import {planRangeMove} from "./prepare-range-move";
+import {prepareRangeMovePlacement} from "./features/range-move-placement";
+import {prepareRangePastePlacement} from "./features/range-paste-placement";
+import {resolveCapturedRangeOrigin} from "./features/resolve-captured-range-origin";
+import {readDocumentRecord} from "./model/document-record";
+import {planRangeCopy} from "./prepare-range-copy";
 import { prepareSheetMove } from "./features/sheets";
 import type { WorkbookStructuralChange } from "./model/structural-change";
-import { prepareStructuralCandidate } from "./prepare-structural-candidate";
+import { planStructuralCandidate } from "./prepare-structural-candidate";
+import { planRangeCellShift } from "./prepare-range-cell-shift";
 import { prepareNameSheetCreation } from "./features/name-sheet-creation";
 import { prepareNameGridGrowth } from "./features/name-grid-growth";
+import {prepareGridGrowth} from "./features/grid-growth";
 import { prepareTrimWhitespace } from "./features/trim-whitespace";
 import { prepareClearRangeMetadata } from "./prepare-clear-range-metadata";
 import { prepareRangeTargets } from "./features/range-targets";
-import { prepareClearContent, retainClearedCellFormats } from "./features/clear-content";
+import { prepareClearContent, retainClearedCellFormats, SpillClearError } from "./features/clear-content";
 import { prepareSlicerPresentation } from "./prepare-slicer-presentation";
-import { prepareSheetCopy } from "./prepare-sheet-copy";
+import { planSheetCopy } from "./prepare-sheet-copy";
 import { prepareRangeFormatting } from "./features/range-formatting";
 import { prepareBorderPreset } from "./features/border-preset";
-import { prepareSlicerConnections } from "./prepare-slicer-connections";
-import { prepareSlicerSelectionCommand } from "./prepare-slicer-selection";
+import { planSlicerConnections } from "./prepare-slicer-connections";
+import { planSlicerSelectionCommand } from "./prepare-slicer-selection";
 import { prepareSlicerCreation } from "./prepare-slicer-creation";
-import { prepareSlicerDeletion } from "./prepare-slicer-deletion";
+import { planSlicerDeletion } from "./prepare-slicer-deletion";
 import { prepareVisualObjectEdit } from "./prepare-visual-object-edit";
+import { prepareObjectDuplicate } from "./prepare-object-duplicate";
 import type { ValidationStep, ValidationRowPermutation } from "./model/validation-step";
-import { prepareWorkbookCandidate } from "./prepare-workbook-candidate";
-import { prepareOutlineEdit } from "./prepare-outline-edit";
+import { planWorkbookCandidate } from "./prepare-workbook-candidate";
+import {planOutlineEdit} from "./prepare-outline-edit";
 import { prepareCellAnnotations } from "./features/cell-annotations";
 import { prepareCellMerges } from "./features/cell-merges";
 import { prepareSheetProtection } from "./features/sheet-protection";
@@ -28,27 +53,26 @@ import { checkFilterProtection } from "./features/filter-protection";
 import { checkDefinitionCommandProtection } from "./features/definition-command-protection";
 import { checkPivotCommandProtection } from "./features/pivot-command-protection";
 import { validateCommandWrites } from "./validate-command-writes";
-import type { ValidationFeedback } from "./validation-issue";
+import type { WorkbookCommandFeedback } from "./command-feedback";
 import { prepareDataValidationEdit } from "./prepare-data-validation-edit";
 import { preparePivotFormatScopes } from "./prepare-pivot-format-scopes";
 import { prepareConditionalFormatEdit } from "./prepare-conditional-format-edit";
 import { prepareConditionalFormatRemoval } from "./features/conditional-format-removal";
 import { prepareConditionalFormatClear } from "./features/conditional-format-clear";
 import { prepareConditionalFormatOrder } from "./features/conditional-format-order";
-import { prepareTableColumnResizeCommand } from "./prepare-table-column-resize";
+import {planTableColumnResizeCommand} from "./prepare-table-column-resize";
 import { prepareTableStyle } from "./features/table-style";
-import { renameNamedRangeQualifierRefsInFormula, renameTableRefsInFormula, renameTableColumnsRefsInFormula, invalidateTableColumnRefsInFormula } from "@msheet/formula-language";
+import { renameNamedRangeQualifierRefsInFormula, renameTableRefsInFormula, invalidateTableColumnRefsInFormula } from "@msheet/formula-language";
 import { prepareTableRemoval } from "./features/table-removal";
-import { prepareTableRowResizeCommand } from "./prepare-table-row-resize";
+import {planTableRowResizeCommand} from "./prepare-table-row-resize";
 import { prepareTableColumnTotal, prepareTableTotalCells } from "./features/table-totals";
-import { prepareTableTotalOverrides } from "./features/table-total-overrides";
 import { prepareTableTotalGeometry } from "./features/table-total-geometry";
-import { prepareTableColumnFormula, prepareTableFormulaOverrides } from "./features/table-column-formula";
-import { prepareSort } from "./prepare-sort";
+import { prepareTableColumnFormula } from "./features/table-column-formula";
+import {planSort} from "./prepare-sort";
 import { prepareFilterDefinition } from "./features/filter-definition";
-import { prepareAxisVisibility } from "./features/axis-visibility";
+import { prepareAxisVisibility, prepareAxisRangeVisibility } from "./features/axis-visibility";
 import { prepareSheetObjectRemoval } from "./features/sheet-object-removal";
-import { prepareTableHeaders, writeTableHeaderCells } from "./features/table-headers";
+import { writeTableHeaderCells } from "./features/table-headers";
 import { equalData } from "./internal/equal-data";
 import { prepareTableName } from "./features/table-name";
 import { isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
@@ -59,7 +83,7 @@ import { prepareFormulaRewrite, prepareSheetReferenceRename } from "./features/s
 import { CalculationLimitError, createCalculationBudget, DEFAULT_CALCULATION_LIMITS, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
 import { normalizeDocumentColor } from "@msheet/core/document-colors";
 import type { WorkbookCommand } from "./commands";
-import type { AuthoredCell, CalculatedCell, CalculatedPivot, WorkbookState } from "./model/workbook";
+import type { AuthoredCell, CalculatedPivot, WorkbookState } from "./model/workbook";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { Version } from "./internal/version-store";
 import type { Preparation } from "./internal/command-coordinator";
@@ -68,56 +92,62 @@ import { prepareSheetCreation, prepareSheetOrder, prepareSheetPresentation } fro
 import { prepareSheetDimensions } from "./features/sheet-dimensions";
 import { prepareCellBorders } from "./features/cell-borders";
 import { prepareCellFormatting } from "./features/cell-formatting";
-import { prepareCellInputs } from "./features/cell-input";
+import { planCellInputs } from "./features/cell-input";
 import { preparePivotName } from "./features/pivot-name";
-import { preparePivotSourceEdit } from "./prepare-pivot-source-edit";
-import { preparePivotMovement } from "./prepare-pivot-movement";
-import { preparePivotDeletion } from "./prepare-pivot-deletion";
-import { preparePivotDefinitionEdit } from "./prepare-pivot-definition-edit";
-import { preparePivotCreation } from "./prepare-pivot-creation";
-import { prepareSheetDeletion } from "./prepare-sheet-deletion";
-import { prepareSettledPivotRefresh } from "./prepare-settled-pivot-refresh";
-import { prepareCalculatedState } from "./prepare-calculated-state";
+import { planPivotSourceEdit } from "./prepare-pivot-source-edit";
+import {planPivotMovement} from "./prepare-pivot-movement";
+import { planPivotDeletion } from "./prepare-pivot-deletion";
+import { planPivotDefinitionEdit } from "./prepare-pivot-definition-edit";
+import { planPivotCreation } from "./prepare-pivot-creation";
+import { planSheetDeletion } from "./prepare-sheet-deletion";
+import { planSettledPivotRefresh } from "./prepare-settled-pivot-refresh";
+import { planCalculatedState } from "./prepare-calculated-state";
 import { CellEditor, readStoredCell } from "./internal/cell-store";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 
-type OperationPreparation = Preparation<WorkbookState> & {readonly validationSteps?: readonly Immutable<ValidationStep>[]; readonly rowPermutation?: Immutable<ValidationRowPermutation>;
+type OperationPreparation = Preparation<WorkbookState> & {readonly duplicateRemovals?: WorkbookCommandFeedback["duplicateRemovals"]; readonly validationSteps?: readonly Immutable<ValidationStep>[]; readonly rowPermutation?: Immutable<ValidationRowPermutation>;
   readonly retainedPivots?: Readonly<Record<string, Immutable<CalculatedPivot>>>};
 
 /** Explicit workbook orchestration. It grants features only their own inputs;
  * no feature can call back into this dispatcher or publish intermediate work. */
-export function prepareWorkbookCommand(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS, now: Date = new Date(), budget: CalculationBudget = createCalculationBudget(limits)): Preparation<WorkbookState, ValidationFeedback, readonly WorkbookStructuralChange[]> {
+export function prepareWorkbookCommand(...args: Parameters<typeof planWorkbookCommand>): Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects> {
+  return runPivotCalculationPlan(planWorkbookCommand(...args));
+}
+
+export function* planWorkbookCommand(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView, limits: CalculationLimits = DEFAULT_CALCULATION_LIMITS, now: Date = new Date(), budget: CalculationBudget = createCalculationBudget(limits), copyOrigins?: WorksheetCopyOrigins): PivotCalculationPlan<Preparation<WorkbookState, WorkbookCommandFeedback, WorkbookCommandEffects>> {
   const time = now.getTime();
   if (!Number.isFinite(time)) throw new TypeError("Invalid workbook evaluation time.");
   now = new Date(time);
   const evaluation = {time, randomSeed: Math.floor(Math.random() * 4294967296)};
   const captured = ownData({...base.state, evaluation});
-  const prepared = prepareCommand({...base, state: captured}, command, registry, limits, new Date(time), budget, base.state);
-  if (prepared.status === "rejected") return {status: prepared.status, code: prepared.code, message: prepared.message};
+  const prepared = yield* planCommand({...base, state: captured}, command, registry, limits, new Date(time), budget, base.state, copyOrigins);
+  if (prepared.status === "rejected") return ownCommandRejection(prepared);
   const settled = prepared.status === "prepared"
-    ? prepareWorkbookCandidate(base.state, ownData(prepared.state), registry, limits, now, budget, prepared.retainedPivots) : prepared;
-  if (settled.status === "rejected") return {status: settled.status, code: settled.code, message: settled.message};
+    ? yield* planWorkbookCandidate(base.state, ownData(prepared.state), registry, limits, now, budget, prepared.retainedPivots) : prepared;
+  if (settled.status === "rejected") return ownCommandRejection(settled);
   try {
     const validation = validateCommandWrites(settled.status === "prepared" ? ownData(settled.state) : base.state, prepared.validationSteps ?? [], registry, limits, budget);
     if (validation.some(issue => issue.behavior === "reject"))
       return {status: "rejected", code: "dataValidation", message: "Cell input violates data validation.", feedback: {validation}};
     const effects: WorkbookStructuralChange[] = [];
-    if (settled.status === "prepared") for (const item of command.kind === "workbook.batch" ? command.commands : [command]) {
+    if (settled.status === "prepared") for (const step of prepared.validationSteps ?? []) {
       budget.charge("maxExpressionSteps", 1);
-      if (item.kind === "sheet.spliceAxis") {
+      if (step.structuralSplice) {
+        const item = step.structuralSplice;
         budget.charge("maxMaterializedCells", 1);
-        effects.push({sheetId: item.sheetId, axis: item.axis, operation: item.operation, index: item.index, count: item.count});
+        effects.push({sheetId: item.sheetId, axis: item.axis === "row" ? "row" : "column", operation: item.kind, index: item.index, count: item.count,
+          ...(item.lane ? {lane: item.lane} : {})});
       }
     }
-    return {...settled, effects, feedback: validation.length ? {validation} : undefined};
+    return {...settled, effects: {structure: effects, ...(prepared.duplicateRemovals ? {duplicateRemovals: prepared.duplicateRemovals} : {})}, feedback: {...(prepared.duplicateRemovals ? {duplicateRemovals: prepared.duplicateRemovals} : {}), ...(validation.length ? {validation} : {})}};
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     throw error;
   }
 }
 
-function prepareCommand(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget, commandBase: Immutable<WorkbookState>): OperationPreparation {
+function* planCommand(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView,
+  limits: CalculationLimits, now: Date, budget: CalculationBudget, commandBase: Immutable<WorkbookState>, copyOrigins?: WorksheetCopyOrigins): PivotCalculationPlan<OperationPreparation> {
   try {
     const rejected = checkDefinitionCommandProtection(command, {
       isProtected: id => Object.hasOwn(base.state.document.sheets, id) && base.state.document.sheets[id].protection !== undefined,
@@ -142,9 +172,10 @@ function prepareCommand(base: Version<WorkbookState>, command: Immutable<Workboo
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     throw error;
   }
-  if (command && (command.kind === "sheet.setDimensions" || command.kind === "sheet.setAxisVisibility")
+  if (command && (command.kind === "sheet.setDimensions" || command.kind === "sheet.setAxisVisibility" || command.kind === "sheet.setAxisRangeVisibility")
     && typeof command.sheetId === "string" && Object.hasOwn(base.state.document.sheets, command.sheetId)
-    && (command.axis === "row" || command.axis === "column") && Array.isArray(command.writes) && command.writes.length) {
+    && (command.axis === "row" || command.axis === "column")
+    && (command.kind === "sheet.setAxisRangeVisibility" ? Array.isArray(command.ranges) && command.ranges.length : Array.isArray(command.writes) && command.writes.length)) {
     const protection = base.state.document.sheets[command.sheetId].protection;
     if (protection && !protection.permissions[command.axis === "row" ? "formatRows" : "formatColumns"])
       return {status: "rejected", code: "worksheetProtected", message: "Worksheet protection does not permit changing this axis."};
@@ -161,8 +192,9 @@ function prepareCommand(base: Version<WorkbookState>, command: Immutable<Workboo
     }
   }
   let prepared: OperationPreparation;
-  try {prepared = prepareCommandCore(base, command, registry, limits, now, budget, commandBase);}
+  try {prepared = yield* planCommandCore(base, command, registry, limits, now, budget, commandBase, copyOrigins);}
   catch (error) {
+    if (error instanceof PivotFormulaPreflightError) return {status: "rejected", code: "invalidPivotFormula", message: error.message};
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     throw error;
   }
@@ -176,27 +208,144 @@ function prepareCommand(base: Version<WorkbookState>, command: Immutable<Workboo
   // Every private command result must have consistent semantic ownership before
   // another batch member can delete/rewrite its former owner. Full calculation
   // and visibility feedback still settle once at the outer command boundary.
-  try { return {status: "prepared", state: preparePivotFormatScopes(ownData(prepared.state), budget), validationSteps,
+  try { return {status: "prepared", state: preparePivotFormatScopes(ownData(prepared.state), budget, registry), validationSteps, duplicateRemovals: prepared.duplicateRemovals,
     ...(prepared.retainedPivots ? {retainedPivots: prepared.retainedPivots} : {})}; }
   catch (error) {
+    if (error instanceof PivotFormulaPreflightError) return {status: "rejected", code: "invalidPivotFormula", message: error.message};
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     throw error;
   }
 }
 
-function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView,
-  limits: CalculationLimits, now: Date, budget: CalculationBudget, commandBase: Immutable<WorkbookState>): OperationPreparation {
+function* planCommandCore(base: Version<WorkbookState>, command: Immutable<WorkbookCommand>, registry: FormulaFunctionRegistryReadView,
+  limits: CalculationLimits, now: Date, budget: CalculationBudget, commandBase: Immutable<WorkbookState>, copyOrigins?: WorksheetCopyOrigins): PivotCalculationPlan<OperationPreparation> {
   if (!command || typeof command !== "object" || Array.isArray(command)) {
     return { status: "rejected", code: "invalidCommand", message: "Expected a workbook command." };
   }
   const document = base.state.document;
   switch (command.kind) {
+    case "workbook.ensureGrid":
+    case "sheet.ensureGrid": {
+      if (command.kind === "sheet.ensureGrid" && (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId)))
+        return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
+      try {
+        const growth = prepareGridGrowth(document.sheets, document.defaultGrid,
+          command.kind === "sheet.ensureGrid" ? command.sheetId : undefined, command, budget);
+        if (!growth) return {status: "unchanged"};
+        const sheets = {...document.sheets};
+        for (const [id, dimensions] of Object.entries(growth.grids)) sheets[id] = {...sheets[id], ...dimensions};
+        const namedRanges = prepareNameGridGrowth(document.namedRanges, document.sheets, sheets, budget);
+        return {status: "prepared", state: {...base.state, document: {...document, sheets, namedRanges, defaultGrid: growth.defaultGrid}}};
+      } catch (error) {
+        if (error instanceof TypeError) return {status: "rejected", code: "invalidGridSize", message: error.message};
+        throw error;
+      }
+    }
+    case "cells.edit": return yield* planCommand(base, {kind: "cells.editMany", sheetId: command.sheetId, expectedRevision: command.expectedRevision,
+      writes: [{row: command.row, col: command.col, input: command.input}]}, registry, limits, now, budget, commandBase, copyOrigins);
+    case "cells.editMany": {
+      const write = {...command, kind: "cells.write" as const};
+      const initial = yield* planCommand(base, write, registry, limits, now, budget, commandBase, copyOrigins);
+      if (initial.status !== "prepared") return initial;
+      let state = ownData(initial.state);
+      const validationSteps = [...initial.validationSteps ?? []];
+      const retainedPivots = {...initial.retainedPivots};
+      const sheet = state.document.sheets[command.sheetId], tables = Object.values(state.document.tables);
+      budget.charge("maxMaterializedCells", tables.length);
+      const expansion = prepareTableCellEditExpansions(sheet, tables, state.calculation.cells[sheet.id] ?? null,
+        state.calculation.generated[sheet.id], command.writes, budget);
+      // Growth fills calculated followers. Restore the complete triggering edit
+      // before grouped inference so literals and all source formulas survive.
+      if (expansion.some(item => item.kind === "table.resizeRows")) {budget.charge("maxMaterializedCells", 1); expansion.push(write);}
+      for (const followup of expansion) {
+        const result = yield* planCommand({...base, state}, followup, registry, limits, now, budget, commandBase, copyOrigins);
+        if (result.status === "rejected") return result;
+        if (result.validationSteps) for (const step of result.validationSteps) {budget.charge("maxMaterializedCells", 1); validationSteps.push(step);}
+        if (result.retainedPivots) for (const [id, pivot] of Object.entries(result.retainedPivots)) {budget.charge("maxMaterializedCells", 1); retainedPivots[id] = pivot;}
+        if (result.status === "prepared") state = ownData(result.state);
+      }
+      const inferred = yield* planTableCellEdits(state, command.sheetId, command.writes, registry, limits, now, budget);
+      if (inferred.status === "rejected") return inferred;
+      if (inferred.status === "prepared") state = ownData(inferred.state);
+      return {status: "prepared", state, validationSteps: ownData(validationSteps), retainedPivots: ownData(retainedPivots)};
+    }
+    case "range.shiftCells": return yield* planRangeCellShift(base.state, command, registry, limits, now, budget);
+    case "range.autofill":
+    case "range.fill": return (yield* planRangeFill(base.state, command, registry, limits, now, budget));
+    case "range.pasteSpecial": return (yield* planRangePasteSpecial(base.state, command, registry, limits, now, budget, copyOrigins));
+    case "range.pasteRegions": return yield* planRangePasteRegions(base.state, command, registry, limits, now, budget, copyOrigins);
+    case "range.copy": return (yield* planRangeCopy(base.state, command, registry, limits, now, budget, {copyOrigins}));
+    case "range.paste": {
+      if (command.targetPlacement === undefined) return yield* planRangeCopy(base.state, command, registry, limits, now, budget, {copyOrigins});
+      let commands;
+      try {
+        readDocumentRecord(command, ["kind", "source", "targetSheetId", "targetStart", "targetPlacement"]);
+        if (typeof command.targetSheetId !== "string" || !Object.hasOwn(document.sheets, command.targetSheetId))
+          throw new TypeError("Range paste requires an existing destination worksheet.");
+        const target = document.sheets[command.targetSheetId];
+        const source = resolveCapturedRangeOrigin(command.source, document.sheets, copyOrigins, budget);
+        commands = prepareRangePastePlacement({...command, source}, {id: target.id, name: target.name, rows: target.gridRows, cols: target.gridCols}, budget, registry);
+      } catch (error) {
+        if (!(error instanceof TypeError)) throw error;
+        return {status: "rejected", code: "invalidRangePaste", message: error.message};
+      }
+      return yield* planCommand(base, {kind: "workbook.batch", commands}, registry, limits, now, budget, commandBase, copyOrigins);
+    }
+    case "range.move": {
+      try {
+        readDocumentRecord(command, ["kind", "sourceSheetId", "sourceRange", "targetSheetId", "targetStart", "targetPlacement"]);
+      } catch (error) {
+        if (!(error instanceof TypeError)) throw error;
+        return {status: "rejected", code: "invalidRangeMove", message: "Range moves accept source and destination geometry, not caller-prepared writes or metadata."};
+      }
+      if (command.targetPlacement !== undefined) {
+        if (typeof command.sourceSheetId !== "string" || typeof command.targetSheetId !== "string"
+          || !Object.hasOwn(document.sheets, command.sourceSheetId) || !Object.hasOwn(document.sheets, command.targetSheetId))
+          return {status: "rejected", code: "invalidRangeMove", message: "Range move requires existing source and destination worksheets."};
+        const source = document.sheets[command.sourceSheetId], target = document.sheets[command.targetSheetId];
+        const expansion = prepareRangeMovePlacement(command, {rows: source.gridRows, cols: source.gridCols},
+          {rows: target.gridRows, cols: target.gridCols}, budget);
+        if (expansion.status === "rejected") return expansion;
+        return yield* planCommand(base, {kind: "workbook.batch", commands: expansion.commands}, registry, limits, now, budget, commandBase, copyOrigins);
+      }
+      const result = yield* planRangeMove(base.state, command, registry, limits, now, budget);
+      return result.status === "prepared" ? {...result, validationSteps: ownData([{command}])} : result;
+    }
+    case "table.spliceRows": {
+      const table = typeof command.tableId === "string" && Object.hasOwn(document.tables, command.tableId) ? document.tables[command.tableId] : undefined;
+      if (!table) return {status: "rejected", code: "missingTable", message: "The table does not exist."};
+      const bounds = normalizeBounds(table.range);
+      const bodyStart = bounds.topLeft.row + (table.hasHeaders ? 1 : 0);
+      const bodyRows = Math.max(0, bounds.bottomRight.row - bodyStart + 1 - (table.showTotals ? 1 : 0));
+      if ((command.operation !== "insert" && command.operation !== "delete") || !Number.isSafeInteger(command.index) || command.index < 0
+        || command.index > bodyRows || !Number.isSafeInteger(command.count) || command.count < 1)
+        return {status: "rejected", code: "invalidTableRows", message: "Expected a valid table body row edit."};
+      const count = command.operation === "delete" ? Math.min(command.count, bodyRows - command.index) : command.count;
+      if (!count || command.operation === "delete" && count === bodyRows && !table.hasHeaders && !table.showTotals)
+        return {status: "rejected", code: "invalidTableRows", message: "A table must retain at least one row."};
+      return yield* planStructuralCandidate(base.state, table.sheetId, "row", command.operation, bodyStart + command.index, count,
+        registry, limits, now, budget, command.operation === "insert" ? table.id : undefined);
+    }
+    case "table.spliceColumns": {
+      const table = typeof command.tableId === "string" && Object.hasOwn(document.tables, command.tableId) ? document.tables[command.tableId] : undefined;
+      if (!table) return {status: "rejected", code: "missingTable", message: "The table does not exist."};
+      const width = table.columns.length;
+      if ((command.operation !== "insert" && command.operation !== "delete") || !Number.isSafeInteger(command.index) || command.index < 0
+        || command.index > width || !Number.isSafeInteger(command.count) || command.count < 1)
+        return {status: "rejected", code: "invalidTableColumns", message: "Expected a valid table column edit."};
+      const count = command.operation === "delete" ? Math.min(command.count, width - command.index) : command.count;
+      if (!count || command.operation === "delete" && count >= width)
+        return {status: "rejected", code: "invalidTableColumns", message: "A table must retain at least one column."};
+      const bounds = normalizeBounds(table.range);
+      return yield* planStructuralCandidate(base.state, table.sheetId, "col", command.operation, bounds.topLeft.col + command.index, count,
+        registry, limits, now, budget, command.operation === "insert" ? table.id : undefined);
+    }
     case "sheet.spliceAxis": {
       if (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId))
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
       if (command.axis !== "row" && command.axis !== "column")
         return {status: "rejected", code: "invalidStructuralEdit", message: "Expected a row or column axis."};
-      return prepareStructuralCandidate(base.state, command.sheetId, command.axis === "row" ? "row" : "col",
+      return yield* planStructuralCandidate(base.state, command.sheetId, command.axis === "row" ? "row" : "col",
         command.operation, command.index, command.count, registry, limits, now, budget);
     }
     case "sheet.setPrintSettings": {
@@ -220,18 +369,20 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
     case "slicer.setPresentation":
       return prepareSlicerPresentation(base.state, command, budget);
     case "slicer.setConnections":
-      return prepareSlicerConnections(commandBase, base.state, command, registry, limits, now, budget);
+      return yield* planSlicerConnections(commandBase, base.state, command, registry, limits, now, budget);
     case "slicer.setSelection":
-      return prepareSlicerSelectionCommand(commandBase, base.state, command, registry, limits, now, budget);
+      return yield* planSlicerSelectionCommand(commandBase, base.state, command, registry, limits, now, budget);
     case "slicer.create":
       return prepareSlicerCreation(base.state, command, budget);
     case "slicer.delete":
-      return prepareSlicerDeletion(commandBase, base.state, command.objectIds, registry, limits, now, budget);
+      return yield* planSlicerDeletion(commandBase, base.state, command.objectIds, registry, limits, now, budget);
     case "chart.create": case "chart.update": case "chart.delete":
     case "image.create": case "image.update": case "image.delete":
       return prepareVisualObjectEdit(base.state, command, budget);
-    case "outline.create": case "outline.setCollapsed": case "outline.remove":
-      return prepareOutlineEdit(base.state, command, registry, limits, now, budget);
+    case "object.duplicate":
+      return prepareObjectDuplicate(base.state, command.objectId, budget);
+    case "outline.create": case "outline.setCollapsed": case "outline.setCollapsedMany": case "outline.remove":
+      return (yield* planOutlineEdit(base.state, command, registry, limits, now, budget));
     case "cells.merge": case "cells.unmerge": {
       if (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId))
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
@@ -247,8 +398,8 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
             for (const region of base.state.calculation.generated[sheet.id]?.regions ?? []) yield region.range;
           })()}, command, budget);
         if (result.merges === sheet.merges && !result.changes.length) return {status: "unchanged"};
-        return prepareCalculatedState(ownData({...base.state, document: {...document, sheets: {...document.sheets,
-          [sheet.id]: {...sheet, cells: result.cells, merges: result.merges}}}}), {[sheet.id]: result.changes}, registry, limits, now, budget);
+        return (yield* planCalculatedState(ownData({...base.state, document: {...document, sheets: {...document.sheets,
+          [sheet.id]: {...sheet, cells: result.cells, merges: result.merges}}}}), {[sheet.id]: result.changes}, registry, limits, now, budget));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidMerge", message: error.message};
@@ -286,8 +437,10 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
         throw error;
       }
     }
-    case "dataValidation.create": case "dataValidation.update": case "dataValidation.remove":
-      return prepareDataValidationEdit(base.state, command, budget);
+    case "dataValidation.apply": case "dataValidation.create": case "dataValidation.update": case "dataValidation.remove": case "dataValidation.clearRanges":
+      return prepareDataValidationEdit(base.state, command, registry, budget);
+    case "conditionalFormat.duplicate":
+      return prepareConditionalFormatDuplicate(base.state, command, budget);
     case "conditionalFormat.create": case "conditionalFormat.update":
       return prepareConditionalFormatEdit(base.state, command, registry, budget);
     case "conditionalFormat.remove": case "conditionalFormat.reorder": case "conditionalFormat.clearRanges": {
@@ -296,7 +449,7 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
       const sheet = document.sheets[command.sheetId], current = sheet.conditionalFormats ?? [];
       try {
         const conditionalFormats = command.kind === "conditionalFormat.clearRanges"
-          ? prepareConditionalFormatClear(current, command.ranges, {rows: sheet.gridRows, cols: sheet.gridCols}, budget)
+          ? prepareConditionalFormatClear(current, command.ranges, {rows: sheet.gridRows, cols: sheet.gridCols}, budget, registry)
           : command.kind === "conditionalFormat.remove"
           ? prepareConditionalFormatRemoval(current, command.ruleIds, budget)
           : prepareConditionalFormatOrder(current, command.ruleIds, budget);
@@ -316,15 +469,15 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
       try {
         const table = document.tables[command.tableId], next = prepareTableStyle(table, command.options);
         if (next === table) return {status: "unchanged"};
-        return prepareCalculatedState(ownData({...base.state, document: {...document, tables: {...document.tables, [table.id]: next}}}),
-          {}, registry, limits, now, budget, true, {includeVolatile: false});
+        return (yield* planCalculatedState(ownData({...base.state, document: {...document, tables: {...document.tables, [table.id]: next}}}),
+          {}, registry, limits, now, budget, true, {includeVolatile: false}));
       } catch (error) {
         if (error instanceof TypeError) return {status: "rejected", code: "invalidTableStyle", message: error.message};
         throw error;
       }
     }
-    case "table.resizeColumns": return prepareTableColumnResizeCommand(base.state, command, registry, limits, now, budget);
-    case "table.resizeRows": return prepareTableRowResizeCommand(base.state, command, registry, limits, now, budget);
+    case "table.resizeColumns": return (yield* planTableColumnResizeCommand(base.state, command, registry, limits, now, budget));
+    case "table.resizeRows": return (yield* planTableRowResizeCommand(base.state, command, registry, limits, now, budget));
     case "table.setTotalsVisible": case "table.setColumnTotal": {
       if (typeof command.tableId !== "string" || !Object.hasOwn(document.tables, command.tableId))
         return {status: "rejected", code: "missingTable", message: "The table does not exist."};
@@ -338,9 +491,9 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
         if (command.kind === "table.setTotalsVisible" && prepared.table === table && !prepared.changes.length) return {status: "unchanged"};
         const totals = prepareTableTotalCells(prepared.table, prepared.cells, budget, command.kind === "table.setColumnTotal" ? command.columnId : undefined);
         if (prepared.table === table && !prepared.changes.length && !totals.changes.length) return {status: "unchanged"};
-        return prepareCalculatedState(ownData({...base.state, document: {...document,
+        return (yield* planCalculatedState(ownData({...base.state, document: {...document,
           tables: {...document.tables, [table.id]: prepared.table}, sheets: {...document.sheets, [sheet.id]: {...sheet, cells: totals.cells}},
-        }}), {[sheet.id]: [...prepared.changes, ...totals.changes]}, registry, limits, now, budget, true);
+        }}), {[sheet.id]: [...prepared.changes, ...totals.changes]}, registry, limits, now, budget, true));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidTableTotals", message: error.message};
@@ -355,29 +508,49 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
       try {
         const result = prepareTableColumnFormula(table, sheet.cells, command.columnId, command.formula, command.overridePolicy, budget);
         if (result.table === table && !result.changes.length) return {status: "unchanged"};
-        return prepareCalculatedState(ownData({...base.state, document: {...document,
+        return (yield* planCalculatedState(ownData({...base.state, document: {...document,
           tables: {...document.tables, [table.id]: result.table}, sheets: {...document.sheets, [sheet.id]: {...sheet, cells: result.cells}},
-        }}), {[sheet.id]: result.changes}, registry, limits, now, budget, true);
+        }}), {[sheet.id]: result.changes}, registry, limits, now, budget, true));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidColumnFormula", message: error.message};
         throw error;
       }
     }
+    case "range.removeDuplicates": case "table.removeDuplicates":
+      return yield* planRemoveDuplicates(base.state, command, registry, limits, now, budget);
     case "range.sort": case "table.sort":
-      return prepareSort(base.state, command, registry, limits, now, budget);
-    case "sheet.setAxisVisibility": {
+      return (yield* planSort(base.state, command, registry, limits, now, budget));
+    case "sheet.setAxisVisibility": case "sheet.setAxisRangeVisibility": {
       if (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId))
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
       if (command.axis !== "row" && command.axis !== "column") return {status: "rejected", code: "invalidAxisVisibility", message: "Expected a row or column axis."};
       const sheet = document.sheets[command.sheetId], field = command.axis === "row" ? "hiddenRows" : "hiddenColumns";
       const current = sheet[field] ?? {};
       try {
-        const next = prepareAxisVisibility(current, command.axis === "row" ? sheet.gridRows : sheet.gridCols, command.writes, budget);
+        const count = command.axis === "row" ? sheet.gridRows : sheet.gridCols;
+        const next = command.kind === "sheet.setAxisRangeVisibility"
+          ? prepareAxisRangeVisibility(current, count, command.ranges, command.hidden, budget)
+          : prepareAxisVisibility(current, count, command.writes, budget);
         if (next === current) return {status: "unchanged"};
+        let addsHiddenEntry = false;
+        for (const key of Object.keys(next)) {
+          budget.charge("maxExpressionSteps", 1);
+          if (next[Number(key)] && !current[Number(key)]) {addsHiddenEntry = true; break;}
+        }
+        if (addsHiddenEntry) {
+          // Check this axis independently: filters and collapsed outlines count
+          // as hidden, while an atomic unhide/hide swap may retain visibility.
+          const visibility = command.axis === "row"
+            ? {hiddenRows: next, filteredRows: base.state.calculation.filteredRows[sheet.id], rowGroups: sheet.rowGroups}
+            : {hiddenColumns: next, columnGroups: sheet.columnGroups};
+          const end = command.axis === "row" ? {row: count - 1, col: 0} : {row: 0, col: count - 1};
+          if (!readVisibleRanges(visibility, [{start: {row: 0, col: 0}, end}], budget).length)
+            return {status: "rejected", code: "lastVisibleAxisEntry", message: "Manual hiding must retain a visible row or column."};
+        }
         const candidate = ownData({...base.state, document: {...document, sheets: {...document.sheets, [sheet.id]: {...sheet, [field]: next}}}});
         return command.axis === "column" ? {status: "prepared", state: candidate}
-          : prepareCalculatedState(candidate, {}, registry, limits, now, budget, true, {visibilityChanged: true});
+          : (yield* planCalculatedState(candidate, {}, registry, limits, now, budget, true, {visibilityChanged: true}));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidAxisVisibility", message: error.message};
@@ -459,9 +632,9 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
             return formula;
           }});
         const objects = prepareSheetObjectRemoval({objects: document.sheetObjects, removedTables: removed.tableIds, removedPivots: []});
-        return prepareCalculatedState(ownData({...base.state, document: {...document, sheets: rewritten.sheets, tables: rewritten.tables,
+        return (yield* planCalculatedState(ownData({...base.state, document: {...document, sheets: rewritten.sheets, tables: rewritten.tables,
           namedRanges: rewritten.names, sheetObjects: objects.objects,
-          pivotSources: Object.fromEntries(Object.entries(document.pivotSources).filter(([id]) => !sourceIds.has(id)))}}), rewritten.changes, registry, limits, now, budget);
+          pivotSources: Object.fromEntries(Object.entries(document.pivotSources).filter(([id]) => !sourceIds.has(id)))}}), rewritten.changes, registry, limits, now, budget));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         throw error;
@@ -480,9 +653,9 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
           names: document.namedRanges, tables: document.tables, budget,
           bindingTransform: {kind: "renameTable", oldName: table.name, newName: named.name},
           rewrite: formula => renameTableRefsInFormula(formula, table.name, named.name)});
-        return prepareCalculatedState(ownData({...base.state, document: {...document, sheets: rewritten.sheets,
+        return (yield* planCalculatedState(ownData({...base.state, document: {...document, sheets: rewritten.sheets,
           namedRanges: rewritten.names, tables: {...rewritten.tables, [table.id]: {...rewritten.tables[table.id], name: named.name}}}}),
-          rewritten.changes, registry, limits, now, budget);
+          rewritten.changes, registry, limits, now, budget));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         throw error;
@@ -504,9 +677,9 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
         const editor = new CellEditor<AuthoredCell>(sheet.cells);
         writeTableHeaderCells(editor, prepared.table, budget);
         const headers = editor.finish();
-        return prepareCalculatedState(ownData({...base.state, identities: {...base.state.identities, nextTable: next + 1},
+        return (yield* planCalculatedState(ownData({...base.state, identities: {...base.state.identities, nextTable: next + 1},
           document: {...document, sheets: {...document.sheets, [sheet.id]: {...sheet, cells: headers.cells}},
-            tables: {...document.tables, [id]: prepared.table}}}), {[sheet.id]: headers.changes}, registry, limits, now, budget, true);
+            tables: {...document.tables, [id]: prepared.table}}}), {[sheet.id]: headers.changes}, registry, limits, now, budget, true));
       } catch (error) {
         if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
         throw error;
@@ -536,25 +709,36 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
       return {status: "prepared", state: {...base.state, document: {...document, pivotSources}}};
     }
     case "pivot.setSources":
-      return preparePivotSourceEdit(commandBase, base.state, command, registry, limits, now, budget);
+      return yield* planPivotSourceEdit(commandBase, base.state, command, registry, limits, now, budget);
     case "pivot.setPlacements":
-      return preparePivotMovement(base.state, command, registry, limits, now, budget);
+      return (yield* planPivotMovement(base.state, command, registry, limits, now, budget));
     case "pivot.delete":
-      return preparePivotDeletion(commandBase, base.state, command.pivotIds, registry, limits, now, budget);
+      return yield* planPivotDeletion(commandBase, base.state, command.pivotIds, registry, limits, now, budget);
     case "pivot.setDefinitions":
-      return preparePivotDefinitionEdit(commandBase, base.state, command, registry, limits, now, budget);
+      return yield* planPivotDefinitionEdit(commandBase, base.state, command, registry, limits, now, budget);
+    case "pivot.createOnNewSheet": {
+      // Compose both owners privately. A failed source/report leaves no sheet,
+      // consumed identities, intermediate publication or separate history step.
+      const sheetId = `sheet-${base.state.identities.nextSheet}`;
+      const created = yield* planCommand(base, {kind: "sheet.create", name: command.sheetName}, registry, limits, now, budget, commandBase, copyOrigins);
+      if (created.status !== "prepared") return created;
+      return yield* planCommand({...base, state: ownData(created.state)}, {kind: "pivot.create", name: command.name,
+        sheetId, anchor: {row: 0, col: 0}, source: command.source, definition: command.definition}, registry, limits, now, budget, commandBase, copyOrigins);
+    }
+    case "pivot.duplicate":
+      return (yield* planPivotDuplicate(base.state, command, registry, limits, now, budget));
     case "pivot.create":
-      return preparePivotCreation(commandBase, base.state, command, registry, limits, now, budget);
+      return yield* planPivotCreation(commandBase, base.state, command, registry, limits, now, budget);
     case "pivot.refresh": {
       if (!Array.isArray(command.pivotIds) || command.pivotIds.some(id => typeof id !== "string" || id.length === 0)) {
         return {status: "rejected", code: "invalidPivotRefresh", message: "Expected a list of PivotTable IDs."};
       }
       if (!command.pivotIds.length) return {status: "unchanged"};
-      return prepareSettledPivotRefresh(commandBase, base.state, command.pivotIds, registry, limits, now, budget);
+      return yield* planSettledPivotRefresh(commandBase, base.state, command.pivotIds, registry, limits, now, budget);
     }
     case "workbook.recalculate": {
       if (command.mode !== "all" && command.mode !== "volatile") return { status: "rejected", code: "invalidRecalculation", message: "Invalid recalculation mode." };
-      return prepareCalculatedState(base.state, {}, registry, limits, now, budget, command.mode === "volatile");
+      return (yield* planCalculatedState(base.state, {}, registry, limits, now, budget, command.mode === "volatile"));
     }
     case "workbook.setSettings": {
       let settings: ReturnType<typeof prepareSettings>;
@@ -570,21 +754,27 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
       const previousName = document.settings.workbookName;
       if (previousName && settings.workbookName && previousName !== settings.workbookName) {
         const nextName = settings.workbookName;
-        const rewritten = prepareFormulaRewrite({ sheets: document.sheets, names: document.namedRanges, tables: document.tables,
-          programs: base.state.calculation.programs, budget, bindingTransform: {kind: "renameWorkbook", oldName: previousName, newName: nextName},
-          rewrite: formula => renameNamedRangeQualifierRefsInFormula(formula, previousName, nextName, { functionRegistry: registry }),
+        const nameKeys = Object.values(document.namedRanges).filter(name => name.scope?.kind !== "worksheet").map(name => {
+          budget.charge("maxExpressionSteps", name.name.length);
+          return name.name.toUpperCase();
         });
-        return prepareCalculatedState({ ...base.state, document: { ...document, settings,
-          sheets: rewritten.sheets, namedRanges: rewritten.names, tables: rewritten.tables } }, rewritten.changes, registry, limits, now, budget);
+        budget.charge("maxMaterializedCells", nameKeys.length);
+        const names = new Set(nameKeys);
+        const rewritten = prepareFormulaRewrite({ sheets: document.sheets, names: document.namedRanges, tables: document.tables,
+          programs: base.state.calculation.programs, budget, bindingTransform: {kind: "renameWorkbook", oldName: previousName, newName: nextName, nameKeys},
+          rewrite: formula => renameNamedRangeQualifierRefsInFormula(formula, previousName, nextName, { decimalSeparator: ".", functionRegistry: registry, shouldRename: reference => names.has(reference.name.toUpperCase()) }),
+        });
+        return (yield* planCalculatedState({ ...base.state, document: { ...document, settings,
+          sheets: rewritten.sheets, namedRanges: rewritten.names, tables: rewritten.tables } }, rewritten.changes, registry, limits, now, budget));
       }
-      return prepareCalculatedState({ ...base.state, document: { ...document, settings } }, {}, registry, limits, now, budget);
+      return (yield* planCalculatedState({ ...base.state, document: { ...document, settings } }, {}, registry, limits, now, budget));
     }
     case "name.setPivotResult": {
       if (typeof command.pivotId !== "string" || !Object.hasOwn(document.pivotTables, command.pivotId))
         return {status: "rejected", code: "invalidName", message: "The PivotTable does not exist."};
       const pivot = document.pivotTables[command.pivotId], layout = base.state.calculation.pivots[command.pivotId]?.layout;
       if (!layout?.width || !layout.height) return {status: "rejected", code: "invalidName", message: "The PivotTable has no result rectangle."};
-      const result = prepareName(document.namedRanges, document.sheetOrder, Object.values(document.tables).map(table => table.name),
+      const result = prepareName(document.namedRanges, document.sheets, Object.values(document.tables).map(table => table.name),
         {kind: "name.setRange", name: command.name, sheetId: pivot.sheetId, start: pivot.anchor,
           end: {row: pivot.anchor.row + layout.height - 1, col: pivot.anchor.col + layout.width - 1},
           scope: command.scope, comment: command.comment}, registry);
@@ -592,15 +782,18 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
       const key = getNamedRangeStorageKey(command.name, command.scope);
       const name = ownData({...result.names[key], source: {kind: "pivotTableResult" as const, pivotTableId: pivot.id}});
       if (Object.hasOwn(document.namedRanges, key) && equalData(document.namedRanges[key], name)) return {status: "unchanged"};
-      return prepareCalculatedState({...base.state, document: {...document, namedRanges: {...result.names, [key]: name}}}, {}, registry, limits, now, budget);
+      return (yield* planCalculatedState({...base.state, document: {...document, namedRanges: {...result.names, [key]: name}}}, {}, registry, limits, now, budget));
     }
+    case "name.rename":
+      return (yield* planNameRename(base.state, command, registry, limits, now, budget));
+    case "name.setComment":
     case "name.setFormula":
     case "name.setRange":
     case "name.remove": {
-      const result = prepareName(document.namedRanges, document.sheetOrder, Object.values(document.tables).map(table => table.name), command, registry);
+      const result = prepareName(document.namedRanges, document.sheets, Object.values(document.tables).map(table => table.name), command, registry);
       if (result.status === "rejected") return result;
       if (result.names === document.namedRanges) return { status: "unchanged" };
-      return prepareCalculatedState({ ...base.state, document: { ...document, namedRanges: result.names } }, {}, registry, limits, now, budget);
+      return (yield* planCalculatedState({ ...base.state, document: { ...document, namedRanges: result.names } }, {}, registry, limits, now, budget));
     }
     case "workbook.batch": {
       if (!Array.isArray(command.commands) || command.commands.some(child => child && Object.is(child.kind, "workbook.batch"))) {
@@ -608,18 +801,21 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
       }
       let state = base.state;
       let changed = false;
+      const duplicateRemovals: NonNullable<WorkbookCommandFeedback["duplicateRemovals"]>[number][] = [];
       const validationSteps: Immutable<ValidationStep>[] = [];
       const retainedPivots: Record<string, Immutable<CalculatedPivot>> = Object.create(null);
       for (const child of command.commands) {
-        const result = prepareCommand({ ...base, state }, child, registry, limits, now, budget, commandBase);
+        const result = yield* planCommand({ ...base, state }, child, registry, limits, now, budget, commandBase, copyOrigins);
         if (result.status === "rejected") return result;
         if (result.validationSteps) for (const step of result.validationSteps) {budget.charge("maxMaterializedCells", 1); validationSteps.push(step);}
         if (result.retainedPivots) for (const [id, pivot] of Object.entries(result.retainedPivots)) {
           budget.charge("maxMaterializedCells", 1); retainedPivots[id] = pivot;
         }
+        if (result.duplicateRemovals) duplicateRemovals.push(...result.duplicateRemovals);
         if (result.status === "prepared") { state = ownData(result.state); changed = true; }
       }
-      return changed ? { status: "prepared", state, validationSteps: ownData(validationSteps), retainedPivots: ownData(retainedPivots) } : { status: "unchanged", validationSteps: ownData(validationSteps) };
+      const receipts = duplicateRemovals.length ? ownData(duplicateRemovals) : undefined;
+      return changed ? { status: "prepared", state, validationSteps: ownData(validationSteps), retainedPivots: ownData(retainedPivots), duplicateRemovals: receipts } : { status: "unchanged", validationSteps: ownData(validationSteps), duplicateRemovals: receipts };
     }
     case "sheet.setDimensions": {
       if (typeof command.sheetId !== "string" || !Object.hasOwn(document.sheets, command.sheetId))
@@ -636,7 +832,7 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
       }
     }
     case "sheet.delete":
-      return prepareSheetDeletion(commandBase, base.state, command.sheetId, registry, limits, now, budget);
+      return yield* planSheetDeletion(commandBase, base.state, command.sheetId, registry, limits, now, budget);
     case "sheet.rename": {
       if (typeof command.name === "string" && document.settings.workbookName?.toUpperCase() === command.name.trim().toUpperCase()) {
         return { status: "rejected", code: "qualifierConflict", message: "Worksheet name conflicts with the workbook name." };
@@ -650,9 +846,9 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
       const prepared = prepareSheetReferenceRename({ oldName: sheet.name, newName: command.name, renamedSheetId: sheet.id, budget,
         sheets: document.sheets, programs: base.state.calculation.programs, names: document.namedRanges, tables: document.tables });
       const sheets = { ...prepared.sheets, [sheet.id]: { ...prepared.sheets[sheet.id], name: command.name } };
-      return prepareCalculatedState({ ...base.state,
+      return (yield* planCalculatedState({ ...base.state,
         document: { ...document, sheets, namedRanges: prepared.names, tables: prepared.tables },
-      }, prepared.changes, registry, limits, now, budget);
+      }, prepared.changes, registry, limits, now, budget));
     }
 
     case "sheet.moveBefore": {
@@ -666,7 +862,7 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
       if (command.beforeSheetId !== null && (typeof command.beforeSheetId !== "string" || !Object.hasOwn(document.sheets, command.beforeSheetId)))
         return {status: "rejected", code: "missingSheet", message: "The destination worksheet does not exist."};
-      try { return prepareSheetCopy(base.state, command.sheetId, command.beforeSheetId, registry, limits, now, budget); }
+      try { return yield* planSheetCopy(base.state, command.sheetId, command.beforeSheetId, registry, limits, now, budget); }
       catch (error) {
         if (error instanceof TypeError) return {status: "rejected", code: "invalidSheetCopy", message: error.message};
         if (error instanceof RangeError) return {status: "rejected", code: "identityLimit", message: error.message};
@@ -698,13 +894,13 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
       const namedRanges = prepareNameSheetCreation(document.namedRanges, document.sheets, result.sheet, budget);
       const sheetOrder = [...document.sheetOrder];
       sheetOrder.splice(index, 0, id);
-      return prepareCalculatedState({ ...base.state,
+      return (yield* planCalculatedState({ ...base.state,
         document: { ...document, sheets, sheetOrder, namedRanges },
         identities: { ...base.state.identities, nextSheet: next + 1 },
         calculation: { ...base.state.calculation,
           programs: { ...base.state.calculation.programs, [id]: null },
           filteredRows: { ...base.state.calculation.filteredRows, [id]: {} } },
-      }, {}, registry, limits, now, budget);
+      }, {}, registry, limits, now, budget));
     }
 
     case "cells.borderPreset": {
@@ -714,7 +910,7 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
         const sheet = document.sheets[command.sheetId];
         const writes = prepareBorderPreset(command.ranges, command.preset, command.style,
           {rows: sheet.gridRows, cols: sheet.gridCols}, sheet.merges, budget);
-        return prepareCommand(base, {kind: "cells.borders", sheetId: sheet.id, writes}, registry, limits, now, budget, commandBase);
+        return yield* planCommand(base, {kind: "cells.borders", sheetId: sheet.id, writes}, registry, limits, now, budget, commandBase, copyOrigins);
       } catch (error) {
         if (error instanceof TypeError) return {status: "rejected", code: "invalidCellBorder", message: error.message};
         throw error;
@@ -748,7 +944,7 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
       try {
         const sheet = document.sheets[command.sheetId];
         const writes = prepareRangeFormatting(command.ranges, command.format, {rows: sheet.gridRows, cols: sheet.gridCols}, budget, sheet.merges);
-        return prepareCommand(base, {kind: "cells.format", sheetId: sheet.id, writes}, registry, limits, now, budget, commandBase);
+        return yield* planCommand(base, {kind: "cells.format", sheetId: sheet.id, writes}, registry, limits, now, budget, commandBase, copyOrigins);
       } catch (error) {
         if (error instanceof TypeError) return {status: "rejected", code: "invalidCellFormat", message: error.message};
         throw error;
@@ -780,18 +976,20 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
       try {
         const content = command.kind === "cells.clearAll"
-          ? prepareCommand(base, {...command, kind: "cells.clearContent"}, registry, limits, now, budget, commandBase)
+          ? yield* planCommand(base, {...command, kind: "cells.clearContent"}, registry, limits, now, budget, commandBase, copyOrigins)
           : {status: "unchanged" as const};
         if (content.status === "rejected") return content;
         const metadata = prepareClearRangeMetadata(content.status === "prepared" ? ownData(content.state) : base.state,
-          command.sheetId, command.ranges, command.kind === "cells.clearAll" ? "all" : "formatting", budget);
+          command.sheetId, command.ranges, command.kind === "cells.clearAll" ? "all" : "formatting", budget, registry);
         if (metadata.status === "rejected") return metadata;
         if (metadata.status === "unchanged") return content;
         const prepared = metadata.cellChanges?.length
-          ? prepareCalculatedState(ownData(metadata.state), {[command.sheetId]: metadata.cellChanges}, registry, limits, now, budget, true)
+          ? (yield* planCalculatedState(ownData(metadata.state), {[command.sheetId]: metadata.cellChanges}, registry, limits, now, budget, true))
           : metadata;
         return {...prepared, validationSteps: "validationSteps" in content ? content.validationSteps : undefined};
       } catch (error) {
+        if (error instanceof SpillClearError) return {status: "rejected", code: "spillChildDestination", message: error.message,
+          spill: {sheetId: command.sheetId, coord: error.coord, anchor: error.anchor, range: error.range}};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidRangeClear", message: error.message};
         throw error;
       }
@@ -818,16 +1016,24 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
             || previous.value.content.input !== "" || previous.value.content.value !== null || previous.value.content.source !== undefined);
         });
         const writeCommand = {kind: "cells.write" as const, sheetId: sheet.id, writes};
-        const operation = prepareCommand(base, {...writeCommand, writes: changedWrites}, registry, limits, now, budget, commandBase);
+        const operation = yield* planCommand(base, {...writeCommand, writes: changedWrites}, registry, limits, now, budget, commandBase, copyOrigins);
         if (operation.status === "rejected") return operation;
         // Empty selected cells still participate in validation even when their
         // authored content already needs no change.
         const prepared = {...operation, validationSteps: ownData([{command: writeCommand}])};
-        if (prepared.status !== "prepared") return prepared;
-        const next = prepared.state.document, cleared = next.sheets[sheet.id];
+        const candidate = prepared.status === "prepared" ? ownData(prepared.state) : base.state;
+        const next = candidate.document, cleared = next.sheets[sheet.id];
         const cells = retainClearedCellFormats(sheet.cells, cleared.cells, writes, budget);
-        return {...prepared, state: {...prepared.state, document: {...next, sheets: {...next.sheets, [sheet.id]: {...cleared, cells}}}}};
+        const state = ownData({...candidate, document: {...next, sheets: {...next.sheets, [sheet.id]: {...cleared, cells}}}});
+        // Clearing the final followers retires their calculated definition;
+        // partial clears remain blank overrides. No growth is inferred here.
+        const inferred = yield* planTableCellEdits(state, sheet.id, writes, registry, limits, now, budget);
+        if (inferred.status === "rejected") return inferred;
+        if (inferred.status === "prepared") return {...prepared, status: "prepared", state: inferred.state};
+        return prepared.status === "prepared" ? {...prepared, state} : prepared;
       } catch (error) {
+        if (error instanceof SpillClearError) return {status: "rejected", code: "spillChildDestination", message: error.message,
+          spill: {sheetId: command.sheetId, coord: error.coord, anchor: error.anchor, range: error.range}};
         if (error instanceof TypeError) return {status: "rejected", code: "invalidClearContent", message: error.message};
         throw error;
       }
@@ -837,8 +1043,8 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
         return {status: "rejected", code: "missingSheet", message: "The worksheet does not exist."};
       try {
         const sheet = document.sheets[command.sheetId];
-        const writes = prepareTrimWhitespace(sheet.cells, command.ranges, {rows: sheet.gridRows, cols: sheet.gridCols}, budget);
-        return prepareCommand(base, {kind: "cells.write", sheetId: sheet.id, writes}, registry, limits, now, budget, commandBase);
+        const writes = prepareTrimWhitespace(sheet.cells, command.ranges, {rows: sheet.gridRows, cols: sheet.gridCols}, budget, base.state.calculation.generated[sheet.id]);
+        return yield* planCommand(base, {kind: "cells.write", sheetId: sheet.id, writes}, registry, limits, now, budget, commandBase, copyOrigins);
       } catch (error) {
         if (error instanceof TypeError) return {status: "rejected", code: "invalidTrimWhitespace", message: error.message};
         throw error;
@@ -856,6 +1062,7 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
       }
       if (!Array.isArray(command.writes) || command.writes.some(write => !write || typeof write.input !== "string"
         || write.interpretation !== undefined && write.interpretation !== "auto" && write.interpretation !== "text"
+        || write.formulaMode !== undefined && write.formulaMode !== "user" && write.formulaMode !== "canonical"
         || !Number.isSafeInteger(write.row) || write.row < 0 || write.row >= Number.MAX_SAFE_INTEGER
         || !Number.isSafeInteger(write.col) || write.col < 0 || write.col >= Number.MAX_SAFE_INTEGER)) {
         return { status: "rejected", code: "invalidCellWrite", message: "Cell writes require text and valid coordinates." };
@@ -869,62 +1076,14 @@ function prepareCommandCore(base: Version<WorkbookState>, command: Immutable<Wor
         if ((base.state.calculation.generated[command.sheetId]?.regions ?? []).some(region => isCoordInBounds(normalizeBounds(region.range), write))) {
           return {status: "rejected", code: "pivotResultCell", message: "Edit the PivotTable definition or source to change generated results."};
         }
-        const calculated = readStoredCell<CalculatedCell>(base.state.calculation.cells[command.sheetId] ?? null, write.row, write.col);
-        if (calculated.present && calculated.value.spill?.kind === "child") {
-          return { status: "rejected", code: "spillChild", message: "Edit the formula anchor to change a spilled array." };
-        }
+        // A direct input write authors a blocker inside a spill. Recalculation
+        // owns retiring the generated footprint and reporting SPILL at its anchor.
+        // Range operations retain their separate partial-spill protections.
       }
       const sheet = document.sheets[command.sheetId];
-      const prepared = prepareCellInputs(sheet.cells, command.writes, document.settings, registry);
+      const prepared = yield* planCellInputs(sheet.cells, command.writes, document.settings, registry);
       if (prepared.changes.length === 0) return { status: "unchanged" };
-      const sheets = { ...document.sheets, [command.sheetId]: {
-        ...sheet, cells: prepared.cells,
-        gridRows: Math.max(sheet.gridRows, prepared.requiredRows), gridCols: Math.max(sheet.gridCols, prepared.requiredCols),
-      } };
-      try {
-        const namedRanges = prepareNameGridGrowth(document.namedRanges, document.sheets, sheets, budget);
-        const totalOverrides = prepareTableTotalOverrides(document.tables, command.sheetId, prepared.changes, budget);
-        const overrides = prepareTableFormulaOverrides(totalOverrides, command.sheetId, prepared.changes, budget);
-        const headers = prepareTableHeaders(overrides, command.sheetId, prepared.cells, prepared.changes, budget);
-        if (sheet.protection && headers.renamed.length)
-          return {status: "rejected", code: "worksheetProtected", message: "Worksheet protection does not permit changing table headers."};
-        if (!headers.changes.length && !headers.renamed.length)
-          return prepareCalculatedState({...base.state, document: {...document, sheets, namedRanges, tables: headers.tables}}, {[command.sheetId]: prepared.changes}, registry, limits, now, budget, true);
-        sheets[command.sheetId] = {...sheets[command.sheetId], cells: headers.cells};
-        // Reconcile private input parsing and header normalization against the
-        // original cells. Temporary formulas must never enter the formula plan.
-        const normalized = new CellEditor<AuthoredCell>(sheet.cells);
-        for (const change of [...prepared.changes, ...headers.changes]) {
-          const final = readStoredCell<AuthoredCell>(headers.cells, change.row, change.col);
-          const original = readStoredCell<AuthoredCell>(sheet.cells, change.row, change.col);
-          if (equalData(final, original)) continue;
-          if (final.present) normalized.set(change.row, change.col, final.value);
-          else normalized.delete(change.row, change.col);
-        }
-        const settled = normalized.finish();
-        sheets[command.sheetId] = {...sheets[command.sheetId], cells: settled.cells};
-        if (!settled.changes.length && !headers.renamed.length) return {status: "unchanged"};
-        if (headers.renamed.length) {
-          const rewritten = prepareFormulaRewrite({sheets, programs: base.state.calculation.programs, names: namedRanges,
-            tables: headers.tables, additionalCells: {[command.sheetId]: settled.changes}, budget,
-            bindingTransform: {kind: "renameTableColumns", tables: headers.renamed.map(({table, renames}) => ({
-              sheetId: table.sheetId, tableName: table.name, range: table.range, renames}))},
-            rewrite: (formula, owner) => {
-              for (const {table, renames} of headers.renamed) {
-                const includeImplicit = owner.tableId === table.id || (owner.sheetId === table.sheetId && owner.cell !== undefined && isCoordInBounds(normalizeBounds(table.range), owner.cell));
-                formula = renameTableColumnsRefsInFormula(formula, {tableName: table.name, renames, includeImplicit});
-              }
-              return formula;
-            }});
-          const changes = {...rewritten.changes, [command.sheetId]: [...settled.changes, ...(rewritten.changes[command.sheetId] ?? [])]};
-          return prepareCalculatedState(ownData({...base.state, document: {...document, sheets: rewritten.sheets,
-            tables: rewritten.tables, namedRanges: rewritten.names}}), changes, registry, limits, now, budget);
-        }
-        return prepareCalculatedState({...base.state, document: {...document, sheets, namedRanges, tables: headers.tables}}, {[command.sheetId]: settled.changes}, registry, limits, now, budget, true);
-      } catch (error) {
-        if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
-        throw error;
-      }
+      return yield* planAuthoredCellChanges(base.state, command.sheetId, prepared, registry, limits, now, budget);
     }
 
     case "workbook.rememberColor": {

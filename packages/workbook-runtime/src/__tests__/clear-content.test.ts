@@ -38,7 +38,7 @@ it("rejects partial spills and clears whole footprints or anchors while retainin
   await runtime.execute({kind: "cells.format", sheetId, writes: [{row: 1, col: 0, format: {italic: true}}]});
   const before = runtime.snapshot();
   for (const ranges of [[range(1, 0)], [range(0, 0, 1, 0)]]) {
-    expect(await runtime.execute({kind: "cells.clearContent", sheetId, ranges})).toMatchObject({status: "rejected", code: "invalidClearContent"});
+    expect(await runtime.execute({kind: "cells.clearContent", sheetId, ranges})).toMatchObject({status: "rejected", code: "spillChildDestination", spill: {sheetId, coord: {row: 1, col: 0}, anchor: {row: 0, col: 0}, range: range(0, 0, 2, 0)}});
     expect(runtime.snapshot()).toBe(before);
   }
   for (const ranges of [[range(0, 0)], [range(0, 0), range(1, 0, 2, 0)]]) {

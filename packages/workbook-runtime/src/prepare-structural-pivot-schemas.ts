@@ -1,11 +1,10 @@
-import { resolvePivotRangeSourceGeometry } from "@msheet/pivot";
 import { normalizeBounds } from "@msheet/core/bounds";
 import type { PivotSource, WorkbookState } from "./model/workbook";
 import { AxisSplice } from "./internal/axis-splice";
 import { projectStructuralRange } from "./internal/structural-range";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { CalculationBudget } from "./model/calculation-limits";
-import { readCandidateDomainCell } from "./features/candidate-cell";
+import { capturePivotRangeSchema } from "./features/capture-pivot-range-schema";
 
 /** Capture disappearing headers from the original settled version. Converted
  * region schemas then pass through ordinary structural source projection. */
@@ -19,16 +18,10 @@ export function prepareStructuralPivotSchemas(state: Immutable<WorkbookState>, s
     const header = normalizeBounds(source.range).topLeft.row;
     if (splice.mapIndex(header) !== null || !projectStructuralRange(source.range, axis, splice)) continue;
     const sheet = state.document.sheets[sheetId];
-    budget.charge("maxMaterializedCells", source.fieldIds.length);
-    const geometry = resolvePivotRangeSourceGeometry(source, {grid: {rows: sheet.gridRows, cols: sheet.gridCols},
-      getCellData: (id, row, col) => {
-        if (id !== sheetId) throw new TypeError("Unexpected Pivot schema worksheet.");
-        return readCandidateDomainCell({cells: sheet.cells, calculated: state.calculation.cells[sheetId] ?? null,
-          generated: state.calculation.generated[sheetId]}, row, col, budget);
-      }});
+    const converted = capturePivotRangeSchema(source, {grid: {rows: sheet.gridRows, cols: sheet.gridCols}, cells: sheet.cells,
+      calculated: state.calculation.cells[sheetId] ?? null, generated: state.calculation.generated[sheetId]}, budget);
     if (!sources) {budget.charge("maxMaterializedCells", Object.keys(state.document.pivotSources).length); sources = {...state.document.pivotSources};}
-    sources[source.id] = ownData({...geometry, id: source.id, kind: "region" as const,
-      revision: source.revision, refreshPolicy: source.refreshPolicy});
+    sources[source.id] = converted;
   }
   return sources ? ownData({...state.document, pivotSources: sources}) : state.document;
 }

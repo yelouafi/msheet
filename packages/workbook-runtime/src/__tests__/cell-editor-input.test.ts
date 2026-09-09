@@ -1,0 +1,26 @@
+import { expect, it } from "vitest";
+import { FORMULA_FUNCTION_PACK as aggregates } from "@msheet/formula-pack-aggregates";
+import { createWorkbookRuntime } from "../index";
+const sheetId = "sheet-1", cell = {row: 0, col: 0};
+it("localizes editor formulas using captured settings without changing canonical source", async () => {
+  const runtime = createWorkbookRuntime({formulaFunctionPacks: [aggregates]}, () => {});
+  await runtime.execute({kind: "cells.write", sheetId, writes: [{...cell, input: "=SUM(1.5,2)"}]});
+  const english = runtime.snapshot();
+  await runtime.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR", functionLanguage: "fr", decimalSeparator: ",", thousandsSeparator: " "}});
+  const french = runtime.snapshot();
+  expect(french.cellEditorInput(sheetId, cell)).toBe("=SOMME(1,5;2)");
+  expect(french.cell(sheetId, cell)?.input).toBe("=SUM(1.5,2)");
+  expect(english.cellEditorInput(sheetId, cell)).toBe("=SUM(1.5,2)");
+  expect(() => french.cellEditorInput("missing", cell)).toThrow();
+});
+it("localizes literals and preserves empty and quoted text inputs", async () => {
+  const runtime = createWorkbookRuntime({}, () => {});
+  await runtime.execute({kind: "cells.write", sheetId, writes: [
+    {...cell, input: "12.50%"}, {row: 1, col: 0, input: "TRUE"}, {row: 2, col: 0, input: "'=SUM(1,2)"},
+  ]});
+  await runtime.execute({kind: "workbook.setSettings", settings: {locale: "fr-FR", functionLanguage: "fr", decimalSeparator: ",", thousandsSeparator: " "}});
+  expect(runtime.snapshot().cellEditorInput(sheetId, cell)).toBe("12,50%");
+  expect(runtime.snapshot().cellEditorInput(sheetId, {row: 1, col: 0})).toBe("VRAI");
+  expect(runtime.snapshot().cellEditorInput(sheetId, {row: 2, col: 0})).toBe("'=SUM(1,2)");
+  expect(runtime.snapshot().cellEditorInput(sheetId, {row: 3, col: 0})).toBe("");
+});

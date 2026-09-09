@@ -621,6 +621,23 @@ describe("SpreadsheetEngine workbook package", () => {
     });
   });
 
+  it("retains explicit chart name scope across legacy document loading and name edits", () => {
+    let engine = createWorkbook();
+    const sheetId = firstSheetId(engine), scope = {kind: "worksheet" as const, sheetId};
+    for (const [row, col, input] of [[0, 0, "Global"], [1, 0, "4"], [0, 2, "Local"], [1, 2, "9"]] as const)
+      engine.setCellInput(sheetId, row, col, input);
+    engine.defineNamedRange("Data", {sheetId, start: {row: 0, col: 0}, end: {row: 1, col: 0}});
+    engine.defineNamedRange("Data", {sheetId, start: {row: 0, col: 2}, end: {row: 1, col: 2}, scope});
+    const object = engine.createChartSheetObject(sheetId, {anchor: {cell: {row: 3, col: 3}}, chart: {
+      source: {kind: "namedRange", name: "Data", scope: {kind: "workbook"}, orientation: "columns"}}})!;
+    engine = SpreadsheetEngine.fromDocument(engine.createWorkbookDocument(), {persistence: null});
+    expect(engine.getResolvedChartData(object.id)?.series[0]?.values).toEqual([4]);
+    expect(engine.renameNamedRange("Data", "LocalData", scope)).toBe(true);
+    expect(engine.getResolvedChartData(object.id)?.series[0]?.values).toEqual([4]);
+    expect(engine.renameNamedRange("Data", "GlobalData")).toBe(true);
+    expect(engine.getResolvedChartData(object.id)?.series[0]?.values).toEqual([4]);
+  });
+
   it("resolves named-range chart sources through edits and redefinition", () => {
     const engine = createWorkbook();
     const sheetId = firstSheetId(engine);

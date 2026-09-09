@@ -4,7 +4,7 @@ import type {
 } from "react";
 import type { ChartAxisSpec } from "./spreadsheet-ui-session";
 import { ChevronRightIcon } from "./icons";
-import { useUiStrings } from "./ui-i18n";
+import {useChartEditorUiStrings} from "./chart-editor-ui-language";
 
 export function ChartOptionToggle({
   checked,
@@ -40,7 +40,7 @@ export function ChartValueAxisAdvancedOptions({
   testIdPrefix: string;
   onUpdate: (patch: Partial<ChartAxisSpec>) => void;
 }) {
-  const { t } = useUiStrings();
+  const { t } = useChartEditorUiStrings();
   const crossingMode = typeof axis?.crossesAt === "number"
     ? "custom"
     : axis?.crossesAt ?? "auto";

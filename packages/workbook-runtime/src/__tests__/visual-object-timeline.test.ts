@@ -51,7 +51,7 @@ it("matches an independent object catalog across mixed edits, shared allocation,
 it("allows edits and deletion at identity exhaustion without reusing an imported object identity", async () => {
   const runtime = createWorkbookRuntime({}, () => {});
   const doc = JSON.parse(JSON.stringify(runtime.snapshot().document()));
-  const id = `object-${Number.MAX_SAFE_INTEGER}`;
+  const id = `object-${Number.MAX_SAFE_INTEGER - 1}`;
   doc.sheetObjects[id] = {...header(0), id, kind: "chart", chart: {title: "Imported"}};
   const loaded = loadWorkbookRuntime(doc, {}, () => {});
   if (loaded.status !== "loaded") throw new Error("Expected load");

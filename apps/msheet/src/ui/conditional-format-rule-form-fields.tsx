@@ -10,7 +10,7 @@ import type {
   ConditionalFormatRuleFormValues,
 } from "./conditional-format-rule-form-contract";
 import type { SpreadsheetConditionalFormatPivotScopeReadModel } from "./spreadsheet-ui-session";
-import { useUiStrings } from "./ui-i18n";
+import { useConditionalFormatUiStrings } from "./conditional-format-ui-language";
 
 interface ConditionalFormatRuleFormFieldsProps {
   actions: ConditionalFormatRuleFormActions;
@@ -33,7 +33,7 @@ export function ConditionalFormatRuleFormFields({
   validation,
   values,
 }: ConditionalFormatRuleFormFieldsProps) {
-  const { t } = useUiStrings();
+  const { t } = useConditionalFormatUiStrings();
 
   return (
     <div className="space-y-3">

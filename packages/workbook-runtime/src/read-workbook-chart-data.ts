@@ -1,3 +1,4 @@
+import {numberBackend, type NumericBackend} from "@msheet/core/numeric";
 import { chartPointCell } from "./features/chart-reference-vectors";
 import type { ChartSheetObjectSpec } from "./model/chart";
 import type { WorkbookChartData, WorkbookChartSample } from "./model/chart-read";
@@ -11,13 +12,19 @@ import type { ChartReferencePoint } from "./features/chart-reference-vectors";
 /** Normalize ordinary and semantic Pivot samples without fabricating coordinates
  * for missing intersections. Display geometry remains a renderer concern. */
 export function readWorkbookChartData(state: Immutable<WorkbookState>, sheetId: string, chart: Immutable<ChartSheetObjectSpec>,
-  limits: CalculationLimits, budget: CalculationBudget): Immutable<WorkbookChartData> | null {
+  limits: CalculationLimits, budget: CalculationBudget, numericBackend: NumericBackend = numberBackend): Immutable<WorkbookChartData> | null {
   const chartType = chart.type ?? "column";
   if (chart.pivotChart) {
     if (chart.source?.kind !== "pivotTableResult") return null;
-    const data = readCandidatePivotChart(state, chart.source.pivotTableId, budget, chart);
+    const data = readCandidatePivotChart(state, chart.source.pivotTableId, budget, chart, numericBackend);
     if (!data) return null;
-    const series = chartType === "pie" ? data.series.slice(0, 1) : data.series;
+    const first = chart.series?.[0];
+    const selected = first?.semanticKey !== undefined
+      ? data.series.find(series => series.semanticKey === first.semanticKey)
+      : first?.sourceIndex !== undefined && !first.valuesSource && !first.xValuesSource && !first.bubbleSizeSource && !first.nameSource
+        ? data.series.find(series => series.sourceIndex === first.sourceIndex)
+        : data.series[0];
+    const series = chartType === "pie" ? selected ? [selected] : [] : data.series;
     budget.charge("maxMaterializedCells", data.categories.length + series.length);
     return ownData({kind: "pivot", chartType,
       pivot: {id: data.pivotId, sourceRevision: data.sourceRevision, resultRevision: data.resultRevision},

@@ -1,16 +1,34 @@
-import { WorkbookRuntime as RuntimeImplementation, type WorkbookRuntimeOptions, type WorkbookLoadOptions, type WorkbookCommit, type WorkbookCommandOutcome } from "./WorkbookRuntime";
+import { WorkbookRuntime as RuntimeImplementation, type WorkbookRuntimeOptions, type WorkbookLoadOptions, type WorkbookCommit, type WorkbookCommandOutcome, type WorkbookCommandSubmission } from "./WorkbookRuntime";
 import type { CommandRejection } from "./command-rejection";
 import type { WorkbookCommand } from "./commands";
 import type { WorkbookSnapshot } from "./create-workbook-snapshot";
 import type { ReversibleChange } from "./internal/version-store";
+import type {FormulaFunctionPack} from "@msheet/formula/function-pack";
+import type {WorkbookFormulaFunctionPacks} from "./captured-formula-function-packs";
+import type {WorkbookCellShiftQuery, WorkbookCellShiftAvailability} from "./cell-shift-availability";
 
 /** Public authority over one workbook. All reads are retained snapshots and all
- * writes are semantic commands or exact restoration of an opaque history token. */
+ * mutations are queued semantic operations or exact restoration of history. */
 export interface WorkbookRuntime {
   snapshot(): WorkbookSnapshot;
+  /** Read-only semantic preparation, shared per current version and query.
+   * A successful check grants no publication authority; commands prepare afresh. */
+  checkCellShift(query: WorkbookCellShiftQuery): Promise<WorkbookCellShiftAvailability>;
   execute(command: WorkbookCommand): Promise<WorkbookCommandOutcome>;
+  /** Returns correlation identity before any publication. The identity grants
+   * no mutation authority and survives private background re-preparation. */
+  submit(command: WorkbookCommand): WorkbookCommandSubmission;
   restore(change: ReversibleChange, direction: "undo" | "redo"): Promise<WorkbookCommandOutcome>;
   subscribe(listener: (commit: WorkbookCommit) => void): () => void;
+  pendingCommandCount(): number;
+  subscribePendingCommands(listener: (count: number) => void): () => void;
+  /** Cancel suspended commands atomically; committed history is unchanged. */
+  cancelPendingCommands(): boolean;
+  /** Trusted host extension installation. Recalculates atomically and returns
+   * history that retains the previous environment as well as its results. */
+  setFormulaFunctionPacks(packs: readonly FormulaFunctionPack[] | WorkbookFormulaFunctionPacks): Promise<WorkbookCommandOutcome>;
+  /** Cancel outstanding work and end mutation authority; snapshots stay valid. */
+  dispose(): void;
 }
 
 /** Development replacement API; full legacy feature/adapter parity is still in
@@ -32,10 +50,30 @@ export function loadWorkbookRuntime(document: unknown, options: WorkbookLoadOpti
   return loaded.status === "rejected" ? Object.freeze(loaded) : Object.freeze({status: "loaded", runtime: facade(loaded.runtime)});
 }
 
+/** Construct a fresh runtime from adapter-authored data and explicit evaluation
+ * inputs. Formula values are recalculated, manual Pivot captures are retained,
+ * and strict reconstruction validates the complete result before it escapes. */
+export function importWorkbookRuntime(document: unknown, options: WorkbookLoadOptions,
+  onListenerError: (error: unknown) => void): WorkbookLoadOutcome {
+  if (typeof onListenerError !== "function") throw new TypeError("Expected an observer error reporter.");
+  const imported = RuntimeImplementation.fromImport(document, options, onListenerError);
+  return imported.status === "rejected" ? Object.freeze(imported) : Object.freeze({status: "loaded", runtime: facade(imported.runtime)});
+}
+
 function facade(runtime: RuntimeImplementation): WorkbookRuntime {
   return Object.freeze({
     snapshot: () => runtime.snapshot(),
+    checkCellShift: (query: WorkbookCellShiftQuery) => runtime.checkCellShift(query),
+    dispose: () => runtime.dispose(),
+    pendingCommandCount: () => runtime.pendingCommandCount(),
+    cancelPendingCommands: () => runtime.cancelPendingCommands(),
+    setFormulaFunctionPacks: (packs: readonly FormulaFunctionPack[] | WorkbookFormulaFunctionPacks) => runtime.setFormulaFunctionPacks(packs),
+    subscribePendingCommands: (listener: (count: number) => void) => {
+      if (typeof listener !== "function") throw new TypeError("Expected a pending command listener.");
+      return runtime.subscribePendingCommands(listener);
+    },
     execute: (command: WorkbookCommand) => runtime.execute(command),
+    submit: (command: WorkbookCommand) => runtime.submit(command),
     restore: (change: ReversibleChange, direction: "undo" | "redo") => runtime.restore(change, direction),
     subscribe: (listener: (commit: WorkbookCommit) => void) => {
       if (typeof listener !== "function") throw new TypeError("Expected a workbook commit listener.");

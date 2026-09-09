@@ -1,3 +1,4 @@
+import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 import type { SheetObject } from "./model/chart";
 import type { FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 
@@ -6,12 +7,16 @@ import { ownData, type Immutable } from "./internal/owned-data";
 import type { Preparation } from "./internal/command-coordinator";
 import type { WorkbookState } from "./model/workbook";
 import { CalculationLimitError, type CalculationBudget, type CalculationLimits } from "./model/calculation-limits";
-import { prepareSettledPivotRefresh } from "./prepare-settled-pivot-refresh";
+import {planPivotDefinitionCalculation, type PivotDefinitionCalculationPreparation} from "./prepare-pivot-definition-calculation";
 
 /** Removing a slicer removes its owned filters and refreshes their surviving
  * Pivot owners in the same private transaction, including manual reports. */
-export function prepareSlicerDeletion(base: Immutable<WorkbookState>, state: Immutable<WorkbookState>, ids: readonly string[],
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): Preparation<WorkbookState> {
+export function prepareSlicerDeletion(...args: Parameters<typeof planSlicerDeletion>): Preparation<WorkbookState> {
+  return runPivotCalculationPlan(planSlicerDeletion(...args));
+}
+
+export function* planSlicerDeletion(base: Immutable<WorkbookState>, state: Immutable<WorkbookState>, ids: readonly string[],
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<PivotDefinitionCalculationPreparation> {
   try {
     if (!Array.isArray(ids)) throw new TypeError("Expected slicer IDs.");
     budget.charge("maxMaterializedCells", ids.length);
@@ -46,7 +51,7 @@ export function prepareSlicerDeletion(base: Immutable<WorkbookState>, state: Imm
     const pivots = preparePivotRemoval(document.pivotTables, [], [...removed]);
     const candidate = ownData({...state, document: {...document, sheetObjects: objects, pivotTables: pivots.pivots}});
     return pivots.refreshPivotIds.length
-      ? prepareSettledPivotRefresh(base, candidate, pivots.refreshPivotIds, registry, limits, now, budget)
+      ? yield* planPivotDefinitionCalculation(base, candidate, pivots.refreshPivotIds, registry, limits, now, budget)
       : {status: "prepared", state: candidate};
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};

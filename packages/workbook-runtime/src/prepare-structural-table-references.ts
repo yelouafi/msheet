@@ -1,6 +1,7 @@
 import type { RuleReferenceTransform } from "./model/rule-formula-binding";
+import type {CellCoord} from "@msheet/core/types";
 import { isCoordInBounds, normalizeBounds } from "@msheet/core/bounds";
-import { invalidateTableColumnRefsInFormula } from "@msheet/formula-language";
+import { invalidateTableColumnRefsInFormula, type FormulaFunctionRegistryReadView } from "@msheet/formula-language";
 import type { AuthoredWorkbook, AuthoredSheet } from "./model/workbook";
 import { ownData, type Immutable } from "./internal/owned-data";
 import { AxisSplice } from "./internal/axis-splice";
@@ -9,13 +10,16 @@ import type { CalculationBudget } from "./model/calculation-limits";
 import { prepareFormulaRewrite } from "./features/sheet-references";
 import { collectRuleFormulas } from "./features/document-rule-formula-slots";
 import { updateRuleFormulaSlots } from "./features/update-rule-formula-slots";
+import {createTableRemovalRuleTransform} from "./features/table-removal-rule-transform";
+
+export type TableReferenceRemoval = Immutable<Extract<RuleReferenceTransform, {kind: "invalidateTableColumns"}>["tables"][number]> & {readonly tableId: string};
 
 /** Invalidate removed owners in ORIGINAL coordinates before any cells move.
  * Bind rule instances first so implicit references use each instance's table
  * membership, rather than one anchor's membership for an entire rule. */
 export function prepareStructuralTableReferences(document: Immutable<AuthoredWorkbook>, sheetId: string,
-  axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget) {
-  const removals: (Immutable<Extract<RuleReferenceTransform, {kind: "invalidateTableColumns"}>["tables"][number]> & {tableId: string})[] = [];
+  axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView) {
+  const removals: TableReferenceRemoval[] = [];
   for (const table of Object.values(document.tables)) {
     budget.charge("maxCellReads", 1);
     if (table.sheetId !== sheetId) continue;
@@ -31,6 +35,14 @@ export function prepareStructuralTableReferences(document: Immutable<AuthoredWor
         columnNames: columns.map(column => column.name), entireTable});
     }
   }
+  return prepareTableRemovalReferences(document, removals, budget, registry,
+    (id, cell) => id !== sheetId || splice.mapIndex(cell[axis]) !== null);
+}
+
+/** One ordered reference invalidation for already-projected table owners. This
+ * runs in original coordinates before either whole-axis or local relocation. */
+export function prepareTableRemovalReferences(document: Immutable<AuthoredWorkbook>, removals: readonly TableReferenceRemoval[], budget: CalculationBudget, registry?: FormulaFunctionRegistryReadView,
+  ownerSurvives?: (sheetId: string, cell: CellCoord) => boolean) {
   if (!removals.length) return {document, changes: {}};
   const sheets: Record<string, Immutable<AuthoredSheet>> = Object.create(null);
   for (const sheet of Object.values(document.sheets)) {
@@ -54,7 +66,8 @@ export function prepareStructuralTableReferences(document: Immutable<AuthoredWor
     sheets[sheet.id] = ownData({...sheet, ...(conditionalFormats ? {conditionalFormats} : {}), ...(dataValidationRules ? {dataValidationRules} : {})});
   }
   const rewritten = prepareFormulaRewrite({sheets, tables: document.tables, names: document.namedRanges,
-    programs: {}, cellTraversal: "authored", budget,
+    programs: {}, cellTraversal: "structured", budget,
+    ruleBindingTransform: createTableRemovalRuleTransform(document.tables, removals, budget, registry, ownerSurvives),
     bindingTransform: {kind: "invalidateTableColumns", tables: removals.map(({tableId: _id, ...descriptor}) => descriptor)},
     rewrite: (formula, owner) => {
       for (const removal of removals) {

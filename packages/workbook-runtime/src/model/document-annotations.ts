@@ -1,4 +1,5 @@
 import { decodeDocumentAreaReference } from "../features/document-area-reference";
+import {decodeNameReferenceScope} from "../features/name-reference-scope";
 import type { CalculationBudget } from "./calculation-limits";
 import type { CellHyperlink } from "./cell";
 import type { CellNote } from "@msheet/core/types";
@@ -16,7 +17,7 @@ export function decodeDocumentNote(input: unknown): Immutable<CellNote> {
  * URLs; navigation resolves availability when invoked. Coordinates remain safe
  * logical addresses even when beyond a target's current allocated grid. */
 export function decodeDocumentHyperlink(input: unknown, budget: CalculationBudget): Immutable<CellHyperlink> {
-  const link = readDocumentRecord(input, ["kind", "target", "location", "sheetId", "range", "areas", "name", "tooltip", "display"]);
+  const link = readDocumentRecord(input, ["kind", "target", "location", "sheetId", "range", "areas", "name", "scope", "tooltip", "display"]);
   const optional: {tooltip?: string; display?: string} = {};
   for (const key of ["tooltip", "display"] as const) {
     if (link[key] !== undefined) {
@@ -30,8 +31,9 @@ export function decodeDocumentHyperlink(input: unknown, budget: CalculationBudge
     return ownData({kind: "external", target: link.target, ...optional,
       ...(link.location === undefined ? {} : {location: link.location})});
   }
-  if (link.kind === "namedRange" && only("name") && typeof link.name === "string" && link.name.length > 0) {
-    return ownData({kind: "namedRange", name: link.name, ...optional});
+  if (link.kind === "namedRange" && only("name", "scope") && typeof link.name === "string" && link.name.length > 0) {
+    const scope = link.scope === undefined ? undefined : decodeNameReferenceScope(link.scope, undefined, budget);
+    return ownData({kind: "namedRange", name: link.name, ...(scope ? {scope} : {}), ...optional});
   }
   if (link.kind === "range" && only("sheetId", "areas") && link.areas !== undefined) {
     const reference = decodeDocumentAreaReference({sheetId: link.sheetId, areas: link.areas}, budget);

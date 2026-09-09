@@ -2,16 +2,16 @@ import { canonicalizeFormulaInput, getFormulaExpression, parse, type FormulaFunc
 import { tokenize } from "@msheet/formula/tokenizer";
 import type { CellCoord, NamedRangeScope } from "@msheet/core/types";
 import type { AuthoredName as NamedRange } from "../model/workbook";
-import { createNamedRange, getNamedRangeStorageKey, isValidNamedRangeName, normalizeNamedRangeKey } from "@msheet/core/named-ranges";
+import { CURRENT_WORKBOOK_NAME_QUALIFIER, createNamedRange, getNamedRangeStorageKey, isValidNamedRangeName, normalizeNamedRangeKey } from "@msheet/core/named-ranges";
 import type { SingleWorkbookCommand } from "../commands";
 import type { CommandRejection } from "../command-rejection";
 import { equalData } from "../internal/equal-data";
 import { ownData, type Immutable } from "../internal/owned-data";
 
-type NameCommand = Exclude<Extract<SingleWorkbookCommand, { kind: `name.${string}` }>, {kind: "name.setPivotResult"}>;
+type NameCommand = Exclude<Extract<SingleWorkbookCommand, { kind: `name.${string}` }>, {kind: "name.setPivotResult" | "name.rename"}>;
 export function prepareName(
   names: Readonly<Record<string, Immutable<NamedRange>>>,
-  sheetIds: readonly string[],
+  sheets: Readonly<Record<string, {readonly gridRows: number; readonly gridCols: number}>>,
   tableNames: readonly string[],
   command: Immutable<NameCommand>,
   registry: FormulaFunctionRegistryReadView,
@@ -19,16 +19,25 @@ export function prepareName(
   const invalid = (message: string): CommandRejection => ({ status: "rejected", code: "invalidName", message });
   if (typeof command.name !== "string" || !isValidNamedRangeName(command.name)) return invalid("Invalid defined name.");
   const scope = command.scope ?? { kind: "workbook" };
-  if (scope.kind !== "workbook" && (scope.kind !== "worksheet" || !sheetIds.includes(scope.sheetId))) return invalid("Invalid name scope.");
+  if (scope.kind !== "workbook" && (scope.kind !== "worksheet" || !Object.hasOwn(sheets, scope.sheetId))) return invalid("Invalid name scope.");
   const key = getNamedRangeStorageKey(command.name, scope);
   if (command.kind === "name.remove") {
     if (!Object.hasOwn(names, key)) return { status: "prepared", names };
     const { [key]: _removed, ...remaining } = names;
     return { status: "prepared", names: ownData(remaining) };
   }
-  if (!sheetIds.includes(command.sheetId)) return invalid("Name target worksheet does not exist.");
+  if (command.kind === "name.setComment") {
+    if (typeof command.comment !== "string" || command.comment.length > 255) return invalid("Invalid name comment.");
+    if (!Object.hasOwn(names, key)) return invalid("The defined name does not exist.");
+    const previous = names[key];
+    if ((previous.comment ?? "") === command.comment) return {status: "prepared", names};
+    const {comment: _comment, ...definition} = previous;
+    return {status: "prepared", names: ownData({...names, [key]: {...definition, ...(command.comment ? {comment: command.comment} : {})}})};
+  }
+  if (!Object.hasOwn(sheets, command.sheetId)) return invalid("Name target worksheet does not exist.");
+  const sheet = sheets[command.sheetId];
   const validCoord = (coord: Immutable<CellCoord>) => coord && Number.isSafeInteger(coord.row) && coord.row >= 0
-    && coord.row < Number.MAX_SAFE_INTEGER && Number.isSafeInteger(coord.col) && coord.col >= 0 && coord.col < Number.MAX_SAFE_INTEGER;
+    && coord.row < sheet.gridRows && Number.isSafeInteger(coord.col) && coord.col >= 0 && coord.col < sheet.gridCols;
   const start = command.kind === "name.setFormula" ? command.baseCell : command.start;
   const end = command.kind === "name.setFormula" ? command.baseCell : command.end;
   if (!validCoord(start) || (end !== undefined && !validCoord(end))) return invalid("Invalid named range coordinates.");
@@ -40,7 +49,7 @@ export function prepareName(
     const formula = canonicalizeFormulaInput(command.refersTo, { functionRegistry: registry });
     const expression = getFormulaExpression(formula);
     if (expression === null) return invalid("Expected a defined-name formula.");
-    try { parse(tokenize(expression), { functionRegistry: registry }); }
+    try { parse(tokenize(expression, {decimalSeparator: "."}), { functionRegistry: registry }); }
     catch { return invalid("Invalid defined-name formula syntax."); }
     definition.refersTo = formula;
     definition.baseCell = { ...command.baseCell };
@@ -64,12 +73,15 @@ export function resolveStoredName(
   names: Readonly<Record<string, Immutable<NamedRange>>>, name: string,
   currentSheetId: string, qualifier: string | undefined,
   sheetIdForName: (name: string) => string | undefined, workbookName: string | null,
+  scope?: Immutable<NamedRangeScope>,
 ): Immutable<NamedRange> | undefined {
   const read = (scope: NamedRangeScope) => {
     const key = getNamedRangeStorageKey(name, scope);
     return Object.hasOwn(names, key) ? names[key] : undefined;
   };
+  if (scope !== undefined) return read(scope);
   if (qualifier !== undefined) {
+    if (qualifier === CURRENT_WORKBOOK_NAME_QUALIFIER) return read({kind: "workbook"});
     const sheetId = sheetIdForName(qualifier);
     if (sheetId) return read({ kind: "worksheet", sheetId });
     return workbookName && normalizeNamedRangeKey(workbookName) === normalizeNamedRangeKey(qualifier)

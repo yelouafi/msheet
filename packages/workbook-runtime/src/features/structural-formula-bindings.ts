@@ -1,8 +1,16 @@
+import { rewriteStructuralFormulaReferences } from "./structural-formula-references";
+import { rewriteStructuralGeneratedFormulaReferences } from "./structural-generated-formula-references";
+import {decodeNameReferenceRename, rewriteRenamedNameReferences} from "./name-reference-rename";
+import type {NameReferenceRename} from "../model/name-reference-rename";
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
+import {moveCellContent} from "./move-cell-content";
+import {rewriteMovedFormulaNames} from "./move-formula-name-scope";
 import { decodeDocumentGeneratedReferenceRegions } from "./document-generated-reference-regions";
 import type { CellCoord, CellRange, SelectionRange } from "@msheet/core/types";
 import { renameNamedRangeQualifierRefsInFormula, type FormulaFunctionRegistryReadView, renameTableColumnsRefsInFormula, renameTableRefsInFormula, invalidateTableColumnRefsInFormula, invalidateSheetRefsInFormula, renameSheetRefsInFormula, translateFormulaReferences } from "@msheet/formula-language";
 import { AxisSplice } from "../internal/axis-splice";
+import { CellShift } from "../internal/cell-shift";
+import { rewriteCellShiftFormulaReferences, validateCellShiftFormulaReferences } from "./cell-shift-formula-references";
 import { ownData, type Immutable } from "../internal/owned-data";
 import { unionRuleRanges } from "../internal/row-range-permutation";
 import type { CalculationBudget } from "../model/calculation-limits";
@@ -76,30 +84,11 @@ export function extendStructuralFormulaBindings(current: readonly Immutable<Stru
 
 /** Expand only interior rule coverage. Leading/trailing insertion boundaries
  * do not acquire coverage. Formula partitions remain part of one logical rule. */
-function inheritInsertedFormulaBindings(projected: readonly StructuralFormulaBinding[], coverage: readonly Immutable<SelectionRange>[],
-  target: Basis["target"], axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget) {
+export function inheritInsertedFormulaBindings(projected: readonly StructuralFormulaBinding[], coverage: readonly Immutable<SelectionRange>[],
+  target: Basis["target"], axis: "row" | "col", splice: Pick<AxisSplice, "kind" | "index" | "count" | "size">, budget: CalculationBudget, includeVacatedTail = false) {
   if (splice.kind !== "insert" || !projected.some(binding => { budget.charge("maxCellReads", 1); return binding.basis.host.id === target.id; })) return ownData(projected);
   const other = axis === "row" ? "col" : "row";
-  // Intersect the two cross-sections of logical coverage. Arbitrary formula
-  // partition boundaries must not change whether a cell inherits the rule.
-  const sections = [splice.index - 1, splice.index].map(index => {
-    const ranges: SelectionRange[] = [];
-    for (const range of coverage) {
-      budget.charge("maxCellReads", 1);
-      if (range.start[axis] > index || range.end[axis] < index) continue;
-      budget.charge("maxMaterializedCells", 1);
-      ranges.push({start: {...range.start, [axis]: splice.index}, end: {...range.end, [axis]: splice.index + splice.count - 1}});
-    }
-    return unionRuleRanges(ranges, budget);
-  });
-  const bands: SelectionRange[] = [];
-  for (const before of sections[0]) for (const after of sections[1]) {
-    budget.charge("maxDependencyEdges", 1);
-    const start = Math.max(before.start[other], after.start[other]), end = Math.min(before.end[other], after.end[other]);
-    if (start > end) continue;
-    budget.charge("maxMaterializedCells", 1);
-    bands.push({start: {...before.start, [other]: start}, end: {...before.end, [other]: end}});
-  }
+  const bands = insertedRuleCoverage(coverage, axis, splice, budget, includeVacatedTail);
   const inherited: Immutable<StructuralFormulaBinding>[] = [];
   for (const range of bands) {
     budget.charge("maxCellReads", 1);
@@ -126,6 +115,36 @@ function inheritInsertedFormulaBindings(projected: readonly StructuralFormulaBin
   }
   budget.charge("maxMaterializedCells", projected.length + inherited.length);
   return ownData([...projected, ...inherited]);
+}
+
+/** Interior insertion coverage is shared by formula and nonformula rules. */
+export function insertedRuleCoverage(coverage: readonly Immutable<SelectionRange>[], axis: "row" | "col",
+  splice: Pick<AxisSplice, "kind" | "index" | "count" | "size">, budget: CalculationBudget, includeVacatedTail = false) {
+  // Local cell shifts explicitly inherit inserted cells through their vacated
+  // tail. Whole-axis range owners retain the bounds of surviving members.
+  if (splice.kind !== "insert" || !includeVacatedTail && splice.index >= splice.size - splice.count) return [];
+  const other = axis === "row" ? "col" : "row";
+  // Intersect the two cross-sections of logical coverage. Arbitrary formula
+  // partition boundaries must not change whether a cell inherits the rule.
+  const sections = [splice.index - 1, splice.index].map(index => {
+    const ranges: SelectionRange[] = [];
+    for (const range of coverage) {
+      budget.charge("maxCellReads", 1);
+      if (range.start[axis] > index || range.end[axis] < index) continue;
+      budget.charge("maxMaterializedCells", 1);
+      ranges.push({start: {...range.start, [axis]: splice.index}, end: {...range.end, [axis]: splice.index + splice.count - 1}});
+    }
+    return unionRuleRanges(ranges, budget);
+  });
+  const bands: SelectionRange[] = [];
+  for (const before of sections[0]) for (const after of sections[1]) {
+    budget.charge("maxDependencyEdges", 1);
+    const start = Math.max(before.start[other], after.start[other]), end = Math.min(before.end[other], after.end[other]);
+    if (start > end) continue;
+    budget.charge("maxMaterializedCells", 1);
+    bands.push({start: {...before.start, [other]: start}, end: {...before.end, [other]: end}});
+  }
+  return bands;
 }
 
 /** Inherit formulas from one neighboring row/column after structural projection.
@@ -201,6 +220,11 @@ export function transformStructuralFormulaBindingTables(current: readonly Immuta
     if ("renames" in table) for (const rename of table.renames) budget.charge("maxExpressionSteps", rename.oldColumnName.length + rename.newColumnName.length);
     else for (const name of table.columnNames) budget.charge("maxExpressionSteps", name.length);
   }
+  if (transform.kind === "invalidateTableColumns") for (const region of transform.implicitRanges ?? []) {
+    budget.charge("maxMaterializedCells", region.columnNames.length + 1);
+    budget.charge("maxExpressionSteps", region.sheetId.length);
+    for (const name of region.columnNames) budget.charge("maxExpressionSteps", name.length);
+  }
   const owned = ownData(transform), result: StructuralFormulaBinding[] = [];
   for (const binding of current) {
     budget.charge("maxMaterializedCells", binding.transforms.length + 2);
@@ -210,13 +234,13 @@ export function transformStructuralFormulaBindingTables(current: readonly Immuta
 }
 
 export function renameStructuralFormulaBindingWorkbook(current: readonly Immutable<StructuralFormulaBinding>[],
-  oldName: string, newName: string, budget: CalculationBudget) {
+  oldName: string, newName: string, budget: CalculationBudget, nameKeys?: readonly string[]) {
   if (![oldName, newName].every(name => typeof name === "string" && name.trim())) throw new TypeError("Invalid formula binding workbook rename.");
   budget.charge("maxExpressionSteps", oldName.length + newName.length);
   const result: StructuralFormulaBinding[] = [];
   for (const binding of current) {
     budget.charge("maxMaterializedCells", binding.transforms.length + 2);
-    result.push({...binding, transforms: [...binding.transforms, {kind: "renameWorkbook", oldName, newName}]});
+    result.push({...binding, transforms: [...binding.transforms, {kind: "renameWorkbook", oldName, newName, ...(nameKeys === undefined ? {} : {nameKeys})}]});
   }
   return ownData(result);
 }
@@ -227,11 +251,28 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
   if (![cell.row, cell.col].every(Number.isSafeInteger) || cell.row < range.start.row || cell.row > range.end.row
     || cell.col < range.start.col || cell.col > range.end.col) throw new TypeError("Cell outside formula binding coverage.");
   let point = {...cell};
+  let cellHost = binding.basis.host;
   const copyDestinations = new Map<number, number>();
   for (let i = binding.transforms.length - 1; i >= 0; i--) {
     budget.charge("maxDependencyEdges", 1);
     const step = binding.transforms[i];
-    if (step.kind === "renameSheet" || step.kind === "deleteSheet" || step.kind === "renameTable" || step.kind === "renameTableColumns" || step.kind === "invalidateTableColumns" || step.kind === "renameWorkbook") continue;
+    if (step.kind === "move") {
+      if (step.relocate) {
+        if (cellHost.id !== step.nameScope.targetSheetId) throw new TypeError("Inconsistent formula move host transition.");
+        point = {row: point.row + step.sourceRange.start.row - step.targetStart.row,
+          col: point.col + step.sourceRange.start.col - step.targetStart.col};
+        if (point.row < step.sourceRange.start.row || point.row > step.sourceRange.end.row
+          || point.col < step.sourceRange.start.col || point.col > step.sourceRange.end.col)
+          throw new TypeError("Formula move instance is outside the captured source range.");
+        cellHost = {id: step.nameScope.sourceSheetId, name: step.nameScope.sourceSheetName};
+      }
+      continue;
+    }
+    if (step.kind === "rehost") {
+      if (cellHost.id !== step.target.id) throw new TypeError("Inconsistent formula binding host transition.");
+      cellHost = step.source; continue;
+    }
+    if (step.kind === "renameName" || step.kind === "renameSheet" || step.kind === "deleteSheet" || step.kind === "renameTable" || step.kind === "renameTableColumns" || step.kind === "invalidateTableColumns" || step.kind === "renameWorkbook") continue;
     if (step.kind === "copy") {
       budget.charge("maxMaterializedCells", 1);
       copyDestinations.set(i, point[step.axis]);
@@ -242,13 +283,46 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
     throw new TypeError("Invalid formula binding basis coordinate.");
   budget.charge("maxExpressionSteps", binding.basis.formula.length);
   let formula = translateFormulaReferences(binding.basis.formula, point.row - binding.basis.anchor.row, point.col - binding.basis.anchor.col);
-  let host = binding.basis.referenceHost ?? binding.basis.host;
+  let host = binding.basis.referenceHost ?? cellHost;
   for (let i = 0; i < binding.transforms.length; i++) {
     const step = binding.transforms[i];
     budget.charge("maxDependencyEdges", 1);
+    if (step.kind === "move") {
+      const scope = step.nameScope;
+      if (step.relocate && cellHost.id !== scope.sourceSheetId) throw new TypeError("Inconsistent formula move host transition.");
+      const moved = moveCellContent({kind: "formula", formula}, {sourceSheetName: scope.sourceSheetName,
+        targetSheetName: scope.targetSheetName, sourceStart: step.sourceRange.start, sourceEnd: step.sourceRange.end,
+        targetStart: step.targetStart, referenceHostSheetName: host.name,
+        outputHostSheetName: step.relocate && !step.preserveReferenceHost ? scope.targetSheetName : host.name}, budget);
+      if (moved.kind !== "formula") throw new TypeError("Formula move lost its formula content.");
+      formula = moved.formula;
+      if (step.relocate) {
+        if (!step.preserveReferenceHost && (scope.sourceLocalNames.length || scope.unresolvedSourceNames.length || scope.shadowedWorkbookNames.length)) {
+          if (!registry) throw new TypeError("Formula move name replay requires a function registry.");
+          formula = rewriteMovedFormulaNames(formula, scope, budget, registry);
+        }
+        point = {row: point.row + step.targetStart.row - step.sourceRange.start.row,
+          col: point.col + step.targetStart.col - step.sourceRange.start.col};
+        cellHost = {id: scope.targetSheetId, name: scope.targetSheetName};
+        if (!step.preserveReferenceHost) host = cellHost;
+      }
+      continue;
+    }
+    if (step.kind === "rehost") {
+      if (cellHost.id !== step.source.id) throw new TypeError("Inconsistent formula binding host transition.");
+      cellHost = step.target; host = step.target; continue;
+    }
+    if (step.kind === "renameName") {
+      if (!registry) throw new TypeError("Defined-name rename replay requires a function registry.");
+      formula = rewriteRenamedNameReferences(formula, host.id, step, budget, registry);
+      continue;
+    }
     if (step.kind === "renameWorkbook") {
       budget.charge("maxExpressionSteps", formula.length + step.oldName.length + step.newName.length);
-      formula = renameNamedRangeQualifierRefsInFormula(formula, step.oldName, step.newName, {functionRegistry: registry});
+      if (step.nameKeys) budget.charge("maxMaterializedCells", step.nameKeys.length);
+      const names = step.nameKeys === undefined ? undefined : new Set(step.nameKeys);
+      formula = renameNamedRangeQualifierRefsInFormula(formula, step.oldName, step.newName, {decimalSeparator: ".", functionRegistry: registry,
+        shouldRename: reference => names === undefined || names.has(reference.name.toUpperCase())});
       continue;
     }
     if (step.kind === "invalidateTableColumns") {
@@ -259,6 +333,16 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
         formula = invalidateTableColumnRefsInFormula(formula, {tableName: table.tableName, columnNames: table.columnNames,
           invalidateEntireTable: table.entireTable,
           includeImplicit: host.id === table.sheetId && point.row >= start.row && point.row <= end.row && point.col >= start.col && point.col <= end.col});
+      }
+      for (const region of step.implicitRanges ?? []) {
+        budget.charge("maxCellReads", 1);
+        const {start, end} = region.range;
+        if (host.id !== region.sheetId || point.row < start.row || point.row > end.row || point.col < start.col || point.col > end.col) continue;
+        budget.charge("maxExpressionSteps", formula.length);
+        budget.charge("maxDependencyEdges", region.columnNames.length);
+        // No explicit reference can name an empty table: only implicit column
+        // occurrences in the captured historical owner region are invalidated.
+        formula = invalidateTableColumnRefsInFormula(formula, {tableName: "", columnNames: region.columnNames, includeImplicit: true});
       }
       continue;
     }
@@ -280,7 +364,7 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
     if (step.kind === "deleteSheet") {
       if (host.id === step.sheetId || binding.basis.host.id === step.sheetId) throw new TypeError("Formula binding retained a deleted host.");
       budget.charge("maxExpressionSteps", formula.length + step.sheetName.length);
-      formula = invalidateSheetRefsInFormula(formula, step.sheetName);
+      formula = invalidateSheetRefsInFormula(formula, step.sheetName, {decimalSeparator: "."});
       for (const tableName of step.tableNames ?? []) {
         budget.charge("maxExpressionSteps", formula.length + tableName.length);
         formula = invalidateTableColumnRefsInFormula(formula, {tableName, columnNames: [], invalidateEntireTable: true});
@@ -289,7 +373,7 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
     }
     if (step.kind === "renameSheet") {
       budget.charge("maxExpressionSteps", formula.length + step.oldName.length + step.newName.length);
-      formula = renameSheetRefsInFormula(formula, step.oldName, step.newName);
+      formula = renameSheetRefsInFormula(formula, step.oldName, step.newName, {decimalSeparator: "."});
       if (host.id === step.sheetId) host = {...host, name: step.newName};
       continue;
     }
@@ -309,11 +393,35 @@ export function readStructuralFormulaBinding(binding: Immutable<StructuralFormul
       continue;
     }
     const splice = step.splice;
-    const projected = projectStructuralFormulaInstance({...binding.basis, host, cellSheetId: binding.basis.host.id, formula, anchor: point, cell: point, target: step.target, generatedRegions: step.generatedRegions}, step.axis,
+    if (step.retainNameDonor) {
+      const projection = new AxisSplice(splice.kind, splice.size, splice.index, splice.count);
+      formula = step.generatedRegions ? rewriteStructuralGeneratedFormulaReferences(formula, host.name, step.target.name, step.generatedRegions, step.axis, projection, budget)
+        : rewriteStructuralFormulaReferences(formula, host.name, step.target.name, step.axis, projection, budget);
+      continue;
+    }
+    if (step.lane) {
+      const shift = new CellShift(splice.kind, step.axis, splice.size, splice.index, splice.count, step.lane.start, step.lane.end);
+      const destination = step.relocate !== false && cellHost.id === step.target.id ? shift.mapCoordinate(point) : point;
+      if (!destination) throw new TypeError("Deleted formula binding instance.");
+      if (step.relocate === false) validateCellShiftFormulaReferences(formula, host.name, step.target.name, shift, budget);
+      formula = rewriteCellShiftFormulaReferences(formula, host.name, step.target.name, shift, budget);
+      point = {...destination};
+      continue;
+    }
+    const projected = projectStructuralFormulaInstance({...binding.basis, host, cellSheetId: cellHost.id, formula, anchor: point, cell: point, target: step.target, generatedRegions: step.generatedRegions}, step.axis,
       new AxisSplice(splice.kind, splice.size, splice.index, splice.count), budget);
     if (!projected) throw new TypeError("Deleted formula binding instance.");
     point = {...projected.cell}; formula = projected.formula;
   }
   if (point.row !== cell.row || point.col !== cell.col) throw new TypeError("Inconsistent formula binding displacement.");
   return formula;
+}
+
+export function renameStructuralFormulaBindingName(current: readonly Immutable<StructuralFormulaBinding>[],
+  input: Immutable<NameReferenceRename>, budget: CalculationBudget) {
+  const transform = decodeNameReferenceRename(input, budget);
+  return ownData(current.map(binding => {
+    budget.charge("maxMaterializedCells", binding.transforms.length + 2);
+    return {...binding, transforms: [...binding.transforms, transform]};
+  }));
 }

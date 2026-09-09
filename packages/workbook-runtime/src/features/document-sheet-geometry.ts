@@ -1,3 +1,4 @@
+import {validateDocumentMergeOverlap} from "./document-merge-overlap";
 import type { MergeRegion } from "@msheet/core/types";
 import { cellKey } from "@msheet/core/cell-address";
 import { ownData } from "../internal/owned-data";
@@ -34,8 +35,8 @@ export function decodeDocumentAxisMap(input: unknown, count: number, kind: "dime
   return ownData(result);
 }
 
-/** Validate canonical merge ownership with a row sweep rather than visiting
- * every covered cell. Worst-case overlap comparisons remain budgeted. */
+/** Validate canonical merge ownership without visiting every covered cell.
+ * Large catalogs use an indexed sweep; tiny catalogs avoid index allocation. */
 export function decodeDocumentMerges(input: unknown, grid: {readonly rows: number; readonly cols: number}, budget: CalculationBudget) {
   if (![grid.rows, grid.cols].every(value => Number.isSafeInteger(value) && value > 0)) throw new TypeError("Invalid document merge grid.");
   const result: Record<string, MergeRegion> = Object.create(null);
@@ -52,6 +53,10 @@ export function decodeDocumentMerges(input: unknown, grid: {readonly rows: numbe
     if (start.row > end.row || start.col > end.col || key !== cellKey(start.row, start.col)
       || start.row === end.row && start.col === end.col) throw new TypeError("Document merges require canonical nontrivial rectangles.");
     const merge = {start, end}; result[key] = merge; ranges.push(merge);
+  }
+  if (ranges.length > 32) {
+    validateDocumentMergeOverlap(ranges, budget);
+    return ownData(result);
   }
   ranges.sort((a, b) => {budget.charge("maxDependencyEdges", 1); return a.start.row - b.start.row || a.start.col - b.start.col;});
   const active: MergeRegion[] = [];

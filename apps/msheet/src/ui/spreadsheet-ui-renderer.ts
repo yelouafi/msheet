@@ -56,3 +56,23 @@ export {
   type GridReadTable,
   type GridPageViewMode,
 } from "@msheet/renderer";
+
+export type { WorkbookCheckboxOverlayViewModel } from "@msheet/renderer";
+export type { WorkbookTableTotalOverlayViewModel } from "@msheet/renderer";
+export type { WorkbookTableFilterOverlayViewModel } from "@msheet/renderer";
+export type {WorkbookValidationControlOverlayViewModel} from "@msheet/renderer";
+
+export type {WorkbookChartOverlayViewModel} from "@msheet/renderer";
+
+export {createWorkbookChartInsertionViewModel} from "@msheet/renderer";
+export {resolveWorkbookChartDrag} from "@msheet/renderer";
+
+export type {WorkbookSlicerOverlayViewModel} from "@msheet/renderer";
+
+export {resolveWorkbookSlicerDrag} from "@msheet/renderer";
+
+export {createWorkbookSlicerInsertionViewModel} from "@msheet/renderer";
+export {resolveWorkbookImageDrag, type WorkbookImageOverlayViewModel} from "@msheet/renderer";
+
+export type {WorkbookOutlineOverlayViewModel} from "@msheet/renderer";
+export {getWorkbookContextMenuTarget, getWorkbookContextMenuPlacement} from "@msheet/renderer";

@@ -148,7 +148,7 @@ it("moves retained selection filters between reports atomically without recaptur
   expect(after.pivotTables["pivot-2"]).toEqual(before.pivotTables["pivot-2"]);
   expect(after.results.pivots["pivot-2"]).toEqual(before.results.pivots["pivot-2"]);
   expect(after.pivotTables["pivot-3"].definition.filters).toMatchObject([{slicerId: "object-1", items: [{kind: "number", value: 3}]}]);
-  expect(after.results.pivots["pivot-1"].sourceSnapshot.records).toMatchObject([{amount: {kind: "number", value: 9}}, {amount: {kind: "number", value: 7}}]);
+  expect(after.results.pivots["pivot-1"].sourceSnapshot).toEqual(before.results.pivots["pivot-1"].sourceSnapshot);
   expect(loadWorkbookRuntime(after, {}, () => {}).status).toBe("loaded");
   if (outcome.status !== "committed") throw new Error("Expected reconnection");
   await runtime.restore(outcome.commit.history, "undo"); expect(runtime.snapshot().document()).toEqual(before);
@@ -251,11 +251,11 @@ it("reads stable slicer members from retained reports without refreshing current
   expect(runtime.snapshot().slicerMembers("object-1")).toEqual(members);
   expect((await runtime.execute({kind: "slicer.setSelection", objectId: "object-1", values: [members.members[0].value]})).status).toBe("committed");
   expect(runtime.snapshot().slicerMembers("object-1")).toMatchObject({selectionActive: true,
-    members: [{key: "number:3", count: 2, selected: true}]});
+    members: [{key: "number:3", count: 1, selected: true}, {key: "number:7", count: 1, selected: false}]});
   expect(before.slicerMembers("object-1")).toEqual(members);
   const loaded = loadWorkbookRuntime(runtime.snapshot().document(), {}, () => {});
   if (loaded.status !== "loaded") throw new Error("Expected load");
   expect(loaded.runtime.snapshot().slicerMembers("object-1")).toEqual(runtime.snapshot().slicerMembers("object-1"));
   await runtime.execute({kind: "slicer.setSelection", objectId: "object-1", values: []});
-  expect(runtime.snapshot().slicerMembers("object-1")).toMatchObject({selectionActive: true, members: [{selected: false, count: 2}]});
+  expect(runtime.snapshot().slicerMembers("object-1")).toMatchObject({selectionActive: true, members: [{selected: false, count: 1}, {selected: false, count: 1}]});
 });

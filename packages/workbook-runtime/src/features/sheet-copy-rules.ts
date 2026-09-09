@@ -8,6 +8,8 @@ import type { RuleFormulaBindingSlot } from "../model/rule-formula-binding";
 import { copySheetFormulaBindings, validateSheetCopyBindingOwners, type SheetCopyBindingOwners } from "./sheet-copy-bindings";
 import { copySheetPivotFormulaProgram } from "./sheet-copy-pivot-formula";
 import { rewriteSheetCopyFormula } from "./sheet-copy-formula";
+import { projectConditionalFormatSlots } from "./project-conditional-format-slots";
+import {projectValidationSlots} from "./project-validation-formula-labels";
 
 function preparation(id: string, previousId: string, owners: SheetCopyBindingOwners, budget: CalculationBudget) {
   validateSheetCopyBindingOwners(owners, budget);
@@ -18,7 +20,7 @@ function preparation(id: string, previousId: string, owners: SheetCopyBindingOwn
       {sheets: [{from: owners.source.name, to: owners.target.name}], tables: owners.tables}, budget),
     slots: (slots: readonly Immutable<RuleFormulaBindingSlot>[]) => slots.map(slot => {
       budget.charge("maxMaterializedCells", 1);
-      // Labels select the historical program; they are not current formula text.
+      // Relabel slots together with their condition after copying the programs.
       return {formula: slot.formula, bindings: copySheetFormulaBindings(slot.bindings, owners, budget)};
     }),
   };
@@ -36,8 +38,11 @@ export function copySheetValidationRule(rule: Immutable<AuthoredDataValidationRu
       operand: condition.operand.kind === "formula" ? {...condition.operand, formula: rewrite.formula(condition.operand.formula)} : condition.operand,
       ...(condition.operand2?.kind === "formula" ? {operand2: {...condition.operand2, formula: rewrite.formula(condition.operand2.formula)}} : {})};
   }
+  const slots = rule.formulaBindings && rewrite.slots(rule.formulaBindings);
+  const projected = slots && (condition.kind === "customFormula" || condition.kind === "number")
+    ? projectValidationSlots(condition, slots, slot => rewrite.formula(slot.formula), budget) : undefined;
   return ownData({...rule, id, condition,
-    ...(rule.formulaBindings ? {formulaBindings: rewrite.slots(rule.formulaBindings)} : {})});
+    ...(slots ? {formulaBindings: slots} : {}), ...projected});
 }
 
 export function copySheetConditionalFormatRule(rule: Immutable<AuthoredConditionalFormatRule>, id: string,
@@ -48,15 +53,18 @@ export function copySheetConditionalFormatRule(rule: Immutable<AuthoredCondition
     return {...value, pivotTableId: owners.pivotIds[value.pivotTableId]!};
   };
   budget.charge("maxMaterializedCells", rule.ranges.length);
+  const bound = rule.formulaBindings && projectConditionalFormatSlots(rule.condition, rewrite.slots(rule.formulaBindings),
+    slot => rewrite.formula(slot.formula), budget);
+  const pivot = rule.pivotFormulas && projectConditionalFormatSlots(rule.condition, rule.pivotFormulas.slots.map(slot => {
+    budget.charge("maxMaterializedCells", 1);
+    return {...slot, program: copySheetPivotFormulaProgram(slot.program, owners, budget)};
+  }), slot => rewrite.formula(slot.formula), budget);
   return ownData({...rule, id, ranges: rule.ranges.map(range => range.sheet?.toUpperCase() === owners.source.name.toUpperCase()
     ? {...range, sheet: owners.target.name} : range),
-    condition: rule.formulaBindings || rule.pivotFormulas ? rule.condition
-      : rewriteConditionalFormatConditionFormulas(detachData<ConditionalFormatCondition>(rule.condition), rewrite.formula),
+    condition: bound?.condition ?? pivot?.condition
+      ?? rewriteConditionalFormatConditionFormulas(detachData<ConditionalFormatCondition>(rule.condition), rewrite.formula),
     ...(rule.scope ? {scope: scope(rule.scope)} : {}),
-    ...(rule.formulaBindings ? {formulaBindings: rewrite.slots(rule.formulaBindings)} : {}),
-    ...(rule.pivotFormulas ? {pivotFormulas: {scope: scope(rule.pivotFormulas.scope), slots: rule.pivotFormulas.slots.map(slot => {
-      budget.charge("maxMaterializedCells", 1);
-      return {...slot, program: copySheetPivotFormulaProgram(slot.program, owners, budget)};
-    })}} : {}),
+    ...(bound ? {formulaBindings: bound.slots} : {}),
+    ...(pivot ? {pivotFormulas: {scope: scope(rule.pivotFormulas!.scope), slots: pivot.slots}} : {}),
   });
 }

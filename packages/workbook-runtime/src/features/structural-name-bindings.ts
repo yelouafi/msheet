@@ -1,3 +1,4 @@
+import { decodeDocumentGeneratedReferenceRegions } from "./document-generated-reference-regions";
 import type { GeneratedReferenceRegion } from "../model/generated-reference-region";
 import { getNamedRangeScope } from "@msheet/core/named-ranges";
 import type { NamedRange } from "@msheet/core/types";
@@ -30,9 +31,14 @@ export function prepareStructuralNameBindings(name: Immutable<NamedRange>, calle
   const result: Immutable<NameFormulaBinding>[] = [];
   for (const caller of callers) {
     const host = {id: caller.id, name: caller.name}, reference = local ?? caller;
-    const bindings = prepareStructuralFormulaBindings({formula: name.refersTo, anchor: name.baseCell ?? name.start,
-      host, referenceHost: {id: reference.id, name: reference.name}, target: {id: target.id, name: target.name}},
-      [{start: {row: 0, col: 0}, end: {row: caller.gridRows - 1, col: caller.gridCols - 1}}], axis, splice, budget, generatedRegions);
+    const basis = {formula: name.refersTo, anchor: name.baseCell ?? name.start,
+      host, referenceHost: {id: reference.id, name: reference.name}, target: {id: target.id, name: target.name}};
+    const range = {start: {row: 0, col: 0}, end: {row: caller.gridRows - 1, col: caller.gridCols - 1}};
+    if (caller.id === target.id && splice.index === 0 && splice.count >= splice.size) {
+      result.push(ownData({callerSheetId: caller.id, bindings: retainLeadingNameDonors([{basis, range, transforms: []}], target, axis, splice, budget, generatedRegions)}));
+      continue;
+    }
+    const bindings = prepareStructuralFormulaBindings(basis, [range], axis, splice, budget, generatedRegions);
     result.push(ownData({callerSheetId: caller.id, bindings: inheritNameBoundary(bindings, caller.id, target.id, axis, splice, budget)}));
   }
   return ownData(result);
@@ -49,27 +55,56 @@ export function extendStructuralNameBindings(current: readonly Immutable<NameFor
       budget.charge("maxCellReads", 1);
       if (binding.basis.host.id !== owner.callerSheetId) throw new TypeError("Named-formula caller ownership mismatch.");
     }
+    if (owner.callerSheetId === target.id && splice.index === 0 && splice.count >= splice.size)
+      return {callerSheetId: owner.callerSheetId, bindings: retainLeadingNameDonors(owner.bindings, target, axis, splice, budget, generatedRegions)};
     const bindings = extendStructuralFormulaBindings(owner.bindings, {id: target.id, name: target.name}, axis, splice, budget, generatedRegions);
     return {callerSheetId: owner.callerSheetId, bindings: inheritNameBoundary(bindings, owner.callerSheetId, target.id, axis, splice, budget)};
   }));
 }
 
 /** Unlike a range-owned rule, a name applies at every caller in its sheet.
- * Boundary insertions inherit from the nearest surviving caller after the edit,
+ * Newly vacant boundaries inherit from the nearest surviving caller after the edit,
  * using its resolved history rather than the original formula label. */
 function inheritNameBoundary(bindings: readonly Immutable<StructuralFormulaBinding>[], callerId: string, targetId: string,
   axis: "row" | "col", splice: AxisSplice, budget: CalculationBudget) {
-  if (callerId !== targetId || splice.kind !== "insert" || splice.index !== 0 && splice.index !== splice.size) return bindings;
-  const sourceIndex = splice.index === 0 ? splice.count : splice.size - 1;
+  const discardedSuffix = splice.kind === "insert" && splice.index >= splice.size - splice.count;
+  if (callerId !== targetId || splice.kind === "insert" && splice.index !== 0 && !discardedSuffix) return bindings;
+  const removed = Math.min(splice.count, splice.size - splice.index);
+  const start = splice.kind === "insert" ? splice.index : splice.size - removed;
+  const end = splice.kind === "insert" && !discardedSuffix ? splice.count - 1 : splice.size - 1;
+  const sourceIndex = splice.kind === "insert" && !discardedSuffix ? splice.count : start - 1;
   const result = [...bindings];
   budget.charge("maxMaterializedCells", bindings.length);
   for (const binding of bindings) {
     budget.charge("maxCellReads", 1);
     if (binding.range.start[axis] > sourceIndex || binding.range.end[axis] < sourceIndex) continue;
     result.push(copyStructuralFormulaBinding(binding, {
-      start: {...binding.range.start, [axis]: splice.index},
-      end: {...binding.range.end, [axis]: splice.index + splice.count - 1},
+      start: {...binding.range.start, [axis]: start},
+      end: {...binding.range.end, [axis]: end},
     }, axis, sourceIndex, budget));
+  }
+  return ownData(result);
+}
+
+/** With no surviving cells, retain the leading historical donor as a virtual
+ * formula instance. Rewrite its references before copying into the blank axis,
+ * so deleted references stay broken and prior edits/renames remain ordered. */
+function retainLeadingNameDonors(current: readonly Immutable<StructuralFormulaBinding>[],
+  target: {readonly id: string; readonly name: string}, axis: "row" | "col", splice: AxisSplice,
+  budget: CalculationBudget, generatedRegions?: readonly GeneratedReferenceRegion[]) {
+  const generated = generatedRegions?.length ? decodeDocumentGeneratedReferenceRegions(generatedRegions, axis, splice, budget) : undefined;
+  const result: Immutable<StructuralFormulaBinding>[] = [];
+  for (const binding of current) {
+    budget.charge("maxCellReads", 1);
+    if (binding.range.start[axis] !== 0) continue;
+    budget.charge("maxMaterializedCells", binding.transforms.length + 2);
+    const donor: StructuralFormulaBinding = {...binding,
+      range: {start: binding.range.start, end: {...binding.range.end, [axis]: 0}},
+      transforms: [...binding.transforms, {kind: "structural", axis, target: {id: target.id, name: target.name}, sourceStart: 0, destinationStart: 0,
+        retainNameDonor: true, ...(generated === undefined ? {} : {generatedRegions: generated}),
+        splice: {kind: splice.kind, size: splice.size, index: splice.index, count: splice.count}}]};
+    result.push(copyStructuralFormulaBinding(donor,
+      {start: donor.range.start, end: {...donor.range.end, [axis]: splice.size - 1}}, axis, 0, budget));
   }
   return ownData(result);
 }

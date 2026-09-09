@@ -21,7 +21,7 @@ it("removes deleted coverage while preserving the exact worksheet and range acce
   expect(result?.permissions).toBe(current.permissions);
   expect(result?.verifier).toBe(current.verifier);
   expect(result?.editableRanges?.[0].access).toBe(current.editableRanges![0].access);
-  expect(decodeDocumentProtection(result, {rows: 7, cols: 10}, budget())).toEqual(result);
+  expect(decodeDocumentProtection(result, {rows: 10, cols: 10}, budget())).toEqual(result);
   expect(current.editableRanges).toHaveLength(2);
 });
 
@@ -29,16 +29,16 @@ it("expands interior insertions and removes all deleted entries without unprotec
   const current = protection();
   const inserted = prepareStructuralProtection(current, "col", new AxisSplice("insert", 10, 2, 2), budget());
   expect(inserted?.editableRanges?.[0].ranges[0]).toEqual({start: {row: 0, col: 1}, end: {row: 5, col: 5}});
-  expect(prepareStructuralProtection(inserted, "col", new AxisSplice("delete", 12, 2, 2), budget())).toEqual(current);
+  expect(prepareStructuralProtection(inserted, "col", new AxisSplice("delete", 10, 2, 2), budget())).toEqual(current);
   const deleted = prepareStructuralProtection(current, "col", new AxisSplice("delete", 10, 1, 3), budget());
   expect(deleted?.editableRanges).toEqual([]);
   expect(deleted?.verifier).toBe(current.verifier);
-  expect(decodeDocumentProtection(deleted, {rows: 10, cols: 7}, budget())).toEqual(deleted);
+  expect(decodeDocumentProtection(deleted, {rows: 10, cols: 10}, budget())).toEqual(deleted);
 });
 
 it("retains no-op identity and rejects resource exhaustion without changing protection", () => {
   const current = protection();
-  expect(prepareStructuralProtection(current, "row", new AxisSplice("insert", 10, 10, 1), budget())).toBe(current);
+  expect(prepareStructuralProtection(current, "row", new AxisSplice("insert", 10, 9, 1), budget())).toBe(current);
   expect(prepareStructuralProtection(undefined, "row", new AxisSplice("insert", 10, 0, 1), budget())).toBeUndefined();
   for (const limits of [{maxCellReads: 1}, {maxMaterializedCells: 1}])
     expect(() => prepareStructuralProtection(current, "row", new AxisSplice("insert", 10, 0, 1), budget(limits))).toThrow("Calculation limit");

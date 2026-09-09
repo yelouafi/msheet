@@ -1,3 +1,4 @@
+import {runPivotCalculationPlan, type PivotCalculationPlan} from "./internal/pivot-calculation-plan";
 import type { ValidationRowPermutation } from "./model/validation-step";
 import { normalizeBounds } from "@msheet/core/bounds";
 import { checkSortProtection } from "./features/sort-protection";
@@ -16,19 +17,20 @@ import { prepareRowBorderPermutation } from "./features/row-border-permutation";
 import { prepareRowValidationPermutation } from "./features/row-validation-permutation";
 import { prepareRowConditionalFormatPermutation } from "./features/row-conditional-format-permutation";
 import { prepareRowTablePermutation } from "./features/row-table-permutation";
-import { prepareCalculatedState } from "./prepare-calculated-state";
+import {planCalculatedState} from "./prepare-calculated-state";
 import { createCandidateFormatReader } from "./create-candidate-format-reader";
 
 /** Root composition only. Features receive one immutable source and narrow
  * inputs; all provisional writes are discarded if any participant fails. The
  * outer command finalizer settles filters/Pivots before publication. */
-export function prepareSort(state: Immutable<WorkbookState>, command: Immutable<Extract<WorkbookCommand, {kind: "range.sort" | "table.sort"}>>,
-  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): Preparation<WorkbookState> & {readonly rowPermutation?: Immutable<ValidationRowPermutation>} {
+export function *planSort(state: Immutable<WorkbookState>, command: Immutable<Extract<WorkbookCommand, {kind: "range.sort" | "table.sort"}>>,
+  registry: FormulaFunctionRegistryReadView, limits: CalculationLimits, now: Date, budget: CalculationBudget): PivotCalculationPlan<Preparation<WorkbookState> & {readonly rowPermutation?: Immutable<ValidationRowPermutation>}> {
   const reject = (message: string): Preparation<WorkbookState> => ({status: "rejected", code: "invalidSort", message});
   const document = state.document;
   const table = command.kind === "table.sort" && typeof command.tableId === "string" && Object.hasOwn(document.tables, command.tableId)
     ? document.tables[command.tableId] : undefined;
   if (command.kind === "table.sort" && !table) return reject("The sort table does not exist.");
+  if (table?.style?.showHeaderRow === false) return reject("Show table headers before sorting the table.");
   const sheetId = command.kind === "range.sort" ? command.sheetId : table!.sheetId;
   if (typeof sheetId !== "string" || !Object.hasOwn(document.sheets, sheetId)) return reject("The sort worksheet does not exist.");
   const sheet = document.sheets[sheetId];
@@ -57,8 +59,8 @@ export function prepareSort(state: Immutable<WorkbookState>, command: Immutable<
       }}, budget);
     const cells = prepareRowCellPermutation(sheet.cells, body, plan.sourceRows, budget);
     const borderEdges = prepareRowBorderPermutation(sheet.borderEdges, body, plan.sourceRows, budget);
-    const dataValidationRules = sheet.dataValidationRules && prepareRowValidationPermutation(sheet.dataValidationRules, body, plan.sourceRows, budget);
-    const conditionalFormats = sheet.conditionalFormats && prepareRowConditionalFormatPermutation(sheet.conditionalFormats, body, plan.sourceRows, budget);
+    const dataValidationRules = sheet.dataValidationRules && prepareRowValidationPermutation(sheet.dataValidationRules, body, plan.sourceRows, budget, registry);
+    const conditionalFormats = sheet.conditionalFormats && prepareRowConditionalFormatPermutation(sheet.conditionalFormats, body, plan.sourceRows, budget, registry);
     let tables = prepareRowTablePermutation(document.tables, sheetId, body, plan.sourceRows, budget);
     let filters = sheet.filters;
     // The existing filter schema displays the primary key. All keys participate
@@ -82,11 +84,15 @@ export function prepareSort(state: Immutable<WorkbookState>, command: Immutable<
       ...sheet, cells: cells.cells, borderEdges, ...(dataValidationRules ? {dataValidationRules} : {}),
       ...(conditionalFormats ? {conditionalFormats} : {}), ...(filters ? {filters} : {}),
     }}}});
-    const prepared = prepareCalculatedState(candidate, {[sheetId]: cells.changes}, registry, limits, now, budget, true);
+    const prepared = (yield* planCalculatedState(candidate, {[sheetId]: cells.changes}, registry, limits, now, budget, true));
     return prepared.status === "prepared" ? {...prepared, rowPermutation: ownData({sheetId, bounds: body, sourceRows: plan.sourceRows})} : prepared;
   } catch (error) {
     if (error instanceof CalculationLimitError) return {status: "rejected", code: "calculationLimit", message: error.message};
     if (error instanceof TypeError) return reject(error.message);
     throw error;
   }
+}
+
+export function prepareSort(...args: Parameters<typeof planSort>): Preparation<WorkbookState> & {readonly rowPermutation?: Immutable<ValidationRowPermutation>} {
+  return runPivotCalculationPlan(planSort(...args));
 }

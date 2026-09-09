@@ -18,13 +18,13 @@ export function createEmptyWorkbook(options: {
     locale: "en-US", functionLanguage: "", dateOrderPreference: "browser",
     decimalSeparator: "", thousandsSeparator: "", currencySymbol: "", workbookName: null,
   }, input.settings ?? {});
-  if (settings.workbookName?.toUpperCase() === "SHEET1") throw new TypeError("Workbook name conflicts with the initial worksheet name.");
+  const initialSheetName = settings.workbookName?.toUpperCase() === "SHEET1" ? "Sheet2" : "Sheet1";
   return ownData({
     evaluation: {time: 0, randomSeed: 0},
     document: {
       sheets: {
         "sheet-1": {
-          id: "sheet-1", name: "Sheet1", gridRows: rows, gridCols: cols,
+          id: "sheet-1", name: initialSheetName, gridRows: rows, gridCols: cols,
           cells: null, borderEdges: {}, merges: {}, columnWidths: {}, rowHeights: {},
           visibility: "visible", showGridlines: true,
         },

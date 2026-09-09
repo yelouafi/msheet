@@ -1,0 +1,87 @@
+import {test} from "bun:test";
+import {resolve} from "node:path";
+import {origin, waitForExpression, captureFailure, ROOT_DIR} from "./harness";
+test("replacement Save a Copy produces a readable native workbook download", async () => {
+  await using view = new Bun.WebView({width: 800, height: 600, dataStore: "ephemeral"});
+  try {
+    await view.navigate(origin + "/?workbookRuntime=1");
+    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
+      const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', '42');
+      grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));
+      const create = URL.createObjectURL;
+      URL.createObjectURL = blob => {window.__downloadBlob = blob; return create(blob);};
+      HTMLAnchorElement.prototype.click = function() {window.__downloadName = this.download;};
+    })()`);
+    await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '42'`, "true");
+    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Save a Copy').click()`);
+    await waitForExpression(view, `window.__downloadName === 'Workbook.msheet' && !!window.__downloadBlob`, "true");
+    await view.evaluate(`(async () => {
+      const {RuntimeMsheetFormatAdapter} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/src/runtime-msheet-adapter.ts');
+      const {loadWorkbookSession} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/session/src/index.ts');
+      const imported = await new RuntimeMsheetFormatAdapter({}).import(new Uint8Array(await window.__downloadBlob.arrayBuffer()));
+      const loaded = loadWorkbookSession(imported.document, {}, () => {});
+      window.__downloadValue = loaded.status === 'loaded' ? loaded.session.snapshot().workbook.cell('sheet-1', {row: 0, col: 0})?.input : loaded.message;
+      if (loaded.status === 'loaded') loaded.session.dispose();
+    })()`);
+    await waitForExpression(view, `window.__downloadValue === '42'`, "true");
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
+      const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', '99');
+      grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));
+    })()`);
+    await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '99'`, "true");
+    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await view.evaluate(`(async () => {
+      const {IndexedDbPersistenceBackend} = await import('/src/browser-persistence/backend.ts');
+      const save = IndexedDbPersistenceBackend.prototype.save;
+      IndexedDbPersistenceBackend.prototype.save = async function(raw) {
+        IndexedDbPersistenceBackend.prototype.save = save;
+        throw new Error('Simulated opened workbook save failure');
+      };
+    })()`);
+    await view.evaluate(`(() => {
+      const input = document.querySelector('[data-testid="workbook-open-file"]'), files = new DataTransfer();
+      files.items.add(new File([window.__downloadBlob], 'Restored.msheet')); input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));
+    })()`);
+    await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '42' && Array.from(document.querySelectorAll('button')).some(button => button.textContent === 'Retry save')`, "true");
+    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Retry save').click()`);
+    await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === '42' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await view.evaluate(`window.__beforeReload = true`);
+    await view.reload();
+    await waitForExpression(view, `!window.__beforeReload && document.querySelector('textarea[aria-label="Formula bar"]')?.value === '42'`, "true");
+    await view.evaluate(`(() => {
+      const input = document.querySelector('[data-testid="workbook-open-file"]'), files = new DataTransfer();
+      files.items.add(new File(['broken'], 'Invalid.msheet')); input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));
+    })()`);
+    await waitForExpression(view, `!!document.querySelector('[role="alert"]') && document.querySelector('textarea[aria-label="Formula bar"]')?.value === '42'`, "true");
+    await view.evaluate(`(async () => {
+      const {default: raw} = await import('/@fs${resolve(ROOT_DIR, "../..")}/packages/msheet-format/test-data/golden/everyday-workbook.msheet?raw');
+      const fixture = JSON.parse(raw);
+      window.__legacySheetCount = fixture.document.sheetOrder.length;
+      fixture.document.sheets[fixture.document.sheetOrder[0]].columnWidths[0] = 160;
+      const input = document.querySelector('[data-testid="workbook-open-file"]'), files = new DataTransfer();
+      files.items.add(new File([JSON.stringify(fixture)], 'Legacy.msheet')); input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));
+    })()`);
+    await waitForExpression(view, `document.querySelector('[role="note"]')?.textContent.includes('Legacy workbook migrated') && document.querySelectorAll('[data-testid="workbook-sheet-tabs"] [role="tab"]').length === window.__legacySheetCount && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await view.evaluate(`(() => {
+      const create = URL.createObjectURL;
+      URL.createObjectURL = blob => {window.__xlsxBlob = blob; return create(blob);};
+      HTMLAnchorElement.prototype.click = function() {window.__xlsxName = this.download;};
+      Array.from(document.querySelectorAll('button')).find(button => button.textContent === 'Download as XLSX').click();
+    })()`);
+    await waitForExpression(view, `window.__xlsxName === 'Workbook.xlsx' && !!window.__xlsxBlob && document.querySelector('[data-testid="workbook-file-warnings"]')?.textContent.includes('Downloaded')`, "true");
+    await view.evaluate(`(() => {
+      const grid = document.querySelector('[data-testid="workbook-grid"]'); grid.focus();
+      const clipboardData = new DataTransfer(); clipboardData.setData('text/plain', 'Changed');
+      grid.dispatchEvent(new ClipboardEvent('paste', {bubbles: true, cancelable: true, clipboardData}));
+    })()`);
+    await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Changed' && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await view.evaluate(`(() => {
+      const input = document.querySelector('[data-testid="workbook-open-file"]'), files = new DataTransfer();
+      files.items.add(new File([window.__xlsxBlob], 'Restored.XLSX')); input.files = files.files; input.dispatchEvent(new Event('change', {bubbles: true}));
+    })()`);
+    await waitForExpression(view, `document.querySelector('textarea[aria-label="Formula bar"]')?.value === 'Region' && document.querySelector('[data-testid="workbook-file-warnings"]')?.textContent.includes('Opened') && document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+  } catch (error) {await captureFailure(view, "workbook-native-download"); throw error;}
+}, 30_000);

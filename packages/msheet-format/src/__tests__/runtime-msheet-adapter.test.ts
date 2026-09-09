@@ -4,6 +4,25 @@ import { createWorkbookRuntime, loadWorkbookRuntime } from "@msheet/workbook-run
 import { FORMULA_FUNCTION_PACKS } from "@msheet/formula-packs-full-preset";
 
 const options = {formulaFunctionPacks: FORMULA_FUNCTION_PACKS};
+it("round-trips explicit chart and hyperlink name scopes without losing broken identities", async () => {
+  const runtime = createWorkbookRuntime({rows: 10, cols: 10}, () => {}), sheetId = "sheet-1";
+  await runtime.execute({kind: "cells.write", sheetId, writes: [{row: 1, col: 0, input: "5"}, {row: 1, col: 2, input: "9"}]});
+  await runtime.execute({kind: "name.setRange", name: "Data", sheetId, start: {row: 1, col: 0}});
+  await runtime.execute({kind: "name.setRange", name: "Data", sheetId, start: {row: 1, col: 2}, scope: {kind: "worksheet", sheetId}});
+  await runtime.execute({kind: "cells.annotate", sheetId, writes: [
+    {row: 0, col: 0, hyperlink: {kind: "namedRange", name: "Data", scope: {kind: "workbook"}}},
+    {row: 2, col: 0, hyperlink: {kind: "namedRange", name: "Missing", scope: {kind: "worksheet", sheetId: "deleted"}}}]});
+  expect((await runtime.execute({kind: "chart.create", definition: {sheetId, name: "Scoped", zIndex: 0,
+    anchor: {cell: {row: 3, col: 3}, offsetX: 0, offsetY: 0, width: 200, height: 100},
+    chart: {source: {kind: "namedRange", name: "Data", scope: {kind: "workbook"}, orientation: "columns"}}}})).status).toBe("committed");
+  const before = runtime.snapshot().document(), adapter = new RuntimeMsheetFormatAdapter({});
+  const exported = await adapter.export(before), imported = await adapter.import(exported.bytes);
+  expect(exported.diagnostics).toEqual([]); expect(imported.diagnostics).toEqual([]);
+  expect(imported.document).toEqual(before);
+  const loaded = loadWorkbookRuntime(imported.document, {}, () => {});
+  if (loaded.status !== "loaded") throw Error(loaded.message);
+  expect(loaded.runtime.snapshot().chartData("object-1")!.series[0].points[0].y.numericValue).toBe(5);
+});
 async function fixture() {
   const runtime = createWorkbookRuntime({rows: 20, cols: 15, ...options}, () => {});
   await runtime.execute({kind: "table.create", name: "Sales", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 3, col: 0}});
@@ -37,7 +56,7 @@ it("rejects malformed encoding/envelopes and requires explicit legacy-version mi
   const adapter = new RuntimeMsheetFormatAdapter({});
   await expect(adapter.import(new Uint8Array([255]))).rejects.toMatchObject({code: "invalid-json"});
   for (const [value, code] of [[null, "invalid-envelope"], [{format: "other", version: 2}, "invalid-envelope"],
-    [{format: "msheet", version: 1, document: {}}, "unsupported-version"], [{format: "msheet", version: 3, document: {}}, "unsupported-version"],
+    [{format: "msheet", version: 1, document: {}}, "invalid-document"], [{format: "msheet", version: 3, document: {}}, "unsupported-version"],
     [{format: "msheet", version: 2}, "invalid-envelope"], [{format: "msheet", version: 2, document: {}, extra: true}, "invalid-envelope"],
     [{format: "msheet", version: 2, document: {}}, "invalid-document"]]) {
     await expect(adapter.import(new TextEncoder().encode(JSON.stringify(value)))).rejects.toMatchObject({code});
@@ -106,4 +125,32 @@ it("round-trips static union names and charts retaining their name identity", as
   const adapter = new RuntimeMsheetFormatAdapter({}), document = runtime.snapshot().document();
   const exported = await adapter.export(document), imported = await adapter.import(exported.bytes);
   expect(imported.document).toEqual(document); expect(imported.diagnostics).toEqual([]);
+});
+
+it("exposes the shared native error identity without requiring legacy document validation", async () => {
+  const runtimeEntry = await import("@msheet/msheet-format/runtime");
+  const legacyEntry = await import("@msheet/msheet-format");
+  expect(runtimeEntry.NativeWorkbookFormatError).toBe(legacyEntry.NativeWorkbookFormatError);
+  try {
+    await new runtimeEntry.RuntimeMsheetFormatAdapter({}).import(new Uint8Array([255]));
+    throw new Error("Malformed UTF-8 was accepted");
+  } catch (error) {
+    expect(error).toBeInstanceOf(runtimeEntry.NativeWorkbookFormatError);
+    expect(error).toMatchObject({code: "invalid-json"});
+  }
+});
+it("round-trips retained Bubble source layout while the chart is displayed as Pie", async () => {
+  const runtime = createWorkbookRuntime({rows: 10, cols: 10}, () => {}), sheetId = "sheet-1";
+  await runtime.execute({kind: "cells.write", sheetId, writes: [["1", "10", "100"], ["2", "20", "200"]]
+    .flatMap((row, r) => row.map((input, col) => ({row: r, col, input})))});
+  await runtime.execute({kind: "chart.create", definition: {sheetId, name: "Pie", zIndex: 0,
+    anchor: {cell: {row: 0, col: 5}, offsetX: 0, offsetY: 0, width: 300, height: 200},
+    chart: {type: "pie", source: {kind: "range", sheetId, orientation: "columns", layout: "bubble", range: {start: {row: 0, col: 0}, end: {row: 1, col: 2}}},
+      series: [{sourceIndex: 1}, {sourceIndex: 0}, {sourceIndex: 2}]}}});
+  const before = runtime.snapshot().document(), adapter = new RuntimeMsheetFormatAdapter({});
+  const encoded = await adapter.export(before), decoded = await adapter.import(encoded.bytes);
+  expect(decoded.document).toEqual(before);
+  const loaded = loadWorkbookRuntime(decoded.document, {}, () => {});
+  if (loaded.status !== "loaded") throw new Error(loaded.message);
+  expect(loaded.runtime.snapshot().chartData("object-1")!.series[0].points.map(point => point.y.numericValue)).toEqual([10, 20]);
 });

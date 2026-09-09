@@ -1,5 +1,7 @@
+import {isSupportedExternalHyperlinkUrl, normalizeAuthoredHttpUrl} from "./hyperlink-url";
+export {isSupportedExternalHyperlinkUrl} from "./hyperlink-url";
 import { coordToLabel } from "@msheet/core/cell-address";
-import { getVisibleNamedRanges } from "@msheet/core/named-ranges";
+import { getVisibleNamedRanges, resolveNamedRange } from "@msheet/core/named-ranges";
 import type {
   CellCoord,
   CellHyperlink,
@@ -146,60 +148,6 @@ function externalHyperlinkUrl(hyperlink: Extract<CellHyperlink, { kind: "externa
   return `${hyperlink.target.replace(/#.*$/, "")}#${hyperlink.location.replace(/^#/, "")}`;
 }
 
-interface ParsedExternalUrl {
-  readonly href: string;
-  readonly hostname: string;
-  readonly pathname: string;
-  readonly protocol: string;
-}
-
-type ExternalUrlConstructor = new (input: string) => ParsedExternalUrl;
-
-function parseExternalUrl(value: string): ParsedExternalUrl | null {
-  const UrlConstructor = (globalThis as unknown as {
-    URL?: ExternalUrlConstructor;
-  }).URL;
-  if (!UrlConstructor) return null;
-  try {
-    return new UrlConstructor(value);
-  } catch {
-    return null;
-  }
-}
-
-export function isSupportedExternalHyperlinkUrl(value: string): boolean {
-  if (/\p{Cc}|\s/u.test(value)) return false;
-  const parsed = parseExternalUrl(value);
-  if (!parsed) return false;
-  const protocol = parsed.protocol.toLowerCase();
-  if (protocol === "http:" || protocol === "https:") {
-    return parsed.hostname.length > 0;
-  }
-  return protocol === "mailto:" && /^[^@\s]+@[^@\s]+$/.test(parsed.pathname);
-}
-
-function normalizeAuthoredHttpUrl(value: string):
-  | { ok: true; value: string }
-  | { ok: false; code: "invalidUrl" | "unsafeProtocol" } {
-  const bareHostWithPort = /^(?:\[[^\]]+\]|[^:/?#\s]+):\d+(?:[/?#]|$)/.test(value);
-  const explicitScheme = bareHostWithPort
-    ? null
-    : /^([a-z][a-z0-9+.-]*):/i.exec(value)?.[1]?.toLowerCase() ?? null;
-  if (explicitScheme && explicitScheme !== "http" && explicitScheme !== "https") {
-    return { ok: false, code: "unsafeProtocol" };
-  }
-  const normalized = explicitScheme ? value : `https://${value}`;
-  const parsed = parseExternalUrl(normalized);
-  if (
-    !parsed
-    || (parsed.protocol !== "http:" && parsed.protocol !== "https:")
-    || !parsed.hostname
-  ) {
-    return { ok: false, code: "invalidUrl" };
-  }
-  return { ok: true, value: parsed.href };
-}
-
 function isCellCommandBase(command: Record<string, unknown>): boolean {
   return typeof command.sheetId === "string"
     && Number.isInteger(command.row)
@@ -258,7 +206,7 @@ export class HyperlinkSessionFacet implements SpreadsheetHyperlinkSessionApi {
     const existing = cell?.hyperlink;
     const initialDraft = this.createInitialDraft(existing, cell?.input ?? "", state.activeSheetId);
     const resolvedDraft = { ...initialDraft, ...draft };
-    const validation = this.resolveAuthoringInput(resolvedDraft, state.activeSheetId);
+    const validation = this.resolveAuthoringInput(resolvedDraft, state.activeSheetId, existing);
     const editing = state.editingCell !== null;
     const command = !editing && validation.ok
       ? {
@@ -281,6 +229,7 @@ export class HyperlinkSessionFacet implements SpreadsheetHyperlinkSessionApi {
         && this.context.engine.getSheetVisibility(namedRange.sheetId) === "visible"
       ))
       .map((namedRange) => namedRange.name)
+      .concat(existing?.kind === "namedRange" && existing.scope ? [existing.name] : [])
       .filter((name, index, names) => names.indexOf(name) === index)
       .sort((left, right) => left.localeCompare(right));
 
@@ -439,6 +388,7 @@ export class HyperlinkSessionFacet implements SpreadsheetHyperlinkSessionApi {
   private resolveAuthoringInput(
     draft: SpreadsheetHyperlinkAuthoringDraft,
     hostSheetId: string,
+    existing?: CellHyperlink,
   ):
     | { ok: true; value: ResolvedHyperlinkAuthoringInput }
     | { ok: false; code: SpreadsheetHyperlinkErrorCode } {
@@ -510,14 +460,15 @@ export class HyperlinkSessionFacet implements SpreadsheetHyperlinkSessionApi {
         break;
       }
       case "namedRange": {
-        const namedRange = this.context.engine.getNamedRange(targetText, hostSheetId);
+        const scope = existing?.kind === "namedRange" && existing.name.toUpperCase() === targetText.toUpperCase() ? existing.scope : undefined;
+        const namedRange = resolveNamedRange(this.context.engine.getNamedRanges(), targetText, hostSheetId, scope);
         if (!namedRange || namedRange.refersTo || namedRange.referenceError) {
           return { ok: false, code: "unknownName" };
         }
         if (this.context.engine.getSheetVisibility(namedRange.sheetId) !== "visible") {
           return { ok: false, code: "unknownSheet" };
         }
-        hyperlink = { kind: "namedRange", name: namedRange.name };
+        hyperlink = { kind: "namedRange", name: namedRange.name, ...(scope ? {scope} : {}) };
         fallbackDisplay = namedRange.name;
         break;
       }
@@ -553,7 +504,7 @@ export class HyperlinkSessionFacet implements SpreadsheetHyperlinkSessionApi {
     if (command.kind === "updateHyperlink" && !exists) {
       return { ok: false, code: "noHyperlink" };
     }
-    const validation = this.resolveAuthoringInput(this.draftFromCommand(command), command.sheetId);
+    const validation = this.resolveAuthoringInput(this.draftFromCommand(command), command.sheetId, current?.hyperlink);
     if (!validation.ok) return validation;
     const inputChanged = (current?.input ?? "") !== validation.value.displayText;
     const changed = this.context.withDocumentHistoryResult(() => {
@@ -610,7 +561,13 @@ export class HyperlinkSessionFacet implements SpreadsheetHyperlinkSessionApi {
     }
 
     const target = hyperlink.kind === "namedRange"
-      ? hyperlink.name
+      ? (() => {
+          if (!hyperlink.scope) return hyperlink.name;
+          const name = resolveNamedRange(this.context.engine.getNamedRanges(), hyperlink.name, command.sheetId, hyperlink.scope);
+          if (!name || name.referenceError || name.refersTo) return "";
+          const sheet = this.context.engine.getSheet(name.sheetId);
+          return sheet ? `${quoteSheetName(sheet.name)}!${coordToLabel(name.start)}:${coordToLabel(name.end)}` : "";
+        })()
       : (() => {
           const sheet = this.context.engine.getSheet(hyperlink.sheetId);
           return sheet

@@ -1,0 +1,113 @@
+import {expect, it} from "vitest";
+import {DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS} from "@msheet/core/protection";
+import {createWorkbookSession} from "../workbook-session";
+import {getWorkbookStructuralReadModel, type WorkbookSpliceSelectionCommand} from "../workbook-splice-selection";
+const id = "sheet-1";
+const command = (axis: WorkbookSpliceSelectionCommand["axis"], operation: WorkbookSpliceSelectionCommand["operation"]): WorkbookSpliceSelectionCommand =>
+  ({kind: "session.spliceSelection", axis, operation});
+
+it.each((["row", "column"] as const).flatMap(axis => (["insertBefore", "insertAfter", "delete"] as const).map(operation => ({axis, operation}))))(
+  "$operation selected $axis bands atomically with exact undo and redo", async ({axis, operation}) => {
+    const errors: unknown[] = [], session = createWorkbookSession({rows: 6, cols: 6}, error => errors.push(error));
+    await session.pasteText("1\t=A1*2\n3\t=A2*2\n5\t=A3*2\n7\t=A4*2");
+    session.goTo("A2:B3"); session.clearHistory();
+    const before = session.snapshot();
+    expect((await session.execute(command(axis, operation))).status).toBe("committed");
+    const after = session.snapshot(), size = 6;
+    expect(after.workbook.sheet(id)[axis === "row" ? "rows" : "columns"]).toBe(size);
+    expect(after.history.undoDepth).toBe(1);
+    if (axis === "row" && operation === "insertBefore") {
+      expect(after.workbook.cell(id, {row: 3, col: 1})?.input).toBe("=A4*2");
+      expect(after.workbook.cell(id, {row: 1, col: 0})).toBeUndefined();
+      expect(after.selection).toEqual(before.selection);
+    }
+    await session.undo(); expect(session.snapshot().workbook.document()).toEqual(before.workbook.document());
+    expect(session.snapshot().selection).toEqual(before.selection);
+    await session.redo(); expect(session.snapshot().workbook.document()).toEqual(after.workbook.document());
+    expect(session.snapshot().selection).toEqual(after.selection);
+    expect(errors).toEqual([]); session.dispose();
+  });
+
+it.each(["row", "column"] as const)("rejects insertion after the last %s and retains the selection", async axis => {
+  const session = createWorkbookSession({rows: 3, cols: 3}, () => {});
+  await session.selectHeader(id, {kind: axis, index: 2});
+  const before = session.snapshot();
+  const options = getWorkbookStructuralReadModel(before).axes.find(item => item.axis === axis)!.options;
+  expect(options[1].enabled).toBe(false);
+  expect(await session.execute(command(axis, "insertAfter"))).toMatchObject({status: "rejected", code: "invalidSelectionSplice"});
+  expect(session.snapshot()).toBe(before);
+  expect((await session.execute(command(axis, "delete"))).status).toBe("committed");
+  expect(session.snapshot().selection.activeCell).toEqual(axis === "row" ? {row: 2, col: 0} : {row: 0, col: 2});
+  expect(session.snapshot().workbook.sheet(id)).toMatchObject({rows: 3, columns: 3});
+  session.dispose();
+});
+
+it("captures a queued target and leaves later navigation in place", async () => {
+  const session = createWorkbookSession({rows: 8, cols: 8}, () => {});
+  await session.pasteText("before\nsource"); session.goTo("A2");
+  const input = command("row", "insertBefore"), pending = session.execute(input);
+  Object.assign(input, {axis: "column"}); session.goTo("F6");
+  expect((await pending).status).toBe("committed");
+  expect(session.snapshot().workbook.cell(id, {row: 2, col: 0})?.value).toBe("source");
+  expect(session.snapshot().selection.activeCell).toEqual({row: 6, col: 5});
+  expect(session.snapshot().workbook.sheet(id).columns).toBe(8); session.dispose();
+});
+
+it("uses the active cell for disjoint selections", async () => {
+  const session = createWorkbookSession({rows: 6, cols: 6}, () => {});
+  session.select(id, {activeCell: {row: 4, col: 4}, ranges: [{start: {row: 0, col: 0}, end: {row: 1, col: 1}}, {start: {row: 4, col: 4}, end: {row: 4, col: 4}}]});
+  const model = getWorkbookStructuralReadModel(session.snapshot()); expect(model.axes.map(axis => axis.count)).toEqual([1, 1]);
+  await session.execute(command("row", "insertBefore"));
+  expect(session.snapshot().selection).toEqual({activeCell: {row: 4, col: 4}, ranges: [{start: {row: 4, col: 4}, end: {row: 4, col: 4}}]});
+  session.dispose();
+});
+
+it("allows clearing the entire axis but rejects invalid commands and edits without mutation", async () => {
+  const session = createWorkbookSession({rows: 2, cols: 2}, () => {}); session.goTo("A1:B2");
+  expect(getWorkbookStructuralReadModel(session.snapshot()).axes.every(axis => axis.options[2].enabled)).toBe(true);
+  const original = session.snapshot();
+  expect((await session.execute(command("row", "delete"))).status).toBe("committed");
+  expect(session.snapshot().workbook.sheet(id)).toMatchObject({rows: 2, columns: 2});
+  await session.undo();
+  expect(session.snapshot().workbook.document()).toEqual(original.workbook.document());
+  expect(session.snapshot().selection).toEqual(original.selection);
+  const before = session.snapshot();
+  expect((await session.execute({...command("row", "delete"), operation: "invalid"} as never)).status).toBe("rejected");
+  expect(session.snapshot()).toBe(before);
+  session.beginEdit(); const editing = session.snapshot();
+  expect(getWorkbookStructuralReadModel(editing).axes.every(axis => axis.options.every(option => !option.enabled))).toBe(true);
+  expect((await session.execute(command("row", "insertBefore"))).status).toBe("rejected");
+  expect(session.snapshot()).toBe(editing); session.dispose();
+});
+
+it("exposes protected-axis availability and enforces it on execution", async () => {
+  const session = createWorkbookSession({rows: 4, cols: 4}, () => {});
+  await session.execute({kind: "sheet.protect", sheetId: id, definition: {permissions: {...DEFAULT_WORKSHEET_PROTECTION_PERMISSIONS, insertRows: true}}});
+  const model = getWorkbookStructuralReadModel(session.snapshot());
+  expect(model.axes[0].options.filter(option => option.command.kind === "session.spliceSelection").map(option => option.enabled)).toEqual([true, true, false]);
+  expect(model.axes[1].options.every(option => !option.enabled)).toBe(true);
+  const before = session.snapshot();
+  expect((await session.execute(model.axes[1].options[0].command)).status).toBe("rejected");
+  expect(session.snapshot()).toBe(before);
+  expect((await session.execute(model.axes[0].options[0].command)).status).toBe("committed"); session.dispose();
+});
+
+it("expands completion to a merge extended by the splice", async () => {
+  const session = createWorkbookSession({rows: 5, cols: 5}, () => {});
+  await session.execute({kind: "cells.merge", sheetId: id, range: {start: {row: 0, col: 0}, end: {row: 1, col: 1}}, mode: "all", coveredContent: "discard"});
+  session.select(id, {activeCell: {row: 1, col: 0}, ranges: [{start: {row: 1, col: 0}, end: {row: 1, col: 1}}]});
+  await session.execute(command("row", "insertBefore"));
+  expect(session.snapshot().selection).toEqual({activeCell: {row: 0, col: 0}, ranges: [{start: {row: 0, col: 0}, end: {row: 2, col: 1}}]});
+  session.dispose();
+});
+
+it("keeps a queued target valid when earlier deletion leaves its fixed-axis slots blank", async () => {
+  const session = createWorkbookSession({rows: 5, cols: 5}, () => {}); session.goTo("A5");
+  const deletion = session.execute({kind: "sheet.spliceAxis", sheetId: id, axis: "row", operation: "delete", index: 3, count: 2});
+  const operation = session.execute(command("row", "insertBefore"));
+  expect((await deletion).status).toBe("committed");
+  expect((await operation).status).toBe("committed");
+  expect(session.snapshot().workbook.sheet(id)).toMatchObject({rows: 5, columns: 5});
+  expect(session.snapshot().selection.activeCell).toEqual({row: 4, col: 0});
+  session.dispose();
+});

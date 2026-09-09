@@ -11,7 +11,7 @@ import {
   getResolvedUiLanguageName,
   getUiMessage,
   type UiMessageKey,
-} from "./ui-i18n";
+} from "./ui-messages";
 
 interface SettingsSelectOption<T extends string = string> {
   value: T;

@@ -1,4 +1,8 @@
+import {statePivotsToCore, type PreparedPivotExport} from "../xlsx-codec-pivots";
+import {WarningBag} from "../xlsx-codec-shared";
+import {readXlsx} from "@msheet/xlsx";
 import {
+  tokenizeXml,
   createOoxmlPackage,
   readOoxmlArchive,
   readOoxmlPackageGraph,
@@ -919,4 +923,56 @@ describe("SpreadsheetML PivotTables", () => {
       cell.row >= 2 && cell.col >= 4 && cell.value !== undefined
     ))).toBe(true);
   });
+});
+
+
+it("prepares XLSX Pivot export without changing authored owners or using saved result revisions", async () => {
+  const imported = await parseXlsxWorkbook(await writeOoxmlArchive(pivotPackage()));
+  const before = structuredClone(imported.document);
+  const first = await serializeXlsxWorkbook(imported.document);
+  expect(imported.document).toEqual(before);
+  const pivot = Object.values(imported.document.pivotTables!)[0];
+  pivot.resultRevision += 100;
+  const second = await serializeXlsxWorkbook(imported.document);
+  expect((await parseXlsxWorkbook(second.bytes)).document).toEqual((await parseXlsxWorkbook(first.bytes)).document);
+  expect(second.warnings).toEqual(first.warnings);
+  Object.assign(pivot.definition, {schemaVersion: 5});
+  await expect(serializeXlsxWorkbook(imported.document)).rejects.toThrow("Unsupported persisted PivotDefinition schema version");
+});
+
+it("exports separate retained caches without refreshing reports from newer source cells", async () => {
+  const imported = await parseXlsxWorkbook(await writeOoxmlArchive(pivotPackage()));
+  const state = imported.document, id = "xlsx-pivot-table-2-1";
+  const first = statePivotsToCore(state, new WarningBag()).preparedById.get(id)!;
+  const capture = (prepared: PreparedPivotExport) => ({source: prepared.resolvedSource, definition: prepared.pivotTable.definition,
+    result: prepared.result, layout: prepared.layout, locale: "en-US"});
+  state.sheets["sheet-1"].cells["1,3"] = {input: "99", value: {kind: "number", value: 99}};
+  state.pivotTables!["copy"] = {...state.pivotTables![id], id: "copy", name: "New capture", anchor: {row: 10, col: 4}};
+  const second = statePivotsToCore(state, new WarningBag()).preparedById.get("copy")!;
+  const captures = new Map([[id, capture(first)], ["copy", capture(second)]]);
+  const bytes = (await serializeXlsxWorkbook(state, captures)).bytes;
+  const exported = await readXlsx(bytes);
+  const caches = exported.workbook.pivotCaches!;
+  expect(caches).toHaveLength(2);
+  expect(caches.map(cache => cache.refreshOnLoad)).toEqual([false, false]);
+  // The format reader validates cache records without retaining them. Verify
+  // their serialized indexes against the decoded shared items directly.
+  const archive = await readOoxmlArchive(bytes);
+  const firstAmounts = caches.map(cache => {
+    const records = archive.parts.get(`xl/pivotCache/pivotCacheRecords${cache.cacheId}.xml`)!;
+    const indexes = [...tokenizeXml(records)].flatMap(token => token.type === "start-element" && token.name.localName === "x"
+      ? [Number(token.attributes.find(attribute => attribute.name.localName === "v")!.value)] : []);
+    return cache.fields[3].sharedItems[indexes[3]].value;
+  });
+  expect(firstAmounts).toEqual(expect.arrayContaining([{kind: "number", value: 10}, {kind: "number", value: 99}]));
+  const sourceCell = exported.workbook.sheets[0].cells.find(cell => cell.row === 1 && cell.col === 3);
+  expect(sourceCell?.value).toEqual({kind: "number", value: 99});
+  const materialized = exported.workbook.sheets[1].cells;
+  for (const cell of first.layout.cells.filter(cell => cell.value !== null)) {
+    const written = materialized.find(item => item.row === first.pivotTable.anchor.row + cell.offset.row && item.col === first.pivotTable.anchor.col + cell.offset.col);
+    expect(written).toBeDefined();
+    if (cell.value && typeof cell.value === "object" && "kind" in cell.value && cell.value.kind === "number")
+      expect(written?.value).toEqual({kind: "number", value: cell.value.value});
+  }
+  await expect(serializeXlsxWorkbook(state, new Map())).rejects.toThrow("Missing retained Pivot export data");
 });

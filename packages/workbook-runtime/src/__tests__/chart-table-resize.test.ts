@@ -17,7 +17,7 @@ it("removes retired table columns from chart sources without widening empty sele
   expect(resized.status).toBe("committed");
   const after = runtime.snapshot().document();
   expect(after.sheetObjects["object-1"].chart?.source).toMatchObject({columnIds: [first]});
-  expect(after.sheetObjects["object-2"].chart?.source).toMatchObject({columnIds: []});
+  expect(after.sheetObjects["object-2"].chart?.source).toBeUndefined();
   expect(after.sheetObjects["object-3"]).toEqual(before.sheetObjects["object-3"]);
   expect(after.sheetObjects["object-1"].chart?.title).toBe("Keep title");
   expect(loadWorkbookRuntime(after, {}, () => {}).status).toBe("loaded");

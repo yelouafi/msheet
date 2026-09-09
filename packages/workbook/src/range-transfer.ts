@@ -421,6 +421,15 @@ function isRuntimeBorderEdges(value: unknown): boolean {
     const cloned = cloneBorderEdges(
       value as unknown as NonNullable<Worksheet["borderEdges"]>,
     );
+    // JSON omits an absent edge contribution, while the domain normalizer
+    // creates an own property with value undefined. Accept both canonical
+    // representations without accepting null, extra fields or changed styles.
+    for (const [key, edge] of Object.entries(cloned)) {
+      const original = value[key];
+      if (!isRecord(original)) return false;
+      for (const side of ["start", "end"] as const)
+        if (!Object.prototype.hasOwnProperty.call(original, side) && edge[side] === undefined) delete edge[side];
+    }
     return areRuntimeValuesEqual(value, cloned);
   } catch {
     return false;

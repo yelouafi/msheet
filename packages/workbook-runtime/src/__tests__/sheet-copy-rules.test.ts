@@ -18,14 +18,14 @@ it("copies validation list owners and formulas without changing coverage", () =>
   expect(list.condition).toMatchObject({source: {sheetId: "s"}});
 });
 
-it("keeps bound condition labels while moving structural binding owners", () => {
+it("rewrites bound condition labels while moving structural binding owners", () => {
   const formula = "=Data!A1";
   const rule = ownData<AuthoredDataValidationRule>({id: "r", ranges, allowBlank: true, invalidBehavior: "reject",
     condition: {kind: "customFormula", formula, formulaAnchor: origin}, formulaBindings: [{formula,
       bindings: [{range: ranges[0]!, basis: {formula, anchor: origin, host: owners.source, target: owners.source}, transforms: []}]}]});
   const copied = copySheetValidationRule(rule, "new-r", owners, budget());
-  expect(copied.condition).toEqual(rule.condition);
-  expect(copied.formulaBindings![0]!.formula).toBe(formula);
+  expect(copied.condition).toEqual({...rule.condition, formula: "=Copied!A1"});
+  expect(copied.formulaBindings![0]!.formula).toBe("=Copied!A1");
   expect(copied.formulaBindings![0]!.bindings[0]!.basis.host.id).toBe("copy");
   expect(copied.formulaBindings![0]!.bindings[0]!.transforms).toContainEqual({kind: "renameSheet", sheetId: "copy", oldName: "Data", newName: "Copied"});
 });
@@ -38,7 +38,7 @@ it("copies Pivot-scoped rules and retained programs together, rejecting missing 
   const copied = copySheetConditionalFormatRule(rule, "new-r", owners, budget());
   expect(copied.scope?.pivotTableId).toBe("new-p");
   expect(copied.pivotFormulas!.scope).toEqual(copied.scope);
-  expect(copied.condition).toEqual(rule.condition);
+  expect(copied.condition).toEqual({type: "formula", formula: "=Copied!A1"});
   expect(readPivotFormulaProgram(copied.pivotFormulas!.slots[0]!.program, origin, budget()).formula).toBe("=Copied!A1");
   expect(() => copySheetConditionalFormatRule(rule, "new-r", {...owners, pivotIds: {}}, budget())).toThrow("Missing copied rule Pivot owner");
   expect(rule.scope?.pivotTableId).toBe("p");

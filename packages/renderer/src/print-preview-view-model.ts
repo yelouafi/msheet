@@ -1,3 +1,4 @@
+import type {Immutable} from "@msheet/core/owned-data";
 import { colToLetter } from "@msheet/core/cell-address";
 import {
   createChartPointRenderViewModel,
@@ -18,9 +19,9 @@ import type {
   WorksheetPrintSettings,
 } from "@msheet/core/types";
 import type {
-  SpreadsheetPrintCellReadModel,
-  SpreadsheetPrintReadModel,
-  SpreadsheetPrintSheetReadModel,
+  SpreadsheetPrintCellReadModel as MutableSpreadsheetPrintCellReadModel,
+  SpreadsheetPrintReadModel as MutableSpreadsheetPrintReadModel,
+  SpreadsheetPrintSheetReadModel as MutableSpreadsheetPrintSheetReadModel,
 } from "@msheet/session";
 import { DEFAULT_HYPERLINK_TEXT_COLOR } from "./hyperlink-style";
 import { getVisibleBorderEdgesForGrid } from "./border-overlay";
@@ -64,6 +65,9 @@ export interface PrintAxisPartition {
 }
 
 export interface SpreadsheetPrintPreviewContext {
+  /** Optional host preview limits; failures never return partial pages. */
+  maxPages?: number;
+  maxAxisItems?: number;
   workbookName?: string;
   now?: Date;
   locale?: string;
@@ -239,7 +243,7 @@ export interface SpreadsheetPrintPreviewViewModel {
   warnings: SpreadsheetPrintPreviewWarningViewModel[];
 }
 
-export function resolvePaper(settings: WorksheetPrintSettings): { width: number; height: number } {
+export function resolvePaper(settings: Immutable<WorksheetPrintSettings>): { width: number; height: number } {
   const paper = settings.paperSize.kind === "preset"
     ? PAPER_SIZES_MM[settings.paperSize.id]
     : { width: settings.paperSize.widthMm, height: settings.paperSize.heightMm };
@@ -250,7 +254,7 @@ export function resolvePaper(settings: WorksheetPrintSettings): { width: number;
     : { width: shortSide, height: longSide };
 }
 
-export function resolveMargins(settings: WorksheetPrintSettings, paper: { width: number; height: number }) {
+export function resolveMargins(settings: Immutable<WorksheetPrintSettings>, paper: { width: number; height: number }) {
   const requested = settings.margins.kind === "preset"
     ? MARGIN_PRESETS_MM[settings.margins.id]
     : {
@@ -280,7 +284,7 @@ export function hasHeaderFooterFields(sections: WorksheetHeaderFooterSections | 
 }
 
 function createHeaderFooterFieldDrafts(
-  settings: WorksheetPrintSettings,
+  settings: Immutable<WorksheetPrintSettings>,
   paper: { width: number; height: number },
   margins: { top: number; right: number; bottom: number; left: number },
 ): PrintHeaderFooterItemDraft[] {
@@ -377,7 +381,7 @@ export function getLeadingRepeatIndex(
 }
 
 export function resolveScale(
-  settings: WorksheetPrintSettings,
+  settings: Immutable<WorksheetPrintSettings>,
   availableWidthPx: number,
   availableHeightPx: number,
   contentWidthPx: number,
@@ -1029,7 +1033,7 @@ function createPageSheetObjectViewModels(
   return { objects, warnings };
 }
 
-function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
+function createSheetPages(sheet: SpreadsheetPrintSheetReadModel, charge: (kind: "pages" | "axisItems", count: number) => void) {
   const paper = resolvePaper(sheet.settings);
   const requestedMargins = resolveMargins(sheet.settings, paper);
   const margins = {
@@ -1053,6 +1057,9 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
   );
 
   sheet.regions.forEach((region, regionIndex) => {
+    charge("axisItems", region.bottomRight.row - region.topLeft.row + 1 + region.bottomRight.col - region.topLeft.col + 1
+      + (sheet.settings.repeatRows ? sheet.settings.repeatRows.end - sheet.settings.repeatRows.start + 1 : 0)
+      + (sheet.settings.repeatColumns ? sheet.settings.repeatColumns.end - sheet.settings.repeatColumns.start + 1 : 0));
     const repeatColumns = sheet.settings.repeatColumns
       ? getAxisItems(
           sheet.settings.repeatColumns.start,
@@ -1123,6 +1130,7 @@ function createSheetPages(sheet: SpreadsheetPrintSheetReadModel) {
       getLeadingRepeatIndex(repeatRows, rows),
     );
 
+    charge("pages", rowPages.length * columnPages.length);
     for (const [rowPageIndex, rowPage] of rowPages.entries()) {
       for (const [columnPageIndex, columnPage] of columnPages.entries()) {
         const pageRows = [...repeatRows, ...rowPage.items];
@@ -1230,7 +1238,14 @@ export function createSpreadsheetPrintPreviewViewModel(
   readModel: SpreadsheetPrintReadModel,
   context: SpreadsheetPrintPreviewContext = {},
 ): SpreadsheetPrintPreviewViewModel {
-  const pages = readModel.sheets.flatMap(createSheetPages);
+  for (const value of [context.maxPages, context.maxAxisItems])
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < 1)) throw new RangeError("Print preview limits must be positive integers.");
+  const remaining = {pages: context.maxPages ?? Infinity, axisItems: context.maxAxisItems ?? Infinity};
+  const charge = (kind: "pages" | "axisItems", count: number) => {
+    remaining[kind] -= count;
+    if (remaining[kind] < 0) throw new RangeError(`Print preview exceeds its ${kind === "pages" ? "page" : "row/column"} limit. Choose a smaller print area.`);
+  };
+  const pages = readModel.sheets.flatMap(sheet => createSheetPages(sheet, charge));
   const resolvedContext = {
     workbookName: context.workbookName ?? "",
     now: context.now ?? new Date(),
@@ -1267,3 +1282,9 @@ export function createSpreadsheetPrintPreviewViewModel(
     warnings: finalizedPages.flatMap((page) => page.warnings),
   };
 }
+
+type SpreadsheetPrintCellReadModel = Immutable<MutableSpreadsheetPrintCellReadModel>;
+
+type SpreadsheetPrintReadModel = Immutable<MutableSpreadsheetPrintReadModel>;
+
+type SpreadsheetPrintSheetReadModel = Immutable<MutableSpreadsheetPrintSheetReadModel>;

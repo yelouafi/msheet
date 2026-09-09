@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { WorkbookRuntime } from "../WorkbookRuntime";
+import { inaccessibleFormulaResult } from "./helpers/inaccessible-formula-result";
 import { readStoredCell } from "../internal/cell-store";
 import type { AuthoredCell, CalculatedCell } from "../model/workbook";
 
@@ -68,14 +69,14 @@ it("discards sheet creation and its identity allocation when calculation fails",
   let fail = false;
   const runtime = new WorkbookRuntime({ formulaFunctionPacks: [{ functions: [{
     id: "probe", canonicalName: "PROBE", category: "test",
-    impl: () => fail ? { kind: "array", height: 0, width: 1, values: [] } : { kind: "number", value: 1 },
+    impl: () => fail ? inaccessibleFormulaResult() : { kind: "number", value: 1 },
   }] }] }, () => {});
   await runtime.execute({ kind: "cells.write", sheetId: "sheet-1", writes: [{ row: 0, col: 0, input: "=PROBE()" }] });
   const before = runtime.read();
   const listener = vi.fn();
   runtime.subscribe(listener);
   fail = true;
-  await expect(runtime.execute({ kind: "sheet.create", name: "Data" })).rejects.toThrow("dimensions");
+  await expect(runtime.execute({ kind: "sheet.create", name: "Data" })).rejects.toThrow("Host result unavailable");
   expect(runtime.read()).toBe(before);
   expect(listener).not.toHaveBeenCalled();
   fail = false;

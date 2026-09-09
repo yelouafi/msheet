@@ -18,11 +18,9 @@ import type {
   Worksheet,
   WorksheetOutlineGroup,
 } from "@msheet/core/types";
-import {
-  normalizeWorksheetPrintSettings,
-  normalizeWorksheetProtection,
-  type WorkbookDocument,
-} from "@msheet/workbook";
+import {normalizeWorksheetPrintSettings} from "@msheet/core/print-settings";
+import {normalizeWorksheetProtection} from "@msheet/core/protection";
+import type {WorkbookDocument} from "@msheet/workbook";
 import {
   normalizeSpreadsheetFormula,
   readXlsx,
@@ -77,6 +75,7 @@ import {
   statePivotsToCore,
   type CorePivotMaterializedCell,
   type PreparedPivotExport,
+  type XlsxPivotExportCapture,
 } from "./xlsx-codec-pivots";
 import {
   MAX_XLSX_COLUMNS,
@@ -974,7 +973,16 @@ function stateHyperlinksToCore(
         );
         continue;
       }
-      target = { location: hyperlink.name };
+      if (hyperlink.scope) {
+        const name = resolveNamedRange(state.namedRanges ?? {}, hyperlink.name, sheet.id, hyperlink.scope);
+        const destination = name && state.sheets[name.sheetId];
+        if (!name || !destination || name.referenceError || name.refersTo) {
+          warnings.add("hyperlinks", "An unresolved scoped named hyperlink was not exported.", sheet.name);
+          continue;
+        }
+        target = {location: `${quoteExcelSheetName(destination.name)}!${absoluteSelectionRangeReference(name)}`};
+        warnings.add("hyperlinks", "A scoped named hyperlink was exported as its current cell range; its defined-name binding was not preserved.", sheet.name);
+      } else target = { location: hyperlink.name };
     }
     result.push({
       range: { start: { ...coord }, end: { ...coord } },
@@ -1039,6 +1047,7 @@ function stateWorksheetToCore(
   pivotTables: readonly XlsxCorePivotTableRecord[],
   pivotCells: readonly CorePivotMaterializedCell[],
   pivotExportsById: ReadonlyMap<string, PreparedPivotExport>,
+  retainedPivotCells = false,
 ): XlsxCoreWorksheetRecord {
   const tabColor = normalizeDocumentColor(sheet.tabColor);
   const cells: XlsxCoreCellRecord[] = [];
@@ -1081,6 +1090,7 @@ function stateWorksheetToCore(
       : 0;
     const existing = coreCellByKey.get(key);
     if (existing) {
+      if (sheet.cells[key] && retainedPivotCells) continue;
       if (sheet.cells[key]) {
         throw new XlsxWorkbookFormatError(
           "invalid-file",
@@ -1230,6 +1240,7 @@ function stateWorksheetToCore(
 function stateToCoreWorkbook(
   state: WorkbookDocument,
   warnings: WarningBag,
+  pivotCaptures?: ReadonlyMap<string, XlsxPivotExportCapture>,
 ): XlsxCoreWorkbookRecord {
   if (state.sheetOrder.length === 0) {
     throw new XlsxWorkbookFormatError(
@@ -1253,7 +1264,7 @@ function stateToCoreWorkbook(
   const commentPersonRegistry = new CoreCommentPersonRegistry();
   const definedNames = stateDefinedNamesToCore(state, warnings);
   const customColors = normalizeDocumentCustomColors(state.customColors);
-  const pivots = statePivotsToCore(state, warnings);
+  const pivots = statePivotsToCore(state, warnings, pivotCaptures);
   let nextTableId = 1;
   const sheets = state.sheetOrder.map((sheetId) => {
     const sheet = state.sheets[sheetId];
@@ -1289,6 +1300,7 @@ function stateToCoreWorkbook(
       pivots.pivotTablesBySheet.get(sheetId) ?? [],
       pivots.materializedCellsBySheet.get(sheetId) ?? [],
       pivots.preparedById,
+      pivotCaptures !== undefined,
     );
   });
   return {
@@ -1325,9 +1337,10 @@ export async function parseXlsxWorkbook(
 
 export async function serializeXlsxWorkbook(
   state: WorkbookDocument,
+  pivotCaptures?: ReadonlyMap<string, XlsxPivotExportCapture>,
 ): Promise<SerializedXlsxWorkbook> {
   const warnings = new WarningBag();
-  const workbook = stateToCoreWorkbook(state, warnings);
+  const workbook = stateToCoreWorkbook(state, warnings, pivotCaptures);
   return {
     bytes: await writeXlsx(workbook),
     warnings: warnings.values(),

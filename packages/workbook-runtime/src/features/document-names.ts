@@ -43,7 +43,7 @@ export function decodeDocumentNames(input: unknown, sheets: Readonly<Record<stri
     if (value.source !== undefined) {
       const input = record(value.source, ["kind", "pivotTableId"]);
       if (input.kind !== "pivotTableResult" || typeof input.pivotTableId !== "string" || !input.pivotTableId.trim()
-        || value.refersTo !== undefined || value.referenceError !== undefined) throw new TypeError("Invalid defined-name Pivot source.");
+        || value.refersTo !== undefined) throw new TypeError("Invalid defined-name Pivot source.");
       source = {kind: "pivotTableResult", pivotTableId: input.pivotTableId};
     }
     const inGrid = value.referenceError === undefined && value.refersTo === undefined;

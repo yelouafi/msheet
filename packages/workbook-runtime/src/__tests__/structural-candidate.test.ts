@@ -30,7 +30,7 @@ it("returns resource rejection while retaining the original version", async () =
   expect(result).toMatchObject({status: "rejected", code: "calculationLimit"});
   expect(runtime.read()).toBe(before);
 });
-it("rejects a moved authored cell that would be hidden by retained manual Pivot output", async () => {
+it("rejects report row deletion before an adjacent authored cell can move into output", async () => {
   const runtime = new WorkbookRuntime({rows: 30, cols: 10}, () => {});
   await runtime.execute({kind: "sheet.create", name: "Report"});
   await runtime.execute({kind: "cells.write", sheetId: "sheet-1", writes: [
@@ -45,7 +45,7 @@ it("rejects a moved authored cell that would be hidden by retained manual Pivot 
   expect((await runtime.execute({kind: "cells.write", sheetId: "sheet-2", writes: [{row: height, col: 0, input: "Keep me"}]})).status).toBe("committed");
   const before = runtime.read(); let publications = 0; runtime.subscribe(() => publications++);
   const rejected = prepareStructuralCandidate(before.state, "sheet-2", "row", "delete", 1, 1, registry, limits, new Date(0), createCalculationBudget(limits));
-  expect(rejected).toMatchObject({status: "rejected", code: "invalidStructuralEdit", message: "The PivotTable result overlaps cell."});
+  expect(rejected).toMatchObject({status: "rejected", code: "invalidStructuralEdit", message: "Worksheet axis splice cannot edit inside Pivot output."});
   expect(runtime.read()).toBe(before); expect(publications).toBe(0);
   expect(readStoredCell(before.state.document.sheets["sheet-2"].cells, height, 0)).toMatchObject({value: {content: {input: "Keep me"}}});
 });

@@ -10,11 +10,16 @@
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.parity.json --noEmit",
     "test": "vitest run src/__tests__",
-    "bench:cells": "bun benchmarks/cell-storage.ts"
+    "bench:cells": "bun benchmarks/cell-storage.ts",
+    "bench:workloads": "bun benchmarks/workloads.ts",
+    "bench:formula-structure": "bun benchmarks/formula-structure.ts",
+    "bench:table-pivot-chart": "bun benchmarks/table-pivot-chart.ts",
+    "bench:chart-read": "bun benchmarks/chart-read.ts"
   },
   "dependencies": {
     "@msheet/conditional-formatting": "1.0.0",
     "@msheet/core": "1.0.0",
+    "@msheet/data-validation": "1.0.0",
     "@msheet/formula": "1.0.0",
     "@msheet/formula-language": "1.0.0",
     "@msheet/pivot": "1.0.0"

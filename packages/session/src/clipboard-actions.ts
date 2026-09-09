@@ -38,7 +38,6 @@ import {
   applyWorkbookCellArithmeticOperation,
   buildWorkbookRangeTransferPayload,
   captureWorkbookCellTransferPayload,
-  cloneDataValidationRule,
   createWorkbookCellTransferWrite,
   isWorkbookRangeMoveDestinationWrite,
   type CellWrite,
@@ -52,6 +51,7 @@ import {
   type WorkbookReferenceMoveError,
   type WorkbookReadView,
 } from "@msheet/workbook";
+import {cloneDataValidationRule} from "@msheet/data-validation";
 import {
   cellValueToClipboardText,
   cloneClipboard,

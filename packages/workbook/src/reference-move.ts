@@ -863,6 +863,7 @@ const CHART_DATA_SOURCE_REFERENCE_MOVE_REWRITERS = {
   namedRange: {
     kind: () => "namedRange" as const,
     name: (owner) => owner.name,
+    scope: (owner) => owner.scope,
     orientation: (owner) => owner.orientation,
   },
   pivotTableResult: {

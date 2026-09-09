@@ -127,6 +127,7 @@ export function normalizeGridDimension(value: number | undefined, fallback: numb
 }
 
 export function cloneCellHyperlink(hyperlink: CellHyperlink): CellHyperlink {
+  if (hyperlink.kind === "namedRange" && hyperlink.scope) return {...hyperlink, scope: {...hyperlink.scope}};
   return hyperlink.kind === "range"
     ? {
         ...hyperlink,
@@ -895,6 +896,8 @@ export function remapCopiedChartSpec(
         pivotTableId: pivotTableIds.get(source.pivotTableId) ?? source.pivotTableId,
       };
     }
+    if (source.kind === "namedRange" && source.scope?.kind === "worksheet") return {...source,
+      scope: {...source.scope, sheetId: source.scope.sheetId === sourceSheetId ? copiedSheetId : source.scope.sheetId}};
     return { ...source };
   };
 

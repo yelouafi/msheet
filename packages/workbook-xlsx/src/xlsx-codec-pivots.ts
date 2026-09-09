@@ -3,6 +3,8 @@ import { numberBackend, numericToApproxNumber } from "@msheet/core/numeric";
 import { DEFAULT_COLS, DEFAULT_ROWS } from "@msheet/core/spreadsheet-defaults";
 import type { CellValue, SpreadsheetTable, Worksheet } from "@msheet/core/types";
 import {
+  normalizePivotDefinition,
+  PIVOT_DEFINITION_SCHEMA_VERSION,
   computePivotResult,
   computePivotTabularLayout,
   createPersistedPivotDefinition,
@@ -13,9 +15,7 @@ import {
   materializePivotManualGroupings,
   materializePivotNumericGroupings,
   resolvePivotSource,
-  restorePersistedSpreadsheetPivotTable,
   type NormalizedPivotDefinition,
-  type PersistedSpreadsheetPivotTableV6,
   type PivotDateGroupingLevel,
   type PivotFilter,
   type PivotManualGroupingRule,
@@ -23,10 +23,11 @@ import {
   type PivotNumericGroupingRule,
   type PivotResult,
   type PivotSource,
+  type PivotRegionSource,
   type PivotTabularLayout,
   type ResolvedPivotSource,
-  type WorkbookDocument,
-} from "@msheet/workbook";
+} from "@msheet/pivot";
+import type {PersistedSpreadsheetPivotTableV6, WorkbookDocument} from "@msheet/workbook";
 import {
   XlsxWorkbookFormatError,
   type XlsxCoreCellValue,
@@ -524,10 +525,27 @@ interface CorePivotExportProjection {
 }
 
 
+type ExportResolvedPivotSource = ResolvedPivotSource<PivotSource | PivotRegionSource>;
+/** Already-calculated report data supplied by a validated runtime document. */
+export interface XlsxPivotExportCapture {
+  source: ExportResolvedPivotSource;
+  definition: NormalizedPivotDefinition;
+  result: PivotResult;
+  layout: PivotTabularLayout;
+  locale: string;
+}
+
 export interface PreparedPivotExport {
   id: string;
-  pivotTable: ReturnType<typeof restorePersistedSpreadsheetPivotTable>;
-  resolvedSource: ResolvedPivotSource;
+  pivotTable: {
+    id: string;
+    name: string;
+    sourceId: string;
+    sheetId: string;
+    anchor: {row: number; col: number};
+    definition: NormalizedPivotDefinition;
+  };
+  resolvedSource: ExportResolvedPivotSource;
   effectiveFields: ResolvedPivotSource["fields"];
   effectiveRecords: ResolvedPivotSource["records"];
   effectiveDefinition: NormalizedPivotDefinition;
@@ -589,7 +607,7 @@ function pivotGroupingCacheKey(
 
 function isSemanticPivotExportSupported(
   definition: NormalizedPivotDefinition,
-  resolvedSource: ResolvedPivotSource,
+  resolvedSource: ExportResolvedPivotSource,
 ): boolean {
   const sourceFieldIds = new Set(resolvedSource.fields.map((field) => field.id));
   const rowFieldIds = new Set(definition.rowFieldIds);
@@ -653,6 +671,7 @@ function isSemanticPivotExportSupported(
 export function statePivotsToCore(
   state: WorkbookDocument,
   warnings: WarningBag,
+  captures?: ReadonlyMap<string, XlsxPivotExportCapture>,
 ): CorePivotExportProjection {
   const materializedCellsBySheet = new Map<string, CorePivotMaterializedCell[]>();
   const pivotTablesBySheet = new Map<string, XlsxCorePivotTableRecord[]>();
@@ -693,7 +712,15 @@ export function statePivotsToCore(
     }
   };
   const orderedPivotTables = Object.entries(state.pivotTables ?? {})
-    .map(([id, persisted]) => ({ id, pivotTable: restorePersistedSpreadsheetPivotTable(persisted) }))
+    .map(([id, persisted]) => {
+      if (persisted.definition.schemaVersion !== PIVOT_DEFINITION_SCHEMA_VERSION) {
+        throw new Error(`Unsupported persisted PivotDefinition schema version: ${String(persisted.definition.schemaVersion)}.`);
+      }
+      return {id, pivotTable: {
+        id: persisted.id, name: persisted.name, sourceId: persisted.sourceId, sheetId: persisted.sheetId,
+        anchor: {...persisted.anchor}, definition: normalizePivotDefinition(persisted.definition),
+      }};
+    })
     .sort((left, right) => (
       (sheetIndexById.get(left.pivotTable.sheetId) ?? Number.MAX_SAFE_INTEGER)
       - (sheetIndexById.get(right.pivotTable.sheetId) ?? Number.MAX_SAFE_INTEGER)
@@ -703,7 +730,10 @@ export function statePivotsToCore(
     ));
   for (const candidate of orderedPivotTables) {
     const destinationSheet = state.sheets[candidate.pivotTable.sheetId];
-    const resolvedSource = resolveSource(candidate.pivotTable.sourceId);
+    const capture = captures?.get(candidate.id);
+    if (captures && !capture) throw new XlsxWorkbookFormatError("invalid-file", `Missing retained Pivot export data for ${candidate.id}.`);
+    const resolvedSource = capture?.source ?? resolveSource(candidate.pivotTable.sourceId);
+    if (capture) candidate.pivotTable.definition = capture.definition;
     if (!destinationSheet || !resolvedSource) {
       warnings.add(
         "pivot-tables",
@@ -718,13 +748,13 @@ export function statePivotsToCore(
     let effectiveRecords: ResolvedPivotSource["records"];
     let effectiveDefinition: NormalizedPivotDefinition;
     try {
-      result = computePivotResult({
+      result = capture?.result ?? computePivotResult({
         fields: resolvedSource.fields,
         records: resolvedSource.records,
         definition: candidate.pivotTable.definition,
         ...(state.locale ? { locale: state.locale } : {}),
       });
-      layout = computePivotTabularLayout({
+      layout = capture?.layout ?? computePivotTabularLayout({
         fields: resolvedSource.fields,
         definition: candidate.pivotTable.definition,
         result,
@@ -733,7 +763,7 @@ export function statePivotsToCore(
         resolvedSource,
         candidate.pivotTable.definition,
         numberBackend,
-        state.locale,
+        capture?.locale ?? state.locale,
       );
       grouped = materializePivotNumericGroupings(
         grouped,
@@ -782,7 +812,9 @@ export function statePivotsToCore(
       });
     }
     materializedCellsBySheet.set(candidate.pivotTable.sheetId, materialized);
-    const semanticExportSupported = isSemanticPivotExportSupported(
+    const semanticExportSupported = resolvedSource.source.kind !== "region"
+      && (resolvedSource.source.kind === "range" ? sheetIndexById.has(resolvedSource.source.sheetId) : !!state.tables?.[resolvedSource.source.tableId])
+      && isSemanticPivotExportSupported(
       candidate.pivotTable.definition,
       resolvedSource,
     );
@@ -805,7 +837,7 @@ export function statePivotsToCore(
       effectiveFields,
       effectiveRecords,
       effectiveDefinition,
-      cacheKey: pivotGroupingCacheKey(
+      cacheKey: capture ? JSON.stringify(["retained", candidate.id]) : pivotGroupingCacheKey(
         candidate.pivotTable.sourceId,
         candidate.pivotTable.definition,
       ),
@@ -829,8 +861,8 @@ export function statePivotsToCore(
     const representative = prepared.find((candidate) => (
       candidate.semanticExportSupported && candidate.cacheKey === cacheKey
     ))!;
-    const sourceId = representative.pivotTable.sourceId;
-    const source = state.pivotSources![sourceId]!;
+    const source = representative.resolvedSource.source;
+    if (source.kind === "region") throw new XlsxWorkbookFormatError("invalid-file", "Disjoint Pivot sources cannot form an XLSX cache.");
     const connected = prepared.filter((candidate) => (
       candidate.semanticExportSupported && candidate.cacheKey === cacheKey
     ));
@@ -1004,7 +1036,7 @@ export function statePivotsToCore(
             tableName: state.tables?.[source.tableId]?.name ?? "",
           },
       fields,
-      refreshOnLoad: true,
+      refreshOnLoad: !captures?.has(representative.id),
       records: resolved.records.map((record) => (
         resolved.fields.map((field) => coreValueForField(field, record[field.id]))
       )),

@@ -1,15 +1,25 @@
 import { copySheetPivotDefinition } from "./features/sheet-copy-pivot-definition";
 import { copySheetPivotSource } from "./features/sheet-copy-pivot-source";
 import { copySheetPivotCapture } from "./features/sheet-copy-pivot-capture";
-import { preparePivotCalculation } from "./features/pivot-calculation";
+import { runPivotCalculationPlan, type PivotCalculationPlan } from "./internal/pivot-calculation-plan";
 import { ownData, type Immutable } from "./internal/owned-data";
 import type { CalculationBudget } from "./model/calculation-limits";
 import type { AuthoredPivot, CalculatedPivot, PivotSource, WorkbookState } from "./model/workbook";
 import type { prepareWorkbookSheetCopyOwners } from "./prepare-sheet-copy-owners";
 
+type CopiedPivots = Immutable<{
+  sources: Record<string, PivotSource>; reports: Record<string, AuthoredPivot>;
+  sourceFields: Record<string, Record<string, string>>; reportFields: Record<string, Record<string, string>>;
+  calculations: Record<string, CalculatedPivot>;
+}>;
+
 /** Copy authored Pivot owners and reconstruct results from their exact retained
  * inputs. No live cell read or refresh participates in sheet duplication. */
-export function prepareWorkbookSheetCopyPivots(state: Immutable<WorkbookState>, plan: ReturnType<typeof prepareWorkbookSheetCopyOwners>, budget: CalculationBudget) {
+export function prepareWorkbookSheetCopyPivots(...args: Parameters<typeof planWorkbookSheetCopyPivots>): CopiedPivots {
+  return runPivotCalculationPlan(planWorkbookSheetCopyPivots(...args));
+}
+
+export function* planWorkbookSheetCopyPivots(state: Immutable<WorkbookState>, plan: ReturnType<typeof prepareWorkbookSheetCopyOwners>, budget: CalculationBudget): PivotCalculationPlan<CopiedPivots> {
   const sources: Record<string, Immutable<PivotSource>> = Object.create(null);
   const sourceFields: Record<string, Record<string, string>> = Object.create(null);
   const reports: Record<string, Immutable<AuthoredPivot>> = Object.create(null);
@@ -65,7 +75,7 @@ export function prepareWorkbookSheetCopyPivots(state: Immutable<WorkbookState>, 
       : capture;
     const retainedDefinition = copySheetPivotDefinition(retained.definitionSnapshot, id,
       sourceFields[capture.source.id] ?? {}, plan.mapping.objects, budget).definition;
-    const reconstructed = preparePivotCalculation({source: copiedCapture, definition: retainedDefinition, locale: retained.locale, budget});
+    const reconstructed = yield {source: copiedCapture, definition: retainedDefinition, locale: retained.locale, budget};
     calculations[id] = ownData({...reconstructed, sourceRevision: retained.sourceRevision, resultRevision: retained.resultRevision});
   }
   return ownData({sources, reports, sourceFields, reportFields, calculations});

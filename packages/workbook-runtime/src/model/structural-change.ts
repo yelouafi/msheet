@@ -6,4 +6,6 @@ export interface WorkbookStructuralChange {
   readonly operation: "insert" | "delete";
   readonly index: number;
   readonly count: number;
+  /** Present for a fixed-grid cell shift; absent for a whole-axis splice. */
+  readonly lane?: {readonly start: number; readonly end: number};
 }

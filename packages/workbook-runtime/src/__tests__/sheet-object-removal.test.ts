@@ -38,7 +38,8 @@ it("cleans direct sources while deferring named sources to final reconciliation"
     pivotChart: chart("pivotChart", {pivotChart: true, source: {kind: "pivotTableResult", pivotTableId: "deleted-pivot", orientation: "columns"}}),
   });
   const result = prepareSheetObjectRemoval({sheetId: "deleted", objects, removedTables: ["deleted-table"], removedPivots: ["deleted-pivot"]});
-  for (const id of ["table", "pivot"]) expect(result.objects[id].chart?.source).toBeUndefined();
+  expect(result.objects.table.chart?.source).toBeUndefined();
+  expect(result.objects.pivot).toBe(objects.pivot);
   expect(result.objects.named).toBe(objects.named);
   expect(result.objects.pivotChart).toBeUndefined();
   expect(result.removedObjectIds).toEqual(["pivotChart"]);
@@ -70,7 +71,7 @@ it("removes Pivot dependents without treating absent chart references as a delet
   });
   const prepared = prepareSheetObjectRemoval({objects, removedTables: [], removedPivots: ["removed"]});
   expect(prepared.objects.pivotChart).toBeUndefined();
-  expect(prepared.objects.ordinary.chart?.source).toBeUndefined();
+  expect(prepared.objects.ordinary).toBe(objects.ordinary);
   expect(prepared.objects.untouched).toBe(objects.untouched);
   expect(prepared.objects.slicer).toMatchObject({slicer: {pivotTableIds: ["kept"]}});
 });

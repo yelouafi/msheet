@@ -7,7 +7,7 @@ export type ChartRangeReference =
   | (Core.ChartRangeReference & {readonly areas?: never})
   | (AreaReference & {readonly range?: never});
 export type ChartDataSource = Exclude<Core.ChartDataSource, {kind: "range"}>
-  | (ChartRangeReference & {kind: "range"; orientation: "rows" | "columns"});
+  | (ChartRangeReference & {kind: "range"; orientation: "rows" | "columns"; /** Retain numeric role-band interpretation independently of visual chart type. */ layout?: "bubble"});
 export interface ChartSeriesSpec extends Omit<Core.ChartSeriesSpec, "valuesSource" | "xValuesSource" | "bubbleSizeSource"> {
   valuesSource?: ChartRangeReference;
   xValuesSource?: ChartRangeReference;

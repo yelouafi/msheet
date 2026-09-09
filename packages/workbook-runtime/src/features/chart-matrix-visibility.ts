@@ -11,6 +11,19 @@ import type { ChartVisibilityQueries } from "./chart-vector-visibility";
 export function projectChartMatrixVisibility(input: Immutable<ChartMatrixReadModel> | null,
   options: Immutable<ChartDataOptions>, queries: ChartVisibilityQueries, budget: CalculationBudget): Immutable<ChartMatrixReadModel> | null {
   if (!input) return null;
+  if (options.includeFilteredRows !== false && options.includeHiddenRows !== false && options.includeHiddenColumns !== false) {
+    // Preserve input validation even when no visibility projection is requested.
+    for (const item of input.series) {
+      if (item.values.length !== input.categories.length) throw new TypeError("Chart matrix series must align with categories.");
+      for (let index = 0; index < item.values.length; index++) {
+        budget.charge("maxCellReads", 1);
+        if (item.values[index].index !== index) throw new TypeError("Chart matrix visibility requires original source positions.");
+        chartPointCell(item.values[index]);
+      }
+    }
+    budget.charge("maxMaterializedCells", input.categories.length + input.series.length);
+    return input.series.length && input.categories.length ? ownData(input) : null;
+  }
   const columns = input.orientation === "columns";
   const ask = (read: () => boolean) => {budget.charge("maxDependencyEdges", 1); return read();};
   const rowExcluded = (sheetId: string, row: number) =>

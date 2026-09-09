@@ -1,0 +1,45 @@
+import {expect, test} from "bun:test";
+import {origin, waitForExpression, captureFailure, ensureWebviewTmpDir} from "./harness";
+test("replacement print preview edits settings, prints, undoes and persists", async () => {
+  await ensureWebviewTmpDir();
+  await using view = new Bun.WebView({width: 1250, height: 950, dataStore: "ephemeral"});
+  const click = async (id: string) => {await view.evaluate(`document.querySelector('[data-testid="${id}"]').click()`);};
+  const input = async (id: string, value: string) => {await view.evaluate(`(() => {const node = document.querySelector('[data-testid="${id}"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(node, ${JSON.stringify(value)}); node.dispatchEvent(new Event('input', {bubbles: true}));})()`);};
+  const select = async (id: string, value: string) => {await view.evaluate(`(() => {const node = document.querySelector('[data-testid="${id}"]'); node.value = ${JSON.stringify(value)}; node.dispatchEvent(new Event('change', {bubbles: true}));})()`);};
+  const ready = async () => {await waitForExpression(view, `document.querySelector('[data-testid="print-preview"]')?.getAttribute('aria-busy') === 'false' && !document.querySelector('[role="alert"]')`, "true");};
+  try {
+    await view.navigate(origin + "/?workbookRuntime=1");
+    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
+    await click("workbook-hyperlink-edit");
+    await input("hyperlink-target", "example.com"); await input("hyperlink-display-text", "Print report"); await click("hyperlink-save");
+    await waitForExpression(view, `!document.querySelector('[role="dialog"]')`, "true");
+    await click("workbook-print-preview"); await ready();
+    expect(await view.evaluate(`document.querySelector('[data-testid="print-cell-text"]')?.textContent`)).toBe("Print report");
+    await select("print-orientation", "landscape"); await ready();
+    await click("print-area-set"); await ready();
+    expect(await view.evaluate(`document.querySelector('[data-testid="print-area-reference"]')?.textContent`)).toBe("A1");
+    await select("print-scope", "selection"); await ready();
+    await click("print-gridlines"); await ready();
+    expect(await view.evaluate(`document.querySelector('[data-testid="print-gridlines"]')?.checked`)).toBe(true);
+    expect(await view.evaluate(`document.querySelector('[data-testid="print-preview-page"]')?.style.width`)).toBe("297mm");
+    await view.evaluate(`(() => {window.__printCalls = 0; window.print = () => {window.__printCalls++;};})()`);
+    await click("print-browser-button"); expect(await view.evaluate(`window.__printCalls`)).toBe(1);
+    expect(await view.evaluate(`(() => {const page = document.querySelector('[data-testid="print-preview-page"]').getBoundingClientRect(); const viewport = document.querySelector('.msheet-print-pages').getBoundingClientRect(); return page.left >= viewport.left;})()`)).toBe(true);
+    await Bun.write(new URL('../../../../.tmp/workbook-print-browser.png', import.meta.url), await view.screenshot({format: "png"}));
+    await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`);
+    await waitForExpression(view, `!document.querySelector('[data-testid="print-preview"]')`, "true");
+    await view.evaluate(`Array.from(document.querySelectorAll('button')).find(node => node.textContent === 'Undo').click()`);
+    await click("workbook-print-preview"); await ready();
+    expect(await view.evaluate(`document.querySelector('[data-testid="print-gridlines"]')?.checked`)).toBe(false);
+    expect(await view.evaluate(`document.querySelector('[data-testid="print-scope"]')?.value`)).toBe("selection");
+    await view.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`);
+    await waitForExpression(view, `document.querySelector('[role="status"]')?.textContent === 'Saved locally'`, "true");
+    await view.navigate(origin + "/?workbookRuntime=1");
+    await waitForExpression(view, `!!document.querySelector('[data-testid="workbook-grid"]')`, "true");
+    await click("workbook-print-preview"); await ready();
+    expect(await view.evaluate(`document.querySelector('[data-testid="print-orientation"]')?.value`)).toBe("landscape");
+    expect(await view.evaluate(`document.querySelector('[data-testid="print-area-reference"]')?.textContent`)).toBe("A1");
+    expect(await view.evaluate(`document.querySelector('[data-testid="print-scope"]')?.value`)).toBe("active-sheet");
+    expect(await view.evaluate(`performance.getEntriesByType('resource').filter(entry => entry.name.includes('/store/spreadsheet-store')).length`)).toBe(0);
+  } catch (error) {await captureFailure(view, "workbook-print"); throw error;}
+}, 60_000);

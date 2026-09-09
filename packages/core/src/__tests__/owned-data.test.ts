@@ -19,3 +19,39 @@ it("rejects accessors without evaluating them and rejects mutable instances and 
   const cyclic: {self?: unknown} = {}; cyclic.self = cyclic;
   expect(() => ownData(cyclic)).toThrow("acyclic");
 });
+
+it("seals null-prototype records with special and non-enumerable data keys", () => {
+  const source = Object.create(null);
+  Object.defineProperty(source, "__proto__", {value: {owned: true}});
+  Object.defineProperty(source, "constructor", {value: "plain data"});
+  const captured = ownData(source);
+  expect(Object.getPrototypeOf(captured)).toBeNull();
+  expect(captured.__proto__.owned).toBe(true);
+  expect(captured.constructor).toBe("plain data");
+  for (const key of ["__proto__", "constructor"]) expect(Object.getOwnPropertyDescriptor(captured, key)).toMatchObject({
+    enumerable: true, configurable: false, writable: false,
+  });
+});
+
+it("preserves sparse array length and owns custom array keys without changing its prototype", () => {
+  const source = new Array(5);
+  source[2] = {value: 3};
+  Object.defineProperty(source, "__proto__", {value: {value: 4}, enumerable: true});
+  const captured = ownData(source);
+  source[2].value = 99;
+  expect(Array.isArray(captured)).toBe(true);
+  expect(Object.getPrototypeOf(captured)).toBe(Array.prototype);
+  expect(captured.length).toBe(5);
+  expect(Object.prototype.hasOwnProperty.call(captured, 0)).toBe(false);
+  expect(captured[2].value).toBe(3);
+  expect(Object.getOwnPropertyDescriptor(captured, "__proto__")?.value).toEqual({value: 4});
+  expect(Object.isFrozen(captured)).toBe(true);
+});
+
+it("keeps scalar rejection and aliases on the allocation-free root path", () => {
+  expect(ownData(undefined)).toBeUndefined(); expect(ownData(3)).toBe(3);
+  expect(() => ownData(Symbol("value"))).toThrow("data only");
+  expect(() => ownData(() => 1)).toThrow("data only");
+  const captured = ownData({value: 1});
+  expect(ownData(captured)).toBe(captured);
+});

@@ -12,11 +12,13 @@ import {
   getPivotManualGroupingFieldId,
   getPivotManualGroupingMemberId,
   isPivotBaseFieldValueCalculation,
-  type PivotDefinition,
-  type PivotGeneratedCellMatch,
-  type PivotManualGroupingRule,
-  type SpreadsheetEngine,
-  type SpreadsheetPivotTable,
+} from "@msheet/pivot";
+import type {
+  PivotDefinition,
+  PivotGeneratedCellMatch,
+  PivotManualGroupingRule,
+  SpreadsheetEngine,
+  SpreadsheetPivotTable,
 } from "@msheet/workbook";
 import type {
   SpreadsheetPivotTableCommand,

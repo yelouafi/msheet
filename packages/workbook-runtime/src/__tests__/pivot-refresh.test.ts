@@ -5,7 +5,7 @@ import { decodeDocumentNameBindings } from "../features/document-name-bindings";
 import { AxisSplice } from "../internal/axis-splice";
 import { preparePivotMovement } from "../prepare-pivot-movement";
 import { expect, it } from "vitest";
-import { normalizePivotDefinition } from "@msheet/pivot";
+import { normalizePivotDefinition, synchronousPivotComputationExecutor } from "@msheet/pivot";
 import { FORMULA_FUNCTION_PACK as reference } from "@msheet/formula-pack-reference";
 import { FORMULA_FUNCTION_PACK as logical } from "@msheet/formula-pack-logical";
 import type { WorkbookCommand } from "../commands";
@@ -14,7 +14,9 @@ import { preparePivotSource } from "../features/pivot-source";
 import { preparePivotCalculation } from "../features/pivot-calculation";
 import { preparePivotRefresh, preparePivotRefreshAttempts, preparePivotRefreshFromAttempts } from "../prepare-pivot-refresh";
 import { preparePivotRefreshInstallation } from "../prepare-pivot-installation";
-import { prepareSettledPivotRefresh } from "../prepare-settled-pivot-refresh";
+import { prepareSettledPivotRefresh, planSettledPivotRefresh } from "../prepare-settled-pivot-refresh";
+import { startPivotCalculationPlan } from "../internal/pivot-calculation-plan";
+import { prepareWorkbookCandidate, planWorkbookCandidate } from "../prepare-workbook-candidate";
 import { prepareWorkbookCommand } from "../prepare-command";
 import { createFormulaEnvironment } from "../formula-environment";
 import { CommandCoordinator } from "../internal/command-coordinator";
@@ -29,6 +31,75 @@ const budget = () => createCalculationBudget(resolveCalculationLimits());
 const measure = (id: string) => ({id, sourceFieldId: "amount", caption: id, summarizeBy: "sum" as const});
 const narrow = storeDomainData(normalizePivotDefinition({rowFieldIds: [], columnFieldIds: [], filters: [], measures: [measure("sum")]}));
 const wide = storeDomainData(normalizePivotDefinition({rowFieldIds: ["group"], columnFieldIds: [], filters: [], measures: [measure("first"), measure("second"), measure("third")]}));
+
+it("runs suspended refresh through the coordinator and publishes a formula chain once", async () => {
+  const {edited, registry, limits} = await chained();
+  const coordinator = new CommandCoordinator<WorkbookState, string>(edited, base => ({status: "pending",
+    ...startPivotCalculationPlan(planSettledPivotRefresh(base.state, base.state, ["B", "A"], registry, limits, new Date(0), budget()), synchronousPivotComputationExecutor)}), () => {});
+  const observations: unknown[] = [];
+  coordinator.subscribe(commit => observations.push(commit.after.state.calculation.pivots.B.sourceSnapshot.records[0].amount));
+  const refreshed = await coordinator.execute("refresh");
+  expect(refreshed.status).toBe("committed");
+  expect(observations).toEqual([{kind: "number", value: 11}]);
+  expect(coordinator.read().state.calculation.pivots.A.resultRevision).toBe(edited.calculation.pivots.A.resultRevision + 1);
+  if (refreshed.status !== "committed") return;
+  const after = coordinator.read().state;
+  await coordinator.restore(refreshed.commit.history, "undo");
+  expect(coordinator.read().state).toBe(edited);
+  await coordinator.restore(refreshed.commit.history, "redo");
+  expect(coordinator.read().state).toBe(after);
+});
+
+it("preserves downstream repair, collision and cycle outcomes across suspension", async () => {
+  const {edited, edit, registry, limits} = await chained();
+  const repaired = edit(edited, [
+    {row: 0, col: 2, input: '=IF(Report!E5>5,"Repaired",1/0)'},
+    {row: 1, col: 2, input: "=IF(Report!E5>5,Report!E5,Report!E3)"},
+  ]);
+  const cycle = edit(edited, [{row: 1, col: 2, input: "=Report!E3"}]);
+  const invalid = edit(edited, [{row: 0, col: 2, input: "=1/0"}]);
+  const original = await fixture();
+  const collision = ownData({...original, document: {...original.document, pivotTables: {...original.document.pivotTables,
+    B: {...original.document.pivotTables.B, definition: wide}}}});
+  for (const candidate of [repaired, cycle, invalid, collision, original]) {
+    const expected = prepareSettledPivotRefresh(candidate, candidate, ["B", "A"], registry, limits, new Date(0), budget());
+    const actual = await startPivotCalculationPlan(planSettledPivotRefresh(candidate, candidate, ["B", "A"], registry, limits, new Date(0), budget()), synchronousPivotComputationExecutor).result;
+    expect(actual).toEqual(expected);
+  }
+});
+
+it("stops suspended sibling calculations on cancellation", async () => {
+  const candidate = await fixture(), registry = createFormulaEnvironment([]);
+  let calls = 0, cancellations = 0;
+  const task = startPivotCalculationPlan(planSettledPivotRefresh(candidate, candidate, ["A", "B"], registry, resolveCalculationLimits(), new Date(0), budget()), {
+    execute() {calls++; return {result: new Promise(() => {}), cancel() {cancellations++;}};},
+  });
+  const rejected = expect(task.result).rejects.toThrow("cancelled");
+  task.cancel(); await rejected;
+  expect(calls).toBe(1); expect(cancellations).toBe(1);
+  expect(candidate.calculation.pivots.A.resultRevision).toBe(4);
+});
+
+it("maps worker allocation exhaustion to terminal refresh rejection", async () => {
+  const candidate = await fixture(), limits = resolveCalculationLimits({maxMaterializedCells: 6});
+  const actual = await startPivotCalculationPlan(planSettledPivotRefresh(candidate, candidate, ["A", "B"], createFormulaEnvironment([]), limits,
+    new Date(0), createCalculationBudget(limits)), synchronousPivotComputationExecutor).result;
+  expect(actual).toMatchObject({status: "rejected", code: "calculationLimit"});
+});
+
+it("settles automatic Pivot captures and final source revisions through the suspended candidate plan", async () => {
+  const {state, edited, registry, limits} = await chained();
+  const candidate = ownData({...edited, document: {...edited.document, pivotSources: Object.fromEntries(
+    Object.entries(edited.document.pivotSources).map(([id, source]) => [id, {...source, refreshPolicy: "onSourceChange" as const}]))}});
+  const expected = prepareWorkbookCandidate(state, candidate, registry, limits, new Date(0), budget());
+  expect(expected.status).toBe("prepared");
+  const actual = await startPivotCalculationPlan(planWorkbookCandidate(state, candidate, registry, limits, new Date(0), budget()), synchronousPivotComputationExecutor).result;
+  expect(actual).toEqual(expected);
+  if (actual.status !== "prepared") return;
+  expect(actual.state.calculation.pivots.B.sourceSnapshot.records[0].amount).toEqual({kind: "number", value: 11});
+  expect(actual.state.calculation.pivots.A.sourceRevision).toBe(actual.state.document.pivotSources.source.revision);
+  expect(actual.state.calculation.pivots.A.resultRevision).toBe(state.calculation.pivots.A.resultRevision + 1);
+});
 
 async function fixture() {
   const runtime = new WorkbookRuntime({rows: 10, cols: 10}, () => {});
@@ -627,9 +698,9 @@ it.each(["movement", "refresh"] as const)("preserves named caller history throug
   const original = await fixture();
   const name = ownData({name: "Relative", sheetId: "sheet-1", start: {row: 0, col: 0}, end: {row: 0, col: 0},
     scope: {kind: "workbook" as const}, refersTo: "=Sheet1!$B2"});
-  const callers = Object.values(original.document.sheets).map(sheet => ({...sheet, gridRows: sheet.id === "sheet-2" ? 9 : 10}));
+  const callers = Object.values(original.document.sheets);
   const formulaBindings = prepareStructuralNameBindings(name, callers, original.document.sheets["sheet-2"], "row",
-    new AxisSplice("insert", 9, 5, 1), budget());
+    new AxisSplice("insert", 10, 5, 1), budget());
   const key = getNamedRangeStorageKey(name.name, name.scope);
   const candidate = ownData({...original, document: {...original.document,
     namedRanges: {...original.document.namedRanges, [key]: {...name, formulaBindings}}}});

@@ -7,6 +7,14 @@ import { decodeDocumentPivotRuleFormulas } from "./document-pivot-rule-formulas"
 import { preparePivotConditionalFormatCoverage } from "./pivot-conditional-format-coverage";
 import { readPivotFormulaProgram, readPivotThresholdFormulaProgram } from "./pivot-formula-program";
 
+/** A validated program cannot represent one of the current result's callers. */
+export class PivotFormulaPreflightError extends TypeError {
+  constructor(cause: TypeError) {
+    super(cause.message, {cause});
+    this.name = "PivotFormulaPreflightError";
+  }
+}
+
 /** One rule's formula capability for a settled result. Rule-wide threshold
  * evaluation uses a separate method and returns its own historical anchor.
  * Membership is rebuilt from semantic output, never retained from old ranges. */
@@ -35,6 +43,31 @@ export function createPivotRuleFormulaReader(input: {
   const anchor = {row: report.anchor.row, col: report.anchor.col};
   const thresholds = ["colorScale", "dataBar", "iconSet"].includes(input.condition.type);
   return Object.freeze({
+    /** Validate every currently applicable instance before publishing a move or
+     * refreshed result. Repeat for each new result: semantic membership can grow
+     * into offsets that had no caller in an earlier snapshot. */
+    preflight() {
+      try {
+        let checkedInstances = 0;
+        if (thresholds) {
+          for (const program of programs.values()) {
+            readPivotThresholdFormulaProgram(program, budget, registry); checkedInstances++;
+          }
+        } else for (const range of ranges) {
+          budget.charge("maxCellReads", range.end.row - range.start.row + 1);
+          for (let row = range.start.row; row <= range.end.row; row++) {
+            for (const program of programs.values()) {
+              readPivotFormulaProgram(program, {row: row - anchor.row, col: range.start.col - anchor.col}, budget, registry);
+              checkedInstances++;
+            }
+          }
+        }
+        return {checkedInstances};
+      } catch (error) {
+        if (error instanceof TypeError) throw new PivotFormulaPreflightError(error);
+        throw error;
+      }
+    },
     resolveThreshold(formula: string) {
       if (!thresholds) throw new TypeError("Pivot rule does not have rule-wide thresholds.");
       budget.charge("maxExpressionSteps", formula.length);
